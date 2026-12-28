@@ -47,16 +47,20 @@ Commands:
 - `pnpm run docs` in telo and in platform — opens the documentation with the checkout's own pages.
 - `pnpm run generate:docs` in telo — writes the three derived pages; with `--check` it fails when one is stale.
 - `pnpm run dev`, `pnpm run build` and `pnpm run check:addresses` in the docs repository; `dev` and `build` take `--source <name>=<directory>`.
-- `pnpm run dev` and `pnpm run build` in the website.
+- `pnpm run dev`, `pnpm run build` and `pnpm run check:addresses` in the website.
+- `ASK_URL` in the docs repository — where `dev` and `build` send Ask's questions. `build` uses `https://ask.telo.run`, and an empty value hides Ask. `dev` hides Ask unless it is set.
+- `TELO_RUN_LIVE` — a repository variable of the website. Its deploy runs only once this is `true`, because a deploy takes `telo.run` over at once.
 
 MCP server:
 - `search_documentation` with `{ query, telo }` — finds the pages, sections and standard library kinds that answer a question, or the entry of an exact code or command.
-- `get_documentation` with `{ url }` — returns the page, section or kind at an address as Markdown.
+- `get_documentation` with `{ url, part }` — returns the page, section or kind at an address as Markdown. `part` reads on in a section too long for one answer.
+- `MANIFEST_NOT_CHECKED` — in `manifest-withheld`, when the manifest could not be given to `telo check`, for example because it imports something the documentation does not list.
 
 Settings of `docs-server`:
 - `ANTHROPIC_API_KEY` — required.
 - `MODEL_ENDPOINT`, `TRUSTED_PROXY_HOPS` and `PORT` — optional.
-- Chart values: `model.apiKey.existingSecret` (`name`, and `key`, by default `ANTHROPIC_API_KEY`) and `trustedProxyHops`, both required; `httpRoute`, `ingress`, `image` and `resources` as in the hub's chart.
+- `DATA_DIR` — where the index and CLIs are, by default `data`; only tests change it.
+- Chart values: `model.apiKey.existingSecret` (`name`, and `key`, by default `ANTHROPIC_API_KEY`) and `trustedProxyHops`, both required; `httpRoute`, `image` and `resources` as in the hub's chart. There is no `ingress`.
 
 **Changed**
 - `telo.run` — the landing page, `/for-developers`, `/for-teams` and `/for-ai` only. Every documentation address answers 301 to `docs.telo.run`.
@@ -179,7 +183,8 @@ The visual reference is the [docs prototype](https://claude.ai/artifact/45QpZKGY
 - **Two graphs.** *Resources* shows what refers to what. *Steps* shows a step body: the steps in order, branches and loops with their conditions, `try` with its `catch` and `finally`, and what each step calls. A step whose target has steps of its own links to them. Both are views of the module graph telo's engine already gives editors, so any kind that declares a step body is drawn, including one from another module, and the site names no kind. The site owns the drawing and the choice of view. A page opens on the graph that leaves less of its manifest out, and on Resources when they tie: a workflow or a test opens on Steps, an API with a short handler on Resources. One control switches between them, and it is absent when there are no steps.
 - **Request and answer.** A `bash` block followed directly by a `json`, `text`, `console` or unlabelled block is drawn as one panel. Several pairs in a row become one panel with a choice of requests. The Release overview's plan is such a pair: the command and the plan it prints, reasons included. Both panels are read from the page, so any guide can have them. Only the benchmark charts belong to one page.
 - **Search.** Ctrl K searches pages, standard library kinds, CLI commands and diagnostic codes, using Pagefind and no server. A query that is exactly a code, kind or command is looked up by name first, so its own entry is always the first result.
-- **Ask.** A header button and a button on each manifest open the assistant's panel. Nothing floats over the text.
+- **Ask.** A header button and a button on each manifest open the assistant's panel. Nothing floats over the text: on a wide screen the panel stands beside the page, and on a narrow one it is a view of its own. A manifest's button names the manifest in the question and sends the address of its section, and the assistant reads it there.
+- **Reference tables.** A two-column table whose first column is all code, such as commands or settings, is drawn as a list: each on its own line with its description below.
 - **Versions.** A telo page shows its telo version. `@<version>` in an example is printed as the version that module has in the release the page comes from. A platform page shows one line with the versions of the control plane, Studio and the Studio server, because pages such as self-hosting span all three. `/next/` shows which release it previews and is not indexed by search engines. The footer of a platform page states the platform's licence.
 
 ### Landing page
@@ -210,7 +215,7 @@ The prototypes draw parts of their pages with scripts. The sites do not.
 
 It is a short way to `pnpm run dev` in the docs repository, which takes telo and platform from the checkouts beside it and a source with no checkout from its pin. `--source <name>=<directory>` points at another directory, and `pnpm run docs` passes its own, so it also works in a worktree. The explorer uses the checkout's own engine, which `dev` builds when it starts, so a field added in the same branch is understood.
 
-The preview never stops on a problem. It also opens a changed page the navigation does not list yet, at an address the terminal prints, so a new page can be read before it has a place. A link to nothing is a banner on the page concerned and a line in the terminal. `pnpm run build` with the same `--source` options fails exactly where CI would. Search works only in a build, and Ask is hidden in `dev`, because both describe an index the build makes.
+The preview never stops on a problem. It also opens a changed page the navigation does not list yet, at an address the terminal prints, so a new page can be read before it has a place. A link to nothing is a banner on the page concerned and a line in the terminal. `pnpm run build` with the same `--source` options fails exactly where CI would. Search works in the preview too, some seconds after a save. Ask is hidden in `dev` unless `ASK_URL` names a running `docs-server`, to which the preview forwards the questions.
 
 ### How a release reaches the site
 
@@ -241,9 +246,9 @@ Each repository holds the redirects of its own host.
 
 - **Finding answers.** The site build writes one list of records: page sections, standard library kinds, commands and diagnostic codes. Each record has an address of its own; a kind's is its entry on the standard library page. Pagefind's index and the SQLite full-text table of `docs-server` are both built from this list, so they cannot disagree. The table ships in the image, one per telo version in `sources.yaml`, so an answer describes the version being read.
 - **Sources.** The links under an answer are the sections the model names, by the addresses its searches and reads returned, in one tool call before it writes the answer. The assistant looks up each title itself and drops an address that was not returned, so the model can never invent a link. When the docs do not cover the question, the answer says so and has no links.
-- **Manifests.** The model can show a manifest only through one tool, which runs `telo check` and puts the manifest into the answer at that point when it passes. The panel draws only `bash`, `console` and `json` blocks from the model's prose, and says that an unchecked example was left out in place of any other. The check runs on a scratch directory with a time limit and an explicitly empty environment, so it never sees the provider key. The image holds the CLI and the standard library of every telo version in `sources.yaml`. The model finds each module's complete import line, integrity pin included, in the records, and any other import is refused before the check. Nothing is fetched, and the reader gets a pinned manifest. A failure goes back to the model, which may try again within its six steps. If the last try fails, the answer carries the diagnostic codes and no manifest.
+- **Manifests.** The model can show a manifest only through one tool, which runs `telo check` and puts the manifest into the answer at that point when it passes. The panel draws only `bash`, `console` and `json` blocks from the model's prose, and says that an unchecked example was left out in place of any other. The check runs on a scratch directory with a time limit and an explicitly empty environment, so it never sees the provider key. The image holds the CLI and the standard library of every telo version in `sources.yaml`. The model finds each module's complete import line, integrity pin included, in the records, and any other import is refused before the check. Nothing is fetched, and the reader gets a pinned manifest. A failure goes back to the model, which may try again within its six steps. If the last try fails, the answer carries the diagnostic codes, or `MANIFEST_NOT_CHECKED` when the check gave no verdict, and no manifest. One check runs at a time, and a manifest that arrives during another is not checked.
 - **Privacy.** Conversations are not stored. The history stays in the browser tab and travels with each question. Logs hold counts, codes and section addresses, never the text of a question.
-- **Limits.** 2,000 characters a question, 10 messages of history, a 32 KiB body, 6 model steps, the last of which always answers, 50 questions a day per address, 500 a day for everyone, and a spend cap on the provider key. The assistant is one replica and counts in memory. A restart clears the counts, and the provider's cap still holds. `TRUSTED_PROXY_HOPS` says how many proxies stand in front, so the count follows the reader's own address. The chart requires the number, because a wrong default would silently make all readers share one count. The answers route accepts a browser request only from `https://docs.telo.run`, so no other site can embed Ask and use up its questions.
+- **Limits.** 2,000 characters a question, 10 messages of history, a 32 KiB body, 6 model steps, the last of which always answers, 50 questions in any 24 hours per address, 500 in any 24 hours for everyone, and a spend cap on the provider key. The assistant is one replica and counts in memory. A restart clears the counts, and the provider's cap still holds. `TRUSTED_PROXY_HOPS` says how many proxies stand in front, so the count follows the reader's own address. The chart requires the number, because a wrong default would silently make all readers share one count. The answers route accepts a browser request only from `https://docs.telo.run`, so no other site can embed Ask and use up its questions; any other `Origin` is refused as an invalid request.
 - **Failures.** An address over its limit gets `ERR_QUESTIONS_THROTTLED`. Everything else that fails before the answer starts is `ERR_ASSISTANT_UNAVAILABLE`, and after it starts the stream ends with one `error` event. Every stream the assistant finishes ends with `done` or `error`. The panel treats a connection that closes without either, as when a new version replaces the pod, as `error`. A question for a telo version the image does not hold is answered from `current`, and the answer says which version it used.
 - **Deployment.** One merge builds the image, deploys the site, then publishes the chart, whose version only rises. The cluster's own repository names an open chart range once, with the settings and the key, as it does for the hub, and Flux installs each new chart. The assistant is therefore at most some minutes behind the site and never ahead of it, and nothing is loaded at run time. The new pod is ready before the old one stops, so a release does not interrupt Ask. The chart has no replica count.
 - **When it is unavailable** the panel says so, keeps what it already shows and offers search.
@@ -257,7 +262,7 @@ The documentation has its own MCP server at `https://mcp.telo.run`. `docs-server
 It has two tools, which reach every page, the platform's included:
 
 - **`search_documentation`** returns up to five pages with up to three sections each: title, address and a short excerpt, and the standard library kinds that match. A query that is exactly a code or a command returns that entry first, as on the site. `telo` picks the version, and a version the image does not hold is answered from the current one, which the answer says.
-- **`get_documentation`** returns the page at an address, written as a search result or a link gives it. With a `#heading` it returns that section. For a kind it returns the import line with its integrity pin, the description and the fields. An address that has moved is followed. A page over 32 KiB stops after the last whole section that fits and lists the others with their addresses. An address that holds nothing is answered with an error the model can act on.
+- **`get_documentation`** returns the page at an address, written as a search result or a link gives it. With a `#heading` it returns that section. For a kind it returns the import line with its integrity pin, the description and the fields. An address that has moved is followed. A page over 32 KiB stops after the last whole section that fits and lists the others with their addresses. A single section over that size is read in parts, with `part`. An address that holds nothing is answered with an error the model can act on.
 
 **How an agent starts.** The description of `get_documentation` names the pages to read before each kind of work, because a tool's description reaches the model in every client. The server's instructions open with "Before writing the first file, call `get_documentation` for every page its description names for the work. New to Telo: start with `/learn/first-http-api`."
 
@@ -278,7 +283,7 @@ It has two tools, which reach every page, the platform's included:
 1. **telo prepares its pages**, while `pages/` still works: `generate:docs`, relative links, the HTTP APIs page, the split of Release, the merged logging page, and printed answers moved from `bash` comments into their own blocks. The version markers move out of `pages/`. Until `pages/` goes, the current site serves the new and split pages. telo releases normally. The platform's pages are ready as they are.
 2. **The documentation and the landing page are built**, each in its own repository. The landing page needs nothing from the first step. The documentation is built from that telo release, and work on it can start earlier, against checkouts. `docs.telo.run` serves it unindexed, and every address is requested.
 3. **`docs-server` is deployed**, with a DNS record and a certificate for each of its two hosts. If it is late, the Ask panel stays hidden, and the switch does not wait for it.
-4. **The switch**, in one sitting: `docs.telo.run` becomes indexed, `telo.run` moves from GitHub Pages to Cloudflare, and both sitemaps are submitted. Pointing `telo.run` back at GitHub Pages undoes it.
+4. **The switch**, in one sitting: `docs.telo.run` becomes indexed, `TELO_RUN_LIVE` is set so that `telo.run` moves from GitHub Pages to Cloudflare, and both sitemaps are submitted. Pointing `telo.run` back at GitHub Pages undoes it.
 5. **Links follow**: root and VS Code READMEs, the hub website's header and footer, module docs, the authoring primer and the issue template. The coding agents page names `https://mcp.telo.run` once it serves.
 6. **telo deletes** `pages/`, its workflow, script, tests and publish job, the site parts of `RELEASING.md` and the `slug:` lines, on `main` only. The live release branch keeps its copy until the next cut, and then GitHub Pages is disabled.
 7. **The remaining pages of Learn, Build and Release are rewritten** to the common opening, as ordinary telo pull requests. The plan is done when they are written and `docs-server` serves.
@@ -346,7 +351,7 @@ The guides that name `pages/` are updated in the same changes: telo's root, exam
 - The `telo check` the assistant starts cannot read `ANTHROPIC_API_KEY`.
 - With the cluster unreachable, both sites, search and every redirect answer.
 - With `docs-server` stopped, every page and search works, and the panel says it is unavailable.
-- The 51st question of a day from one address is refused, a forged forwarding header does not reset it, and another address still gets an answer.
+- The 51st question within 24 hours from one address is refused, a forged forwarding header does not reset it, and another address still gets an answer.
 - Stopping the provider before or during an answer gives one `error` event, no `done` and none of the provider's text. Replacing the pod during an answer leaves the panel saying the assistant is unavailable, not waiting.
 - A question about a kind added in the candidate is answered from `/next/` and not from `/`.
 - A merge that changes only `sources.yaml` makes the assistant answer from the new version within about ten minutes, with no commit in the cluster's repository. With outgoing traffic limited to the model provider, an answer still carries a checked manifest.
@@ -673,14 +678,14 @@ event: error
 data: {"code":"ERR_ASSISTANT_UNAVAILABLE","detail":"The assistant is unavailable. Search still works."}
 ```
 
-The 51st question of a day from one address answers 429. Any question after the day's 500 are used answers 503:
+The 51st question within 24 hours from one address answers 429. Any question after 500 in 24 hours answers 503:
 
 ```http
 HTTP/1.1 429 Too Many Requests
 Content-Type: application/problem+json
 Retry-After: 30600
 
-{"type":"about:blank","title":"Too Many Requests","status":429,"detail":"You have asked 50 questions today. Search still works.","code":"ERR_QUESTIONS_THROTTLED"}
+{"type":"about:blank","title":"Too Many Requests","status":429,"detail":"You have asked 50 questions in the last 24 hours. Search still works.","code":"ERR_QUESTIONS_THROTTLED"}
 ```
 
 ```http

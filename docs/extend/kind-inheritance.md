@@ -362,7 +362,7 @@ runs the `Request` controller. Because `api` *is* a `Client`, it drops into ever
 
 Both let you define a kind without writing a controller — pick by intent:
 
-| | Kind inheritance (`extends` + `base:`) | [Templated composition](/extend/templated-definitions) |
+| | Kind inheritance (`extends` + `base:`) | [Templated composition](./templated-definitions.md) |
 | --- | --- | --- |
 | Identity | The instance **is** the parent (duck-types as it, `.snapshot()` etc.) | The instance wraps internal children and forwards a dispatch method |
 | Reuse | One parent controller, preset via `base:` | Several existing kinds wired together |

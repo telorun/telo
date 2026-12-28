@@ -107,7 +107,7 @@ covers that control plane.
 
 `telo auth status` lists each control plane signed in to, confirmed with it;
 `telo auth logout <address>` forgets one on this machine. See
-[Environment variables](/reference/environment-variables) for the variables that
+[Environment variables](../reference/environment-variables.md) for the variables that
 choose where a sign-in goes.
 
 At a terminal, `telo run --share` and `telo shares` offer to sign in when no
@@ -201,5 +201,5 @@ The control plane's own refusals — `too_many_shares` when you keep as many sha
 as it allows, `not_found` for a share that is not yours — are printed with its
 words.
 
-See [Providing needs](/learn/providing-needs#sharing-a-local-run) for how the
+See [Providing needs](./providing-needs.md#sharing-a-local-run) for how the
 share acts as the host of a run's addresses.

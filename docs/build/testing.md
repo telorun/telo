@@ -8,7 +8,7 @@ description: Test Telo manifests with Telo manifests — Telo.Sequence drives th
 
 Telo tests are themselves Telo manifests: a `Telo.Sequence` (or a top-level `Assert.Events` / `Assert.Manifest`) drives the test, and the `Telo.Application`'s `targets:` list invokes it. Because a test runs on the same kernel you deploy, the behaviour you assert in development is the behaviour you get in production.
 
-Run a single test manifest with the [`telo` CLI](/learn/telo-cli):
+Run a single test manifest with the [`telo` CLI](../../cli/README.md):
 
 ```bash
 telo ./tests/add-two-numbers.yaml
@@ -78,7 +78,7 @@ An application that serves requests is tested through its own front door. Declar
 it with `App.Instance` in a `Telo.Sequence`'s `with:` block, and call it with
 `HttpClient.Request`. The child is listening before the first step, so the call
 needs no retry, and it is gone after the last step, so the port is free again.
-This test runs the finished application from [Your first HTTP API](/learn/first-http-api),
+This test runs the finished application from [Your first HTTP API](../guides/first-http-api.md),
 which sits in the directory above `tests/`:
 
 ```yaml
@@ -134,7 +134,7 @@ steps:
 A test must not depend on what a previous run left behind. For a SQLite-backed
 application, let the file variable also accept `:memory:` and hand the test a
 database of its own, discarded with the child. In the notes application from
-[Talking to a database](/learn/talking-to-a-database), `dbFile` becomes:
+[Talking to a database](../guides/talking-to-a-database.md), `dbFile` becomes:
 
 ```yaml
 variables:
@@ -245,7 +245,7 @@ The position is the node inside the failing step's `inputs:` the failure is abou
 A test drives its assertions with the ordinary `Telo.Sequence` grammar (a built-in kind, no import) — invoke,
 `if`/`then`/`else`, `while`/`do`, `switch`/`cases`, `try`/`catch`/`finally`,
 `throw`, and the `when:` guard. All of it is documented once, in
-[Composing behaviour](/learn/composing-behaviour); none of it is test-specific.
+[Composing behaviour](../guides/composing-behaviour.md); none of it is test-specific.
 
 Two shapes come up constantly in tests:
 
@@ -329,4 +329,4 @@ Two shapes:
 
 - [`Test.Suite` reference on the hub](https://hub.telo.run/?q=Test.Suite) — discovery, isolation, and CLI flags.
 - [`Telo.Sequence` reference on the hub](https://hub.telo.run/?q=Telo.Sequence) — the full step grammar.
-- [Telo CLI](/learn/telo-cli) — running and watching manifests with `telo`.
+- [Telo CLI](../../cli/README.md) — running and watching manifests with `telo`.

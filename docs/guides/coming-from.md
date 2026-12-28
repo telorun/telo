@@ -23,7 +23,7 @@ inside a controller class.
 | Request validation (zod, pydantic, DTOs) | the route's `request.schema` — rejection happens before your handler |
 | A DI container wiring services at boot | `!ref` between resources; ordering is derived, not declared |
 | `process.env` reads scattered around | one `variables:` / `secrets:` block on the application |
-| A `/healthz` route you wrote by hand | still a route you write — see [Running in production](/deploy/production) |
+| A `/healthz` route you wrote by hand | still a route you write — see [Running in production](../deploy/production.md) |
 
 **Where does my business logic go?** In a resource — and more of it is
 declarable than the YAML suggests. Orchestration is a `Telo.Sequence`. A decision
@@ -82,7 +82,7 @@ is in-process control flow — it does not persist state across a crash. When yo
 need work that survives a restart (retries across a crash, waits of days, an
 order that must not be charged twice), a durable run records each step as it
 completes and continues where it stopped. It ships today; see
-[Durable execution](/learn/durable-execution).
+[Durable execution](./durable-execution.md).
 
 **Do I have to write YAML for everything?** No — and the declarative surface is
 wider than "wiring". Structure is declared (what exists, what it connects to,
@@ -107,10 +107,10 @@ progress). Scale it with replicas like any other service.
 
 **How do I debug it?** `telo check` before running, `--verbose` for logs,
 `--debug` for a full event log, `--inspect` for a live view of a running app.
-Codes are in the [diagnostics reference](/reference/diagnostics).
+Codes are in the [diagnostics reference](../reference/diagnostics.md).
 
 ## Next
 
-- [How Telo works](/learn/how-telo-works) — the model these all map onto.
-- [Your first HTTP API](/learn/first-http-api) — build the thing this page keeps
+- [How Telo works](./how-telo-works.md) — the model these all map onto.
+- [Your first HTTP API](./first-http-api.md) — build the thing this page keeps
   describing.

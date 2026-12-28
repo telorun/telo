@@ -129,20 +129,20 @@ kernel just orchestrates loading, init order, references, and dispatch.
 
 A console one-shot is the simplest possible Telo manifest, but the runtime
 really shines once you wire long-running services together.
-[**Your first HTTP API**](/learn/first-http-api) is the next step: a server with
+[**Your first HTTP API**](./first-http-api.md) is the next step: a server with
 a validated route, a typed response, and configuration bound to the
 environment — about fifteen minutes, and it covers every piece an ordinary Telo
 application is made of.
 
 ## What's next
 
-- [Standard library](/reference/standard-library) — the modules you import
+- [Standard library](../reference/standard-library.md) — the modules you import
   from: HTTP, SQL, AI, MCP, caching, scheduling, and the rest.
-- [Kernel reference](/reference/kernel) — resources, capabilities, modules, and
+- [Kernel reference](../../kernel/README.md) — resources, capabilities, modules, and
   the CEL evaluation model.
-- [Style guide](/learn/style-guide) — naming, structure, and CEL
+- [Style guide](./style-guide.md) — naming, structure, and CEL
   conventions.
-- [CLI reference](/learn/telo-cli) — `telo run`, `telo check`,
+- [CLI reference](../../cli/README.md) — `telo run`, `telo check`,
   `telo install`, `telo upgrade`, `telo publish` (to OCI), and watch mode.
-- [Catching errors before they run](/learn/static-analysis) — what `telo check`
+- [Catching errors before they run](./static-analysis.md) — what `telo check`
   finds, and how to debug what it cannot.

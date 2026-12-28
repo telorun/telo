@@ -20,7 +20,7 @@ Everything Telo runs for you on a machine, a deployed application or an editor s
 
 **To try Telo, use `https://cp.telo.run`.** It is the public control plane: sign in with your Telo account, run editor sessions and share a local run (`telo run --share`) at once. Apps there get an address under `telorun.dev` and live briefly (a session idle for 5 minutes or running for 6 hours is suspended, and kept for 30 days), and nothing can be deployed to it. To keep an app up, deploy it to Telo Cloud or to a control plane of your own.
 
-A control plane hosted by your organization under its own domain, with Studio served beside it, is how a team shares one stack: people sign in and test and deploy apps from Studio or `telo deploy`. A control plane on a computer's loopback cannot enroll other machines, so deploying elsewhere from your own Studio means adding your organization's control plane to it. Sharing a local run with other people goes through the control plane's share relay (`telo run --share`), see [Sharing a local run](/learn/sharing-a-local-run).
+A control plane hosted by your organization under its own domain, with Studio served beside it, is how a team shares one stack: people sign in and test and deploy apps from Studio or `telo deploy`. A control plane on a computer's loopback cannot enroll other machines, so deploying elsewhere from your own Studio means adding your organization's control plane to it. Sharing a local run with other people goes through the control plane's share relay (`telo run --share`), see [Sharing a local run](../guides/sharing-a-local-run.md).
 
 **If you used the runners.** The Docker, Kubernetes and host runners no longer exist. A target's agent runs what each of them did: an enrolled machine or cluster runs sessions through the same agent that runs deployments, so one Docker socket holder, one wildcard domain and certificate, and one isolation model replace two. On a computer without a server, `telo-studio-server` replaces the host runner.
 
@@ -28,33 +28,33 @@ A control plane hosted by your organization under its own domain, with Studio se
 
 | Model | When it fits | How to package |
 | --- | --- | --- |
-| **`telo deploy`** | Machines or clusters of your own, from a laptop or a pipeline: rollouts, rollbacks, stages, domains, certificates and values without writing a Dockerfile or a proxy configuration. | Install a control plane once, then `telo deploy ./apps/shop`. See [Self-hosting](https://github.com/telorun/platform/blob/main/docs/self-hosting.md) and [Deploy from CI](/deploy/from-ci). |
+| **`telo deploy`** | Machines or clusters of your own, from a laptop or a pipeline: rollouts, rollbacks, stages, domains, certificates and values without writing a Dockerfile or a proxy configuration. | Install a control plane once, then `telo deploy ./apps/shop`. See [Self-hosting](https://github.com/telorun/platform/blob/main/docs/self-hosting.md) and [Deploy from CI](./from-ci.md). |
 | **Bare CLI** | VMs, bare metal, dev boxes, CI agents. `telo` invoked under systemd / pm2 / Docker Compose / your supervisor. | `npm install -g @telorun/cli`, then run `telo /path/to/manifest.yaml`. |
-| **Docker image** | Long-running services (HTTP servers, workers, schedulers). Most workloads. | `FROM telorun/node:<ver>-slim` + your manifest. See [Docker image](/deploy/docker). |
-| **Standalone binary** | A machine with nothing installed, a single file to copy, or an image without Node. | `telo package`; see [Packaging an application](/learn/packaging-an-app). |
-| **AWS Lambda** | Event-driven serverless (HTTP, SQS, EventBridge). Scale-to-zero, per-invocation billing. | Lambda-specific bootstrap + zip or container image. See [AWS Lambda](/deploy/lambda). |
+| **Docker image** | Long-running services (HTTP servers, workers, schedulers). Most workloads. | `FROM telorun/node:<ver>-slim` + your manifest. See [Docker image](./docker.md). |
+| **Standalone binary** | A machine with nothing installed, a single file to copy, or an image without Node. | `telo package`; see [Packaging an application](../guides/packaging-an-app.md). |
+| **AWS Lambda** | Event-driven serverless (HTTP, SQS, EventBridge). Scale-to-zero, per-invocation billing. | Lambda-specific bootstrap + zip or container image. See [AWS Lambda](./lambda.md). |
 
 On machines you run yourself, **`telo deploy`** does the steps below for you: it checks and packs the application, prepares its cache once, supplies its needs, and rolls it out behind a proxy with certificates. Where a platform of yours already runs containers, the default is **Docker**: hermetic, reproducible, portable across hosts, and the `telorun/node` image already ships the kernel — your Dockerfile only adds the manifest and its pre-installed controller cache.
 
 **Which kernel runs.** The `telorun/node` image, the npm CLI and the standalone binary all run the Node kernel. The Rust kernel (`kernel/rust`, with its own `telo` binary in `cli/rust`) is deliberately narrow — it hosts `Telo.Operation` kinds only, and no need types — and is not a production path today.
 
-**Which Kubernetes path.** To deploy through Telo, enroll the cluster with the [`telo-agent` chart](https://github.com/telorun/platform/blob/main/docs/kubernetes.md) and `telo deploy` as to any target. To run an application as an ordinary workload you write yourself — a `Deployment`, or a `StatefulSet` when it keeps state — around the image from this page, [Running in production](/deploy/production#kubernetes) has the manifest.
+**Which Kubernetes path.** To deploy through Telo, enroll the cluster with the [`telo-agent` chart](https://github.com/telorun/platform/blob/main/docs/kubernetes.md) and `telo deploy` as to any target. To run an application as an ordinary workload you write yourself — a `Deployment`, or a `StatefulSet` when it keeps state — around the image from this page, [Running in production](./production.md#kubernetes) has the manifest.
 
 ## Shared prep
 
 Every other deployment model shares the same preparation steps:
 
-1. **Author the manifest.** A `Telo.Application` with `targets:` listing what to run, declaring `variables:` / `secrets:` against host env vars — see [Application Environment Variables](/reference/kernel/application-env-variables).
+1. **Author the manifest.** A `Telo.Application` with `targets:` listing what to run, declaring `variables:` / `secrets:` against host env vars — see [Application Environment Variables](../../kernel/docs/application-env-variables.md).
 2. **Warm the cache** with `telo install ./manifest.yaml`. Pre-downloads every controller and every imported module into the `.telo/` cache root, so the production host never touches the network at boot. Run this in your build pipeline, not at deploy time.
-3. **Ship the manifest and its `.telo/` tree together.** The root is `.telo/` beside the manifest — or, when a `telo-workspace.yaml` sits above it, beside that marker instead, so a monorepo has one cache. Copy whichever directory holds it, or pin the location with `TELO_CACHE_DIR`. See [where the cache lands](/deploy/docker#where-the-cache-lands).
-4. **Provide needs.** Run `telo needs report ./manifest.yaml` — it boots nothing — and give every need it lists to the host: a `Telo.DurableDirectory` a volume (or one `TELO_HOST_STATE_DIR`), a `Telo.PublicUrl` an address (or the two URL templates), every other need its `TELO_NEED_…` variables. An application with a required need nothing supplies fails at load with `ERR_NEED_UNMET`, naming the variables. See [Providing needs](/learn/providing-needs).
-5. **Configure runtime env** so the manifest's `variables:` and `secrets:` resolve at load, and start with `--no-input` so a missing value is a refusal, not a prompt. Every variable the runtime itself reads is in [Environment variables](/reference/environment-variables).
+3. **Ship the manifest and its `.telo/` tree together.** The root is `.telo/` beside the manifest — or, when a `telo-workspace.yaml` sits above it, beside that marker instead, so a monorepo has one cache. Copy whichever directory holds it, or pin the location with `TELO_CACHE_DIR`. See [where the cache lands](./docker.md#where-the-cache-lands).
+4. **Provide needs.** Run `telo needs report ./manifest.yaml` — it boots nothing — and give every need it lists to the host: a `Telo.DurableDirectory` a volume (or one `TELO_HOST_STATE_DIR`), a `Telo.PublicUrl` an address (or the two URL templates), every other need its `TELO_NEED_…` variables. An application with a required need nothing supplies fails at load with `ERR_NEED_UNMET`, naming the variables. See [Providing needs](../guides/providing-needs.md).
+5. **Configure runtime env** so the manifest's `variables:` and `secrets:` resolve at load, and start with `--no-input` so a missing value is a refusal, not a prompt. Every variable the runtime itself reads is in [Environment variables](../reference/environment-variables.md).
 
 The pages that follow walk through each model. Three of them apply whichever you pick:
 
-- [**Running in production**](/deploy/production) — how the process starts and stops, what it exits with, how to probe it, run it unprivileged, keep state, and watch it.
-- [**Upgrades & version skew**](/deploy/upgrades) — moving module pins and the kernel image without stranding one behind the other.
-- [**Security & supply chain**](/deploy/security) — what a module can reach on your host, how import pins are verified end to end, and the licence terms for self-hosting.
+- [**Running in production**](./production.md) — how the process starts and stops, what it exits with, how to probe it, run it unprivileged, keep state, and watch it.
+- [**Upgrades & version skew**](./upgrades.md) — moving module pins and the kernel image without stranding one behind the other.
+- [**Security & supply chain**](./security.md) — what a module can reach on your host, how import pins are verified end to end, and the licence terms for self-hosting.
 
 ## Scale to zero
 
@@ -72,8 +72,8 @@ The idle period, how many connections are held at once and how long the host's o
 
 ## Licensing for self-hosting
 
-You may self-host Telo to run your own commercial products and services. Offering Telo itself as a managed service needs a commercial licence; the terms are in [Licensing](/learn/licensing).
+You may self-host Telo to run your own commercial products and services. Offering Telo itself as a managed service needs a commercial licence; the terms are in [Licensing](../guides/licensing.md).
 
 ## Maturity
 
-Telo is pre-1.0 and not yet recommended for production use. Breaking changes ship in minor releases, so pin your imports and expect to update manifests on upgrade — see [Upgrades & version skew](/deploy/upgrades).
+Telo is pre-1.0 and not yet recommended for production use. Breaking changes ship in minor releases, so pin your imports and expect to update manifests on upgrade — see [Upgrades & version skew](./upgrades.md).

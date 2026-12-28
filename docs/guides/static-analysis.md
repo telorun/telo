@@ -54,11 +54,11 @@ Worth knowing so you calibrate what "no issues found" means:
 - **Runtime data.** The contract is enforced at dispatch, so a violation is a
   clean `ERR_INPUT_INVALID` — but it is found when the call happens.
 
-Those are what [tests](/build/testing) are for.
+Those are what [tests](../build/testing.md) are for.
 
 ## The loop
 
-**1. In the editor.** The [VS Code extension](/build/vscode) runs the same
+**1. In the editor.** The [VS Code extension](../../ide/vscode/README.md) runs the same
 analyzer as you type, with completions and go-to-definition driven by the same
 schemas. This is where most errors should die.
 
@@ -124,13 +124,13 @@ manifest.yaml:14:5  error  No Telo.Definition found for kind "Http.Srver".  UNDE
 ```
 
 `file:line:column`, severity, message, code. Search the
-[diagnostics reference](/reference/diagnostics) for the **code** — the message
+[diagnostics reference](../reference/diagnostics.md) for the **code** — the message
 contains your resource names, the code is stable.
 
 Errors fail the command; warnings do not. A warning flags something suspicious
 rather than broken — an unused declaration, a deprecated kind or spelling, a
 name that breaks the casing convention. The
-[diagnostics reference](/reference/diagnostics) marks each warning with ⚠️.
+[diagnostics reference](../reference/diagnostics.md) marks each warning with ⚠️.
 A diagnostic of a lower severity prints `info` or `hint` instead, and carries
 that label as its `-o json` `severity`; it counts as a warning and never fails
 the command.
@@ -156,7 +156,7 @@ Three questions, in order:
    [hub](https://hub.telo.run).
 2. **Is the name in scope here?** `CEL_UNKNOWN_FIELD` names the path it could
    not resolve. Scope depends on *where* the expression is written — the table
-   in [`!ref` and `!cel`](/learn/refs-and-cel) lists every name and where it
+   in [`!ref` and `!cel`](./refs-and-cel.md) lists every name and where it
    exists.
 3. **Can it be null?** `CEL_NULLABLE_ACCESS` means the schema admits `null`.
    Guard it: `error != null && error.code`, or a ternary. The classic case is
@@ -184,7 +184,7 @@ parent.
 
 ## See also
 
-- [Diagnostics reference](/reference/diagnostics) — the codes, with what
+- [Diagnostics reference](../reference/diagnostics.md) — the codes, with what
   triggers it and how to fix it.
-- [`!ref` and `!cel`](/learn/refs-and-cel) — the scope table question 2 refers to.
-- [Testing your manifests](/build/testing) — for the errors no analyzer can find.
+- [`!ref` and `!cel`](./refs-and-cel.md) — the scope table question 2 refers to.
+- [Testing your manifests](../build/testing.md) — for the errors no analyzer can find.

@@ -431,4 +431,4 @@ signature when it is created: defaults are filled, arguments that do not satisfy
 A module whose own `telo.yaml` declares a `Telo.Function` or a
 `extends: Telo.Callable` kind uses syntax older runtimes reject; declare the
 release that carries it under `requires: telo:` — see
-[Declaring runtime requirements](./declaring-runtime-requirements.md).
+[Declaring runtime requirements](../release/runtime-requirements.md).

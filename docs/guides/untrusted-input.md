@@ -513,6 +513,6 @@ a cell as if a person had typed it, so a formula runs.
 5. Leave `neutralizeFormulas` on for a file a person opens.
 6. Give no secret a default.
 
-See [Security & supply chain](/deploy/security) for what Telo does and does not
-isolate, and [Catching errors early](/learn/static-analysis) for how `telo check`
+See [Security & supply chain](../deploy/security.md) for what Telo does and does not
+isolate, and [Catching errors early](./static-analysis.md) for how `telo check`
 reads these manifests.

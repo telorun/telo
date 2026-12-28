@@ -1,6 +1,6 @@
 # Release model, Telo half — guide
 
-Loaded when working under `analyzer/nodejs/src/release/`. **The release model itself — units, anchors, fragments, ledger, edge graph, groups, version planning, candidates, changelogs — is `@telorun/release`** (`release/nodejs/CLAUDE.md`, MIT, off the telo line). The RULES every change follows (a fragment for every change to a released unit, pre-1.0 minors) are in the root `CLAUDE.md`; the evidence half of the `telo` ecosystem, publishing and the Telo-only subcommands are in `cli/nodejs/CLAUDE.md`. Guide: `docs/extend/releasing-modules.md`.
+Loaded when working under `analyzer/nodejs/src/release/`. **The release model itself — units, anchors, fragments, ledger, edge graph, groups, version planning, candidates, changelogs — is `@telorun/release`** (`release/nodejs/CLAUDE.md`, MIT, off the telo line). The RULES every change follows (a fragment for every change to a released unit, pre-1.0 minors) are in the root `CLAUDE.md`; the evidence half of the `telo` ecosystem, publishing and the Telo-only subcommands are in `cli/nodejs/CLAUDE.md`. Guide: `docs/release/modules.md`.
 
 This directory is the **pure, browser-safe half of what only Telo has**: the `telo` ecosystem adapter, the Telo `telo-workspace.yaml` reader, and the module-shaped pieces. Nothing here plans a version.
 
@@ -19,5 +19,5 @@ This directory is the **pure, browser-safe half of what only Telo has**: the `te
 ## Where to look
 
 - "will this change bump anything, and why?" → `release/nodejs/src/release-plan.ts`; for a module, the payload digest here and `cli/nodejs/src/bundle/module-payload.ts` (the one payload builder publish and release share).
-- "what may the marker say, and who reads which half?" → `release/nodejs/src/marker-schema.ts` and `release-settings.ts` (`release:`), `workspace-schema.ts` / `workspace-config.ts` here, `analyzer/nodejs/src/workspace-env/`, `packages/ide-support/src/workspace/` (diagnostics, completion), `docs/guides/workspaces.md`.
+- "what may the marker say, and who reads which half?" → `release/nodejs/src/marker-schema.ts` and `release-settings.ts` (`release:`), `workspace-schema.ts` / `workspace-config.ts` here, `analyzer/nodejs/src/workspace-env/`, `packages/ide-support/src/workspace/` (diagnostics, completion), `docs/release/workspace-file.md`.
 - the Telo ecosystem's evidence half → `cli/nodejs/src/release/` (`workspace.ts` discovery, `evidence.ts`, `telo-host.ts`, `targets.ts` the cascade + import graph).

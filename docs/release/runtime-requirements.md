@@ -63,7 +63,7 @@ files and in every sibling it imports by relative path. It is one of three value
 - **`>=<version>`** — the lowest published telo that reads the module's syntax.
 - **`>=unreleased`** — no published telo reads it yet: the module adopts syntax that is still
   pending. A released telo answers `MODULE_REQUIRES_NEWER_RUNTIME`; a build of the unreleased
-  telo (`X+unreleased`) satisfies it. When the release branch's release PR versions the telo line, `telo release apply`
+  telo (`X+unreleased`) satisfies it. When a plan versions the telo line, `telo release apply`
   (candidate or final) rewrites every `>=unreleased` in the workspace's manifests to the
   surface of the version it gave the telo line. A `>=unreleased` in a plan that moves no telo
   version fails `telo release check`: no release would carry the syntax it waits for.
@@ -144,9 +144,8 @@ restrictions:
 ```
 
 It is met by every runtime whose version lacks `+unreleased`, overlaps any numbered floor and
-never `>=unreleased`. When the release PR versions the telo line, `telo release apply` writes the
-surface it gave the line (`<0.142.0`), as it does for the floor; the release record carries the
-resolved ceiling to main. A `<unreleased` in a plan that moves no telo version fails
+never `>=unreleased`. When a plan versions the telo line, `telo release apply` writes the
+surface it gave the line (`<0.142.0`), as it does for the floor. A `<unreleased` in a plan that moves no telo version fails
 `telo release check` (`RESTRICTION_CEILING_STRANDED`), and `telo publish` refuses one still
 unresolved. A ceiling at the line's own surface is accepted by `telo publish` while a candidate
 CLI of that release is published.
@@ -173,11 +172,34 @@ by `>=0.0.0`) while keeping its keys, so `requires.telo` is the static floor alo
 inside an entry still counts. The version step rewrites a `>=unreleased` inside an entry the same
 way it does in `requires:`.
 
-**A ceiling found after publish.** A published `telo.yaml` is fixed, so you cannot amend it. You
-publish a later version whose entries cover the broken ones. See
-[Releasing modules](./releasing-modules.md#restricting-a-published-version).
+**A ceiling found after publish** is stated from a later version:
+[restricting a published version](#restricting-a-published-version).
 
-### What a restriction means
+## Restricting a published version
+
+A published `telo.yaml` is fixed: consumer pins hash it and publish refuses different bytes at the
+same version. So a ceiling found after publishing (a telo release or a Node major that breaks the
+module) is stated by publishing a later version whose `restrictions:` entries cover the broken ones:
+
+```yaml
+version: 1.2.1
+restrictions:
+  - versions: ">=1.2.0"
+    requires: { telo: "<0.122.0" }
+    reason: Lookup never returns on telo 0.122.0 and later; a fix ships in 1.3.0.
+```
+
+- A restriction only changes selection. A pin on the covered version keeps loading, because the
+  gate reads that version's own bytes; `telo upgrade` and the editor skip it and name the reason.
+- The fixed later version is selected as usual: a release whose own range accepts the runtime and
+  which no newer entry covers.
+- A range with no upper bound runs through the declaring version: `">=1.2.0"` written at 1.2.0
+  covers 1.2.0 and 1.2.1 once `telo release apply` moves the document to 1.2.1, and no further.
+- An entry a later version omits still holds. Lifting is restating the key from a later version
+  with an entry covering the same versions (`">=1.2.0 <=1.2.1"` with `telo: ">=0.121.0"`); a key
+  not restated keeps its older statement.
+
+## What a restriction means
 
 - **At load**, a version's range is its own `requires` narrowed by its own entries that cover it.
   The gate reads only the pinned version's own bytes, so a pinned run stays deterministic and

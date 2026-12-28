@@ -57,7 +57,7 @@ Two properties matter when you configure a supervisor:
 
 Cancellation is cooperative: a controller that never checks its cancellation
 token runs to its natural end. See
-[Invoke cancellation](/reference/kernel/invoke-cancellation).
+[Invoke cancellation](../../kernel/docs/invoke-cancellation.md).
 
 ## Exit codes
 
@@ -70,7 +70,7 @@ token runs to its natural end. See
 
 `telo run` exits with the application's own status, so a code of 2 after the
 manifest path is the application's. The CLI's contract for every command is
-[Exit status](/learn/telo-cli#exit-status).
+[Exit status](../../cli/README.md#exit-status).
 
 **Start containers with `--no-input`.** Without it, a run whose stdin and stderr
 are both a terminal (`docker run -it`, a Kubernetes pod with `tty: true`) asks
@@ -81,7 +81,7 @@ passes it. Use `CMD ["telo", "run", "--no-input", "."]`.
 An init failure is reported by root cause, not by count: the kernel classifies
 which resources actually failed and which were merely blocked behind them, so
 the message names the one you have to fix. See
-[Resource lifecycle](/reference/kernel/resource-lifecycle).
+[Resource lifecycle](../../kernel/docs/resource-lifecycle.md).
 
 ## Health checks
 
@@ -215,7 +215,7 @@ mounted writable:
 | The `.telo/cache/` cache root | Derived entries (compiled validators, the analysis stamp, emitted CEL) are written beside the warmed controllers. | Never, with a cache warmed by `telo install`. A cache root that cannot be written is read as it is, and what it lacks is recomputed on every start. |
 | `TELO_HOST_STATE_DIR`, or the path of each `Telo.DurableDirectory` need | The application's persistent files. The directory must already be writable by the running uid; a fresh Docker named volume mounted at a path the image does not have is root-owned and boots as `ERR_NEED_DIRECTORY_UNUSABLE`. | The application declares a durable directory. Create and `chown` the mount point in the image (`RUN mkdir -p /var/lib/app && chown node:node /var/lib/app`), or `chown` the volume for a uid other than 1000. |
 | `/tmp` | The temporary directory controllers using one expect, and the fallback unpack root of a packaged binary. | A controller or the application uses it; a plain HTTP application booted without it. Mount a tmpfs or `emptyDir` as a matter of course. |
-| `TELO_APP_DIR` | Where a [packaged binary](/learn/packaging-an-app) unpacks itself. | The container runs a packaged binary rather than `telo`. With no writable location the binary refuses to start and names the variable. |
+| `TELO_APP_DIR` | Where a [packaged binary](../guides/packaging-an-app.md) unpacks itself. | The container runs a packaged binary rather than `telo`. With no writable location the binary refuses to start and names the variable. |
 | A `Telo.FileSink` `destination:`, or `--debug`'s `.telo.debug.jsonl` | Wherever you point them. | You use them. |
 
 Prove the combination before shipping it: `docker run --read-only --network none
@@ -300,23 +300,23 @@ Notes specific to Telo:
   stage puts every controller and imported manifest under the `.telo/cache/`
   root, so boot does no network I/O. In a monorepo that root is beside
   `telo-workspace.yaml`, not beside the manifest — see
-  [where the cache lands](/deploy/docker#where-the-cache-lands). A published
+  [where the cache lands](./docker.md#where-the-cache-lands). A published
   application is warmed the same way, `telo install oci://<host>/<repo>@<version>`,
   child applications and the files a local module's `sources:` stages included,
   and then starts with its registry unreachable — see
-  [Install a published application](/deploy/docker#install-a-published-application).
+  [Install a published application](./docker.md#install-a-published-application).
 - **The `.telo/cache/` tree is read-only at run time** and identical in every replica,
   so it needs no volume and creates no shared state. Replicas are independent
   processes; nothing in the kernel coordinates between them. Coordination you
   want is declared — see the `lease`, `idempotency`, and `rate-limit` modules in
-  the [standard library](/reference/standard-library), and
-  [durable execution](/learn/durable-execution) for work that must survive a
+  the [standard library](../reference/standard-library.md), and
+  [durable execution](../guides/durable-execution.md) for work that must survive a
   replica dying.
 - **A read-only cache root** is read as it is and never added to;
   `--no-cache-write` asks the same of a writable one.
 - **Provide the needs** the application declares — `telo needs report` lists
   them — as env entries, volumes, or the host values below.
-  [Providing needs](/learn/providing-needs).
+  [Providing needs](../guides/providing-needs.md).
 - One `telo` process is one Node.js process. Scale with replicas.
 - **Boot may touch your database.** A declared schema (`Sql.Schema` on a
   backend) reconciles tables at boot, a durable journal creates its own tables,
@@ -327,13 +327,13 @@ Notes specific to Telo:
   needs the DDL grant — see each module's own docs on the hub.
 - **Pin the kernel image AND the module pins together.** A module published
   against a newer Telo declares a floor the pinned image may not meet; see
-  [Upgrades & version skew](/deploy/upgrades).
+  [Upgrades & version skew](./upgrades.md).
 
 ## Persistent state and replicas
 
 An application asks for disk that outlives a restart with a
 `Telo.DurableDirectory` need, and the need's `access` parameter is the contract
-the host must honour ([Durable directories](/learn/providing-needs#durable-directories)):
+the host must honour ([Durable directories](../guides/providing-needs.md#durable-directories)):
 
 - **`single-writer`** (the default) — at most one running instance has the
   directory at any moment, a rollout included. SQLite relies on it. On
@@ -418,7 +418,7 @@ resource and, inside a dispatch, the trace and span ids. Values bound to
 an env var of your choosing and read it in `logging:`; the level defaults to
 `info`, and sampling is off — when enabled, `error` and above are not sampled by
 default. Silence per-request access logs by raising the HTTP module's import to
-`warn` ([Logging](/build/logging#raising-verbosity-for-one-dependency)).
+`warn` ([Logging](../guides/logging.md#raising-verbosity-for-one-dependency)).
 
 **Traces over OTLP.** Tracing is off until a trace sink is attached. The `otlp`
 module's `Otlp.TraceSink` exports spans as OTLP/JSON to the endpoint you give
@@ -456,14 +456,14 @@ With `OTLP_ENDPOINT` unset the sink is not attached and tracing stays off.
 `Otlp.Sink` ships log records the same way. A span never carries inputs or
 outputs. **There is no metrics signal**: counters and latency distributions are
 aggregations over exported spans, computed by the backend. See
-[Logging](/build/logging) and [Tracing](/build/tracing).
+[Logging](../guides/logging.md) and [Tracing](../guides/tracing.md).
 
 ## Runtime configuration
 
 Everything the application itself needs is declared on `Telo.Application` as
 `variables:`, `secrets:` and `ports:`, each bound to a host environment
-variable — see [Application environment variables](/reference/kernel/application-env-variables)
-and [Application ports](/reference/kernel/application-ports). A manifest-declared
+variable — see [Application environment variables](../../kernel/docs/application-env-variables.md)
+and [Application ports](../../kernel/docs/application-ports.md). A manifest-declared
 name is bound by the kernel, not read ad-hoc: once an Application declares `PORT`
 in its `ports:` block, that variable is served through `ports.http` and reading
 `process.env.PORT` from inside a controller returns `undefined` by design, so a
@@ -472,7 +472,7 @@ declared binding cannot be bypassed.
 The variables the runtime reads itself — the host values, `TELO_NEED_*`, the
 cache, registry and egress settings, the packaged-app switches — and which of
 them are hidden from controllers are in
-[Environment variables](/reference/environment-variables).
+[Environment variables](../reference/environment-variables.md).
 
 ## Memory
 
@@ -538,13 +538,13 @@ of deployment, before starting the unit, so the first boot does not depend on th
 
 ## See also
 
-- [Docker image](/deploy/docker) — packaging and cache warming.
-- [Upgrades & version skew](/deploy/upgrades) — moving pins and images without
+- [Docker image](./docker.md) — packaging and cache warming.
+- [Upgrades & version skew](./upgrades.md) — moving pins and images without
   stranding one behind the other.
-- [Security & supply chain](/deploy/security) — pinning, verification, and what
+- [Security & supply chain](./security.md) — pinning, verification, and what
   a module can reach.
-- [Diagnostics reference](/reference/diagnostics) — every error code, and what
+- [Diagnostics reference](../reference/diagnostics.md) — every error code, and what
   to do about it.
-- [Logging](/build/logging) — levels, sinks, redaction, sampling.
-- [Environment variables](/reference/environment-variables) — everything the runtime reads, and what it hides.
-- [Providing needs](/learn/providing-needs) — durable directories, public addresses and the needs report.
+- [Logging](../guides/logging.md) — levels, sinks, redaction, sampling.
+- [Environment variables](../reference/environment-variables.md) — everything the runtime reads, and what it hides.
+- [Providing needs](../guides/providing-needs.md) — durable directories, public addresses and the needs report.

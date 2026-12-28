@@ -29,7 +29,7 @@ Deciding whether Telo fits your team? Start with [Compared to low-code platforms
 # Reconcile your manifest into a running application
 $ telo ./examples/todo-app
 
-{"time":"2026-11-01T10:29:16.386Z","level":"INFO","severity":9,"msg":"Listening","resource":{"kind":"HttpServer.Server","name":"server","id":"HttpServer.Server.server"},"attributes":{"server.address":"0.0.0.0","server.port":8077,"url.scheme":"http"},"event_name":"http.server.started"}
+{"time":"2026-11-01T10:29:16.386204117Z","level":"INFO","severity":9,"msg":"Listening","resource":{"kind":"HttpServer.Server","name":"server","id":"HttpServer.Server.server"},"attributes":{"server.address":"0.0.0.0","server.port":8077,"url.full":"http://localhost:8077","url.scheme":"http"},"event_name":"http.server.started"}
 ```
 
 (On a terminal the same record prints human-readable and coloured.)

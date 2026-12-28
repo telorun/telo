@@ -138,6 +138,6 @@ deploys nothing by itself.
 | `1` | The work failed: a rollout that failed or timed out, a refusal by the control plane, an application `telo check` refuses (nothing is uploaded), a credential that is missing or not accepted, or `status --exit-code` with a stage behind. The reason is on stderr as `error  <message>  <code>`, and in `problem` under `-o json`. |
 | `2` | The invocation was refused before anything was sent: an unknown command or flag, a value only a person could have typed (a bare `NAME` with nobody at a terminal, `apps delete` without `--yes`), a `--from-file` that is not UTF-8 or over 32 KiB. |
 
-The `ERR_DEPLOY_*` codes are listed in [Diagnostics](/reference/diagnostics#deploying);
+The `ERR_DEPLOY_*` codes are listed in [Diagnostics](../reference/diagnostics.md#deploying);
 the control plane's own refusal and outcome codes are in the
 [deploy protocol's specification](../../packages/deploy-protocol/README.md).

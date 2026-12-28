@@ -46,10 +46,10 @@ The kernel knows nothing about HTTP, SQL, or AI. Each kind is declared by a
 - an **`extends:`**, saying what it is, down to its lifecycle role;
 - an **implementation**: a controller written in code, or a template that
   composes kinds that already exist, written in the manifest itself — see
-  [Templated definitions](/extend/templated-definitions).
+  [Templated definitions](../extend/templated-definitions.md).
 
 That is the whole extension mechanism. A kind you write yourself is
-indistinguishable from `Http.Server` — see [Authoring a module](/extend/authoring-a-module).
+indistinguishable from `Http.Server` — see [Authoring a module](../extend/authoring-a-module.md).
 
 The declaration states the kind's whole contract, so the language its
 controller is written in is invisible to a manifest that uses the kind. The
@@ -141,7 +141,7 @@ another resource's CEL can read it.
 a socket actually got, an endpoint a negotiation produced — is reported by the
 controller when it knows it, and published under `resources.<name>.status.<field>`.
 Because it only exists once something has run, reading it in a field that
-resolves at startup is a static error. See [Observed state](/reference/kernel/observed-state).
+resolves at startup is a static error. See [Observed state](../../kernel/docs/observed-state.md).
 
 ## Composition instead of glue
 
@@ -151,9 +151,9 @@ Wiring resources together is itself declarative:
   accepts, so a wrong reference is caught before anything runs.
 - **`!cel`** computes a value from what is in scope at that point.
 - **`Telo.Sequence`**, a built-in kind that needs no import, orders steps, with
-  conditionals, loops, and error handling — see [Composing behaviour](/learn/composing-behaviour).
+  conditionals, loops, and error handling — see [Composing behaviour](./composing-behaviour.md).
 
-Both tags are covered in [`!ref` and `!cel`](/learn/refs-and-cel).
+Both tags are covered in [`!ref` and `!cel`](./refs-and-cel.md).
 
 ## Why it is static
 
@@ -167,6 +167,6 @@ bounds.
 
 ## Next
 
-- [Your first HTTP API](/learn/first-http-api) — build one.
-- [`!ref` and `!cel`](/learn/refs-and-cel) — the syntax this all rests on.
-- [Glossary](/learn/glossary) — every term on this page, defined.
+- [Your first HTTP API](./first-http-api.md) — build one.
+- [`!ref` and `!cel`](./refs-and-cel.md) — the syntax this all rests on.
+- [Glossary](./glossary.md) — every term on this page, defined.

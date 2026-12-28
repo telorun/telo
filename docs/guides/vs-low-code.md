@@ -23,7 +23,7 @@ deliberately avoids connector counts and pricing, both of which change monthly.
 
 | | What you build | Where it runs | Source of truth | Extending it | License |
 | --- | --- | --- | --- | --- | --- |
-| **Telo** | A business application — data screens, HTTP APIs, processes, jobs, agents | Your own container, one process | YAML in your repo | A `Telo.Definition` + controller, in TypeScript (Rust for some native modules) | MIT runtime, SDK and standard library; fair-code deploy stack and Studio (Sustainable Use), see [Licensing](/learn/licensing) |
+| **Telo** | A business application — data screens, HTTP APIs, processes, jobs, agents | Your own container, one process | YAML in your repo | A `Telo.Definition` + controller, in TypeScript (Rust for some native modules) | MIT runtime, SDK and standard library; fair-code deploy stack and Studio (Sustainable Use), see [Licensing](./licensing.md) |
 | **n8n** | An automation between SaaS apps | n8n Cloud, or a self-hosted server | The n8n database; JSON export | A custom node in n8n's SDK | Fair-code (Sustainable Use) |
 | **Windmill** | Scripts and flows, developer-first | Windmill Cloud, or a self-hosted server + workers | Scripts in git, synced to the workspace | Ordinary code in TS/Python/Go | AGPL-3.0 (+ enterprise edition) |
 | **Node-RED** | A message flow, often at the edge | A Node-RED server you host | `flows.json` | A custom node package on npm | Apache-2.0 |
@@ -87,7 +87,7 @@ Telo is the only one where the canvas and the file are the same artifact in
 both directions. You can draw a topology in [studio](https://github.com/telorun/platform/blob/main/docs/studio.md), commit
 the YAML, have a colleague review the diff in a pull request, edit it by hand in
 Vim, and reopen it on the canvas unchanged. That round-trip is a hard design
-constraint — see [How Telo works](/learn/how-telo-works) — not a feature that
+constraint — see [How Telo works](./how-telo-works.md) — not a feature that
 happens to work today.
 
 The consequence for your team: the same manifest is legible to a developer in a
@@ -112,7 +112,7 @@ answers the same questions without executing anything: does this reference
 resolve, does this expression type-check against the schema of the thing it
 reads, can this resource ever be reached. That is what makes a manifest safe to
 refactor, and it is why the analyzer is a first-class package rather than a lint
-script. See [Catching errors early](/learn/static-analysis).
+script. See [Catching errors early](./static-analysis.md).
 
 ## Extending and sharing
 
@@ -124,7 +124,7 @@ first-class path to your own.
   a controller implementing it. It is not a plugin in a vendor SDK; it is the
   same mechanism every built-in kind uses.
 - **A kind is declared in the language it is used from.** Its fields, how they
-  are type-checked and — for a [templated kind](/extend/templated-definitions) —
+  are type-checked and — for a [templated kind](../extend/templated-definitions.md) —
   its behaviour are manifest documents, so an extension is visible to the
   editor and the checker rather than code beside the canvas.
 - **Controllers are language-neutral by design.** Today you extend Telo in
@@ -154,7 +154,7 @@ over there and does not here.
 | Performance | A step is an in-process call — no queue hop, no per-step persistence; expressions and schemas compile once at load | Per-step orchestration overhead, plus a network round trip per connector call on the hosted platforms |
 | Load testing | `Benchmark.Suite` — a resource in the same manifest, with p99 thresholds that fail CI | An external tool, if the platform can be driven by one |
 | Observability | Structured logging, OTLP tracing, `--inspect` for a live topology | A per-execution log viewer |
-| Durable state | Durable runs record each step, so a crash and restart continue where the work stopped; see [Durable execution](/learn/durable-execution) | Built in on the workflow platforms |
+| Durable state | Durable runs record each step, so a crash and restart continue where the work stopped; see [Durable execution](./durable-execution.md) | Built in on the workflow platforms |
 
 The performance difference is architectural rather than a matter of tuning. An
 automation platform schedules an execution, then moves it between nodes through
@@ -177,15 +177,15 @@ An ordinary Telo sequence runs inside one process and does not persist state
 across a crash. Work that must survive one — a payment, an order across several
 systems, a wait of days for an approval — is declared as a durable run, which
 records each step as it completes and continues after a restart. Durable
-execution ships today; the [guide](/learn/durable-execution) says what is
+execution ships today; the [guide](./durable-execution.md) says what is
 recorded and where it applies, and the automation platforms still have the
 larger catalogue of ready-made connectors to wait on.
 
 ## Where Telo is weaker
 
 - **No enterprise identity or tenancy yet.** The standard library checks access
-  tokens from an identity provider, and has sessions, API keys and authorization
-  rules on routes. It has no user directory kept in a database, no ready-made
+  tokens from an identity provider, and has users kept in your own database,
+  sessions, API keys and authorization rules on routes. It has no ready-made
   single sign-on through OpenID Connect or SAML, no SCIM, no organizations or
   tenant isolation, and screens do not yet change with who is signed in.
 - **No record history or spreadsheet import.** A log of who changed which record,
@@ -196,7 +196,7 @@ larger catalogue of ready-made connectors to wait on.
   consumer-facing frontend is still yours to write.
 - **No hosted offering yet.** You host it yourself: on your computer with one command, or on
   machines and clusters of your own with a control plane and its agent
-  ([Deploy](/deploy)).
+  ([Deploy](../deploy/overview.md)).
 - **A small connector catalogue** next to any established automation platform.
 - **Not aimed at non-programmers.** The editor lowers the cost of authoring for
   a developer; it does not make a manifest something an operations analyst will
@@ -222,8 +222,8 @@ and extended with capabilities nobody sells as a connector.
 
 ## Next
 
-- [How Telo works](/learn/how-telo-works) — the model underneath all of this.
-- [Coming from somewhere else](/learn/coming-from) — the same exercise for web
+- [How Telo works](./how-telo-works.md) — the model underneath all of this.
+- [Coming from somewhere else](./coming-from.md) — the same exercise for web
   frameworks, Kubernetes and Terraform.
-- [Your first HTTP API](/learn/first-http-api) — build one and judge for
+- [Your first HTTP API](./first-http-api.md) — build one and judge for
   yourself.

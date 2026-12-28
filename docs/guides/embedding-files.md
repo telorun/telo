@@ -106,5 +106,5 @@ something a `Telo.Bytes` slot would not accept.
 
 ## See also
 
-- [`!ref` and `!cel`](/learn/refs-and-cel) — the other two tags.
-- [Diagnostics](/reference/diagnostics) — every `INCLUDE_*` code.
+- [`!ref` and `!cel`](./refs-and-cel.md) — the other two tags.
+- [Diagnostics](../reference/diagnostics.md) — every `INCLUDE_*` code.

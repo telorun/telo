@@ -1,40 +1,51 @@
 ---
-description: "Declare a repo as a Telo workspace with telo-workspace.yaml: one module cache, where modules live and publish, which paths are not release-relevant, and how far a run may look for .env files."
+slug: /learn/workspaces
+description: "telo-workspace.yaml declares what a project releases and where each unit publishes, which paths are not release-relevant, and, in a Telo project, how runs resolve .env files."
 ---
 
 # Workspaces
 
-A repo holding more than one Telo module or application declares itself a
-**workspace** with a `telo-workspace.yaml` at its root.
+A `telo-workspace.yaml` at the root of a project declares it a **workspace**.
+`release:` says what the project releases and where each thing publishes. Every
+path the release system names (a unit key, a ledger entry, a changelog fragment,
+a unit's version) is relative to the directory holding the file.
 
-**Its location is what matters most.** The kernel walks up from an entry manifest
-looking for it and anchors the module cache (`.telo/cache`) at the directory that holds
-it, so every app in your repository resolves a shared dependency once into one cache
-instead of once per app. The same location bounds the walk that collects `.env`
-files, and every path the release system names — a module key, a ledger entry, a
-changelog fragment, a unit's version — is relative to it.
+Most workspaces need very little. A single-destination project of packages is
+this:
 
-**For a deployment**, the marker decides where `telo install` writes the cache and
-where `telo run` looks for it: an image that copies only the app directory ships
-no cache at all, and one that copies the marker must copy the `.telo/cache` tree beside
-it. `TELO_CACHE_DIR` overrides both — see
-[where the cache lands](/deploy/docker#where-the-cache-lands).
+```yaml
+release:
+  ecosystems:
+    docker: { registry: ghcr.io/acme }
+  units:
+    - { path: packages/*, ecosystem: npm }
+    - { path: apps/api, ecosystem: [npm, docker] }
+```
+
+and a project of Telo modules is two keys:
+
+```yaml
+release:
+  ecosystems:
+    telo: { registry: oci://ghcr.io/acme }
+  units:
+    - { path: modules/*, ecosystem: telo }
+```
 
 The file is **optional**, and so is every block in it. A marker whose whole
-content is comments is a valid one: it anchors the cache and bounds the env walk,
-which is all a session workspace ever needs.
+content is comments is a valid one.
 
 ## Every field lives in a block scoped to what it governs
 
-`release:` is read by `telo release` — what the workspace releases, where each
-thing publishes, which paths are not release-relevant. `env:` is read by `telo run` when
-it resolves a manifest's environment. Nothing reads across: a run never consults
-`release.units`, which is why a manifest under `examples/`, in no release
-subtree at all, still gets the full env walk.
+`release:` is read by `telo release` (and `telo-release`): what the workspace
+releases, where each thing publishes, which paths are not release-relevant.
+`env:` is read by `telo run` when it resolves a manifest's environment. Nothing
+reads across: a run never consults `release.units`, which is why a manifest under
+`examples/`, in no release subtree at all, still gets the full env walk.
 
 Here is every key, with the default each omission falls back to. For how the
 `release:` block is used end to end, see
-[Versioning and releases](./versioning-and-releases.md).
+[Versioning and releases](./overview.md).
 
 ```yaml
 # telo-workspace.yaml — the anchor. Its LOCATION is what unit keys, ledger
@@ -68,9 +79,9 @@ release:
   # Per-ecosystem defaults: any key an ecosystem reads at an anchor may be set
   # here instead, and an anchor's own settings override it.
   ecosystems:
-    telo: { registry: oci://ghcr.io/telorun }
-    docker: { registry: ghcr.io/telorun }
-    helm: { registry: oci://ghcr.io/telorun/charts }
+    telo: { registry: oci://ghcr.io/acme }
+    docker: { registry: ghcr.io/acme }
+    helm: { registry: oci://ghcr.io/acme/charts }
     pypi: { registry: https://pypi.org/simple }
 
   # The release units. A unit is a directory with one version, one changelog
@@ -84,13 +95,13 @@ release:
 
     # Object form. This subtree overrides the destination at its `telo` anchor.
     - path: vendor/aws/*
-      ecosystem: { telo: { ".": { registry: oci://ghcr.io/telorun/aws } } }
+      ecosystem: { telo: { ".": { registry: oci://ghcr.io/acme/aws } } }
 
     # One unit, several ecosystems: an npm package and its Rust twin share ONE
     # version and one changelog. Anchors are literal directories inside the
     # unit. `version` says which file holds the version, because two anchors
     # keep one.
-    - path: kernel
+    - path: engine
       ecosystem: { npm: nodejs, cargo: [rust, rust/macros] }
       version: nodejs/package.json
 
@@ -104,7 +115,7 @@ release:
       version: package.json
 
     # No ecosystem: the unit declares its version and what it ships.
-    - path: ide/vscode
+    - path: extension
       version: package.json
       payload: { command: pnpm exec vsce ls --no-dependencies }
 
@@ -120,7 +131,7 @@ release:
 
     # A bundled package: a bundler metafile whose inputs from other units are
     # inline edges.
-    - { path: packages/language-server, ecosystem: npm, metafile: dist/meta.json }
+    - { path: packages/bundle, ecosystem: npm, metafile: dist/meta.json }
 
     # A change only to this subtree's docs DOES ask for a fragment here.
     - path: vendor/acme/*
@@ -150,16 +161,6 @@ env:
     - .env.production
     - name: .env.local
       sensitive: true
-```
-
-Most workspaces need far less. A single-destination repo of modules is two keys:
-
-```yaml
-release:
-  ecosystems:
-    telo: { registry: oci://ghcr.io/acme }
-  units:
-    - { path: modules/*, ecosystem: telo }
 ```
 
 ### What a unit entry holds
@@ -199,7 +200,7 @@ release:
   shown as its name in the plan. Default: the last segment of its key; the unit at
   the workspace root has none, so a `{name}` tag format needs one there.
 - **`tagFormat`** — the tag format for this entry, winning over the block's. See
-  [Releasing modules](../extend/releasing-modules.md#tags).
+  [Tags](./commands.md#tags).
 - **`ignore`**, **`maxBump`** — as the block's, for this entry.
 
 An ecosystem's own keys sit at an anchor or in `release.ecosystems.<ecosystem>`,
@@ -233,8 +234,8 @@ ledger entry recorded.
 ## Where units publish
 
 A module's ref is its registry base plus its **own directory name** — so
-`vendor/aws/s3` under `oci://ghcr.io/telorun/aws` publishes to
-`oci://ghcr.io/telorun/aws/s3`; an image is `<registry>/<name>`, a chart
+`vendor/aws/s3` under `oci://ghcr.io/acme/aws` publishes to
+`oci://ghcr.io/acme/aws/s3`; an image is `<registry>/<name>`, a chart
 `<registry>/<Chart.yaml name>`, a Python project `<registry>/<normalized name>`.
 A `telo`, `docker` or `helm` anchor whose cascade ends with no `registry` is
 `NO_DESTINATION_KNOWN` (a `pypi` anchor without one simply has no destination), reported by `check`, `order` and
@@ -250,6 +251,23 @@ anything:
   workspace assigns `modules/sql`, whatever base and depth the importer sits at,
   so a target the workspace does not release — a library inside another
   module's directory, say — has no ref to write (`IMPORT_TARGET_NOT_RELEASED`).
+
+## Telo projects
+
+The rest of this page is what the marker means to Telo itself.
+
+**Its location is what matters most.** The kernel walks up from an entry manifest
+looking for it and anchors the module cache (`.telo/cache`) at the directory that
+holds it, so every app in the workspace resolves a shared dependency once into one
+cache instead of once per app. The same location bounds the walk that collects
+`.env` files. A marker whose whole content is comments still anchors the cache and
+bounds the env walk, which is all a session workspace ever needs.
+
+**For a deployment**, the marker decides where `telo install` writes the cache and
+where `telo run` looks for it: an image that copies only the app directory ships
+no cache at all, and one that copies the marker must copy the `.telo/cache` tree
+beside it. `TELO_CACHE_DIR` overrides both: see
+[where the cache lands](../deploy/docker.md#where-the-cache-lands).
 
 ## Bounding what a run can read
 
@@ -317,7 +335,7 @@ that runs the workspace before writing an entry as `{ name, sensitive }`.
 
 ## Accepting advisories for `telo audit`
 
-`audit:` is read by [`telo audit`](/learn/telo-cli#telo-audit-manifest) alone; no other
+`audit:` is read by [`telo audit`](../../cli/README.md#telo-audit-manifest) alone; no other
 command reads its content. Each `ignore:` entry accepts one advisory until a date:
 
 ```yaml

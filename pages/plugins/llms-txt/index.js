@@ -1,8 +1,10 @@
 const fs = require("fs");
 const path = require("path");
 const matter = require("gray-matter");
-const { substituteVersions } = require("../../lib/version-map");
+const { substituteVersions } = require("../../../scripts/doc-version-markers.cjs");
 const { rewriteMarkdownLinks } = require("../../../scripts/repo-links.cjs");
+
+const { atSiteTag } = require("../remark-repo-links");
 
 const REPO_ROOT = path.resolve(__dirname, "..", "..", "..");
 
@@ -196,7 +198,9 @@ function resolveDoc(
   if (!fs.existsSync(srcFile)) return null;
 
   const raw = fs.readFileSync(srcFile, "utf8");
-  const { data: frontmatter, content: rawContent } = matter(raw);
+  const { data: frontmatter, content: rawContent } = matter(
+    atSiteTag(raw, srcFile, process.env.TELO_SITE_TAG || "main"),
+  );
   // Mirror the remark-versions substitution applied to the rendered site, so
   // the generated markdown companions and llms.txt carry real versions too.
   // The companion lives at a site path, so a relative link would resolve against

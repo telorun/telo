@@ -13,7 +13,7 @@ record kept beside it.
 
 This guide builds an expense run that is approved and then paid, stops it, and
 watches it continue. The runnable version, with a control room that shows each
-run's steps, is [`examples/approval-workflow`](/examples).
+run's steps, is [`examples/approval-workflow`](../../examples/INDEX.md).
 
 ## 1. What is recorded, and when
 
@@ -365,14 +365,14 @@ reported before a run is ever started:
 
 ## See also
 
-- [`examples/approval-workflow`](/examples) — the runnable version of this
+- [`examples/approval-workflow`](../../examples/INDEX.md) — the runnable version of this
   guide: approve or pay an expense, stop the app while it waits or pays, and
   watch the run continue.
-- [Composing behaviour](/learn/composing-behaviour) — the step grammar this
+- [Composing behaviour](./composing-behaviour.md) — the step grammar this
   records.
-- [Execution zones](/extend/execution-zones) — the mechanism behind
+- [Execution zones](../extend/execution-zones.md) — the mechanism behind
   `Durable.Idempotent` and the promises a region makes.
-- [Durable execution specification](/reference/kernel/specs/durable-execution) —
+- [Durable execution specification](../../kernel/specs/durable-execution.md) —
   the normative contract a backend implements.
 - The `durable`, `durable-local`, `durable-journal-file` and
   `durable-journal-postgres` modules on [hub.telo.run](https://hub.telo.run) —

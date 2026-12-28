@@ -8,14 +8,14 @@ description: Add new resource kinds to Telo — declare a Telo.Definition, imple
 
 Everything Telo runs is a resource of some *kind* — `Http.Server`, `Telo.Sequence`, `Console.WriteLine`. A module adds new kinds to the runtime. Each kind has two halves:
 
-1. **Declaration** — one `Telo.Definition` document per kind in the module's `telo.yaml`. It registers the kind, names its [role](/reference/kernel/capabilities), points at a controller, and declares the typed input/output schemas.
+1. **Declaration** — one `Telo.Definition` document per kind in the module's `telo.yaml`. It registers the kind, names its [role](../../kernel/docs/capabilities.md), points at a controller, and declares the typed input/output schemas.
 2. **Implementation** — a *controller* package (Node.js, Rust, …) that exports a `create()` function returning an instance which implements the role's entry point.
 
 The kernel binds them: when a resource of your kind is initialized, it loads the controller named by the definition's PURL and calls `create()` to get the live instance.
 
-This guide covers the controller-backed path. Two ways skip the controller entirely and build a kind in YAML: if your kind is a **composition of kinds that already exist**, see [Templated Definitions](/extend/templated-definitions); if it is **one existing kind, specialized** (a preconfigured client, a narrowed variant), `extends` that kind and map its config with `base:` — see [Kind Inheritance](/extend/kind-inheritance). Prefer either whenever it fits; reach for a controller when you need a runtime API the kernel doesn't expose.
+This guide covers the controller-backed path. Two ways skip the controller entirely and build a kind in YAML: if your kind is a **composition of kinds that already exist**, see [Templated Definitions](./templated-definitions.md); if it is **one existing kind, specialized** (a preconfigured client, a narrowed variant), `extends` that kind and map its config with `base:` — see [Kind Inheritance](./kind-inheritance.md). Prefer either whenever it fits; reach for a controller when you need a runtime API the kernel doesn't expose.
 
-This guide walks the smallest real example — `Console.WriteLine` — from declaration to a published, importable kind. For the field-by-field reference, see [Resource Definition](/reference/kernel/resource-definition).
+This guide walks the smallest real example — `Console.WriteLine` — from declaration to a published, importable kind. For the field-by-field reference, see [Resource Definition](../../kernel/docs/resource-definition.md).
 
 ## The module file
 
@@ -31,7 +31,7 @@ exports:
     - writeLine
 ```
 
-`metadata.name` is the module's own name. The prefix on its kinds is the **alias the importer chooses** in its `imports:` map (`Console: oci://…/console@<version>` gives `Console.<Kind>`; another alias gives another prefix). See [Module System](/reference/kernel/modules) for imports, aliases, and exports.
+`metadata.name` is the module's own name. The prefix on its kinds is the **alias the importer chooses** in its `imports:` map (`Console: oci://…/console@<version>` gives `Console.<Kind>`; another alias gives another prefix). See [Module System](../../kernel/docs/modules.md) for imports, aliases, and exports.
 
 ### Provenance
 
@@ -76,7 +76,7 @@ The list is unordered — entries carry equal weight, and the module appears und
 
 A `Telo.Definition` / `Telo.Abstract` may declare its own `categories`, which **replace** its module's for that kind. Use it when a kind belongs somewhere other than the module around it (a retry helper inside a compute module), not to repeat what the module already says.
 
-Categories are the *declared* grouping axis. The other one is derived and needs nothing from you: a kind's `extends` target identifies the contract it implements, so every backend of one abstract is discoverable together — see [Kind Inheritance](/extend/kind-inheritance).
+Categories are the *declared* grouping axis. The other one is derived and needs nothing from you: a kind's `extends` target identifies the contract it implements, so every backend of one abstract is discoverable together — see [Kind Inheritance](./kind-inheritance.md).
 
 ### Deprecating a module or a kind
 
@@ -134,11 +134,11 @@ schema:
   additionalProperties: false
 ```
 
-- **`extends`** — what the kind is. Its chain ends in the role the kernel drives (`Telo.Operation` here). See the [roles](/reference/kernel/capabilities).
-- **`controllers`** — a [Package URL](/reference/kernel/controllers) locating the implementation. `pkg:telo/local/js` means the controller **ships inside the module's own artifact** as a bundle: `path=` is the built `.mjs` a published module carries, and `local_path=` is the TypeScript source it was built from, which the kernel builds on demand while the module is a working copy (Step 3). List one PURL per format or platform to ship a polyglot kind.
+- **`extends`** — what the kind is. Its chain ends in the role the kernel drives (`Telo.Operation` here). See the [roles](../../kernel/docs/capabilities.md).
+- **`controllers`** — a [Package URL](../../kernel/docs/controllers.md) locating the implementation. `pkg:telo/local/js` means the controller **ships inside the module's own artifact** as a bundle: `path=` is the built `.mjs` a published module carries, and `local_path=` is the TypeScript source it was built from, which the kernel builds on demand while the module is a working copy (Step 3). List one PURL per format or platform to ship a polyglot kind.
 
   A module is **one bundle**, and `#WritelineController` names the export inside it that this kind's controller is. Every kind of a module therefore points at the same `path=` / `local_path=` and differs only in its fragment. That is what keeps a module's shared state one module scope: two bundles compiled from one source file are two scopes, and anything the module keeps beside its instances — a registry, a `WeakMap` — silently becomes two of them.
-- **`inputType` / `outputType`** — the typed contract the analyzer checks CEL against. `schema` validates the resource's own config fields. Both carry [`x-telo-*` annotations](/reference/kernel/resource-definition) (`x-telo-eval`, `x-telo-ref`, `x-telo-type`, …) that the analyzer and editor resolve generically.
+- **`inputType` / `outputType`** — the typed contract the analyzer checks CEL against. `schema` validates the resource's own config fields. Both carry [`x-telo-*` annotations](../../kernel/docs/resource-definition.md) (`x-telo-eval`, `x-telo-ref`, `x-telo-type`, …) that the analyzer and editor resolve generically.
 
 **When a field's CEL is evaluated** is its `x-telo-eval`. `compile` evaluates it once, when the resource is created — every field of a `Telo.Provider` is, unless marked otherwise. `runtime` never evaluates it at creation, whatever the kind's role: the controller evaluates it on each occasion it chooses, with `ctx.expandValue(value, bindings)` and the names an `x-telo-context` beside it declares. A provider whose hook passes each failed delivery on is the shape:
 
@@ -202,7 +202,7 @@ export async function create(
 }
 ```
 
-- **`create(resource, ctx)`** runs once per resource. `resource` is the parsed manifest document; `ctx` is the [`ResourceContext`](/extend/sdk/nodejs) — the kernel surface (`ctx.stdout`, `ctx.emit(...)`, `ctx.args`, `ctx.invoke(...)`, cancellation, spans). Return the instance.
+- **`create(resource, ctx)`** runs once per resource. `resource` is the parsed manifest document; `ctx` is the [`ResourceContext`](../../sdk/nodejs/README.md) — the kernel surface (`ctx.stdout`, `ctx.emit(...)`, `ctx.args`, `ctx.invoke(...)`, cancellation, spans). Return the instance.
 - **`register(ctx)`** runs once before any resource of the kind is created — use it for one-time setup; omit it if there's nothing to do.
 
 > **What a slot hands you follows its `use`.** A slot that only dispatches (`call`, `detached`, `trigger.inbound`, `trigger.consumer`) holds a handle: the resource's identity and its entry points, each dispatch reaching the live instance. Dispatch it with `ctx.invokeResolved(...)` or `resolveInvocableDispatcher(...)`. A slot you read as well as dispatch — `snapshot()`, a domain method, a field — declares both, `use: [call, dependency]`. A read the slot does not declare is still answered by the live instance, and writes one `debug` record, `telo.ref.use_undeclared`, naming the slot and the member: what you derived from the target would be stale once it is replaced, so your resource is then rebuilt with it. `telo check` cannot see what your code reads, so run your module's tests at `debug` and look for that record.
@@ -414,11 +414,11 @@ targets:
       output: "Hello from Telo!"
 ```
 
-Run it with `telo ./manifest.yaml` ([CLI](/learn/telo-cli)) and cover it with a [test manifest](/build/testing).
+Run it with `telo ./manifest.yaml` ([CLI](../../cli/README.md)) and cover it with a [test manifest](../build/testing.md).
 
 ## Errors
 
-Throw an `InvokeError` for domain failures that are part of your kind's contract, and declare its codes in the definition's `throws:` block. Plain `Error` throws are operational failures that propagate to the kernel. See [Node.js SDK → Errors](/extend/sdk/nodejs) for the full contract.
+Throw an `InvokeError` for domain failures that are part of your kind's contract, and declare its codes in the definition's `throws:` block. Plain `Error` throws are operational failures that propagate to the kernel. See [Node.js SDK → Errors](../../sdk/nodejs/README.md) for the full contract.
 
 ## Publish
 
@@ -426,11 +426,11 @@ Throw an `InvokeError` for domain failures that are part of your kind's contract
 
 Publish refuses to ship changed bytes at an unchanged `metadata.version`: it compares each built layer's content digest against the one already published under that version. A bundle inlines its dependencies, so a fix in a shared library changes a module's bytes while touching no file the module owns — bumping the version is what makes that fix reach consumers.
 
-To make the module discoverable, register its ref with the [hub](https://hub.telo.run). See the [CLI reference](/learn/telo-cli).
+To make the module discoverable, register its ref with the [hub](https://hub.telo.run). See the [CLI reference](../../cli/README.md).
 
 ## See also
 
-- [Resource Definition](/reference/kernel/resource-definition) — every `Telo.Definition` field and `x-telo-*` annotation.
-- [Roles](/reference/kernel/capabilities) — the lifecycle roles a kind can take.
-- [Controllers](/reference/kernel/controllers) — PURL format, `local_path`, entry resolution, and the loader contract.
-- [Node.js SDK](/extend/sdk/nodejs) · [Rust SDK](/extend/sdk/rust) — the per-language authoring surface.
+- [Resource Definition](../../kernel/docs/resource-definition.md) — every `Telo.Definition` field and `x-telo-*` annotation.
+- [Roles](../../kernel/docs/capabilities.md) — the lifecycle roles a kind can take.
+- [Controllers](../../kernel/docs/controllers.md) — PURL format, `local_path`, entry resolution, and the loader contract.
+- [Node.js SDK](../../sdk/nodejs/README.md) · [Rust SDK](../../sdk/rust/README.md) — the per-language authoring surface.

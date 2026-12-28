@@ -1,25 +1,12 @@
-import path from "node:path";
-
 import type * as Preset from "@docusaurus/preset-classic";
 import type { Config } from "@docusaurus/types";
 
-import { generateCelReference } from "./lib/generate-cel-reference";
-import { generateExamplesIndex } from "./lib/generate-examples-index";
-import { generateStandardLibrary } from "./lib/generate-standard-library";
 import landingSample from "./lib/landing-sample";
-import { substituteVersions } from "./lib/version-map";
+import { substituteVersions } from "../scripts/doc-version-markers.cjs";
 import remarkRepoLinks from "./plugins/remark-repo-links";
 import remarkShiki from "./plugins/remark-shiki";
 import remarkVersions from "./plugins/remark-versions";
 import sidebars from "./sidebars";
-
-const repoRoot = path.resolve(__dirname, "..");
-generateExamplesIndex(path.join(repoRoot, "examples"), path.join(repoRoot, "examples", "INDEX.md"));
-generateCelReference(path.join(repoRoot, "docs", "cel-reference.md"));
-generateStandardLibrary(
-  path.join(repoRoot, "modules"),
-  path.join(repoRoot, "docs", "reference", "standard-library.md"),
-);
 
 function collectDocIds(items: unknown): string[] {
   if (!Array.isArray(items)) return [];
@@ -249,6 +236,7 @@ const config: Config = {
       items: [
         { to: "/learn/getting-started", label: "Learn", position: "left" },
         { to: "/build", label: "Build", position: "left" },
+        { to: "/learn/versioning-and-releases", label: "Release", position: "left" },
         { to: "/deploy", label: "Deploy", position: "left" },
         { to: "/extend/sdk", label: "Extend", position: "left" },
         { to: "/reference/kernel", label: "Reference", position: "left" },

@@ -166,7 +166,7 @@ tracing is off or when no span is current, so the recorded field is simply absen
 Counters and latency distributions are their own signal, aggregated in the
 process and exported at an interval: see [Metrics](./metrics.md). While tracing
 is on, a metric point names a span it was measured in as an exemplar, so a slow
-bucket leads to a trace. For running this in production see [Logs and traces](/deploy/production#logs-and-traces).
+bucket leads to a trace. For running this in production see [Logs and traces](../deploy/production.md#logs-and-traces).
 
 ## Reference
 

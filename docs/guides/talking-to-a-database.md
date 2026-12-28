@@ -4,12 +4,12 @@ description: "Connect a Telo application to SQL: a connection, migrations, injec
 
 # Talking to a database
 
-[Your first HTTP API](/learn/first-http-api) returned a value it made up. This
+[Your first HTTP API](./first-http-api.md) returned a value it made up. This
 guide gives it somewhere to keep things: a connection, a schema, reads and
 writes, and transactions that either all happen or none do.
 
 Everything here is SQL. For key/value storage, caching or vector search, search
-the [standard library](/reference/standard-library) — the shapes are the same.
+the [standard library](../reference/standard-library.md) — the shapes are the same.
 
 ## 1. A connection and a table
 
@@ -155,10 +155,18 @@ telo ./notes-api
 curl -X POST localhost:8080/v1/notes \
   -H 'content-type: application/json' \
   -d '{"title":"first","body":"hello"}'
-# {"created":1}
+```
 
+```json
+{"created":1}
+```
+
+```bash
 curl localhost:8080/v1/notes
-# [{"id":1,"title":"first","body":"hello"}]
+```
+
+```json
+[{"id":1,"title":"first","body":"hello"}]
 ```
 
 The database is created on first start, so `notes.db` appears in the directory
@@ -183,10 +191,18 @@ values. So this does exactly what it looks like:
 ```bash
 curl -X POST localhost:8080/v1/notes -H 'content-type: application/json' \
   -d '{"title":"x\"); DROP TABLE notes; --","body":"b"}'
-# {"created":1}
+```
 
+```json
+{"created":1}
+```
+
+```bash
 curl localhost:8080/v1/notes
-# [{"id":1,…},{"id":2,"title":"x\"); DROP TABLE notes; --","body":"b"}]
+```
+
+```text
+[{"id":1,…},{"id":2,"title":"x\"); DROP TABLE notes; --","body":"b"}]
 ```
 
 The attack is stored as a title. Nothing was executed, and `notes` is still
@@ -346,7 +362,7 @@ error  SQLite.Command (Sql.Command) 'move' requires a SQLite.Transaction zone on
 (Here `oops` is listed in `targets:`; the path would end at a route's handler
 or any other entry point the same way.)
 
-That is an [execution zone](/extend/execution-zones). The general shape — a
+That is an [execution zone](../extend/execution-zones.md). The general shape — a
 resource that only makes sense inside another's body — is not SQL-specific.
 
 ## 5. Swapping the backend
@@ -380,7 +396,7 @@ access: !ref databaseAccess
 address is read from `DATABASE_URL` when the application loads — a URL whose
 password is redacted from every log line — and the connection checks the
 server's version against `>=15.0.0` when it starts, refusing to start against an
-older one. [Declaring a need](/learn/declaring-a-need) covers needs in full.
+older one. [Declaring a need](./declaring-a-need.md) covers needs in full.
 
 Keep the resource named `db` and every `!ref db` in the manifest still resolves.
 This is the payoff of the shared contract: the vocabulary your
@@ -389,12 +405,12 @@ manifest is written against is not the same thing as the driver behind it.
 ## Where to go next
 
 - **Move the file** — it is already a `Telo.HostPath` variable, so `DB_FILE=/var/lib/notes/notes.db`
-  needs no edit; [Configuring an application](/learn/configuration#file-paths)
+  needs no edit; [Configuring an application](./configuration.md#file-paths)
   covers the type. A database's address belongs in a need, as section 5 shows.
-- **Test it** — [Testing your manifests](/build/testing). A `:memory:` SQLite
+- **Test it** — [Testing your manifests](../build/testing.md). A `:memory:` SQLite
   connection gives each test a fresh database with no cleanup.
 - **The full field reference** for every kind here is on the
   [hub](https://hub.telo.run), read from the published manifest.
 - **Working examples** — the `sql-repository` module's "A REST API over one table"
   walkthrough on the [hub](https://hub.telo.run) (repository handlers), and `todo-app`
-  (generated CRUD) and `url-shortener` in the [examples](/examples) index.
+  (generated CRUD) and `url-shortener` in the [examples](../../examples/INDEX.md) index.

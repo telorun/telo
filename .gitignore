@@ -8,11 +8,6 @@ tmp/
 # The published-form copy `pnpm run starters` serves (scripts/serve-starters.mjs).
 /starters-published/
 
-# Generated docs (rebuilt on every docusaurus build)
-examples/INDEX.md
-docs/cel-reference.md
-docs/reference/standard-library.md
-
 # Common
 .DS_Store
 Thumbs.db

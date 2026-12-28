@@ -11,7 +11,7 @@ sources the function accepts and what each handler does; the `aws/lambda`
 module owns the AWS-facing transport.
 
 This is the deployment shape for event-driven, scale-to-zero workloads. For a
-long-running service, use the [Docker image](/deploy/docker) instead.
+long-running service, use the [Docker image](./docker.md) instead.
 
 ```yaml
 imports:
@@ -100,7 +100,7 @@ The artifact is a Node process embedding the kernel, not the `telo` CLI: there a
 no CLI flags, and nothing prompts — an input nothing supplies fails the init.
 Lambda already runs the function unprivileged with the package directory read-only
 and `/tmp` writable, so the container hardening in
-[Running in production](/deploy/production#running-unprivileged) has no
+[Running in production](./production.md#running-unprivileged) has no
 counterpart here. The baked `.telo/` is read from the package; entries the kernel
 would derive on top of it cannot be persisted there.
 
@@ -110,8 +110,8 @@ time): a `Telo.PublicUrl` takes the API Gateway URL in its `TELO_NEED_…`
 variable, and a `Telo.DurableDirectory` takes the mount path of an EFS file
 system. Execution environments run concurrently, so declare the directory
 `access: shared`; the local `/tmp` is neither durable nor shared. See
-[Providing needs](/learn/providing-needs). Every runtime-read variable is in
-[Environment variables](/reference/environment-variables); `TELO_EGRESS` and
+[Providing needs](../guides/providing-needs.md). Every runtime-read variable is in
+[Environment variables](../reference/environment-variables.md); `TELO_EGRESS` and
 the registry settings only matter at `telo install` time in your build.
 
 ### Variables and secrets
@@ -120,8 +120,8 @@ Lambda environment variables bind exactly as anywhere else: declare
 `variables:` / `secrets:` on the `Telo.Application` with an `env:` key, and set
 them in the function configuration. Values resolve at load, so a missing
 required one fails the init — visibly, at cold start, rather than at the first
-request. See [Application environment variables](/reference/kernel/application-env-variables)
-and [Security & supply chain](/deploy/security).
+request. See [Application environment variables](../../kernel/docs/application-env-variables.md)
+and [Security & supply chain](./security.md).
 
 `ports:` has no meaning here — there is no inbound socket. API Gateway is the
 listener.
@@ -363,7 +363,7 @@ handlers:
 
 ## See also
 
-- [Deploy overview](/deploy) — choosing a deployment model.
-- [Docker image](/deploy/docker) — the long-running alternative.
-- [Running in production](/deploy/production) — signals, exit codes, health checks.
-- [Upgrades & version skew](/deploy/upgrades) — keep the kernel the bootstrap embeds and the module pins together.
+- [Deploy overview](./overview.md) — choosing a deployment model.
+- [Docker image](./docker.md) — the long-running alternative.
+- [Running in production](./production.md) — signals, exit codes, health checks.
+- [Upgrades & version skew](./upgrades.md) — keep the kernel the bootstrap embeds and the module pins together.

@@ -76,7 +76,7 @@ declaring a fulfilment of it a `DEPRECATED_KIND` warning.
 
 Every need is bound at load to one fulfilment: one the importer hands down whole,
 one built from an import's field-by-field supply, or one the module writes
-itself. See [Declaring a need](/learn/declaring-a-need).
+itself. See [Declaring a need](../guides/declaring-a-need.md).
 
 ## Versions and features
 
@@ -223,7 +223,7 @@ parameters, having no `ports:` of its own.
 A port that is missing, unknown or `udp`, a parameter on a library's address
 need, two primaries and two `customDomains` needs on one port are
 `NEED_PARAMETERS_INVALID`. How an address is supplied — environment, the host's
-templates, collisions — is in [Providing needs](/learn/providing-needs); how a
+templates, collisions — is in [Providing needs](../guides/providing-needs.md); how a
 server routes by them is `http-server`'s host-routing guide.
 
 ## Kernel-declared desktop host
@@ -240,7 +240,7 @@ and defaults are in `desktop`'s hosts guide. A library declares it with no param
 undeclared `port`, a malformed callback path or parameters on a library are
 `NEED_PARAMETERS_INVALID`, as is a splash `page` beside `image`, `text` or
 `background` (at that key), and a second one in a module is `NEED_DUPLICATE`.
-Supply is in [Providing needs](/learn/providing-needs).
+Supply is in [Providing needs](../guides/providing-needs.md).
 
 ## Kernel-declared durable directories
 
@@ -269,7 +269,7 @@ would write over each other's files; a library that must share one with another
 declares that in one library rather than by forwarding. Each is refused by
 `telo check` and, as `ERR_<code>`, by the kernel at load. What `size` and
 `access` promise, how a host supplies the directory and what the kernel checks
-at load are in [Providing needs](/learn/providing-needs#durable-directories).
+at load are in [Providing needs](../guides/providing-needs.md#durable-directories).
 
 ## Kernel-declared generated secrets
 
@@ -289,7 +289,7 @@ supplied in place of the derivation — the need's variable, a `needs:` supply, 
 fulfilment's `fields:` — is held to the need's parameters: a literal that fails
 is `NEED_VALUE_INVALID`, any failing value `ERR_NEED_VALUE_INVALID` at load.
 The value's identity, the order supplies are read in, and what a host does are
-in [Providing needs](/learn/providing-needs#generated-keys-and-passwords).
+in [Providing needs](../guides/providing-needs.md#generated-keys-and-passwords).
 
 ## Naming a need type
 
@@ -302,7 +302,7 @@ itself stays free for a kind that creates or owns it.
 
 ## See also
 
-- [Declaring a need](/learn/declaring-a-need)
+- [Declaring a need](../guides/declaring-a-need.md)
 - [A kind that consumes and verifies a need](./consuming-needs.md)
-- [Style guide](/learn/style-guide)
-- [Diagnostics reference — needs](/reference/diagnostics#needs)
+- [Style guide](../guides/style-guide.md)
+- [Diagnostics reference — needs](../reference/diagnostics.md#needs)

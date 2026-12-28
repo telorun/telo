@@ -1,4 +1,5 @@
-// Shared, build-time resolution of package version pins in documentation.
+// Which version the `<version>` marker of a package ref in a documentation page
+// stands for. Read by the site build and by `check:docs`.
 //
 // Docs reference packages with a literal `<version>` marker instead of a real
 // version: `oci://ghcr.io/telorun/console@<version>`, `@telorun/run@<version>`.
@@ -21,7 +22,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const YAML = require("yaml");
 
-const REPO_ROOT = path.resolve(__dirname, "..", "..");
+const REPO_ROOT = path.resolve(__dirname, "..");
 
 // `oci://ghcr.io/telorun/console`, `@telorun/run` (or inside a purl:
 // `pkg:npm/@telorun/run@<version>#…`).
@@ -47,11 +48,24 @@ const DIGEST_SUFFIX = "#sha256-";
 // stale — so the marker is the wrong tool and the check must stay quiet.
 const LITERAL_EXCEPTIONS = [
   {
-    file: "docs/extend/declaring-runtime-requirements.md",
-    ref: "@telorun/cli@0.80.0",
-    reason:
-      "Illustrates running an OLDER CLI at a declared range's low edge. Pinning it to " +
-      "the current version inverts what the sentence demonstrates.",
+    file: "RELEASING.md",
+    ref: "@telorun/cli@0.85.0",
+    reason: "A transcript of one release's candidate and what it prints.",
+  },
+  {
+    file: "analyzer/nodejs/CLAUDE.md",
+    ref: "oci://ghcr.io/telorun/console@0.9.0",
+    reason: "Shows the written form of an import in a guide read as it is.",
+  },
+  ...["0.78.0", "0.120.1", "0.121.0"].map((version) => ({
+    file: "analyzer/nodejs/CLAUDE.md",
+    ref: `@telorun/cli@${version}`,
+    reason: "Names the release a behaviour was verified with.",
+  })),
+  {
+    file: "packages/editor-protocol/README.md",
+    ref: "oci://ghcr.io/telorun/sql@0.25.0",
+    reason: "A sample wire payload: its version and the range beside it belong together.",
   },
 ];
 
@@ -61,6 +75,7 @@ const SKIP_DIRS = new Set([
   ".git",
   ".telo",
   ".pnpm",
+  ".claude", // other branches' checkouts live beneath it
   "tmp",
 ]);
 

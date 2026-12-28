@@ -34,13 +34,10 @@ const sidebars: SidebarsConfig = {
         { type: "doc", id: "apps/hub/guides/build-ui", label: "Building a user interface" },
         { type: "doc", id: "docs/guides/configuration", label: "Configuring an application" },
         { type: "doc", id: "docs/guides/choosing-by-configuration", label: "Choosing by configuration" },
-        { type: "doc", id: "docs/guides/logging-basics", label: "Logging basics" },
         { type: "doc", id: "docs/guides/libraries", label: "Libraries" },
         { type: "doc", id: "docs/guides/declaring-a-need", label: "Declaring a need" },
         { type: "doc", id: "docs/guides/providing-needs", label: "Providing needs" },
         { type: "doc", id: "docs/guides/sharing-a-local-run", label: "Sharing a local run" },
-        { type: "doc", id: "docs/guides/workspaces", label: "Workspaces" },
-        { type: "doc", id: "docs/guides/versioning-and-releases", label: "Versioning and releases" },
         { type: "doc", id: "docs/guides/editor-telo-version", label: "Editing against a telo version" },
         { type: "doc", id: "cli/README", label: "Telo CLI" },
         { type: "doc", id: "docs/guides/packaging-an-app", label: "Packaging an application" },
@@ -54,6 +51,7 @@ const sidebars: SidebarsConfig = {
       collapsed: false,
       items: [
         { type: "doc", id: "docs/build/overview", label: "Overview" },
+        { type: "doc", id: "docs/guides/http-apis", label: "HTTP APIs" },
         { type: "link", label: "Telo Studio", href: "https://github.com/telorun/platform/blob/main/docs/studio.md" },
         { type: "doc", id: "ide/vscode/README", label: "VS Code extension" },
         { type: "doc", id: "docs/coding-agents", label: "Working with coding agents" },
@@ -67,6 +65,36 @@ const sidebars: SidebarsConfig = {
         { type: "doc", id: "docs/guides/logging", label: "Logging" },
         { type: "doc", id: "docs/guides/tracing", label: "Tracing" },
         { type: "doc", id: "docs/guides/metrics", label: "Metrics" },
+      ],
+    },
+    {
+      type: "category",
+      label: "Release",
+      collapsed: false,
+      items: [
+        { type: "doc", id: "docs/release/overview", label: "Overview" },
+        { type: "doc", id: "docs/release/units-and-ecosystems", label: "Units and ecosystems" },
+        { type: "doc", id: "docs/release/describing-a-change", label: "Describing a change" },
+        { type: "doc", id: "docs/release/reading-a-plan", label: "Reading a plan" },
+        { type: "doc", id: "docs/release/candidates", label: "Release candidates" },
+        { type: "doc", id: "docs/release/in-ci", label: "In CI" },
+        {
+          type: "category",
+          label: "Reference",
+          items: [
+            { type: "doc", id: "docs/release/commands", label: "Commands" },
+            { type: "doc", id: "docs/release/ledger", label: "The ledger" },
+            { type: "doc", id: "docs/release/workspace-file", label: "Workspace file" },
+          ],
+        },
+        {
+          type: "category",
+          label: "Telo modules",
+          items: [
+            { type: "doc", id: "docs/release/modules", label: "Releasing modules" },
+            { type: "doc", id: "docs/release/runtime-requirements", label: "Runtime requirements" },
+          ],
+        },
       ],
     },
     {
@@ -128,12 +156,6 @@ const sidebars: SidebarsConfig = {
         { type: "doc", id: "docs/extend/path-templates", label: "Path Templates" },
         { type: "doc", id: "docs/extend/synthesized-schemas", label: "Synthesized Schemas" },
         { type: "doc", id: "docs/extend/controller-protocol", label: "Controller Protocol" },
-        {
-          type: "doc",
-          id: "docs/extend/declaring-runtime-requirements",
-          label: "Runtime Requirements",
-        },
-        { type: "doc", id: "docs/extend/releasing-modules", label: "Releasing Modules" },
         {
           type: "category",
           label: "Node.js",

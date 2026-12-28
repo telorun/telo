@@ -104,7 +104,7 @@ A need type (`Telo.NeedType`) is `<Thing>Access` when its fulfilment is the
 address and credentials of something outside the application, `<Thing>` being
 the exact unit the credentials are scoped to; it is the bare noun when the
 fulfilment is the thing itself on the host. The object's own name stays free for
-a kind that creates or owns it. See [Writing a need type](/extend/need-types).
+a kind that creates or owns it. See [Writing a need type](../extend/need-types.md).
 
 - **Do:** `Postgres.DatabaseAccess`, `Redis.ServerAccess`, `S3.BucketAccess`, `OpenAI.ApiAccess`
 - **Don't:** `Postgres.Database`, `Postgres.Credentials`, `Redis.Connection`
