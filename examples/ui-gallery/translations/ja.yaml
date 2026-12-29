@@ -665,3 +665,25 @@ texts:
   - { text: "Revision", translation: "版" }
   - { text: "Your name", translation: "お名前" }
   - { text: "Note", translation: "メモ" }
+  # The sizes page and the board edited in place.
+  - { text: "Sizes", translation: "サイズ" }
+  - { text: "Edited where they are shown", translation: "表示したその場で編集" }
+  - { text: "A `Ui.FieldColumn` is a control in every row, sent as a one-member `PATCH` of the task. The status is a select, the priority a slider sent when it is let go and shown as text once a task is done, the due date a box sent on Enter or when it loses focus (Escape gives it up), and the blocked flag a checkbox sent when ticked. A refusal puts the control back and says why; every list of tasks reads again.", translation: "`Ui.FieldColumn` は各行に置かれるコントロールで、タスクの 1 項目だけの `PATCH` として送信されます。ステータスは選択リスト、優先度は手を離すと送信されるスライダーで、タスクが完了するとテキストで表示されます。期限は Enter キーを押すかフォーカスが外れると送信される入力欄（Escape で取り消し）、ブロック中のフラグはチェックすると送信されるチェックボックスです。拒否されるとコントロールは元に戻り、理由が示されます。タスクの一覧はすべて読み込み直されます。" }
+  - { text: "A board edited in place", translation: "その場で編集するボード" }
+  - { text: "The tasks by status, each card carrying its priority slider and its blocked checkbox in `fields`, drawn ahead of the card's row actions. The board does not edit the status its columns are made of.", translation: "ステータス別のタスクで、各カードは優先度のスライダーとブロック中のチェックボックスを `fields` に持ち、カードの行アクションより前に描画されます。ボードは、列を構成するステータス自体は編集しません。" }
+  - { text: "Control sizes", translation: "コントロールのサイズ" }
+  - { text: "Five steps, `xs` to `xl`, written as `size` on the element: on a button display, the badge, menu and tabs nodes, a form, a filter bar and a listing. A form, a filter bar or a listing sizes everything it draws itself; the nodes written inside it keep their own. An element writing none takes the application's `defaults`.", translation: "`xs` から `xl` までの 5 段階を、要素の `size` に指定します。ボタンの表示、バッジ・メニュー・タブの各ノード、フォーム、フィルターバー、一覧で指定できます。フォーム、フィルターバー、一覧は自身が描画するものすべてのサイズを決め、その中に書いたノードはそれぞれのサイズを保ちます。指定のない要素はアプリケーションの `defaults` に従います。" }
+  - { text: "Application defaults", translation: "アプリケーションの既定値" }
+  - { text: "An application sets the step of every element that writes none with the application's `defaults.size`, and the step of one kind alone with `defaults.elements.<element>.size`. The `/sidebar` application writes `defaults.elements.page.width` of `full`, and the other three write `contained`. The elements below write their own step, so they look the same in every application.", translation: "アプリケーションは `defaults.size` でサイズ指定のないすべての要素の段階を決め、`defaults.elements.<element>.size` で 1 種類の要素だけの段階を決めます。`/sidebar` アプリケーションは `defaults.elements.page.width` に `full` を指定し、ほかの 3 つは `contained` を指定します。以下の要素は自身の段階を指定しているため、どのアプリケーションでも同じ見た目になります。" }
+  - { text: "Step xs", translation: "段階 xs" }
+  - { text: "Step sm", translation: "段階 sm" }
+  - { text: "Step md", translation: "段階 md" }
+  - { text: "Step lg", translation: "段階 lg" }
+  - { text: "Step xl", translation: "段階 xl" }
+  - { text: "Blocked?", translation: "ブロック中?" }
+  - { text: "A button", translation: "ボタン" }
+  - { text: "A menu", translation: "メニュー" }
+  - { text: "First", translation: "1 つ目" }
+  - { text: "Second", translation: "2 つ目" }
+  - { text: "The first tab.", translation: "最初のタブです。" }
+  - { text: "The second tab.", translation: "2 番目のタブです。" }

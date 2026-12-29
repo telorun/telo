@@ -1,0 +1,12 @@
+units:
+  analyzer: Fixed
+body: >-
+  A zone requirement is checked through `extends` beside an `!if`, and a loaded manifest
+  can say where in an artifact it came from:
+
+
+  - `ZONE_REQUIREMENT_UNSATISFIED` is no longer lost for a kind that `extends` without
+  `base:` once the application holds an `!if`.
+
+  - A manifest source's `read` can answer `artifact: { digest, path }`, and
+  `LoadedFile.artifact` keeps it.

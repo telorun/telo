@@ -302,7 +302,7 @@ imports:
 
 ## 7. Manifest Cache
 
-Resolution is separate from discovery: the [hub](#62-publishing-locations) indexes *what* modules exist, but the bytes of each `Telo.Library` are fetched from the module's own origin. An `oci://…` ref resolves against its OCI host, and an `https://…` ref directly. `telo install` walks the full import graph from a manifest, fetches every transitively-imported `Telo.Library` from its origin, and writes its YAML to a sibling of the controller install tree. Boot then resolves every import from disk and makes zero network calls — the cache is the single trust boundary that pins which manifests the runtime will see.
+Resolution is separate from discovery: the [hub](#62-publishing-locations) indexes *what* modules exist, but the bytes of each `Telo.Library` are fetched from the module's own origin. An `oci://…` ref resolves against its OCI host, and an `https://…` ref directly. `telo install` walks the full import graph from a manifest, fetches every transitively-imported `Telo.Library` from its origin, and writes its YAML to a sibling of the controller install tree. Boot then resolves every import from disk and makes zero network calls. A run saves what it had to fetch to the same cache, and so does every application it starts (`App.Instance`, the test suite's tests), so a second run fetches nothing even without an install; `--no-cache-write` and a read-only cache directory are read and never written. The cache is the single trust boundary that pins which manifests the runtime will see.
 
 ### Layout
 
@@ -332,7 +332,7 @@ A `LocalManifestCacheSource` registered ahead of the network sources claims any 
 2. `LocalManifestCacheSource` — OCI refs and HTTP URLs that have a corresponding file under `.telo/cache/manifests/`.
 3. `HttpSource` and the OCI transport — built-in fallbacks. Hit on cache miss, allowing dev runs without `telo install` to work unchanged.
 
-The cache miss is silent: a missing file falls through to whichever network source claims the URL, exactly as if the cache layer weren't there. This is what keeps `telo install` optional for development and load-bearing only for hermetic deploys.
+The cache miss is silent: a missing file falls through to whichever network source claims the URL, exactly as if the cache layer weren't there, and what was fetched is saved for the next load. Applications started at the same time that import one module share one download. This is what keeps `telo install` optional for development and load-bearing only for hermetic deploys.
 
 ### Provenance
 

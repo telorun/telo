@@ -1,4 +1,4 @@
-import type { ManifestSource } from "@telorun/analyzer";
+import type { AroundDownload } from "@telorun/kernel";
 
 import { reportPhase } from "./phase-progress.js";
 
@@ -9,14 +9,9 @@ export function printableSourceUrl(url: string): string {
 }
 
 /**
- * A network manifest source that reports each read it makes. It is placed
- * after the manifest cache in the source chain, so it is only reached on a
- * cache miss — a warm start reads nothing through it and prints nothing.
- * Everything but `read` is the wrapped source's own.
+ * Reports one manifest download. The transports' sources run it around the
+ * download itself, so a read the manifest cache, a download under way or a kept
+ * one answers prints nothing.
  */
-export function withFetchProgress(source: ManifestSource): ManifestSource {
-  const reporting: ManifestSource = Object.create(source);
-  reporting.read = (url) =>
-    reportPhase(printableSourceUrl(url), { doing: "fetching", done: "fetched" }, () => source.read(url));
-  return reporting;
-}
+export const reportFetch: AroundDownload = (url, download) =>
+  reportPhase(printableSourceUrl(url), { doing: "fetching", done: "fetched" }, download);

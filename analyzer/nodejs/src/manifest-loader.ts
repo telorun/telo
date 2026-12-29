@@ -19,6 +19,7 @@ import {
   isBuiltinVocabularyRoot,
 } from "./builtin-vocabulary.js";
 import { desugarLoadedFile } from "./inline-imports.js";
+import { copyLoadedFile } from "./loaded-file-copy.js";
 import {
   duplicateModuleTargetMessage,
   moduleDeclarationErrors,
@@ -54,6 +55,7 @@ import {
   DiagnosticSeverity,
   type LoadOptions,
   type LoaderInitOptions,
+  type ManifestRead,
   type ManifestSource,
 } from "./types.js";
 
@@ -320,7 +322,7 @@ function builtinVocabularyEntryRefusal(file: LoadedFile): AnalysisDiagnostic | u
  *  spelling, everything else the current one.
  *
  *  The name axis is OPEN, so the variants are no longer an enumerable set:
- *  `forget` and `findCachedText` locate a source's entries by the LoadedFile
+ *  `forget` and `findCachedRead` locate a source's entries by the LoadedFile
  *  they hold rather than by rebuilding every key. */
 function variantKey(options?: LoadOptions, moduleNames?: ReadonlySet<string>): string {
   return `${options?.compile ? "c" : "r"}${options?.desugarImports ? "d" : "n"}${
@@ -473,25 +475,18 @@ export class Loader {
     if (knownSource) {
       const cached = this.fileCache.get(`${variant}:${knownSource}`);
       if (cached) return cached;
-      // Another variant of this source is cached — reparse from its text
+      // Another variant of this source is cached — reparse from what it read
       // instead of re-reading the source.
-      //
-      // NOTE for watch-mode reactivation (cli/nodejs/src/commands/run.ts
-      // currently has `setupWatchMode` commented out): this branch
-      // assumes file contents don't change underneath a single Loader.
-      // Reviving watch mode will need a public `invalidate(url)` (or
-      // similar) that drops both `urlToSource[url]` and every cached
-      // variant entry for its canonical source before the loader serves
-      // the file again.
-      const altText = this.findCachedText(knownSource);
-      if (altText !== undefined) {
-        const reparsed = this.parseAndMaybeDesugar(knownSource, url, altText, options, moduleNames);
+      const variantRead = this.findCachedRead(knownSource);
+      if (variantRead) {
+        const reparsed = this.parseAndMaybeDesugar(variantRead, url, options, moduleNames);
         this.fileCache.set(`${variant}:${knownSource}`, reparsed);
         return reparsed;
       }
     }
 
-    const { text, source } = await this.pick(url).read(url);
+    const read = await this.pick(url).read(url);
+    const { text, source } = read;
     this.urlToSource.set(url, source);
     // Also map the canonical source to itself so subsequent `loadFile`
     // calls that already received a canonical URL — `kernel.load` passes
@@ -503,12 +498,12 @@ export class Loader {
     const cached = this.fileCache.get(cacheKey);
     if (cached && cached.text === text) return cached;
 
-    const loaded = this.parseAndMaybeDesugar(source, url, text, options, moduleNames);
+    const loaded = this.parseAndMaybeDesugar(read, url, options, moduleNames);
     this.fileCache.set(cacheKey, loaded);
     return loaded;
   }
 
-  /** Parse `text` into a LoadedFile, then desugar inline `imports:` when the
+  /** Parse what a source read into a LoadedFile, then desugar inline `imports:` when the
    *  caller opted in. Desugaring lives here, not in the pure `parseLoadedFile`,
    *  so round-trip consumers (the editor) keep a raw manifest/AST/position
    *  triple they can pair by index; only resolved consumers that pass
@@ -520,9 +515,8 @@ export class Loader {
  *  position: the `imports:` map is read straight off the module manifest and is
  *  equally available before desugaring. */
   private parseAndMaybeDesugar(
-    source: string,
+    { text, source, artifact }: ManifestRead,
     requestedUrl: string,
-    text: string,
     options?: LoadOptions,
     moduleNames?: ReadonlySet<string>,
   ): LoadedFile {
@@ -531,7 +525,7 @@ export class Loader {
       cell = new ParseCell(source, text, this.parses);
       this.parseCells.set(source, cell);
     }
-    const loaded = parseLoadedFile(
+    const parsed = parseLoadedFile(
       source,
       requestedUrl,
       text,
@@ -544,15 +538,16 @@ export class Loader {
       },
       cell,
     );
+    const loaded = artifact ? copyLoadedFile(parsed, { artifact }) : parsed;
     return options?.desugarImports ? desugarLoadedFile(loaded) : loaded;
   }
 
-  /** Raw text of any already-cached variant for `source`, so a cache miss on
+  /** What any already-cached variant of `source` was read as, so a cache miss on
    *  one (compile, desugar, inherited names) variant reparses without a second
    *  source read. */
-  private findCachedText(source: string): string | undefined {
+  private findCachedRead(source: string): ManifestRead | undefined {
     for (const file of this.fileCache.values()) {
-      if (file.source === source) return file.text;
+      if (file.source === source) return file;
     }
     return undefined;
   }

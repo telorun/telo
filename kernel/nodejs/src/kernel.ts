@@ -2,6 +2,7 @@ import { refuseSchemaExpressionAnnotations } from "./controllers/resource-defini
 import { registerDerivedShape } from "./derived-shapes.js";
 import { randomUUID } from "crypto";
 import { judgeCacheRoot } from "./cache-writability.js";
+import { reportCacheWriteFailure } from "./cache-write-failure.js";
 import {
   acquiresAtInitOf,
   AnalysisRegistry,
@@ -455,6 +456,7 @@ import {
   isRemoteEntry,
   resolveCacheRoot,
   resolveEntryDir,
+  writeManifestCache,
 } from "./manifest-sources/local-manifest-cache-source.js";
 import { ownerManifestOf, type OwnerManifest } from "./bundle/module-manifest.js";
 import {
@@ -1342,11 +1344,8 @@ export class Kernel implements IKernel {
     };
   }
 
-  /** The full LoadedGraph captured during `load()`. Used by the CLI to
-   *  feed `writeManifestCache` so a successful `telo run` populates
-   *  `<entry-dir>/.telo/cache/manifests/` for subsequent runs — the same on-disk
-   *  layout `telo install` writes. Undefined before `load()` has been
-   *  called or if it threw before the graph was captured. */
+  /** The full LoadedGraph captured during `load()`. Undefined before `load()`
+   *  has been called or if it threw before the graph was captured. */
   getLoadedGraph(): LoadedGraph | undefined {
     return this.loaded.graph;
   }
@@ -1634,6 +1633,26 @@ export class Kernel implements IKernel {
     this.loaded.declarations = declarationsOf(produced.manifests, []);
     this.rootContext.setAnalysisView(this.loaded.view);
     await this.installManifests(produced.manifests, options?.inputResolver);
+  }
+
+  /** Keep every manifest `graph` was read from in the manifest cache, so the next
+   *  load — of this application, of another or of a child of either — reads them
+   *  from disk. One that cannot be kept is reported and fails nothing: what the
+   *  load read is in memory. */
+  private async saveManifests(graph: LoadedGraph, manifestsDir: string): Promise<void> {
+    try {
+      await writeManifestCache(graph, "", manifestsDir);
+    } catch (cause) {
+      reportCacheWriteFailure(
+        {
+          cacheRoot: path.dirname(manifestsDir),
+          what: "The manifests this load read",
+          instead: "They are used from memory and the next load downloads them again.",
+          cause,
+        },
+        this.logging.kernelLogger(),
+      );
+    }
   }
 
   /** Parsed YAML is restored from `<cache-root>/yaml-parses/`; a memory- or
@@ -2442,6 +2461,9 @@ export class Kernel implements IKernel {
     // resolves a static failure's `origin` against, and a parse error or a
     // failed import is exactly the failure that most needs to name a line.
     this.loaded.graph = analysisGraph;
+    // Saved before anything of the load can be refused or asked, so a refused load
+    // and a run cancelled at a prompt leave the next one warm.
+    if (manifestsDir && writeCache) await this.saveManifests(analysisGraph, manifestsDir);
     let staticManifests: ResourceManifest[] = [];
     let rootModuleDoc: ResourceManifest | undefined;
     let skipValidation = false;

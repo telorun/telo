@@ -217,7 +217,7 @@ routes:
         when: !cel "result.declined"
         content:
           application/problem+json:
-            body: { code: ERR_INSUFFICIENT_FUNDS, detail: The account does not hold that much, so nothing was moved. }
+            body: { code: ERR_INSUFFICIENT_FUNDS, detail: "The account does not hold that much, so nothing was moved." }
       - status: 200
         content:
           application/json:

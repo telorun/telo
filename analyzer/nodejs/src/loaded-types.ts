@@ -5,7 +5,7 @@ import type { LibraryMigrationOutcome } from "./library-migrations/stage.js";
 import type { FileMigrations } from "./migrations/driver.js";
 import type { ModuleIdentities } from "./module-identity.js";
 import type { DocumentPosition } from "./position-metadata.js";
-import type { AnalysisDiagnostic, Range } from "./types.js";
+import type { AnalysisDiagnostic, ManifestArtifact, Range } from "./types.js";
 import type { AstDocument } from "./yaml-ast.js";
 import type { SourceFailureKind } from "./sources/source-failure.js";
 
@@ -23,6 +23,10 @@ export interface LoadedFile {
   requestedUrl: string;
   /** Raw text exactly as `read()` returned it. */
   text: string;
+  /** Where in a published artifact the read that answered `text` found it, kept
+   *  by every variant and copy of the file. Absent for a file no artifact holds,
+   *  a copy the manifest cache served included. */
+  artifact?: ManifestArtifact;
   /** How many documents `text` holds. `manifests` and `positions` go on past them
    *  with the imports desugared from the module document. */
   documentCount: number;

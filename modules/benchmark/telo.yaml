@@ -156,7 +156,7 @@ schema:
         required: [name, command, cwd]
         properties:
           name: { title: Name, description: The subject's name in the table and the record., type: string }
-          command: { title: Command, description: The executable to start, found on PATH when not a path., type: string }
+          command: { title: Command, description: "The executable to start, found on PATH when not a path.", type: string }
           args:
             title: Arguments
             description: Arguments passed to the command.
@@ -299,8 +299,8 @@ schema:
                 description: Largest share of failed requests, over both passes and every round.
                 type: number
                 minimum: 0
-              p50: { title: P50, description: Largest median p50 at the workload's rate, in milliseconds., type: number }
-              p99: { title: P99, description: Largest median p99 at the workload's rate, in milliseconds., type: number }
+              p50: { title: P50, description: "Largest median p50 at the workload's rate, in milliseconds.", type: number }
+              p99: { title: P99, description: "Largest median p99 at the workload's rate, in milliseconds.", type: number }
   required: [metadata, subjects]
   $defs:
     RelativePath:

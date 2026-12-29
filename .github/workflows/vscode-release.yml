@@ -62,7 +62,6 @@ jobs:
           COMMIT: ${{ steps.admitted.outputs.commit }}
         run: git checkout --quiet --detach "$COMMIT"
 
-      # codeql[actions/cache-poisoning/poisonable-step] the run is admitted only from a release/* branch for a tag that branch released, so this runs reviewed release code, and no job here restores or saves a cache.
       - name: Install the release scripts' dependencies
         run: |
           corepack enable

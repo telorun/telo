@@ -70,7 +70,7 @@ Beyond `name`, a step is exactly one of the following.
     amount: !cel "steps.loadCart.result.total"
   retry:
     attempts: 3
-    delay: 200ms
+    initialDelay: 200ms
 ```
 
 `invoke:` takes a `!ref` to an operation or a task, or an inline `{ kind, … }`

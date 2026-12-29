@@ -694,3 +694,25 @@ texts:
   - { text: "Revision", translation: "Wersja" }
   - { text: "Your name", translation: "Twoje imię" }
   - { text: "Note", translation: "Notatka" }
+  # The sizes page and the board edited in place.
+  - { text: "Sizes", translation: "Rozmiary" }
+  - { text: "Edited where they are shown", translation: "Edytowane tam, gdzie są pokazane" }
+  - { text: "A `Ui.FieldColumn` is a control in every row, sent as a one-member `PATCH` of the task. The status is a select, the priority a slider sent when it is let go and shown as text once a task is done, the due date a box sent on Enter or when it loses focus (Escape gives it up), and the blocked flag a checkbox sent when ticked. A refusal puts the control back and says why; every list of tasks reads again.", translation: "`Ui.FieldColumn` to kontrolka w każdym wierszu, wysyłana jako `PATCH` zadania z jednym polem. Status to lista wyboru, priorytet to suwak wysyłany po puszczeniu i pokazywany jako tekst, gdy zadanie jest zakończone, termin to pole daty wysyłane klawiszem Enter lub po utracie fokusu (Escape porzuca zmianę), a znacznik blokady to pole wyboru wysyłane po zaznaczeniu. Odmowa przywraca kontrolkę i podaje powód; każda lista zadań odczytuje się ponownie." }
+  - { text: "A board edited in place", translation: "Tablica edytowana w miejscu" }
+  - { text: "The tasks by status, each card carrying its priority slider and its blocked checkbox in `fields`, drawn ahead of the card's row actions. The board does not edit the status its columns are made of.", translation: "Zadania według statusu, każda karta ze swoim suwakiem priorytetu i polem wyboru blokady w `fields`, rysowanymi przed akcjami wiersza na karcie. Tablica nie edytuje statusu, z którego zbudowane są jej kolumny." }
+  - { text: "Control sizes", translation: "Rozmiary kontrolek" }
+  - { text: "Five steps, `xs` to `xl`, written as `size` on the element: on a button display, the badge, menu and tabs nodes, a form, a filter bar and a listing. A form, a filter bar or a listing sizes everything it draws itself; the nodes written inside it keep their own. An element writing none takes the application's `defaults`.", translation: "Pięć stopni, od `xs` do `xl`, zapisywanych jako `size` na elemencie: na wyglądzie przycisku, na węzłach plakietki, menu i kart, na formularzu, pasku filtrów i zestawieniu. Formularz, pasek filtrów lub zestawienie nadaje rozmiar wszystkiemu, co sam rysuje; węzły zapisane wewnątrz zachowują własny. Element, który nie zapisuje żadnego, przyjmuje `defaults` aplikacji." }
+  - { text: "Application defaults", translation: "Ustawienia domyślne aplikacji" }
+  - { text: "An application sets the step of every element that writes none with the application's `defaults.size`, and the step of one kind alone with `defaults.elements.<element>.size`. The `/sidebar` application writes `defaults.elements.page.width` of `full`, and the other three write `contained`. The elements below write their own step, so they look the same in every application.", translation: "Aplikacja ustawia stopień każdego elementu, który nie zapisuje żadnego, przez `defaults.size`, a stopień tylko jednego rodzaju przez `defaults.elements.<element>.size`. Aplikacja `/sidebar` zapisuje `defaults.elements.page.width` jako `full`, a pozostałe trzy zapisują `contained`. Elementy poniżej zapisują własny stopień, więc w każdej aplikacji wyglądają tak samo." }
+  - { text: "Step xs", translation: "Stopień xs" }
+  - { text: "Step sm", translation: "Stopień sm" }
+  - { text: "Step md", translation: "Stopień md" }
+  - { text: "Step lg", translation: "Stopień lg" }
+  - { text: "Step xl", translation: "Stopień xl" }
+  - { text: "Blocked?", translation: "Zablokowane?" }
+  - { text: "A button", translation: "Przycisk" }
+  - { text: "A menu", translation: "Menu" }
+  - { text: "First", translation: "Pierwsza" }
+  - { text: "Second", translation: "Druga" }
+  - { text: "The first tab.", translation: "Pierwsza karta." }
+  - { text: "The second tab.", translation: "Druga karta." }

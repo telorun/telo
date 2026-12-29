@@ -522,7 +522,7 @@ inputType:
       archived: { type: boolean, description: True lists only archived conversations and false only active ones; absent lists both. }
       sort: { enum: [updatedAt, -updatedAt], description: "The order of last activity: `-updatedAt`, the default, lists the newest first." }
       limit: { type: integer, minimum: 1, maximum: 100, description: Rows per page; 25 when absent. }
-      cursor: { type: string, description: The `next` of the previous page, read with the same sort. }
+      cursor: { type: string, description: "The `next` of the previous page, read with the same sort." }
 outputType: { kind: Telo.JsonSchema, schema: { $ref: "telo:Conversations/ConversationPage" } }
 schema:
   type: object

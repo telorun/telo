@@ -196,6 +196,13 @@ describe("a date range's presets", () => {
     expect(rendered.part("range-trigger").textContent).toBe("Any time");
   });
 
+  it("is labelled in a form with no `parameters`, the label naming its trigger", async () => {
+    const schema = { type: "object", properties: { period: { type: "object", properties: { from: { type: "string", format: "date" }, to: { type: "string", format: "date" } } } } };
+    rendered = await show([formNode("/api/todos", { schema, fields: [rangeField("period")], state: { address: false, store: { type: "memory" }, fields: ["period"] } })]);
+    const label = rendered.part("label");
+    expect([label.textContent, rendered.part("range-trigger").getAttribute("aria-labelledby")!.split(" ")[0]]).toEqual(["Period", label.id]);
+  });
+
   it("keep a viewer's pins and default in their own store, followed at once by every control naming them and never in the address", async () => {
     const shared = rangePresets({ state: { key: "periods", store: { type: "local" } } });
     const kept = { state: { key: "time", address: true, store: { type: "memory" }, fields: ["dueOn"] } };

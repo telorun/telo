@@ -3,8 +3,11 @@ import {
   fileSourceFailure,
   manifestCacheKey,
   modulesRead,
+  nestedModuleOrigin,
+  parseOciRef,
   splitIntegrity,
   verifyIntegrity,
+  type LoadedFile,
   type LoadedGraph,
   type ManifestSource,
 } from "@telorun/analyzer";
@@ -46,10 +49,10 @@ function joinUnder(root: string, ...segments: string[]): string | null {
 
 /** What a moving name reaches: a digest, `null` for nothing, `undefined` when
  *  nothing is known. */
-type IndexLookup = (name: string, ref: string) => string | null | undefined;
+type IndexLookup = (name: string) => string | null | undefined;
 
 /** Single source of truth for URL → cache path. Used identically by the
- *  reader (cache lookup) and writer (install-time persistence). For any
+ *  reader (cache lookup) and writer (`writeManifestCache`). For any
  *  given import ref — an HTTP(S) URL or an `oci://` ref — both sides land on
  *  the same file: the owning transport supplies
  *  the coordinates, each segment taken from the ref already encoded
@@ -62,7 +65,9 @@ type IndexLookup = (name: string, ref: string) => string | null | undefined;
  *  under the digest of the copy's bytes — `bytesDigest` when the writer holds
  *  them, else the digest its pin states, else the one its index entry names.
  *  A moving name is reached only through `lookup`, so a moved name repoints the
- *  index and never mixes old and new files.
+ *  index and never mixes old and new files. `entry` is the manifest's path in
+ *  its artifact's manifest layer, which a writer holds and a nested module's ref
+ *  does not name exactly.
  *
  *  Returns `null` for unsupported refs (file://, memory://, relative paths), a
  *  name whose digest is unknown, or a path-traversal attempt that would escape
@@ -73,12 +78,13 @@ function cachePathForUrl(
   transports: TransportRegistry,
   lookup: IndexLookup,
   bytesDigest?: string,
+  entry?: string,
 ): { file: string; digest?: string } | null {
   let ref = rawUrl;
   let digest: string | undefined;
   const tagged = taggedRef(rawUrl);
   if (tagged) {
-    digest = lookup(tagged.key, rawUrl) ?? undefined;
+    digest = lookup(tagged.key) ?? undefined;
     if (!digest) return null;
     ref = tagged.atDigest(digest);
   }
@@ -86,11 +92,11 @@ function cachePathForUrl(
   if (!coords) return null;
   if (coords.version === undefined) {
     const name = urlIndexName(rawUrl) ?? rawUrl;
-    digest = bytesDigest ?? pinnedDigest(rawUrl) ?? lookup(name, rawUrl) ?? undefined;
+    digest = bytesDigest ?? pinnedDigest(rawUrl) ?? lookup(name) ?? undefined;
     if (!digest) return null;
     coords = { ...coords, version: digest };
   }
-  const key = manifestCacheKey(coords);
+  const key = manifestCacheKey(entry === undefined ? coords : { ...coords, file: entry });
   if (!key) return null;
   const file = joinUnder(cacheRoot, ...key.split("/"));
   return file === null ? null : { file, ...(digest !== undefined ? { digest } : {}) };
@@ -127,7 +133,8 @@ export function legacyManifestsDirFallback(
  * ahead of `HttpSource` in the source chain — a hit makes boot hermetic, a miss
  * falls through to the network source unchanged.
  *
- * Populated by `writeManifestCache` at install time.
+ * Populated by `writeManifestCache`: every kernel load that may write saves what
+ * it read, as `telo check` and `telo install` do.
  *
  * On a miss it consults the PRE-WORKSPACE-ANCHOR location
  * (`<entry-dir>/.telo/cache/manifests/`) before giving up. Every other cache in `.telo`
@@ -274,15 +281,17 @@ export class LocalManifestCacheSource implements ManifestSource {
 }
 
 /**
- * Map a graph's canonical `source` URL to the on-disk cache file path it
- * should be written to (writer side). Returns `null` for sources that do
- * not need caching — file:// (already on disk), memory:// (transient), or
- * any path that would escape the cache root.
+ * Where the cache holds the copy of a canonical `source` URL: a tag's through
+ * its index entry on disk, a URL's by the digest of `text`, without it by its
+ * pin, else its index entry. A ref to a module nested in an artifact answers
+ * the path it names there, which may be the module's directory. `null` for
+ * sources that are not cached — file:// (already on disk), memory://
+ * (transient) — a name the index does not hold, or any path that would escape
+ * the cache root.
  *
- * Uses the same mapping function as `LocalManifestCacheSource`, so the
- * writer and reader always agree on where every URL lives. `text` is the
- * manifest's text, which names the copy of a URL; without it a URL is placed
- * by its pin, else its index entry.
+ * Uses the same mapping function as `LocalManifestCacheSource` and
+ * `writeManifestCache`, so writer and reader always agree on where every URL
+ * lives.
  */
 export function cachePathForCanonical(
   canonicalSource: string,
@@ -291,14 +300,38 @@ export function cachePathForCanonical(
   text?: string,
 ): string | null {
   const cacheRoot = manifestsDir ?? path.join(entryDir, CACHE_SUBDIR);
-  const transports = defaultTransportRegistry();
   return (
     cachePathForUrl(
       canonicalSource,
       cacheRoot,
-      transports,
-      (key, ref) => transports.servedDigest(ref) ?? readOriginDigest(cacheRoot, key),
+      defaultTransportRegistry(),
+      (name) => readOriginDigest(cacheRoot, name),
       text === undefined ? undefined : contentDigest(text),
+    )?.file ?? null
+  );
+}
+
+/** Where the copy of a file a load read is written: `null` for one that needs no
+ *  caching. What a ref leaves open — the digest a tag reached, the entry a nested
+ *  module's manifest is — is the reading's own (`file.artifact`), so a load files
+ *  what it read whatever anything else in the process has read since. */
+function copyPathOf(file: LoadedFile, cacheRoot: string, transports: TransportRegistry): string | null {
+  // Most files are on disk already, so nothing is hashed for them.
+  if (!transports.cacheCoords(file.source)) return null;
+  const nested = nestedArtifactDigest(file.source) !== undefined;
+  if (!file.artifact && (nested || taggedRef(file.source))) {
+    throw new Error(
+      `Cannot cache ${file.source}: its reading names no artifact, so neither the digest its ref reached nor its place in the artifact is known.`,
+    );
+  }
+  return (
+    cachePathForUrl(
+      file.source,
+      cacheRoot,
+      transports,
+      () => file.artifact?.digest,
+      contentDigest(file.text),
+      nested ? file.artifact!.path : undefined,
     )?.file ?? null
   );
 }
@@ -331,13 +364,18 @@ export function moduleHomeForCanonical(
  * memory:// sources (already on disk or transient). An `oci://` entry is kept.
  *
  * Every copy is a content entry, published whole by rename and never changed
- * once there. A module read by tag is filed under the digest that read reached;
+ * once there. A module read by tag is filed under the digest that read reached,
+ * a module nested in an artifact where its manifest sits in the manifest layer;
  * a manifest read over HTTP under the digest of its bytes, with its partials
  * beside it at their paths relative to it, where an include resolves from the
  * copy. The index entry of each moving name — a tag, a manifest's URL — is
  * written after its copy, so a reader following the index finds the copy
- * complete. Never deletes entries — stale versions stay until
+ * complete; the tag of every artifact a nested module was read out of gets one
+ * too. Never deletes entries — stale versions stay until
  * `.telo/cache/manifests/` is removed by hand.
+ *
+ * `verified` are index entries the caller established with the origin; the digest
+ * a read of `graph` reached wins over one.
  *
  * Returns the list of paths written, for diagnostics.
  */
@@ -345,12 +383,13 @@ export async function writeManifestCache(
   graph: LoadedGraph,
   entryDir: string,
   manifestsDir?: string,
+  verified?: ReadonlyMap<string, string>,
 ): Promise<string[]> {
   const written: string[] = [];
   const seen = new Set<string>();
   const cacheRoot = manifestsDir ?? path.join(entryDir, CACHE_SUBDIR);
   const transports = defaultTransportRegistry();
-  const index = new Map<string, string>();
+  const index = new Map<string, string>(verified);
 
   for (const [, module] of modulesRead(graph)) {
     const owner = module.owner;
@@ -359,28 +398,22 @@ export async function writeManifestCache(
     // A local entry is on disk already. A registry entry is the application a
     // `telo install` warms, so its own manifest is part of the closure.
     const ownerSkipped = owner.source === graph.rootSource && !isOciEntry(owner.source);
-    const ownerCopy = cachePathForCanonical(owner.source, entryDir, manifestsDir, owner.text);
+    const ownerCopy = ownerSkipped ? null : copyPathOf(owner, cacheRoot, transports);
     for (const file of [owner, ...module.partials]) {
       if (file.source === graph.rootSource && !isOciEntry(file.source)) continue;
       if (byBytes && ownerSkipped) continue;
       if (seen.has(file.source)) continue;
       seen.add(file.source);
 
-      const tagged = taggedRef(file.source);
-      if (tagged) {
-        const digest = transports.servedDigest(file.source);
-        if (!digest) {
-          throw new Error(
-            `Cannot cache ${file.source}: no read of it in this process recorded which artifact the tag reached.`,
-          );
-        }
-        index.set(tagged.key, digest);
-      }
       const target =
-        file === owner || !byBytes
-          ? cachePathForCanonical(file.source, entryDir, manifestsDir, file.text)
-          : ownerCopy && besideOwnerCopy(ownerCopy, owner.source, file.source);
+        file === owner
+          ? ownerCopy
+          : byBytes
+            ? ownerCopy && besideOwnerCopy(ownerCopy, owner.source, file.source)
+            : copyPathOf(file, cacheRoot, transports);
       if (!target) continue;
+      const tagged = taggedRef(file.source);
+      if (tagged) index.set(tagged.key, file.artifact!.digest);
       // A pinned read reaches its copy through its pin, so only an unpinned one moves the URL's entry.
       if (file === owner && byBytes && pinnedDigest(owner.requestedUrl ?? owner.source) === undefined) {
         index.set(urlIndexName(owner.source) ?? owner.source, contentDigest(owner.text));
@@ -394,9 +427,39 @@ export async function writeManifestCache(
       written.push(target);
     }
   }
+  recordNestedOrigins(graph, index);
   await writeOriginDigests(cacheRoot, index);
 
   return written;
+}
+
+/**
+ * Add to `index`, for every artifact a nested module was read out of, the digest
+ * its tag was served at — what a later load identifies the cached parent's nested
+ * modules by without the registry. The digest is the one the nested identity
+ * carries (`oci://h/r@sha256:X/<path>`), never asked of the registry again, which
+ * a moving tag would answer differently.
+ */
+function recordNestedOrigins(graph: LoadedGraph, index: Map<string, string>): void {
+  const read = {
+    modules: new Map(modulesRead(graph)),
+    importEdges: new Map([...graph.importEdges, ...(graph.unloaded?.importEdges ?? [])]),
+  };
+  for (const module of read.modules.values()) {
+    const digest = nestedArtifactDigest(module.owner.requestedUrl);
+    if (digest === undefined) continue;
+    const origin = nestedModuleOrigin(read, module.owner.source);
+    const tagged = origin && taggedRef(origin.parent);
+    // The index holds moving names only; a digest reference is its own identity.
+    if (!tagged) continue;
+    const known = index.get(tagged.key);
+    if (known !== undefined && known !== digest) {
+      throw new Error(
+        `${origin.parent} was read at two different digests (${known}, ${digest}) in one load; its tag moved while loading. Run the command again.`,
+      );
+    }
+    index.set(tagged.key, digest);
+  }
 }
 
 /** Where a partial of a manifest filed by its bytes is kept: in the copy's
@@ -422,6 +485,18 @@ function besideOwnerCopy(ownerCopy: string, ownerSource: string, partialSource: 
 }
 
 const isOciEntry = (source: string): boolean => /^oci:\/\//i.test(source);
+
+/** The digest of the artifact `ref` names a module inside of; `undefined` for
+ *  every ref that names no module shipped inside another module's artifact. */
+function nestedArtifactDigest(ref: string): string | undefined {
+  if (!isOciEntry(ref)) return undefined;
+  try {
+    const { path: nested, reference } = parseOciRef(ref);
+    return nested === undefined ? undefined : reference;
+  } catch {
+    return undefined;
+  }
+}
 
 async function holdsText(file: string, text: string): Promise<boolean> {
   try {

@@ -74,7 +74,7 @@ store:
   connection: !ref db
   dimensions: 3
   metric: cosine
-  table: resource_vectors
+  table: search_identity_ranking_vectors
 topK: 5
 ---
 kind: Http.Api

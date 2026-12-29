@@ -20,6 +20,7 @@ targets:
   - !ref argumentUnknownAtRuntime
   - !ref argumentMissing
   - !ref argumentMissingAtRuntime
+  - !ref computedResult
 ---
 kind: Assert.Manifest
 metadata: { name: unknownTool }
@@ -100,3 +101,22 @@ source: ./__fixtures__/text-tools-argument-missing-app.yaml
 expect:
   errors: [{ code: RESOURCE_RULE_VIOLATED, message: "Ai.Agent (AI.Agent)/agent at 'textTools[0]': leaves unmapped a parameter the tool's `parameters` list as `required`." }, { code: RESOURCE_RULE_VIOLATED, message: "Ai.AgentStream (AI.AgentStream)/stream at 'textTools[0]': leaves unmapped a parameter the tool's `parameters` list as `required`." }]
   runFails: "ERR_AI_TEXT_TOOL_ARGUMENT_MISSING: Ai.Agent \"agent\": textTools[0] leaves the required parameter \"changes\" of \"apply_changes\" unmapped."
+---
+# A `!cel` inside a tool entry leaves the three rules judging, not skipped.
+kind: Assert.Manifest
+metadata: { name: computedResult }
+source: ./__fixtures__/text-tools-computed-result/telo.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Agent (AI.Agent)/agent at 'textTools[0]': names a tool no tool provider declares"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Agent (AI.Agent)/agent at 'textTools[1]': maps an argument the tool's `parameters` refuse"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Agent (AI.Agent)/agent at 'textTools[2]': leaves unmapped a parameter the tool's `parameters` list as `required`"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.AgentStream (AI.AgentStream)/stream at 'textTools[0]': names a tool no tool provider declares"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.AgentStream (AI.AgentStream)/stream at 'textTools[1]': maps an argument the tool's `parameters` refuse"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.AgentStream (AI.AgentStream)/stream at 'textTools[2]': leaves unmapped a parameter the tool's `parameters` list as `required`"

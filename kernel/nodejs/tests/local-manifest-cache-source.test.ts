@@ -265,7 +265,7 @@ describe("writeManifestCache", () => {
     }
   });
 
-  it("refuses a tag no read in this process resolved, writing no index entry", async () => {
+  it("refuses a tagged file whose reading names no artifact, writing no index entry", async () => {
     const rootSource = "file:///tmp/root/telo.yaml";
     const tagged = "oci://ghcr.io/acme/unread@1.0.0";
     const fakeGraph: any = {
@@ -281,7 +281,7 @@ describe("writeManifestCache", () => {
     const manifests = path.join(workdir, "manifests");
 
     await expect(writeManifestCache(fakeGraph, "", manifests)).rejects.toThrow(
-      `Cannot cache ${tagged}: no read of it in this process recorded which artifact the tag reached.`,
+      `Cannot cache ${tagged}: its reading names no artifact, so neither the digest its ref reached nor its place in the artifact is known.`,
     );
     expect(await readOriginDigests(manifests)).toEqual(new Map());
   });

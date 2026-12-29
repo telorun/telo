@@ -17,8 +17,8 @@
  * configuration shares nothing, and nobody switches durable engines twice.
  *
  * The real constraint is that **the step engine must not fork**. It lives in
- * this package, which is symlinked into every controller bundle rather than
- * inlined, so there is exactly one implementation however many backends exist.
+ * this package, which every controller bundle resolves to the kernel's own loaded
+ * copy rather than inlining, so there is exactly one implementation however many backends exist.
  * What still needs a seam is the other half — *whether and where a step
  * executes* — and that is all this file is.
  *
@@ -262,7 +262,7 @@ export interface DurableBaseline {
  * (`mode`) rather than the presence or absence of a record.
  */
 export interface ZoneJournalingMode {
-  /** The providing kind — `Sql.Transaction`, `Idempotency.Once`. */
+  /** The providing kind — `Acme.Transaction`, `Acme.Once`. */
   readonly zone: string;
   readonly attribute: "atomic" | "idempotent";
   /** `collapsed`: the region records one entry and re-runs whole on resume.

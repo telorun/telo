@@ -188,7 +188,7 @@ export type ZoneAttributes = {
  * One open zone, paired with what it declares about everything inside it.
  *
  * The kind is carried so a consumer can name the zone in a diagnostic — "the
- * `Sql.Transaction` you are inside forbids parking" — while the attributes are
+ * `Acme.Transaction` you are inside forbids parking" — while the attributes are
  * what it actually branches on.
  */
 export interface OpenZoneAttributes {

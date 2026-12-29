@@ -153,10 +153,10 @@ interface Started {
   controls: { stylesheets: Record<string, string>; sets: { module: string; exports: string[] }[] };
 }
 
-/** A mount path with one leading slash and no trailing one; `""` at the root. */
 /** A page's title as a document member: absent for a page that has none. */
 const titled = (title: Translated | undefined) => (title === undefined ? {} : { title });
 
+/** A mount path with one leading slash and no trailing one; `""` at the root. */
 function mountPrefix(prefix: string): string {
   const trimmed = prefix.replace(/\/+$/, "");
   return trimmed === "" || trimmed.startsWith("/") ? trimmed : `/${trimmed}`;

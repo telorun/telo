@@ -684,7 +684,7 @@ export class BundleControllerLoader {
  * does not match its pin, or whose staging cannot be known because the block does
  * not read. Resolves to why the addon could not be fetched — left to the
  * missing-file fallthrough — or `undefined` when it is on disk and verified. Any
- * other staging failure (a lock, a write) is `ERR_STAGING_FAILED`.
+ * other staging failure (a write) is `ERR_STAGING_FAILED`.
  */
 async function assertStagedAddon(
   purl: string,

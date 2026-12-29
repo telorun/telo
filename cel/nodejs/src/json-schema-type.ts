@@ -512,7 +512,8 @@ interface Structure {
 
 /** The scalar a `type` names, else that name; an entry of a `type` list that is no string names nothing, as `""` does. */
 function typeNamed(name: unknown): CelType | string {
-  return SCALARS[name as string] ?? (typeof name === "string" ? name : "");
+  if (typeof name !== "string") return "";
+  return Object.hasOwn(SCALARS, name) ? SCALARS[name]! : name;
 }
 
 /** What `type`, `properties`, `items` or a constant value say, in that order. */

@@ -101,7 +101,7 @@ metadata: { name: vectorIndex }
 connection: !ref db
 dimensions: 3
 metric: cosine
-table: resource_vectors
+table: embed_batches_vectors
 ---
 kind: VectorStore.Record
 metadata: { name: vectorUpsert }
@@ -171,23 +171,23 @@ targets:
 steps:
   - name: reset
     invoke: !ref exec
-    inputs: { sql: DELETE FROM modules WHERE id = 9321 }
+    inputs: { sql: DELETE FROM modules WHERE id = 9500 }
   - name: seedModule
     invoke: !ref exec
     inputs:
       sql: >-
-        INSERT INTO modules (id, ref, transport) VALUES (9321, './batched-lib', 'local')
+        INSERT INTO modules (id, ref, transport) VALUES (9500, './batched-lib', 'local')
   # A clock-derived attempt: a durable run id is never reused.
   - name: seedIngest
     invoke: !ref exec
     inputs:
       sql: >-
         INSERT INTO version_ingest (module_id, version, attempt, completed_at)
-        VALUES (9321, '1.0.0', EXTRACT(EPOCH FROM NOW())::int, NOW())
+        VALUES (9500, '1.0.0', EXTRACT(EPOCH FROM NOW())::int, NOW())
   - name: claim
     invoke: !ref Schema.claimVersion
     inputs:
-      moduleId: "9321"
+      moduleId: "9500"
       version: 1.0.0
       digest: sha256-batched
       rev: 6
@@ -195,7 +195,7 @@ steps:
   - name: ingest
     invoke: !ref Ingest.ingestVersion
     inputs:
-      moduleId: "9321"
+      moduleId: "9500"
       ref: ./batched-lib
       version: 1.0.0
       digest: sha256-batched
@@ -215,13 +215,13 @@ steps:
           inputs:
             sql: >-
               SELECT completed_at IS NOT NULL AS completed
-              FROM version_ingest WHERE module_id = 9321 AND version = '1.0.0'
+              FROM version_ingest WHERE module_id = 9500 AND version = '1.0.0'
         - name: vectors
           invoke: !ref query
           inputs:
             sql: >-
-              SELECT metadata->>'name' AS name FROM resource_vectors
-              WHERE metadata->>'module_id' = '9321' ORDER BY 1
+              SELECT metadata->>'name' AS name FROM embed_batches_vectors
+              WHERE metadata->>'module_id' = '9500' ORDER BY 1
       outputs:
         completed: !cel "steps.state.result.rows[0].completed"
         vectors: !cel "steps.vectors.result.rows.map(r, r.name)"

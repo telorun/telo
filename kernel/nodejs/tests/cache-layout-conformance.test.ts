@@ -116,6 +116,7 @@ describe("partials", () => {
           },
         ],
       ]),
+      importEdges: new Map(),
     };
     const written = await writeManifestCache(graph, "", dir);
     expect(written.map(relative)).toContain(row.path);

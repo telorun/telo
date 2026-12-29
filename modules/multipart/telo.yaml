@@ -422,7 +422,7 @@ throws:
             description: The input whose value was exceeded.
           max: { type: integer, description: That input's value for this call. }
           part: { type: integer, description: "Zero-based position of the part the limit was met at. Absent for `maxTotalBytes`." }
-          name: { type: string, description: The form field name of that part, when `maxPartBytes` was exceeded by a part that declared one. }
+          name: { type: string, description: "The form field name of that part, when `maxPartBytes` was exceeded by a part that declared one." }
     ERR_MULTIPART_PART_MISSING:
       description: The payload reached its closing boundary with no part named `name`.
       data:

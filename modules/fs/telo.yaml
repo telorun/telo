@@ -724,8 +724,8 @@ outputType:
     additionalProperties: false
     required: [moved, destination]
     properties:
-      moved: { title: Moved, description: The `path` that was moved, as given., type: string }
-      destination: { title: Destination, description: The new path, as given., type: string }
+      moved: { title: Moved, description: "The `path` that was moved, as given.", type: string }
+      destination: { title: Destination, description: "The new path, as given.", type: string }
 schema:
   type: object
   additionalProperties: false
@@ -817,8 +817,8 @@ outputType:
     additionalProperties: false
     required: [copied, destination, files]
     properties:
-      copied: { title: Copied, description: The `path` that was copied, as given., type: string }
-      destination: { title: Destination, description: The copy's path, as given., type: string }
+      copied: { title: Copied, description: "The `path` that was copied, as given.", type: string }
+      destination: { title: Destination, description: "The copy's path, as given.", type: string }
       files: { title: Files, description: Number of regular files copied., type: integer }
 schema:
   type: object

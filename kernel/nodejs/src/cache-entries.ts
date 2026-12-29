@@ -103,9 +103,46 @@ export async function replaceIndexFile(target: string, content: string): Promise
   const partial = temporaryName(target);
   try {
     await fsp.writeFile(partial, content);
-    await fsp.rename(partial, target);
-  } catch (err) {
+    await replaceFile(partial, target, content);
+  } finally {
     await fsp.rm(partial, { force: true });
-    throw err;
   }
 }
+
+/**
+ * Renames `partial`, a file holding `content`, over `target`. On Windows that
+ * fails with `EPERM` / `EACCES` / `EBUSY` while another process replaces or
+ * reads `target` — parallel kernels sharing one cache hit it on a cold start —
+ * so it is tried again until that process lets go. The other writer having
+ * landed the very same content is the outcome wanted.
+ */
+export async function replaceFile(partial: string, target: string, content: string): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await fsp.rename(partial, target);
+      return;
+    } catch (err) {
+      if (!isReplaceContention(err) || attempt >= REPLACE_ATTEMPTS) throw err;
+      if (await holdsContent(target, content)) return;
+      // Real time: waits out another process's hold on the file.
+      await new Promise((resolve) => setTimeout(resolve, REPLACE_BACKOFF_MS * attempt));
+    }
+  }
+}
+
+function isReplaceContention(err: unknown): boolean {
+  const code = (err as NodeJS.ErrnoException).code;
+  return process.platform === "win32" && (code === "EPERM" || code === "EACCES" || code === "EBUSY");
+}
+
+export async function holdsContent(file: string, content: string): Promise<boolean> {
+  try {
+    return (await fsp.readFile(file, "utf8")) === content;
+  } catch {
+    // Absent or unreadable — not holding it.
+    return false;
+  }
+}
+
+const REPLACE_ATTEMPTS = 10;
+const REPLACE_BACKOFF_MS = 20;

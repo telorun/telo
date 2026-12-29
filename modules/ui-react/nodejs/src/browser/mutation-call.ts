@@ -137,6 +137,8 @@ export function readsResult(node: Node | undefined): boolean {
       return (
         (node.press != null && (destinationReads(node.press.to, "result") || textReads(node.press.label))) || (node.children as Node[]).some(readsResult)
       );
+    case "tabs":
+      return (node.tabs as { text: unknown; children: Node[] }[]).some((tab) => textReads(tab.text) || tab.children.some(readsResult));
     case "grid":
       return (node.cells as { content: Node }[]).some((cell) => readsResult(cell.content));
     case "link":

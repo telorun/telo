@@ -246,7 +246,7 @@ inputType:
     type: object
     additionalProperties: false
     properties:
-      query: { type: string, description: Lists only conversations whose title contains this text, ignoring case. }
+      query: { type: string, description: "Lists only conversations whose title contains this text, ignoring case." }
       archived: { type: boolean, description: True lists only archived conversations and false only active ones; absent lists both. }
       direction: { enum: [asc, desc], default: desc, description: The order of last activity; a cursor is valid only for the direction it was read in. }
       limit: { type: integer, minimum: 1, maximum: 500, default: 50 }
@@ -543,7 +543,7 @@ inputType:
     required: [conversation, turn, id, entry, toolCallId]
     properties:
       conversation: { type: string, minLength: 1 }
-      turn: { type: string, minLength: 1, description: The recording turn; must be the header's current turn, and is the deciding turn of a decision. }
+      turn: { type: string, minLength: 1, description: "The recording turn; must be the header's current turn, and is the deciding turn of a decision." }
       id: { type: string, minLength: 1, description: The approval-request id. }
       entry: { type: string, minLength: 1, description: The entry holding the tool call. }
       toolCallId: { type: string, minLength: 1 }
@@ -666,7 +666,7 @@ inputType:
     required: [expiredBefore]
     properties:
       expiredBefore: { description: Pending files registered before this instant are released., x-telo-type: Telo.Timestamp }
-      limit: { type: integer, minimum: 1, maximum: 500, default: 50, description: The most files released, and the most returned. }
+      limit: { type: integer, minimum: 1, maximum: 500, default: 50, description: "The most files released, and the most returned." }
 outputType:
   kind: Telo.JsonSchema
   schema:

@@ -2,13 +2,12 @@ import { randomUUID } from "crypto";
 import * as fs from "fs/promises";
 import * as path from "path";
 
-const PROFILE_VERSION = 2;
+const PROFILE_VERSION = 3;
 
 const PHASES = [
   "kernelCreate",
   "envFiles",
   "load",
-  "manifestCachePersist",
   "kernelPreparation",
   "resourceInitialization",
   "targets",

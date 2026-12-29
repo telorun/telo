@@ -668,3 +668,25 @@ texts:
   - { text: "Revision", translation: "버전" }
   - { text: "Your name", translation: "이름" }
   - { text: "Note", translation: "메모" }
+  # The sizes page and the board edited in place.
+  - { text: "Sizes", translation: "크기" }
+  - { text: "Edited where they are shown", translation: "표시된 곳에서 바로 편집" }
+  - { text: "A `Ui.FieldColumn` is a control in every row, sent as a one-member `PATCH` of the task. The status is a select, the priority a slider sent when it is let go and shown as text once a task is done, the due date a box sent on Enter or when it loses focus (Escape gives it up), and the blocked flag a checkbox sent when ticked. A refusal puts the control back and says why; every list of tasks reads again.", translation: "`Ui.FieldColumn`은 모든 행에 놓이는 컨트롤이며, 작업의 항목 하나만 담은 `PATCH`로 전송됩니다. 상태는 선택 목록이고, 우선순위는 놓으면 전송되며 작업이 완료되면 텍스트로 표시되는 슬라이더이고, 마감일은 Enter를 누르거나 포커스를 잃으면 전송되는 입력란(Escape를 누르면 취소)이며, 차단 표시는 선택하면 전송되는 체크박스입니다. 거부되면 컨트롤이 원래대로 돌아가고 이유를 알려 줍니다. 모든 작업 목록을 다시 읽습니다." }
+  - { text: "A board edited in place", translation: "제자리에서 편집하는 보드" }
+  - { text: "The tasks by status, each card carrying its priority slider and its blocked checkbox in `fields`, drawn ahead of the card's row actions. The board does not edit the status its columns are made of.", translation: "상태별 작업이며, 각 카드는 우선순위 슬라이더와 차단 체크박스를 `fields`에 담아 카드의 행 액션보다 먼저 그립니다. 보드는 열을 이루는 상태 자체는 편집하지 않습니다." }
+  - { text: "Control sizes", translation: "컨트롤 크기" }
+  - { text: "Five steps, `xs` to `xl`, written as `size` on the element: on a button display, the badge, menu and tabs nodes, a form, a filter bar and a listing. A form, a filter bar or a listing sizes everything it draws itself; the nodes written inside it keep their own. An element writing none takes the application's `defaults`.", translation: "`xs`부터 `xl`까지 다섯 단계이며 요소의 `size`로 지정합니다. 버튼 표시, 배지·메뉴·탭 노드, 폼, 필터 막대, 목록에 지정할 수 있습니다. 폼, 필터 막대, 목록은 자신이 그리는 모든 것의 크기를 정하고, 그 안에 작성한 노드는 자기 크기를 유지합니다. 크기를 지정하지 않은 요소는 애플리케이션의 `defaults`를 따릅니다." }
+  - { text: "Application defaults", translation: "애플리케이션 기본값" }
+  - { text: "An application sets the step of every element that writes none with the application's `defaults.size`, and the step of one kind alone with `defaults.elements.<element>.size`. The `/sidebar` application writes `defaults.elements.page.width` of `full`, and the other three write `contained`. The elements below write their own step, so they look the same in every application.", translation: "애플리케이션은 `defaults.size`로 크기를 지정하지 않은 모든 요소의 단계를 정하고, `defaults.elements.<element>.size`로 한 종류만의 단계를 정합니다. `/sidebar` 애플리케이션은 `defaults.elements.page.width`를 `full`로 지정하고, 나머지 셋은 `contained`로 지정합니다. 아래 요소들은 자기 단계를 직접 지정하므로 모든 애플리케이션에서 똑같이 보입니다." }
+  - { text: "Step xs", translation: "xs 단계" }
+  - { text: "Step sm", translation: "sm 단계" }
+  - { text: "Step md", translation: "md 단계" }
+  - { text: "Step lg", translation: "lg 단계" }
+  - { text: "Step xl", translation: "xl 단계" }
+  - { text: "Blocked?", translation: "차단됨?" }
+  - { text: "A button", translation: "버튼" }
+  - { text: "A menu", translation: "메뉴" }
+  - { text: "First", translation: "첫 번째" }
+  - { text: "Second", translation: "두 번째" }
+  - { text: "The first tab.", translation: "첫 번째 탭입니다." }
+  - { text: "The second tab.", translation: "두 번째 탭입니다." }

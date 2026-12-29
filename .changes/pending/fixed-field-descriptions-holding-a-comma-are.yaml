@@ -1,0 +1,16 @@
+units:
+  modules/ai-chat: Fixed
+  modules/ai-conversation: Fixed
+  modules/authz: Fixed
+  modules/benchmark: Fixed
+  modules/conversation: Fixed
+  modules/crypto: Fixed
+  modules/fs: Fixed
+  modules/identity: Fixed
+  modules/jose: Fixed
+  modules/mail: Fixed
+  modules/multipart: Fixed
+  modules/sms: Fixed
+  modules/sse-codec: Fixed
+body: Field descriptions holding a comma are no longer cut off at it, so editor hover
+  and completion show the whole sentence.

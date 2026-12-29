@@ -663,3 +663,25 @@ texts:
   - { text: "Revision", translation: "版本" }
   - { text: "Your name", translation: "你的名字" }
   - { text: "Note", translation: "备注" }
+  # The sizes page and the board edited in place.
+  - { text: "Sizes", translation: "尺寸" }
+  - { text: "Edited where they are shown", translation: "在显示处直接编辑" }
+  - { text: "A `Ui.FieldColumn` is a control in every row, sent as a one-member `PATCH` of the task. The status is a select, the priority a slider sent when it is let go and shown as text once a task is done, the due date a box sent on Enter or when it loses focus (Escape gives it up), and the blocked flag a checkbox sent when ticked. A refusal puts the control back and says why; every list of tasks reads again.", translation: "`Ui.FieldColumn` 是每一行中的控件，以只含任务一个字段的 `PATCH` 发送。状态是下拉选择框；优先级是松开时发送的滑块，任务完成后显示为文本；截止日期是按 Enter 或失去焦点时发送的日期框（按 Escape 放弃）；受阻标记是勾选时发送的复选框。被拒绝时控件会恢复原值并说明原因；所有任务列表都会重新读取。" }
+  - { text: "A board edited in place", translation: "就地编辑的看板" }
+  - { text: "The tasks by status, each card carrying its priority slider and its blocked checkbox in `fields`, drawn ahead of the card's row actions. The board does not edit the status its columns are made of.", translation: "按状态分组的任务，每张卡片在 `fields` 中带有优先级滑块和受阻复选框，绘制在卡片的行操作之前。看板不编辑构成其列的状态。" }
+  - { text: "Control sizes", translation: "控件尺寸" }
+  - { text: "Five steps, `xs` to `xl`, written as `size` on the element: on a button display, the badge, menu and tabs nodes, a form, a filter bar and a listing. A form, a filter bar or a listing sizes everything it draws itself; the nodes written inside it keep their own. An element writing none takes the application's `defaults`.", translation: "从 `xs` 到 `xl` 共五档，以元素上的 `size` 书写：可用于按钮的显示方式、徽章、菜单和选项卡节点、表单、筛选栏和列表。表单、筛选栏或列表决定它自身绘制的所有内容的尺寸；写在其中的节点保留各自的尺寸。未书写尺寸的元素采用应用的 `defaults`。" }
+  - { text: "Application defaults", translation: "应用默认值" }
+  - { text: "An application sets the step of every element that writes none with the application's `defaults.size`, and the step of one kind alone with `defaults.elements.<element>.size`. The `/sidebar` application writes `defaults.elements.page.width` of `full`, and the other three write `contained`. The elements below write their own step, so they look the same in every application.", translation: "应用通过 `defaults.size` 设定所有未书写尺寸的元素的档位，通过 `defaults.elements.<element>.size` 只设定某一类元素的档位。`/sidebar` 应用将 `defaults.elements.page.width` 写为 `full`，其余三个写为 `contained`。下面的元素书写了自己的档位，因此在每个应用中外观相同。" }
+  - { text: "Step xs", translation: "xs 档" }
+  - { text: "Step sm", translation: "sm 档" }
+  - { text: "Step md", translation: "md 档" }
+  - { text: "Step lg", translation: "lg 档" }
+  - { text: "Step xl", translation: "xl 档" }
+  - { text: "Blocked?", translation: "受阻？" }
+  - { text: "A button", translation: "按钮" }
+  - { text: "A menu", translation: "菜单" }
+  - { text: "First", translation: "第一个" }
+  - { text: "Second", translation: "第二个" }
+  - { text: "The first tab.", translation: "第一个选项卡。" }
+  - { text: "The second tab.", translation: "第二个选项卡。" }

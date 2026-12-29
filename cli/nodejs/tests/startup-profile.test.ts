@@ -33,7 +33,7 @@ describe("StartupProfiler", () => {
     profiler.end("kernelPreparation");
 
     expect(profiler.report("started")).toEqual({
-      version: 2,
+      version: 3,
       outcome: "started",
       startupMs: 20,
       phasesMs: { load: 3, kernelPreparation: 5 },
@@ -57,7 +57,7 @@ describe("StartupProfiler", () => {
     profiler.start("load");
 
     expect(profiler.report("failed", "load")).toEqual({
-      version: 2,
+      version: 3,
       outcome: "failed",
       startupMs: 3,
       phasesMs: { load: 1 },
@@ -79,7 +79,7 @@ describe("StartupProfiler", () => {
     profiler.start("resourceInitialization");
 
     expect(profiler.report("failed", "resourceInitialization")).toEqual({
-      version: 2,
+      version: 3,
       outcome: "failed",
       startupMs: 9,
       phasesMs: { resourceInitialization: 7 },

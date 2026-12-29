@@ -167,7 +167,7 @@ export type Injected<T> = {
 /** Returns a schema node that emits `x-telo-ref` for the reference reach and carries
  *  KindRef<T> as its TypeScript type. For TypeBox schemas use Type.Unsafe<KindRef<T>>(Ref(...)).
  *
- *  @param ref The slot's `x-telo-ref` constraint, e.g. "Sql.Connection" or "Telo.Operation" */
+ *  @param ref The slot's `x-telo-ref` constraint, e.g. "Acme.Connection" or "Telo.Operation" */
 export const Ref = <T = ResourceInstance>(ref: string): KindRef<T> =>
   ({ "x-telo-ref": ref } as unknown as KindRef<T>);
 

@@ -148,18 +148,20 @@ describe("against a host with one project", () => {
   const enrollmentCommands: { driver: string; command: string }[] = [];
 
   beforeAll(async () => {
-    served = await listen((address) => {
-      const host = fullHost(address);
-      const handle = host.handle.bind(host);
+    let host!: TenRequestHost;
+    const listening = await listen((address) => {
+      host = fullHost(address);
       // A control plane with no verified release of its own answers an enrollment with no command.
-      host.handle = async (request: Request) => {
-        const answer = await handle(request);
-        if (request.method !== "POST" || !new URL(request.url).pathname.endsWith("/enrollments")) return answer;
-        const body = (await answer.json()) as { commands: unknown[] };
-        return Response.json({ ...body, commands: enrollmentCommands }, { status: answer.status });
+      return {
+        handle: async (request: Request) => {
+          const answer = await host.handle(request);
+          if (request.method !== "POST" || !new URL(request.url).pathname.endsWith("/enrollments")) return answer;
+          const body = (await answer.json()) as { commands: unknown[] };
+          return Response.json({ ...body, commands: enrollmentCommands }, { status: answer.status });
+        },
       };
-      return host;
     });
+    served = { host, address: listening.address, close: listening.close };
     dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "telo-deploy-grants-")));
     checkout = path.join(dir, "checkout");
     fs.mkdirSync(checkout);

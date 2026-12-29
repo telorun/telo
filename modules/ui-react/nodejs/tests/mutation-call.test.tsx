@@ -87,6 +87,13 @@ describe("a call's answer", () => {
     expect([...files.querySelectorAll('[data-telo-part="table-row"]')].map((each) => texts([...each.children]))).toEqual([["2026-09.pdf", "/files/2026-09.pdf", "2026-09", "report"]]);
   });
 
+  it("reads the body for a result only a tab of its tree draws", async () => {
+    const tree = { type: "tabs", tabs: [{ key: "totals", text: "Totals", children: [{ type: "value", value: result("month") }] }] };
+    rendered = await show(undefined, report({ result: tree }));
+    await rendered.click(rendered.part("button"));
+    expect(texts(within(rendered, "mutation-result", "value"))).toEqual(["2026-09"]);
+  });
+
   it("draws nothing for a call that draws no result, and does not read its body", async () => {
     rendered = await show(() => new Response("done", { status: 200 }));
     await rendered.click(rendered.part("button"));

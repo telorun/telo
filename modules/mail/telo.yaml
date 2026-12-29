@@ -206,7 +206,7 @@ schema:
       description: Username and password the server is signed in to with. Omitted, no sign-in.
       properties:
         user: { type: string, x-telo-eval: compile, description: The username. }
-        pass: { type: string, x-telo-eval: compile, description: The password, typically from `secrets:`. }
+        pass: { type: string, x-telo-eval: compile, description: "The password, typically from `secrets:`." }
     from:
       title: Default sender
       x-telo-eval: compile

@@ -37,7 +37,7 @@ schema:
     - { to: "+15551234567", text: "Your code is 123456." }
   properties:
     to: { description: The recipient's number in E.164 form., $ref: "telo://Self/PhoneNumber" }
-    from: { description: The sender's number in E.164 form. Omitted, the transport's own default sender., $ref: "telo://Self/PhoneNumber" }
+    from: { description: "The sender's number in E.164 form. Omitted, the transport's own default sender.", $ref: "telo://Self/PhoneNumber" }
     text: { type: string, minLength: 1, description: The message text. }
 ---
 kind: Telo.JsonSchema

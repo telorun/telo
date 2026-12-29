@@ -1826,6 +1826,8 @@ export type {
     DiagnosticFixTag,
     LoaderInitOptions,
     LoadOptions,
+    ManifestArtifact,
+    ManifestRead,
     ManifestSource,
     Position,
     PositionIndex,

@@ -670,3 +670,25 @@ texts:
   - { text: "Revision", translation: "Sürüm" }
   - { text: "Your name", translation: "Adınız" }
   - { text: "Note", translation: "Not" }
+  # The sizes page and the board edited in place.
+  - { text: "Sizes", translation: "Boyutlar" }
+  - { text: "Edited where they are shown", translation: "Gösterildikleri yerde düzenlenir" }
+  - { text: "A `Ui.FieldColumn` is a control in every row, sent as a one-member `PATCH` of the task. The status is a select, the priority a slider sent when it is let go and shown as text once a task is done, the due date a box sent on Enter or when it loses focus (Escape gives it up), and the blocked flag a checkbox sent when ticked. A refusal puts the control back and says why; every list of tasks reads again.", translation: "`Ui.FieldColumn`, her satırda bulunan ve görevin tek üyeli bir `PATCH` isteği olarak gönderilen bir denetimdir. Durum bir seçim listesi; öncelik, bırakıldığında gönderilen ve görev tamamlanınca metin olarak gösterilen bir kaydırıcı; son tarih, Enter ile ya da odak kaybedildiğinde gönderilen bir tarih kutusu (Escape vazgeçer); engel işareti ise işaretlendiğinde gönderilen bir onay kutusudur. Ret, denetimi eski haline getirir ve nedenini söyler; tüm görev listeleri yeniden okunur." }
+  - { text: "A board edited in place", translation: "Yerinde düzenlenen bir pano" }
+  - { text: "The tasks by status, each card carrying its priority slider and its blocked checkbox in `fields`, drawn ahead of the card's row actions. The board does not edit the status its columns are made of.", translation: "Duruma göre görevler; her kart, öncelik kaydırıcısını ve engel onay kutusunu `fields` içinde taşır ve bunlar kartın satır eylemlerinden önce çizilir. Pano, sütunlarını oluşturan durumu düzenlemez." }
+  - { text: "Control sizes", translation: "Denetim boyutları" }
+  - { text: "Five steps, `xs` to `xl`, written as `size` on the element: on a button display, the badge, menu and tabs nodes, a form, a filter bar and a listing. A form, a filter bar or a listing sizes everything it draws itself; the nodes written inside it keep their own. An element writing none takes the application's `defaults`.", translation: "`xs` ile `xl` arasındaki beş kademe, öğede `size` olarak yazılır: bir düğme görünümünde, rozet, menü ve sekme düğümlerinde, bir formda, bir filtre çubuğunda ve bir listelemede. Form, filtre çubuğu ya da listeleme kendi çizdiği her şeyin boyutunu belirler; içine yazılan düğümler kendi boyutunu korur. Hiçbirini yazmayan bir öğe, uygulamanın `defaults` değerini alır." }
+  - { text: "Application defaults", translation: "Uygulama varsayılanları" }
+  - { text: "An application sets the step of every element that writes none with the application's `defaults.size`, and the step of one kind alone with `defaults.elements.<element>.size`. The `/sidebar` application writes `defaults.elements.page.width` of `full`, and the other three write `contained`. The elements below write their own step, so they look the same in every application.", translation: "Bir uygulama, kademe yazmayan her öğenin kademesini `defaults.size` ile, yalnızca tek bir türün kademesini ise `defaults.elements.<element>.size` ile belirler. `/sidebar` uygulaması `defaults.elements.page.width` değerini `full` olarak, diğer üçü `contained` olarak yazar. Aşağıdaki öğeler kendi kademesini yazdığı için her uygulamada aynı görünür." }
+  - { text: "Step xs", translation: "Kademe xs" }
+  - { text: "Step sm", translation: "Kademe sm" }
+  - { text: "Step md", translation: "Kademe md" }
+  - { text: "Step lg", translation: "Kademe lg" }
+  - { text: "Step xl", translation: "Kademe xl" }
+  - { text: "Blocked?", translation: "Engellendi mi?" }
+  - { text: "A button", translation: "Bir düğme" }
+  - { text: "A menu", translation: "Bir menü" }
+  - { text: "First", translation: "Birinci" }
+  - { text: "Second", translation: "İkinci" }
+  - { text: "The first tab.", translation: "İlk sekme." }
+  - { text: "The second tab.", translation: "İkinci sekme." }

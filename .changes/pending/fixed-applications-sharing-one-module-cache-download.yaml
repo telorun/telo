@@ -1,0 +1,12 @@
+units:
+  kernel: Fixed
+body: >-
+  Applications sharing one module cache download a module once and no longer fail over
+  it:
+
+
+  - An application started by another one (`App.Instance`, `Test.Suite`) saves the
+  modules it fetched to the shared cache, and children starting at once share one
+  download.
+
+  - On Windows, processes writing one cache entry at once no longer fail with `EPERM`.

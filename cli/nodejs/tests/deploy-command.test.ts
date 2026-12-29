@@ -329,17 +329,17 @@ describe("telo auth login", () => {
     const proofs: string[] = [];
     const served = await listen((address) => {
       const host = new TenRequestHost({ address }, () => ({ authorization: [{ type: "oauth", issuer: accounts.url, clientId: "telo-cli", resource: `${address}/deploy`, scopes: ["openid", "offline_access"] }] }));
-      const handle = host.handle.bind(host);
       // The fixture reads only Bearer deploy tokens: a DPoP-bound access token stands for its admin here.
-      host.handle = async (request: Request) => {
-        const authorization = request.headers.get("authorization") ?? "";
-        if (!authorization.startsWith("DPoP access-")) return handle(request);
-        proofs.push(request.headers.get("dpop") ?? "");
-        const headers = new Headers(request.headers);
-        headers.set("authorization", `Bearer ${host.token}`);
-        return handle(new Request(request.url, { method: request.method, headers }));
+      return {
+        handle: async (request: Request) => {
+          const authorization = request.headers.get("authorization") ?? "";
+          if (!authorization.startsWith("DPoP access-")) return host.handle(request);
+          proofs.push(request.headers.get("dpop") ?? "");
+          const headers = new Headers(request.headers);
+          headers.set("authorization", `Bearer ${host.token}`);
+          return host.handle(new Request(request.url, { method: request.method, headers }));
+        },
       };
-      return host;
     });
     closers.push(served.close);
     const approving = setInterval(() => {

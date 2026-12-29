@@ -34,6 +34,7 @@ export {
   TransportRegistry,
   defaultTransports,
   defaultTransportRegistry,
+  type AroundDownload,
 } from "./transports/transport-registry.js";
 export { makeTarGz, readTarGz, type BundleEntry } from "./bundle/tar.js";
 // The version this runtime reports for itself on `Kernel.Starting`: `X` for a

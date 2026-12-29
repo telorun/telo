@@ -9,10 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { injectLayerIndex } from "../src/bundle/files-integrity.js";
 import { Kernel } from "../src/kernel.js";
 import { LocalFileSource } from "../src/manifest-sources/local-file-source.js";
-import {
-  LocalManifestCacheSource,
-  writeManifestCache,
-} from "../src/manifest-sources/local-manifest-cache-source.js";
+import { LocalManifestCacheSource } from "../src/manifest-sources/local-manifest-cache-source.js";
 import { writeOriginDigests } from "../src/manifest-sources/origin-digests.js";
 import { OciTransport } from "../src/transports/oci/oci-transport.js";
 import type { PayloadLayer } from "../src/transports/transport.js";
@@ -219,7 +216,6 @@ describe("a library shipped inside an artifact loaded by tag", () => {
     const first = await publishAgent({});
     const firstKernel = kernel();
     await firstKernel.load(await writeApp(first.pin), { cacheDir: cacheRoot });
-    await writeManifestCache(firstKernel.getLoadedGraph()!, workdir, manifestsDir);
 
     const moved = await publishAgent({ chat: CHAT.replace("Prompt", "Moved") });
     expect(moved.digest).not.toBe(first.digest);
@@ -276,7 +272,6 @@ describe("a library shipped inside an artifact served from the manifest cache", 
     const published = await publishAgent({});
     const k = kernel();
     await k.load(await writeApp(published.pin), { cacheDir: cacheRoot });
-    await writeManifestCache(k.getLoadedGraph()!, workdir, manifestsDir);
     await reg.close();
     return published;
   }

@@ -1,0 +1,5 @@
+units:
+  modules/ui-react: Fixed
+body: Choice fields say why their options failed, date range fields show their label, a
+  result read only inside `Ui.Tabs` is drawn, and React no longer warns of a resized
+  dependency list.

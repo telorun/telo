@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { Loader } from "../src/manifest-loader.js";
-import type { ManifestSource } from "../src/types.js";
+import type { ManifestRead, ManifestSource } from "../src/types.js";
 
 /** Counting in-memory source that tracks how many times each URL is read.
  *  Returns a canonical `source` that differs from the requested URL so the
  *  test can distinguish url-keyed cache hits from source-keyed ones. */
-function countingSource(files: Record<string, { text: string; source: string }>): {
+function countingSource(files: Record<string, ManifestRead>): {
   source: ManifestSource;
   reads: Map<string, number>;
 } {
@@ -44,6 +44,24 @@ describe("Loader.loadFile url cache", () => {
 
     expect(reads.get("oci://ghcr.io/telorun/foo@1.0.0")).toBe(1);
     expect(second).toBe(first); // identity-stable on cache hit
+  });
+
+  it("keeps where in its artifact a file was read in every variant of it", async () => {
+    const url = "oci://ghcr.io/acme/tool@1.0.0";
+    const artifact = { digest: `sha256:${"ab".repeat(32)}`, path: "telo.yaml" };
+    const { source, reads } = countingSource({
+      [url]: {
+        text: "kind: Telo.Library\nmetadata: { name: Tool }\nimports: { Other: ./other }\n",
+        source: url,
+        artifact,
+      },
+    });
+    const loader = new Loader([source]);
+
+    for (const options of [undefined, { desugarImports: true, migrate: true }, { compile: true }]) {
+      expect((await loader.loadFile(url, options)).artifact).toEqual(artifact);
+    }
+    expect(reads.get(url)).toBe(1);
   });
 
   it("reparses from cached text when the compile mode differs", async () => {

@@ -3,9 +3,9 @@
  * `sources:` block declares.
  *
  * Fetching, verifying and writing are the kernel's, which stages the one entry a
- * resolution needs on first use; this command runs the same sequence, under the
- * same lock, over every entry of every tuple, which is what publish reads. Plain staging only verifies against the pins in
- * the manifest; `--pin` is the one writer of those pins, through the analyzer's
+ * resolution needs on first use; this command runs the same sequence over
+ * every entry of every tuple, which is what publish reads. Plain staging only verifies
+ * against the pins in the manifest; `--pin` is the one writer of those pins, through the analyzer's
  * byte-splice editor, so nothing else in `telo.yaml` moves — and nothing is
  * written until the edited text reads back with exactly the pins computed.
  */
@@ -136,7 +136,7 @@ async function stageSources(
     for (const entry of ordered) {
       const url = entry.kind !== "link" ? resolveSourceUrl(source, entry.upstream) : undefined;
       try {
-        // The sequence a kernel runs on first use, under the same lock.
+        // The sequence a kernel runs on first use.
         const before = await checkStagedEntry(target.dir, source, entry);
         const after =
           before.state === "match" ? before : await ensureStagedEntry(target.dir, source, entry, { archives });

@@ -149,8 +149,8 @@ outputType:
     type: object
     additionalProperties: false
     properties:
-      value: { title: Value, description: The signature, for `sign`., type: string }
-      valid: { title: Valid, description: Whether `expected` matched, for `verify`., type: boolean }
+      value: { title: Value, description: "The signature, for `sign`.", type: string }
+      valid: { title: Valid, description: "Whether `expected` matched, for `verify`.", type: boolean }
 ---
 kind: Telo.Definition
 metadata:
@@ -249,8 +249,8 @@ outputType:
     type: object
     additionalProperties: false
     properties:
-      hash: { title: Hash, description: The new hash, for `hash`., type: string, x-telo-sensitive: true }
-      valid: { title: Valid, description: Whether the password matches, for `verify`., type: boolean }
+      hash: { title: Hash, description: "The new hash, for `hash`.", type: string, x-telo-sensitive: true }
+      valid: { title: Valid, description: "Whether the password matches, for `verify`.", type: boolean }
       rehash:
         title: Rehash
         description: >-

@@ -120,6 +120,12 @@ describe("a picker", () => {
     expect(rendered.parts("picker-option")).not.toEqual([]);
   });
 
+  it.each([["options"], ["auto"]])("says why its options could not be read, under `control: %s`", async (control) => {
+    const choice = { type: "choice", property: "owners", label: "Owners", control, options: source() };
+    rendered = await show([form([choice])], { "/api/people": () => new Response(null, { status: 500 }) });
+    expect(rendered.part("error-code").textContent).toBe("ERR_UI_REQUEST_FAILED");
+  });
+
   it("reads its options again after a write under its path", async () => {
     const choice = { type: "choice", property: "owners", label: "Owners", control: "options", options: source({ pageSize: 10 }) };
     rendered = await show([form([choice]), form([input("team", "Team")], { record: { basePath: "/api/people", key: null, answer: taskSchema } })]);

@@ -17,9 +17,7 @@ import {
   defaultTransportRegistry,
   resolveEntryDir,
   unresolvedInputsOf,
-  writeManifestCache,
   AssignedPortCarry,
-  type ApplicationInputResolver,
   type KernelOptions,
   type ReconcileOutcome,
   type RuntimeDiagnostic,
@@ -36,9 +34,8 @@ import {
   offerToSaveAnswers,
   unresolvedInputsHint,
 } from "../application-input-session.js";
-import { writeNestedOriginDigests } from "../bundle/nested-origin-digests.js";
 import { attachControllerProgress } from "../controller-progress.js";
-import { withFetchProgress } from "../fetch-progress-source.js";
+import { reportFetch } from "../fetch-progress-source.js";
 import { DebugEventSubscriber } from "../debug-event-subscriber.js";
 import { serializeEvent, serializeLog } from "../debug-serialize.js";
 import { DebugServer } from "../debug-server.js";
@@ -578,18 +575,18 @@ async function buildKernel(
   /** Names the kernel as one generation of a `--watch` session. */
   watchGeneration?: string,
 ): Promise<Kernel> {
-  // The manifest cache (populated by `telo install`) wins over the network
+  // The manifest cache (populated by every earlier load) wins over the network
   // sources so production images boot without any network I/O. A missing cache
   // file falls through transparently — dev runs and ad-hoc invocations work
   // unchanged.
   // Each source registered later is tried first, so the progress-reporting network
   // sources sit behind the local file and the cache and report only a real fetch.
   const sources: ManifestSource[] = [
-    ...defaultTransportRegistry().sources().map(withFetchProgress),
+    ...defaultTransportRegistry().sources(reportFetch),
     new LocalFileSource(),
   ];
   // `cacheRoot` is resolved once per invocation (honours TELO_CACHE_DIR) and
-  // threaded here, to the kernel, and to persistManifestCache.
+  // threaded here and to the kernel, which saves what it reads there.
   if (cacheRoot) {
     sources.push(
       new LocalManifestCacheSource(
@@ -644,71 +641,6 @@ function profileKernelStart(
   });
   setPhase("kernelPreparation");
   profiler.start("kernelPreparation");
-}
-
-/**
- * Write-through to `<entry-dir>/.telo/cache/manifests/` after a successful load. Same
- * persistence path as `telo install` — reuses `writeManifestCache` so cache
- * contents converge no matter which command populates them. Idempotent: a graph
- * whose files all came from `file://` sources (cache hit) results in no writes,
- * since `cachePathForCanonical` returns null for non-cacheable schemes. On
- * read-only filesystems (e.g. baked Docker images) we surface the error but do
- * not abort — caching is an optimization.
- */
-export async function persistManifestCache(
-  argv: RunArgv,
-  kernel: Kernel,
-  log: Logger,
-  cacheRoot: string | null,
-): Promise<void> {
-  // `--no-cache-write`: never write to the (read-only / baked) cache.
-  if (!argv.cacheWrite) return;
-  if (!cacheRoot) return;
-  const graph = kernel.getLoadedGraph();
-  if (!graph) return;
-  try {
-    const entryDir = resolveEntryDir(argv.path) ?? "";
-    const manifestsDir = path.join(cacheRoot, "manifests");
-    await writeManifestCache(graph, entryDir, manifestsDir);
-    await writeNestedOriginDigests(graph, manifestsDir);
-  } catch (err) {
-    // Warnings belong on stderr — stdout is reserved for the manifest's own
-    // output (consumers may pipe `telo run` into jq / a downstream process).
-    outErrLine(
-      log.err.warn(
-        `[manifest-cache] write failed: ${err instanceof Error ? err.message : String(err)}`,
-      ),
-    );
-  }
-}
-
-/** The manifest cache written at most once per load — before the first question
- *  when inputs are asked, otherwise after the load succeeds. */
-function manifestCacheWriter(
-  argv: RunArgv,
-  kernel: Kernel,
-  log: Logger,
-  cacheRoot: string | null,
-): () => Promise<void> {
-  let written = false;
-  return async () => {
-    if (written) return;
-    written = true;
-    await persistManifestCache(argv, kernel, log, cacheRoot);
-  };
-}
-
-/** The graph is loaded before any input is asked and does not depend on the
- *  answers, so its cache is written first: a run cancelled at the prompt leaves
- *  the next one warm. */
-function cacheFirstResolver(
-  inputs: ApplicationInputSession,
-  writeManifestCache: () => Promise<void>,
-): ApplicationInputResolver {
-  return async (unresolved) => {
-    await writeManifestCache();
-    return inputs.resolve(unresolved);
-  };
 }
 
 /** Format an error as diagnostics on the terminal. Returns the non-warning
@@ -905,12 +837,11 @@ export async function run(given: RunArgv, services: CliServices = defaultCliServ
 
     phase = "load";
     profiler?.start("load");
-    const writeManifestCacheOnce = manifestCacheWriter(argv, kernel, log, cacheRoot);
     await kernel.load(argv.path, {
       cacheDir: cacheRoot,
       writeCache: argv.cacheWrite,
       ...(argv.analysisKey !== undefined ? { analysisKey: argv.analysisKey } : {}),
-      ...(inputs ? { inputResolver: cacheFirstResolver(inputs, writeManifestCacheOnce) } : {}),
+      ...(inputs ? { inputResolver: inputs.resolve } : {}),
     });
     profiler?.end("load");
     loaded = true;
@@ -927,10 +858,6 @@ export async function run(given: RunArgv, services: CliServices = defaultCliServ
     }
     // A form in a window has no env file a person chose, so nothing is offered for saving.
     if (inputs && !desktop) await offerToSave(argv, inputs, env, log);
-    phase = "manifestCachePersist";
-    profiler?.start("manifestCachePersist");
-    await writeManifestCacheOnce();
-    profiler?.end("manifestCachePersist");
     debug?.markReady(kernel);
     share?.loaded(kernel);
 
@@ -1431,14 +1358,13 @@ async function runWatch(given: RunArgv, log: Logger, services: CliServices): Pro
       if (host) void host.showRefusal(captureOutput(print));
     };
 
-    const writeManifestCacheOnce = manifestCacheWriter(cycle, kernel, log, cacheRoot);
     let readSince = Date.now();
     try {
       await kernel.load(cycle.path, {
         cacheDir: cacheRoot,
         writeCache: cycle.cacheWrite,
         ...(cycle.analysisKey !== undefined ? { analysisKey: cycle.analysisKey } : {}),
-        ...(asking ? { inputResolver: cacheFirstResolver(asking, writeManifestCacheOnce) } : {}),
+        ...(asking ? { inputResolver: asking.resolve } : {}),
       });
       await host?.inputsAccepted();
       warnSensitiveValues(kernel, env);
@@ -1453,7 +1379,6 @@ async function runWatch(given: RunArgv, log: Logger, services: CliServices): Pro
       }
       // A form in a window has no env file a person chose, so nothing is offered for saving.
       if (asking && !host) await offerToSave(cycle, asking, env, log);
-      await writeManifestCacheOnce();
       debug?.markReady(kernel);
       share?.loaded(kernel);
       const watched = async () =>
@@ -1551,8 +1476,6 @@ async function runWatch(given: RunArgv, log: Logger, services: CliServices): Pro
           break;
         } else {
           log.info(log.ok(reloadedLine(outcome!)));
-          // An import added by the edit is cached as the first load's are.
-          await persistManifestCache(cycle, kernel, log, cacheRoot);
           // The refusal the window showed is answered by an edit the application took.
           if (refusalShown) host?.startupCompleted();
           refusalShown = false;
