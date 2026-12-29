@@ -1,11 +1,14 @@
 //! An environment's field-map and schema declarations: the type each declares, as
 //! listed; the schema reports, by name; the schema resolver option and the environment's
-//! named types behind a resolver's answer; every refusal with its class.
+//! named types behind a resolver's answer; every refusal with its class; and what a check
+//! reads at each of two nodes meeting the same types past the union expansion limit.
 //!
 //! No Node test file is the twin of this one — `json-schema-type.test.ts` and
 //! `environment.test.ts` check expressions in every case, and arrive with the checker.
 //! Every expected value is the Node build's answer, executed: `@telorun/cel 0.118.0 at
-//! 63c81d00`. What is this crate's own: the variant of `CelRegistrationError` each
+//! 63c81d00`, and at `@telorun/cel 0.150.0 at ecfb7984d` where two nodes meet past the limit;
+//! the two tests of a read that names no node expect the answer both engines give since, where
+//! that build named a node. What is this crate's own: the variant of `CelRegistrationError` each
 //! refusal is, the Rust spelling of Node's error class.
 
 mod schema_support;
@@ -14,7 +17,7 @@ use std::sync::Arc;
 
 use schema_support::{described, json, recursive_line, unjudged_line};
 use telorun_cel::{
-    CelEnvironment, CelEnvironmentOptions, CelRegistrationError, FieldDeclaration, JsonSchemaDocument, JsonValue,
+    CelEnvironment, CelEnvironmentOptions, CelRegistrationError, CheckOptions, FieldDeclaration, JsonSchemaDocument, JsonValue,
     NamespaceFunctionDeclaration, NamespaceOptions, NominalTypeDefinition, SchemaTypeAnswer, SchemaTypeResolver,
     TypeDeclaration,
 };
@@ -284,4 +287,147 @@ fn reads_a_schema_with_no_resolver_by_its_structure_and_a_clone_takes_the_resolv
     assert_eq!(listed(&same, &["v"]), [entry("v", "Money", "Money", false, None)]);
     assert_eq!(same.options(), parent.options());
     assert_ne!(child.options(), parent.options());
+}
+
+/// Reading a list by a member's name is refused without reading its element, so it names no
+/// node; by an index it reads the element, and names it.
+#[test]
+fn names_only_a_node_it_read_where_a_list_is_read_by_a_member_s_name() {
+    let list = r#"{"type":"array","items":{"type":"string"}}"#;
+    let mut environment = CelEnvironment::new(CelEnvironmentOptions { enable_optional_types: true, ..Default::default() });
+    let text = format!(r#"{{"properties":{{"l":{list},"u":{{"anyOf":[{list},{{"properties":{{"a":{{"type":"integer"}}}}}}]}}}}}}"#);
+    environment.register_variable("x", schema(&text), None).expect("registers");
+    environment.register_variable("a.b", schema(list), None).expect("registers");
+    let cases: [(&str, &[Option<&str>], &[Option<&str>]); 4] = [
+        ("x.u.a", &[None, Some("/properties/u/anyOf/1/properties/a")], &[Some("/properties/u/anyOf/0")]),
+        ("x.?l.a + 1", &[None], &[Some("/properties/l"), None]),
+        ("a.b.c", &[None], &[Some("")]),
+        ("x.l['a']", &[Some("/properties/l/items")], &[None]),
+    ];
+    for (source, located, judged) in cases {
+        let checked = environment.check_with(source, CheckOptions { schema_nodes: true, ..Default::default() }).expect("it checks");
+        let origins = checked.result_origins.expect("the origins");
+        assert_eq!(origins.iter().map(|origin| origin.schema_node.as_ref().map(|node| &*node.pointer)).collect::<Vec<_>>(), located, "{source}");
+        let nodes = checked.diagnostics.iter().map(|diagnostic| diagnostic.schema_node.as_ref().map(|node| &*node.pointer));
+        assert_eq!(nodes.collect::<Vec<_>>(), judged, "{source}");
+    }
+}
+
+/// A part of the one normal form stands on every source it was met from, so a member two parts of
+/// the composition type is read from neither's node alone.
+#[test]
+fn names_no_node_for_a_member_of_pattern_parts_a_record_met_with_a_map_was_grouped_into() {
+    let text = concat!(
+        r#"{"allOf":[{"patternProperties":{"^a":{"type":"integer"}},"additionalProperties":{"type":"string"}},"#,
+        r#"{"patternProperties":{"^b":{"type":"integer"}}},{"additionalProperties":{"type":"integer"}}]}"#
+    );
+    let mut environment = CelEnvironment::new(CelEnvironmentOptions::default());
+    environment.register_variable("x", schema(text), None).expect("registers");
+    let options = || CheckOptions { schema_nodes: true, ..Default::default() };
+    let read = environment.check_with("x.b1", options()).expect("it checks");
+    assert!(read.diagnostics.is_empty());
+    let origins = read.result_origins.expect("the origins");
+    assert_eq!(origins.iter().map(|origin| origin.schema_node.as_ref().map(|node| &*node.pointer)).collect::<Vec<_>>(), [None]);
+    let refused = environment.check_with("x.b1 + 'a'", options()).expect("it checks");
+    let nodes = refused.diagnostics.iter().map(|diagnostic| diagnostic.schema_node.as_ref().map(|node| &*node.pointer));
+    assert_eq!(nodes.collect::<Vec<_>>(), [None]);
+
+    // Grouping moves a part: each member stands on the sources it was met from, not on whatever
+    // the record held where the grouped entry now is.
+    let text = concat!(
+        r#"{"allOf":[{"patternProperties":{"^c":{}}},"#,
+        r#"{"patternProperties":{"^c":{"type":"integer"},"^b":{}},"additionalProperties":{"type":"string"}},"#,
+        r#"{"additionalProperties":{"type":"integer"}}]}"#
+    );
+    environment.register_variable("y", schema(text), None).expect("registers");
+    for (source, pointer) in [("y.b1", Some("/allOf/2/additionalProperties")), ("y.c1", None)] {
+        let origins = environment.check_with(source, options()).expect("it checks").result_origins.expect("the origins");
+        assert_eq!(origins.iter().map(|origin| origin.schema_node.as_ref().map(|node| &*node.pointer)).collect::<Vec<_>>(), [pointer], "{source}");
+    }
+}
+
+/// A node meeting two unions of nine shapes and a null, which pass the union expansion limit, and
+/// a shape: it stands as the join of them all, `map<string, string>|null`.
+const PAST_THE_LIMIT: &str = r##"{"allOf":[{"$ref":"#/$defs/u"},{"$ref":"#/$defs/v"},{"$ref":"#/$defs/w"}]}"##;
+
+fn holding_two_sites(keyword: &str, sites: &str) -> CelEnvironment {
+    let union = |name: &str| {
+        let shapes: Vec<String> =
+            (0..9).map(|at| format!(r#"{{"properties":{{"a":{{"type":"string"}},"{name}{at}":{{"type":"string"}}}}}}"#)).collect();
+        format!(r#""{name}":{{"anyOf":[{},{{"type":"null"}}]}}"#, shapes.join(","))
+    };
+    let mut environment = CelEnvironment::new(CelEnvironmentOptions::default());
+    let text = format!(
+        r#"{{"$defs":{{{},{},"w":{{"properties":{{"a":{{"type":"string"}}}}}}}},"{keyword}":{sites}}}"#,
+        union("u"),
+        union("v")
+    );
+    environment.register_variable("x", schema(&text), None).expect("registers");
+    environment
+}
+
+#[test]
+fn locates_each_of_two_nodes_joining_the_same_types_past_the_limit_at_its_own_node() {
+    let environment = holding_two_sites("properties", &format!(r#"{{"p":{PAST_THE_LIMIT},"q":{PAST_THE_LIMIT}}}"#));
+    for (source, pointer) in [("x.p != null ? x.p : {}", "/properties/p"), ("x.q != null ? x.q : {}", "/properties/q")] {
+        let checked = environment.check_with(source, CheckOptions { schema_nodes: true, ..Default::default() }).expect("it checks");
+        let origins = checked.result_origins.expect("the origins");
+        let read = origins.iter().map(|origin| (origin.type_name.as_str(), origin.schema_node.as_ref().map(|node| node.pointer.as_str())));
+        assert_eq!(read.collect::<Vec<_>>(), [("map<string, string>", Some(pointer)), ("map", None)], "{source}");
+    }
+}
+
+/// Two unions of nine shapes met past the limit stand as the map their eighteen members join as. A
+/// union its value was joined from is one operand of eighteen, so no node gave the value; a
+/// container handed in whole keeps the nodes its members were read from, each listed.
+#[test]
+fn names_no_node_for_a_union_beneath_the_container_a_join_past_the_limit_built() {
+    let nine = |name: &str, held: &str, last: &str| {
+        let shape = |at: usize| format!(r#"{{"properties":{{"{name}{at}":{}}}}}"#, if at == 8 { last } else { held });
+        let shapes: Vec<String> = (0..9).map(shape).collect();
+        format!(r#"{{"anyOf":[{}]}}"#, shapes.join(","))
+    };
+    let either = r#"{"type":["string","integer"]}"#;
+    let list = |types: &str| format!(r#"{{"type":"array","items":{{"type":[{types}]}}}}"#);
+    let (narrow, wide) = (list(r#""string","integer""#), list(r#""string","integer","boolean""#));
+    // The last of the eighteen is the one the join answers where all hold one type.
+    let cases = [
+        ("a map's value", either, either, "x.l.a + 1", None),
+        ("an element of a list the join built", &*narrow, &*wide, "x.l.a[0] + 1", None),
+        ("an element of a list handed in whole", &*narrow, &*narrow, "x.l.a[0] + 1", Some("/properties/l/allOf/1/anyOf/8/properties/b8/items")),
+    ];
+    for (place, held, last, source, pointer) in cases {
+        let mut environment = CelEnvironment::new(CelEnvironmentOptions::default());
+        let text = format!(r#"{{"properties":{{"l":{{"allOf":[{},{}]}}}}}}"#, nine("a", held, held), nine("b", held, last));
+        environment.register_variable("x", schema(&text), None).expect("registers");
+        let options = CheckOptions { schema_nodes: true, schema_dependencies: true, ..Default::default() };
+        let checked = environment.check_with(source, options).expect("it checks");
+        let [refused] = &checked.diagnostics[..] else { panic!("{place}: one refusal") };
+        assert_eq!((refused.code.as_str(), refused.schema_node.as_ref().map(|node| &*node.pointer)), ("CEL_TYPE_ERROR", pointer), "{place}");
+        let listed = checked.schema_dependencies.expect("the nodes read");
+        assert!(pointer.is_none_or(|pointer| listed.iter().any(|node| &*node.pointer == pointer)), "{place}");
+    }
+}
+
+/// A branch a union drops as equal to another is read whole, after it: two branches joining the
+/// same types past the limit are two types, however the join is answered.
+#[test]
+fn reads_a_dropped_branch_joining_the_same_types_past_the_limit_whole() {
+    let environment = holding_two_sites("anyOf", &format!("[{PAST_THE_LIMIT},{PAST_THE_LIMIT}]"));
+    let checked = environment.check_with("x", CheckOptions { schema_dependencies: true, ..Default::default() }).expect("it checks");
+    let read = checked.schema_dependencies.expect("the nodes read");
+    let branches: Vec<&str> = read.iter().map(|node| node.pointer.as_str()).filter(|pointer| pointer.starts_with("/anyOf")).collect();
+    assert_eq!(
+        branches,
+        [
+            "/anyOf/0",
+            "/anyOf/0/allOf/0",
+            "/anyOf/0/allOf/1",
+            "/anyOf/0/allOf/2",
+            "/anyOf/1",
+            "/anyOf/1/allOf/0",
+            "/anyOf/1/allOf/1",
+            "/anyOf/1/allOf/2"
+        ]
+    );
 }

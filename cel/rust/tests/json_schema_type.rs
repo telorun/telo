@@ -1,5 +1,6 @@
 //! Twin of `cel/nodejs/tests/json-schema-type.test.ts`, case for case: a variable typed
-//! from a schema, checked.
+//! from a schema, checked. Its cases on which node a read names, and on two nodes meeting
+//! past the union expansion limit, are in `environment_schema.rs`.
 //!
 //! Every expected value is the Node build's answer, executed:
 //! `@telorun/cel 0.118.0 at 63c81d00`. A schema is JSON text read with `read_json_text`,

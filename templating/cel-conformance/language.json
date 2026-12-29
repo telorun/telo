@@ -75579,6 +75579,420 @@
       }
     },
     {
+      "id": "telo/resultOrigins/member_name_over_a_list",
+      "source": "x.a1",
+      "declarations": {
+        "x": {
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "bindings": {
+        "x": [
+          "a"
+        ]
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [
+            {
+              "code": "CEL_TYPE_ERROR",
+              "message": "list<string> holds no members",
+              "range": {
+                "start": 2,
+                "end": 4
+              },
+              "schemaNode": {
+                "document": "x",
+                "pointer": ""
+              }
+            }
+          ],
+          "calls": [],
+          "schemaDependencies": [
+            {
+              "document": "x",
+              "pointer": ""
+            }
+          ],
+          "resultOrigins": [
+            {
+              "range": {
+                "start": 0,
+                "end": 4
+              },
+              "type": "dyn"
+            }
+          ]
+        },
+        "error": {
+          "code": null,
+          "celCode": "unsupported_key_type",
+          "message": "\"a1\" cannot name an entry of this value",
+          "range": {
+            "start": 0,
+            "end": 4
+          }
+        }
+      }
+    },
+    {
+      "id": "telo/resultOrigins/union_beneath_a_joined_container",
+      "source": "type(x.l.a) == string ? x.l.a : ''",
+      "declarations": {
+        "x": {
+          "schema": {
+            "properties": {
+              "l": {
+                "allOf": [
+                  {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "a0": {
+                            "type": [
+                              "string",
+                              "integer"
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "properties": {
+                          "a1": {
+                            "type": [
+                              "string",
+                              "integer"
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "properties": {
+                          "a2": {
+                            "type": [
+                              "string",
+                              "integer"
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "properties": {
+                          "a3": {
+                            "type": [
+                              "string",
+                              "integer"
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "properties": {
+                          "a4": {
+                            "type": [
+                              "string",
+                              "integer"
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "properties": {
+                          "a5": {
+                            "type": [
+                              "string",
+                              "integer"
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "properties": {
+                          "a6": {
+                            "type": [
+                              "string",
+                              "integer"
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "properties": {
+                          "a7": {
+                            "type": [
+                              "string",
+                              "integer"
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "properties": {
+                          "a8": {
+                            "type": [
+                              "string",
+                              "integer"
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "b0": {
+                            "type": [
+                              "string",
+                              "integer"
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "properties": {
+                          "b1": {
+                            "type": [
+                              "string",
+                              "integer"
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "properties": {
+                          "b2": {
+                            "type": [
+                              "string",
+                              "integer"
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "properties": {
+                          "b3": {
+                            "type": [
+                              "string",
+                              "integer"
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "properties": {
+                          "b4": {
+                            "type": [
+                              "string",
+                              "integer"
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "properties": {
+                          "b5": {
+                            "type": [
+                              "string",
+                              "integer"
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "properties": {
+                          "b6": {
+                            "type": [
+                              "string",
+                              "integer"
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "properties": {
+                          "b7": {
+                            "type": [
+                              "string",
+                              "integer"
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "properties": {
+                          "b8": {
+                            "type": [
+                              "string",
+                              "integer"
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "bindings": {
+        "x": {
+          "l": {
+            "a": "p"
+          }
+        }
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "string",
+          "calls": [
+            {
+              "name": "type",
+              "form": "global",
+              "arity": 1,
+              "range": {
+                "start": 0,
+                "end": 11
+              },
+              "signature": "type(string): type",
+              "returns": "type",
+              "deterministic": true,
+              "hostBacked": false
+            },
+            {
+              "name": "type",
+              "form": "global",
+              "arity": 1,
+              "range": {
+                "start": 0,
+                "end": 11
+              },
+              "signature": "type(int): type",
+              "returns": "type",
+              "deterministic": true,
+              "hostBacked": false
+            }
+          ],
+          "schemaDependencies": [
+            {
+              "document": "x",
+              "pointer": ""
+            },
+            {
+              "document": "x",
+              "pointer": "/properties/l"
+            },
+            {
+              "document": "x",
+              "pointer": "/properties/l/allOf/0"
+            },
+            {
+              "document": "x",
+              "pointer": "/properties/l/allOf/1"
+            },
+            {
+              "document": "x",
+              "pointer": "/properties/l/allOf/0/anyOf/0"
+            },
+            {
+              "document": "x",
+              "pointer": "/properties/l/allOf/0/anyOf/1"
+            },
+            {
+              "document": "x",
+              "pointer": "/properties/l/allOf/0/anyOf/2"
+            },
+            {
+              "document": "x",
+              "pointer": "/properties/l/allOf/0/anyOf/3"
+            },
+            {
+              "document": "x",
+              "pointer": "/properties/l/allOf/0/anyOf/4"
+            },
+            {
+              "document": "x",
+              "pointer": "/properties/l/allOf/0/anyOf/5"
+            },
+            {
+              "document": "x",
+              "pointer": "/properties/l/allOf/0/anyOf/6"
+            },
+            {
+              "document": "x",
+              "pointer": "/properties/l/allOf/0/anyOf/7"
+            },
+            {
+              "document": "x",
+              "pointer": "/properties/l/allOf/0/anyOf/8"
+            },
+            {
+              "document": "x",
+              "pointer": "/properties/l/allOf/1/anyOf/0"
+            },
+            {
+              "document": "x",
+              "pointer": "/properties/l/allOf/1/anyOf/1"
+            },
+            {
+              "document": "x",
+              "pointer": "/properties/l/allOf/1/anyOf/2"
+            },
+            {
+              "document": "x",
+              "pointer": "/properties/l/allOf/1/anyOf/3"
+            },
+            {
+              "document": "x",
+              "pointer": "/properties/l/allOf/1/anyOf/4"
+            },
+            {
+              "document": "x",
+              "pointer": "/properties/l/allOf/1/anyOf/5"
+            },
+            {
+              "document": "x",
+              "pointer": "/properties/l/allOf/1/anyOf/6"
+            },
+            {
+              "document": "x",
+              "pointer": "/properties/l/allOf/1/anyOf/7"
+            },
+            {
+              "document": "x",
+              "pointer": "/properties/l/allOf/1/anyOf/8"
+            }
+          ],
+          "resultOrigins": [
+            {
+              "range": {
+                "start": 24,
+                "end": 29
+              },
+              "type": "string"
+            },
+            {
+              "range": {
+                "start": 32,
+                "end": 34
+              },
+              "type": "string"
+            }
+          ]
+        },
+        "value": "p"
+      }
+    },
+    {
       "id": "telo/schemaNode/through_optional",
       "source": "self.?a.zz",
       "declarations": {
@@ -88787,6 +89201,551 @@
       }
     },
     {
+      "id": "telo/patternParts/equal_parts_in_another_order",
+      "source": "x",
+      "declarations": {
+        "x": {
+          "schema": {
+            "anyOf": [
+              {
+                "allOf": [
+                  {
+                    "type": "object",
+                    "patternProperties": {
+                      "^a": {
+                        "type": "integer"
+                      }
+                    },
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "patternProperties": {
+                      "^a": {
+                        "type": "integer"
+                      }
+                    },
+                    "additionalProperties": {
+                      "type": "boolean"
+                    }
+                  }
+                ]
+              },
+              {
+                "allOf": [
+                  {
+                    "type": "object",
+                    "patternProperties": {
+                      "^a": {
+                        "type": "integer"
+                      }
+                    },
+                    "additionalProperties": {
+                      "type": "boolean"
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "patternProperties": {
+                      "^a": {
+                        "type": "integer"
+                      }
+                    },
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "bindings": {
+        "x": {
+          "a": {
+            "$telo": "int",
+            "value": "1"
+          }
+        }
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "map",
+          "calls": [],
+          "schemaDependencies": [
+            {
+              "document": "x",
+              "pointer": ""
+            },
+            {
+              "document": "x",
+              "pointer": "/anyOf/0",
+              "literal": true
+            },
+            {
+              "document": "x",
+              "pointer": "/anyOf/0/allOf/0"
+            },
+            {
+              "document": "x",
+              "pointer": "/anyOf/0/allOf/1"
+            },
+            {
+              "document": "x",
+              "pointer": "/anyOf/0/allOf/0/additionalProperties"
+            },
+            {
+              "document": "x",
+              "pointer": "/anyOf/0/allOf/1/additionalProperties"
+            },
+            {
+              "document": "x",
+              "pointer": "/anyOf/1"
+            },
+            {
+              "document": "x",
+              "pointer": "/anyOf/1/allOf/0"
+            },
+            {
+              "document": "x",
+              "pointer": "/anyOf/1/allOf/1"
+            },
+            {
+              "document": "x",
+              "pointer": "/anyOf/1/allOf/0/additionalProperties"
+            },
+            {
+              "document": "x",
+              "pointer": "/anyOf/1/allOf/1/additionalProperties"
+            },
+            {
+              "document": "x",
+              "pointer": "/anyOf/1/allOf/0/patternProperties/^a"
+            },
+            {
+              "document": "x",
+              "pointer": "/anyOf/1/allOf/1/patternProperties/^a"
+            },
+            {
+              "document": "x",
+              "pointer": "/anyOf/0/allOf/0/patternProperties/^a"
+            },
+            {
+              "document": "x",
+              "pointer": "/anyOf/0/allOf/1/patternProperties/^a"
+            }
+          ],
+          "resultOrigins": [
+            {
+              "range": {
+                "start": 0,
+                "end": 1
+              },
+              "type": "map",
+              "schemaNode": {
+                "document": "x",
+                "pointer": "/anyOf/0"
+              }
+            }
+          ]
+        },
+        "value": {
+          "a": {
+            "$telo": "int",
+            "value": "1"
+          }
+        }
+      }
+    },
+    {
+      "id": "telo/patternParts/parts_meet_a_map_in_turn",
+      "source": "x",
+      "declarations": {
+        "x": {
+          "schema": {
+            "allOf": [
+              {
+                "type": "object",
+                "patternProperties": {
+                  "^a": {
+                    "type": "object",
+                    "properties": {
+                      "q": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "q": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "patternProperties": {
+                  "^b": {
+                    "type": "object",
+                    "properties": {
+                      "q": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "q": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "bindings": {
+        "x": {}
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "map",
+          "calls": [],
+          "schemaDependencies": [
+            {
+              "document": "x",
+              "pointer": "",
+              "literal": true
+            },
+            {
+              "document": "x",
+              "pointer": "/allOf/0"
+            },
+            {
+              "document": "x",
+              "pointer": "/allOf/1"
+            },
+            {
+              "document": "x",
+              "pointer": "/allOf/2"
+            },
+            {
+              "document": "x",
+              "pointer": "/allOf/0/additionalProperties"
+            },
+            {
+              "document": "x",
+              "pointer": "/allOf/1/additionalProperties"
+            },
+            {
+              "document": "x",
+              "pointer": "/allOf/0/patternProperties/^a"
+            },
+            {
+              "document": "x",
+              "pointer": "/allOf/2/additionalProperties"
+            },
+            {
+              "document": "x",
+              "pointer": "/allOf/1/patternProperties/^b"
+            },
+            {
+              "document": "x",
+              "pointer": "/allOf/0/patternProperties/^a/properties/q"
+            },
+            {
+              "document": "x",
+              "pointer": "/allOf/2/additionalProperties/properties/q"
+            },
+            {
+              "document": "x",
+              "pointer": "/allOf/0/additionalProperties/properties/q"
+            },
+            {
+              "document": "x",
+              "pointer": "/allOf/1/patternProperties/^b/properties/q"
+            }
+          ],
+          "resultOrigins": [
+            {
+              "range": {
+                "start": 0,
+                "end": 1
+              },
+              "type": "map",
+              "schemaNode": {
+                "document": "x",
+                "pointer": ""
+              }
+            }
+          ]
+        },
+        "value": {}
+      }
+    },
+    {
+      "id": "telo/patternParts/members_listed_as_recorded",
+      "source": "x",
+      "declarations": {
+        "x": {
+          "schema": {
+            "allOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "gone": false
+                },
+                "patternProperties": {
+                  "^a": {
+                    "type": "object",
+                    "properties": {
+                      "p": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "q": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "patternProperties": {
+                  "^b": {
+                    "type": "object",
+                    "properties": {
+                      "r": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "bindings": {
+        "x": {}
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "map",
+          "calls": [],
+          "schemaDependencies": [
+            {
+              "document": "x",
+              "pointer": "",
+              "literal": true
+            },
+            {
+              "document": "x",
+              "pointer": "/allOf/0"
+            },
+            {
+              "document": "x",
+              "pointer": "/allOf/1"
+            },
+            {
+              "document": "x",
+              "pointer": "/allOf/0/properties/gone"
+            },
+            {
+              "document": "x",
+              "pointer": "/allOf/0/patternProperties/^a"
+            },
+            {
+              "document": "x",
+              "pointer": "/allOf/0/additionalProperties"
+            },
+            {
+              "document": "x",
+              "pointer": "/allOf/1/patternProperties/^b"
+            },
+            {
+              "document": "x",
+              "pointer": "/allOf/0/patternProperties/^a/properties/p"
+            },
+            {
+              "document": "x",
+              "pointer": "/allOf/0/additionalProperties/properties/q"
+            },
+            {
+              "document": "x",
+              "pointer": "/allOf/1/patternProperties/^b/properties/r"
+            }
+          ],
+          "resultOrigins": [
+            {
+              "range": {
+                "start": 0,
+                "end": 1
+              },
+              "type": "map",
+              "schemaNode": {
+                "document": "x",
+                "pointer": ""
+              }
+            }
+          ]
+        },
+        "value": {}
+      }
+    },
+    {
+      "id": "telo/patternParts/parts_grouped_after_a_map",
+      "source": "x.a1",
+      "declarations": {
+        "x": {
+          "schema": {
+            "allOf": [
+              {
+                "type": "object",
+                "patternProperties": {
+                  "^a": {
+                    "type": "integer"
+                  }
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "object",
+                "patternProperties": {
+                  "^a": {
+                    "type": "number"
+                  },
+                  "^b": {
+                    "type": "integer"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "patternProperties": {
+                  "^c": {
+                    "type": "integer"
+                  }
+                },
+                "additionalProperties": {
+                  "type": "boolean"
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "bindings": {
+        "x": {
+          "a1": {
+            "$telo": "int",
+            "value": "1"
+          }
+        }
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "int",
+          "calls": [],
+          "schemaDependencies": [
+            {
+              "document": "x",
+              "pointer": ""
+            },
+            {
+              "document": "x",
+              "pointer": "/allOf/0"
+            },
+            {
+              "document": "x",
+              "pointer": "/allOf/1"
+            },
+            {
+              "document": "x",
+              "pointer": "/allOf/2"
+            },
+            {
+              "document": "x",
+              "pointer": "/allOf/3"
+            },
+            {
+              "document": "x",
+              "pointer": "/allOf/0/patternProperties/^a"
+            },
+            {
+              "document": "x",
+              "pointer": "/allOf/3/additionalProperties"
+            },
+            {
+              "document": "x",
+              "pointer": "/allOf/0/additionalProperties"
+            },
+            {
+              "document": "x",
+              "pointer": "/allOf/1/patternProperties/^a"
+            },
+            {
+              "document": "x",
+              "pointer": "/allOf/1/patternProperties/^b"
+            },
+            {
+              "document": "x",
+              "pointer": "/allOf/2/patternProperties/^c"
+            },
+            {
+              "document": "x",
+              "pointer": "/allOf/2/additionalProperties"
+            }
+          ],
+          "resultOrigins": [
+            {
+              "range": {
+                "start": 0,
+                "end": 4
+              },
+              "type": "int"
+            }
+          ]
+        },
+        "value": {
+          "$telo": "int",
+          "value": "1"
+        }
+      }
+    },
+    {
       "id": "telo/discriminants/equality_proves_member",
       "source": "u.k == 'a' ? u.p : 0",
       "declarations": {
@@ -93408,6 +94367,473 @@
         "value": [
           "s"
         ]
+      }
+    },
+    {
+      "id": "telo/nullNarrowing/a_null_test_reads_a_union_holding_no_null_whole",
+      "source": "x != null ? x.b : 1",
+      "declarations": {
+        "x": {
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              }
+            ]
+          }
+        }
+      },
+      "bindings": {
+        "x": null
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [
+            {
+              "code": "CEL_TYPE_ERROR",
+              "message": "string holds no members",
+              "range": {
+                "start": 14,
+                "end": 15
+              },
+              "schemaNode": {
+                "document": "x",
+                "pointer": ""
+              }
+            },
+            {
+              "code": "CEL_TYPE_ERROR",
+              "message": "int holds no members",
+              "range": {
+                "start": 14,
+                "end": 15
+              },
+              "schemaNode": {
+                "document": "x",
+                "pointer": ""
+              }
+            }
+          ],
+          "calls": [],
+          "schemaDependencies": [
+            {
+              "document": "x",
+              "pointer": ""
+            },
+            {
+              "document": "x",
+              "pointer": "/anyOf/0"
+            },
+            {
+              "document": "x",
+              "pointer": "/anyOf/1"
+            }
+          ],
+          "resultOrigins": [
+            {
+              "range": {
+                "start": 12,
+                "end": 15
+              },
+              "type": "dyn"
+            },
+            {
+              "range": {
+                "start": 18,
+                "end": 19
+              },
+              "type": "int"
+            }
+          ]
+        },
+        "value": {
+          "$telo": "int",
+          "value": "1"
+        }
+      }
+    },
+    {
+      "id": "telo/nullNarrowing/bound_guard_does_not_narrow_an_absolute_union",
+      "source": "cel.bind(x, y, x != null ? .x.zz : 0)",
+      "declarations": {
+        "x": {
+          "schema": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "a": {
+                    "type": "integer"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "a": {
+                    "type": "string"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "y": {
+          "schema": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "a": {
+                    "type": "integer"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "a": {
+                    "type": "string"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "bindings": {
+        "x": {
+          "a": "p"
+        },
+        "y": {
+          "a": "q"
+        }
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [
+            {
+              "code": "CEL_UNKNOWN_FIELD",
+              "message": "\"zz\" is not declared here (declared: a)",
+              "range": {
+                "start": 30,
+                "end": 32
+              },
+              "schemaNode": {
+                "document": "x",
+                "pointer": "/anyOf/0"
+              }
+            },
+            {
+              "code": "CEL_UNKNOWN_FIELD",
+              "message": "\"zz\" is not declared here (declared: a)",
+              "range": {
+                "start": 30,
+                "end": 32
+              },
+              "schemaNode": {
+                "document": "x",
+                "pointer": "/anyOf/1"
+              }
+            }
+          ],
+          "calls": [],
+          "schemaDependencies": [
+            {
+              "document": "y",
+              "pointer": ""
+            },
+            {
+              "document": "y",
+              "pointer": "/anyOf/0"
+            },
+            {
+              "document": "y",
+              "pointer": "/anyOf/1"
+            },
+            {
+              "document": "y",
+              "pointer": "/anyOf/0/properties/a"
+            },
+            {
+              "document": "y",
+              "pointer": "/anyOf/1/properties/a"
+            },
+            {
+              "document": "x",
+              "pointer": ""
+            },
+            {
+              "document": "x",
+              "pointer": "/anyOf/0"
+            },
+            {
+              "document": "x",
+              "pointer": "/anyOf/1"
+            }
+          ],
+          "resultOrigins": [
+            {
+              "range": {
+                "start": 27,
+                "end": 32
+              },
+              "type": "dyn"
+            },
+            {
+              "range": {
+                "start": 35,
+                "end": 36
+              },
+              "type": "int"
+            }
+          ]
+        },
+        "error": {
+          "code": null,
+          "celCode": "no_such_key",
+          "message": "no such key: \"zz\"",
+          "range": {
+            "start": 27,
+            "end": 32
+          }
+        }
+      }
+    },
+    {
+      "id": "telo/nullNarrowing/bound_guard_leaves_an_absolute_name_nullable",
+      "source": "cel.bind(x, y, x != null ? .x.a : 0)",
+      "declarations": {
+        "x": {
+          "schema": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "a": {
+                    "type": "integer"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "y": {
+          "schema": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "a": {
+                    "type": "integer"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "bindings": {
+        "x": null,
+        "y": null
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [
+            {
+              "code": "CEL_NULLABLE_ACCESS",
+              "message": "\".x\" may be null — guard it (e.g. '.x != null && …' or '.x == null ? … : .x.a') before reading .a",
+              "range": {
+                "start": 30,
+                "end": 31
+              },
+              "schemaNode": {
+                "document": "x",
+                "pointer": ""
+              }
+            }
+          ],
+          "calls": [],
+          "schemaDependencies": [
+            {
+              "document": "y",
+              "pointer": ""
+            },
+            {
+              "document": "y",
+              "pointer": "/anyOf/0"
+            },
+            {
+              "document": "y",
+              "pointer": "/anyOf/1"
+            },
+            {
+              "document": "y",
+              "pointer": "/anyOf/0/properties/a"
+            },
+            {
+              "document": "x",
+              "pointer": ""
+            },
+            {
+              "document": "x",
+              "pointer": "/anyOf/0"
+            },
+            {
+              "document": "x",
+              "pointer": "/anyOf/1"
+            },
+            {
+              "document": "x",
+              "pointer": "/anyOf/0/properties/a",
+              "literal": true
+            }
+          ],
+          "resultOrigins": [
+            {
+              "range": {
+                "start": 27,
+                "end": 31
+              },
+              "type": "int",
+              "schemaNode": {
+                "document": "x",
+                "pointer": "/anyOf/0/properties/a"
+              }
+            },
+            {
+              "range": {
+                "start": 34,
+                "end": 35
+              },
+              "type": "int"
+            }
+          ]
+        },
+        "value": {
+          "$telo": "int",
+          "value": "0"
+        }
+      }
+    },
+    {
+      "id": "telo/nullNarrowing/a_has_guard_builds_the_union_anew",
+      "source": "has(x.a) ? x.zz : 0",
+      "declarations": {
+        "x": {
+          "schema": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "a": {
+                    "type": "integer"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "a": {
+                    "type": "string"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "bindings": {
+        "x": {
+          "a": "p"
+        }
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [
+            {
+              "code": "CEL_UNKNOWN_FIELD",
+              "message": "\"zz\" is not declared here (declared: a)",
+              "range": {
+                "start": 13,
+                "end": 15
+              },
+              "schemaNode": {
+                "document": "x",
+                "pointer": ""
+              }
+            },
+            {
+              "code": "CEL_UNKNOWN_FIELD",
+              "message": "\"zz\" is not declared here (declared: a)",
+              "range": {
+                "start": 13,
+                "end": 15
+              },
+              "schemaNode": {
+                "document": "x",
+                "pointer": ""
+              }
+            }
+          ],
+          "calls": [],
+          "schemaDependencies": [
+            {
+              "document": "x",
+              "pointer": ""
+            },
+            {
+              "document": "x",
+              "pointer": "/anyOf/0"
+            },
+            {
+              "document": "x",
+              "pointer": "/anyOf/1"
+            },
+            {
+              "document": "x",
+              "pointer": "/anyOf/0/properties/a"
+            },
+            {
+              "document": "x",
+              "pointer": "/anyOf/1/properties/a"
+            }
+          ],
+          "resultOrigins": [
+            {
+              "range": {
+                "start": 11,
+                "end": 15
+              },
+              "type": "dyn"
+            },
+            {
+              "range": {
+                "start": 18,
+                "end": 19
+              },
+              "type": "int"
+            }
+          ]
+        },
+        "error": {
+          "code": null,
+          "celCode": "no_such_key",
+          "message": "no such key: \"zz\"",
+          "range": {
+            "start": 11,
+            "end": 15
+          }
+        }
       }
     },
     {

@@ -24,6 +24,19 @@
 //! `keyword-not-read` report made, before a node's children are read; an
 //! `intersection-empty` report after them; the memo written after the read.
 //!
+//! One conversion shares one memo of the equalities, assignabilities and joins it asks
+//! ([`TypePairs`]): its meets ask it, every union dropping its duplicates, a tuple's element
+//! included, and every meet past [`UNION_EXPANSION_LIMIT`], which stands as a join — so a pair of
+//! types built apart is walked once however many levels ask of it, an answer kept where giving it
+//! again would cost more than a lookup. A meet outside a conversion has its own memo.
+//!
+//! Identity tells two things here: which node a union was read from, and whether a union kept or
+//! dropped a branch. So a site takes its own copy of what a join built — the top container, and a
+//! union's members — as it does of a union a meet built, a type handed in to be joined staying
+//! itself and what is nested deeper staying shared; and a union beneath a container the join built
+//! is the conversion's unlocated copy, one per union, since a value joined from several nodes was
+//! read from none of them.
+//!
 //! Node items with no twin in this file: `JsonSchemaNode` — a schema node is a
 //! [`JsonValue`].
 //!
@@ -41,7 +54,7 @@
 //! answers differently from Node — a read keyword holding a JSON type its shape excludes,
 //! a name on JavaScript's object prototype — is stated in the crate's README.
 
-use std::cell::OnceCell;
+use std::cell::{Cell, OnceCell};
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
@@ -49,10 +62,11 @@ use std::sync::Arc;
 use telorun_cel_value::{es_string_to_number, PropertyMap};
 
 use crate::cel_type::{
-    assignable, equal_at_own_level, is_dyn, list_of, map_of, optional_of, record_of, tuple_of, unify, union_copy, union_of, CelType, FieldEnumValue,
-    ListType, PatternField, PatternPart, PrimitiveName, RecordType, TypeFields, BOOL, DOUBLE, DYN, INT, NULL, STRING,
+    is_dyn, list_of, map_of, optional_of, record_of, tuple_of, union_copy, CelType, FieldEnumValue, ListType, PatternField,
+    PatternPart, PrimitiveName, RecordType, TypeFields, TypePairs, BOOL, DOUBLE, DYN, INT, NULL, STRING,
 };
 use crate::function_registry::UNION_EXPANSION_LIMIT;
+use crate::nominal_type::registration_error;
 use crate::record_member::pattern_standing;
 use crate::regular_expression::{re2_pattern, Re2Flags};
 use crate::json_value::JsonValue;
@@ -83,7 +97,15 @@ pub enum SchemaTypeAnswer {
 
 /// Asked at every schema node with the document it belongs to — whose `root` is always
 /// present — before the node's structure is read.
+///
+/// A recursive shape must be answered by the same node — the same `Arc` — every time it is met:
+/// only that identity says the descent came back to it. A fresh document at every ask never ends,
+/// and is refused once 100,000 are open inside one another (`OPEN_DOCUMENTS_LIMIT`).
 pub type SchemaTypeResolver = Arc<dyn Fn(&JsonSchemaDocument) -> Option<SchemaTypeAnswer> + Send + Sync>;
+
+/// How many documents a resolver answered may be open inside one another: far above any schema
+/// someone wrote, and reached in about a second by a resolver generating one at every ask.
+const OPEN_DOCUMENTS_LIMIT: usize = 100_000;
 
 /// How a named type a resolver answers becomes a type: read as the type-expression
 /// grammar reads a name, CEL's own types first, then the registered ones; nothing where it
@@ -222,8 +244,8 @@ pub(crate) const NEGATION_TYPE_KEYWORDS: &[&str] = &["const", "enum", "type"];
 pub(crate) const ANNOTATION_KEYWORDS: &[&str] =
     &["$comment", "default", "deprecated", "description", "examples", "readOnly", "title", "writeOnly"];
 
-/// The type a schema declares, read to full depth, beside what it could not judge. It
-/// fails only where the named-type lookup does.
+/// The type a schema declares, read to full depth, beside what it could not judge. It fails where
+/// the named-type lookup does, and where the resolver answers documents without end.
 pub fn schema_type(
     document: &JsonSchemaDocument,
     conversion: &SchemaConversion<'_>,
@@ -258,6 +280,7 @@ pub(crate) fn read_schema_type(
         recursive: Vec::new(),
         documents: HashMap::new(),
         tasks: Vec::new(),
+        open_documents: 0,
         values: Vec::new(),
         edges: HashMap::new(),
         member_nodes: HashMap::new(),
@@ -267,6 +290,7 @@ pub(crate) fn read_schema_type(
         built_containers: 0,
         reads_entries: 0,
         answers: MeetAnswers::default(),
+        pairs: TypePairs::of_conversion(),
         containers: HashMap::new(),
         holder_table: HashMap::new(),
         met_unions: HashMap::new(),
@@ -667,6 +691,8 @@ enum Task {
     /// The read of `node` under `root` is done: the type on top is memoized, read as that
     /// node.
     Finish { root: usize, node: Arc<JsonValue>, base: Arc<JsonValue>, pointer: Pointer },
+    /// The document a host answered in place of a node is read.
+    CloseDocument,
     Reference { reference: String, at: Visit },
     OfType { name: Option<String>, at: Visit },
     Record(Visit),
@@ -739,6 +765,8 @@ struct SchemaReader<'c, 'a> {
     /// Keyed by the document's root, held so its address is never reused.
     documents: HashMap<usize, (Arc<JsonValue>, DocumentState)>,
     tasks: Vec<Task>,
+    /// How many documents a host answered are being read inside one another.
+    open_documents: usize,
     /// Each type left, beside what reading it reads and the node it was read from.
     values: Vec<Value>,
     edges: HashMap<(u8, usize), (CelType, MemberReads)>,
@@ -753,6 +781,10 @@ struct SchemaReader<'c, 'a> {
     reads_entries: usize,
     /// Every meet this conversion answered (the computed table).
     answers: MeetAnswers,
+    /// Every equality this conversion judged beneath a pair of types — its meets' and the ones that
+    /// drop a union's duplicates — and every assignability and join asked where a meet went past
+    /// the limit.
+    pairs: TypePairs,
     /// Each container and union a meet built, by everything its readers observe of it (the
     /// unique table); the unique key covers every side-table entry placement or the listing reads.
     containers: HashMap<String, CelType>,
@@ -896,6 +928,7 @@ impl SchemaReader<'_, '_> {
                     state.active.remove(&identity(&node));
                     state.done.insert(identity(&node), (node, ty, read, from, none, values));
                 }
+                Task::CloseDocument => self.open_documents -= 1,
                 Task::Reference { reference, at } => self.reference(reference, at),
                 Task::OfType { name, at } => self.of_type(name.as_deref(), at),
                 Task::Record(at) => self.record(at),
@@ -915,11 +948,11 @@ impl SchemaReader<'_, '_> {
                     let node = node.expect("a read names the node it was read from");
                     // An element admitting no value is a list that holds none.
                     let ty = if none.is_some() {
-                        self.with_edges(tuple_of(Vec::new(), None), MemberReads::from([(EdgeKey::Additional, reads)]), HashMap::from([(EdgeKey::Additional, node)]))
+                        self.with_edges(tuple_of(Vec::new(), None), MemberReads::of(EdgeKey::Additional, reads), HashMap::from([(EdgeKey::Additional, node)]))
                     } else {
                         self.with_edges(
                             list_of(element),
-                            MemberReads::from([(EdgeKey::member(ELEMENT_EDGE), reads)]),
+                            MemberReads::of(EdgeKey::member(ELEMENT_EDGE), reads),
                             HashMap::from([(EdgeKey::member(ELEMENT_EDGE), node)]),
                         )
                     };
@@ -937,7 +970,7 @@ impl SchemaReader<'_, '_> {
                     let members = self.values.split_off(self.values.len() - count);
                     let read = match branches {
                         Some(keyword) => self.union_read(members, keyword),
-                        None => (union_of(members.into_iter().map(|(ty, ..)| ty)), no_schema_reads(), None, None, None),
+                        None => (self.pairs.equalities.union_of(members.into_iter().map(|(ty, ..)| ty)), no_schema_reads(), None, None, None),
                     };
                     self.values.push(read);
                 }
@@ -1025,6 +1058,14 @@ impl SchemaReader<'_, '_> {
         });
         match answer {
             Some(SchemaTypeAnswer::Document(crossed)) => {
+                self.open_documents += 1;
+                if self.open_documents == OPEN_DOCUMENTS_LIMIT {
+                    return Err(registration_error(format!(
+                        "resolveSchemaType: {OPEN_DOCUMENTS_LIMIT} documents are open inside one another; a recursive schema must be answered by the same node object every time"
+                    ))
+                    .into());
+                }
+                self.tasks.push(Task::CloseDocument);
                 // The descent crosses into the document; the first crossing is kept.
                 let root = crossed.root.unwrap_or_else(|| Arc::clone(&crossed.node));
                 self.tasks.push(Task::Read(Visit {
@@ -1137,7 +1178,7 @@ impl SchemaReader<'_, '_> {
 
     /// What `type`, `properties`, `items` or a constant value say, the first that is
     /// there.
-    fn structure(&self, at: &Visit) -> Option<(&'static str, Vec<Task>)> {
+    fn structure(&mut self, at: &Visit) -> Option<(&'static str, Vec<Task>)> {
         let node = &at.node;
         if let Some(names) = type_names(node) {
             let tasks = match names {
@@ -1167,7 +1208,7 @@ impl SchemaReader<'_, '_> {
             return Some(("const", vec![Task::Type(json_value_type(value))]));
         }
         if let Some(values) = array_keyword(node, "enum").filter(|values| !values.is_empty()) {
-            return Some(("enum", vec![Task::Type(union_of(values.iter().map(|value| json_value_type(value))))]));
+            return Some(("enum", vec![Task::Type(self.pairs.equalities.union_of(values.iter().map(|value| json_value_type(value))))]));
         }
         None
     }
@@ -1339,7 +1380,7 @@ impl SchemaReader<'_, '_> {
     /// A tuple from its positions read — the last of which admits no value where one ended
     /// it — and its rest: `dyn`, the value read (none where it admits no value), or none.
     fn build_tuple(&mut self, positions: Vec<Value>, rest_value: Option<Value>, rest: TupleRest) -> CelType {
-        let mut members = MemberReads::new();
+        let mut members = MemberReads::default();
         let mut nodes = HashMap::new();
         let mut element_reads = Vec::new();
         let mut held: Vec<Value> = Vec::new();
@@ -1370,7 +1411,7 @@ impl SchemaReader<'_, '_> {
                 held.push((ty, reads, Some(node), None, None));
             }
         }
-        let list = tuple_of(prefix, rest_type);
+        let list = self.pairs.equalities.tuple_of(prefix, rest_type);
         // The element is every position and the rest at once: a read of it lists each of their nodes.
         let element = EdgeKey::member(ELEMENT_EDGE);
         members.insert(element.clone(), self.joined(element_reads));
@@ -1403,20 +1444,21 @@ impl SchemaReader<'_, '_> {
         (patterns, pattern_values): (Vec<String>, Vec<Value>),
         at: &Visit,
     ) -> CelType {
-        let mut members = MemberReads::new();
+        let mut members = MemberReads::default();
         let mut nodes = HashMap::new();
         let mut additional_type = (additional == Some(true)).then_some(DYN);
         let mut additional_none = false;
+        let mut additional_reads = None;
         if let Some((ty, reads, node, none, _)) = additional_value {
             let node = node.expect("a read names the node it was read from");
             if properties.is_none() && none.is_none() {
                 return self.with_edges(
                     map_of(STRING, ty),
-                    MemberReads::from([(EdgeKey::member(ELEMENT_EDGE), reads)]),
+                    MemberReads::of(EdgeKey::member(ELEMENT_EDGE), reads),
                     HashMap::from([(EdgeKey::member(ELEMENT_EDGE), node)]),
                 );
             }
-            members.insert(EdgeKey::Additional, reads);
+            additional_reads = Some(reads);
             nodes.insert(EdgeKey::Additional, node);
             additional_none = none.is_some();
             if !additional_none {
@@ -1425,6 +1467,9 @@ impl SchemaReader<'_, '_> {
         }
         let Some((names, fields)) = properties else {
             if additional == Some(false) || additional_none {
+                if let Some(reads) = additional_reads {
+                    members.insert(EdgeKey::Additional, reads);
+                }
                 return self.with_edges(record_of(TypeFields::new(), None, Vec::new(), None, Vec::new(), Vec::new()), members, nodes);
             }
             return map_of(STRING, DYN);
@@ -1481,6 +1526,10 @@ impl SchemaReader<'_, '_> {
                 None => declared.absent.push(name.into()),
             }
         }
+        // Recorded after its properties and before its patterns.
+        if let Some(reads) = additional_reads {
+            members.insert(EdgeKey::Additional, reads);
+        }
         for (index, (_, reads, node, ..)) in pattern_values.into_iter().enumerate() {
             members.insert(EdgeKey::Pattern(index), reads);
             nodes.insert(EdgeKey::Pattern(index), node.expect("a read names the node it was read from"));
@@ -1492,7 +1541,7 @@ impl SchemaReader<'_, '_> {
     /// A record whose patterns RE2 refuses one of: its properties as declared, every other
     /// member `dyn`.
     fn build_unread_record(&mut self, properties: Option<(Vec<String>, Vec<Value>)>) -> CelType {
-        let mut members = MemberReads::new();
+        let mut members = MemberReads::default();
         let mut nodes = HashMap::new();
         let mut declared = DeclaredFields::default();
         for (name, (ty, reads, node, none, values)) in properties.into_iter().flat_map(|(names, fields)| names.into_iter().zip(fields)) {
@@ -1609,7 +1658,7 @@ impl SchemaReader<'_, '_> {
         if kept.is_empty() {
             return (DYN, reads, None, Some(vec!["else", "if", "then"]), None);
         }
-        (union_of(kept), reads, None, None, None)
+        (self.pairs.equalities.union_of(kept), reads, None, None, None)
     }
 
     /// Where a container an intersection built reads each member from. A member exactly one
@@ -1634,6 +1683,16 @@ impl SchemaReader<'_, '_> {
                 for (name, _) in record.fields.iter() {
                     placed.push(member(self, EdgeKey::member(name), Position::member(name)));
                 }
+                for name in record.absent_fields() {
+                    let mut declaring_absent = self.absent_holders(first, name);
+                    declaring_absent.extend(self.absent_holders(second, name));
+                    let declaring_absent = canonical_holders(declaring_absent);
+                    let declared = !declaring_absent.is_empty();
+                    // A member no part declares absent is one whose meet cannot hold: read from
+                    // every part typing it.
+                    let held = if declared { declaring_absent } else { self.held_by_both(first, second, &Position::member(name)) };
+                    placed.push((EdgeKey::member(name), held, Some(declared)));
+                }
                 if record.additional_fields().is_some() {
                     placed.push(member(self, EdgeKey::Additional, Position::Edge(EdgeKey::Additional)));
                 }
@@ -1644,16 +1703,6 @@ impl SchemaReader<'_, '_> {
                     if record.part_additional(part).is_some() {
                         placed.push(member(self, EdgeKey::PartAdditional(part), Position::Edge(EdgeKey::PartAdditional(part))));
                     }
-                }
-                for name in record.absent_fields() {
-                    let mut declaring_absent = self.absent_holders(first, name);
-                    declaring_absent.extend(self.absent_holders(second, name));
-                    let declaring_absent = canonical_holders(declaring_absent);
-                    let declared = !declaring_absent.is_empty();
-                    // A member no part declares absent is one whose meet cannot hold: read from
-                    // every part typing it.
-                    let held = if declared { declaring_absent } else { self.held_by_both(first, second, &Position::member(name)) };
-                    placed.push((EdgeKey::member(name), held, Some(declared)));
                 }
             }
             CelType::Map(_) => placed.push(member(self, EdgeKey::member(ELEMENT_EDGE), Position::member(ELEMENT_EDGE))),
@@ -1681,7 +1730,7 @@ impl SchemaReader<'_, '_> {
             return built;
         }
         let mut declaring = Declaring::default();
-        let mut members = MemberReads::new();
+        let mut members = MemberReads::default();
         let mut nodes: HashMap<EdgeKey, SchemaNodeAt> = HashMap::new();
         let mut element = Vec::new();
         for (key, held, absent) in placed {
@@ -1863,7 +1912,7 @@ impl SchemaReader<'_, '_> {
         }
         // A member kept is still read from the node it was read from.
         let nodes = type_identity(&ty).and_then(|identity| self.union_nodes.get(&identity)).map(|(_, nodes)| nodes.clone());
-        let narrowed = union_of(kept.iter().map(|at| members[*at].clone()));
+        let narrowed = self.pairs.equalities.union_of(kept.iter().map(|at| members[*at].clone()));
         let node_of = |at: usize| match &nodes {
             Some(nodes) => nodes.get(at).cloned(),
             None => from.clone(),
@@ -1913,7 +1962,7 @@ impl SchemaReader<'_, '_> {
             .iter()
             .all(|(.., values)| values.is_some())
             .then(|| united_values(branches.iter().filter_map(|(.., values)| values.as_ref())));
-        let ty = union_of(branches.iter().map(|(ty, ..)| ty.clone()));
+        let ty = self.pairs.equalities.union_of(branches.iter().map(|(ty, ..)| ty.clone()));
         let from = match &ty {
             CelType::Union(union) => {
                 let nodes: Vec<SchemaNodeAt> = union
@@ -1996,11 +2045,12 @@ impl SchemaReader<'_, '_> {
         None
     }
 
-    /// A site's meet past the limit, reported at its node and read as [`joined_members`] of
-    /// what it met.
+    /// A site's meet past the limit, reported at its node and read as the join of every member of
+    /// what it met, records of several shapes joining as a map — wider than the meet, so no read
+    /// the meet admits is refused.
     fn joined_past_limit(&mut self, types: &[CelType], at: &Visit, keywords: Vec<&'static str>) -> CelType {
         self.report(at, keywords, UnjudgedReason::ShapeNotRead, None);
-        joined_members(types)
+        self.pairs.unify_members(types)
     }
 
     fn report(&mut self, at: &Visit, keywords: Vec<&'static str>, reason: UnjudgedReason, type_name: Option<String>) {
@@ -2141,7 +2191,7 @@ fn container_key(built: &CelType, placed: &[(EdgeKey, Vec<Arc<Holder>>, Option<b
 // --- intersection ----------------------------------------------------------------
 
 /// A member position two containers meet at: a member's edge key, or what each side stands
-/// on for a member a meeting built from both sides' pattern parts — per side, each edge and
+/// on for a member a meeting built from pattern parts — per side, each edge and
 /// whether it types the member other than `dyn`.
 #[derive(Clone)]
 enum Position {
@@ -2170,6 +2220,8 @@ trait Meeting {
     fn past_limit(&mut self);
     /// The meets answered so far.
     fn answers(&self) -> &MeetAnswers;
+    /// The equalities, assignabilities and joins judged so far.
+    fn pairs(&mut self) -> &mut TypePairs;
     /// Where a meet in `mode` begins: how much has been compared, and whether the limit was
     /// passed before it — cleared, so the meet's own passing is told apart.
     fn begin(&mut self, mode: u8) -> (usize, bool);
@@ -2227,6 +2279,10 @@ impl Meeting for PartMeeting<'_, '_, '_> {
         &self.reader.answers
     }
 
+    fn pairs(&mut self) -> &mut TypePairs {
+        &mut self.reader.pairs
+    }
+
     fn begin(&mut self, mode: u8) -> (usize, bool) {
         if mode == QUIET {
             return (self.compared.len(), false);
@@ -2268,10 +2324,12 @@ impl Meeting for PartMeeting<'_, '_, '_> {
     }
 }
 
-/// A meeting nothing observes: the meet outside a conversion, answering each pair once.
+/// A meeting nothing observes: the meet outside a conversion, answering each pair once, with
+/// equalities and joins of its own.
 #[derive(Default)]
 struct Unobserved {
     answers: MeetAnswers,
+    pairs: TypePairs,
 }
 
 impl Meeting for Unobserved {
@@ -2287,6 +2345,9 @@ impl Meeting for Unobserved {
     fn answers(&self) -> &MeetAnswers {
         &self.answers
     }
+    fn pairs(&mut self) -> &mut TypePairs {
+        &mut self.pairs
+    }
     fn begin(&mut self, _: u8) -> (usize, bool) {
         (0, false)
     }
@@ -2298,18 +2359,6 @@ impl Meeting for Unobserved {
 
 /// The mode of a meeting nothing observes: a decision, or a meet outside a conversion.
 const QUIET: u8 = 2;
-
-/// What a meet past [`UNION_EXPANSION_LIMIT`] stands as: the one type joining every member of
-/// its operands, records of several shapes joining as a map — wider than the meet, so no read
-/// the meet admits is refused.
-fn joined_members(types: &[CelType]) -> CelType {
-    let mut members = types.iter().flat_map(|ty| match ty {
-        CelType::Union(union) => union.members().to_vec(),
-        other => vec![other.clone()],
-    });
-    let first = members.next().expect("a type met");
-    members.fold(first, |joined, member| unify(&joined, &member))
-}
 
 /// The one type both admit, or nothing when they cannot both hold — the conversion's meet,
 /// outside a conversion.
@@ -2385,7 +2434,7 @@ enum Step<'t> {
     Fold(&'t CelType, bool),
     Union(usize),
     Records(RecordMeet<'t>),
-    RecordWithMap { record: &'t RecordType, sides: Sides<'t> },
+    RecordWithMap { record: &'t RecordType, reversed: bool, sides: Sides<'t> },
     Map(Sides<'t>),
     List(Sides<'t>),
     /// A tuple of the position meetings left — ending at the first that failed, or at
@@ -2395,6 +2444,11 @@ enum Step<'t> {
     /// Two records' pattern parts grouped, resuming after a decision met before it — whether
     /// two parts' undeclared members can meet — then the records planned.
     RecordGroups(Box<GroupsPlan<'t>>),
+    /// The parts a record met with a map holds grouped, resuming after a decision as
+    /// `RecordGroups` does.
+    MapGroups(Box<MapGroups<'t>>),
+    /// A record met with a map, its parts grouped: each member of them met (one answer left) or kept.
+    MapParts { met: &'t RecordType, parts: Vec<PlannedPart<'t>>, positions: HashMap<EdgeKey, Position>, sides: Sides<'t> },
     /// Meetings between a `true` and its `false` are decisions, which nothing observes.
     Quiet(bool),
     /// The answer left is the meet of the pair in `mode`, begun at `mark`.
@@ -2403,8 +2457,7 @@ enum Step<'t> {
 
 /// Two records a meeting is about to meet, held while their pattern parts are grouped: the
 /// fields, absent names and undeclared members already planned, with the steps meeting them and
-/// the positions comparing them, and the parts, each by an identity a decision is recorded
-/// against.
+/// the positions comparing them.
 struct GroupsPlan<'t> {
     a: &'t RecordType,
     sides: Sides<'t>,
@@ -2415,6 +2468,22 @@ struct GroupsPlan<'t> {
     additional: bool,
     keys: Vec<Position>,
     steps: Vec<Step<'t>>,
+    grouping: Grouping<'t>,
+}
+
+/// A record met with a map — its members met with the map's value, its parts as the record held
+/// them — while those parts are grouped.
+struct MapGroups<'t> {
+    met: &'t RecordType,
+    reversed: bool,
+    sides: Sides<'t>,
+    grouping: Grouping<'t>,
+}
+
+/// The pattern parts of a record a meet builds, being grouped into the one form every meet
+/// answers them in: `partGroups` in `json-schema-type.ts`. Each part has an identity a decision
+/// is recorded against.
+struct Grouping<'t> {
     groups: Vec<(usize, PartGroup<'t>)>,
     next: usize,
     /// Pairs of parts whose undeclared members were found to meet, and found not to.
@@ -2424,12 +2493,32 @@ struct GroupsPlan<'t> {
     pending: Option<(usize, usize)>,
 }
 
-impl<'t> GroupsPlan<'t> {
-    /// Groups the parts as far as the decisions made allow: `part_groups` in
-    /// `json-schema-type.ts`. Parts with the same pattern texts are one part, their entries met by
-    /// text and their undeclared members met — unless those cannot meet, when the parts stay apart;
-    /// parts with no undeclared members are one part. Answers the pair a decision is still owed
-    /// for, or nothing once the parts are grouped.
+impl<'t> Grouping<'t> {
+    /// A part with neither entries nor undeclared members is dropped.
+    fn new(parts: impl IntoIterator<Item = PartGroup<'t>>) -> Self {
+        let groups: Vec<(usize, PartGroup<'t>)> =
+            parts.into_iter().filter(|group| !group.entries.is_empty() || !group.additional.is_empty()).enumerate().collect();
+        Grouping { next: groups.len(), groups, joinable: Vec::new(), apart: Vec::new(), pending: None }
+    }
+
+    /// Takes the answer to the decision pending, if one is, and groups on: the undeclared
+    /// members whose meet decides next, or nothing once the parts are grouped.
+    fn next_decision(&mut self, results: &mut Vec<Option<CelType>>) -> Option<Vec<&'t CelType>> {
+        if let Some(pair) = self.pending.take() {
+            match results.pop().expect("the decision's meeting") {
+                Some(_) => self.joinable.push(pair),
+                None => self.apart.push(pair),
+            }
+        }
+        let pair = self.advance()?;
+        self.pending = Some(pair);
+        Some(self.undeclared(pair))
+    }
+
+    /// Groups the parts as far as the decisions made allow. Parts with the same pattern texts
+    /// are one part, their entries met by text and their undeclared members met — unless those
+    /// cannot meet, when the parts stay apart; parts with no undeclared members are one part.
+    /// Answers the pair a decision is still owed for, or nothing once the parts are grouped.
     fn advance(&mut self) -> Option<(usize, usize)> {
         loop {
             let mut merged = false;
@@ -2474,7 +2563,7 @@ impl<'t> GroupsPlan<'t> {
         }
     }
 
-    /// The parts the records' meet carries, once grouped: none where no part holds a pattern,
+    /// The parts the meet carries, once grouped: none where no part holds a pattern,
     /// and a part left alone carrying no undeclared members.
     fn grouped(&mut self) -> Vec<PartGroup<'t>> {
         let mut groups: Vec<PartGroup<'t>> = std::mem::take(&mut self.groups).into_iter().map(|(_, group)| group).collect();
@@ -2511,19 +2600,22 @@ struct RecordMeet<'t> {
     enums: Vec<FieldSets<'t>>,
     additional: bool,
     absent: Vec<Arc<str>>,
-    parts: Vec<(Vec<(&'t str, PartPlan<'t>)>, PartPlan<'t>)>,
+    parts: Vec<PlannedPart<'t>>,
     positions: HashMap<EdgeKey, Position>,
     sides: Sides<'t>,
 }
 
-/// A member of a part two records' meet carries: kept as one source gave it (none: no value),
+/// A part a meet carries, planned: each entry's text and member, then its undeclared members.
+type PlannedPart<'t> = (Vec<(&'t str, PartPlan<'t>)>, PartPlan<'t>);
+
+/// A member of a part a meet carries: kept as one source gave it (none: no value),
 /// or met from several (one answer left).
 enum PartPlan<'t> {
     Kept(Option<&'t CelType>),
     Met,
 }
 
-/// One side's entry or undeclared members a part met from both sides stands on: the side,
+/// One side's entry or undeclared members a part a meet builds stands on: the side,
 /// its edge there, and its type — none: no value.
 #[derive(Clone)]
 struct PartSource<'t> {
@@ -2532,7 +2624,7 @@ struct PartSource<'t> {
     ty: Option<&'t CelType>,
 }
 
-/// A part of a record two records meet: its entries by text, each with its sources, and the
+/// A part of a record a meet builds: its entries by text, each with its sources, and the
 /// sources of its undeclared members.
 #[derive(Clone)]
 struct PartGroup<'t> {
@@ -2540,6 +2632,9 @@ struct PartGroup<'t> {
     additional: Vec<PartSource<'t>>,
 }
 
+/// The parts one record gives a meet. A record met before keeps its parts; one with one part or
+/// none is one part, its undeclared members those of the record where they are a typed schema
+/// other than `dyn`.
 fn side_groups<'t>(record: &'t RecordType, which: usize) -> Vec<PartGroup<'t>> {
     let entries = |part: usize| -> Vec<(&'t str, Vec<PartSource<'t>>)> {
         record
@@ -2596,7 +2691,7 @@ fn merged_group<'t>(left: &PartGroup<'t>, right: &PartGroup<'t>) -> PartGroup<'t
     PartGroup { entries, additional: left.additional.iter().chain(&right.additional).cloned().collect() }
 }
 
-/// How a member of a part two records' meet carries is built from its sources, in written
+/// How a member of a part a meet carries is built from its sources, in written
 /// order: kept where one gives it or one admits no value, else met.
 fn part_plan<'t>(sources: &[PartSource<'t>], reversed: bool, parts: &mut Vec<Step<'t>>) -> PartPlan<'t> {
     let mut ordered: Vec<&PartSource<'t>> = sources.iter().collect();
@@ -2611,6 +2706,62 @@ fn part_plan<'t>(sources: &[PartSource<'t>], reversed: bool, parts: &mut Vec<Ste
             PartPlan::Met
         }
     }
+}
+
+/// Plans the parts a meet carries, the steps meeting their members pushed onto `steps`: each
+/// part, and what each of its members stands on, in the parts' order.
+fn plan_parts<'t>(
+    groups: &[PartGroup<'t>],
+    reversed: bool,
+    steps: &mut Vec<Step<'t>>,
+    standing_on: impl Fn(&[PartSource<'t>]) -> Position,
+) -> (Vec<PlannedPart<'t>>, Vec<(EdgeKey, Position)>) {
+    let mut planned = Vec::with_capacity(groups.len());
+    let mut positions = Vec::new();
+    let mut flat = 0;
+    for (part, group) in groups.iter().enumerate() {
+        let mut entries = Vec::with_capacity(group.entries.len());
+        for (pattern, sources) in &group.entries {
+            entries.push((*pattern, part_plan(sources, reversed, steps)));
+            positions.push((EdgeKey::Pattern(flat), standing_on(sources)));
+            flat += 1;
+        }
+        let undeclared = part_plan(&group.additional, reversed, steps);
+        if !group.additional.is_empty() {
+            positions.push((EdgeKey::PartAdditional(part), standing_on(&group.additional)));
+        }
+        planned.push((entries, undeclared));
+    }
+    (planned, positions)
+}
+
+/// The parts planned, each member met taking its answer from the results.
+fn planned_parts(planned: Vec<PlannedPart<'_>>, results: &mut Vec<Option<CelType>>) -> Vec<PatternPart> {
+    let met = planned
+        .iter()
+        .flat_map(|(entries, undeclared)| entries.iter().map(|(_, plan)| plan).chain([undeclared]))
+        .filter(|plan| matches!(plan, PartPlan::Met))
+        .count();
+    let mut answers = results.split_off(results.len() - met).into_iter();
+    let mut built_of = |plan: PartPlan| match plan {
+        PartPlan::Kept(ty) => ty.cloned(),
+        PartPlan::Met => answers.next().expect("one meeting per part member met"),
+    };
+    planned
+        .into_iter()
+        .map(|(entries, undeclared)| PatternPart {
+            fields: entries.into_iter().map(|(pattern, plan)| PatternField { pattern: pattern.into(), ty: built_of(plan) }).collect(),
+            additional_fields: built_of(undeclared),
+        })
+        .collect()
+}
+
+/// Asks whether two parts' undeclared members meet, which nothing observes.
+fn push_decision<'t>(steps: &mut Vec<Step<'t>>, undeclared: &[&'t CelType]) {
+    steps.push(Step::Quiet(false));
+    steps.extend(undeclared[2..].iter().rev().map(|next| Step::Fold(next, false)));
+    steps.push(Step::Meet(undeclared[0], undeclared[1], false));
+    steps.push(Step::Quiet(true));
 }
 
 /// What one side holds for a member a meeting built from pattern parts: each source of a side
@@ -2634,35 +2785,24 @@ fn standing_for<'t>(record: &'t RecordType, name: &str) -> Option<Vec<&'t CelTyp
     Some(record.additional_fields().filter(|ty| !is_dyn(ty)).into_iter().collect())
 }
 
-/// Types an intersection meets again after building them, each held at an address that lasts
-/// as long as the intersection: a chain only ever extended.
+/// Types an intersection meets again after building them, each held at an address that lasts as
+/// long as the intersection: in blocks, each twice the last, so a block never grows and holding
+/// one more costs the same however many are held.
 #[derive(Default)]
 struct HeldTypes {
-    first: OnceCell<Box<HeldType>>,
-}
-
-struct HeldType {
-    ty: CelType,
-    next: OnceCell<Box<HeldType>>,
+    /// Room for four billion types in all.
+    blocks: [OnceCell<Box<[OnceCell<CelType>]>>; 32],
+    held: Cell<usize>,
 }
 
 impl HeldTypes {
     fn hold(&self, ty: CelType) -> &CelType {
-        let mut slot = &self.first;
-        while let Some(held) = slot.get() {
-            slot = &held.next;
-        }
-        &slot.get_or_init(|| Box::new(HeldType { ty, next: OnceCell::new() })).ty
-    }
-}
-
-impl Drop for HeldTypes {
-    /// Lets go of the chain link by link, so a long one costs no stack.
-    fn drop(&mut self) {
-        let mut next = self.first.take();
-        while let Some(mut held) = next {
-            next = held.next.take();
-        }
+        // Counted from one, the nth type is in the block its highest bit names, at the rest of its bits.
+        let nth = self.held.get() + 1;
+        self.held.set(nth);
+        let block = nth.ilog2();
+        let slots = self.blocks[block as usize].get_or_init(|| (0..1usize << block).map(|_| OnceCell::new()).collect());
+        slots[nth - (1 << block)].get_or_init(|| ty)
     }
 }
 
@@ -2705,63 +2845,6 @@ fn rest_of(list: &ListType) -> Option<&CelType> {
     }
 }
 
-/// The pairs of types one intersection has judged equal or not, by address — every type
-/// it reaches is borrowed for the whole intersection. Asking whether two parts are equal
-/// at every level of a descent so judges each pair of types once, and one question stops
-/// at the first pair that differs, as Node's `typesEqual` does.
-#[derive(Default)]
-struct JudgedPairs {
-    held: HashMap<(usize, usize), bool>,
-}
-
-fn address(ty: &CelType) -> usize {
-    ty as *const CelType as usize
-}
-
-impl JudgedPairs {
-    /// [`types_equal`](crate::types_equal), remembering every pair it judges: a pair
-    /// whose children all agree is equal, and every pair still open when one differs is
-    /// not.
-    fn equal(&mut self, left: &CelType, right: &CelType) -> bool {
-        enum Visit<'t> {
-            Enter(&'t CelType, &'t CelType),
-            Leave,
-        }
-        let mut pending = vec![Visit::Enter(left, right)];
-        let mut open: Vec<(usize, usize)> = Vec::new();
-        while let Some(visit) = pending.pop() {
-            let (left, right) = match visit {
-                Visit::Enter(left, right) => (left, right),
-                Visit::Leave => {
-                    let pair = open.pop().expect("a pair is open");
-                    self.held.insert(pair, true);
-                    continue;
-                }
-            };
-            let pair = (address(left), address(right));
-            let equal = match self.held.get(&pair) {
-                Some(judged) => *judged,
-                None => {
-                    let mut beneath = Vec::new();
-                    let agrees = equal_at_own_level(left, right, |a, b| beneath.push(Visit::Enter(a, b)));
-                    if agrees {
-                        open.push(pair);
-                        pending.push(Visit::Leave);
-                        pending.extend(beneath);
-                    }
-                    agrees
-                }
-            };
-            if !equal {
-                self.held.insert(pair, false);
-                self.held.extend(open.into_iter().map(|pair| (pair, false)));
-                return false;
-            }
-        }
-        true
-    }
-}
-
 /// The one type both admit, or nothing when they cannot both hold: records merge
 /// field-wise — the left's fields first, closed beating open — a record meets a map's
 /// value type field by field, and otherwise the narrower of the two wins. Two containers
@@ -2770,7 +2853,6 @@ impl JudgedPairs {
 /// each side's; `meeting` is told of each container meeting, with its sides in written order.
 fn intersect_types(left: &CelType, right: &CelType, meeting: &mut dyn Meeting) -> Option<CelType> {
     let held = HeldTypes::default();
-    let mut judged = JudgedPairs::default();
     let mut steps = vec![Step::Meet(left, right, false)];
     let mut results: Vec<Option<CelType>> = Vec::new();
     // How many decisions are open: their meetings are observed by nothing.
@@ -2785,7 +2867,7 @@ fn intersect_types(left: &CelType, right: &CelType, meeting: &mut dyn Meeting) -
                     continue;
                 }
                 let memberwise = (is_container(left) && is_container(right)) || matches!((left, right), (CelType::Union(_), CelType::Union(_)));
-                if is_dyn(right) || (!memberwise && judged.equal(left, right)) {
+                if is_dyn(right) || (!memberwise && meeting.pairs().equalities.equal(left, right)) {
                     results.push(Some(left.clone()));
                     continue;
                 }
@@ -2809,7 +2891,7 @@ fn intersect_types(left: &CelType, right: &CelType, meeting: &mut dyn Meeting) -
                 match (left, right) {
                     // Two equal unions meet member by member at matching positions, the pairing
                     // their equality fixes.
-                    (CelType::Union(a), CelType::Union(b)) if judged.equal(left, right) => {
+                    (CelType::Union(a), CelType::Union(b)) if meeting.pairs().equalities.equal(left, right) => {
                         steps.push(Step::Union(a.members().len()));
                         parts.extend(a.members().iter().zip(b.members()).map(|(a, b)| Step::Meet(a, b, reversed)));
                     }
@@ -2826,7 +2908,7 @@ fn intersect_types(left: &CelType, right: &CelType, meeting: &mut dyn Meeting) -
                             if quiet == 0 {
                                 meeting.past_limit();
                             }
-                            results.push(Some(joined_members(&[left.clone(), right.clone()])));
+                            results.push(Some(meeting.pairs().unify_members(&[left.clone(), right.clone()])));
                             continue;
                         }
                         let reversed = if matches!(left, CelType::Union(_)) { reversed } else { !reversed };
@@ -2883,12 +2965,7 @@ fn intersect_types(left: &CelType, right: &CelType, meeting: &mut dyn Meeting) -
                         };
                         // Each side's pattern parts are kept as parts, so every member a pattern
                         // matches is read exactly; they are grouped before anything is compared.
-                        let groups: Vec<(usize, PartGroup<'_>)> = side_groups(a, 0)
-                            .into_iter()
-                            .chain(side_groups(b, 1))
-                            .filter(|group| !group.entries.is_empty() || !group.additional.is_empty())
-                            .enumerate()
-                            .collect();
+                        let grouping = Grouping::new(side_groups(a, 0).into_iter().chain(side_groups(b, 1)));
                         steps.push(Step::RecordGroups(Box::new(GroupsPlan {
                             a,
                             sides: in_order(left, right, reversed),
@@ -2899,11 +2976,7 @@ fn intersect_types(left: &CelType, right: &CelType, meeting: &mut dyn Meeting) -
                             additional,
                             keys,
                             steps: std::mem::take(&mut parts),
-                            next: groups.len(),
-                            groups,
-                            joinable: Vec::new(),
-                            apart: Vec::new(),
-                            pending: None,
+                            grouping,
                         })));
                     }
                     (CelType::Record(record), CelType::Map(map)) | (CelType::Map(map), CelType::Record(record)) => {
@@ -2923,17 +2996,16 @@ fn intersect_types(left: &CelType, right: &CelType, meeting: &mut dyn Meeting) -
                         if quiet == 0 {
                             meeting.compare(sides.0, sides.1, &keys);
                         }
-                        steps.push(Step::RecordWithMap { record, sides });
+                        steps.push(Step::RecordWithMap { record, reversed, sides });
                         parts.extend(record.fields.values().map(|ty| Step::Meet(ty, &map.value, members_reversed)));
                         if let Some(additional) = record.additional_fields() {
                             parts.push(Step::Meet(additional, &map.value, members_reversed));
                         }
-                        parts.extend(record.pattern_fields().filter_map(|(_, ty)| ty).map(|ty| Step::Meet(ty, &map.value, members_reversed)));
-                        parts.extend(
-                            (0..record.pattern_part_count())
-                                .filter_map(|part| record.part_additional(part))
-                                .map(|ty| Step::Meet(ty, &map.value, members_reversed)),
-                        );
+                        // Part by part: its entries, then its undeclared members.
+                        for part in 0..record.pattern_part_count() {
+                            let entries = record.part_entries(part).filter_map(|at| record.pattern_at(at).1);
+                            parts.extend(entries.chain(record.part_additional(part)).map(|ty| Step::Meet(ty, &map.value, members_reversed)));
+                        }
                     }
                     (CelType::Map(a), CelType::Map(b)) => {
                         let sides = in_order(left, right, reversed);
@@ -2991,9 +3063,9 @@ fn intersect_types(left: &CelType, right: &CelType, meeting: &mut dyn Meeting) -
                     }
                     _ => {
                         // JSON Schema's `integer` is a `number`: an integer met with a double is the integer.
-                        results.push(if assignable(left, right) || (is_integral(left) && is_double(right)) {
+                        results.push(if meeting.pairs().assignable(left, right) || (is_integral(left) && is_double(right)) {
                             Some(left.clone())
-                        } else if assignable(right, left) || (is_integral(right) && is_double(left)) {
+                        } else if meeting.pairs().assignable(right, left) || (is_integral(right) && is_double(left)) {
                             Some(right.clone())
                         } else {
                             None
@@ -3009,10 +3081,10 @@ fn intersect_types(left: &CelType, right: &CelType, meeting: &mut dyn Meeting) -
             },
             Step::Union(count) => {
                 let met: Vec<CelType> = take(&mut results, count).into_iter().flatten().collect();
-                results.push(match met.is_empty() {
-                    true => None,
-                    false if quiet == 0 => Some(meeting.union(union_of(met))),
-                    false => Some(union_of(met)),
+                let built = (!met.is_empty()).then(|| meeting.pairs().equalities.union_of(met));
+                results.push(match built {
+                    Some(built) if quiet == 0 => Some(meeting.union(built)),
+                    built => built,
                 });
             }
             Step::Answered { mode, left, right, mark } => {
@@ -3027,46 +3099,17 @@ fn intersect_types(left: &CelType, right: &CelType, meeting: &mut dyn Meeting) -
                 }
             }
             Step::RecordGroups(mut plan) => {
-                if let Some(pair) = plan.pending.take() {
-                    match results.pop().expect("the decision's meeting") {
-                        Some(_) => plan.joinable.push(pair),
-                        None => plan.apart.push(pair),
-                    }
-                }
-                if let Some(pair) = plan.advance() {
-                    // Whether the two parts' undeclared members meet, decided before grouping goes on.
-                    let undeclared = plan.undeclared(pair);
-                    plan.pending = Some(pair);
+                if let Some(undeclared) = plan.grouping.next_decision(&mut results) {
                     steps.push(Step::RecordGroups(plan));
-                    steps.push(Step::Quiet(false));
-                    steps.extend(undeclared[2..].iter().rev().map(|next| Step::Fold(next, false)));
-                    steps.push(Step::Meet(undeclared[0], undeclared[1], false));
-                    steps.push(Step::Quiet(true));
+                    push_decision(&mut steps, &undeclared);
                     continue;
                 }
                 let reversed = plan.reversed;
                 let mut keys = std::mem::take(&mut plan.keys);
                 let mut parts = std::mem::take(&mut plan.steps);
-                let mut positions = HashMap::new();
-                let mut planned = Vec::new();
-                let mut flat = 0;
-                for (part, group) in plan.grouped().into_iter().enumerate() {
-                    let mut entries = Vec::with_capacity(group.entries.len());
-                    for (pattern, sources) in &group.entries {
-                        entries.push((*pattern, part_plan(sources, reversed, &mut parts)));
-                        let position = source_position(sources, reversed);
-                        keys.push(position.clone());
-                        positions.insert(EdgeKey::Pattern(flat), position);
-                        flat += 1;
-                    }
-                    let undeclared = part_plan(&group.additional, reversed, &mut parts);
-                    if !group.additional.is_empty() {
-                        let position = source_position(&group.additional, reversed);
-                        keys.push(position.clone());
-                        positions.insert(EdgeKey::PartAdditional(part), position);
-                    }
-                    planned.push((entries, undeclared));
-                }
+                let (planned, positions) =
+                    plan_parts(&plan.grouping.grouped(), reversed, &mut parts, |sources| source_position(sources, reversed));
+                keys.extend(positions.iter().map(|(_, position)| position.clone()));
                 let sides = plan.sides;
                 if quiet == 0 {
                     meeting.compare(sides.0, sides.1, &keys);
@@ -3086,19 +3129,13 @@ fn intersect_types(left: &CelType, right: &CelType, meeting: &mut dyn Meeting) -
                     additional: plan.additional,
                     absent: std::mem::take(&mut plan.absent),
                     parts: planned,
-                    positions,
+                    positions: positions.into_iter().collect(),
                     sides,
                 }));
                 steps.extend(parts.into_iter().rev());
             }
             Step::Records(meet) => {
-                let parts_met = meet
-                    .parts
-                    .iter()
-                    .flat_map(|(entries, undeclared)| entries.iter().map(|(_, plan)| plan).chain([undeclared]))
-                    .filter(|plan| matches!(plan, PartPlan::Met))
-                    .count();
-                let mut parts_results = results.split_off(results.len() - parts_met).into_iter();
+                let parts = planned_parts(meet.parts, &mut results);
                 let count = meet.fields.iter().filter(|(_, kept)| kept.is_none()).count() + usize::from(meet.additional);
                 let mut met = take(&mut results, count).into_iter();
                 let mut absent = meet.absent;
@@ -3121,25 +3158,13 @@ fn intersect_types(left: &CelType, right: &CelType, meeting: &mut dyn Meeting) -
                 }
                 // Undeclared members that cannot meet close the record.
                 let additional = if meet.additional { met.next().expect("the undeclared members met") } else { None };
-                let mut built_of = |plan: PartPlan| match plan {
-                    PartPlan::Kept(ty) => ty.cloned(),
-                    PartPlan::Met => parts_results.next().expect("one meeting per part member met"),
-                };
-                let parts: Vec<PatternPart> = meet
-                    .parts
-                    .into_iter()
-                    .map(|(entries, undeclared)| PatternPart {
-                        fields: entries.into_iter().map(|(pattern, plan)| PatternField { pattern: pattern.into(), ty: built_of(plan) }).collect(),
-                        additional_fields: built_of(undeclared),
-                    })
-                    .collect();
                 let mut built = record_of(fields, additional, absent, meet.left.name.clone(), parts, enums);
                 if quiet == 0 {
                     built = meeting.place(built, meet.sides.0, meet.sides.1, &meet.positions);
                 }
                 results.push(Some(built));
             }
-            Step::RecordWithMap { record, sides } => {
+            Step::RecordWithMap { record, reversed, sides } => {
                 let typed = record.pattern_fields().filter(|(_, ty)| ty.is_some()).count()
                     + (0..record.pattern_part_count()).filter(|part| record.part_additional(*part).is_some()).count();
                 let mut patterns = results.split_off(results.len() - typed).into_iter();
@@ -3172,15 +3197,51 @@ fn intersect_types(left: &CelType, right: &CelType, meeting: &mut dyn Meeting) -
                             entry.ty = patterns.next().expect("one meeting per typed pattern");
                         }
                     }
-                }
-                for part in &mut parts {
                     if part.additional_fields.is_some() {
                         part.additional_fields = patterns.next().expect("one meeting per part's undeclared members");
                     }
                 }
+                let grouping = parts.len() > 1;
                 let mut built = record_of(fields, additional, absent, record.name.clone(), parts, enums);
+                if grouping {
+                    // Parts losing their undeclared members to the map's value are grouped again.
+                    let CelType::Record(met) = held.hold(built) else { unreachable!("a record was built") };
+                    let grouping = Grouping::new(side_groups(met, 0));
+                    steps.push(Step::MapGroups(Box::new(MapGroups { met, reversed, sides, grouping })));
+                    continue;
+                }
                 if quiet == 0 {
                     built = meeting.place(built, sides.0, sides.1, &HashMap::new());
+                }
+                results.push(Some(built));
+            }
+            Step::MapGroups(mut plan) => {
+                if let Some(undeclared) = plan.grouping.next_decision(&mut results) {
+                    steps.push(Step::MapGroups(plan));
+                    push_decision(&mut steps, &undeclared);
+                    continue;
+                }
+                let MapGroups { met, reversed, sides, mut grouping } = *plan;
+                // A member stands on what the record held at each of its sources, and on the map's value.
+                let standing_on = |sources: &[PartSource<'_>]| {
+                    let side = |side: &CelType| -> Vec<(EdgeKey, bool)> {
+                        let held: Vec<(EdgeKey, &CelType)> = match side {
+                            CelType::Record(_) => sources.iter().flat_map(|source| members_at(side, &source.edge)).collect(),
+                            map => members_at(map, &EdgeKey::member(ELEMENT_EDGE)),
+                        };
+                        held.into_iter().map(|(edge, ty)| (edge, !is_dyn(ty))).collect()
+                    };
+                    Position::Sides(Arc::new([side(sides.0), side(sides.1)]))
+                };
+                let mut members = Vec::new();
+                let (parts, positions) = plan_parts(&grouping.grouped(), reversed, &mut members, standing_on);
+                steps.push(Step::MapParts { met, parts, positions: positions.into_iter().collect(), sides });
+                steps.extend(members.into_iter().rev());
+            }
+            Step::MapParts { met, parts, positions, sides } => {
+                let mut built = met.with_pattern_parts(planned_parts(parts, &mut results));
+                if quiet == 0 {
+                    built = meeting.place(built, sides.0, sides.1, &positions);
                 }
                 results.push(Some(built));
             }
@@ -3190,7 +3251,7 @@ fn intersect_types(left: &CelType, right: &CelType, meeting: &mut dyn Meeting) -
                 // A position neither side can hold ends the tuple there.
                 let prefix: Vec<CelType> = met.into_iter().map_while(|met| met).collect();
                 let ended = prefix.len() < positions;
-                let mut built = tuple_of(prefix, if ended { None } else { rest.flatten() });
+                let mut built = meeting.pairs().equalities.tuple_of(prefix, if ended { None } else { rest.flatten() });
                 if quiet == 0 {
                     built = meeting.place(built, sides.0, sides.1, &HashMap::new());
                 }
@@ -3405,7 +3466,8 @@ mod tests {
     //! met type steps through. Each grows linearly with depth: doubling the depth at most
     //! multiplies it by 2.5. Beside them, the walk cases: the type visits registering and
     //! checking against a shared type make, linear in its depth under the same bound; and the
-    //! printing case: the type nodes a printed type writes, the same at any depth.
+    //! printing case: the type nodes a printed type writes, the same at any depth. And the
+    //! equality cases: the type visits a conversion makes where equal types are built apart.
 
     use super::*;
     use crate::json_text_scan::read_json_text;
@@ -3567,6 +3629,213 @@ mod tests {
     #[test]
     fn visits_each_distinct_type_once_checking_a_read_into_it() {
         walks_each_type_once("x.a.b.a");
+    }
+
+    /// The two chains of unions `u` and `w`, equal and separately built, each level a union
+    /// of a record reaching the level below and a string.
+    fn equal_unions(depth: usize) -> Vec<String> {
+        let mut defs = vec![r#""u0":{"type":"integer"}"#.to_string(), r#""w0":{"type":"integer"}"#.to_string()];
+        for level in 1..=depth {
+            defs.extend(["u", "w"].map(|name| format!(r#""{name}{level}":{{"anyOf":[{},{{"type":"string"}}]}}"#, half(name, level))));
+        }
+        defs
+    }
+
+    /// One meet of two equal unions, `depth` levels deep.
+    fn one_meet_of_equal_unions(depth: usize) -> String {
+        format!(r##"{{"$defs":{{{}}},"allOf":[{{"$ref":"#/$defs/u{depth}"}},{{"$ref":"#/$defs/w{depth}"}}]}}"##, equal_unions(depth).join(","))
+    }
+
+    /// `depth` levels, each meeting the two equal unions of its own level: an intersection of
+    /// its own at every level.
+    fn a_meet_of_equal_unions_at_every_level(depth: usize) -> String {
+        let mut defs = equal_unions(depth);
+        defs.push(r#""d0":{"type":"integer"}"#.into());
+        for level in 1..=depth {
+            defs.push(format!(
+                r##""d{level}":{{"properties":{{"a":{{"$ref":"#/$defs/d{}"}},"m":{{"allOf":[{{"$ref":"#/$defs/u{level}"}},{{"$ref":"#/$defs/w{level}"}}]}}}}}}"##,
+                level - 1
+            ));
+        }
+        format!(r##"{{"$defs":{{{}}},"$ref":"#/$defs/d{depth}"}}"##, defs.join(","))
+    }
+
+    /// `depth` levels, each a union of two equal branches built from chains of their own.
+    fn equal_branches_at_every_level(depth: usize) -> String {
+        let mut defs = vec![format!(r#""d0":{LEAF}"#), format!(r#""e0":{LEAF}"#)];
+        for level in 1..=depth {
+            defs.push(format!(r#""d{level}":{{"anyOf":[{},{}]}}"#, half("d", level), half("e", level)));
+            defs.push(format!(r#""e{level}":{{"anyOf":[{},{}]}}"#, half("e", level), half("d", level)));
+        }
+        format!(r##"{{"$defs":{{{}}},"$ref":"#/$defs/d{depth}"}}"##, defs.join(","))
+    }
+
+    /// The chains `d` and `e`, each level `level` over the level below of both, `e` taking them in
+    /// the other order.
+    fn mirrored_chains(depth: usize, level: fn(&str, &str) -> String) -> String {
+        let mut defs = vec![format!(r#""d0":{LEAF}"#), format!(r#""e0":{LEAF}"#)];
+        for at in 1..=depth {
+            let below = |name: &str| format!(r##"{{"$ref":"#/$defs/{name}{}"}}"##, at - 1);
+            defs.push(format!(r#""d{at}":{}"#, level(&below("d"), &below("e"))));
+            defs.push(format!(r#""e{at}":{}"#, level(&below("e"), &below("d"))));
+        }
+        format!(r##"{{"$defs":{{{}}},"$ref":"#/$defs/d{depth}"}}"##, defs.join(","))
+    }
+
+    /// Each level a tuple of the two chains, its element the union of its positions.
+    fn tuples_of_equal_positions(depth: usize) -> String {
+        mirrored_chains(depth, |first, second| format!(r#"{{"type":"array","prefixItems":[{first},{second}],"items":false}}"#))
+    }
+
+    /// Each level an `if` whose branches are records reaching the two chains.
+    fn conditionals_of_equal_branches(depth: usize) -> String {
+        mirrored_chains(depth, |first, second| {
+            format!(r#"{{"if":{{}},"then":{{"properties":{{"a":{first}}}}},"else":{{"properties":{{"a":{second}}}}}}}"#)
+        })
+    }
+
+    /// `depth` levels, each a record of two parts sharing a text, each part reaching a chain of its
+    /// own, beside a map one part cannot keep its undeclared members in.
+    fn parts_grouped_at_every_level(depth: usize) -> String {
+        let mut defs = vec![format!(r#""d0":{LEAF}"#), format!(r#""e0":{LEAF}"#)];
+        for level in 1..=depth {
+            let below = level - 1;
+            defs.extend(["d", "e"].map(|name| {
+                format!(
+                    r##""{name}{level}":{{"allOf":[{{"patternProperties":{{"^a":{{"$ref":"#/$defs/d{below}"}}}},"additionalProperties":{{"type":"string"}}}},{{"patternProperties":{{"^a":{{"$ref":"#/$defs/e{below}"}},"^b":{{"type":"integer"}}}}}},{{"additionalProperties":{{"type":"object"}}}}]}}"##
+                )
+            }));
+        }
+        format!(r##"{{"$defs":{{{}}},"$ref":"#/$defs/d{depth}"}}"##, defs.join(","))
+    }
+
+    /// The types converting the fixture visits grow linearly with its size, each doubling
+    /// judged before the next size runs.
+    fn conversion_visits_linear(fixture: fn(usize) -> String) {
+        let visits = |size: usize| {
+            let before = crate::type_visits::type_visits();
+            reading(&fixture(size));
+            (crate::type_visits::type_visits() - before) as f64
+        };
+        let mut held = visits(250);
+        for size in [500, 1_000] {
+            let doubled = visits(size);
+            assert!(doubled <= 2.5 * held, "{doubled} visits at {size} against {held} at {}", size / 2);
+            held = doubled;
+        }
+    }
+
+    #[test]
+    fn visits_linear_in_depth_where_one_meet_compares_two_equal_unions() {
+        conversion_visits_linear(one_meet_of_equal_unions);
+    }
+
+    #[test]
+    fn visits_linear_in_depth_where_every_level_meets_two_equal_unions() {
+        conversion_visits_linear(a_meet_of_equal_unions_at_every_level);
+    }
+
+    #[test]
+    fn visits_linear_in_depth_where_every_level_drops_an_equal_union_branch() {
+        conversion_visits_linear(equal_branches_at_every_level);
+    }
+
+    #[test]
+    fn visits_linear_in_depth_where_every_level_holds_a_tuple_of_two_equal_positions() {
+        conversion_visits_linear(tuples_of_equal_positions);
+    }
+
+    #[test]
+    fn visits_linear_in_depth_where_every_level_holds_a_conditional_of_two_equal_branches() {
+        conversion_visits_linear(conditionals_of_equal_branches);
+    }
+
+    #[test]
+    fn visits_linear_in_depth_where_every_level_groups_pattern_parts_beside_a_map() {
+        conversion_visits_linear(parts_grouped_at_every_level);
+    }
+
+    #[test]
+    fn visits_linear_in_depth_where_every_level_joins_two_chains_past_the_limit() {
+        conversion_visits_linear(joined_past_the_limit_at_every_level);
+    }
+
+    /// `depth` levels, each meeting past the limit a union of two chains' own level — which differ at
+    /// the bottom alone — and a union of flat shapes: the two chains are joined at every level.
+    fn joined_past_the_limit_at_every_level(depth: usize) -> String {
+        let flat: Vec<String> = (0..UNION_EXPANSION_LIMIT / 2 + 1).map(|at| format!(r#"{{"properties":{{"k{at}":{{}}}}}}"#)).collect();
+        let mut defs = vec![r#""u0":{"type":"integer"},"w0":{"type":"string"},"d0":{"type":"integer"}"#.to_string()];
+        defs.push(format!(r#""flat":{{"anyOf":[{}]}}"#, flat.join(",")));
+        for level in 1..=depth {
+            defs.extend(["u", "w"].map(|name| format!(r#""{name}{level}":{}"#, half(name, level))));
+            defs.push(format!(
+                r##""d{level}":{{"properties":{{"a":{{"$ref":"#/$defs/d{}"}},"m":{{"allOf":[{{"anyOf":[{{"$ref":"#/$defs/u{level}"}},{{"$ref":"#/$defs/w{level}"}}]}},{{"$ref":"#/$defs/flat"}}]}}}}}}"##,
+                level - 1
+            ));
+        }
+        format!(r##"{{"$defs":{{{}}},"$ref":"#/$defs/d{depth}"}}"##, defs.join(","))
+    }
+
+    /// `count` properties, each `node`.
+    fn each_of(count: usize, node: &str) -> String {
+        let fields: Vec<String> = (0..count).map(|at| format!(r#""f{at}":{node}"#)).collect();
+        format!(r#"{{"properties":{{{}}}}}"#, fields.join(","))
+    }
+
+    /// Two equal records of `width` scalar fields written apart, and as many properties each a
+    /// union of the two.
+    fn wide_equal_branches(width: usize) -> String {
+        let wide = each_of(width, r#"{"type":"string"}"#);
+        let both = each_of(width, r##"{"anyOf":[{"$ref":"#/$defs/a"},{"$ref":"#/$defs/b"}]}"##);
+        format!(r#"{{"$defs":{{"a":{wide},"b":{wide}}},{}"#, &both[1..])
+    }
+
+    /// Two records of `width` scalar members and one the other does not name, and as many properties
+    /// each a union of a list of lists of the one and of the other: told apart only once their shared
+    /// members were reached.
+    fn wide_unlike_branches(width: usize, record: fn(&str) -> String, member: fn(usize) -> String) -> String {
+        let wide = |own: &str| {
+            let members: Vec<String> = (0..width).map(|at| format!(r#""{}":{{"type":"string"}}"#, member(at))).collect();
+            record(&format!(r#"{},"{own}":{{"type":"string"}}"#, members.join(",")))
+        };
+        let both = each_of(width, r##"{"anyOf":[{"items":{"items":{"$ref":"#/$defs/r"}}},{"items":{"items":{"$ref":"#/$defs/s"}}}]}"##);
+        format!(r#"{{"$defs":{{"r":{},"s":{}}},{}"#, wide("y"), wide("z"), &both[1..])
+    }
+
+    /// A record of `width` string fields and as many properties, each joining a list of it past the
+    /// limit with a list of a union it stands in.
+    fn a_wide_record_standing_as_a_map(width: usize) -> String {
+        let records = |name: &str, count: usize| -> String {
+            let records: Vec<String> = (0..count).map(|at| format!(r#"{{"properties":{{"{name}{at}":{{"type":"boolean"}}}}}}"#)).collect();
+            records.join(",")
+        };
+        let past = format!(
+            r##"{{"allOf":[{{"anyOf":[{{"items":{{"anyOf":[{{"type":"string"}},{{"$ref":"#/$defs/map"}}]}}}},{{"items":{{"$ref":"#/$defs/wide"}}}},{}]}},{{"anyOf":[{}]}}]}}"##,
+            records("p", 7),
+            records("q", 9)
+        );
+        let wide = each_of(width, r#"{"type":"string"}"#);
+        format!(r#"{{"$defs":{{"wide":{wide},"map":{{"additionalProperties":{{"type":"string"}}}}}},{}"#, &each_of(width, &past)[1..])
+    }
+
+    #[test]
+    fn visits_linear_in_width_where_every_property_compares_two_wide_records() {
+        conversion_visits_linear(wide_equal_branches);
+    }
+
+    #[test]
+    fn visits_linear_in_width_where_every_property_refuses_two_wide_records() {
+        conversion_visits_linear(|width| wide_unlike_branches(width, |fields| format!(r#"{{"properties":{{{fields}}}}}"#), |at| format!("f{at}")));
+    }
+
+    #[test]
+    fn visits_linear_in_width_where_every_property_refuses_two_wide_pattern_parts() {
+        conversion_visits_linear(|width| wide_unlike_branches(width, |patterns| format!(r#"{{"patternProperties":{{{patterns}}}}}"#), |at| format!("f{at}")));
+    }
+
+    #[test]
+    fn visits_linear_in_width_where_a_wide_record_stands_as_a_map_at_every_property() {
+        conversion_visits_linear(a_wide_record_standing_as_a_map);
     }
 
     /// `depth` levels, each a union of an array and an object of the level below.

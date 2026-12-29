@@ -49,9 +49,37 @@
  * first reached by. The host's resolver stays a function rather than a handed-over map of
  * every shape it knows, which is what keeps one registration from costing the size of a
  * host's whole workspace.
+ *
+ * **No walk here uses the native stack**, since neither a schema nor a type has a depth limit.
+ * A node being read and two types being met are each a generator, held on a heap list with
+ * whatever holds it: it yields each subschema, or pair of types, it needs the answer of, and is
+ * resumed with it, so its rule reads top to bottom in the order things are read and met.
+ *
+ * **Every equality, assignability and join a conversion asks is answered from one memo**
+ * ({@link TypeAnswers}, held by `MeetAnswers`), kept for the whole conversion: its meets', the
+ * equalities that drop a union's duplicates and the joins standing for a meet past the expansion
+ * limit. So a chain comparing or joining two shapes at every level walks each pair once, and an
+ * answer is kept where giving it again would cost more than a lookup. A meet asked outside a
+ * conversion has a memo of its own.
+ *
+ * **Identity tells two things here**: which node a union was read from, and whether a union kept or
+ * dropped a branch. So a site takes its own copy of what a join built — the top container, and a
+ * union's members — a type handed in to be joined staying itself and what is nested deeper staying
+ * shared; and a union beneath a container the join built is the conversion's unlocated copy, one
+ * per union, since a value joined from several nodes was read from none of them.
  */
 
-import type { CelType, FieldEnumValue, ListType, PatternField, PatternPart, RecordType, UnionType } from "./cel-type.js";
+import type {
+  CelType,
+  FieldEnumValue,
+  ListType,
+  MapType,
+  OptionalType,
+  PatternField,
+  PatternPart,
+  RecordType,
+  UnionType,
+} from "./cel-type.js";
 import type { EdgeKey, SchemaDependency, SchemaProvenance, SchemaReads, WholeRead } from "./schema-dependencies.js";
 import {
   ADDITIONAL_EDGE,
@@ -66,7 +94,6 @@ import {
 import { patternStanding } from "./record-member.js";
 import { re2Pattern } from "./regular-expression.js";
 import {
-  assignable,
   BOOL,
   compareFieldEnumValues,
   DOUBLE,
@@ -79,10 +106,7 @@ import {
   partMatches,
   recordOf,
   STRING,
-  tupleOf,
-  typesEqual,
-  unify,
-  unionOf,
+  TypeAnswers,
 } from "./cel-type.js";
 import { UNION_EXPANSION_LIMIT } from "./function-registry.js";
 import { countTypeVisit } from "./type-visits.js";
@@ -131,7 +155,18 @@ export type SchemaTypeAnswer =
   | { readonly name: string; readonly args?: readonly string[] }
   | { readonly document: JsonSchemaDocument };
 
+/**
+ * A recursive shape must be answered by the same node object every time it is met: only that
+ * object says the descent came back to it. A fresh document at every ask never ends, and is
+ * refused once {@link OPEN_DOCUMENTS_LIMIT} are open inside one another.
+ */
 export type SchemaTypeResolver = (document: JsonSchemaDocument) => SchemaTypeAnswer | undefined;
+
+/**
+ * How many documents a resolver answered may be open inside one another: far above any schema
+ * someone wrote, and reached in about a second by a resolver generating one at every ask.
+ */
+const OPEN_DOCUMENTS_LIMIT = 100_000;
 
 /**
  * How a named type a resolver answers becomes a type: read as the type-expression grammar
@@ -321,7 +356,7 @@ export interface SchemaTypeReading {
 export function readSchemaType(document: JsonSchemaDocument, conversion: SchemaConversion = {}): SchemaTypeReading {
   const reader = new SchemaReader(conversion);
   const root = document.root ?? document.node;
-  const read = reader.read(document.node, root, document.node, "", undefined, undefined);
+  const read = reader.read({ node: document.node, root, base: document.node, pointer: "", through: undefined, arrivedBy: undefined });
   // Absence has nowhere to be stated at the root, so a schema admitting no value there is
   // two things it says that cannot both hold.
   if (read.none) reader.reportNoValue("", read.none);
@@ -435,6 +470,78 @@ interface DocumentState {
   readonly active: Set<JsonSchemaNode>;
 }
 
+/** Where a node was reached from, as a report names it. */
+interface SchemaPlace {
+  readonly pointer: string;
+  /** The reference that first led out of the conversion's own document. */
+  readonly through: string | undefined;
+}
+
+/** A node to read, where it was reached from. */
+interface SchemaVisit extends SchemaPlace {
+  readonly node: JsonSchemaNode;
+  /** The document a `#/…` reference in the node resolves against. */
+  readonly root: JsonSchemaNode;
+  /** What `pointer` is relative to: the node a descent began at, or the document a reference resolved against. */
+  readonly base: JsonSchemaNode;
+  /** The document-local reference that led to the node, where one did. */
+  readonly arrivedBy: string | undefined;
+}
+
+/** Part of reading a node: yields each subschema it needs read, is resumed with that read, and answers. */
+type SchemaWalk<T> = Generator<SchemaVisit, T, Read>;
+
+/** A node being read, and the one waiting for it. */
+interface OpenNode {
+  readonly holder: OpenNode | undefined;
+  readonly at: SchemaVisit;
+  readonly state: DocumentState;
+  readonly walk: SchemaWalk<OwnRead>;
+}
+
+/** A subschema of a node, at `segment` beneath it. */
+function beneath(at: SchemaVisit, node: unknown, segment: string): SchemaVisit {
+  return { node: node as JsonSchemaNode, root: at.root, base: at.base, pointer: `${at.pointer}/${segment}`, through: at.through, arrivedBy: undefined };
+}
+
+/** What a node's own structure says, and the keyword saying it: each type, or the name of one read from subschemas or not read. */
+interface Structure {
+  readonly keyword: string;
+  readonly says: readonly (CelType | string)[];
+}
+
+/** The scalar a `type` names, else that name; an entry of a `type` list that is no string names nothing, as `""` does. */
+function typeNamed(name: unknown): CelType | string {
+  return SCALARS[name as string] ?? (typeof name === "string" ? name : "");
+}
+
+/** What `type`, `properties`, `items` or a constant value say, in that order. */
+function structureOf(node: JsonSchemaNode): Structure | undefined {
+  if (Array.isArray(node.type)) return { keyword: "type", says: node.type.map(typeNamed) };
+  if (typeof node.type === "string") return { keyword: "type", says: [typeNamed(node.type)] };
+  if (node.properties || node.additionalProperties !== undefined || isSchemaObject(node.patternProperties)) {
+    return { keyword: "properties", says: ["object"] };
+  }
+  if (node.items !== undefined || node.prefixItems !== undefined) return { keyword: "items", says: ["array"] };
+  // A constant or an enumeration with no `type` still says what JSON type its values
+  // hold, which is the difference between `string` and an unjudged node.
+  if ("const" in node) return { keyword: "const", says: [jsonValueType(node.const)] };
+  if (node.enum && node.enum.length > 0) return { keyword: "enum", says: node.enum.map(jsonValueType) };
+  return undefined;
+}
+
+/** Whether reading a node may read a subschema first: a structure left to read by name, or a keyword composing one. */
+function readsSubschemas(node: JsonSchemaNode, structure: Structure | undefined): boolean {
+  return (
+    structure?.says.some((said) => typeof said === "string") === true ||
+    typeof node.$ref === "string" ||
+    node.allOf !== undefined ||
+    node.anyOf !== undefined ||
+    node.oneOf !== undefined ||
+    node.if !== undefined
+  );
+}
+
 class SchemaReader {
   readonly unjudged: UnjudgedSchemaNode[] = [];
   readonly recursive: RecursiveSchemaReference[] = [];
@@ -446,8 +553,9 @@ class SchemaReader {
   heldHolders = 0;
   builtContainers = 0;
   readsEntries = 0;
-  /** Every meet this conversion answered (the computed table). */
-  private readonly answers = new MeetAnswers();
+  /** Every meet this conversion answered (the computed table), and every equality, assignability and join it answered. */
+  private readonly answers = new MeetAnswers(new TypeAnswers(new Map()));
+  private readonly pairs = this.answers.pairs;
   /** Each container an intersection built, by everything its readers observe of it (the unique table). */
   private readonly containers = new Map<string, CelType>();
   /** Each holder, by the side, member and typing it stands for, so a holder's identity is its content. */
@@ -456,21 +564,38 @@ class SchemaReader {
   private readonly identities = new Map<unknown, number>();
   /** Keyed by document, so one node read under two documents is read against each. */
   private readonly documents = new Map<JsonSchemaNode, DocumentState>();
+  /** How many documents the resolver answered are being read, each inside the one before. */
+  private openDocuments = 0;
 
   constructor(private readonly conversion: SchemaConversion) {}
 
+  /** Reads a node and everything it reaches, off a list of the nodes being read. */
+  read(start: SchemaVisit): Read {
+    const begun = this.begin(start, undefined);
+    if (!("walk" in begun)) return begun;
+    let open = begun;
+    let read: Read | undefined;
+    for (;;) {
+      // A walk just begun takes no read: its first step ignores what it is resumed with.
+      const step = open.walk.next(read!);
+      if (!step.done) {
+        const next = this.begin(step.value, open);
+        if ("walk" in next) open = next;
+        else read = next;
+        continue;
+      }
+      read = this.readAs(open.at, open.state, step.value);
+      if (!open.holder) return read;
+      open = open.holder;
+    }
+  }
+
   /**
-   * `base` is the object `pointer` is relative to: the node a descent began at, or the
-   * document a reference resolved against.
+   * Begins reading a node: its read where nothing beneath it is to be read first, else the node
+   * as an open one, active until its walk is done — a document it crosses into included.
    */
-  read(
-    node: JsonSchemaNode,
-    root: JsonSchemaNode,
-    base: JsonSchemaNode,
-    pointer: string,
-    through: string | undefined,
-    arrivedBy: string | undefined,
-  ): Read {
+  private begin(at: SchemaVisit, holder: OpenNode | undefined): Read | OpenNode {
+    const { node, root, base, pointer, through, arrivedBy } = at;
     // `false` admits no value; any other non-object says nothing, so there is nothing to judge.
     if (node === (false as unknown)) return { ...this.nodeRead(DYN, base, pointer, NO_SCHEMA_READS), none: { keywords: [] } };
     if (typeof node !== "object" || node === null) return this.nodeRead(DYN, base, pointer, NO_SCHEMA_READS);
@@ -485,16 +610,54 @@ class SchemaReader {
       });
       return this.nodeRead(DYN, base, pointer, NO_SCHEMA_READS);
     }
-    state.active.add(node);
-    let read: Read;
-    try {
-      const own = this.readNode(node, root, base, pointer, through);
-      read = this.nodeRead(own.type, base, pointer, own.reads, own.node, own.literal);
-      if (own.none) read = { ...read, none: own.none };
-      if (own.values) read = { ...read, values: own.values };
-    } finally {
-      state.active.delete(node);
+    let walk: SchemaWalk<OwnRead>;
+    const answer = this.conversion.resolveSchemaType?.({ node, root });
+    if (answer && "document" in answer) {
+      walk = this.crossedInto(answer.document, at);
+    } else {
+      if (answer) {
+        const type = this.conversion.lookupNamedType?.(answer.name, answer.args ?? []);
+        if (type) return this.readAs(at, state, { type, reads: NO_SCHEMA_READS });
+        // The host named a type that is neither CEL's nor registered — its own disagreement with itself.
+        // Falling through to the structural rules is the right READING, but doing it quietly
+        // is the same silence this report exists to end, so it is reported beside that reading.
+        this.report(at, [], "named-type-unregistered", answer.name);
+      }
+      this.reportUnreadKeywords(at);
+      const structure = structureOf(node);
+      if (!readsSubschemas(node, structure)) {
+        const part = structure && this.structural(structure.keyword, structure.says as readonly CelType[]);
+        return this.readAs(at, state, this.ownRead(part ? [part] : [], at));
+      }
+      walk = this.composed(at, structure);
     }
+    state.active.add(node);
+    return { holder, at, state, walk };
+  }
+
+  /**
+   * The read of the document a host answered in place of a node: the descent crosses into it, and
+   * a pointer from there on is within that document. The reference that first left the
+   * conversion's own document is what a consumer anchors at, so the first crossing is the one kept.
+   */
+  private *crossedInto({ node, root }: JsonSchemaDocument, at: SchemaVisit): SchemaWalk<OwnRead> {
+    this.openDocuments += 1;
+    if (this.openDocuments === OPEN_DOCUMENTS_LIMIT) {
+      throw new RangeError(
+        `resolveSchemaType: ${OPEN_DOCUMENTS_LIMIT} documents are open inside one another; a recursive schema must be answered by the same node object every time`,
+      );
+    }
+    const read = yield { node, root: root ?? node, base: node, pointer: "", through: at.through ?? at.pointer, arrivedBy: undefined };
+    this.openDocuments -= 1;
+    return read;
+  }
+
+  /** What a node says about its own type, read as that node and remembered. */
+  private readAs({ node, base, pointer }: SchemaVisit, state: DocumentState, own: OwnRead): Read {
+    let read = this.nodeRead(own.type, base, pointer, own.reads, own.node, own.literal);
+    if (own.none) read = { ...read, none: own.none };
+    if (own.values) read = { ...read, values: own.values };
+    state.active.delete(node);
     // A union a meet built is the conversion's one copy of it, which containers hold: this node
     // places its own.
     if (read.type.kind === "union" && this.answers.metUnions.has(read.type)) {
@@ -537,32 +700,11 @@ class SchemaReader {
     return state;
   }
 
-  private readNode(
-    node: JsonSchemaNode,
-    root: JsonSchemaNode,
-    base: JsonSchemaNode,
-    pointer: string,
-    through: string | undefined,
-  ): OwnRead {
-    const answer = this.conversion.resolveSchemaType?.({ node, root });
-    if (answer && "document" in answer) {
-      // The host answered a document: the descent crosses into it, and a pointer from
-      // here on is within that document. The reference that first left the conversion's
-      // own document is what a consumer anchors at, so the first crossing is the one kept.
-      const crossed = answer.document;
-      return this.read(crossed.node, crossed.root ?? crossed.node, crossed.node, "", through ?? pointer, undefined);
-    }
-    if (answer) {
-      const type = this.conversion.lookupNamedType?.(answer.name, answer.args ?? []);
-      if (type) return { type, reads: NO_SCHEMA_READS };
-      // The host named a type that is neither CEL's nor registered — its own disagreement with itself.
-      // Falling through to the structural rules is the right READING, but doing it quietly
-      // is the same silence this report exists to end, so it is reported beside that reading.
-      this.report(pointer, through, [], "named-type-unregistered", answer.name);
-    }
-    this.reportUnreadKeywords(node, pointer, through);
-    const met = this.meet(this.parts(node, root, base, pointer, through), pointer, through);
-    const read = node.not === undefined ? met : this.negated(node.not, met, base, pointer, through);
+  /** What a node's parts say together, narrowed by its `not` and its own values. */
+  private ownRead(parts: readonly TypePart[], at: SchemaVisit): OwnRead {
+    const { node } = at;
+    const met = this.meet(parts, at);
+    const read = node.not === undefined ? met : this.negated(node.not, met, at);
     // `not` takes no value out of a finite set: a set wider than the node admits is still sound.
     const own = ownValues(node);
     const values = intersectValues([met.values, own]);
@@ -577,24 +719,18 @@ class SchemaReader {
    * nothing (`false`, or a subschema constraining only values), or each union member the
    * subschema accepts wholly. A subschema saying more about a type is not read.
    */
-  private negated(
-    negation: boolean | JsonSchemaNode,
-    own: OwnRead,
-    base: JsonSchemaNode,
-    pointer: string,
-    through: string | undefined,
-  ): OwnRead {
+  private negated(negation: boolean | JsonSchemaNode, own: OwnRead, at: SchemaVisit): OwnRead {
     if (own.none || negation === false) return own;
     // A `const` or `enum` there excludes a member by its values.
     const byValue = isSchemaObject(negation) && ("const" in negation || "enum" in negation) ? true : undefined;
-    const reads = this.joined([own.reads, this.nodeRead(DYN, base, `${pointer}/not`, NO_SCHEMA_READS, undefined, byValue).reads]);
+    const reads = this.joined([own.reads, this.nodeRead(DYN, at.base, `${at.pointer}/not`, NO_SCHEMA_READS, undefined, byValue).reads]);
     if (negation === true || (isSchemaObject(negation) && admitsEveryValue(negation))) {
       return { type: DYN, reads, none: { keywords: ["not"] } };
     }
     if (!isSchemaObject(negation)) return { ...own, reads };
     const typeKeywords = TYPE_CONSTRAINING_KEYWORDS.filter((keyword) => keyword in negation);
     if (typeKeywords.some((keyword) => !NEGATION_TYPE_KEYWORDS.includes(keyword))) {
-      this.report(pointer, through, ["not"], "shape-not-read");
+      this.report(at, ["not"], "shape-not-read");
       return { ...own, reads };
     }
     if (isDyn(own.type)) return { ...own, reads };
@@ -602,7 +738,7 @@ class SchemaReader {
     const kept = members.filter((member) => !acceptsWholly(negation, member));
     if (kept.length === members.length) return { ...own, reads };
     if (kept.length === 0) return { type: DYN, reads, none: { keywords: ["not"] } };
-    const type = unionOf(kept);
+    const type = this.pairs.unionOf(kept);
     // A member kept is still read from the node it was read from.
     const nodes = own.type.kind === "union" ? this.unionNodes.get(own.type) : undefined;
     const nodeOf = (member: CelType) => (nodes ? nodes[members.indexOf(member)] : own.node);
@@ -640,9 +776,10 @@ class SchemaReader {
   }
 
   /** A site's meet past the limit, reported at its node and read as {@link joinedMembers} of what it met. */
-  private joinedPastLimit(types: readonly CelType[], pointer: string, through: string | undefined, keywords: readonly string[]): CelType {
-    this.report(pointer, through, keywords, "shape-not-read");
-    return joinedMembers(types);
+  private joinedPastLimit(types: readonly CelType[], at: SchemaPlace, keywords: readonly string[]): CelType {
+    this.report(at, keywords, "shape-not-read");
+    const members = membersOf(types);
+    return apartFrom(members, joinedMembers(members, this.pairs));
   }
 
   /**
@@ -651,7 +788,7 @@ class SchemaReader {
    * that part's node; one several parts type was built by the intersection and is read from
    * none, its reads every one of theirs. A member declared absent is read from the first part
    * declaring it so, and one the meet made absent from none, its reads every part's typing it.
-   * `positions` names what a member of a record built from both sides' pattern parts stands on.
+   * `positions` names what each member of a record's pattern parts stands on, where the meet grouped them.
    */
   place<T extends CelType>(built: T, first: CelType, second: CelType, positions?: ReadonlyMap<EdgeKey, MemberPosition>): T {
     const members = new Map<EdgeKey, readonly Holder[]>();
@@ -838,43 +975,49 @@ class SchemaReader {
   }
 
   reportNoValue(pointer: string, none: NoValue): void {
-    this.report(pointer, undefined, none.keywords, "intersection-empty");
+    this.report({ pointer, through: undefined }, none.keywords, "intersection-empty");
   }
 
-  /** Everything the node says about its own type, each with the keyword that said it. */
-  private parts(
-    node: JsonSchemaNode,
-    root: JsonSchemaNode,
-    base: JsonSchemaNode,
-    pointer: string,
-    through: string | undefined,
-  ): readonly TypePart[] {
+  /** What a node holding subschemas says about its own type: each part, with the keyword that said it, met with the rest. */
+  private *composed(at: SchemaVisit, structure: Structure | undefined): SchemaWalk<OwnRead> {
+    const { node } = at;
     const parts: TypePart[] = [];
     if (typeof node.$ref === "string") {
-      parts.push({ keyword: "$ref", ...this.reference(node.$ref, root, pointer, through) });
+      const target = this.referenced(node.$ref, at);
+      parts.push({ keyword: "$ref", ...(target ? yield target : this.unresolved(node.$ref, at)) });
     }
     if (node.allOf && node.allOf.length > 0) {
-      const branches = node.allOf.map((branch, at) => ({
-        keyword: "allOf",
-        ...this.read(branch, root, base, `${pointer}/allOf/${at}`, through, undefined),
-      }));
-      parts.push({ keyword: "allOf", ...this.meet(branches, pointer, through) });
+      const branches: TypePart[] = [];
+      for (const read of yield* this.branches("allOf", node.allOf, at)) branches.push({ keyword: "allOf", ...read });
+      parts.push({ keyword: "allOf", ...this.meet(branches, at) });
     }
     for (const keyword of ["anyOf", "oneOf"] as const) {
       const branches = node[keyword];
       if (!branches || branches.length === 0) continue;
-      parts.push({
-        keyword,
-        ...this.unionRead(
-          branches.map((branch, at) => this.read(branch, root, base, `${pointer}/${keyword}/${at}`, through, undefined)),
-          keyword,
-        ),
-      });
+      parts.push({ keyword, ...this.unionRead(yield* this.branches(keyword, branches, at), keyword) });
     }
-    if (node.if !== undefined) parts.push(this.conditional(node, root, base, pointer, through));
-    const structural = this.structure(node, root, base, pointer, through);
-    if (structural) parts.push({ ...structural, reads: NO_SCHEMA_READS });
-    return parts;
+    if (node.if !== undefined) parts.push(yield* this.conditional(at));
+    if (structure) {
+      const types: CelType[] = [];
+      for (const said of structure.says) {
+        if (said === "object") types.push(yield* this.record(at));
+        else if (said === "array") types.push(yield* this.array(at));
+        else types.push(typeof said === "string" ? this.unreadType(at) : said);
+      }
+      parts.push(this.structural(structure.keyword, types));
+    }
+    return this.ownRead(parts, at);
+  }
+
+  private structural(keyword: string, types: readonly CelType[]): TypePart {
+    return { keyword, type: types.length === 1 ? types[0]! : this.pairs.unionOf(types), reads: NO_SCHEMA_READS };
+  }
+
+  /** Each branch a keyword lists, read in turn. */
+  private *branches(keyword: string, branches: readonly JsonSchemaNode[], at: SchemaVisit): SchemaWalk<readonly Read[]> {
+    const reads: Read[] = [];
+    for (const [index, branch] of branches.entries()) reads.push(yield beneath(at, branch, `${keyword}/${index}`));
+    return reads;
   }
 
   /**
@@ -882,20 +1025,11 @@ class SchemaReader {
    * and `else`, a branch that cannot hold dropped; with no `else` it says nothing. The three
    * nodes are read whole, since the answer rests on all of them.
    */
-  private conditional(
-    node: JsonSchemaNode,
-    root: JsonSchemaNode,
-    base: JsonSchemaNode,
-    pointer: string,
-    through: string | undefined,
-  ): TypePart {
-    const branch = (keyword: string) =>
-      node[keyword] === undefined
-        ? undefined
-        : this.read(node[keyword] as JsonSchemaNode, root, base, `${pointer}/${keyword}`, through, undefined);
-    const condition = branch("if")!;
-    const then = branch("then");
-    const otherwise = branch("else");
+  private *conditional(at: SchemaVisit): SchemaWalk<TypePart> {
+    const { node } = at;
+    const condition = yield beneath(at, node.if, "if");
+    const then = node.then === undefined ? undefined : yield beneath(at, node.then, "then");
+    const otherwise = node.else === undefined ? undefined : yield beneath(at, node.else, "else");
     const reads = this.wholeReads(
       [condition, then, otherwise].filter((read): read is Read => read !== undefined).map((read) => ({ type: read.type, reads: read.reads })),
     );
@@ -903,80 +1037,33 @@ class SchemaReader {
     const limit: MeetLimit = { past: false };
     let holding =
       condition.none || then?.none ? undefined : then ? intersectTypes(condition.type, then.type, this.meeting([], limit)) : condition.type;
-    if (limit.past) holding = this.joinedPastLimit([condition.type, then!.type], pointer, through, ["if", "then"]);
+    if (limit.past) holding = this.joinedPastLimit([condition.type, then!.type], at, ["if", "then"]);
     const kept = [holding, otherwise.none ? undefined : otherwise.type].filter((type): type is CelType => type !== undefined);
     if (kept.length === 0) return { keyword: "if", type: DYN, reads, none: { keywords: ["else", "if", "then"] } };
-    return { keyword: "if", type: unionOf(kept), reads };
+    return { keyword: "if", type: this.pairs.unionOf(kept), reads };
   }
 
-  /** What `type`, `properties`, `items` or a constant value say, in that order. */
-  private structure(
-    node: JsonSchemaNode,
-    root: JsonSchemaNode,
-    base: JsonSchemaNode,
-    pointer: string,
-    through: string | undefined,
-  ): { readonly keyword: string; readonly type: CelType } | undefined {
-    if (Array.isArray(node.type)) {
-      return {
-        keyword: "type",
-        type: unionOf(node.type.map((name) => this.ofType(name, node, root, base, pointer, through))),
-      };
-    }
-    if (typeof node.type === "string") {
-      return { keyword: "type", type: this.ofType(node.type, node, root, base, pointer, through) };
-    }
-    if (node.properties || node.additionalProperties !== undefined || isSchemaObject(node.patternProperties)) {
-      return { keyword: "properties", type: this.record(node, root, base, pointer, through) };
-    }
-    if (node.items !== undefined || node.prefixItems !== undefined) {
-      return { keyword: "items", type: this.array(node, root, base, pointer, through) };
-    }
-    // A constant or an enumeration with no `type` still says what JSON type its values
-    // hold, which is the difference between `string` and an unjudged node.
-    if ("const" in node) return { keyword: "const", type: jsonValueType(node.const) };
-    if (node.enum && node.enum.length > 0) {
-      return { keyword: "enum", type: unionOf(node.enum.map(jsonValueType)) };
-    }
-    return undefined;
-  }
-
-  private ofType(
-    name: string,
-    node: JsonSchemaNode,
-    root: JsonSchemaNode,
-    base: JsonSchemaNode,
-    pointer: string,
-    through: string | undefined,
-  ): CelType {
-    const scalar = SCALARS[name];
-    if (scalar) return scalar;
-    if (name === "object") return this.record(node, root, base, pointer, through);
-    if (name === "array") return this.array(node, root, base, pointer, through);
-    this.report(pointer, through, ["type"], "shape-not-read");
+  /** A `type` naming no JSON type. */
+  private unreadType(at: SchemaVisit): CelType {
+    this.report(at, ["type"], "shape-not-read");
     return DYN;
   }
 
-  private record(
-    node: JsonSchemaNode,
-    root: JsonSchemaNode,
-    base: JsonSchemaNode,
-    pointer: string,
-    through: string | undefined,
-  ): CelType {
+  private *record(at: SchemaVisit): SchemaWalk<CelType> {
+    const { node } = at;
     const properties = node.properties;
     const additional = node.additionalProperties;
     const patternEntries = isSchemaObject(node.patternProperties) ? Object.entries(node.patternProperties) : [];
     // A pattern RE2 refuses could match any member: every member it does not declare is `dyn`.
     const patternsRead = patternEntries.every(([pattern]) => "pattern" in re2Pattern(pattern));
     if (!patternsRead) {
-      this.report(pointer, through, ["patternProperties"], "shape-not-read");
+      this.report(at, ["patternProperties"], "shape-not-read");
       const fields = new Map<string, CelType>();
       const absent = new Set<string>();
       const enums = new Map<string, readonly FieldEnumValue[]>();
       const edges: [EdgeKey, Read][] = [];
       for (const [name, property] of Object.entries(properties ?? {})) {
-        const read = this.read(property, root, base, `${pointer}/properties/${escapeSegment(name)}`, through, undefined);
+        const read = yield beneath(at, property, `properties/${escapeSegment(name)}`);
         if (read.none) absent.add(name);
         else declareField(name, read.type, read.values, fields, absent, enums);
         edges.push([name, read]);
@@ -984,9 +1071,7 @@ class SchemaReader {
       return this.withEdges(recordOf(fields, DYN, absent, undefined, undefined, enums), edges);
     }
     const additionalRead =
-      additional === undefined || typeof additional === "boolean"
-        ? undefined
-        : this.read(additional, root, base, `${pointer}/additionalProperties`, through, undefined);
+      additional === undefined || typeof additional === "boolean" ? undefined : yield beneath(at, additional, "additionalProperties");
     // A schema there admitting no value says what `false` does; its node is still read.
     const additionalEdge: [EdgeKey, Read][] = additionalRead ? [[ADDITIONAL_EDGE, additionalRead]] : [];
     if (!properties && patternEntries.length === 0) {
@@ -998,14 +1083,14 @@ class SchemaReader {
       if (additional === false || additionalRead) return this.withEdges(recordOf(new Map()), additionalEdge);
       return mapOf(STRING, DYN);
     }
-    const propertyReads = Object.entries(properties ?? {}).map(
-      ([name, property]) =>
-        [name, this.read(property, root, base, `${pointer}/properties/${escapeSegment(name)}`, through, undefined)] as const,
-    );
-    const patterns = patternEntries.map(
-      ([pattern, schema]) =>
-        [pattern, this.read(schema as JsonSchemaNode, root, base, `${pointer}/patternProperties/${escapeSegment(pattern)}`, through, undefined)] as const,
-    );
+    const propertyReads: [string, Read][] = [];
+    for (const [name, property] of Object.entries(properties ?? {})) {
+      propertyReads.push([name, yield beneath(at, property, `properties/${escapeSegment(name)}`)]);
+    }
+    const patterns: [string, Read][] = [];
+    for (const [pattern, schema] of patternEntries) {
+      patterns.push([pattern, yield beneath(at, schema, `patternProperties/${escapeSegment(pattern)}`)]);
+    }
     // One schema node is one pattern part, with no undeclared members of its own.
     const parts: PatternPart[] =
       patterns.length === 0 ? [] : [{ fields: patterns.map(([pattern, read]) => (read.none ? { pattern } : { pattern, type: read.type })) }];
@@ -1024,7 +1109,7 @@ class SchemaReader {
         continue;
       }
       // Each pattern matching a declared member applies to it with its `properties` entry.
-      const applying = [read, ...matched.map((at) => patterns[at]![1])];
+      const applying = [read, ...matched.map((index) => patterns[index]![1])];
       const empty = applying.find((part) => part.none);
       if (empty) {
         absent.add(name);
@@ -1040,8 +1125,7 @@ class SchemaReader {
       if (limit.past) {
         met = this.joinedPastLimit(
           applying.map((part) => part.type),
-          pointer,
-          through,
+          at,
           ["patternProperties"],
         );
       }
@@ -1051,17 +1135,12 @@ class SchemaReader {
     }
     const additionalFields =
       additional === true ? DYN : additionalRead && !additionalRead.none ? additionalRead.type : undefined;
-    const patternEdges = patterns.map(([, read], at): [EdgeKey, Read] => [patternEdge(0, at), read]);
+    const patternEdges = patterns.map(([, read], index): [EdgeKey, Read] => [patternEdge(0, index), read]);
     return this.withEdges(recordOf(fields, additionalFields, absent, undefined, parts, enums), [...edges, ...additionalEdge, ...patternEdges]);
   }
 
-  private array(
-    node: JsonSchemaNode,
-    root: JsonSchemaNode,
-    base: JsonSchemaNode,
-    pointer: string,
-    through: string | undefined,
-  ): CelType {
+  private *array(at: SchemaVisit): SchemaWalk<CelType> {
+    const { node } = at;
     const items = node.items;
     const prefixItems = node.prefixItems;
     if (prefixItems !== undefined) {
@@ -1073,18 +1152,16 @@ class SchemaReader {
         ...(Array.isArray(prefixItems) ? [] : ["prefixItems"]),
       ];
       if (mixed.length > 0) {
-        this.report(pointer, through, ["prefixItems", ...mixed], "shape-not-read");
+        this.report(at, ["prefixItems", ...mixed], "shape-not-read");
         return listOf(DYN);
       }
-      return this.tuple(prefixItems, "prefixItems", items as boolean | JsonSchemaNode | undefined, "items", root, base, pointer, through);
+      return yield* this.tuple(prefixItems, "prefixItems", items as boolean | JsonSchemaNode | undefined, "items", at);
     }
-    if (Array.isArray(items)) {
-      return this.tuple(items, "items", node.additionalItems, "additionalItems", root, base, pointer, through);
-    }
+    if (Array.isArray(items)) return yield* this.tuple(items, "items", node.additionalItems, "additionalItems", at);
     if (items === undefined) return listOf(DYN);
-    const read = this.read(items as JsonSchemaNode, root, base, `${pointer}/items`, through, undefined);
+    const read = yield beneath(at, items, "items");
     // An element admitting no value is a list that holds none.
-    if (read.none) return this.withEdges(tupleOf([]), [[ADDITIONAL_EDGE, read]]);
+    if (read.none) return this.withEdges(this.pairs.tupleOf([]), [[ADDITIONAL_EDGE, read]]);
     return this.withEdges(listOf(read.type), [[ELEMENT_EDGE, read]]);
   }
 
@@ -1092,23 +1169,20 @@ class SchemaReader {
    * A tuple: each position read in turn, then the rest — `dyn` where its keyword is absent,
    * none where it admits no value. A position admitting no value ends the tuple there.
    */
-  private tuple(
+  private *tuple(
     positions: readonly (boolean | JsonSchemaNode)[],
     positionsKeyword: string,
     rest: boolean | JsonSchemaNode | undefined,
     restKeyword: string,
-    root: JsonSchemaNode,
-    base: JsonSchemaNode,
-    pointer: string,
-    through: string | undefined,
-  ): CelType {
+    at: SchemaVisit,
+  ): SchemaWalk<CelType> {
     const prefix: CelType[] = [];
     const held: Read[] = [];
     const edges: [EdgeKey, MemberRead][] = [];
     let ended = false;
-    for (const [at, position] of positions.entries()) {
-      const read = this.read(position as JsonSchemaNode, root, base, `${pointer}/${positionsKeyword}/${at}`, through, undefined);
-      edges.push([String(at), read]);
+    for (const [index, position] of positions.entries()) {
+      const read = yield beneath(at, position, `${positionsKeyword}/${index}`);
+      edges.push([String(index), read]);
       if (read.none) {
         ended = true;
         break;
@@ -1120,7 +1194,7 @@ class SchemaReader {
     if (!ended) {
       if (rest === undefined) restType = DYN;
       else {
-        const read = this.read(rest as JsonSchemaNode, root, base, `${pointer}/${restKeyword}`, through, undefined);
+        const read = yield beneath(at, rest, restKeyword);
         edges.push([ADDITIONAL_EDGE, read]);
         if (!read.none) {
           restType = read.type;
@@ -1128,7 +1202,7 @@ class SchemaReader {
         }
       }
     }
-    const list = tupleOf(prefix, restType);
+    const list = this.pairs.tupleOf(prefix, restType);
     // The element is every position and the rest at once: a read of it lists each of their nodes.
     const element: MemberRead = {
       reads: this.joined(edges.map(([, member]) => member.reads)),
@@ -1161,7 +1235,7 @@ class SchemaReader {
     if (branches.length === 0) {
       return { type: DYN, reads: this.joined(read.map((branch) => branch.reads)), none: { keywords: [keyword] } };
     }
-    const type = unionOf(branches.map((branch) => branch.type));
+    const type = this.pairs.unionOf(branches.map((branch) => branch.type));
     const kept: SchemaReads[] = [];
     const whole: { type: CelType; reads: SchemaReads }[] = [];
     for (const branch of branches) {
@@ -1193,26 +1267,19 @@ class SchemaReader {
     return undefined;
   }
 
-  /** A document-local reference, resolved here; anything else was the host's to answer. */
-  private reference(
-    reference: string,
-    root: JsonSchemaNode,
-    pointer: string,
-    through: string | undefined,
-  ): OwnRead {
-    if (!reference.startsWith("#")) {
-      // The host's resolver was asked at this node and did not answer it.
-      this.report(pointer, through, ["$ref"], "reference-unresolved");
-      return { type: DYN, reads: NO_SCHEMA_READS };
-    }
-    const target = nodeAtPointer(root, reference.slice(1));
-    if (!target) {
-      this.report(pointer, through, ["$ref"], "reference-unresolved");
-      // Where it points is read all the same: a node appearing there would answer it. The
-      // type is still read from the reference, since nothing stands where it points.
-      return { type: DYN, reads: this.nodeRead(DYN, root, reference.slice(1), NO_SCHEMA_READS).reads };
-    }
-    return this.read(target, root, root, reference.slice(1), through, reference);
+  /** The node a document-local reference names, resolved here; anything else was the host's to answer. */
+  private referenced(reference: string, { root, through }: SchemaVisit): SchemaVisit | undefined {
+    const target = reference.startsWith("#") ? nodeAtPointer(root, reference.slice(1)) : undefined;
+    return target && { node: target, root, base: root, pointer: reference.slice(1), through, arrivedBy: reference };
+  }
+
+  /** A reference naming nothing: one leaving the document that the host's resolver, asked at this node, did not answer included. */
+  private unresolved(reference: string, at: SchemaVisit): OwnRead {
+    this.report(at, ["$ref"], "reference-unresolved");
+    if (!reference.startsWith("#")) return { type: DYN, reads: NO_SCHEMA_READS };
+    // Where it points is read all the same: a node appearing there would answer it. The
+    // type is still read from the reference, since nothing stands where it points.
+    return { type: DYN, reads: this.nodeRead(DYN, at.root, reference.slice(1), NO_SCHEMA_READS).reads };
   }
 
   /**
@@ -1221,7 +1288,7 @@ class SchemaReader {
    * at a registration's root — rather than quietly resolved one way. One part reads what it
    * reads; an intersection of several reads each part's own type and what the meeting compared.
    */
-  private meet(parts: readonly TypePart[], pointer: string, through: string | undefined): OwnRead {
+  private meet(parts: readonly TypePart[], at: SchemaPlace): OwnRead {
     if (parts.length === 0) return { type: DYN, reads: NO_SCHEMA_READS };
     if (parts.length === 1) return parts[0]!;
     const compared: SchemaReads[] = [];
@@ -1245,8 +1312,7 @@ class SchemaReader {
     if (limit.past) {
       const joined = this.joinedPastLimit(
         parts.map((part) => part.type),
-        pointer,
-        through,
+        at,
         parts.map((part) => part.keyword),
       );
       return { type: joined, reads: this.joined(partReads), ...(values === undefined ? {} : { values }) };
@@ -1254,22 +1320,12 @@ class SchemaReader {
     return { type, reads: reads(), ...(values === undefined ? {} : { values }) };
   }
 
-  private reportUnreadKeywords(
-    node: JsonSchemaNode,
-    pointer: string,
-    through: string | undefined,
-  ): void {
-    const present = KEYWORDS_NOT_READ.filter((keyword) => keyword in node);
-    if (present.length > 0) this.report(pointer, through, present, "keyword-not-read");
+  private reportUnreadKeywords(at: SchemaVisit): void {
+    const present = KEYWORDS_NOT_READ.filter((keyword) => keyword in at.node);
+    if (present.length > 0) this.report(at, present, "keyword-not-read");
   }
 
-  private report(
-    pointer: string,
-    through: string | undefined,
-    keywords: readonly string[],
-    reason: UnjudgedReason,
-    typeName?: string,
-  ): void {
+  private report({ pointer, through }: SchemaPlace, keywords: readonly string[], reason: UnjudgedReason, typeName?: string): void {
     this.unjudged.push({
       pointer,
       ...(through === undefined ? {} : { throughReference: through }),
@@ -1423,7 +1479,7 @@ function metFieldEnum(
 
 /**
  * A member position two containers meet at: a member's edge key, or what each side stands on
- * for a member a meeting built from both sides' pattern parts — per side, each edge and its type.
+ * for a member a meeting built from pattern parts — per side, each edge and its type.
  */
 type MemberPosition = EdgeKey | { readonly sides: readonly [MemberSources, MemberSources] };
 
@@ -1510,13 +1566,16 @@ interface MeetAnswer {
 /**
  * The meets one conversion has answered, per mode by the identities of the two sides — a meet
  * is a function of its two types and the conversion's tables, so the same pair met again is
- * answered from here, its comparison replayed as the one reading it recorded.
+ * answered from here, its comparison replayed as the one reading it recorded — and, beside
+ * them, every equality, assignability and join the conversion answered.
  */
 class MeetAnswers {
   private readonly held: Map<CelType, Map<CelType, MeetAnswer>>[] = [new Map(), new Map(), new Map()];
   readonly quiet: Meeting = new Meeting(this, undefined, 2);
   /** The unions a meet built rather than answered as a side. */
   readonly metUnions = new Set<CelType>();
+
+  constructor(readonly pairs: TypeAnswers) {}
 
   get(mode: MeetMode, left: CelType, right: CelType): MeetAnswer | undefined {
     return this.held[mode]!.get(left)?.get(right);
@@ -1536,7 +1595,7 @@ function swapped(meeting: Meeting): Meeting {
 
 /** The one type both admit, or nothing when they cannot both hold — the conversion's meet, outside a conversion. */
 export function meetTypes(left: CelType, right: CelType): CelType | undefined {
-  return intersectTypes(left, right, new MeetAnswers().quiet);
+  return intersectTypes(left, right, new MeetAnswers(new TypeAnswers()).quiet);
 }
 
 /** The kinds two of which meet member by member even where they are equal; a union pairs instead. */
@@ -1545,6 +1604,21 @@ const MEMBERWISE_KINDS: ReadonlySet<CelType["kind"]> = new Set(["record", "map",
 /** Whether a meet of the two is answered from the conversion's table: two containers, or a union. */
 function answeredOnce(left: CelType, right: CelType): boolean {
   return left.kind === "union" || right.kind === "union" || (MEMBERWISE_KINDS.has(left.kind) && MEMBERWISE_KINDS.has(right.kind));
+}
+
+/** Two types to meet, and what is told of the meeting. */
+type MeetRequest = readonly [left: CelType, right: CelType, meeting: Meeting];
+
+/** Part of meeting two types: yields each pair beneath them it needs met, is resumed with their meet, and answers. */
+type MeetWalk<T = CelType | undefined> = Generator<MeetRequest, T, CelType | undefined>;
+
+/** Two types being met, the meeting waiting for them, and what their site had compared and marked when they began. */
+interface OpenMeet {
+  readonly holder: OpenMeet | undefined;
+  readonly request: MeetRequest;
+  readonly walk: MeetWalk;
+  readonly from: number;
+  readonly past: boolean;
 }
 
 /**
@@ -1562,26 +1636,59 @@ function answeredOnce(left: CelType, right: CelType): boolean {
  * what it answered, its comparison pushed where the meet would have pushed it and its passing
  * of the limit marked again. With the containers a meet builds kept once by what their readers
  * observe, `(X∧X)∧(X∧X)` meets pairs met before and answers `X∧X`, its key being `X∧X`'s.
+ *
+ * The pairs being met are a list on the heap, each resumed with the meet of the pair it asked for.
  */
 function intersectTypes(left: CelType, right: CelType, meeting: Meeting): CelType | undefined {
+  const start: MeetRequest = [left, right, meeting];
+  let met = metWithoutWalk(start);
+  if (met !== TO_WALK) return met;
+  let open = openMeet(start, undefined);
+  for (;;) {
+    // A walk just opened takes no meet: the first step ignores what it is resumed with.
+    const step = open.walk.next(met === TO_WALK ? undefined : met);
+    if (!step.done) {
+      met = metWithoutWalk(step.value);
+      if (met === TO_WALK) open = openMeet(step.value, open);
+      continue;
+    }
+    met = step.value;
+    answerMeet(open, met);
+    if (!open.holder) return met;
+    open = open.holder;
+  }
+}
+
+/** What {@link metWithoutWalk} answers for two types met beneath. */
+const TO_WALK = null;
+
+/** The meet of two types where none beneath them is needed, or that this conversion answered before. */
+function metWithoutWalk([left, right, meeting]: MeetRequest): CelType | undefined | typeof TO_WALK {
   countTypeVisit();
   if (isDyn(left)) return right;
   if (isDyn(right)) return left;
-  if (!answeredOnce(left, right)) return meetOnce(left, right, meeting);
-  const answers = meeting.answers;
+  const { answers, site } = meeting;
+  if (!answeredOnce(left, right)) return answers.pairs.typesEqual(left, right) ? left : narrower(left, right, answers.pairs);
   const held = answers.get(meeting.mode, left, right);
-  const site = meeting.site;
-  if (held) {
-    if (site) {
-      if (held.compared !== NO_SCHEMA_READS) site.compared.push(held.compared);
-      if (held.past) site.limit.past = true;
-    }
-    return held.type;
+  if (!held) return TO_WALK;
+  if (site) {
+    if (held.compared !== NO_SCHEMA_READS) site.compared.push(held.compared);
+    if (held.past) site.limit.past = true;
   }
-  const from = site?.compared.length ?? 0;
-  const outer = site?.limit.past ?? false;
+  return held.type;
+}
+
+function openMeet(request: MeetRequest, holder: OpenMeet | undefined): OpenMeet {
+  const [left, right, meeting] = request;
+  const { site } = meeting;
+  const open = { holder, request, walk: meetWalk(left, right, meeting), from: site?.compared.length ?? 0, past: site?.limit.past ?? false };
   if (site) site.limit.past = false;
-  const type = meetOnce(left, right, meeting);
+  return open;
+}
+
+/** Remembers what two types met as, all they compared made one reading. */
+function answerMeet({ request, from, past: outer }: OpenMeet, type: CelType | undefined): void {
+  const [left, right, { answers, mode, site }] = request;
   let compared = NO_SCHEMA_READS;
   let past = false;
   if (site) {
@@ -1590,67 +1697,82 @@ function intersectTypes(left: CelType, right: CelType, meeting: Meeting): CelTyp
     past = site.limit.past;
     site.limit.past = outer || past;
   }
-  answers.set(meeting.mode, left, right, { type, compared, past });
+  answers.set(mode, left, right, { type, compared, past });
   if (type?.kind === "union" && type !== left && type !== right) answers.metUnions.add(type);
-  return type;
 }
 
-function meetOnce(left: CelType, right: CelType, meeting: Meeting): CelType | undefined {
-  if (isDyn(left)) return right;
-  if (isDyn(right)) return left;
-  if (left.kind === "union" || right.kind === "union") {
-    // Two equal unions meet member by member at matching positions, the pairing their equality fixes.
-    if (left.kind === "union" && right.kind === "union" && typesEqual(left, right)) {
-      const paired = left.members
-        .map((member, at) => intersectTypes(member, right.members[at]!, meeting))
-        .filter((member): member is CelType => member !== undefined);
-      return paired.length === 0 ? undefined : meeting.union(unionOf(paired));
+/** How two containers, or a union and another type, meet. */
+function meetWalk(left: CelType, right: CelType, meeting: Meeting): MeetWalk {
+  if (left.kind === "union" || right.kind === "union") return meetUnion(left, right, meeting);
+  if (left.kind === "record" && right.kind === "record") return meetRecords(left, right, meeting);
+  if (left.kind === "record" && right.kind === "map") return meetRecordWithMap(left, right, left, right, meeting);
+  if (left.kind === "map" && right.kind === "record") return meetRecordWithMap(left, right, right, left, meeting);
+  if (left.kind === "map" && right.kind === "map") return meetMaps(left, right, meeting);
+  if (left.kind === "list" && right.kind === "list") return meetLists(left, right, meeting);
+  if (left.kind === "optional" && right.kind === "optional") return meetOptionals(left, right, meeting);
+  return meetUnlike(left, right, meeting);
+}
+
+function* meetUnion(left: CelType, right: CelType, meeting: Meeting): MeetWalk {
+  const { pairs } = meeting.answers;
+  const met: CelType[] = [];
+  // Two equal unions meet member by member at matching positions, the pairing their equality fixes.
+  if (left.kind === "union" && right.kind === "union" && pairs.typesEqual(left, right)) {
+    for (const [at, member] of left.members.entries()) {
+      const paired = yield [member, right.members[at]!, meeting];
+      if (paired !== undefined) met.push(paired);
     }
+  } else {
     const union = (left.kind === "union" ? left : right) as UnionType;
     const other = left.kind === "union" ? right : left;
     // Distributed, the meet would build a member per pair: past the limit it stands as the join.
     if (union.members.length * (other.kind === "union" ? other.members.length : 1) > UNION_EXPANSION_LIMIT) {
       meeting.pastLimit();
-      return joinedMembers([left, right]);
+      return joinedMembers(membersOf([left, right]), pairs);
     }
     // The union's member is met first, so a union on the right meets in reverse.
     const inOrder = left.kind === "union" ? meeting : swapped(meeting);
-    const met = union.members
-      .map((member) => intersectTypes(member, other, inOrder))
-      .filter((member): member is CelType => member !== undefined);
-    return met.length === 0 ? undefined : meeting.union(unionOf(met));
+    for (const member of union.members) {
+      const held = yield [member, other, inOrder];
+      if (held !== undefined) met.push(held);
+    }
   }
-  const memberwise = MEMBERWISE_KINDS.has(left.kind) && MEMBERWISE_KINDS.has(right.kind);
-  if (!memberwise && typesEqual(left, right)) return left;
-  if (left.kind === "record" && right.kind === "record") return intersectRecords(left, right, meeting);
-  if (left.kind === "record" && right.kind === "map") {
-    meeting.compare(left, right, recordKeys(left));
-    return placed(intersectRecordWithMap(left, right.value, meeting), left, right, meeting);
-  }
-  if (right.kind === "record" && left.kind === "map") {
-    meeting.compare(left, right, recordKeys(right));
-    return placed(intersectRecordWithMap(right, left.value, swapped(meeting)), left, right, meeting);
-  }
-  if (left.kind === "map" && right.kind === "map") {
-    meeting.compare(left, right, [ELEMENT_EDGE]);
-    const key = intersectTypes(left.key, right.key, meeting);
-    if (!key) return undefined;
-    const value = intersectTypes(left.value, right.value, meeting);
-    // A map whose value admits nothing holds no entry.
-    return placed(value ? mapOf(key, value) : recordOf(new Map()), left, right, meeting);
-  }
-  if (left.kind === "list" && right.kind === "list") return placed(intersectLists(left, right, meeting), left, right, meeting);
-  if (left.kind === "optional" && right.kind === "optional") {
-    const value = intersectTypes(left.value, right.value, meeting);
-    return value ? placed({ kind: "optional", value }, left, right, meeting) : undefined;
-  }
+  return met.length === 0 ? undefined : meeting.union(pairs.unionOf(met));
+}
+
+function* meetMaps(left: MapType, right: MapType, meeting: Meeting): MeetWalk {
+  meeting.compare(left, right, [ELEMENT_EDGE]);
+  const key = yield [left.key, right.key, meeting];
+  if (!key) return undefined;
+  const value = yield [left.value, right.value, meeting];
+  // A map whose value admits nothing holds no entry.
+  return meeting.place(value ? mapOf(key, value) : recordOf(new Map()), left, right);
+}
+
+function* meetOptionals(left: OptionalType, right: OptionalType, meeting: Meeting): MeetWalk {
+  const value = yield [left.value, right.value, meeting];
+  return value ? meeting.place({ kind: "optional", value }, left, right) : undefined;
+}
+
+/** Two containers of different kinds, neither a map beside a record. */
+function* meetUnlike(left: CelType, right: CelType, meeting: Meeting): MeetWalk {
+  return narrower(left, right, meeting.answers.pairs);
+}
+
+/** Of two types neither a union nor both met member by member, the one every value of both is of. */
+function narrower(left: CelType, right: CelType, pairs: TypeAnswers): CelType | undefined {
   // Whichever stands where the other is wanted is the narrower of the two.
-  if (assignable(left, right)) return left;
-  if (assignable(right, left)) return right;
+  if (pairs.assignable(left, right)) return left;
+  if (pairs.assignable(right, left)) return right;
   // JSON Schema's `integer` is a `number`: an integer met with a double is the integer.
   if (isIntegral(left) && isDouble(right)) return left;
   if (isIntegral(right) && isDouble(left)) return right;
   return undefined;
+}
+
+/** Every member of the types given: a union's members, any other type itself. */
+function membersOf(types: readonly CelType[]): readonly CelType[] {
+  return types.flatMap((type) => (type.kind === "union" ? type.members : [type]));
 }
 
 /**
@@ -1658,9 +1780,20 @@ function meetOnce(left: CelType, right: CelType, meeting: Meeting): CelType | un
  * of its operands, records of several shapes joining as a map — wider than the meet, so no
  * read the meet admits is refused.
  */
-function joinedMembers(types: readonly CelType[]): CelType {
-  const members = types.flatMap((type) => (type.kind === "union" ? type.members : [type]));
-  return members.slice(1).reduce(unify, members[0]!);
+function joinedMembers(members: readonly CelType[], pairs: TypeAnswers): CelType {
+  return members.slice(1).reduce((joined, member) => pairs.unify(joined, member), members[0]!);
+}
+
+/**
+ * The join of `members` as the asking site's own copy of what the join built, a union's members
+ * included: the conversion answers one object wherever the same types are joined, while a union
+ * is located, and a union's branch told kept from dropped, by identity.
+ */
+function apartFrom(members: readonly CelType[], joined: CelType): CelType {
+  const own = (type: CelType): CelType =>
+    members.includes(type) || !(MEMBERWISE_KINDS.has(type.kind) || type.kind === "union") ? type : { ...type };
+  const copy = own(joined);
+  return copy.kind === "union" ? { kind: "union", members: copy.members.map(own) } : copy;
 }
 
 function isIntegral(type: CelType): boolean {
@@ -1669,10 +1802,6 @@ function isIntegral(type: CelType): boolean {
 
 function isDouble(type: CelType): boolean {
   return type.kind === "primitive" && type.name === "double";
-}
-
-function placed<T extends CelType>(built: T, left: CelType, right: CelType, meeting: Meeting): T {
-  return meeting.place(built, left, right);
 }
 
 /** The positions a record meets a map's value at: each field, its undeclared members, then each part's entries and undeclared members. */
@@ -1696,10 +1825,10 @@ function recordKeys(record: RecordType): MemberPosition[] {
  * composition may rely on either half's refusal, and undeclared members that cannot meet
  * close the record. Every field is met, a failing one included.
  *
- * Each side's pattern parts are kept as parts ({@link meetPatternParts}), so every member a
+ * Each side's pattern parts are kept as parts ({@link partGroups}), so every member a
  * pattern matches is read exactly.
  */
-function intersectRecords(left: RecordType, right: RecordType, meeting: Meeting): RecordType {
+function* meetRecords(left: RecordType, right: RecordType, meeting: Meeting): MeetWalk {
   const absent = new Set([...(left.absentFields ?? []), ...(right.absentFields ?? [])]);
   const declared = [...left.fields.keys(), ...[...right.fields.keys()].filter((name) => !left.fields.has(name))].filter(
     (name) => !absent.has(name),
@@ -1714,7 +1843,7 @@ function intersectRecords(left: RecordType, right: RecordType, meeting: Meeting)
     else plans.push({ name, start: held ?? other!, meets: standing, reversed: held === undefined });
   }
   const both = left.additionalFields !== undefined && right.additionalFields !== undefined;
-  const groups = partGroups(left, right, meeting.answers);
+  const groups = yield* partGroups([...sideGroups(left, 0), ...sideGroups(right, 1)], meeting.answers.quiet);
   const positions = new Map<EdgeKey, MemberPosition>();
   for (const [part, group] of groups.entries()) {
     for (const [at, entry] of group.entries.entries()) positions.set(patternEdge(part, at), sourcePosition(entry.sources));
@@ -1733,10 +1862,8 @@ function intersectRecords(left: RecordType, right: RecordType, meeting: Meeting)
   const enums = new Map<string, readonly FieldEnumValue[]>();
   for (const plan of plans) {
     const inOrder = plan.reversed ? swapped(meeting) : meeting;
-    const met = plan.meets.reduce<CelType | undefined>(
-      (held, part) => (held === undefined ? undefined : intersectTypes(held, part, inOrder)),
-      plan.start,
-    );
+    let met: CelType | undefined = plan.start;
+    for (const part of plan.meets) if (met !== undefined) met = yield [met, part, inOrder];
     // The meet of two finite sets that holds no value is a field that cannot hold.
     const values = met && metFieldEnum(left.fieldEnums?.get(plan.name), right.fieldEnums?.get(plan.name), met);
     if (!met || values?.length === 0) absent.add(plan.name);
@@ -1746,16 +1873,21 @@ function intersectRecords(left: RecordType, right: RecordType, meeting: Meeting)
     }
   }
   // Undeclared members that cannot meet close the record.
-  const additional = both ? intersectTypes(left.additionalFields!, right.additionalFields!, meeting) : undefined;
-  const parts = groups.map((group): PatternPart => {
-    const entries = group.entries.map((entry): PatternField => {
-      const met = metSources(entry.sources, meeting);
-      return met === undefined ? { pattern: entry.pattern } : { pattern: entry.pattern, type: met };
-    });
-    const undeclared = group.additional.length === 0 ? undefined : metSources(group.additional, meeting);
-    return { fields: entries, ...(undeclared === undefined ? {} : { additionalFields: undeclared }) };
-  });
+  const additional = both ? yield [left.additionalFields!, right.additionalFields!, meeting] : undefined;
+  const parts = yield* metParts(groups, meeting);
   return meeting.place(recordOf(fields, additional, absent, left.name, parts, enums), left, right, positions);
+}
+
+/** The parts a record carries for those a meet grouped, each member met from its sources. */
+function* metParts(groups: readonly PartGroup[], meeting: Meeting): MeetWalk<PatternPart[]> {
+  const parts: PatternPart[] = [];
+  for (const group of groups) {
+    const entries: PatternField[] = [];
+    for (const { pattern, sources } of group.entries) entries.push(patternField(pattern, yield* metSources(sources, meeting)));
+    const undeclared = group.additional.length === 0 ? undefined : yield* metSources(group.additional, meeting);
+    parts.push({ fields: entries, ...(undeclared === undefined ? {} : { additionalFields: undeclared }) });
+  }
+  return parts;
 }
 
 /** What one side holds for a member a meeting built from pattern parts: each source of a side that types it. */
@@ -1765,44 +1897,47 @@ function sourcePosition(sources: readonly PartSource[]): MemberPosition {
   return { sides: [side(0), side(1)] };
 }
 
-/** The meet of every source, in written order: nothing where one admits no value or the meet cannot hold. */
-function metSources(sources: readonly PartSource[], meeting: Meeting): CelType | undefined {
-  if (sources.some((source) => source.type === undefined)) return undefined;
-  const ordered = [...sources].sort((left, right) => left.which - right.which);
-  return ordered.slice(1).reduce<CelType | undefined>((held, source) => (held === undefined ? undefined : intersectTypes(held, source.type!, meeting)), ordered[0]!.type);
+/** A pattern's entry: nothing met is one admitting no value. */
+function patternField(pattern: string, type: CelType | undefined): PatternField {
+  return type === undefined ? { pattern } : { pattern, type };
 }
 
-/** One side's entry or undeclared members a part met from both sides stands on. */
+/** The meet of every source, in written order: nothing where one admits no value or the meet cannot hold. */
+function* metSources(sources: readonly PartSource[], meeting: Meeting): MeetWalk {
+  if (sources.some((source) => source.type === undefined)) return undefined;
+  const ordered = [...sources].sort((left, right) => left.which - right.which);
+  let met = ordered[0]!.type;
+  for (const source of ordered.slice(1)) if (met !== undefined) met = yield [met, source.type!, meeting];
+  return met;
+}
+
+/** One side's entry or undeclared members a part a meet builds stands on. */
 interface PartSource {
   readonly which: 0 | 1;
   readonly edge: EdgeKey;
   readonly type?: CelType;
 }
 
-/** A part of a record two records meet: its entries by text, each with its sources, and the sources of its undeclared members. */
+/** A part of a record a meet builds: its entries by text, each with its sources, and the sources of its undeclared members. */
 interface PartGroup {
   readonly entries: readonly { readonly pattern: string; readonly sources: readonly PartSource[] }[];
   readonly additional: readonly PartSource[];
 }
 
 /**
- * The pattern parts two records' meet carries. A side with one part or none is one part, its
- * undeclared members those of the record where they are a typed schema other than `dyn` (a
- * closed side, or one open to anything, constrains nothing another part's pattern matches); a
- * side met before keeps its parts. Then: a part with neither entries nor undeclared members is
- * dropped; parts with the same pattern texts are one part, their entries met by text and their
- * undeclared members met — unless those cannot meet, when the parts stay apart; parts with no
- * undeclared members are one part; and a part left alone carries none.
+ * The one form every meet answers a record's pattern parts in, so that equal schemas are equal
+ * types: a part with neither entries nor undeclared members is dropped; parts with the same
+ * pattern texts are one part, their entries met by text and their undeclared members met —
+ * unless those cannot meet, when the parts stay apart; parts with no undeclared members are one
+ * part; and a part left alone carries none.
  */
-function partGroups(left: RecordType, right: RecordType, answers: MeetAnswers): PartGroup[] {
-  let groups = [...sideGroups(left, 0), ...sideGroups(right, 1)].filter(
-    (group) => group.entries.length > 0 || group.additional.length > 0,
-  );
+function* partGroups(parts: readonly PartGroup[], quiet: Meeting): MeetWalk<PartGroup[]> {
+  let groups = parts.filter((group) => group.entries.length > 0 || group.additional.length > 0);
   for (;;) {
     let merged = false;
     for (let at = 0; at < groups.length && !merged; at += 1) {
       for (let other = at + 1; other < groups.length && !merged; other += 1) {
-        if (!sameTexts(groups[at]!, groups[other]!) || !undeclaredMeet(groups[at]!, groups[other]!, answers)) continue;
+        if (!sameTexts(groups[at]!, groups[other]!) || !(yield* undeclaredMeet(groups[at]!, groups[other]!, quiet))) continue;
         groups = [...groups.slice(0, at), mergedGroup(groups[at]!, groups[other]!), ...groups.slice(at + 1, other), ...groups.slice(other + 1)];
         merged = true;
       }
@@ -1821,6 +1956,12 @@ function partGroups(left: RecordType, right: RecordType, answers: MeetAnswers): 
   return groups;
 }
 
+/**
+ * The parts one record gives a meet. A record met before keeps its parts; one with one part or
+ * none is one part, its undeclared members those of the record where they are a typed schema
+ * other than `dyn` (a closed record, or one open to anything, constrains nothing another part's
+ * pattern matches).
+ */
 function sideGroups(record: RecordType, which: 0 | 1): PartGroup[] {
   const parts = record.patternParts ?? [];
   const entries = (part: PatternPart, at: number) =>
@@ -1845,12 +1986,9 @@ function entryType(type: CelType | undefined): { type?: CelType } {
 }
 
 /** Whether two parts' undeclared members can meet: trivially where either carries none. */
-function undeclaredMeet(left: PartGroup, right: PartGroup, answers: MeetAnswers): boolean {
+function* undeclaredMeet(left: PartGroup, right: PartGroup, quiet: Meeting): MeetWalk<boolean> {
   if (left.additional.length === 0 || right.additional.length === 0) return true;
-  const sources = [...left.additional, ...right.additional];
-  if (sources.some((source) => source.type === undefined)) return false;
-  const [first, ...rest] = sources.sort((one, other) => one.which - other.which).map((source) => source.type!);
-  return rest.reduce<CelType | undefined>((held, next) => (held === undefined ? undefined : intersectTypes(held, next, answers.quiet)), first) !== undefined;
+  return (yield* metSources([...left.additional, ...right.additional], quiet)) !== undefined;
 }
 
 function sameTexts(left: PartGroup, right: PartGroup): boolean {
@@ -1887,14 +2025,19 @@ function standingFor(record: RecordType, name: string): readonly CelType[] | und
 /**
  * A record against a map's value type: every field, every undeclared member and every
  * pattern part's members a value of it — a field that cannot hold absent, a pattern entry
- * admitting no value, and undeclared members closed.
+ * admitting no value, and undeclared members closed. Parts losing their undeclared members so
+ * are grouped again ({@link partGroups}), a member built from several standing on each.
  */
-function intersectRecordWithMap(record: RecordType, value: CelType, meeting: Meeting): RecordType {
+function* meetRecordWithMap(left: CelType, right: CelType, record: RecordType, map: MapType, meeting: Meeting): MeetWalk {
+  const { value } = map;
+  meeting.compare(left, right, recordKeys(record));
+  // The record's member is met first, so a record on the right meets in reverse.
+  const inOrder = record === left ? meeting : swapped(meeting);
   const fields = new Map<string, CelType>();
   const absent = new Set(record.absentFields ?? []);
   const enums = new Map<string, readonly FieldEnumValue[]>();
   for (const [name, type] of record.fields) {
-    const met = intersectTypes(type, value, meeting);
+    const met = yield [type, value, inOrder];
     const values = met && metFieldEnum(record.fieldEnums?.get(name), undefined, met);
     if (!met || values?.length === 0) absent.add(name);
     else {
@@ -1902,17 +2045,30 @@ function intersectRecordWithMap(record: RecordType, value: CelType, meeting: Mee
       if (values) enums.set(name, values);
     }
   }
-  const additional =
-    record.additionalFields === undefined ? undefined : intersectTypes(record.additionalFields, value, meeting);
-  const parts = (record.patternParts ?? []).map((part): PatternPart => {
-    const entries = part.fields.map((entry): PatternField => {
-      const met = entry.type === undefined ? undefined : intersectTypes(entry.type, value, meeting);
-      return met === undefined ? { pattern: entry.pattern } : { pattern: entry.pattern, type: met };
-    });
-    const undeclared = part.additionalFields === undefined ? undefined : intersectTypes(part.additionalFields, value, meeting);
-    return { fields: entries, ...(undeclared === undefined ? {} : { additionalFields: undeclared }) };
-  });
-  return recordOf(fields, additional, absent, record.name, parts, enums);
+  const additional = record.additionalFields === undefined ? undefined : yield [record.additionalFields, value, inOrder];
+  const parts: PatternPart[] = [];
+  for (const part of record.patternParts ?? []) {
+    const entries: PatternField[] = [];
+    for (const { pattern, type } of part.fields) entries.push(patternField(pattern, type && (yield [type, value, inOrder])));
+    const undeclared = part.additionalFields === undefined ? undefined : yield [part.additionalFields, value, inOrder];
+    parts.push({ fields: entries, ...(undeclared === undefined ? {} : { additionalFields: undeclared }) });
+  }
+  const built = recordOf(fields, additional, absent, record.name, parts, enums);
+  if (parts.length < 2) return meeting.place(built, left, right);
+  const groups = yield* partGroups(sideGroups(built, 0), meeting.answers.quiet);
+  const positions = new Map<EdgeKey, MemberPosition>();
+  // Beside the map's value, a member stands on what the record held at each of its sources.
+  const standingOn = (sources: readonly PartSource[]): MemberPosition => {
+    const held = sources.flatMap((source) => membersAt(record, source.edge));
+    const beside = membersAt(map, ELEMENT_EDGE);
+    return { sides: record === left ? [held, beside] : [beside, held] };
+  };
+  for (const [part, group] of groups.entries()) {
+    for (const [at, entry] of group.entries.entries()) positions.set(patternEdge(part, at), standingOn(entry.sources));
+    if (group.additional.length > 0) positions.set(partAdditionalEdge(part), standingOn(group.additional));
+  }
+  const grouped = yield* metParts(groups, meeting);
+  return meeting.place(recordOf(fields, additional, absent, record.name, grouped, enums), left, right, positions);
 }
 
 /**
@@ -1922,11 +2078,11 @@ function intersectRecordWithMap(record: RecordType, value: CelType, meeting: Mee
  * either side cannot hold. Every position both sides hold is met, one past a failing position
  * included.
  */
-function intersectLists(left: ListType, right: ListType, meeting: Meeting): ListType {
+function* meetLists(left: ListType, right: ListType, meeting: Meeting): MeetWalk {
   if (!left.prefixElements && !right.prefixElements) {
     meeting.compare(left, right, [ELEMENT_EDGE]);
-    const element = intersectTypes(left.element, right.element, meeting);
-    return element ? listOf(element) : tupleOf([]);
+    const element = yield [left.element, right.element, meeting];
+    return meeting.place(element ? listOf(element) : meeting.answers.pairs.tupleOf([]), left, right);
   }
   const length = Math.max(left.prefixElements?.length ?? 0, right.prefixElements?.length ?? 0);
   const pairs: [CelType, CelType][] = [];
@@ -1942,12 +2098,13 @@ function intersectLists(left: ListType, right: ListType, meeting: Meeting): List
   const keys: EdgeKey[] = pairs.map((_, at) => String(at));
   if (rest) keys.push(ADDITIONAL_EDGE);
   meeting.compare(left, right, keys);
-  const met = pairs.map(([held, other]) => intersectTypes(held, other, meeting));
-  const restMet = rest ? intersectTypes(rest[0], rest[1], meeting) : undefined;
+  const met: (CelType | undefined)[] = [];
+  for (const [held, other] of pairs) met.push(yield [held, other, meeting]);
+  const restMet = rest ? yield [rest[0], rest[1], meeting] : undefined;
   // A position neither side can hold ends the tuple there.
   const failedAt = met.indexOf(undefined);
   const prefix = (failedAt < 0 ? met : met.slice(0, failedAt)) as CelType[];
-  return tupleOf(prefix, failedAt < 0 && !ended ? restMet : undefined);
+  return meeting.place(meeting.answers.pairs.tupleOf(prefix, failedAt < 0 && !ended ? restMet : undefined), left, right);
 }
 
 /** The type a list holds at a position: a tuple's position or rest, a plain list's element. */
@@ -2073,6 +2230,20 @@ export function nodeAtPointer(root: JsonSchemaNode, pointer: string): JsonSchema
 /** A field map, each field a type expression or a nested field map. */
 export type FieldDeclaration = string | { readonly fields: Readonly<Record<string, FieldDeclaration>> };
 
+/** A field map being read, and the one holding it under `name`. */
+interface OpenFieldMap {
+  readonly holder: OpenFieldMap | undefined;
+  readonly name: string;
+  readonly fields: object;
+  readonly entries: readonly [string, FieldDeclaration][];
+  at: number;
+  readonly read: Map<string, CelType>;
+}
+
+function openFieldMap(fields: Readonly<Record<string, FieldDeclaration>>, name: string, holder: OpenFieldMap | undefined): OpenFieldMap {
+  return { holder, name, fields, entries: Object.entries(fields), at: 0, read: new Map() };
+}
+
 /**
  * An object type written as a field map rather than as a schema.
  *
@@ -2081,17 +2252,32 @@ export type FieldDeclaration = string | { readonly fields: Readonly<Record<strin
  * reproduce an older engine's verdicts exactly needs to be able to say "this much and
  * no more", and a converter that only ever goes deep would force every such consumer
  * to become stricter on the same day it changes engines.
+ *
+ * Read from a list on the heap, to any depth; a declaration holding itself throws a `RangeError`.
  */
 export function fieldMapType(
   fields: Readonly<Record<string, FieldDeclaration>>,
   readType: (text: string) => CelType,
 ): CelType {
-  const read = new Map<string, CelType>();
-  for (const [name, declaration] of Object.entries(fields)) {
-    read.set(
-      name,
-      typeof declaration === "string" ? readType(declaration) : fieldMapType(declaration.fields, readType),
-    );
+  let open = openFieldMap(fields, "", undefined);
+  // A declaration holding itself is no type, and the list would otherwise grow without end.
+  const reading = new Set<object>([fields]);
+  for (;;) {
+    if (open.at < open.entries.length) {
+      const [name, declaration] = open.entries[open.at]!;
+      open.at += 1;
+      if (typeof declaration === "string") open.read.set(name, readType(declaration));
+      else {
+        if (reading.has(declaration.fields)) throw new RangeError("fieldMapType: the declaration holds itself");
+        reading.add(declaration.fields);
+        open = openFieldMap(declaration.fields, name, open);
+      }
+      continue;
+    }
+    const type = recordOf(open.read);
+    if (!open.holder) return type;
+    open.holder.read.set(open.name, type);
+    reading.delete(open.fields);
+    open = open.holder;
   }
-  return recordOf(read);
 }

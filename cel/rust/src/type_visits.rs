@@ -9,7 +9,12 @@ thread_local! {
 
 /// One visit of a type, or of a pair of types, by a whole-type walk.
 pub(crate) fn count_type_visit() {
-    VISITS.with(|visits| visits.set(visits.get() + 1));
+    count_type_visits(1);
+}
+
+/// As many visits, made without a walk step of their own.
+pub(crate) fn count_type_visits(count: usize) {
+    VISITS.with(|visits| visits.set(visits.get() + count as u64));
 }
 
 /// Every visit counted on this thread so far; a gate reads the difference across the work it measures.

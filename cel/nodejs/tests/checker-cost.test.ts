@@ -297,6 +297,170 @@ describe("the cost of walking a shared type", () => {
 });
 
 /**
+ * The cost of the equalities and joins a conversion asks, counted as type visits: a meet pairs
+ * two equal unions, a union drops a branch equal to another, and a meet past the expansion limit
+ * joins what it met. Every such question of one conversion is answered from one memo, so a chain
+ * asking one at every level visits a number of types linear in its depth; asked afresh, each
+ * level would be walked to the bottom again, and two wide types to their full width at every place.
+ * The types compared are written apart, since two references to one read as one type.
+ */
+describe("the cost of comparing the types a conversion reads", () => {
+  const reaching = (name: string, level: number): JsonSchemaNode => ({ properties: { a: { $ref: `#/$defs/${name}${level - 1}` } } });
+
+  /** The chains `u` and `w`, equal and written apart, each level a record reaching the level below or a string. */
+  function equalUnions(depth: number): Record<string, JsonSchemaNode> {
+    const defs: Record<string, JsonSchemaNode> = { u0: { type: "integer" }, w0: { type: "integer" } };
+    for (let level = 1; level <= depth; level += 1) {
+      for (const name of ["u", "w"]) defs[`${name}${level}`] = { anyOf: [reaching(name, level), { type: "string" }] };
+    }
+    return defs;
+  }
+
+  const bothUnions = (level: number): JsonSchemaNode => ({ allOf: [{ $ref: `#/$defs/u${level}` }, { $ref: `#/$defs/w${level}` }] });
+
+  function oneMeet(depth: number): JsonSchemaNode {
+    return { $defs: equalUnions(depth), ...bothUnions(depth) };
+  }
+
+  /** Each level holds a meet of the two unions of its own level: an intersection apart at every one. */
+  function meetAtEveryLevel(depth: number): JsonSchemaNode {
+    const defs = equalUnions(depth);
+    defs.d0 = { type: "integer" };
+    for (let level = 1; level <= depth; level += 1) {
+      defs[`d${level}`] = { properties: { a: { $ref: `#/$defs/d${level - 1}` }, m: bothUnions(level) } };
+    }
+    return { $defs: defs, $ref: `#/$defs/d${depth}` };
+  }
+
+  /** Each level a union of two equal branches, each reaching a chain of its own. */
+  function equalBranches(depth: number): JsonSchemaNode {
+    const leaf = (): JsonSchemaNode => ({ type: "object", properties: { v: { type: "string" } } });
+    const defs: Record<string, JsonSchemaNode> = { d0: leaf(), e0: leaf() };
+    for (let level = 1; level <= depth; level += 1) {
+      defs[`d${level}`] = { anyOf: [reaching("d", level), reaching("e", level)] };
+      defs[`e${level}`] = { anyOf: [reaching("e", level), reaching("d", level)] };
+    }
+    return { $defs: defs, $ref: `#/$defs/d${depth}` };
+  }
+
+  /** Each level a record of two parts sharing a text, each part reaching a chain of its own, beside a map one part cannot keep its undeclared members in. */
+  function partsGroupedAtEveryLevel(depth: number): JsonSchemaNode {
+    const below = (name: string, level: number): JsonSchemaNode => ({ $ref: `#/$defs/${name}${level - 1}` });
+    const leaf = (): JsonSchemaNode => ({ type: "object", properties: { v: { type: "string" } } });
+    const defs: Record<string, JsonSchemaNode> = { d0: leaf(), e0: leaf() };
+    for (let level = 1; level <= depth; level += 1) {
+      for (const name of ["d", "e"]) {
+        defs[`${name}${level}`] = {
+          allOf: [
+            { patternProperties: { "^a": below("d", level) }, additionalProperties: { type: "string" } },
+            { patternProperties: { "^a": below("e", level), "^b": { type: "integer" } } },
+            { additionalProperties: { type: "object" } },
+          ],
+        };
+      }
+    }
+    return { $defs: defs, $ref: `#/$defs/d${depth}` };
+  }
+
+  /** The chains `d` and `e`, each level `shape` over the level below of both, `e` taking them in the other order. */
+  function mirroredChains(depth: number, shape: (first: JsonSchemaNode, second: JsonSchemaNode) => JsonSchemaNode): JsonSchemaNode {
+    const leaf = (): JsonSchemaNode => ({ type: "object", properties: { v: { type: "string" } } });
+    const defs: Record<string, JsonSchemaNode> = { d0: leaf(), e0: leaf() };
+    for (let level = 1; level <= depth; level += 1) {
+      const d: JsonSchemaNode = { $ref: `#/$defs/d${level - 1}` };
+      const e: JsonSchemaNode = { $ref: `#/$defs/e${level - 1}` };
+      defs[`d${level}`] = shape(d, e);
+      defs[`e${level}`] = shape(e, d);
+    }
+    return { $defs: defs, $ref: `#/$defs/d${depth}` };
+  }
+
+  /** Each level a tuple of the two chains, its element the union of its positions. */
+  const tuplesOfEqualPositions = (depth: number): JsonSchemaNode =>
+    mirroredChains(depth, (first, second) => ({ type: "array", prefixItems: [first, second], items: false }));
+
+  /** Each level an `if` whose branches are records reaching the two chains. */
+  const conditionalsOfEqualBranches = (depth: number): JsonSchemaNode =>
+    mirroredChains(depth, (first, second) => ({ if: {}, then: { properties: { a: first } }, else: { properties: { a: second } } }));
+
+  /** The chains `x` and `y`, unlike at the bottom alone, each level `shape` around the level below. */
+  function unlikeChains(depth: number, shape: (below: JsonSchemaNode) => JsonSchemaNode): Record<string, JsonSchemaNode> {
+    const defs: Record<string, JsonSchemaNode> = { x0: { type: "string" }, y0: { type: "integer" } };
+    for (let level = 1; level <= depth; level += 1) {
+      for (const name of ["x", "y"]) defs[`${name}${level}`] = shape({ $ref: `#/$defs/${name}${level - 1}` });
+    }
+    return defs;
+  }
+
+  /** Each level holds an `allOf` past the expansion limit, joining the two chains' own level. */
+  const pastLimitAtEveryLevel = (shape: (below: JsonSchemaNode) => JsonSchemaNode) => (depth: number): JsonSchemaNode => {
+    const defs = unlikeChains(depth, shape);
+    // Nine records of a field of their own beside nine more: 81 members to build.
+    const nine = (name: string): JsonSchemaNode => ({
+      anyOf: Array.from({ length: 9 }, (_, at) => ({ properties: { [`${name[0]}${at}`]: { $ref: `#/$defs/${name}` } } })),
+    });
+    defs.d0 = { type: "integer" };
+    for (let level = 1; level <= depth; level += 1) {
+      defs[`d${level}`] = { properties: { a: { $ref: `#/$defs/d${level - 1}` }, m: { allOf: [nine(`x${level}`), nine(`y${level}`)] } } };
+    }
+    return { $defs: defs, $ref: `#/$defs/d${depth}` };
+  };
+
+  /** Two equal records of `width` scalar fields written apart, and as many properties each a union of the two. */
+  function wideEqualBranches(width: number): JsonSchemaNode {
+    const both: JsonSchemaNode = { anyOf: [{ $ref: "#/$defs/a" }, { $ref: "#/$defs/b" }] };
+    return { $defs: { a: wideRecord(width), b: wideRecord(width) }, properties: eachOf(width, () => ({ ...both })) };
+  }
+
+  /** A record of `width` string fields and as many properties, each joining a list of it past the limit with a list of a union it stands in. */
+  function wideRecordStandingAsMap(width: number): JsonSchemaNode {
+    const records = (name: string, count: number): JsonSchemaNode[] =>
+      Array.from({ length: count }, (_, at) => ({ properties: { [`${name}${at}`]: { type: "boolean" } } }));
+    const past = (): JsonSchemaNode => ({
+      allOf: [
+        { anyOf: [{ items: { anyOf: [{ type: "string" }, { $ref: "#/$defs/map" }] } }, { items: { $ref: "#/$defs/wide" } }, ...records("p", 7)] },
+        { anyOf: records("q", 9) },
+      ],
+    });
+    return { $defs: { wide: wideRecord(width), map: { additionalProperties: { type: "string" } } }, properties: eachOf(width, past) };
+  }
+
+  const eachOf = (width: number, node: () => JsonSchemaNode): Record<string, JsonSchemaNode> =>
+    Object.fromEntries(Array.from({ length: width }, (_, at) => [`f${at}`, node()]));
+  const wideRecord = (width: number): JsonSchemaNode => ({ properties: eachOf(width, () => ({ type: "string" })) });
+
+  for (const [fixture, build] of [
+    ["one meet of two equal unions", oneMeet],
+    ["a meet of two equal unions at every level", meetAtEveryLevel],
+    ["a union of two equal branches at every level", equalBranches],
+    ["a tuple of two equal positions at every level", tuplesOfEqualPositions],
+    ["a conditional of two equal branches at every level", conditionalsOfEqualBranches],
+    ["pattern parts grouped again beside a map at every level", partsGroupedAtEveryLevel],
+    ["a join of two unlike chains of records past the limit at every level", pastLimitAtEveryLevel((below) => ({ properties: { a: below } }))],
+    [
+      "a join of two unlike chains of unions past the limit at every level",
+      pastLimitAtEveryLevel((below) => ({ anyOf: [{ type: "array", items: below }, { type: "boolean" }] })),
+    ],
+    ["two wide equal records compared at every property", wideEqualBranches],
+    ["a wide record standing where a map is wanted at every property", wideRecordStandingAsMap],
+  ] as const) {
+    it(`grows linearly with the size for ${fixture}`, () => {
+      const visits = (size: number) => {
+        const node = build(size);
+        const before = typeVisits();
+        readSchemaType({ node });
+        return typeVisits() - before;
+      };
+      // Each pair is judged before the next size runs, so a quadratic walk fails at the smallest.
+      const smallest = visits(250);
+      const middle = visits(500);
+      expect(middle).toBeLessThanOrEqual(2.5 * smallest);
+      expect(visits(1_000)).toBeLessThanOrEqual(2.5 * middle);
+    });
+  }
+});
+
+/**
  * The cost of printing a type: the type of `d_i`, a union of a list and a map of `d_{i-1}`,
  * holds `2^i` nodes printed whole, so a printed type is cut at `TYPE_TEXT_NODE_LIMIT` nodes —
  * its text writes that many type names and `...` however deep the type goes. Its length is

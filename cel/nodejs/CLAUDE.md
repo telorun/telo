@@ -447,7 +447,7 @@ changes.)
 
 **A host-backed or non-deterministic function belongs to one versioned library** — `library: { name, version }` on its catalog entry, the version it JOINED at, none on a pure function (`catalog-libraries.ts`). Version 1 holds `base64`, `json`, `hashing`, `clock`, `random`, `filePath` and `plainSchema`. A host evaluating somewhere other than the engine that registered the catalog names what it supplies as `{ name: version }`, and `catalogFunctionSupply` answers whether a function is supplied (its library named at a version at or above the one it joined at) or which library and version is missing; `catalogKnownLibraries` is the data a schema for such a declaration is generated from; which libraries a dialect answers itself under every host is that host's declaration (Telo's is templating's `DIALECT_SUPPLIED_LIBRARIES`), never catalog data; `registerFunctionCatalog({ libraries })` registers only what the set supplies, so a browser host binds exactly the handlers of the libraries it names. The membership of a released version never changes (`tests/__fixtures__/catalog-libraries.json` pins it; a new function opens a library or joins one at its next version), and `check:signatures` fails a host-backed or non-deterministic function with no library and a pure one with one. Each answer takes the entries to read as its last argument, which is how a later version is tested without a real function.
 
-**Three exports serve a host that evaluates somewhere else and sends source.** `plainMemberChain` says whether an expression only names a place (`{ root, path }`); `rootMemberReads(tree, name)` is the one reader of what an expression reads of a root — each read's literal path (`.f`, `.?f`, `[lit]`, `[?lit]` with a string, int, uint or bool literal; a computed or other step ends it), whether it reads the root whole, and a `has(<literal path>)` as a presence read — which the substitution, a host's judgement at creation and `telo check` all share; `substituteRootMembers(tree, name, members, declared?)` writes into the expression exactly the literal its read's longest path reaches (binder-aware; the steps past the path are kept; a step the map or list does not hold leaves that container written empty, `{}.x`, so evaluation answers the error it would have; from an optional step on it is `optional.of(…)` / `optional.none()`; `has(…)` is `true` / `false` and ships nothing; a read of the root whole or with a computed first step, a first member `declared` lacks, and a value with no CEL literal at, above or beneath the path — `literalSpellingRefusal` naming it — are refused, the whole read flagged `whole`); `representBySchema` puts a plain JSON value in its declared representation by schema, exactly: an `integer` node holding a safe whole number becomes int64 (a uint where the node says `format: uint64` and the number is not negative), nothing inexact is guessed, objects, arrays, `allOf` and unions are recursed; `celResultToPlainJson` writes a result as JSON (an int exact — a number in the safe range, its digits beyond —, an instant RFC 3339, a duration its text, bytes base64url, a map an object). None has a Rust twin, since nothing in Rust consumes them.
+**Three exports serve a host that evaluates somewhere else and sends source.** `plainMemberChain` says whether an expression only names a place (`{ root, path }`); `rootMemberReads(tree, name)` is the one reader of what an expression reads of a root — each read's literal path (`.f`, `.?f`, `[lit]`, `[?lit]` with a string, int, uint or bool literal; a computed or other step ends it), whether it reads the root whole, and a `has(<literal path>)` as a presence read — which the substitution, a host's judgement at creation and `telo check` all share; `substituteRootMembers(tree, name, members, declared?)` writes into the expression exactly the literal its read's longest path reaches (binder-aware; the steps past the path are kept; a step the map or list does not hold leaves that container written empty, `{}.x`, so evaluation answers the error it would have; from an optional step on it is `optional.of(…)` / `optional.none()`; `has(…)` is `true` / `false` and ships nothing; a read of the root whole or with a computed first step, a first member `declared` lacks, and a value with no CEL literal at, above or beneath the path — `literalSpellingRefusal` naming it — are refused, the whole read flagged `whole`); `representBySchema` puts a plain JSON value in its declared representation by schema, exactly: an `integer` node holding a safe whole number becomes int64 (a uint where the node says `format: uint64` and the number is not negative), nothing inexact is guessed, objects, arrays, `allOf` and unions are walked; a member takes every schema the reader types it with — its `properties` entry, then every matching `patternProperties` entry (RE2), else `additionalProperties`, and where RE2 refuses a pattern a declared member its entry alone and any other nothing; a `$ref` chain of any length is followed and a looping one leaves the value; a schema node already being applied at the same place in the value is skipped, so a schema looping in place answers; a value holding itself under a recursing schema throws `RangeError`; `celResultToPlainJson` writes a result as JSON (an int exact — a number in the safe range, its digits beyond —, an instant RFC 3339, a duration its text, bytes base64url, a map an object). None has a Rust twin, since nothing in Rust consumes them.
 
 **`telo cel functions` reads one surface** — `functionCatalog()`, which answers each function with its
 display signature, its category, its summary, its two flags and whether it guards its literals. A
@@ -463,7 +463,11 @@ a ranged `CEL_UNKNOWN_FIELD`, where an engine typing an object as a flat field m
 Conversion is memoized by node identity within a document and happens **once per registration**, which is
 the property the cost bound rests on: checking does not get more expensive as a schema gets deeper, and a
 shape referenced a hundred times converts once (`tests/checker-cost.test.ts`, on a fixture whose every
-level is reached through a reference and merged out of two `allOf` halves). **An intersection's
+level is reached through a reference and merged out of two `allOf` halves). **Nothing recurses with a
+schema's or a type's depth**: reading a schema, the meet, every walk over a type or a type's text, the digest,
+the own-type agreement and `representBySchema` run from heap lists, and what stays recursive walks the
+expression tree (bounded by `maxDepth`), a union's own members and one optional layer (a union never holds a
+union), or a runtime value alone (its data's depth). **An intersection's
 cost grows linearly with the depth of the shapes it composes**, counted rather than timed — the
 holders the containers it built keep (`heldHolders`), the containers built (`builtContainers`) and
 the entries of the readings built (`readsEntries`), each within 2.5× per doubled depth on a chain
@@ -483,7 +487,11 @@ comparison recorded where the meet would have pushed it and marking again a pass
 `UNION_EXPANSION_LIMIT` — so `(X∧X)∧(X∧X)` meets pairs met before and answers `X∧X`, its key equal
 to `X∧X`'s. **An interned union is never placed.** Each node read whose own type is a union a meet
 built places a shallow copy of it at that node. The copy costs at most `UNION_EXPANSION_LIMIT`
-members, once per node read. Containers built by a meet keep the interned union. And **readings are
+members, once per node read. Containers built by a meet keep the interned union. **A site copies what a
+join built** the same way — the top container and, for a union, each member the join built, nested parts
+staying shared — since identity says which node a union was read from and whether a union kept or dropped a
+branch; and a union a joined container holds (element, value, position or rest) is the conversion's one
+unlocated copy of it, so a value joined from several nodes names none. And **readings are
 a shared graph**: a joined reading holds its parts rather than a copy, and a check lists and reads
 each part once, in the order the copy would have been read, so listing a read through the met type
 is linear in its depth too. Negative controls, recorded with the gates, red in both engines:
@@ -498,7 +506,10 @@ read once, and a meet's results are interned. So every whole-type walk memoizes 
 duration of the call: one-type walks (`withoutParameters`, the result origins' `holdsOptional`, the
 equality operands' null removal at every depth) answer each type object once. Equality,
 assignability and the join answer at once when both sides are the same object, and answer each
-identity pair once. The meet answers each identity pair once, through the computed table, and never
+identity pair once. A conversion holds one memo for every equality, assignability, join and meet it asks,
+the equalities dropping a union's duplicates among them; a walk asked alone holds its own for its duration.
+An equality or assignability is kept past its walk only where a pair beneath it needed a walk or more than
+eight types beneath it were asked about, so a wide union of small members keeps nothing. The meet answers each identity pair once, through the computed table, and never
 answers at once on the same object. A member that several parts type, including equal parts and one
 shape reached twice, is placed nowhere, so a type met with itself is not the type alone (the row
 `telo/meetSharing/one_shape_met_with_itself_at_a_read`; the identity shortcut in `intersectTypes`
@@ -589,7 +600,10 @@ to**, the document travelling with the node as the descent moves between documen
   relative reference is rebased, is the host's half: there is no copy of its registry or its rebasing rule
   here, and no second seam. A node reported beyond the conversion's own document carries
   `throughReference`, the pointer of the reference that led out of it, so a consumer anchors at a line it
-  has.
+  has. **A resolver answers a recursive shape with the same node object every time**: only that object says
+  the descent came back to it. A fresh document at every ask never ends, and once 100,000 answered
+  documents are open inside one another the conversion throws a `RangeError` naming `resolveSchemaType`;
+  documents read one after another, and written depth, count nothing toward it.
 
 **A reference re-entered on the descent is the one deliberate `dyn`** — a recursive schema — and it is
 **declared** (`recursive`) rather than reported: the descent terminates and the outer reading is what the
@@ -630,7 +644,7 @@ each text once (`"x" is not declared here (declared: a1), and matches none of it
 record with patterns stands where another does exactly when the two are equal: two records differing only
 in a pattern's text are different types, so a conditional joins them as a map. Record equality compares
 parts in any order, each by its `additionalFields` and its patterns by text in any order; the environment
-digest writes each part with its entries sorted and the parts sorted, the own-type agreement carries a
+digest writes the parts in the order held, each with its entries sorted, the own-type agreement carries a
 node's pattern texts beside its property names, and `schemaDependencies` carries a pattern edge per part
 and entry position and one per part's `additionalFields`, keyed so no property name can stand for one.
 
@@ -710,10 +724,11 @@ reads `x.ab` as `string`), a side met before keeping its parts. A part with neit
 members is dropped; parts with the same pattern texts are one part, their entries met by text and their
 `additionalFields` met — except parts whose `additionalFields` cannot meet, which stay apart, since a
 member only another part's pattern matches must hold both (merged, the failed meet would drop the
-constraint); parts with no `additionalFields` are one part; and a part left alone carries none.
+constraint); parts with no `additionalFields` are one part; and a part left alone carries none. Every meet
+that builds parts answers them in this form, a record met with a map included.
 So every `allOf` of pattern-carrying records is read exactly — under part A (`^x-`, a typed
 `additionalProperties`) and part B (`y-`, closed), `x['y-1']` is B's pattern met with A's
-`additionalProperties` — and `allOf: [S, S]` is S in type and digest, parts included. **Each member is read from the part that
+`additionalProperties` — and `allOf: [S, S]` is S in type, parts included. **Each member is read from the part that
 types it**: one a single part types other than `dyn` — through its `properties` entry, or its
 `additionalProperties`, element or rest standing for the member — is placed at that part's node
 (`schemaNode`, `resultOrigins`), and so is one a single part holds as `dyn` where no part types it; one
@@ -1108,7 +1123,8 @@ its branch was typed; `cel.bind` and `optFlatMap` contribute those of the expres
 `optional.of`, `optional.ofNonZeroValue` and `optMap` are one origin with the wrapping's own type and range;
 an origin typed `optional<…>` carries no schema node, since no optional is an instance of one — so a read
 through an optional operand (`.?a`, `[?k]`) is one origin over a union too; anything computed is one origin
-carrying its type alone.
+carrying its type alone. A list read by a member's name (refused) is located nowhere; an index read names the
+element's node.
 A host judges a forwarded value over every origin, so keeping one would let a misfitting branch through. **A type is read from
 the node that built it**: through a `$ref` or a resolver's document the target, through a union that kept
 one branch that branch, a union's members each from the first branch holding it; a node combining parts
@@ -1406,7 +1422,10 @@ every function signature surviving registration and removal, every named type wi
 parameters, fields and construction, every variable with its type, every namespace with its functions, every option
 value, sorted.
 Keying on the history would fragment the cache into one entry per way of arriving at the same
-environment.
+environment. A type is written once per object and referred back to (`@<n>`) after that, so equal types held
+as one object and as two are two texts, as are equal records holding their pattern parts in another order,
+which costs one extra emission; types are numbered in an order the written form fixes and `@<n>` names one
+object already written, so two different variable or schema-result types never share a text.
 
 **Why the key is that wide here.** Overloads are resolved at evaluation on the values' own types, so a
 replaced library does not change the emitted *text* the way it would in an engine that baked a resolution
@@ -1514,7 +1533,7 @@ dependency**, and it costs the browser bundle about 420 KB.
 
 The vectors are the cross-engine contract, and this package drives the files a Node engine alone answers (`CEL_CONFORMANCE_DIR`, below): `language.json` whole, and `catalog.json` / `types.json` through a projection. Three drivers live in `conformance/`, and each states its blind spot in its header. There is no list of rows answered otherwise anywhere: a row is the engine's answer, or the run fails.
 
-**`language.json`: one table-free whole-row driver** (`conformance/language-replay.ts`). `languageAnswer` computes the whole `expect` of a row — the check half in the environment with the row's types, declarations and functions (`diagnostics` with ranges, `type` only when clean, every call the checker lowered, resolved or not), the evaluation half in the environment with the types and functions alone, which checks first and records a refusal as the first diagnostic's `CEL_*` code with its range, and otherwise evaluates with the bindings — and the driver deep-compares it with the row. Beside it: the row-key gates (`divergence` refused by name), the two classes (the cel-spec import, then authored `telo/` rows with neither `provenance` nor `deviation`), the `celCode` membership check (`conformance-error.ts` holds the vocabulary, the engine-error codes held complete by their type; no new export from this package), the `deviation` checks above, and the round trip of every source that reads — it writes back and reads again to an equal tree. `LANGUAGE_ROWS` pins the count (2,227). A row's `types` — type definitions as data, in registration order, with no builder — are registered before its declarations and functions in both halves. The error classifier reads the error that left the seam: an evaluation error or an engine error gives `celCode`, an `ERR_*` gives `code`, no code gives both null — which in `language.json` is the engine failing, never an answer, and fails the row — and any other code fails the row naming it.
+**`language.json`: one table-free whole-row driver** (`conformance/language-replay.ts`). `languageAnswer` computes the whole `expect` of a row — the check half in the environment with the row's types, declarations and functions (`diagnostics` with ranges, `type` only when clean, every call the checker lowered, resolved or not), the evaluation half in the environment with the types and functions alone, which checks first and records a refusal as the first diagnostic's `CEL_*` code with its range, and otherwise evaluates with the bindings — and the driver deep-compares it with the row. Beside it: the row-key gates (`divergence` refused by name), the two classes (the cel-spec import, then authored `telo/` rows with neither `provenance` nor `deviation`), the `celCode` membership check (`conformance-error.ts` holds the vocabulary, the engine-error codes held complete by their type; no new export from this package), the `deviation` checks above, and the round trip of every source that reads — it writes back and reads again to an equal tree. `LANGUAGE_ROWS` pins the count (2,237). A row's `types` — type definitions as data, in registration order, with no builder — are registered before its declarations and functions in both halves. The error classifier reads the error that left the seam: an evaluation error or an engine error gives `celCode`, an `ERR_*` gives `code`, no code gives both null — which in `language.json` is the engine failing, never an answer, and fails the row — and any other code fails the row naming it.
 
 **`catalog.json` and `types.json`: the table-free projection driver** (`conformance/dialect-replay.ts`). These files hold the `cel` tag engine's whole answer, which the templating package's test reproduces; this driver computes the part this engine gives by itself — the projection: the check's diagnostics (`code`, `message`, `fix`, `severity`, in order, no range) and its type when none is an error, then the row's value or its error (`code`, `celCode`, `message`) — and deep-compares it with the same projection of the row. Before that a row is held to the **input gate**: the tag `cel`, no `context`, `explain`, `rootsDeclared`, `couldNameModule`, `modules` or `functions`, a source that reads, and only the engine's own errors (`code: null`, a `celCode`). Its static half checks in the dialect environment plus the host's types plus the row's declarations; its runtime half evaluates unchecked in the dialect environment plus the host's types, **without** the declarations, with the bindings — so a row can record a refusal at check and a value at evaluation (`p + 1` over a port). Every conversion and member a host type declares is bound at runtime to a conformance implementation answering `<name>(<conformance text of each argument>)`, the handler set's rule, and the ten host-backed functions answer by the handler set (by declared result: `string` the text rule, `map` the one-entry map of the function's name to its arguments as received). `CATALOG_ROWS` (235) and `TYPES_ROWS` (75) pin the counts. **Its blind spot:** it sees nothing outside the projection — calls, regions, refs, volatility, a site's context — which only the templating test holds, and its deep equality pins whatever this engine answered.
 

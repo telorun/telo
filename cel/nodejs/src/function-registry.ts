@@ -16,8 +16,8 @@
  */
 
 import { CelEngineError } from "./check-diagnostic.js";
-import type { CelType } from "./cel-type.js";
-import { assignable, DYN, formatType, isDyn, typesEqual, unify, unionOf } from "./cel-type.js";
+import type { CelType, TypeRewrite } from "./cel-type.js";
+import { assignable, DYN, formatType, isDyn, listOf, mapOf, optionalOf, pushTypes, rewriteType, typesEqual, unify, unionOf } from "./cel-type.js";
 import type { CallForm, CelSignature, FunctionMetadata } from "./signature.js";
 import { formatSignature, signatureKey } from "./signature.js";
 import { CALL_SITE_DIRECT_ARITY } from "./runtime-library.js";
@@ -309,6 +309,44 @@ function fits(
   bindings: Map<string, CelType>,
   allowDyn: boolean,
 ): boolean {
+  const whole = fitsWithoutWalk(argument, parameter, bindings, allowDyn);
+  if (whole !== undefined) return whole;
+  // The pairs still to fit past the one in hand, the next one last: an argument, then its parameter.
+  const pending: CelType[] = [];
+  let [held, wanted] = [argument, parameter];
+  for (;;) {
+    // The first pair beneath is the next in hand, the others wait in order.
+    if (held.kind === "list" && wanted.kind === "list") {
+      [held, wanted] = [held.element, wanted.element];
+    } else if (held.kind === "optional" && wanted.kind === "optional") {
+      [held, wanted] = [held.value, wanted.value];
+    } else if (held.kind === "map" && wanted.kind === "map") {
+      pending.push(held.value, wanted.value);
+      [held, wanted] = [held.key, wanted.key];
+    } else if (held.kind === "nominal" && wanted.kind === "nominal") {
+      // A named type's arguments are invariant, so they fit one for one — which is also
+      // where a signature written over `Self` binds its own type parameters.
+      for (let at = wanted.args.length - 1; at > 0; at -= 1) pending.push(held.args[at]!, wanted.args[at]!);
+      [held, wanted] = [held.args[0]!, wanted.args[0]!];
+    }
+    let fit = fitsWithoutWalk(held, wanted, bindings, allowDyn);
+    while (fit === true) {
+      if (pending.length === 0) return true;
+      wanted = pending.pop()!;
+      held = pending.pop()!;
+      fit = fitsWithoutWalk(held, wanted, bindings, allowDyn);
+    }
+    if (fit === false) return false;
+  }
+}
+
+/** {@link fits} where it needs no pair beneath the two; nothing where both are one shape whose parts decide it. */
+function fitsWithoutWalk(
+  argument: CelType,
+  parameter: CelType,
+  bindings: Map<string, CelType>,
+  allowDyn: boolean,
+): boolean | undefined {
   if (parameter.kind === "parameter") {
     const bound = bindings.get(parameter.name);
     if (!bound) {
@@ -328,27 +366,16 @@ function fits(
     bindings.set(parameter.name, joined);
     return true;
   }
-  if (parameter.kind === "list" && argument.kind === "list") {
-    return fits(argument.element, parameter.element, bindings, allowDyn);
-  }
-  if (parameter.kind === "map" && argument.kind === "map") {
-    return (
-      fits(argument.key, parameter.key, bindings, allowDyn) &&
-      fits(argument.value, parameter.value, bindings, allowDyn)
-    );
-  }
-  if (parameter.kind === "optional" && argument.kind === "optional") {
-    return fits(argument.value, parameter.value, bindings, allowDyn);
-  }
-  if (
-    parameter.kind === "nominal" &&
-    argument.kind === "nominal" &&
-    parameter.name === argument.name &&
-    parameter.args.length === argument.args.length
-  ) {
-    // A named type's arguments are invariant, so they fit one for one — which is also
-    // where a signature written over `Self` binds its own type parameters.
-    return parameter.args.every((want, at) => fits(argument.args[at]!, want, bindings, allowDyn));
+  if (parameter.kind === argument.kind) {
+    if (parameter.kind === "list" || parameter.kind === "map" || parameter.kind === "optional") return undefined;
+    if (
+      parameter.kind === "nominal" &&
+      argument.kind === "nominal" &&
+      parameter.name === argument.name &&
+      parameter.args.length === argument.args.length
+    ) {
+      return parameter.args.length === 0 ? true : undefined;
+    }
   }
   if (isDyn(argument)) return allowDyn || isDyn(parameter);
   return assignable(argument, parameter);
@@ -364,28 +391,64 @@ export function argumentFits(argument: CelType, parameter: CelType): boolean {
 
 /** The type with every bound parameter replaced; an unbound one stays as it is. */
 export function substitute(type: CelType, bindings: ReadonlyMap<string, CelType>): CelType {
+  return substituteLeaf(type, bindings) ?? rewriteType(type, new Substitution(bindings));
+}
+
+/** {@link substitute} of a type no parameter is replaced beneath; nothing where one may be. */
+function substituteLeaf(type: CelType, bindings: ReadonlyMap<string, CelType>): CelType | undefined {
   switch (type.kind) {
     case "parameter":
       return bindings.get(type.name) ?? type;
-    case "list": {
-      const element = substitute(type.element, bindings);
-      return element === type.element ? type : { kind: "list", element };
-    }
-    case "map": {
-      const key = substitute(type.key, bindings);
-      const value = substitute(type.value, bindings);
-      return key === type.key && value === type.value ? type : { kind: "map", key, value };
-    }
-    case "optional": {
-      const value = substitute(type.value, bindings);
-      return value === type.value ? type : { kind: "optional", value };
-    }
-    case "nominal": {
-      const args = type.args.map((argument) => substitute(argument, bindings));
-      return args.every((argument, at) => argument === type.args[at]) ? type : { ...type, args };
-    }
+    case "list":
+    case "map":
+    case "optional":
+    case "nominal":
+      return undefined;
     default:
       return type;
+  }
+}
+
+/** {@link substitute}, one type at a time. */
+class Substitution implements TypeRewrite {
+  readonly once = false;
+
+  constructor(private readonly bindings: ReadonlyMap<string, CelType>) {}
+
+  leaf(type: CelType): CelType | undefined {
+    return substituteLeaf(type, this.bindings);
+  }
+
+  pushParts(type: CelType, parts: CelType[]): void {
+    switch (type.kind) {
+      case "list":
+        parts.push(type.element);
+        return;
+      case "map":
+        parts.push(type.key, type.value);
+        return;
+      case "optional":
+        parts.push(type.value);
+        return;
+      case "nominal":
+        pushTypes(type.args, parts);
+    }
+  }
+
+  rebuild(type: CelType, parts: readonly CelType[], from: number, moved: boolean): CelType {
+    if (!moved) return type;
+    switch (type.kind) {
+      case "list":
+        return listOf(parts[from]!);
+      case "map":
+        return mapOf(parts[from]!, parts[from + 1]!);
+      case "optional":
+        return optionalOf(parts[from]!);
+      case "nominal":
+        return { ...type, args: parts.slice(from) };
+      default:
+        return type;
+    }
   }
 }
 

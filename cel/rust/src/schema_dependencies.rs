@@ -3,6 +3,10 @@
 //! is listed as a node of its own, a descent lists the member's node alone and any other use
 //! of a type lists everything beneath it. An entry is `literal` where the check read the
 //! node's value set — its `enum` / `const` values rather than the kinds they read as.
+//!
+//! **Order is part of the reading**: a container's members are listed in the order the
+//! conversion recorded them ([`MemberReads`]), so two engines reading one schema list one
+//! sequence.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, OnceLock};
@@ -140,8 +144,38 @@ impl EdgeKey {
     }
 }
 
-/// The members of one container type, by their [`EdgeKey`].
-pub(crate) type MemberReads = HashMap<EdgeKey, Arc<SchemaReads>>;
+/// The members of one container type, by their [`EdgeKey`], in the order the conversion recorded
+/// them — the order a use of the type lists them in. A key set again keeps its position.
+#[derive(Default)]
+pub(crate) struct MemberReads {
+    order: Vec<(EdgeKey, Arc<SchemaReads>)>,
+    positions: HashMap<EdgeKey, usize>,
+}
+
+impl MemberReads {
+    pub(crate) fn of(key: EdgeKey, reads: Arc<SchemaReads>) -> Self {
+        let mut members = MemberReads::default();
+        members.insert(key, reads);
+        members
+    }
+
+    pub(crate) fn insert(&mut self, key: EdgeKey, reads: Arc<SchemaReads>) {
+        if let Some(at) = self.positions.get(&key) {
+            self.order[*at].1 = reads;
+            return;
+        }
+        self.positions.insert(key.clone(), self.order.len());
+        self.order.push((key, reads));
+    }
+
+    pub(crate) fn get(&self, key: &EdgeKey) -> Option<&Arc<SchemaReads>> {
+        self.positions.get(key).map(|at| &self.order[*at].1)
+    }
+
+    fn iter(&self) -> impl Iterator<Item = (&EdgeKey, &Arc<SchemaReads>)> {
+        self.order.iter().map(|(key, reads)| (key, reads))
+    }
+}
 
 /// What one registration's schema conversion knows about where its types came from.
 pub(crate) struct SchemaProvenance {
@@ -385,8 +419,8 @@ impl SchemaDependencyRecorder {
     fn type_children(&self, ty: &CelType, children: &mut Vec<Pending>, literal: bool) {
         match ty {
             CelType::Record(record) => {
-                // Every member edge, an absent member's, the undeclared members' and each
-                // pattern's included, in the order the conversion recorded them.
+                // Every member edge: each field with its type, then the others — an absent member's, the
+                // undeclared members' and each pattern's — as the conversion recorded them.
                 let edges = self.edges_of(ty);
                 for (name, field) in record.fields.iter() {
                     if let Some(reads) = edges.and_then(|edges| edges.get(&EdgeKey::member(name))) {
@@ -394,28 +428,15 @@ impl SchemaDependencyRecorder {
                     }
                     children.push(Pending::Type(field.clone(), literal));
                 }
-                for name in record.absent_fields() {
-                    if let Some(reads) = edges.and_then(|edges| edges.get(&EdgeKey::member(name))) {
-                        children.push(Pending::Reads(Arc::clone(reads), literal));
-                    }
-                }
-                if let Some(reads) = edges.and_then(|edges| edges.get(&EdgeKey::Additional)) {
-                    children.push(Pending::Reads(Arc::clone(reads), literal));
-                }
-                for at in 0..record.pattern_count() {
-                    if let Some(reads) = edges.and_then(|edges| edges.get(&EdgeKey::Pattern(at))) {
+                for (key, reads) in edges.into_iter().flat_map(MemberReads::iter) {
+                    if !matches!(key, EdgeKey::Member(name) if record.fields.contains_key(name)) {
                         children.push(Pending::Reads(Arc::clone(reads), literal));
                     }
                 }
                 for part in 0..record.pattern_part_count() {
-                    if let Some(reads) = edges.and_then(|edges| edges.get(&EdgeKey::PartAdditional(part))) {
-                        children.push(Pending::Reads(Arc::clone(reads), literal));
-                    }
+                    let entries = record.part_entries(part).filter_map(|at| record.pattern_at(at).1);
+                    children.extend(entries.chain(record.part_additional(part)).map(|ty| Pending::Type(ty.clone(), literal)));
                 }
-                children.extend(record.pattern_fields().filter_map(|(_, ty)| ty).map(|ty| Pending::Type(ty.clone(), literal)));
-                children.extend(
-                    (0..record.pattern_part_count()).filter_map(|part| record.part_additional(part)).map(|ty| Pending::Type(ty.clone(), literal)),
-                );
                 if let Some(additional) = record.additional_fields() {
                     children.push(Pending::Type(additional.clone(), literal));
                 }

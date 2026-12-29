@@ -6,10 +6,9 @@
 //! (`@telorun/cel 0.118.0 at 63c81d00`): every answer on the three-deep instance of
 //! each row — the text printed, the type reported, unified, matched, listed, and the
 //! scan's verdict — and, at `@telorun/cel 0.120.1 at 32cf0f98`, the record joined with
-//! a map. What is this crate's own, because Node cannot answer it — its reader,
-//! printer and comparisons throw `RangeError` on these inputs: that each deep input is
-//! handled at all, and every answer on it, which is the three-deep answer carried to
-//! its depth.
+//! a map, and at `@telorun/cel 0.150.0 at ecfb7984d`, the records holding equal parts in another
+//! order. What is this crate's own: that each deep input is handled on a stack that
+//! small, and every answer on it, which is the three-deep answer carried to its depth.
 
 mod type_text_support;
 
@@ -20,7 +19,7 @@ use telorun_cel::{
     assignable, format_signature, parameter_of, format_type, parse_signature, parse_type_expression, read_json_text,
     register_standard_library, scan_json_prefix, types_equal, unify, union_of, without_parameters, CallForm,
     CelEnvironment, CelType, FunctionRegistry, JsonRefusal, JsonValue, ListType, MapType, NominalType, NominalTypeDefinition, OptionalType,
-    record_of, StandardLibraryOptions, INT, NULL,
+    record_of, PatternField, PatternPart, StandardLibraryOptions, TypeFields, INT, NULL, STRING,
 };
 
 /// The one stack size any test of this crate names.
@@ -103,6 +102,34 @@ fn compares_and_releases_deep_records_named_types_and_unions() {
             let mut counted = Counted(0);
             write!(counted, "{ty:?}").expect("writes");
             assert!(counted.0 > depth);
+        }
+    });
+}
+
+/// Two parts of one pattern text at every level, told apart by the types they give alone: each is
+/// compared with the part standing first on the other side and, where that differs, with the next.
+#[test]
+fn compares_deep_records_holding_equal_parts_in_another_order() {
+    on_a_small_stack(|| {
+        let build = |depth: usize, bottom: CelType, swapped: bool| {
+            let part = |ty: CelType| PatternPart {
+                fields: vec![PatternField { pattern: "^a".into(), ty: Some(INT) }],
+                additional_fields: Some(ty),
+            };
+            let mut ty = bottom;
+            for _ in 0..depth {
+                let mut parts = vec![part(ty), part(STRING)];
+                if swapped {
+                    parts.reverse();
+                }
+                ty = record_of(TypeFields::new(), None, Vec::new(), None, parts, Vec::new());
+            }
+            ty
+        };
+        for depth in [3, DEPTH] {
+            let written = build(depth, INT, false);
+            assert!(types_equal(&written, &build(depth, INT, true)));
+            assert!(!types_equal(&written, &build(depth, NULL, true)));
         }
     });
 }
