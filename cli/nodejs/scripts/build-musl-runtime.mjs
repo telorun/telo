@@ -12,7 +12,9 @@
  * or reports another version or ABI.
  *
  * Runs on Linux with Docker and builds for the machine's own architecture (amd64 or arm64), so
- * nothing is cross-compiled or emulated: arm64 builds on an arm64 machine.
+ * nothing is cross-compiled or emulated: arm64 builds on an arm64 machine. A release does not run
+ * it: `.github/workflows/musl-node-runtime.yml` does, once per Node version, and releases use the
+ * published result (`fetch-musl-runtime.mjs`).
  */
 
 import { execFileSync } from "node:child_process";
@@ -20,19 +22,13 @@ import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-
-const CLI_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+import { CARRIER_NODE_ABI, CARRIER_NODE_VERSION } from "../src/carrier-runtime.ts";
 
 /** The Alpine release the runtime is compiled in, by digest: its musl (1.2.5, Alpine 3.20 and
  *  later) is the one the executable is linked against. */
 const ALPINE = "alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2";
 
 const ARCHES = { x64: "amd64", arm64: "arm64" };
-
-const { CARRIER_NODE_VERSION, CARRIER_NODE_ABI } = await import(
-  pathToFileURL(path.join(CLI_DIR, "dist", "carrier-runtime.js")).href
-);
 
 function parseArgs(argv) {
   const args = { jobs: os.availableParallelism() };

@@ -263,7 +263,7 @@ jobs:
 
       # Packaging is picky in ways a build is not — `@types/vscode` outranking
       # `engines.vscode` fails here while `tsc` and esbuild both pass. Running it
-      # per-PR keeps that failure off `vscode-release.yml`, which Publish calls
+      # per-PR keeps that failure off `vscode-release.yml`, which Publish starts
       # to package the same way at a release and has no PR to fail instead.
       # From a clean `dist/`, as the release's fresh checkout packages it.
       - name: Check the VS Code extension packages
@@ -338,6 +338,8 @@ jobs:
       suites: ${{ steps.packages.outputs.suites }}
       rust: ${{ steps.packages.outputs.rust }}
       memory: ${{ steps.packages.outputs.memory }}
+      # `true` on a `release/*` branch, or a pull request marked full-ci.
+      release: ${{ steps.branch.outputs.release }}
       # The full macOS / Windows / Bun / Docker-image jobs gate only on a
       # `release/*` branch; on main they read these as "nothing to run" and are
       # skipped. The same values as above otherwise.
@@ -2122,6 +2124,60 @@ jobs:
       # subprocess, so this covers the native backend end to end.
       - name: Run tests
         run: cargo test --workspace --locked
+
+  # The musl `telo` as a release builds it, opening a SQLite database where nothing is
+  # installed: the standalone CLI's own check, made before a tag exists. A native addon or a
+  # start flag that breaks it refuses the release PR instead of leaving a tagged release with
+  # no installers. The Node runtime is Telo's prebuilt one; with none pinned the job fails.
+  musl-standalone:
+    name: "Linux: SQLite on bare Alpine (${{ matrix.arch }})"
+    needs: select
+    if: needs.select.outputs.release == 'true'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-22.04 }
+          - { arch: arm64, runner: ubuntu-22.04-arm }
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the CLI
+        run: pnpm --filter "@telorun/cli..." build
+
+      - name: Build the musl executable
+        run: |
+          set -euo pipefail
+          node cli/nodejs/scripts/fetch-musl-runtime.mjs --arch "$ARCH" --out "$RUNNER_TEMP/musl-runtime"
+          pnpm --filter @telorun/cli exec node scripts/build-standalone.mjs --target "linux-$ARCH-musl" --out ../../dist-standalone --runtime "$RUNNER_TEMP/musl-runtime/node"
+
+      - name: Open an in-memory database where nothing is installed
+        run: |
+          set -euo pipefail
+          docker run --rm -v "$PWD/dist-standalone:/telo:ro" -v "$PWD:/repo" -e HOME=/tmp alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc sh -c '
+            set -eu
+            ! command -v node >/dev/null || { echo "image unexpectedly carries node"; exit 1; }
+            cd /repo
+            /telo/telo run modules/sqlite/tests/command-rowcount.yaml
+          '
 
   # The kernel images, built and scanned by the action Publish pushes them with, so a
   # fixable Critical or High finding refuses the release PR (or a change to the image)

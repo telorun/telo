@@ -461,7 +461,7 @@ http://telo.localhost:8060 (`HUB_BROWSER_API_ORIGIN`).
 ### Published image
 
 The `hub-web` job of `.github/workflows/publish-docker.yml` builds the
-`production` target on the release branch's Publish run, outside candidates, and
+`production` target, in the run a release's Publish starts for the app images, and
 pushes `telorun/hub-web` tagged `sha-<short>`, `latest` when it moves forward,
 plus `<version>` when this package's `version` moved in that commit.
 
