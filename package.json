@@ -54,6 +54,7 @@
     "imports": "node scripts/release-imports.mjs",
     "check:release-imports": "node scripts/check-release-imports.mjs",
     "publication-commit": "node scripts/publication-commit.mjs",
+    "release-status": "node scripts/release-runs.mjs status",
     "publish-modules": "node scripts/publish-modules.mjs",
     "register-modules": "node scripts/register-modules.mjs",
     "version-release": "node scripts/release-version.mjs",

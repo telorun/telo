@@ -2,8 +2,8 @@ name: Publish final release
 
 # Builds the final release PR itself, `chore(release): version` from
 # `release-version/<branch>`: `telo release apply` versions every planned unit as a
-# final (`release-pr-version.mjs --final`). Merging it publishes the final, and that
-# Publish run dispatches Record release (record-release.yml), whose PR brings the
+# final (`release-pr-version.mjs --final`). Merging it publishes the final, whose
+# standalone CLI run dispatches Record release (record-release.yml), whose PR brings the
 # release's state to main. Two refs:
 #
 # - A release branch in candidates (`gh workflow run finish-release.yml --ref
@@ -108,7 +108,7 @@ jobs:
 
       # On main, the live branch's too: a run still in progress may yet tag a release
       # the check could not see.
-      - name: Refuse while a Publish run is in progress
+      - name: Refuse while a release run is in progress
         env:
           GH_TOKEN: ${{ github.token }}
           DIRECT: ${{ needs.check.outputs.direct }}
@@ -117,11 +117,13 @@ jobs:
           branches="$BRANCH"
           if [ "$DIRECT" = "true" ] && [ -n "$LIVE" ]; then branches="$LIVE $BRANCH"; fi
           for branch in $branches; do
-            n=$(gh run list --workflow publish.yml --branch "$branch" --json status --jq '[.[]|select(.status!="completed")]|length')
-            if [ "$n" != "0" ]; then
-              echo "::error::a Publish run of $branch is in progress; dispatch Publish final release after it completes."
-              exit 1
-            fi
+            for workflow in publish.yml cli-standalone-release.yml publish-docker.yml vscode-release.yml; do
+              n=$(gh run list --workflow "$workflow" --branch "$branch" --json status --jq '[.[]|select(.status!="completed")]|length')
+              if [ "$n" != "0" ]; then
+                echo "::error::a $workflow run of $branch is in progress; dispatch Publish final release after it completes."
+                exit 1
+              fi
+            done
           done
 
       # TELO_BOT_TOKEN: the rulesets let only the release workflows create `release/*` refs.

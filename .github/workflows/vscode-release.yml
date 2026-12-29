@@ -1,7 +1,8 @@
 name: Release VS Code Extension
+run-name: VS Code extension ${{ inputs.tag }}
 
-# Packages the Telo VS Code extension and publishes it from the branch's Publish
-# run, on every release that moved `ide/vscode` — a telo line release, or a
+# Packages the Telo VS Code extension and publishes it. Started by the branch's Publish
+# run (`scripts/release-runs.mjs`), as a run of its own named `VS Code extension <tag>`, on every release that moved `ide/vscode` — a telo line release, or a
 # packages release when only the extension moved:
 #   candidate   the extension's version is a prerelease (`<final>-rc.<k>`): the
 #               `.vsix` is an asset of the release's GitHub pre-release; the
@@ -13,28 +14,23 @@ name: Release VS Code Extension
 #
 # `ide/vscode` is a release unit of its own (a declared payload: the files `vsce`
 # packs), versioned by `telo release apply` when what it ships moves — a bundled
-# engine included. The release signal is the unit appearing among the units the
-# release commit moved (`units`, from Publish).
-# Recovery is a re-run of the Publish run.
+# engine included. A run for a tag whose release did not move the unit is refused.
+# Recovery is a re-run of the failed job, which `release-recovery.yml` makes.
 #
 # The links in the packed README resolve to the unit's own tag,
 # `ide/vscode@<version>`, which the release placed on its release commit.
 
 on:
-  workflow_call:
+  workflow_dispatch:
     inputs:
       tag:
-        description: 'The release tag (v<version> or packages-<x.y>-[rc.]<n>), checked out, whose release the .vsix is attached to.'
+        description: 'The release tag (v<version> or packages-<x.y>-[rc.]<n>) whose release the .vsix is attached to.'
         type: string
         required: true
-      units:
-        description: 'JSON array of {key, name, version, ecosystem}: the units the release commit moved (release-units.mjs).'
-        type: string
-        default: '[]'
-    secrets:
-      VSCE_PAT:
-        description: 'Visual Studio Marketplace token; without it the .vsix is only attached to the release.'
-        required: false
+
+concurrency:
+  group: vscode-extension-${{ inputs.tag }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -46,57 +42,56 @@ jobs:
     permissions:
       contents: write # zizmor: ignore[excessive-permissions] attaches the .vsix to the release
     steps:
+      # The branch first, to admit the tag; then the tag's own tree.
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ inputs.tag }}
           fetch-depth: 0
           fetch-tags: true
           persist-credentials: false
 
-      - name: Did the release move the extension
-        id: check
+      - name: The tag is a release of this branch
+        id: admitted
         env:
-          UNITS: ${{ inputs.units }}
-        run: |
-          set -euo pipefail
-          VERSION=$(echo "${UNITS:-[]}" | jq -r '[.[] | select(.key=="ide/vscode")][0].version // ""')
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          if [ -n "$VERSION" ]; then
-            echo "The extension released $VERSION."
-            echo "release=true" >> "$GITHUB_OUTPUT"
-            case "$VERSION" in
-              *-*) echo "candidate=true" >> "$GITHUB_OUTPUT" ;;
-              *) echo "candidate=false" >> "$GITHUB_OUTPUT" ;;
-            esac
-          else
-            echo "The release did not move ide/vscode; nothing to package."
-            echo "release=false" >> "$GITHUB_OUTPUT"
-          fi
+          REF: ${{ github.ref }}
+          TAG: ${{ inputs.tag }}
+        run: node scripts/release-dispatch.mjs --ref "$REF" --tag "$TAG"
 
+      - name: Check out the release
+        env:
+          COMMIT: ${{ steps.admitted.outputs.commit }}
+        run: git checkout --quiet --detach "$COMMIT"
+
+      # codeql[actions/cache-poisoning/poisonable-step] the run is admitted only from a release/* branch for a tag that branch released, so this runs reviewed release code, and no job here restores or saves a cache.
       - name: Install the release scripts' dependencies
-        if: steps.check.outputs.release == 'true' && steps.check.outputs.candidate == 'false'
         run: |
           corepack enable
           pnpm install --frozen-lockfile --ignore-scripts --filter @telorun/monorepo
 
+      - name: Read the version the release gave the extension
+        id: check
+        run: |
+          set -euo pipefail
+          node scripts/release-units.mjs --version-of ide/vscode
+          case "$(node -p 'require("./ide/vscode/package.json").version')" in
+            *-*) echo "candidate=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "candidate=false" >> "$GITHUB_OUTPUT" ;;
+          esac
+
       - name: Does the Marketplace move forward
         id: pointers
-        if: steps.check.outputs.release == 'true' && steps.check.outputs.candidate == 'false'
+        if: steps.check.outputs.candidate == 'false'
         run: node scripts/release-pointers.mjs image --file ide/vscode/package.json
 
       - name: Setup pnpm
-        if: steps.check.outputs.release == 'true'
         uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
 
       - name: Setup Node.js
-        if: steps.check.outputs.release == 'true'
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
 
       - name: Install dependencies
-        if: steps.check.outputs.release == 'true'
         run: pnpm install --frozen-lockfile
 
       # The `vsix` script builds its own workspace dependencies (analyzer,
@@ -105,7 +100,6 @@ jobs:
       # test.yml also relies on; the release asset is renamed rather than the
       # script changed, so both callers keep one code path.
       - name: Package the extension
-        if: steps.check.outputs.release == 'true'
         env:
           VERSION: ${{ steps.check.outputs.version }}
         run: |
@@ -115,7 +109,6 @@ jobs:
              "ide/vscode/telo-vscode-$VERSION.vsix"
 
       - name: Attach the .vsix to the release
-        if: steps.check.outputs.release == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -123,10 +116,10 @@ jobs:
           VERSION: ${{ steps.check.outputs.version }}
         run: node scripts/release-assets.mjs "$TAG" "ide/vscode/telo-vscode-$VERSION.vsix"
 
-      # `--skip-duplicate` so a re-run of the Publish run finds the version
+      # `--skip-duplicate` so a re-run finds the version
       # already there and succeeds.
       - name: Publish to the VS Code Marketplace
-        if: steps.check.outputs.release == 'true' && steps.pointers.outputs.latest == 'true'
+        if: steps.pointers.outputs.latest == 'true'
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
           VERSION: ${{ steps.check.outputs.version }}

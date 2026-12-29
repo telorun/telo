@@ -1,0 +1,4 @@
+units:
+  modules/sqlite: Fixed
+body: "An app using SQLite no longer aborts with `Assertion failed: (env) != nullptr` on
+  Alpine and other musl systems when memory is garbage-collected."

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// A release workflow run by hand works only on a release the dispatched branch made:
+// A release workflow started for a tag works only on a release the dispatched branch made:
 // `--tag` must be a release tag whose release commit (`release-commit.mjs`) HEAD holds.
-// The signing environment admits `release/*` alone, and without this a hand-run job would
+// The signing environment admits `release/*` alone, and without this a started job would
 // check out and sign whatever ref it was handed. The admitted commit is what every later
 // job checks out, so a branch named like the tag, or a tag moved after admission, builds
 // nothing.
@@ -9,7 +9,7 @@
 // Usage: node scripts/release-dispatch.mjs --ref <github.ref> --tag <tag> [--version <version>]
 //   refuses naming why: a run not dispatched from a `release/*` branch, so none runs in the
 //   default branch's context; `--version` also requires the tag to be `v<version>`. Writes
-//   the step outputs `commit` (the commit the tag names) and, with `--version`, `channel`.
+//   the step outputs `commit` (the commit the tag names) and, with `--version`, `version` and `channel`.
 
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
@@ -61,6 +61,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const { commit, refusal } = admitDispatch({ ref: values.ref, tag: values.tag, version: values.version });
   if (refusal) refuse(`release-dispatch: ${refusal}`);
   setOutput("commit", commit);
+  if (values.version !== undefined) setOutput("version", values.version);
   if (values.version !== undefined) setOutput("channel", channelOf({ cliVersion: values.version }));
   console.log(`release-dispatch: ${values.tag} (${commit.slice(0, 12)}) is a release of this branch.`);
 }

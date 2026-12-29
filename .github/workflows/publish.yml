@@ -8,9 +8,9 @@ name: Publish
 # Every release — a candidate, final, patch, module or packages release — runs, in
 # order: the unit tags and npm (`release`), modules (`publish-modules`), the
 # publication commit and every tag of the release (`publication`), the artifact check
-# (`artifact-check`), then everything built from the tag — the standalone CLI signs the
-# telo release before it publishes it — and the one Record release dispatch (`record`,
-# never for a candidate). Every run also
+# (`artifact-check`), then starts everything built from the tag as runs of their own: the
+# standalone CLI (which signs the telo release, publishes it and dispatches its Record
+# release), the app images and charts, and the VS Code extension. Every run also
 # rebuilds the release PR (`release-pr`) from what `telo release status` plans.
 #
 # No job that publishes, tags or holds a release token restores or saves a package cache,
@@ -157,24 +157,41 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.TELO_BOT_TOKEN }}
 
+      # The PR's branch is rebuilt from this checkout, so only the run at the branch's tip may:
+      # one retried after a newer push would drop that push's versions from the PR. The tip's
+      # own run rebuilds it.
+      - name: Is this the tip of the branch
+        id: tip
+        run: |
+          set -euo pipefail
+          tip=$(git ls-remote --exit-code origin "refs/heads/$GITHUB_REF_NAME" | cut -f1)
+          if [ "$tip" = "$GITHUB_SHA" ]; then echo "current=true" >> "$GITHUB_OUTPUT"
+          else echo "The branch is at $tip, whose own Publish rebuilds the release PR."; fi
+
       - name: Setup pnpm
+        if: steps.tip.outputs.current == 'true'
         uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
 
       - name: Setup Node.js
+        if: steps.tip.outputs.current == 'true'
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
 
       - name: Install dependencies
+        if: steps.tip.outputs.current == 'true'
         run: pnpm install --frozen-lockfile
 
       - name: Check
+        if: steps.tip.outputs.current == 'true'
         run: node scripts/release-branch.mjs publish-check --ref "$GITHUB_REF_NAME"
 
       - name: Build workspace
+        if: steps.tip.outputs.current == 'true'
         run: pnpm -r --if-present build
 
       - name: Is the release PR a candidate
+        if: steps.tip.outputs.current == 'true'
         id: candidacy
         env:
           GH_TOKEN: ${{ secrets.TELO_BOT_TOKEN }}
@@ -184,6 +201,7 @@ jobs:
       # A linking crate's cargo layer reads its closure across every platform
       # (`cargo metadata --locked --offline`), so every platform's crates are fetched first.
       - name: Fetch every platform's crates
+        if: steps.tip.outputs.current == 'true'
         run: cargo fetch --locked
 
       # Writes every planned version into each package of its unit, the changelogs
@@ -191,6 +209,7 @@ jobs:
       # the plan it printed as markdown, before it consumed the fragments and within
       # the body's budget, is the body.
       - name: Apply the release plan
+        if: steps.tip.outputs.current == 'true'
         env:
           TELO_OCI_REGISTRY: ${{ vars.TELO_OCI_REGISTRY }}
           CANDIDATE: ${{ steps.candidacy.outputs.candidate }}
@@ -201,6 +220,7 @@ jobs:
           node ./cli/nodejs/bin/telo.mjs release apply --base HEAD $flag -o markdown --max-length "$budget" > "$RUNNER_TEMP/release-notes.md"
 
       - name: Render the PR body
+        if: steps.tip.outputs.current == 'true'
         env:
           CANDIDATE: ${{ steps.candidacy.outputs.candidate }}
         run: |
@@ -211,6 +231,7 @@ jobs:
       # The bot token pushes the PR branch and opens the PR, so the required checks
       # run on it; `telo release check` skips coverage on its head branch.
       - name: Open or rebuild the release PR
+        if: steps.tip.outputs.current == 'true'
         uses: peter-evans/create-pull-request@c5a7806660adbe173f04e3e038b0ccdcd758773c # v6.1.0
         with:
           token: ${{ secrets.TELO_BOT_TOKEN }}
@@ -583,7 +604,6 @@ jobs:
     uses: $/.github/workflows/publish-docker.yml
     with:
       images: kernel
-      units: ${{ needs.release.outputs.units }}
       channel: ${{ needs.release.outputs.channel }}
       version: ${{ needs.release.outputs.version }}
       tag: ${{ needs.release.outputs.tag }}
@@ -591,128 +611,19 @@ jobs:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
 
-  # The image of every `docker` row and the chart of every `helm` row among the units
-  # the release moved, built from the publication tag once the artifact check
-  # passed; a candidate's under its unit's `-rc.<k>`, moving no pointer. A release
-  # that did not move the CLI builds them on the branch's last released telo. After
-  # the kernel images their bases. An app image's `latest` moves only forward.
-  docker-apps:
-    name: Publish app Docker images
-    needs: [release, publication, artifact-check, docker-kernel]
-    if: >-
-      ${{ always() && needs.artifact-check.result == 'success' &&
-      (needs.docker-kernel.result == 'success' || needs.docker-kernel.result == 'skipped') }}
-    # The charts job's `packages: write` has to be granted here as well —
-    # without it the helm push 403s on the release path only, where nothing else
-    # exercises it.
-    permissions:
-      contents: read
-      packages: write # zizmor: ignore[excessive-permissions] the called jobs push to GHCR
-      security-events: write # the called jobs upload their Trivy findings
-    uses: $/.github/workflows/publish-docker.yml
-    with:
-      images: apps
-      ref: ${{ needs.publication.outputs.tag }}
-      units: ${{ needs.release.outputs.units }}
-      channel: ${{ needs.release.outputs.channel }}
-      version: ${{ needs.release.outputs.version }}
-      tag: ${{ needs.release.outputs.tag }}
-    secrets:
-      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+  # Everything built from the tag is a run of its own, so that one of them losing a runner or
+  # failing retries by itself, at once, with its own attempts (`release-recovery.yml`), and
+  # holds back nothing else. `release-runs.mjs start` starts each at the branch, and only when
+  # it has no run for the tag, so a re-run of this one starts nothing twice; it fails unless
+  # each run appears. A green Publish says the parts were started: whether the release is
+  # complete is `node scripts/release-runs.mjs status` or the issue recovery opens.
+  #
+  # The default token: a `workflow_dispatch` made with it does start a run.
 
-  # The assets of the release `tag` names. Each is a called workflow, so the files
-  # that build them are this branch's. The release is a DRAFT until the standalone
-  # CLI's job publishes it, once every installer is attached and verified and the
-  # release is signed. Each runs once the artifact check of the release's publication
-  # commit passed; the CLI's after the kernel images too, since the signature names the
-  # runtime image.
-  cli-standalone:
-    name: Standalone CLI
-    needs: [release, artifact-check, docker-kernel]
-    if: >-
-      ${{ always() && needs.release.result == 'success' && needs.release.outputs.channel != 'none' &&
-      needs.artifact-check.result == 'success' && needs.docker-kernel.result == 'success' }}
-    permissions:
-      contents: write # zizmor: ignore[excessive-permissions] the called jobs attach assets to the release
-      packages: write # zizmor: ignore[excessive-permissions] the called signing job pushes the release artifact to GHCR
-    uses: $/.github/workflows/cli-standalone-release.yml
-    with:
-      channel: ${{ needs.release.outputs.channel }}
-      version: ${{ needs.release.outputs.version }}
-      tag: ${{ needs.release.outputs.tag }}
-    # An environment secret reaches a called workflow only when passed by name; the
-    # called job's `environment: release-signing` supplies its value.
-    secrets:
-      TELO_RELEASE_SIGNING_KEY: ${{ secrets.TELO_RELEASE_SIGNING_KEY }}
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
-
-  # Main learns what shipped through a generated record, never a merge: Record
-  # release (record-release.yml, main's own copy, run at main's tip) builds the one
-  # record PR of this line from the branch's newest release tag. This is its ONLY
-  # dispatch: a telo release's waits until the signed release is published, since its
-  # signature is part of the record and a draft is invisible to Record release; a
-  # failure after that (the telo.sh redirect) does not hold it back. A modules-only or
-  # packages-only release signs nothing and is recorded once `cli-standalone` is
-  # skipped. Never after a candidate (a tag holding `-rc.`).
-  # TELO_BOT_TOKEN, since a dispatch made with the default token starts nothing.
-  record:
-    name: Record the release on main
+  # Whenever the release moved `ide/vscode`, the telo line or not. It waits for no image.
+  start-extension:
+    name: Start the VS Code extension
     runs-on: ubuntu-latest
-    needs: [release, publication, cli-standalone]
-    if: >-
-      ${{ always() && needs.publication.result == 'success' && needs.publication.outputs.tag != '' &&
-      !contains(needs.publication.outputs.tag, '-rc.') }}
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
-
-      - name: Setup Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 24
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Check
-        run: node scripts/release-branch.mjs publish-check --ref "$GITHUB_REF_NAME"
-
-      # Read with the default token, as Record release reads it: a draft is not found.
-      - name: The telo release is published and signed
-        if: needs.release.outputs.channel != 'none'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.release.outputs.tag }}
-        run: |
-          set -euo pipefail
-          assets=$(gh release view "$TAG" --json isDraft,assets --jq 'select(.isDraft | not) | .assets[].name') ||
-            { echo "::error::$TAG is not published, so it is not recorded on main. Fix the job that failed before it (the artifact check, the kernel images or the Standalone CLI) and re-run the failed jobs."; exit 1; }
-          grep -qx release.dsse.json <<<"$assets" ||
-            { echo "::error::$TAG is a draft or carries no release.dsse.json, so it is not recorded on main. Fix the job that failed before it (the artifact check, the kernel images or the Standalone CLI) and re-run the failed jobs."; exit 1; }
-
-      - name: Dispatch Record release
-        env:
-          GH_TOKEN: ${{ secrets.TELO_BOT_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.publication.outputs.tag }}
-        run: gh workflow run record-release.yml --ref main -f tag="$TAG"
-
-  # Whenever the release moved `ide/vscode`, the telo line or not: the `.vsix` is an
-  # asset of the release's GitHub Release, and a final version also goes to the
-  # Marketplace, which accepts no prerelease version.
-  vscode:
-    name: VS Code extension
     needs: [release, artifact-check]
     if: >-
       ${{ always() && needs.release.result == 'success' &&
@@ -720,28 +631,72 @@ jobs:
       contains(fromJSON(needs.release.outputs.units).*.key, 'ide/vscode') &&
       needs.artifact-check.result == 'success' }}
     permissions:
-      contents: write # zizmor: ignore[excessive-permissions] the called job attaches the .vsix to the release
-    uses: $/.github/workflows/vscode-release.yml
-    with:
-      tag: ${{ needs.release.outputs.release-tag }}
-      units: ${{ needs.release.outputs.units }}
-    secrets:
-      VSCE_PAT: ${{ secrets.VSCE_PAT }}
+      contents: read
+      actions: write # zizmor: ignore[excessive-permissions] starts the part's workflow
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
-  # Builds the docs site from the release's own tag, attaches it to the release,
-  # and deploys: the newest final at `/`, and while a candidate is open its build
-  # at `/next/`.
-  site:
-    name: Docs site
-    needs: [release, artifact-check]
+      - name: Start
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release.outputs.release-tag }}
+        run: node scripts/release-runs.mjs start --part extension --tag "$TAG" --ref "$GITHUB_REF_NAME"
+
+  # After the kernel images: the app images are built on them, and the CLI's signature names
+  # one. The CLI whenever the line released; the app images and charts whenever the release
+  # moved one, on the branch's last released telo when it moved no CLI.
+  start-cli-and-apps:
+    name: Start the standalone CLI and the app images
+    runs-on: ubuntu-latest
+    needs: [release, publish-modules, artifact-check, docker-kernel]
     if: >-
-      ${{ always() && needs.release.result == 'success' && needs.release.outputs.channel != 'none' &&
-      needs.artifact-check.result == 'success' }}
+      ${{ always() && needs.release.result == 'success' && needs.artifact-check.result == 'success' &&
+      (needs.docker-kernel.result == 'success' || needs.docker-kernel.result == 'skipped') }}
     permissions:
-      contents: write # zizmor: ignore[excessive-permissions] the called jobs attach the site and deploy it
-      pages: write # zizmor: ignore[excessive-permissions] the called jobs attach the site and deploy it
-      id-token: write # zizmor: ignore[excessive-permissions] the called jobs attach the site and deploy it
-    uses: $/.github/workflows/pages.yml
-    with:
-      tag: ${{ needs.release.outputs.tag }}
-      deploy: true
+      contents: read
+      actions: write # zizmor: ignore[excessive-permissions] starts the parts' workflows
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Start
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release.outputs.release-tag || needs.publish-modules.outputs.modules-tag }}
+          CHANNEL: ${{ needs.release.outputs.channel }}
+          UNITS: ${{ needs.release.outputs.units }}
+        run: |
+          set -euo pipefail
+          parts=()
+          if [ "$CHANNEL" != "none" ]; then parts+=(--part cli); fi
+          if jq -e 'any(.[]; .ecosystem == "docker" or .ecosystem == "helm")' <<<"$UNITS" >/dev/null; then parts+=(--part apps); fi
+          if [ "${#parts[@]}" -eq 0 ]; then echo "The release moved no CLI, app image or chart."; exit 0; fi
+          node scripts/release-runs.mjs start "${parts[@]}" --tag "$TAG" --ref "$GITHUB_REF_NAME"
+
+  # Main learns what shipped through a generated record, never a merge: Record release
+  # (record-release.yml, main's own copy, run at main's tip) builds the one record PR of this
+  # line from the branch's newest release tag. A telo release's is dispatched by the standalone
+  # CLI's run once the signed release is published, since its signature is part of the record
+  # and a draft is invisible to Record release. This one is of a modules-only or packages-only
+  # release, which signs nothing. Never after a candidate (a tag holding `-rc.`).
+  record:
+    name: Record the release on main
+    runs-on: ubuntu-latest
+    needs: [release, publication]
+    if: >-
+      ${{ always() && needs.publication.result == 'success' && needs.release.outputs.channel == 'none' &&
+      needs.publication.outputs.tag != '' && !contains(needs.publication.outputs.tag, '-rc.') }}
+    permissions:
+      actions: write # zizmor: ignore[excessive-permissions] dispatches Record release
+    steps:
+      - name: Dispatch Record release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.publication.outputs.tag }}
+        run: gh workflow run record-release.yml --ref main -f tag="$TAG"

@@ -13,7 +13,8 @@
  *
  * Every bump is checked against all eight targets, because the set a version
  * publishes is not uniform: the six downloaded runtimes must exist for it, and
- * the two musl ones are compiled from its source (`build-musl-runtime.mjs`). The
+ * the two musl ones are Telo's own build of it, pinned in
+ * `scripts/musl-node-runtime.json`, which moves with this version. The
  * ABI moves with the version and only with it — a Node major is one ABI — and
  * the build asserts the pair wherever it can see the runtime it is injecting.
  */
