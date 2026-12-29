@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0 - 2026-12-29
+### Added
+* Its screens and docs write page nodes as `ui` kinds (`Ui.Value`, `Ui.QueryView`, `Ui.NavigationPage`), so they need the `ui` release that declares them.
+
 ## 0.4.0 - 2026-12-26
 ### Added
 * `CrawlUi.SiteManager` serves every crawl screen as one router to mount: the list at `/`, the form at `/-/new` and a site at `/{site}`, linked to each other.

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.151.0 - 2026-12-29
+### Added
+* Completion offers, and hover names the kind binding, every root a field reads through `x-telo-context-from-referrer: "*"`, in resources written inline too.
+* Hovering a `retry` also lists the codes it never repeats, those the called kind marks `retryable: false`.
+### Fixed
+* The published JavaScript holds no comment and is ASCII, so Node keeps it in memory at one byte per character; type declarations keep their documentation.
+
 ## 0.150.0 - 2026-12-26
 ### Added
 * Completion offers `!native-path` at host-path fields and completes the names of the module's `native:` entries.

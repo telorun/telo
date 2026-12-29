@@ -1,4 +1,0 @@
-units:
-  modules/auth-bearer: Added
-body: "`AuthBearer.DeclaredTokens` accepts a fixed set of bearer tokens from the
-  manifest, each naming its caller and scopes, with no authorization server."

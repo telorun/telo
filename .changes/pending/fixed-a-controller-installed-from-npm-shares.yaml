@@ -1,5 +1,0 @@
-units:
-  kernel: Fixed
-body: A controller installed from npm shares the running kernel's SDK however telo was
-  installed, and its cached install is reused wherever the workspace is mounted or
-  copied.

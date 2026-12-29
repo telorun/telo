@@ -1,4 +1,0 @@
-units:
-  packages/ide-support: Added
-body: "Hovering a `retry` also lists the codes it never repeats, those the called kind
-  marks `retryable: false`."

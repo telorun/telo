@@ -1,6 +1,6 @@
 {
   "name": "@telorun/image-build",
-  "version": "0.13.0",
+  "version": "0.13.1",
   "description": "Build-only package for the image module: declares the dependencies its bundled controller inlines, and type-checks its sources. Never published.",
   "keywords": [
     "telo",

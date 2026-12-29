@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1 - 2026-12-29
+### Fixed
+* The published JavaScript holds no comment and is ASCII, so Node keeps it in memory at one byte per character; type declarations keep their documentation.
+
 ## 0.3.0 - 2026-12-13
 ### Added
 * A source archive: a workspace packed below src/ with telo-source.json first, in the application archive's container, bounds and listing digest — packSource and unpackSource in Node, ArchiveReader::new_source and unpack_source in Rust. Its paths never lie in node_modules, .telo or .git, and an application archive reader and a source archive reader each refuse the other's archive as archive-kind-mismatch.

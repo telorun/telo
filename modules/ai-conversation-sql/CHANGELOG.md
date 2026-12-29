@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.0 - 2026-12-29
+### Added
+* AiConversationSql.Store keeps background tasks in a <tablePrefix>tasks table, created by upgrading the schema from version 3 to 4 in place.
+### Fixed
+* The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.
+
 ## 0.10.0 - 2026-12-21
 ### Added
 * Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.

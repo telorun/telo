@@ -1,4 +1,0 @@
-units:
-  cli: Fixed
-body: Links in the package README open the guides they name instead of leading nowhere
-  on npm.

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.30.0 - 2026-12-29
+### Added
+* A client sends its credential and headers to its own origins only, and `egress` lists the destinations it may connect to.
+  - Breaking: a client with a `credential`, or a header that may identify it, needs a `http(s)://` `baseUrl` or the new `credentialOrigins`; without one it is `HTTP_CREDENTIAL_ORIGINS_MISSING`.
+  - Breaking: a request or redirect to another origin goes without them. List that server under `credentialOrigins` to send them there.
+  - `credentialOrigins` lists exact origins: a wildcard host is `HTTP_CREDENTIAL_ORIGIN_WILDCARD`.
+  - Breaking: a module passing `send` a `credential` needs a client naming an origin, or it is `ERR_HTTP_CREDENTIAL_ORIGINS_MISSING`; the client's `namesOrigin` says whether it does.
+  - `egress: [public]` refuses a private address, a name resolving to one and a redirect to one with `ERR_HTTP_EGRESS_DENIED`.
+  - A step's `retry:` raises at once a refused destination and an invalid URL.
+  - `proxy.noProxy` refuses an entry that can match nothing, as a port above 65535 or `10.0.0.300`.
+### Fixed
+* The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.
+
 ## 0.29.0 - 2026-12-26
 ### Added
 * Breaking: `ERR_NETWORK_CONNECTION_LOST` is split out of `ERR_NETWORK_UNREACHABLE`, so a catch list naming only the latter misses a lost connection; an unkeyed POST is retried only after the latter.

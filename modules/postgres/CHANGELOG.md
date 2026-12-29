@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.17.2 - 2026-12-29
+### Fixed
+* The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.
+
 ## 0.17.0 - 2026-12-21
 ### Added
 * A text, varchar, char or citext column takes collation (collation: C), and Schema.ledger is evaluated at creation so a library can name it from a variable.

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.3 - 2026-12-29
+### Fixed
+* The package README's link to the versioning and releases guide opens the guide.
+* The published JavaScript holds no comment and is ASCII, so Node keeps it in memory at one byte per character; type declarations keep their documentation.
+
 ## 0.5.0 - 2026-12-13
 ### Added
 * A Helm chart's `dependencies[]` entry whose `repository` is `file://<relative dir>` leading to another chart anchor is an import edge, and `apply` (final and candidate) rewrites its plain `version` to that chart's new version, keeping the operator (`=`, `~`, `^`, `>=`); a compound range is left as written, as a cargo path dependency's requirement is. The chart's evidence vendors such dependencies offline into a scratch copy, ignoring the working copy's own `charts/` and `Chart.lock`, so a clean checkout digests the same bytes as a stale one. Helm evidence refuses a scratch directory or a Chart.lock it cannot remove rather than ignoring the failure.

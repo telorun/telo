@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.53.0 - 2026-12-29
+### Fixed
+* The server takes less memory: `Http.Reference` no longer holds its browser bundle, and the controller is ASCII code with no comment.
+
+  - `Http.Reference` streams its browser bundle from disk per request instead of holding about 4.7 MB of text for the application's life, and a missing bundle fails at init.
+
+  - The controller holds no comment and is ASCII, so Node keeps it at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.
+
 ## 0.52.0 - 2026-12-26
 ### Added
 * `listen.port` takes a port whose protocol runs over the one served: `acme.example/sync+http`, or `acme.example/sync+https` under `listen.tls`.

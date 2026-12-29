@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.17.0 - 2026-12-29
+### Fixed
+* The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.
+
 ## 0.16.0 - 2026-12-26
 ### Fixed
 * A token refresh returns the refreshed token when the store fails to release the refresh claim; the failure is logged.

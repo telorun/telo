@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0 - 2026-12-29
+### Added
+* The contract reports background tasks: Conversation.Task, the task event, the task-notification part, a cancel route and ERR_CONVERSATION_TASK_NOT_FOUND; ignore unknown part types.
+
 ## 0.7.0 - 2026-12-21
 ### Added
 * Its kinds state their role with `extends:` instead of `capability:`.

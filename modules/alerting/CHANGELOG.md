@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0 - 2026-12-29
+### Added
+* A notification whose receiver fails with a code marked `retryable: false` is `failed` at once instead of after 8 attempts.
+### Fixed
+* The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.
+
 ## 0.5.0 - 2026-12-26
 ### Added
 * Breaking for a receiver invoked directly: `Alerting.Notification` has a required `id`, the same on every attempt and equal to `ListNotifications`' id; pass `idempotencyKey: !cel "notification.id"` where a target takes a key.

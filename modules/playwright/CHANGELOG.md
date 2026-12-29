@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 - 2026-12-29
+### Added
+* A page led where its host may not connect fails with the new `ERR_PLAYWRIGHT_EGRESS_DENIED`, which a `retry:` raises at once, as it now does `ERR_PLAYWRIGHT_ORIGIN_REFUSED`.
+### Fixed
+* The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.
+
 ## 0.3.0 - 2026-12-26
 ### Added
 * Breaking: a step written `replay: false` is retried by a plain `retry:` only after a failure proving nothing ran; `telo check` refuses it in a queue handler, a durable body or a retried sequence.

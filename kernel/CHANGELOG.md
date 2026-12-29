@@ -1,5 +1,48 @@
 # Changelog
 
+## 0.151.0 - 2026-12-29
+### Added
+* A `retry:` raises a failure of a code marked `retryable: false` at once, `self.name` in a kind's own CEL is its declared `name` field, and `transportFetch` is exported.
+
+  - The failure stops every retry it passes through unchanged, one around a sequence included; a failure raised in its place is retried as before.
+  - One code marked both ways along `extends` is refused with `ERR_THROWS_RETRYABLE_INVALID`.
+  - `transportFetch` is a `fetch` following `TELO_EGRESS`. It replaces `assertPublicEgress`, which is gone: send the request with it instead of asserting its URL first.
+  - Breaking: `self.name` in a kind's template, `base:`, `inputs:` or `result:` is now the kind's own `name` field; write `self.metadata.name` for the resource's name.
+  - A definition reading an undeclared `self.name` is refused as `ERR_CEL_UNKNOWN_FIELD`; `dyn(self).name` and `'name' in self` no longer see the resource's name.
+* The Rust kernel refuses a broken reference at load with the findings `telo check` reports, and a `!ref` only it cannot resolve as `ERR_UNSUPPORTED_MANIFEST_FEATURE`, naming its field.
+### Fixed
+* A controller installed from npm shares the running kernel's SDK however telo was installed, and its cached install is reused wherever the workspace is mounted or copied.
+* A load refuses a schema nested past 100 levels at that schema, and a chain of references no longer makes a schema fail to compile.
+
+  - A schema that nests too deep refuses the load with `ERR_SCHEMA_NESTING_EXCEEDED`, naming the schema.
+  - A chain or ring of references no longer makes a schema fail to compile because of its length.
+  - Named shapes extending each other in a cycle read alike whichever is read first.
+  - The Rust kernel no longer aborts on a long chain of references.
+* A running application takes less memory: no parsed YAML, no generated validator source and no comments are kept, and a response `schema` is compiled once per schema, not once per request.
+
+  - A warm start of an application reaching a library with `migrations:` parses no YAML.
+  - `ctx.validateSchema` compiles each schema object once; a route with a response `schema` serves about 40 times the requests per second.
+  - Compiled validators keep no generated source: a cold start writes the cache and loads from the text it wrote.
+  - The published JavaScript holds no comment and is ASCII, so Node keeps it at one byte per character; no source maps ship.
+  - `buildControllerBundle` with `portable: true` cuts comments, escapes characters beyond ASCII and answers the license notices of the inlined code as `notices`.
+  - A module that exports code builds in a directory reached through a symbolic link, instead of failing with `ERR_CONTROLLER_BUILD_FAILED`.
+* `telo run` no longer fails on four manifests `telo check` accepted, boots a page of many elements in far less time, and points more failures at their line.
+
+  - A declaration written inline in a kind's `base:`, in a list or nested, is created for each resource of the kind.
+  - An inline declaration an `!if` or `!switch` chooses inside a template body is created, nested and list entries included.
+  - At shutdown, what the template body or `base:` of an imported kind declares goes down after the resource holding it, not before.
+  - `ctx.resolveContract` and `ctx.prepareDeclaration` follow a reference handed down through `base:`.
+  - They also follow one an `!if` or `!switch` chose inside an imported library, each import by its own inputs.
+  - `ctx.resolveContract` and `ctx.prepareDeclaration` read the application once, not again on every call.
+  - A failure at an inline declaration in a list, at any depth or beside an `!if`, is reported with its file and line.
+* Two processes staging one native file of a module at once no longer fail on Windows with `staging it failed: EPERM`: the copy already in place stands when it matches its pin.
+### Security
+* `TELO_EGRESS=public-only` judges the address each module and artifact fetch connects to, so a redirect or a name that resolves again to a private address is refused with no connection to it.
+
+  - It refuses every non-public range, and a private address written as IPv4-mapped, NAT64 or IPv4-compatible IPv6.
+  - Fetches under it connect directly, ignoring `HTTP_PROXY` and `HTTPS_PROXY`.
+  - `telo publish` judges the repository of a `vcs:` revision the same way.
+
 ## 0.150.0 - 2026-12-26
 ### Added
 * A named inline declaration is created under its own name, for `!ref` and `resources.<name>`; break: two of one name are `ERR_DUPLICATE_RESOURCE`, so rename or delete the inline name.

@@ -1,4 +1,0 @@
-units:
-  analyzer: Fixed
-body: "`telo check` is faster on a manifest with many CEL expressions and on a long
-  chain of imported libraries."

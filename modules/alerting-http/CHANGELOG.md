@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0 - 2026-12-29
+### Added
+* Breaking: an absolute `url` gets the `client`'s credential and headers only on that client's own origins; set its `baseUrl`, or list the server under its `credentialOrigins`.
+### Fixed
+* The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.
+
 ## 0.6.0 - 2026-12-26
 ### Added
 * Alert posts to a remote manager state `idempotent: true`, so a `retry:` around them repeats after any failure.

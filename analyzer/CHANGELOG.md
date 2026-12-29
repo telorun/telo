@@ -1,5 +1,64 @@
 # Changelog
 
+## 0.151.0 - 2026-12-29
+### Added
+* A code in `throws:` may say `retryable: false`, `self.name` in a kind's own CEL is its declared `name` field, and `HttpSource` takes the `fetch` it sends with.
+
+  - `retryable: false` is inherited per code; one code marked both ways along `extends` is `THROWS_RETRYABLE_INVALID`.
+  - The Rust analyzer reports `THROWS_RETRYABLE_INVALID` too.
+  - Breaking: `retryableMarkProblems` replaces `misplacedRetryableCodes` and `throwsRetryableInvalidMessage`.
+  - `new HttpSource(fetch)` and the fourth argument of `verifiedFetch` take the `fetch` that sends every request; without one the global `fetch` does.
+  - Breaking: `self.name` in a kind's template, `base:`, `inputs:` or `result:` is now the kind's own `name` field; write `self.metadata.name` for the resource's name.
+  - A condition or splice `key:` reading a field the kind does not declare is `CEL_UNKNOWN_FIELD`.
+  - A kind whose `schema:` is a `$ref` to a named shape beside its own `properties:` accepts the shape's fields too, as does a kind extending it.
+* `Loader.releaseParses()` frees every parsed YAML tree, and `createAjv` has an eighth configuration, `standalone`; no other configuration keeps generated source.
+  - `LoadedFile` has a `documentCount`, and `copyLoadedFile` copies one without parsing it.
+  - `createAjv('standalone')` is `primary` plus source, for writing the validator cache; `primary`, `filling` and `locating` keep none.
+* The Rust `telo check` reports broken references as the Node one does: `UNRESOLVED_REFERENCE`, `REFERENCE_KIND_MISMATCH`, `INVALID_REFERENCE`, `SCOPED_NAME_OUT_OF_REACH` and those of shape references.
+* `x-telo-context-from-referrer: "*"` reads every root bound where a resource is placed, and a library migration can replace a node by one of its members.
+
+  - `x-telo-context-from-referrer: "*"` is written on the `additionalProperties` of an `x-telo-context`, beside a mandatory `x-telo-context-withheld`; anything else is `CONTEXT_FROM_REFERRER_INVALID`.
+  - `x-telo-context-withheld` alone there refuses every root the region does not declare, those a region enclosing it binds included.
+  - A kind with `base:` inherits either from its parent's root `x-telo-context`, unless it writes an `additionalProperties` of its own there.
+  - A field evaluated at creation that reads a root bound by placement is refused naming the field and the `x-telo-eval` its kind has to declare.
+  - Breaking: a root named like an input is refused in a kind called without it — by its closed `inputType`, or by `inputs:` leaving it out — and in what it holds; take the input and hand it on.
+  - Breaking: the entry a template's `invoke:` names is refused what its kind withholds, a guarded read included; drop the read.
+  - A library whose own documents these rules refuse is refused by its own check, and named at its import as a warning once published; an application importing it still starts.
+  - Breaking: `accessorBindingNamesAt` / `delegatedBindingNamesAt` are now `accessorRootsAt` / `delegatedRootsAt`; read `.names` for the list.
+  - Breaking: a template handing on, with no `result:` or `inputs:`, an answer or inputs the other side's contract does not take is now `TEMPLATE_TARGET_MISMATCH`; write `result:` or `inputs:`.
+  - A library migration rule `move: { /ref: "" }` with `remove:` replaces the node by that member, and a member neither removed nor moved is `MIGRATION_FAILED`.
+  - `telo migrate` keeps the comments, quote styles and layout of everything a library migration leaves unchanged, at any nesting depth, and a renamed key stays where the old one stood with its comments.
+### Fixed
+* A schema nested past 100 levels is refused where it is written, and a chain of references no longer fails with a false `SCHEMA_COMPILE_ERROR`.
+  - `SCHEMA_NESTING_EXCEEDED` is reported when the file is read, once for each schema that nests too deep, at that schema.
+  - A chain or ring of references no longer makes a schema fail to compile with `SCHEMA_COMPILE_ERROR` because of its length.
+  - Findings of an application importing a module that did not load as written are held back until that module is fixed.
+  - Named shapes extending each other in a cycle read alike whichever is read first.
+  - The Rust `telo check` no longer aborts on a long chain of references.
+  - The Rust `telo check` refuses a document whose `kind` or `metadata.name` is not text.
+* `telo check` is faster on a manifest with many CEL expressions and on a long chain of imported libraries.
+* `telo check` no longer stops with an `internal:` error on six shapes of manifest, judges what a `base:` writes inline, and shows no generated name.
+
+  - Two imported libraries exporting a resource of one name, each holding an inline declaration with CEL, are each judged as their own.
+  - A resource that refers to itself, or to another whose value an `!if` or `!switch` inside it chooses, is judged in every configuration.
+  - An inline declaration written into a templated kind is judged where a loaded library writes an `!if` in any template body.
+  - A kind declared beside an `!if` or `!switch`, whose `resources:` nest inline declarations reading `self`, is judged.
+  - A kind or resource with no `metadata.name` beside an `!if` or `!switch` is reported as `MISSING_KIND_OR_NAME`.
+  - An `!if` nested in a branch its own condition shuts out is judged, in a template body too.
+  - A declaration written inline in a kind's `base:` is judged there: its fields, its CEL, its references and whether the slot takes its kind.
+  - What a `base:` hands to a slot of its parent is judged against what that slot binds, so a member it lacks is `CEL_UNKNOWN_FIELD`.
+  - A finding inside an inline declaration, or inside another library's exported instance, names the resource and place its author wrote.
+  - A library migration reaches every node of a library that re-exports the migrated kinds with `reexport: true`, and every node in a `base:`.
+  - In an application holding an `!if` or `!switch`, a reference one template body hands to another kind's body is no longer `UNRESOLVED_REFERENCE`.
+  - In an application holding an `!if` or `!switch`, an expression one template body hands to another is typed where that body reads it.
+  - In an application holding an `!if` or `!switch`, a templated kind written inline at a slot of a shared shape is judged as elsewhere.
+  - A templated or `base:` kind written inline without a name in a template body is judged as a named one: what is written into it is read where its own body places it.
+  - An expression a template body moves on inside an inline declaration is typed where its consumer wrote it, no longer refused as one that may be null.
+  - A node a library migration gives a kind is read by that kind's own migrations too, so a second `telo migrate` finds nothing more.
+  - An `!if` or `!switch` decided by a variable, in a list or slot of a template body, is judged per branch: no `internal:` error, no valid page refused, no error left to the run.
+  - With an `!if` or `!switch` anywhere, `telo check` of a screen of up to about 2,000 nodes takes time in proportion to them, and of templated kinds nested 20 deep seconds, not minutes.
+* The published JavaScript holds no comment and is ASCII, so Node keeps it in memory at one byte per character; type declarations keep their documentation.
+
 ## 0.150.0 - 2026-12-26
 ### Added
 * A manifest names what a `native:` entry ships with `!native-path`, a `native:` entry may be a whole directory, and a port protocol may name what it runs over.

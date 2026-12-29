@@ -1,5 +1,0 @@
-units:
-  message-format: Fixed
-body: The published JavaScript holds no comment and is ASCII, so Node keeps it at one
-  byte per character; the CLDR license notice of the built data is
-  `dist/cldr-data.js.LEGAL.txt`.

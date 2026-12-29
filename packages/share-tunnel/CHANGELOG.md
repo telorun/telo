@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1 - 2026-12-29
+### Fixed
+* The published JavaScript holds no comment and is ASCII, so Node keeps it in memory at one byte per character; type declarations keep their documentation.
+
 ## 0.2.0 - 2026-12-13
 ### Added
 * The credential provider port names what a token is for as `resource` (RFC 8707), the control plane's address, in place of `runnerUrl`: the request's `resource`, a `sign-in-required` answer's `resource` and the `startShareTunnel` option `resource`. Breaking for a provider written against `runnerUrl`.

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0 - 2026-12-29
+### Added
+* Robots.Fetch sends its client's credential to the client's own origins only and raises ERR_HTTP_EGRESS_DENIED, never read as unreachable, for a destination the client's egress refuses.
+  - Breaking: a credential or header goes only to the client's origins; list a site that needs them under the client's credentialOrigins.
+  - A destination the client's egress refuses throws ERR_HTTP_EGRESS_DENIED, declared retryable: false.
+### Fixed
+* The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.
+
 ## 0.5.0 - 2026-12-26
 ### Fixed
 * A `robots.txt` fetch whose connection is lost is still `unreachable` now that `Http.Request` reports it as `ERR_NETWORK_CONNECTION_LOST`.
