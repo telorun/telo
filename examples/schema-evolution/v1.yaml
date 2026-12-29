@@ -10,7 +10,7 @@ requires:
   # A host-path variable declaring `entry:` needs 0.121.0.
   # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
   telo: ">=0.128.0"
-imports: { SQLite: ../../modules/sqlite, Console: ../../modules/console }
+imports: { SQLite: oci://ghcr.io/telorun/sqlite@0.20.3#sha256-HwovXkuIEphaPS6elUTH2IVBunlAiN6jarM4-WmQxvo, Console: oci://ghcr.io/telorun/console@0.21.1#sha256-3fBRm5z2vX1e3VODt_0E7d2xMgvP0eOPa5kmGByIcbo }
 targets:
   - !ref appSchema
   - !ref report

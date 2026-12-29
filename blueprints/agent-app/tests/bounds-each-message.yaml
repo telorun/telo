@@ -10,14 +10,14 @@ metadata:
     are counted apart, and reading a conversation is not counted.
 imports:
   AgentApp: ..
-  AuthBearer: ../../../modules/auth-bearer
-  RateLimit: ../../../modules/rate-limit
-  CacheMemory: ../../../modules/cache-memory
-  Http: ../../../modules/http-server
-  HttpClient: ../../../modules/http-client
-  SQLite: ../../../modules/sqlite
+  AuthBearer: oci://ghcr.io/telorun/auth-bearer@0.10.0#sha256-pGg-pTwbI21ztDtoiJSAOZc5DremjNJRjnleqqZFEG8
+  RateLimit: oci://ghcr.io/telorun/rate-limit@0.16.1#sha256-DYqEm1PHVpEd3KlZKfZAd6jqjc4D_q3wnGs1JTgqwBg
+  CacheMemory: oci://ghcr.io/telorun/cache-memory@0.14.1#sha256-2nr5RJExSJIVQFCaiXzkdkumnjk2UjQA2f_IBN4DMj4
+  Http: oci://ghcr.io/telorun/http-server@0.53.0#sha256-X-fi8H1PDLCIhoQomoRrCSQ79DkSvgCkcwXPCG0XrrE
+  HttpClient: oci://ghcr.io/telorun/http-client@0.30.0#sha256-xtS3fDpBsmyIZo7WgMoNlYLMldA3GcG225wKWN_rBwI
+  SQLite: oci://ghcr.io/telorun/sqlite@0.20.3#sha256-HwovXkuIEphaPS6elUTH2IVBunlAiN6jarM4-WmQxvo
   Recording: ./__fixtures__/recording-model.yaml
-  Assert: ../../../modules/assert
+  Assert: oci://ghcr.io/telorun/assert@0.26.2#sha256-FTuCbnqsYdPSL8wys7tsoOPJ_ohQNQCx0OPA1LUct3g
 variables:
   scratchDir: { env: AGENT_APP_TEST_SCRATCH_DIR, type: string, x-telo-type: Telo.HostPath, default: .telo }
 ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }

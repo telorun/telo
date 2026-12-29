@@ -7,21 +7,21 @@ metadata:
     Scrape websites on a schedule and keep what they list: books from a catalogue, quotes with their authors, and tables of team statistics. A manager page adds and edits sites, starts and stops runs, shows run history, failures and linked files, and a records page searches everything collected.
 lang: en
 imports:
-  App: ../../modules/app
-  Crawl: ../../modules/crawl
+  App: oci://ghcr.io/telorun/app@0.12.1#sha256-wH6E93o9pdEsGmLb0x1S7uMdBUXr7GdtrqveTdKSAdE
+  Crawl: oci://ghcr.io/telorun/crawl@0.7.0#sha256-ADDuWJ-4H6L1m3_OdtpraT_fWq8XTUnCFatHBpzempM
   CrawlSqlite:
-    source: ../../modules/crawl-sqlite
+    source: oci://ghcr.io/telorun/crawl-sqlite@0.8.1#sha256-tR8Gjr0z7ywCKqqTpdXT1LGT0EUvNrBm5CaXOj9VYNo
     needs: { store: !ref state }
-  CrawlUi: ../../modules/crawl-ui
+  CrawlUi: oci://ghcr.io/telorun/crawl-ui@0.5.0#sha256-PGXf16KMUZLlyKDK4dttgOlPOCA7yHDi2XIAVJTQIqA
   Records: ./records.yaml
-  SQLite: ../../modules/sqlite
-  Crud: ../../modules/crud
-  CrudUi: ../../modules/crud-ui
-  Http: ../../modules/http-server
-  RateLimit: ../../modules/rate-limit
-  CacheMemory: ../../modules/cache-memory
-  Ui: ../../modules/ui
-  UiReact: ../../modules/ui-react
+  SQLite: oci://ghcr.io/telorun/sqlite@0.20.3#sha256-HwovXkuIEphaPS6elUTH2IVBunlAiN6jarM4-WmQxvo
+  Crud: oci://ghcr.io/telorun/crud@0.47.0#sha256-DyiwQbyFdDUaMceFbV97o1xReZhRMxRmJZFHLMdqhKE
+  CrudUi: oci://ghcr.io/telorun/crud-ui@0.19.0#sha256-2j0e4zwXw2Az9BHAUP-G1LJz9tmOdED06e7hU6WMxlA
+  Http: oci://ghcr.io/telorun/http-server@0.53.0#sha256-X-fi8H1PDLCIhoQomoRrCSQ79DkSvgCkcwXPCG0XrrE
+  RateLimit: oci://ghcr.io/telorun/rate-limit@0.16.1#sha256-DYqEm1PHVpEd3KlZKfZAd6jqjc4D_q3wnGs1JTgqwBg
+  CacheMemory: oci://ghcr.io/telorun/cache-memory@0.14.1#sha256-2nr5RJExSJIVQFCaiXzkdkumnjk2UjQA2f_IBN4DMj4
+  Ui: oci://ghcr.io/telorun/ui@0.24.0#sha256-Bf2wuJ8pbvKagEi5JT0clrWtDWddNaK1yqrzxe-CGXE
+  UiReact: oci://ghcr.io/telorun/ui-react@0.28.1#sha256-5UNytDV52x07qf_WaAP8iSUkqvTDEmLGa9fcTX07NDQ
 targets:
   # Started first: it creates the tables the pages read.
   - !ref worker

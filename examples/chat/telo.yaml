@@ -22,27 +22,27 @@ metadata:
 requires: { telo: ">=0.133.0" }
 lang: en
 imports:
-  Http: ../../modules/http-server
-  RateLimit: ../../modules/rate-limit
-  CacheMemory: ../../modules/cache-memory
-  HttpClient: ../../modules/http-client
-  Anthropic: ../../modules/anthropic
-  AiMcp: ../../modules/ai-mcp
-  Mcp: ../../modules/mcp-client
-  AiConversationSql: ../../modules/ai-conversation-sql
+  Http: oci://ghcr.io/telorun/http-server@0.53.0#sha256-X-fi8H1PDLCIhoQomoRrCSQ79DkSvgCkcwXPCG0XrrE
+  RateLimit: oci://ghcr.io/telorun/rate-limit@0.16.1#sha256-DYqEm1PHVpEd3KlZKfZAd6jqjc4D_q3wnGs1JTgqwBg
+  CacheMemory: oci://ghcr.io/telorun/cache-memory@0.14.1#sha256-2nr5RJExSJIVQFCaiXzkdkumnjk2UjQA2f_IBN4DMj4
+  HttpClient: oci://ghcr.io/telorun/http-client@0.30.0#sha256-xtS3fDpBsmyIZo7WgMoNlYLMldA3GcG225wKWN_rBwI
+  Anthropic: oci://ghcr.io/telorun/anthropic@0.20.0#sha256-t-RAZGv7ZZ04NAxnJUFgmQCcbcbd3iIEhJ2ZFGngUtk
+  AiMcp: oci://ghcr.io/telorun/ai-mcp@0.40.0#sha256-pEA2ZGuIHBCK-Z6tN-yrrJaaSLInnhr1LgINQFkOs-E
+  Mcp: oci://ghcr.io/telorun/mcp-client@0.21.2#sha256-RaXa77BiQYjBf-5eCr3zNQHLYlrexWAsroQqcpTG74Y
+  AiConversationSql: oci://ghcr.io/telorun/ai-conversation-sql@0.13.0#sha256-MT6K4ajfNA3mr8MS_-hs_NWVLkoxRgzT9Nqca6YVA4g
   # Not `AiChat`: an alias equal to the module's own name makes its private kinds
   # unreachable until that analyzer defect is fixed.
-  Chat: ../../modules/ai-chat
-  Conversation: ../../modules/conversation
-  RecordStreamSql: ../../modules/record-stream-sql
-  Scheduler: ../../modules/scheduler
-  BlobFs: ../../modules/blob-fs
-  MediaType: ../../modules/media-type
-  Fs: ../../modules/fs
-  SQLite: ../../modules/sqlite
-  Ui: ../../modules/ui
-  UiLucide: ../../modules/ui-lucide
-  UiReact: ../../modules/ui-react
+  Chat: oci://ghcr.io/telorun/ai-chat@0.17.0#sha256-0xZsNSE3sC3B-v7jpm7QDLUXTHAaN4iEu5nRdBsorJI
+  Conversation: oci://ghcr.io/telorun/conversation@0.8.0#sha256-Z7LQ2XIpgFawwg3XS5T-zo91GQf3Ua63pRNbKJXvS7w
+  RecordStreamSql: oci://ghcr.io/telorun/record-stream-sql@0.16.1#sha256-wNYco4S_aQ3kikVs5tlTAiPkU4bbHwZIIlWsVX7fjhU
+  Scheduler: oci://ghcr.io/telorun/scheduler@0.14.1#sha256-IpewJesIpawiy2kOGE1oO262MSqXq9pQQJBKEac6QE0
+  BlobFs: oci://ghcr.io/telorun/blob-fs@0.5.1#sha256-35AaJo4Mi_5BgCFOAEgK3FevZ_ZNbnMkWIFgpPEh4CU
+  MediaType: oci://ghcr.io/telorun/media-type@0.4.1#sha256-SPax5x-R_Lsdxo_M5UA3foWpEIBWw65QQnqNeMXBqig
+  Fs: oci://ghcr.io/telorun/fs@0.17.1#sha256-yTpLX4hliPcCTwkwKi3U_KakbMIsogUa_P33JiT13PM
+  SQLite: oci://ghcr.io/telorun/sqlite@0.20.3#sha256-HwovXkuIEphaPS6elUTH2IVBunlAiN6jarM4-WmQxvo
+  Ui: oci://ghcr.io/telorun/ui@0.24.0#sha256-Bf2wuJ8pbvKagEi5JT0clrWtDWddNaK1yqrzxe-CGXE
+  UiLucide: oci://ghcr.io/telorun/ui-lucide@0.21.0#sha256-4AW9slnQWI6CPIfBJTUMVfJBoEK14dvJ3cjocNRjWM8
+  UiReact: oci://ghcr.io/telorun/ui-react@0.28.1#sha256-5UNytDV52x07qf_WaAP8iSUkqvTDEmLGa9fcTX07NDQ
 targets:
   - !ref server
   - !ref journalExpiry

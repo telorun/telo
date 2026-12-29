@@ -13,19 +13,19 @@ metadata:
 requires: { telo: ">=0.133.0" }
 lang: en
 imports:
-  Http: ../../modules/http-server
-  HttpDispatch: ../../modules/http-dispatch
-  SQLite: ../../modules/sqlite
-  Crud: ../../modules/crud
-  CrudUi: ../../modules/crud-ui
-  DataModel: ../../modules/data-model
-  Font: ../../modules/font
-  I18n: ../../modules/i18n
-  Ui: ../../modules/ui
-  UiReact: ../../modules/ui-react
-  Radix: ../../modules/ui-react-radix
-  UiLucide: ../../modules/ui-lucide
-  TextDiff: ../../modules/text-diff
+  Http: oci://ghcr.io/telorun/http-server@0.53.0#sha256-X-fi8H1PDLCIhoQomoRrCSQ79DkSvgCkcwXPCG0XrrE
+  HttpDispatch: oci://ghcr.io/telorun/http-dispatch@0.25.0#sha256-Xzn2Dv9p_mKcTUQYBjx1i-fUefPhra6TZQ_fNUWB-o8
+  SQLite: oci://ghcr.io/telorun/sqlite@0.20.3#sha256-HwovXkuIEphaPS6elUTH2IVBunlAiN6jarM4-WmQxvo
+  Crud: oci://ghcr.io/telorun/crud@0.47.0#sha256-DyiwQbyFdDUaMceFbV97o1xReZhRMxRmJZFHLMdqhKE
+  CrudUi: oci://ghcr.io/telorun/crud-ui@0.19.0#sha256-2j0e4zwXw2Az9BHAUP-G1LJz9tmOdED06e7hU6WMxlA
+  DataModel: oci://ghcr.io/telorun/data-model@0.7.1#sha256-NjwjPucn_BadmoJTd4bPHkA2holvDzkKDzQ0DTY5TMY
+  Font: oci://ghcr.io/telorun/font@0.4.1#sha256-XByjB_NBVvC7QMfcB6v8c-YyvlNn09mKPDAkXVWfwis
+  I18n: oci://ghcr.io/telorun/i18n@0.4.1#sha256-eKZjRPtcbGpC2XoEysDndLFV_gxAH6DRMLGRDWAqm1c
+  Ui: oci://ghcr.io/telorun/ui@0.24.0#sha256-Bf2wuJ8pbvKagEi5JT0clrWtDWddNaK1yqrzxe-CGXE
+  UiReact: oci://ghcr.io/telorun/ui-react@0.28.1#sha256-5UNytDV52x07qf_WaAP8iSUkqvTDEmLGa9fcTX07NDQ
+  Radix: oci://ghcr.io/telorun/ui-react-radix@0.24.1#sha256-_hLAtYR6iz_-majk2QqrJTZaopLAz-mC8BclcH6ZzCQ
+  UiLucide: oci://ghcr.io/telorun/ui-lucide@0.21.0#sha256-4AW9slnQWI6CPIfBJTUMVfJBoEK14dvJ3cjocNRjWM8
+  TextDiff: oci://ghcr.io/telorun/text-diff@0.5.1#sha256-voVZAv6Ue6QU_dpRt5qrs-w3SuiWeNQUXDTGn6pDw8o
   # Two libraries of the example's own: its browser components, and the theme
   # the `/brand` mount draws with.
   Components: ./components

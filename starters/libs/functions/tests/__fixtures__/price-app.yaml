@@ -6,7 +6,7 @@ metadata:
     An application that calls the library's functions from its own CEL: in a
     route's response, with and without the optional argument.
 imports:
-  Http: ../../../../../modules/http-server
+  Http: oci://ghcr.io/telorun/http-server@0.53.0#sha256-X-fi8H1PDLCIhoQomoRrCSQ79DkSvgCkcwXPCG0XrrE
   Pricing: ../..
 targets:
   - !ref server

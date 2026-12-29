@@ -14,9 +14,9 @@ metadata:
         curl -s localhost:9100/token -H 'content-type: application/json' \
           -d '{"subject":"alice","audience":"http://localhost:8080/api","scope":"orders:read"}'
 imports:
-  Http: ../../modules/http-server
-  Jose: ../../modules/jose
-  KvStoreMemory: ../../modules/kv-store-memory
+  Http: oci://ghcr.io/telorun/http-server@0.53.0#sha256-X-fi8H1PDLCIhoQomoRrCSQ79DkSvgCkcwXPCG0XrrE
+  Jose: oci://ghcr.io/telorun/jose@0.5.1#sha256-O07blcruyNXuCwOzdyBWQMOaqZNWQCY3OJcRRIutY_I
+  KvStoreMemory: oci://ghcr.io/telorun/kv-store-memory@0.10.1#sha256-K50oSKPpWAsr151JyYu4EpjT-2a71hPn_RmmcJ3sLAc
 variables:
   issuer:
     env: ISSUER_URL

@@ -25,17 +25,17 @@ requires:
   # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
   telo: ">=0.128.0"
 imports:
-  Sql: ../../modules/sql
-  Postgres: ../../modules/postgres
-  Run: ../../modules/run
-  Console: ../../modules/console
-  Shell: ../../modules/shell
+  Sql: oci://ghcr.io/telorun/sql@0.35.2#sha256-WBNOgzjXsj6_XYO-5DIcrEbppQkHPVAEgTbcOurA96Q
+  Postgres: oci://ghcr.io/telorun/postgres@0.17.2#sha256-vrxdebSeDR6sQ8gm2K7K0kpzW0valvh66oeUAR9DxMs
+  Run: oci://ghcr.io/telorun/run@0.39.0#sha256-Oy86lK7tmF9ZoW6ur-Map5fsxTbaMCbeNLN6ht4ziF0
+  Console: oci://ghcr.io/telorun/console@0.21.1#sha256-3fBRm5z2vX1e3VODt_0E7d2xMgvP0eOPa5kmGByIcbo
+  Shell: oci://ghcr.io/telorun/shell@0.15.1#sha256-iZjlW7ejg9vnwFd8SFzdtJcSFhLcX8XLyVHlUeYoWWg
   S3: oci://ghcr.io/telorun/s3@0.8.0#sha256-utdJQwmumCl0orYETnVY1oA7ytOZuik8syMIRZ1t_8o
-  Embedding: ../../modules/embedding
-  VectorStore: ../../modules/vector-store
-  Durable: ../../modules/durable-local
-  Region: ../../modules/durable
-  Journal: ../../modules/durable-journal-postgres
+  Embedding: oci://ghcr.io/telorun/embedding@0.13.1#sha256-UfilWWrg4dBoUcqO1xdSO8V4lWgABJ_nQFAifHuKSZw
+  VectorStore: oci://ghcr.io/telorun/vector-store@0.12.1#sha256-KnTMwbgflT8Lh34yl1J8pb-GSUzDQrCWTgCwhZvHyqE
+  Durable: oci://ghcr.io/telorun/durable-local@0.11.1#sha256-L49wlObJrbSVDr5lW5u43gaCg8k1jHffvhpQ9uEkCGA
+  Region: oci://ghcr.io/telorun/durable@0.6.1#sha256-p2_HVsL1yKnLXnKIzKcFfUKByisADu2aMfflFkOIZz8
+  Journal: oci://ghcr.io/telorun/durable-journal-postgres@0.20.1#sha256--tDOKX614P1bujlSkCzk-dM6bXqOn3aw4D8_IJWIo_0
   Schema:
     source: ./hub-schema.yaml
     resources:

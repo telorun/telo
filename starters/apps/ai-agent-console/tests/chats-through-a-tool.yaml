@@ -9,9 +9,9 @@ metadata:
     is what shows the tool loop, the stored history and the three commands all
     work end to end, that each request asks the model for at most 1024 tokens — and that a provider failure leaves the chat running.
 imports:
-  App: ../../../../modules/app
-  Http: ../../../../modules/http-server
-  Assert: ../../../../modules/assert
+  App: oci://ghcr.io/telorun/app@0.12.1#sha256-wH6E93o9pdEsGmLb0x1S7uMdBUXr7GdtrqveTdKSAdE
+  Http: oci://ghcr.io/telorun/http-server@0.53.0#sha256-X-fi8H1PDLCIhoQomoRrCSQ79DkSvgCkcwXPCG0XrrE
+  Assert: oci://ghcr.io/telorun/assert@0.26.2#sha256-FTuCbnqsYdPSL8wys7tsoOPJ_ohQNQCx0OPA1LUct3g
 variables:
   scratchDir:
     env: AI_AGENT_CONSOLE_TEST_SCRATCH_DIR

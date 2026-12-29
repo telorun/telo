@@ -17,17 +17,17 @@ metadata:
 requires: { telo: ">=unreleased" }
 imports:
   Monitoring:
-    source: ../../blueprints/monitoring
+    source: oci://ghcr.io/telorun/blueprints/monitoring@0.9.1#sha256-UzdzH-jPCZZwkwUuz-D8sD5y7qb_3D36HvT6aJOL6cs
     resources: { connection: !ref db, mail: !ref mail }
     variables:
       port: !cel "ports.http"
       recipient: !cel "variables.recipient"
       groupWait: !cel "variables.groupWait"
-  Metrics: ../../modules/metrics-sqlite
-  AlertRules: ../../modules/alert-rules-sqlite
-  SQLite: ../../modules/sqlite
-  Mail: ../../modules/mail
-  Http: ../../modules/http-server
+  Metrics: oci://ghcr.io/telorun/metrics-sqlite@0.5.3#sha256-RxdsALty9qArz5Ld82ov_SuJ0jcfQu301T4SuBKq95E
+  AlertRules: oci://ghcr.io/telorun/alert-rules-sqlite@0.5.3#sha256-Qqc7cfbSxO4Losb-2hIOiZy_RYJrJ4WWtoXaxLGNK4A
+  SQLite: oci://ghcr.io/telorun/sqlite@0.20.3#sha256-HwovXkuIEphaPS6elUTH2IVBunlAiN6jarM4-WmQxvo
+  Mail: oci://ghcr.io/telorun/mail@0.5.1#sha256-fOQjTZ5K3_oru0a0Gq9dXVpCbIvIlvwN7p3hz35aOHY
+  Http: oci://ghcr.io/telorun/http-server@0.53.0#sha256-X-fi8H1PDLCIhoQomoRrCSQ79DkSvgCkcwXPCG0XrrE
 variables:
   dbFile:
     env: DB_FILE

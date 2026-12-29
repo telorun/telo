@@ -15,17 +15,17 @@ metadata:
 lang: en
 requires: { telo: ">=0.133.0" }
 imports:
-  App: ../../modules/app
-  Http: ../../modules/http-server
-  HttpDispatch: ../../modules/http-dispatch
-  HttpClient: ../../modules/http-client
-  Session: ../../modules/session
-  SQLite: ../../modules/sqlite
-  Crud: ../../modules/crud
-  DataModel: ../../modules/data-model
-  KvStoreSql: ../../modules/kv-store-sql
-  Ui: ../../modules/ui
-  UiReact: ../../modules/ui-react
+  App: oci://ghcr.io/telorun/app@0.12.1#sha256-wH6E93o9pdEsGmLb0x1S7uMdBUXr7GdtrqveTdKSAdE
+  Http: oci://ghcr.io/telorun/http-server@0.53.0#sha256-X-fi8H1PDLCIhoQomoRrCSQ79DkSvgCkcwXPCG0XrrE
+  HttpDispatch: oci://ghcr.io/telorun/http-dispatch@0.25.0#sha256-Xzn2Dv9p_mKcTUQYBjx1i-fUefPhra6TZQ_fNUWB-o8
+  HttpClient: oci://ghcr.io/telorun/http-client@0.30.0#sha256-xtS3fDpBsmyIZo7WgMoNlYLMldA3GcG225wKWN_rBwI
+  Session: oci://ghcr.io/telorun/session@0.7.0#sha256-rdWUgOXy3ahtTZM-Y2xV-EGf0mEyjjbq3ZydJu-EVyM
+  SQLite: oci://ghcr.io/telorun/sqlite@0.20.3#sha256-HwovXkuIEphaPS6elUTH2IVBunlAiN6jarM4-WmQxvo
+  Crud: oci://ghcr.io/telorun/crud@0.47.0#sha256-DyiwQbyFdDUaMceFbV97o1xReZhRMxRmJZFHLMdqhKE
+  DataModel: oci://ghcr.io/telorun/data-model@0.7.1#sha256-NjwjPucn_BadmoJTd4bPHkA2holvDzkKDzQ0DTY5TMY
+  KvStoreSql: oci://ghcr.io/telorun/kv-store-sql@0.22.1#sha256-kppwkhlFvGSKSxY_CGgNVtgJbQpdz7idmXBPm3a_Lp0
+  Ui: oci://ghcr.io/telorun/ui@0.24.0#sha256-Bf2wuJ8pbvKagEi5JT0clrWtDWddNaK1yqrzxe-CGXE
+  UiReact: oci://ghcr.io/telorun/ui-react@0.28.1#sha256-5UNytDV52x07qf_WaAP8iSUkqvTDEmLGa9fcTX07NDQ
 variables:
   providerUrl:
     env: PROVIDER_URL
