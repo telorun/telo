@@ -110,6 +110,80 @@ async function editor(form = draftForm(), more: Record<string, unknown> = {}, ex
 }
 
 const title = (r: Rendered) => r.parts("input")[0];
+
+const postSchema = { type: "object", properties: { id: { type: "string" }, title: { type: "string" }, body: { type: "string" } } };
+
+/** The writes and presses of the draft editor beside its autosave: `Publish`, a `POST` to another path. */
+const publish = {
+  mutation: mutationSpec("/api/posts/{id}/publish", publishSchema, { url: address("/api/posts/{id}/publish", { id: input("id") }) }),
+  inputs,
+  label: "Publish",
+  failure: defaultFailure,
+};
+
+/** The editor over a collection answering `ETag`s, its draft read again when the window is focused; `placed` draws the draft's query where the test wants it, `form` and `autosave` replace members of the form. */
+async function guardedEditor(
+  debounce: number,
+  placed: (draft: unknown) => unknown = (draft) => draft,
+  { form = {}, autosave = {}, more = {} }: { form?: Record<string, unknown>; autosave?: Record<string, unknown>; more?: Record<string, unknown> } = {},
+) {
+  const draft = draftQuery(draftForm({ debounce, ...autosave }, form));
+  const opened = await render({
+    path: "/posts/1",
+    collections: { "/api/posts": [{ id: "1", title: "First post", body: "Hello", ...more }] },
+    answers: { "/api/posts/1/publish": () => new Response(null, { status: 204 }) },
+    pages: { "/posts/{id}": { title: "Edit post", children: [placed({ ...draft, query: { ...draft.query, schema: postSchema, reloadOn: ["focus"] } })] } },
+  } as never);
+  rendered = opened;
+  const exchanged = (method: string) => opened.exchanges.filter((each) => each.request === `${method} /api/posts/1`);
+  return {
+    first: exchanged("GET")[0].etag,
+    puts: () => exchanged("PUT").map((each) => each.ifMatch),
+    elsewhere: async (change: Record<string, unknown>) => (await fetch("/api/posts/1", { method: "PATCH", body: JSON.stringify(change) })).headers.get("etag"),
+    stored: async () => await (await fetch("/api/posts/1")).json(),
+    /** The writes answered, in order. */
+    writes: () => opened.exchanges.map((each) => each.request).filter((each) => !each.startsWith("GET") && !each.startsWith("PATCH")),
+    /** The last body sent to the draft. */
+    lastPut: () => opened.sent.findLast((each) => each.request === "PUT /api/posts/1")?.body,
+    /** Keep the page's requests of a method to the draft from reaching the server until released. */
+    hold: (method: string) => {
+      const platform = globalThis.fetch;
+      const waiting: (() => void)[] = [];
+      globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+        const { pathname } = new URL(String(input), window.location.href);
+        if ((init?.method ?? "GET") !== method || pathname !== "/api/posts/1") return platform(input, init);
+        return new Promise<Response>((resolve, reject) => waiting.push(() => void platform(input, init).then(resolve, reject)));
+      }) as typeof fetch;
+      return {
+        waiting: () => waiting.length,
+        release: async () => {
+          globalThis.fetch = platform;
+          for (const go of waiting.splice(0)) go();
+          await opened.settle();
+        },
+      };
+    },
+    /** Answer the next save with a 503 without storing it, another session's change landing meanwhile. */
+    failNext: (change: Record<string, unknown>) => {
+      const platform = globalThis.fetch;
+      globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method !== "PUT") return platform(input, init);
+        globalThis.fetch = platform;
+        await platform("/api/posts/1", { method: "PATCH", body: JSON.stringify(change) });
+        return unavailable();
+      }) as typeof fetch;
+    },
+    /** What the form says of its last write. */
+    says: () => ({ state: opened.part("form").getAttribute("data-state"), unsaved: opened.part("form").getAttribute("data-dirty"), failures: opened.parts("mutation-failure").length, retry: opened.parts("retry").length }),
+    focus: async () => {
+      await act(async () => window.dispatchEvent(new Event("focus")));
+      await opened.settle();
+    },
+  };
+}
+const field = (at: number) => rendered!.parts("input")[at] as HTMLInputElement;
+const refusedState = { state: "error", unsaved: "true", failures: 1, retry: 1 };
+const savedState = { state: "idle", unsaved: null, failures: 0, retry: 0 };
 const shape = (server: Server) => server.writes.map((write) => [write.method, write.path, write.body]);
 
 describe("a form's autosave", () => {
@@ -261,6 +335,235 @@ describe("a form's autosave", () => {
     finish(json({ title: "Second", body: "Hello" }));
     await rendered!.settle();
     expect((title(rendered!) as HTMLInputElement).value).toBe("Second, longer");
+  });
+
+  it("is refused over a change read again on focus to the field being typed, draws the failure, and is sent by the retry", async () => {
+    const { first, puts, elsewhere, stored } = await guardedEditor(60000);
+    await rendered!.enter(title(rendered!), "My title");
+    const theirs = await elsewhere({ title: "Their title" });
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    await rendered!.settle();
+    await rendered!.commit(title(rendered!), "blur");
+    expect([puts(), rendered!.part("mutation-failure").textContent, (title(rendered!) as HTMLInputElement).value, (await stored()).title]).toEqual([
+      [first],
+      "ERR_CRUD_PRECONDITION_FAILED" + "The record was changed by someone else. Review it and save again.",
+      "My title",
+      "Their title",
+    ]);
+    await rendered!.click(rendered!.part("retry"));
+    expect([puts(), rendered!.parts("retry"), (await stored()).title]).toEqual([[first, theirs], [], "My title"]);
+  });
+
+  it("is not sent again by the read a refusal starts, though that read moves another field", async () => {
+    const { first, puts, elsewhere, stored } = await guardedEditor(0);
+    await elsewhere({ title: "Their title", body: "Their body" });
+    await rendered!.enter(title(rendered!), "My title");
+    expect([puts(), rendered!.parts("input").map((each) => (each as HTMLInputElement).value), rendered!.parts("retry").length, (await stored()).title]).toEqual([
+      [first],
+      ["My title", "Their body"],
+      1,
+      "Their title",
+    ]);
+  });
+
+  describe("refused over a change to the field typed in", () => {
+    /** The editor with "My title" typed over another session's title, refused, and the draft read since. */
+    const refusedEditor = async (options: Parameters<typeof guardedEditor>[2] = {}) => {
+      const draft = await guardedEditor(0, undefined, options);
+      const theirs = await draft.elsewhere({ title: "Their title" });
+      await rendered!.enter(field(0), "My title");
+      return { ...draft, theirs };
+    };
+
+    it("sends nothing for a letter typed while the refused write was in flight", async () => {
+      const { first, puts, elsewhere, stored, hold, says } = await guardedEditor(0);
+      const held = hold("PUT");
+      await rendered!.enter(field(0), "My title");
+      await rendered!.enter(field(0), "My title,");
+      await elsewhere({ title: "Their title" });
+      expect(held.waiting()).toBe(1);
+      await held.release();
+      expect([puts(), (await stored()).title, field(0).value, says()]).toEqual([[first], "Their title", "My title,", refusedState]);
+    });
+
+    it("sends nothing while typing goes on or another field is edited, and the retry stores the newest text", async () => {
+      const { first, theirs, puts, stored, says } = await refusedEditor();
+      await rendered!.enter(field(0), "My title, longer");
+      await rendered!.enter(field(1), "My body");
+      await rendered!.commit(field(1), "blur");
+      expect([puts(), says()]).toEqual([[first], refusedState]);
+      await rendered!.click(rendered!.part("retry"));
+      expect([puts(), await stored(), says()]).toEqual([[first, theirs], { id: "1", title: "My title, longer", body: "My body" }, savedState]);
+      await rendered!.enter(field(0), "My last title");
+      expect([puts().length, (await stored()).title]).toEqual([3, "My last title"]);
+    });
+
+    it("ends with nothing sent once the value the server holds is entered", async () => {
+      const { first, puts, says } = await refusedEditor();
+      await rendered!.enter(field(0), "Their title");
+      expect([puts(), says()]).toEqual([[first], savedState]);
+    });
+
+    it("stays drawn through a change to a property clearAnswerOn lists", async () => {
+      const { says } = await refusedEditor({ form: { clearAnswerOn: ["title"] } });
+      await rendered!.enter(field(0), "My title, longer");
+      expect(says()).toEqual(refusedState);
+    });
+
+    it("is saved first by a publish, which then goes", async () => {
+      const { stored, writes } = await refusedEditor({ form: { onSubmit: publish, afterSubmit: "keep" } });
+      await rendered!.click(rendered!.part("submit"));
+      expect([writes(), (await stored()).title]).toEqual([["PUT /api/posts/1", "PUT /api/posts/1", "POST /api/posts/1/publish"], "My title"]);
+    });
+
+    it("publishes nothing where another change came between the read and the press", async () => {
+      const { elsewhere, stored, writes, says } = await refusedEditor({ form: { onSubmit: publish, afterSubmit: "keep" } });
+      await elsewhere({ title: "Their second title" });
+      await rendered!.click(rendered!.part("submit"));
+      expect([writes(), (await stored()).title, says()]).toEqual([["PUT /api/posts/1", "PUT /api/posts/1"], "Their second title", refusedState]);
+    });
+
+    it("overwrites no change to another field that the read a retry waits for brings", async () => {
+      const { first, puts, elsewhere, stored, hold } = await guardedEditor(0);
+      await elsewhere({ title: "Their title" });
+      const read = hold("GET");
+      await rendered!.enter(field(0), "My title");
+      expect([puts(), read.waiting()]).toEqual([[first], 1]);
+      await elsewhere({ body: "Their body" });
+      await rendered!.click(rendered!.part("retry"));
+      expect(puts()).toEqual([first]);
+      await read.release();
+      expect(await stored()).toEqual({ id: "1", title: "My title", body: "Their body" });
+    });
+  });
+
+  it("goes by itself once the read after a refusal changes another field alone, holding both changes", async () => {
+    const { first, puts, elsewhere, stored, says } = await guardedEditor(0);
+    const theirs = await elsewhere({ body: "Their body" });
+    await rendered!.enter(field(0), "My title");
+    expect([puts(), await stored(), field(1).value, says()]).toEqual([[first, theirs], { id: "1", title: "My title", body: "Their body" }, "Their body", savedState]);
+  });
+
+  it("holds a publish whose own flush is refused, the refusal staying drawn with nothing sent by itself, and the next press goes through", async () => {
+    const { elsewhere, stored, writes, says } = await guardedEditor(60000, undefined, { form: { onSubmit: publish, afterSubmit: "keep" } });
+    await elsewhere({ body: "Their body" });
+    await rendered!.enter(field(0), "My title");
+    await rendered!.click(rendered!.part("submit"));
+    expect([writes(), field(1).value, says()]).toEqual([["PUT /api/posts/1"], "Their body", refusedState]);
+    await rendered!.click(rendered!.part("submit"));
+    expect([writes(), await stored()]).toEqual([["PUT /api/posts/1", "PUT /api/posts/1", "POST /api/posts/1/publish"], { id: "1", title: "My title", body: "Their body" }]);
+  });
+
+  it("is held by a refusal of the form's own onSubmit at the path it reads", async () => {
+    const save = { ...publish, label: "Save", mutation: mutationSpec("/api/posts/{id}", saveSchema, { method: "PUT", url: address("/api/posts/{id}", { id: input("id") }) }) };
+    const { elsewhere, stored, writes, hold, says } = await guardedEditor(0, undefined, { form: { onSubmit: save, afterSubmit: "keep" } });
+    const held = hold("PUT");
+    await rendered!.click(rendered!.part("submit"));
+    await rendered!.enter(field(0), "My title");
+    await elsewhere({ title: "Their title" });
+    await held.release();
+    await rendered!.enter(field(0), "My title, longer");
+    // The write the title was held in is dropped behind the refused one, and says so beside it.
+    expect([writes(), (await stored()).title, says()]).toEqual([["PUT /api/posts/1"], "Their title", { ...refusedState, failures: 2 }]);
+  });
+
+  it.each([
+    ["the field typed in", { title: "Their title" }, ["PUT /api/posts/1"], { title: "Their title", body: "Hello" }],
+    ["another field", { body: "Their body" }, ["PUT /api/posts/1", "POST /api/posts/1/publish"], { title: "My title", body: "Their body" }],
+  ])("is sent before a publish after it failed and a read brought a change to %s", async (_name, change, sent, left) => {
+    const { stored, writes, failNext, says } = await guardedEditor(0, undefined, { form: { onSubmit: publish, afterSubmit: "keep" } });
+    failNext(change);
+    await rendered!.enter(field(0), "My title");
+    expect([writes(), says()]).toEqual([[], refusedState]);
+    await rendered!.click(rendered!.part("submit"));
+    expect([writes(), await stored()]).toEqual([sent, { id: "1", ...left }]);
+  });
+
+  it("sends a date-time left alone as it was last read, seconds included", async () => {
+    const at = "2026-10-01T09:30:15Z";
+    const when = { type: "string", format: "date-time", title: "At" };
+    const { first, puts, lastPut, stored, elsewhere, focus } = await guardedEditor(0, undefined, {
+      more: { at },
+      form: { schema: { ...draftSchema, properties: { ...draftSchema.properties, at: when } }, fields: ["title", "body", "at"].map((property) => ({ type: "input", property, label: property, control: "auto" })) },
+      autosave: { inputs: { ...inputs, at: values("at") } },
+    });
+    await rendered!.enter(field(0), "My title");
+    expect([lastPut(), (await stored()).at]).toEqual([{ id: "1", title: "My title", body: "Hello", at }, at]);
+    // A change its control shows nothing of is read all the same.
+    const theirs = await elsewhere({ at: "2026-10-01T09:30:45Z" });
+    await focus();
+    await rendered!.enter(field(0), "My last title");
+    expect([puts()[0], puts().at(-1), (await stored()).at]).toEqual([first, theirs, "2026-10-01T09:30:45Z"]);
+  });
+
+  it("is guarded by the answer its inputs read beside the values: a submit waiting for a read that changes it is refused, and the next press sends what was read", async () => {
+    const save = {
+      ...publish,
+      inputs: { ...inputs, status: boundTo("data", "status") },
+      mutation: mutationSpec("/api/posts/{id}", saveSchema, { method: "PUT", url: address("/api/posts/{id}", { id: input("id") }) }),
+    };
+    const { first, puts, elsewhere, stored } = await guardedEditor(0, undefined, { more: { status: "draft" }, form: { autosave: null, onSubmit: save, afterSubmit: "keep" } });
+    await rendered!.enter(field(0), "My title");
+    const theirs = await elsewhere({ status: "reviewed" });
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+      rendered!.part("submit").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
+    });
+    await rendered!.settle();
+    expect([puts(), (await stored()).status]).toEqual([[first], "reviewed"]);
+    await rendered!.click(rendered!.part("submit"));
+    expect([puts(), await stored()]).toEqual([[first, theirs], { id: "1", title: "My title", body: "Hello", status: "reviewed" }]);
+  });
+
+  describe("beside a write that stores another record than the form reads", () => {
+    it("keeps a typed value through the next read after an autosave to a path of its own, and sends it again", async () => {
+      const elsewhereSaved = mutationSpec("/draft", saveSchema, { method: "PUT", url: address("/draft") });
+      const { focus, elsewhere, says } = await guardedEditor(0, undefined, { autosave: { mutation: elsewhereSaved } });
+      rendered!.answer("/draft", () => new Response(null, { status: 204 }));
+      await rendered!.enter(field(0), "My title");
+      await elsewhere({ body: "Their body" });
+      await focus();
+      expect(rendered!.sent.filter((each) => each.request === "PUT /draft").map((each) => each.body)).toEqual([
+        { id: "1", title: "My title", body: "Hello" },
+        { id: "1", title: "My title", body: "Their body" },
+      ]);
+      expect([field(0).value, says()]).toEqual(["My title", savedState]);
+    });
+
+    it("keeps a typed value through the next read after a submit kept open", async () => {
+      const report = { ...publish, label: "Report", mutation: mutationSpec("/report", publishSchema, { url: address("/report") }) };
+      const { focus, elsewhere } = await guardedEditor(0, undefined, { form: { autosave: null, onSubmit: report, afterSubmit: "keep" } });
+      rendered!.answer("/report", () => new Response(null, { status: 204 }));
+      await rendered!.enter(field(0), "My title");
+      await rendered!.click(rendered!.part("submit"));
+      await elsewhere({ body: "Their body" });
+      await focus();
+      expect([field(0).value, field(1).value]).toEqual(["My title", "Their body"]);
+    });
+  });
+
+  it("carries each save's own ETag through the reads its saves start, whatever the server made of the value", async () => {
+    const tagged = (body: unknown, etag: string) => new Response(body === null ? null : JSON.stringify(body), { status: body === null ? 204 : 200, headers: { etag } });
+    const server = await editor();
+    await rendered!.enter(title(rendered!), "Unguarded");
+    server.respond = () => tagged(null, '"v2"');
+    let finish: (response: Response) => void = () => {};
+    server.read = () => new Promise<Response>((resolve) => (finish = resolve));
+    await rendered!.enter(title(rendered!), "Second");
+    await rendered!.enter(title(rendered!), "Second, longer");
+    finish(tagged({ title: "SECOND", body: "Hello" }, '"v2"'));
+    await rendered!.settle();
+    expect([rendered!.exchanges.filter((each) => each.request.startsWith("PUT")).at(-1)?.ifMatch, shape(server).at(-1)?.[2]]).toEqual(['"v2"', { id: "1", title: "Second, longer", body: "Hello" }]);
+  });
+
+  it("carries the form's ETag when it is sent just after its tab is hidden", async () => {
+    const { first, puts } = await guardedEditor(60000, (draft) => ({ type: "tabs", fill: false, tabs: [{ key: "a", text: "Draft", children: [draft] }, { key: "b", text: "Beside", children: [{ type: "text", text: "Beside" }] }] }));
+    const typed = title(rendered!);
+    await rendered!.enter(typed, "My title");
+    await rendered!.click(rendered!.parts("tab").find((each) => each.textContent === "Beside")!);
+    expect([typed.closest("[hidden]") === null, puts()]).toEqual([false, []]);
+    await rendered!.commit(typed, "blur");
+    expect(puts()).toEqual([first]);
   });
 
   it("is flushed and waited for by a submit, which is not sent when it fails", async () => {

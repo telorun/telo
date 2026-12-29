@@ -1,0 +1,7 @@
+# Hands the page a component whose `url` is an address, which the page leaves
+# without its `{id}`.
+kind: Telo.Application
+metadata: { name: InvalidComponentSupplied }
+imports:
+  Desk: ../../acme-desk
+  Viewer: { source: ./viewer, resources: { editor: !ref Desk.editor } }

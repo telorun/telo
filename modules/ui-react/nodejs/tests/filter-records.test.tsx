@@ -101,6 +101,22 @@ describe("a filter over related records", () => {
     await rendered.click(rendered.fixture("notify"));
     expect(asked(rendered, "GET /api/posts?limit=100&facet")).toHaveLength(2);
   });
+
+  it("reads nothing out of sight, and its choices, present values and labels again as it is shown", async () => {
+    const held = bar([field("authorId", "eq", { options: authorsSource, values: "present" }), field("reviewerId", "eq", { options: authorsSource })]);
+    rendered = await show([{ type: "tabs", fill: false, tabs: [{ key: "a", text: "Posts", children: [held] }, { key: "b", text: "Beside", children: [component("HostProbe", { basePath: { value: "/api/authors" } })] }] }]);
+    const choose = (tab: string) => rendered!.click(rendered!.parts("tab").find((each) => each.textContent === tab) as HTMLElement);
+    const [present, all] = rendered.parts("filter-select");
+    expect([await rendered.choices(present), await rendered.choices(all)]).toEqual([["Any", "Ada (2)", "Grace (1)"], ["Any", "Ada", "Grace"]]);
+    await choose("Beside");
+    await fetch("/api/authors/1", { method: "PATCH", body: JSON.stringify({ name: "Ada L." }) });
+    await fetch("/api/posts/3", { method: "PATCH", body: JSON.stringify({ authorId: 2 }) });
+    const before = asked(rendered, "GET").length;
+    await rendered.click(rendered.fixture("notify"));
+    expect(asked(rendered, "GET").length).toBe(before);
+    await choose("Posts");
+    expect([await rendered.choices(present), await rendered.choices(all)]).toEqual([["Any", "Ada L. (1)", "Grace (2)"], ["Any", "Ada L.", "Grace"]]);
+  });
 });
 
 describe("a filter on whether a property is absent", () => {

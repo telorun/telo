@@ -40,6 +40,7 @@
  * Browser-safe: no Node built-ins.
  */
 import { appendConcreteKey } from "@telorun/sdk";
+import { argumentPlacesAt } from "./call-arguments.js";
 import type { ThrowsCodeMeta } from "./resolve-throws-union.js";
 import { drivenReads } from "./caught-member.js";
 import type { ReadReporter } from "./read-place.js";
@@ -144,9 +145,13 @@ export function retryForTargetField(retryFor: RetryForSlot): string {
 
 /** What `x-telo-retry-for` reads: the throws of what the slot it names
  *  dispatches, as a catch list reads its handler's. */
-export const retryForReads: ReadReporter = ({ node }) => {
+export const retryForReads: ReadReporter = ({ node, schema }) => {
   const slot = topLevelField(readRetryFor(node)?.slot);
-  return slot !== undefined ? [{ kind: "reference", keys: [slot], transitive: true, reads: drivenReads }] : [];
+  if (slot === undefined) return [];
+  return [
+    { kind: "reference", keys: [slot], transitive: true, reads: drivenReads },
+    ...argumentPlacesAt(schema, [slot]).map((place) => ({ kind: "value" as const, keys: place })),
+  ];
 };
 
 export interface RetryForProblem {

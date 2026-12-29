@@ -1,7 +1,8 @@
 import { useContext, useEffect, useMemo, useReducer, useRef } from "react";
 import { evaluate, readsRoot, type Binding } from "./delegated.js";
 import { pageClock, type ClockSite } from "./page-clock.js";
-import { RootsContext, VisibleContext } from "./renderer-context.js";
+import { RootsContext } from "./renderer-context.js";
+import { useInView } from "./sight.js";
 import type { Roots } from "./scope.js";
 
 const scanned = new WeakMap<object, readonly Binding[]>();
@@ -48,7 +49,7 @@ export function outcomeKey(bindings: readonly Binding[], roots: Roots): string {
  * time, when it is next drawn.
  */
 export function useClockSite(reads: boolean, result: () => string): void {
-  const visible = useContext(VisibleContext);
+  const visible = useInView();
   const [, redraw] = useReducer((count: number) => count + 1, 0);
   const latest = useRef(result);
   latest.current = result;

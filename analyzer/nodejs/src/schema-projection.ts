@@ -868,7 +868,7 @@ export type ProjectionTrail = ReadonlyMap<string, Record<string, any>>;
 export type ProjectionLookup =
   | { readonly manifest: Record<string, any>; readonly trail?: ProjectionTrail }
   | { readonly ambiguous: true }
-  | { readonly injected: true }
+  | { readonly injected: true; readonly input: string }
   | undefined;
 
 /**
@@ -1055,7 +1055,7 @@ export function projectionScopeOf(
     trail: ProjectionTrail | undefined,
   ): ProjectionLookup {
     const entry = module === undefined ? undefined : trail?.get(module);
-    if (!entry) return { injected: true };
+    if (!entry) return { injected: true, input: name };
     const value = readSuppliedResources(entry)[name];
     return value === undefined ? undefined : scope.resolveManifest(value, entry, trail);
   }
@@ -1131,6 +1131,9 @@ export type ProjectionFailure =
       readonly reason: "injected";
       readonly pointer: string;
       readonly name: string;
+      /** The resource input the walk stopped at: the one the name stands for,
+       *  past every import supplying another. Absent for a need. */
+      readonly input?: string;
       readonly via?: ProjectionHop;
     }
   /** An ENTRY of the projected declaration references a shape that could not be
@@ -1251,9 +1254,8 @@ function followReference(
   const found = run.scope.resolveManifest(value, holder.scope, holder.trail);
   if (!found) return { reason: "unresolved", pointer: anchor, name, ...hop };
   if ("ambiguous" in found) return { reason: "ambiguous", pointer: anchor, name, ...hop };
-  if ("injected" in found || isInjectedDeclaration(found.manifest as ResourceManifest)) {
-    return { reason: "injected", pointer: anchor, name, ...hop };
-  }
+  if ("injected" in found) return { reason: "injected", pointer: anchor, name, input: found.input, ...hop };
+  if (isInjectedDeclaration(found.manifest as ResourceManifest)) return { reason: "injected", pointer: anchor, name, ...hop };
   if (typeof found.manifest.kind !== "string") return { reason: "unresolved", pointer: anchor, name, ...hop };
   return { declaration: found.manifest, scope: found.manifest, trail: found.trail };
 }
@@ -1387,15 +1389,78 @@ export function readDeclarationValuesAt(
   segments: readonly string[],
   scope: ProjectionScope,
 ): DeclarationReading {
-  const run: Derivation = { scope, consumer };
-  const out: DeclarationValue[] = [];
-  let unresolved = false;
-  const start: Holder = { declaration: consumer, scope: consumer };
+  return readFromConsumer(consumer, segments, scope);
+}
+
+/** Where a location leaves the library writing it: the resource input its walk
+ *  reached, and the segments still to read in what an import supplies there. */
+export interface InputCrossing {
+  readonly input: string;
+  readonly rest: readonly string[];
+}
+
+/** Every resource input of its own library `segments` reaches from `consumer`,
+ *  by the rule {@link declarationValuesAt} follows. */
+export function inputCrossingsAt(
+  consumer: Record<string, any>,
+  segments: readonly string[],
+  scope: ProjectionScope,
+): InputCrossing[] {
+  const crossings: InputCrossing[] = [];
+  readFromConsumer(consumer, segments, scope, crossings);
+  return crossings;
+}
+
+/** What a location reads past `crossing`, in what the import `entry` supplies
+ *  for that input: the values it reaches there, and each resource input of the
+ *  importing library it reaches in turn. Nothing where `entry` supplies none. */
+export function suppliedValuesAt(
+  entry: Record<string, any>,
+  crossing: InputCrossing,
+  scope: ProjectionScope,
+): DeclarationReading & { readonly crossings: readonly InputCrossing[] } {
+  const crossings: InputCrossing[] = [];
+  const supplied = readSuppliedResources(entry);
+  const start: Walked = {
+    value: supplied[crossing.input],
+    holder: { declaration: entry, scope: entry },
+    inner: ["resources", crossing.input],
+    atReference: true,
+    anchor: "",
+  };
+  const reading = readLocation(entry, start, [entry, supplied], [], crossing.rest, false, scope, crossings);
+  return { ...reading, crossings };
+}
+
+function readFromConsumer(
+  consumer: Record<string, any>,
+  segments: readonly string[],
+  scope: ProjectionScope,
+  crossings?: InputCrossing[],
+): DeclarationReading {
+  const holder: Holder = { declaration: consumer, scope: consumer };
   // A consumer whose reference sites cannot be read still holds its own fields:
   // nothing in it is crossed, and every path is read as data.
-  const ownSlots = referenceSlotsOf(start, [], run, "");
-  if (isFailure(ownSlots)) unresolved = true;
-  const slots = isFailure(ownSlots) ? [] : ownSlots;
+  const ownSlots = referenceSlotsOf(holder, [], { scope, consumer }, "");
+  const start: Walked = { value: consumer, holder, inner: [], atReference: false, anchor: "" };
+  return readLocation(consumer, start, [], isFailure(ownSlots) ? [] : ownSlots, segments, isFailure(ownSlots), scope, crossings);
+}
+
+/** The one walk of a location, from `start` in `consumer`; `crossings`, when
+ *  given, gathers each resource input it stops at. */
+function readLocation(
+  consumer: Record<string, any>,
+  start: Walked,
+  startContainers: readonly unknown[],
+  startSlots: readonly string[],
+  segments: readonly string[],
+  startUnresolved: boolean,
+  scope: ProjectionScope,
+  crossings: InputCrossing[] | undefined,
+): DeclarationReading {
+  const run: Derivation = { scope, consumer };
+  const out: DeclarationValue[] = [];
+  let unresolved = startUnresolved;
 
   const reach = (
     holder: Holder,
@@ -1407,6 +1472,13 @@ export function readDeclarationValuesAt(
     rest: readonly string[],
   ): void => {
     if (rest.length === 0) {
+      if (crossings && atReference && value !== undefined && referenceValueKind(value, run) === "reference") {
+        const next = followReference(value, holder, inner, "", run);
+        if (isFailure(next) && next.reason === "injected" && next.input !== undefined) {
+          crossings.push({ input: next.input, rest });
+          return;
+        }
+      }
       if (value !== undefined) {
         out.push({ value, holder: holder.declaration, atReference, at: concretePath(inner, containers) });
       }
@@ -1419,6 +1491,7 @@ export function readDeclarationValuesAt(
       const next = followReference(value, holder, inner, "", run);
       if (isFailure(next)) {
         unresolved = true;
+        if (next.reason === "injected" && next.input !== undefined) crossings?.push({ input: next.input, rest });
         return;
       }
       // A reference to a named shape is a type field: the rest of the location
@@ -1474,7 +1547,7 @@ export function readDeclarationValuesAt(
     if (isObject(value) || (Array.isArray(value) && /^\d+$/.test(segment!))) into(segment!);
   };
 
-  reach(start, consumer, [], [], slots, false, segments);
+  reach(start.holder, start.value, start.inner, startContainers, startSlots, start.atReference, segments);
   return { values: out, unresolved };
 }
 

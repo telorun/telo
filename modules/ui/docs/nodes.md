@@ -107,7 +107,10 @@ A `Ui.Grid` lays its `cells` out on twelve columns. Each cell is a
   cells after it move up. A grid with no cell delivered is left out whole.
 - **Reading.** What a cell holds — a query, a listing, a fragment — sends its
   reads while the cell is in view or within one screen of it. A cell further away
-  sends none, and catches up with one read when it comes near.
+  sends none, and what it holds is not hidden: as it comes near, each reader in it
+  reads once if it was never read, if its request changed, or if anything it reads
+  again for — an announced change, a `reloadEvery` interval, a query's `reloadOn` —
+  came meanwhile, and otherwise not at all.
 - **Spacing** is the theme's and no key sets it.
 
 A renderer receives `{ type: grid, cells: [{ columns, compactColumns, content }] }`,
@@ -175,6 +178,8 @@ node its element answers, as `style` and `visible` do).
   itself, or where its renderer says (a chat's transcript, a split view's
   aside). Its minimum is its renderer's (a chat's `24rem`), else none.
 - **Below the minimum** the room scrolls, never a node inside it.
+- **A component.** A filling [`Ui.Component`](component.md) is given a box of the
+  room's height; the component's own root decides whether it takes it.
 
 A box drawn on its own — a surface's form, a listing's empty tree, a call's
 answer, a row action, a menu's items, a split view's actions, a chat's header, a
@@ -258,9 +263,16 @@ see [entry keys](https://hub.telo.run/module/oci/ghcr.io/telorun/ui-react/)), so
 by `when` moves no other's — so a reload or a shared link opens that tab
 again, and the browser's back button returns to the tab before; without one
 the choice lasts as long as the page is shown. A key naming no delivered tab
-chooses the first. Only the chosen tab's nodes are drawn: another tab's are drawn anew,
-and start their requests anew, when it is chosen. A `Ui.Tabs` none of whose
+chooses the first. A `Ui.Tabs` none of whose
 tabs is delivered is left out, as a node whose `when` is false is.
+
+A tab is drawn the first time it is chosen, and starts no request before. From
+then on its content stays mounted, out of sight while another tab is shown: a
+form keeps what was typed, a listing its page and a component its state, and
+unsaved input in it is still asked about when the page is left. Out of sight it
+reads nothing; chosen again, it reads what it draws once more, the last answer
+staying drawn until the new one is in, as anything
+[hidden by `visible`](conditions.md#when-and-visible) does.
 
 ## Collapsible content
 

@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { AddressUnresolvedError, expandAddress, type AddressSpec } from "../src/address-expansion.js";
+import { addressProperties, componentProps, type ComponentProps } from "../src/component-props.js";
+import type { JsonSchema } from "../src/model-schema.js";
 import type { Binding } from "../src/row-binding.js";
 import { evaluateDelegated } from "./delegated-reference.js";
 
@@ -13,7 +15,14 @@ interface Row {
   unresolved?: string;
 }
 
-const { rows } = JSON.parse(readFileSync(new URL("../../conformance/addresses.json", import.meta.url), "utf8")) as { rows: Row[] };
+interface PropsRow {
+  name: string;
+  schema: JsonSchema;
+  written: Record<string, Binding>;
+  carried: ComponentProps;
+}
+
+const { rows, props } = JSON.parse(readFileSync(new URL("../../conformance/addresses.json", import.meta.url), "utf8")) as { rows: Row[]; props: PropsRow[] };
 
 const reading = (roots: Record<string, unknown>, schemas?: Record<string, unknown>) => (binding: Binding) => {
   if ("value" in binding) return binding.value;
@@ -39,5 +48,11 @@ describe("addresses.json", () => {
       return;
     }
     throw new Error("the address resolved");
+  });
+});
+
+describe("addresses.json props", () => {
+  it.each(props.map((row) => [row.name, row] as const))("%s", (_name, row) => {
+    expect(componentProps(row.written, addressProperties(row.schema))).toEqual(row.carried);
   });
 });

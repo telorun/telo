@@ -82,7 +82,7 @@ texts:
   - { text: "You may not change this dashboard.", translation: "Vous ne pouvez pas modifier ce tableau de bord." }
   - { text: "You may not create dashboards here.", translation: "Vous ne pouvez pas créer de tableaux de bord ici." }
   - { text: "The application declares this dashboard. Copy it to change it.", translation: "L’application déclare ce tableau de bord. Copiez-le pour le modifier." }
-  - { text: "Dashboards cannot be edited here yet: the application needs ui-react 0.28.0 or later.", translation: "Les tableaux de bord ne peuvent pas encore être modifiés ici : l’application a besoin d’ui-react 0.28.0 ou plus récent." }
+  - { text: "Dashboards cannot be edited here yet: the application needs ui-react 0.29.0 or later.", translation: "Les tableaux de bord ne peuvent pas encore être modifiés ici : l’application a besoin d’ui-react 0.29.0 ou plus récent." }
   - { text: "Not saved yet", translation: "Pas encore enregistré" }
   - { text: "Unsaved changes", translation: "Modifications non enregistrées" }
   - { text: "Saved as version {$version}.", translation: "Enregistré comme version {$version}." }

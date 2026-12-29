@@ -506,7 +506,13 @@ and raises codes itself (a transport's refusals) declares `x-telo-raises:
 [<CODE>…]` on the field whose presence raises them, and `x-telo-catches-for: {
 slot, raises: [<CODE>…] }` on each list that receives them, every code in the
 kind's `throws.codes`: they join the list's names, type its catch-all and are
-owed by no handler. `x-telo-context-item-fills: ["", "/property"]` on a binding of a
+owed by no handler. On an input — a property of the kind's `inputType` —
+`x-telo-raises: [<CODE>…]` says only that input raises the code: a call owes it
+where it writes the input, or where its `inputs:` is one expression, and a
+`catches:` entry may name it either way. A child kind setting that input itself, or a
+resource writing its own `inputType`, raises it at every call: call it directly, but it
+is `RESOURCE_INPUT_NOT_SUBSTITUTABLE` where an import supplies it to a library input
+of the parent kind. `x-telo-context-item-fills: ["", "/property"]` on a binding of a
 region over a list says which member each entry fills; entries reading each
 other's members in a cycle are `CONTEXT_FILL_CYCLE`. A
 condition over a value is written as a delegated boolean, not a JSON Schema
@@ -1727,7 +1733,11 @@ server with a `type: boolean` variable. A library with an optional `resources:` 
 `!if` on `resources.<input> == null`; `!ref <input>` is legal only in a branch proving it
 present (`RESOURCE_INPUT_OPTIONAL_REFERENCED`), and a member that must be registered with
 a collector (a schema's tables, a server's mounts) is never a fallback — only the
-collector lists its members.
+collector lists its members. What a library types from a resource input (the props of a
+component it is handed, an address in them) is checked at the import supplying the
+input, reported at `imports.<Alias>.resources.<input>`. An `!if` at the import's
+`variables:` decides the library's choices there; a computed `!cel` decides none, so every
+branch is checked.
 
 **In a template body** the same tags turn the consumer's list or map into resources,
 routes, map entries and steps. A `!for-each` at a `resources:` entry is a FAMILY: its
@@ -3293,8 +3303,9 @@ record answer with an `ETag` (strong, quoted; also on read-one and `POST`), and
 `PATCH`, `PUT` and `DELETE` honour `If-Match`: a stale one is a 412
 `application/problem+json` (`code: ERR_CRUD_PRECONDITION_FAILED`), compared
 inside the write's own transaction. A screen needs nothing for this — the
-renderer keeps the `ETag` of what it read while a node reads it and sends it back while one is shown; a hand-written
-collection that wants it sends an `ETag` and answers 412. A write body holds
+renderer keeps the `ETag` of what it read while a node reads it and sends it back while one is shown, and a form
+always sends the `ETag` of the read its values are based on, so its save is a 412 over a change to a field the viewer
+typed in, or over one the form has not read yet; a hand-written collection that wants it sends an `ETag` and answers 412. A write body holds
 the properties that have a value; a value of another JSON type (`"1"` for an
 integer) is a 400 naming the property.
 **A read returns a record valid against the model**,
@@ -3655,25 +3666,48 @@ share — and write the operations under its alias:
 Four operations, each configured with the one required field `store`:
 
   - `BlobFs.Put` — inputs `key`, `content` (bytes or a stream of bytes),
-    `contentType` (required) and optional `maxBytes`; returns `{ key, size,
-    sha256, contentType }`. It replaces atomically; content over `maxBytes` is
-    `ERR_BLOB_TOO_LARGE` (`error.data` `{ key, maxBytes }`) with NOTHING stored
-    and the previous blob still readable.
+    `contentType` (required), optional `maxBytes` and optional `ifMatch`;
+    returns `{ key, size, sha256, contentType, etag }`. It replaces atomically;
+    content over `maxBytes` is `ERR_BLOB_TOO_LARGE` (`error.data` `{ key,
+    maxBytes }`) with NOTHING stored and the previous blob still readable.
+    `ifMatch` is below.
   - `BlobFs.Get` — inputs `key` and optional `maxBytes`; returns `{ output, size,
-    contentType }`, `output` a stream of bytes to hand to a response body or a
-    decoder. `output` holds nothing until it is first read, so a call that
-    answers from `size` or `contentType` alone leaves nothing open; if the blob
-    is replaced by one of another size or type, or deleted, between the call
-    and the first read, that read fails, and a read that has begun finishes
-    with the blob it began with. `ERR_BLOB_NOT_FOUND` (`{ key }`) for a missing key;
+    contentType, etag }`, `output` a stream of bytes to hand to a response body
+    or a decoder. `output` holds nothing until it is first read, so a call that
+    answers from the other members alone leaves nothing open; if the blob is
+    replaced or deleted between the call and the first read, that read fails,
+    and a read that has begun finishes with the blob it began with. `ERR_BLOB_NOT_FOUND` (`{ key }`) for a missing key;
     `ERR_BLOB_TOO_LARGE` (`{ key, size, maxBytes }`) before any content is read
     — pass `maxBytes` whenever the bytes will be held in memory.
-  - `BlobFs.Head` — input `key`; returns `{ size, contentType }` without reading
-    content. `ERR_BLOB_NOT_FOUND` for a missing key.
+  - `BlobFs.Head` — input `key`; returns `{ size, contentType, etag }` without
+    reading content. `ERR_BLOB_NOT_FOUND` for a missing key.
   - `BlobFs.Delete` — input `key`; returns `{ key }`. A missing key SUCCEEDS.
 
 A route whose handler is one of them covers its codes in `catches:` (404 for
-not found, 413 for too large) or `telo check` reports UNCOVERED_THROW_CODE.
+not found, 413 for too large, 412 for a failed precondition) or `telo check`
+reports UNCOVERED_THROW_CODE. `ERR_BLOB_TOO_LARGE` is owed only where `maxBytes`
+is written, `ERR_BLOB_PRECONDITION_FAILED` only where `ifMatch` is, so a plain
+put needs no catch.
+
+TWO PEOPLE EDITING ONE FILE need a conditional put, or the second save silently
+erases the first. Answer every read and write with its entity-tag, require it
+back in the PUT route's request schema and pass it on as `ifMatch`:
+
+    headers: { ETag: !cel "result.etag" }          # in each `returns:` entry
+    headers: { type: object, required: [if-match], properties: { if-match: { type: string, minLength: 1 } } }  # request schema
+    ifMatch: !cel "request.headers['if-match']"    # in the PUT route's `inputs:`
+
+  - `ifMatch` is an `If-Match` value — one entity-tag, a comma-separated list, or
+    `*` — compared strongly, a weak tag (`W/"…"`) never matching. A key
+    holding no blob matches nothing, `*` included. No match is
+    `ERR_BLOB_PRECONDITION_FAILED` (`{ key }`), nothing stored.
+  - The same request sent again after its answer was lost succeeds with the stored
+    `etag`: never write retry detection of your own.
+  - It is never empty and never null: a header that may be missing is a
+    CEL_TYPE_ERROR, so require it. Do not guard it with a `null` or a `*`.
+  - `blob-fs` holds this between every process on one HOST. Replicas on several
+    hosts keep blobs in `S3.Bucket` (the `aws/s3` connector), same operations.
+  - Processes sharing a `BlobFs.Store` root are upgraded together.
 
 A key is a `BlobFs.Key`: `/`-separated segments, each starting with a letter or
 digit and continuing with letters, digits, `.`, `_` or `-`; 1–512 characters;
@@ -6199,7 +6233,9 @@ Where to start:
     `failure` lists of nodes reading `query` and `params`, `content` also `data`, `failure` also `error` and `data`, null where no answer stays drawn above it, so guard it.
     A sign-in gate is an inline query with `reloadOn: [unauthorized]` and a
     condition on its answer (`visible: !cel "!data.signedIn"`); `visible` on any
-    node, field or group draws nothing while it is false, so a query waits on
+    node, field or group draws nothing while it is false — what it hides, like
+    the content of a `Ui.Tabs` tab once chosen while another is, keeps its state,
+    requests nothing and reads again when shown — so a query waits on
     `visible: !cel "has(params.id)"`; a `Ui.Match` over a query parameter may declare
     `format: date` or `date-time`.  An `Http.Api` route takes `method: QUERY` (OpenAPI 3.2).
     `Ui.SplitView` (a composite) draws an `aside` beside `content`, the aside being
@@ -6369,7 +6405,8 @@ Where to start:
     with), so a create page goes to `result.id`. The form's `onFailure` effects run when its submit write was sent and did not succeed, over `values` and `error`. An `autosave` must replace (a
     `PUT`, or a `PATCH` of the whole record; a `POST` is refused), is sent when
     the record is valid and differs from the last acknowledged, coalesces edits
-    behind a write in flight and draws a retry button on failure; `clearAnswerOn:
+    behind a write in flight and draws a retry button on failure; one refused with a 412 waits for that button or a submit
+    only while it would overwrite someone's change to a field typed in, and otherwise goes on by itself; `clearAnswerOn:
     [<property>]` clears the answers. A query or listing follows a form placed
     anywhere on the page with `form: !ref <form>`, reading its settled valid
     record as `form` (`body: { period: !cel "form.period" }`), so a preview needs
@@ -6474,6 +6511,19 @@ Where to start:
     `size` measures, popovers and toasts reading `width.sm`; a theme must default
     all three), never to make one kind of element bigger. (4) A stylesheet, only for what no key or
     token expresses, with tokens and no literal lengths or colours.
+  - **A component no kind covers** comes from a library: a React component in a
+    browser entry (`exports.browser`, `abi: ui_react-1`), published as a
+    `Ui.ComponentExport` (`entry`, `export`, `props` a `Telo.JsonSchema`) and
+    exported as an instance. Place it with `Ui.Component` (`component: !ref
+    Desk.editor`, `props`) on a page, in a `Ui.ComponentColumn` cell, a record
+    layout's `content` or a query view: `props` read the roots bound there
+    (`params`, `query`, `data`, `form`, `row`, and `result` / `input` / `values`
+    in a write's answer), each typed. A prop declared
+    `{ $ref: "telo://Ui/RequestTarget" }` is written `{ path, pathParams,
+    queryParams }` and received as the resolved app-relative string. Never export
+    a named `Ui.Component` reading `row`: export the `Ui.ComponentExport` and map
+    `row` where it is placed. Wrap it in `{ kind: Ui.Placement, element, fill:
+    true }` to reach the page's bottom.
   - **A record's screens are pages, never openers.** An edit screen is a
     `Ui.Page` at the item's address holding a `Ui.QueryView` and, in its
     `content`, a `Ui.Form` with `record: { source, key: !cel "data.id" }`

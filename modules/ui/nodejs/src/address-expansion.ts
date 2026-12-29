@@ -97,12 +97,20 @@ function readMember(read: (binding: Binding) => unknown, binding: Binding, param
   }
 }
 
+/** An address an expression yielded whole, its members the values it holds. */
+function yieldedAddress(value: object): AddressSpec {
+  const { path, pathParams, queryParams } = value as { path?: unknown; pathParams?: object | null; queryParams?: object | null };
+  const literals = (members: object | null | undefined) => Object.fromEntries(Object.entries(members ?? {}).map(([name, member]) => [name, { value: member }]));
+  return { path: { value: path }, pathParams: literals(pathParams), queryParams: literals(queryParams) };
+}
+
 /**
  * The text an address resolves to, `read` giving the value a binding names
  * (nothing for a null or a missing chain step) and throwing when it fails. A
  * literal path is a template whose `{name}` segments are the values of
  * `pathParams`, each percent-encoded as one segment; a path read from data is
- * used as it is. `queryParams` are appended in declaration order, after the
+ * used as it is, and one yielding a whole address — a path with its parameters
+ * — is expanded as that address written out. `queryParams` are appended in declaration order, after the
  * path's own query and before its fragment. The result is held to the address
  * rule. Throws {@link AddressUnresolvedError} when it does not resolve.
  */
@@ -117,6 +125,7 @@ export function expandAddress(address: AddressSpec, read: (binding: Binding) => 
     text = filled(path.value, params);
   } else {
     const value = readMember(read, path, "path");
+    if (value !== null && typeof value === "object") return expandAddress(yieldedAddress(value), read);
     if (typeof value !== "string") throw new AddressUnresolvedError("path", "the path holds no text");
     text = value;
   }

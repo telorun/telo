@@ -3458,6 +3458,12 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
       : undefined;
   };
 
+  /** The author schema of the kind {@link definitionAt} answers. */
+  const schemaAt = (data: unknown, root: Keys, within: ResourceManifest): Record<string, any> | undefined => {
+    const value = valueAt(data, root);
+    return value && typeof value === "object" && !Array.isArray(value) ? input.schemaOf(value as Record<string, any>, within) : undefined;
+  };
+
   /** The places every annotation on the way to a site at `keys` of `data`, a
    *  declaration written in `within`'s module, reads. */
   const annotationPlaces = (
@@ -3469,6 +3475,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
     const out: ReadPlace[] = [];
     for (const { node, at, root } of along) {
       const definition = definitionAt(data, root, within);
+      const schema = schemaAt(data, root, within);
       const local = at.slice(root.length);
       const rest = keys.slice(root.length);
       let item: Keys = [];
@@ -3484,7 +3491,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
           if (!keyword.startsWith("x-telo-")) continue;
           const reporter = readReporterOf(keyword);
           if (!reporter) continue;
-          places.push(...reporter({ value, node: target, at: local, item, delegate: annotated, definition, projectionDeclarer: input.projectionDeclarerOf(definition) }));
+          places.push(...reporter({ value, node: target, at: local, item, delegate: annotated, definition, schema, projectionDeclarer: input.projectionDeclarerOf(definition) }));
         }
         return places;
       };
@@ -4855,6 +4862,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
     const out = new Map<string, ReadPlace>();
     for (const { node, at, root } of nodes) {
       const definition = definitionAt(data, root, within);
+      const schema = schemaAt(data, root, within);
       const local = at.slice(root.length);
       let deepest: Keys = [];
       for (let i = local.length - 1; i >= 0; i--) {
@@ -4873,7 +4881,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
             if (!keyword.startsWith("x-telo-")) continue;
             const reporter = readReporterOf(keyword);
             if (!reporter) continue;
-            places.push(...reporter({ value: annotation, node: target, at: local, item, delegate: annotated, definition, projectionDeclarer: input.projectionDeclarerOf(definition) }));
+            places.push(...reporter({ value: annotation, node: target, at: local, item, delegate: annotated, definition, schema, projectionDeclarer: input.projectionDeclarerOf(definition) }));
           }
           return places;
         };

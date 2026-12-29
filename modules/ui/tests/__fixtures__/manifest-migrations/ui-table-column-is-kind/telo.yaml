@@ -27,4 +27,4 @@ layout:
   kind: Ui.TableLayout
   columns:
     - { header: Task, value: !cel "row.text" }
-    - cell: { kind: Ui.Component, component: !ref Widgets.statusPill, model: !ref Todo }
+    - cell: { kind: Ui.Component, component: !ref Widgets.statusPill }

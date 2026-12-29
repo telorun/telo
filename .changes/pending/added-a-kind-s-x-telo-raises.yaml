@@ -1,0 +1,21 @@
+units:
+  analyzer: Added
+body: >-
+  A kind's `x-telo-raises` may sit on an input, and an import supplying a resource input
+  is held to what the library expects of it.
+
+
+  - A call owes an input's codes in `catches:` only where it writes the input or its
+  `inputs:` is one expression; a catch may name them either way.
+
+  - `RAISES_INVALID` refuses a code on an input that `throws.codes` does not declare,
+  and a mark in an `inputType` that is on no input.
+
+  - `PATH_PARAMETER_UNBOUND` and `PATH_PARAMETER_UNUSED` hold for an address inside a
+  value typed by `x-telo-value-schema-from`.
+
+  - A value a library types from a resource input is judged at the import supplying it,
+  its shape and its addresses, at `imports.<Alias>.resources.<input>`.
+
+  - `RESOURCE_INPUT_NOT_SUBSTITUTABLE` refuses a supplied resource raising a code at
+  every call, or on another input, where the input's kind ties it to one.

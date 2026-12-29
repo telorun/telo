@@ -334,7 +334,9 @@ describe("a client that leaves", { timeout: 120_000 }, () => {
 });
 
 describe("how a response ended", { timeout: 120_000 }, () => {
-  it("is cancelled when its client drops with a buffered body still going out", async () => {
+  // Windows takes a single write whole, however large, so a buffered body may have gone out
+  // before its client drops.
+  it.skipIf(process.platform === "win32")("is cancelled when its client drops with a buffered body still going out", async () => {
     const app = await serving();
     const request = get(app.url("large"), (answer) => {
       answer.once("data", () => request.destroy());

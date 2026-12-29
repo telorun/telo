@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
+import { act } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { forgetServerClock } from "../src/browser/server-clock.js";
 import { boundTo } from "./delegated-support.js";
 import { render, type Rendered } from "./harness.js";
-import { address, formNode, memoryState, navigateTo, queryNode, rangeField, rangePresets, rangeSurface } from "./spec-nodes.js";
+import { address, defaultFailure, editFormNode, formNode, memoryState, mutationSpec, navigateTo, queryNode, rangeField, rangePresets, rangeSurface, recordQuery } from "./spec-nodes.js";
 
 let rendered: Rendered | undefined;
 afterEach(() => {
@@ -186,6 +187,155 @@ describe("a form writing to the page's address", () => {
     await rendered.click(trigger());
     await rendered.click(rendered.part("range-all-toggle"));
     expect([rendered.parts("range-make-default"), rendered.parts("range-pin").length > 0]).toEqual([[], true]);
+  });
+});
+
+describe("a form editing a stored record, its page's address holding values", () => {
+  const note = { type: "object", properties: { region: { type: "string" }, title: { type: "string" } } };
+  const editor = (overrides: Record<string, unknown> = {}) =>
+    editFormNode("/api/notes", {
+      id: "Test/note",
+      schema: note,
+      fields: [input("region", "Region"), input("title", "Title")],
+      state: memoryState([]),
+      parameters: { region: "region" },
+      afterSubmit: "keep",
+      ...overrides,
+    });
+  /** What a query naming the form reads it by. */
+  const reader = queryNode({ content: [], loading: [], failure: [] }, { id: "reader", form: "Test/note", schema: { type: "object" }, url: address("/api/rows", {}, { region: boundTo("form", "region"), title: boundTo("form", "title") }) });
+  const toRegion = (text: string, region?: string) => ({ type: "link", text, to: navigateTo(address("/notes/1", {}, region === undefined ? {} : { region: { value: region } })), button: null });
+
+  /** The note `1`, stored in the south, opened at `query` and read again on focus. */
+  const open = async (query: string, overrides: Record<string, unknown> = {}) => {
+    const record = recordQuery([editor(overrides)], "/api/notes", note);
+    const page = await render({
+      path: `/notes/1${query}`,
+      collections: { "/api/notes": [{ id: "1", region: "south", title: "First" }] },
+      answers: { "/api/rows": () => json({}), "/api/publish": () => json({}) },
+      pages: {
+        "/notes/{id}": { title: "Note", children: [{ ...record, query: { ...(record.query as object), reloadOn: ["focus"] } }, reader, toRegion("North", "north"), toRegion("South", "south"), toRegion("Bare")] as never },
+        "/other": { title: "Other", children: [] },
+      },
+    });
+    rendered = page;
+    return {
+      shows: () => page.parts("input").map((each) => (each as HTMLInputElement).value),
+      read: () => reads().at(-1),
+      follow: (text: string) => page.click(page.parts("link").find((each) => each.textContent === text)!),
+      type: (at: number, value: string) => page.enter(page.parts("input")[at]!, value),
+      save: () => page.click(page.part("submit")),
+      commit: (at: number) => page.commit(page.parts("input")[at]!, "blur"),
+      sent: () => page.sent.map(({ request, body }) => [request, body]),
+      patches: () => page.sent.filter(({ request }) => request === "PATCH /api/notes/1").map(({ body }) => body),
+      stored: async () => (await fetch("/api/notes/1")).json(),
+      /** Another session changes the note, which the page reads on focus. */
+      elsewhere: async (change: Record<string, unknown>) => {
+        await fetch("/api/notes/1", { method: "PATCH", body: JSON.stringify(change) });
+        page.sent.pop();
+        await act(async () => void window.dispatchEvent(new Event("focus")));
+        await page.settle();
+      },
+      state: () => page.part("form").dataset.state,
+    };
+  };
+
+  it("counts a value differing from the stored one as a change of it: shown, read by `form` and sent", async () => {
+    const page = await open("?region=north");
+    expect([page.shows(), page.read()]).toEqual([["north", "First"], "region=north&title=First"]);
+    await page.save();
+    expect([page.patches(), await page.stored()]).toEqual([[{ region: "north" }], { id: "1", region: "north", title: "First" }]);
+  });
+
+  it("sends nothing of a value equal to the stored one", async () => {
+    const page = await open("?region=south");
+    await page.type(1, "Second");
+    await page.save();
+    expect([page.shows(), page.patches()]).toEqual([["south", "Second"], [{ title: "Second" }]]);
+  });
+
+  it("follows a change of the address after the read, back to the stored value where it holds none", async () => {
+    const page = await open("");
+    await page.follow("North");
+    expect([page.shows(), page.read()]).toEqual([["north", "First"], "region=north&title=First"]);
+    await page.follow("Bare");
+    expect([page.shows(), page.read()]).toEqual([["south", "First"], "region=south&title=First"]);
+    await page.follow("North");
+    await page.save();
+    await page.follow("South");
+    await page.save();
+    expect(page.patches()).toEqual([{ region: "north" }, { region: "south" }]);
+  });
+
+  it("goes on holding what the address says through every read again, the record's other changes taken", async () => {
+    const page = await open("?region=north");
+    await page.elsewhere({ title: "Theirs" });
+    expect([page.shows(), page.read()]).toEqual([["north", "Theirs"], "region=north&title=Theirs"]);
+    // The server comes to hold the same, then another: the address still says it.
+    await page.elsewhere({ region: "north" });
+    await page.elsewhere({ region: "east" });
+    expect([page.shows(), page.read()]).toEqual([["north", "Theirs"], "region=north&title=Theirs"]);
+    await page.save();
+    expect([page.patches(), page.state()]).toEqual([[{ region: "north" }], "idle"]);
+  });
+
+  it("is refused where a read brought another value under the one the address gives, as for one typed", async () => {
+    const page = await open("?region=north");
+    await page.elsewhere({ region: "east" });
+    await page.save();
+    expect([page.shows(), page.state(), await page.stored()]).toEqual([["north", "First"], "error", { id: "1", region: "east", title: "First" }]);
+    await page.save();
+    expect([page.state(), await page.stored()]).toEqual(["idle", { id: "1", region: "north", title: "First" }]);
+  });
+
+  /** The note saved as each value settles, and published by the form's button. */
+  const autosaving = () => ({
+    onSubmit: { inputs: {}, mutation: mutationSpec("/api/publish", { type: "object" }), label: "Publish", failure: defaultFailure },
+    autosave: { inputs: { region: boundTo("values", "region"), title: boundTo("values", "title") }, mutation: mutationSpec("/api/notes/1", note, { method: "PATCH" }), debounce: 0, failure: defaultFailure },
+  });
+
+  it("sends nothing of an `autosave` form as it opens, the value saved before the form is submitted", async () => {
+    const page = await open("?region=north", autosaving());
+    expect(page.sent()).toEqual([]);
+    await page.save();
+    expect(page.sent()).toEqual([
+      ["PATCH /api/notes/1", { region: "north", title: "First" }],
+      ["POST /api/publish", {}],
+    ]);
+  });
+
+  it("sends an `autosave` form's value with the viewer's next change, and never for a read again alone", async () => {
+    const page = await open("?region=north", autosaving());
+    await page.elsewhere({ title: "Theirs" });
+    expect([page.shows(), page.sent()]).toEqual([["north", "Theirs"], []]);
+    await page.type(1, "Mine");
+    await page.commit(1);
+    expect(page.sent()).toEqual([["PATCH /api/notes/1", { region: "north", title: "Mine" }]]);
+    await page.elsewhere({ region: "east" });
+    expect([page.shows(), page.sent().length]).toEqual([["north", "Mine"], 1]);
+  });
+
+  it("sends an `autosave` form's value the model refused once a read again makes the record valid", async () => {
+    const strict = { ...note, properties: { ...note.properties, title: { type: "string", minLength: 6 } } };
+    const { autosave } = autosaving();
+    const page = await open("", { autosave: { ...autosave, mutation: mutationSpec("/api/notes/1", strict, { method: "PATCH" }) } });
+    await page.type(0, "west");
+    await page.commit(0);
+    expect(page.sent()).toEqual([]);
+    await page.elsewhere({ title: "Longer title" });
+    expect(page.sent()).toEqual([["PATCH /api/notes/1", { region: "west", title: "Longer title" }]]);
+  });
+
+  it("starts again from the saved record under what the address says", async () => {
+    const page = await open("?region=north", { afterSubmit: "again" });
+    await page.type(1, "Second");
+    await page.save();
+    expect([page.shows(), page.patches()]).toEqual([["north", "Second"], [{ region: "north", title: "Second" }]]);
+    await page.follow("Bare");
+    expect(page.shows()).toEqual(["north", "Second"]);
+    await page.follow("South");
+    await page.save();
+    expect([page.patches().at(-1), page.shows()]).toEqual([{ region: "south" }, ["south", "Second"]]);
   });
 });
 

@@ -1,0 +1,14 @@
+# A store of drafts handed the put it saves with: checked against the contract of
+# the put itself, it calls it without `ifMatch` and has no failure to catch.
+kind: Telo.Library
+metadata: { name: Drafts }
+imports: { BlobFs: ../../../ }
+resources: { put: { kind: BlobFs.Put } }
+exports: { resources: [save] }
+---
+kind: Telo.Sequence
+metadata: { name: save }
+steps:
+  - name: put
+    invoke: !ref put
+    inputs: { key: draft.txt, content: !cel "bytes('x')", contentType: text/plain }

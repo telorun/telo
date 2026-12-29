@@ -1,0 +1,13 @@
+# Supplies a widget whose `target` is an address, which leaves the library's
+# `{id}` unbound.
+kind: Telo.Application
+metadata: { name: SuppliedValueApp }
+imports:
+  Kinds: ../kinds
+  Boards: { source: ./lib, resources: { widget: !ref meter } }
+---
+kind: Kinds.Widget
+metadata: { name: meter }
+props:
+  kind: Telo.JsonSchema
+  schema: { type: object, properties: { target: { $ref: "telo://Kinds/Address" } } }

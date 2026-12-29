@@ -13,16 +13,21 @@ interface HeadInputs {
 interface HeadOutputs {
   size: number;
   contentType: string;
+  etag: string;
 }
 
-/** Blob.Head — a stored blob's size and media type, its content unread. */
+/** Blob.Head — a stored blob's size, media type and entity-tag, its content unread. */
 class BlobHead implements ResourceInstance<HeadInputs, HeadOutputs> {
   constructor(private readonly bound: BoundOperation) {}
 
   async invoke(inputs: HeadInputs, ctx?: InvokeContext): Promise<HeadOutputs> {
     const outcome = await this.bound.store.head(inputs.key, ctx);
     if (outcome.status === "absent") throw blobNotFound(this.bound.describe, inputs.key);
-    return { size: outcome.size, contentType: reducedContentType(outcome.contentType) };
+    return {
+      size: outcome.size,
+      contentType: reducedContentType(outcome.contentType),
+      etag: outcome.etag,
+    };
   }
 
   snapshot(): Record<string, unknown> {

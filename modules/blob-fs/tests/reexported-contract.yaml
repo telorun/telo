@@ -36,5 +36,5 @@ steps:
         head: !cel "steps.head.result"
         got: !cel "steps.get.result.size"
       expected:
-        head: { size: !cel "5", contentType: text/plain }
+        head: { size: 5, contentType: text/plain, etag: !cel "steps.put.result.etag" }
         got: !cel "5"

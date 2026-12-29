@@ -145,6 +145,7 @@ steps:
     inputs: { input: !cel "steps.resendEvents.result.output" }
 
   # Deleting the conversation makes its file unreadable at once; the other conversation's stays.
+  # The store's empty files name versions and hold no bytes, so they are not counted.
   - name: filesBefore
     invoke: { kind: Fs.DirectoryListing, cwd: !cel "variables.scratchDir" }
     inputs: { path: scratch-attachments, recursive: true }
@@ -182,7 +183,7 @@ steps:
         resent: !cel "steps.resendFrames.result.items.filter(f, f.event.type == 'text-delta').map(f, f.event.text).join('').contains('image(70 bytes)')"
         afterDelete: !cel "steps.goneOutcome.result"
         removed: !cel "steps.pass.result.count"
-        filesRemoved: !cel "steps.filesBefore.result.entries.filter(e, e.type == 'file').size() - steps.filesAfter.result.entries.filter(e, e.type == 'file').size()"
+        filesRemoved: !cel "steps.filesBefore.result.entries.filter(e, e.type == 'file' && e.size > 0).size() - steps.filesAfter.result.entries.filter(e, e.type == 'file' && e.size > 0).size()"
         theirsKept: !cel "steps.theirsKept.result.size"
       expected:
         stored: { keys: true, mediaType: image/png, size: 70 }

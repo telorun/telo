@@ -1,0 +1,26 @@
+kind: Telo.Application
+metadata: { name: LegacyComponentModel, version: 1.0.0 }
+imports: { Ui: ../../../../, Desk: ../../acme-desk, DataModel: ../../../../../data-model }
+---
+kind: Telo.JsonSchema
+metadata: { name: Task }
+schema: { type: object, required: [id], properties: { id: { type: integer }, title: { type: string }, status: { type: string } } }
+---
+kind: Ui.Component
+metadata: { name: heading }
+component: !ref Desk.meter
+model: !ref Task
+props: { status: Open }
+---
+kind: Ui.Listing
+metadata: { name: tasks }
+model: !ref Task
+source:
+  kind: Ui.CollectionSource
+  basePath: /api/tasks
+  collection: { kind: DataModel.Collection, model: !ref Task, query: { filters: [], sort: [] } }
+layout:
+  kind: Ui.TableLayout
+  columns:
+    - kind: Ui.ComponentColumn
+      cell: { kind: Ui.Component, component: !ref Desk.meter, model: !ref Task, props: { status: !cel "row.status" } }

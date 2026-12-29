@@ -26,6 +26,7 @@ import { queryRoot } from "./query-root.js";
 import { heldValues, RelatedContext, useRelatedLabels, type RelatedLabels } from "./related-labels.js";
 import { useEndReached } from "./record-window.js";
 import { FilterContext, ListingToolbarContext, RendererContext, RootsContext, underMount, VisibleContext } from "./renderer-context.js";
+import { useChangesInSight, useSight } from "./sight.js";
 import { useMutationCalls } from "./mutation-calls.js";
 import { FormRecordsContext, useFormRoot } from "./form-records.js";
 import { useRowActionsDisplay, type ActionsDisplay, type ActionsSetting } from "./row-actions-display.js";
@@ -150,7 +151,7 @@ export function Listing({ node, embedded = false }: { node: SpecNode; embedded?:
   const store = useHostStore();
   const { compact, prefix } = useContext(RendererContext);
   const filterParams = useContext(FilterContext);
-  const visible = useContext(VisibleContext);
+  const sight = useSight();
   const roots = useContext(RootsContext);
   const lifted = useContext(ListingToolbarContext);
   const recordKey = node.key as string;
@@ -207,20 +208,18 @@ export function Listing({ node, embedded = false }: { node: SpecNode; embedded?:
     const now = record && boundFilters(node.filters as Record<string, Binding> | undefined, extendRoots(rowRoots, { form: record }, { form: followed?.schema }));
     return now?.kind === "params" ? now.params : undefined;
   };
-  const groups = useGroupValues(host, prefix, listing, plan, relations, rowRoots, visible, changes, filtersNow);
+  const groups = useGroupValues(host, prefix, listing, plan, relations, rowRoots, sight, changes, filtersNow);
   const positions: ReadPosition[] = readPositions(plan, groups, period, expanded);
-  const reads = useListingReads({ host, prefix, listing, filtersNow, plan, mode, positions, keyOf, visible });
+  const reads = useListingReads({ host, prefix, listing, filtersNow, plan, mode, positions, keyOf, sight });
 
   // Matched by the path as it resolved: a write under another record's path reloads another listing.
-  useEffect(
-    () =>
-      basePath === undefined
-        ? undefined
-        : host.onChanged(basePath, () => {
-            reads.reload();
-            setChanges((count) => count + 1);
-          }),
-    [basePath, reads.reload],
+  useChangesInSight(
+    basePath === undefined ? undefined : (listener) => host.onChanged(basePath, listener),
+    () => {
+      reads.reload();
+      setChanges((count) => count + 1);
+    },
+    [basePath],
   );
   useEffect(
     () => (basePath === undefined ? undefined : store.onWritten(basePath, (row) => Object.hasOwn(row, recordKey) && reads.patch(row))),
@@ -229,7 +228,7 @@ export function Listing({ node, embedded = false }: { node: SpecNode; embedded?:
   // Every read, the values grouped by and the facet requests over the source, on the timer.
   useReloadEvery(
     node.reloadEvery as number | undefined,
-    visible && listing !== undefined,
+    sight.shown && listing !== undefined,
     () => reads.reads.some((read) => read.loading) || groups?.loading === true,
     () => {
       reads.reload();
@@ -465,7 +464,7 @@ export function Listing({ node, embedded = false }: { node: SpecNode; embedded?:
             <ErrorNode error={{ type: "error", code: "ERR_UI_NODE_INVALID", message: `This renderer does not draw a '${spec.type}' layout.` }} />
           ) : (
             <div style={{ display: away ? "none" : "contents" }}>
-              <VisibleContext.Provider value={visible && !away}>
+              <VisibleContext.Provider value={sight.shown && !away}>
                 <RelatedContext.Provider value={{ relations, labels }}>
                   <DetailContext.Provider value={slotFor}>
                     <RootsContext.Provider value={rowRoots}>

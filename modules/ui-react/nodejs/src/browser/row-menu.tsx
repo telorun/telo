@@ -1,7 +1,7 @@
-import { useContext, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useStep } from "./control-size.js";
 import { useControl } from "./effective-controls.js";
-import { VisibleContext } from "./renderer-context.js";
+import { useInView } from "./sight.js";
 import { useSay } from "./texts.js";
 
 /** One thing a record's menu offers, and what choosing it does. */
@@ -31,7 +31,7 @@ export function RowMenu({ entries, part = "row-menu", label }: { entries: RowMen
   const [open, setOpen] = useState(false);
   const [chosen, setChosen] = useState<string>();
   const button = useRef<HTMLButtonElement | null>(null);
-  const visible = useContext(VisibleContext);
+  const visible = useInView();
 
   useEffect(() => {
     if (visible) return;

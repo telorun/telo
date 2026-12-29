@@ -532,7 +532,9 @@ export const TELO_SCHEMA_ANNOTATIONS: Record<
       "each declared in its `throws.codes`. They reach the catch lists of the object holding the " +
       "field, every list of what it reaches through a `throwsThrough` slot and every scope list " +
       "above those — each list receiving the codes its own `x-telo-catches-for.raises` names — and " +
-      "type a catch-all there.",
+      "type a catch-all there. On an input (a property of `inputType`): the kind raises these codes " +
+      "only at a call that writes the input, so only such a call owes them — or one whose inputs " +
+      "cannot be read — while a `catches:` entry may name them either way.",
     type: "array",
     items: { type: "string" },
   },

@@ -327,11 +327,13 @@ mounted and sent while one is shown. A `PATCH`, `PUT` or `DELETE` carries
 `If-Match` only while a [`Ui.Query`](query.md) reading its path is shown, such as
 the record's page open in a panel, with the `ETag` of the latest answer there, a
 read's or a write's. It is dropped with the last such node, so a closed record
-page never refuses a later write; a node hidden by a false `visible` keeps it
-without sending it, and a change announced while every such node is hidden
-drops it, the read running again once one is shown. A write to a path whose read
+page never refuses a later write; a node out of sight keeps it without sending
+it, and the read runs again once one is shown. A write to a path whose read
 is in flight, queued behind another or not, waits for that read and carries its
-`ETag`, so the viewer's own action never earns a later write a `412`. A
+`ETag`, so the viewer's own action never earns a later write a `412`. A form's
+write to the record it starts from carries the form's own validator instead,
+shown or hidden: the `ETag` of the read
+[its values are based on](form.md#what-it-starts-from). A
 `412` draws the call's `failure` and announces the path, as the
 [mutation contract](mutation-contract.md#preconditions) says.
 

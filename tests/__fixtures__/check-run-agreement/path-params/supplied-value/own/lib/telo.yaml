@@ -1,0 +1,13 @@
+# A library supplying its own widget to another: its own check finds what the
+# other library's panel leaves unbound.
+kind: Telo.Library
+metadata: { name: Shelf }
+imports:
+  Kinds: ../../../kinds
+  Boards: { source: ../../lib, resources: { widget: !ref meter } }
+---
+kind: Kinds.Widget
+metadata: { name: meter }
+props:
+  kind: Telo.JsonSchema
+  schema: { type: object, properties: { target: { $ref: "telo://Kinds/Address" } } }

@@ -210,6 +210,28 @@ move to the injection site, where the real declaration is:
 `OBSERVED_STATE_NEVER_RUN` (which a library cannot answer about a resource it
 does not declare).
 
+A value the library types from an input (`x-telo-value-schema-from`) is checked at
+the import, against the resource supplied: its shape and the variables of its
+addresses, reported at `imports.<Alias>.resources.<input>`. The type of an expression
+in such a value is not compared there, and neither is a value whose type names one shape
+through two imports of a library that configure it differently.
+
+Where the library writes the value under a choice, the finding says which of the
+library's configurations holds it: `where its variables.mode is large, …`. A variable
+passed as a computed expression decides none of the library's choices, so with
+`mode: !cel "variables.compact ? 'small' : 'large'"` both branches are checked whatever
+`compact` is. A literal decides them, and so does an `!if`, which is settled first: here
+each branch is checked only where the application takes it.
+
+```yaml
+imports:
+  Boards:
+    source: ./boards
+    variables:
+      mode: !if { if: !cel "variables.compact", then: small, else: large }
+    resources: { widget: !ref meter }
+```
+
 ## Borrowed, not owned
 
 An injected resource's effect frame belongs to the scope that **declared** it.
@@ -231,6 +253,7 @@ owner publishes, at the moment the owner publishes it.
 | `RESOURCE_INPUT_UNKNOWN` | the import | an entry the target library does not declare |
 | `RESOURCE_INPUT_UNRESOLVED` | the import | the value is not a `!ref` to a resource this module declares |
 | `RESOURCE_INPUT_KIND_MISMATCH` | the import | the supplied resource's kind does not satisfy the declared constraint, transitively |
+| `RESOURCE_INPUT_NOT_SUBSTITUTABLE` | the import | the supplied resource raises a code at every call, or on another input, that the entry's kind raises only where a named input is written |
 | `RESOURCE_INPUT_EXPORTED` | the library | an input name also listed in `exports.resources` — an input is borrowed, so there is nothing to export |
 | `RESOURCE_INPUT_NEED_TYPE` | the library | the entry's kind is a need type — a value any level up the import tree may supply is a [need](../guides/declaring-a-need.md), declared under `needs:` |
 

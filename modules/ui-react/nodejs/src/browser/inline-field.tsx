@@ -6,13 +6,14 @@ import { useStep } from "./control-size.js";
 import { useControls } from "./effective-controls.js";
 import { holds } from "./delegated.js";
 import { useHost } from "./host.js";
-import { mergePatchOf } from "./merge-patch.js";
+import { editPatch, type StoredRecord } from "./edit-record.js";
+import { differs, patched } from "./merge-patch.js";
 import { MutationRunnerContext } from "./mutation-call.js";
 import { ErrorNode } from "./nodes.js";
-import { useChosenOptions } from "./option-source.js";
+import { NOTHING_OFFERED, useChosenOptions } from "./option-source.js";
 import { problemOf } from "./problem-details.js";
 import { usePresentValue } from "./presented-text.js";
-import { enteredRecord, enteredValues, fieldFindings, Fields, placeKey, refusalOf, ValueControl, viewOf, type ControlProps, type Field } from "./record-fields.js";
+import { enteredRecord, enteredValues, fieldFindings, Fields, heldControls, placeKey, refusalOf, shownEntering, storedOver, ValueControl, viewOf, type ControlProps, type Field } from "./record-fields.js";
 import { RendererContext, underMount } from "./renderer-context.js";
 import { extendRoots, type Roots } from "./scope.js";
 import { useSay, useText } from "./texts.js";
@@ -47,7 +48,7 @@ export const inlineShown = (field: Field, site: InlineSite): boolean => holds(fi
 export function OptionText({ field, site }: { field: Field; site: InlineSite }): ReactNode {
   const value = site.row[field.property];
   const chosen = value === null || value === undefined ? [] : Array.isArray(value) ? value : [value];
-  const options = useChosenOptions(field.options!, rootsOf(site), chosen, [], () => {});
+  const options = useChosenOptions(field.options!, rootsOf(site), chosen, NOTHING_OFFERED, () => {});
   return options.map((option) => option.label).join(", ");
 }
 
@@ -84,7 +85,7 @@ function InlineControl({ field, site }: { field: Field; site: InlineSite }) {
   const onTrigger = useHeldInside();
   const control = useControls();
   const nested = field.type === "object" || field.type === "repeater" || field.type === "keyValue";
-  const writing = useRef({ outstanding: 0, seq: 0, failed: false, answered: false, uncommitted: false, typed: undefined as unknown, sent: undefined as Record<string, unknown> | undefined, failure: undefined as Failure | undefined });
+  const writing = useRef({ outstanding: 0, seq: 0, failed: false, answered: false, uncommitted: false, typed: undefined as unknown, sent: undefined as StoredRecord | undefined, failure: undefined as Failure | undefined });
   const latest = useRef({ site, say });
   latest.current = { site, say };
 
@@ -98,12 +99,25 @@ function InlineControl({ field, site }: { field: Field; site: InlineSite }) {
 
   const entered = held !== undefined ? held.value : enteredValues(schema, [field], row)[field.property];
 
+  // The record a value is entered over: what the writes before it left, while any is in flight.
+  const over = (): StoredRecord => writing.current.sent ?? storedOver(schema, [field], row, roots);
+  const holding = (value: unknown) => enteredRecord(schema, [field], { [field.property]: value }, {}, roots, over());
+  /** What a value changes of the record: nothing while its control holds what it holds over it. */
+  const changeOf = (value: unknown): { patch: Record<string, unknown>; sent: StoredRecord } | undefined => {
+    const values = { [field.property]: value };
+    const at = over();
+    const controls = heldControls(schema, [field], values, roots);
+    if (!differs(at.controls[field.property], controls[field.property])) return undefined;
+    const record = holding(value);
+    const patch = editPatch(shownEntering(schema, [field], values, roots, at), at, controls, record);
+    return Object.hasOwn(patch, field.property) ? { patch, sent: { record: patched(at.record, patch), controls, entered: record } } : undefined;
+  };
+
   const submit = (value: unknown) => {
     const state = writing.current;
-    const record = enteredRecord(schema, [field], { [field.property]: value }, {}, roots);
-    // Against what the writes before it left, while any is in flight.
-    const patch = mergePatchOf([field.property], state.sent ?? row, record);
-    if (!Object.hasOwn(patch, field.property)) return;
+    const change = changeOf(value);
+    if (change === undefined) return;
+    const { patch, sent } = change;
     const seq = ++state.seq;
     if (state.outstanding === 0) {
       state.failed = false;
@@ -112,7 +126,7 @@ function InlineControl({ field, site }: { field: Field; site: InlineSite }) {
       setFailure(undefined);
     }
     state.outstanding += 1;
-    state.sent = record;
+    state.sent = sent;
     setBusy(true);
     const { recordPath, collectionPath } = site;
     const url = underMount(prefix, recordPath);
@@ -201,7 +215,6 @@ function InlineControl({ field, site }: { field: Field; site: InlineSite }) {
     setHeld(undefined);
   };
 
-  const holding = (value: unknown) => enteredRecord(schema, [field], { [field.property]: value }, {}, roots);
   // The popover closing: Escape gives up the draft; any other close sends it, once the model accepts it.
   const closePopover = (reason?: CloseReason) => {
     if (reason === "outside" && onTrigger.inside()) return;
@@ -218,13 +231,12 @@ function InlineControl({ field, site }: { field: Field; site: InlineSite }) {
       }
       return finish();
     }
-    const record = holding(state.typed);
-    if (!Object.hasOwn(mergePatchOf([field.property], state.sent ?? row, record), field.property)) {
+    if (changeOf(state.typed) === undefined) {
       state.uncommitted = false;
       if (state.outstanding === 0) setHeld(undefined);
       return finish();
     }
-    if (Object.keys(fieldFindings(schema, [field], record, { [field.property]: state.typed }, say, roots)).length > 0) return setRefused(true);
+    if (Object.keys(fieldFindings(schema, [field], holding(state.typed), { [field.property]: state.typed }, say, roots, over())).length > 0) return setRefused(true);
     commit();
     finish();
   };
@@ -243,7 +255,7 @@ function InlineControl({ field, site }: { field: Field; site: InlineSite }) {
   const Popover = open ? control("Popover") : undefined;
   const label = semantics.label ?? field.property;
   const shownText = nested ? presentValue(holding(entered)[field.property], field.present, field.labels) : "";
-  const errors = refused ? fieldFindings(schema, [field], holding(entered), { [field.property]: entered }, say, roots) : {};
+  const errors = refused ? fieldFindings(schema, [field], holding(entered), { [field.property]: entered }, say, roots, over()) : {};
   return (
     <div data-telo-part="row-field" data-pending={busy ? "true" : undefined} data-invalid={invalid !== undefined ? "true" : undefined} aria-busy={busy ? true : undefined} onKeyDown={keys}>
       {nested ? (
@@ -272,7 +284,7 @@ function InlineControl({ field, site }: { field: Field; site: InlineSite }) {
           </button>
           {Popover && (
             <Popover open anchor={trigger.current} side="bottom" align="start" labelledBy={id} attributes={{ "data-surface": "popover", "data-side": "bottom", "data-align": "start" }} onOpenChange={(next, reason) => !next && closePopover(reason)}>
-              <Fields id={`${id}-field`} schema={schema} fields={[field]} values={{ [field.property]: entered }} roots={roots} errors={errors} onChange={(_property, value) => type(value)} />
+              <Fields id={`${id}-field`} schema={schema} fields={[field]} values={{ [field.property]: entered }} roots={roots} over={over()} errors={errors} onChange={(_property, value) => type(value)} />
             </Popover>
           )}
         </>

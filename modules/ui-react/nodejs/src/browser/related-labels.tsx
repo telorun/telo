@@ -1,4 +1,5 @@
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { AskedOnce } from "./asked-once.js";
 import { resolveBasePath } from "./base-path.js";
 import { boundFilters, fetchRequest, filterParam, type Param } from "./collection.js";
 import { useSay } from "./texts.js";
@@ -9,7 +10,8 @@ import { useClockPlace } from "./clock-site.js";
 import { labelOver, optionKey, optionOf, optionValue, type ChoiceOption, type CollectionOptionsSpec, type OptionRow, type OptionSourceSpec } from "./option-source.js";
 import { RendererContext, RootsContext } from "./renderer-context.js";
 import type { Roots } from "./scope.js";
-import { errorSpec, type ErrorSpec } from "./ui-error.js";
+import { useChangesInSight, useSight } from "./sight.js";
+import { errorSpec, withdraws, type ErrorSpec } from "./ui-error.js";
 
 /** What one source has labelled: the record per value asked for, or `null`
  *  for one its answer did not hold. The option a record offers is derived where it is drawn. */
@@ -33,14 +35,24 @@ const valueProperty = (spec: CollectionOptionsSpec): string | undefined =>
 export const heldValues = (value: unknown): unknown[] =>
   value === null || value === undefined ? [] : Array.isArray(value) ? value.filter((item) => item !== null && item !== undefined) : [value];
 
+/** What a source answered: the labels known of it, and the question they answer. */
+interface Answered {
+  question: string;
+  rows: Known;
+}
+
+const NO_ROWS: Known = new Map();
+
 /**
  * The label engine: the values wanted from each source, as one render turn
  * collected them, looked up with `in` in batches of the source's `pageSize`,
- * a value already labelled — or already asked — never asked again. A change
- * announced for a source's `basePath` — as it resolves over `roots`, the roots
- * in scope when none are given — forgets its labels, so the values still
- * wanted are looked up again. A source whose path does not resolve labels nothing,
- * and a route, asked for no label, has its values labelled over the value alone.
+ * each value once until something reads the source again: another address — over
+ * `roots`, the roots in scope when none are given — or other filters, a change
+ * announced for its `basePath`, and coming back into sight. Out of sight nothing
+ * is looked up. The labels drawn stay until the answer, and through a failure of
+ * the same question, unless it says the viewer may no longer see them. A source
+ * whose path does not resolve labels nothing, and a route, asked for no label,
+ * has its values labelled over the value alone.
  */
 export function useRelatedLabels(
   given: Readonly<Record<string, OptionSourceSpec>>,
@@ -53,108 +65,88 @@ export function useRelatedLabels(
   const inScope = useContext(RootsContext);
   const roots = over ?? inScope;
   const sources = useMemo(() => Object.fromEntries(Object.entries(given).filter((entry): entry is [string, CollectionOptionsSpec] => entry[1].type === "collection")), [given]);
-  const [known, setKnown] = useState<Readonly<Record<string, Known>>>({});
+  const [known, setKnown] = useState<Readonly<Record<string, Answered>>>({});
   const [failures, setFailures] = useState<Readonly<Record<string, ErrorSpec>>>({});
-  const [forgotten, setForgotten] = useState(0);
-  // Values asked for and not yet answered, by source; a forgetting starts a new generation.
-  const asked = useRef(new Map<string, Set<string>>());
-  const generation = useRef(new Map<string, number>());
+  const [changes, setChanges] = useState<Readonly<Record<string, number>>>({});
+  const sight = useSight();
+  const asked = useRef(new Map<string, AskedOnce>()).current;
 
-  const basePaths = Object.entries(sources).flatMap(([name, spec]) => {
-    const base = resolveBasePath(spec.basePath, roots, `relation '${name}' basePath`);
-    return base.ok ? [[name, base.address] as const] : [];
-  });
-  const resolvedPaths = new Map(basePaths);
+  /** What each source is asked now: where, under which filters, and both as one text. */
+  const questions = new Map(
+    Object.entries(sources).flatMap(([name, spec]) => {
+      const base = resolveBasePath(spec.basePath, roots, `relation '${name}' basePath`);
+      const filters = base.ok ? boundFilters(spec.filters, roots) : undefined;
+      return base.ok && filters?.kind === "params" ? [[name, { basePath: base.address, filters: filters.params, text: JSON.stringify([base.address, filters.params]) }] as const] : [];
+    }),
+  );
+  const questionsKey = JSON.stringify([...questions].map(([name, { text }]) => [name, text]));
+  const paths = [...questions].map(([name, { basePath }]) => [name, basePath] as const);
+  useChangesInSight<[name: string]>(
+    (changed) => {
+      const stops = paths.map(([name, basePath]) => host.onChanged(basePath, () => changed(name)));
+      return () => stops.forEach((stop) => stop());
+    },
+    (name) => setChanges((current) => ({ ...current, [name]: (current[name] ?? 0) + 1 })),
+    [JSON.stringify(paths)],
+  );
+
+  // At every draw, since any may want another value: what was asked already costs a look.
   useEffect(() => {
-    const stops = basePaths.map(([name, basePath]) =>
-      host.onChanged(basePath, () => {
-        generation.current.set(name, (generation.current.get(name) ?? 0) + 1);
-        asked.current.delete(name);
-        setKnown((current) => {
-          const next = { ...current };
-          delete next[name];
-          return next;
-        });
-        setForgotten((count) => count + 1);
-      }),
-    );
-    return () => stops.forEach((stop) => stop());
-  }, [JSON.stringify(basePaths)]);
-
-  const missing: Record<string, unknown[]> = {};
-  for (const [name, values] of Object.entries(wanted)) {
-    const spec = sources[name];
-    if (!spec) continue;
-    const held = known[name];
-    const seen = new Set<string>();
-    for (const value of values) {
-      const key = optionKey(value);
-      if (seen.has(key) || held?.has(key)) continue;
-      seen.add(key);
-      (missing[name] ??= []).push(value);
-    }
-  }
-  const missingKey = JSON.stringify(missing);
-
-  useEffect(() => {
-    for (const [name, values] of Object.entries(missing)) {
+    if (!sight.inView) return;
+    for (const [name, values] of Object.entries(wanted)) {
       const spec = sources[name];
-      const property = valueProperty(spec);
-      const bound = boundFilters(spec.filters, roots);
-      const filters = bound.kind === "params" ? bound.params : undefined;
-      const basePath = resolvedPaths.get(name);
-      if (property === undefined || filters === undefined || basePath === undefined) continue;
-      const inFlight = asked.current.get(name) ?? new Set<string>();
-      asked.current.set(name, inFlight);
-      const fresh = values.filter((value) => !inFlight.has(optionKey(value)));
-      if (fresh.length === 0) continue;
-      for (const value of fresh) inFlight.add(optionKey(value));
-      const at = generation.current.get(name) ?? 0;
-      for (let start = 0; start < fresh.length; start += spec.pageSize) {
-        const batch = fresh.slice(start, start + spec.pageSize);
-        const params: Param[] = [["limit", String(spec.pageSize)], ...filters, ...batch.map((value) => filterParam(property, "in", String(value)))];
-        fetchRequest(host, prefix, { path: basePath, params }).then(
+      const question = questions.get(name);
+      const property = spec && valueProperty(spec);
+      if (question === undefined || property === undefined || values.length === 0) continue;
+      const trigger = JSON.stringify([question.text, changes[name] ?? 0, sight.returns]);
+      const asks = asked.get(name) ?? new AskedOnce();
+      asked.set(name, asks);
+      const byKey = new Map(values.map((value) => [optionKey(value), value]));
+      const due = asks.next(trigger, [...byKey.keys()]);
+      const answered = (rows: (held: Known) => Known) =>
+        setKnown((current) => ({ ...current, [name]: { question: question.text, rows: rows(current[name]?.question === question.text ? current[name].rows : NO_ROWS) } }));
+      for (let start = 0; start < due.length; start += spec.pageSize) {
+        const batch = due.slice(start, start + spec.pageSize);
+        const params: Param[] = [["limit", String(spec.pageSize)], ...question.filters, ...batch.map((key) => filterParam(property, "in", String(byKey.get(key))))];
+        fetchRequest(host, prefix, { path: question.basePath, params }).then(
           (page) => {
-            if ((generation.current.get(name) ?? 0) !== at) return;
-            setKnown((current) => {
-              const next = new Map(current[name] ?? []);
-              for (const value of batch) if (!next.has(optionKey(value))) next.set(optionKey(value), null);
+            if (!asks.standsAt(trigger)) return;
+            answered((held) => {
+              const next = new Map(held);
+              for (const key of batch) next.set(key, null);
               for (const row of page.rows) {
                 const value = optionValue(spec, row, roots);
                 if (value !== undefined) next.set(optionKey(value), row);
               }
-              return { ...current, [name]: next };
-            });
-            setFailures((current) => {
-              if (!(name in current)) return current;
-              const next = { ...current };
-              delete next[name];
               return next;
             });
+            setFailures(({ [name]: _over, ...rest }) => rest);
           },
           (error) => {
-            if ((generation.current.get(name) ?? 0) !== at) return;
-            // Asked again on the next change announced for the source.
-            setFailures((current) => ({ ...current, [name]: errorSpec(error, "ERR_UI_REQUEST_FAILED") }));
+            if (!asks.standsAt(trigger)) return;
+            const failure = errorSpec(error, "ERR_UI_REQUEST_FAILED");
+            if (withdraws(failure.status)) answered(() => NO_ROWS);
+            setFailures((current) => ({ ...current, [name]: failure }));
           },
         );
       }
     }
-  }, [missingKey, forgotten]);
+  });
 
   return useMemo(
     () => ({
       label: (source, value) => {
         const spec = given[source];
         if (spec?.type === "endpoint") return { value, label: labelOver(spec, value, roots) };
-        const row = known[source]?.get(optionKey(value));
+        const held = known[source];
+        const row = held !== undefined && held.question === questions.get(source)?.text ? held.rows.get(optionKey(value)) : undefined;
         return row && sources[source] ? optionOf(sources[source], row, say, roots) : undefined;
       },
       drawn: (source) => [given[source]?.label, given[source]?.hint, given[source]?.to],
       roots,
       failures,
     }),
-    [known, failures, given, sources, say, roots],
+    [known, questionsKey, failures, given, sources, say, roots],
   );
 }
 

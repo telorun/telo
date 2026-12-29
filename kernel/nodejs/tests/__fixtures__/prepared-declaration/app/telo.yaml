@@ -94,7 +94,15 @@ inputType:
   schema: { type: object, additionalProperties: false, properties: { other: { type: string } } }
 value: !cel "inputs"
 ---
+# Two puts: one called under its kind's contract, one under its own, which marks nothing.
+kind: Acme.Put
+metadata: { name: appPut }
+---
+kind: Acme.Put
+metadata: { name: appOwnPut }
+inputType: { type: object, properties: { key: { type: string } } }
+---
 kind: Acme.Router
 metadata: { name: router }
 label: router
-handlers: { fits: !ref appTitled, misfit: !ref appCounted, closed: !ref appClosed }
+handlers: { fits: !ref appTitled, misfit: !ref appCounted, closed: !ref appClosed, put: !ref appPut, ownPut: !ref appOwnPut }

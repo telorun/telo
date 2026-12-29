@@ -5,9 +5,10 @@ import { resolveParams } from "./bar-params.js";
 import { fetchFacet, fetchRequest, type CollectionPage, type CollectionRequest, type Param } from "./collection.js";
 import type { Host } from "./host.js";
 import { pageRequest, pagesAfterRefusal, positionKey, RELOAD_PAGE_LIMIT, valuesRequest, type ListingReads, type ReadPlan, type ReadPosition, type RelatedSource } from "./listing-reads.js";
+import { useReturned, type Sight } from "./sight.js";
 import { useSay } from "./texts.js";
 import { optionKey, optionValue, useOptionsOf, type ChoiceOption, type OptionRow, type CollectionOptionsSpec } from "./option-source.js";
-import { errorSpec, withdraws, type ErrorSpec } from "./ui-error.js";
+import { errorSpec, standsBeside, withdraws, type ErrorSpec } from "./ui-error.js";
 
 type Row = Record<string, unknown>;
 
@@ -104,8 +105,8 @@ interface ReadsInput {
   mode: ReadMode;
   positions: readonly ReadPosition[];
   keyOf: (row: Row) => string;
-  /** Hidden, nothing is read; on show, what changed meanwhile is read. */
-  visible: boolean;
+  /** Out of sight, nothing is read; back in sight, every loaded page is read again under the reload rule. */
+  sight: Sight;
 }
 
 export interface Reads {
@@ -128,14 +129,16 @@ export interface Reads {
  * may no longer see it holds its records `withdrawn` until it answers, and then
  * reads them again from the first page.
  */
-export function useListingReads({ host, prefix, listing, filtersNow, plan, mode, positions, keyOf, visible }: ReadsInput): Reads {
+export function useListingReads({ host, prefix, listing, filtersNow, plan, mode, positions, keyOf, sight }: ReadsInput): Reads {
   const query = JSON.stringify([listing ?? null, plan, mode]);
   const [held, setHeld] = useState<{ query: string; reads: ReadonlyMap<string, ReadState> }>({ query, reads: new Map() });
   const latest = useRef(held);
   latest.current = held;
   const generations = useRef(new Map<string, number>());
   const [changes, setChanges] = useState(0);
-  const handled = useRef(0);
+  // What reads the loaded pages again: a change announced, and coming back into sight.
+  const triggers = changes + sight.returns;
+  const handled = useRef(triggers);
   const byKey = new Map(positions.map((position) => [positionKey(position), position]));
   const positionsKey = JSON.stringify([...byKey.keys()]);
 
@@ -255,7 +258,7 @@ export function useListingReads({ host, prefix, listing, filtersNow, plan, mode,
   };
 
   useEffect(() => {
-    if (!visible) return;
+    if (!sight.inView) return;
     const current = latest.current;
     const fresh = current.query !== query;
     if (fresh) {
@@ -274,13 +277,13 @@ export function useListingReads({ host, prefix, listing, filtersNow, plan, mode,
         });
       }
     }
-    const reloading = handled.current !== changes;
-    handled.current = changes;
+    const reloading = handled.current !== triggers;
+    handled.current = triggers;
     for (const [key, position] of byKey) {
       if (fresh || !latest.current.reads.has(key)) open(key, position);
       else if (reloading) reloadOne(key, position);
     }
-  }, [query, positionsKey, visible, changes]);
+  }, [query, positionsKey, sight.inView, triggers]);
 
   const reads = useMemo(
     () =>
@@ -383,8 +386,10 @@ export interface GroupValues {
  * The values a grouping reads a group for: its listed values, or — paged —
  * the present values the facet request answers under the listing's and the
  * bars' filters, or the related records of its relation. A change announced
- * for the listing's collection reads the facet again, and any values that were
- * refused, which are dropped until they answer. A relation's path is
+ * for the listing's collection reads the facet again, and any values whose last
+ * read failed; coming back into sight reads the values again. Those drawn stay
+ * until the answer, and beside a failure of the same question, unless it says
+ * the viewer may no longer see them. A relation's path is
  * resolved over `roots`; one that does not resolve is the values' failure.
  */
 export function useGroupValues(
@@ -394,7 +399,7 @@ export function useGroupValues(
   plan: ReadPlan,
   relations: Readonly<Record<string, CollectionOptionsSpec>>,
   roots: Readonly<Record<string, unknown>>,
-  visible: boolean,
+  sight: Sight,
   changes: number,
   filtersNow?: () => Param[] | undefined,
 ): GroupValues | undefined {
@@ -408,8 +413,10 @@ export function useGroupValues(
     return sources;
   }, [relatedKey]);
   const unresolved = groups?.relation === undefined ? undefined : resolved.find(([name]) => name === groups.relation)?.[2];
-  const query = JSON.stringify([listing ?? null, groups ?? null, relatedKey, groups?.values === "present" ? changes : 0]);
-  const [state, setState] = useState<{ query?: string; values: HeldValue[]; next: string | null; sent: SentFilters; loading: boolean; failure?: ErrorSpec; withdrawn?: boolean }>({
+  const question = JSON.stringify([listing ?? null, groups ?? null, relatedKey]);
+  const query = JSON.stringify([question, groups?.values === "present" ? changes : 0]);
+  /** `query` is what was last asked for, a reload's trigger included; `question` is it without; `answered` is the question `values` answered. */
+  const [state, setState] = useState<{ query?: string; question?: string; answered?: string; values: HeldValue[]; next: string | null; sent: SentFilters; loading: boolean; failure?: ErrorSpec; withdrawn?: boolean }>({
     values: [],
     next: null,
     sent: NO_FILTERS,
@@ -421,14 +428,16 @@ export function useGroupValues(
   const read = (cursor: string | undefined, append: boolean, held: SentFilters = NO_FILTERS) => {
     if (!groups || !listing) return;
     if (groups.values !== "present" && unresolved !== undefined && !unresolved.ok) {
-      setState({ query, values: [], next: null, sent: NO_FILTERS, loading: false, failure: errorSpec(unresolved.error, "ERR_UI_ADDRESS_UNRESOLVED") });
+      setState({ query, question, values: [], next: null, sent: NO_FILTERS, loading: false, failure: errorSpec(unresolved.error, "ERR_UI_ADDRESS_UNRESOLVED") });
       return;
     }
     const at = ++generation.current;
+    // A further page reads nothing again, so a reload still due stays due.
+    const answering = append ? state.query : query;
     const sent = append ? held : sentNow(listing, filtersNow);
     const asked = valuesRequest({ ...listing, ...sent }, plan, related, cursor);
     if (!asked) return;
-    setState((held) => ({ ...held, query, loading: true }));
+    setState((held) => ({ ...held, query: answering, question, loading: true }));
     const spec = groups.relation === undefined ? undefined : relations[groups.relation];
     const answered =
       groups.values === "present"
@@ -446,27 +455,36 @@ export function useGroupValues(
     answered.then(
       (page) => {
         if (at !== generation.current) return;
-        setState((held) => ({ query, values: append ? [...held.values, ...page.values] : page.values, next: page.next, sent, loading: false }));
+        setState((held) => ({ query: answering, question, answered: question, values: append ? [...held.values, ...page.values] : page.values, next: page.next, sent, loading: false }));
       },
       (error) => {
         if (at !== generation.current) return;
         const failure = errorSpec(error, "ERR_UI_REQUEST_FAILED");
-        setState((held) => ({ ...held, query, loading: false, failure, ...(withdraws(failure.status) ? { values: [], next: null, withdrawn: true } : {}) }));
+        setState((held) => ({
+          ...held,
+          loading: false,
+          failure,
+          ...(standsBeside(failure, held.answered === question) ? {} : { values: [], next: null }),
+          ...(withdraws(failure.status) ? { withdrawn: true } : {}),
+        }));
       },
     );
   };
 
   const handled = useRef(changes);
+  const returned = useReturned(sight);
   useEffect(() => {
-    if (!visible || !groups || groups.enum) return;
-    // Values that were refused are asked for at every reload, whichever way they are read.
-    const again = state.withdrawn === true && handled.current !== changes;
+    // Nothing asked for is taken up while there is nothing to read.
+    if (!sight.inView || !listing || !groups || groups.enum) return;
+    // Values whose last read failed are asked for at every reload, whichever way they are read.
+    const again = returned() || (state.failure !== undefined && handled.current !== changes);
     handled.current = changes;
     if (state.query === query && !again) return;
     read(undefined, false);
-  }, [query, visible, changes]);
+  }, [query, sight.inView, sight.returns, changes]);
 
-  const current = state.query === query;
+  // A trigger not read for yet, far from the viewport or in flight, leaves the values drawn.
+  const current = state.question === question;
   const held = current ? state.values : NO_VALUES;
   const source = groups?.relation === undefined ? undefined : relations[groups.relation];
   const rows = useMemo(() => held.flatMap((value) => (value.row ? [value.row] : [])), [held]);

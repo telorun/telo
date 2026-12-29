@@ -945,6 +945,13 @@ targets:
   - !ref pathParameterUnboundAtRuntime
   - !ref pathParameterOmitted
   - !ref pathParameterOmittedAtRuntime
+  - !ref pathParameterTypedValue
+  - !ref pathParameterTypedValueAtRuntime
+  - !ref suppliedValueLibrary
+  - !ref suppliedValueUnbound
+  - !ref suppliedValueBound
+  - !ref suppliedValueOwn
+  - !ref suppliedValueOwnAtRuntime
   - !ref pathTemplateInvalid
   - !ref pathTemplateInvalidAtRuntime
   - !ref pathParameterUnusedExpression
@@ -10097,6 +10104,68 @@ expect:
   errors:
     - { code: PATH_PARAMETER_UNBOUND, message: "Kinds.Link (PathParamsKinds.Link)/link: 'href.path: /x/{id}' reads '{id}', which 'href.pathParams' does not bind. Add 'id' to 'href.pathParams'." }
   runFails: "[ERR_PATH_PARAMETER_UNBOUND] RuntimeError: Kinds.Link (PathParamsKinds.Link)/link: 'href.path: /x/{id}' reads '{id}', which 'href.pathParams' does not bind. Add 'id' to 'href.pathParams'."
+---
+# An address inside a value held to the shape another resource declares
+# (`x-telo-value-schema-from`) is judged through that shape…
+kind: Assert.Manifest
+metadata: { name: pathParameterTypedValue }
+source: ./__fixtures__/check-run-agreement/path-params/typed-value/lib/telo.yaml
+expect:
+  errors:
+    - code: PATH_PARAMETER_UNBOUND
+      message: "Kinds.Panel (PathParamsKinds.Panel)/panel: 'props.target.path: /x/{id}' reads '{id}', which 'props.target.pathParams' does not bind. Add 'id' to 'props.target.pathParams'."
+---
+# …and by the kernel when the import creates the resource.
+kind: Assert.Manifest
+metadata: { name: pathParameterTypedValueAtRuntime }
+source: ./__fixtures__/check-run-agreement/path-params/typed-value/telo.yaml
+expect:
+  errors:
+    - { code: PATH_PARAMETER_UNBOUND, message: "Kinds.Panel (PathParamsKinds.Panel)/panel: 'props.target.path: /x/{id}' reads '{id}', which 'props.target.pathParams' does not bind. Add 'id' to 'props.target.pathParams'." }
+  runFails: "[ERR_PATH_PARAMETER_UNBOUND] RuntimeError: Kinds.Panel (PathParamsKinds.Panel)/panel: 'props.target.path: /x/{id}' reads '{id}', which 'props.target.pathParams' does not bind. Add 'id' to 'props.target.pathParams'."
+---
+# A value typed through a library's resource input: the library alone says
+# nothing about it…
+kind: Assert.Manifest
+metadata: { name: suppliedValueLibrary }
+source: ./__fixtures__/check-run-agreement/path-params/supplied-value/lib/telo.yaml
+expect: { errors: [] }
+---
+# …the import supplying the widget is refused, and so is its load…
+kind: Assert.Manifest
+metadata: { name: suppliedValueUnbound }
+source: ./__fixtures__/check-run-agreement/path-params/supplied-value/telo.yaml
+expect:
+  errors:
+    - code: PATH_PARAMETER_UNBOUND
+      message: "Imported library 'Boards', reached through import 'Boards': with 'meter' supplied as resource input 'widget', Kinds.Panel (PathParamsKinds.Panel)/panel: 'props.target.path: /x/{id}' reads '{id}', which 'props.target.pathParams' does not bind. Add 'id' to 'props.target.pathParams'."
+  runFails: "Imported library 'Boards', reached through import 'Boards': with 'meter' supplied as resource input 'widget', Kinds.Panel (PathParamsKinds.Panel)/panel: 'props.target.path: /x/{id}' reads '{id}', which 'props.target.pathParams' does not bind. Add 'id' to 'props.target.pathParams'."
+---
+# …and one whose variables the library binds runs.
+kind: Assert.Manifest
+metadata: { name: suppliedValueBound }
+source: ./__fixtures__/check-run-agreement/path-params/supplied-value-clean.yaml
+expect: { errors: [], runs: true }
+---
+# A library supplying its own widget to another is refused by its own check…
+kind: Assert.Manifest
+metadata: { name: suppliedValueOwn }
+source: ./__fixtures__/check-run-agreement/path-params/supplied-value/own/lib/telo.yaml
+expect:
+  errors:
+    - code: PATH_PARAMETER_UNBOUND
+      message: "Imported library 'Boards', reached through import 'Boards': with 'meter' supplied as resource input 'widget', Kinds.Panel (PathParamsKinds.Panel)/panel: 'props.target.path: /x/{id}' reads '{id}', which 'props.target.pathParams' does not bind. Add 'id' to 'props.target.pathParams'."
+---
+# …which a load leaves to `telo check`, and by the kernel when the import
+# creates the resource.
+kind: Assert.Manifest
+metadata: { name: suppliedValueOwnAtRuntime }
+source: ./__fixtures__/check-run-agreement/path-params/supplied-value/own/telo.yaml
+expect:
+  errors:
+    - code: PATH_PARAMETER_UNBOUND
+      message: "Imported library 'Boards', reached through import 'Boards': with 'meter' supplied as resource input 'widget', Kinds.Panel (PathParamsKinds.Panel)/panel: 'props.target.path: /x/{id}' reads '{id}', which 'props.target.pathParams' does not bind. Add 'id' to 'props.target.pathParams'."
+  runFails: "[ERR_PATH_PARAMETER_UNBOUND] RuntimeError: Kinds.Panel (PathParamsKinds.Panel)/panel: 'props.target.path: /x/{id}' reads '{id}', which 'props.target.pathParams' does not bind. Add 'id' to 'props.target.pathParams'."
 ---
 # A brace that is not a whole segment, a name used twice and a variable in an
 # absolute URL's authority are no template.

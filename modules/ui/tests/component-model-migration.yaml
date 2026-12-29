@@ -1,0 +1,20 @@
+kind: Telo.Application
+metadata:
+  name: UiComponentModelMigrationTest
+  version: 1.0.0
+  description: |
+    A component written with the removed `model` loads, named or declared in a
+    table cell, with one warning per component, and its properties still read
+    the record, typed by the listing.
+targets: [!ref modelRemoved]
+imports: { Assert: ../../assert }
+---
+kind: Assert.Manifest
+metadata: { name: modelRemoved }
+source: ./__fixtures__/manifest-migrations/ui-component-model-removed/telo.yaml
+expect:
+  errors: []
+  warnings:
+    - { code: UI_COMPONENT_MODEL_REMOVED }
+    - { code: UI_COMPONENT_MODEL_REMOVED }
+  runs: true

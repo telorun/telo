@@ -113,7 +113,7 @@ function partsOf(node: unknown, root: Schema, external: ExternalSchemaResolver |
 }
 
 /** The top-level members an object schema declares, each with the nodes it is. */
-function membersOf(node: unknown, root: Schema, external: ExternalSchemaResolver | undefined): Map<string, Array<{ node: Schema; root: Schema }>> {
+export function membersOf(node: unknown, root: Schema, external: ExternalSchemaResolver | undefined): Map<string, Array<{ node: Schema; root: Schema }>> {
   const out = new Map<string, Array<{ node: Schema; root: Schema }>>();
   for (const part of partsOf(node, root, external)) {
     if (!isSchema(part.node.properties)) continue;

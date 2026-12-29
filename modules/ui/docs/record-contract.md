@@ -59,7 +59,10 @@ answer at the request path while one reads it, and sends it as `If-Match`
 with a `PATCH`, `PUT` or `DELETE` to that path while one is shown, as the
 [mutation contract](mutation-contract.md#preconditions) says. It is dropped with
 the last view reading the path, so a page closed earlier never refuses a later
-write. A read answered with none leaves nothing kept.
+write. A read answered with none leaves nothing kept. A form in the view's
+content keeps the `ETag` of the read its values are based on and sends that one,
+so a record read again while the viewer types never lets a save overwrite
+[a change to a field typed in](form.md#what-it-starts-from).
 
 A 401 or 403 to a request made *inside* the `content` of a query view — a listing's page, a form's
 save — is shown where it happened, not by the query; with `reloadOn:

@@ -43,10 +43,7 @@ schema:
 kind: Ui.Component
 metadata: { name: pill }
 component: !ref Widgets.statusPill
-model: !ref Todo
-props:
-  done: !cel "row.isDone"
-  colour: red
+props: { done: true, colour: red }
 ---
 kind: Ui.Listing
 metadata: { name: both }

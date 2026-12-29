@@ -237,7 +237,8 @@ function nothingIn(value: object): DeclarationSites {
   return { data: value, computedAboveSlot: false, writerOf: NO_WRITER, driven: [], returns: [], catches: [] };
 }
 
-function valueAt(root: unknown, keys: Keys): unknown {
+/** The value at `keys` beneath `root`. */
+export function valueAt(root: unknown, keys: Keys): unknown {
   let at = root;
   for (const key of keys) {
     if (at === null || typeof at !== "object") return undefined;

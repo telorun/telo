@@ -28,8 +28,8 @@ body: >-
   - A `Ui.Grid` page is drawn as `grid` and `grid-cell` parts, a theme spacing its rows
   with `row-gap`.
 
-  - What a cell of a `Ui.Grid` holds sends its reads only while the cell is within one
-  screen of the window, and catches up with one read when it comes near.
+  - What a cell of a `Ui.Grid` holds sends nothing while the cell is over a screen from
+  the window, and reads once as it comes near only if something was due.
 
   - A query holding a chart keeps the chart's room while it loads, so nothing below it
   moves when the rows come.
@@ -56,7 +56,8 @@ body: >-
   - A changed `Ui.Grid` is updated in place, so a cell that stays keeps its state and
   its rows.
 
-  - Content shown again after its `reloadEvery` has passed is read at once.
+  - Content shown again after being hidden is read once, its last answer drawn
+  meanwhile.
 
   - A chart stands under its `title`, which stays while its rows load or fail and in
   full screen, and in one row with its menu.

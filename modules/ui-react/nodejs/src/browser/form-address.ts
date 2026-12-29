@@ -1,3 +1,4 @@
+import type { Over } from "./edit-record.js";
 import { useEffect, useRef } from "react";
 import { addressedText, readParameters, startingParameters, withoutParameters, writeParameters, type FormParameters, type ParameterForm } from "./form-parameters.js";
 import { useHost, useHostStore } from "./host.js";
@@ -19,7 +20,7 @@ export interface FormAddress {
   /** Write what the viewer changed, the entry replaced and never pushed; a value refused stays unwritten. */
   write(): void;
   /** The record the form holds: a value not yet written, or refused, is the address's, so what reads the form stays as it was. */
-  settled(): SettledEntry;
+  settled(over?: Over): SettledEntry;
   /** Take every parameter out, so each value is the one the form starts from. */
   reset(): void;
 }
@@ -95,13 +96,13 @@ export function useFormAddress(
       waiting.current = new Set(properties.filter((property) => refusedAt(placeKey([property]))));
       replaceSearch(writeParameters(form, store.snapshot().location.search, current.starting(), current.values, properties, refusedAt, within));
     },
-    settled: () => {
+    settled: (over = latest.current.entry.over) => {
       const { entry: current, roots: within } = latest.current;
       // What is typed but not settled, and what is refused, is not in the address yet.
       const unwritten = written.filter((property) => waiting.current.has(property) || refusedAt(placeKey([property])));
       const values = unwritten.length === 0 ? current.values : { ...current.values, ...heldIn(store.snapshot().location.search, unwritten) };
       const { schema, shown } = current;
-      return { record: enteredRecord(schema, shown, values, {}, within), now: () => recordNow(schema, shown, values, within) };
+      return { record: enteredRecord(schema, shown, values, {}, within, over), now: () => recordNow(schema, shown, values, within, over) };
     },
     reset: () => {
       const next = withoutParameters(form.parameters, store.snapshot().location.search);

@@ -8,7 +8,8 @@ import { ErrorNode, Loading, Node, type SpecNode } from "./nodes.js";
 import { usePlacedNodes } from "./placed-nodes.js";
 import { LastRead } from "./last-read.js";
 import { type QueryRequest, type QueryTerms } from "./query-reads.js";
-import { RendererContext, RootsContext, underMount, VisibleContext } from "./renderer-context.js";
+import { RendererContext, RootsContext, underMount } from "./renderer-context.js";
+import { useInView } from "./sight.js";
 import type { ErrorSpec, RequestError } from "./ui-error.js";
 
 /** What a fragment's address answers: `{ children }`, the nodes standing for it. */
@@ -31,7 +32,7 @@ export function FragmentNode({ node }: { node: SpecNode }) {
   const { fragments } = useHostStore();
   const { prefix } = useContext(RendererContext);
   const roots = useContext(RootsContext);
-  const visible = useContext(VisibleContext);
+  const visible = useInView();
   const url = node.url as AddressWire;
   useClockOutcomes(useMemo(() => clockBindings(url), [url]), roots);
   const resolved = resolveRequest(url, roots, "'fragment' url");
@@ -45,7 +46,7 @@ export function FragmentNode({ node }: { node: SpecNode }) {
   const failure: RequestError | undefined = !resolved.ok ? resolved.error : state?.outcome?.ok === false ? state.outcome.error : undefined;
 
   const kept = failure !== undefined && !withdrawn ? state : undefined;
-  const { answered, nodes } = usePlacedNodes(drawn?.data?.children as unknown[] | undefined, withdrawn);
+  const { answered, nodes } = usePlacedNodes(drawn?.answer?.data.children as unknown[] | undefined, withdrawn);
 
   const settled = answered !== undefined || failure !== undefined;
   const standingNodes = useMemo(() => nodes.map((each) => each.node), [nodes]);

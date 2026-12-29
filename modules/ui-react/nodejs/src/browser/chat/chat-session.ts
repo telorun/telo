@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useSight } from "../sight.js";
 import { useReloadEvery } from "../timed-reload.js";
 import { applyEvent, emptyTurn, entryNotifications, partName, withTasks, type LiveTurn, type SentFile } from "./chat-blocks.js";
 import { joinPages, needsMore, prepend, type BranchView } from "./chat-branch.js";
@@ -150,6 +151,9 @@ export interface SessionHooks {
  * its conversation's draft with the failure shown when that conversation is opened.
  */
 export function useChatSession(api: ChatApi, hooks: SessionHooks) {
+  const { shown, inView } = useSight();
+  /** What asked for the conversation again while the chat was far, sent once as it comes near: a write's read covers the timer's. */
+  const owed = useRef<"written" | "tick">(undefined);
   const [conversation, setConversation] = useState<string>();
   const [view, setView] = useState<BranchView>(EMPTY);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
@@ -299,6 +303,8 @@ export function useChatSession(api: ChatApi, hooks: SessionHooks) {
   const finish = useCallback(
     async (id: string, turn: string, reason: TurnEndReason, signal: AbortSignal) => {
       setEnded(reason);
+      // The conversation is read here, which covers whatever was owed.
+      owed.current = undefined;
       if (reason === "approval") {
         setPhase("idle");
         page.current.ended(id);
@@ -724,6 +730,7 @@ export function useChatSession(api: ChatApi, hooks: SessionHooks) {
       const pending = current.current.pending;
       current.current.generation.abort();
       current.current.abort.abort();
+      owed.current = undefined;
       if (pending && !pending.done) void watch(pending.conversation, pending.turn);
       const generation = new AbortController();
       const abort = new AbortController();
@@ -810,6 +817,20 @@ export function useChatSession(api: ChatApi, hooks: SessionHooks) {
     }
   }, [api, readBranch, open]);
 
+  /** A write to the open conversation was announced: it is read again, or owed while the chat is far or a read is under way, whose older answer would land over it. */
+  const written = () => {
+    if (inView && !loading) void refresh();
+    else owed.current = "written";
+  };
+
+  /** Read what is owed, once; `returned`, the chat was shown again, which reads whatever happened. */
+  const settle = (returned: boolean) => {
+    const why = owed.current;
+    owed.current = undefined;
+    if (why === "written") void refresh();
+    else if (why !== undefined || returned) void sync.current();
+  };
+
   /** Show the branch through a sibling of an entry. */
   const switchTo = useCallback(
     (sibling: string) => {
@@ -860,9 +881,9 @@ export function useChatSession(api: ChatApi, hooks: SessionHooks) {
 
   useReloadEvery(
     TASK_READ_INTERVAL_MS,
-    phase === "idle" && conversation !== undefined && !loading && !unavailable && tasks.length > 0,
+    shown && phase === "idle" && conversation !== undefined && !loading && !unavailable && tasks.length > 0,
     () => reading.current,
-    () => void sync.current(),
+    () => (inView ? void sync.current() : void (owed.current ??= "tick")),
   );
 
   /** A decision on an approval of a stored entry: sent, with every other of the entry's, once none is pending. */
@@ -930,7 +951,9 @@ export function useChatSession(api: ChatApi, hooks: SessionHooks) {
     ended,
     send: (outgoing: Outgoing) => send(outgoing),
     open,
-    refresh,
+    written,
+    /** Read the conversation shown again, what is drawn kept until the answer and beside its failure. */
+    settle,
     switchTo,
     stop,
     /** The background tasks still at work, on whichever branch they started. */

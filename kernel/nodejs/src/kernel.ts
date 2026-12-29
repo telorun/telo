@@ -12,6 +12,10 @@ import {
   browserExportSites,
   pathParamsAnnotationProblems,
   pathParamsProblems,
+  typedPathParamsProblems,
+  type PathParamsHost,
+  valueSchemaSites,
+  valueSchemaSlots,
   propertyNameFindings,
   schemaExpressionAnnotationProblems,
   synthesisOf,
@@ -187,6 +191,7 @@ import {
   createCancellationSource,
   HOST_CLOCK,
   Kernel as IKernel,
+  navigateConcretePath,
   nowUnixNano,
   unixNanoFromMillis,
   ResourceContext,
@@ -336,6 +341,7 @@ import {
 } from "./declaration-scope.js";
 import {
   declarationOfInstance,
+  instanceDeclaration,
   outermostDeclarationOf,
   recordInstanceDeclaration,
   recordOutermostDeclaration,
@@ -5571,7 +5577,7 @@ export class Kernel implements IKernel {
     // A map of path variables against the template it fills, judged as written:
     // an expression at the template field is never expanded. A reference there
     // is read off the declaration it names. Same reader as `telo check`.
-    const [pathParams] = pathParamsProblems(configSchema as Record<string, any>, resource as Record<string, any>, {
+    const pathParamsHost: PathParamsHost = {
       external: schemaForRef,
       declarationOf: (value, holder) => {
         const injected = declarationOfInstance(value);
@@ -5580,7 +5586,8 @@ export class Kernel implements IKernel {
         const scope = declarationScopeOf(holder) ?? (evalContext instanceof EvaluationContext ? evalContext : undefined);
         return scope?.resolveDeclaredManifest?.(value.name, value.alias) as Record<string, any> | undefined;
       },
-    });
+    };
+    const [pathParams] = pathParamsProblems(configSchema as Record<string, any>, resource as Record<string, any>, pathParamsHost);
     if (pathParams) {
       throw new RuntimeError(`ERR_${pathParams.code}`, `${resourceLabel}: ${pathParams.message}`);
     }
@@ -5985,6 +5992,7 @@ export class Kernel implements IKernel {
       bindDispatchMapping(instance, layer.definition, layer.context, layer.self, layer.forward);
     }
     this.refuseUndeclaredPropertyNames(processedResource, ctx);
+    this.refuseTypedPathParams(resource, processedResource, configSchema as Record<string, any>, ctx, resourceLabel, pathParamsHost);
     this.bindInvocationContract(instance, processedResource, resolvedKind, ctx, levels);
 
     if (!nested) {
@@ -6321,6 +6329,45 @@ export class Kernel implements IKernel {
         `${resource.kind}/${resource.metadata?.name ?? "<unnamed>"}: field '${finding.path}': ${finding.message}`,
       );
     }
+  }
+
+  /**
+   * The path-variable check of the values a kind types from elsewhere
+   * (`x-telo-value-schema-from`): each value as `written`, against its type read
+   * over the live declarations — known only once what `resource` names exists.
+   */
+  private refuseTypedPathParams(
+    written: ResourceManifest,
+    resource: ResourceManifest,
+    schema: Record<string, any>,
+    ctx: ResourceContext,
+    label: string,
+    host: PathParamsHost,
+  ): void {
+    if (valueSchemaSlots(schema).length === 0) return;
+    const { factory, projections } = this.contractScope(ctx);
+    // A type is read off the declaration its author wrote, never off the
+    // configuration a `base:` mapping built from it.
+    const scope: ProjectionScope = {
+      ...projections,
+      resolveManifest: (value, holder, trail) => {
+        const declared = instanceDeclaration(value);
+        return declared
+          ? { manifest: declared as unknown as Record<string, any> }
+          : projections.resolveManifest(value, holder, trail);
+      },
+    };
+    const valueSchemaHost: ValueSchemaHost = { scope, typeSchemaOf: (value) => factory.schemaOf(value) };
+    const [problem] = typedPathParamsProblems(written as Record<string, any>, {
+      ...host,
+      typedValues: () =>
+        valueSchemaSites(resource as Record<string, any>, schema, { types: this.typeRequests(), valueSchemaHost }).map((site) => ({
+          path: site.path,
+          schema: site.schema,
+          value: navigateConcretePath(written as Record<string, any>, site.path),
+        })),
+    });
+    if (problem) throw new RuntimeError(`ERR_${problem.code}`, `${label}: ${problem.message}`);
   }
 
   /**

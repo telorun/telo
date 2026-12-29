@@ -79,6 +79,8 @@ export interface AnnotatedNode {
   readonly delegate: (node: Record<string, any>) => readonly ReadPlace[];
   /** The definition the kind of the declaration holding the node resolves to. */
   readonly definition: Record<string, any> | undefined;
+  /** The author schema of that kind, merged along `extends`. */
+  readonly schema: Record<string, any> | undefined;
   /** The document declaring that kind's projection, nearest along `extends`
    *  (the registry's effective-kind answer). */
   readonly projectionDeclarer: Record<string, any> | undefined;

@@ -22,7 +22,12 @@ controlled**: it fetches nothing and holds nothing the renderer holds.
 ## What it receives
 
 Each prop of the layout is an accessor: one bound to `row` is read over each
-record and delivered on it as `record.props`, every other once, as `props`.
+record and delivered on it as `record.props`, every other once, as `props`. A
+prop the component's export declares as `Ui.RequestTarget` arrives, in either
+place, as one string — the address resolved, its path parameters
+percent-encoded, relative to the application — and is absent for a record, or
+altogether, while it does not resolve (see
+[the component ABI](component-abi.md#a-component)).
 
 | Prop | Is |
 | --- | --- |

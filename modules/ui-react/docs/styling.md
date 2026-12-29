@@ -257,6 +257,9 @@ and `page`, under the header and above the footer and a tab bar, is the one part
   filling siblings sharing it equally;
 - a filling part holding a filling part passes the room on and never scrolls;
   it is never shorter than what it holds;
+- a filling `component` part is a box as tall as its share of the room: a
+  component meant to fill it gives its own root `height: 100%`, and one that does
+  not keeps its own height, the box scrolling past the room;
 - the last filling part of a chain scrolls inside itself — a chat in its
   transcript, as always, and a split view's half in itself — and is as short as
   the room makes it, a chat no shorter than `24rem`;
@@ -640,7 +643,7 @@ controls contract lists for it: `data-state` on `tab` and `tab-panel`.
 | `tabs` | a `tabs` node: its `tab-list`, then the chosen tab's `tab-panel` |
 | `tab-list` | the row of tabs, `role="tablist"` |
 | `tab` | one tab, a button: `aria-selected="true"` and `data-state="active"` on the chosen one |
-| `tab-panel` | the chosen tab's content, `role="tabpanel"`; another tab's is drawn anew when it is chosen |
+| `tab-panel` | the chosen tab's content, `role="tabpanel"`; a tab chosen before keeps its content mounted there, out of sight |
 
 A `query` part carries `data-state`: `loading` before the node's first answer,
 `idle` once one is drawn, `stale` while the content stands although reading the
@@ -659,8 +662,10 @@ kept, out of sight, and comes back with the next answer.
 | `collapsible-content` | what the title folds, `hidden` while it is folded; empty until it is first opened |
 
 A node whose `visible` does not hold is drawn inside an element with
-`display: none` — kept mounted, so what it holds survives — and one that holds
+`display: none` and `hidden` — kept mounted, so what it holds survives — and one that holds
 inside an element with `display: contents`, which no selector needs to reach.
+The content of a tab that is not the chosen one is kept the same way, so a
+`:has()` rule over what a panel holds leaves out what is under `[hidden]`.
 
 ### Listing
 

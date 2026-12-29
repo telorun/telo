@@ -41,6 +41,10 @@ async function taskPage() {
   return { opened, focus, patches };
 }
 
+/** Another session's change to task 7, which nothing in this tab announces; the ETag it was answered with. */
+const elsewhere = async (change: Record<string, unknown>) => (await fetch("/api/todos/7", { method: "PATCH", body: JSON.stringify(change) })).headers.get("etag");
+const stored = async () => await (await fetch("/api/todos/7")).json();
+
 describe("a record's validator while the form reading it is hidden", () => {
   it("sends no If-Match for a write made elsewhere, and a save pressed while the record is read again waits for that read", async () => {
     const { opened, focus, patches } = await taskPage();
@@ -65,17 +69,46 @@ describe("a record's validator while the form reading it is hidden", () => {
     expect(read?.etag).not.toBe(opened.exchanges.find((each) => each.request === "GET /api/todos/7")?.etag);
   });
 
-  it("keeps the validator, so the form shown again saves against what it read and a change made elsewhere is refused", async () => {
+  it("reads the record again as the form is shown, so a save goes against what the form now draws", async () => {
     const { opened, focus, patches } = await taskPage();
     rendered = opened;
-    const read = opened.exchanges.find((each) => each.request === "GET /api/todos/7");
     await focus(false);
-    // Another session changes the record; nothing in this tab announces it.
-    await fetch("/api/todos/7", { method: "PATCH", body: JSON.stringify({ text: "Someone else's plan" }) });
+    await elsewhere({ text: "Someone else's plan", priority: 3 });
     await focus(true);
+    expect((opened.part("input") as HTMLInputElement).value).toBe("Someone else's plan");
+    const read = opened.exchanges.findLast((each) => each.request === "GET /api/todos/7");
     await opened.enter(opened.part("input"), "My plan");
     await opened.click(opened.part("submit"));
-    expect(patches().at(-1)?.ifMatch).toBe(read?.etag);
-    expect([opened.part("error-code").textContent, (opened.part("input") as HTMLInputElement).value]).toEqual(["ERR_CRUD_PRECONDITION_FAILED", "My plan"]);
+    expect([patches().at(-1)?.ifMatch, opened.parts("error-code")]).toEqual([read?.etag, []]);
+  });
+
+  it("refuses a save over a field another session changed while the form was hidden, and takes it on a second press", async () => {
+    const { opened, focus, patches } = await taskPage();
+    rendered = opened;
+    const first = opened.exchanges.find((each) => each.request === "GET /api/todos/7");
+    await opened.enter(opened.part("input"), "My plan");
+    await focus(false);
+    const theirs = await elsewhere({ text: "Someone else's plan" });
+    await focus(true);
+    await opened.click(opened.part("submit"));
+    expect([patches().at(-1)?.ifMatch, opened.part("error-code").textContent, (opened.part("input") as HTMLInputElement).value, (await stored()).text]).toEqual([
+      first?.etag,
+      "ERR_CRUD_PRECONDITION_FAILED",
+      "My plan",
+      "Someone else's plan",
+    ]);
+    await opened.click(opened.part("submit"));
+    expect([patches().at(-1)?.ifMatch, opened.parts("error-code"), (await stored()).text]).toEqual([theirs, [], "My plan"]);
+  });
+
+  it("saves at once over a change another session made to another field while the form was hidden, and the server holds both", async () => {
+    const { opened, focus, patches } = await taskPage();
+    rendered = opened;
+    await opened.enter(opened.part("input"), "My plan");
+    await focus(false);
+    const theirs = await elsewhere({ priority: 3 });
+    await focus(true);
+    await opened.click(opened.part("submit"));
+    expect([patches().at(-1)?.ifMatch, opened.parts("error-code"), await stored()]).toMatchObject([theirs, [], { text: "My plan", priority: 3 }]);
   });
 });

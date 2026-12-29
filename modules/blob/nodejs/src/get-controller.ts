@@ -22,9 +22,10 @@ interface GetOutputs {
   output: Stream<Uint8Array>;
   size: number;
   contentType: string;
+  etag: string;
 }
 
-/** Blob.Get — a stored blob as a byte stream, with its size and media type. */
+/** Blob.Get — a stored blob as a byte stream, with its size, media type and entity-tag. */
 class BlobGet implements ResourceInstance<GetInputs, GetOutputs> {
   constructor(private readonly bound: BoundOperation) {}
 
@@ -50,6 +51,7 @@ class BlobGet implements ResourceInstance<GetInputs, GetOutputs> {
       output: new Stream(found.content),
       size: found.size,
       contentType: reducedContentType(found.contentType),
+      etag: found.etag,
     };
   }
 

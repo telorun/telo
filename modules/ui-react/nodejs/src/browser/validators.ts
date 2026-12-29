@@ -5,6 +5,12 @@ const CONDITIONAL = new Set(["PATCH", "PUT", "DELETE"]);
 /** Methods whose success answer is the record at the request's own path. */
 const RECORD_ANSWERS = new Set(["GET", "PATCH", "PUT"]);
 
+/** Whether a request of the method carries an `If-Match` where a validator is kept for it. */
+export const conditional = (method: string): boolean => CONDITIONAL.has(method.toUpperCase());
+
+/** An answer's `ETag` where `If-Match` can match it: none for a weak one (`W/…`) or none at all. */
+export const strongEtag = (etag: string | null | undefined): string | undefined => (etag && !etag.startsWith("W/") ? etag : undefined);
+
 /** The readers of one path — nodes mounted, and how many of them are shown — and the validator they keep. */
 interface Held {
   readers: number;
@@ -26,7 +32,8 @@ export const NO_READER: Reader = { show: () => {}, release: () => {} };
  * node reading the path is mounted and dropped with the last, so a closed
  * record page never refuses a later write. A `PATCH`, `PUT` or `DELETE` to the
  * path carries it as `If-Match` only while a reading node is shown: a hidden
- * node's record is not what the viewer acts on. A change announced while every
+ * node's record is not what the viewer acts on. A form's own write to the record
+ * it starts from carries the form's validator instead (`form-basis.ts`). A change announced while every
  * reader is hidden drops it. A server that sends no `ETag` leaves nothing kept,
  * and neither does a weak one (`W/…`), which `If-Match` never matches. It also
  * counts the reads in flight per path, which every write to it waits for. Held
@@ -77,14 +84,13 @@ export class Validators {
     const held = key === undefined ? undefined : this.held.get(key);
     if (!held) return;
     if (status >= 200 && status < 300 && RECORD_ANSWERS.has(method.toUpperCase())) {
-      if (etag && !etag.startsWith("W/")) held.etag = etag;
-      else delete held.etag;
+      held.etag = strongEtag(etag);
     } else if ((status >= 200 && status < 300 && method.toUpperCase() === "DELETE") || status === 404) delete held.etag;
   }
 
   /** The `If-Match` a request carries: the kept validator of its path while a node reading it is shown, for a write only. */
   ifMatch(method: string, path: string): string | undefined {
-    if (!CONDITIONAL.has(method.toUpperCase())) return undefined;
+    if (!conditional(method)) return undefined;
     const key = changeKey(path);
     const held = key === undefined ? undefined : this.held.get(key);
     return held !== undefined && held.shown > 0 ? held.etag : undefined;

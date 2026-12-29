@@ -1,0 +1,17 @@
+units:
+  kernel: Added
+body: >-
+  An unbound or unused path variable in a value typed by `x-telo-value-schema-from` is
+  refused, and so is a value a library types from a resource input that the resource
+  supplied does not take.
+
+
+  - The path variable is refused at creation with `ERR_PATH_PARAMETER_UNBOUND` or
+  `ERR_PATH_PARAMETER_UNUSED`.
+
+  - The import supplying the resource refuses the load with
+  `ERR_MANIFEST_VALIDATION_FAILED`, as `telo check` reports it.
+
+  - `ctx.prepareDeclaration` reads which input raises a code from the contract a
+  stand-in target holds, so a target writing its own `inputType` owes the code at every
+  call.

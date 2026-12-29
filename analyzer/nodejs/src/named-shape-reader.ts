@@ -277,6 +277,28 @@ export class NamedShapeReader {
     return undefined;
   }
 
+  /** Whether several instances of its module read `id`. */
+  severalRead(id: string): boolean {
+    return this.instancesOf(id).length > 1;
+  }
+
+  /** {@link classIn} for a reader that must not guess: null where several
+   *  instances read `id`, `instance` names none of them, and they read
+   *  different contents there. */
+  classTold(instance: ShapeInstance | undefined, id: string, read: WorldReader<Condition>): ShapeClass | null | undefined {
+    const instances = this.instancesOf(id);
+    const text = JSON.stringify(instance);
+    if (instances.length <= 1 || instances.some((each) => JSON.stringify(each) === text)) return this.classIn(instance ?? [], id, read);
+    const [first, ...others] = instances.map((each) => this.classIn(each, id, read));
+    return others.every((each) => each?.index === first?.index) ? first : null;
+  }
+
+  /** Whether every configuration kept reads `id` alike in `instance`. */
+  settledIn(instance: ShapeInstance, id: string): boolean {
+    const { space, universe } = this.source;
+    return this.classesIn(instance, id).every(({ condition }) => space.and(universe, condition) === FALSE || space.and(universe, space.not(condition)) === FALSE);
+  }
+
   /** The declarations of `id`, as written. */
   declarationsOf(id: string): readonly NamedShapeDeclarationAt[] {
     return this.byId.get(id) ?? [];

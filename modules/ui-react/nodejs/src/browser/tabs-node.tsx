@@ -1,10 +1,11 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useStep } from "./control-size.js";
 import { useControl } from "./effective-controls.js";
 import { useHost, useHostStore } from "./host.js";
 import { Nodes, type SpecNode } from "./nodes.js";
 import { openValue } from "./open-address.js";
 import { useClockPlace } from "./clock-site.js";
+import { InSight } from "./sight.js";
 import { useText, type WireText } from "./texts.js";
 
 interface Tab {
@@ -16,8 +17,8 @@ interface Tab {
 
 /**
  * A `tabs` node: its tabs drawn by the `Tabs` control, each by its key, and
- * the chosen tab's children in its panel — another tab's are drawn anew when
- * it is chosen. With an address, the chosen tab is in the page's address under
+ * the chosen tab's children in its panel. A tab once chosen stays mounted, out
+ * of sight while another is; one never chosen is not drawn. With an address, the chosen tab is in the page's address under
  * its name, as an open surface is: the first choice adds a history entry and
  * later ones take it; without one, it is held in memory. The first tab is
  * chosen while nothing else is.
@@ -36,6 +37,9 @@ export function TabsNode({ node }: { node: SpecNode }): ReactNode {
   const asked = address === undefined ? held : openValue(host.location.search, address);
   // An address naming no tab of this node chooses the first.
   const chosen = tabs.find((tab) => tab.key === asked) ?? tabs[0];
+  // Every tab chosen while the node is drawn.
+  const drawn = useRef(new Set<string>()).current;
+  drawn.add(chosen.key);
   return (
     <Tabs
       size={step}
@@ -44,7 +48,13 @@ export function TabsNode({ node }: { node: SpecNode }): ReactNode {
       fill={node.fill === true}
       onChange={(key) => (address === undefined ? setHeld(key) : store.open(address, key, [address]))}
     >
-      <Nodes key={chosen.key} nodes={chosen.children} />
+      {tabs
+        .filter((tab) => drawn.has(tab.key))
+        .map((tab) => (
+          <InSight key={tab.key} shown={tab === chosen}>
+            <Nodes nodes={tab.children} />
+          </InSight>
+        ))}
     </Tabs>
   );
 }

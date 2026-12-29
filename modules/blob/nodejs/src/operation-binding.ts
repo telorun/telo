@@ -1,5 +1,5 @@
 import { InvokeError, type KindRef, type Logger, type ResourceContext } from "@telorun/sdk";
-import { isBlobStore, type BlobStore } from "./blob-store-contract.js";
+import { resolveBlobStore, type BlobStore } from "./blob-store-contract.js";
 
 export interface OperationResource {
   metadata: { name: string; module?: string };
@@ -7,7 +7,8 @@ export interface OperationResource {
 }
 
 /** One operation resource: its label for messages, and the store its `store`
- *  slot names — resolved per call, so creation orders against nothing. */
+ *  slot names — resolved per call, so creation orders against nothing, and
+ *  refused there when it is of another contract generation. */
 export class BoundOperation {
   readonly describe: string;
 
@@ -24,12 +25,7 @@ export class BoundOperation {
   }
 
   get store(): BlobStore {
-    return this.ctx.resolveRef(
-      this.resource.store,
-      isBlobStore,
-      () => `${this.describe}: 'store'`,
-      "Blob.Store",
-    );
+    return resolveBlobStore(this.ctx, this.resource.store, () => `${this.describe}: 'store'`);
   }
 }
 

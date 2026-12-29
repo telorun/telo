@@ -2,7 +2,8 @@
  * What a kind document's schema annotations refuse: a text slot at or beneath
  * an accessor field, a malformed text-values, text-keys, browser-export,
  * application-source or path-params annotation, a malformed co-referrer call,
- * a misdirected `outputTo` or `completedWhen`, a union giving one property two
+ * a misdirected `outputTo` or `completedWhen`, a misplaced or undeclared
+ * `x-telo-raises`, a union giving one property two
  * eval modes (`eval-mode-branch-findings.ts`), and a value-schema-from location
  * a named shape its contract names carries for it. Its scope is the kind
  * documents and the named-shape declarations their schemas are built from: a
@@ -84,6 +85,8 @@ import {
   walkTextSlotAccessors,
   type TextSlotAccessorEntry,
 } from "./text-slot-accessor.js";
+import { effectiveThrows } from "./throws-ceiling.js";
+import { raisesProblems } from "./raises-slot.js";
 import { pointerSegments, type TextFragment, type ValuePath } from "./text-slot.js";
 import { holdersAlong, textValuesProblemOf, walkTextValues, type TextValuesEntry } from "./text-values.js";
 import type { AnalysisDiagnostic } from "./types.js";
@@ -444,6 +447,17 @@ export function kindAnnotationFindings(kinds: readonly ResourceManifest[], scope
       }
     }
     merged(shapeProblems, "VALUE_SCHEMA_FROM_INVALID");
+
+    // The codes the kind raises, against its effective `throws.codes`: an input
+    // contract is read through the shapes it names, per class of each.
+    const declaredCodes = new Set(Object.keys(effectiveThrows(own, resolveDef)?.codes ?? {}));
+    const raising = { metadata: m.metadata, schema: m.schema, inputType: (own as { inputType?: unknown }).inputType };
+    merged(
+      splitByReads(space, shapes.source.universe, (read) =>
+        raisesProblems(raising, declaredCodes, (id) => (shapes.isShapeId(id) ? shapes.classAt(id, read)?.schema : kindSchemaOf(id))),
+      ).flatMap(({ condition, value }) => value.map((problem) => ({ ...problem, held: condition }))),
+      "RAISES_INVALID",
+    );
   }
 
   // A union giving one property two eval meanings, at the document declaring

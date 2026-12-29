@@ -1,8 +1,8 @@
 import { useStep } from "./control-size.js";
 import { anchorOf, anchorRef } from "./node-anchors.js";
-import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
-import { segment } from "./address-wire.js";
-import { AutosaveWrites } from "./autosave-writes.js";
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
+import { changeKey, segment } from "./address-wire.js";
+import { AutosaveWrites, type AutosaveHost } from "./autosave-writes.js";
 import { resolveBasePath, unresolvedFailure, type BasePath } from "./base-path.js";
 import { fillAttribute, styleAttribute } from "./bindings.js";
 import { clockBindings, useClockOutcomes } from "./clock-site.js";
@@ -14,22 +14,24 @@ import { Reasoned, unavailable } from "./reasoned.js";
 import { extendRoots, ownRoots, type Roots } from "./scope.js";
 import { useDestinationContext } from "./destination.js";
 import { FormRecordsContext, type FormWriteName } from "./form-records.js";
-import { placedFindings, placedIssues, type PlacedFindings } from "./form-write-findings.js";
+import { editPatch, holdsUnread, type StoredRecord } from "./edit-record.js";
+import { FormPrecondition, type BoundWrite, type FormRead, type FormSource } from "./form-basis.js";
+import { answerReads, boundProperties, placedFindings, placedIssues, type PlacedFindings } from "./form-write-findings.js";
 import { useHost, useHostStore, type UnsavedGuard } from "./host.js";
-import { MutationRunnerContext, effectReads, type CallEnvironment, type EffectSpec, type EnablementRule, type MutationSpec } from "./mutation-call.js";
+import { MutationRunnerContext, effectReads, type CallEnvironment, type EffectSpec, type EnablementRule, type MutationSpec, type Outcome, type WriteBasis, writtenPath } from "./mutation-call.js";
 import { boundRecord } from "./mutation-calls.js";
 import { ErrorNode, Node, type SpecNode } from "./nodes.js";
 import type { ParsedEntry } from "./parsed-text.js";
 import { useParsedSubmit, useRecordEntry, type EntrySpec } from "./record-entry.js";
-import { enteredRecord, Fields, placeKey, placeKeys, refusalOf, sameValues, type EnteredValues, type Field } from "./record-fields.js";
-import { OpenedPageContext, QueryAddressContext, RendererContext, RootsContext, underMount } from "./renderer-context.js";
+import { enteredRecord, enteringOf, Fields, heldControls, placeKey, placeKeys, refusalOf, rereadValues, sameValues, savedValues, shownFields, storedOver, type EnteredValues, type Field } from "./record-fields.js";
+import { DrawnQueryContext, OpenedPageContext, RendererContext, RootsContext, underMount } from "./renderer-context.js";
 import { Confirmation } from "./surface.js";
 import { findingText, useSay, useText, type WireText } from "./texts.js";
-import { mergePatchOf } from "./merge-patch.js";
+import type { ReadAnswer } from "./query-reads.js";
 import { Settling, type ChangeKind } from "./typing-pause.js";
 import { networkError, notSentSpec, requestErrorOf, responseError, type ErrorSpec, errorSpec, type RequestError, REQUEST_ERROR_SCHEMA } from "./ui-error.js";
 import type { Sent } from "./write-order.js";
-import { validate, type JsonSchema } from "./validation.js";
+import { equal, validate, type JsonSchema } from "./validation.js";
 
 /** A write a form runs: its mutation, the record its inputs bind, and the trees drawn from its answer. */
 interface FormWriteSpec {
@@ -84,6 +86,8 @@ interface FormTarget {
 interface Basis {
   /** The record it starts from; none where `initialValues` is absent. */
   initial: Record<string, unknown> | undefined;
+  /** The answer of its query it was read from; none where it reads none. */
+  answer: ReadAnswer | undefined;
   /** The key of the record it edits, read from the roots. */
   key: { present: true; value: unknown } | { present: false };
   /** Why `initialValues` failed to evaluate: the form is then replaced by an error. */
@@ -92,6 +96,17 @@ interface Basis {
   address: string | undefined;
   /** Which start it is: each draws the form afresh. */
   generation: number;
+}
+
+/** A record as an answer of the form's query held it. */
+type AnswerRead = Pick<FormRead, "record" | "etag" | "answer">;
+
+/** What a form's query answers, as the place it is drawn at reads it. */
+interface AnswerSource extends Omit<FormSource, "startOf" | "entering" | "controls"> {
+  /** The answer drawn. */
+  drawn: ReadAnswer | undefined;
+  /** The record the form would start from over an answer's data; none where that cannot be read. */
+  startOf(data: Record<string, unknown>): Record<string, unknown> | undefined;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -107,7 +122,7 @@ const FOCUSABLE = ':is(button, [href], input, select, textarea, [tabindex="0"]):
  * the address and its store, and starts again — the unsaved input asked about
  * first — when the address of the query those values come from changes; a
  * read again at the same address keeps it and what was typed since, and moves
- * its baseline to the record read.
+ * its basis to the record read (`form-basis.ts`).
  */
 export function Form({ node }: { node: SpecNode }) {
   const spec = useMemo(() => {
@@ -118,7 +133,8 @@ export function Form({ node }: { node: SpecNode }) {
   const store = useHostStore();
   const forms = useContext(FormRecordsContext);
   const roots = useContext(RootsContext);
-  const answeredAt = useContext(QueryAddressContext);
+  const query = useContext(DrawnQueryContext);
+  const answeredAt = query?.address;
   const startsOnQuery = spec.initialValues !== null && readsRoot(spec.initialValues, "data");
   const read = (): Omit<Basis, "generation"> => {
     const initial = spec.initialValues === null ? undefined : evaluate(spec.initialValues, roots);
@@ -126,6 +142,7 @@ export function Form({ node }: { node: SpecNode }) {
     return {
       initial: initial?.kind === "value" && isRecord(initial.value) ? initial.value : undefined,
       key: key?.kind === "value" ? { present: true, value: key.value } : { present: false },
+      answer: startsOnQuery ? query?.answer : undefined,
       address: startsOnQuery ? answeredAt : undefined,
       ...(initial?.kind === "failure" ? { failure: initial.message } : {}),
     };
@@ -153,11 +170,25 @@ export function Form({ node }: { node: SpecNode }) {
   if (basis.failure !== undefined) {
     return <ErrorNode error={{ type: "error", code: "ERR_UI_NODE_INVALID", message: `The form's initial values could not be read: ${basis.failure}.` }} />;
   }
-  // The record its query read again at the same address, which the form moves its baseline to.
+  // The record its query read again at the same address, which the form moves its basis to.
   const now = startsOnQuery ? read() : undefined;
-  const reread = now !== undefined && now.address === basis.address && now.initial !== undefined ? now.initial : undefined;
-  return <FormBody key={basis.generation} node={node} spec={spec} basis={basis} reread={reread} onGuard={onGuard} />;
+  const reread = now !== undefined && now.address === basis.address && now.initial !== undefined ? readOf(now.initial, now.answer) : undefined;
+  // The query as a write asks for it when it starts, which may be before its newest answer is drawn.
+  const source: AnswerSource = {
+    drawn: startsOnQuery ? query?.answer : undefined,
+    path: startsOnQuery ? query?.path : undefined,
+    latest: () => (startsOnQuery && query?.address === basis.address ? query?.latest() : undefined),
+    startOf: (data) => {
+      const started = evaluate(spec.initialValues!, extendRoots(roots, { data }, { data: query?.schema }));
+      return started.kind === "value" && isRecord(started.value) ? started.value : undefined;
+    },
+    models: (answer) => query !== undefined && validate(query.schema, answer, [], { formats: false }).length === 0,
+  };
+  return <FormBody key={basis.generation} node={node} spec={spec} basis={basis} reread={reread} source={source} onGuard={onGuard} />;
 }
+
+/** A record as one answer of the form's query held it. */
+const readOf = (record: Record<string, unknown>, answer: ReadAnswer | undefined): AnswerRead => ({ record, etag: answer?.etag, answer });
 
 /** The writes a form runs, by name, where it has them: `onSubmit`, then `autosave`. */
 const writesOf = (spec: FormSpec): [FormWriteName, FormWriteSpec][] => [
@@ -170,12 +201,14 @@ function FormBody({
   spec,
   basis,
   reread,
+  source,
   onGuard,
 }: {
   node: SpecNode;
   spec: FormSpec;
   basis: Basis;
-  reread: Record<string, unknown> | undefined;
+  reread: AnswerRead | undefined;
+  source: AnswerSource;
   onGuard: (guard: UnsavedGuard | undefined) => void;
 }) {
   const step = useStep();
@@ -213,14 +246,42 @@ function FormBody({
   useSyncExternalStore(subscribe, () => forms.session(spec.id).version);
   const self = useRef({}).current;
 
-  // The record an edit's patch is measured against: the one it started from, then the one last saved.
-  const [start, setStart] = useState(basis.initial);
+  const properties = fields.map((field) => field.property);
+  /** A record read, as the form's fields hold it: over `held`, else over what their controls show starting from it. */
+  const over = (read: AnswerRead, held: EnteredValues = entry.asStored(read.record)): FormRead => ({ ...read, ...storedOver(schema, fields, read.record, roots, held) });
+  const formSource: FormSource = {
+    ...source,
+    entering: enteringOf([schema], fields),
+    controls: () => latest.current.entry.controls,
+    startOf: (data) => {
+      const record = source.startOf(data);
+      return record && over({ record });
+    },
+  };
+
+  // The record the form returns to: the one it started from, then the one last read or saved.
+  const [startedFrom, setStart] = useState<AnswerRead | undefined>(() => basis.initial && readOf(basis.initial, basis.answer));
+  const start = startedFrom?.record;
   const editing = target?.method === "PATCH";
   // A form that creates, or runs mutations, fills what its start leaves out with the model's defaults; one that edits holds the record as it is.
-  const entry = useRecordEntry(spec, start, written === null || written.key === null, session.values?.held as EnteredValues | undefined);
-  const { values, shown } = entry;
-  // What the form held when it was last saved, or opened.
-  const [saved, setSaved] = useState<EnteredValues>(values);
+  const entry = useRecordEntry(spec, start, written === null || written.key === null, session.values?.held as EnteredValues | undefined, (started) => {
+    session.precondition ??= new FormPrecondition(over(readOf(basis.initial ?? {}, basis.answer), started), formSource);
+    return session.precondition.taken.basis;
+  });
+  const { values, shown, controls } = entry;
+  // What the form's input is made against, as it was when this draw's values were: a write bound here is judged from it.
+  const precondition = session.precondition!;
+  precondition.source = formSource;
+  const { taken } = precondition;
+  // What the form held when it was last saved, or opened, in any placement.
+  const saved = (session.saved ??= values) as EnteredValues;
+  const setSaved = (next: EnteredValues) => {
+    const current = forms.find(spec.id);
+    // An answer arriving after the form left the page, or started again, saves nothing.
+    if (current?.precondition !== precondition) return;
+    current.saved = next;
+    forms.notify(spec.id);
+  };
   const [failure, setFailure] = useState<ErrorSpec>();
   const [refused, setRefused] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -240,23 +301,58 @@ function FormBody({
   env.current = environment;
   const refusing = useRef<(name: FormWriteName, write: FormWriteSpec, body: unknown) => void>(() => undefined);
 
+  /** Note what a record bound now for a write was bound from: this draw's values, or those `from` gives. */
+  const bindWrite = (write: FormWriteSpec, record: Record<string, unknown>, from: Pick<BoundWrite, "taken" | "controls" | "held"> = { taken, controls, held: entry.record }) => {
+    const members = answerReads(write.inputs);
+    const reads = members === undefined || source.drawn === undefined ? undefined : { answer: source.drawn, members };
+    precondition.bind(record, { ...from, properties: boundProperties(write.inputs, properties), reads });
+  };
+  /** The precondition of one write, and whether it was refused at the path the form reads, `onRefused` told at once. */
+  const guarded = (onRefused?: () => void): WriteBasis & { refused: boolean } => {
+    const basis = {
+      refused: false,
+      ifMatch: precondition.ifMatch.bind(precondition),
+      answered: (...answer: Parameters<WriteBasis["answered"]>) => {
+        basis.refused = precondition.answered(...answer);
+        if (basis.refused) onRefused?.();
+      },
+    };
+    return basis;
+  };
+
+  /** What the form holds with these values in its controls, over the record they are made against. */
+  const heldOf = (entered: EnteredValues, against: StoredRecord) =>
+    enteredRecord(schema, shownFields(schema, fields, entered, roots, spec.groups, against), entered, {}, roots, against);
+  /** What a write sends of a form holding `held`. */
+  const boundOver = (write: FormWriteSpec, held: Record<string, unknown>) => boundRecord(write, extendRoots(roots, { values: held }, { values: schema }), say);
+
   // The writes of `autosave`, made once per session from the record the form starts from.
   if (spec.autosave && !session.autosave) {
     const autosave = spec.autosave;
     const starting = boundRecord(autosave, writeRoots, say);
-    session.autosave = new AutosaveWrites(autosave.mutation.schema, starting.ok ? starting.record : {}, autosave.debounce, {
+    if (starting.ok) bindWrite(autosave, starting.record);
+    const writing: AutosaveHost = {
       changed: () => forms.notify(spec.id),
+      readSince: () => (precondition.awaitsRead ? undefined : session.readAgain),
+      settled: () => {
+        if (session.answers.autosave?.ok === false) session.answers = { ...session.answers, autosave: undefined };
+      },
       send: async (first, take) => {
         const at = env.current();
         // Held behind writes it conflicts with, the write takes the newest record when it starts.
-        const outcome = await runner.send({ mutation: autosave.mutation, onSuccess: [], result: autosave.result }, first, at, take);
+        const basis = guarded();
+        const outcome = await runner.send({ mutation: autosave.mutation, onSuccess: [], result: autosave.result }, first, at, take, basis);
         // A form taken off the page meanwhile draws nothing of it; what the write invalidates still reads again.
         const current = forms.find(spec.id);
         if (current) current.answers = { ...current.answers, autosave: outcome };
         if (!outcome.ok && outcome.error.status === 400) refusing.current("autosave", autosave, outcome.body);
-        return outcome.ok;
+        return outcome.ok ? "acknowledged" : basis.refused ? "refused" : "failed";
       },
-    });
+    };
+    // The stored record is what was saved: a value the page's address gives over it is not.
+    const stored = spec.parameters && start !== undefined ? boundOver(autosave, heldOf(entry.asStored(start), taken.basis)) : starting;
+    const baseline = stored.ok ? stored.record : null;
+    session.autosave = new AutosaveWrites(autosave.mutation.schema, baseline, autosave.debounce, writing, starting.ok ? starting.record : (baseline ?? {}));
   }
   const autosave = session.autosave;
 
@@ -269,7 +365,7 @@ function FormBody({
     roots,
     (followed) => {
       following.current = true;
-      setSaved((held) => ({ ...held, ...followed }));
+      setSaved({ ...(forms.session(spec.id).saved as EnteredValues), ...followed });
     },
     settle,
   );
@@ -294,10 +390,14 @@ function FormBody({
   // A change here is every placement's, settled and offered to `autosave`; one another placement made is followed, and is that placement's.
   const valuesKey = JSON.stringify(values);
   const changedBy = useRef<ChangeKind | undefined>(undefined);
+  const movedByRead = useRef(false);
   const drawn = useRef(false);
-  useEffect(() => {
+  // Before a read this draw also brings moves what the values are made against.
+  useLayoutEffect(() => {
+    const followed = changedBy.current === undefined && movedByRead.current;
     const how = changedBy.current ?? "choice";
     changedBy.current = undefined;
+    movedByRead.current = false;
     if (!drawn.current) {
       drawn.current = true;
       return;
@@ -309,46 +409,79 @@ function FormBody({
     if (following.current) settle();
     else settling.change(how);
     following.current = false;
+    // What a read moved, `autosave` was told of as it was read.
+    if (followed) return;
+    const current = precondition.taken === taken;
+    const overwrites = current ? precondition.pauses(controls) : precondition.refused;
     if (spec.autosave) {
-      const bound = boundRecord(spec.autosave, rootsNow(), say);
+      const at = rootsNow();
+      const bound = boundRecord(spec.autosave, at, say);
+      const { autosave } = forms.session(spec.id);
       // A record whose input cannot be read is not sent.
-      if (bound.ok) forms.session(spec.id).autosave?.change(bound.record, how);
-      else forms.session(spec.id).autosave?.refuse();
+      if (!bound.ok) return autosave?.unreadable();
+      bindWrite(spec.autosave, bound.record, { taken: current ? precondition.taken : taken, controls, held: at.values as Record<string, unknown> });
+      if (session.readAgain) session.readAgain.overwrites = overwrites;
+      autosave?.change(bound.record, how, overwrites);
     }
   }, [valuesKey]);
   useEffect(
     () =>
       forms.subscribe(spec.id, () => {
         const edited = forms.session(spec.id).values;
-        if (edited !== undefined && edited.from !== self && JSON.stringify(edited.held) !== JSON.stringify(entryValues.current)) entry.adopt(edited.held as EnteredValues);
+        if (edited !== undefined && edited.from !== self && JSON.stringify(edited.held) !== JSON.stringify(latest.current.entry.values)) entry.adopt(edited.held as EnteredValues);
       }),
     [],
   );
-  const entryValues = useRef(values);
-  entryValues.current = values;
+  // The form as last drawn, for what is answered after the draw that asked.
+  const latest = useRef({ entry, startedFrom });
+  latest.current = { entry, startedFrom };
 
-  // A read again of the record moves the baseline to it: every field the viewer has not changed since takes what was read, and typed values are kept.
-  const rereadKey = reread === undefined ? undefined : JSON.stringify(reread);
-  const rebased = useRef(JSON.stringify(basis.initial));
-  useEffect(() => {
-    if (rereadKey === undefined || rereadKey === rebased.current || reread === undefined) return;
-    rebased.current = rereadKey;
-    // The properties the viewer changed since the baseline keep what was entered; `rereadRecord` states the rule over records.
-    const changed = mergePatchOf(
-      fields.map((field) => field.property),
-      start ?? {},
-      enteredRecord(schema, fields, values, {}, roots),
-    );
-    const read = entry.restarted(reread);
-    const next = Object.fromEntries(fields.map((field) => [field.property, Object.hasOwn(changed, field.property) ? values[field.property] : read[field.property]]));
-    if (spec.autosave) {
-      const baseline = boundRecord(spec.autosave, extendRoots(roots, { values: enteredRecord(schema, shown, read, {}, roots) }, { values: schema }), say);
-      if (baseline.ok) session.autosave?.rebase(baseline.record);
+  // A read again of the record moves the basis to it: every field the viewer has not changed since takes what was read, and typed values are kept.
+  // Drawn at once, before another event: the values and what they are made against never part.
+  const rereadKey = JSON.stringify(reread?.record);
+  const rebased = useRef({ answer: basis.answer, key: JSON.stringify(basis.initial) });
+  useLayoutEffect(() => {
+    const last = rebased.current;
+    if (reread === undefined || (reread.answer === last.answer && rereadKey === last.key)) return;
+    rebased.current = { answer: reread.answer, key: rereadKey };
+    const shownOver = entry.asStored(reread.record);
+    const read = over(reread, shownOver);
+    const { before, first } = precondition.reread(controls, read);
+    // A field left alone goes on holding what the address says of it, which is a change of the record read as it was of the one before.
+    const { values: next, saved: settled } = rereadValues(fields, { before: before.controls, now: controls, start: before.record, read }, values, saved, shownOver, entry.restarted(reread.record));
+    // Instants under a preset's name differ where the values look the same.
+    const moved = JSON.stringify(next) !== valuesKey;
+    const { refused } = precondition;
+    const nextControls = heldControls(schema, fields, next, roots);
+    const overwrites = precondition.pauses(nextControls);
+    const { taken: now } = precondition;
+    const held = heldOf(next, now.basis);
+    if (spec.autosave && session.autosave && first) {
+      const { autosave } = session;
+      const baseline = boundOver(spec.autosave, heldOf(shownOver, read));
+      const holds = boundOver(spec.autosave, held);
+      // Whether what differs from what was read is what the page's address says, and nothing else: a read sends none of it.
+      const spoken = properties.filter((property) => address.speaksOf(property));
+      const unspoken = spoken.length > 0 ? boundOver(spec.autosave, heldOf({ ...next, ...Object.fromEntries(spoken.map((property) => [property, shownOver[property]])) }, now.basis)) : undefined;
+      const addressed = unspoken?.ok === true && baseline.ok && equal(unspoken.record, baseline.record);
+      if (holds.ok) bindWrite(spec.autosave, holds.record, { taken: now, controls: nextControls, held });
+      session.readAgain = { read: baseline.ok ? baseline.record : null, overwrites };
+      // What a write stored elsewhere is not read here: only what the read moved is told.
+      const own = source.path !== undefined && holds.ok && writtenPath(spec.autosave.mutation, holds.record, roots) === source.path;
+      if (!holds.ok) autosave.unreadable(true);
+      else if (refused || moved || (own && rereadKey !== last.key)) autosave.reread(session.readAgain, holds.record, addressed);
     }
     setStart(reread);
-    setSaved(read);
-    if (!sameValues(fields, next, values)) entry.adopt(next);
-  }, [rereadKey]);
+    setSaved(settled);
+    if (!moved) {
+      // A value its control shows no change of is read by `form` all the same.
+      if (!settling.waiting) forms.settle(spec.id, schema, address.settled(now.basis));
+      return;
+    }
+    movedByRead.current = true;
+    forms.edit(spec.id, next, self);
+    entry.adopt(next);
+  }, [reread?.answer, rereadKey]);
 
   // A hidden page sends what waits to be saved.
   useEffect(() => {
@@ -367,7 +500,9 @@ function FormBody({
     setRefused(false);
     setIssues({});
     if (spec.clearAnswerOn.includes(property) && Object.keys(session.answers).length > 0) {
-      session.answers = {};
+      // A refusal stays drawn for as long as it holds the writes.
+      const stays = ([, answer]: [string, Outcome | undefined]) => precondition.refused && answer !== undefined && !answer.ok && answer.error.status === 412;
+      session.answers = Object.fromEntries(Object.entries(session.answers).filter(stays));
       forms.notify(spec.id);
     }
   };
@@ -376,8 +511,12 @@ function FormBody({
     forms.session(spec.id).autosave?.commit();
   };
 
-  // Unsaved: a record editor's or a submit form's values other than the saved ones; an autosave form's writes not acknowledged. A form with no write never is.
-  const dirty = autosave ? autosave.unsaved : written !== null || spec.onSubmit !== null ? !sameValues(fields, values, saved) : false;
+  /** Whether what the controls hold is unsaved: a record editor's or a submit form's values other than the saved ones; an autosave form's writes not acknowledged, or input that makes no value. A form with no write never is. */
+  const unsavedOver = (saved: EnteredValues, held: Pick<typeof entry, "values" | "controls">): boolean => {
+    if (autosave) return autosave.unsaved || holdsUnread(formSource.entering, precondition.taken.basis.controls, held.controls);
+    return (written !== null || spec.onSubmit !== null) && !sameValues(fields, held.values, saved);
+  };
+  const dirty = unsavedOver(saved, entry);
   const held = useRef<() => void>(undefined);
   /** Stop holding the input as unsaved: it was saved, or dropped. */
   const release = () => {
@@ -386,9 +525,9 @@ function FormBody({
     held.current = undefined;
     onGuard(undefined);
   };
-  const guarded = spec.unsaved === "confirm";
+  const asks = spec.unsaved === "confirm";
   useEffect(() => {
-    if (!guarded || !dirty) return release();
+    if (!asks || !dirty) return release();
     if (held.current) return;
     // Shown while the application stays on the path the form is drawn on; leaving drops what waits to be saved.
     const guard: UnsavedGuard = {
@@ -400,7 +539,7 @@ function FormBody({
     };
     held.current = store.guard(guard);
     onGuard(guard);
-  }, [guarded, dirty]);
+  }, [asks, dirty]);
   useEffect(
     () => () => {
       release();
@@ -433,15 +572,26 @@ function FormBody({
 
   /** What follows a submit write that succeeded: its result is drawn, `afterSubmit` applies, then the effects run over `values` and `result`. */
   const submitted = (result: Record<string, unknown> | undefined, answer: JsonSchema | undefined, savedRecord?: Record<string, unknown>) => {
-    release();
     // The roots where the form is placed stay in scope beside its own.
     const roots = extendRoots(placed, { values: sentValues.current, result }, { values: schema, result: answer });
     // Closing is the surface's: a page of its own stays, saved.
-    if (spec.afterSubmit === "close" && opened) opened.close();
-    else {
-      const next = spec.afterSubmit === "again" ? entry.restarted(savedRecord) : values;
+    if (spec.afterSubmit === "close" && opened) {
+      release();
+      opened.close();
+    } else if (spec.afterSubmit === "again") {
+      release();
+      const { entry, startedFrom } = latest.current;
+      const next = entry.restarted(savedRecord);
+      precondition.restarted(savedRecord === undefined ? over(startedFrom ?? { record: {} }) : over({ record: savedRecord, etag: precondition.taken.basis.validator }));
       setSaved(next);
       entry.reset(next);
+    } else {
+      // What was typed or read since the press stays, and is unsaved where it was typed.
+      const held = latest.current.entry;
+      const next = savedValues(fields, { base: precondition.taken.basis.controls, now: held.controls }, held.values, values);
+      if (!unsavedOver(next, held)) release();
+      setSaved(next);
+      held.clearFindings();
     }
     runner.run(spec.onSuccess, roots, env.current());
   };
@@ -453,7 +603,7 @@ function FormBody({
     busy(true);
     // A submit waits for what `autosave` has to save, and is not sent when that fails.
     if (autosave && !(await autosave.flush())) return busy(false);
-    const outcome = await runner.send({ mutation: write.mutation, onSuccess: spec.onSuccess, result: write.result }, input, env.current());
+    const outcome = await runner.send({ mutation: write.mutation, onSuccess: spec.onSuccess, result: write.result }, input, env.current(), undefined, guarded(() => forms.find(spec.id)?.autosave?.refused()));
     busy(false);
     const current = forms.find(spec.id);
     if (current) current.answers = { ...current.answers, submit: outcome };
@@ -475,6 +625,7 @@ function FormBody({
     if (!checked.ok || !bound.ok || validate(write.mutation.schema, bound.record).length > 0) return setRefused(true);
     const input = bound.record;
     sentValues.current = at.values as Record<string, unknown>;
+    bindWrite(write, input, { taken, controls, held: sentValues.current });
     setRefused(false);
     const current = forms.session(spec.id);
     if (current.answers.submit !== undefined) {
@@ -504,23 +655,29 @@ function FormBody({
     sentValues.current = entry.recordNow();
     setRefused(false);
     // An edit sends what changed, over the properties the form shows.
-    const body = editing ? mergePatchOf(shown.map((field) => field.property), start ?? {}, checked.record) : checked.record;
+    const sending = shown.map((field) => field.property);
+    const body = editing ? editPatch(entry.entering(), taken.basis, checked.controls, checked.record) : checked.record;
+    const write: BoundWrite = { taken, properties: sending, controls, held: checked.record, ...(editing ? { patch: body, saves: true } : {}) };
+    const address = editing && target.recordPath !== undefined ? target.recordPath : base.address;
+    const path = changeKey(address);
     busy(true);
     /** What the write came to: a 400's refusal, a failure, or the answer and whether it was JSON. */
     type Answer = { refusal: unknown } | { failure: ErrorSpec } | { answered: unknown; json: boolean };
     // Sent in the application's write order: an edit names its record; a create names nothing, so creates go at once.
     const made = await runner.order
-      .submit({ method: target.method, target: editing && target.recordPath !== undefined ? target.recordPath : base.address, invalidates: [], also: [base.address] }, async (): Promise<Sent<Answer>> => {
+      .submit({ method: target.method, target: address, invalidates: [], also: [base.address] }, async (): Promise<Sent<Answer>> => {
         let status: number | undefined;
+        const ifMatch = precondition.validatorOf(target.method, path, write);
         try {
           const response = await host
-            .fetch(target.url, { method: target.method, headers: { "content-type": editing ? "application/merge-patch+json" : "application/json" }, body: JSON.stringify(body) })
+            .fetch(target.url, { method: target.method, headers: { "content-type": editing ? "application/merge-patch+json" : "application/json", ...(ifMatch === undefined ? {} : { "if-match": ifMatch }) }, body: JSON.stringify(body) })
             .catch((error) => {
               throw networkError(error);
             });
           status = response.status;
           if (response.status === 400) return { status, value: { refusal: await response.json() } };
           if (response.status === 412) {
+            precondition.settled(target.method, path, write, { status });
             // The record changed since it was read: read it again for its validator, and keep what was typed.
             const refusal = await responseError(response);
             await host.fetch(target.url, { headers: { accept: "application/json" } }).catch((error) => {
@@ -531,7 +688,9 @@ function FormBody({
           if (!response.ok) throw await responseError(response);
           // A record the write answered with is drawn from that answer wherever it is shown.
           const json = response.headers.get("content-type")?.includes("json") === true;
-          return { status, value: { answered: json ? await response.json() : undefined, json } };
+          const answered = json ? await response.json() : undefined;
+          precondition.settled(target.method, path, write, { status, etag: response.headers.get("etag") }, () => (editing && isRecord(answered) ? answered : undefined));
+          return { status, value: { answered, json } };
         } catch (error) {
           return { status, value: { failure: errorSpec(error, "ERR_UI_REQUEST_FAILED") } };
         }
@@ -571,8 +730,8 @@ function FormBody({
     if (stored) store.written(base.address, stored);
     let savedRecord: Record<string, unknown> | undefined;
     if (editing && target.recordPath !== undefined) {
-      savedRecord = stored ?? Object.fromEntries(Object.entries({ ...start, ...body }).filter(([, value]) => value !== null));
-      setStart(savedRecord);
+      savedRecord = stored ?? precondition.taken.basis.record;
+      setStart({ record: savedRecord });
     }
     submitted(stored ?? savedRecord, spec.record?.answer, savedRecord);
   };
@@ -674,7 +833,7 @@ function FormBody({
       onSubmit={submit}
     >
       {shownFailure && <ErrorNode error={shownFailure} />}
-      <Fields id={id} schema={schema} fields={shown} groups={spec.groups} values={values} roots={entry.roots} errors={errors} ignored={address.ignored} onChange={change} onCommit={commit} />
+      <Fields id={id} schema={schema} fields={shown} groups={spec.groups} values={values} roots={entry.roots} over={entry.over} errors={errors} ignored={address.ignored} onChange={change} onCommit={commit} />
       {resets && (
         <button data-telo-part="form-reset" data-size={step} type="button" onClick={reset}>
           {say("reset")}
@@ -708,7 +867,9 @@ function FormBody({
             const at = rootsNow();
             const bound = boundRecord(onSubmit, at, say);
             sentValues.current = at.values as Record<string, unknown>;
-            if (bound.ok) void sendSubmit(onSubmit, bound.record);
+            if (!bound.ok) return;
+            bindWrite(onSubmit, bound.record, { taken, controls, held: sentValues.current });
+            void sendSubmit(onSubmit, bound.record);
           }}
           onClose={() => setConfirming(false)}
         />

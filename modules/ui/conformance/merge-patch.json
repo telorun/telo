@@ -1,5 +1,5 @@
 {
-  "description": "What a renderer sends to change a record: the merge patch of what a form changed, what an edit form holds once its record is read again, and the validator a write carries as If-Match while a node reading its path is shown.",
+  "description": "What a renderer sends to change a record: the merge patch of what a form changed, what an edit form holds once its record is read again, the validator a form's own save carries as If-Match, and the one any other write carries while a node reading its path is shown.",
   "rows": [
     {
       "name": "a form over fewer properties names only what changed",
@@ -324,6 +324,257 @@
         "notes": "y"
       },
       "patch": {}
+    },
+    {
+      "name": "a date-time whose control drops its seconds is not named while it is left alone, and is held as it was read",
+      "kind": "patch",
+      "model": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "dueAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "properties": [
+        "title",
+        "dueAt"
+      ],
+      "start": {
+        "title": "Ship it",
+        "dueAt": "2026-10-01T09:30:15Z"
+      },
+      "controls": {
+        "title": "Ship it",
+        "dueAt": "2026-10-01T09:30:00.000Z"
+      },
+      "entered": {
+        "title": "Ship it today",
+        "dueAt": "2026-10-01T09:30:00.000Z"
+      },
+      "record": {
+        "title": "Ship it today",
+        "dueAt": "2026-10-01T09:30:15Z"
+      },
+      "patch": {
+        "title": "Ship it today"
+      }
+    },
+    {
+      "name": "the same date-time, edited, is sent as its control holds it",
+      "kind": "patch",
+      "model": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "dueAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "properties": [
+        "title",
+        "dueAt"
+      ],
+      "start": {
+        "title": "Ship it",
+        "dueAt": "2026-10-01T09:30:15Z"
+      },
+      "controls": {
+        "title": "Ship it",
+        "dueAt": "2026-10-01T09:30:00.000Z"
+      },
+      "entered": {
+        "title": "Ship it",
+        "dueAt": "2026-10-02T18:45:00.000Z"
+      },
+      "record": {
+        "title": "Ship it",
+        "dueAt": "2026-10-02T18:45:00.000Z"
+      },
+      "patch": {
+        "dueAt": "2026-10-02T18:45:00.000Z"
+      }
+    },
+    {
+      "name": "an optional checkbox the record lacks reads false and is not named",
+      "kind": "patch",
+      "model": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "done": {
+            "type": "boolean"
+          }
+        }
+      },
+      "properties": [
+        "title",
+        "done"
+      ],
+      "start": {
+        "title": "Ship it"
+      },
+      "controls": {
+        "title": "Ship it",
+        "done": false
+      },
+      "entered": {
+        "title": "Ship it",
+        "done": false
+      },
+      "record": {
+        "title": "Ship it",
+        "done": false
+      },
+      "patch": {}
+    },
+    {
+      "name": "a required checkbox the record lacks is sent as false",
+      "kind": "patch",
+      "model": {
+        "type": "object",
+        "required": [
+          "done"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "done": {
+            "type": "boolean"
+          }
+        }
+      },
+      "properties": [
+        "title",
+        "done"
+      ],
+      "start": {
+        "title": "Ship it"
+      },
+      "controls": {
+        "title": "Ship it",
+        "done": false
+      },
+      "entered": {
+        "title": "Ship it",
+        "done": false
+      },
+      "record": {
+        "title": "Ship it",
+        "done": false
+      },
+      "patch": {
+        "done": false
+      }
+    },
+    {
+      "name": "a stored value the model refuses, whose control shows nothing, is sent as null",
+      "kind": "patch",
+      "model": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "closed"
+            ]
+          }
+        }
+      },
+      "properties": [
+        "title",
+        "status"
+      ],
+      "start": {
+        "title": "Ship it",
+        "status": "archived"
+      },
+      "controls": {
+        "title": "Ship it"
+      },
+      "entered": {
+        "title": "Ship it"
+      },
+      "record": {
+        "title": "Ship it"
+      },
+      "patch": {
+        "status": null
+      }
+    },
+    {
+      "name": "a changed object names its changed member alone: not a date-time left alone, an optional checkbox it lacks, or a member no field enters",
+      "kind": "patch",
+      "model": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "object",
+            "properties": {
+              "city": {
+                "type": "string"
+              },
+              "checkedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "billing": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      },
+      "properties": [
+        "address"
+      ],
+      "start": {
+        "address": {
+          "city": "Oslo",
+          "checkedAt": "2026-10-01T09:30:15Z",
+          "region": "East"
+        }
+      },
+      "controls": {
+        "address": {
+          "city": "Oslo",
+          "checkedAt": "2026-10-01T09:30:00.000Z",
+          "billing": false
+        }
+      },
+      "entered": {
+        "address": {
+          "city": "Bergen",
+          "checkedAt": "2026-10-01T09:30:00.000Z",
+          "billing": false
+        }
+      },
+      "record": {
+        "address": {
+          "city": "Bergen",
+          "checkedAt": "2026-10-01T09:30:15Z",
+          "billing": false
+        }
+      },
+      "patch": {
+        "address": {
+          "city": "Bergen"
+        }
+      }
     },
     {
       "name": "a write's answer is kept and the next write carries it",
@@ -1231,6 +1482,1373 @@
         "title": "Ship it today"
       },
       "patch": {}
+    },
+    {
+      "name": "a change read to a field the viewer left alone moves the validator: the save carries the new ETag",
+      "kind": "edit",
+      "properties": [
+        "title",
+        "blocked"
+      ],
+      "steps": [
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it",
+              "blocked": false
+            },
+            "etag": "\"aaa\""
+          }
+        },
+        {
+          "enter": {
+            "title": "Ship it today"
+          }
+        },
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it",
+              "blocked": true
+            },
+            "etag": "\"bbb\""
+          }
+        },
+        {
+          "save": {
+            "patch": {
+              "title": "Ship it today"
+            }
+          },
+          "ifMatch": "\"bbb\""
+        }
+      ]
+    },
+    {
+      "name": "a change read to the field typed in keeps the validator, so the server refuses the save; every other field takes the value read",
+      "kind": "edit",
+      "properties": [
+        "title",
+        "blocked"
+      ],
+      "steps": [
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it",
+              "blocked": false
+            },
+            "etag": "\"aaa\""
+          }
+        },
+        {
+          "enter": {
+            "title": "Ship it today"
+          }
+        },
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it later",
+              "blocked": true
+            },
+            "etag": "\"bbb\""
+          },
+          "holds": {
+            "title": "Ship it today",
+            "blocked": true
+          }
+        },
+        {
+          "save": {
+            "patch": {
+              "title": "Ship it today"
+            }
+          },
+          "ifMatch": "\"aaa\""
+        }
+      ]
+    },
+    {
+      "name": "a further read leaving the changed field as it was keeps the validator still",
+      "kind": "edit",
+      "properties": [
+        "title",
+        "blocked"
+      ],
+      "steps": [
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it",
+              "blocked": false
+            },
+            "etag": "\"aaa\""
+          }
+        },
+        {
+          "enter": {
+            "title": "Ship it today"
+          }
+        },
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it later",
+              "blocked": true
+            },
+            "etag": "\"bbb\""
+          }
+        },
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it later",
+              "blocked": false
+            },
+            "etag": "\"ccc\""
+          }
+        },
+        {
+          "save": {
+            "patch": {
+              "title": "Ship it today"
+            }
+          },
+          "ifMatch": "\"aaa\""
+        }
+      ]
+    },
+    {
+      "name": "a read back at the value typed against ends the conflict: the save carries the latest ETag",
+      "kind": "edit",
+      "properties": [
+        "title",
+        "blocked"
+      ],
+      "steps": [
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it",
+              "blocked": false
+            },
+            "etag": "\"aaa\""
+          }
+        },
+        {
+          "enter": {
+            "title": "Ship it today"
+          }
+        },
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it later",
+              "blocked": true
+            },
+            "etag": "\"bbb\""
+          }
+        },
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it",
+              "blocked": true
+            },
+            "etag": "\"ccc\""
+          }
+        },
+        {
+          "save": {
+            "patch": {
+              "title": "Ship it today"
+            }
+          },
+          "ifMatch": "\"ccc\""
+        }
+      ]
+    },
+    {
+      "name": "a change read that equals what was typed is no conflict, and nothing is sent for it",
+      "kind": "edit",
+      "properties": [
+        "title",
+        "blocked"
+      ],
+      "steps": [
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it",
+              "blocked": false
+            },
+            "etag": "\"aaa\""
+          }
+        },
+        {
+          "enter": {
+            "title": "Ship it today"
+          }
+        },
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it today",
+              "blocked": false
+            },
+            "etag": "\"bbb\""
+          }
+        },
+        {
+          "save": {
+            "patch": {}
+          },
+          "ifMatch": "\"bbb\""
+        }
+      ]
+    },
+    {
+      "name": "a field emptied by the viewer and changed on the server is a conflict",
+      "kind": "edit",
+      "properties": [
+        "title",
+        "notes"
+      ],
+      "steps": [
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it",
+              "notes": "soon"
+            },
+            "etag": "\"aaa\""
+          }
+        },
+        {
+          "enter": {
+            "notes": null
+          }
+        },
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it",
+              "notes": "tomorrow"
+            },
+            "etag": "\"bbb\""
+          },
+          "holds": {
+            "title": "Ship it"
+          }
+        },
+        {
+          "save": {
+            "patch": {
+              "notes": null
+            }
+          },
+          "ifMatch": "\"aaa\""
+        }
+      ]
+    },
+    {
+      "name": "a refused save accepts the change to what was typed: the next read is taken as it is, and the same save carries its ETag",
+      "kind": "edit",
+      "properties": [
+        "title",
+        "blocked"
+      ],
+      "steps": [
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it",
+              "blocked": false
+            },
+            "etag": "\"aaa\""
+          }
+        },
+        {
+          "enter": {
+            "title": "Ship it today"
+          }
+        },
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it later",
+              "blocked": true
+            },
+            "etag": "\"bbb\""
+          }
+        },
+        {
+          "save": {
+            "patch": {
+              "title": "Ship it today"
+            }
+          },
+          "ifMatch": "\"aaa\""
+        },
+        {
+          "refused": true
+        },
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it later",
+              "blocked": true
+            },
+            "etag": "\"bbb\""
+          }
+        },
+        {
+          "save": {
+            "patch": {
+              "title": "Ship it today"
+            }
+          },
+          "ifMatch": "\"bbb\""
+        }
+      ]
+    },
+    {
+      "name": "a read with the ETag the form's own save was answered with is taken as it is, whatever the server made of the value",
+      "kind": "edit",
+      "properties": [
+        "title",
+        "blocked"
+      ],
+      "steps": [
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it",
+              "blocked": false
+            },
+            "etag": "\"aaa\""
+          }
+        },
+        {
+          "enter": {
+            "title": "Ship it today"
+          }
+        },
+        {
+          "save": {
+            "patch": {
+              "title": "Ship it today"
+            }
+          },
+          "ifMatch": "\"aaa\""
+        },
+        {
+          "stored": {
+            "etag": "\"bbb\""
+          }
+        },
+        {
+          "enter": {
+            "title": "Ship it today, early"
+          }
+        },
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "SHIP IT TODAY",
+              "blocked": false
+            },
+            "etag": "\"bbb\""
+          },
+          "holds": {
+            "title": "Ship it today, early",
+            "blocked": false
+          }
+        },
+        {
+          "save": {
+            "patch": {
+              "title": "Ship it today, early"
+            }
+          },
+          "ifMatch": "\"bbb\""
+        }
+      ]
+    },
+    {
+      "name": "a change another session makes after the form's own save is a conflict against that save's ETag",
+      "kind": "edit",
+      "properties": [
+        "title",
+        "blocked"
+      ],
+      "steps": [
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it",
+              "blocked": false
+            },
+            "etag": "\"aaa\""
+          }
+        },
+        {
+          "enter": {
+            "title": "Ship it today"
+          }
+        },
+        {
+          "save": {
+            "patch": {
+              "title": "Ship it today"
+            }
+          },
+          "ifMatch": "\"aaa\""
+        },
+        {
+          "stored": {
+            "etag": "\"bbb\""
+          }
+        },
+        {
+          "enter": {
+            "title": "Ship it today, early"
+          }
+        },
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it later",
+              "blocked": false
+            },
+            "etag": "\"ccc\""
+          }
+        },
+        {
+          "save": {
+            "patch": {
+              "title": "Ship it today, early"
+            }
+          },
+          "ifMatch": "\"bbb\""
+        }
+      ]
+    },
+    {
+      "name": "after a save only what was edited since counts as typed: a field left alone takes the next value read",
+      "kind": "edit",
+      "properties": [
+        "title",
+        "blocked"
+      ],
+      "steps": [
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it",
+              "blocked": false
+            },
+            "etag": "\"aaa\""
+          }
+        },
+        {
+          "enter": {
+            "title": "Ship it today"
+          }
+        },
+        {
+          "save": {
+            "patch": {
+              "title": "Ship it today"
+            }
+          },
+          "ifMatch": "\"aaa\""
+        },
+        {
+          "stored": {
+            "etag": "\"bbb\"",
+            "record": {
+              "id": 7,
+              "title": "SHIP IT TODAY",
+              "blocked": false
+            }
+          }
+        },
+        {
+          "save": {
+            "patch": {}
+          },
+          "ifMatch": "\"bbb\""
+        },
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it later",
+              "blocked": false
+            },
+            "etag": "\"ccc\""
+          },
+          "holds": {
+            "title": "Ship it later",
+            "blocked": false
+          }
+        },
+        {
+          "save": {
+            "patch": {}
+          },
+          "ifMatch": "\"ccc\""
+        }
+      ]
+    },
+    {
+      "name": "a read taken while a save is in flight is kept when an older answer to the save comes: a field left alone takes the next value read, and is not named",
+      "kind": "edit",
+      "properties": [
+        "title",
+        "priority"
+      ],
+      "steps": [
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it",
+              "priority": 1
+            },
+            "etag": "\"aaa\""
+          }
+        },
+        {
+          "enter": {
+            "title": "Ship it today"
+          }
+        },
+        {
+          "save": {
+            "patch": {
+              "title": "Ship it today"
+            }
+          },
+          "ifMatch": "\"aaa\""
+        },
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it today",
+              "priority": 2
+            },
+            "etag": "\"ccc\""
+          },
+          "holds": {
+            "title": "Ship it today",
+            "priority": 2
+          }
+        },
+        {
+          "stored": {
+            "etag": "\"bbb\"",
+            "record": {
+              "id": 7,
+              "title": "Ship it today",
+              "priority": 1
+            }
+          }
+        },
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it today",
+              "priority": 3
+            },
+            "etag": "\"ddd\""
+          },
+          "holds": {
+            "title": "Ship it today",
+            "priority": 3
+          }
+        },
+        {
+          "save": {
+            "patch": {}
+          },
+          "ifMatch": "\"ddd\""
+        }
+      ]
+    },
+    {
+      "name": "a typed field read back as saved and then changed elsewhere, before the save is answered, takes the next value read",
+      "kind": "edit",
+      "properties": [
+        "title",
+        "priority"
+      ],
+      "steps": [
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it",
+              "priority": 1
+            },
+            "etag": "\"aaa\""
+          }
+        },
+        {
+          "enter": {
+            "priority": 5
+          }
+        },
+        {
+          "save": {
+            "patch": {
+              "priority": 5
+            }
+          },
+          "ifMatch": "\"aaa\""
+        },
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it",
+              "priority": 5
+            },
+            "etag": "\"bbb\""
+          },
+          "holds": {
+            "title": "Ship it",
+            "priority": 5
+          }
+        },
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it",
+              "priority": 3
+            },
+            "etag": "\"ccc\""
+          },
+          "holds": {
+            "title": "Ship it",
+            "priority": 3
+          }
+        },
+        {
+          "stored": {
+            "etag": "\"bbb\"",
+            "record": {
+              "id": 7,
+              "title": "Ship it",
+              "priority": 5
+            }
+          }
+        },
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it",
+              "priority": 4
+            },
+            "etag": "\"ddd\""
+          },
+          "holds": {
+            "title": "Ship it",
+            "priority": 4
+          }
+        },
+        {
+          "save": {
+            "patch": {}
+          },
+          "ifMatch": "\"ddd\""
+        }
+      ]
+    },
+    {
+      "name": "a read with no ETag leaves the save without one",
+      "kind": "edit",
+      "properties": [
+        "title",
+        "blocked"
+      ],
+      "steps": [
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it",
+              "blocked": false
+            }
+          }
+        },
+        {
+          "enter": {
+            "title": "Ship it today"
+          }
+        },
+        {
+          "save": {
+            "patch": {
+              "title": "Ship it today"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "a read with a weak ETag leaves the save without one",
+      "kind": "edit",
+      "properties": [
+        "title",
+        "blocked"
+      ],
+      "steps": [
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it",
+              "blocked": false
+            },
+            "etag": "\"aaa\""
+          }
+        },
+        {
+          "enter": {
+            "title": "Ship it today"
+          }
+        },
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it later",
+              "blocked": false
+            },
+            "etag": "W/\"bbb\""
+          }
+        },
+        {
+          "save": {
+            "patch": {
+              "title": "Ship it today"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "a save made before a read that changes its field, and sent after it, carries the ETag it was made against",
+      "kind": "edit",
+      "properties": [
+        "title",
+        "blocked"
+      ],
+      "steps": [
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it",
+              "blocked": false
+            },
+            "etag": "\"aaa\""
+          }
+        },
+        {
+          "enter": {
+            "title": "Ship it today"
+          }
+        },
+        {
+          "save": {
+            "patch": {
+              "title": "Ship it today"
+            },
+            "awaits": {
+              "record": {
+                "id": 7,
+                "title": "Ship it later",
+                "blocked": true
+              },
+              "etag": "\"bbb\""
+            }
+          },
+          "ifMatch": "\"aaa\""
+        }
+      ]
+    },
+    {
+      "name": "a write of the whole record made before a read that changes a field left alone carries the ETag it was made against",
+      "kind": "edit",
+      "properties": [
+        "title",
+        "blocked"
+      ],
+      "steps": [
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it",
+              "blocked": false
+            },
+            "etag": "\"aaa\""
+          }
+        },
+        {
+          "enter": {
+            "title": "Ship it today"
+          }
+        },
+        {
+          "save": {
+            "whole": true,
+            "awaits": {
+              "record": {
+                "id": 7,
+                "title": "Ship it",
+                "blocked": true
+              },
+              "etag": "\"bbb\""
+            }
+          },
+          "ifMatch": "\"aaa\""
+        }
+      ]
+    },
+    {
+      "name": "a merge patch made before a read that changes a field it does not name carries the ETag of that read",
+      "kind": "edit",
+      "properties": [
+        "title",
+        "blocked"
+      ],
+      "steps": [
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it",
+              "blocked": false
+            },
+            "etag": "\"aaa\""
+          }
+        },
+        {
+          "enter": {
+            "title": "Ship it today"
+          }
+        },
+        {
+          "save": {
+            "patch": {
+              "title": "Ship it today"
+            },
+            "awaits": {
+              "record": {
+                "id": 7,
+                "title": "Ship it",
+                "blocked": true
+              },
+              "etag": "\"bbb\""
+            }
+          },
+          "ifMatch": "\"bbb\""
+        }
+      ]
+    },
+    {
+      "name": "another session changes a date-time left alone: it is taken, and the save names only what was typed, with the new ETag",
+      "kind": "edit",
+      "model": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "dueAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "properties": [
+        "title",
+        "dueAt"
+      ],
+      "steps": [
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it",
+              "dueAt": "2026-10-01T09:30:15Z"
+            },
+            "etag": "\"aaa\"",
+            "controls": {
+              "title": "Ship it",
+              "dueAt": "2026-10-01T09:30:00.000Z"
+            }
+          },
+          "record": {
+            "title": "Ship it",
+            "dueAt": "2026-10-01T09:30:15Z"
+          }
+        },
+        {
+          "enter": {
+            "title": "Ship it today"
+          }
+        },
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it",
+              "dueAt": "2026-10-02T18:45:20Z"
+            },
+            "etag": "\"bbb\"",
+            "controls": {
+              "title": "Ship it",
+              "dueAt": "2026-10-02T18:45:00.000Z"
+            }
+          },
+          "holds": {
+            "title": "Ship it today",
+            "dueAt": "2026-10-02T18:45:00.000Z"
+          }
+        },
+        {
+          "save": {
+            "patch": {
+              "title": "Ship it today"
+            }
+          },
+          "ifMatch": "\"bbb\""
+        }
+      ]
+    },
+    {
+      "name": "the same change under a write of the whole record: it carries the new ETag, and the date-time just read",
+      "kind": "edit",
+      "model": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "dueAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "properties": [
+        "title",
+        "dueAt"
+      ],
+      "steps": [
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it",
+              "dueAt": "2026-10-01T09:30:15Z"
+            },
+            "etag": "\"aaa\"",
+            "controls": {
+              "title": "Ship it",
+              "dueAt": "2026-10-01T09:30:00.000Z"
+            }
+          }
+        },
+        {
+          "enter": {
+            "title": "Ship it today"
+          }
+        },
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it",
+              "dueAt": "2026-10-02T18:45:20Z"
+            },
+            "etag": "\"bbb\"",
+            "controls": {
+              "title": "Ship it",
+              "dueAt": "2026-10-02T18:45:00.000Z"
+            }
+          }
+        },
+        {
+          "save": {
+            "whole": true
+          },
+          "record": {
+            "title": "Ship it today",
+            "dueAt": "2026-10-02T18:45:20Z"
+          },
+          "ifMatch": "\"bbb\""
+        }
+      ]
+    },
+    {
+      "name": "a required checkbox the record lacked is set elsewhere: it is taken, and not named",
+      "kind": "edit",
+      "model": {
+        "type": "object",
+        "required": [
+          "done"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "done": {
+            "type": "boolean"
+          }
+        }
+      },
+      "properties": [
+        "title",
+        "done"
+      ],
+      "steps": [
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it"
+            },
+            "etag": "\"aaa\"",
+            "controls": {
+              "title": "Ship it",
+              "done": false
+            }
+          }
+        },
+        {
+          "enter": {
+            "title": "Ship it today"
+          }
+        },
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it",
+              "done": true
+            },
+            "etag": "\"bbb\""
+          },
+          "holds": {
+            "title": "Ship it today",
+            "done": true
+          }
+        },
+        {
+          "save": {
+            "patch": {
+              "title": "Ship it today"
+            }
+          },
+          "ifMatch": "\"bbb\""
+        }
+      ]
+    },
+    {
+      "name": "after a refusal, a read that changes the typed field: a save would overwrite it, and one pressed carries the new ETag",
+      "kind": "edit",
+      "properties": [
+        "title",
+        "blocked"
+      ],
+      "steps": [
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it",
+              "blocked": false
+            },
+            "etag": "\"aaa\""
+          }
+        },
+        {
+          "enter": {
+            "title": "Ship it today"
+          }
+        },
+        {
+          "save": {
+            "patch": {
+              "title": "Ship it today"
+            }
+          },
+          "ifMatch": "\"aaa\""
+        },
+        {
+          "refused": true,
+          "overwrites": [
+            "title"
+          ]
+        },
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it later",
+              "blocked": false
+            },
+            "etag": "\"bbb\""
+          },
+          "overwrites": [
+            "title"
+          ]
+        },
+        {
+          "save": {
+            "patch": {
+              "title": "Ship it today"
+            }
+          },
+          "ifMatch": "\"bbb\""
+        }
+      ]
+    },
+    {
+      "name": "after a refusal, a read that changes another field: a save would overwrite nothing",
+      "kind": "edit",
+      "properties": [
+        "title",
+        "blocked"
+      ],
+      "steps": [
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it",
+              "blocked": false
+            },
+            "etag": "\"aaa\""
+          }
+        },
+        {
+          "enter": {
+            "title": "Ship it today"
+          }
+        },
+        {
+          "save": {
+            "patch": {
+              "title": "Ship it today"
+            }
+          },
+          "ifMatch": "\"aaa\""
+        },
+        {
+          "refused": true,
+          "overwrites": [
+            "title"
+          ]
+        },
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it",
+              "blocked": true
+            },
+            "etag": "\"bbb\""
+          },
+          "holds": {
+            "title": "Ship it today",
+            "blocked": true
+          },
+          "overwrites": []
+        },
+        {
+          "save": {
+            "patch": {
+              "title": "Ship it today"
+            }
+          },
+          "ifMatch": "\"bbb\""
+        }
+      ]
+    },
+    {
+      "name": "after a refusal, entering the server's value leaves nothing to overwrite",
+      "kind": "edit",
+      "properties": [
+        "title",
+        "blocked"
+      ],
+      "steps": [
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it",
+              "blocked": false
+            },
+            "etag": "\"aaa\""
+          }
+        },
+        {
+          "enter": {
+            "title": "Ship it today"
+          }
+        },
+        {
+          "save": {
+            "patch": {
+              "title": "Ship it today"
+            }
+          },
+          "ifMatch": "\"aaa\""
+        },
+        {
+          "refused": true,
+          "overwrites": [
+            "title"
+          ]
+        },
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it later",
+              "blocked": false
+            },
+            "etag": "\"bbb\""
+          },
+          "overwrites": [
+            "title"
+          ]
+        },
+        {
+          "enter": {
+            "title": "Ship it later"
+          },
+          "overwrites": []
+        },
+        {
+          "save": {
+            "patch": {}
+          },
+          "ifMatch": "\"bbb\""
+        }
+      ]
+    },
+    {
+      "name": "a write of the whole record pressed after a refusal, sent behind a read not yet drawn that changes a field left alone, carries the ETag it was refused with",
+      "kind": "edit",
+      "properties": [
+        "title",
+        "blocked"
+      ],
+      "steps": [
+        {
+          "read": {
+            "record": {
+              "id": 7,
+              "title": "Ship it",
+              "blocked": false
+            },
+            "etag": "\"aaa\""
+          }
+        },
+        {
+          "enter": {
+            "title": "Ship it today"
+          }
+        },
+        {
+          "save": {
+            "whole": true
+          },
+          "ifMatch": "\"aaa\""
+        },
+        {
+          "refused": true,
+          "overwrites": [
+            "title"
+          ]
+        },
+        {
+          "save": {
+            "whole": true,
+            "awaits": {
+              "record": {
+                "id": 7,
+                "title": "Ship it",
+                "blocked": true
+              },
+              "etag": "\"bbb\""
+            }
+          },
+          "ifMatch": "\"aaa\""
+        }
+      ]
+    },
+    {
+      "name": "a save whose answer changes a field typed in since, that the patch did not name, keeps the validator and that field's conflict",
+      "kind": "edit",
+      "properties": ["title", "body"],
+      "steps": [
+        { "read": { "record": { "id": 7, "title": "Ship it", "body": "Draft" }, "etag": "\"aaa\"" } },
+        { "enter": { "title": "Ship it today" } },
+        { "save": { "patch": { "title": "Ship it today" } }, "ifMatch": "\"aaa\"" },
+        { "enter": { "body": "My draft" } },
+        { "stored": { "etag": "\"bbb\"", "record": { "id": 7, "title": "Ship it today", "body": "Their draft" } } },
+        { "save": { "patch": { "body": "My draft" } }, "ifMatch": "\"aaa\"" }
+      ]
+    },
+    {
+      "name": "a save whose answer holds a named field in another form, typed in again since, takes the answer's validator",
+      "kind": "edit",
+      "properties": ["title", "body"],
+      "steps": [
+        { "read": { "record": { "id": 7, "title": "Ship it", "body": "Draft" }, "etag": "\"aaa\"" } },
+        { "enter": { "title": "Ship it today " } },
+        { "save": { "patch": { "title": "Ship it today " } }, "ifMatch": "\"aaa\"" },
+        { "enter": { "title": "Ship it tomorrow" } },
+        { "stored": { "etag": "\"bbb\"", "record": { "id": 7, "title": "Ship it today", "body": "Draft" } } },
+        { "save": { "patch": { "title": "Ship it tomorrow" } }, "ifMatch": "\"bbb\"" }
+      ]
     }
   ]
 }

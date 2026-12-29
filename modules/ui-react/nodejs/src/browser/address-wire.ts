@@ -96,6 +96,13 @@ function member(read: (binding: Binding) => Outcome, binding: Binding, parameter
   return outcome.kind === "value" ? outcome.value : undefined;
 }
 
+/** An address an expression yielded whole, its members the values it holds. */
+function yieldedAddress(value: object): AddressWire {
+  const { path, pathParams, queryParams } = value as { path?: unknown; pathParams?: object | null; queryParams?: object | null };
+  const literals = (members: object | null | undefined) => Object.fromEntries(Object.entries(members ?? {}).map(([name, member]) => [name, { value: member }]));
+  return { path: { value: path }, pathParams: literals(pathParams), queryParams: literals(queryParams) };
+}
+
 /**
  * The text an address resolves to, `read` giving the outcome of a binding: the
  * browser twin of `@telorun/ui`'s expansion, held to the same vectors
@@ -112,6 +119,7 @@ export function expandAddress(address: AddressWire, read: (binding: Binding) => 
     text = filled(path.value, params);
   } else {
     const value = member(read, path, "path");
+    if (value !== null && typeof value === "object") return expandAddress(yieldedAddress(value), read);
     if (typeof value !== "string") throw new AddressUnresolvedError("path", "the path holds no text");
     text = value;
   }

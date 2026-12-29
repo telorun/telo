@@ -211,9 +211,9 @@ columns:
   - kind: Ui.ValueColumn
     header: Task                 # optional
     value: !cel "row.text"       # an expression over the record, or a fixed value; without a `header` a plain chain takes its member's title, anything else is blank and not sortable
-    to:                          # optional: the cell links to a destination over `row`
+    to:                          # optional: the cell links to a destination
       kind: Ui.Navigate
-      href: { path: "/tasks/{id}", pathParams: { id: !cel "row.id" } }
+      href: { path: "/tasks/{id}", pathParams: { id: !cel "row.id" }, queryParams: { project: !cel "query.project" } }
     style:                       # optional style rule for the cell
       by: !cel "row.priority"
       cases: { "1": danger }
@@ -222,8 +222,7 @@ columns:
     cell:                        # a Ui.Component drawn in the cell
       kind: Ui.Component
       component: !ref Badges.statusPill
-      model: !ref Todo
-      props: { done: !cel "row.isDone" }
+      props: { done: !cel "row.isDone", project: !cel "query.project" }
   - { kind: Ui.FieldColumn, header: Blocked?, field: blocked }  # a property edited in place: a checkbox
   - kind: Ui.FieldColumn
     field: { kind: Ui.InputField, property: priority, control: slider, visible: !cel "values.status != 'done'" }
@@ -236,8 +235,9 @@ column specs and is placed in `columns` with no change to `ui`.
 
 `row` is typed from the listing's `model`, so a property the model does not
 declare is `CEL_UNKNOWN_FIELD` at `telo check`, and a property name in
-`columns` it does not declare is `UI_LAYOUT_PROPERTY_UNKNOWN`; a value and a
-`to` may read the page's [`params`](page.md#params) too. A value column's `to`
+`columns` it does not declare is `UI_LAYOUT_PROPERTY_UNKNOWN`. A value, a
+`to`, a style rule and a cell component's `props` may read the `query` the
+listing declares and the page's [`params`](page.md#params) too. A value column's `to`
 is a [destination](presses.md) drawing the value as the text of a link. A field
 column has no `value`: its header, sort and read-only text all come from the
 property it edits, so it cannot show one property and edit another. The text
@@ -380,7 +380,7 @@ component receives the records and reports what the viewer asks for.
 | Field | | |
 | --- | --- | --- |
 | `component` | required | a [`Ui.ComponentExport`](component-export.md) whose entry is written against the renderer's layout component contract |
-| `props` | `{}` | what the component receives, by name: a fixed value, given once, or a path into `row`, given per record; held to the export's `props` |
+| `props` | `{}` | what the component receives, by name: a fixed value or an expression over `query` and `params`, given once, or one over `row`, given per record; held to the export's `props`, and one declared an [address](component-export.md#an-address-as-a-property) is given resolved, once or per record alike |
 | `groups`, `span`, `parent` | none | the [read plan](#shared-keys) |
 | `move` | none | the operation a move the component reports runs |
 

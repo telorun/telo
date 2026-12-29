@@ -46,7 +46,9 @@ schema:
 The annotation works at any depth: in a list item, a map value, a union branch,
 and inside a named shape the kind's schema reaches by `$ref` to the shape or a
 JSON Pointer into it — recursive shapes included — so a node tree's addresses
-are checked wherever they sit.
+are checked wherever they sit. A value the kind types from another declaration
+(`x-telo-value-schema-from: /widget/props`) is read through that type, so an
+address in it is held to its variables too.
 
 ## The template
 
@@ -96,6 +98,9 @@ nothing the checker can read — is left alone.
 | `PATH_PARAMETER_UNBOUND` | The template reads `{name}` and the map has no entry `name`. Reported at the template field. |
 | `PATH_PARAMETER_UNUSED` | An entry of the map names no variable of the template — every entry, when the template field holds an expression. Reported at the entry. |
 | `PATH_PARAMS_FOR_INVALID` | The annotation is malformed (not `{ template, through? }`, `template` not a JSON Pointer), sits anywhere but on a named property declared `type: object`, names a field the holding object does not declare, or writes `through` beside a field that holds no reference (or omits it beside one that may). Reported at the kind; a dependency's at the `imports:` entry reaching it. |
+
+An address whose type comes from a library's resource input is judged at the
+import supplying it.
 
 The kernel raises the first three as `ERR_PATH_TEMPLATE_INVALID`,
 `ERR_PATH_PARAMETER_UNBOUND` and `ERR_PATH_PARAMETER_UNUSED` when it creates the

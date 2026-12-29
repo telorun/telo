@@ -82,7 +82,7 @@ texts:
   - { text: "You may not change this dashboard.", translation: "您不能更改此仪表板。" }
   - { text: "You may not create dashboards here.", translation: "您不能在此处创建仪表板。" }
   - { text: "The application declares this dashboard. Copy it to change it.", translation: "此仪表板由应用程序声明。请复制后再更改。" }
-  - { text: "Dashboards cannot be edited here yet: the application needs ui-react 0.28.0 or later.", translation: "此处暂时无法编辑仪表板：应用程序需要 ui-react 0.28.0 或更高版本。" }
+  - { text: "Dashboards cannot be edited here yet: the application needs ui-react 0.29.0 or later.", translation: "此处暂时无法编辑仪表板：应用程序需要 ui-react 0.29.0 或更高版本。" }
   - { text: "Not saved yet", translation: "尚未保存" }
   - { text: "Unsaved changes", translation: "未保存的更改" }
   - { text: "Saved as version {$version}.", translation: "已保存为版本 {$version}。" }

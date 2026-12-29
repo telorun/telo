@@ -1,0 +1,38 @@
+kind: Telo.Application
+metadata:
+  name: BlobFsReplacingPutFixture
+  version: 1.0.0
+  description: |
+    Analyzer fixture: a put that always writes `ifMatch` handed to a library
+    whose input is a plain put. Not a runnable test; loaded by
+    tests/supplied-put.yaml.
+imports:
+  BlobFs: ../../
+  Drafts: { source: ./replacing-put, resources: { put: !ref replace } }
+variables:
+  root: { env: BLOB_FS_FIXTURE_ROOT, type: string, x-telo-type: Telo.HostPath }
+---
+kind: Telo.Definition
+metadata: { name: Replace, description: Replaces a blob that is already stored. }
+extends: BlobFs.Put
+schema: { type: object }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [key, content, contentType]
+    properties:
+      key: { $ref: "telo://BlobFs/Key" }
+      content: { x-telo-type: Telo.Bytes }
+      contentType: { type: string }
+      maxBytes: { type: integer, x-telo-raises: [ERR_BLOB_TOO_LARGE] }
+inputs:
+  key: !cel "inputs.key"
+  content: !cel "inputs.content"
+  contentType: !cel "inputs.contentType"
+  ifMatch: "*"
+---
+kind: Self.Replace
+metadata: { name: replace }
+store: { kind: BlobFs.Store, root: !cel "variables.root" }

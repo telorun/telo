@@ -476,6 +476,35 @@ Run it with `telo ./manifest.yaml` ([CLI](../../cli/README.md)) and cover it wit
 
 Throw an `InvokeError` for domain failures that are part of your kind's contract, and declare its codes in the definition's `throws:` block. Plain `Error` throws are operational failures that propagate to the kernel. See [Node.js SDK → Errors](../../sdk/nodejs/README.md) for the full contract.
 
+### A code only one input raises
+
+Every code in `throws.codes` is owed at every call: a route calling your kind has to catch it. Where a code can only come from an optional input — a precondition, a size bound — name it on that input with `x-telo-raises`:
+
+```yaml
+throws:
+  codes:
+    ERR_DOCUMENT_MISSING: { description: No document is stored under the key. }
+    ERR_DOCUMENT_STALE: { description: The document changed since the version the call names. }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [key]
+    properties:
+      key: { type: string }
+      version: { type: string, x-telo-raises: [ERR_DOCUMENT_STALE] }
+```
+
+- A call writing `version` owes `ERR_DOCUMENT_STALE`; one that leaves it out does not. An input counts as written whatever it holds, an expression included.
+- Where `telo check` cannot read what the call writes, the code is owed: `inputs:` that is one expression, or a holder that composes the call in its own code.
+- A `catches:` entry may name the code either way, so adding or dropping the input never makes a catch wrong.
+- A code no input names is owed at every call, and so is one named on an input with a `default:`, which every call carries.
+- A resource writing an `inputType` of its own replaces the contract the annotation is on, so its calls owe every code.
+
+A kind extending yours that sets that input itself raises the code at every call. It can be called directly, but not supplied to a library whose input is constrained to your kind (`RESOURCE_INPUT_NOT_SUBSTITUTABLE`).
+
+The annotation belongs on a property of the input object itself, and each code in the kind's `throws.codes`; anything else is `RAISES_INVALID`.
+
 ## Publish
 
 `telo publish ./modules/<name>/telo.yaml oci://<host>/<repo> --bump=minor` partitions the module into layers — `telo.yaml` alone, one controller layer per selector, a `library` layer for the entry point dependents import, assets, and everything else — and pushes them as an OCI artifact to the target registry (e.g. `oci://ghcr.io/acme/telo-console`). Importers then reference it as `oci://<host>/<repo>@<version>`; nothing is fetched from npm at load. A controller's `path=` entry joins the payload automatically, so `files:` is only for what the manifest cannot otherwise name.

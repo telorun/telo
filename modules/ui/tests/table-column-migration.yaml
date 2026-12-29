@@ -58,7 +58,6 @@ layout:
     - cell:
         kind: Ui.Component
         component: !ref Widgets.statusPill
-        model: !ref Todo
         props: { done: !cel "row.isDone", label: Done }
 ---
 kind: Ui.Listing
@@ -75,7 +74,6 @@ layout:
       cell:
         kind: Ui.Component
         component: !ref Widgets.statusPill
-        model: !ref Todo
         props: { done: !cel "row.isDone", label: Done }
 ---
 kind: Telo.Sequence
@@ -91,6 +89,4 @@ steps:
       actual:
         types: !cel "steps.legacy.result.node.layout.columns.map(c, c.type)"
         same: !cel "steps.legacy.result.node.layout.columns == steps.current.result.node.layout.columns"
-      expected:
-        types: [value, component]
-        same: true
+      expected: { types: [value, component], same: true }

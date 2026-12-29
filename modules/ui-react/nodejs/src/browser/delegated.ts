@@ -5,7 +5,9 @@ import {
   parseExpression,
   registerFunctionCatalog,
   representBySchema,
+  rootMemberReads,
   rootReferences,
+  type CelNode,
 } from "@telorun/cel";
 import { clockSeconds, currentLocale } from "./ambient-roots.js";
 import { reportFailure } from "./failure-log.js";
@@ -88,6 +90,7 @@ function engineOf(): Engine {
 interface Compiled {
   program?: ReturnType<CelEnvironment["compile"]>;
   reads: readonly string[];
+  tree?: CelNode;
   /** Why the expression cannot run at all. */
   refusal?: string;
 }
@@ -102,7 +105,7 @@ function compile(expression: string): Compiled {
   try {
     const parsed = parseExpression(expression);
     if (parsed.diagnostics.length > 0) made = { reads: [], refusal: parsed.diagnostics[0]!.message };
-    else made = { reads: rootReferences(parsed.root), program: engineOf().environment.compile(expression) };
+    else made = { reads: rootReferences(parsed.root), tree: parsed.root, program: engineOf().environment.compile(expression) };
   } catch (error) {
     made = { reads: [], refusal: error instanceof Error ? error.message : String(error) };
   }
@@ -110,16 +113,18 @@ function compile(expression: string): Compiled {
   return made;
 }
 
+/** Every expression in the value, as compiled. */
+function* expressionsOf(binding: Binding | null | undefined): Generator<Compiled> {
+  if (!binding) return;
+  if ("expression" in binding) yield compile(binding.expression);
+  else if ("map" in binding) for (const member of Object.values(binding.map)) yield* expressionsOf(member);
+  else if ("list" in binding) for (const member of binding.list) yield* expressionsOf(member);
+}
+
 /** The roots an expression reads anywhere in the value, from the engine's tree query. */
 function rootsRead(binding: Binding | null | undefined): ReadonlySet<string> {
   const found = new Set<string>();
-  const visit = (each: Binding | null | undefined): void => {
-    if (!each) return;
-    if ("expression" in each) for (const name of compile(each.expression).reads) found.add(name);
-    else if ("map" in each) for (const member of Object.values(each.map)) visit(member);
-    else if ("list" in each) for (const member of each.list) visit(member);
-  };
-  visit(binding);
+  for (const { reads } of expressionsOf(binding)) for (const name of reads) found.add(name);
   return found;
 }
 
@@ -130,6 +135,18 @@ export function readsAny(bindings: readonly Binding[]): ReadonlySet<string> {
 
 /** Whether any expression in the value reads the root. */
 export const readsRoot = (binding: Binding | null | undefined, root: string): boolean => rootsRead(binding).has(root);
+
+/** The members of a root the value reads by name, or `all` where an expression reads the root as a whole. */
+export function membersRead(binding: Binding | null | undefined, root: string): ReadonlySet<string> | "all" {
+  const found = new Set<string>();
+  for (const { tree } of expressionsOf(binding)) {
+    for (const read of tree === undefined ? [] : rootMemberReads(tree, root)) {
+      if (read.whole) return "all";
+      found.add(String(read.steps[0]!.key));
+    }
+  }
+  return found;
+}
 
 const bound = new WeakMap<object, WeakMap<object, unknown>>();
 

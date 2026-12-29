@@ -1,8 +1,8 @@
 import { appendConcreteKey, concretePathOf, joinConcretePath, parseConcretePath } from "@telorun/sdk";
 import { effectiveStatusSchema, importerDefResolver } from "./extends-resolution.js";
 import { OBSERVED_MAPPING_FIELD } from "./observed-state-mapping.js";
-import { scopedImportIndex, type ScopedImportEntry, type ScopedImportIndex, type ScopedImportReading } from "./scoped-import-index.js";
-import { isScopedImport, scopedImportKindMessage, scopeHoldersOf, type ScopedImportPlace } from "./scoped-import-identity.js";
+import { scopedImportIndex, type ScopedImportIndex, type ScopedImportReading } from "./scoped-import-index.js";
+import { scopedImportKindMessage, type ScopedImportPlace } from "./scoped-import-identity.js";
 import { moduleImportAliases, scopeArrayNameCollisions, scopedImportAliasCollisions } from "./validate-scoped-imports.js";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { assembleAnalyzedSet, duplicateSchemaIdDiagnostic, registerNamedShapeSchemas } from "./assemble-analyzed-set.js";
@@ -95,7 +95,7 @@ import {
   formatCycle,
   scopedCycles,
 } from "./dependency-graph.js";
-import { conditionedCallGraph, slotSides, type ConditionedCallGraph } from "./conditioned-call-graph.js";
+import { conditionedCallGraph, reachedBy, slotSides, type ConditionedCallGraph } from "./conditioned-call-graph.js";
 import { cycleFindings } from "./cycle-findings.js";
 import {
   buildKernelGlobalsIndex,
@@ -120,7 +120,7 @@ import {
 } from "./instantiable-kind.js";
 import { visitManifest, type ManifestVisitor } from "./manifest-visitor.js";
 import { declaringModuleScope, definitionInScope, moduleAliasScope } from "./module-alias-scope.js";
-import { importAliasPath } from "./declarer-instance.js";
+import { importAliasPath, shapeInstanceThroughKinds, shapeNamesThroughAliases } from "./declarer-instance.js";
 import { isModuleKind } from "./module-kinds.js";
 import {
   declaringModuleKey,
@@ -223,7 +223,6 @@ import {
 import { retryForProblems } from "./retry-for-slot.js";
 import { pathParamsAnnotationProblems } from "./path-params-slot.js";
 import { catchesForProblems } from "./catches-for-slot.js";
-import { raisesProblems } from "./raises-slot.js";
 import { effectiveThrows } from "./throws-ceiling.js";
 import { serializableAnnotationProblems } from "./serializable-slot.js";
 import { scopeOpenedByProblems, scopeSlotProblems } from "./validate-scope-slots.js";
@@ -249,15 +248,18 @@ import {
   duplicateNameFindings,
   observedStateDeclarationFindings,
   fixedPassTable,
+  mergedPassTables,
   sinkAttachmentFindings,
   unusedDeclarationFindings,
   type PassBodyFinding,
   type ReadFinding,
+  type PassFinding,
   type PassTable,
   type UnionPassName,
 } from "./union-passes.js";
 import { placedPassFindings, unionWorld } from "./union-placement.js";
 import type { WorldReader } from "./world-reader.js";
+import { schemaReferenceParts } from "./schema-reference.js";
 import { inFamily, isRelationStage, stampedIn, type AnalysisFamily, type DocumentStage } from "./analysis-families.js";
 import {
   validateSpanAttributes,
@@ -416,7 +418,7 @@ import { declarationNameFindings, validateIdentifierNames, writesJudgedNames } f
 import { rethrowPlacement, validateRethrowPlacement } from "./validate-rethrow-placement.js";
 import { rethrowFindings } from "./rethrow-findings.js";
 import { zoneRequirementFindings } from "./zone-requirement-findings.js";
-import { throwsFindings } from "./throws-findings.js";
+import { throwsReading, type ThrowsReading } from "./throws-findings.js";
 import { definitionResolver } from "./zone-kinds.js";
 import { bodyWritingOf } from "./body-writer.js";
 import { zoneRegionFindings } from "./zone-region-findings.js";
@@ -785,7 +787,13 @@ import {
 import { emittedInlineName, parseKeys, pathText, TEMPLATE_BODY_FIELDS } from "./template-expansion.js";
 import type { BodyAs } from "./placed-through-body.js";
 import { readTemplateConsumers, type TemplateConsumers } from "./template-consumers.js";
-import { consumerExpansionPass, type HeldEntryImport, type HeldRefusal, type LibraryExpansion, type NestedConsumer } from "./consumer-expansion-findings.js";
+import { heldEntryImports, type HeldEntryImport } from "./held-entry-imports.js";
+import { LibraryValues, suppliedValueFindings } from "./supplied-value-findings.js";
+import { substitutionFindings, type SubstitutionInputs, type SuppliedReference, type SuppliedThrower } from "./substitution-findings.js";
+import { ModuleUnion } from "./settled-module.js";
+import type { VaryingShapes } from "./varying-shapes.js";
+import { createResolveCtx, resolveRefManifest, resolveThrowsUnion, type ResolveCtx } from "./resolve-throws-union.js";
+import { consumerExpansionPass, type HeldRefusal, type LibraryExpansion, type NestedConsumer } from "./consumer-expansion-findings.js";
 import { consumerBody, reportLead } from "./template-consumer-expansion.js";
 import { selfForwardMarker } from "./template-consumer-expansion.js";
 import {
@@ -988,15 +996,17 @@ function refusedSentinels(expansion: ExpansionReading | undefined): ReadonlySet<
 /** The module instance a named shape at canonical `id` is read in from
  *  `within`, named by what is written there: `within`'s own instance where the
  *  shape is its module's; a `Telo.Import`'s own inputs in that import's
- *  instance; a shape `within` writes no reference to, of a module its kind's
- *  module reaches through its own imports, in the instance its kind's module
- *  reaches it through; otherwise the instance of the alias `within` spells the
- *  shape's module through — its `kind:`, or a `telo://<Alias>/<Type>` it
+ *  instance; a shape `within` writes no reference to in the instance its
+ *  kind's `extends:` chain leads to, else — of a module its kind's module
+ *  reaches through its own imports — the one that module reaches it through;
+ *  otherwise the instance of the alias `within` spells the shape's module
+ *  through — its `kind:`, or a `telo://<Alias>/<Type>` it
  *  writes — or the one alias its module imports that module under. A site
  *  naming none of several reads no one instance (`NamedShapeReader.classesIn`). */
 function shapeInstanceOf(
   id: string,
   within: ResourceManifest,
+  defs: DefinitionRegistry,
   aliases: AliasResolver,
   aliasesByModule: ReadonlyMap<string, AliasResolver>,
 ): readonly string[] {
@@ -1011,7 +1021,11 @@ function shapeInstanceOf(
   const scope = moduleAliasScope(within.metadata, aliases, aliasesByModule);
   const candidates = scope.aliasesFor(shapeModule).filter((each) => each !== "Self");
   if (writtenShapeAliases(within, named!.typeName, candidates, false).length === 0) {
-    const throughKind = kindModuleInstance(within, shapeModule, scope, aliasesByModule);
+    const { typeName } = named!;
+    const written = shapeNamesThroughAliases(within).some(({ alias, name }) => name === typeName && candidates.includes(alias));
+    const throughKind =
+      (written ? undefined : shapeInstanceThroughKinds(within, shapeModule, typeName, defs, { aliases, aliasesByModule })) ??
+      kindModuleInstance(within, shapeModule, scope, aliasesByModule);
     if (throughKind) return throughKind;
   }
   if (candidates.length <= 1) return candidates[0] === undefined ? own : importPathThrough(within, candidates[0]);
@@ -1115,7 +1129,7 @@ function registerKeyShapeClasses(
     // key, those it answers by name and those on the way to its anchor.
     const typeName = parseCanonicalTypeSchemaId(id)!.typeName;
     if (focus ? focus.held.includes(id) : answersName(scope, typeName) || scope.coverage.ways?.has(typeName) === true) {
-      const held = reader.classIn(shapeInstanceOf(id, within, setup.aliases, setup.aliasesByModule), id, read);
+      const held = reader.classIn(shapeInstanceOf(id, within, setup.defs, setup.aliases, setup.aliasesByModule), id, read);
       if (held) setup.defs.registerNamedTypeSchema(id, held.schema);
       holds.add(id);
       continue;
@@ -1322,61 +1336,6 @@ function withCoReferrerStandIns(
     aliasesByModule: context.aliasesByModule ?? new Map(),
   });
   return standIns.length > 0 ? [...manifests, ...standIns] : manifests;
-}
-
-/** The entry's imports over the union, each where it is present: its
- *  top-level `Telo.Import` documents, then the scoped imports its declarations
- *  write, each anchored at the member inside its holder as the union holds it —
- *  in the order a configuration's {@link entryImports} lists those it holds. */
-function heldEntryImports(union: ConditionedExpansion, rootModules: ReadonlySet<string>, scoped: ScopedImportIndex): HeldEntryImport[] {
-  const imports = union.declarations.filter((d) => d.manifest.kind === "Telo.Import" && !isScopedImport(d.manifest));
-  const held = new Map(imports.map((d) => [d.manifest, d] as const));
-  const out: HeldEntryImport[] = entryImports(
-    imports.map((d) => d.manifest),
-    rootModules,
-  ).map((entry) => ({ ...entry, holding: held.get(entry.manifest)! }));
-  const written: ScopedImportEntry[] = [];
-  for (const [module, byAlias] of scoped) {
-    if (rootModules.has(module)) for (const entries of byAlias.values()) written.push(...entries);
-  }
-  const order = new Map(union.declarations.map((d, i) => [d.manifest, i] as const));
-  written.sort(
-    (a, b) =>
-      (order.get(a.declaration.manifest) ?? -1) - (order.get(b.declaration.manifest) ?? -1) ||
-      writtenOrder(a.declaration.manifest, a.unionKeys, b.unionKeys),
-  );
-  for (const entry of written) {
-    const holder = entry.declaration.manifest;
-    const meta = holder.metadata as { name?: unknown; source?: unknown } | undefined;
-    out.push({
-      manifest: entry.member as unknown as ResourceManifest,
-      anchor: {
-        alias: entry.place.alias,
-        ...(typeof meta?.source === "string" ? { filePath: meta.source } : {}),
-        path: pathText(entry.unionKeys),
-        resource: { kind: (holder.kind as string | undefined) ?? expansionTagLabel(holder)!, name: String(meta?.name ?? "") },
-      },
-      holders: scopeHoldersOf(entry.member) ?? [],
-      holding: entry.holding,
-    });
-  }
-  return out;
-}
-
-/** Which of two places in `declaration`, at union keys, is written first —
- *  the order a walk of the declaration's keys meets them in. */
-function writtenOrder(declaration: ResourceManifest, a: readonly (string | number)[], b: readonly (string | number)[]): number {
-  let at: unknown = declaration;
-  for (let i = 0; i < Math.min(a.length, b.length); i++) {
-    const [x, y] = [a[i]!, b[i]!];
-    if (x !== y) {
-      if (typeof x === "number" && typeof y === "number") return x - y;
-      const keys = at && typeof at === "object" && !isAlternatives(at) ? Object.keys(at) : [];
-      return keys.indexOf(String(x)) - keys.indexOf(String(y)) || compareCodePoints(String(x), String(y));
-    }
-    at = at && typeof at === "object" && !isAlternatives(at) ? (at as Record<string | number, unknown>)[x] : undefined;
-  }
-  return a.length - b.length;
 }
 
 /** What every key's environment reads, built once per analysis: the
@@ -5687,6 +5646,83 @@ function withCensusShapes<T>(setup: KeySetup, body: () => T): T {
   );
 }
 
+/** What a supplied reference names over the configurations, and what a call of
+ *  each declaration may raise, wherever within `held`. */
+function conditionedThrowers(
+  graph: ConditionedCallGraph,
+  names: ConditionedNameIndex,
+  aliases: AliasResolver,
+  aliasesByModule: Map<string, AliasResolver>,
+  throws: ThrowsReading,
+  { value, importer, module, within }: SuppliedReference,
+  held: Condition,
+): SuppliedThrower[] {
+  const target = refSentinelTarget(value);
+  if (!target) return [];
+  const imported = target.alias !== undefined && target.alias !== "Self";
+  const from = imported ? moduleAliasScope({ module }, aliases, aliasesByModule).moduleForAlias(target.alias!) : undefined;
+  if (imported && from === undefined) return [];
+  const outcomes = imported
+    ? names.inModule("exported", target.name, from, importPathThrough(importer, target.alias!))
+    : names.locate("localNodes", target.name, module, within);
+  return outcomes.flatMap((outcome) => {
+    const condition = graph.space.and(held, outcome.condition);
+    const { to } = reachedBy(outcome);
+    if (condition === FALSE || to === undefined || !graph.node(to)) return [];
+    const id = graph.declarationOf(to);
+    return [{ manifest: graph.manifestOf(id), codes: throws.codesOf(id, condition) }];
+  });
+}
+
+/** The named shapes some configuration varies, each read in the module instance
+ *  its reader names it in. */
+function varyingShapesOf(setup: KeySetup): { varying?: VaryingShapes } {
+  const { varying, namedShapes, defs, aliases, aliasesByModule } = setup;
+  if (!varying) return {};
+  return {
+    varying: {
+      classes: varying,
+      classAt: (id, within, read) => namedShapes.classTold(shapeInstanceOf(id, within, defs, aliases, aliasesByModule), id, read),
+      classIn: (id, instance, read) => namedShapes.classTold(instance, id, read),
+      several: (id) => namedShapes.severalRead(id),
+      holding: (shapes, body) =>
+        withShapeLayer(defs, (id) => !setup.namedShapes.varies(id), () => {
+          for (const [id, schema] of shapes) defs.registerNamedTypeSchema(id, schema);
+          return body();
+        }),
+    },
+  };
+}
+
+/** How a key's catch ladder reads the contract of the kind a caller names: a
+ *  shape some configuration varies as `read` takes it in the instance the
+ *  caller names it through, none where nothing tells the instance. `unsettled`
+ *  is told each shape that reads so in some configurations only. */
+function contractShapesFor(
+  setup: KeySetup,
+  read: WorldReader<Condition>,
+  unsettled: (id: string) => void,
+): ((caller: ResourceManifest) => NamedShapeLookup) | undefined {
+  const { varying, namedShapes, defs, aliases, aliasesByModule } = setup;
+  if (!varying) return undefined;
+  return (caller) => (id) => {
+    if (!namedShapes.varies(id)) return defs.shapeLookup(id);
+    const instance = shapeInstanceOf(id, caller, defs, aliases, aliasesByModule);
+    if (!namedShapes.settledIn(instance, id)) unsettled(id);
+    return namedShapes.classTold(instance, id, read)?.schema;
+  };
+}
+
+/** Reads a condition at `witness`; a named shape's class is read by nothing else. */
+function shapeClassesAt(setup: KeySetup, witness: World): WorldReader<Condition> {
+  return {
+    holds: (held) => setup.union.space.holds(held, witness.assignment),
+    taken: () => {
+      throw new Error("internal: a named shape's class is read by its condition alone.");
+    },
+  };
+}
+
 const unionLoadedModules = new WeakMap<ConditionedExpansion, Set<string>>();
 
 /** The modules whose import subtree the analysis loaded, read off the union:
@@ -8446,7 +8482,7 @@ export class StaticAnalyzer {
             ...(shapeReader ? { namedShapes: shapeReader } : {}),
             shapeInstanceOf: (id, within) => {
               const ctx = scopeRegistry._context();
-              return shapeInstanceOf(id, within, ctx.aliases!, ctx.aliasesByModule ?? new Map());
+              return shapeInstanceOf(id, within, ctx.definitions!, ctx.aliases!, ctx.aliasesByModule ?? new Map());
             },
             isNamedShape,
             scopeAt: (declaration, unionKeys, witness) => keySetup!.parts.scopeSiteAt(declaration, unionKeys, witness),
@@ -8569,6 +8605,7 @@ export class StaticAnalyzer {
       let callGraphOfTables: ConditionedCallGraph | undefined;
       // What the consumers' expansion refuses, which covers what else is found there.
       let consumerPass: ReturnType<typeof consumerExpansionPass> | undefined;
+      let throwsRead: ThrowsReading | undefined;
       const passTables: Record<UnionPassName, PassTable> | undefined = solution
         ? (() => {
             const { defs, aliases, aliasesByModule, rootModules, names, parts } = keySetup!;
@@ -8942,7 +8979,7 @@ export class StaticAnalyzer {
                 cache: zoneExportCache,
                 deadBranches: choices.unreachable,
               })),
-              throwsCoverage: inAnalysisStage("pass:throwsCoverage", () => throwsFindings({
+              throwsCoverage: inAnalysisStage("pass:throwsCoverage", () => (throwsRead = throwsReading({
                 graph: callGraph,
                 union: union!,
                 defs,
@@ -8953,9 +8990,10 @@ export class StaticAnalyzer {
                 libraries: new Map((options?.moduleDocuments ?? []).map((doc) => [doc.module, doc.manifests])),
                 deadBranches: choices.unreachable,
                 sites: keySetup!.throwsSites,
+                ...varyingShapesOf(keySetup!),
                 ...(solution?.emptyWitness ? { ladder: () => this.emptyKeyLadder(keySetup!, solution.emptyWitness!) } : {}),
-              })),
-              resourceInputs: inAnalysisStage("pass:resourceInputs", () => resourceInputFindings({
+              })).table),
+              resourceInputs: inAnalysisStage("pass:resourceInputs", () => mergedPassTables(resourceInputFindings({
                 union: union!,
                 names,
                 parts,
@@ -8966,7 +9004,22 @@ export class StaticAnalyzer {
                 documents: options?.moduleDocuments ?? [],
                 base: baseWorld,
                 universe,
-              })),
+              }), this.suppliedInputs({
+                union: () => union!,
+                manifests: declarations,
+                registry: registration.registry,
+                rootModules,
+                libraries: keySetup!.libraries,
+                documents: options?.moduleDocuments ?? [],
+                universe,
+                scopedImports: () => (keySetup!.scopedImportIndex ??= scopedImportIndex(
+                  union!.declarations,
+                  (holder) => scopeFieldsOf(defs, holder, aliases, aliasesByModule),
+                  space,
+                )),
+                ...varyingShapesOf(keySetup!),
+                throwersOf: (reference, held) => conditionedThrowers(callGraph, names, aliases, aliasesByModule, throwsRead!, reference, held),
+              }))),
               optionalInputReferences: inAnalysisStage("pass:optionalInputReferences", () => optionalInputReferenceFindings({
                 graph: callGraph,
                 union: union!,
@@ -11298,15 +11351,10 @@ export class StaticAnalyzer {
       }
       return key.observed;
     };
-    const witnessRead: WorldReader<Condition> = {
-      holds: (held) => union.space.holds(held, witness.assignment),
-      taken: () => {
-        throw new Error("internal: a named shape's class is read by its condition alone.");
-      },
-    };
+    const witnessRead = shapeClassesAt(setup, witness);
     const instanceOf = (id: string) => {
       if (!key.declaration) throw new Error(`internal: the environment of ${scope.site} reads the named shape ${id}, which some configuration varies, with no declaration to read it in.`);
-      return shapeInstanceOf(id, key.declaration, aliases, aliasesByModule);
+      return shapeInstanceOf(id, key.declaration, defs, aliases, aliasesByModule);
     };
     /** A named shape the key holds, as its witness's declarations hold it. */
     const heldShape = (id: string, named: { moduleName: string; typeName: string }): Record<string, any> | undefined => {
@@ -11387,8 +11435,11 @@ export class StaticAnalyzer {
       requests.moduleDocuments().find((mm) => mm.kind === "Telo.Library");
     const libraryManifests = setup.libraryManifests as Map<string, ResourceManifest[]>;
     let catchLadderMemo: CatchLadder | undefined;
+    const contractShapes = contractShapesFor(setup, witnessRead, (id) => {
+      if (!holdsWhole(scope, parseCanonicalTypeSchemaId(id)!.typeName)) split.readWhole(id);
+    });
     const buildCatchLadder = (): CatchLadder =>
-      new CatchLadder(requests, defs, aliases, this.celEnv, aliasesByModule, new Set(rootModules), libraryManifests, setup.throwsSites);
+      new CatchLadder(requests, defs, aliases, this.celEnv, aliasesByModule, new Set(rootModules), libraryManifests, setup.throwsSites, contractShapes);
     const catchLadder = (): CatchLadder =>
       (catchLadderMemo ??= scope.site === EMPTY_KEY_SITE ? (setup.emptyKeyLadder ??= buildCatchLadder()) : buildCatchLadder());
     // Whether a site lies inside a catch entry of its own declaration: read off
@@ -11668,7 +11719,10 @@ export class StaticAnalyzer {
         keyDerivedShapes(setup),
         normalized.forwards,
       );
-      return new CatchLadder(requests, defs, aliases, this.celEnv, aliasesByModule, new Set(rootModules), setup.libraryManifests as Map<string, ResourceManifest[]>, setup.throwsSites);
+      const contractShapes = contractShapesFor(setup, shapeClassesAt(setup, witness), (id) => {
+        throw new Error(`internal: the empty key reads the named shape ${id}, which some configuration varies.`);
+      });
+      return new CatchLadder(requests, defs, aliases, this.celEnv, aliasesByModule, new Set(rootModules), setup.libraryManifests as Map<string, ResourceManifest[]>, setup.throwsSites, contractShapes);
     }));
   }
 
@@ -12808,19 +12862,6 @@ export class StaticAnalyzer {
       const module = (declarer.metadata as { module?: string } | undefined)?.module;
       const registered = defs.resolve(module ? `${module}.${name}` : name) ?? (declarer as unknown as ResourceDefinition);
       const declared = new Set(Object.keys(effectiveThrows(registered, (k) => defs.resolve(k))?.codes ?? {}));
-      for (const problem of raisesProblems(declarer as { metadata?: { name?: unknown }; schema?: unknown }, declared)) {
-        scopeSlotDiagnostics.push({
-          severity: DiagnosticSeverity.Error,
-          code: "RAISES_INVALID",
-          source: SOURCE,
-          message: problem.message,
-          data: {
-            resource: { kind: declarer.kind, name },
-            filePath: (declarer.metadata as { source?: string } | undefined)?.source,
-            path: problem.path,
-          },
-        });
-      }
       for (const problem of catchesForProblems(declarer as { metadata?: { name?: unknown }; schema?: unknown }, declared)) {
         scopeSlotDiagnostics.push({
           severity: DiagnosticSeverity.Error,
@@ -14931,6 +14972,35 @@ export class StaticAnalyzer {
       );
     }
 
+    // What the entry's imports supply, against what each library was checked
+    // against: read over the set as written, a union of no choice.
+    if (!judging && !options?.skipValidation && (options?.moduleDocuments?.length ?? 0) > 0) {
+      let throwsCtx: ResolveCtx | undefined;
+      const supplied = this.suppliedInputs({
+        union: () => {
+          const union = expandUnion(written, new ConditionSpace([]), new Map(), undefined, true);
+          drawOutNamedInlines(union, namedInlineScopeOf(registry));
+          return union;
+        },
+        manifests: written,
+        registry,
+        rootModules,
+        libraries,
+        documents: options!.moduleDocuments!,
+        universe: TRUE,
+        throwersOf: ({ value, importer, module, within }) => {
+          throwsCtx ??= createResolveCtx(allManifests, defs, aliases, aliasesByModule, rootModules, libraryManifests);
+          const manifest = resolveRefManifest(value, throwsCtx, { module, within, writer: importer });
+          if (!manifest) return [];
+          const { codes } = resolveThrowsUnion(manifest, throwsCtx);
+          return [
+            { manifest, codes: [...codes].map(([code, { inputs }]) => ({ code, ...(inputs ? { inputs } : {}), condition: TRUE })) },
+          ];
+        },
+      });
+      pushIn("resourceInputs", ...supplied.found.flatMap((finding) => finding.render(PLAIN_READER)));
+    }
+
     // Need types, needs and every import that supplies one — the need table's
     // refusals for the entry's own modules. The kernel raises the same table's
     // `ERR_` twins at load, for every module.
@@ -15348,6 +15418,61 @@ export class StaticAnalyzer {
     return withKindScopes(registryKindScopes(registry, manifests), () =>
       optionalInputReferences(manifests, graph, (_module, input) => omitted.has(input)).map(optionalInputReferenceMessage),
     );
+  }
+
+  /** What the entry's imports supply their libraries, held to what each library
+   *  was checked against: the values it types by an input, and the codes the
+   *  supplied resource raises. */
+  private suppliedInputs(inputs: {
+    readonly union: () => ConditionedExpansion;
+    readonly manifests: readonly ResourceManifest[];
+    readonly registry: AnalysisRegistry;
+    readonly rootModules: ReadonlySet<string>;
+    readonly libraries: LibraryDeclarations;
+    readonly documents: readonly ModuleDocuments[];
+    readonly universe: Condition;
+    readonly scopedImports?: () => ScopedImportIndex;
+    readonly varying?: VaryingShapes;
+    readonly throwersOf: SubstitutionInputs["throwersOf"];
+  }): PassTable {
+    const ctx = inputs.registry._context();
+    const defs = ctx.definitions!;
+    const aliases = ctx.aliases!;
+    const aliasesByModule = ctx.aliasesByModule ?? new Map<string, AliasResolver>();
+    const { documents, universe, rootModules } = inputs;
+    const scopeFields = (holder: ResourceManifest) => scopeFieldsOf(defs, holder, aliases, aliasesByModule);
+    const values = new LibraryValues({
+      registry: inputs.registry,
+      documents,
+      libraries: inputs.libraries,
+      scopeFieldsOf: scopeFields,
+      importer: inputs.manifests,
+      ...(inputs.varying ? { varying: inputs.varying.classes } : {}),
+    });
+    if (!values.some) return fixedPassTable([]);
+    const union = inputs.union();
+    const importer = new ModuleUnion(union, {
+      defs,
+      aliases,
+      aliasesByModule,
+      rootModules,
+      libraries: inputs.libraries,
+      ...(inputs.varying ? { varying: inputs.varying } : {}),
+    });
+    const scoped = inputs.scopedImports?.() ?? scopedImportIndex(union.declarations, scopeFields, union.space);
+    const entries = heldEntryImports(union, rootModules, scoped);
+    const libraryManifests = new Map(documents.map((d) => [d.module, d.manifests]));
+    return fixedPassTable([
+      ...substitutionFindings({
+        importer,
+        entries,
+        documents,
+        universe,
+        throws: createResolveCtx([], defs, aliases, aliasesByModule, new Set(rootModules), libraryManifests),
+        throwersOf: inputs.throwersOf,
+      }),
+      ...suppliedValueFindings({ importer, entries, values, universe }),
+    ]);
   }
 
   /** A dependency's reference to an optional resource input an import of it

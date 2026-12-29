@@ -11,7 +11,8 @@ import { useOptionPages, type ChoiceOption } from "./option-source.js";
 import { useRelatedLabels, type RelatedLabels } from "./related-labels.js";
 import { RendererContext, RootsContext } from "./renderer-context.js";
 import { labelFor, useSay, useText } from "./texts.js";
-import { errorSpec, type ErrorSpec } from "./ui-error.js";
+import { useChangesInSight, useSight } from "./sight.js";
+import { errorSpec, standsBeside, type ErrorSpec } from "./ui-error.js";
 import { plainTypes, type JsonSchema } from "./validation.js";
 
 /** Where a bar's `values: present` fields read their values: its collection —
@@ -38,11 +39,29 @@ interface FacetPages {
   next(): void;
 }
 
+/** The present values read, and what for. */
+interface FacetState {
+  /** The question asked last, and the trigger it was asked at. */
+  question?: string;
+  trigger?: string;
+  /** The question `values` answered: they are drawn until another is answered or fails. */
+  answered?: string;
+  values: FacetValue[];
+  cursor: string | null;
+  sent: Param[];
+  loading: boolean;
+  failure?: ErrorSpec;
+}
+
+const NO_FACET: FacetState = { values: [], cursor: null, sent: [], loading: false };
+
 /**
  * The present values of a property under `filters`, from the facet request,
  * page by page. A change announced for `basePath`, and a listing over it
- * reading itself again on its timer, read them again from the first page. The
- * first page resolves each value relative to now; a later one sends what its
+ * reading itself again on its timer, read them again from the first page, and so
+ * does coming back into sight, before which nothing is read. The values drawn
+ * stay until the answer, and beside a failure of the same question, unless it
+ * says the viewer may no longer see them. The first page resolves each value relative to now; a later one sends what its
  * cursor was issued for. A path that does not resolve reads nothing and is the
  * values' failure.
  */
@@ -52,40 +71,43 @@ export function useFacetPages(basePath: string | ErrorSpec, property: string, fi
   const { prefix } = useContext(RendererContext);
   const [changes, setChanges] = useState(0);
   const path = typeof basePath === "string" ? basePath : undefined;
-  useEffect(() => {
-    if (path === undefined) return;
-    const again = () => setChanges((count) => count + 1);
-    const stops = [host.onChanged(path, again), store.onReread(path, again)];
-    return () => stops.forEach((stop) => stop());
-  }, [path]);
-  const query = JSON.stringify([path ?? null, property, filters, limit, changes]);
-  const [state, setState] = useState<{ query?: string; values: FacetValue[]; cursor: string | null; sent: Param[]; loading: boolean; failure?: ErrorSpec }>({
-    values: [],
-    cursor: null,
-    sent: [],
-    loading: false,
-  });
+  const sight = useSight();
+  useChangesInSight(
+    path === undefined
+      ? undefined
+      : (again) => {
+          const stops = [host.onChanged(path, again), store.onReread(path, again)];
+          return () => stops.forEach((stop) => stop());
+        },
+    () => setChanges((count) => count + 1),
+    [path],
+  );
+  const question = JSON.stringify([path ?? null, property, filters, limit]);
+  const trigger = JSON.stringify([question, changes, sight.returns]);
+  const [state, setState] = useState<FacetState>(NO_FACET);
   const latest = useRef(0);
   const read = (cursor: string | undefined, append: boolean) => {
     if (path === undefined) return;
     const at = ++latest.current;
     const sent = append ? state.sent : resolveParams(filters, readMoment());
-    setState((held) => ({ ...held, query, loading: true }));
+    setState((held) => ({ ...held, question, trigger, loading: true }));
     fetchFacet(host, prefix, facetRequest(path, limit, property, sent, cursor)).then(
       (page) => {
         if (at !== latest.current) return;
-        setState((held) => ({ query, values: append ? [...held.values, ...page.values] : page.values, cursor: page.next, sent, loading: false }));
+        setState((held) => ({ question, trigger, answered: question, values: append ? [...held.values, ...page.values] : page.values, cursor: page.next, sent, loading: false }));
       },
       (error) => {
         if (at !== latest.current) return;
-        setState((held) => ({ ...held, query, loading: false, failure: errorSpec(error, "ERR_UI_REQUEST_FAILED") }));
+        const failure = errorSpec(error, "ERR_UI_REQUEST_FAILED");
+        setState((held) => ({ ...held, ...(standsBeside(failure, held.answered === question) ? {} : NO_FACET), loading: false, failure }));
       },
     );
   };
   useEffect(() => {
-    if (active && state.query !== query) read(undefined, false);
-  }, [query, active]);
-  const current = state.query === query;
+    if (active && sight.inView && state.trigger !== trigger) read(undefined, false);
+  }, [trigger, active, sight.inView]);
+  // Values read before the last trigger are offered only by a field that reads them again.
+  const current = state.question === question && (active || state.trigger === trigger);
   if (typeof basePath !== "string") return { values: [], loading: false, failure: basePath, more: false, next: () => {} };
   return {
     values: current ? state.values : [],

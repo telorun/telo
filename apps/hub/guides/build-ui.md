@@ -562,9 +562,8 @@ Change the look in this order; stop at the first that works.
    `defaults: { size: sm }` is a compact screen, `defaults: { elements: {
    dialog: { size: lg } } }` bigger dialogs. Top-level `size` is the control
    step; `elements` holds one entry per element (`button`, `listing`, `dialog`,
-   `page`, …) with its
-   own members. Checked before the app runs, kept across themes. Never size one
-   kind of element with a token or CSS.
+   `page`, …). Checked before boot, kept across themes. Never size one
+   kind of element by token or CSS.
 3. **`tokens`**: what a step, colour or corner measures for the brand
    (`control-height.md`, `color.accent`, `radius.md`, `font-size.*`,
    `width.page`, …). `width.sm|md|lg`: what a `size` of a surface or aside measures.
@@ -578,15 +577,17 @@ Change the look in this order; stop at the first that works.
   declared by the library shipping its browser entry; no two implement one
   control. Layer controls (selects, menus,
   dialogs, …) are replaced only as one unit. `ui-react-radix` exports `theme`.
-- **Stylesheets**. Everything drawn carries `data-telo-part`; a stylesheet passes `CheckTheme`.
-- **Custom components.** A library ships a browser entry (`abi: ui_react-1`: a
-  React function component export) and publishes it as an
-  instance of `Ui.ComponentExport` (`entry`, `export`, `props` as a shape). An
-  application places it with `Ui.Component` (`component: !ref <Alias>.<export>`,
-  `props`, `model` when a prop reads `row`), on a page or as a table column
-  `cell`. The entry may leave only `react`, `react/jsx-runtime`, `react-dom` and
-  `@telorun/ui-react` `external`; `useHost()` from the latter gives `location`,
-  `navigate`, `href`, `fetch`, `draw(nodes)`, `notifyChanged(path)` and `onChanged(path, listener)`.
+- **Stylesheets.** Everything drawn carries `data-telo-part`; a stylesheet passes `CheckTheme`.
+- **Custom components.** A library publishes a React component of a browser
+  entry (`abi: ui_react-1`) as a `Ui.ComponentExport` (`entry`, `export`, a
+  `props` shape), placed by `Ui.Component`
+  (`component: !ref <Alias>.<export>`, `props` over the roots bound there, as `row`
+  in a cell). A prop declared
+  `$ref: telo://Ui/RequestTarget` takes `{ path, pathParams }`, received
+  resolved. The entry leaves only `react`, `react/jsx-runtime`, `react-dom` and
+  `@telorun/ui-react` `external`; its `useHost()` has `location`, `navigate`,
+  `href`, `fetch`, `draw(nodes)`, `notifyChanged`, `onChanged`, `toast`,
+  `holdUnsaved(discard?)` (leaving asks; its result ends it).
 - **Your own listing layout**: a `ui_react_layouts-2` component drawn by
   `Ui.ComponentLayout`.
 

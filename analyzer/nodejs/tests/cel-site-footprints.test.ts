@@ -598,6 +598,8 @@ describe("the per-site model's boundary", () => {
       "finishing-pipeline.ts",
       // A declaration's referrers through the union's forward views carrying its reference.
       "forward-view-referrers.ts",
+      // The imports a pass judging supplied resources reads, each where present.
+      "held-entry-imports.ts",
       // What an import supplies for a host-path input, typed by the key judging its CEL site.
       "import-host-path-findings.ts",
       // An import read once per class of its inputs' options.
@@ -605,6 +607,8 @@ describe("the per-site model's boundary", () => {
       "index.ts",
       // Which application inputs each configuration requires, as conditions.
       "input-requirements.ts",
+      // The class a type's named shapes take in the library instance it names each in.
+      "instance-shapes.ts",
       // The door: what one key's environment answers, read off the union.
       "key-door.ts",
       // What a key's environment is built from: each declaration normalized
@@ -671,6 +675,14 @@ describe("the per-site model's boundary", () => {
       "scope-member-findings.ts",
       // The scoped imports a module writes, each with its presence.
       "scoped-import-index.ts",
+      // A union's declarations at one point of its configurations.
+      "settled-module.ts",
+      // A supplied resource raising a code its input's kind ties to an input:
+      // a pass carrying conditions.
+      "substitution-findings.ts",
+      // Library values typed through a resource input, judged at each import: a
+      // pass carrying conditions.
+      "supplied-value-findings.ts",
       // A second start of one instance over every configuration: a pass
       // carrying conditions.
       "target-duplicate-findings.ts",
@@ -709,6 +721,8 @@ describe("the per-site model's boundary", () => {
       "validate-host-path-defaults.ts",
       // Scoped imports named like a module alias, held where present.
       "validate-scoped-imports.ts",
+      // Named shapes a configuration varies, as the class each takes at a point.
+      "varying-shapes.ts",
       // A view's binding: a definition's condition composed into the
       // configurations' for the template-definitions cover.
       "view-binding.ts",

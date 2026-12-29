@@ -1,0 +1,10 @@
+units:
+  apps/hub: Added
+body: >-
+  The interface-building guide shows a custom component with an address as a property
+  and unsaved input held by `holdUnsaved()`, and the library guide shows a code only one
+  input raises.
+
+
+  - The library guide says a child kind setting that input itself cannot be supplied to
+  a library input of its parent kind.

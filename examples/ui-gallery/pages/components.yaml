@@ -47,7 +47,6 @@ content:
             cell:
               kind: Ui.Component
               component: !ref Components.priorityMeter
-              model: !ref Task
               props:
                 priority: !cel "row.priority"
                 blocked: !cel "row.blocked"

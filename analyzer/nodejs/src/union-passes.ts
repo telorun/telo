@@ -155,6 +155,14 @@ export function fixedPassTable(found: readonly PassFinding[]): PassTable {
   return { found: fixedFindings(found), dead: [] };
 }
 
+/** What several readings of one pass find, as one table. */
+export function mergedPassTables(...tables: readonly PassTable[]): PassTable {
+  return {
+    found: tables.flatMap((table) => table.found),
+    dead: tables.flatMap((table) => table.dead),
+  };
+}
+
 /** One option of a choice a declaration holds, taken. */
 type ChoiceTaken = { readonly alternatives: Alternatives; readonly option: number };
 

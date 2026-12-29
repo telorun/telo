@@ -25,9 +25,19 @@ is `visible` everywhere a node, a form field, a field group or a list column
 can be hidden; a `shown` key is a `SCHEMA_VIOLATION`.
 
 Content whose `visible` does not hold stays mounted, out of sight: a form keeps
-what was typed, a listing keeps its page, and nothing inside starts a request. A
-reload that a [query](query.md) is asked for while hidden is remembered and read
-once when it is shown; a request already in flight completes into the kept state.
+what was typed, a listing keeps its page, a component keeps its state, and
+nothing inside starts a request; one already in flight completes into the kept
+state. Shown again, everything inside that reads — a [query](query.md), a
+listing, a field's options, a chat — reads once more:
+
+- what was drawn stays drawn until the new answer is in, and stays when that
+  read fails, the failure beside it, unless the answer was a 401, 403, 404 or 410:
+  the viewer may no longer see it, or it is gone;
+- a form over a record keeps each field the viewer typed in, and gives every
+  untouched one what the server now holds.
+
+A tab of a [`Ui.Tabs`](nodes.md#tabs) that is not the chosen one is out of sight
+in the same way.
 
 ## `Ui.Condition`
 
@@ -135,7 +145,7 @@ own — a form's answer — reads those alone.
 
 | Root | Where |
 | --- | --- |
-| `data` | inside a [query view](nodes.md#query-views)'s `content`, typed from the query's `model` |
+| `data` | inside a [query view](nodes.md#query-views)'s `content`, typed from the query's `model`; and in its `failure`, where it is null when no answer stays drawn |
 | `error` | inside a query view's or a [call's](mutation.md#the-answer) `failure`: a `Ui.RequestError` |
 | `result` | inside a call's `result` and `onSuccess`, a form's `onSubmit` / `autosave` `result` and its `onSuccess`, and a mutation's `invalidates`: the answer, typed from `outputModel` |
 | `input` | inside a mutation's `url` and `invalidates` and a call's `result`, `failure` and `onSuccess`: the record sent, typed from `inputModel` |

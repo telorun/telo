@@ -1,7 +1,7 @@
 import { Component, lazy, Suspense, useContext, useEffect, useMemo, useState, type ComponentType, type ReactNode } from "react";
 import { styleAttribute } from "./bindings.js";
 import { clockBindings, useClockOutcomes } from "./clock-site.js";
-import { evaluate, type Binding } from "./delegated.js";
+import { deliveredProps, type ComponentProps } from "./component-props.js";
 import { ValueError } from "./value-error.js";
 import { ErrorNode, Loading, type SpecNode } from "./nodes.js";
 import { assetUrl, RendererContext, RootsContext, type RendererEnvironment } from "./renderer-context.js";
@@ -109,18 +109,14 @@ export function LoadedComponent({
 }
 
 /**
- * A custom component: loaded once, given exactly its declared properties —
- * those bound to a row resolved against the row it is drawn for.
+ * A custom component: loaded once, given exactly its declared properties,
+ * read over the roots bound where it is placed.
  */
 export function ComponentNode({ node }: { node: SpecNode }) {
   const roots = useContext(RootsContext);
   const reads = clockBindings(node.props);
   useClockOutcomes(reads, roots);
-  const props: Record<string, unknown> = {};
-  for (const [name, binding] of Object.entries(node.props as Record<string, Binding>)) {
-    const outcome = evaluate(binding, roots);
-    if (outcome.kind === "failure") return <ValueError />;
-    if (outcome.kind === "value") props[name] = outcome.value;
-  }
+  const { props, failed } = deliveredProps(node.props as ComponentProps, roots, node.export);
+  if (failed) return <ValueError />;
   return <LoadedComponent module={node.module} name={node.export} stylesheets={node.stylesheets} style={styleAttribute(node.style)} fill={node.fill === true} props={props} />;
 }

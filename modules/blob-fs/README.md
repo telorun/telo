@@ -13,12 +13,20 @@ application imports this module alone and writes `BlobFs.Put`, `BlobFs.Get`,
   credentials, and tests run on a clean checkout.
 - **Shared by whoever mounts it.** Every process given the same `root` is one
   store; a blob one replica stores, another reads.
-- **Whole objects only.** A put is staged, flushed to disk and renamed into
-  place. A reader sees the old blob or the new one, a failed or oversized upload
-  leaves nothing behind, and concurrent puts to one key leave exactly one of
-  them.
+- **Whole objects only.** A put writes a file of its own, flushes it to disk and
+  is committed by one rename. A reader sees the old blob or the new one, a failed
+  or oversized upload leaves nothing behind, and concurrent puts to one key leave
+  exactly one of them.
+- **No lost updates between processes.** Of two conditional puts carrying one
+  entity-tag, exactly one is stored, whichever processes run them. There is no
+  lock file and nothing to clean up after a crash.
 - **Any valid key.** The file name is derived from a hash of the key, so a key's
   length, depth and letter case never meet a limit of the filesystem.
+
+Several **hosts** need an object store instead: a commit rests on the filesystem
+letting only one of two renames take a name, which a network filesystem need not
+keep across the machines mounting it. `S3.Bucket`, in the `aws/s3` connector,
+implements the same contract.
 
 ## Kinds
 
@@ -59,4 +67,5 @@ see [the blob operations](https://hub.telo.run/module/oci/ghcr.io/telorun/blob/)
 ## Reference
 
 - [`BlobFs.Store`](docs/store.md) — the `root` field, the on-disk layout and file
-  format, how a put is committed, and what the store does not do.
+  format, how a put is committed, blobs written by earlier releases, and what the
+  store does not do.

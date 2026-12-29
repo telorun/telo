@@ -161,9 +161,9 @@ resolved request. Two queries that happen to resolve to the same request stay
 two, so a change to one never silently changes the other.
 
 - **Hold.** A read's state is held while at least one mounted node — shown, or
-  hidden by `visible` — resolves to its key.
-- **Read.** It reads only while a holding node is shown; a trigger arriving
-  while all are hidden is read once when one is shown.
+  hidden by `visible` or in a tab that is not chosen — resolves to its key.
+- **Read.** It reads only while a holding node is shown, and once more when one
+  is shown after all were hidden, whatever was announced meanwhile.
 - **Drop.** It is dropped, its request in flight aborted, when the last such
   node unmounts or moves to another key: at most one state per held key,
   however often a body changes.
@@ -182,11 +182,15 @@ To draw nothing until a parameter is chosen, hide the node with `visible`.
 
 - When it is first drawn, and again whenever its request changes — its
   resolved address, or its resolved body.
+- When it is shown after being hidden, by `visible`, in a
+  [tab](nodes.md#tabs) that was not chosen or in
+  [folded content](nodes.md#collapsible-content): once, the last answer drawn
+  until the new one is in.
 - `focus` — when the window regains focus, and when the page is restored from
   the browser's back/forward cache.
 - `reloadEvery` — every interval while a node drawing it is shown. A tick is
   skipped while a read is in flight and is not run while the document is
-  hidden; coming back to visibility, or showing the node again, reads once if an interval has passed. It is a literal: a value below `5s` is refused by
+  hidden; the document visible again reads once if an interval has passed. It is a literal: a value below `5s` is refused by
   `telo check` (`SCHEMA_VIOLATION`) and when the query is created
   (`ERR_RESOURCE_SCHEMA_VALIDATION_FAILED`).
 - `unauthorized` — when a request made by anything drawn inside any of its
@@ -197,6 +201,9 @@ To draw nothing until a parameter is chosen, hide the node with `visible`.
 - When an operation it shares a path with changes it — the path-keyed
   invalidation listings use, matching a `QUERY` or `POST` read by its path as a
   `GET`. A query never announces a path itself.
+
+A node in a [grid](nodes.md#grid) cell far from the viewport is not hidden: it
+sends nothing there, and reads as it comes near only if one of these was due.
 
 ### When reading again fails
 

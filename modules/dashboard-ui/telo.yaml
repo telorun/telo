@@ -726,7 +726,7 @@ base:
     mayNotEdit: "You may not change this dashboard."
     mayNotCreate: "You may not create dashboards here."
     declaredElsewhere: "The application declares this dashboard. Copy it to change it."
-    olderHost: "Dashboards cannot be edited here yet: the application needs ui-react 0.28.0 or later."
+    olderHost: "Dashboards cannot be edited here yet: the application needs ui-react 0.29.0 or later."
     notSavedYet: Not saved yet
     unsaved: Unsaved changes
     savedAs: "Saved as version {$version}."

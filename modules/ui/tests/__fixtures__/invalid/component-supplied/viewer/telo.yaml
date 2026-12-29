@@ -1,0 +1,12 @@
+# A page drawing whatever component its importer hands it: checked alone,
+# nothing says what the component takes.
+kind: Telo.Library
+metadata: { name: Viewer }
+imports: { Ui: ../../../../../ }
+resources: { editor: { kind: Ui.ComponentExport } }
+exports: { resources: [documentPage] }
+---
+kind: Ui.Page
+metadata: { name: documentPage }
+path: /documents/{id}
+children: [{ kind: Ui.Component, component: !ref editor, props: { url: { path: "/api/documents/{id}" } } }]

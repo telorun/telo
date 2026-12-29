@@ -82,7 +82,7 @@ texts:
   - { text: "You may not change this dashboard.", translation: "U mag dit dashboard niet wijzigen." }
   - { text: "You may not create dashboards here.", translation: "U mag hier geen dashboards maken." }
   - { text: "The application declares this dashboard. Copy it to change it.", translation: "De toepassing declareert dit dashboard. Kopieer het om het te wijzigen." }
-  - { text: "Dashboards cannot be edited here yet: the application needs ui-react 0.28.0 or later.", translation: "Dashboards kunnen hier nog niet worden bewerkt: de toepassing heeft ui-react 0.28.0 of nieuwer nodig." }
+  - { text: "Dashboards cannot be edited here yet: the application needs ui-react 0.29.0 or later.", translation: "Dashboards kunnen hier nog niet worden bewerkt: de toepassing heeft ui-react 0.29.0 of nieuwer nodig." }
   - { text: "Not saved yet", translation: "Nog niet opgeslagen" }
   - { text: "Unsaved changes", translation: "Niet-opgeslagen wijzigingen" }
   - { text: "Saved as version {$version}.", translation: "Opgeslagen als versie {$version}." }

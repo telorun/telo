@@ -220,9 +220,9 @@ class Exercise {
     ];
     const claim = (lease: number, renewBelow: number) =>
       this.tx((tx) => tx.claimDeclared({ crawler, sites: names, lease: span(lease), renewBelow: span(renewBelow), actor: SUITE }));
-    const first = await claim(3_000, 100);
-    const held = await claim(3_000, 100);
-    const renewed = await claim(300, 60_000);
+    const first = await claim(50_000, 100);
+    const held = await claim(50_000, 100);
+    const renewed = await claim(1, 60_000);
     const lapsed = await this.until("the declared claim of 'fresh' to lapse", () =>
       this.tx(async (tx) => ((await tx.site({ crawler, name: "fresh" }))?.declared === false ? true : undefined)),
     );
@@ -264,9 +264,13 @@ class Exercise {
     const seeded = await this.site(crawler, "seeded", 1);
     await this.startRun(crawler, seeded.id, "run_due_seeded", 1, true);
 
-    const byA = await this.tx((tx) => tx.claimDue({ crawler, owner: "A", lease: span(300), limit: 10, declaredNames: [] }));
-    const byB = await this.tx((tx) => tx.claimDue({ crawler, owner: "B", lease: span(300), limit: 10, declaredNames: ["mine"] }));
+    const byA = await this.tx((tx) => tx.claimDue({ crawler, owner: "A", lease: span(3_600_000), limit: 10, declaredNames: [] }));
+    const byB = await this.tx((tx) => tx.claimDue({ crawler, owner: "B", lease: span(3_600_000), limit: 10, declaredNames: ["mine"] }));
     const releasedB = await this.tx((tx) => tx.updateSite({ crawler, id: "sit_mine", expect: { claimToken: 1 }, set: { claim: null }, actor: SUITE }));
+    for (const { id } of [ready, unseeded]) {
+      const shortened = await this.tx((tx) => tx.updateSite({ crawler, id, expect: { claimToken: 1 }, set: { claimLease: span(1) }, actor: SUITE }));
+      await this.past(shortened!.claim!.until);
+    }
     const takenByC = await this.until("A's claims to lapse", async () => {
       const claimed = await this.tx((tx) => tx.claimDue({ crawler, owner: "C", lease: span(60_000), limit: 10, declaredNames: [] }));
       return claimed.length > 0 ? claimed : undefined;
@@ -323,10 +327,16 @@ class Exercise {
     await this.startRun(crawler, one.id, "run_probe_one", 1, true);
     await this.startRun(crawler, two.id, "run_probe_two", null, true);
     await this.startRun(crawler, unseeded.id, "run_probe_unseeded", 1);
-    const first = await this.tx((tx) => tx.probeRuns({ crawler, interval: span(300), limit: 10 }));
-    const second = await this.tx((tx) => tx.probeRuns({ crawler, interval: span(300), limit: 10 }));
+    const first = await this.tx((tx) => tx.probeRuns({ crawler, interval: span(3_600_000), limit: 10 }));
+    const second = await this.tx((tx) => tx.probeRuns({ crawler, interval: span(3_600_000), limit: 10 }));
+    const lapsing = "c-probes-lapsing";
+    for (const name of ["one", "two"]) {
+      const site = await this.site(lapsing, name, 1);
+      await this.startRun(lapsing, site.id, `run_probe_lapsing_${name}`, 1, true);
+    }
+    await this.tx((tx) => tx.probeRuns({ crawler: lapsing, interval: span(1), limit: 10 }));
     const afterLapse = await this.until("the probe turns to lapse", async () => {
-      const probed = await this.tx((tx) => tx.probeRuns({ crawler, interval: span(60_000), limit: 1 }));
+      const probed = await this.tx((tx) => tx.probeRuns({ crawler: lapsing, interval: span(60_000), limit: 1 }));
       return probed.length > 0 ? probed : undefined;
     });
     const stamped = await this.tx((tx) => tx.updateSite({ crawler, id: one.id, expect: { runId: "run_probe_one" }, set: { runUnprepared: true }, actor: SUITE }));
@@ -645,17 +655,19 @@ class Exercise {
   async catalogs() {
     const crawler = "c-catalogs";
     const document = { version: 1, crawler, handlers: { product: { inputType: { type: "object" } } }, credentials: [], clients: [], proposers: [] };
-    const first = await this.tx((tx) => tx.publishCatalog({ crawler, digest: "d1", document, lease: span(1_000), renewBelow: span(150) }));
-    const repeat = await this.tx((tx) => tx.publishCatalog({ crawler, digest: "d1", document, lease: span(1_000), renewBelow: span(150) }));
+    const first = await this.tx((tx) => tx.publishCatalog({ crawler, digest: "d1", document, lease: span(3_600_000), renewBelow: span(1_000) }));
+    const repeat = await this.tx((tx) => tx.publishCatalog({ crawler, digest: "d1", document, lease: span(3_600_000), renewBelow: span(1_000) }));
     await this.past(first.catalog.publishedAt);
     const second = await this.tx((tx) => tx.publishCatalog({ crawler, digest: "d2", document: { ...document, handlers: {} }, lease: span(3_600_000), renewBelow: span(1_000) }));
     const both = await this.tx((tx) => tx.liveCatalogs({ crawler }));
     const latest = await this.tx((tx) => tx.latestCatalog({ crawler }));
+    await this.past(second.catalog.publishedAt);
+    const shortened = await this.tx((tx) => tx.publishCatalog({ crawler, digest: "d1", document, lease: span(1), renewBelow: span(7_200_000) }));
     const lapsed = await this.until("catalog d1 to lapse", async () => {
       const live = await this.tx((tx) => tx.liveCatalogs({ crawler }));
       return live.length === 1 ? live : undefined;
     });
-    await this.past(second.catalog.publishedAt);
+    await this.past(shortened.catalog.publishedAt);
     const republished = await this.tx((tx) => tx.publishCatalog({ crawler, digest: "d1", document, lease: span(3_600_000), renewBelow: span(1_000) }));
     const purge = await this.catalogPurge();
     return this.tx(async (tx) => ({
@@ -705,10 +717,10 @@ class Exercise {
     const repeat = await insert("proposal", "prp_2", "shop", "b");
     await this.past(proposal.request.createdAt);
     const other = await insert("proposal", "prp_3", "blog", "c");
-    const byA = await this.tx((tx) => tx.claimRequest({ crawler, kind: "proposal", owner: "A", lease: span(1_000) }));
+    const byA = await this.tx((tx) => tx.claimRequest({ crawler, kind: "proposal", owner: "A", lease: span(3_600_000) }));
     const byB = await this.tx((tx) => tx.claimRequest({ crawler, kind: "proposal", owner: "B", lease: span(3_600_000) }));
     const none = await this.tx((tx) => tx.claimRequest({ crawler, kind: "proposal", owner: "C", lease: span(3_600_000) }));
-    const renewed = await this.tx((tx) => tx.renewRequest({ crawler, kind: "proposal", id: "prp_1", token: 1, lease: span(1_000) }));
+    const renewed = await this.tx((tx) => tx.renewRequest({ crawler, kind: "proposal", id: "prp_1", token: 1, lease: span(1) }));
     const renewedWrong = await this.tx((tx) => tx.renewRequest({ crawler, kind: "proposal", id: "prp_1", token: 2, lease: span(300) }));
     const byD = await this.until("A's claim on prp_1 to lapse", () => this.tx((tx) => tx.claimRequest({ crawler, kind: "proposal", owner: "D", lease: span(3_600_000) })));
     const staleFinish = await this.tx((tx) =>

@@ -1,0 +1,18 @@
+kind: Telo.Application
+metadata:
+  name: BlobFsSuppliedPut
+  version: 1.0.0
+  description: |
+    A kind extending the put that always writes `ifMatch` can fail with a lost
+    precondition at every call, so it is refused where an import supplies it to
+    a library written against the plain put.
+imports: { Assert: ../../assert }
+targets: [!ref replacingPut]
+---
+kind: Assert.Manifest
+metadata: { name: replacingPut }
+source: ./__fixtures__/replacing-put.yaml
+expect:
+  errors:
+    - code: RESOURCE_INPUT_NOT_SUBSTITUTABLE
+      message: "Import 'Drafts': resource input 'put' is 'replace' of kind Self.Replace (BlobFsReplacingPutFixture.Replace), which raises 'ERR_BLOB_PRECONDITION_FAILED' at every call, while"

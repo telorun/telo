@@ -1,0 +1,55 @@
+kind: Telo.Application
+metadata:
+  name: UiComponentRefusalsTest
+  version: 1.0.0
+  description: |
+    What a placed component refuses in its properties: a member no place it
+    reads from declares, a root its place does not bind — saying where it is
+    bound, or how a library shares such a component — a literal its export does
+    not take, and an address whose variables are not bound.
+imports: { Assert: ../../assert }
+targets:
+  - !ref props
+  - !ref library
+  - !ref addresses
+---
+kind: Assert.Manifest
+metadata: { name: props }
+source: ./__fixtures__/invalid/component-props/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_FIELD, message: "Ui.Listing/cells: !cel: 'row.nope' is not defined" }
+    - { code: CEL_UNKNOWN_FIELD, message: "Ui.Listing/cells: !cel: 'query.nope' is not defined (available: project)" }
+    - { code: CEL_UNKNOWN_FIELD, message: "Ui.Page/placed: !cel: 'params.nope' is not defined" }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Ui.Page/placed: !cel: 'row' is not available here — Ui.Page/placed withholds it: a component reads `row` only where a record is drawn" }
+    - code: SCHEMA_VIOLATION
+      message: "Ui.Page/placed: `children[2].props` does not satisfy the type declared at `children[2].component.props`: /licenseKey must match pattern"
+    - code: SCHEMA_VIOLATION
+      message: "Ui.Page/placed: `children[3].props` does not satisfy the type declared at `children[3].component.props`: / is missing required property 'url'"
+    - { code: CEL_UNKNOWN_FIELD, message: "Ui.QueryView/followed: !cel: 'data.nope' is not defined" }
+    - { code: CEL_UNKNOWN_FIELD, message: "Ui.QueryView/followed: !cel: 'form.nope' is not defined" }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Ui.QueryView/unfollowed: !cel: 'form' is not available here — Ui.QueryView/unfollowed withholds it: the query names no form in `form`." }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Ui.QueryView/unfollowed: !cel: 'data' is not available here — Ui.QueryView/unfollowed withholds it: a component reads `data` only where a query's answer is drawn" }
+    - { code: CEL_NULLABLE_ACCESS, message: "Ui.QueryView/unfollowed: !cel: 'data' may be null" }
+    - { code: CEL_UNKNOWN_FIELD, message: "Ui.Form/triage: !cel: 'result.nope' is not defined" }
+    - { code: CEL_UNKNOWN_FIELD, message: "Ui.Form/triage: !cel: 'input.nope' is not defined" }
+    - { code: CEL_UNKNOWN_FIELD, message: "Ui.Form/triage: !cel: 'values.nope' is not defined" }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Ui.Form/triage: !cel: 'result' is not available here — Ui.Form/triage withholds it" }
+---
+kind: Assert.Manifest
+metadata: { name: library }
+source: ./__fixtures__/invalid/component-library/telo.yaml
+expect:
+  errors:
+    - code: CEL_UNKNOWN_IDENTIFIER
+      message: "To share one, export its Ui.ComponentExport and map the row where it is placed."
+---
+kind: Assert.Manifest
+metadata: { name: addresses }
+source: ./__fixtures__/invalid/component-addresses/telo.yaml
+expect:
+  errors:
+    - { code: PATH_PARAMETER_UNBOUND, message: "Ui.Page/documentPage: 'props.url.path: /api/documents/{id}' reads '{id}'" }
+    - { code: PATH_PARAMETER_UNUSED, message: "Ui.Page/documentPage: 'props.url.pathParams.document'" }
+    - { code: PATH_PARAMETER_UNBOUND, message: "Ui.Listing/wall: 'props.tiles.path: /api/tiles/{id}' reads '{id}'" }
+    - { code: PATH_PARAMETER_UNUSED, message: "Ui.Listing/wall: 'props.tiles.pathParams.tile'" }

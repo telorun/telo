@@ -16,6 +16,10 @@ them.
   a get it refuses a larger object before any of it is read.
 - **Atomic replace.** A put replaces an object in one step. A reader sees the old
   content or the new, and a put that fails leaves the old one in place.
+- **No lost updates.** Every object has an entity-tag, and a put carrying
+  `ifMatch` — an HTTP `If-Match` value — is refused once someone else has written
+  the object, across every process sharing the store. A request repeated after its
+  answer was lost gets the answer it missed.
 - **Checked keys.** A key is a `Blob.Key`; one outside its grammar — `../x`, an
   empty segment — is refused by `telo check` when it is a literal and by the
   input contract when it is computed.
@@ -24,9 +28,9 @@ them.
 
 | Name | What it is |
 | --- | --- |
-| [`Blob.Put`](docs/operations.md#blobput) | Store bytes or a byte stream under a key. `{ key, content, contentType, maxBytes? }` → `{ key, size, sha256, contentType }`. |
-| [`Blob.Get`](docs/operations.md#blobget) | Read a blob as a byte stream. `{ key, maxBytes? }` → `{ output, size, contentType }`. |
-| [`Blob.Head`](docs/operations.md#blobhead) | A blob's size and media type, content unread. `{ key }` → `{ size, contentType }`. |
+| [`Blob.Put`](docs/operations.md#blobput) | Store bytes or a byte stream under a key. `{ key, content, contentType, maxBytes?, ifMatch? }` → `{ key, size, sha256, contentType, etag }`. |
+| [`Blob.Get`](docs/operations.md#blobget) | Read a blob as a byte stream. `{ key, maxBytes? }` → `{ output, size, contentType, etag }`. |
+| [`Blob.Head`](docs/operations.md#blobhead) | A blob's size, media type and entity-tag, content unread. `{ key }` → `{ size, contentType, etag }`. |
 | [`Blob.Delete`](docs/operations.md#blobdelete) | Remove a blob. `{ key }` → `{ key }`. A missing key succeeds. |
 | `Blob.Store` | Abstract: where blobs are kept. A storage module provides a kind that extends it. Contract: [docs/store-contract.md](docs/store-contract.md). |
 | [`Blob.Key`](docs/operations.md#keys) | The shape of a key. |
@@ -76,5 +80,6 @@ and keep the client's name beside it in your own records.
 
 ## Reference
 
-- [Operations](docs/operations.md) — inputs, outputs, codes, keys and media types.
+- [Operations](docs/operations.md) — inputs, outputs, codes, keys, media types and
+  [conditional puts](docs/operations.md#conditional-puts).
 - [Store contract](docs/store-contract.md) — what a storage module implements.

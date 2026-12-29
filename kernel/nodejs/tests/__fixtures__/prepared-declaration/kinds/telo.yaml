@@ -4,7 +4,7 @@ kind: Telo.Library
 metadata: { name: Acme }
 lang: en
 exports:
-  kinds: [Source, RegionalSource, Board, Rule, Item, Group, Evaluator, Outer, Extraction, Page, Router, TitleHandler, CountHandler]
+  kinds: [Source, RegionalSource, Board, Rule, Item, Group, Evaluator, Outer, Extraction, Page, Router, TitleHandler, CountHandler, Put, Watch]
   resources: [libraryEvaluator]
 resources: { borrowed: { kind: Telo.Value } }
 ---
@@ -211,6 +211,42 @@ inputType:
   type: object
   properties: { record: { type: object, required: [title], properties: { title: { type: number } } } }
 schema: { type: object, additionalProperties: false, properties: {} }
+---
+# A put losing a race only where a call writes 'ifMatch', and a rule catching it.
+kind: Telo.Definition
+metadata: { name: Put }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Source]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    properties: { key: { type: string }, ifMatch: { type: string, x-telo-raises: [ERR_STALE] } }
+throws: { codes: { ERR_STALE: { description: Something newer is stored. } } }
+schema:
+  type: object
+  additionalProperties: false
+  properties: { inputType: { $ref: "telo://manifest#/$defs/JsonSchema7" } }
+---
+kind: Telo.Definition
+metadata: { name: Watch }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Rule]
+schema:
+  type: object
+  additionalProperties: false
+  required: [put]
+  properties:
+    put: { x-telo-ref: { kind: Self.Put, use: call, inputs: /args } }
+    args: { type: object, default: {} }
+    catches:
+      type: array
+      x-telo-outcome-list: catches
+      x-telo-catches-for: put
+      x-telo-context:
+        type: object
+        properties: { error: { type: object, properties: { code: { type: string, x-telo-caught-member: code } } } }
+      items: { type: object, properties: { when: { type: boolean } } }
 ---
 # An evaluator holding its handlers by key.
 kind: Telo.Definition

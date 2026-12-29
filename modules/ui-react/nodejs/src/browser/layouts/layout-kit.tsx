@@ -1,9 +1,9 @@
-import { useContext, useEffect, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
 import type { LayoutEnd, LayoutLevel, LayoutProps, LayoutRecord } from "../../contract/ui-react-layouts.js";
 import { useControl } from "../effective-controls.js";
 import { ErrorNode, Loading } from "../nodes.js";
 import { useEndReached, useWindowedBlock } from "../record-window.js";
-import { VisibleContext } from "../renderer-context.js";
+import { useInView } from "../sight.js";
 
 /**
  * What the built-in layouts share: a record's entry, the end of a read, a
@@ -82,7 +82,7 @@ export interface Place {
 export function MoveMenu({ size, record, places, word, onMove }: { size: LayoutProps["size"]; record: LayoutRecord; places: Place[]; word: string; onMove: LayoutProps["onMove"] }) {
   const Menu = useControl("Menu");
   const [open, setOpen] = useState(false);
-  const visible = useContext(VisibleContext);
+  const visible = useInView();
   useEffect(() => {
     if (!visible) setOpen(false);
   }, [visible]);

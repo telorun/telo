@@ -11,3 +11,9 @@
 !non-store.yaml
 !shared-root-writer.yaml
 !shared-root-reader.yaml
+!contending-writer.yaml
+!conditional-codes.yaml
+!unwritten-conditions.yaml
+!replacing-put.yaml
+!replacing-put/
+!replacing-put/**

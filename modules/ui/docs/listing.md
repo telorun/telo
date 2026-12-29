@@ -397,7 +397,8 @@ listing whose source has that `basePath` — every group, every
 period and every loaded tree level — and every facet request over it: a
 `values: present` filter field's values and counts, and a `present` board's
 columns. A notify on a relation's endpoint `basePath` reloads that relation's
-labels.
+labels: those drawn stay until it answers, and beside its failure where it fails,
+unless it was refused with 401, 403, 404 or 410.
 
 **What a success announces.** After a 2xx a call announces the resolved path
 of its mutation's `url` and of each `invalidates` entry; in a listing
@@ -439,7 +440,8 @@ One rule for every reload, whatever causes it:
   them back. A further page refused this way takes them off too.
   - Each read follows this alone: one column of a board empties and the others
     stay. The columns read from the records, or from related records, go when that
-    read is refused.
+    read is refused, and when it fails after a filter changed: they answered another
+    question. The next reload reads them again.
   - What stood under a record returns with it. A question asked about one closes,
     unless its write is already sent. A page opened in a dialog, a drawer, a
     popover or a panel stays: its own reads say whether it may be seen.
@@ -462,7 +464,11 @@ is read again, and the facet requests over its source with it.
 
 - A tick is skipped while a read of the listing is in flight, and is not run
   while the document is hidden; coming back to visibility reads once if an
-  interval has passed. A listing hidden by `visible` reads nothing.
+  interval has passed. A listing hidden by `visible`, or in a tab that is not
+  chosen, reads nothing, and reads once when it is shown, whether or not it
+  declares `reloadEvery`. One in a [grid](nodes.md#grid) cell far from the
+  viewport is not hidden: it sends nothing there, and reads once as it comes
+  near only if something was due.
 - A tick that fails follows the same rule; the next tick tries again.
 - It is a literal: a value below `5s` is refused by `telo check`
   (`SCHEMA_VIOLATION`) and when the listing is created

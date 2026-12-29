@@ -25,12 +25,17 @@ import { visitManifest } from "./manifest-visitor.js";
 import { manifestNames, scopeReadAt } from "./scoped-name-resolver.js";
 import type { ThrowsSites } from "./throws-sites.js";
 import {
+  contractsNamedBy,
   createResolveCtx,
+  declaredCodes,
+  namedKind,
+  raisedAtCall,
   resolveRefManifest,
   type RefOrigin,
   resolveScopeUnion,
   resolveThrowsUnion,
   throwsBlockOf,
+  writtenAt,
   type ResolveCtx,
   type ThrowsCodeMeta,
   type ThrowsUnion,
@@ -42,6 +47,7 @@ import {
   intersectDataSchemas,
 } from "./caught-member.js";
 import { enclosingKeys, fieldPlace, type ReadReporter } from "./read-place.js";
+import { argumentPlacesAt } from "./call-arguments.js";
 import { readCatchesFor } from "./catches-for-slot.js";
 import { raiseSites, withinHolder } from "./raises-slot.js";
 import { moduleIdentityOfDocument } from "./module-identity.js";
@@ -385,6 +391,8 @@ export class CatchLadder {
     /** The analysis's reading of throws sites, shared with every other throws
      *  reader of the analysis; one of the ladder's own by default. */
     sites?: ThrowsSites,
+    /** See {@link ResolveCtx.shapesFor}. */
+    shapesFor?: ResolveCtx["shapesFor"],
   ) {
     const scoped = collectScopedManifests(declarations, defs, aliases, aliasesByModule, rootModules);
     for (const s of scoped) this.scopedBy.set(s.manifest, s);
@@ -398,6 +406,7 @@ export class CatchLadder {
       moduleManifests,
       sites,
     );
+    if (shapesFor) this.resolveCtx.shapesFor = shapesFor;
     this.declarations = declarations;
 
     for (const manifest of this.allManifests) {
@@ -498,6 +507,14 @@ export class CatchLadder {
     let byPath = this.sites.get(manifest);
     if (!byPath) this.sites.set(manifest, (byPath = new Map()));
     return byPath;
+  }
+
+  /** What the call at the reference slot at `path` of `manifest` raises, its
+   *  target's union read against the inputs written there. */
+  callUnion(manifest: ResourceManifest, path: string, target: ResourceManifest): ThrowsUnion {
+    const definition = this.definitionOf(manifest);
+    const union = resolveThrowsUnion(target, this.resolveCtx);
+    return definition ? raisedAtCall(union, () => writtenAt(manifest, definition, path, this.resolveCtx)) : union;
   }
 
   /** A dispatch site's ladder for `code`: its own list's answer (when it has a
@@ -626,10 +643,13 @@ export class CatchLadder {
     if (!union) {
       union = list.isScope
         ? resolveScopeUnion(list.manifest, list.definition, this.resolveCtx)
-        : this.handlerUnion(
-            list.handler,
-            { module: this.moduleOf(list.manifest), within: scopeReadAt(list.manifest, list.handlerPath) },
-            list.scopeResolver,
+        : raisedAtCall(
+            this.handlerUnion(
+              list.handler,
+              { module: this.moduleOf(list.manifest), within: scopeReadAt(list.manifest, list.handlerPath) },
+              list.scopeResolver,
+            ),
+            () => writtenAt(list.manifest, list.definition, list.handlerPath!, this.resolveCtx),
           );
       this.unions.set(list, union);
     }
@@ -638,7 +658,8 @@ export class CatchLadder {
 
   /**
    * What a list's entries may name and are typed against: what it is checked
-   * against ({@link unionOf}) plus the codes raised into it — the list's own
+   * against ({@link unionOf}), the codes its calls leave unraised, and the codes
+   * raised into it — the list's own
    * and, for a scope list, those raised into every list of its resource and of
    * each resource it encloses through a `throwsThrough` slot. Coverage reads
    * {@link unionOf} alone: a raised code is rendered by default.
@@ -647,7 +668,7 @@ export class CatchLadder {
     let denominator = this.denominators.get(list);
     if (!denominator) {
       const union = this.unionOf(list);
-      const codes = new Map(union.codes);
+      const codes = new Map([...(union.unraised ?? []), ...union.codes]);
       const raise = (from: CatchList) => {
         for (const [code, meta] of from.raises) if (!codes.has(code)) codes.set(code, meta);
       };
@@ -791,12 +812,7 @@ export class CatchLadder {
     const def = ctx.defs.resolve(handlerRef.kind) ?? (resolved ? ctx.defs.resolve(resolved) : undefined);
     const block = def ? throwsBlockOf(def, ctx) : undefined;
     if (!block) return { codes: new Map(), unbounded: false };
-    const codes = new Map<string, ThrowsCodeMeta>();
-    for (const [c, meta] of Object.entries(block.codes ?? {})) {
-      codes.set(c, { data: (meta as { data?: Record<string, any> }).data });
-    }
-    const unbounded = block.passthrough === true || block.inherit === true;
-    return { codes, unbounded };
+    return { codes: declaredCodes(def!, contractsNamedBy(ctx, namedKind(handlerRef.kind, origin))), unbounded: block.passthrough === true || block.inherit === true };
   }
 
   /** A manifest's definition — a scoped declaration's kind is written in the
@@ -872,14 +888,18 @@ export function holdsOwnCatchEntryAt(
 }
 
 /** What `x-telo-catches-for` reads: the sibling naming the handler whose
- *  failures the list renders — and what it reaches — or, for the empty string,
- *  everything the resource drives. */
-export const catchesForReads: ReadReporter = ({ node, at }) => {
+ *  failures the list renders — what it reaches, and what the call through it
+ *  writes — or, for the empty string, everything the resource drives. */
+export const catchesForReads: ReadReporter = ({ node, at, schema }) => {
   const slot = readCatchesFor(node)?.slot;
   if (slot === undefined) return [];
   if (slot === "") return [{ kind: "reference", keys: [], transitive: true, reads: drivenReads }];
   const keys = fieldPlace(enclosingKeys(at), slot);
-  return keys ? [{ kind: "reference", keys, transitive: true, reads: drivenReads }] : [];
+  if (!keys) return [];
+  return [
+    { kind: "reference", keys, transitive: true, reads: drivenReads },
+    ...argumentPlacesAt(schema, keys).map((place) => ({ kind: "value" as const, keys: place })),
+  ];
 };
 
 /** What `x-telo-outcome-list` reads: a catch list answers for what the

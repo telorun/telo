@@ -1,0 +1,71 @@
+kind: Telo.Application
+metadata:
+  name: BlobFsContention
+  version: 1.0.0
+  description: |
+    Two applications on one root save one blob at once, a hundred times each,
+    every save a conditional put on the entity-tag it read. Of the two holding
+    one tag exactly one is stored and the other is refused and saves again, so
+    neither process ever misses a save it was told was stored.
+imports:
+  App: ../../app
+  Assert: ../../assert
+  BlobFs: ../
+  Fs: ../../fs
+  Octet: ../../octet-codec
+  Timer: ../../timer
+# Named as the children name theirs: inside an `App.Instance`, `variables.<name>`
+# is checked against the names the child declares.
+variables:
+  root:
+    env: BLOB_FS_CONTENTION_ROOT
+    type: string
+    x-telo-type: Telo.HostPath
+    default: modules/blob-fs/tests/__fixtures__/scratch-contention
+targets: [!ref reset, !ref first, !ref second, !ref verdict]
+---
+kind: BlobFs.Store
+metadata: { name: store }
+root: !cel "variables.root"
+---
+kind: App.Instance
+metadata: { name: first }
+source: ./__fixtures__/contending-writer.yaml
+awaitStart: false
+variables: { root: !cel "variables.root", position: 0 }
+---
+kind: App.Instance
+metadata: { name: second }
+source: ./__fixtures__/contending-writer.yaml
+awaitStart: false
+variables: { root: !cel "variables.root", position: 1 }
+---
+# A run that failed leaves its counts, and its processes' announcements, behind.
+kind: Telo.Sequence
+metadata: { name: reset }
+steps:
+  - name: noSavesYet
+    invoke: { kind: BlobFs.Put, store: !ref store }
+    inputs: { key: shared, content: !cel "bytes('0,0')", contentType: text/plain }
+  - { name: forgetFirst, invoke: { kind: BlobFs.Delete, store: !ref store }, inputs: { key: ready/0 } }
+  - { name: forgetSecond, invoke: { kind: BlobFs.Delete, store: !ref store }, inputs: { key: ready/1 } }
+---
+kind: Telo.Sequence
+metadata: { name: verdict }
+steps:
+  - name: untilBothExited
+    while: !cel "resources.first.status.exitCode == null || resources.second.status.exitCode == null"
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+  - { name: found, invoke: { kind: BlobFs.Get, store: !ref store }, inputs: { key: shared } }
+  - { name: drained, invoke: { kind: Octet.Decoder }, inputs: { input: !cel "steps.found.result.output" } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        exitCodes: !cel "[resources.first.status.exitCode, resources.second.status.exitCode]"
+        counts: !cel "string(steps.drained.result.bytes)"
+      expected: { exitCodes: [0, 0], counts: "100,100" }
+  - name: cleanup
+    invoke: { kind: Fs.FileRemoval }
+    inputs: { path: !cel "string(variables.root)", recursive: true }

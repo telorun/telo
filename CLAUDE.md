@@ -228,7 +228,7 @@ Inside `Telo.Definition` schemas. Each annotation has ONE reader in the analyzer
 - `x-telo-context` (and its `-from`, `-ref-from`, `-eval`, `-from-referrer`, `-nullable-when`, `-withheld`, `-partial`, `-item-fills` refinements) — the CEL context inside a handler field; its `additionalProperties` says what every undeclared root reads as (`x-telo-context-from-referrer: "*"`, or a barrier).
 - Step bodies — `items: { $ref: "telo://manifest#/$defs/Step" }` gives a kind the shared step grammar. Guide `docs/extend/step-bodies.md`.
 - `x-telo-schema-from`, `x-telo-value-schema-from`, `x-telo-schema-map` / `-projection` — schemas derived from elsewhere.
-- `x-telo-bindings-from`, `x-telo-context-element-from(-item)`, `x-telo-context-collection-from`, `x-telo-error-context`, `x-telo-caught-member`, `x-telo-catches-for`, `x-telo-raises` — bindings and catch typing.
+- `x-telo-bindings-from`, `x-telo-context-element-from(-item)`, `x-telo-context-collection-from`, `x-telo-error-context`, `x-telo-caught-member`, `x-telo-catches-for`, `x-telo-raises` — bindings and catch typing; on an input (a property of `inputType`), `x-telo-raises` codes are owed only at a call that writes it.
 - `x-telo-resource-rules` / `x-telo-referrer-rules` — CEL rules over one resource / its referrers; a referrer rule's `resolveInputs:` binds what the slot reaching it passes as `inputs`, and its `in:` gives one verdict per element.
 - `x-telo-type` — what a value IS (`Telo.Url`, `Telo.Duration`, `Telo.HostPath`, `Telo.Stream`, …); a union with an instance branch uses `anyOf`, never `oneOf`.
 - Text shown to a person is typed `Text` (MessageFormat 2), with `x-telo-text-*` annotations; translations are `Telo.TextTranslations` / `Telo.KeyedTranslations`. Guide `docs/extend/text-records.md`.
@@ -337,4 +337,4 @@ Sync this file — and the nested `CLAUDE.md` of every package you changed — a
 
 ## Keep the authoring primer in sync — MANDATORY
 
-`docs/authoring-primer.md` encodes the current Telo surface; the authoring agent in `telorun/platform` stages it as the first half of its system prompt. **Any change to Telo's architecture includes a matching `docs/authoring-primer.md` update in the same change.** A change to the UI, container-testing or library-design surface also updates the matching hub guide in `apps/hub/guides/`.
+`docs/authoring-primer.md` encodes the current Telo surface; the authoring agent in `telorun/platform` stages it as the first half of its system prompt. **A change that affects what an application or library author writes in most sessions includes a matching `docs/authoring-primer.md` update in the same change.** The primer is in every session's context, so anything narrower goes where the reader who needs it looks it up: a `docs/` guide, or the description of the kind or key. A change to what authors write for UI, container tests or library design also updates the matching hub guide in `apps/hub/guides/`.
