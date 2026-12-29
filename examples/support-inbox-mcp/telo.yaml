@@ -15,11 +15,11 @@ requires:
   # 0.133.0: `Telo.OpenUrl`.
   telo: ">=0.133.0"
 imports:
-  Http: ../../modules/http-server
-  Mcp: ../../modules/mcp-server
-  SQLite: ../../modules/sqlite
-  Ui: ../../modules/ui
-  UiReact: ../../modules/ui-react
+  Http: oci://ghcr.io/telorun/http-server@0.53.0#sha256-X-fi8H1PDLCIhoQomoRrCSQ79DkSvgCkcwXPCG0XrrE
+  Mcp: oci://ghcr.io/telorun/mcp-server@0.31.0#sha256-y4c-kh95D0wSHT656bCfl8cESj0x0uvAN2FfVOoq5YM
+  SQLite: oci://ghcr.io/telorun/sqlite@0.20.2#sha256-SND-WNAj3un7IO1I96mZPDCMDk4Bp4DZl-vnVsKD6Js
+  Ui: oci://ghcr.io/telorun/ui@0.24.0#sha256-Bf2wuJ8pbvKagEi5JT0clrWtDWddNaK1yqrzxe-CGXE
+  UiReact: oci://ghcr.io/telorun/ui-react@0.28.0#sha256-QaLs4NB_l0810C8-KANlAqFR2zYyih_UDT7QNZjodxk
 targets:
   - !ref migrate
   - !ref server

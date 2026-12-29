@@ -18,7 +18,7 @@ requires:
 imports:
   # Pinned rather than relative: a blueprint publishes outside `modules/`, so a
   # relative path would name a module nobody pushes.
-  Scheduler: ../../modules/scheduler
+  Scheduler: oci://ghcr.io/telorun/scheduler@0.14.1#sha256-IpewJesIpawiy2kOGE1oO262MSqXq9pQQJBKEac6QE0
 exports: { kinds: [App] }
 ---
 kind: Telo.Definition

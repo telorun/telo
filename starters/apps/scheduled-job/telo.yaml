@@ -33,15 +33,15 @@ metadata:
 requires: { telo: ">=0.128.0" }
 lang: en
 imports:
-  Http: ../../../modules/http-server
-  Ui: ../../../modules/ui
-  UiReact: ../../../modules/ui-react
-  Schedule: ../../../modules/scheduler
-  Lease: ../../../modules/lease
-  KvStore: ../../../modules/kv-store-memory
-  SQLite: ../../../modules/sqlite
-  Fs: ../../../modules/fs
-  Console: ../../../modules/console
+  Http: oci://ghcr.io/telorun/http-server@0.53.0#sha256-X-fi8H1PDLCIhoQomoRrCSQ79DkSvgCkcwXPCG0XrrE
+  Ui: oci://ghcr.io/telorun/ui@0.24.0#sha256-Bf2wuJ8pbvKagEi5JT0clrWtDWddNaK1yqrzxe-CGXE
+  UiReact: oci://ghcr.io/telorun/ui-react@0.28.0#sha256-QaLs4NB_l0810C8-KANlAqFR2zYyih_UDT7QNZjodxk
+  Schedule: oci://ghcr.io/telorun/scheduler@0.14.1#sha256-IpewJesIpawiy2kOGE1oO262MSqXq9pQQJBKEac6QE0
+  Lease: oci://ghcr.io/telorun/lease@0.18.1#sha256-l93rP3blI9vGvLLPXuQFZLMua4xzcardpidKSzElM_o
+  KvStore: oci://ghcr.io/telorun/kv-store-memory@0.10.1#sha256-K50oSKPpWAsr151JyYu4EpjT-2a71hPn_RmmcJ3sLAc
+  SQLite: oci://ghcr.io/telorun/sqlite@0.20.2#sha256-SND-WNAj3un7IO1I96mZPDCMDk4Bp4DZl-vnVsKD6Js
+  Fs: oci://ghcr.io/telorun/fs@0.17.1#sha256-yTpLX4hliPcCTwkwKi3U_KakbMIsogUa_P33JiT13PM
+  Console: oci://ghcr.io/telorun/console@0.21.1#sha256-3fBRm5z2vX1e3VODt_0E7d2xMgvP0eOPa5kmGByIcbo
 targets:
   - !ref migrate
   - !ref server

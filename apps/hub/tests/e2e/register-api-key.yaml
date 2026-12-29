@@ -13,11 +13,11 @@ metadata:
     The stack lifts the per-address limit (REGISTER_RATE_LIMIT), so the bypass
     itself is pinned in process by `tests/integration/register-unlimited.yaml`.
 imports:
-  HttpClient: ../../../../modules/http-client
-  Postgres: ../../../../modules/postgres
-  App: ../../../../modules/app
-  Channel: ../../../../modules/channel
-  Assert: ../../../../modules/assert
+  HttpClient: oci://ghcr.io/telorun/http-client@0.30.0#sha256-xtS3fDpBsmyIZo7WgMoNlYLMldA3GcG225wKWN_rBwI
+  Postgres: oci://ghcr.io/telorun/postgres@0.17.2#sha256-vrxdebSeDR6sQ8gm2K7K0kpzW0valvh66oeUAR9DxMs
+  App: oci://ghcr.io/telorun/app@0.12.1#sha256-wH6E93o9pdEsGmLb0x1S7uMdBUXr7GdtrqveTdKSAdE
+  Channel: oci://ghcr.io/telorun/channel@0.6.1#sha256-pDO1QRDDyp0_sKxrYRe2ClmvJl23E6hK2D6iSIDOAZE
+  Assert: oci://ghcr.io/telorun/assert@0.26.2#sha256-FTuCbnqsYdPSL8wys7tsoOPJ_ohQNQCx0OPA1LUct3g
 variables:
   dbHost: { env: DB_HOST, type: string, default: localhost }
   dbPort: { env: DB_PORT, type: integer, default: 5432 }

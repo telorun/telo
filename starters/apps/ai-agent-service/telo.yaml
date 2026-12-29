@@ -32,15 +32,15 @@ requires:
   # A host-path variable declaring `entry:` needs 0.121.0.
   telo: ">=0.121.0"
 imports:
-  AgentApp: ../../../blueprints/agent-app
+  AgentApp: oci://ghcr.io/telorun/blueprints/agent-app@0.20.0#sha256-7KUXdau5nCmQWOCWZCLprkwDKX-zdeMpSnIIue0R5nU
   # The same versions the blueprint itself imports.
-  OpenAI: ../../../modules/openai
-  Http: ../../../modules/http-client
-  HttpServer: ../../../modules/http-server
-  AuthBearer: ../../../modules/auth-bearer
-  RateLimit: ../../../modules/rate-limit
-  CacheMemory: ../../../modules/cache-memory
-  SQLite: ../../../modules/sqlite
+  OpenAI: oci://ghcr.io/telorun/openai@0.31.0#sha256-t5lmJDABRehT0Aoztfsc0DkLSh9mIuT5QJw_3mdwIJM
+  Http: oci://ghcr.io/telorun/http-client@0.30.0#sha256-xtS3fDpBsmyIZo7WgMoNlYLMldA3GcG225wKWN_rBwI
+  HttpServer: oci://ghcr.io/telorun/http-server@0.53.0#sha256-X-fi8H1PDLCIhoQomoRrCSQ79DkSvgCkcwXPCG0XrrE
+  AuthBearer: oci://ghcr.io/telorun/auth-bearer@0.10.0#sha256-pGg-pTwbI21ztDtoiJSAOZc5DremjNJRjnleqqZFEG8
+  RateLimit: oci://ghcr.io/telorun/rate-limit@0.16.1#sha256-DYqEm1PHVpEd3KlZKfZAd6jqjc4D_q3wnGs1JTgqwBg
+  CacheMemory: oci://ghcr.io/telorun/cache-memory@0.14.1#sha256-2nr5RJExSJIVQFCaiXzkdkumnjk2UjQA2f_IBN4DMj4
+  SQLite: oci://ghcr.io/telorun/sqlite@0.20.2#sha256-SND-WNAj3un7IO1I96mZPDCMDk4Bp4DZl-vnVsKD6Js
 targets:
   - !ref migrate
   - !ref assistant

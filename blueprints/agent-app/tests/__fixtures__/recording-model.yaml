@@ -6,7 +6,7 @@ metadata:
     A language model for tests: writes the conversation of every call to a table
     `calls` and answers with how many messages it was given, so a test can read what
     reached the model, and that nothing did.
-imports: { Ai: ../../../../modules/ai, SQLite: ../../../../modules/sqlite }
+imports: { Ai: oci://ghcr.io/telorun/ai@0.43.0#sha256-kFxRXNuY1xTsr2Y5C2IafN_ZbSFGvrBu0unb555zzFM, SQLite: oci://ghcr.io/telorun/sqlite@0.20.2#sha256-SND-WNAj3un7IO1I96mZPDCMDk4Bp4DZl-vnVsKD6Js }
 exports: { kinds: [Model] }
 ---
 kind: Telo.Definition

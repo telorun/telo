@@ -8,11 +8,11 @@ metadata:
     is offered the lookup tool but neither `save_note`, `research_topic` nor
     `run_subagent`, and answers the person from both reports.
 imports:
-  App: ../../../modules/app
-  Server: ../../../modules/http-server
-  HttpClient: ../../../modules/http-client
-  Assert: ../../../modules/assert
-  Mcp: ../../../modules/mcp-server
+  App: oci://ghcr.io/telorun/app@0.12.1#sha256-wH6E93o9pdEsGmLb0x1S7uMdBUXr7GdtrqveTdKSAdE
+  Server: oci://ghcr.io/telorun/http-server@0.53.0#sha256-X-fi8H1PDLCIhoQomoRrCSQ79DkSvgCkcwXPCG0XrrE
+  HttpClient: oci://ghcr.io/telorun/http-client@0.30.0#sha256-xtS3fDpBsmyIZo7WgMoNlYLMldA3GcG225wKWN_rBwI
+  Assert: oci://ghcr.io/telorun/assert@0.26.2#sha256-FTuCbnqsYdPSL8wys7tsoOPJ_ohQNQCx0OPA1LUct3g
+  Mcp: oci://ghcr.io/telorun/mcp-server@0.31.0#sha256-y4c-kh95D0wSHT656bCfl8cESj0x0uvAN2FfVOoq5YM
 variables:
   stateRoot:
     env: CHAT_EXAMPLE_TEST_DIR

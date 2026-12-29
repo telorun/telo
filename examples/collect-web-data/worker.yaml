@@ -9,17 +9,17 @@ metadata:
     Crawl the sites of a shared store on a schedule and keep what their pages list, with no page of its own. A books catalogue is declared here; quote and team statistics sites are saved on the first start.
 lang: en
 imports:
-  Crawl: ../../modules/crawl
+  Crawl: oci://ghcr.io/telorun/crawl@0.7.0#sha256-ADDuWJ-4H6L1m3_OdtpraT_fWq8XTUnCFatHBpzempM
   CrawlSqlite:
-    source: ../../modules/crawl-sqlite
+    source: oci://ghcr.io/telorun/crawl-sqlite@0.8.0#sha256-DGq18MRX1D4TCPw3nx3P44vh71Nc4mAcdfUN4NmsOpw
     needs: { store: !ref state }
   Records: ./records.yaml
-  SQLite: ../../modules/sqlite
-  Html: ../../modules/html
-  Sql: ../../modules/sql
-  CrawlAi: ../../modules/crawl-ai
-  Anthropic: ../../modules/anthropic
-  HttpClient: ../../modules/http-client
+  SQLite: oci://ghcr.io/telorun/sqlite@0.20.2#sha256-SND-WNAj3un7IO1I96mZPDCMDk4Bp4DZl-vnVsKD6Js
+  Html: oci://ghcr.io/telorun/html@0.5.2#sha256-xQqDZ-eRwggO5OAuQ0tGJ4nphbSieEP4Hhz_U-xQIFI
+  Sql: oci://ghcr.io/telorun/sql@0.35.2#sha256-WBNOgzjXsj6_XYO-5DIcrEbppQkHPVAEgTbcOurA96Q
+  CrawlAi: oci://ghcr.io/telorun/crawl-ai@0.5.0#sha256-ILkhhLek2cGsnVu8GpeS5Vhg2AjcujeldvGC0GOC1Uk
+  Anthropic: oci://ghcr.io/telorun/anthropic@0.20.0#sha256-t-RAZGv7ZZ04NAxnJUFgmQCcbcbd3iIEhJ2ZFGngUtk
+  HttpClient: oci://ghcr.io/telorun/http-client@0.30.0#sha256-xtS3fDpBsmyIZo7WgMoNlYLMldA3GcG225wKWN_rBwI
 targets:
   - !ref CrawlSqlite.stack
   - !ref migrate
