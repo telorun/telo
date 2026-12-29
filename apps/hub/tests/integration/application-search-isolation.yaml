@@ -274,7 +274,10 @@ outputs:
   lastError: !cel "steps.await.result.lastError"
 ---
 # Filler vectors: enough that the planner walks the HNSW index, all farther from
-# the query than every hit, and matching no search entry. The index is dropped for
+# the query than every hit, and matching no search entry. They fill a cap of the
+# sphere centred 150° from the query and 85° wide, so one filler is nearest to the
+# query and it is nearest to the library's kinds too: from a line or a ring of
+# fillers the walk often ends without reaching them. The index is dropped for
 # the load and rebuilt once, by the store in `defaultSearchUnmoved`'s scope —
 # maintaining it row by row makes the load minutes long.
 kind: Telo.Sequence
@@ -291,9 +294,13 @@ steps:
     inputs:
       sql: >-
         INSERT INTO isolation_vectors (id, embedding, metadata)
-        SELECT 'filler:' || i, ('[0.5,1,' || (0.00001 * i)::text || ']')::vector,
+        SELECT 'filler:' || i,
+               format('[%s,%s,%s]', -0.866 * t + 0.5 * r * cos(2.4 * i),
+                      0.5 * t + 0.866 * r * cos(2.4 * i), r * sin(2.4 * i))::vector,
                '{"entry":"kind","module_id":"filler"}'::jsonb
-        FROM generate_series(1, 150000) AS i
+        FROM (SELECT i, t, sqrt(1 - t * t) AS r
+              FROM (SELECT i, 1 - 0.9128 * i / 150000.0::float8 AS t
+                    FROM generate_series(1, 150000) AS i) AS heights) AS cap
 ---
 # What a default search returns for the query, restricted to this test's modules.
 kind: Telo.Sequence

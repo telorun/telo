@@ -279,6 +279,26 @@ describe("ensureStagedEntry", () => {
     expect(await pending).toEqual({ state: "match" });
   });
 
+  // A read-only directory refuses the replacement, as Windows does for a loaded library.
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "keeps the copy another process staged meanwhile when it cannot replace it",
+    async () => {
+      const source = sourceFor({ url: `${base}/slow-{version}.tgz` });
+      const native = path.join(dir, "native");
+      const pending = ensureStagedEntry(dir, source, entry(source, "native/libx.so.1"));
+      await expect.poll(() => requests).toContain("/slow-1.0.0.tgz");
+      fs.mkdirSync(native);
+      fs.writeFileSync(path.join(native, "libx.so.1"), LIB);
+      fs.chmodSync(native, 0o555);
+      try {
+        releaseSlow();
+        expect(await pending).toEqual({ state: "match" });
+      } finally {
+        fs.chmodSync(native, 0o755);
+      }
+    },
+  );
+
   it("fetches once when several callers stage one file at the same time", async () => {
     const source = sourceFor();
     const states = await Promise.all(

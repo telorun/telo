@@ -123,7 +123,7 @@ steps:
     then:
       - name: ending
         invoke: { kind: Shell.Command, host: { kind: Shell.LocalHost } }
-        inputs: { args: [sh, "-c", 'kill -9 "$1"', sh, !cel "steps.working.result.rows[0].pid"] }
+        inputs: { args: [node, "-e", "process.kill(Number(process.argv[1]), 'SIGKILL')", !cel "steps.working.result.rows[0].pid"] }
       - { name: outcome, value: killed }
     else:
       - name: ending
