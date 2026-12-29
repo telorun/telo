@@ -1,0 +1,37 @@
+kind: Telo.Application
+metadata: { name: UiInvalidGrid, version: 1.0.0 }
+imports: { Ui: ../../../../ }
+---
+kind: Ui.View
+metadata: { name: tooNarrow }
+content:
+  kind: Ui.Grid
+  cells:
+    - { columns: 0, content: { kind: Ui.Text, text: A } }
+---
+kind: Ui.View
+metadata: { name: tooWide }
+content:
+  kind: Ui.Grid
+  cells:
+    - { compactColumns: 13, content: { kind: Ui.Text, text: A } }
+    - { columns: 13, content: { kind: Ui.Text, text: B } }
+---
+kind: Ui.View
+metadata: { name: placed }
+content:
+  kind: Ui.Grid
+  cells:
+    - { order: 1, content: { kind: Ui.Text, text: A } }
+---
+kind: Ui.View
+metadata: { name: pressed }
+content:
+  kind: Ui.Grid
+  press: { label: Open, to: { kind: Ui.Navigate, href: /docs } }
+  cells:
+    - { content: { kind: Ui.Text, text: A } }
+---
+kind: Ui.View
+metadata: { name: empty }
+content: { kind: Ui.Grid, cells: [] }

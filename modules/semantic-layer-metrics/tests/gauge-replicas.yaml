@@ -1,0 +1,128 @@
+# A depth each replica reports of its own, added up over the replicas. A replica restarted under
+# another identity counts once, and one silent for a whole minute causes no dip.
+kind: Telo.Application
+metadata: { name: GaugeReplicasTest, version: 1.0.0 }
+imports:
+  Assert: ../../assert
+  Metrics: ../../metrics-sqlite
+  SQLite: ../../sqlite
+  SemanticLayer: ../../semantic-layer
+  SemanticLayerMetrics: ../
+targets: [!ref migrate, !ref run]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+---
+kind: Metrics.SeriesTable
+metadata: { name: seriesTable }
+table: s
+---
+kind: Metrics.PointTable
+metadata: { name: pointTable }
+table: p
+---
+kind: SQLite.Schema
+metadata: { name: migrate }
+connection: !ref db
+tables: [!ref seriesTable, !ref pointTable]
+---
+kind: Metrics.Store
+metadata: { name: store }
+connection: !ref db
+schema: !ref migrate
+series: !ref seriesTable
+points: !ref pointTable
+retention: 3650d
+---
+kind: Metrics.Gauge
+metadata: { name: queueDepth }
+name: operations.queue.depth
+attributes:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [queue]
+    properties: { queue: { type: string } }
+---
+kind: Metrics.Write
+metadata: { name: write }
+store: !ref store
+instrument: !ref queueDepth
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: queues }
+source: !ref store
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties: { time: { type: string, format: date-time }, depth: { type: [number, "null"] } }
+timeDimension: time
+dimensions: { time: {} }
+measures:
+  depth:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { metric: !ref queueDepth } }
+---
+kind: Telo.Sequence
+metadata: { name: run }
+steps:
+  - name: a1
+    invoke: !ref write
+    inputs:
+      time: "2026-03-01T01:00:00Z"
+      samples:
+        - { labels: { queue: orders, instance: a1 }, value: 3 }
+        - { labels: { queue: orders, instance: b1 }, value: 7 }
+  - name: a2
+    invoke: !ref write
+    inputs:
+      time: "2026-03-01T09:00:00Z"
+      samples:
+        - { labels: { queue: orders, instance: a2 }, value: 5 }
+        - { labels: { queue: orders, instance: b1 }, value: 7 }
+  - name: a3
+    invoke: !ref write
+    inputs:
+      time: "2026-03-01T23:58:00Z"
+      samples:
+        - { labels: { queue: orders, instance: a3 }, value: 4 }
+        - { labels: { queue: orders, instance: b2 }, value: 6 }
+  - name: both
+    invoke: !ref write
+    inputs:
+      time: "2026-03-02T10:00:30Z"
+      samples:
+        - { labels: { queue: orders, instance: a3 }, value: 4 }
+        - { labels: { queue: orders, instance: b2 }, value: 6 }
+  - name: bAlone
+    invoke: !ref write
+    inputs:
+      time: "2026-03-02T10:01:30Z"
+      samples:
+        - { labels: { queue: orders, instance: b2 }, value: 8 }
+  - name: again
+    invoke: !ref write
+    inputs:
+      time: "2026-03-02T10:02:30Z"
+      samples:
+        - { labels: { queue: orders, instance: a3 }, value: 5 }
+        - { labels: { queue: orders, instance: b2 }, value: 9 }
+  - name: day
+    invoke: { kind: SemanticLayer.Query, dataset: !ref queues, dimensions: [time], grains: { time: day }, measures: [depth] }
+    inputs: { principal: null, filters: [{ dimension: time, operator: lt, value: "2026-03-02T00:00:00Z" }] }
+  - name: silent
+    invoke: { kind: SemanticLayer.Query, dataset: !ref queues, dimensions: [time], grains: { time: minute }, measures: [depth] }
+    inputs: { principal: null, filters: [{ dimension: time, operator: gte, value: "2026-03-02T10:00:00Z" }] }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { day: !cel "steps.day.result.rows", silent: !cel "steps.silent.result.rows" }
+      expected:
+        day: [{ time: "2026-03-01T00:00:00Z", depth: 10.0 }]
+        silent:
+          - { time: "2026-03-02T10:00:00Z", depth: 10.0 }
+          - { time: "2026-03-02T10:01:00Z", depth: 12.0 }
+          - { time: "2026-03-02T10:02:00Z", depth: 14.0 }

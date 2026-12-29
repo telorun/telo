@@ -42,6 +42,8 @@ export {
   type Location,
   type PathBinding,
 } from "./row-binding.js";
+// A declared chart or mark as a `chart` node carries it, read from a slot that holds it for reading alone.
+export { ChartReader, type ChartAnswer, type ChartPart, type DrawingRef, type OutlinesRef } from "./chart-declaration.js";
 export { enablementRules, type EnablementConfig, type EnablementRule } from "./enablement.js";
 // What a listing layout of another module is called with and answers.
 export type { LayoutAnswer, LayoutCollection, LayoutInputs, LayoutProblem } from "./listing-layout.js";
@@ -104,7 +106,11 @@ export {
 } from "./navigation.js";
 // What a router answers, and the one reader replacing a link's declaration with the address an application serves it at.
 export type { RouterAnswer } from "./page-router.js";
-export { addressedLinks, type LinkTarget } from "./link-handles.js";
+export { addressedLinks, linkedByName, type LinkTarget } from "./link-handles.js";
+// A page or router's `<Module>.<name>`, told by whoever holds the reference and read by whoever serves it.
+export { heldName, nameHeld } from "./declared-names.js";
+// What an address answering nodes writes its own addresses under.
+export { MOUNT_PATH_HEADER, appRelativePath } from "./fragment-mount.js";
 export { iconAsset, isIcon, type IconFile } from "./icon.js";
 // What counts as an icon file, read from its bytes: one reader for every place an icon is served.
 export { iconFormat, servedIconFormat, type IconFormat } from "./icon-format.js";
@@ -117,13 +123,17 @@ export { SpecTranslator, type SpecSchemas } from "./spec-translation.js";
 export {
   dayIn,
   dayStartInstant,
+  finerThanDay,
+  heldAsInstants,
   instantAtWall,
   isDay,
   nextDay,
   periodEnd,
   periodStart,
   presetOpenEnded,
+  presetInstants,
   presetRange,
+  presetSpan,
   presetUnavailable,
   rangeEmpty,
   rangeLongerThan,
@@ -139,10 +149,12 @@ export {
   type Day,
   type DayRange,
   type HeldRange,
+  type InstantRange,
   type Period,
   type PeriodBound,
   type PresetUnavailable,
   type RangeLength,
+  type RangeMoment,
   type RequiredEnds,
   type WeekStart,
   wallReading,
@@ -164,9 +176,9 @@ export {
 // (`conformance/listing-reads.json`, `bars`).
 export { isFilter, type DateRangeFilterSpec, type FilterAnswer, type FilterInstance, type FilterSend, type KindFilterSpec } from "./filter-kind.js";
 export {
+  appliedRange,
   barFilterKey,
   barParams,
-  heldDays,
   rangeParams,
   type BarField,
   type BarHolding,
@@ -188,7 +200,10 @@ export { type KeyedText } from "./spec-texts.js";
 // renderer spelling them in CSS, a check that a theme gives each a value.
 export { DESIGN_TOKENS, type DesignTokenName } from "./design-tokens-controller.js";
 
-export { BarController, BoxController, ColumnsController, PlacementController, StackController, TabsController } from "./layout-elements.js";
+// Both spans of a grid cell, defaults filled: one reader for whatever writes a `grid` node.
+export { gridSpans, type GridCellSpans } from "./grid-spans.js";
+
+export { BarController, BoxController, CollapsibleController, ColumnsController, GridController, PlacementController, StackController, TabsController } from "./layout-elements.js";
 export {
   BadgeController,
   CommandButtonController,
@@ -215,7 +230,7 @@ export * as CollectionSourceController from "./collection-source.js";
 export * as ConversationSourceController from "./conversation-source.js";
 export * as ChatController from "./chat-controller.js";
 export * as SplitViewController from "./split-view-controller.js";
-export * as TimeSeriesChartController from "./time-series-chart-controller.js";
+export * as ChartController from "./chart-controller.js";
 export { IconButtonController, TextButtonController } from "./button-display.js";
 export * as ListingController from "./listing-controller.js";
 export * as TableLayoutController from "./table-layout.js";
@@ -238,7 +253,7 @@ export * as FiltersController from "./filters-controller.js";
 export * as ComponentController from "./component-controller.js";
 export * as ComponentExportController from "./component-export-controller.js";
 export * as DesignTokensController from "./design-tokens-controller.js";
-export * as CollectionOptionsController from "./option-source.js";
+export { CollectionOptionsController, EndpointOptionsController } from "./option-source.js";
 export { DateRangePresetsController } from "./date-range-presets.js";
 export { DateRangeFilterController } from "./filter-kind.js";
 export {

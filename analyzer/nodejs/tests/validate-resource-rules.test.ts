@@ -309,6 +309,43 @@ describe("resource rules — evaluation", () => {
   });
 });
 
+describe("resource rules — `ancestors`", () => {
+  const rules = (condition: string, message: unknown = "stands too deep") => ({
+    type: "object",
+    properties: { label: { type: "string" }, parts: { type: "array", items: { type: "object" } } },
+    "x-telo-resource-rules": [{ in: "/parts(/*/parts)*", condition: cel(condition), code: "PART_REFUSED", message }],
+  });
+  const tree = resource({ label: "root", parts: [{ label: "a", parts: [{ label: "b", parts: [{ label: "c" }] }] }] });
+
+  it("holds every object around the element, the resource first and the nearest last, no list among them", () => {
+    const message = makeTaggedSentinel("interpolate", "${{ this.label }} stands under ${{ ancestors.map(a, a.label).join(' / ') }}.");
+    const findings = evaluateResourceRules(tree, rules("ancestors[0] == self && size(ancestors) < 3", message));
+    expect(findings).toMatchObject([
+      { kind: "violation", path: "parts[0].parts[0].parts[0]", message: "c stands under root / a / b." },
+    ]);
+  });
+
+  it("judges the count of them and a member of one, whatever expression another member holds", () => {
+    const written = resource({ note: cel("variables.note"), parts: [{ label: "a", parts: [{ label: "b", parts: [{ label: "c" }] }] }] });
+    const nearest = "size(ancestors) < 3 || ancestors[size(ancestors) - 1].label != 'b'";
+    expect(evaluateResourceRules(written, rules(nearest))).toMatchObject([{ kind: "violation", path: "parts[0].parts[0].parts[0]" }]);
+  });
+
+  it("skips the rule where an ancestor's member it reads is an expression, naming the member", () => {
+    const written = resource({ label: "root", parts: [{ label: cel("variables.label"), parts: [{ label: "b" }] }] });
+    expect(evaluateResourceRules(written, rules("ancestors.all(a, a.label != 'b')"))).toMatchObject([
+      { kind: "skipped", path: "parts[0].parts[0]", dynamic: { path: "ancestors[1].label", what: "a CEL expression" } },
+    ]);
+  });
+
+  it("is an unknown name at the kind in a rule with no `in:`", () => {
+    const { in: _, ...rule } = rules("size(ancestors) < 3")["x-telo-resource-rules"][0]!;
+    expect(declarationMessages({ type: "object", "x-telo-resource-rules": [rule] })).toEqual([
+      expect.stringContaining("ancestors"),
+    ]);
+  });
+});
+
 describe("resource rules — declaration validation", () => {
   it("accepts the table rules", () => {
     expect(declarationMessages(TABLE_SCHEMA)).toEqual([]);

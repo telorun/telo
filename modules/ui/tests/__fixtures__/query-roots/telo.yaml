@@ -1,6 +1,7 @@
 # Reads of the `query` root that hold: parameters named like schema keywords,
 # on a query and on a page, a query a library's importer supplies, and a view
-# placed under a query node and directly in a page.
+# placed under a query node and directly in a page. And of the `data` of a
+# failure, which is null where no answer stands drawn.
 kind: Telo.Library
 metadata:
   name: QueryRoots
@@ -51,5 +52,8 @@ children:
   - kind: Ui.QueryView
     query: !ref signinQuery
     content: [!ref underQuery]
+    failure:
+      - { kind: Ui.Text, text: No session, visible: !cel "data == null" }
+      - { kind: Ui.Value, value: !cel "data == null ? '' : data.name" }
   - { kind: Ui.Value, value: !cel "query.type" }
   - !ref underPage

@@ -13,7 +13,7 @@ export interface Asset {
   name: string;
   mediaType: string;
   file?: string;
-  body?: Buffer;
+  body?: Uint8Array;
 }
 
 /** An asset whose bytes are held: what is served is what was read once. */
@@ -39,7 +39,7 @@ export class AssetStore {
   /** Add an asset, reading its file now when it carries no bytes. One file
    *  added under several addresses is read once. */
   async hold(asset: Asset): Promise<AssetRef> {
-    if (asset.body !== undefined) return this.add(asset as HeldAsset);
+    if (asset.body !== undefined) return this.add({ ...asset, body: Buffer.from(asset.body) });
     if (asset.file === undefined) {
       throw new Error(`The asset '${asset.name}' names neither bytes nor a file to read them from.`);
     }

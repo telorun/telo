@@ -19,6 +19,8 @@ import {
   type DefResolver,
 } from "./extends-resolution.js";
 import { mappedEntry, normalizeInlineResources } from "./normalize-inline-resources.js";
+import { refSentinelTarget } from "./ref-sentinel-target.js";
+import { isResolvedReference } from "./resolved-reference.js";
 import { templateForwardsOf } from "./template-forward.js";
 
 /** What a definition is read through. */
@@ -52,9 +54,10 @@ export function withDrawnMapping(definition: ResourceDefinition, { defs, aliases
 /** The definitions whose `base:` maps the configuration a resource of
  *  `definition` is created with, its own first — up to the ancestor whose
  *  controller creates it — each as {@link withDrawnMapping} reads it, one
- *  whose mapping hands a consumer's value to a slot of its parent that binds or
- *  withholds roots read as a body too: its one entry is what the mapping
- *  builds, so the value is judged in that slot. */
+ *  whose mapping hands a consumer's value, or a reference, to a slot of its
+ *  parent that binds or withholds roots read as a body too: its one entry is
+ *  what the mapping builds, so the value, or what the reference names, is
+ *  judged in that slot. */
 export function mappingDefinitions(
   definition: ResourceDefinition,
   resolveDef: DefResolver,
@@ -75,7 +78,7 @@ export function mappingDefinitions(
  *  reads it. */
 export function mappingDefinitionOf(definition: ResourceDefinition, resolveDef: DefResolver, scope: MappingBodyScope): ResourceDefinition {
   const mapper = withDrawnMapping(definition, scope);
-  return holdsMappingResources(mapper) ? mapper : withForwardedPlacement(mapper, resolveDef, scope);
+  return holdsMappingResources(mapper) ? mapper : withMappedPlacement(mapper, resolveDef, scope);
 }
 
 const drawnBodies = new WeakMap<DefinitionRegistry, WeakMap<ResourceDefinition, Drawn>>();
@@ -96,25 +99,34 @@ export function withDrawnBody(definition: ResourceDefinition, { defs, aliases, a
 const placed = new WeakMap<DefinitionRegistry, WeakMap<ResourceDefinition, Drawn>>();
 
 /** `definition` with its mapping as its one entry where the mapping forwards a
- *  value into a field of its parent holding a context region; itself where it
- *  forwards none there. */
-function withForwardedPlacement(definition: ResourceDefinition, resolveDef: DefResolver, { defs }: MappingBodyScope): ResourceDefinition {
+ *  value, or writes a reference, into a field of its parent holding a context
+ *  region; itself where it does neither there. */
+function withMappedPlacement(definition: ResourceDefinition, resolveDef: DefResolver, { defs }: MappingBodyScope): ResourceDefinition {
   let known = placed.get(defs);
   if (!known) placed.set(defs, (known = new WeakMap()));
   const held = known.get(definition);
   if (held?.generation === defs.generation) return held.definition;
   const { base, extends: parent } = definition as unknown as { base: Record<string, unknown>; extends: string };
-  const out = forwardsIntoRegion(definition, resolveDef, defs)
+  const out = placesIntoRegion(definition, resolveDef, defs)
     ? ({ ...definition, resources: [mappedEntry(definition as unknown as ResourceManifest, { ...base, kind: parent })] } as unknown as ResourceDefinition)
     : definition;
   known.set(definition, { generation: defs.generation, definition: out });
   return out;
 }
 
-function forwardsIntoRegion(definition: ResourceDefinition, resolveDef: DefResolver, defs: DefinitionRegistry): boolean {
+/** Whether `value` is a reference or holds one. */
+function holdsReference(value: unknown): boolean {
+  if (value === null || typeof value !== "object") return false;
+  return refSentinelTarget(value) !== undefined || isResolvedReference(value) || Object.values(value).some(holdsReference);
+}
+
+function placesIntoRegion(definition: ResourceDefinition, resolveDef: DefResolver, defs: DefinitionRegistry): boolean {
   const { base, extends: parentKind } = definition as { base?: unknown; extends?: unknown };
   if (!base || typeof base !== "object" || Array.isArray(base) || typeof parentKind !== "string") return false;
-  const fields = new Set(templateForwardsOf(base).map((forward) => keyStep(String(forward.at[0]))));
+  const fields = new Set([
+    ...templateForwardsOf(base).map((forward) => keyStep(String(forward.at[0]))),
+    ...Object.entries(base).flatMap(([field, value]) => (holdsReference(value) ? [keyStep(field)] : [])),
+  ]);
   const parent = fields.size > 0 ? resolveParent(definition, resolveDef) : undefined;
   if (!parent) return false;
   const shapes = defs.shapeLookup;

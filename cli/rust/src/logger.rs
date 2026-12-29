@@ -119,6 +119,9 @@ pub struct JsonDiagnostic {
     pub severity: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+    /// The `code` of the kind's own rule the diagnostic is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rule: Option<String>,
     pub message: String,
     /// `<kind>/<name>` of the resource the diagnostic is pinned to.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -134,6 +137,16 @@ pub struct Counts {
     pub error_count: usize,
     pub warn_count: usize,
     pub diagnostics: Vec<JsonDiagnostic>,
+}
+
+fn rule_of(d: &AnalysisDiagnostic) -> Option<String> {
+    d.data.as_ref().and_then(|data| data.rule.clone())
+}
+
+/// What a diagnostic's line ends with: the violated rule's own name, where it is about one,
+/// then the code, which stays the last word.
+fn code_suffix(d: &AnalysisDiagnostic, dim: impl Fn(&str) -> String) -> String {
+    [rule_of(d), d.code.clone()].into_iter().flatten().map(|name| format!("  {}", dim(&name))).collect()
 }
 
 /// Print each diagnostic with its location resolved against `graph` and collect it for the
@@ -156,18 +169,19 @@ pub fn format_analysis_diagnostics(
         });
         let is_error = d.severity.unwrap_or(DiagnosticSeverity::Warning) as u8 <= DiagnosticSeverity::Error as u8;
         let severity_label = if is_error { log.error("error") } else { log.warn("warning") };
-        let code = d.code.as_ref().map(|code| format!("  {}", log.dim(code))).unwrap_or_default();
+        let stamp = d.data.as_ref();
+        let code = code_suffix(d, |name| log.dim(name));
         log.out.line(&format!(
             "{}:{}:{}  {severity_label}  {}{code}",
             parts.file, parts.line, parts.column, d.message
         ))?;
-        let stamp = d.data.as_ref();
         collected.push(JsonDiagnostic {
             file: parts.file,
             line: parts.line,
             column: parts.column,
             severity: if is_error { "error" } else { "warning" },
             code: d.code.clone(),
+            rule: rule_of(d),
             message: d.message.clone(),
             resource: stamp.and_then(|data| data.resource.as_ref()).map(|r| format!("{}/{}", r.kind, r.name)),
             path: stamp.and_then(|data| data.path.clone()).filter(|path| !path.is_empty()),
@@ -201,6 +215,7 @@ pub fn load_failure(
             column: 1,
             severity: "error",
             code: None,
+            rule: None,
             message: message.to_string(),
             resource: None,
             path: None,
@@ -212,6 +227,16 @@ pub fn load_failure(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_violated_rule_stands_before_the_code_and_beside_it_in_the_payload() {
+        let stored = serde_json::json!({ "severity": 1, "code": "RESOURCE_RULE_VIOLATED", "message": "names no column.", "data": { "rule": "ACME_COLUMN_UNKNOWN" } });
+        let d: AnalysisDiagnostic = serde_json::from_value(stored).unwrap();
+        assert_eq!(code_suffix(&d, |name| name.to_string()), "  ACME_COLUMN_UNKNOWN  RESOURCE_RULE_VIOLATED");
+        assert_eq!(rule_of(&d).as_deref(), Some("ACME_COLUMN_UNKNOWN"));
+        let plain: AnalysisDiagnostic = serde_json::from_value(serde_json::json!({ "code": "X", "message": "m" })).unwrap();
+        assert_eq!(code_suffix(&plain, |name| name.to_string()), "  X");
+    }
 
     #[test]
     fn relative_paths_climb_and_descend_as_node_does() {

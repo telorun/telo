@@ -115,6 +115,7 @@ import {
   compilePreparedDocument,
   moduleCallNamesByModule,
   moduleCallNamesOf,
+  JudgementRuleCost,
   readPreparedDocument,
   renderPointer,
   resolvedReference,
@@ -179,6 +180,7 @@ import { CoReferrerIndex } from "./co-referrer-index.js";
 import { refuseOutlivingCoReferrers, refuseScopedCoReferrers } from "./scoped-co-referrers.js";
 import { lingeringLibraries, releaseSharedLibraries, sharedLibraries, type SharedLibrary } from "./controllers/module/shared-libraries.js";
 import {
+  isInvokeError,
   ControllerContext,
   ControllerPolicy,
   createCancellationSource,
@@ -218,6 +220,7 @@ import type {
   PreparedDeclaration,
   PreparedDeclarationDiagnostic,
   PreparedDeclarationResult,
+  DeclarationKind,
   ReferenceContract,
   ResolvedPort as SdkResolvedPort,
   RuntimeDiagnostic,
@@ -228,19 +231,24 @@ import type {
   RuntimeFailure,
 } from "@telorun/sdk";
 import type { CelEnvironment } from "@telorun/cel";
-import { buildCelEnvironment } from "@telorun/templating";
+import { buildCelEnvironment, type CelProgramSite } from "@telorun/templating";
 import {
   callerRecord,
   type CallerRecord,
+  documentDiagnostic,
+  judgedDiagnostic,
   mappedReferences,
   mappedDeclarations,
+  keysOfExpression,
   mappedTargets,
   plainJsonProblem,
   PreparedDeclarations,
   readReferenceMapping,
   readStandIns,
+  storedText,
   valueAt,
 } from "./prepared-declarations.js";
+import { ERR_EVALUATION_FAILED, ERR_EVALUATION_LIMIT_EXCEEDED, evaluationBudget, EvaluationMeter } from "./evaluation-meter.js";
 import { applicationTimeZone, DEFAULT_TIME_ZONE, resolveTimeZone } from "./time-zone-resolution.js";
 import { TELO_RUNTIME_VERSION } from "./telo-runtime-version.js";
 import type { ControllerRegistry } from "./controller-registry.js";
@@ -302,7 +310,7 @@ import {
   resourceName,
   type ReconcileOutcome,
 } from "./reconcile.js";
-import { ambientInvokeContext, EvaluationContext } from "./evaluation-context.js";
+import { ambientInvokeContext, EvaluationContext, failedExpressionOf } from "./evaluation-context.js";
 import { KindNotExportedError, ModuleContext } from "./module-context.js";
 import { bindModuleFunctions, type FunctionResolutionHost } from "./module-functions.js";
 import { refuseInvalidCallableInstance } from "./controllers/resource-definition/callable-guard.js";
@@ -3151,8 +3159,8 @@ export class Kernel implements IKernel {
 
   /** The identity of the module declaring `kind`, read off its registered
    *  definition — never its spelling, which an alias or a re-export changes. */
-  moduleIdentityDeclaringKind(kind: string | undefined): string {
-    const definition = kind === undefined ? undefined : this.registry.resolveDefinition(kind);
+  moduleIdentityDeclaringKind(kind: string | undefined, registry: AnalysisRegistry = this.registry): string {
+    const definition = kind === undefined ? undefined : registry.resolveDefinition(kind);
     const module = (definition?.metadata as { module?: unknown } | undefined)?.module;
     if (typeof module === "string" && module) return module;
     throw new RuntimeError(
@@ -4601,6 +4609,11 @@ export class Kernel implements IKernel {
         const answer = record && this.contractAt(analysis, record, read.pointer, state.registry);
         return answer && "contract" in answer ? answer.contract : undefined;
       },
+      declarationKindsOf: (read) => {
+        if (!state.registry.resolveDefinition(read.caller)) return undefined;
+        const answer = this.declarationKindsIn(state.registry, read.caller, read.kind);
+        return "kinds" in answer ? answer.kinds : undefined;
+      },
       surelyStarted: (started) => analysisOfState().surelyStarted(started),
     };
   }
@@ -4677,9 +4690,7 @@ export class Kernel implements IKernel {
     options: unknown,
   ): Promise<PreparedDeclarationResult> {
     const { label } = caller;
-    if (typeof text !== "string") {
-      throw new RuntimeError("ERR_INVALID_VALUE", `${label}: the text of a stored declaration must be a string.`);
-    }
+    const written = storedText(label, text);
     // What the caller keeps — a handle, or why it got none — was derived from
     // every declaration this reached, and nothing keeps the document to derive
     // it again.
@@ -4703,21 +4714,7 @@ export class Kernel implements IKernel {
     if (!record || placement?.module === undefined) {
       throw new RuntimeError("ERR_FATAL", `${label}: its declaration is not one the load's analysis holds.`);
     }
-    // The kind is spelled as the module declaring the caller's kind spells it.
-    const kindModule = this.moduleIdentityDeclaringKind(caller.kind);
-    const view = kindModule === this.rootContext.ownModule() ? this.registry : this.registry.forModule(kindModule);
-    const resolveKind = (written: string): { kind: string } | { code: string; message: string } => {
-      const canonical =
-        view.resolveKind(written) ??
-        (written.startsWith(`${kindModule}.`) && view.resolveDefinition(written) ? written : undefined);
-      if (!canonical) {
-        return { code: "UNDEFINED_KIND", message: `'${written}' names no kind module '${kindModule}' declares or imports.` };
-      }
-      if (view.effectiveKind(canonical)?.role === "Telo.Template") {
-        return { code: "UNDEFINED_KIND", message: `'${written}' is a document kind; a stored declaration declares a resource.` };
-      }
-      return { kind: canonical };
-    };
+    const { module: kindModule, resolve: resolveKind } = this.storedDocumentScope(caller.kind);
     // A stand-in's kind may also be written canonical, as `ctx.resolveContract` answers it.
     const standInFills = standIns.map(({ at, pointer, kind, inputType, outputType }) => {
       const registered = this.registry.resolveDefinition(kind);
@@ -4739,7 +4736,7 @@ export class Kernel implements IKernel {
     });
     const fills = [...mappedReferences(label, caller.kind, crossing, record, mapping), ...standInFills];
 
-    const reading = readPreparedDocument(text, {
+    const reading = readPreparedDocument(written, {
       resolveKind,
       references: fills,
       referenceSites: (document) => this.registry.referenceSitesOf(document),
@@ -4752,27 +4749,20 @@ export class Kernel implements IKernel {
     for (const target of mapped.values()) if (target) reached(target);
     if (reading.document) reachedKind(reading.document.kind);
     for (const inline of reading.inlines ?? []) reachedKind(inline.kind);
-    const refused = reading.findings.map((f) => ({ pointer: f.pointer, code: f.code, message: f.message, severity: "error" as const }));
-    if (!reading.document) return { diagnostics: refused };
+    if (!reading.document) return { diagnostics: reading.findings.map(documentDiagnostic) };
 
     this.preparationEnvironment ??= buildCelEnvironment(nodeCelHandlers);
     const module = placement.module;
-    const diagnostics: PreparedDeclarationDiagnostic[] = this.analyzer
-      .judgeDeclaration(
-        load,
-        reading.document,
-        { module, ...(placement.importPath ? { importPath: placement.importPath } : {}) },
-        { untrusted: true, standIns: reading.standIns ?? [], peer: reached },
-      )
-      .map((f) => ({
-        ...(f.pointer !== undefined ? { pointer: f.pointer } : {}),
-        code: f.code,
-        message: f.message,
-        severity: f.severity,
-      }));
+    const place = { module, ...(placement.importPath ? { importPath: placement.importPath } : {}) };
+    const judgement = { untrusted: true, standIns: reading.standIns ?? [], peer: reached, ruleCost: new JudgementRuleCost() };
+    const found = this.analyzer.judgeDeclaration(load, reading.document, place, judgement);
+    const diagnostics = found.map(judgedDiagnostic);
     if (diagnostics.some((d) => d.severity === "error")) return { diagnostics };
 
-    const compiled = compilePreparedDocument(reading.document, this.preparationEnvironment, this.preparationNamesOf(load, module));
+    const programs: CelProgramSite[] = [];
+    const compiled = compilePreparedDocument(reading.document, this.preparationEnvironment, this.preparationNamesOf(load, module), programs);
+    const meter = new EvaluationMeter();
+    meter.meter(programs);
     const isolated = new EvaluationContext(
       caller.context instanceof EvaluationContext ? caller.context.source : this.rootContext.source,
       {},
@@ -4827,38 +4817,61 @@ export class Kernel implements IKernel {
     }
     const evaluated: { keys: readonly string[]; manifest: ResourceManifest }[] = [];
     const late: LateTexts[] = [];
+    const failures: PreparedDeclarationDiagnostic[] = [];
+    const creation = evaluationBudget(label, undefined);
     for (const part of [{ keys: [] as readonly string[], declaration: compiled }, ...parts]) {
       const pointer = renderPointer(part.keys);
       try {
-        const prepared = this.evaluatePrepared(
-          pointer ? `${label} ${pointer}` : label,
-          part.declaration,
-          module,
-          caller.context,
-          isolated,
-          resolveTarget,
+        const prepared = meter.within(creation, () =>
+          this.evaluatePrepared(
+            pointer ? `${label} ${pointer}` : label,
+            part.declaration,
+            module,
+            caller.context,
+            isolated,
+            resolveTarget,
+          ),
         );
         evaluated.push({ keys: part.keys, manifest: prepared.manifest });
         if (prepared.late) late.push(prepared.late);
       } catch (error) {
-        if (!(error instanceof RuntimeError) || error.code === "ERR_FATAL") throw error;
-        return { diagnostics: [...diagnostics, { pointer, code: error.code, message: error.message, severity: "error" }] };
+        if (error instanceof RuntimeError && error.code === "ERR_FATAL") throw error;
+        const finding = (at: string, code: string) => ({ pointer: at, code, message: (error as Error).message, severity: "error" as const });
+        if (isInvokeError(error) && error.code === ERR_EVALUATION_LIMIT_EXCEEDED) {
+          // The one budget is spent, so nothing after it can be evaluated.
+          failures.push({ ...finding(pointer, error.code), data: { limit: "evaluation", maximum: creation.limit } });
+          break;
+        }
+        const expression = failedExpressionOf(error);
+        if (expression) {
+          const within = keysOfExpression(part.declaration, expression) ?? [];
+          failures.push(finding(renderPointer([...part.keys, ...within]), ERR_EVALUATION_FAILED));
+        } else if (error instanceof RuntimeError) failures.push(finding(pointer, error.code));
+        else throw error;
       }
     }
+    if (failures.length > 0) return { diagnostics: [...diagnostics, ...failures] };
     const [{ manifest }, ...placed] = evaluated;
     for (const { keys, manifest: inline } of placed) {
       (valueAt(manifest, keys.slice(0, -1)) as Record<string, unknown>)[keys[keys.length - 1]!] = inline;
     }
+    // A rule skipped over a creation-time expression is judged on its value.
+    const settled = this.analyzer
+      .judgeEvaluatedRules(load, reading.document, place, judgement, found, manifest)
+      .map(judgedDiagnostic);
+    if (settled.some((d) => d.severity === "error")) return { diagnostics: settled };
 
     let released = false;
     const name = typeof compiled.metadata?.name === "string" ? ` '${compiled.metadata.name}'` : "";
     const handle: PreparedDeclaration = {
       manifest,
-      expandValue: (value, context) => {
+      expandValue: (value, context, budget) => {
         if (released) {
           throw new RuntimeError("ERR_INVALID_VALUE", `${label}: the prepared ${compiled.kind}${name} was released.`);
         }
-        return late.reduce((expanded, texts) => texts.settle(value, expanded), isolated.expandWith(value, context));
+        return meter.within(evaluationBudget(label, budget), () =>
+          late.reduce((expanded, texts) => texts.settle(value, expanded), isolated.expandWith(value, context)),
+        );
       },
       release: () => dispose(),
     };
@@ -4867,7 +4880,77 @@ export class Kernel implements IKernel {
       released = true;
       this.preparedDeclarations.delete(handle);
     });
-    return { diagnostics, declaration: handle };
+    return { diagnostics: settled, declaration: handle };
+  }
+
+  /** The scope the kinds of a document stored by a resource of `callerKind` are
+   *  read in — the module declaring that kind — and how it resolves one. */
+  private storedDocumentScope(
+    callerKind: string,
+    registry: AnalysisRegistry = this.registry,
+  ): {
+    readonly module: string;
+    readonly view: AnalysisRegistry;
+    readonly resolve: (written: string) => { readonly kind: string } | { readonly code: string; readonly message: string };
+  } {
+    const module = this.moduleIdentityDeclaringKind(callerKind, registry);
+    const view = module === this.rootContext.ownModule() ? registry : registry.forModule(module);
+    const resolve = (written: string) => {
+      const canonical =
+        view.resolveKind(written) ??
+        (written.startsWith(`${module}.`) && view.resolveDefinition(written) ? written : undefined);
+      if (!canonical) {
+        return { code: "UNDEFINED_KIND", message: `'${written}' names no kind module '${module}' declares or imports.` };
+      }
+      if (view.effectiveKind(canonical)?.role === "Telo.Template") {
+        return { code: "UNDEFINED_KIND", message: `'${written}' is a document kind; a stored declaration declares a resource.` };
+      }
+      return { kind: canonical };
+    };
+    return { module, view, resolve };
+  }
+
+  /**
+   * `ctx.resolveDeclarationKinds` of the resource `caller`: the kinds a document
+   * of `kind` it stores may declare inline, as {@link prepareDeclaration} reads
+   * one — each as the document writes it, its schema self-contained and plain JSON.
+   */
+  resolveDeclarationKinds(
+    caller: { readonly label: string; readonly kind: string; readonly holder: Holder },
+    kind: unknown,
+  ): readonly DeclarationKind[] {
+    const { label } = caller;
+    if (typeof kind !== "string") {
+      throw new RuntimeError("ERR_INVALID_VALUE", `${label}: the kind of a stored declaration must be a string.`);
+    }
+    const answer = this.declarationKindsIn(this.registry, caller.kind, kind);
+    if ("code" in answer) throw new RuntimeError("ERR_INVALID_VALUE", `${label}: ${answer.message}`);
+    const { kinds } = answer;
+    const problem = plainJsonProblem(kinds);
+    if (problem !== undefined) {
+      throw new RuntimeError("ERR_FATAL", `${label}: the kinds a stored '${kind}' may hold carry ${problem}.`);
+    }
+    this.readsOf(caller.holder)?.addKinds(caller.holder, { caller: caller.kind, kind, answer: kinds });
+    // The answer is the caller's own: what it does to it changes no record.
+    return structuredClone(kinds);
+  }
+
+  /** The kinds a document of `kind` stored by a resource of `callerKind` may
+   *  declare inline, as the load of `registry` reads them, or why none may. */
+  private declarationKindsIn(
+    registry: AnalysisRegistry,
+    callerKind: string,
+    kind: string,
+  ): { readonly kinds: readonly DeclarationKind[] } | { readonly code: string; readonly message: string } {
+    const { view, resolve } = this.storedDocumentScope(callerKind, registry);
+    const resolved = resolve(kind);
+    if ("code" in resolved) return resolved;
+    const definition = view.resolveDefinition(resolved.kind);
+    if (!definition) return { code: "UNDEFINED_KIND", message: `'${kind}' names no kind.` };
+    if (definition.kind === "Telo.Abstract") {
+      return { code: "ABSTRACT_KIND_INSTANTIATED", message: `'${kind}' is abstract, and no stored declaration is of an abstract kind.` };
+    }
+    return { kinds: view.preparedDocumentKinds(resolved.kind) };
   }
 
   /**

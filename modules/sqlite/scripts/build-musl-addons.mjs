@@ -17,25 +17,16 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { fileURLToPath } from "node:url";
-
-const MODULE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+import { betterSqliteVersion, download, sha256, wrapperSource } from "./better-sqlite3-source.mjs";
 
 /** The Alpine release the addons are compiled in, by digest: its musl is the one they link. */
 const ALPINE = "alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2";
 
 /** node-gyp, the build tool, pinned; Alpine's own `nodejs` and `npm` run it. */
 const NODE_GYP = "11.5.0";
-
-/** better-sqlite3 releases the script knows the registry's integrity of. A bump of the version in
- *  `nodejs/package.json` adds its `dist.integrity` here. */
-const SOURCE_INTEGRITY = {
-  "12.8.0": "sha512-RxD2Vd96sQDjQr20kdP+F+dK/1OUNiVOl200vKBZY8u0vTwysfolF6Hq+3ZK2+h8My9YvZhHsF+RSGZW2VYrPQ==",
-};
 
 /** The Node whose headers each ABI is built against. From 24.19 on, `node_object_wrap.h` removes a cleanup
  *  hook in `~ObjectWrap`, which aborts the process when the garbage collector frees a statement, so ABI 137
@@ -66,49 +57,6 @@ function parseArgs(argv) {
   for (const abi of args.abis) if (!NODE_FOR_ABI[abi]) throw new Error(`--abi takes one of ${Object.keys(NODE_FOR_ABI).join(", ")}`);
   if (!Number.isInteger(args.jobs) || args.jobs < 1) throw new Error("--jobs takes a positive integer");
   return args;
-}
-
-function sha256(bytes) {
-  return createHash("sha256").update(bytes).digest("hex");
-}
-
-/** A dropped connection or a 5xx is tried again, four attempts in all; the last failure is thrown. */
-async function download(url) {
-  for (let attempt = 1; ; attempt++) {
-    process.stderr.write(`fetching ${url}\n`);
-    try {
-      const response = await fetch(url);
-      if (response.status >= 500) throw new Error(`could not fetch ${url}: HTTP ${response.status}`);
-      if (!response.ok) throw Object.assign(new Error(`could not fetch ${url}: HTTP ${response.status}`), { final: true });
-      return Buffer.from(await response.arrayBuffer());
-    } catch (err) {
-      if (err.final || attempt === 4) throw err;
-      process.stderr.write(`attempt ${attempt} failed (${err.message}); retrying\n`);
-      await new Promise((resolve) => setTimeout(resolve, attempt * 5000));
-    }
-  }
-}
-
-/** The version `nodejs/package.json` pins the bundled wrapper at: the addon is built from the same. */
-function betterSqliteVersion() {
-  const pkg = JSON.parse(fs.readFileSync(path.join(MODULE_DIR, "nodejs", "package.json"), "utf8"));
-  const version = pkg.dependencies?.["better-sqlite3"];
-  if (!version) throw new Error("nodejs/package.json pins no better-sqlite3");
-  return version;
-}
-
-/** The npm tarball, held to the integrity written above. */
-async function wrapperSource(version, directory) {
-  const integrity = SOURCE_INTEGRITY[version];
-  if (!integrity) throw new Error(`better-sqlite3 ${version} has no integrity in SOURCE_INTEGRITY; add its registry dist.integrity`);
-  const file = path.join(directory, `better-sqlite3-${version}.tgz`);
-  const matches = (bytes) => `sha512-${createHash("sha512").update(bytes).digest("base64")}` === integrity;
-  if (!fs.existsSync(file) || !matches(fs.readFileSync(file))) {
-    const bytes = await download(`https://registry.npmjs.org/better-sqlite3/-/better-sqlite3-${version}.tgz`);
-    if (!matches(bytes)) throw new Error(`better-sqlite3-${version}.tgz does not match the integrity ${integrity}`);
-    fs.writeFileSync(file, bytes);
-  }
-  return file;
 }
 
 /** A Node release's header tarball, held to nodejs.org's own checksum list. */

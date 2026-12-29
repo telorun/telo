@@ -1,0 +1,26 @@
+# A store works on the connection its schema creates the tables on, compared as declarations:
+# a second connection, and one of the same name in a library, are refused, and the connection a
+# library was handed is the application's own.
+kind: Telo.Application
+metadata: { name: DashboardSchemaWiring, version: 1.0.0 }
+imports: { Assert: ../../assert }
+targets: [!ref refused, !ref suppliedMismatch, !ref suppliedConnection]
+---
+kind: Assert.Manifest
+metadata: { name: refused }
+source: ./__fixtures__/schema-wiring/refused.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "DashboardSqlite.Store/onAnotherConnection: works on another connection than its `schema`" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "DashboardSqlite.Store/onAnotherOfThatName: works on another connection than its `schema`" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "DashboardSqlite.Store/unlistedVersions: keeps dashboards in a table its `schema` does not list" }
+---
+kind: Assert.Manifest
+metadata: { name: suppliedMismatch }
+source: ./__fixtures__/schema-wiring/supplied-mismatch.yaml
+expect: { runFails: ERR_DASHBOARD_SCHEMA_CONNECTION_MISMATCH }
+---
+kind: Assert.Manifest
+metadata: { name: suppliedConnection }
+source: ./__fixtures__/schema-wiring/supplied-connection.yaml
+expect: { runs: true }

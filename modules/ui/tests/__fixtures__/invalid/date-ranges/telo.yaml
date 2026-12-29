@@ -10,7 +10,7 @@ metadata:
     that each break one rule of the presets or of the field.
 imports: { Ui: ../../../../, DataModel: ../../../../../data-model }
 exports:
-  resources: [presetsNameDuplicate, presetsReversed, presetsUnknown, rangeProperty, rangeDefaultConflict, rangePresetUnknown, rangeDefaultUnavailable]
+  resources: [presetsNameDuplicate, presetsReversed, presetsUnknown, rangeProperty, rangeDefaultConflict, rangePresetUnknown, rangeDefaultUnavailable, rangeFinerThanDay]
 ---
 kind: Telo.JsonSchema
 metadata: { name: Task }
@@ -37,6 +37,10 @@ items:
   - { name: today, label: Today, from: { period: day }, to: { period: day } }
   - { name: thisMonth, label: This month, from: { period: month }, to: { period: month } }
   - { name: sinceLaunch, label: Since launch, from: "2026-02-02" }
+---
+kind: Ui.DateRangePresets
+metadata: { name: hours }
+items: [{ name: last24Hours, label: Last 24 hours, from: { period: hour, offset: -23 }, to: { period: hour } }]
 ---
 kind: Ui.DateRangePresets
 metadata: { name: presetsNameDuplicate }
@@ -103,3 +107,10 @@ metadata: { name: rangeDefaultUnavailable }
 model: !ref Task
 record: { source: !ref tasks }
 fields: [!ref startsOpen]
+---
+kind: Ui.Form
+metadata: { name: rangeFinerThanDay }
+model: !ref Task
+record: { source: !ref tasks }
+fields:
+  - { kind: Ui.DateRangeField, property: period, presets: !ref hours }

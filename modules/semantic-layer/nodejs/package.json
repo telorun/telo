@@ -1,0 +1,28 @@
+{
+  "name": "@telorun/semantic-layer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Telo semantic-layer module — the dataset contract, the one entry a dataset is read through, and its controllers. Never published: it ships inside the module artifact as a pkg:telo/local/js bundle, and a dataset backend reaches the contract through the module's exports.code specifier.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "bun": "./src/index.ts",
+      "import": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.lib.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@telorun/cache": "workspace:*",
+    "@telorun/cel": "workspace:*",
+    "@telorun/sdk": "workspace:*",
+    "@types/node": "^20.0.0",
+    "esbuild": "catalog:",
+    "typescript": "^5.0.0",
+    "vitest": "^2.1.8"
+  }
+}

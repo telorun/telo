@@ -1,0 +1,270 @@
+# What a dataset over a database adds to the dataset suite, once, for every engine: a SELECT as
+# source, whole numbers past what a double holds, a question the database is told to end, and
+# what a cache keeps of an open transaction.
+kind: Telo.Library
+metadata:
+  name: SqlDatasetSuite
+  version: 1.0.0
+  description: >-
+    Test fixture: SELECT sources, large whole numbers and time limits of a dataset over a
+    database, run unchanged by every engine.
+imports:
+  SemanticLayer: ../../../../semantic-layer
+  SemanticLayerSql: ../../..
+  Sql: ../../../../sql
+  CacheMemory: ../../../../cache-memory
+  Assert: ../../../../assert
+resources:
+  connection: { kind: Sql.Connection, description: The connection under test. }
+  monthly:
+    kind: SemanticLayer.Dataset
+    description: >-
+      The days of 2026 but the `rare` one, added up by `month` (`2026-02`) in a SELECT with two bound values, a GROUP BY
+      and a trailing comment, with a measure `total` whose field holds a bound value.
+  monthlyAsText: { kind: SemanticLayer.Dataset, description: The same with the two values written in the text of its SELECT. }
+  singles:
+    kind: SemanticLayer.Dataset
+    description: >-
+      A table whose `value`, a column of single precision, holds 16777216, 1 and 1 in that order: its sum as `total` and
+      its average as `average`.
+  prices:
+    kind: SemanticLayer.Dataset
+    description: >-
+      A table whose `price`, a column of single precision, holds 0.1, 0.7, 2.5 and a third, with the `id` 1 to 4 in that
+      order. Both are dimensions.
+  wholes:
+    kind: SemanticLayer.Dataset
+    description: >-
+      A table whose `value`, a column of single precision, holds 1000000, 123456792 and 4611686018427387904: `value` as a
+      dimension of whole numbers, and its largest as `largest`.
+exports: { resources: [sources, singlePrecision, timeLimits, transactions] }
+---
+kind: SemanticLayerSql.SelectDataset
+metadata: { name: large }
+connection: !ref connection
+select: "SELECT 1 AS id, 9007199254740992 AS units UNION ALL SELECT 2 AS id, 1 AS units"
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { id: { type: integer }, units: { type: [integer, "null"] } } }
+dimensions: { id: {} }
+measures: { units: { kind: SemanticLayer.AggregateMeasure, aggregate: sum } }
+---
+# Counts for ever.
+kind: SemanticLayerSql.SelectDataset
+metadata: { name: endless }
+connection: !ref connection
+select: "WITH RECURSIVE endless(value) AS (SELECT 1 UNION ALL SELECT value + 1 FROM endless) SELECT value FROM endless"
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { value: { type: integer }, counted: { type: integer } } }
+dimensions: { value: {} }
+measures: { counted: { kind: SemanticLayer.AggregateMeasure, aggregate: count } }
+limits: { duration: 300ms }
+---
+kind: Telo.Sequence
+metadata: { name: sources }
+steps:
+  - name: select
+    invoke: { kind: SemanticLayer.Query, dataset: !ref monthly, dimensions: [month], measures: [total] }
+    inputs: { principal: null, filters: [{ dimension: month, operator: lte, value: "2026-03" }] }
+  - name: asText
+    invoke: { kind: SemanticLayer.Query, dataset: !ref monthlyAsText, dimensions: [month], measures: [total] }
+    inputs: { principal: null, filters: [{ dimension: month, operator: lte, value: "2026-03" }] }
+  - name: exact
+    invoke: { kind: SemanticLayer.Query, dataset: !ref large, measures: [units] }
+    inputs: { principal: null }
+  # In single precision 16777216 + 1 is 16777216 again.
+  - name: singles
+    invoke: { kind: SemanticLayer.Query, dataset: !ref singles, measures: [total, average] }
+    inputs: { principal: null }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { singles: !cel "steps.singles.result.rows", select: !cel "steps.select.result.rows", asText: !cel "steps.asText.result.rows", exact: !cel "steps.exact.result.rows[0].units == 9007199254740993" }
+      expected:
+        singles: [{ total: 16777218, average: 5592406 }]
+        select: [{ month: "2026-01", total: 31 }, { month: "2026-02", total: 27 }, { month: "2026-03", total: 31 }]
+        asText: [{ month: "2026-01", total: 31 }, { month: "2026-02", total: 27 }, { month: "2026-03", total: 31 }]
+        exact: true
+---
+# A column of single precision holds the decimal nearest to the one written, and a filter finds it by the one written.
+kind: Telo.Sequence
+metadata: { name: singlePrecision }
+steps:
+  - name: equal
+    invoke: { kind: SemanticLayer.Query, dataset: !ref prices, dimensions: [id], filters: [{ dimension: price, operator: eq, value: 0.7 }] }
+    inputs: &anyone { principal: null }
+  - name: listed
+    invoke: { kind: SemanticLayer.Query, dataset: !ref prices, dimensions: [id], filters: [{ dimension: price, operator: in, value: [0.1, 0.7, 9.9] }] }
+    inputs: *anyone
+  - name: above
+    invoke: { kind: SemanticLayer.Query, dataset: !ref prices, dimensions: [id], filters: [{ dimension: price, operator: gt, value: 0.1 }] }
+    inputs: *anyone
+  - name: from
+    invoke: { kind: SemanticLayer.Query, dataset: !ref prices, dimensions: [id], filters: [{ dimension: price, operator: gte, value: 0.7 }] }
+    inputs: *anyone
+  - name: below
+    invoke: { kind: SemanticLayer.Query, dataset: !ref prices, dimensions: [id], filters: [{ dimension: price, operator: lt, value: 0.7 }] }
+    inputs: *anyone
+  - name: upTo
+    invoke: { kind: SemanticLayer.Query, dataset: !ref prices, dimensions: [id], filters: [{ dimension: price, operator: lte, value: 0.1 }] }
+    inputs: *anyone
+  # Numbers the column could not hold.
+  - name: belowHuge
+    invoke: { kind: SemanticLayer.Query, dataset: !ref prices, dimensions: [id], filters: [{ dimension: price, operator: lt, value: 1.0e+300 }] }
+    inputs: *anyone
+  - name: equalHuge
+    invoke: { kind: SemanticLayer.Query, dataset: !ref prices, dimensions: [id], filters: [{ dimension: price, operator: eq, value: 1.0e+300 }] }
+    inputs: *anyone
+  - name: aboveTiny
+    invoke: { kind: SemanticLayer.Query, dataset: !ref prices, dimensions: [id], filters: [{ dimension: price, operator: gt, value: 1.0e-60 }] }
+    inputs: *anyone
+  # What an answer holds finds its own row again, a third of one included.
+  - { name: shown, invoke: { kind: SemanticLayer.Query, dataset: !ref prices, dimensions: [id, price] }, inputs: *anyone }
+  - name: shownAgain
+    invoke: { kind: SemanticLayer.Query, dataset: !ref prices, dimensions: [id] }
+    inputs: { principal: null, filters: [{ dimension: price, operator: eq, value: !cel "steps.shown.result.rows[3].price" }] }
+  - name: allShownAgain
+    invoke: { kind: SemanticLayer.Query, dataset: !ref prices, dimensions: [id] }
+    inputs: { principal: null, filters: [{ dimension: price, operator: in, value: !cel "steps.shown.result.rows.map(row, row.price)" }] }
+  # Whole numbers of such a column keep every digit, and find their own rows too.
+  - { name: wholes, invoke: { kind: SemanticLayer.Query, dataset: !ref wholes, dimensions: [value], measures: [largest] }, inputs: *anyone }
+  - name: wholesAgain
+    invoke: { kind: SemanticLayer.Query, dataset: !ref wholes, dimensions: [value] }
+    inputs: { principal: null, filters: [{ dimension: value, operator: in, value: !cel "steps.wholes.result.rows.map(row, row.value)" }] }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        equal: !cel "steps.equal.result.rows.map(row, row.id)"
+        listed: !cel "steps.listed.result.rows.map(row, row.id)"
+        above: !cel "steps.above.result.rows.map(row, row.id)"
+        from: !cel "steps.from.result.rows.map(row, row.id)"
+        below: !cel "steps.below.result.rows.map(row, row.id)"
+        upTo: !cel "steps.upTo.result.rows.map(row, row.id)"
+        belowHuge: !cel "steps.belowHuge.result.rows.map(row, row.id)"
+        equalHuge: !cel "steps.equalHuge.result.rows.map(row, row.id)"
+        aboveTiny: !cel "steps.aboveTiny.result.rows.map(row, row.id)"
+        shownAgain: !cel "steps.shownAgain.result.rows.map(row, row.id)"
+        allShownAgain: !cel "steps.allShownAgain.result.rows.map(row, row.id)"
+        wholes: !cel "steps.wholes.result.rows.map(row, [row.value, row.largest])"
+        wholesAgain: !cel "steps.wholesAgain.result.rows.map(row, row.value)"
+        shown: !cel "slice(steps.shown.result.rows, 0, 3)"
+      expected:
+        equal: [2]
+        listed: [1, 2]
+        above: [2, 3, 4]
+        from: [2, 3]
+        below: [1, 4]
+        upTo: [1]
+        belowHuge: [1, 2, 3, 4]
+        equalHuge: []
+        aboveTiny: [1, 2, 3, 4]
+        shownAgain: [4]
+        allShownAgain: [1, 2, 3, 4]
+        wholes: [[1000000, 1000000], [123456792, 123456792], [4611686018427387904, 4611686018427387904]]
+        wholesAgain: [1000000, 123456792, 4611686018427387904]
+        shown: [{ id: 1, price: 0.1 }, { id: 2, price: 0.7 }, { id: 3, price: 2.5 }]
+---
+kind: Telo.Sequence
+metadata: { name: timeLimits }
+steps:
+  - name: past
+    try:
+      - name: ask
+        invoke: { kind: SemanticLayer.Query, dataset: !ref endless, measures: [counted] }
+        inputs: { principal: null }
+      - { name: answered, throw: { code: ANSWERED, message: an endless question was answered } }
+    catch:
+      - name: refused
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_SEMANTIC_LAYER_TIMEOUT }
+  # The database is free again: one statement at a time runs on SQLite.
+  - name: afterwards
+    timeout: 5m
+    invoke: { kind: SemanticLayer.Query, dataset: !ref large, dimensions: [id] }
+    inputs: { principal: null }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.afterwards.result.rows", expected: [{ id: 1 }, { id: 2 }] }
+---
+kind: CacheMemory.Store
+metadata: { name: answers }
+---
+kind: Telo.JsonSchema
+metadata: { name: KeptOrder }
+schema: { type: object, additionalProperties: false, properties: { amount: { type: integer }, total: { type: [integer, "null"] } } }
+---
+kind: SemanticLayerSql.SelectDataset
+metadata: { name: asked }
+connection: !ref connection
+select: SELECT amount FROM kept_orders
+model: !ref KeptOrder
+dimensions: { amount: {} }
+measures: { total: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: amount } }
+cache: { store: !ref answers, ttl: 1h }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: askedRows }
+source: { kind: Sql.Query, connection: !ref connection }
+inputs: { sql: SELECT amount FROM kept_orders }
+rows: !cel "result.rows"
+model: !ref KeptOrder
+dimensions: { amount: {} }
+measures: { total: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: amount } }
+cache: { store: !ref answers, ttl: 1h }
+---
+kind: SemanticLayerSql.SelectDataset
+metadata: { name: unasked }
+connection: !ref connection
+select: SELECT amount FROM kept_orders
+model: !ref KeptOrder
+dimensions: { amount: {} }
+measures: { total: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: amount } }
+cache: { store: !ref answers, ttl: 1h, name: unasked }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: unaskedRows }
+source: { kind: Sql.Query, connection: !ref connection }
+inputs: { sql: SELECT amount FROM kept_orders }
+rows: !cel "result.rows"
+model: !ref KeptOrder
+dimensions: { amount: {} }
+measures: { total: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: amount } }
+cache: { store: !ref answers, ttl: 1h, name: unaskedRows }
+---
+# A transaction sees its own order in every answer, kept ones included, and undone it leaves none behind.
+kind: Telo.Sequence
+metadata: { name: transactions }
+steps:
+  - { name: create, invoke: { kind: Sql.Command, connection: !ref connection }, inputs: { sql: CREATE TABLE kept_orders (amount INTEGER) } }
+  - { name: first, invoke: { kind: Sql.Command, connection: !ref connection }, inputs: { sql: INSERT INTO kept_orders (amount) VALUES (1) } }
+  - { name: beforeAsked, invoke: { kind: SemanticLayer.Query, dataset: !ref asked, measures: [total] }, inputs: { principal: null } }
+  - { name: beforeAskedRows, invoke: { kind: SemanticLayer.Query, dataset: !ref askedRows, measures: [total] }, inputs: { principal: null } }
+  - name: undone
+    try:
+      - name: transaction
+        invoke:
+          kind: Sql.Transaction
+          connection: !ref connection
+          steps:
+            kind: Telo.Sequence
+            steps:
+              - { name: second, invoke: { kind: Sql.Command, connection: !ref connection }, inputs: { sql: INSERT INTO kept_orders (amount) VALUES (10) } }
+              - { name: withinAsked, invoke: { kind: SemanticLayer.Query, dataset: !ref asked, measures: [total] }, inputs: { principal: null } }
+              - { name: withinAskedRows, invoke: { kind: SemanticLayer.Query, dataset: !ref askedRows, measures: [total] }, inputs: { principal: null } }
+              - { name: withinUnasked, invoke: { kind: SemanticLayer.Query, dataset: !ref unasked, measures: [total] }, inputs: { principal: null } }
+              - { name: withinUnaskedRows, invoke: { kind: SemanticLayer.Query, dataset: !ref unaskedRows, measures: [total] }, inputs: { principal: null } }
+              - name: verify
+                invoke: { kind: Assert.Equals }
+                inputs: { actual: !cel "steps.withinAsked.result.rows + steps.withinAskedRows.result.rows + steps.withinUnasked.result.rows + steps.withinUnaskedRows.result.rows", expected: [{ total: 11 }, { total: 11 }, { total: 11 }, { total: 11 }] }
+              - { name: undo, throw: { code: UNDONE, message: the order is taken back } }
+    catch:
+      - { name: thrown, invoke: { kind: Assert.Equals }, inputs: { actual: !cel "error.code", expected: UNDONE } }
+  - { name: afterAsked, invoke: { kind: SemanticLayer.Query, dataset: !ref asked, measures: [total] }, inputs: { principal: null } }
+  - { name: afterAskedRows, invoke: { kind: SemanticLayer.Query, dataset: !ref askedRows, measures: [total] }, inputs: { principal: null } }
+  - { name: afterUnasked, invoke: { kind: SemanticLayer.Query, dataset: !ref unasked, measures: [total] }, inputs: { principal: null } }
+  - { name: afterUnaskedRows, invoke: { kind: SemanticLayer.Query, dataset: !ref unaskedRows, measures: [total] }, inputs: { principal: null } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.afterAsked.result.rows + steps.afterAskedRows.result.rows + steps.afterUnasked.result.rows + steps.afterUnaskedRows.result.rows", expected: [{ total: 1 }, { total: 1 }, { total: 1 }, { total: 1 }] }

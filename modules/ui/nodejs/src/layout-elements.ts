@@ -1,6 +1,8 @@
 import type { RuntimeResource } from "@telorun/sdk";
+import { together } from "./delivery-deferred.js";
 import { destinationAt } from "./destination.js";
 import { deliveredWhen, elementController, preparedElement, withoutAbsent, type PlacedFields, type PreparationSite } from "./element-controller.js";
+import { gridSpans, type GridCellSpans } from "./grid-spans.js";
 import { prepareElements, type PreparedElements } from "./prepared-elements.js";
 import type { PressConfig } from "./press.js";
 import { sourceKeys } from "./source-keys.js";
@@ -23,6 +25,28 @@ const container = (type: "box" | "stack" | "columns") => async (resource: Contai
 export const BoxController = elementController("Box", container("box"));
 export const StackController = elementController("Stack", container("stack"));
 export const ColumnsController = elementController("Columns", container("columns"));
+
+type GridResource = RuntimeResource & PlacedFields & { cells: (GridCellSpans & { content: unknown })[] };
+
+export const GridController = elementController<GridResource>("Grid", async (resource, { ctx, roots, where }) =>
+  preparedElement(resource, ctx, async () => {
+    const cells: { spans: ReturnType<typeof gridSpans>; content: PreparedElements }[] = [];
+    for (const [index, cell] of resource.cells.entries()) {
+      const content = await prepareElements(cell.content, { at: `/cells/${index}/content`, roots, where: `${where}.cells[${index}].content` }, ctx);
+      cells.push({ spans: gridSpans(cell), content });
+    }
+    return {
+      fields: {},
+      holds: cells.map(({ content }) => content),
+      node: async (own, bindings, context) => {
+        const delivered = await together(cells.map(({ content }) => content.deliver(bindings, context)));
+        const drawn = cells.flatMap(({ spans }, index) => delivered[index]!.map((content) => ({ ...spans, content })));
+        // A grid with no cell delivered is left out, like an element switched off.
+        return drawn.length === 0 ? undefined : { type: "grid", cells: drawn };
+      },
+    };
+  }),
+);
 
 type BarResource = RuntimeResource & PlacedFields & { start?: unknown[] | null; center?: unknown[] | null; end?: unknown[] | null };
 
@@ -69,6 +93,19 @@ export const TabsController = elementController<TabsResource>("Tabs", async (res
         // A row of tabs with none delivered is left out, like an element switched off.
         return tabs.length === 0 ? undefined : { type: "tabs", tabs, ...withoutAbsent({ address }), size: size ?? null };
       },
+    };
+  }),
+);
+
+type CollapsibleResource = RuntimeResource & Omit<PlacedFields, "style"> & { text: unknown; open?: boolean | null; children: unknown[] };
+
+export const CollapsibleController = elementController<CollapsibleResource>("Collapsible", async (resource, { ctx, roots, where }) =>
+  preparedElement(resource, ctx, async () => {
+    const children = await prepareElements(resource.children, { at: "/children", roots, where: `${where}.children` }, ctx);
+    return {
+      fields: { text: resource.text },
+      holds: [children],
+      node: async ({ text }, bindings, context) => ({ type: "collapsible", text, open: resource.open ?? false, children: await children.deliver(bindings, context) }),
     };
   }),
 );

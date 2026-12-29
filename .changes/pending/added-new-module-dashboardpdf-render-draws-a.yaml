@@ -1,0 +1,5 @@
+units:
+  modules/dashboard-pdf: Added
+body: "New module: `DashboardPdf.Render` draws a dashboard as a PDF without a browser,
+  with vector charts, tables repeating their header, a header and footer, in the
+  caller's language and view."

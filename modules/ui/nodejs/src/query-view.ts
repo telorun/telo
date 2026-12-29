@@ -15,7 +15,7 @@ type QueryViewResource = RuntimeResource & PlacedFields & { query: unknown; cont
 const DEFAULT_LOADING: SpecNode = { type: "text", text: uiText("loading"), style: "muted", fill: false };
 
 /** The roots each list of a query view reads: `data` in `content`, `error` in
- *  `failure`, the query's own `query` and `form` in all three, over the ones
+ *  `failure` and the `data` drawn above it, null where none is, the query's own `query` and `form` in all three, over the ones
  *  bound around it. */
 function listRoots(spec: QuerySpec, formSchema: JsonSchema | undefined, { form: around, ...outer }: RootSchemas) {
   const shared: RootSchemas = {
@@ -25,7 +25,7 @@ function listRoots(spec: QuerySpec, formSchema: JsonSchema | undefined, { form: 
     // A query naming no form withholds `form`, even where an enclosing query names one.
     ...(formSchema ? { form: formSchema } : {}),
   };
-  return { content: { ...shared, data: spec.schema }, loading: shared, failure: { ...shared, error: REQUEST_ERROR } };
+  return { content: { ...shared, data: spec.schema }, loading: shared, failure: { ...shared, error: REQUEST_ERROR, data: { ...spec.schema, type: ["object", "null"] } } };
 }
 
 export const QueryViewController = elementController<QueryViewResource>("QueryView", async (resource, { ctx, roots, where }) =>

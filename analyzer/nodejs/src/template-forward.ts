@@ -825,6 +825,12 @@ export class ViewWriter {
     return this.own.byPlace;
   }
 
+  /** Whether the body, or the mapping, holding the view's entry is `definition`'s. */
+  isOf(definition: ResourceManifest): boolean {
+    const { name, source } = this.own.writtenBy;
+    return definition.metadata?.name === name && (definition.metadata as { source?: unknown } | undefined)?.source === source;
+  }
+
   /** What wrote the value the view holds at `path`. */
   at(path: string): WrittenInBody {
     const from = upstreamPathOf(this.links, path, "");

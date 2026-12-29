@@ -1,9 +1,12 @@
 import { isTextRecord, RuntimeError } from "@telorun/sdk";
+import { requiredName } from "./declared-names.js";
 import { errorNode } from "./node-judge.js";
 import { isLiteralLeaf, isPlainObject } from "./delivered-locations.js";
 
-/** Where an application serves a declaration: its address, or why it has none, worded to follow "the link 'text' ". */
-export type LinkTarget = { address: string } | { dead: string };
+/** What a link leads to: the address an application serves its declaration at, the `<Module>.<name>` an answer names it by, or why it has none, worded to follow "the link 'text' ". */
+export type LinkTarget = { address: string } | { page: string } | { dead: string };
+
+type Resolve = (declaration: string, name: string | undefined, of: "page" | "router", page: string | undefined) => LinkTarget;
 
 /** Thrown at the link that has no address, and caught at the nearest node or navigation entry. */
 class DeadLink extends Error {}
@@ -31,19 +34,22 @@ const OMIT = Symbol("omit");
  * which also loses a group it empties; `dead` is told why each time. The one
  * reader of a link's declaration, so no served document holds one.
  */
-export function addressedLinks<T>(document: T, resolve: (declaration: string, name: string | undefined, of: "page" | "router") => LinkTarget, dead: (message: string) => void): T {
-  const target = (declaration: string, name: string | undefined, of: "page" | "router"): string => {
-    const found = resolve(declaration, name, of);
+export function addressedLinks<T>(document: T, resolve: Resolve, dead: (message: string) => void): T {
+  /** The link in place of a record holding a declaration. */
+  const target = ({ declaration, name, of, page }: Record<string, unknown>): { address: string } | { page: string } => {
+    const text = (value: unknown) => (typeof value === "string" ? value : undefined);
+    const found = resolve(declaration as string, text(name), of === "router" ? "router" : "page", text(page));
     if ("dead" in found) throw new DeadLink(found.dead);
-    return found.address;
+    return found;
   };
 
   const walkEntry = (entry: Record<string, unknown>, outer: string | undefined): unknown => {
     const label = sourceText(entry) ?? outer;
     try {
       if (entry.type === "page" && typeof entry.declaration === "string") {
-        const { declaration, name, ...rest } = entry;
-        return { ...rest, path: target(declaration, typeof name === "string" ? name : undefined, "page") };
+        const { declaration, name, page, ...rest } = entry;
+        const found = target({ declaration, name, page });
+        return { ...rest, path: "page" in found ? found : found.address };
       }
       if (entry.type === "group" && Array.isArray(entry.items)) {
         const items = walk(entry.items, label) as unknown[];
@@ -73,7 +79,8 @@ export function addressedLinks<T>(document: T, resolve: (declaration: string, na
     const out: Record<string, unknown> = {};
     for (const [key, member] of Object.entries(record)) {
       if (key === "path" && isPlainObject(member) && typeof member.declaration === "string") {
-        out[key] = { value: target(member.declaration, typeof member.name === "string" ? member.name : undefined, member.of === "router" ? "router" : "page") };
+        const found = target(member);
+        out[key] = "page" in found ? found : { value: found.address };
       } else out[key] = walk(member, label);
     }
     return out;
@@ -94,4 +101,13 @@ export function addressedLinks<T>(document: T, resolve: (declaration: string, na
   const done = walk(document, undefined);
   if (done === OMIT) throw new RuntimeError("ERR_UI_PAGE_UNROUTED", "A link by reference stands outside any node or navigation entry, so it cannot be left out.");
   return done as T;
+}
+
+/** Nodes as an address answers them after the page is delivered: every link by reference as the `<Module>.<name>` the page looks up in its application's `pageAddresses`, a handle being this process's alone. */
+export function linkedByName<T>(nodes: T): T {
+  return addressedLinks(
+    nodes,
+    (declaration, name, of, page) => ({ page: requiredName(page, name ?? of) }),
+    () => {},
+  );
 }

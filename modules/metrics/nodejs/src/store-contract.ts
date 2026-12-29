@@ -140,10 +140,13 @@ export interface ReadPointsRequest extends SeriesSelection {
   maxPoints: number;
 }
 
-/** A read; `exceeded` names the bound the source stopped at, and the series are then incomplete. */
+/**
+ * A read; `exceeded` names the bound the source stopped at, and the series are then incomplete.
+ * `duration` is answered by {@link MetricsBoundedReadSource.readPointsWithin} alone.
+ */
 export interface ReadPointsResult {
   series: StoredSeries[];
-  exceeded?: "series" | "points";
+  exceeded?: "series" | "points" | "duration";
 }
 
 export interface ListSeriesRequest extends SeriesSelection {
@@ -152,7 +155,8 @@ export interface ListSeriesRequest extends SeriesSelection {
 
 export interface ListSeriesResult {
   series: SeriesDescriptor[];
-  exceeded?: "series";
+  /** `duration` is answered by {@link MetricsBoundedReadSource.listSeriesWithin} alone. */
+  exceeded?: "series" | "duration";
 }
 
 /**
@@ -165,6 +169,21 @@ export interface MetricsSource {
   readPoints(request: ReadPointsRequest, ctx?: InvokeContext): Promise<ReadPointsResult>;
   /** Every series with a point in the window, without its points. */
   listSeries(request: ListSeriesRequest, ctx?: InvokeContext): Promise<ListSeriesResult>;
+}
+
+/**
+ * A source that can end a read and a listing: at a time limit, or when its caller leaves.
+ * Optional, both members or neither; a consumer that needs them tests with
+ * {@link boundsSourceReads} when it is created.
+ */
+export interface MetricsBoundedReadSource extends MetricsSource {
+  /**
+   * `readPoints` for at most `timeoutMs` milliseconds, answering `exceeded: "duration"` once
+   * they pass. The read must have stopped where it runs, not only be waited for no longer.
+   */
+  readPointsWithin(request: ReadPointsRequest, timeoutMs: number, ctx?: InvokeContext): Promise<ReadPointsResult>;
+  /** `listSeries` under the same bound as {@link readPointsWithin}. */
+  listSeriesWithin(request: ListSeriesRequest, timeoutMs: number, ctx?: InvokeContext): Promise<ListSeriesResult>;
 }
 
 /** A store: a source that also accepts points. */
@@ -192,6 +211,13 @@ export function isMetricsSource(value: unknown): value is MetricsSource {
   );
 }
 
+/** True for a source that can end a read and a listing at a limit. */
+export function boundsSourceReads(value: unknown): value is MetricsBoundedReadSource {
+  if (!isMetricsSource(value)) return false;
+  const bounded = value as Partial<MetricsBoundedReadSource>;
+  return typeof bounded.readPointsWithin === "function" && typeof bounded.listSeriesWithin === "function";
+}
+
 export function isMetricsStore(value: unknown): value is MetricsStore {
   return (
     isMetricsSource(value) &&
@@ -211,3 +237,6 @@ export const ERR_METRICS_EXPRESSION_INVALID = "ERR_METRICS_EXPRESSION_INVALID";
 
 /** A selector's `component` on an instrument that has none (only a histogram has buckets, a count and a sum). */
 export const ERR_METRICS_COMPONENT_INVALID = "ERR_METRICS_COMPONENT_INVALID";
+
+/** A selector reading a histogram instrument whole, with nothing above it turning it into a number. */
+export const ERR_METRICS_HISTOGRAM_NOT_REDUCED = "ERR_METRICS_HISTOGRAM_NOT_REDUCED";

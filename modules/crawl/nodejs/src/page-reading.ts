@@ -1,6 +1,7 @@
 import { resolveUrl, writeUrlText, type UrlValue } from "@telorun/sdk";
 import { extractFields, type Field, type Parsed } from "@telorun/html";
 import type { PreparedPageType, PreparedSite } from "./declared-site.js";
+import type { PageCost } from "./page-cost.js";
 
 /**
  * What a site's rules read from a parsed page — its page type and the links its
@@ -23,12 +24,18 @@ function matchesSelector(selector: string, document: Parsed): boolean {
 }
 
 /** The first of the site's page types the page matches: its URL patterns, selector and `match.when`, all of them. */
-export function pageTypeOf(site: PreparedSite, urlText: string, document: Parsed, page: Record<string, unknown>): PreparedPageType | undefined {
+export function pageTypeOf(
+  site: PreparedSite,
+  urlText: string,
+  document: Parsed,
+  page: Record<string, unknown>,
+  cost: PageCost,
+): PreparedPageType | undefined {
   return site.pageTypes.find(
     (candidate) =>
       candidate.matchesUrl(urlText) &&
       (candidate.selector === undefined || matchesSelector(candidate.selector, document)) &&
-      candidate.when(page),
+      candidate.when(page, cost),
   );
 }
 
@@ -43,6 +50,7 @@ export function offeredLinks(
   page: Record<string, unknown>,
   normalize: (url: UrlValue) => UrlValue,
   maxLinks: number,
+  cost: PageCost,
 ): { offered: Link[]; dropped: number } {
   const found = extractFields(
     {
@@ -58,6 +66,7 @@ export function offeredLinks(
     },
     document,
   ).links as Array<{ href: string | null; text: string; rel: string | null }>;
+  cost.forLinks(found.length);
   const base = document.baseUrl ?? (page.url as UrlValue);
   const offered = new Map<string, Link>();
   const seen = new Set<string>();
@@ -72,7 +81,7 @@ export function offeredLinks(
     if (offered.size >= maxLinks || site.scope.refusal(url)) continue;
     const rel = (candidate.rel ?? "").toLowerCase().split(/\s+/).filter(Boolean);
     const link: Link = { url, text: candidate.text.trim().slice(0, LINK_TEXT_MAX), rel, nofollow: rel.includes("nofollow") };
-    if (!site.follow(url, page, page.pageType as string | null)) continue;
+    if (!site.follow(url, page, page.pageType as string | null, cost)) continue;
     offered.set(text, link);
   }
   return { offered: [...offered.values()], dropped: seen.size - offered.size };

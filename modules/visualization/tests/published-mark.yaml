@@ -1,0 +1,40 @@
+# A mark a library publishes is drawn with by another module holding it: the instance
+# answers the file of the library that declares it, not of the module asking.
+kind: Telo.Application
+metadata: { name: PublishedMark, version: 1.0.0 }
+imports:
+  Assert: ../../assert
+  AcmeMarks: ./__fixtures__/acme-marks
+  DrawingReader: ./__fixtures__/drawing-reader
+targets:
+  - name: draw
+    invoke: { kind: DrawingReader.Draw, drawing: !ref AcmeMarks.lollipop }
+    inputs: { rows: [{ x: 1, y: 40 }] }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.draw.result"
+      expected:
+        abi: visualization_scene-1
+        export: lollipop
+        settings: [radius]
+        shapes:
+          - type: group
+            datum: 0
+            children:
+              - { type: path, d: "M10,100V60", stroke: "#0072b2" }
+              - { type: path, d: "M4,60a6,6 0 1 0 12,0a6,6 0 1 0 -12,0Z", fill: "#0072b2" }
+  - name: aboveZero
+    invoke: { kind: DrawingReader.Draw, drawing: !ref AcmeMarks.lollipop }
+    inputs: { low: 10, high: 40, rows: [{ x: 1, y: 25 }] }
+  - name: belowZero
+    invoke: { kind: DrawingReader.Draw, drawing: !ref AcmeMarks.lollipop }
+    inputs: { low: -40, high: -10, rows: [{ x: 1, y: -25 }] }
+  - name: aroundZero
+    invoke: { kind: DrawingReader.Draw, drawing: !ref AcmeMarks.lollipop }
+    inputs: { low: -100, high: 100, rows: [{ x: 1, y: -50 }] }
+  - name: withinItsArea
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "[steps.aboveZero, steps.belowZero, steps.aroundZero].map(drawn, drawn.result.shapes[0].children[0].d)"
+      expected: ["M10,100V50", "M10,0V50", "M10,50V75"]

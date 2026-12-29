@@ -1,0 +1,9 @@
+units:
+  modules/ui-react-conformance: Added
+body: >-
+  `CheckTheme` checks the parts of charts, fragments and grids. A theme styling
+  `time-series-*` parts styles the `chart-*` parts instead.
+
+  - `gap`, `grid` or `place-self` setting a property the renderer reserves is reported.
+
+  - `color.chart-1` to `color.chart-8` need a value in every theme.

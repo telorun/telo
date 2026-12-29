@@ -1,0 +1,220 @@
+kind: Telo.Library
+lang: en
+metadata:
+  name: DashboardPdf
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Visualization, Data]
+  description: >-
+    Turns a dashboard into a PDF without a browser, for a nightly or monthly report sent
+    by email: charts as vector drawings, tables whose header repeats on every page, notes
+    and titles as selectable text, a header and a footer, in the reader's language and as
+    that reader is allowed to see it.
+requires: { telo: ">=unreleased" }
+imports: { Dashboards: ../dashboard, Font: ../font, PdfMake: ../pdfmake, Auth: ../auth }
+# The report's own words, one catalog per language.
+include: [./translations/de.yaml, ./translations/es.yaml, ./translations/fr.yaml, ./translations/hi.yaml, ./translations/it.yaml, ./translations/ja.yaml, ./translations/ko.yaml, ./translations/nl.yaml, ./translations/pl.yaml, ./translations/pt.yaml, ./translations/ru.yaml, ./translations/tr.yaml, ./translations/uk.yaml, ./translations/zh.yaml]
+exports:
+  kinds: [Render, Translations]
+  resources: [chineseTranslations, dutchTranslations, frenchTranslations, germanTranslations, hindiTranslations, italianTranslations, japaneseTranslations, koreanTranslations, polishTranslations, portugueseTranslations, russianTranslations, spanishTranslations, turkishTranslations, ukrainianTranslations]
+---
+kind: Telo.KeyedTranslations
+metadata: { name: Translations }
+keys:
+  notDrawn:
+    message: This part is only shown on the page.
+    description: Stands in a report in the place of a part of the interface, which cannot be drawn there.
+  leftOut:
+    message: Only the first {$count} are shown.
+    values: { count: { type: integer } }
+    description: Said under repeated panels where values past the limit are left out.
+  rowsLeftOut:
+    message: Only the first {$count} of {$total} rows are shown.
+    values: { count: { type: integer }, total: { type: integer } }
+    description: Said under a table whose lines past what one report holds are left out.
+---
+kind: Telo.Definition
+metadata:
+  name: Render
+  description: >-
+    Draws a dashboard as a PDF, as the given caller sees it, and answers its bytes. A panel
+    that fails says why in its place and the others are drawn.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/dashboard-pdf.mjs&local_path=./nodejs/src/index.ts#Render]
+throws:
+  codes:
+    ERR_DASHBOARD_FORBIDDEN: { description: The policy denies viewing the dashboard., retryable: false }
+    ERR_DASHBOARD_NOT_FOUND: { description: No dashboard of that name., retryable: false }
+    ERR_DASHBOARD_INVALID:
+      description: "The dashboard cannot be drawn: a saved one no longer fits its catalog outside of every panel, or a declared one has a computed default it cannot start with. `issues` holds every error."
+      retryable: false
+      data:
+        type: object
+        additionalProperties: false
+        required: [issues]
+        properties:
+          issues:
+            type: array
+            items:
+              type: object
+              additionalProperties: false
+              required: [pointer, code, message]
+              properties: { pointer: { type: string }, code: { type: string }, rule: { type: string }, message: { type: string } }
+    ERR_DASHBOARD_LIMIT_EXCEEDED:
+      description: "The saved document is past what a dashboard may hold: 256 KiB, 30,000 values, 200 panels, 1,000 parts, 5,000 expressions, 300 questions. A panel alone past a bound says so in its place."
+      displayMessage: This dashboard asks for more than is allowed.
+      retryable: false
+      data:
+        type: object
+        additionalProperties: false
+        required: [limit, maximum]
+        properties:
+          limit: { description: What there is too much of., type: string, enum: [bytes, values, expressions, panels, parts, queries] }
+          maximum: { type: integer }
+          actual: { description: "How much there is, where it was counted.", type: integer }
+    ERR_DASHBOARD_STORE_UNAVAILABLE:
+      description: The store failed; its failure is the cause.
+      displayMessage: Dashboards cannot be reached right now. Try again later.
+    ERR_DASHBOARD_POLICY_UNAVAILABLE:
+      description: The policy failed, so nothing was decided; its failure is the cause.
+      displayMessage: Whether you may do this could not be checked. Try again later.
+    ERR_FONT_LANGUAGE_UNSUPPORTED: { description: "The typeface holds no letter of the language the report is written in.", retryable: false }
+    ERR_RENDER_FAILED: { description: "The PDF could not be laid out, such as margins that leave no room, a style no node may name, a locale that is no language tag, or a font file that cannot be read." }
+    ERR_RENDER_LIMIT_EXCEEDED:
+      description: Drawing the PDF took more than 300 s in its thread, or more than 1024 MiB of memory.
+      displayMessage: This document is too large to draw.
+      retryable: false
+      data:
+        type: object
+        additionalProperties: false
+        required: [limit, maximum]
+        properties:
+          limit: { description: What ran out., type: string, enum: [time, memory] }
+          maximum: { description: "The bound, in seconds or MiB.", type: integer }
+    ERR_RENDER_OVERLOADED:
+      description: 100 calls already wait to draw a PDF, so this one drew nothing.
+      displayMessage: Too many documents are being drawn right now. Try again later.
+      data:
+        type: object
+        additionalProperties: false
+        required: [maximum]
+        properties: { maximum: { description: How many calls may wait., type: integer } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [catalog]
+  x-telo-text-keys: [Self.Translations]
+  examples: [{ catalog: !ref catalog, pageSize: A4, pageOrientation: landscape }]
+  x-telo-context:
+    type: object
+    properties:
+      inputs: &inputs
+        x-telo-context-eval: runtime
+        type: object
+        additionalProperties: false
+        properties:
+          dashboard: { type: string }
+          parameters: { type: object, additionalProperties: { type: [string, number, boolean, "null"] } }
+          principal: { anyOf: [{ $ref: "telo://Auth/Principal" }, { type: "null" }] }
+          timeZone: { type: [string, "null"] }
+  properties:
+    catalog: { title: Catalog, description: The catalog of the dashboards., x-telo-ref: { kind: Dashboards.Catalog, use: dependency } }
+    pageSize:
+      title: Page size
+      description: A named size, or explicit dimensions in points.
+      anyOf:
+        - type: string
+          enum: [A0, A1, A2, A3, A4, A5, A6, LETTER, LEGAL, TABLOID, EXECUTIVE]
+        - type: object
+          additionalProperties: false
+          required: [width, height]
+          properties: { width: { type: number }, height: { type: number } }
+      default: A4
+    pageOrientation: { title: Page orientation, type: string, enum: [portrait, landscape], default: portrait }
+    pageMargins:
+      title: Page margins
+      description: "[left, top, right, bottom], [horizontal, vertical], or one value for all four."
+      type: array
+      items: { type: number }
+      minItems: 1
+      maxItems: 4
+      not: { minItems: 3, maxItems: 3 }
+    header:
+      title: Header
+      description: Repeated at the top of every page, evaluated for each over `inputs`, `page` (from 1) and `pageCount`.
+      type: array
+      items: { $ref: "telo://PdfMake/Node" }
+      x-telo-eval: runtime
+      x-telo-context: &perPage
+        type: object
+        properties:
+          inputs: *inputs
+          page: { x-telo-context-eval: runtime, type: integer, minimum: 1 }
+          pageCount: { x-telo-context-eval: runtime, type: integer, minimum: 1 }
+    footer:
+      title: Footer
+      description: Repeated at the bottom of every page, evaluated for each over `inputs`, `page` (from 1) and `pageCount`.
+      type: array
+      items: { $ref: "telo://PdfMake/Node" }
+      x-telo-eval: runtime
+      x-telo-context: *perPage
+    font:
+      title: Font
+      description: The type the report is set in. Omitted, Roboto.
+      type: object
+      additionalProperties: false
+      properties:
+        size: { title: Size, description: The size of its text in points., type: number, exclusiveMinimum: 0, default: 12 }
+        family:
+          title: Family
+          description: The typeface embedded, which charts are measured in too. It needs face bytes.
+          x-telo-ref: { kind: Font.Family, use: dependency }
+    locale: { title: Locale, description: "The language numbers, dates and texts are written in. Omitted, the application's own.", x-telo-eval: runtime, type: string, format: language-tag }
+  x-telo-resource-rules:
+    # The languages of `language-coverage.ts` that Roboto holds no letter of; a test keeps the two equal.
+    - condition: !cel >-
+        !has(self.locale) || (has(self.font) && has(self.font.family))
+        || !(self.locale.matches('(?i)^[a-z]{2,3}-[a-z]{4}(-|$)')
+             ? self.locale.matches('(?i)^[a-z]{2,3}-(arab|armn|beng|deva|ethi|geor|gujr|guru|hang|hani|hans|hant|hebr|hira|jpan|kana|khmr|knda|kore|laoo|mlym|mymr|orya|sinh|taml|telu|thaa|thai|tibt)(-|$)')
+             : self.locale.matches('(?i)^(am|ar|as|bho|bn|bo|ckb|doi|dv|dz|fa|gu|he|hi|hy|ja|ka|km|kn|ko|kok|lo|mai|ml|mr|my|ne|or|pa|ps|sa|sd|si|ta|te|th|ti|ug|ur|yi|yue|zh)(-|$)'))
+      code: FONT_LANGUAGE_UNSUPPORTED
+      message: !interpolate >-
+        is written in '${{ self.locale }}', and Roboto, the type used without `font.family`, holds no letter of it.
+        Give `font.family` a `Font.Family` that does. Roboto cannot write am, ar, as, bho, bn, bo, ckb, doi, dv, dz, fa, gu, he, hi, hy, ja, ka, km, kn, ko, kok, lo, mai, ml, mr, my, ne, or, pa, ps, sa, sd, si, ta, te, th, ti, ug, ur, yi, yue, zh.
+    - resolve: [/font/family]
+      condition: !cel "!has(self.font) || !has(self.font.family) || (has(self.font.family.faces) && has(self.font.family.faces.normal))"
+      code: FONT_FACE_MISSING
+      message: names a typeface with no face bytes, and a PDF embeds the type it is set in. Give the family at least a `normal` face with `!include-bytes`.
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [dashboard, principal]
+    properties:
+      dashboard: { description: "The dashboard's `name`.", type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9_-]*$", maxLength: 128 }
+      parameters:
+        description: "Its parameters by name, a period by its name too. One left out has its default, and null or an empty text clears one."
+        type: object
+        additionalProperties: { type: [string, number, boolean, "null"] }
+      principal: { description: "Whose dashboard it is drawn as: the policy is asked and every dataset is read as them; null for nobody signed in.", anyOf: [{ $ref: "telo://Auth/Principal" }, { type: "null" }] }
+      timeZone: { description: "Where days begin for a dashboard with no `timeZone` of its own; null or omitted, UTC.", type: [string, "null"], format: time-zone }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [bytes, dashboard, version, title, timeZone, missingCharacters, truncated]
+    properties:
+      bytes: { title: Bytes, description: The PDF., x-telo-type: Telo.Bytes }
+      dashboard: { description: "The dashboard's `name`.", type: string }
+      version: { description: The version drawn; null for a declared one., type: [integer, "null"] }
+      title: { description: "Its title, written out.", type: string }
+      timeZone: { description: The zone its days begin in., type: string }
+      missingCharacters:
+        title: Missing characters
+        description: The distinct characters the typeface has no glyph for, each drawn as a box; empty when none.
+        type: array
+        items: { type: string }
+      truncated: { title: Truncated, description: Whether a table or a repeat of the report leaves something out., type: boolean }

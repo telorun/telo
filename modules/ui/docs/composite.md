@@ -2,7 +2,7 @@
 
 A piece of interface with its own configuration.
 An abstract [`Ui.Element`](elements.md): `Ui.View`, `Ui.Listing`, `Ui.Form`,
-`Ui.Filters`, `Ui.Chat`, `Ui.SplitView`, `Ui.TimeSeriesChart` and `Ui.Component`
+`Ui.Filters`, `Ui.Chat`, `Ui.SplitView`, `Ui.Chart` and `Ui.Component`
 extend it, and so can a kind of your own.
 
 A composite is placed as any element is, inline or by `!ref`, and wrapped in a
@@ -20,7 +20,7 @@ JSON Schema of each root bound where it is placed, and answers:
 | Field | |
 | --- | --- |
 | `node` | the `Ui.SpecNode` to draw. Optional: a composite with nothing to show answers none, and whoever placed it leaves it out, exactly like a node whose `when` is false. |
-| `assets` | the files a browser must load for it: `{ digest, name, file, mediaType }` each, where `digest` is the hex SHA-256 the file is addressed by, `name` its path below that, and `file` its absolute path on the host. |
+| `assets` | the files a browser must load for it: `{ digest, name, mediaType, file }` each, where `digest` is the hex SHA-256 the file is addressed by, `name` its path below that, and `file` its absolute path on the host. A file that is no file of the host has its bytes in `body` instead. |
 | `delivery` | [whether the answer may differ on another delivery](elements.md#when-it-is-called-delivery): `static`, the same on every one, when left out. A kind declaring an `outputType` of its own that omits it counts as `dynamic`. |
 | `reason` | why a `deferred` answer cannot be drawn yet |
 
@@ -82,7 +82,8 @@ its own controller. Among what it exports:
 | `SpecTranslator` | `new SpecTranslator({ root, resolve }, translate)` over the registered `Ui.SpecNode` schema and a lookup of the shapes it names: `.node(node)` returns a provided node with every text record replaced by what `translate(record)` returns — found by following the schema, a `{ text, values }` text flattened to the translation with `values` beside it, a keyed text left as it is. See [Texts and translation](texts.md#what-a-renderer-receives). |
 | `KeyedText` (type) | A keyed text as a provided node carries it, `{ set, key }`: `set` the canonical kind of a keyed translation set (`Ui.Translations` for `ui`'s own texts), `key` one of its keys. |
 | `entryAssets(entry)` | Turns a built browser entry — what `ctx.resolveBrowserEntry` / `ctx.resolveControllerBrowserEntry` return — into `{ module, assets }`: the entry file and every file built beside it as `assets`, and the entry's own address as `module`. |
-| `AssetFile` (type) | One file of `assets`: `{ digest, name, file, mediaType }`, as in the table above. |
+| `AssetFile` (type) | One file of `assets`: `{ digest, name, mediaType, file?, body? }`, as in the table above. |
+| `ChartReader.read(value, at, ctx, owner)` / `ChartPart`, `ChartAnswer` (types) | A chart or a mark held by a slot that only reads it (`use: schema`), as a [`chart` node](nodes.md#chart) carries it: `part`, and in `assets` the files of the drawing functions and the outlines it names. `at` is the JSON Pointer of the slot, `owner` the resource a refusal names. |
 | `AssetRef` (type) | An address, `{ digest, name }`. |
 | `isPage(instance)` / `PageInstance` (type) | Recognises a [`Ui.Page`](page.md) a router holds: `invoke({ request, defaults? }, context?)` — `defaults` the application's `Ui.Defaults`, read for the width the page declares none of — answers the page for one request, `snapshot()` its `{ path, title, query, assets }` and `headerReads()` the request headers its expressions read — `*` when it places an element called through `invoke` for each request, whose contract takes one. |
 | `isPageLayout(instance)` / `PageLayoutInstance`, `AssetsReading` (types) | Recognises a [`Ui.PageLayout`](page-layout.md): `invoke({ request, defaults? }, context?)` answers `{ width, header, aside?, footer }` for one request, `snapshot()` its `{ assets }`. |

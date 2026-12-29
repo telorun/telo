@@ -1,0 +1,13 @@
+# A page shows a dashboard its catalog declares, or any where users save their own; a copy is of one.
+kind: Telo.Application
+metadata: { name: UnknownDashboardTest, version: 1.0.0 }
+imports: { Assert: ../../assert }
+targets: [!ref refused]
+---
+kind: Assert.Manifest
+metadata: { name: refused }
+source: ./__fixtures__/unknown-dashboard/telo.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "DashboardUi.View/misspelt: shows the dashboard 'sale', which its catalog does not declare, and without a `store` none can be saved. It declares sales." }
+    - { code: SCHEMA_VIOLATION, message: "DashboardUi.Editor/copyOfNothing" }

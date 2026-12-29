@@ -1,0 +1,22 @@
+# A dataset a library owns, over the records of whichever branch its importer names.
+kind: Telo.Library
+metadata:
+  name: BranchVisits
+  version: 1.0.0
+  description: >-
+    Test fixture: a cached dataset that an application importing this library twice holds twice.
+imports: { SemanticLayer: ../../.., Cache: ../../../../cache }
+variables: { branch: { type: string, description: The branch whose visits these are. } }
+resources: { store: { kind: Cache.Store, description: Where answers are kept. } }
+exports: { resources: [visits] }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: visits }
+source: { kind: Telo.Value, value: { rows: [{ branch: !cel "variables.branch" }] } }
+rows: !cel "result.rows"
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { branch: { type: string } } }
+dimensions: { branch: {} }
+measures: {}
+cache: { store: !ref store, ttl: 1h }

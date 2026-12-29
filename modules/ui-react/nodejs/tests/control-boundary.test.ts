@@ -4,6 +4,7 @@ import { parseAllDocuments } from "yaml";
 import { DESIGN_TOKENS } from "@telorun/ui";
 import controls from "../src/contract/controls.json" with { type: "json" };
 import contract from "../src/contract/parts.json" with { type: "json" };
+import { CHART_TOKENS } from "../src/browser/chart/chart-surroundings.js";
 import { CONTROL_MECHANICS } from "../src/browser/controls/mechanics.js";
 import { tokenProperty } from "../src/contract/token-property.js";
 
@@ -212,9 +213,9 @@ describe("the --telo- custom properties", () => {
     expect(strays).toEqual([]);
   });
 
-  it("the base layer reads are exactly the tokens the contract says the renderer reads", () => {
+  it("the base layer and a chart's picture read are exactly the tokens the contract says the renderer reads", () => {
     const base = readFileSync(new URL("../src/browser/base.css", import.meta.url), "utf8");
-    const read = new Set([...base.matchAll(/var\((--telo-[\w-]+)/g)].map(([, property]) => property));
+    const read = new Set([...[...base.matchAll(/var\((--telo-[\w-]+)/g)].map(([, property]) => property), ...CHART_TOKENS.map(tokenProperty)]);
     expect([...read].sort()).toEqual(contract.rendererTokens.map(tokenProperty).sort());
   });
 });

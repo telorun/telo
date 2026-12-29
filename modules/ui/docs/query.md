@@ -169,6 +169,12 @@ two, so a change to one never silently changes the other.
   however often a body changes.
 - A node whose request changes keeps drawing its last answer until the new key
   answers; `loading` is drawn only before a node's first answer.
+- `failure` reads `data`: the answer `content` still stands drawn over, or null where
+  none does — before a first answer, for a changed request, and once the viewer may no
+  longer see it (401, 403, 404, 410). A read of it needs a guard:
+  `data == null ? 0 : data.total`; without one it is `CEL_NULLABLE_ACCESS`. What
+  `content` writes as well takes `visible: !cel "data == null"` in `failure`, so it is
+  never drawn twice, as the title of a [chart](chart.md) (`conformance/form-placement.json`).
 
 To draw nothing until a parameter is chosen, hide the node with `visible`.
 
@@ -180,9 +186,7 @@ To draw nothing until a parameter is chosen, hide the node with `visible`.
   the browser's back/forward cache.
 - `reloadEvery` — every interval while a node drawing it is shown. A tick is
   skipped while a read is in flight and is not run while the document is
-  hidden; coming back to visibility reads once if an interval has passed. A
-  tick that fails keeps what is drawn and shows `failure` beside it, and the
-  next tick tries again. It is a literal: a value below `5s` is refused by
+  hidden; coming back to visibility, or showing the node again, reads once if an interval has passed. It is a literal: a value below `5s` is refused by
   `telo check` (`SCHEMA_VIOLATION`) and when the query is created
   (`ERR_RESOURCE_SCHEMA_VALIDATION_FAILED`).
 - `unauthorized` — when a request made by anything drawn inside any of its
@@ -193,6 +197,18 @@ To draw nothing until a parameter is chosen, hide the node with `visible`.
 - When an operation it shares a path with changes it — the path-keyed
   invalidation listings use, matching a `QUERY` or `POST` read by its path as a
   `GET`. A query never announces a path itself.
+
+### When reading again fails
+
+Whatever asked for it, a failed read of the same request keeps `content` on show,
+draws `failure` beneath it and says when what stands was read: `Last read 14:05`,
+with the date where that was not today. The next trigger tries again.
+
+`content` is taken out of sight where showing it would be wrong:
+
+- the answer was a 401, 403, 404 or 410 — the viewer may no longer see it, or it
+  is gone. A later failure of another kind does not bring it back; an answer does;
+- the request had changed, so the last answer was to another question.
 
 At most one read is in flight; any number of triggers during it cause exactly
 one more read after it, and an answer to a request the query no longer makes is

@@ -1,0 +1,23 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "strict": true,
+    "esModuleInterop": true,
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "lib": [
+      "es2024",
+      "dom",
+      "dom.iterable"
+    ],
+    "paths": {
+      "@telorun/ui-react": [
+        "../../ui-react/nodejs/src/contract/ui-react.d.ts"
+      ]
+    }
+  },
+  "include": [
+    "src/editor/**/*.ts",
+    "src/editor/**/*.tsx"
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "noEmit": true
+  },
+  "extends": "./tsconfig.json",
+  "exclude": [
+    "node_modules",
+    "tests",
+    "dist",
+    "**/*spec.ts",
+    "src/editor"
+  ],
+  "include": [
+    "src/**/*.ts"
+  ]
+}

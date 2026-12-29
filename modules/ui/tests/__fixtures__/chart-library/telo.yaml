@@ -1,0 +1,112 @@
+kind: Telo.Library
+metadata:
+  name: UiChartLibrary
+  version: 1.0.0
+  description: >-
+    Test fixture whose kinds draw a chart declared in their own body, by reference, inline and as
+    the resource chooses, its axis headed by what the resource says, and whose chart draws with a
+    mark of a third module.
+imports: { Ui: ../../../, Viz: ../../../../visualization, AcmeMarks: ../../../../visualization/tests/__fixtures__/acme-marks }
+exports: { kinds: [LoadChart, InlineLoadChart, ChosenLoadChart], resources: [marked] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Point }
+schema:
+  type: object
+  required: [time, value]
+  additionalProperties: false
+  properties: { time: { type: string, format: date-time }, value: { type: number } }
+---
+kind: Viz.Plot
+metadata: { name: marked }
+marks:
+  - { kind: Viz.CustomMark, mark: !ref AcmeMarks.lollipop, channels: { x: { value: !cel "row.time" }, y: { value: !cel "row.value" } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Answer }
+schema:
+  type: object
+  required: [points]
+  additionalProperties: false
+  properties: { points: { type: array, items: { $ref: "telo://Self/Point" } } }
+---
+kind: Telo.Definition
+metadata: { name: LoadChart, description: Draws the points an address answers. }
+extends: Ui.Composite
+schema:
+  type: object
+  additionalProperties: false
+  required: [unit]
+  properties: { unit: { type: string } }
+resources:
+  - { kind: Viz.LineMark, metadata: { name: line }, x: !cel "row.time", y: !cel "row.value" }
+  - kind: Viz.Plot
+    metadata: { name: plot }
+    scales: { y: { kind: Viz.LinearScale, title: !cel "self.unit" } }
+    marks: [!ref line]
+  - kind: Ui.View
+    metadata: { name: view }
+    content:
+      kind: Ui.QueryView
+      query: { kind: Ui.Query, model: !ref Answer, url: /api/load }
+      content:
+        - kind: Ui.Chart
+          model: !ref Point
+          rows: !cel "data.points"
+          chart: !ref plot
+invoke: !ref view
+---
+kind: Telo.Definition
+metadata: { name: InlineLoadChart, description: "Draws the points an address answers, its chart written where it is held." }
+extends: Ui.Composite
+schema:
+  type: object
+  additionalProperties: false
+  required: [unit]
+  properties: { unit: { type: string } }
+resources:
+  - kind: Ui.View
+    metadata: { name: view }
+    content:
+      kind: Ui.QueryView
+      query: { kind: Ui.Query, model: !ref Answer, url: /api/load }
+      content:
+        - kind: Ui.Chart
+          model: { kind: Telo.JsonSchema, schema: { type: object, required: [time, value], additionalProperties: false, properties: { time: { type: string, format: date-time }, value: { type: number } } } }
+          rows: !cel "data.points"
+          chart:
+            kind: Viz.Plot
+            scales: { y: { kind: Viz.LinearScale, title: !cel "self.unit" } }
+            marks: [{ kind: Viz.LineMark, x: !cel "row.time", y: !cel "row.value" }]
+invoke: !ref view
+---
+kind: Telo.Definition
+metadata: { name: ChosenLoadChart, description: "Draws the points an address answers, filled or not, with a line for each multiple of them." }
+extends: Ui.Composite
+schema:
+  type: object
+  additionalProperties: false
+  required: [filled, multiples]
+  properties: { filled: { type: boolean }, multiples: { type: array, items: { type: string } } }
+resources:
+  - kind: Ui.View
+    metadata: { name: view }
+    content:
+      kind: Ui.QueryView
+      query: { kind: Ui.Query, model: !ref Answer, url: /api/load }
+      content:
+        - kind: Ui.Chart
+          model: !ref Point
+          rows: !cel "data.points"
+          chart:
+            kind: Viz.Plot
+            marks:
+              - !if
+                if: !cel "self.filled"
+                then: { kind: Viz.AreaMark, x: !cel "row.time", y: !cel "row.value" }
+                else: { kind: Viz.LineMark, x: !cel "row.time", y: !cel "row.value" }
+              - !for-each
+                in: !cel "self.multiples"
+                as: multiple
+                emit: { kind: Viz.LineMark, x: !cel "row.time", y: !cel "row.value * double(multiple.value)" }
+invoke: !ref view

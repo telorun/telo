@@ -30,6 +30,15 @@ export type MessageFormatCore = Pick<
   | "lookupLanguage"
 >;
 
+/** The number primitives a caller building its own patterns reads; a browser entry
+ *  carrying the message core need not export them, so their vectors run apart. */
+export type DecimalCore = Pick<typeof Core, "formatDecimal" | "numberLocaleChain">;
+
+export interface DecimalVectorSet {
+  readonly rows: readonly Row[];
+  readonly chains: readonly Row[];
+}
+
 export type TypedValue = { string: string } | { int: string } | { uint: string } | { double: string };
 
 interface Row {
@@ -250,4 +259,22 @@ export function runVectors(core: MessageFormatCore, vectors: VectorSet): VectorR
   }
 
   return { counts, failures };
+}
+
+export function runDecimalVectors(core: DecimalCore, vectors: DecimalVectorSet): VectorReport {
+  const failures: string[] = [];
+  const expect = (set: string, id: string, actual: unknown, expected: unknown): void => {
+    if (!sameValue(actual, expected)) {
+      failures.push(`${set} ${id}: answered ${JSON.stringify(actual)}, expected ${JSON.stringify(expected)}`);
+    }
+  };
+  for (const row of vectors.rows) {
+    const value = hostValue(row.value as TypedValue) as number | bigint;
+    const result = outcome(() => core.formatDecimal(value, row.lang as string, row.style as Core.DecimalStyle));
+    expect("decimals", row.id, result, row.refusal !== undefined ? { error: row.refusal } : { value: row.written });
+  }
+  for (const row of vectors.chains) {
+    expect("numberChains", row.id, core.numberLocaleChain(row.tag as string), row.chain);
+  }
+  return { counts: { decimals: vectors.rows.length, numberChains: vectors.chains.length }, failures };
 }

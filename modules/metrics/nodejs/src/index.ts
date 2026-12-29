@@ -16,6 +16,7 @@ export type {
   IngestRejection,
   IngestRequest,
   IngestScope,
+  MetricsBoundedReadSource,
   MetricsSource,
   MetricsStore,
   SourceLimits,
@@ -27,8 +28,10 @@ export type {
 export {
   ERR_METRICS_COMPONENT_INVALID,
   ERR_METRICS_EXPRESSION_INVALID,
+  ERR_METRICS_HISTOGRAM_NOT_REDUCED,
   ERR_METRICS_QUERY_TOO_LARGE,
   ERR_METRICS_STORE_UNAVAILABLE,
+  boundsSourceReads,
   isMetricsSource,
   isMetricsStore,
 } from "./store-contract.js";
@@ -37,6 +40,7 @@ export {
   seriesLabelView,
   toRawSeries,
   sourceReader,
+  pinnedNames,
   SourceLimitExceeded,
   SCOPE_NAME_LABEL,
   SCOPE_VERSION_LABEL,
@@ -49,14 +53,16 @@ export { seriesToStore, targetOf } from "./ingest-series.js";
 // (`readExpression`), and the evaluator over any sample reader.
 export type * from "./promql/expression.js";
 export type { Labels, RawSample, RawSeries, Sample, Series as EvaluatedSeries, Value } from "./promql/values.js";
-export type { EvaluationOptions, SampleReader } from "./promql/evaluator.js";
+export type { EvaluationOptions, SampleReader, SelectorSpan } from "./promql/evaluator.js";
+export type { EvaluationWindow } from "./promql/window.js";
 export { matcherMatches, PromqlSyntaxError } from "./promql/parser.js";
+export { unreducedSelectors } from "./promql/histogram-reduction.js";
 export { parsePromql, printPromql } from "./expression-text.js";
-export { evaluateInstant, evaluateRange, QueryTooLargeError } from "./promql/evaluator.js";
+export { evaluateInstant, evaluateRange, windowSelections, QueryTooLargeError } from "./promql/evaluator.js";
 export { PromqlEvaluationError } from "./promql/values.js";
 export { FloatHistogram } from "./promql/native-histogram.js";
 export { readExpression, selectorsOf } from "./query-engine.js";
-export type { ExpressionValue } from "./query-engine.js";
+export type { ExpressionValue, MetricResolver, ReadExpressionOptions } from "./query-engine.js";
 export { parsePromDuration } from "./promql/duration.js";
 export { exemplarsOf, metadataOf, seriesInWindow } from "./query-controllers.js";
 export type { ExemplarEntry } from "./query-controllers.js";

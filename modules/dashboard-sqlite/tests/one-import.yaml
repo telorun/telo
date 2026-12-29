@@ -1,0 +1,42 @@
+kind: Telo.Application
+metadata:
+  name: DashboardSqliteOneImport
+  version: 1.0.0
+  description: One import of this module gives the catalog and its operations beside the store. A service that saves is written down as a system.
+imports: { DashboardSqlite: ../, SQLite: ../../sqlite, Auth: ../../auth, Assert: ../../assert }
+targets:
+  - !ref schema
+  - name: saved
+    invoke: { kind: DashboardSqlite.SaveDashboard, catalog: !ref catalog }
+    inputs: { dashboard: nightly, document: "{ kind: Dashboards.Dashboard, name: nightly, title: Nightly, cells: [] }", principal: !cel "Self.service('import')" }
+  - { name: listed, invoke: { kind: DashboardSqlite.ListDashboards, catalog: !ref catalog }, inputs: { principal: null } }
+  - name: ownedByTheService
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.listed.result.dashboards.map(d, [d.dashboard, d.owner])", expected: [[nightly, { kind: system, issuer: "https://id.example", id: import }]] }
+---
+kind: Telo.Function
+metadata: { name: service, description: A signed-in service. }
+params: [{ name: subject, schema: { type: string } }]
+returns: { schema: { $ref: "telo://Auth/Principal" } }
+body: !cel >-
+  { 'subject': subject, 'issuer': 'https://id.example', 'kind': 'service', 'claims': {}, 'scopes': [], 'roles': [], 'permissions': [],
+    'org': null, 'amr': [], 'acr': null, 'sessionId': null, 'authenticatedAt': null, 'via': 'test' }
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: DashboardSqlite.DashboardTable
+metadata: { name: dashboards }
+---
+kind: DashboardSqlite.VersionTable
+metadata: { name: versions }
+---
+kind: SQLite.Schema
+metadata: { name: schema }
+connection: !ref db
+tables: [!ref dashboards, !ref versions]
+---
+kind: DashboardSqlite.Catalog
+metadata: { name: catalog }
+store: { kind: DashboardSqlite.Store, connection: !ref db, schema: !ref schema, dashboards: !ref dashboards, versions: !ref versions }

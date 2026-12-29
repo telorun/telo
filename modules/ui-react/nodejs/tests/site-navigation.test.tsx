@@ -127,11 +127,11 @@ describe("a navbar and a navigation column", () => {
   });
 
   it("draws an entry's icon as a glyph masked by the file at its address, hidden from assistive technology and holding no markup of the file's", async () => {
-    const items = [{ ...entry("home", "/", "Home"), icon: { digest: "aa", name: "house.svg" } }, entry("users", "/users", "Users")];
+    const items = [{ ...entry("home", "/", "Home"), icon: { digest: "a".repeat(64), name: "house.svg" } }, entry("users", "/users", "Users")];
     rendered = await render({ path: "/", pages, navigation: { items, placement: HEADER_NAVIGATION } });
     const glyphs = rendered.parts("glyph");
     expect(glyphs.map((glyph) => glyph.closest('[data-telo-part="nav-item"]')?.textContent)).toEqual(["Home"]);
-    expect(glyphs[0].style.getPropertyValue("--ui-react-glyph")).toBe('url("/_telo/ui/assets/aa/house.svg")');
+    expect(glyphs[0].style.getPropertyValue("--ui-react-glyph")).toBe(`url("/_telo/ui/assets/${"a".repeat(64)}/house.svg")`);
     expect([glyphs[0].getAttribute("aria-hidden"), glyphs[0].childNodes.length]).toEqual(["true", 0]);
   });
 

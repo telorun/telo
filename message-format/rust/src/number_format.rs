@@ -6,7 +6,7 @@
 
 use crate::cldr_locale::{number_entry_for, plural_rule_set_for};
 use crate::cldr_tables::CldrNumberEntry;
-use crate::decimal_pattern::DecimalPattern;
+use crate::decimal_pattern::{parse_decimal_pattern, DecimalPattern};
 use crate::message_model::PluralCategory;
 use crate::message_problem::{MessageCode, MessageFormatError};
 use crate::plural_operands::{operands_of_decimal, PluralOperands};
@@ -74,8 +74,28 @@ fn is_negative(value: NumberValue) -> bool {
 }
 
 pub(crate) fn rounded_decimal(value: NumberValue, pattern: &DecimalPattern) -> RoundedDecimal {
+    rounded_at(
+        value,
+        0,
+        pattern.minimum_integer_digits,
+        pattern.minimum_fraction_digits,
+        pattern.maximum_fraction_digits,
+    )
+}
+
+/// `value * 10^shift`, rounded: the shift moves the decimal point of the value's digits, so it is exact.
+fn rounded_at(
+    value: NumberValue,
+    shift: i64,
+    minimum_integer_digits: usize,
+    minimum_fraction_digits: usize,
+    maximum_fraction_digits: usize,
+) -> RoundedDecimal {
     let (mut digits, mut point) = significant_digits(value);
-    let keep = point + pattern.maximum_fraction_digits as i64;
+    if !digits.is_empty() {
+        point += shift;
+    }
+    let keep = point + maximum_fraction_digits as i64;
     if keep < 0 {
         digits.clear();
     } else if (keep as usize) < digits.len() {
@@ -122,13 +142,13 @@ pub(crate) fn rounded_decimal(value: NumberValue, pattern: &DecimalPattern) -> R
     while fraction.last() == Some(&b'0') {
         fraction.pop();
     }
-    while fraction.len() < pattern.minimum_fraction_digits {
+    while fraction.len() < minimum_fraction_digits {
         fraction.push(b'0');
     }
     let leading = integer.iter().take_while(|digit| **digit == b'0').count();
     integer.drain(..leading);
     let zero = integer.is_empty() && fraction.iter().all(|digit| *digit == b'0');
-    while integer.len() < pattern.minimum_integer_digits.max(1) {
+    while integer.len() < minimum_integer_digits.max(1) {
         integer.insert(0, b'0');
     }
     RoundedDecimal {
@@ -224,4 +244,80 @@ pub fn plural_category(value: NumberValue, lang: &str) -> Result<PluralCategory,
 /// `None` when the text is not one.
 pub fn plural_category_of_decimal(text: &str, lang: &str) -> Option<PluralCategory> {
     Some(category_of_operands(&operands_of_decimal(text)?, lang))
+}
+
+/// How [`format_decimal`] writes a number. What is left out is the language's own.
+#[derive(Clone, Debug, Default)]
+pub struct DecimalStyle {
+    pub minimum_fraction_digits: usize,
+    /// Never below `minimum_fraction_digits`.
+    pub maximum_fraction_digits: usize,
+    /// A power of ten the value is multiplied by, exactly, before it is rounded.
+    pub shift: i32,
+    /// A decimal pattern of the subset (`#,##0.00`); only its grouping is read.
+    pub pattern: Option<String>,
+    pub decimal: Option<String>,
+    pub group: Option<String>,
+    pub minimum_grouping_digits: Option<u8>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FormattedDecimal {
+    /// Whether the rounded value is below zero; a result of zero never is.
+    pub negative: bool,
+    /// The rounded magnitude in ASCII (`1234.50`).
+    pub digits: String,
+    /// The rounded magnitude as the language writes it, without a sign.
+    pub text: String,
+    pub minus_sign: String,
+}
+
+/// A number's magnitude and sign apart, rounded half-to-even to the digits asked for and
+/// written with the language's digits, separators and grouping.
+///
+/// Panics when `maximum_fraction_digits` is below `minimum_fraction_digits`, or `pattern`
+/// is outside the decimal pattern subset: both are written by the calling program.
+pub fn format_decimal(
+    value: NumberValue,
+    lang: &str,
+    style: &DecimalStyle,
+) -> Result<FormattedDecimal, MessageFormatError> {
+    assert!(
+        style.maximum_fraction_digits >= style.minimum_fraction_digits,
+        "maximum_fraction_digits is below minimum_fraction_digits"
+    );
+    let own = number_entry_for(lang);
+    let mut decimal = rounded_at(
+        checked_number(value)?,
+        i64::from(style.shift),
+        1,
+        style.minimum_fraction_digits,
+        style.maximum_fraction_digits,
+    );
+    let negative = decimal.negative;
+    decimal.negative = false;
+    let pattern = match &style.pattern {
+        Some(written) => parse_decimal_pattern(written)
+            .unwrap_or_else(|| panic!("the decimal pattern {written:?} is outside the subset the core reads")),
+        None => own.pattern,
+    };
+    let entry = CldrNumberEntry {
+        digits: own.digits,
+        minus_sign: own.minus_sign.clone(),
+        pattern,
+        decimal: style.decimal.clone().unwrap_or_else(|| own.decimal.clone()),
+        group: style.group.clone().unwrap_or_else(|| own.group.clone()),
+        minimum_grouping_digits: style.minimum_grouping_digits.map_or(own.minimum_grouping_digits, usize::from),
+    };
+    let digits = if decimal.fraction.is_empty() {
+        decimal.integer.clone()
+    } else {
+        format!("{}.{}", decimal.integer, decimal.fraction)
+    };
+    Ok(FormattedDecimal {
+        negative,
+        digits,
+        text: localized_decimal(&decimal, &entry),
+        minus_sign: entry.minus_sign.clone(),
+    })
 }

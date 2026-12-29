@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { StaticAnalyzer } from "../src/analyzer.js";
 import { markDeclarationIdentity } from "../src/rule-binding-marks.js";
 import { compileRuleCondition } from "../src/rule-condition.js";
-import { failedOnRefusedData } from "../src/rule-failing-read.js";
+import { RefusedDataReader } from "../src/rule-failing-read.js";
 import { withSyntheticPositions } from "../src/with-synthetic-positions.js";
 
 /**
@@ -163,7 +163,7 @@ it("ends on a shape that references itself in place", () => {
   }
   // No node on the cycle says anything of the value itself.
   const typing = { schemaOf: () => ({ schema, module: "own" }), shapeOf: () => undefined, refusedByOwnKeywords: () => false };
-  expect(failedOnRefusedData(error, compiled.root, { self: { value: self } }, typing)).toBe(false);
+  expect(new RefusedDataReader(compiled.root, typing).failedOnRefusedData(error, { self: { value: self } })).toBe(false);
 });
 
 describe("a resource rule failing on an operation over refused values", () => {

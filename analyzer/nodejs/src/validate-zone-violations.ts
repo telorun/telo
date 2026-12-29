@@ -35,6 +35,7 @@
  *
  * Browser-safe: no Node built-ins.
  */
+import { messageSubject } from "./declaration-label.js";
 import { isGeneratedDeclaration } from "./generated-name.js";
 import {
   SUSPENDING_BACKOFF_MS,
@@ -238,7 +239,7 @@ export function violationDiagnostic(args: {
     code: "ZONE_ATTRIBUTE_VIOLATED",
     source: SOURCE,
     message:
-      `${labelled(contained)} is inside a ` +
+      `${messageSubject(contained.manifest, labelled(contained))} is inside a ` +
       `${labelled(provider)} region that declares ` +
       `'${attribute}' (${reason}), but ${printedKindOf(contained.manifest)} cannot honour ` +
       `it: ${rebuttal}. Reached by ${path}. Move it outside the region, or use a ` +

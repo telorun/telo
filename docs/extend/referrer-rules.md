@@ -33,9 +33,9 @@ schema:
       condition: !cel "has(referrer.openapi)"
       code: HTTP_REFERENCE_WITHOUT_OPENAPI
       message: >-
-        mounts an Http.Reference, but declares no `openapi:` block, so no OpenAPI
-        document is collected and the reference has nothing to render. Declare
-        `openapi.info` on this server.
+        The server mounts an Http.Reference and declares no `openapi:` block, so no
+        OpenAPI document is collected and the reference has nothing to render.
+        Declare `openapi.info` on this server.
 ```
 
 A server mounting that reference without an `openapi:` block now fails
@@ -44,7 +44,7 @@ reference:
 
 ```
 app.yaml:35:5  error  Http.Server/server at 'mounts[1].mount': required by
-Http.Reference — mounts an Http.Reference, but declares no `openapi:` block, …
+Http.Reference — The server mounts an Http.Reference and declares no `openapi:` block, …
 REFERRER_RULE_VIOLATED
 ```
 
@@ -76,6 +76,8 @@ must supply it. That is not a stylistic preference:
 | `coReferrers` | *(with `coReferrers:`)* the other declarations reaching me through the same slot of the referrer kind |
 | `inputs` | *(with `resolveInputs:`)* what the slot reaching me passes, typed by my kind's `inputType` |
 | `this`, `key` | *(with `in:`)* an element of my own collection, and its map key |
+| `ancestors` | *(with `in:`)* every object around `this`, the resource first and the nearest last, lists left out — [as in a resource rule](./resource-rules.md#what-stands-around-an-element-ancestors) |
+| `group` | *(with `groupBy:`)* every element sharing a key with `this`, itself included — [as in a resource rule](./resource-rules.md#comparing-the-elements-of-a-list-groupby) |
 
 `this` exists only under `in:`, as on a resource rule: an *element* of a
 collection, never a whole foreign manifest, so the word means one thing in both
@@ -95,7 +97,7 @@ x-telo-referrer-rules:
       !has(inputs.model.properties) || !(self.property in inputs.model.properties)
       || has(inputs.model.properties[self.property].maximum)
     code: RATING_UNBOUNDED
-    message: rates a property that declares no `maximum`.
+    message: The rated property declares no `maximum`.
 ```
 
 How it differs from `resolve:`:
@@ -130,8 +132,9 @@ declaring no `inputType`.
 ## `in:` — one verdict per element of mine
 
 `in:` names a collection of the DECLARING resource, as a resource rule's `in:`
-does: the rule runs once per element, `this` bound to it and `key` to its map
-key, and each verdict is anchored at its element. A layout's rule over its
+does: the rule runs once per element, `this` bound to it, `key` to its map key
+and `ancestors` to every object around it, and each verdict is anchored at its
+element. A layout's rule over its
 columns gives one finding per bad column rather than one at the listing's
 `layout:` slot:
 
@@ -141,7 +144,7 @@ x-telo-referrer-rules:
     resolveInputs: [/model, /collection]
     condition: !cel "!has(this.field) || has(inputs.collection.schemas.update)"
     code: COLUMN_UNWRITABLE
-    message: edits a record whose collection declares no update shape.
+    message: A column edits a record whose collection declares no update shape.
 ```
 
 Where a verdict lands depends on who wrote the resource:
@@ -152,12 +155,18 @@ Where a verdict lands depends on who wrote the resource:
   the message naming the referrer — one finding per referrer and bad element;
 - a resource a dependency wrote: the referrer's slot.
 
+`groupBy:` beside `in:` groups those elements by the keys it answers and binds
+`group`, as a resource rule's
+[`groupBy:`](./resource-rules.md#comparing-the-elements-of-a-list-groupby) does; the
+keys may read `referrer` and `inputs` too. Written without `in:`, without `!cel` or
+answering no list, it is `REFERRER_RULE_INVALID` at the rule's `groupBy`.
+
 `in:` is exclusive with `peers:`, which iterates the referrer's collection; a
 pointer naming no collection of the kind, or one beside `peers:`, is
 `REFERRER_RULE_INVALID` at the kind.
 
 A `message` may be written as `!interpolate`, its holes reading these bindings
-(`message: !interpolate "mounts '${{ self.metadata.name }}' without an openapi: block"`).
+(`message: !interpolate "The server mounts '${{ self.metadata.name }}' without an openapi: block."`).
 It behaves as a resource rule's interpolated message does
 ([A message naming the value](./resource-rules.md#a-message-naming-the-value-interpolate)):
 the holes are checked at the kind (`REFERRER_RULE_INVALID` at the rule's
@@ -180,9 +189,9 @@ x-telo-referrer-rules:
     condition: !cel "!has(self.renamedFrom) || !peers.exists(p, p.table == self.renamedFrom)"
     code: SQL_RENAME_SOURCE_STILL_DECLARED
     message: >-
-      renames from a table this schema also declares. A rename's source is the
-      table being retired, so declaring both would rename one live table onto
-      another and retire neither.
+      The schema also declares the table this one is renamed from. A rename's
+      source is the table being retired, so declaring both would rename one live
+      table onto another and retire neither.
 ```
 
 `peers` binds the whole collection rather than one member at a time, which is what
@@ -285,7 +294,7 @@ x-telo-referrer-rules:
     coReferrers: /table
     condition: !cel "!coReferrers.exists(o, o.name == referrer.name)"
     code: QUEUE_NAME_DUPLICATE
-    message: claims a name another queue in this table already claims
+    message: Another queue in this table has the same name.
 ```
 
 `coReferrers` binds every **other** declaration of the filtered kind that reaches
@@ -331,7 +340,7 @@ x-telo-referrer-rules:
     resolve: [/model]
     condition: !cel "self.name in referrer.model.columns"
     code: FIELD_NOT_IN_MODEL
-    message: names no column of the form's model.
+    message: The form's model has no column of this name.
 ```
 
 A slot that names a collection binds each reference in it the same way. The
@@ -350,6 +359,26 @@ shape were written inline, exactly as a resource rule's `resolve:` does —
 `resolveSelf:` included — so a field declared through a shape gives the verdict
 the same field written inline gives.
 
+A pointer to `resolve:` or `resolveSelf:` may also repeat a group `(…)*`, as
+`in:` and a resource rule's `resolve:` do, so it reaches every level of a tree.
+The group is taken as many times as the declaration's own data holds another
+level, and may not step over a reference (`REFERRER_RULE_INVALID`): repeat it up
+to the reference and continue past the reference after the group. A formula held
+as a tree, each leaf naming a meter, checked against what the board holding it
+groups by:
+
+```yaml
+x-telo-referrer-rules:
+  - referrer: Self.Board
+    resolveSelf: ["/expr(/left|/right)*/meter/tags"]
+    in: "(/expr(/left|/right)*)*"
+    condition: !cel "key != 'meter' || referrer.by in this.tags.names"
+    code: METER_UNTAGGED
+    message: The meter lacks the tag the board groups by.
+```
+
+`resolveInputs:`, `peers:` and `coReferrers:` take plain pointers only.
+
 ### `resolveSelf:` — what my own references name
 
 `resolveSelf:` is the same view pointed at `self`: JSON Pointers to the
@@ -364,7 +393,7 @@ x-telo-referrer-rules:
     resolveSelf: [/options/model]
     condition: !cel "…self.options.model… against referrer.model…"
     code: OPTION_VALUE_MISMATCH
-    message: offers values of another type than the property holds.
+    message: The options offer values of another type than the property holds.
 ```
 
 Each pointer must name a field this kind declares (`REFERRER_RULE_INVALID`
@@ -397,7 +426,7 @@ x-telo-referrer-rules:
     kinds: { monotonic: [Self.Counter] }
     condition: !cel "satisfies(referrer.metric, kinds.monotonic)"
     code: RATE_OVER_GAUGE
-    message: a rate reads a monotonic instrument.
+    message: A rate reads a monotonic instrument.
     severity: warning
 ```
 
@@ -437,7 +466,10 @@ the kind; a rule that throws is a defect in the rule, not in the manifest it ran
 against, reported once per rule for the whole analysis; and each rule gets an evaluation
 cost budget of 1,000,000 units per referrer it judges — an evaluation past it is
 reported as a defect in the rule, which then judges nothing more of that
-resource. See
+resource. A rule not checked to its end refuses a
+[stored document](./resource-rules.md#in-a-stored-document), as
+`REFERRER_RULE_INVALID` or `PREPARED_LIMIT_EXCEEDED`: at the list or element of the
+resource the document wrote inline, else at the slot referencing it. See
 [Resource rules](./resource-rules.md#restrictions).
 
 Guard optional fields — `has(referrer.openapi)`, `referrer.?tls.orValue(false)` —
@@ -455,7 +487,8 @@ completion or hover — so the strict half reports it while the rule keeps worki
 
 - **A value the condition reads holds a `!cel`, or an `!include-*` embed.** The
   verdict would be about a placeholder, so the referrer is skipped and the skip
-  is reported (`REFERRER_RULE_SKIPPED`), naming the tag it found. An
+  is reported (`REFERRER_RULE_SKIPPED`), naming the tag it found. `type(…)` alone
+  is answered where the [tag fixes the type](./resource-rules.md#restrictions). An
   [accessor field](./accessor-fields.md) is not one: it is never evaluated, so
   `self`, `referrer`, `entry` and every peer read it as its binding
   (`{ root, path }` for a chain, `{ value }` for a literal). Only the nodes
@@ -491,7 +524,7 @@ completion or hover — so the strict half reports it while the rule keeps worki
 | Code | Severity | Means |
 | --- | --- | --- |
 | `REFERRER_RULE_VIOLATED` | the rule's `severity` | a referrer broke the rule; reported on the **referrer**, `data.path` anchors the slot |
-| `REFERRER_RULE_INVALID` | error for a malformed declaration, and for an evaluation failure in a rule this workspace declares; warning for an evaluation failure in a dependency's | the rule itself is malformed, names an unresolvable `referrer:`, throws, or exceeded its evaluation cost budget |
+| `REFERRER_RULE_INVALID` | error for a malformed declaration, and for an evaluation failure in a rule this workspace declares; warning for an evaluation failure in a dependency's | the rule itself is malformed, names an unresolvable `referrer:`, throws, or exceeded its evaluation cost budget; at a stored document, always an error |
 | `REFERRER_RULE_SKIPPED` | information | the rule could not run for this referrer |
 | `REFERRER_RULE_UNEXERCISED` | information | the rule never ran anywhere |
 

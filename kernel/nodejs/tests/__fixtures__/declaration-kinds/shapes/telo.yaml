@@ -1,0 +1,11 @@
+# A mark the application imports and the library of the boards does not.
+kind: Telo.Library
+metadata: { name: Shapes }
+imports: { Glyph: ../marks }
+exports: { kinds: [Area] }
+---
+kind: Telo.Definition
+metadata: { name: Area }
+extends: Glyph.Mark
+controllers: [pkg:telo/local/js?path=../controllers.mjs#Part]
+schema: { type: object, additionalProperties: false }

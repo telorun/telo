@@ -56,6 +56,38 @@ across machines is not reliable and the database can be corrupted.
 
 The connection's bind-placeholder style is fixed to SQLite anonymous `?`, so inline `${{ }}` parameters stay dialect-neutral. Migrations run with transactional DDL (a transactional-SQLite adapter wraps the batch), matching PostgreSQL. Every connection enforces foreign keys on both drivers (see [Declarative schema](#declarative-schema)).
 
+### Reads with a time limit
+
+The connection can run a read that ends at a time limit, for consumers that ask for one
+(`@telorun/sql`'s `executeBoundedRead`). A watchdog thread interrupts the statement when the limit
+passes, also in the middle of a large grouping or sort that has produced no row yet. The read runs on
+the connection itself, so it sees an in-memory database and the writes of an open transaction, and an
+interrupted read rolls nothing back.
+
+**A running read holds up the whole application until it finishes or reaches its limit.** SQLite runs
+inside the application, on its one thread, so no other request, timer or message is served meanwhile,
+and a caller that leaves cannot stop a read that has begun: only one that has not started is skipped.
+Keep the limits short, and use PostgreSQL where long reports must not delay other requests. The limit
+is precise to one step of the engine, so merging a very large sort can overrun it slightly.
+
+This needs the interrupt extension the module ships per platform. Bun on macOS uses Apple's SQLite, which loads
+no extensions; there, and on a platform with no file, the connection works as usual and a consumer
+that needs a limit refuses it at start. Run such an application on Node or with the `telo` executable
+on Linux or Windows.
+
+A consumer that sorts text by code point (`@telorun/sql`'s `renderCodePointCollation`) gets SQLite's
+binary comparison, also of a column declared `COLLATE NOCASE`. A file stored as UTF-16 compares its bytes.
+
+### Instants in text columns
+
+SQLite has no timestamp type. Where an instant is grouped into days, weeks or months, or compared by
+one of `@telorun/sql`'s time members, a column holds it as text beginning with a date: `2026-03-29`,
+`2026-03-29 01:30:00`, `2026-03-29T00:30:00Z` or `2026-03-29T01:30:00+01:00`, UTC where there is no
+offset. Spellings of one instant are equal. Anything else but NULL fails the query instead of leaving
+the row out, and a number is never read as an instant. A day its month does not have (`2026-02-30`) is
+read as SQLite reads it, counted on into the next month. Such a comparison reads every row of the
+table: no index serves it.
+
 SQLite has no boolean storage class, so a bound `true` or `false` is written as `1` or `0` in an `integer` column — the same convention a declared column `default: true` renders. It reads back as the number, and a predicate bound with a boolean matches accordingly. Both drivers do this identically.
 
 Several connections may share one file, in other processes or in this one (a child application started with `App.Instance`). SQLite has one writer, so a statement that finds the file locked retries between event-loop turns for up to 5 seconds and then fails with `database is locked`; the wait never blocks the thread, so a connection in this process can release the lock being waited for. The engine's own blocking wait is off on both drivers.
@@ -222,7 +254,7 @@ histories stay apart; two on one connection naming the same one are refused.
 `ledger:` is evaluated when the schema is created, so a library names its ledger
 after one of its variables (`ledger: !cel "variables.name"`).
 
-Foreign keys are described in [Foreign keys](docs/foreign-keys.md). Why the declarations behave as they do — renames, seeds, checks, enums, the native addon — is in [Design notes](docs/design-notes.md).
+Foreign keys are described in [Foreign keys](docs/foreign-keys.md). Why the declarations behave as they do — renames, seeds, checks, enums, the native addon, how a read is ended — is in [Design notes](docs/design-notes.md).
 
 See [Declarative schema](https://hub.telo.run/module/oci/ghcr.io/telorun/sql/) for tombstoning,
 reclamation, renames, seeds and the ledger rule.

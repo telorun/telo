@@ -90,6 +90,18 @@ export function observeReachSiteEnumerations(listener: (sites: number) => void):
   };
 }
 
+let siteReadObserver: ((sites: number) => void) | undefined;
+
+/** Observe, until the returned function is called, how many sites each ask for a
+ *  resource's reference reach looks at: those it lists, or those listed before
+ *  that it checks still stand. */
+export function observeReachSiteReads(listener: (sites: number) => void): () => void {
+  siteReadObserver = listener;
+  return () => {
+    if (siteReadObserver === listener) siteReadObserver = undefined;
+  };
+}
+
 /** Report a read of the varying named shape `id` the reader did not answer. */
 export function reportVaryingShapeCopyRead(id: string): void {
   varyingCopyRead?.(id);
@@ -421,6 +433,7 @@ export class DefinitionReferenceReach {
     if (!reach) return undefined;
     let byReach = this.resourceSites.get(resource);
     const cached = byReach?.get(reach);
+    if (cached) siteReadObserver?.(cached.shown.length);
     if (
       cached &&
       cached.data === data &&
@@ -436,6 +449,7 @@ export class DefinitionReferenceReach {
     const shown = shownReachSites(reach.schema, data, reach.schemaFrom, true, reach.shapes);
     const sites = withoutShallowSites(shown);
     siteEnumerationObserver?.(sites.length);
+    siteReadObserver?.(shown.length);
     if (!byReach) this.resourceSites.set(resource, (byReach = new Map()));
     const held: CachedSites = { reach, data, sites, shown, containers: shown.map((site) => rootContainer(data, site)) };
     byReach.set(reach, held);

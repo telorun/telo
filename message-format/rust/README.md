@@ -21,6 +21,8 @@ The profile, the rules and the reasons behind them are in `message-format/nodejs
 | `read_message`, `read_text` | Read a `JsonValue` (build one with `parse_json` or `JsonValue::object`). Answer `Result<_, Vec<MessageProblem>>`. |
 | `format_message` | Takes a `HashMap<String, MessageValue>`. `MessageValue` is `String`, `Int(i64)`, `Uint(u64)` or `Double(f64)`. Answers `Result<String, MessageFormatError>`. |
 | `format_number`, `plural_category` | Take a `NumberValue`. |
+| `format_decimal` | Takes a `NumberValue` and a `DecimalStyle`. Answers `Result<FormattedDecimal, MessageFormatError>`; a style whose maximum is below its minimum, or whose pattern is outside the subset, panics where Node throws a `RangeError` or an `Error`. |
+| `number_locale_chain` | `Vec<String>`. |
 | `plural_category_of_decimal` | Answers `None` for text that is not a UTS #35 decimal. |
 | `serialize_pattern`, `message_identity`, `text_identity`, `message_variables`, `unknown_variables`, `plural_categories`, `invalid_plural_categories`, `truncation_chain`, `lookup_language` | As in Node. |
 

@@ -1,0 +1,905 @@
+[
+  {
+    "id": "measured-dots",
+    "about": "A dot's area stands for its `size`. Between two numbers both axes end at round values.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {"price": {"type": "number", "title": "Price"}, "rating": {"type": "number", "title": "Rating"}, "sold": {"type": "integer", "title": "Sold"}}
+      },
+      "rows": [{"price": 1, "rating": 2, "sold": 100}, {"price": 9, "rating": 4, "sold": 25}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "marks": [
+          {
+            "kind": "Visualization.PointMark",
+            "x": {"expression": "row.price", "chain": {"root": "row", "path": ["price"]}},
+            "y": {"expression": "row.rating", "chain": {"root": "row", "path": ["rating"]}},
+            "size": {"expression": "row.sold", "chain": {"root": "row", "path": ["sold"]}}
+          }
+        ]
+      }
+    },
+    "texts": [["0", 400, 5], ["5", 400, 5], ["10", 400, 10], ["2", 400, 5], ["3", 400, 5], ["4", 400, 5], ["Price", 600, 30], ["Rating", 600, 36]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "grid",
+          "children": [
+            {"type": "path", "d": "M34.5,98L231,98", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M34.5,54.13L231,54.13", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M34.5,10.25L231,10.25", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M34.5,10.25L34.5,98", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M132.75,10.25L132.75,98", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M231,10.25L231,98", "stroke": "grid", "strokeWidth": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M36.15,98a18,18 0 1 0 36,0a18,18 0 1 0 -36,0Z", "fill": "#111111", "opacity": 0.8, "datum": 0},
+            {"type": "path", "d": "M202.35,10.25a9,9 0 1 0 18,0a9,9 0 1 0 -18,0Z", "fill": "#111111", "opacity": 0.8, "datum": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M34.5,98L231,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M34.5,98L34.5,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "0", "x": 34.5, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M132.75,98L132.75,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "5", "x": 132.75, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M231,98L231,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "10", "x": 231, "y": 116.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M34.5,10.25L34.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M34.5,98L29.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "2", "x": 25.5, "y": 101.5, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M34.5,54.13L29.5,54.13", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "3", "x": 25.5, "y": 57.63, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M34.5,10.25L29.5,10.25", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "4", "x": 25.5, "y": 13.75, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Price", "x": 132.75, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Rating", "x": 13.75, "y": 54.13, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        }
+      ],
+      "data": [
+        {"name": "Price: 1, Rating: 2, Sold: 100", "x": 54.15, "y": 98, "rows": [0]},
+        {"name": "Price: 9, Rating: 4, Sold: 25", "x": 211.35, "y": 10.25, "rows": [1]}
+      ]
+    }
+  },
+  {
+    "id": "logarithmic",
+    "about": "Equal steps for equal ratios, with a tick per power of the base.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {"price": {"type": "number", "title": "Price"}, "rating": {"type": "number", "title": "Rating"}, "sold": {"type": "integer", "title": "Sold"}}
+      },
+      "rows": [{"price": 1, "rating": 1}, {"price": 100, "rating": 2}, {"price": 10000, "rating": 3}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"x": {"kind": "Visualization.LogarithmicScale", "base": 10}},
+        "marks": [
+          {
+            "kind": "Visualization.PointMark",
+            "x": {"expression": "row.price", "chain": {"root": "row", "path": ["price"]}},
+            "y": {"expression": "row.rating", "chain": {"root": "row", "path": ["rating"]}}
+          }
+        ]
+      }
+    },
+    "texts": [["1", 400, 5], ["100", 400, 15], ["10,000", 400, 30], ["2", 400, 5], ["3", 400, 5], ["Price", 600, 30], ["Rating", 600, 36]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "grid",
+          "children": [
+            {"type": "path", "d": "M34.5,98L231,98", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M34.5,54.13L231,54.13", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M34.5,10.25L231,10.25", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M34.5,10.25L34.5,98", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M132.75,10.25L132.75,98", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M231,10.25L231,98", "stroke": "grid", "strokeWidth": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M31,98a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#111111", "opacity": 0.8, "datum": 0},
+            {"type": "path", "d": "M129.25,54.13a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#111111", "opacity": 0.8, "datum": 1},
+            {"type": "path", "d": "M227.5,10.25a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#111111", "opacity": 0.8, "datum": 2}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M34.5,98L231,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M34.5,98L34.5,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "1", "x": 34.5, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M132.75,98L132.75,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "100", "x": 132.75, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M231,98L231,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "10,000", "x": 221, "y": 116.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M34.5,10.25L34.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M34.5,98L29.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "1", "x": 25.5, "y": 101.5, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M34.5,54.13L29.5,54.13", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "2", "x": 25.5, "y": 57.63, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M34.5,10.25L29.5,10.25", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "3", "x": 25.5, "y": 13.75, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Price", "x": 132.75, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Rating", "x": 13.75, "y": 54.13, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        }
+      ]
+    }
+  },
+  {
+    "id": "evenly-spaced-names",
+    "about": "A point scale has a place per category in the order written, and none for another.",
+    "input": {
+      "row": {"type": "object", "properties": {"team": {"type": "string", "title": "Team"}, "cost": {"type": "number", "title": "Cost"}}},
+      "rows": [{"team": "South", "cost": 10}, {"team": "East", "cost": 20}, {"team": "Other", "cost": 90}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {
+          "x": {"kind": "Visualization.PointScale", "domain": ["North", "East", "South"]},
+          "y": {"kind": "Visualization.LinearScale", "domain": {"min": {"value": 0}, "max": {"value": 100}}, "ticks": 2}
+        },
+        "marks": [
+          {
+            "kind": "Visualization.PointMark",
+            "x": {"expression": "row.team", "chain": {"root": "row", "path": ["team"]}},
+            "y": {"expression": "row.cost", "chain": {"root": "row", "path": ["cost"]}}
+          }
+        ]
+      }
+    },
+    "texts": [
+      ["North", 400, 25],
+      ["East", 400, 20],
+      ["South", 400, 25],
+      ["0", 400, 5],
+      ["50", 400, 10],
+      ["100", 400, 15],
+      ["Team", 600, 24],
+      ["Cost", 600, 24]
+    ],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "grid",
+          "children": [
+            {"type": "path", "d": "M44.5,98L231,98", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M44.5,54.13L231,54.13", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M44.5,10.25L231,10.25", "stroke": "grid", "strokeWidth": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M196.42,89.23a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#111111", "opacity": 0.8, "datum": 0},
+            {"type": "path", "d": "M134.25,80.45a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#111111", "opacity": 0.8, "datum": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M44.5,98L231,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "North", "x": 75.58, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "text", "text": "East", "x": 137.75, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "text", "text": "South", "x": 199.92, "y": 116.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M44.5,10.25L44.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M44.5,98L39.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "0", "x": 35.5, "y": 101.5, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M44.5,54.13L39.5,54.13", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "50", "x": 35.5, "y": 57.63, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M44.5,10.25L39.5,10.25", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "100", "x": 35.5, "y": 13.75, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Team", "x": 137.75, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Cost", "x": 13.75, "y": 54.13, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        }
+      ],
+      "data": [
+        {"name": "Team: South, Cost: 10", "x": 199.92, "y": 89.23, "rows": [0]},
+        {"name": "Team: East, Cost: 20", "x": 137.75, "y": 80.45, "rows": [1]}
+      ]
+    }
+  },
+  {
+    "id": "texts-and-rules",
+    "about": "A value is written beside a lying bar. A rule reading no row is drawn once, its value in the format of its axis.",
+    "input": {
+      "row": {"type": "object", "properties": {"team": {"type": "string", "title": "Team"}, "cost": {"type": "number", "title": "Cost"}}},
+      "rows": [{"team": "Red", "cost": 40}, {"team": "Blue", "cost": 20}],
+      "formats": {"cost": {"unit": "EUR", "decimals": 0}},
+      "locale": "pl",
+      "width": 300,
+      "chart": {
+        "kind": "Visualization.Plot",
+        "marks": [
+          {
+            "kind": "Visualization.BarMark",
+            "x": {"expression": "row.cost", "chain": {"root": "row", "path": ["cost"]}},
+            "y": {"expression": "row.team", "chain": {"root": "row", "path": ["team"]}}
+          },
+          {
+            "kind": "Visualization.TextMark",
+            "x": {"expression": "row.cost", "chain": {"root": "row", "path": ["cost"]}},
+            "y": {"expression": "row.team", "chain": {"root": "row", "path": ["team"]}},
+            "text": {"expression": "row.cost", "chain": {"root": "row", "path": ["cost"]}}
+          },
+          {"kind": "Visualization.RuleMark", "x": {"value": 30}, "label": "Cel"}
+        ]
+      }
+    },
+    "texts": [
+      ["Cel", 400, 15],
+      ["0 €", 400, 15],
+      ["10 €", 400, 20],
+      ["20 €", 400, 20],
+      ["30 €", 400, 20],
+      ["40 €", 400, 20],
+      ["Red", 400, 15],
+      ["Blue", 400, 20],
+      ["Cost", 600, 24],
+      ["Team", 600, 24]
+    ],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "grid",
+          "children": [
+            {"type": "path", "d": "M49.5,16.5L49.5,98", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M109.88,16.5L109.88,98", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M170.25,16.5L170.25,98", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M230.63,16.5L230.63,98", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M291,16.5L291,98", "stroke": "grid", "strokeWidth": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "rectangle", "x": 49.5, "y": 23.91, "width": 241.5, "height": 29.64, "fill": "#111111", "datum": 0},
+            {"type": "rectangle", "x": 49.5, "y": 60.95, "width": 120.75, "height": 29.64, "fill": "#111111", "datum": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "text", "text": "40 €", "x": 297, "y": 42.23, "anchor": "start", "fill": "text"},
+            {"type": "text", "text": "20 €", "x": 176.25, "y": 79.27, "anchor": "start", "fill": "text"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M230.63,98L230.63,16.5", "stroke": "text", "strokeWidth": 1.5, "datum": 2},
+            {"type": "text", "text": "Cel", "x": 230.63, "y": 13.75, "anchor": "start", "fill": "text"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M49.5,98L291,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M49.5,98L49.5,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "0 €", "x": 49.5, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M109.88,98L109.88,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "10 €", "x": 109.88, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M170.25,98L170.25,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "20 €", "x": 170.25, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M230.63,98L230.63,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "30 €", "x": 230.63, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M291,98L291,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "40 €", "x": 286, "y": 116.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M49.5,16.5L49.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "Red", "x": 40.5, "y": 42.23, "anchor": "end", "fill": "muted"},
+            {"type": "text", "text": "Blue", "x": 40.5, "y": 79.27, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Cost", "x": 170.25, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Team", "x": 13.75, "y": 57.25, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        }
+      ],
+      "data": [
+        {"name": "Cost: 40 €, Team: Red", "x": 291, "y": 38.73, "rows": [0]},
+        {"name": "Cost: 20 €, Team: Blue", "x": 170.25, "y": 75.77, "rows": [1]},
+        {"name": "Cel, Cost: 30 €", "x": 230.63, "y": 57.25, "rows": []}
+      ]
+    }
+  },
+  {
+    "id": "domain-of-two-properties",
+    "about": "Channels of one axis that read two properties take neither's `domains`, nor does one that computes.",
+    "input": {
+      "row": {"type": "object", "properties": {"a": {"type": "number", "title": "A"}, "b": {"type": "number", "title": "B"}}},
+      "rows": [{"a": 10, "b": 20}],
+      "domains": {"a": {"min": 0, "max": 1000}, "b": {"min": 0, "max": 1000}},
+      "chart": {
+        "kind": "Visualization.Plot",
+        "marks": [
+          {
+            "kind": "Visualization.PointMark",
+            "x": {"expression": "row.a * 2.0"},
+            "y": {"expression": "row.a", "chain": {"root": "row", "path": ["a"]}}
+          },
+          {
+            "kind": "Visualization.PointMark",
+            "x": {"expression": "row.a", "chain": {"root": "row", "path": ["a"]}},
+            "y": {"expression": "row.b", "chain": {"root": "row", "path": ["b"]}}
+          }
+        ]
+      }
+    },
+    "texts": [["10", 400, 10], ["15", 400, 10], ["20", 400, 10]],
+    "expected": {"data": [{"name": "X: 20, A: 10", "x": 231, "y": 114.5, "rows": [0]}, {"name": "A: 10, B: 20", "x": 23, "y": 10.25, "rows": [0]}]}
+  },
+  {
+    "id": "another-root",
+    "about": "An expression reads what the holder of the chart binds beside the row, an integer as one; its line is drawn over no rows too, and its label says a number in the rule's format and chooses a plural by it.",
+    "input": {
+      "row": {"type": "object", "properties": {"team": {"type": "string", "title": "Team"}, "cost": {"type": "number", "title": "Cost"}}},
+      "rows": [],
+      "roots": {
+        "data": {
+          "value": {"parameters": {"threshold": 24}},
+          "schema": {"type": "object", "properties": {"parameters": {"type": "object", "properties": {"threshold": {"type": "integer"}}}}}
+        }
+      },
+      "chart": {
+        "kind": "Visualization.Plot",
+        "marks": [
+          {
+            "kind": "Visualization.RuleMark",
+            "y": {"expression": "data.parameters.threshold + 1"},
+            "label": {
+              "text": {"plural": "limit", "cases": {"one": ["one"], "other": ["over ", {"placeholder": "limit"}]}},
+              "values": {"limit": {"expression": "data.parameters.threshold + 1"}}
+            },
+            "format": {"unit": "EUR", "decimals": 1}
+          }
+        ]
+      }
+    },
+    "texts": [["over €25.0", 400, 50], ["22", 400, 10], ["24", 400, 10], ["26", 400, 10], ["28", 400, 10]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "grid",
+          "children": [
+            {"type": "path", "d": "M23,129.75L182,129.75", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M23,89.92L182,89.92", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M23,50.08L182,50.08", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M23,10.25L182,10.25", "stroke": "grid", "strokeWidth": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M23,70L182,70", "stroke": "text", "strokeWidth": 1.5, "datum": 0},
+            {"type": "text", "text": "over €25.0", "x": 186, "y": 73.5, "anchor": "start", "fill": "text"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M23,10.25L23,129.75", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M23,129.75L18,129.75", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "22", "x": 14, "y": 133.25, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M23,89.92L18,89.92", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "24", "x": 14, "y": 93.42, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M23,50.08L18,50.08", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "26", "x": 14, "y": 53.58, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M23,10.25L18,10.25", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "28", "x": 14, "y": 13.75, "anchor": "end", "fill": "muted"}
+          ]
+        }
+      ],
+      "data": [{"name": "over €25.0, 25", "x": 102.5, "y": 70, "rows": []}]
+    }
+  },
+  {
+    "id": "untitled-axis",
+    "about": "A value on an axis nothing heads stands alone in the tooltip, and still has a name for a screen reader and in the table; one with a heading keeps it.",
+    "input": {
+      "row": {"type": "object", "properties": {"team": {"type": "string", "title": "Team"}, "cost": {"type": "number", "title": "Cost"}}},
+      "rows": [{"team": "Red", "cost": 40}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "marks": [
+          {
+            "kind": "Visualization.PointMark",
+            "x": {"expression": "row.team + '!'"},
+            "y": {"expression": "row.cost", "chain": {"root": "row", "path": ["cost"]}}
+          }
+        ]
+      }
+    },
+    "texts": [["Red!", 400, 20], ["35", 400, 10], ["40", 400, 10], ["45", 400, 10], ["Cost", 600, 24]],
+    "expected": {
+      "data": [{"name": "X: Red!, Cost: 40", "x": 135.25, "y": 62.38, "rows": [0]}],
+      "fields": [[["", "Red!"], ["Cost", "40"]]],
+      "tables": [{"overlay": null, "columns": [["X", "start"], ["Cost", "end"]], "rows": [["Red!", "40"]]}]
+    }
+  },
+  {
+    "id": "absent-target",
+    "about": "A channel that is a plain path to a member its root does not hold is null, wherever the path breaks off, so a mark placed by it is not drawn.",
+    "input": {
+      "row": {"type": "object", "properties": {"n": {"type": "number", "title": "Depth"}}},
+      "rows": [{"n": 10}, {"n": 20}],
+      "roots": {"query": {"value": {}}},
+      "chart": {
+        "kind": "Visualization.Plot",
+        "marks": [
+          {
+            "kind": "Visualization.PointMark",
+            "x": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          },
+          {
+            "kind": "Visualization.RuleMark",
+            "y": {"expression": "query.goal", "chain": {"root": "query", "path": ["goal"]}},
+            "label": {"text": "Goal {$goal}", "values": {"goal": {"expression": "query.goal", "chain": {"root": "query", "path": ["goal"]}}}}
+          },
+          {"kind": "Visualization.RuleMark", "y": {"expression": "query.depth.most", "chain": {"root": "query", "path": ["depth", "most"]}}}
+        ]
+      }
+    },
+    "texts": [["10", 400, 12], ["15", 400, 12], ["20", 400, 12], ["Depth", 600, 30]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "grid",
+          "children": [
+            {"type": "path", "d": "M41.5,98L231,98", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M41.5,54.13L231,54.13", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M41.5,10.25L231,10.25", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M41.5,10.25L41.5,98", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M136.25,10.25L136.25,98", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M231,10.25L231,98", "stroke": "grid", "strokeWidth": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M38,98a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#111111", "opacity": 0.8, "datum": 0},
+            {"type": "path", "d": "M227.5,10.25a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#111111", "opacity": 0.8, "datum": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M41.5,98L231,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M41.5,98L41.5,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "10", "x": 41.5, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M136.25,98L136.25,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "15", "x": 136.25, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M231,98L231,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "20", "x": 230, "y": 116.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M41.5,10.25L41.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M41.5,98L36.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "10", "x": 32.5, "y": 101.5, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M41.5,54.13L36.5,54.13", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "15", "x": 32.5, "y": 57.63, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M41.5,10.25L36.5,10.25", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "20", "x": 32.5, "y": 13.75, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Depth", "x": 136.25, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Depth", "x": 13.75, "y": 54.13, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        }
+      ]
+    }
+  },
+  {
+    "id": "reversed-ends-of-sizes",
+    "about": "Two ends of a size scale written the wrong way round are read in order.",
+    "input": {
+      "row": {"type": "object", "properties": {"x": {"type": "number", "title": "X"}, "n": {"type": "number", "title": "Load"}}},
+      "rows": [{"x": 1, "n": 0}, {"x": 2, "n": 50}, {"x": 3, "n": 100}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"size": {"kind": "Visualization.LinearScale", "domain": {"min": {"value": 100}, "max": {"value": 0}}}},
+        "marks": [
+          {
+            "kind": "Visualization.PointMark",
+            "x": {"expression": "row.x", "chain": {"root": "row", "path": ["x"]}},
+            "y": {"value": 1},
+            "size": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      }
+    },
+    "texts": [["1", 400, 5], ["2", 400, 5], ["3", 400, 5], ["0.9", 400, 15], ["1.1", 400, 15], ["X", 600, 6]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "grid",
+          "children": [
+            {"type": "path", "d": "M28,98L231,98", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M28,54.13L231,54.13", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M28,10.25L231,10.25", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M28,10.25L28,98", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M129.5,10.25L129.5,98", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M231,10.25L231,98", "stroke": "grid", "strokeWidth": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M26.5,54.13a1.5,1.5 0 1 0 3,0a1.5,1.5 0 1 0 -3,0Z", "fill": "#111111", "opacity": 0.8, "datum": 0},
+            {
+              "type": "path",
+              "d": "M116.77,54.13a12.73,12.73 0 1 0 25.46,0a12.73,12.73 0 1 0 -25.46,0Z",
+              "fill": "#111111",
+              "opacity": 0.8,
+              "datum": 1
+            },
+            {"type": "path", "d": "M213,54.13a18,18 0 1 0 36,0a18,18 0 1 0 -36,0Z", "fill": "#111111", "opacity": 0.8, "datum": 2}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M28,98L231,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M28,98L28,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "1", "x": 28, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M129.5,98L129.5,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "2", "x": 129.5, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M231,98L231,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "3", "x": 231, "y": 116.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M28,10.25L28,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M28,98L23,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "0.9", "x": 19, "y": 101.5, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M28,54.13L23,54.13", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "1", "x": 19, "y": 57.63, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M28,10.25L23,10.25", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "1.1", "x": 19, "y": 13.75, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "X", "x": 129.5, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        }
+      ]
+    }
+  },
+  {
+    "id": "sizes-below-the-domain",
+    "about": "A size scale starting above every amount draws them all the smallest.",
+    "input": {
+      "row": {"type": "object", "properties": {"x": {"type": "number", "title": "X"}, "n": {"type": "number", "title": "Load"}}},
+      "rows": [{"x": 1, "n": 0}, {"x": 2, "n": 50}, {"x": 3, "n": 100}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"size": {"kind": "Visualization.LinearScale", "domain": {"min": {"value": 200}}}},
+        "marks": [
+          {
+            "kind": "Visualization.PointMark",
+            "x": {"expression": "row.x", "chain": {"root": "row", "path": ["x"]}},
+            "y": {"value": 1},
+            "size": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      }
+    },
+    "texts": [["1", 400, 5], ["2", 400, 5], ["3", 400, 5], ["0.9", 400, 15], ["1.1", 400, 15], ["X", 600, 6]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "grid",
+          "children": [
+            {"type": "path", "d": "M28,98L231,98", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M28,54.13L231,54.13", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M28,10.25L231,10.25", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M28,10.25L28,98", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M129.5,10.25L129.5,98", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M231,10.25L231,98", "stroke": "grid", "strokeWidth": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M26.5,54.13a1.5,1.5 0 1 0 3,0a1.5,1.5 0 1 0 -3,0Z", "fill": "#111111", "opacity": 0.8, "datum": 0},
+            {"type": "path", "d": "M128,54.13a1.5,1.5 0 1 0 3,0a1.5,1.5 0 1 0 -3,0Z", "fill": "#111111", "opacity": 0.8, "datum": 1},
+            {"type": "path", "d": "M229.5,54.13a1.5,1.5 0 1 0 3,0a1.5,1.5 0 1 0 -3,0Z", "fill": "#111111", "opacity": 0.8, "datum": 2}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M28,98L231,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M28,98L28,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "1", "x": 28, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M129.5,98L129.5,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "2", "x": 129.5, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M231,98L231,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "3", "x": 231, "y": 116.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M28,10.25L28,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M28,98L23,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "0.9", "x": 19, "y": 101.5, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M28,54.13L23,54.13", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "1", "x": 19, "y": 57.63, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M28,10.25L23,10.25", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "1.1", "x": 19, "y": 13.75, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "X", "x": 129.5, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        }
+      ]
+    }
+  },
+  {
+    "id": "sizes-further-apart-than-any-number",
+    "about": "The sizes between two amounts are shared out however far apart those are.",
+    "input": {
+      "row": {"type": "object", "properties": {"x": {"type": "number", "title": "X"}, "n": {"type": "number", "title": "Load"}}},
+      "rows": [{"x": 1, "n": -1.7e+308}, {"x": 2, "n": 0}, {"x": 3, "n": 1.7e+308}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"size": {"kind": "Visualization.LinearScale", "domain": {}}},
+        "marks": [
+          {
+            "kind": "Visualization.PointMark",
+            "x": {"expression": "row.x", "chain": {"root": "row", "path": ["x"]}},
+            "y": {"value": 1},
+            "size": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      }
+    },
+    "texts": [["1", 400, 5], ["2", 400, 5], ["3", 400, 5], ["0.9", 400, 15], ["1.1", 400, 15], ["X", 600, 6]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "grid",
+          "children": [
+            {"type": "path", "d": "M28,98L231,98", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M28,54.13L231,54.13", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M28,10.25L231,10.25", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M28,10.25L28,98", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M129.5,10.25L129.5,98", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M231,10.25L231,98", "stroke": "grid", "strokeWidth": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M26.5,54.13a1.5,1.5 0 1 0 3,0a1.5,1.5 0 1 0 -3,0Z", "fill": "#111111", "opacity": 0.8, "datum": 0},
+            {
+              "type": "path",
+              "d": "M116.77,54.13a12.73,12.73 0 1 0 25.46,0a12.73,12.73 0 1 0 -25.46,0Z",
+              "fill": "#111111",
+              "opacity": 0.8,
+              "datum": 1
+            },
+            {"type": "path", "d": "M213,54.13a18,18 0 1 0 36,0a18,18 0 1 0 -36,0Z", "fill": "#111111", "opacity": 0.8, "datum": 2}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M28,98L231,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M28,98L28,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "1", "x": 28, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M129.5,98L129.5,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "2", "x": 129.5, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M231,98L231,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "3", "x": 231, "y": 116.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M28,10.25L28,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M28,98L23,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "0.9", "x": 19, "y": 101.5, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M28,54.13L23,54.13", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "1", "x": 19, "y": 57.63, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M28,10.25L23,10.25", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "1.1", "x": 19, "y": 13.75, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "X", "x": 129.5, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        }
+      ]
+    }
+  },
+  {
+    "id": "spaces-of-a-text",
+    "about": "A text is drawn with every space it holds, as it is measured.",
+    "input": {
+      "row": {"type": "object", "properties": {"x": {"type": "number", "title": "X"}, "label": {"type": "string", "title": "Label"}}},
+      "rows": [{"x": 1, "label": "two  spaces"}, {"x": 2, "label": " one before"}, {"x": 3, "label": "one after "}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "marks": [
+          {
+            "kind": "Visualization.TextMark",
+            "x": {"expression": "row.x", "chain": {"root": "row", "path": ["x"]}},
+            "y": {"value": 1},
+            "text": {"expression": "row.label", "chain": {"root": "row", "path": ["label"]}}
+          }
+        ]
+      }
+    },
+    "texts": [["1", 400, 5], ["2", 400, 5], ["3", 400, 5], ["0.9", 400, 15], ["1.1", 400, 15], ["X", 600, 6]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "grid",
+          "children": [
+            {"type": "path", "d": "M28,98L231,98", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M28,54.13L231,54.13", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M28,10.25L231,10.25", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M28,10.25L28,98", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M129.5,10.25L129.5,98", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M231,10.25L231,98", "stroke": "grid", "strokeWidth": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "text", "text": "two  spaces", "x": 28, "y": 48.13, "anchor": "middle", "fill": "text", "datum": 0},
+            {"type": "text", "text": " one before", "x": 129.5, "y": 48.13, "anchor": "middle", "fill": "text", "datum": 1},
+            {"type": "text", "text": "one after ", "x": 231, "y": 48.13, "anchor": "middle", "fill": "text", "datum": 2}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M28,98L231,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M28,98L28,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "1", "x": 28, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M129.5,98L129.5,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "2", "x": 129.5, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M231,98L231,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "3", "x": 231, "y": 116.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M28,10.25L28,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M28,98L23,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "0.9", "x": 19, "y": 101.5, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M28,54.13L23,54.13", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "1", "x": 19, "y": 57.63, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M28,10.25L23,10.25", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "1.1", "x": 19, "y": 13.75, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "X", "x": 129.5, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        }
+      ]
+    }
+  }
+]

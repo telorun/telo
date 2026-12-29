@@ -108,6 +108,7 @@ import { namedShapeReading } from "./named-shape-reading.js";
 import {
   isIterableSchema,
   rulePointerReaches,
+  type RulePointerVerdict,
   schemaAtPointer,
   type KindSchemas,
   type RuleShapeLookup,
@@ -120,6 +121,7 @@ import {
   manifestDeclarationKey,
   markBoundDeclaration,
   markDeclarationIdentity,
+  unboundFailureOf,
   unboundMember,
 } from "./rule-binding-marks.js";
 import { resolveSlotUseAt } from "./call-graph.js";
@@ -316,12 +318,42 @@ function replaceAt(value: unknown, segments: readonly string[], replacement: unk
   if (Array.isArray(value)) {
     const copy = [...value];
     copy[Number(head)] = replaceAt(copy[Number(head)], rest, replacement);
+    copiedFrom.set(copy, writtenOf(value));
     return copy;
   }
   const record = isObject(value) ? value : {};
   const copy = { ...record, [head!]: replaceAt(record[head!], rest, replacement) };
+  copiedFrom.set(copy, writtenOf(record));
   carryDeclarationMarks(record, copy);
   carryKindTest(record, copy);
+  return copy;
+}
+
+/** What a copy {@link replaceAt} or {@link joinReadings} made was first copied from. */
+const copiedFrom = new WeakMap<object, object>();
+const writtenOf = (value: object): object => copiedFrom.get(value) ?? value;
+
+/** Two readings of one value, each with other references in it resolved, as one
+ *  with all of them resolved. */
+function joinReadings(earlier: unknown, later: unknown): unknown {
+  if (earlier === later || referenceValueOf(later) || unboundFailureOf(earlier)) return earlier;
+  const lists = Array.isArray(earlier) && Array.isArray(later) && earlier.length === later.length;
+  if (referenceValueOf(earlier) || !(lists || (isObject(earlier) && isObject(later)))) return later;
+  const ours = earlier as Record<string, unknown>;
+  const theirs = later as Record<string, unknown>;
+  // Copies of one value: where only one of them departs from it, that one resolved something.
+  const written = writtenOf(ours) === writtenOf(theirs) ? (writtenOf(ours) as Record<string, unknown>) : undefined;
+  const copy = (lists ? [] : {}) as Record<string, unknown>;
+  for (const key of new Set([...Object.keys(ours), ...Object.keys(theirs)])) {
+    if (!(key in theirs) || (written && theirs[key] === written[key])) copy[key] = ours[key];
+    else if (!(key in ours) || (written && ours[key] === written[key])) copy[key] = theirs[key];
+    else copy[key] = joinReadings(ours[key], theirs[key]);
+  }
+  copiedFrom.set(copy, writtenOf(ours));
+  for (const from of [ours, theirs]) {
+    carryDeclarationMarks(from, copy);
+    carryKindTest(from, copy);
+  }
   return copy;
 }
 
@@ -626,7 +658,8 @@ export class PeerBinder {
    * over every item of a list or value of a map. A pointer crossing no
    * reference reads as {@link resolveReferences} reads it. Past one, a field
    * holding no reference in the kind reached binds as written for a rule that
-   * asks that kind (`kinds:`); for any other rule it fails the binding.
+   * asks that kind (`kinds:`); for any other rule it fails the binding. What
+   * earlier pointers resolved in `view` stands, beside what this one reaches.
    */
   resolveAlong(
     manifest: ResourceManifest,
@@ -637,7 +670,8 @@ export class PeerBinder {
   ): { readonly ok: true; readonly view: Record<string, unknown> } | { readonly ok: false; readonly failure: PeerBindingFailure } {
     const segments = pointerSegments(pointer);
     if (!segments) return { ok: false, failure: { reason: "unknown-shape", at: pointer } };
-    return this.along(manifest, kind, view, segments, asksKind);
+    const read = this.along(manifest, kind, this.view(manifest) as unknown as Record<string, unknown>, segments, asksKind);
+    return read.ok ? { ok: true, view: joinReadings(view, read.view) as Record<string, unknown> } : read;
   }
 
   private along(
@@ -1102,7 +1136,16 @@ export function analyzerPeerBinder(
    */
   const refSlotsOf = (kind: string): string[] | undefined =>
     registry.declaredReachOf({ kind }, aliases)?.references.map((reference) => reference.path);
+  const refSitesByKind = new WeakMap<ResourceManifest, Map<string, Map<string, RefSite> | undefined>>();
+  /** The reference sites of `manifest`, by place, read as `kind`, built once for the binder's
+   *  life, as what it resolves in a collection is. */
   const refSitesOf = (manifest: ResourceManifest, kind: string): Map<string, RefSite> | undefined => {
+    let byKind = refSitesByKind.get(manifest);
+    if (!byKind) refSitesByKind.set(manifest, (byKind = new Map()));
+    if (!byKind.has(kind)) byKind.set(kind, readRefSites(manifest, kind));
+    return byKind.get(kind);
+  };
+  const readRefSites = (manifest: ResourceManifest, kind: string): Map<string, RefSite> | undefined => {
     const view = manifest.kind === kind ? manifest : ({ ...manifest, kind } as ResourceManifest);
     if (!registry.declaredReachOf(view, aliases)) return undefined;
     const sites = new Map<string, RefSite>();
@@ -1251,7 +1294,7 @@ export function analyzerReferrerSlot(
 export function analyzerReferrerDeclares(
   registry: PeerBinderRegistry,
   shapes?: RuleShapeLookup,
-): (referrerKind: string, pointer: string) => "ok" | "absent" | "unknown" {
+): (referrerKind: string, pointer: string) => RulePointerVerdict {
   return (referrerKind, pointer) => {
     const implementations = implementationsOf(registry, referrerKind);
     let sawSchema = false;
@@ -1265,7 +1308,7 @@ export function analyzerReferrerDeclares(
         module: registry.resolve(kind)?.metadata?.module,
         shapes,
       });
-      if (verdict === "ok") return "ok";
+      if (verdict === "ok" || verdict === "repeats-over-reference") return verdict;
       if (verdict === "unknown") unknown = true;
     }
     if (!sawSchema || unknown) return "unknown";

@@ -137,6 +137,34 @@ targets:
     expect(codes.some((c) => c !== "MODULE_VERSION_CONFLICT")).toBe(true);
   });
 
+  it("names the violated rule beside the code, and nothing where a finding is about none", async () => {
+    const memory = new MemorySource();
+    memory.set(
+      "acme",
+      `kind: Telo.Library
+metadata: { name: Acme, version: 1.0.0 }
+exports: { kinds: [Table] }
+---
+kind: Telo.Definition
+metadata: { name: Table }
+extends: Telo.Provider
+controllers: ["pkg:npm/acme@1.0.0#Table"]
+schema:
+  type: object
+  additionalProperties: false
+  properties: { columns: { type: array, items: { type: string } }, key: { type: string } }
+  x-telo-resource-rules:
+    - { condition: !cel "self.key in self.columns", code: ACME_COLUMN_UNKNOWN, message: names no column. }
+`,
+    );
+    memory.set("app", `kind: Telo.Application\nmetadata: { name: App, version: 1.0.0 }\nimports: { Acme: memory://acme }\n---\nkind: Acme.Table\nmetadata: { name: orders }\ncolumns: [id]\nkey: ide\n---\nkind: Acme.Tabel\nmetadata: { name: typo }\n`);
+
+    const { diagnostics } = await checkOver(isolation, "memory://app", memory);
+
+    expect(diagnostics.find((d) => d.code === "RESOURCE_RULE_VIOLATED")).toMatchObject({ rule: "ACME_COLUMN_UNKNOWN" });
+    expect(diagnostics.find((d) => d.code === "UNDEFINED_KIND")).not.toHaveProperty("rule");
+  });
+
   it("returns an unreadable entry as loadError, not a throw", async () => {
     const result = await checkOver(isolation, "memory://missing", new MemorySource());
 

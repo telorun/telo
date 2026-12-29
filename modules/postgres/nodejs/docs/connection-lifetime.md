@@ -55,6 +55,20 @@ owns.
 
 `pool.maxLifetimeMs` maps straight onto `pg-pool`'s `maxLifetimeSeconds`.
 
+## A server silent past a read's limit
+
+A bounded read tells the server its limit, so an answer is due by then. When none has come
+a second later, `client.end()` drops the socket, which with a statement in flight it does at
+once, and the read answers that it ran out of time. kysely hides the client a transaction
+runs on, so the pool handed to it reports the client each statement is sent on, to the
+call chain that sent it.
+
+`pg`'s own `Client.cancel` is not used for a caller that leaves: it opens a bare socket and
+sends on connect, with no TLS. `pg_cancel_backend` runs on a client opened as the
+notification listener's is. The read's connection goes back to the pool only after that has
+answered, since a cancellation still on its way would end whatever ran there next; one left
+unanswered for five seconds costs the connection.
+
 ## Opening and observing
 
 The pool is built in `init()`, not in `create()`: the address comes from the

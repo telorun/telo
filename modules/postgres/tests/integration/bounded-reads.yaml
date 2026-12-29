@@ -1,0 +1,174 @@
+kind: Telo.Application
+metadata:
+  name: PostgresBoundedReads
+  version: 1.0.0
+  description: |
+    The bounded read and time bucket contracts on PostgreSQL, over sessions whose time zone is
+    New York: a read that never ends is ended at its limit, and instants stored as text and as
+    `timestamptz` fall in the same buckets. A caller that leaves ends its statement on the
+    server, also when the pool has no other connection; a server that falls silent costs the
+    connection, never the caller.
+
+    NEEDS A CONTAINER ENGINE: it starts its own PostgreSQL, which is why it is under `tests/integration/`.
+imports:
+  Pg:
+    source: ../__fixtures__/container
+    variables: { engineUrl: !cel "variables.engineUrl" }
+    secrets: { engineToken: !cel "secrets.engineToken" }
+  Postgres: ../..
+  Assert: ../../../assert
+  ServerReads: ../__fixtures__/server-reads
+  Suite:
+    source: ../../../sql/tests/__fixtures__/bounded-read-suite
+    resources: { connection: !ref db }
+  InstantColumn:
+    source: ../../../sql/tests/__fixtures__/bounded-read-suite
+    resources: { connection: !ref db }
+    variables: { columnType: timestamptz }
+variables:
+  engineUrl: { env: TELO_HOST_CONTAINER_ENGINE_URL, type: string, default: "unix:///var/run/docker.sock" }
+secrets:
+  engineToken: { env: TELO_HOST_CONTAINER_ENGINE_TOKEN, type: string, default: "" }
+targets: [!ref settings, !ref Suite.limits, !ref Suite.buckets, !ref InstantColumn.buckets, !ref serverSide]
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access:
+  kind: Postgres.DatabaseAccess
+  fields:
+    url:
+      scheme: postgres
+      host: !cel "resources.Pg.endpoint.status.host"
+      port: !cel "resources.Pg.endpoint.status.port"
+      user: postgres
+      password: postgres
+      path: /postgres
+      query: { options: ["-c TimeZone=America/New_York"] }
+# One connection, so a bounded read that kept it, or left a setting on it, shows in the next statement.
+pool: { min: 0, max: 1 }
+---
+kind: Postgres.Connection
+metadata: { name: observer }
+access: !ref Pg.databaseAccess
+---
+kind: Telo.Sequence
+metadata: { name: settings }
+steps:
+  - name: before
+    invoke: { kind: Postgres.Query, connection: !ref db }
+    inputs: { sql: "SELECT current_setting('TimeZone') AS zone" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.before.result.rows", expected: [{ zone: America/New_York }] }
+---
+kind: ServerReads.Relay
+metadata: { name: relay }
+host: !cel "resources.Pg.endpoint.status.host"
+port: !cel "resources.Pg.endpoint.status.port"
+---
+kind: Postgres.Connection
+metadata: { name: relayed }
+access:
+  kind: Postgres.DatabaseAccess
+  fields:
+    url:
+      scheme: postgres
+      host: 127.0.0.1
+      port: !cel "resources.relay.status.port"
+      user: postgres
+      password: postgres
+      path: /postgres
+pool: { min: 0, max: 1 }
+---
+kind: Telo.Sequence
+metadata: { name: serverSide }
+steps:
+  # The suite has run many bounded reads on this one connection.
+  - name: settingsAfter
+    invoke: { kind: Postgres.Query, connection: !ref db }
+    inputs: { sql: "SELECT current_setting('TimeZone') AS zone, current_setting('statement_timeout') AS limit_ms" }
+  - name: cancelled
+    invoke: { kind: ServerReads.CancelRunning, connection: !ref db, observer: !ref observer }
+  - name: afterCancelled
+    invoke: { kind: Postgres.Query, connection: !ref db }
+    inputs: { sql: "SELECT 1 AS one" }
+  - name: cancelledInTransaction
+    invoke:
+      kind: Postgres.Transaction
+      connection: !ref db
+      steps:
+        kind: Telo.Sequence
+        steps:
+          - name: cancelled
+            invoke: { kind: ServerReads.CancelRunning, connection: !ref db, observer: !ref observer }
+          - name: goesOn
+            invoke: { kind: Postgres.Query, connection: !ref db }
+            inputs: { sql: "SELECT 1 AS one" }
+        outputs: { cancelled: !cel "steps.cancelled.result", goesOn: !cel "steps.goesOn.result.rows" }
+  - name: silent
+    invoke: { kind: ServerReads.FallSilent, connection: !ref relayed, observer: !ref observer, relay: !ref relay }
+  # The connection a transaction runs on cannot be replaced, so the transaction is lost with it.
+  - name: silentTransaction
+    try:
+      - name: transaction
+        invoke:
+          kind: Postgres.Transaction
+          connection: !ref relayed
+          steps:
+            kind: Telo.Sequence
+            steps:
+              - name: silent
+                invoke: { kind: ServerReads.FallSilent, connection: !ref relayed, observer: !ref observer, relay: !ref relay }
+              - name: check
+                invoke: { kind: Assert.Equals }
+                inputs: { actual: !cel "steps.silent.result", expected: { ended: timedOut, next: null, reconnected: 0 } }
+      - name: committed
+        throw: { code: COMMITTED, message: a transaction whose connection was dropped committed }
+    catch:
+      - name: lost
+        invoke: { kind: Assert.Matches }
+        inputs: { actual: !cel "error.message", pattern: "connection|queryable" }
+  # A caller that leaves is told so, also when the server takes no cancellation.
+  - name: silentCancellation
+    try:
+      - name: transaction
+        invoke:
+          kind: Postgres.Transaction
+          connection: !ref relayed
+          steps:
+            kind: Telo.Sequence
+            steps:
+              - name: silent
+                invoke: { kind: ServerReads.FallSilent, connection: !ref relayed, observer: !ref observer, relay: !ref relay }
+                inputs: { callerLeaves: true }
+              - name: check
+                invoke: { kind: Assert.Equals }
+                inputs: { actual: !cel "steps.silent.result", expected: { ended: ERR_INVOKE_CANCELLED } }
+      - name: committed
+        throw: { code: COMMITTED, message: a transaction whose connection was dropped committed }
+    catch:
+      - name: lost
+        invoke: { kind: Assert.Matches }
+        inputs: { actual: !cel "error.message", pattern: "connection|queryable" }
+  - name: afterSilentTransaction
+    invoke: { kind: Postgres.Query, connection: !ref relayed }
+    inputs: { sql: "SELECT 1 AS one" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        settingsAfter: !cel "steps.settingsAfter.result.rows"
+        cancelled: !cel "steps.cancelled.result"
+        afterCancelled: !cel "steps.afterCancelled.result.rows"
+        cancelledInTransaction: !cel "steps.cancelledInTransaction.result"
+        silent: !cel "steps.silent.result"
+        afterSilentTransaction: !cel "steps.afterSilentTransaction.result.rows"
+      expected:
+        settingsAfter: [{ zone: America/New_York, limit_ms: "0" }]
+        cancelled: { running: 1, ended: ERR_INVOKE_CANCELLED, left: 0 }
+        afterCancelled: [{ one: 1 }]
+        cancelledInTransaction:
+          cancelled: { running: 1, ended: ERR_INVOKE_CANCELLED, left: 0 }
+          goesOn: [{ one: 1 }]
+        silent: { ended: timedOut, next: [{ one: 1 }], reconnected: 1 }
+        afterSilentTransaction: [{ one: 1 }]

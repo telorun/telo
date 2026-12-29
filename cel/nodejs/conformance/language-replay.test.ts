@@ -19,6 +19,7 @@ const NOT_DRIVEN: Record<string, string> = {
   "holes.json": "the `${{ … }}` hole grammar, which is a tag's reading of a scalar and not CEL",
   "module-calls.json": "a tag engine's resolution and dispatch, through its own seams",
   "verdicts.json": "a tag engine's diagnostic and error vocabulary",
+  "civil-time.json": "the instant a wall clock names, driven by `civil-time-replay.test.ts`",
 };
 
 const directory = process.env.CEL_CONFORMANCE_DIR;

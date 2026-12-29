@@ -503,6 +503,13 @@ texts:
   - { text: "Layouts", translation: "Esquemas" }
   - { text: "As cards, or a list on a narrow screen", translation: "Como cartões, ou uma lista num ecrã estreito" }
   - { text: "The posts as cards, loading more as you reach the end. Below the breakpoint the same listing is a list: a layout says how records are drawn, and everything else is the listing's own.", translation: "As publicações como cartões, que carregam mais ao chegar ao fim. Abaixo do ponto de quebra, a mesma listagem é uma lista: um esquema diz como os registos são desenhados, e tudo o resto é da própria listagem." }
+  - { text: "On a grid of twelve columns", translation: "Numa grelha de doze colunas" }
+  - { text: "Each cell says how many of the twelve columns it takes. Below the breakpoint a cell takes the whole row, unless it says how many columns it keeps there.", translation: "Cada célula diz quantas das doze colunas ocupa. Abaixo do ponto de quebra, uma célula ocupa a linha inteira, a menos que diga quantas colunas mantém aí." }
+  - { text: "Two thirds of a row", translation: "Dois terços de uma linha" }
+  - { text: "One third of a row", translation: "Um terço de uma linha" }
+  - { text: "One half", translation: "Uma metade" }
+  - { text: "The other half", translation: "A outra metade" }
+  - { text: "A whole row", translation: "Uma linha inteira" }
   - { text: "On a board by status", translation: "Num quadro por estado" }
   - { text: "One column per status, each read and counted on its own. Drag a card to another column, or move it from its menu, to change its status; every list of posts on the page reads again.", translation: "Uma coluna por estado, cada uma lida e contada por si. Arraste um cartão para outra coluna, ou mova-o pelo seu menu, para mudar o estado; todas as listas de publicações da página são lidas de novo." }
   - { text: "A column's create button opens the new-post page with that column's status filled in, and the board's own button starts an empty form.", translation: "O botão de criar de uma coluna abre a página de nova publicação com o estado da coluna já preenchido, e o botão próprio do quadro inicia um formulário vazio." }

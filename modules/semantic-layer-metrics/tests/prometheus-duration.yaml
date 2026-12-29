@@ -1,0 +1,104 @@
+# A question past its time over a Prometheus server, reading or listing series, or whose caller
+# leaves: the request is given up then.
+kind: Telo.Application
+metadata: { name: MetricsDatasetPrometheusDuration, version: 1.0.0 }
+imports:
+  Assert: ../../assert
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  Prometheus: ../../prometheus
+  SemanticLayer: ../../semantic-layer
+  SemanticLayerMetrics: ../
+  Timer: ../../timer
+ports: { http: { env: TELO_TEST_PORT, exposure: local, default: 0 } }
+targets: [!ref run]
+---
+# No request is answered before the test is over.
+kind: Telo.Sequence
+metadata: { name: slow }
+steps:
+  - { name: wait, invoke: { kind: Timer.Delay }, inputs: { duration: 10m } }
+---
+kind: Http.Api
+metadata: { name: api }
+routes:
+  - request: { method: GET, path: /query }
+    handler: !ref slow
+    returns: [{ status: 200, content: { application/json: { body: { status: success, data: { resultType: matrix, result: [] } } } } }]
+  - request: { method: GET, path: /series }
+    handler: !ref slow
+    returns: [{ status: 200, content: { application/json: { body: { status: success, data: [] } } } }]
+---
+kind: Prometheus.Source
+metadata: { name: remote }
+client: { kind: HttpClient.Client }
+url: !interpolate "http://127.0.0.1:${{ ports.http }}"
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: queues }
+source: !ref remote
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties: { time: { type: string, format: date-time }, job: { type: [string, "null"] }, depth: { type: [number, "null"] } }
+timeDimension: time
+dimensions: { time: {}, job: {} }
+measures: { depth: { kind: SemanticLayerMetrics.ExpressionMeasure, expr: { aggregate: sum, expr: { metric: app.depth } } } }
+limits: { duration: 300ms }
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: patient }
+source: !ref remote
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties: { time: { type: string, format: date-time }, job: { type: [string, "null"] }, depth: { type: [number, "null"] } }
+timeDimension: time
+dimensions: { time: {}, job: {} }
+measures: { depth: { kind: SemanticLayerMetrics.ExpressionMeasure, expr: { aggregate: sum, expr: { metric: app.depth } } } }
+limits: { duration: 5m }
+---
+kind: Telo.Sequence
+metadata: { name: run }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { address: 127.0.0.1, port: !cel "ports.http" }
+    mounts: [{ path: /api/v1, mount: !ref api }]
+targets:
+  - !ref server
+steps:
+  - name: read
+    try:
+      - { name: readAsk, timeout: 5m, invoke: { kind: SemanticLayer.Query, dataset: !ref queues, measures: [depth] }, inputs: &anyone { principal: null } }
+      - { name: readAnswered, throw: { code: ANSWERED, message: a question past its time was answered } }
+    catch:
+      - { name: readRefused, invoke: { kind: Assert.Equals }, inputs: { actual: !cel "error.code", expected: ERR_SEMANTIC_LAYER_TIMEOUT } }
+  - name: list
+    try:
+      - { name: listAsk, timeout: 5m, invoke: { kind: SemanticLayer.Query, dataset: !ref queues, dimensions: [job] }, inputs: *anyone }
+      - { name: listAnswered, throw: { code: ANSWERED, message: a listing past its time was answered } }
+    catch:
+      - { name: listRefused, invoke: { kind: Assert.Equals }, inputs: { actual: !cel "error.code", expected: ERR_SEMANTIC_LAYER_TIMEOUT } }
+  # A caller who leaves ends the request long before the limit or the server's answer.
+  - { name: before, value: !cel "clock.now" }
+  - name: leftRead
+    try:
+      - { name: leaveRead, timeout: 300ms, invoke: { kind: SemanticLayer.Query, dataset: !ref patient, measures: [depth] }, inputs: *anyone }
+      - { name: leftReadAnswered, throw: { code: ANSWERED, message: an abandoned question was answered } }
+    catch:
+      - { name: readLeft, invoke: { kind: Assert.Equals }, inputs: { actual: !cel "error.code", expected: ERR_STEP_TIMEOUT } }
+  - name: leftList
+    try:
+      - { name: leaveList, timeout: 300ms, invoke: { kind: SemanticLayer.Query, dataset: !ref patient, dimensions: [job] }, inputs: *anyone }
+      - { name: leftListAnswered, throw: { code: ANSWERED, message: an abandoned listing was answered } }
+    catch:
+      - { name: listLeft, invoke: { kind: Assert.Equals }, inputs: { actual: !cel "error.code", expected: ERR_STEP_TIMEOUT } }
+  - { name: after, value: !cel "clock.now" }
+  - name: soon
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.after.result - steps.before.result < duration('4m')", expected: true }

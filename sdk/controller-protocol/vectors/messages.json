@@ -1311,6 +1311,12 @@
             "fix": {
               "replacement": "Http.Server"
             }
+          },
+          {
+            "code": "RESOURCE_RULE_VIOLATED",
+            "rule": "ACME_INDEX_UNKNOWN_COLUMN",
+            "message": "Acme.Table/orders at 'indexes[0]': names a column this table does not declare.",
+            "severity": "error"
           }
         ],
         "loadError": ""
@@ -1592,6 +1598,47 @@
       }
     },
     {
+      "message": "Declaration.Kinds",
+      "part": "request",
+      "body": {
+        "instance": "h1",
+        "kind": "Acme.Board"
+      }
+    },
+    {
+      "message": "Declaration.Kinds",
+      "part": "response",
+      "body": {
+        "kinds": [
+          {
+            "kind": "Acme.Panel",
+            "extends": [],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "mark": {
+                  "x-telo-ref": {
+                    "kind": "Marks.Mark",
+                    "use": "dependency"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "kind": "Marks.Bar",
+            "extends": [
+              "Marks.Mark"
+            ],
+            "description": "A bar per category.",
+            "schema": {
+              "type": "object"
+            }
+          }
+        ]
+      }
+    },
+    {
       "message": "Declaration.Prepare",
       "part": "request",
       "body": {
@@ -1647,8 +1694,83 @@
           {
             "pointer": "/when",
             "code": "CEL_UNKNOWN_IDENTIFIER",
-            "message": "Acme.Rule/errorRate: unknown identifier 'secrets'.",
+            "message": "Unknown identifier 'secrets'.",
             "severity": "error"
+          },
+          {
+            "pointer": "",
+            "code": "RESOURCE_RULE_VIOLATED",
+            "rule": "RULE_NAME_DUPLICATE",
+            "message": "Another rule on this board claims this name.",
+            "severity": "error"
+          }
+        ]
+      }
+    },
+    {
+      "message": "Declaration.Prepare",
+      "part": "response",
+      "body": {
+        "diagnostics": [
+          {
+            "pointer": "/items",
+            "code": "PREPARED_LIMIT_EXCEEDED",
+            "rule": "ITEM_NAME_DUPLICATE",
+            "message": "The rule 'ITEM_NAME_DUPLICATE' was not checked to its end, because this holds too much for it. Shorten the list, or split the document.",
+            "severity": "error",
+            "data": {
+              "limit": "rules",
+              "maximum": 1000000
+            }
+          }
+        ]
+      }
+    },
+    {
+      "message": "Declaration.Read",
+      "part": "request",
+      "body": {
+        "instance": "h1",
+        "text": "kind: Acme.Rule\nmetadata: { name: errorRate }\nwhen: !cel \"sample.value > 0.5\"\nbounds: !range 1-5\n"
+      }
+    },
+    {
+      "message": "Declaration.Read",
+      "part": "response",
+      "body": {
+        "diagnostics": [],
+        "document": {
+          "kind": "Acme.Rule",
+          "metadata": {
+            "name": "errorRate"
+          },
+          "when": {
+            "__tagged": true,
+            "engine": "cel",
+            "source": "sample.value > 0.5"
+          },
+          "bounds": {
+            "__tagged": true,
+            "engine": "range"
+          }
+        }
+      }
+    },
+    {
+      "message": "Declaration.Read",
+      "part": "response",
+      "body": {
+        "diagnostics": [
+          {
+            "pointer": "",
+            "code": "PREPARED_LIMIT_EXCEEDED",
+            "message": "The document holds more than 256 KiB, an alias counted at each place it stands.",
+            "severity": "error",
+            "data": {
+              "limit": "bytes",
+              "maximum": 262144,
+              "actual": 300000
+            }
           }
         ]
       }
@@ -2039,6 +2161,28 @@
       "part": "response",
       "body": {
         "value": "ok"
+      }
+    },
+    {
+      "message": "Value.Expand",
+      "part": "request",
+      "body": {
+        "instance": "d1",
+        "pointer": "/rules/0/condition",
+        "scope": {
+          "sample": {
+            "value": 12
+          }
+        },
+        "maxCost": 1002000
+      }
+    },
+    {
+      "message": "Value.Expand",
+      "part": "response",
+      "body": {
+        "value": true,
+        "cost": 3
       }
     },
     {
@@ -2802,6 +2946,17 @@
       "pointer": "/pointer"
     },
     {
+      "name": "an expansion whose cost limit is negative",
+      "message": "Value.Expand",
+      "part": "request",
+      "body": {
+        "instance": "d1",
+        "pointer": "/rules/0/condition",
+        "maxCost": -1
+      },
+      "pointer": "/maxCost"
+    },
+    {
       "name": "a bind answering with an entry point the entry point vocabulary does not have",
       "message": "Controller.Bind",
       "part": "response",
@@ -3114,6 +3269,22 @@
       "pointer": "/attributes/acme.order"
     },
     {
+      "name": "a kind a stored document may hold answered with no schema",
+      "message": "Declaration.Kinds",
+      "part": "response",
+      "body": {
+        "kinds": [
+          {
+            "kind": "Marks.Bar",
+            "extends": [
+              "Marks.Mark"
+            ]
+          }
+        ]
+      },
+      "pointer": "/kinds/0"
+    },
+    {
       "name": "a reference handed over as a number rather than an instance",
       "message": "Declaration.Prepare",
       "part": "request",
@@ -3173,6 +3344,38 @@
         "holder": "d1"
       },
       "pointer": ""
+    },
+    {
+      "name": "a document handed over as a value rather than its text",
+      "message": "Declaration.Read",
+      "part": "request",
+      "body": {
+        "instance": "h1",
+        "text": {
+          "kind": "Acme.Rule"
+        }
+      },
+      "pointer": "/text"
+    },
+    {
+      "name": "a limit that is none of a text's",
+      "message": "Declaration.Read",
+      "part": "response",
+      "body": {
+        "diagnostics": [
+          {
+            "pointer": "",
+            "code": "PREPARED_LIMIT_EXCEEDED",
+            "message": "The document holds more than 30,000 values, an alias counted at each place it stands.",
+            "severity": "error",
+            "data": {
+              "limit": "panels",
+              "maximum": 30000
+            }
+          }
+        ]
+      },
+      "pointer": "/diagnostics/0/data/limit"
     },
     {
       "name": "a release naming no declaration",

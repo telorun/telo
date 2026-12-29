@@ -1,0 +1,53 @@
+kind: Telo.Application
+metadata:
+  name: MonitoringImporterTest
+  version: 1.0.0
+  description: >-
+    Imports the monitoring blueprint into an application of its own, which mounts
+    the blueprint's dashboard under a path of its own behind sign-in and declares
+    a dashboard over the blueprint's figures.
+imports:
+  App: ../../../modules/app
+  HttpClient: ../../../modules/http-client
+  Assert: ../../../modules/assert
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  console: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
+targets: [!ref test]
+---
+kind: HttpClient.Client
+metadata: { name: api }
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
+throwOnHttpError: false
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ./__fixtures__/importer/telo.yaml
+    ports: { http: !cel "ports.http", console: !cel "ports.console" }
+    secrets: { token: test-token-ada-0001 }
+targets: [!ref app]
+steps:
+  - name: unsigned
+    invoke: { kind: HttpClient.Request, client: !ref api }
+    inputs: { url: /reports/api/dashboards/application/view }
+  - name: view
+    invoke: &get { kind: HttpClient.Request, client: !ref api }
+    inputs: { url: /reports/api/dashboards/application/view, headers: &ada { authorization: Bearer test-token-ada-0001 } }
+  - name: calls
+    invoke: *get
+    inputs: { url: /reports/api/dashboards/application/panels/calls/rows, headers: *ada }
+  - name: own
+    invoke: *get
+    inputs: { url: /traffic/api/dashboards/traffic/panels/byKind/rows, headers: *ada }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        unsigned: !cel "steps.unsigned.result.status"
+        view: !cel "[steps.view.result.status, size(steps.view.result.body.children) > 0]"
+        calls: !cel "steps.calls.result.status"
+        own: !cel "steps.own.result.status"
+      expected: { unsigned: 401, view: [200, true], calls: 200, own: 200 }

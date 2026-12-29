@@ -1,0 +1,100 @@
+# A period reaching past now ends now, and a rate divides by the whole of it, here the twelve
+# hours until noon and the moments the test takes; a subquery finds the
+# peak of a day.
+kind: Telo.Application
+metadata: { name: TodayAtNoon, version: 1.0.0 }
+imports:
+  Assert: ../../../../assert
+  Metrics: ../../../../metrics-sqlite
+  SQLite: ../../../../sqlite
+  SemanticLayer: ../../../../semantic-layer
+  SemanticLayerMetrics: ../../..
+  OtlpFixture: ../../../../metrics-sql/tests/__fixtures__/otlp-fixture
+targets: [!ref migrate, !ref run]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+---
+kind: Metrics.SeriesTable
+metadata: { name: seriesTable }
+table: s
+---
+kind: Metrics.PointTable
+metadata: { name: pointTable }
+table: p
+---
+kind: SQLite.Schema
+metadata: { name: migrate }
+connection: !ref db
+tables: [!ref seriesTable, !ref pointTable]
+---
+kind: Metrics.Store
+metadata: { name: store }
+connection: !ref db
+schema: !ref migrate
+series: !ref seriesTable
+points: !ref pointTable
+retention: 3650d
+---
+kind: Metrics.Counter
+metadata: { name: once }
+name: app.once
+---
+kind: Metrics.Counter
+metadata: { name: steady }
+name: app.steady
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: rates }
+source: !ref store
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties: { day: { type: string, format: date }, rate: { type: [number, "null"] }, peak: { type: [number, "null"] } }
+timeDimension: day
+dimensions: { day: {} }
+measures:
+  rate:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { call: rate, args: [{ range: window, selector: { metric: !ref once } }] } }
+  peak:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr:
+      aggregate: sum
+      expr:
+        call: max_over_time
+        args: [{ subquery: { call: rate, args: [{ range: 5m, selector: { metric: !ref steady } }] }, range: window, step: 1m }]
+---
+kind: Telo.Sequence
+metadata: { name: run }
+steps:
+  - name: load
+    invoke: { kind: OtlpFixture.Ingest, store: !ref store }
+    inputs:
+      scope: { name: TodayAtNoon, version: 1.0.0 }
+      metrics:
+        - name: app.once
+          type: sum
+          temporality: cumulative
+          isMonotonic: true
+          points: [{ time: "2026-03-02T10:00:00Z", start: "2026-03-02T00:00:00Z", value: 43200 }]
+        - name: app.steady
+          type: sum
+          temporality: cumulative
+          isMonotonic: true
+          points: !cel >-
+            range(31).map(i, {'time': string(timestamp('2026-03-01T10:00:00Z') + duration(string(i * 60) + 's')),
+              'start': '2026-03-01T10:00:00Z', 'value': double(i * 60)})
+  - name: today
+    invoke: { kind: SemanticLayer.Query, dataset: !ref rates, measures: [rate] }
+    inputs: { principal: null, filters: [{ dimension: day, operator: gte, value: "2026-03-02" }] }
+  - name: byDay
+    invoke: { kind: SemanticLayer.Query, dataset: !ref rates, dimensions: [day], grains: { day: day }, measures: [peak] }
+    inputs: { principal: null, filters: [{ dimension: day, operator: eq, value: "2026-03-01" }] }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { today: !cel "steps.today.result.rows.map(r, r.rate != null && r.rate > 0.999 && r.rate <= 1.0)", byDay: !cel "steps.byDay.result.rows" }
+      expected: { today: [true], byDay: [{ day: "2026-03-01", peak: 1.0 }] }

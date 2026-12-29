@@ -13,3 +13,13 @@
 // these by PURL fragment, so the whole module is one bundle and its shared
 // state is one module scope.
 export * as DocumentController from "./document-controller.js";
+
+// The thread side, which serves only where this bundle was started to draw.
+import "./renderer-thread.js";
+
+// What a module drawing a PDF of its own reaches through `@telorun/pdfmake`; docs/drawing-in-a-controller.md.
+export { embeddedFonts, parsedFace, type EmbeddedFonts } from "./embedded-fonts.js";
+export { pdfmakeContent, type ContentSetting } from "./pdfmake-content.js";
+export { missingGlyphsWarning, renderPdf, type RenderedPdf } from "./render-pdf.js";
+export { openPdfRenderer, type DrawOptions, type PdfPlace, type PdfRenderer } from "./render-threads.js";
+export type { Drawing } from "./renderer-thread.js";

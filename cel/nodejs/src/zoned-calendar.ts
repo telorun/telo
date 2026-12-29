@@ -30,6 +30,10 @@ export interface CivilTime {
   second: number;
 }
 
+const MS_PER_DAY = 86_400_000;
+/** ECMAScript's time range: an instant is at most this far from the epoch. */
+const MAX_TIME_VALUE = 8_640_000_000_000_000;
+
 const FIELD_OPTIONS: Intl.DateTimeFormatOptions = {
   hourCycle: "h23",
   year: "numeric",
@@ -40,18 +44,24 @@ const FIELD_OPTIONS: Intl.DateTimeFormatOptions = {
   second: "2-digit",
 };
 
-function zoneParts(
-  instant: number,
-  zone: string,
-  options: Intl.DateTimeFormatOptions,
-): Record<string, string> {
-  if (timeZoneNameRefusal(zone) !== undefined) {
-    throw new RangeError(`${JSON.stringify(zone)} is not a listed time zone`);
+/** One formatter per zone asked for. Bounded by the zone list: only a listed name is kept. */
+const zoneFormats = new Map<string, Intl.DateTimeFormat>();
+
+function zoneFormat(zone: string): Intl.DateTimeFormat {
+  let format = zoneFormats.get(zone);
+  if (format === undefined) {
+    if (timeZoneNameRefusal(zone) !== undefined) {
+      throw new RangeError(`${JSON.stringify(zone)} is not a listed time zone`);
+    }
+    format = new Intl.DateTimeFormat("en-US", { timeZone: zone, ...FIELD_OPTIONS });
+    zoneFormats.set(zone, format);
   }
+  return format;
+}
+
+function zoneParts(instant: number, zone: string): Record<string, string> {
   const parts: Record<string, string> = {};
-  for (const part of new Intl.DateTimeFormat("en-US", { timeZone: zone, ...options }).formatToParts(
-    new Date(instant),
-  )) {
+  for (const part of zoneFormat(zone).formatToParts(new Date(instant))) {
     parts[part.type] = part.value;
   }
   return parts;
@@ -59,7 +69,7 @@ function zoneParts(
 
 /** The wall clock an instant reads as in a zone. */
 export function civilTimeIn(instant: number, zone: string): CivilTime {
-  const parts = zoneParts(instant, zone, FIELD_OPTIONS);
+  const parts = zoneParts(instant, zone);
   return {
     year: +parts.year!,
     month: +parts.month!,
@@ -110,15 +120,24 @@ function sameWallClock(left: CivilTime, right: CivilTime): boolean {
  * at midnight" there is not a time; a fixpoint answered "the 5th at 23:00".
  *
  * Resolution follows Java's `ZonedDateTime` and Temporal's `compatible`: a wall clock
- * that exists twice (a fall-back) takes the EARLIER instant, and one that does not exist
- * (a spring-forward gap) shifts FORWARD out of the gap, which keeps the requested day.
+ * that exists twice (a fall-back) takes its EARLIER instant, and one that does not exist
+ * (a spring-forward gap) moves FORWARD by the length of the gap.
  */
 export function instantOfCivilTime(fields: CivilTime, zone: string): number {
   const asUtc = utcInstantOf(fields);
   const offsetA = offsetAt(asUtc, zone);
   const candidateA = asUtc - offsetA;
   const offsetB = offsetAt(candidateA, zone);
-  if (offsetA === offsetB) return candidateA;
+  if (offsetA === offsetB) {
+    // The wall clock reads back at `candidateA`; where the offset a day before was larger,
+    // the clock was since set back and may have shown these fields once already.
+    const offsetBefore = offsetAt(Math.max(candidateA - MS_PER_DAY, -MAX_TIME_VALUE), zone);
+    if (offsetBefore > offsetA) {
+      const earlier = asUtc - offsetBefore;
+      if (sameWallClock(civilTimeIn(earlier, zone), fields)) return earlier;
+    }
+    return candidateA;
+  }
 
   const candidateB = asUtc - offsetB;
   const aHolds = sameWallClock(civilTimeIn(candidateA, zone), fields);
@@ -143,7 +162,7 @@ function pad(value: number, width: number): string {
 /** The calendar date (`YYYY-MM-DD`) an instant reads as in a zone. */
 export function dateTextIn(instant: number, zone: string): string {
   if (zone === "UTC" || zone === "Z") return new Date(instant).toISOString().slice(0, 10);
-  const parts = zoneParts(instant, zone, { year: "numeric", month: "2-digit", day: "2-digit" });
+  const parts = zoneParts(instant, zone);
   return `${parts.year}-${parts.month}-${parts.day}`;
 }
 

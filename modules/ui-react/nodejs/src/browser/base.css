@@ -91,7 +91,18 @@
   [data-telo-part="listing"],
   [data-telo-part="table"],
   [data-telo-part="form"],
-  [data-telo-part="list"] { display: flex; flex-direction: column; }
+  [data-telo-part="list"],
+  [data-telo-part="collapsible"],
+  [data-telo-part="collapsible-content"] { display: flex; flex-direction: column; }
+  /* A form writing to the page's address is a bar over what it narrows: its fields stand in a wrapping row. */
+  [data-telo-part="form"][data-parameters="true"] { flex-direction: row; flex-wrap: wrap; align-items: flex-start; }
+  /* What is said under a field wraps to the field instead of widening it. */
+  [data-parameters="true"] > [data-telo-part="field"] > :is([data-telo-part="field-warning"], [data-telo-part="field-error"]) { width: 0; min-width: max(100%, calc(var(--ui-react-control-height) * 6)); }
+  /* Content under a title that folds it. */
+  [data-telo-part="collapsible"], [data-telo-part="collapsible-content"] { min-width: 0; }
+  [data-telo-part="collapsible-content"][hidden] { display: none; }
+  [data-telo-part="collapsible-heading"] { margin: 0; }
+  [data-telo-part="collapsible"][data-fill="true"] > [data-telo-part="collapsible-content"] { flex: 1 1 0; }
   /* A contained page is no wider than the look's measure, centred; a full one
      takes all the room it has. */
   [data-telo-part="page"][data-width="contained"] { max-width: var(--telo-width-page); margin-inline: auto; }
@@ -99,6 +110,23 @@
   [data-telo-part="box"] { display: block; }
   [data-telo-part="columns"] { display: flex; flex-wrap: wrap; align-items: flex-start; }
   [data-telo-part="column"] { flex: 1 1 0; min-width: 0; }
+  /* A grid of twelve tracks its cells fill in order. The column gap is capped at
+     a share of the grid, so its eleven gaps never overflow a narrow one; a cell
+     is as tall as its row. */
+  [data-telo-part="grid"] { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-auto-flow: row; align-items: stretch; column-gap: min(var(--telo-space-lg), 4%); }
+  [data-telo-part="grid-cell"] { min-width: 0; align-self: stretch; order: 0; }
+  [data-telo-part="grid-cell"][data-columns="1"] { grid-column: span 1; }
+  [data-telo-part="grid-cell"][data-columns="2"] { grid-column: span 2; }
+  [data-telo-part="grid-cell"][data-columns="3"] { grid-column: span 3; }
+  [data-telo-part="grid-cell"][data-columns="4"] { grid-column: span 4; }
+  [data-telo-part="grid-cell"][data-columns="5"] { grid-column: span 5; }
+  [data-telo-part="grid-cell"][data-columns="6"] { grid-column: span 6; }
+  [data-telo-part="grid-cell"][data-columns="7"] { grid-column: span 7; }
+  [data-telo-part="grid-cell"][data-columns="8"] { grid-column: span 8; }
+  [data-telo-part="grid-cell"][data-columns="9"] { grid-column: span 9; }
+  [data-telo-part="grid-cell"][data-columns="10"] { grid-column: span 10; }
+  [data-telo-part="grid-cell"][data-columns="11"] { grid-column: span 11; }
+  [data-telo-part="grid-cell"][data-columns="12"] { grid-column: span 12; }
   /* A press spans the element it is the first child of, which is its containing
      block; interactive content after it is positioned, so it paints above the
      press by tree order and stays a target of its own, as a nested pressed
@@ -123,6 +151,40 @@
   [data-telo-part="image"],
   [data-telo-part="svg"] { max-width: 100%; height: auto; }
   :where(button)[data-telo-part] { display: inline-flex; align-items: center; justify-content: center; flex: none; white-space: nowrap; }
+
+  /* A fragment's nodes stand in the room it is in as if they were written there. */
+  [data-telo-part="fragment"] { display: contents; }
+
+  /* A chart: its frame is the room its scene is laid out for, and the picture, the
+     canvas under a dense one and the tooltip are placed in it by that scene. */
+  [data-telo-part="chart"] { display: flex; flex-direction: column; min-width: 0; }
+  /* The title may wrap; the buttons stand beside its first line. */
+  [data-telo-part="chart-toolbar"] { display: flex; align-items: flex-start; justify-content: flex-end; }
+  [data-telo-part="chart-toolbar"] > :is([data-telo-part="text"], [data-telo-part="query"]) { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+  [data-telo-part="chart-toolbar"] [data-telo-part="text"] { min-height: var(--ui-react-control-height); box-sizing: border-box; padding-block: calc((var(--ui-react-control-height) - 1lh) / 2); }
+  [data-telo-part="chart-toolbar"] > button { flex: none; }
+  [data-telo-part="chart-frame"] { position: relative; height: calc(var(--telo-control-height-md) * 8.125); min-width: 0; overflow: hidden; }
+  [data-telo-part="chart-frame"][hidden] { display: none; }
+  [data-telo-part="chart"][data-fill="true"] > [data-telo-part="chart-frame"] { flex: 1 1 0; height: auto; min-height: calc(var(--telo-control-height-md) * 5); }
+  [data-telo-part="chart-picture"],
+  [data-telo-part="chart-frame"] > :is(svg, canvas) { display: block; position: absolute; top: 0; left: 0; }
+  /* What brushes along one axis takes the gestures along it, and leaves the page's scrolling the other. */
+  [data-telo-part="chart-picture"] { touch-action: pan-x pan-y; user-select: none; }
+  [data-telo-part="chart-picture"][data-brushes="x"] { touch-action: pan-y; }
+  [data-telo-part="chart-picture"][data-brushes="y"] { touch-action: pan-x; }
+  [data-telo-part="chart-picture"] :is([data-telo-part="chart-brush"], [data-telo-part="chart-cursor"], [data-telo-part="chart-focus"]) { pointer-events: none; }
+  [data-telo-part="chart-picture"] [data-faded="true"] { opacity: 0.25; }
+  [data-telo-part="chart-tooltip"] { position: absolute; top: 0; left: 0; z-index: 1; max-width: 100%; box-sizing: border-box; pointer-events: none; }
+  [data-telo-part="chart-tooltip-shared"],
+  [data-telo-part="chart-tooltip-entry"] { display: flex; align-items: baseline; }
+  [data-telo-part="chart-tooltip-entry"] > strong,
+  [data-telo-part="chart-tooltip-shared"] > span + strong { margin-inline-start: auto; }
+  /* What a menu, or a page opened at a datum, is placed against: the ring at that datum, seen and pressed through. */
+  [data-telo-part="chart-frame"] > button { position: absolute; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+  [data-telo-part="chart-frame"] > [role="status"] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  [data-telo-part="chart-legend"] { display: flex; flex-wrap: wrap; align-items: center; }
+  [data-telo-part="chart-table"] { overflow: auto; max-height: calc(var(--telo-control-height-md) * 13); }
+  [data-telo-part="chart"][data-fill="true"] > [data-telo-part="chart-table"] { flex: 1 1 0; max-height: none; }
 
   [data-telo-part="table-frame"] { overflow-x: auto; }
   /* Markdown: wide tables and long code lines scroll in their own frames. */
@@ -403,8 +465,9 @@
   [data-telo-part="main"][data-fill="true"] { min-height: 0; }
   [data-telo-part="page"][data-fill="true"] { height: 100%; overflow-y: auto; }
   [data-fill="true"] { flex-grow: 1; flex-shrink: 1; flex-basis: 0; }
-  :is([data-telo-part="page"][data-fill="true"], [data-surface="drawer"]) [data-fill="true"]:not([data-telo-part="chat"], :has([data-fill="true"]), :is([data-surface="inline"], [data-surface="panel"], [data-telo-part="table-row"], [data-telo-part="list-item"], [data-telo-part="card"], [data-telo-part="board-card"], [data-telo-part="calendar-event"], [data-telo-part="timeline-bar"], [data-telo-part="tree-item"], [data-telo-part="mutation-result"], [data-telo-part="mutation-failure"], [data-telo-part="listing-empty"], [data-telo-part="chat-header"], [data-telo-part="aside-actions"]) [data-fill="true"]) { overflow-y: auto; }
-  :is([data-telo-part="box"], [data-telo-part="query"])[data-fill="true"] { display: flex; flex-direction: column; }
+  :is([data-telo-part="page"][data-fill="true"], [data-surface="drawer"]) [data-fill="true"]:not([data-telo-part="chat"], :has([data-fill="true"]), :is([data-surface="inline"], [data-surface="panel"], [data-telo-part="table-row"], [data-telo-part="list-item"], [data-telo-part="card"], [data-telo-part="board-card"], [data-telo-part="calendar-event"], [data-telo-part="timeline-bar"], [data-telo-part="tree-item"], [data-telo-part="grid-cell"], [data-telo-part="mutation-result"], [data-telo-part="mutation-failure"], [data-telo-part="listing-empty"], [data-telo-part="chat-header"], [data-telo-part="aside-actions"]) [data-fill="true"]) { overflow-y: auto; }
+  :is([data-telo-part="box"], [data-telo-part="query"], [data-telo-part="fragment"])[data-fill="true"] { display: flex; flex-direction: column; }
+  [data-telo-part="grid-cell"][data-fill="true"] { display: flex; flex-direction: column; }
   [data-telo-part="columns"][data-fill="true"] { align-items: stretch; }
   [data-telo-part="columns"][data-fill="true"] > [data-telo-part="column"] { display: flex; flex-direction: column; }
   /* A filling filter bar above its content stacks what it draws, so the content takes the room left. */

@@ -345,6 +345,28 @@ logged and does not stop the other subscribers'.
 Failing to subscribe in the first place is *not* swallowed: `listen()` rejects,
 because a subscription nobody established is one the caller thinks it has.
 
+## Reads with a time limit
+
+The connection can run a read that ends at a time limit or when its caller leaves, for consumers that
+ask for one (`@telorun/sql`'s `executeBoundedRead`). The server ends the statement itself, so nothing of
+it runs on afterwards, and other requests are served meanwhile.
+
+- **On its own**, the read runs in a read-only transaction that is always rolled back, with
+  `statement_timeout` and the time zone set for that transaction alone.
+- **Inside an open transaction** it runs in a savepoint that is always rolled back to, so its settings
+  never leak and a read that ran out of time leaves the transaction usable.
+- **Text holding an instant with no offset is read as UTC** in such a read, whatever `TimeZone` the
+  server or the role sets, so a report groups the same rows alike everywhere.
+- **Text such a consumer sorts by code point** is compared in the `C` collation (`@telorun/sql`'s
+  `renderCodePointCollation`), whatever the database's own is. An ordinary index still serves an equality;
+  one serves a range or a sort of that text only where the column declares `collation: C`.
+- **When the caller leaves**, the statement is cancelled with `pg_cancel_backend` over a connection
+  outside the pool, opened for that one call: a pool with no connection to spare can still cancel. Allow
+  for it in the server's `max_connections`. Behind a connection pooler it must reach the same server.
+- **A server that says nothing** for a second past the limit costs its connection, never the caller:
+  the read answers that it ran out of time and the pool opens another. A transaction open on that
+  connection is lost with it.
+
 ## Legacy spelling
 
 `beforeMigrations:` on a `Schema` is now `prepare:`. The module declares the rename itself (`SQL_BEFORE_MIGRATIONS_RENAMED`), so a manifest still using the old key loads migrated under any import alias and `telo check` reports a warning on its own line; `telo migrate` rewrites the file. Nothing re-runs, because the ledger stores the migration key alone.

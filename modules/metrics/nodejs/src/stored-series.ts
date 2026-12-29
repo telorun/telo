@@ -14,7 +14,14 @@ import type { Matcher } from "./promql/expression.js";
 import { CUSTOM_BUCKETS_SCHEMA, FloatHistogram } from "./promql/native-histogram.js";
 import { formatFloat } from "./promql/aggregation.js";
 import { NAME_LABEL, type RawSample, type RawSeries } from "./promql/values.js";
-import type { MetricsSource, SeriesDescriptor, StoredPoint, StoredSeries, SummaryDataPoint } from "./store-contract.js";
+import {
+  boundsSourceReads,
+  type MetricsSource,
+  type SeriesDescriptor,
+  type StoredPoint,
+  type StoredSeries,
+  type SummaryDataPoint,
+} from "./store-contract.js";
 
 export const SCOPE_NAME_LABEL = "otel_scope_name";
 export const SCOPE_VERSION_LABEL = "otel_scope_version";
@@ -59,6 +66,9 @@ export function seriesLabelView(
 }
 
 const nanosToMs = (t: bigint) => Number(t / 1_000_000n);
+/** When a point's counter started; OTLP spells an unknown start as zero or the point's own instant. */
+const startedAt = ({ startTimeUnixNano, timeUnixNano }: { startTimeUnixNano: bigint; timeUnixNano: bigint }) =>
+  startTimeUnixNano > 0n && startTimeUnixNano < timeUnixNano ? { start: nanosToMs(startTimeUnixNano) } : {};
 export const msToNanos = (t: number) => BigInt(Math.floor(t)) * 1_000_000n;
 
 const COMPONENT_SUFFIXES = ["_bucket", "_count", "_sum"] as const;
@@ -84,7 +94,7 @@ export function toRawSeries(series: StoredSeries): RawSeries[] {
         labels: named(series.name),
         samples: (series.points as NumberDataPoint[]).map((p) => {
           total = delta ? total + p.value : p.value;
-          return { t: nanosToMs(p.timeUnixNano), f: total };
+          return { t: nanosToMs(p.timeUnixNano), f: total, ...startedAt(p), ...(delta ? { added: p.value } : {}) };
         }),
       }];
     }
@@ -109,21 +119,26 @@ function explicitHistogram(series: StoredSeries, named: Namer, delta: boolean): 
     let h = new FloatHistogram(CUSTOM_BUCKETS_SCHEMA, 0, 0, p.count, p.sum);
     h.customValues = [...p.explicitBounds];
     p.bucketCounts.forEach((c, i) => { if (c !== 0) h.positive.set(i, c); });
+    const own = delta ? h : undefined;
     if (delta) {
       running = running && running.customValues!.join() === h.customValues.join() ? running.add(h) : h;
       h = running.copy();
     } else if (previousStart !== undefined && p.startTimeUnixNano !== previousStart) h.counterResetHint = "reset";
     previousStart = p.startTimeUnixNano;
-    native.push({ t, h });
-    count.push({ t, f: h.count });
-    sum.push({ t, f: h.sum });
+    const start = startedAt(p);
+    const added = <T>(value: T) => (own ? { added: value } : {});
+    native.push({ t, h, ...start, ...added(own!) });
+    count.push({ t, f: h.count, ...start, ...added(p.count) });
+    sum.push({ t, f: h.sum, ...start, ...added(p.sum) });
     let cumulative = 0;
+    let pointCumulative = 0;
     const bounds = [...h.customValues!, Infinity];
     bounds.forEach((bound, i) => {
       cumulative += h.positive.get(i) ?? 0;
       const le = formatFloat(bound);
       if (!buckets.has(le)) buckets.set(le, []);
-      buckets.get(le)!.push({ t, f: cumulative });
+      pointCumulative += own?.positive.get(i) ?? 0;
+      buckets.get(le)!.push({ t, f: cumulative, ...start, ...added(pointCumulative) });
     });
   }
   return [
@@ -143,12 +158,13 @@ function exponentialHistogram(series: StoredSeries, named: Namer, delta: boolean
     // OTLP bucket k covers (base^k, base^(k+1)]; Prometheus bucket i covers (base^(i-1), base^i].
     p.positive.bucketCounts.forEach((c, i) => { if (c !== 0) h.positive.set(p.positive.offset + i + 1, c); });
     p.negative.bucketCounts.forEach((c, i) => { if (c !== 0) h.negative.set(p.negative.offset + i + 1, c); });
+    const own = delta ? h : undefined;
     if (delta) {
-      running = running ? running.add(h) : h;
+      running = running ? running.add(h) : h.copy();
       h = running.copy();
     } else if (previousStart !== undefined && p.startTimeUnixNano !== previousStart) h.counterResetHint = "reset";
     previousStart = p.startTimeUnixNano;
-    return { t: nanosToMs(p.timeUnixNano), h };
+    return { t: nanosToMs(p.timeUnixNano), h, ...startedAt(p), ...(own ? { added: own } : {}) };
   });
   return [{ labels: named(series.name), samples }];
 }
@@ -172,7 +188,7 @@ function summary(series: StoredSeries, named: Namer): RawSeries[] {
 }
 
 export class SourceLimitExceeded extends Error {
-  constructor(readonly limit: "series" | "points", message: string) {
+  constructor(readonly limit: "series" | "points" | "duration", message: string) {
     super(message);
   }
 }
@@ -183,19 +199,27 @@ export function pinnedNames(matchers: Matcher[]): string[] | undefined {
   return equal ? candidateNames(equal.value) : undefined;
 }
 
-/** The evaluator's reader over a `MetricsSource`, bounded by the source's limits. */
-export function sourceReader(source: MetricsSource, ctx?: InvokeContext): SampleReader {
+/**
+ * The evaluator's reader over a `MetricsSource`, bounded by the source's limits. With
+ * `timeoutMs`, each read ends at that limit, which takes a source that {@link boundsSourceReads}.
+ */
+export function sourceReader(source: MetricsSource, ctx?: InvokeContext, timeoutMs?: number): SampleReader {
   const limits = source.limits();
   return {
     async select(matchers, start, end): Promise<RawSeries[]> {
-      const result = await source.readPoints({
+      const request = {
         names: pinnedNames(matchers),
         matchers: matchers.filter((m) => m.label !== NAME_LABEL),
         startUnixNano: msToNanos(start - 1),
         endUnixNano: msToNanos(end),
         maxSeries: limits.maxSeries,
         maxPoints: limits.maxSamples,
-      }, ctx);
+      };
+      let result;
+      if (timeoutMs === undefined) result = await source.readPoints(request, ctx);
+      else if (boundsSourceReads(source)) result = await source.readPointsWithin(request, timeoutMs, ctx);
+      else throw new Error("The metrics source cannot end a read at a time limit.");
+      if (result.exceeded === "duration") throw new SourceLimitExceeded("duration", "the read ran past its time limit");
       if (result.exceeded) {
         throw new SourceLimitExceeded(result.exceeded, result.exceeded === "series"
           ? `the query reads more than the source's maxSeries (${limits.maxSeries}) series`

@@ -171,6 +171,23 @@ content:
           - { kind: Ui.InputField, property: priority, control: slider }
           - blocked
     - { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: layouts.yaml, anchor: inlineBoard } }
+
+    # ---- On a grid ----
+    - { kind: Ui.Text, text: On a grid of twelve columns, style: heading }
+    - kind: Ui.Text
+      style: muted
+      text: >-
+        Each cell says how many of the twelve columns it takes. Below the breakpoint a cell takes the whole
+        row, unless it says how many columns it keeps there.
+    - &grid
+      kind: Ui.Grid
+      cells:
+        - { columns: 8, content: { kind: Ui.Text, text: Two thirds of a row, style: strong } }
+        - { columns: 4, content: { kind: Ui.Text, text: One third of a row, style: strong } }
+        - { columns: 6, compactColumns: 6, content: { kind: Ui.Badge, text: One half } }
+        - { columns: 6, compactColumns: 6, content: { kind: Ui.Badge, text: The other half } }
+        - { content: { kind: Ui.Text, text: A whole row } }
+    - { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: layouts.yaml, anchor: grid } }
 ---
 kind: Ui.Page
 metadata: { name: newEmployeePage }

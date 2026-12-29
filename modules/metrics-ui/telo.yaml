@@ -11,7 +11,7 @@ metadata:
     and unit, and follow exemplars to the trace that recorded them. A JSON API over
     any metric source serves the page, and a field edits a stored expression as text.
 requires: { telo: ">=unreleased" }
-imports: { Metrics: ../metrics, Ui: ../ui, Http: ../http-server }
+imports: { Metrics: ../metrics, Ui: ../ui, Visualization: ../visualization, Http: ../http-server }
 exports: { kinds: [ParseExpression, PrintExpression, ExpressionField, Api, Explorer] }
 ---
 kind: Telo.Definition
@@ -421,6 +421,17 @@ schema:
     step: { enum: [15s, 30s, 1m, 5m, 15m, 1h], default: 1m, title: Step, description: The distance between points of the chart. }
     label: { type: string, title: Label, description: A label whose values are listed below; empty lists the metric names. }
 ---
+kind: Telo.JsonSchema
+metadata: { name: SeriesPoint, description: "One point of a series on the explorer's chart; a value that is no finite number is a gap." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [series, time, value]
+  properties:
+    series: { type: string }
+    time: { type: string, format: date-time }
+    value: { type: [number, "null"] }
+---
 kind: Telo.Definition
 metadata:
   name: Explorer
@@ -478,16 +489,27 @@ resources:
               path: !cel "self.basePath + '/range'"
               queryParams: { expr: !cel "form.expression", step: !cel "form.step", from: !cel "query.from", to: !cel "query.to" }
           content:
-            - kind: Ui.TimeSeriesChart
-              series: !cel "data.series"
-              from: !cel "query.from"
-              to: !cel "query.to"
-              zoom: { from: from, to: to }
+            - kind: Ui.Chart
+              model: !ref SeriesPoint
+              # Each series is named by its labels, in the order of their names.
+              rows: !cel >-
+                flatten(data.series.map(s,
+                  cel.bind(name, sort(s.labels.map(l, l)).map(l, l + '=' + s.labels[l]).join(', '),
+                    s.points.map(p, {'series': name, 'time': p.time, 'value': type(p.value) == string ? null : p.value}))))
+              chart:
+                kind: Visualization.Plot
+                scales:
+                  x: { kind: Visualization.TimeScale, title: Time, domain: { min: !cel "query.from", max: !cel "query.to" } }
+                  y: { kind: Visualization.LinearScale, title: Value }
+                  color: { kind: Visualization.OrdinalScale, title: Series }
+                marks:
+                  - { kind: Visualization.LineMark, x: !cel "row.time", y: !cel "row.value", color: !cel "row.series" }
+                selections: [{ kind: Visualization.IntervalSelection, channel: x, from: from, to: to }]
             - kind: Ui.List
               heading: Latest values
               rows: !cel "data.series"
               columns:
-                - { header: Series, content: { kind: Ui.Value, value: !cel "string(row.labels)" } }
+                - { header: Series, content: { kind: Ui.Value, value: !cel "sort(row.labels.map(l, l)).map(l, l + '=' + row.labels[l]).join(', ')" } }
                 - { header: Value, content: { kind: Ui.Value, value: !cel "size(row.points) > 0 ? string(row.points[size(row.points) - 1].value) : ''" } }
         - kind: Ui.Columns
           children:

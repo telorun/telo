@@ -1,6 +1,8 @@
 import { createContext } from "react";
 import type { Size } from "../contract/ui-react-controls.js";
 import type { Param } from "./collection.js";
+import type { PageAddresses } from "./page-addresses.js";
+import { UiError } from "./ui-error.js";
 
 /** What every node of one rendered application shares. */
 export interface RendererEnvironment {
@@ -12,6 +14,8 @@ export interface RendererEnvironment {
   compact: boolean;
   /** The paths of the pages the application declares. */
   pages: string[];
+  /** Where each page and router stands by the name an answer links it by. */
+  pageAddresses: PageAddresses;
   /** The language the documents are in; `und` when they declare none. */
   lang: string;
   /** The zone the server delivered; the browser's own for a document that names none. */
@@ -20,11 +24,15 @@ export interface RendererEnvironment {
   buttonSize: Size;
 }
 
+/** One function for the life of the page: what is kept per loader outlives a change of the environment. */
+export const importModule: RendererEnvironment["loadModule"] = (url) => import(/* @vite-ignore */ url);
+
 export const RendererContext = createContext<RendererEnvironment>({
   prefix: "",
-  loadModule: (url) => import(/* @vite-ignore */ url),
+  loadModule: importModule,
   compact: false,
   pages: [],
+  pageAddresses: {},
   lang: "und",
   buttonSize: "md",
 });
@@ -75,8 +83,20 @@ export function underMount(prefix: string, path: string): string {
   return path.startsWith("/") ? prefix + path : path;
 }
 
-export function assetUrl(environment: RendererEnvironment, asset: { digest: string; name: string }): string {
-  return `${environment.prefix}/_telo/ui/assets/${asset.digest}/${asset.name}`;
+const DIGEST = /^[0-9a-f]{64}$/;
+
+/**
+ * Where an asset is served: every file a node names is requested through here.
+ * Refused unless a browser reads the address as the segments written under a
+ * digest, since a fragment's answer may name a file no server has judged.
+ */
+export function assetUrl(environment: RendererEnvironment, { digest, name }: { digest: string; name: string }): string {
+  const written = `/${digest}/${name}`;
+  const read = new URL(written, "http://asset.invalid").pathname;
+  if (!DIGEST.test(digest) || written.includes("//") || !read.startsWith(`/${digest}/`) || read.split("/").length !== written.split("/").length) {
+    throw new UiError("ERR_UI_NODE_INVALID", `'${digest}/${name}' names no asset: a file is named by a SHA-256 digest of 64 lower-case hexadecimal digits and its path below it.`);
+  }
+  return `${environment.prefix}/_telo/ui/assets${written}`;
 }
 
 /** What a page opened in a surface gives the forms in it: closing the surface it is open in, and saying a form is being sent. Absent on a page of its own. */

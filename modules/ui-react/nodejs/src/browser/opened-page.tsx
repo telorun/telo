@@ -17,7 +17,7 @@ import { documentAt, pageLocationsUrl } from "./document-locations.js";
 import { OpenedPageContext, RendererContext, RootsContext } from "./renderer-context.js";
 import { documentRoots } from "./scope.js";
 import { Surface, type SurfaceSpec } from "./surface.js";
-import { formatText, TextsContext, useSay, type Texts, type TranslatedText, type WireText } from "./texts.js";
+import { formatText, parsedText, TextsContext, useSay, type Texts, type TranslatedText, type WireText } from "./texts.js";
 import { errorSpec, type ErrorSpec } from "./ui-error.js";
 import type { JsonSchema } from "./validation.js";
 
@@ -57,7 +57,8 @@ export interface SearchedDocument {
 
 /** A text formatted over roots, or nothing when a value it reads is not there. */
 function boundText(texts: Texts, text: WireText, roots: Readonly<Record<string, unknown>>): string | undefined {
-  if ("message" in text) for (const binding of Object.values(text.values ?? {})) if (evaluate(binding, roots).kind !== "value") return undefined;
+  const parsed = parsedText(text);
+  if ("message" in parsed) for (const binding of Object.values(parsed.values ?? {})) if (evaluate(binding, roots).kind !== "value") return undefined;
   return formatText(texts, text, roots);
 }
 
@@ -88,6 +89,7 @@ export function useOpenedPage({
   const held = useRef<OpenedPage | undefined>(undefined);
   const frames = useRef(0);
   const serials = useRef(0);
+  const answered = useSyncExternalStore(store.fragments.subscribe, store.fragments.version);
   const searched = useRef(documents);
   searched.current = documents;
   const focusing = useRef<HTMLElement | null>(null);
@@ -109,7 +111,8 @@ export function useOpenedPage({
   };
 
   /** The surface a reload would restore a page key into: the first declaring it, in the documents searched. */
-  const declared = (name: string): DeclaredSurface | undefined => (searched.current === undefined ? undefined : surfaceDeclaring(name, searched.current.map((each) => each.nodes)));
+  const declared = (name: string): DeclaredSurface | "awaited" | undefined =>
+    searched.current === undefined ? undefined : surfaceDeclaring(name, searched.current.map((each) => each.nodes), store.fragments);
 
   const open = (opening: PageOpening, inside: boolean) => {
     const current = held.current;
@@ -119,7 +122,8 @@ export function useOpenedPage({
     const swaps = current !== undefined && (kept || sameSurface(surface, current.surface));
     // Kept in the address only where a reload would restore the very surface it opens in.
     const named = surface.address?.name;
-    const name = named !== undefined && sameSurface(declared(named)?.surface, surface) ? named : undefined;
+    const declaration = named === undefined ? undefined : declared(named);
+    const name = typeof declaration === "object" && sameSurface(declaration.surface, surface) ? named : undefined;
     const perform = () => {
       store.openPage(name, opening.address, current !== undefined);
       const on = store.snapshot().location.path;
@@ -175,13 +179,17 @@ export function useOpenedPage({
     const keys = pageEntries(location.search);
     if (keys.length === 0) return;
     let chosen: { name: string; value: string; found: DeclaredSurface } | undefined;
+    let awaited = false;
     for (const entry of keys) {
       if (!isAppRelative(entry.value)) continue;
       const found = declared(entry.name);
-      if (found === undefined) continue;
+      if (found === "awaited") awaited = true;
+      if (typeof found !== "object") continue;
       chosen = { ...entry, found };
       break;
     }
+    // A key nothing declares yet is dropped only once every fragment has answered.
+    if (chosen === undefined && awaited) return;
     if (keys.length > (chosen === undefined ? 0 : 1)) store.keepOnlyPage(chosen?.name);
     if (chosen === undefined) return;
     const current = held.current;
@@ -205,7 +213,7 @@ export function useOpenedPage({
       frame: current !== undefined && sameSurface(current.surface, surface) ? current.frame : ++frames.current,
       serial: ++serials.current,
     });
-  }, [documents, location.path, location.search]);
+  }, [documents, answered, location.path, location.search]);
 
   // The focus returns to what opened the page that closed, where that is still drawn.
   useEffect(() => {

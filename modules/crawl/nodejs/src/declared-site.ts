@@ -2,6 +2,7 @@ import type { InvokeContext, UrlValue } from "@telorun/sdk";
 import type { Field } from "@telorun/html";
 import type { HttpClient } from "@telorun/http-client";
 import type { CrawlScope } from "./crawl-scope.js";
+import type { PageCost } from "./page-cost.js";
 
 type Dispatch = (inputs: Record<string, unknown>, invokeCtx?: InvokeContext) => Promise<unknown>;
 
@@ -43,7 +44,7 @@ export interface PreparedPageType {
   /** `match.selector`: an element of the page must match it. */
   readonly selector: string | undefined;
   /** The `match.when` condition over `page`; true when none is declared. */
-  when(page: Record<string, unknown>): boolean;
+  when(page: Record<string, unknown>, cost: PageCost): boolean;
   /** The extraction's evaluated fields, when the page type extracts. */
   readonly fields: Readonly<Record<string, Field>> | undefined;
   /** The handler as a failure names it: the resource's name for a declared site, its key for a saved one. */
@@ -76,5 +77,5 @@ export interface PreparedSite {
   /** The site's link filter, when it names one. */
   readonly filter: PreparedLinkFilter | undefined;
   /** The `links.follow` condition; true when none is declared. */
-  follow(link: UrlValue, page: Record<string, unknown>, pageType: string | null): boolean;
+  follow(link: UrlValue, page: Record<string, unknown>, pageType: string | null, cost: PageCost): boolean;
 }

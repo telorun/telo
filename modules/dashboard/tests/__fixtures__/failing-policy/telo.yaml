@@ -1,0 +1,15 @@
+kind: Telo.Library
+metadata:
+  name: FailingPolicy
+  version: 1.0.0
+  description: >-
+    Test fixture, a policy that fails as its caller's subject says: `uncoded`, or the code it fails with. `denied` is
+    answered no, `about:<name>` fails for that dashboard or entry of the catalog alone, and any other caller may do everything.
+imports: { Auth: ../../../../auth }
+exports: { kinds: [Policy] }
+---
+kind: Telo.Definition
+metadata: { name: Policy }
+extends: Auth.Policy
+controllers: [pkg:telo/local/js?path=./nodejs/failing-policy.mjs#Policy]
+schema: { type: object, additionalProperties: false }

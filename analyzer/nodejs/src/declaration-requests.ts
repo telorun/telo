@@ -64,6 +64,8 @@ export interface ForwardEntry {
   called(): boolean;
   /** Whether a dependency's body wrote what the view holds at `path`. */
   dependencyWrote(path: string): boolean;
+  /** Whether the entry stands in the body, or the `base:` mapping, of `definition`. */
+  standsIn(definition: ResourceManifest): boolean;
 }
 
 export interface DeclarationRequests {

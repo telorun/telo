@@ -1,0 +1,129 @@
+kind: Telo.Application
+metadata: { name: Periods, version: 1.0.0 }
+lang: en
+imports:
+  Assert: ../../../../assert
+  Dashboards: ../../../
+  OpenedDashboards: ../opened-dashboards
+  SemanticLayer: ../../../../semantic-layer
+  Ui: ../../../../ui
+  Visualization: ../../../../visualization
+targets: [!ref reads]
+variables: { shown: { env: PERIODS_TEST_SHOWN, type: string, default: lastYear }, misspelt: { env: PERIODS_TEST_MISSPELT, type: string, default: thisYaer } }
+---
+kind: Ui.DateRangePresets
+metadata: { name: periods }
+weekStart: sunday
+default: thisYear
+items:
+  - { name: thisWeek, label: This week, from: { period: week }, to: { period: week } }
+  - { name: thisYear, label: This year, from: { period: year }, to: { period: year } }
+  - { name: untilNow, label: Until now, to: { period: day } }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: orders }
+source: { kind: Telo.Sequence, steps: [], outputs: { rows: [{ at: "2025-12-27T12:00:00Z" }, { at: "2025-12-28T00:00:00Z" }, { at: "2026-01-03T23:59:00Z" }, { at: "2026-01-04T00:00:00Z" }] } }
+rows: !cel "result.rows"
+model: { kind: Telo.JsonSchema, schema: { type: object, required: [at, count], additionalProperties: false, properties: { at: { type: string, format: date-time }, count: { type: integer } } } }
+dimensions: { at: {} }
+measures: { count: { kind: SemanticLayer.AggregateMeasure, aggregate: count } }
+---
+kind: Dashboards.Dashboard
+metadata: { name: anywhere }
+name: anywhere
+title: Anywhere
+weekStart: sunday
+parameters: { from: { type: string, format: date-time }, to: { type: string, format: date-time } }
+controls: [{ kind: Dashboards.DateRangeControl, from: from, to: to, presets: !ref periods }]
+filters: [{ dataset: !ref orders, dimension: at, operator: gte, parameter: from }, { dataset: !ref orders, dimension: at, operator: lt, parameter: to }]
+cells:
+  - panel:
+      kind: Dashboards.ChartPanel
+      name: weekly
+      title: { text: "Since {$from}", values: { from: !cel "parameters.from != null ? parameters.from : 'ever'" } }
+      query: { dataset: !ref orders, dimensions: [at], grains: { at: week }, measures: [count] }
+      chart: { kind: Visualization.Plot, marks: [{ kind: Visualization.BarMark, x: !cel "row.at", y: !cel "row.count" }] }
+---
+kind: Dashboards.Dashboard
+metadata: { name: warsaw }
+name: warsaw
+title: Warsaw
+timeZone: Europe/Warsaw
+parameters: { from: { type: string, format: date-time }, to: { type: string, format: date-time } }
+controls: [{ kind: Dashboards.DateRangeControl, from: from, to: to, default: lastMonth }]
+cells: []
+---
+# The deployment says which period is shown at first; what it says is known only at the start.
+kind: Dashboards.Dashboard
+metadata: { name: deployed }
+name: deployed
+title: Deployed
+parameters: { from: { type: string, format: date-time }, to: { type: string, format: date-time } }
+controls: [{ kind: Dashboards.DateRangeControl, from: from, to: to, default: !cel "variables.shown" }]
+cells: []
+---
+kind: Dashboards.Dashboard
+metadata: { name: misspelt }
+name: misspelt
+title: Misspelt
+parameters: { from: { type: string, format: date-time }, to: { type: string, format: date-time }, code: { type: string, pattern: "^[A-Z]$", default: ab } }
+controls: [{ kind: Dashboards.DateRangeControl, from: from, to: to, default: !cel "variables.misspelt" }]
+cells: []
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+dashboards: [!ref anywhere, !ref warsaw, !ref deployed, !ref misspelt]
+---
+kind: OpenedDashboards.Read
+metadata: { name: read }
+catalog: !ref catalog
+---
+kind: Telo.Sequence
+metadata: { name: reads }
+steps:
+  - { name: utc, invoke: !ref read, inputs: { dashboard: anywhere, principal: null, reads: [{ read: parameters }] } }
+  - { name: tokyo, invoke: !ref read, inputs: { dashboard: anywhere, principal: null, timeZone: Asia/Tokyo, parameters: { from: thisYear, to: thisYear }, reads: [{ read: parameters }] } }
+  - { name: week, invoke: !ref read, inputs: { dashboard: anywhere, principal: null, parameters: { from: thisWeek, to: thisWeek }, reads: [{ read: parameters }, { read: rows, panel: weekly }] } }
+  - { name: open, invoke: !ref read, inputs: { dashboard: anywhere, principal: null, parameters: { from: untilNow, to: untilNow }, reads: [{ read: parameters }] } }
+  # A name nobody offers counts as absent, so the default holds; one end may be cleared.
+  - { name: unknown, invoke: !ref read, inputs: { dashboard: anywhere, principal: null, parameters: { from: lastDecade, to: "" }, reads: [{ read: parameters }] } }
+  - { name: ownZone, invoke: !ref read, inputs: { dashboard: warsaw, principal: null, timeZone: UTC, reads: [{ read: parameters }] } }
+  - { name: deployed, invoke: !ref read, inputs: { dashboard: deployed, principal: null, reads: [{ read: parameters }] } }
+  # The hour now, and the 23 before it.
+  - { name: hours, invoke: !ref read, inputs: { dashboard: deployed, principal: null, parameters: { from: last24Hours, to: last24Hours }, reads: [{ read: parameters }] } }
+  - name: misspelt
+    try: [{ name: opened, invoke: !ref read, inputs: { dashboard: misspelt, principal: null, reads: [] } }]
+    catch: [{ name: opened, value: !cel "{'code': error.code, 'message': error.message, 'issues': error.data.issues.map(i, [i.pointer, i.code, i.rule])}" }]
+  - name: undrawn
+    try: [{ name: draw, invoke: { kind: Dashboards.RenderDashboard, catalog: !ref catalog }, inputs: { dashboard: misspelt, parameters: {}, principal: null, timeZone: UTC } }]
+    catch: [{ name: same, when: !cel "error.code == 'ERR_DASHBOARD_INVALID'", value: !cel "size(error.data.issues)" }]
+  - name: refused
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "{'opened': steps.opened.result, 'drawn': steps.same.result}"
+      expected:
+        drawn: 2
+        opened:
+          code: ERR_DASHBOARD_INVALID
+          issues: [[/controls/0, RESOURCE_RULE_VIOLATED, UI_DATE_RANGE_PRESET_UNKNOWN], [/parameters/code, RESOURCE_RULE_VIOLATED, DASHBOARD_PARAMETER_DEFAULT_INVALID]]
+          message: "The dashboard misspelt is not valid: '/controls/0': The control starts at the period 'thisYaer', which it does not offer. It offers last60Minutes, last4Hours, last24Hours, today, yesterday, last7Days, last30Days, thisWeek, lastWeek, thisMonth, lastMonth, thisQuarter, thisYear, lastYear. Name one of these, or remove `default`. (and 1 more)"
+  - name: resolved
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "[steps.utc, steps.tokyo, steps.week, steps.open, steps.unknown, steps.ownZone, steps.deployed, steps.hours].map(step, step.result.answers[0]).map(p, [p.from, p.to])"
+      expected:
+        - ["2025-01-01T00:00:00Z", "2026-01-01T00:00:00Z"]
+        - ["2025-12-31T15:00:00Z", "2026-12-31T15:00:00Z"]
+        - ["2025-12-28T00:00:00Z", "2026-01-04T00:00:00Z"]
+        - [null, "2026-01-01T00:00:00Z"]
+        - ["2025-01-01T00:00:00Z", null]
+        - ["2025-11-30T23:00:00Z", "2025-12-31T23:00:00Z"]
+        - ["2024-01-01T00:00:00Z", "2025-01-01T00:00:00Z"]
+        - ["2025-12-31T00:00:00Z", "2026-01-01T00:00:00Z"]
+  - { name: drawn, invoke: { kind: Dashboards.RenderDashboard, catalog: !ref catalog }, inputs: { dashboard: anywhere, parameters: { from: thisYear, to: thisYear }, principal: null, timeZone: Asia/Tokyo } }
+  # This week is exactly one weekly bar, and a title reads an instant too.
+  - name: everywhere
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "[steps.week.result.answers[1].rows, steps.week.result.answers[1].domains.at, steps.drawn.result.panels[0].title]"
+      expected: [[{ at: "2025-12-28T00:00:00Z", count: 2 }], { min: "2025-12-28T00:00:00Z", max: "2026-01-04T00:00:00Z" }, "Since 2025-12-31T15:00:00Z"]

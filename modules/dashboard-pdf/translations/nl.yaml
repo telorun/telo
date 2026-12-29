@@ -1,0 +1,8 @@
+# The report's own words in Dutch.
+kind: Self.Translations
+metadata: { name: dutchTranslations }
+lang: nl
+messages:
+  notDrawn: "Dit onderdeel wordt alleen op de pagina getoond."
+  leftOut: "Alleen de eerste {$count} worden getoond."
+  rowsLeftOut: "Alleen de eerste {$count} van {$total} rijen worden getoond."

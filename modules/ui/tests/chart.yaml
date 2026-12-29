@@ -1,0 +1,256 @@
+kind: Telo.Application
+metadata:
+  name: UiChartTest
+  version: 1.0.0
+  description: |
+    A page draws a chart over rows cut out of what a query answers, as a renderer receives it:
+    each channel an expression, a fixed value or one read when the application starts, each text a
+    record, the row's schema closed, an overlay with a row of its own, and a published mark with
+    its files and the defaults of its settings. A mark under a library's own name, one written in the
+    body of a library's kind and a chart another library declares are read alike. A scale's ends read
+    the page's address, and a datum leads to a place its row names. Refused by `telo check`: a member
+    the row or an overlay's own row lacks, overlays over a chart with no axes, outlines over a plot
+    that is no map, and a scale's end reading a row or a parameter the page lacks.
+imports:
+  AcmeMarks: ../../visualization/tests/__fixtures__/acme-marks
+  Assert: ../../assert
+  Library: ./__fixtures__/chart-library
+  Probe: ./__fixtures__/probe
+  Ui: ../
+  Visualization: ../../visualization
+variables: { goal: { env: UI_CHART_TEST_GOAL, type: integer, default: 80 } }
+targets: [!ref main, !ref refused]
+---
+kind: Telo.JsonSchema
+metadata: { name: Answer }
+schema:
+  type: object
+  required: [series]
+  additionalProperties: false
+  properties:
+    series:
+      type: array
+      items:
+        type: object
+        required: [labels, points]
+        additionalProperties: false
+        properties:
+          labels: { type: object, required: [host], properties: { host: { type: string } } }
+          points:
+            type: array
+            items:
+              type: object
+              required: [time, value]
+              properties: { time: { type: string, format: date-time }, value: { type: number } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Load }
+schema:
+  type: object
+  required: [host, time, value]
+  additionalProperties: false
+  properties: { host: { type: string, title: Host }, time: { type: string, format: date-time }, value: { type: number } }
+---
+kind: Visualization.Plot
+metadata: { name: load }
+scales: { y: { kind: Visualization.LinearScale, title: Load, domain: { min: !cel "size(data.series) > 1 ? 0 : null", max: !cel "variables.goal + 20" }, format: { unit: percent, decimals: 1 } } }
+marks:
+  - { kind: Visualization.AreaMark, x: !cel "row.time", y: !cel "row.value * 100.0", color: !cel "row.host" }
+  - { kind: Visualization.RuleMark, y: !cel "variables.goal", label: { text: "Goal of {$host}", values: { host: !cel "row.host" } } }
+  - kind: Visualization.CustomMark
+    mark: !ref AcmeMarks.lollipop
+    channels: { x: { value: !cel "row.time", header: Time }, y: { value: !cel "row.value" } }
+selections:
+  - { kind: Visualization.IntervalSelection, channel: x, from: from, to: to }
+---
+kind: Visualization.GeographicShapes
+metadata: { name: countries }
+key: iso
+data: '{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"iso":"PL"},"geometry":{"type":"Polygon","coordinates":[[[14,54],[24,54],[24,50],[14,50],[14,54]]]}}]}'
+---
+kind: Ui.View
+metadata: { name: cpu }
+content:
+  kind: Ui.QueryView
+  query: { kind: Ui.Query, model: !ref Answer, url: /api/cpu }
+  content:
+    - kind: Ui.Chart
+      title: { text: "Load of {$count} hosts", values: { count: !cel "size(data.series)" } }
+      description: As a share of all cores
+      model: !ref Load
+      rows: !cel "flatten(data.series.map(s, s.points.map(p, {'host': s.labels.host, 'time': p.time, 'value': p.value})))"
+      chart: !ref load
+      overlays:
+        - model:
+            kind: Telo.JsonSchema
+            schema: { type: object, required: [released], additionalProperties: false, properties: { released: { type: string, format: date-time } } }
+          rows: !cel "data.series.map(s, {'released': s.points[0].time})"
+          marks: [{ kind: Visualization.RuleMark, x: !cel "row.released", label: Release }]
+      timeZone: Europe/Warsaw
+      weekStart: sunday
+    - { kind: Library.LoadChart, unit: req/s }
+    - { kind: Ui.Chart, model: !ref Load, rows: !cel "[]", chart: !ref Library.marked }
+    - kind: Ui.Chart
+      model: !ref Load
+      rows: !cel "[]"
+      chart:
+        kind: Visualization.Plot
+        marks:
+          - { kind: AcmeMarks.LollipopMark, x: !cel "row.time", y: !cel "variables.goal > 50 ? row.value : 0.0" }
+          - { kind: Visualization.TextMark, x: !cel "row.time", y: !cel "row.value", text: !interpolate "${{ row.host }}: ${{ row.value }}" }
+    - kind: Ui.Chart
+      model: !ref Load
+      rows: !cel "[]"
+      chart:
+        kind: Visualization.Plot
+        coordinates: { kind: Visualization.GeographicCoordinates }
+        marks: [{ kind: Visualization.ShapeMark, shapes: !ref countries, key: !cel "row.host", color: !cel "row.value" }]
+      overlays:
+        - model: !ref Load
+          rows: !cel "[]"
+          marks: [{ kind: Visualization.ShapeMark, shapes: !ref countries, key: PL }]
+---
+kind: Ui.Page
+metadata: { name: hosts }
+path: /hosts
+title: Hosts
+query: { from: { type: string, format: date-time }, to: { type: string, format: date-time } }
+children:
+  - kind: Ui.Chart
+    model: !ref Load
+    rows: !cel "[]"
+    chart:
+      kind: Visualization.Plot
+      scales: { x: { kind: Visualization.TimeScale, domain: { min: !cel "query.from", max: !cel "query.to" } } }
+      marks: [{ kind: Visualization.PointMark, x: !cel "row.time", y: !cel "row.value" }]
+    to: { kind: Ui.Navigate, href: { path: "/hosts/{host}", pathParams: { host: !cel "row.host" }, queryParams: { from: !cel "query.from" } } }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: view
+    invoke: { kind: Probe.Read, source: !ref cpu }
+  - name: declared
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel >-
+        cel.bind(c, steps.view.result.node.content[0], {
+          'type': c.type, 'title': c.title, 'description': c.description, 'row': c.row, 'rows': c.rows.expression, 'scales': c.chart.scales, 'selections': c.chart.selections,
+          'area': c.chart.marks[0], 'goal': c.chart.marks[1], 'timeZone': c.timeZone, 'weekStart': c.weekStart, 'fill': c.fill
+        })
+      expected:
+        type: chart
+        title:
+          text: { text: "Load of {$count} hosts", context: null, lang: und, computed: false }
+          values: { count: { expression: size(data.series) } }
+        description: { text: As a share of all cores, context: null, lang: und, computed: false }
+        row:
+          type: object
+          required: [host, time, value]
+          additionalProperties: false
+          properties: { host: { type: string, title: Host }, time: { type: string, format: date-time }, value: { type: number } }
+        rows: 'flatten(data.series.map(s, s.points.map(p, {"host": s.labels.host, "time": p.time, "value": p.value})))'
+        scales:
+          y:
+            kind: Visualization.LinearScale
+            title: { text: Load, context: null, lang: und, computed: false }
+            domain: { min: { expression: "size(data.series) > 1 ? 0 : null" }, max: { expression: "80 + 20" } }
+            format: { unit: percent, decimals: 1 }
+        selections: [{ kind: Visualization.IntervalSelection, channel: x, from: from, to: to }]
+        area:
+          kind: Visualization.AreaMark
+          x: { expression: row.time, chain: { root: row, path: [time] } }
+          y: { expression: row.value * 100.0 }
+          color: { expression: row.host, chain: { root: row, path: [host] } }
+        goal:
+          kind: Visualization.RuleMark
+          y: { expression: "80" }
+          label:
+            text: { text: "Goal of {$host}", context: null, lang: und, computed: false }
+            values: { host: { expression: row.host, chain: { root: row, path: [host] } } }
+        timeZone: { value: Europe/Warsaw }
+        weekStart: sunday
+        fill: false
+  - name: overlay
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.view.result.node.content[0].overlays"
+      expected:
+        - row: { type: object, required: [released], additionalProperties: false, properties: { released: { type: string, format: date-time } } }
+          rows: { expression: 'data.series.map(s, {"released": s.points[0].time})' }
+          marks:
+            - kind: Visualization.RuleMark
+              x: { expression: row.released, chain: { root: row, path: [released] } }
+              label: { text: Release, context: null, lang: und, computed: false }
+  - name: published
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel >-
+        cel.bind(m, steps.view.result.node.content[0].chart.marks[2], {
+          'export': m.mark.export, 'abi': m.mark.abi, 'props': m.props, 'header': m.channels.x.header.text,
+          'served': steps.view.result.assets.exists(a, a.digest == m.mark.module.digest && a.name == m.mark.module.name)
+        })
+      expected: { export: lollipop, abi: visualization_scene-1, props: { radius: 4 }, header: Time, served: true }
+  - name: outlines
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel >-
+        cel.bind(s, steps.view.result.node.content[4].chart.marks[0].shapes, {
+          'key': s.key,
+          'served': steps.view.result.assets.filter(a, a.digest == s.outlines.digest && a.name == s.outlines.name).map(a, a.mediaType)
+        })
+      expected: { key: iso, served: [application/geo+json] }
+  - name: underTheirOwnNames
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        ofAnotherLibrary: !cel "steps.view.result.node.content[2].chart.marks.map(m, [m.kind, m.mark.export, m.props])"
+        renamed: !cel "steps.view.result.node.content[3].chart.marks.map(m, [m.kind, m.?mark.export.orValue(''), m.?channels.y.value.orValue(m.?y.orValue(null)), m.?text.orValue(null)])"
+      expected:
+        ofAnotherLibrary: [[Visualization.CustomMark, lollipop, { radius: 4 }]]
+        renamed:
+          - [Visualization.CustomMark, lollipop, { expression: "80 > 50 ? row.value : 0.0" }, null]
+          - [Visualization.TextMark, "", { expression: row.value, chain: { root: row, path: [value] } }, { expression: 'string(row.host) + ": " + string(row.value)' }]
+  - name: inTemplateBody
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.view.result.node.content[1].content[0].chart"
+      expected:
+        kind: Visualization.Plot
+        scales: { y: { kind: Visualization.LinearScale, title: { text: req/s, context: null, lang: und, computed: false } } }
+        marks:
+          - kind: Visualization.LineMark
+            x: { expression: row.time, chain: { root: row, path: [time] } }
+            y: { expression: row.value, chain: { root: row, path: [value] } }
+  - name: page
+    invoke: { kind: Probe.Invoke, target: !ref hosts }
+    inputs: { request: { headers: {} } }
+  - name: leading
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "cel.bind(c, steps.page.result.children[0], {'period': c.chart.scales.x.domain, 'to': c.to})"
+      expected:
+        period:
+          min: { expression: query.from, chain: { root: query, path: [from] } }
+          max: { expression: query.to, chain: { root: query, path: [to] } }
+        to:
+          type: navigate
+          href:
+            path: { value: "/hosts/{host}" }
+            pathParams: { host: { expression: row.host, chain: { root: row, path: [host] } } }
+            queryParams: { from: { expression: query.from, chain: { root: query, path: [from] } } }
+---
+kind: Assert.Manifest
+metadata: { name: refused }
+source: ./__fixtures__/invalid/chart/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_FIELD, message: "'row.revenu' is not defined" }
+    - { code: CEL_UNKNOWN_FIELD, message: "'row.revenue' is not defined" }
+    - code: RESOURCE_RULE_VIOLATED
+      message: "is drawn over a chart that has no axes to share"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "draws the outlines of a map over a plot that is none"
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "a scale covers the whole chart, so it reads no single row." }
+    - { code: CEL_UNKNOWN_FIELD, message: "'query.form' is not defined" }
+    - { code: CEL_UNKNOWN_FIELD, message: "'row.regoin' is not defined" }

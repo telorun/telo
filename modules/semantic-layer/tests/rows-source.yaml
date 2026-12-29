@@ -1,0 +1,93 @@
+# What a `RowsDataset` takes its rows from: a stream, read no further than the dataset allows and
+# then released; a source that outlasts the time limit; and a row holding no number where one is
+# added up, which fails the question rather than leaving the total short.
+kind: Telo.Application
+metadata: { name: RowsSource, version: 1.0.0 }
+imports: { Assert: ../../assert, Timer: ../../timer, RowStream: ./__fixtures__/row-stream, SemanticLayer: .. }
+targets: [!ref test]
+---
+kind: Telo.JsonSchema
+metadata: { name: Named }
+schema: { type: object, additionalProperties: false, properties: { name: { type: string }, counted: { type: integer }, total: { type: [number, "null"] } } }
+---
+kind: RowStream.Endless
+metadata: { name: short }
+rows: 5
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: streamed }
+source: !ref short
+inputs: { prefix: !cel "'row'" }
+rows: !cel "result.rows"
+model: !ref Named
+dimensions: { name: {} }
+measures: { counted: { kind: SemanticLayer.AggregateMeasure, aggregate: count } }
+---
+kind: RowStream.Endless
+metadata: { name: long }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: tooLong }
+source: !ref long
+inputs: { prefix: row }
+rows: !cel "result.rows"
+model: !ref Named
+dimensions: { name: {} }
+measures: { counted: { kind: SemanticLayer.AggregateMeasure, aggregate: count } }
+limits: { rows: 10 }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: slow }
+source: { kind: Timer.Delay }
+inputs: { duration: 1h }
+rows: []
+model: !ref Named
+dimensions: { name: {} }
+measures: {}
+limits: { duration: 50ms }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: mistyped }
+source: { kind: Telo.Value, value: { rows: [{ name: a, total: 1 }, { name: a, total: many }] } }
+rows: !cel "result.rows"
+model: !ref Named
+dimensions: { name: {} }
+measures: { total: { kind: SemanticLayer.AggregateMeasure, aggregate: sum } }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: streamed
+    invoke: { kind: SemanticLayer.Query, dataset: !ref streamed, dimensions: [name], measures: [counted] }
+    inputs: { principal: null }
+  - name: tooLong
+    try:
+      - { name: longCode, invoke: { kind: SemanticLayer.Query, dataset: !ref tooLong, dimensions: [name] }, inputs: { principal: null } }
+      - { name: tooLong, value: answered }
+    catch: [{ name: tooLong, value: !cel "error.code" }]
+  - { name: taken, invoke: { kind: RowStream.Taken, of: !ref long } }
+  - name: slow
+    try:
+      - { name: slowCode, invoke: { kind: SemanticLayer.Query, dataset: !ref slow, dimensions: [name] }, inputs: { principal: null } }
+      - { name: slow, value: answered }
+    catch: [{ name: slow, value: !cel "error.code" }]
+  - name: mistyped
+    try:
+      - { name: mistypedCode, invoke: { kind: SemanticLayer.Query, dataset: !ref mistyped, measures: [total] }, inputs: { principal: null } }
+      - { name: mistyped, value: answered }
+    catch: [{ name: mistyped, value: !cel "error.message" }]
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        streamed: !cel "steps.streamed.result.rows"
+        tooLong: !cel "steps.tooLong.result"
+        released: !cel "steps.taken.result.released"
+        slow: !cel "steps.slow.result"
+        mistyped: !cel "steps.mistyped.result"
+      expected:
+        streamed: [{ name: row-0, counted: 3 }, { name: row-1, counted: 2 }]
+        tooLong: ERR_SEMANTIC_LAYER_LIMIT_EXCEEDED
+        released: 11
+        slow: ERR_SEMANTIC_LAYER_TIMEOUT
+        mistyped: "SemanticLayer.RowsDataset \"mistyped\": 'total' holds 'many', which is not a number."

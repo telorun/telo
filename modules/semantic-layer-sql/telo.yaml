@@ -1,0 +1,123 @@
+kind: Telo.Library
+metadata:
+  name: SemanticLayerSql
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Data, Visualization]
+  description: >-
+    Business figures read straight from the application's database: name what a table or a
+    query can be grouped by and what is counted or added up, then ask for revenue by month
+    or orders by region. Grouping, sorting and limits run in the database, and a question
+    that takes too long is ended there.
+requires: { telo: ">=unreleased" }
+imports: { Sql: ../sql, SemanticLayer: ../semantic-layer }
+exports: { kinds: [TableDataset, SelectDataset] }
+---
+kind: Telo.Definition
+metadata:
+  name: TableDataset
+  description: >-
+    Figures over a declared database table. Each question is one statement that groups,
+    sorts and cuts in the database, and is ended there once it passes `limits.duration` or
+    whoever asked has left.
+extends: SemanticLayer.Dataset
+controllers: [pkg:telo/local/js?path=./nodejs/semantic-layer-sql.mjs&local_path=./nodejs/src/index.ts#TableDataset]
+schema:
+  type: object
+  additionalProperties: false
+  required: [connection, schema, table]
+  examples:
+    - connection: !ref db
+      schema: !ref migrate
+      table: !ref ordersTable
+      model: !ref Sales
+      timeDimension: orderedAt
+      dimensions: { orderedAt: { field: ordered_at }, region: {} }
+      measures: { revenue: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: amount } }
+  properties:
+    connection:
+      title: Connection
+      description: The database asked. It must be able to end a running read.
+      x-telo-ref: { kind: Sql.Connection, use: dependency }
+    schema:
+      title: Schema
+      description: The schema listing the table, on the same connection. It knows which namespace the table is in.
+      x-telo-ref: { kind: Sql.Schema, use: dependency }
+    table:
+      title: Table
+      description: The table the records are in.
+      x-telo-ref: { kind: Sql.Table, use: dependency }
+    measures:
+      type: object
+      additionalProperties:
+        x-telo-ref: { kind: [SemanticLayer.AggregateMeasure, SemanticLayer.RatioMeasure, SemanticLayer.CumulativeMeasure], use: dependency }
+  x-telo-resource-rules:
+    - resolve: [/connection, /schema/connection]
+      condition: !cel "!has(self.schema.connection) || self.schema.connection == self.connection"
+      code: SEMANTIC_LAYER_SCHEMA_CONNECTION_MISMATCH
+      message: >-
+        reads on another connection than its `schema`, so it would look for its table in another database. Name the
+        schema's connection, or the schema on this one.
+    - resolve: [/schema]
+      condition: !cel "!has(self.schema.tables) || self.schema.tables.exists(table, table.name == self.table.name)"
+      code: SEMANTIC_LAYER_TABLE_NOT_IN_SCHEMA
+      message: >-
+        reads a table its `schema` does not list in `tables`. The schema creates the table and knows where it is; list the
+        table there, or name the schema that does.
+    - resolve: [/table]
+      in: /dimensions
+      condition: !cel "!has(self.table.columns) || (has(this.field) ? this.field : key) in self.table.columns"
+      code: SEMANTIC_LAYER_DIMENSION_UNKNOWN_COLUMN
+      message: !interpolate >-
+        reads the column '${{ has(this.field) ? this.field : key }}', which its table does not declare in `columns`. Name one
+        it declares, or write an expression with `!sql`.
+    - resolve: [/table, /measures/*]
+      in: /measures
+      condition: !cel >-
+        !has(this.aggregate) || !has(self.table.columns)
+        || (this.aggregate == 'count' && !has(this.field))
+        || (has(this.field) ? this.field : key) in self.table.columns
+      code: SEMANTIC_LAYER_MEASURE_UNKNOWN_COLUMN
+      message: !interpolate >-
+        reads the column '${{ has(this.field) ? this.field : key }}', which its table does not declare in `columns`. Name one
+        it declares, or write an expression with `!sql`.
+---
+kind: Telo.Definition
+metadata:
+  name: SelectDataset
+  description: >-
+    Figures over the rows of a written query, such as a join of several tables. Each
+    question is one statement around it that groups, sorts and cuts in the database, and is
+    ended there once it passes `limits.duration` or whoever asked has left.
+extends: SemanticLayer.Dataset
+controllers: [pkg:telo/local/js?path=./nodejs/semantic-layer-sql.mjs&local_path=./nodejs/src/index.ts#SelectDataset]
+schema:
+  type: object
+  additionalProperties: false
+  required: [connection, select]
+  examples:
+    - connection: !ref db
+      select: !sql "SELECT ordered_at, region, amount FROM orders WHERE tenant = ${{ variables.tenant }}"
+      model: !ref Sales
+      timeDimension: orderedAt
+      dimensions: { orderedAt: { field: ordered_at }, region: {} }
+      measures: { revenue: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: amount } }
+  properties:
+    connection:
+      title: Connection
+      description: The database asked. It must be able to end a running read.
+      x-telo-ref: { kind: Sql.Connection, use: dependency }
+    select:
+      title: Select
+      description: >-
+        One SELECT without a trailing semicolon, whose columns the fields name. The holes of
+        an `!sql` are bound values, read once when the application starts.
+      type: string
+      contentMediaType: application/sql
+      x-telo-widget: code
+      x-telo-eval: runtime
+    measures:
+      type: object
+      additionalProperties:
+        x-telo-ref: { kind: [SemanticLayer.AggregateMeasure, SemanticLayer.RatioMeasure, SemanticLayer.CumulativeMeasure], use: dependency }

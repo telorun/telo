@@ -1,0 +1,411 @@
+# What a page or a report reads of a dashboard: the rows of each panel and its overlays under the
+# filters reaching them, the values a repeat is drawn for, and what a control offers.
+kind: Telo.Application
+metadata: { name: ReadPanelsTest, version: 1.0.0 }
+lang: en
+imports:
+  Assert: ../../assert
+  Authz: ../../authz
+  Dashboards: ../
+  OpenedDashboards: ./__fixtures__/opened-dashboards
+  OwnPanels: { source: ./__fixtures__/own-panels, variables: { most: 1 } }
+  SavedStore: ./__fixtures__/saved-store
+  SemanticLayer: ../../semantic-layer
+  Visualization: ../../visualization
+targets: [!ref SavedStore.migrate, !ref reads]
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: sales }
+source:
+  kind: Telo.Sequence
+  steps: []
+  outputs:
+    rows:
+      - { orderedAt: "2025-01-10T09:00:00Z", region: North, seller: ada, amount: 50 }
+      - { orderedAt: "2025-12-20T09:00:00Z", region: South, seller: bob, amount: 70 }
+      - { orderedAt: "2026-01-05T09:00:00Z", region: North, seller: ada, amount: 100 }
+      - { orderedAt: "2026-01-31T23:30:00Z", region: South, seller: bob, amount: 40 }
+      - { orderedAt: "2026-02-03T09:00:00Z", region: North, seller: bob, amount: 60 }
+      - { orderedAt: "2026-02-04T09:00:00Z", region: null, seller: eve, amount: 5 }
+rows: !cel "result.rows"
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [orderedAt, region, seller, orders, revenue]
+    additionalProperties: false
+    properties:
+      orderedAt: { type: string, title: Ordered, format: date-time }
+      region: { type: [string, "null"], title: Region }
+      seller: { type: string, title: Seller }
+      orders: { type: integer, title: Orders }
+      revenue: { type: [number, "null"], title: Revenue }
+timeDimension: orderedAt
+dimensions: { orderedAt: {}, region: {}, seller: {} }
+measures:
+  orders: { kind: SemanticLayer.AggregateMeasure, aggregate: count }
+  revenue: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: amount, format: { unit: EUR, decimals: 0 } }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: campaigns }
+source: { kind: Telo.Sequence, steps: [], outputs: { rows: [{ name: Winter sale, startsAt: "2026-01-12T08:00:00Z" }] } }
+rows: !cel "result.rows"
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [name, startsAt]
+    additionalProperties: false
+    properties: { name: { type: string, title: Campaign }, startsAt: { type: string, title: Starts, format: date-time } }
+dimensions: { name: {}, startsAt: {} }
+measures: {}
+---
+kind: Dashboards.Dashboard
+metadata: { name: figures }
+name: figures
+title: Sales
+parameters:
+  from: { type: string, format: date-time }
+  to: { type: string, format: date-time }
+  region: { type: string }
+  grain: { type: string, default: month }
+  top: { type: integer, default: 2 }
+  target: { type: number, default: 100 }
+  ceiling: { type: number }
+controls:
+  - { kind: Dashboards.DateRangeControl, from: from, to: to }
+  - { kind: Dashboards.ChoiceControl, parameter: region, dataset: !ref sales, dimension: region }
+filters:
+  - { dataset: !ref sales, dimension: orderedAt, operator: gte, parameter: from }
+  - { dataset: !ref sales, dimension: orderedAt, operator: lt, parameter: to }
+  - { dataset: !ref sales, dimension: region, operator: eq, parameter: region }
+cells:
+  - panel:
+      kind: Dashboards.ChartPanel
+      name: overTime
+      query:
+        dataset: !ref sales
+        dimensions: [orderedAt]
+        grains: { orderedAt: !cel "parameters.grain" }
+        measures: [revenue]
+        comparison: { dimension: orderedAt, offset: { unit: year, count: 1 } }
+      chart:
+        kind: Visualization.Plot
+        scales: { y: { kind: Visualization.LinearScale, domain: { max: !cel "parameters.ceiling" } } }
+        marks:
+          - { kind: Visualization.BarMark, x: !cel "row.orderedAt", y: !cel "row.revenue" }
+          - { kind: Visualization.RuleMark, y: !cel "parameters.target" }
+      overlays:
+        - query: { dataset: !ref campaigns, dimensions: [name, startsAt] }
+          marks: [{ kind: Visualization.RuleMark, x: !cel "row.startsAt" }]
+        - query: { dataset: !ref sales, measures: [orders] }
+          marks: [{ kind: Visualization.RuleMark, y: !cel "row.orders" }]
+  - panel:
+      kind: Dashboards.ChartPanel
+      name: allTime
+      unfilteredBy: [from, to]
+      query: { dataset: !ref sales, measures: [revenue], filters: [{ dimension: seller, operator: in, value: [ada, bob] }] }
+      chart: { kind: Visualization.Stat, value: !cel "row.revenue" }
+  - panel:
+      kind: Dashboards.ChartPanel
+      name: best
+      query: { dataset: !ref sales, dimensions: [seller], measures: [orders], limit: !cel "parameters.top != null ? parameters.top : 1" }
+      chart: { kind: Visualization.Table, columns: [{ value: !cel "row.seller" }] }
+  - panel:
+      kind: Dashboards.TabsPanel
+      name: more
+      tabs:
+        - title: { text: "In {$region}", values: { region: !cel "parameters.region != null ? parameters.region : 'every region'" } }
+          cells:
+            - panel:
+                kind: Dashboards.RepeatPanel
+                name: eachRegion
+                dataset: !ref sales
+                dimension: region
+                panel:
+                  kind: Dashboards.RepeatPanel
+                  name: eachSeller
+                  dataset: !ref sales
+                  dimension: seller
+                  limit: 1
+                  panel:
+                    kind: Dashboards.ChartPanel
+                    name: orders
+                    title: { text: "{$seller}", values: { seller: !cel "repeat.seller" } }
+                    query: { dataset: !ref sales, measures: [orders], filters: [{ dimension: seller, operator: eq, value: !cel "repeat.seller" }] }
+                    chart: { kind: Visualization.Table, columns: [{ value: !cel "repeat.seller" }, { value: !cel "row.orders" }] }
+---
+# Two sections may each hold a panel of one name.
+kind: Dashboards.Dashboard
+metadata: { name: regions }
+name: regions
+title: Regions
+cells:
+  - panel:
+      kind: Dashboards.SectionPanel
+      name: north
+      title: North
+      cells: [{ panel: { kind: Dashboards.ChartPanel, name: orders, query: { dataset: !ref sales, measures: [orders], filters: [{ dimension: region, operator: eq, value: North }] }, chart: { kind: Visualization.Stat, value: !cel "row.orders" } } }]
+  - panel:
+      kind: Dashboards.SectionPanel
+      name: south
+      title: South
+      cells: [{ panel: { kind: Dashboards.ChartPanel, name: orders, query: { dataset: !ref sales, measures: [orders], filters: [{ dimension: region, operator: eq, value: South }] }, chart: { kind: Visualization.Stat, value: !cel "row.orders" } } }]
+---
+kind: Dashboards.Dashboard
+metadata: { name: rankings }
+name: rankings
+title: Rankings
+cells:
+  - { panel: { kind: OwnPanels.Ranking, name: sellers, dataset: !ref sales } }
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+dashboards: [!ref figures, !ref regions, !ref rankings]
+datasets: { sales: !ref sales, campaigns: !ref campaigns }
+store: !ref SavedStore.store
+# Bob may use the sales, not the campaigns.
+policy: { kind: Authz.CelPolicy, rules: [{ when: !cel "principal == null || (principal.subject == 'bob' && (action != 'dashboards.use' || resource.key == 'sales'))" }] }
+---
+kind: Dashboards.SaveDashboard
+metadata: { name: save }
+catalog: !ref catalog
+---
+kind: OpenedDashboards.Read
+metadata: { name: read }
+catalog: !ref catalog
+---
+kind: Telo.Sequence
+metadata: { name: reads }
+steps:
+  - name: year
+    invoke: !ref read
+    inputs:
+      dashboard: figures
+      principal: null
+      parameters: { from: "2026-01-01T00:00:00Z", to: "2027-01-01T00:00:00Z" }
+      reads:
+        - { read: rows, panel: overTime }
+        - { read: rows, panel: allTime }
+        - { read: rows, panel: best }
+        - { read: repeated, panel: more.eachRegion }
+        - { read: repeated, panel: more.eachRegion.eachSeller, repeat: { more.eachRegion: North } }
+        - { read: rows, panel: more.eachRegion.eachSeller.orders, repeat: { more.eachRegion: North, more.eachRegion.eachSeller: bob } }
+        - { read: rows, panel: more.eachRegion.eachSeller.orders, repeat: { more.eachRegion.eachSeller: bob, region: North } }
+        - { read: follows }
+        - { read: rows, panel: nowhere }
+  - name: panels
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.year.result.answers"
+      expected:
+        - timeZone: UTC
+          weekStart: monday
+          row: &moneyOverTime
+            type: object
+            required: [orderedAt, revenue]
+            additionalProperties: false
+            properties: { orderedAt: { type: string, title: Ordered, format: date-time }, revenue: { type: [number, "null"], title: Revenue } }
+          formats: { revenue: { unit: EUR, decimals: 0 } }
+          rows: [{ orderedAt: "2026-01-01T00:00:00Z", revenue: 140 }, { orderedAt: "2026-02-01T00:00:00Z", revenue: 65 }, { orderedAt: "2026-12-01T00:00:00Z", revenue: null }]
+          previous: [{ orderedAt: "2025-01-01T00:00:00Z", revenue: 50 }, null, { orderedAt: "2025-12-01T00:00:00Z", revenue: 70 }]
+          domains: { orderedAt: { min: "2026-01-01T00:00:00Z", max: "2027-01-01T00:00:00Z" } }
+          overlays:
+            - row:
+                type: object
+                required: [name, startsAt]
+                additionalProperties: false
+                properties: { name: { type: string, title: Campaign }, startsAt: { type: string, title: Starts, format: date-time } }
+              formats: {}
+              rows: [{ name: Winter sale, startsAt: "2026-01-12T08:00:00Z" }]
+            - row: &countOfOrders { type: object, required: [orders], additionalProperties: false, properties: { orders: { type: integer, title: Orders } } }
+              formats: {}
+              rows: [{ orders: 4 }]
+          roots: { parameters: { value: { target: 100, ceiling: null }, schema: { type: object, required: [target, ceiling], additionalProperties: false, properties: { target: { type: [number, "null"] }, ceiling: { type: [number, "null"] } } } } }
+        # Of all time, though the period filters its dataset.
+        - timeZone: UTC
+          weekStart: monday
+          row: { type: object, required: [revenue], additionalProperties: false, properties: { revenue: { type: [number, "null"], title: Revenue } } }
+          formats: { revenue: { unit: EUR, decimals: 0 } }
+          rows: [{ revenue: 320 }]
+          overlays: []
+          roots: &noRoots { parameters: { value: {}, schema: { type: object, required: [], additionalProperties: false, properties: {} } } }
+        # As many as the parameter `top` says.
+        - timeZone: UTC
+          weekStart: monday
+          row: { type: object, required: [seller, orders], additionalProperties: false, properties: { seller: { type: string, title: Seller }, orders: { type: integer, title: Orders } } }
+          formats: {}
+          rows: [{ seller: ada, orders: 1 }, { seller: bob, orders: 2 }]
+          overlays: []
+          roots: *noRoots
+        - { values: [North, South], truncated: false }
+        # Her sellers alone, and one more than its limit.
+        - { values: [ada], truncated: true }
+        - timeZone: UTC
+          weekStart: monday
+          row: *countOfOrders
+          formats: {}
+          rows: [{ orders: 1 }]
+          overlays: []
+          roots:
+            parameters: { value: {}, schema: { type: object, required: [], additionalProperties: false, properties: {} } }
+            repeat: { value: { seller: bob }, schema: { type: object, required: [seller], additionalProperties: false, properties: { seller: { type: string, title: Seller } } } }
+        # A total over every region would pass for one region's.
+        - code: ERR_INPUT_INVALID
+          message: "The panel more.eachRegion.eachSeller.orders is read with a value for each repeat around it, more.eachRegion and more.eachRegion.eachSeller, and nothing else."
+          data:
+            issues:
+              - { pointer: /repeat, keyword: required, params: { missingProperty: more.eachRegion } }
+              - { pointer: /repeat/region, keyword: additionalProperties, params: { additionalProperty: region } }
+        # What a changed parameter reads again: for rows, everything deciding them, then what they are drawn with.
+        - texts: [region]
+          rows:
+            overTime: [[from, to, region, grain, target, ceiling], [target, ceiling]]
+            allTime: [[region], []]
+            best: [[from, to, region, top], []]
+            more.eachRegion.eachSeller.orders: [[from, to, region], []]
+          repeated: { more.eachRegion: [from, to, region], more.eachRegion.eachSeller: [from, to, region] }
+        - { code: ERR_DASHBOARD_NOT_FOUND, message: The dashboard figures has no panel nowhere. }
+  # Cleared, a parameter filters nothing and a grain is none, which a comparison along the times asked for needs. In
+  # Warsaw the last order of January is one of February.
+  - name: cleared
+    invoke: !ref read
+    inputs:
+      dashboard: figures
+      principal: null
+      timeZone: Europe/Warsaw
+      parameters: { from: "", region: South, target: "" }
+      reads: [{ read: rows, panel: overTime }]
+  - name: ungrouped
+    invoke: !ref read
+    inputs: { dashboard: figures, principal: null, parameters: { grain: "", region: South }, reads: [{ read: rows, panel: overTime }] }
+  - name: fortnights
+    invoke: !ref read
+    inputs: { dashboard: figures, principal: null, parameters: { grain: fortnight }, reads: [{ read: rows, panel: overTime }, { read: rows, panel: allTime }] }
+  - { name: sections, invoke: !ref read, inputs: { dashboard: regions, principal: null, reads: [{ read: rows, panel: north.orders }, { read: rows, panel: south.orders }] } }
+  - name: filtered
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel >-
+        [steps.cleared.result.answers[0]].map(a, [a.timeZone, a.rows, a.previous, a.domains, a.roots.parameters.value])
+        + [[steps.ungrouped.result.answers[0].code, steps.ungrouped.result.answers[0].message], [steps.fortnights.result.answers[0].message, steps.fortnights.result.answers[1].rows], steps.sections.result.answers.map(a, a.rows[0].orders)]
+      expected:
+        - [Europe/Warsaw, [{ orderedAt: "2025-11-30T23:00:00Z", revenue: 70 }, { orderedAt: "2026-01-31T23:00:00Z", revenue: 40 }], [null, null], { orderedAt: { min: null, max: null } }, { target: null, ceiling: null }]
+        - [ERR_INPUT_INVALID, "'comparison' names 'orderedAt', which the question groups by as single instants, so nothing stands beside them. Give it a grain, such as 'day'."]
+        - ["The grain of 'orderedAt' is \"fortnight\", which is none of minute, hour, day, week, month, quarter, year, auto.", [{ revenue: 320 }]]
+        - [3, 2]
+  # A control offers what the other parameters leave.
+  - name: first
+    invoke: !ref read
+    inputs:
+      dashboard: figures
+      principal: null
+      parameters: { region: North, from: "2026-01-01T00:00:00Z" }
+      reads:
+        - { read: choices, parameter: region, limit: 1 }
+        - { read: choices, parameter: region, search: OUT }
+        - { read: choices, parameter: region, cursor: North }
+        - { read: choices, parameter: top }
+        - { read: choiceParameters, parameter: region }
+  - name: second
+    invoke: !ref read
+    inputs:
+      dashboard: figures
+      principal: null
+      reads: [{ read: choices, parameter: region, cursor: !cel "steps.first.result.answers[0].next" }]
+  - name: offered
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        - !cel "steps.first.result.answers[0].choices"
+        - !cel "steps.second.result.answers[0]"
+        - !cel "steps.first.result.answers[1]"
+        - !cel "[steps.first.result.answers[2].code, steps.first.result.answers[3].message]"
+        - !cel "steps.first.result.answers[4]"
+      expected:
+        - [{ value: North }]
+        - { choices: [{ value: South }], next: null }
+        - { choices: [{ value: South }], next: null }
+        - [ERR_DASHBOARD_CURSOR_INVALID, The dashboard figures offers no choices for top.]
+        - [from, to]
+  # A saved one is read alike, each dataset as the viewer may: what is refused stays on its panel.
+  - name: saved
+    invoke: !ref save
+    inputs:
+      dashboard: north
+      principal: null
+      document: |
+        kind: Dashboards.Dashboard
+        name: north
+        title: North
+        timeZone: Asia/Tokyo
+        parameters: { top: { type: integer, default: 4 } }
+        cells:
+          - panel:
+              kind: Dashboards.ChartPanel
+              name: orders
+              query: { dataset: sales, dimensions: [orderedAt], grains: { orderedAt: year }, measures: [orders], limit: !cel "parameters.top != null ? parameters.top : 1" }
+              chart: { kind: Visualization.Table, columns: [{ value: !cel "row.orders" }, { value: !cel "parameters.top" }] }
+          - panel:
+              kind: Dashboards.RepeatPanel
+              name: each
+              dataset: campaigns
+              dimension: name
+              panel:
+                kind: Dashboards.ChartPanel
+                name: starts
+                query: { dataset: campaigns, dimensions: [startsAt] }
+                chart: { kind: Visualization.Table, columns: [{ value: !cel "row.startsAt" }, { value: !cel "repeat.name" }] }
+  - name: byBob
+    invoke: !ref read
+    inputs: { dashboard: north, principal: !cel "SavedStore.caller('user', null, 'bob')", timeZone: UTC, parameters: { top: "1" }, reads: [&orders { read: rows, panel: orders }, &starts { read: rows, panel: each.starts, repeat: { each: Winter sale } }] }
+  - { name: byAnyone, invoke: !ref read, inputs: { dashboard: north, principal: null, reads: [*orders, *starts] } }
+  - name: asViewer
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        - !cel "steps.byBob.result.answers[0]"
+        - !cel "[steps.byBob.result.answers[1].message, steps.byAnyone.result.answers[0].rows, steps.byAnyone.result.answers[1].rows, steps.byAnyone.result.answers[1].roots.repeat.schema.properties]"
+      expected:
+        - timeZone: Asia/Tokyo
+          weekStart: monday
+          row: { type: object, required: [orderedAt, orders], additionalProperties: false, properties: { orderedAt: { type: string, title: Ordered, format: date-time }, orders: { type: integer, title: Orders } } }
+          formats: {}
+          rows: [{ orderedAt: "2024-12-31T15:00:00Z", orders: 2 }]
+          domains: { orderedAt: { min: null, max: null } }
+          overlays: []
+          roots: { parameters: { value: { top: 1 }, schema: { type: object, required: [top], additionalProperties: false, properties: { top: { type: [integer, "null"] } } } } }
+        - - "You may not use the entry of the catalog's `datasets` named at '/cells/1/panel/panel/query/dataset'."
+          - [{ orderedAt: "2024-12-31T15:00:00Z", orders: 2 }, { orderedAt: "2025-12-31T15:00:00Z", orders: 4 }]
+          - [{ startsAt: "2026-01-12T08:00:00Z" }]
+          - { name: { type: string, title: Campaign } }
+  # A draft is stored nowhere: its sound panel is read and the other one says what is wrong. Only who may edit opens one.
+  - name: draft
+    invoke: !ref read
+    inputs:
+      principal: null
+      document: &draft |
+        kind: Dashboards.Dashboard
+        name: draft
+        title: Draft
+        cells:
+          - panel: { kind: Dashboards.ChartPanel, name: orders, query: { dataset: sales, measures: [orders] }, chart: { kind: Visualization.Stat, value: !cel "row.orders" } }
+          - panel: { kind: Dashboards.ChartPanel, name: misspelt, query: { dataset: sales, measures: [order] }, chart: { kind: Visualization.Stat, value: 1 } }
+      reads: [&own { read: rows, panel: orders }, { read: rows, panel: misspelt }]
+  - name: withheld
+    try: [{ name: previewed, invoke: !ref read, inputs: { document: *draft, principal: !cel "SavedStore.caller('user', null, 'eve')", reads: [*own] } }]
+    catch: [{ name: previewed, value: !cel "error.message" }]
+  - name: previewedRight
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "[steps.draft.result.answers[0].rows, steps.draft.result.answers[1].code, steps.draft.result.answers[1].data.issues.map(i, [i.pointer, i.code]), steps.previewed.result]"
+      expected: [[{ orders: 6 }], ERR_DASHBOARD_INVALID, [[/cells/1/panel/query/measures/0, VALUE_UNKNOWN]], You may not edit the dashboard draft.]
+  # A panel of a library's own kind is read as the chart panel it is.
+  - { name: ranked, invoke: !ref read, inputs: { dashboard: rankings, principal: null, reads: [{ read: rows, panel: sellers }, { read: place, panel: sellers }] } }
+  - { name: drawnRanking, invoke: { kind: Dashboards.RenderDashboard, catalog: !ref catalog }, inputs: { dashboard: rankings, principal: null } }
+  - name: asItsKind
+    invoke: { kind: Assert.Equals }
+    inputs:
+      # It is also drawn as one.
+      actual: !cel "[steps.drawnRanking.result.panels[0].picture.?svg.orValue('').contains('>ada<'), steps.ranked.result.answers[0].rows, steps.ranked.result.answers[0].row.properties, steps.ranked.result.answers[1].kind]"
+      expected: [true, [{ seller: ada, orders: 2 }], { seller: { type: string, title: Seller }, orders: { type: integer, title: Orders } }, Dashboards.ChartPanel]

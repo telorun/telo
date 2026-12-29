@@ -19,6 +19,11 @@ fonts:
     normal: !include-bytes assets/Brand-Regular.ttf
 background:
   svg: !include-text assets/page-background.svg
+---
+kind: Visualization.GeographicShapes
+metadata: { name: countries }
+data: !include-text assets/countries.geojson
+key: iso
 ```
 
 `!include-text` yields a UTF-8 string. `!include-bytes` yields raw bytes — a

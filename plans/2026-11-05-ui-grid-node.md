@@ -1,8 +1,9 @@
 ---
-status: draft
+status: done
 priority: low
 depends-on: [2026-12-25-ui-nodes-as-kinds.md]
-packages: [modules/ui, modules/ui-react, modules/ui-react-radix, modules/ui-react-conformance, examples/ui-showcase, apps/hub, apps/authoring-agent, docs]
+packages: [modules/ui, modules/ui-react, modules/ui-react-radix, modules/ui-react-conformance, examples/ui-gallery, apps/hub, docs]
+refinement: not-started
 ---
 
 # A grid whose cells say how wide they are
@@ -17,42 +18,75 @@ Home Assistant's sections view is a grid in which each card declares its size in
 
 None.
 
+## Surface
+
+**Added**
+
+- `Ui.Grid` — kind: a page element laying cells out on twelve columns; takes `cells`, `style`, `when`, `visible`, `fill`.
+- `Ui.GridCell` — shape of one cell, exported.
+- `cells`, `content`, `columns`, `compactColumns` — keys of the grid and its cell; both spans 1–12, default 12.
+- `grid` — wire node type: `cells` of `columns`, `compactColumns` and `content`, both spans always written.
+- `gridSpans` — export of `@telorun/ui` filling both spans of a cell.
+- `grid`, `grid-cell` — styling parts.
+- `data-columns` — state of `grid-cell`, `1`–`12`: the span in force.
+- `data-fill` — now also carried by `grid` and `grid-cell`.
+- Reserved properties — `display`, `grid-template-columns`, `grid-auto-flow`, `column-gap`, `align-items` on `grid`; `grid-column`, `align-self`, `order` on `grid-cell`; `display`, `flex-direction` on a filling `grid-cell`.
+
+**Changed**
+
+- `space.lg` — a token the renderer's own layer now reads: the cap of a grid's column gap.
+- `gap`, `grid-gap`, `grid-column-gap`, `grid`, `place-self` — shorthands `UiReactConformance.CheckTheme` now counts against the reserved properties.
+- `compactBelow` — also the width below which a cell takes its `compactColumns`.
+
+**Removed**
+
+None.
+
+## Vocabulary
+
+None.
+
+## Impact
+
+- **Performance:** None.
+- **Complexity:** one more node type, which every walk over a delivered tree (filling, hosted components, what an answer reads) must enter through `cells`.
+
 ## Solution
 
-**A `Ui.Grid` element.** `{ kind: Ui.Grid, cells }`, `cells` at least one, each cell a closed object `{ content, columns?, compactColumns? }`:
+**A `Ui.Grid` element.** `{ kind: Ui.Grid, cells }`, `cells` at least one, each a `Ui.GridCell`: a closed object `{ content, columns?, compactColumns? }`.
 
 - The grid is twelve tracks wide at every width. `columns` (an integer 1–12, default 12) is how many tracks a cell spans; cells fill rows in list order and wrap to a new row when the next does not fit, so a row whose spans do not reach twelve leaves its remainder empty and never pulls a later cell back.
-- `compactColumns` (an integer 1–12, default 12) is the span below `compactBelow`, the only other state: by default every cell stacks on a narrow screen, and an author keeps two tiles side by side with `compactColumns: 6`. The two spans are independent — a cell may be wider when compact.
-- A row is as tall as its tallest cell and every cell in it stretches to that height; the cell's content does not stretch, so a tile's own frame (a card, a box with a style) is what a theme makes fill the cell.
-- `content` is any element, a composite or another grid included. `style`, `when` and `shown` apply to the grid as to every node. A cell is not a node: a conditional cell is a cell whose `content` carries `when` or `shown`. A cell whose content is not delivered (`when` false, or a composite delivering nothing) is not emitted at all; one whose content is hidden by `shown` is not laid out while hidden. Either way it takes no track, and the cells after it move up.
-- There is no placement, order or position key: the order cells are written in is the order they are drawn, read and reached by keyboard. The grid is layout and carries no ARIA role — it is not a data grid, and `role="grid"` would promise keyboard navigation it does not have.
-- The gap between cells is the `space.*` scale, applied by the renderer: no gap key, consistent with "spacing is not a field".
+- `compactColumns` (an integer 1–12, default 12) is the span below `compactBelow`, the only other state. Left out it is 12 whatever `columns` says, so every cell stacks on a narrow screen, and an author keeps two tiles side by side with `compactColumns: 6`. The two spans are independent — a cell may be wider when compact.
+- `content` is any element, a composite or another grid included. `style`, `when`, `visible` and `fill` apply to the grid as to every node. A cell is not a node: a conditional cell is one whose content carries `when` or `visible`, content that takes neither being wrapped in `Ui.Placement`.
+- A cell whose content is not delivered is not sent; one whose content is hidden by `visible` is not laid out while hidden, also where two conditions are stacked. Either way it takes no track, and the cells after it move up. A grid with no delivered cell is left out, as `Ui.Tabs` is.
+- A row is as tall as its tallest cell and every cell stretches to that height. A cell is a room of its own: `fill: true` on its content stretches it to the row and marks nothing above the cell. `fill: true` on the grid fills the page's room, its rows sharing the spare height; it scrolls inside itself only when no cell's content fills.
+- There is no placement, order or position key, no gap key and no `press` — a pressed grid is a `Ui.Box` with `press` around it. The order cells are written in is the order they are drawn, read and reached by keyboard. The grid is layout and carries no ARIA role: `role="grid"` would promise keyboard navigation it does not have.
 
-The contract a renderer implements is those rules — twelve tracks, two spans, wrap in list order, the gap from the space scale — not CSS; `ui-react` realises them with CSS grid.
+The contract a renderer implements is those rules, not CSS; `ui-react` realises them with CSS grid. The renderer owns the column gap, capped at a share of the grid's width so eleven gaps never overflow a narrow grid, and the theme spaces the rows with `row-gap`. A theme styles a grid's look and never its geometry.
 
-On the wire: a `grid` `Ui.SpecNode` branch whose cells carry both spans always, the defaults filled by `ui`'s node resolution so no renderer re-implements them. Parts `grid` and `grid-cell` (carrying `data-columns` and `data-compact-columns`). Reserved properties, set by `ui-react`'s base layer: `display`, `grid-template-columns`, `gap`, `row-gap` and `column-gap` on `grid`; `grid-column` and `align-self` on `grid-cell` — so a theme styles a grid's look and never its geometry.
+On the wire: `{ type: grid, cells: [{ columns, compactColumns, content }], fill, style?, visible? }`, the defaults filled by `ui` so no renderer re-implements them. There is no migration entry, since `{ type: grid }` never existed, and no ABI or `specVersion` change.
 
-**Before / after.** Before, a dashboard row of a two-thirds chart and a one-third summary is a custom component. After, it is a `grid` with cells of `columns: 8` and `columns: 4`, stacking on a phone.
+**Before / after.** Before, a dashboard row of a two-thirds chart and a one-third summary is a custom component. After, it is a grid with cells of `columns: 8` and `columns: 4`, stacking on a phone.
 
 ## Decisions
 
-- **Twelve tracks, spans as integers.** The convention every grid system uses, divisible by 2, 3, 4 and 6, and one number a visual editor changes by dragging. Rejected: named sizes (`small` / `medium` / `large`), which cannot express two thirds plus one third.
-- **No row spans.** A cell's height is its content's, which is data-driven; a span of fixed-height rows would clip a listing or a reader's answer. Home Assistant can fix row heights because its cards are sized for it; Telo's content is not.
-- **One breakpoint, `compactBelow`, against the viewport**, like every other compact slot in the renderer. Rejected: a third (tablet) tier, which no other compact slot has and which would make the grid change at a width nothing else does; and container queries, which would make the grid the one part of a page that changes at a different width from its surfaces, navigation and listings. A grid inside a narrow aside is given `columns: 12` by its author.
-- **A separate node, `columns` unchanged.** Equal columns that wrap by content remain the right tool for a row of like items; changing `columns`' meaning would change every existing page.
-- **No explicit placement.** Positions and reordering keys would let visual order differ from reading and keyboard order; list order is both, and reordering in a visual editor reorders the list.
-- **Cells are not nodes.** A span is a property of a place in a grid, not of what is placed; putting `columns` on every node would give every node a key that means nothing outside a grid.
-
-Bookkeeping: docs (`nodes.md`, `ui-react` `styling.md`); the part list and its reserved properties; styles in the default theme, `ui-react-radix` and the showcase `brand.css`; `UiReactConformance.CheckTheme` gains a grid scene and checks the reserved properties; a showcase dashboard page using it, with a page-document test under its `tests/`; the hub `build-ui` guide's node table (kept within its 32768-byte bound), the primer, `modules/CLAUDE.md`; a ledger entry under Standard library extended rather than added — the responsive screens entry gains the grid; `Added` fragments for `ui`, `ui-react`, `ui-react-radix`, `ui-react-conformance`; a changeset for `@telorun/ui-react-contract`. `ui` adds the node to its own kinds' schemas only, so it needs no `requires:` floor of its own; an application writing `grid` declares its floor, per the grammar rule.
+- **Twelve tracks, spans as integers.** The convention every grid system uses, divisible by 2, 3, 4 and 6, and one number a visual editor changes by dragging. Rejected: named sizes, which cannot express two thirds plus one third.
+- **No row spans.** A cell's height is its content's, which is data-driven; a span of fixed-height rows would clip a listing or a reader's answer.
+- **One breakpoint, `compactBelow`, against the viewport**, like every other compact slot in the renderer. Rejected: a tablet tier, which no other compact slot has; and container queries, which would make the grid change at a different width from the rest of the page. A grid inside a narrow aside is given `columns: 12` by its author.
+- **A separate node, `Ui.Columns` unchanged.** Equal columns that wrap by content remain the right tool for a row of like items.
+- **No explicit placement.** Positions would let visual order differ from reading and keyboard order.
+- **Cells are not nodes.** A span is a property of a place in a grid, not of what is placed.
+- **The spans are defined once**, in `Ui.GridCell`, and filled once, by `gridSpans`, so a module writing grid nodes of its own reuses both.
 
 ## Verify
 
-- A grid of cells `8` and `4` draws them on one row at two thirds and one third; below `compactBelow` they stack; with `compactColumns: 6` on both they stay side by side.
-- Cells `6, 6, 12` draw two rows; a cell whose content has `when: false` is absent from the page document, and one hidden by `shown` leaves no gap while hidden and returns to its place when shown.
-- The page document carries both spans on every cell, defaults included; a cell with an extra key is `SCHEMA_VIOLATION`.
-- `columns: 13` and `columns: 0` are `SCHEMA_VIOLATION`.
-- A theme setting `grid-template-columns` on `grid` is reported by `CheckTheme` as `property-reserved`; both built-in themes and the showcase theme pass.
-- The page document carries the grid with every cell's two spans (`Assert.Equals`).
+- Cells of `8` and `4` share a row at two thirds and one third, and stack below `compactBelow`; with `compactColumns: 6` on both they stay side by side, also inside a drawer on a narrow screen.
+- A cell without spans carries `12` and `12` on the wire.
+- `columns: 0`, `columns: 13`, an extra cell key and `press` on the grid are each `SCHEMA_VIOLATION`.
+- Content with `when: false` is absent from the page document; content hidden by `visible` leaves no gap and returns to its place, also through a `Ui.Placement` around content with its own `visible`. A grid whose cells are all undelivered is absent.
+- `fill: true` in one cell reaches the row's height, and the page document does not mark the grid as filling.
+- A grid nested in a 3-wide cell does not overflow.
+- `CheckTheme` reports `gap` on `grid` as `property-reserved` and passes `row-gap`; the built-in and gallery themes pass it.
 
 ## Example after the change
 

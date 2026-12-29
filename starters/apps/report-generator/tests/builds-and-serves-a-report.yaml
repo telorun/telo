@@ -85,6 +85,7 @@ steps:
         pageType: !cel "steps.page.result.headers['content-type'].startsWith('text/html')"
         titled: !cel "steps.page.result.body.contains('<h1>Quarterly sales</h1>')"
         charts: !cel "size(split(steps.page.result.body, '<svg')) - 1"
+        headed: !cel "['Revenue by region', 'Revenue by channel'].map(heading, steps.page.result.body.contains('<figcaption>' + heading + '</figcaption><svg'))"
         totalRow: !cel "steps.page.result.body.contains('$1,737,000')"
         csv: !cel "steps.csv.result.body"
         latestIsNewest: !cel "steps.latest.result.body == steps.csv.result.body"
@@ -115,6 +116,7 @@ steps:
         pageType: true
         titled: true
         charts: 2
+        headed: [ true, true ]
         totalRow: true
         csv: "region,channel,revenue\r\nAPAC,Direct,295000\r\nAPAC,Partner,120500\r\nEMEA,Direct,508000\r\nEMEA,Partner,233500\r\nNorth,Direct,412000\r\nNorth,Partner,168000\r\n"
         latestIsNewest: true

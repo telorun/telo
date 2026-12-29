@@ -47,6 +47,7 @@ import {
   statusFailure,
   type FailingPage,
 } from "./failure-records.js";
+import { PageCost } from "./page-cost.js";
 import { LINK_TEXT_MAX, offeredLinks, pageTypeOf, type Link } from "./page-reading.js";
 import { abandonBody, fileNameOf, FILE_WINDOW, readBody, readLeading, type LeadingBytes } from "./response-body.js";
 import { HTML_TYPES, REDIRECTS, RobotsReader, routeOf, statusAccepted, type Route } from "./site-fetch.js";
@@ -771,7 +772,8 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
       referrer: message.referrer,
       fetchedAt: timestamp(fetchedAt),
     };
-    const pageType = pageTypeOf(site, urlText, document, page);
+    const cost = new PageCost();
+    const pageType = pageTypeOf(site, urlText, document, page, cost);
     page.pageType = pageType?.name ?? null;
 
     let record: Record<string, unknown> | undefined;
@@ -807,7 +809,7 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
 
     const chain = this.beyondDepth(site, Number(message.depth) + 1)
       ? { kept: [], whole: false, counts: {} }
-      : await this.links(visit, document, page, record, invokeCtx);
+      : await this.links(visit, document, page, record, cost, invokeCtx);
     // A link set cut by maxDepth or a spent filter budget cannot answer the page whole.
     const links = chain.whole ? chain.kept : null;
     if (this.crawler.settings.conditional && !extractionFailure) {
@@ -857,11 +859,12 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
     document: Parsed,
     page: Record<string, unknown>,
     record: Record<string, unknown> | undefined,
+    cost: PageCost,
     invokeCtx?: InvokeContext,
   ): Promise<{ kept: Link[]; whole: boolean; counts: Partial<EntryCounts> }> {
     const { site, message } = visit;
     const depth = Number(message.depth) + 1;
-    const { offered } = offeredLinks(site, document, page, (url) => this.normalized(url), this.crawler.settings.maxLinks);
+    const { offered } = offeredLinks(site, document, page, (url) => this.normalized(url), this.crawler.settings.maxLinks, cost);
     let kept = offered;
     let whole = true;
     let counts: Partial<EntryCounts> = {};

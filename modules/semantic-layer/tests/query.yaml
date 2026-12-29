@@ -1,0 +1,81 @@
+# Asking a dataset from a manifest: filters given with the call narrow a question, a timestamp in
+# the model is one in the row, and a ratio of two running totals orders and cuts the rows.
+kind: Telo.Application
+metadata: { name: SemanticLayerQuery, version: 1.0.0 }
+imports: { Assert: ../../assert, SemanticLayer: .. }
+targets: [!ref questions]
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: scores }
+source:
+  kind: Telo.Sequence
+  steps: []
+  outputs: { rows: [{ team: Red, points: 3 }, { team: Red, points: 4 }, { team: Blue, points: 5 }] }
+rows: !cel "result.rows"
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [team, score]
+    additionalProperties: false
+    properties: { team: { type: string, title: Team }, score: { type: [integer, "null"], title: Score } }
+dimensions: { team: {} }
+measures:
+  score: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: points }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: orders }
+source:
+  kind: Telo.Value
+  value:
+    rows:
+      - { at: "2026-01-10T12:00:00Z", amount: 10 }
+      - { at: "2026-02-10T12:00:00Z", amount: 40 }
+      - { at: "2026-02-20T12:00:00Z", amount: 40 }
+      - { at: "2026-03-10T12:00:00Z", amount: 10 }
+rows: !cel "result.rows"
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      at: { x-telo-type: Telo.Timestamp }
+      orders: { type: integer }
+      revenue: { type: [number, "null"] }
+      ordersToDate: { type: [integer, "null"] }
+      revenueToDate: { type: [number, "null"] }
+      averageToDate: { type: [number, "null"] }
+dimensions: { at: {} }
+measures:
+  orders: { kind: SemanticLayer.AggregateMeasure, aggregate: count }
+  revenue: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: amount }
+  ordersToDate: { kind: SemanticLayer.CumulativeMeasure, measure: orders, over: at }
+  revenueToDate: { kind: SemanticLayer.CumulativeMeasure, measure: revenue, over: at }
+  averageToDate: { kind: SemanticLayer.RatioMeasure, numerator: revenueToDate, denominator: ordersToDate }
+---
+kind: Telo.Sequence
+metadata: { name: questions }
+steps:
+  - name: numbers
+    invoke: { kind: SemanticLayer.Query, dataset: !ref scores, dimensions: [team], measures: [score] }
+    inputs: { principal: null, timeZone: UTC, filters: [{ dimension: team, operator: eq, value: Red }] }
+  - name: bestMonths
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref orders
+      dimensions: [at]
+      grains: { at: month }
+      measures: [averageToDate]
+      sort: [{ property: averageToDate, direction: descending }]
+      limit: 2
+    inputs: { principal: null }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { numbers: !cel "steps.numbers.result", bestMonths: !cel "steps.bestMonths.result.rows" }
+      expected:
+        numbers: { rows: [{ team: Red, score: 7 }] }
+        bestMonths:
+          - { at: !cel "timestamp('2026-02-01T00:00:00Z')", averageToDate: 30 }
+          - { at: !cel "timestamp('2026-03-01T00:00:00Z')", averageToDate: 25 }

@@ -117,8 +117,14 @@ with its arguments says so as data, so every engine charges by the same table:
   units, a bytes value's length, a list's or a map's element count, nothing for any other value.
 - `count` — an argument position whose integer value is charged: the number of elements the call
   builds (`range(n)`).
+- `deep` — `true` beside `size`: what the argument holds is charged too, at every depth, each part as
+  it is reached (`json`, `join`, `sort`, `mergePatch`).
+- `units` — a whole number above 1: what the call itself is charged in place of one unit, for work
+  far above a unit's (the calendar functions: 20).
 
-The charge is made before the function runs. A position the call does not have is refused by the
+The charge is made before the function runs. A function whose work no signature can tell charges the
+rest as it learns it, through the budget its call context carries: comparing values that hold others,
+`distinct`, a text or pattern search, a replacement's result, a specifier's width. A position the call does not have is refused by the
 validator and, for a host's own registration, by `registerFunction`.
 
 ## What the validator checks

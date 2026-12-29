@@ -1,0 +1,29 @@
+# Outlines over a map that is a kind of its own, and rows over a plot.
+kind: Telo.Application
+metadata: { name: AcceptedPictures, version: 1.0.0 }
+imports: { SvgChart: ../../../, Visualization: ../../../../visualization, AcmeMaps: ../../../../visualization/tests/__fixtures__/acme-maps }
+targets: []
+---
+kind: Telo.JsonSchema
+metadata: { name: Sales }
+schema:
+  type: object
+  additionalProperties: false
+  required: [regions, releases]
+  properties:
+    regions: { type: array, items: { type: object, additionalProperties: false, required: [region, sales], properties: { region: { type: string }, sales: { type: number } } } }
+    releases: { type: array, items: { type: object, additionalProperties: false, required: [released], properties: { released: { type: string, format: date-time } } } }
+---
+kind: SvgChart.Render
+metadata: { name: overMap }
+inputType: !ref Sales
+rows: !path "inputs.regions"
+chart: { kind: AcmeMaps.RegionMap, region: !cel "row.region" }
+overlays: [{ rows: !path "inputs.regions", marks: [{ kind: AcmeMaps.RegionMark, region: !cel "row.region" }] }]
+---
+kind: SvgChart.Render
+metadata: { name: overPlot }
+inputType: !ref Sales
+rows: !path "inputs.regions"
+chart: { kind: Visualization.Plot, marks: [{ kind: Visualization.BarMark, x: !cel "row.region", y: !cel "row.sales" }] }
+overlays: [{ rows: !path "inputs.releases", marks: [{ kind: Visualization.RuleMark, x: !cel "row.released" }] }]

@@ -146,11 +146,11 @@ export const memoryState = (fields: string[]) => ({ address: false, store: { typ
 
 export const component = (name: string, props: Record<string, unknown> = {}): SpecNode => ({
   type: "component",
-  module: { digest: "cc", name: "components.js" },
+  module: { digest: "c".repeat(64), name: "components.js" },
   export: name,
   abi: "ui_react-1",
   external: ["react"],
-  stylesheets: [{ digest: "cc", name: "components.css" }],
+  stylesheets: [{ digest: "c".repeat(64), name: "components.css" }],
   props,
 });
 

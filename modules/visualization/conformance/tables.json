@@ -1,0 +1,371 @@
+[
+  {
+    "id": "rows",
+    "about": "A line per row. A heading is what the column says, else the title of the property it reads; what is computed has none.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {
+          "region": {"type": "string", "title": "Region"},
+          "product": {"type": "string", "title": "Product"},
+          "month": {"type": "string", "title": "Month", "format": "date"},
+          "n": {"type": ["number", "null"], "title": "Revenue"},
+          "m": {"type": "number", "title": "Margin"}
+        }
+      },
+      "rows": [
+        {"region": "North", "product": "Tea", "month": "2026-02-01", "n": 20, "m": 0.1},
+        {"region": "North", "product": "Tea", "month": "2026-01-01", "n": 10, "m": 0.2},
+        {"region": "North", "product": "Rum", "month": "2026-01-01", "n": null, "m": 0.3}
+      ],
+      "width": 300,
+      "formats": {"n": {"unit": "EUR", "decimals": 0}},
+      "chart": {
+        "kind": "Visualization.Table",
+        "columns": [
+          {"value": {"expression": "row.region", "chain": {"root": "row", "path": ["region"]}}, "header": "Where"},
+          {"value": {"expression": "row.month", "chain": {"root": "row", "path": ["month"]}}},
+          {"value": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}},
+          {"value": {"expression": "row.m * 2.0"}, "format": {"unit": "percent"}}
+        ]
+      }
+    },
+    "texts": [
+      ["Where", 600, 30],
+      ["Month", 600, 30],
+      ["Revenue", 600, 42],
+      ["North", 400, 25],
+      ["Feb 1, 2026", 400, 55],
+      ["€20", 400, 15],
+      ["20%", 400, 15],
+      ["Jan 1, 2026", 400, 55],
+      ["€10", 400, 15],
+      ["40%", 400, 15],
+      ["60%", 400, 15]
+    ],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "text", "text": "Where", "x": 4, "y": 16.75, "fill": "text", "weight": 600},
+            {"type": "text", "text": "Month", "x": 75.5, "y": 16.75, "fill": "text", "weight": 600},
+            {"type": "text", "text": "Revenue", "x": 239.5, "y": 16.75, "anchor": "end", "fill": "text", "weight": 600},
+            {"type": "path", "d": "M4,22.5L296,22.5", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "North", "x": 4, "y": 35.25, "fill": "text", "datum": 0},
+            {"type": "text", "text": "Feb 1, 2026", "x": 75.5, "y": 35.25, "fill": "text", "datum": 0},
+            {"type": "text", "text": "€20", "x": 239.5, "y": 35.25, "anchor": "end", "fill": "text", "datum": 0},
+            {"type": "text", "text": "20%", "x": 296, "y": 35.25, "anchor": "end", "fill": "text", "datum": 0},
+            {"type": "path", "d": "M4,41L296,41", "stroke": "grid", "strokeWidth": 1},
+            {"type": "text", "text": "North", "x": 4, "y": 53.75, "fill": "text", "datum": 1},
+            {"type": "text", "text": "Jan 1, 2026", "x": 75.5, "y": 53.75, "fill": "text", "datum": 1},
+            {"type": "text", "text": "€10", "x": 239.5, "y": 53.75, "anchor": "end", "fill": "text", "datum": 1},
+            {"type": "text", "text": "40%", "x": 296, "y": 53.75, "anchor": "end", "fill": "text", "datum": 1},
+            {"type": "path", "d": "M4,59.5L296,59.5", "stroke": "grid", "strokeWidth": 1},
+            {"type": "text", "text": "North", "x": 4, "y": 72.25, "fill": "text", "datum": 2},
+            {"type": "text", "text": "Jan 1, 2026", "x": 75.5, "y": 72.25, "fill": "text", "datum": 2},
+            {"type": "text", "text": "60%", "x": 296, "y": 72.25, "anchor": "end", "fill": "text", "datum": 2}
+          ]
+        }
+      ],
+      "data": [
+        {"name": "Where: North, Month: Feb 1, 2026, Revenue: €20, 20%", "x": 150, "y": 31.75, "rows": [0]},
+        {"name": "Where: North, Month: Jan 1, 2026, Revenue: €10, 40%", "x": 150, "y": 50.25, "rows": [1]},
+        {"name": "Where: North, Month: Jan 1, 2026, 60%", "x": 150, "y": 68.75, "rows": [2]}
+      ],
+      "cells": {
+        "head": [[["Where", 1, "start"], ["Month", 1, "start"], ["Revenue", 1, "end"], ["", 1, "end"]]],
+        "headings": 0,
+        "aligns": ["start", "start", "end", "end"],
+        "lines": [["North", "Feb 1, 2026", "€20", "20%"], ["North", "Jan 1, 2026", "€10", "40%"], ["North", "Jan 1, 2026", "", "60%"]]
+      },
+      "tables": [
+        {
+          "overlay": null,
+          "columns": [["Where", "start"], ["Month", "start"], ["Revenue", "end"], ["", "end"]],
+          "rows": [["North", "Feb 1, 2026", "€20", "20%"], ["North", "Jan 1, 2026", "€10", "40%"], ["North", "Jan 1, 2026", "", "60%"]]
+        }
+      ]
+    }
+  },
+  {
+    "id": "larger-than-its-place",
+    "about": "As many lines and columns as there is room for, and in words how many more; the cells hold them all.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {
+          "region": {"type": "string", "title": "Region"},
+          "product": {"type": "string", "title": "Product"},
+          "month": {"type": "string", "title": "Month", "format": "date"},
+          "n": {"type": ["number", "null"], "title": "Revenue"},
+          "m": {"type": "number", "title": "Margin"}
+        }
+      },
+      "rows": [
+        {"region": "North", "product": "Tea", "month": "2026-02-01", "n": 20, "m": 0.1},
+        {"region": "North", "product": "Tea", "month": "2026-01-01", "n": 10, "m": 0.2},
+        {"region": "North", "product": "Rum", "month": "2026-01-01", "n": null, "m": 0.3},
+        {"region": "South", "product": "Tea", "month": "2026-03-01", "n": 1234, "m": 0.4},
+        {"region": "South", "product": "Tea", "month": "2026-03-01", "n": 5, "m": 0.5}
+      ],
+      "width": 130,
+      "height": 78,
+      "chart": {
+        "kind": "Visualization.Table",
+        "columns": [
+          {"value": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}, "format": {"unit": "EUR", "decimals": 2}},
+          {"value": {"expression": "row.region", "chain": {"root": "row", "path": ["region"]}}},
+          {"value": {"expression": "row.product", "chain": {"root": "row", "path": ["product"]}}},
+          {"value": {"expression": "row.month", "chain": {"root": "row", "path": ["month"]}}}
+        ]
+      }
+    },
+    "texts": [["Revenue", 600, 42], ["Region", 600, 36], ["Product", 600, 42], ["Month", 600, 30], ["€20.00", 400, 30], ["North", 400, 25]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "text", "text": "Revenue", "x": 46, "y": 16.75, "anchor": "end", "fill": "text", "weight": 600},
+            {"type": "text", "text": "Region", "x": 62, "y": 16.75, "fill": "text", "weight": 600},
+            {"type": "path", "d": "M4,22.5L98,22.5", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "€20.00", "x": 46, "y": 35.25, "anchor": "end", "fill": "text", "datum": 0},
+            {"type": "text", "text": "North", "x": 62, "y": 35.25, "fill": "text", "datum": 0},
+            {"type": "text", "text": "4 more rows, 2 more columns", "x": 4, "y": 53.75, "fill": "muted"}
+          ]
+        }
+      ],
+      "cells": {
+        "head": [[["Revenue", 1, "end"], ["Region", 1, "start"], ["Product", 1, "start"], ["Month", 1, "start"]]],
+        "headings": 0,
+        "aligns": ["end", "start", "start", "start"],
+        "lines": [
+          ["€20.00", "North", "Tea", "Feb 1, 2026"],
+          ["€10.00", "North", "Tea", "Jan 1, 2026"],
+          ["", "North", "Rum", "Jan 1, 2026"],
+          ["€1,234.00", "South", "Tea", "Mar 1, 2026"],
+          ["€5.00", "South", "Tea", "Mar 1, 2026"]
+        ]
+      }
+    }
+  },
+  {
+    "id": "narrow",
+    "about": "A name too long for its column is cut. A number would be another number, so it is left out.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {
+          "region": {"type": "string", "title": "Region"},
+          "product": {"type": "string", "title": "Product"},
+          "month": {"type": "string", "title": "Month", "format": "date"},
+          "n": {"type": ["number", "null"], "title": "Revenue"},
+          "m": {"type": "number", "title": "Margin"}
+        }
+      },
+      "rows": [{"region": "South", "product": "Tea", "month": "2026-03-01", "n": 1234, "m": 0.4}],
+      "width": 96,
+      "height": 50,
+      "formats": {"n": {"unit": "EUR", "decimals": 2}},
+      "chart": {
+        "kind": "Visualization.Table",
+        "columns": [{"value": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}}, {"value": {"expression": "row.region + ' by the sea'"}}]
+      }
+    },
+    "texts": [["Revenue", 600, 42], ["€1,234.00", 400, 45], ["South by the sea", 400, 80]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "text", "text": "Reven…", "x": 40, "y": 16.75, "anchor": "end", "fill": "text", "weight": 600},
+            {"type": "path", "d": "M4,22.5L92,22.5", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "…", "x": 40, "y": 35.25, "anchor": "end", "fill": "text", "datum": 0},
+            {"type": "text", "text": "South…", "x": 56, "y": 35.25, "fill": "text", "datum": 0}
+          ]
+        }
+      ],
+      "data": [{"name": "Revenue: €1,234.00, South by the sea", "x": 48, "y": 31.75, "rows": [0]}]
+    }
+  },
+  {
+    "id": "pivot",
+    "about": "Names down and across, and at each crossing its value. Dates out of order are put in it, a group is named once, and a crossing with two rows writes both.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {
+          "region": {"type": "string", "title": "Region"},
+          "product": {"type": "string", "title": "Product"},
+          "month": {"type": "string", "title": "Month", "format": "date"},
+          "n": {"type": ["number", "null"], "title": "Revenue"},
+          "m": {"type": "number", "title": "Margin"}
+        }
+      },
+      "rows": [
+        {"region": "North", "product": "Tea", "month": "2026-02-01", "n": 20, "m": 0.1},
+        {"region": "North", "product": "Tea", "month": "2026-01-01", "n": 10, "m": 0.2},
+        {"region": "North", "product": "Rum", "month": "2026-01-01", "n": null, "m": 0.3},
+        {"region": "South", "product": "Tea", "month": "2026-03-01", "n": 1234, "m": 0.4},
+        {"region": "South", "product": "Tea", "month": "2026-03-01", "n": 5, "m": 0.5}
+      ],
+      "width": 360,
+      "formats": {"n": {"unit": "EUR", "decimals": 0}},
+      "chart": {
+        "kind": "Visualization.PivotTable",
+        "rows": [
+          {"value": {"expression": "row.region", "chain": {"root": "row", "path": ["region"]}}},
+          {"value": {"expression": "row.product", "chain": {"root": "row", "path": ["product"]}}}
+        ],
+        "columns": [{"value": {"expression": "row.month", "chain": {"root": "row", "path": ["month"]}}}],
+        "values": [{"value": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}}]
+      }
+    },
+    "texts": [
+      ["Month", 600, 30],
+      ["Jan 1, 2026", 600, 66],
+      ["Feb 1, 2026", 600, 66],
+      ["Mar 1, 2026", 600, 66],
+      ["Region", 600, 36],
+      ["Product", 600, 42],
+      ["Revenue", 600, 42],
+      ["North", 400, 25],
+      ["Tea", 400, 15],
+      ["€10", 400, 15],
+      ["€20", 400, 15],
+      ["Rum", 400, 15],
+      ["South", 400, 25],
+      ["€1,234 / €5", 400, 55]
+    ],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "text", "text": "Month", "x": 102.8, "y": 16.75, "anchor": "end", "fill": "text", "weight": 600},
+            {"type": "text", "text": "Jan 1, 2026", "x": 187.2, "y": 16.75, "anchor": "end", "fill": "text", "weight": 600},
+            {"type": "text", "text": "Feb 1, 2026", "x": 271.6, "y": 16.75, "anchor": "end", "fill": "text", "weight": 600},
+            {"type": "text", "text": "Mar 1, 2026", "x": 356, "y": 16.75, "anchor": "end", "fill": "text", "weight": 600},
+            {"type": "text", "text": "Region", "x": 4, "y": 35.25, "fill": "text", "weight": 600},
+            {"type": "text", "text": "Product", "x": 58.4, "y": 35.25, "fill": "text", "weight": 600},
+            {"type": "text", "text": "Revenue", "x": 237.4, "y": 35.25, "anchor": "middle", "fill": "text", "weight": 600},
+            {"type": "path", "d": "M4,41L356,41", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "North", "x": 4, "y": 53.75, "fill": "text"},
+            {"type": "text", "text": "Tea", "x": 58.4, "y": 53.75, "fill": "text"},
+            {"type": "text", "text": "€10", "x": 187.2, "y": 53.75, "anchor": "end", "fill": "text", "datum": 0},
+            {"type": "text", "text": "€20", "x": 271.6, "y": 53.75, "anchor": "end", "fill": "text", "datum": 1},
+            {"type": "path", "d": "M4,59.5L356,59.5", "stroke": "grid", "strokeWidth": 1},
+            {"type": "text", "text": "Rum", "x": 58.4, "y": 72.25, "fill": "text"},
+            {"type": "path", "d": "M4,78L356,78", "stroke": "grid", "strokeWidth": 1},
+            {"type": "text", "text": "South", "x": 4, "y": 90.75, "fill": "text"},
+            {"type": "text", "text": "Tea", "x": 58.4, "y": 90.75, "fill": "text"},
+            {"type": "text", "text": "€1,234 / €5", "x": 356, "y": 90.75, "anchor": "end", "fill": "text", "datum": 2}
+          ]
+        }
+      ],
+      "data": [
+        {"name": "Region: North, Product: Tea, Month: Jan 1, 2026, Revenue: €10", "x": 153, "y": 50.25, "rows": [1]},
+        {"name": "Region: North, Product: Tea, Month: Feb 1, 2026, Revenue: €20", "x": 237.4, "y": 50.25, "rows": [0]},
+        {"name": "Region: South, Product: Tea, Month: Mar 1, 2026, Revenue: €1,234 / €5", "x": 321.8, "y": 87.25, "rows": [3, 4]}
+      ],
+      "cells": {
+        "head": [
+          [["Month", 2, "end"], ["Jan 1, 2026", 1, "end"], ["Feb 1, 2026", 1, "end"], ["Mar 1, 2026", 1, "end"]],
+          [["Region", 1, "start"], ["Product", 1, "start"], ["Revenue", 3, "middle"]]
+        ],
+        "headings": 2,
+        "aligns": ["start", "start", "end", "end", "end"],
+        "lines": [["North", "Tea", "€10", "€20", ""], ["North", "Rum", "", "", ""], ["South", "Tea", "", "", "€1,234 / €5"]]
+      }
+    }
+  },
+  {
+    "id": "pivot-of-two-values",
+    "about": "Several values stand side by side under each name across, themselves headed.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {
+          "region": {"type": "string", "title": "Region"},
+          "product": {"type": "string", "title": "Product"},
+          "month": {"type": "string", "title": "Month", "format": "date"},
+          "n": {"type": ["number", "null"], "title": "Revenue"},
+          "m": {"type": "number", "title": "Margin"}
+        }
+      },
+      "rows": [
+        {"region": "North", "product": "Tea", "month": "2026-02-01", "n": 20, "m": 0.1},
+        {"region": "North", "product": "Tea", "month": "2026-01-01", "n": 10, "m": 0.2}
+      ],
+      "width": 360,
+      "chart": {
+        "kind": "Visualization.PivotTable",
+        "rows": [{"value": {"expression": "row.region", "chain": {"root": "row", "path": ["region"]}}}],
+        "columns": [
+          {"value": {"expression": "row.product", "chain": {"root": "row", "path": ["product"]}}},
+          {"value": {"expression": "row.month", "chain": {"root": "row", "path": ["month"]}}}
+        ],
+        "values": [
+          {"value": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}},
+          {"value": {"expression": "row.m", "chain": {"root": "row", "path": ["m"]}}, "header": "Kept"}
+        ]
+      }
+    },
+    "texts": [
+      ["Product", 600, 42],
+      ["Tea", 600, 18],
+      ["Month", 600, 30],
+      ["Feb 1, 2026", 600, 66],
+      ["Jan 1, 2026", 600, 66],
+      ["Region", 600, 36],
+      ["Revenue", 600, 42],
+      ["Kept", 600, 24],
+      ["North", 400, 25],
+      ["20", 400, 10],
+      ["0.1", 400, 15],
+      ["10", 400, 10],
+      ["0.2", 400, 15]
+    ],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "text", "text": "Product", "x": 68.8, "y": 16.75, "anchor": "end", "fill": "text", "weight": 600},
+            {"type": "text", "text": "Tea", "x": 220.4, "y": 16.75, "anchor": "middle", "fill": "text", "weight": 600},
+            {"type": "text", "text": "Month", "x": 68.8, "y": 35.25, "anchor": "end", "fill": "text", "weight": 600},
+            {"type": "text", "text": "Feb 1, 2026", "x": 148.6, "y": 35.25, "anchor": "middle", "fill": "text", "weight": 600},
+            {"type": "text", "text": "Jan 1, 2026", "x": 292.2, "y": 35.25, "anchor": "middle", "fill": "text", "weight": 600},
+            {"type": "text", "text": "Region", "x": 4, "y": 53.75, "fill": "text", "weight": 600},
+            {"type": "text", "text": "Revenue", "x": 149.6, "y": 53.75, "anchor": "end", "fill": "text", "weight": 600},
+            {"type": "text", "text": "Kept", "x": 212.4, "y": 53.75, "anchor": "end", "fill": "text", "weight": 600},
+            {"type": "text", "text": "Revenue", "x": 293.2, "y": 53.75, "anchor": "end", "fill": "text", "weight": 600},
+            {"type": "text", "text": "Kept", "x": 356, "y": 53.75, "anchor": "end", "fill": "text", "weight": 600},
+            {"type": "path", "d": "M4,59.5L356,59.5", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "North", "x": 4, "y": 72.25, "fill": "text"},
+            {"type": "text", "text": "20", "x": 149.6, "y": 72.25, "anchor": "end", "fill": "text", "datum": 0},
+            {"type": "text", "text": "0.1", "x": 212.4, "y": 72.25, "anchor": "end", "fill": "text", "datum": 1},
+            {"type": "text", "text": "10", "x": 293.2, "y": 72.25, "anchor": "end", "fill": "text", "datum": 2},
+            {"type": "text", "text": "0.2", "x": 356, "y": 72.25, "anchor": "end", "fill": "text", "datum": 3}
+          ]
+        }
+      ],
+      "cells": {
+        "head": [
+          [["Product", 1, "end"], ["Tea", 4, "middle"]],
+          [["Month", 1, "end"], ["Feb 1, 2026", 2, "middle"], ["Jan 1, 2026", 2, "middle"]],
+          [["Region", 1, "start"], ["Revenue", 1, "end"], ["Kept", 1, "end"], ["Revenue", 1, "end"], ["Kept", 1, "end"]]
+        ],
+        "headings": 1,
+        "aligns": ["start", "end", "end", "end", "end"],
+        "lines": [["North", "20", "0.1", "10", "0.2"]]
+      }
+    }
+  }
+]

@@ -18,6 +18,7 @@ import {
   fallbackSurface,
   isPage,
   isRouter,
+  nameHeld,
   resolvedDocument,
   resolvedSize,
   separateLocations,
@@ -481,6 +482,7 @@ export class UiReactApp {
           ...titled(language.pageTitles[index]),
           layouts,
         })),
+        pageAddresses: this.routes.pageAddresses,
         texts: language.texts,
         stylesheets: [...started.leading, ...tokens, ...started.trailing],
         controls: started.controls,
@@ -742,5 +744,5 @@ export class UiReactApp {
 export async function create(resource: AppResource, ctx: ResourceContext): Promise<UiReactApp> {
   const owner = `UiReact.App '${resource.metadata.name}'`;
   const router = ctx.resolveRef(resource.router, isRouter, () => `'router' of ${owner}`, "Ui.Router");
-  return new UiReactApp(resource, ctx, await RouteTable.build(router, ctx, owner));
+  return new UiReactApp(resource, ctx, await RouteTable.build(nameHeld(router, resource.router, ctx), ctx, owner));
 }

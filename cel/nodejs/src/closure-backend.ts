@@ -570,7 +570,7 @@ class Compiler {
     return (frame) => {
       const held = receiver(frame);
       if (isCelError(held)) return held;
-      const elements = celIterable(held, range);
+      const elements = celIterable(held, range, frame.costBudget);
       if (isCelError(elements)) return elements;
       const run = (step: CelStep) => (element: CelValue) => {
         frame.slots[slot] = element;
@@ -612,7 +612,7 @@ class Compiler {
     return (frame) => {
       const held = receiver(frame);
       if (isCelError(held)) return held;
-      const pairs = celIterablePairs(held, range);
+      const pairs = celIterablePairs(held, range, frame.costBudget);
       if (isCelError(pairs)) return pairs;
       const run =
         (step: CelStep): ComprehensionPairBody =>

@@ -4,7 +4,7 @@ import {
   type ResourceInstance,
   type ZoneEntry,
 } from "@telorun/sdk";
-import { readInt64Column, SqlFragments, type SqlConnection, type SqlLockSchema } from "@telorun/sql";
+import { BoundedReadLimit, boundsReads, readInt64Column, SqlFragments, type SqlConnection, type SqlLockSchema } from "@telorun/sql";
 import {
   matcherMatches,
   seriesLabelView,
@@ -86,6 +86,12 @@ interface SeriesRow {
   is_monotonic: unknown;
 }
 
+/** Runs one statement of a read. */
+type ReadStatement = <T>(statement: SqlFragments) => Promise<T[]>;
+
+/** A statement of a bounded read ran past what was left of the read's time. */
+class ReadTimedOut extends Error {}
+
 interface Series {
   digest: string;
   descriptor: SeriesDescriptor;
@@ -143,6 +149,9 @@ export class SqlMetricsStore implements MetricsStore, ResourceInstance {
   private readonly s: SeriesColumns;
   private readonly p: PointColumns;
   private readonly tiers: StoreSettings["downsampling"][number][];
+  /** `MetricsBoundedReadSource`, offered only over a connection that can end a read. */
+  readonly readPointsWithin?: (request: ReadPointsRequest, timeoutMs: number, ctx?: InvokeContext) => Promise<ReadPointsResult>;
+  readonly listSeriesWithin?: (request: ListSeriesRequest, timeoutMs: number, ctx?: InvokeContext) => Promise<ListSeriesResult>;
 
   constructor(
     readonly describe: string,
@@ -168,6 +177,26 @@ export class SqlMetricsStore implements MetricsStore, ResourceInstance {
       seen.add(tier.resolutionMs);
     }
     if (this.tiers.length > 30) throw new Error(`${describe}: at most 30 downsampling tiers are supported.`);
+    if (!boundsReads(connection)) return;
+    const bounded = async <T extends { series: unknown[] }>(
+      timeoutMs: number,
+      ctx: InvokeContext | undefined,
+      read: (run: ReadStatement) => Promise<T>,
+    ): Promise<T | { series: never[]; exceeded: "duration" }> => {
+      const limit = new BoundedReadLimit(this.ctx.clock, timeoutMs, ctx);
+      try {
+        return await read(async <R>(statement: SqlFragments) => {
+          const result = await connection.executeBoundedRead<R>(statement, limit.remainingMs(), ctx);
+          if (result.timedOut) throw new ReadTimedOut();
+          return result.rows;
+        });
+      } catch (error) {
+        if (error instanceof ReadTimedOut) return { series: [], exceeded: "duration" };
+        throw error;
+      }
+    };
+    this.readPointsWithin = (request, timeoutMs, ctx) => bounded(timeoutMs, ctx, (run) => this.pointsOf(request, run));
+    this.listSeriesWithin = (request, timeoutMs, ctx) => bounded(timeoutMs, ctx, (run) => this.seriesOf(request, run));
   }
 
   snapshot(): Record<string, unknown> {
@@ -349,23 +378,29 @@ export class SqlMetricsStore implements MetricsStore, ResourceInstance {
   // ------------------------------------------------------------------ reads
 
   async readPoints(request: ReadPointsRequest, ctx?: InvokeContext): Promise<ReadPointsResult> {
-    const matched = await this.matchSeries(request, ctx);
-    const segments = await this.segmentsFor(request);
+    return this.pointsOf(request, this.unbounded(ctx));
+  }
+
+  private unbounded(ctx: InvokeContext | undefined): ReadStatement {
+    return async <T>(statement: SqlFragments) => (await this.statement<T>(statement, undefined, ctx)).rows;
+  }
+
+  private async pointsOf(request: ReadPointsRequest, run: ReadStatement): Promise<ReadPointsResult> {
+    const matched = await this.matchSeries(request, run);
+    const segments = await this.segmentsFor(request, run);
     const found = new Map<string, StoredSeries>();
     let total = 0;
     for (const segment of segments) {
       for (const chunk of chunked(matched, SERIES_CHUNK)) {
         const byDigest = new Map(chunk.map((entry) => [entry.digest, entry]));
         const room = request.maxPoints - total;
-        const rows = await this.statement<{ series: string; time_nanos: string; payload: string }>(
+        const rows = await run<{ series: string; time_nanos: string; payload: string }>(
           this.windowOf(chunk, segment, true)
             .text(` ORDER BY ${this.p.series}, ${this.p.timeNanos} LIMIT `)
             .value(room + 1),
-          undefined,
-          ctx,
         );
-        if (rows.rows.length > room) return { series: [...found.values()], exceeded: "points" };
-        for (const row of rows.rows) {
+        if (rows.length > room) return { series: [...found.values()], exceeded: "points" };
+        for (const row of rows) {
           let held = found.get(row.series);
           if (!held) {
             if (found.size >= request.maxSeries) return { series: [...found.values()], exceeded: "series" };
@@ -374,24 +409,24 @@ export class SqlMetricsStore implements MetricsStore, ResourceInstance {
           }
           held.points.push(this.pointOf(row, segment.tier, held.attributes));
         }
-        total += rows.rows.length;
+        total += rows.length;
       }
     }
     return { series: [...found.values()] };
   }
 
   async listSeries(request: ListSeriesRequest, ctx?: InvokeContext): Promise<ListSeriesResult> {
-    const matched = await this.matchSeries(request, ctx);
-    const segments = await this.segmentsFor(request);
+    return this.seriesOf(request, this.unbounded(ctx));
+  }
+
+  private async seriesOf(request: ListSeriesRequest, run: ReadStatement): Promise<ListSeriesResult> {
+    const matched = await this.matchSeries(request, run);
+    const segments = await this.segmentsFor(request, run);
     const present = new Set<string>();
     for (const segment of segments) {
       for (const chunk of chunked(matched, SERIES_CHUNK)) {
-        const rows = await this.statement<{ series: string }>(
-          this.windowOf(chunk, segment, false),
-          undefined,
-          ctx,
-        );
-        for (const row of rows.rows) present.add(row.series);
+        const rows = await run<{ series: string }>(this.windowOf(chunk, segment, false));
+        for (const row of rows) present.add(row.series);
       }
     }
     const series: SeriesDescriptor[] = [];
@@ -429,7 +464,7 @@ export class SqlMetricsStore implements MetricsStore, ResourceInstance {
   }
 
   /** The series a selection names — metrics by name, then the matchers over their label view. */
-  private async matchSeries(selection: Pick<ReadPointsRequest, "names" | "matchers">, ctx?: InvokeContext): Promise<Series[]> {
+  private async matchSeries(selection: Pick<ReadPointsRequest, "names" | "matchers">, run: ReadStatement): Promise<Series[]> {
     const s = this.s;
     const out: Series[] = [];
     const names = selection.names;
@@ -450,8 +485,7 @@ export class SqlMetricsStore implements MetricsStore, ResourceInstance {
       conditions.push(new SqlFragments().text(`(${column} = `).value(matcher.value).text(` OR ${column} = '' OR ${column} IS NULL)`));
     }
     conditions.forEach((condition, index) => statement.text(index === 0 ? " WHERE " : " AND ").append(condition));
-    const result = await this.statement<SeriesRow>(statement, undefined, ctx);
-    for (const row of result.rows) {
+    for (const row of await run<SeriesRow>(statement)) {
       const descriptor = this.descriptorOf(row);
       const labels = seriesLabelView(descriptor);
       if (selection.matchers.every((matcher) => matcherMatches(matcher, labels[matcher.label] ?? ""))) {
@@ -484,8 +518,12 @@ export class SqlMetricsStore implements MetricsStore, ResourceInstance {
    * and for what is older the finest tier that still holds it — each tier serving
    * the newer part of the rest, the next coarser one what lies beyond its retention.
    */
-  private async segmentsFor(selection: Pick<ReadPointsRequest, "startUnixNano" | "endUnixNano">): Promise<Segment[]> {
-    const now = await this.nowMs();
+  private async segmentsFor(
+    selection: Pick<ReadPointsRequest, "startUnixNano" | "endUnixNano">,
+    run: ReadStatement,
+  ): Promise<Segment[]> {
+    const [clock] = await run<{ now_ms: unknown }>(this.nowStatement());
+    const now = Number(readInt64Column(clock?.now_ms));
     const start = selection.startUnixNano;
     const end = selection.endUnixNano;
     const segments: Segment[] = [];
@@ -788,12 +826,12 @@ export class SqlMetricsStore implements MetricsStore, ResourceInstance {
   // ---------------------------------------------------------------- helpers
 
   private async nowMs(zone?: ZoneEntry, ctx?: InvokeContext): Promise<number> {
-    const result = await this.statement<{ now_ms: unknown }>(
-      new SqlFragments().text(`SELECT ${this.connection.dialect.renderCurrentTimeMillis()} AS now_ms`),
-      zone,
-      ctx,
-    );
+    const result = await this.statement<{ now_ms: unknown }>(this.nowStatement(), zone, ctx);
     return Number(readInt64Column(result.rows[0]?.now_ms));
+  }
+
+  private nowStatement(): SqlFragments {
+    return new SqlFragments().text(`SELECT ${this.connection.dialect.renderCurrentTimeMillis()} AS now_ms`);
   }
 
   /** A zone entry for one transaction of the store's own; fresh each time, since the connection keys its executor on it. */

@@ -21,13 +21,13 @@ import { readMode, readPositions, useGroupValues, useListingReads, type GroupVal
 import type { ListingReads, ReadPlan, ReadPosition } from "./listing-reads.js";
 import { ErrorNode, Node, type SpecNode } from "./nodes.js";
 import { MutationRunnerContext, type EffectSpec, type MutationCallSpec } from "./mutation-call.js";
-import type { OptionSourceSpec } from "./option-source.js";
+import type { CollectionOptionsSpec } from "./option-source.js";
 import { queryRoot } from "./query-root.js";
 import { heldValues, RelatedContext, useRelatedLabels, type RelatedLabels } from "./related-labels.js";
 import { useEndReached } from "./record-window.js";
 import { FilterContext, ListingToolbarContext, RendererContext, RootsContext, underMount, VisibleContext } from "./renderer-context.js";
 import { useMutationCalls } from "./mutation-calls.js";
-import { useFormRoot } from "./form-records.js";
+import { FormRecordsContext, useFormRoot } from "./form-records.js";
 import { useRowActionsDisplay, type ActionsDisplay, type ActionsSetting } from "./row-actions-display.js";
 import { anchorRef } from "./node-anchors.js";
 import { Confirmation } from "./surface.js";
@@ -130,7 +130,9 @@ export function LoadMore({ read, scroll }: { read: ReadView; scroll: boolean }) 
  * `basePath` resolves over the roots in scope; one that does not resolve reads
  * nothing and draws its failure. A listing naming a form reads its settled,
  * valid record as `form` in its filters and row actions, and reads nothing
- * until the form, placed on the page, first holds one.
+ * until the form, placed on the page, first holds one. The records of a read the
+ * viewer may no longer see go until it answers: alone among others, or, where
+ * no other read holds a record, with the layout hidden and kept as it was.
  */
 /** A record's edit button: the place drawing its label, so a label reading the clock is its own. */
 function RowEdit({ press, scope, onPress }: { press: PressSpec; scope: Roots; onPress: (button: HTMLElement | null) => void }) {
@@ -152,12 +154,13 @@ export function Listing({ node, embedded = false }: { node: SpecNode; embedded?:
   const roots = useContext(RootsContext);
   const lifted = useContext(ListingToolbarContext);
   const recordKey = node.key as string;
-  const relations = node.relations as Record<string, OptionSourceSpec>;
+  const relations = node.relations as Record<string, CollectionOptionsSpec>;
   const spec = (compact && node.compact ? node.compact : node.layout) as LayoutSpec;
   const plan = spec.reads;
   const mode = readMode(spec.type, plan, node.paging);
   const query = useMemo(() => queryRoot(node.query as Record<string, JsonSchema>, host.location.search), [node.query, host.location.search]);
   const formId = (node.form ?? null) as string | null;
+  const forms = useContext(FormRecordsContext);
   const followed = useFormRoot(formId);
   const form = followed?.record;
   // `form` is the listing's own: one naming no form withholds one bound around it.
@@ -198,9 +201,15 @@ export function Listing({ node, embedded = false }: { node: SpecNode; embedded?:
     following && fixed && basePath !== undefined
       ? { basePath, pageSize: node.pageSize, filters: fixed, bar: filterParams, ...(sort !== undefined ? { sort } : {}) }
       : undefined;
-  const groups = useGroupValues(host, prefix, listing, plan, relations, rowRoots, visible, changes);
+  /** The listing's own filters over the followed form as it is now. */
+  const filtersNow = () => {
+    const record = formId === null ? undefined : forms.now(formId);
+    const now = record && boundFilters(node.filters as Record<string, Binding> | undefined, extendRoots(rowRoots, { form: record }, { form: followed?.schema }));
+    return now?.kind === "params" ? now.params : undefined;
+  };
+  const groups = useGroupValues(host, prefix, listing, plan, relations, rowRoots, visible, changes, filtersNow);
   const positions: ReadPosition[] = readPositions(plan, groups, period, expanded);
-  const reads = useListingReads({ host, prefix, listing, plan, mode, positions, keyOf, visible });
+  const reads = useListingReads({ host, prefix, listing, filtersNow, plan, mode, positions, keyOf, visible });
 
   // Matched by the path as it resolved: a write under another record's path reloads another listing.
   useEffect(
@@ -333,17 +342,34 @@ export function Listing({ node, embedded = false }: { node: SpecNode; embedded?:
     runner.run(effects.onSuccess, scopeOf(record.row), env);
   };
 
-  // A record's answers last while its key is drawn.
-  const shownKeys = reads.reads.every((read) => read.answered) ? records.map((record) => record.key).join("\u0000") : undefined;
+  // The records the viewer may no longer see, by key: every one where the values they are grouped by were refused.
+  const inSight = new Set(reads.reads.flatMap((read) => (read.withdrawn ? [] : read.records.map((record) => record.key))));
+  const goneKeys = reads.reads.flatMap((read) => (read.withdrawn ? read.records.map((record) => record.key) : [])).filter((key) => !inSight.has(key));
+  const everyGone = groups?.withdrawn === true;
+  // A question about one closes; once sent, it stays to tell what came of it.
+  useEffect(() => {
+    const gone = (key: string) => everyGone || goneKeys.includes(key);
+    rowActions.dismiss(gone);
+    moves.dismiss(gone);
+    if (removing && !deleting && deleteFailure === undefined && gone(removing.key)) setRemoving(undefined);
+  }, [everyGone, goneKeys.join("\u0000")]);
+
+  // A record's answers last while its key is read, seen or not.
+  const shownKeys = reads.reads.length > 0 && reads.reads.every((read) => read.answered) ? records.map((record) => record.key).join("\u0000") : undefined;
   useEffect(() => {
     if (shownKeys !== undefined) rowActions.retain(new Set(shownKeys === "" ? [] : shownKeys.split("\u0000")));
   }, [shownKeys]);
 
-  const failure = reads.reads.find((read) => read.failure)?.failure;
+  // No read the viewer may see holds a record: the layout is hidden with what it holds, behind the failure.
+  const holding = reads.reads.filter((read) => read.records.length > 0);
+  const refused = reads.reads.find((read) => read.withdrawn);
+  const away = refused !== undefined && (holding.length > 0 ? holding : reads.reads).every((read) => read.withdrawn);
+  const failure = (refused ?? reads.reads.find((read) => read.failure))?.failure ?? groups?.failure;
   const answered = reads.reads.length > 0 && reads.reads.every((read) => read.answered);
   const state = failure ? "error" : !answered && reads.reads.some((read) => read.loading) ? "loading" : records.length === 0 ? "empty" : "idle";
   const drawing: ListingDrawing = {
-    reads: reads.reads,
+    // Behind the failure each read is as it was, the failure drawn once; beside others, a refused one holds no record.
+    reads: reads.reads.map((read) => (away ? { ...read, failure: undefined } : read.withdrawn ? { ...read, records: [], blocks: [] } : read)),
     embedded,
     ...(groups ? { groups } : {}),
     ...(period ? { period } : {}),
@@ -432,24 +458,29 @@ export function Listing({ node, embedded = false }: { node: SpecNode; embedded?:
       {createButton && (lifted === undefined ? <div data-telo-part="listing-toolbar">{createButton}</div> : lifted && createPortal(createButton, lifted))}
       <ListingToolbarContext.Provider value={undefined}>
         <div data-telo-part="listing-main" ref={shownActions.container}>
-          {single?.failure && !single.kept ? (
+          {away && failure && <ErrorNode error={failure} />}
+          {!away && single?.failure && !single.kept ? (
             <ErrorNode error={single.failure} />
           ) : !Layout ? (
             <ErrorNode error={{ type: "error", code: "ERR_UI_NODE_INVALID", message: `This renderer does not draw a '${spec.type}' layout.` }} />
           ) : (
-            <RelatedContext.Provider value={{ relations, labels }}>
-              <DetailContext.Provider value={slotFor}>
-                <RootsContext.Provider value={rowRoots}>
-                  <Layout spec={spec} node={node} drawing={drawing} />
-                </RootsContext.Provider>
-              </DetailContext.Provider>
-            </RelatedContext.Provider>
+            <div style={{ display: away ? "none" : "contents" }}>
+              <VisibleContext.Provider value={visible && !away}>
+                <RelatedContext.Provider value={{ relations, labels }}>
+                  <DetailContext.Provider value={slotFor}>
+                    <RootsContext.Provider value={rowRoots}>
+                      <Layout spec={spec} node={node} drawing={drawing} />
+                    </RootsContext.Provider>
+                  </DetailContext.Provider>
+                </RelatedContext.Provider>
+              </VisibleContext.Provider>
+            </div>
           )}
-          {single?.failure && single.kept && <ErrorNode error={single.failure} />}
+          {!away && single?.failure && single.kept && <ErrorNode error={single.failure} />}
           {Object.values(labels.failures).map((each, index) => (
             <ErrorNode key={index} error={each} />
           ))}
-          {single && (
+          {single && !away && (
             <div data-telo-part="pager">
               {showCount && (
                 <span data-telo-part="pager-status">

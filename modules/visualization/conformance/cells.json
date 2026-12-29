@@ -1,0 +1,1576 @@
+[
+  {
+    "id": "sequential",
+    "about": "Cells touch, coloured from the smallest amount to the largest; one without an amount is left empty.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {
+          "hour": {"type": "string", "title": "Hour"},
+          "day": {"type": "string", "title": "Day"},
+          "n": {"type": ["integer", "null"], "title": "Visits"}
+        }
+      },
+      "rows": [
+        {"hour": "8", "day": "Mon", "n": 0},
+        {"hour": "9", "day": "Mon", "n": 10},
+        {"hour": "8", "day": "Tue", "n": 5},
+        {"hour": "9", "day": "Tue", "n": null}
+      ],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "legend": "right",
+        "marks": [
+          {
+            "kind": "Visualization.RectangleMark",
+            "x": {"expression": "row.hour", "chain": {"root": "row", "path": ["hour"]}},
+            "y": {"expression": "row.day", "chain": {"root": "row", "path": ["day"]}},
+            "color": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      }
+    },
+    "texts": [
+      ["8", 400, 5],
+      ["9", 400, 5],
+      ["Mon", 400, 15],
+      ["Tue", 400, 15],
+      ["Hour", 600, 24],
+      ["Day", 600, 18],
+      ["Visits", 600, 36],
+      ["0", 400, 5],
+      ["10", 400, 10]
+    ],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "rectangle", "x": 44.5, "y": 10.25, "width": 38.85, "height": 43.88, "fill": "#e0e0e0", "datum": 0},
+            {"type": "rectangle", "x": 83.35, "y": 10.25, "width": 38.85, "height": 43.88, "fill": "#000000", "datum": 1},
+            {"type": "rectangle", "x": 44.5, "y": 54.13, "width": 38.85, "height": 43.87, "fill": "#707070", "datum": 2}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M44.5,98L122.2,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "8", "x": 63.93, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "text", "text": "9", "x": 102.78, "y": 116.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M44.5,10.25L44.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "Mon", "x": 35.5, "y": 35.69, "anchor": "end", "fill": "muted"},
+            {"type": "text", "text": "Tue", "x": 35.5, "y": 79.56, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Hour", "x": 83.35, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Day", "x": 13.75, "y": 54.13, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "legend",
+          "children": [
+            {"type": "text", "text": "Visits", "x": 143.2, "y": 13.75, "weight": 600, "fill": "text"},
+            {"type": "rectangle", "x": 143.2, "y": 20.25, "width": 3.87, "height": 10, "fill": "#e0e0e0"},
+            {"type": "rectangle", "x": 147.07, "y": 20.25, "width": 3.86, "height": 10, "fill": "#d6d6d6"},
+            {"type": "rectangle", "x": 150.93, "y": 20.25, "width": 3.87, "height": 10, "fill": "#cdcdcd"},
+            {"type": "rectangle", "x": 154.8, "y": 20.25, "width": 3.87, "height": 10, "fill": "#c3c3c3"},
+            {"type": "rectangle", "x": 158.67, "y": 20.25, "width": 3.86, "height": 10, "fill": "#b9b9b9"},
+            {"type": "rectangle", "x": 162.53, "y": 20.25, "width": 3.87, "height": 10, "fill": "#afafaf"},
+            {"type": "rectangle", "x": 166.4, "y": 20.25, "width": 3.87, "height": 10, "fill": "#a6a6a6"},
+            {"type": "rectangle", "x": 170.27, "y": 20.25, "width": 3.86, "height": 10, "fill": "#9c9c9c"},
+            {"type": "rectangle", "x": 174.13, "y": 20.25, "width": 3.87, "height": 10, "fill": "#929292"},
+            {"type": "rectangle", "x": 178, "y": 20.25, "width": 3.87, "height": 10, "fill": "#888888"},
+            {"type": "rectangle", "x": 181.87, "y": 20.25, "width": 3.86, "height": 10, "fill": "#7f7f7f"},
+            {"type": "rectangle", "x": 185.73, "y": 20.25, "width": 3.87, "height": 10, "fill": "#757575"},
+            {"type": "rectangle", "x": 189.6, "y": 20.25, "width": 3.87, "height": 10, "fill": "#6b6b6b"},
+            {"type": "rectangle", "x": 193.47, "y": 20.25, "width": 3.86, "height": 10, "fill": "#616161"},
+            {"type": "rectangle", "x": 197.33, "y": 20.25, "width": 3.87, "height": 10, "fill": "#585858"},
+            {"type": "rectangle", "x": 201.2, "y": 20.25, "width": 3.87, "height": 10, "fill": "#4e4e4e"},
+            {"type": "rectangle", "x": 205.07, "y": 20.25, "width": 3.86, "height": 10, "fill": "#444444"},
+            {"type": "rectangle", "x": 208.93, "y": 20.25, "width": 3.87, "height": 10, "fill": "#3a3a3a"},
+            {"type": "rectangle", "x": 212.8, "y": 20.25, "width": 3.87, "height": 10, "fill": "#313131"},
+            {"type": "rectangle", "x": 216.67, "y": 20.25, "width": 3.86, "height": 10, "fill": "#272727"},
+            {"type": "rectangle", "x": 220.53, "y": 20.25, "width": 3.87, "height": 10, "fill": "#1d1d1d"},
+            {"type": "rectangle", "x": 224.4, "y": 20.25, "width": 3.87, "height": 10, "fill": "#131313"},
+            {"type": "rectangle", "x": 228.27, "y": 20.25, "width": 3.86, "height": 10, "fill": "#0a0a0a"},
+            {"type": "rectangle", "x": 232.13, "y": 20.25, "width": 3.87, "height": 10, "fill": "#000000"},
+            {"type": "text", "text": "0", "x": 143.2, "y": 41.25, "anchor": "start", "fill": "muted"},
+            {"type": "text", "text": "10", "x": 236, "y": 41.25, "anchor": "end", "fill": "muted"}
+          ]
+        }
+      ],
+      "legend": {"title": "Visits", "entries": [], "ramp": [{"label": "0", "color": "#e0e0e0"}, {"label": "10", "color": "#000000"}]}
+    }
+  },
+  {
+    "id": "diverging",
+    "about": "Two colours meet at the midpoint; `padding` parts the cells.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {
+          "hour": {"type": "string", "title": "Hour"},
+          "day": {"type": "string", "title": "Day"},
+          "n": {"type": ["integer", "null"], "title": "Visits"}
+        }
+      },
+      "rows": [
+        {"hour": "8", "day": "Mon", "n": 0},
+        {"hour": "9", "day": "Mon", "n": 10},
+        {"hour": "8", "day": "Tue", "n": 5},
+        {"hour": "9", "day": "Tue", "n": null}
+      ],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "legend": "none",
+        "scales": {
+          "x": {"kind": "Visualization.BandScale", "padding": 0.5},
+          "color": {"kind": "Visualization.DivergingScale", "domain": {"min": {"value": -10}, "midpoint": {"value": 5}, "max": {"value": 10}}}
+        },
+        "marks": [
+          {
+            "kind": "Visualization.RectangleMark",
+            "x": {"expression": "row.hour", "chain": {"root": "row", "path": ["hour"]}},
+            "y": {"expression": "row.day", "chain": {"root": "row", "path": ["day"]}},
+            "color": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      }
+    },
+    "texts": [["8", 400, 5], ["9", 400, 5], ["Mon", 400, 15], ["Tue", 400, 15], ["Hour", 600, 24], ["Day", 600, 18]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "rectangle", "x": 81.8, "y": 10.25, "width": 37.3, "height": 43.88, "fill": "#ffaaaa", "datum": 0},
+            {"type": "rectangle", "x": 156.4, "y": 10.25, "width": 37.3, "height": 43.88, "fill": "#0000ff", "datum": 1},
+            {"type": "rectangle", "x": 81.8, "y": 54.13, "width": 37.3, "height": 43.87, "fill": "#ffffff", "datum": 2}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M44.5,98L231,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "8", "x": 100.45, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "text", "text": "9", "x": 175.05, "y": 116.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M44.5,10.25L44.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "Mon", "x": 35.5, "y": 35.69, "anchor": "end", "fill": "muted"},
+            {"type": "text", "text": "Tue", "x": 35.5, "y": 79.56, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Hour", "x": 137.75, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Day", "x": 13.75, "y": 54.13, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        }
+      ],
+      "legend": {
+        "title": "Visits",
+        "entries": [],
+        "ramp": [{"label": "-10", "color": "#ff0000"}, {"label": "5", "color": "#ffffff"}, {"label": "10", "color": "#0000ff"}]
+      }
+    }
+  },
+  {
+    "id": "computed-ends",
+    "about": "The ends of a scale of colours, and where two meet, are read once for the chart too.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {
+          "hour": {"type": "string", "title": "Hour"},
+          "day": {"type": "string", "title": "Day"},
+          "n": {"type": ["integer", "null"], "title": "Visits"}
+        }
+      },
+      "rows": [
+        {"hour": "8", "day": "Mon", "n": 0},
+        {"hour": "9", "day": "Mon", "n": 10},
+        {"hour": "8", "day": "Tue", "n": 5},
+        {"hour": "9", "day": "Tue", "n": null}
+      ],
+      "roots": {
+        "query": {"value": {"middle": 5, "most": 20}, "schema": {"type": "object", "properties": {"middle": {"type": "integer"}, "most": {"type": "integer"}}}}
+      },
+      "chart": {
+        "kind": "Visualization.Plot",
+        "legend": "none",
+        "scales": {
+          "color": {"kind": "Visualization.DivergingScale", "domain": {"midpoint": {"expression": "query.middle"}, "max": {"expression": "query.most"}}}
+        },
+        "marks": [
+          {
+            "kind": "Visualization.RectangleMark",
+            "x": {"expression": "row.hour", "chain": {"root": "row", "path": ["hour"]}},
+            "y": {"expression": "row.day", "chain": {"root": "row", "path": ["day"]}},
+            "color": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      }
+    },
+    "texts": [["8", 400, 5], ["9", 400, 5], ["Mon", 400, 15], ["Tue", 400, 15], ["Hour", 600, 24], ["Day", 600, 18]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "rectangle", "x": 44.5, "y": 10.25, "width": 93.25, "height": 43.88, "fill": "#ff0000", "datum": 0},
+            {"type": "rectangle", "x": 137.75, "y": 10.25, "width": 93.25, "height": 43.88, "fill": "#aaaaff", "datum": 1},
+            {"type": "rectangle", "x": 44.5, "y": 54.13, "width": 93.25, "height": 43.87, "fill": "#ffffff", "datum": 2}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M44.5,98L231,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "8", "x": 91.13, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "text", "text": "9", "x": 184.38, "y": 116.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M44.5,10.25L44.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "Mon", "x": 35.5, "y": 35.69, "anchor": "end", "fill": "muted"},
+            {"type": "text", "text": "Tue", "x": 35.5, "y": 79.56, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Hour", "x": 137.75, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Day", "x": 13.75, "y": 54.13, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        }
+      ]
+    }
+  },
+  {
+    "id": "texts-on-cells",
+    "about": "A text is written in the middle of a cell, black or white as its colour asks, and says nothing the cell has not said.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {
+          "hour": {"type": "string", "title": "Hour"},
+          "day": {"type": "string", "title": "Day"},
+          "n": {"type": ["integer", "null"], "title": "Visits"}
+        }
+      },
+      "rows": [{"hour": "8", "day": "Mon", "n": 0}, {"hour": "9", "day": "Mon", "n": 10}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "legend": "none",
+        "marks": [
+          {
+            "kind": "Visualization.RectangleMark",
+            "x": {"expression": "row.hour", "chain": {"root": "row", "path": ["hour"]}},
+            "y": {"expression": "row.day", "chain": {"root": "row", "path": ["day"]}},
+            "color": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          },
+          {
+            "kind": "Visualization.TextMark",
+            "x": {"expression": "row.hour", "chain": {"root": "row", "path": ["hour"]}},
+            "y": {"expression": "row.day", "chain": {"root": "row", "path": ["day"]}},
+            "text": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      }
+    },
+    "texts": [["8", 400, 5], ["9", 400, 5], ["Mon", 400, 15], ["Hour", 600, 24], ["Day", 600, 18]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "rectangle", "x": 44.5, "y": 10.25, "width": 93.25, "height": 87.75, "fill": "#e0e0e0", "datum": 0},
+            {"type": "rectangle", "x": 137.75, "y": 10.25, "width": 93.25, "height": 87.75, "fill": "#000000", "datum": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "text", "text": "0", "x": 91.13, "y": 57.63, "anchor": "middle", "fill": "#000000"},
+            {"type": "text", "text": "10", "x": 184.38, "y": 57.63, "anchor": "middle", "fill": "#ffffff"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M44.5,98L231,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "8", "x": 91.13, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "text", "text": "9", "x": 184.38, "y": 116.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M44.5,10.25L44.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "Mon", "x": 35.5, "y": 57.63, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Hour", "x": 137.75, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Day", "x": 13.75, "y": 54.13, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        }
+      ],
+      "data": [
+        {"name": "Hour: 8, Day: Mon, Visits: 0", "x": 91.13, "y": 54.13, "rows": [0]},
+        {"name": "Hour: 9, Day: Mon, Visits: 10", "x": 184.38, "y": 54.13, "rows": [1]}
+      ]
+    }
+  },
+  {
+    "id": "thresholds",
+    "about": "A band's name goes with its colour wherever the value is said.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {
+          "hour": {"type": "string", "title": "Hour"},
+          "day": {"type": "string", "title": "Day"},
+          "n": {"type": ["integer", "null"], "title": "Visits"}
+        }
+      },
+      "rows": [
+        {"hour": "8", "day": "Mon", "n": 0},
+        {"hour": "9", "day": "Mon", "n": 10},
+        {"hour": "8", "day": "Tue", "n": 5},
+        {"hour": "9", "day": "Tue", "n": null}
+      ],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "legend": "none",
+        "scales": {
+          "color": {
+            "kind": "Visualization.ThresholdScale",
+            "title": "Traffic",
+            "thresholds": [{"from": 0, "color": "pale", "label": "Low"}, {"from": 5, "color": "strong", "label": "High"}]
+          }
+        },
+        "marks": [
+          {
+            "kind": "Visualization.RectangleMark",
+            "x": {"expression": "row.hour", "chain": {"root": "row", "path": ["hour"]}},
+            "y": {"expression": "row.day", "chain": {"root": "row", "path": ["day"]}},
+            "color": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      }
+    },
+    "texts": [["8", 400, 5], ["9", 400, 5], ["Mon", 400, 15], ["Tue", 400, 15], ["Hour", 600, 24], ["Day", 600, 18]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "rectangle", "x": 44.5, "y": 10.25, "width": 93.25, "height": 43.88, "fill": "pale", "datum": 0},
+            {"type": "rectangle", "x": 137.75, "y": 10.25, "width": 93.25, "height": 43.88, "fill": "strong", "datum": 1},
+            {"type": "rectangle", "x": 44.5, "y": 54.13, "width": 93.25, "height": 43.87, "fill": "strong", "datum": 2}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M44.5,98L231,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "8", "x": 91.13, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "text", "text": "9", "x": 184.38, "y": 116.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M44.5,10.25L44.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "Mon", "x": 35.5, "y": 35.69, "anchor": "end", "fill": "muted"},
+            {"type": "text", "text": "Tue", "x": 35.5, "y": 79.56, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Hour", "x": 137.75, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Day", "x": 13.75, "y": 54.13, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        }
+      ],
+      "data": [
+        {"name": "Hour: 8, Day: Mon, Traffic: 0 (Low)", "x": 91.13, "y": 32.19, "rows": [0]},
+        {"name": "Hour: 9, Day: Mon, Traffic: 10 (High)", "x": 184.38, "y": 32.19, "rows": [1]},
+        {"name": "Hour: 8, Day: Tue, Traffic: 5 (High)", "x": 91.13, "y": 76.06, "rows": [2]}
+      ],
+      "legend": {
+        "title": "Traffic",
+        "entries": [{"series": null, "label": "Low", "color": "pale", "hidden": false}, {"series": null, "label": "High", "color": "strong", "hidden": false}],
+        "ramp": null
+      }
+    }
+  },
+  {
+    "id": "named-colours",
+    "about": "A written colour is that category's, and one left out takes the next of the palette.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {"team": {"type": "string"}, "half": {"type": "string", "title": "Half"}, "n": {"type": "integer", "title": "Sold"}}
+      },
+      "rows": [{"team": "Red", "half": "H1", "n": 30}, {"team": "Red", "half": "H2", "n": 10}, {"team": "Blue", "half": "H2", "n": 20}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "legend": "bottom",
+        "scales": {"color": {"kind": "Visualization.OrdinalScale", "domain": ["H1", "H2"], "colors": {"H2": "brand"}}},
+        "marks": [
+          {
+            "kind": "Visualization.BarMark",
+            "x": {"expression": "row.team", "chain": {"root": "row", "path": ["team"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}},
+            "color": {"expression": "row.half", "chain": {"root": "row", "path": ["half"]}}
+          }
+        ]
+      }
+    },
+    "texts": [
+      ["Red", 400, 15],
+      ["Blue", 400, 20],
+      ["0", 400, 5],
+      ["20", 400, 10],
+      ["40", 400, 10],
+      ["Sold", 600, 24],
+      ["Half", 600, 24],
+      ["H1", 400, 10],
+      ["H2", 400, 10],
+      ["+2", 400, 10]
+    ],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "grid",
+          "children": [
+            {"type": "path", "d": "M39.5,79L231,79", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M39.5,44.63L231,44.63", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M39.5,10.25L231,10.25", "stroke": "grid", "strokeWidth": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "rectangle", "x": 56.91, "y": 27.44, "width": 69.64, "height": 51.56, "fill": "#111111", "datum": 0},
+            {"type": "rectangle", "x": 56.91, "y": 10.25, "width": 69.64, "height": 17.19, "fill": "brand", "datum": 1},
+            {"type": "rectangle", "x": 143.95, "y": 44.63, "width": 69.64, "height": 34.37, "fill": "brand", "datum": 2}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M39.5,79L231,79", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "Red", "x": 91.73, "y": 97.75, "anchor": "middle", "fill": "muted"},
+            {"type": "text", "text": "Blue", "x": 178.77, "y": 97.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M39.5,10.25L39.5,79", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M39.5,79L34.5,79", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "0", "x": 30.5, "y": 82.5, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M39.5,44.63L34.5,44.63", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "20", "x": 30.5, "y": 48.13, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M39.5,10.25L34.5,10.25", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "40", "x": 30.5, "y": 13.75, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Sold", "x": 13.75, "y": 44.63, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "legend",
+          "children": [
+            {"type": "text", "text": "Half", "x": 4, "y": 118.25, "weight": 600, "fill": "text"},
+            {
+              "type": "group",
+              "part": "legend-entry",
+              "series": "H1",
+              "children": [
+                {"type": "rectangle", "x": 4, "y": 124.75, "width": 10, "height": 10, "fill": "#111111"},
+                {"type": "text", "text": "H1", "x": 20, "y": 133.25, "fill": "text"}
+              ]
+            },
+            {
+              "type": "group",
+              "part": "legend-entry",
+              "series": "H2",
+              "children": [
+                {"type": "rectangle", "x": 46, "y": 124.75, "width": 10, "height": 10, "fill": "brand"},
+                {"type": "text", "text": "H2", "x": 62, "y": 133.25, "fill": "text"}
+              ]
+            }
+          ]
+        }
+      ],
+      "legend": {
+        "title": "Half",
+        "entries": [{"series": "H1", "label": "H1", "color": "#111111", "hidden": false}, {"series": "H2", "label": "H2", "color": "brand", "hidden": false}],
+        "ramp": null
+      }
+    }
+  },
+  {
+    "id": "below-the-domain",
+    "about": "On a sequential scale an amount below the domain is as pale as its first end, one above it as strong as its last.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {"day": {"type": "string", "title": "Day"}, "n": {"type": "number", "title": "Load"}, "team": {"type": "string", "title": "Team"}}
+      },
+      "rows": [
+        {"day": "D1", "team": "T", "n": -5},
+        {"day": "D2", "team": "T", "n": 0},
+        {"day": "D3", "team": "T", "n": 40},
+        {"day": "D4", "team": "T", "n": 100}
+      ],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"color": {"kind": "Visualization.SequentialScale", "domain": {"min": {"value": 0}, "max": {"value": 80}}}},
+        "marks": [
+          {
+            "kind": "Visualization.RectangleMark",
+            "x": {"expression": "row.day", "chain": {"root": "row", "path": ["day"]}},
+            "y": {"expression": "row.team", "chain": {"root": "row", "path": ["team"]}},
+            "color": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      }
+    },
+    "texts": [
+      ["D1", 400, 10],
+      ["D2", 400, 10],
+      ["D3", 400, 10],
+      ["D4", 400, 10],
+      ["T", 400, 5],
+      ["Day", 600, 18],
+      ["Team", 600, 24],
+      ["Load", 600, 24],
+      ["0", 400, 5],
+      ["80", 400, 10]
+    ],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "rectangle", "x": 34.5, "y": 10.25, "width": 21.93, "height": 87.75, "fill": "#e0e0e0", "datum": 0},
+            {"type": "rectangle", "x": 56.43, "y": 10.25, "width": 21.92, "height": 87.75, "fill": "#e0e0e0", "datum": 1},
+            {"type": "rectangle", "x": 78.35, "y": 10.25, "width": 21.93, "height": 87.75, "fill": "#707070", "datum": 2},
+            {"type": "rectangle", "x": 100.27, "y": 10.25, "width": 21.93, "height": 87.75, "fill": "#000000", "datum": 3}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M34.5,98L122.2,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "D1", "x": 45.46, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "text", "text": "D2", "x": 67.39, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "text", "text": "D3", "x": 89.31, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "text", "text": "D4", "x": 111.24, "y": 116.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M34.5,10.25L34.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "T", "x": 25.5, "y": 57.63, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Day", "x": 78.35, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Team", "x": 13.75, "y": 54.13, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "legend",
+          "children": [
+            {"type": "text", "text": "Load", "x": 143.2, "y": 13.75, "weight": 600, "fill": "text"},
+            {"type": "rectangle", "x": 143.2, "y": 20.25, "width": 3.87, "height": 10, "fill": "#e0e0e0"},
+            {"type": "rectangle", "x": 147.07, "y": 20.25, "width": 3.86, "height": 10, "fill": "#d6d6d6"},
+            {"type": "rectangle", "x": 150.93, "y": 20.25, "width": 3.87, "height": 10, "fill": "#cdcdcd"},
+            {"type": "rectangle", "x": 154.8, "y": 20.25, "width": 3.87, "height": 10, "fill": "#c3c3c3"},
+            {"type": "rectangle", "x": 158.67, "y": 20.25, "width": 3.86, "height": 10, "fill": "#b9b9b9"},
+            {"type": "rectangle", "x": 162.53, "y": 20.25, "width": 3.87, "height": 10, "fill": "#afafaf"},
+            {"type": "rectangle", "x": 166.4, "y": 20.25, "width": 3.87, "height": 10, "fill": "#a6a6a6"},
+            {"type": "rectangle", "x": 170.27, "y": 20.25, "width": 3.86, "height": 10, "fill": "#9c9c9c"},
+            {"type": "rectangle", "x": 174.13, "y": 20.25, "width": 3.87, "height": 10, "fill": "#929292"},
+            {"type": "rectangle", "x": 178, "y": 20.25, "width": 3.87, "height": 10, "fill": "#888888"},
+            {"type": "rectangle", "x": 181.87, "y": 20.25, "width": 3.86, "height": 10, "fill": "#7f7f7f"},
+            {"type": "rectangle", "x": 185.73, "y": 20.25, "width": 3.87, "height": 10, "fill": "#757575"},
+            {"type": "rectangle", "x": 189.6, "y": 20.25, "width": 3.87, "height": 10, "fill": "#6b6b6b"},
+            {"type": "rectangle", "x": 193.47, "y": 20.25, "width": 3.86, "height": 10, "fill": "#616161"},
+            {"type": "rectangle", "x": 197.33, "y": 20.25, "width": 3.87, "height": 10, "fill": "#585858"},
+            {"type": "rectangle", "x": 201.2, "y": 20.25, "width": 3.87, "height": 10, "fill": "#4e4e4e"},
+            {"type": "rectangle", "x": 205.07, "y": 20.25, "width": 3.86, "height": 10, "fill": "#444444"},
+            {"type": "rectangle", "x": 208.93, "y": 20.25, "width": 3.87, "height": 10, "fill": "#3a3a3a"},
+            {"type": "rectangle", "x": 212.8, "y": 20.25, "width": 3.87, "height": 10, "fill": "#313131"},
+            {"type": "rectangle", "x": 216.67, "y": 20.25, "width": 3.86, "height": 10, "fill": "#272727"},
+            {"type": "rectangle", "x": 220.53, "y": 20.25, "width": 3.87, "height": 10, "fill": "#1d1d1d"},
+            {"type": "rectangle", "x": 224.4, "y": 20.25, "width": 3.87, "height": 10, "fill": "#131313"},
+            {"type": "rectangle", "x": 228.27, "y": 20.25, "width": 3.86, "height": 10, "fill": "#0a0a0a"},
+            {"type": "rectangle", "x": 232.13, "y": 20.25, "width": 3.87, "height": 10, "fill": "#000000"},
+            {"type": "text", "text": "0", "x": 143.2, "y": 41.25, "anchor": "start", "fill": "muted"},
+            {"type": "text", "text": "80", "x": 236, "y": 41.25, "anchor": "end", "fill": "muted"}
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "reversed-ends",
+    "about": "Two ends of a colour scale written the wrong way round are read in order.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {"day": {"type": "string", "title": "Day"}, "n": {"type": "number", "title": "Load"}, "team": {"type": "string", "title": "Team"}}
+      },
+      "rows": [{"day": "D1", "team": "T", "n": 0}, {"day": "D2", "team": "T", "n": 50}, {"day": "D3", "team": "T", "n": 100}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"color": {"kind": "Visualization.SequentialScale", "domain": {"min": {"value": 100}, "max": {"value": 0}}}},
+        "marks": [
+          {
+            "kind": "Visualization.RectangleMark",
+            "x": {"expression": "row.day", "chain": {"root": "row", "path": ["day"]}},
+            "y": {"expression": "row.team", "chain": {"root": "row", "path": ["team"]}},
+            "color": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      }
+    },
+    "texts": [
+      ["D1", 400, 10],
+      ["D2", 400, 10],
+      ["D3", 400, 10],
+      ["T", 400, 5],
+      ["Day", 600, 18],
+      ["Team", 600, 24],
+      ["Load", 600, 24],
+      ["0", 400, 5],
+      ["100", 400, 15]
+    ],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "rectangle", "x": 34.5, "y": 10.25, "width": 29.23, "height": 87.75, "fill": "#e0e0e0", "datum": 0},
+            {"type": "rectangle", "x": 63.73, "y": 10.25, "width": 29.24, "height": 87.75, "fill": "#707070", "datum": 1},
+            {"type": "rectangle", "x": 92.97, "y": 10.25, "width": 29.23, "height": 87.75, "fill": "#000000", "datum": 2}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M34.5,98L122.2,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "D1", "x": 49.12, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "text", "text": "D2", "x": 78.35, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "text", "text": "D3", "x": 107.58, "y": 116.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M34.5,10.25L34.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "T", "x": 25.5, "y": 57.63, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Day", "x": 78.35, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Team", "x": 13.75, "y": 54.13, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "legend",
+          "children": [
+            {"type": "text", "text": "Load", "x": 143.2, "y": 13.75, "weight": 600, "fill": "text"},
+            {"type": "rectangle", "x": 143.2, "y": 20.25, "width": 3.87, "height": 10, "fill": "#e0e0e0"},
+            {"type": "rectangle", "x": 147.07, "y": 20.25, "width": 3.86, "height": 10, "fill": "#d6d6d6"},
+            {"type": "rectangle", "x": 150.93, "y": 20.25, "width": 3.87, "height": 10, "fill": "#cdcdcd"},
+            {"type": "rectangle", "x": 154.8, "y": 20.25, "width": 3.87, "height": 10, "fill": "#c3c3c3"},
+            {"type": "rectangle", "x": 158.67, "y": 20.25, "width": 3.86, "height": 10, "fill": "#b9b9b9"},
+            {"type": "rectangle", "x": 162.53, "y": 20.25, "width": 3.87, "height": 10, "fill": "#afafaf"},
+            {"type": "rectangle", "x": 166.4, "y": 20.25, "width": 3.87, "height": 10, "fill": "#a6a6a6"},
+            {"type": "rectangle", "x": 170.27, "y": 20.25, "width": 3.86, "height": 10, "fill": "#9c9c9c"},
+            {"type": "rectangle", "x": 174.13, "y": 20.25, "width": 3.87, "height": 10, "fill": "#929292"},
+            {"type": "rectangle", "x": 178, "y": 20.25, "width": 3.87, "height": 10, "fill": "#888888"},
+            {"type": "rectangle", "x": 181.87, "y": 20.25, "width": 3.86, "height": 10, "fill": "#7f7f7f"},
+            {"type": "rectangle", "x": 185.73, "y": 20.25, "width": 3.87, "height": 10, "fill": "#757575"},
+            {"type": "rectangle", "x": 189.6, "y": 20.25, "width": 3.87, "height": 10, "fill": "#6b6b6b"},
+            {"type": "rectangle", "x": 193.47, "y": 20.25, "width": 3.86, "height": 10, "fill": "#616161"},
+            {"type": "rectangle", "x": 197.33, "y": 20.25, "width": 3.87, "height": 10, "fill": "#585858"},
+            {"type": "rectangle", "x": 201.2, "y": 20.25, "width": 3.87, "height": 10, "fill": "#4e4e4e"},
+            {"type": "rectangle", "x": 205.07, "y": 20.25, "width": 3.86, "height": 10, "fill": "#444444"},
+            {"type": "rectangle", "x": 208.93, "y": 20.25, "width": 3.87, "height": 10, "fill": "#3a3a3a"},
+            {"type": "rectangle", "x": 212.8, "y": 20.25, "width": 3.87, "height": 10, "fill": "#313131"},
+            {"type": "rectangle", "x": 216.67, "y": 20.25, "width": 3.86, "height": 10, "fill": "#272727"},
+            {"type": "rectangle", "x": 220.53, "y": 20.25, "width": 3.87, "height": 10, "fill": "#1d1d1d"},
+            {"type": "rectangle", "x": 224.4, "y": 20.25, "width": 3.87, "height": 10, "fill": "#131313"},
+            {"type": "rectangle", "x": 228.27, "y": 20.25, "width": 3.86, "height": 10, "fill": "#0a0a0a"},
+            {"type": "rectangle", "x": 232.13, "y": 20.25, "width": 3.87, "height": 10, "fill": "#000000"},
+            {"type": "text", "text": "0", "x": 143.2, "y": 41.25, "anchor": "start", "fill": "muted"},
+            {"type": "text", "text": "100", "x": 236, "y": 41.25, "anchor": "end", "fill": "muted"}
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "one-end-above-the-amounts",
+    "about": "A scale starting above every amount paints them all as its first end.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {"day": {"type": "string", "title": "Day"}, "n": {"type": "number", "title": "Load"}, "team": {"type": "string", "title": "Team"}}
+      },
+      "rows": [{"day": "D1", "team": "T", "n": 10}, {"day": "D2", "team": "T", "n": 50}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"color": {"kind": "Visualization.SequentialScale", "domain": {"min": {"value": 100}}}},
+        "marks": [
+          {
+            "kind": "Visualization.RectangleMark",
+            "x": {"expression": "row.day", "chain": {"root": "row", "path": ["day"]}},
+            "y": {"expression": "row.team", "chain": {"root": "row", "path": ["team"]}},
+            "color": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      }
+    },
+    "texts": [["D1", 400, 10], ["D2", 400, 10], ["T", 400, 5], ["Day", 600, 18], ["Team", 600, 24], ["Load", 600, 24], ["100", 400, 15]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "rectangle", "x": 34.5, "y": 10.25, "width": 43.85, "height": 87.75, "fill": "#e0e0e0", "datum": 0},
+            {"type": "rectangle", "x": 78.35, "y": 10.25, "width": 43.85, "height": 87.75, "fill": "#e0e0e0", "datum": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M34.5,98L122.2,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "D1", "x": 56.43, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "text", "text": "D2", "x": 100.28, "y": 116.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M34.5,10.25L34.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "T", "x": 25.5, "y": 57.63, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Day", "x": 78.35, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Team", "x": 13.75, "y": 54.13, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "legend",
+          "children": [
+            {"type": "text", "text": "Load", "x": 143.2, "y": 13.75, "weight": 600, "fill": "text"},
+            {"type": "rectangle", "x": 143.2, "y": 20.25, "width": 3.87, "height": 10, "fill": "#000000"},
+            {"type": "rectangle", "x": 147.07, "y": 20.25, "width": 3.86, "height": 10, "fill": "#000000"},
+            {"type": "rectangle", "x": 150.93, "y": 20.25, "width": 3.87, "height": 10, "fill": "#000000"},
+            {"type": "rectangle", "x": 154.8, "y": 20.25, "width": 3.87, "height": 10, "fill": "#000000"},
+            {"type": "rectangle", "x": 158.67, "y": 20.25, "width": 3.86, "height": 10, "fill": "#000000"},
+            {"type": "rectangle", "x": 162.53, "y": 20.25, "width": 3.87, "height": 10, "fill": "#000000"},
+            {"type": "rectangle", "x": 166.4, "y": 20.25, "width": 3.87, "height": 10, "fill": "#e0e0e0"},
+            {"type": "rectangle", "x": 170.27, "y": 20.25, "width": 3.86, "height": 10, "fill": "#000000"},
+            {"type": "rectangle", "x": 174.13, "y": 20.25, "width": 3.87, "height": 10, "fill": "#000000"},
+            {"type": "rectangle", "x": 178, "y": 20.25, "width": 3.87, "height": 10, "fill": "#000000"},
+            {"type": "rectangle", "x": 181.87, "y": 20.25, "width": 3.86, "height": 10, "fill": "#000000"},
+            {"type": "rectangle", "x": 185.73, "y": 20.25, "width": 3.87, "height": 10, "fill": "#000000"},
+            {"type": "rectangle", "x": 189.6, "y": 20.25, "width": 3.87, "height": 10, "fill": "#000000"},
+            {"type": "rectangle", "x": 193.47, "y": 20.25, "width": 3.86, "height": 10, "fill": "#000000"},
+            {"type": "rectangle", "x": 197.33, "y": 20.25, "width": 3.87, "height": 10, "fill": "#000000"},
+            {"type": "rectangle", "x": 201.2, "y": 20.25, "width": 3.87, "height": 10, "fill": "#000000"},
+            {"type": "rectangle", "x": 205.07, "y": 20.25, "width": 3.86, "height": 10, "fill": "#000000"},
+            {"type": "rectangle", "x": 208.93, "y": 20.25, "width": 3.87, "height": 10, "fill": "#000000"},
+            {"type": "rectangle", "x": 212.8, "y": 20.25, "width": 3.87, "height": 10, "fill": "#000000"},
+            {"type": "rectangle", "x": 216.67, "y": 20.25, "width": 3.86, "height": 10, "fill": "#000000"},
+            {"type": "rectangle", "x": 220.53, "y": 20.25, "width": 3.87, "height": 10, "fill": "#000000"},
+            {"type": "rectangle", "x": 224.4, "y": 20.25, "width": 3.87, "height": 10, "fill": "#000000"},
+            {"type": "rectangle", "x": 228.27, "y": 20.25, "width": 3.86, "height": 10, "fill": "#000000"},
+            {"type": "rectangle", "x": 232.13, "y": 20.25, "width": 3.87, "height": 10, "fill": "#000000"},
+            {"type": "text", "text": "100", "x": 189.6, "y": 41.25, "anchor": "middle", "fill": "muted"}
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "ends-further-apart-than-any-number",
+    "about": "The colours between two amounts are shared out however far apart those are.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {"day": {"type": "string", "title": "Day"}, "n": {"type": "number", "title": "Load"}, "team": {"type": "string", "title": "Team"}}
+      },
+      "rows": [{"day": "D1", "team": "T", "n": -1.7e+308}, {"day": "D2", "team": "T", "n": 0}, {"day": "D3", "team": "T", "n": 1.7e+308}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"color": {"kind": "Visualization.SequentialScale", "domain": {}}},
+        "marks": [
+          {
+            "kind": "Visualization.RectangleMark",
+            "x": {"expression": "row.day", "chain": {"root": "row", "path": ["day"]}},
+            "y": {"expression": "row.team", "chain": {"root": "row", "path": ["team"]}},
+            "color": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      }
+    },
+    "texts": [
+      ["D1", 400, 10],
+      ["D2", 400, 10],
+      ["D3", 400, 10],
+      ["T", 400, 5],
+      ["Day", 600, 18],
+      ["Team", 600, 24],
+      ["Load", 600, 24],
+      [
+        "-170,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000",
+        400,
+        2060
+      ],
+      [
+        "170,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000",
+        400,
+        2055
+      ]
+    ],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "rectangle", "x": 34.5, "y": 10.25, "width": 29.23, "height": 87.75, "fill": "#e0e0e0", "datum": 0},
+            {"type": "rectangle", "x": 63.73, "y": 10.25, "width": 29.24, "height": 87.75, "fill": "#707070", "datum": 1},
+            {"type": "rectangle", "x": 92.97, "y": 10.25, "width": 29.23, "height": 87.75, "fill": "#000000", "datum": 2}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M34.5,98L122.2,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "D1", "x": 49.12, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "text", "text": "D2", "x": 78.35, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "text", "text": "D3", "x": 107.58, "y": 116.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M34.5,10.25L34.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "T", "x": 25.5, "y": 57.63, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Day", "x": 78.35, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Team", "x": 13.75, "y": 54.13, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "legend",
+          "children": [
+            {"type": "text", "text": "Load", "x": 143.2, "y": 13.75, "weight": 600, "fill": "text"},
+            {"type": "rectangle", "x": 143.2, "y": 20.25, "width": 3.87, "height": 10, "fill": "#e0e0e0"},
+            {"type": "rectangle", "x": 147.07, "y": 20.25, "width": 3.86, "height": 10, "fill": "#d6d6d6"},
+            {"type": "rectangle", "x": 150.93, "y": 20.25, "width": 3.87, "height": 10, "fill": "#cdcdcd"},
+            {"type": "rectangle", "x": 154.8, "y": 20.25, "width": 3.87, "height": 10, "fill": "#c3c3c3"},
+            {"type": "rectangle", "x": 158.67, "y": 20.25, "width": 3.86, "height": 10, "fill": "#b9b9b9"},
+            {"type": "rectangle", "x": 162.53, "y": 20.25, "width": 3.87, "height": 10, "fill": "#afafaf"},
+            {"type": "rectangle", "x": 166.4, "y": 20.25, "width": 3.87, "height": 10, "fill": "#a6a6a6"},
+            {"type": "rectangle", "x": 170.27, "y": 20.25, "width": 3.86, "height": 10, "fill": "#9c9c9c"},
+            {"type": "rectangle", "x": 174.13, "y": 20.25, "width": 3.87, "height": 10, "fill": "#929292"},
+            {"type": "rectangle", "x": 178, "y": 20.25, "width": 3.87, "height": 10, "fill": "#888888"},
+            {"type": "rectangle", "x": 181.87, "y": 20.25, "width": 3.86, "height": 10, "fill": "#7f7f7f"},
+            {"type": "rectangle", "x": 185.73, "y": 20.25, "width": 3.87, "height": 10, "fill": "#757575"},
+            {"type": "rectangle", "x": 189.6, "y": 20.25, "width": 3.87, "height": 10, "fill": "#6b6b6b"},
+            {"type": "rectangle", "x": 193.47, "y": 20.25, "width": 3.86, "height": 10, "fill": "#616161"},
+            {"type": "rectangle", "x": 197.33, "y": 20.25, "width": 3.87, "height": 10, "fill": "#585858"},
+            {"type": "rectangle", "x": 201.2, "y": 20.25, "width": 3.87, "height": 10, "fill": "#4e4e4e"},
+            {"type": "rectangle", "x": 205.07, "y": 20.25, "width": 3.86, "height": 10, "fill": "#444444"},
+            {"type": "rectangle", "x": 208.93, "y": 20.25, "width": 3.87, "height": 10, "fill": "#3a3a3a"},
+            {"type": "rectangle", "x": 212.8, "y": 20.25, "width": 3.87, "height": 10, "fill": "#313131"},
+            {"type": "rectangle", "x": 216.67, "y": 20.25, "width": 3.86, "height": 10, "fill": "#272727"},
+            {"type": "rectangle", "x": 220.53, "y": 20.25, "width": 3.87, "height": 10, "fill": "#1d1d1d"},
+            {"type": "rectangle", "x": 224.4, "y": 20.25, "width": 3.87, "height": 10, "fill": "#131313"},
+            {"type": "rectangle", "x": 228.27, "y": 20.25, "width": 3.86, "height": 10, "fill": "#0a0a0a"},
+            {"type": "rectangle", "x": 232.13, "y": 20.25, "width": 3.87, "height": 10, "fill": "#000000"},
+            {
+              "type": "text",
+              "text": "-170,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000",
+              "x": 143.2,
+              "y": 41.25,
+              "anchor": "start",
+              "fill": "muted"
+            },
+            {
+              "type": "text",
+              "text": "170,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000",
+              "x": 236,
+              "y": 41.25,
+              "anchor": "end",
+              "fill": "muted"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "midpoint-above-the-ends",
+    "about": "A midpoint above both ends is still where the colours meet: every amount has the colour of the lower side, and the legend reaches the midpoint.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {"day": {"type": "string", "title": "Day"}, "n": {"type": "number", "title": "Load"}, "team": {"type": "string", "title": "Team"}}
+      },
+      "rows": [{"day": "D1", "team": "T", "n": 0}, {"day": "D2", "team": "T", "n": 5}, {"day": "D3", "team": "T", "n": 10}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"color": {"kind": "Visualization.DivergingScale", "domain": {"min": {"value": 0}, "midpoint": {"value": 50}, "max": {"value": 10}}}},
+        "marks": [
+          {
+            "kind": "Visualization.RectangleMark",
+            "x": {"expression": "row.day", "chain": {"root": "row", "path": ["day"]}},
+            "y": {"expression": "row.team", "chain": {"root": "row", "path": ["team"]}},
+            "color": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      }
+    },
+    "texts": [
+      ["D1", 400, 10],
+      ["D2", 400, 10],
+      ["D3", 400, 10],
+      ["T", 400, 5],
+      ["Day", 600, 18],
+      ["Team", 600, 24],
+      ["Load", 600, 24],
+      ["0", 400, 5],
+      ["50", 400, 10]
+    ],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "rectangle", "x": 34.5, "y": 10.25, "width": 29.23, "height": 87.75, "fill": "#ff0000", "datum": 0},
+            {"type": "rectangle", "x": 63.73, "y": 10.25, "width": 29.24, "height": 87.75, "fill": "#ff1a1a", "datum": 1},
+            {"type": "rectangle", "x": 92.97, "y": 10.25, "width": 29.23, "height": 87.75, "fill": "#ff3333", "datum": 2}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M34.5,98L122.2,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "D1", "x": 49.12, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "text", "text": "D2", "x": 78.35, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "text", "text": "D3", "x": 107.58, "y": 116.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M34.5,10.25L34.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "T", "x": 25.5, "y": 57.63, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Day", "x": 78.35, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Team", "x": 13.75, "y": 54.13, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "legend",
+          "children": [
+            {"type": "text", "text": "Load", "x": 143.2, "y": 13.75, "weight": 600, "fill": "text"},
+            {"type": "rectangle", "x": 143.2, "y": 20.25, "width": 3.87, "height": 10, "fill": "#ff0000"},
+            {"type": "rectangle", "x": 147.07, "y": 20.25, "width": 3.86, "height": 10, "fill": "#ff0b0b"},
+            {"type": "rectangle", "x": 150.93, "y": 20.25, "width": 3.87, "height": 10, "fill": "#ff1616"},
+            {"type": "rectangle", "x": 154.8, "y": 20.25, "width": 3.87, "height": 10, "fill": "#ff2121"},
+            {"type": "rectangle", "x": 158.67, "y": 20.25, "width": 3.86, "height": 10, "fill": "#ff2c2c"},
+            {"type": "rectangle", "x": 162.53, "y": 20.25, "width": 3.87, "height": 10, "fill": "#ff3737"},
+            {"type": "rectangle", "x": 166.4, "y": 20.25, "width": 3.87, "height": 10, "fill": "#ff4343"},
+            {"type": "rectangle", "x": 170.27, "y": 20.25, "width": 3.86, "height": 10, "fill": "#ff4e4e"},
+            {"type": "rectangle", "x": 174.13, "y": 20.25, "width": 3.87, "height": 10, "fill": "#ff5959"},
+            {"type": "rectangle", "x": 178, "y": 20.25, "width": 3.87, "height": 10, "fill": "#ff6464"},
+            {"type": "rectangle", "x": 181.87, "y": 20.25, "width": 3.86, "height": 10, "fill": "#ff6f6f"},
+            {"type": "rectangle", "x": 185.73, "y": 20.25, "width": 3.87, "height": 10, "fill": "#ff7a7a"},
+            {"type": "rectangle", "x": 189.6, "y": 20.25, "width": 3.87, "height": 10, "fill": "#ff8585"},
+            {"type": "rectangle", "x": 193.47, "y": 20.25, "width": 3.86, "height": 10, "fill": "#ff9090"},
+            {"type": "rectangle", "x": 197.33, "y": 20.25, "width": 3.87, "height": 10, "fill": "#ff9b9b"},
+            {"type": "rectangle", "x": 201.2, "y": 20.25, "width": 3.87, "height": 10, "fill": "#ffa6a6"},
+            {"type": "rectangle", "x": 205.07, "y": 20.25, "width": 3.86, "height": 10, "fill": "#ffb1b1"},
+            {"type": "rectangle", "x": 208.93, "y": 20.25, "width": 3.87, "height": 10, "fill": "#ffbcbc"},
+            {"type": "rectangle", "x": 212.8, "y": 20.25, "width": 3.87, "height": 10, "fill": "#ffc8c8"},
+            {"type": "rectangle", "x": 216.67, "y": 20.25, "width": 3.86, "height": 10, "fill": "#ffd3d3"},
+            {"type": "rectangle", "x": 220.53, "y": 20.25, "width": 3.87, "height": 10, "fill": "#ffdede"},
+            {"type": "rectangle", "x": 224.4, "y": 20.25, "width": 3.87, "height": 10, "fill": "#ffe9e9"},
+            {"type": "rectangle", "x": 228.27, "y": 20.25, "width": 3.86, "height": 10, "fill": "#fff4f4"},
+            {"type": "rectangle", "x": 232.13, "y": 20.25, "width": 3.87, "height": 10, "fill": "#ffffff"},
+            {"type": "text", "text": "0", "x": 143.2, "y": 41.25, "anchor": "start", "fill": "muted"},
+            {"type": "text", "text": "50", "x": 236, "y": 41.25, "anchor": "end", "fill": "muted"}
+          ]
+        }
+      ],
+      "legend": {"title": "Load", "entries": [], "ramp": [{"label": "0", "color": "#ff0000"}, {"label": "50", "color": "#ffffff"}]}
+    }
+  },
+  {
+    "id": "midpoint-below-the-ends",
+    "about": "A midpoint below both ends leaves the colour of the upper side alone.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {"day": {"type": "string", "title": "Day"}, "n": {"type": "number", "title": "Load"}, "team": {"type": "string", "title": "Team"}}
+      },
+      "rows": [{"day": "D1", "team": "T", "n": 60}, {"day": "D2", "team": "T", "n": 75}, {"day": "D3", "team": "T", "n": 100}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"color": {"kind": "Visualization.DivergingScale", "domain": {"min": {"value": 60}, "midpoint": {"value": 50}, "max": {"value": 100}}}},
+        "marks": [
+          {
+            "kind": "Visualization.RectangleMark",
+            "x": {"expression": "row.day", "chain": {"root": "row", "path": ["day"]}},
+            "y": {"expression": "row.team", "chain": {"root": "row", "path": ["team"]}},
+            "color": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      }
+    },
+    "texts": [
+      ["D1", 400, 10],
+      ["D2", 400, 10],
+      ["D3", 400, 10],
+      ["T", 400, 5],
+      ["Day", 600, 18],
+      ["Team", 600, 24],
+      ["Load", 600, 24],
+      ["50", 400, 10],
+      ["100", 400, 15]
+    ],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "rectangle", "x": 34.5, "y": 10.25, "width": 29.23, "height": 87.75, "fill": "#ccccff", "datum": 0},
+            {"type": "rectangle", "x": 63.73, "y": 10.25, "width": 29.24, "height": 87.75, "fill": "#8080ff", "datum": 1},
+            {"type": "rectangle", "x": 92.97, "y": 10.25, "width": 29.23, "height": 87.75, "fill": "#0000ff", "datum": 2}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M34.5,98L122.2,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "D1", "x": 49.12, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "text", "text": "D2", "x": 78.35, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "text", "text": "D3", "x": 107.58, "y": 116.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M34.5,10.25L34.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "T", "x": 25.5, "y": 57.63, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Day", "x": 78.35, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Team", "x": 13.75, "y": 54.13, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "legend",
+          "children": [
+            {"type": "text", "text": "Load", "x": 143.2, "y": 13.75, "weight": 600, "fill": "text"},
+            {"type": "rectangle", "x": 143.2, "y": 20.25, "width": 3.87, "height": 10, "fill": "#ffffff"},
+            {"type": "rectangle", "x": 147.07, "y": 20.25, "width": 3.86, "height": 10, "fill": "#f4f4ff"},
+            {"type": "rectangle", "x": 150.93, "y": 20.25, "width": 3.87, "height": 10, "fill": "#e9e9ff"},
+            {"type": "rectangle", "x": 154.8, "y": 20.25, "width": 3.87, "height": 10, "fill": "#dedeff"},
+            {"type": "rectangle", "x": 158.67, "y": 20.25, "width": 3.86, "height": 10, "fill": "#d3d3ff"},
+            {"type": "rectangle", "x": 162.53, "y": 20.25, "width": 3.87, "height": 10, "fill": "#c8c8ff"},
+            {"type": "rectangle", "x": 166.4, "y": 20.25, "width": 3.87, "height": 10, "fill": "#bcbcff"},
+            {"type": "rectangle", "x": 170.27, "y": 20.25, "width": 3.86, "height": 10, "fill": "#b1b1ff"},
+            {"type": "rectangle", "x": 174.13, "y": 20.25, "width": 3.87, "height": 10, "fill": "#a6a6ff"},
+            {"type": "rectangle", "x": 178, "y": 20.25, "width": 3.87, "height": 10, "fill": "#9b9bff"},
+            {"type": "rectangle", "x": 181.87, "y": 20.25, "width": 3.86, "height": 10, "fill": "#9090ff"},
+            {"type": "rectangle", "x": 185.73, "y": 20.25, "width": 3.87, "height": 10, "fill": "#8585ff"},
+            {"type": "rectangle", "x": 189.6, "y": 20.25, "width": 3.87, "height": 10, "fill": "#7a7aff"},
+            {"type": "rectangle", "x": 193.47, "y": 20.25, "width": 3.86, "height": 10, "fill": "#6f6fff"},
+            {"type": "rectangle", "x": 197.33, "y": 20.25, "width": 3.87, "height": 10, "fill": "#6464ff"},
+            {"type": "rectangle", "x": 201.2, "y": 20.25, "width": 3.87, "height": 10, "fill": "#5959ff"},
+            {"type": "rectangle", "x": 205.07, "y": 20.25, "width": 3.86, "height": 10, "fill": "#4e4eff"},
+            {"type": "rectangle", "x": 208.93, "y": 20.25, "width": 3.87, "height": 10, "fill": "#4343ff"},
+            {"type": "rectangle", "x": 212.8, "y": 20.25, "width": 3.87, "height": 10, "fill": "#3737ff"},
+            {"type": "rectangle", "x": 216.67, "y": 20.25, "width": 3.86, "height": 10, "fill": "#2c2cff"},
+            {"type": "rectangle", "x": 220.53, "y": 20.25, "width": 3.87, "height": 10, "fill": "#2121ff"},
+            {"type": "rectangle", "x": 224.4, "y": 20.25, "width": 3.87, "height": 10, "fill": "#1616ff"},
+            {"type": "rectangle", "x": 228.27, "y": 20.25, "width": 3.86, "height": 10, "fill": "#0b0bff"},
+            {"type": "rectangle", "x": 232.13, "y": 20.25, "width": 3.87, "height": 10, "fill": "#0000ff"},
+            {"type": "text", "text": "50", "x": 143.2, "y": 41.25, "anchor": "start", "fill": "muted"},
+            {"type": "text", "text": "100", "x": 236, "y": 41.25, "anchor": "end", "fill": "muted"}
+          ]
+        }
+      ],
+      "legend": {"title": "Load", "entries": [], "ramp": [{"label": "50", "color": "#ffffff"}, {"label": "100", "color": "#0000ff"}]}
+    }
+  },
+  {
+    "id": "midpoint-at-an-end",
+    "about": "With the midpoint at an end, an amount past it has the colour of the midpoint.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {"day": {"type": "string", "title": "Day"}, "n": {"type": "number", "title": "Load"}, "team": {"type": "string", "title": "Team"}}
+      },
+      "rows": [
+        {"day": "D1", "team": "T", "n": 40},
+        {"day": "D2", "team": "T", "n": 50},
+        {"day": "D3", "team": "T", "n": 75},
+        {"day": "D4", "team": "T", "n": 100}
+      ],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"color": {"kind": "Visualization.DivergingScale", "domain": {"min": {"value": 50}, "midpoint": {"value": 50}, "max": {"value": 100}}}},
+        "marks": [
+          {
+            "kind": "Visualization.RectangleMark",
+            "x": {"expression": "row.day", "chain": {"root": "row", "path": ["day"]}},
+            "y": {"expression": "row.team", "chain": {"root": "row", "path": ["team"]}},
+            "color": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      }
+    },
+    "texts": [
+      ["D1", 400, 10],
+      ["D2", 400, 10],
+      ["D3", 400, 10],
+      ["D4", 400, 10],
+      ["T", 400, 5],
+      ["Day", 600, 18],
+      ["Team", 600, 24],
+      ["Load", 600, 24],
+      ["50", 400, 10],
+      ["100", 400, 15]
+    ],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "rectangle", "x": 34.5, "y": 10.25, "width": 21.93, "height": 87.75, "fill": "#ffffff", "datum": 0},
+            {"type": "rectangle", "x": 56.43, "y": 10.25, "width": 21.92, "height": 87.75, "fill": "#ffffff", "datum": 1},
+            {"type": "rectangle", "x": 78.35, "y": 10.25, "width": 21.93, "height": 87.75, "fill": "#8080ff", "datum": 2},
+            {"type": "rectangle", "x": 100.27, "y": 10.25, "width": 21.93, "height": 87.75, "fill": "#0000ff", "datum": 3}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M34.5,98L122.2,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "D1", "x": 45.46, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "text", "text": "D2", "x": 67.39, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "text", "text": "D3", "x": 89.31, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "text", "text": "D4", "x": 111.24, "y": 116.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M34.5,10.25L34.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "T", "x": 25.5, "y": 57.63, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Day", "x": 78.35, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Team", "x": 13.75, "y": 54.13, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "legend",
+          "children": [
+            {"type": "text", "text": "Load", "x": 143.2, "y": 13.75, "weight": 600, "fill": "text"},
+            {"type": "rectangle", "x": 143.2, "y": 20.25, "width": 3.87, "height": 10, "fill": "#ffffff"},
+            {"type": "rectangle", "x": 147.07, "y": 20.25, "width": 3.86, "height": 10, "fill": "#f4f4ff"},
+            {"type": "rectangle", "x": 150.93, "y": 20.25, "width": 3.87, "height": 10, "fill": "#e9e9ff"},
+            {"type": "rectangle", "x": 154.8, "y": 20.25, "width": 3.87, "height": 10, "fill": "#dedeff"},
+            {"type": "rectangle", "x": 158.67, "y": 20.25, "width": 3.86, "height": 10, "fill": "#d3d3ff"},
+            {"type": "rectangle", "x": 162.53, "y": 20.25, "width": 3.87, "height": 10, "fill": "#c8c8ff"},
+            {"type": "rectangle", "x": 166.4, "y": 20.25, "width": 3.87, "height": 10, "fill": "#bcbcff"},
+            {"type": "rectangle", "x": 170.27, "y": 20.25, "width": 3.86, "height": 10, "fill": "#b1b1ff"},
+            {"type": "rectangle", "x": 174.13, "y": 20.25, "width": 3.87, "height": 10, "fill": "#a6a6ff"},
+            {"type": "rectangle", "x": 178, "y": 20.25, "width": 3.87, "height": 10, "fill": "#9b9bff"},
+            {"type": "rectangle", "x": 181.87, "y": 20.25, "width": 3.86, "height": 10, "fill": "#9090ff"},
+            {"type": "rectangle", "x": 185.73, "y": 20.25, "width": 3.87, "height": 10, "fill": "#8585ff"},
+            {"type": "rectangle", "x": 189.6, "y": 20.25, "width": 3.87, "height": 10, "fill": "#7a7aff"},
+            {"type": "rectangle", "x": 193.47, "y": 20.25, "width": 3.86, "height": 10, "fill": "#6f6fff"},
+            {"type": "rectangle", "x": 197.33, "y": 20.25, "width": 3.87, "height": 10, "fill": "#6464ff"},
+            {"type": "rectangle", "x": 201.2, "y": 20.25, "width": 3.87, "height": 10, "fill": "#5959ff"},
+            {"type": "rectangle", "x": 205.07, "y": 20.25, "width": 3.86, "height": 10, "fill": "#4e4eff"},
+            {"type": "rectangle", "x": 208.93, "y": 20.25, "width": 3.87, "height": 10, "fill": "#4343ff"},
+            {"type": "rectangle", "x": 212.8, "y": 20.25, "width": 3.87, "height": 10, "fill": "#3737ff"},
+            {"type": "rectangle", "x": 216.67, "y": 20.25, "width": 3.86, "height": 10, "fill": "#2c2cff"},
+            {"type": "rectangle", "x": 220.53, "y": 20.25, "width": 3.87, "height": 10, "fill": "#2121ff"},
+            {"type": "rectangle", "x": 224.4, "y": 20.25, "width": 3.87, "height": 10, "fill": "#1616ff"},
+            {"type": "rectangle", "x": 228.27, "y": 20.25, "width": 3.86, "height": 10, "fill": "#0b0bff"},
+            {"type": "rectangle", "x": 232.13, "y": 20.25, "width": 3.87, "height": 10, "fill": "#0000ff"},
+            {"type": "text", "text": "50", "x": 143.2, "y": 41.25, "anchor": "start", "fill": "muted"},
+            {"type": "text", "text": "100", "x": 236, "y": 41.25, "anchor": "end", "fill": "muted"}
+          ]
+        }
+      ],
+      "legend": {"title": "Load", "entries": [], "ramp": [{"label": "50", "color": "#ffffff"}, {"label": "100", "color": "#0000ff"}]}
+    }
+  },
+  {
+    "id": "midpoint-outside-reversed-ends",
+    "about": "Ends written the wrong way round are read in order around a midpoint outside them too.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {"day": {"type": "string", "title": "Day"}, "n": {"type": "number", "title": "Load"}, "team": {"type": "string", "title": "Team"}}
+      },
+      "rows": [{"day": "D1", "team": "T", "n": 60}, {"day": "D2", "team": "T", "n": 75}, {"day": "D3", "team": "T", "n": 100}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"color": {"kind": "Visualization.DivergingScale", "domain": {"min": {"value": 100}, "midpoint": {"value": 50}, "max": {"value": 60}}}},
+        "marks": [
+          {
+            "kind": "Visualization.RectangleMark",
+            "x": {"expression": "row.day", "chain": {"root": "row", "path": ["day"]}},
+            "y": {"expression": "row.team", "chain": {"root": "row", "path": ["team"]}},
+            "color": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      }
+    },
+    "texts": [
+      ["D1", 400, 10],
+      ["D2", 400, 10],
+      ["D3", 400, 10],
+      ["T", 400, 5],
+      ["Day", 600, 18],
+      ["Team", 600, 24],
+      ["Load", 600, 24],
+      ["50", 400, 10],
+      ["100", 400, 15]
+    ],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "rectangle", "x": 34.5, "y": 10.25, "width": 29.23, "height": 87.75, "fill": "#ccccff", "datum": 0},
+            {"type": "rectangle", "x": 63.73, "y": 10.25, "width": 29.24, "height": 87.75, "fill": "#8080ff", "datum": 1},
+            {"type": "rectangle", "x": 92.97, "y": 10.25, "width": 29.23, "height": 87.75, "fill": "#0000ff", "datum": 2}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M34.5,98L122.2,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "D1", "x": 49.12, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "text", "text": "D2", "x": 78.35, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "text", "text": "D3", "x": 107.58, "y": 116.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M34.5,10.25L34.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "T", "x": 25.5, "y": 57.63, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Day", "x": 78.35, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Team", "x": 13.75, "y": 54.13, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "legend",
+          "children": [
+            {"type": "text", "text": "Load", "x": 143.2, "y": 13.75, "weight": 600, "fill": "text"},
+            {"type": "rectangle", "x": 143.2, "y": 20.25, "width": 3.87, "height": 10, "fill": "#ffffff"},
+            {"type": "rectangle", "x": 147.07, "y": 20.25, "width": 3.86, "height": 10, "fill": "#f4f4ff"},
+            {"type": "rectangle", "x": 150.93, "y": 20.25, "width": 3.87, "height": 10, "fill": "#e9e9ff"},
+            {"type": "rectangle", "x": 154.8, "y": 20.25, "width": 3.87, "height": 10, "fill": "#dedeff"},
+            {"type": "rectangle", "x": 158.67, "y": 20.25, "width": 3.86, "height": 10, "fill": "#d3d3ff"},
+            {"type": "rectangle", "x": 162.53, "y": 20.25, "width": 3.87, "height": 10, "fill": "#c8c8ff"},
+            {"type": "rectangle", "x": 166.4, "y": 20.25, "width": 3.87, "height": 10, "fill": "#bcbcff"},
+            {"type": "rectangle", "x": 170.27, "y": 20.25, "width": 3.86, "height": 10, "fill": "#b1b1ff"},
+            {"type": "rectangle", "x": 174.13, "y": 20.25, "width": 3.87, "height": 10, "fill": "#a6a6ff"},
+            {"type": "rectangle", "x": 178, "y": 20.25, "width": 3.87, "height": 10, "fill": "#9b9bff"},
+            {"type": "rectangle", "x": 181.87, "y": 20.25, "width": 3.86, "height": 10, "fill": "#9090ff"},
+            {"type": "rectangle", "x": 185.73, "y": 20.25, "width": 3.87, "height": 10, "fill": "#8585ff"},
+            {"type": "rectangle", "x": 189.6, "y": 20.25, "width": 3.87, "height": 10, "fill": "#7a7aff"},
+            {"type": "rectangle", "x": 193.47, "y": 20.25, "width": 3.86, "height": 10, "fill": "#6f6fff"},
+            {"type": "rectangle", "x": 197.33, "y": 20.25, "width": 3.87, "height": 10, "fill": "#6464ff"},
+            {"type": "rectangle", "x": 201.2, "y": 20.25, "width": 3.87, "height": 10, "fill": "#5959ff"},
+            {"type": "rectangle", "x": 205.07, "y": 20.25, "width": 3.86, "height": 10, "fill": "#4e4eff"},
+            {"type": "rectangle", "x": 208.93, "y": 20.25, "width": 3.87, "height": 10, "fill": "#4343ff"},
+            {"type": "rectangle", "x": 212.8, "y": 20.25, "width": 3.87, "height": 10, "fill": "#3737ff"},
+            {"type": "rectangle", "x": 216.67, "y": 20.25, "width": 3.86, "height": 10, "fill": "#2c2cff"},
+            {"type": "rectangle", "x": 220.53, "y": 20.25, "width": 3.87, "height": 10, "fill": "#2121ff"},
+            {"type": "rectangle", "x": 224.4, "y": 20.25, "width": 3.87, "height": 10, "fill": "#1616ff"},
+            {"type": "rectangle", "x": 228.27, "y": 20.25, "width": 3.86, "height": 10, "fill": "#0b0bff"},
+            {"type": "rectangle", "x": 232.13, "y": 20.25, "width": 3.87, "height": 10, "fill": "#0000ff"},
+            {"type": "text", "text": "50", "x": 143.2, "y": 41.25, "anchor": "start", "fill": "muted"},
+            {"type": "text", "text": "100", "x": 236, "y": 41.25, "anchor": "end", "fill": "muted"}
+          ]
+        }
+      ],
+      "legend": {"title": "Load", "entries": [], "ramp": [{"label": "50", "color": "#ffffff"}, {"label": "100", "color": "#0000ff"}]}
+    }
+  },
+  {
+    "id": "amounts-on-one-side",
+    "about": "Ends left out are those of the amounts, and with all of them on one side of the midpoint the scale is that of the same ends written.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {"day": {"type": "string", "title": "Day"}, "n": {"type": "number", "title": "Load"}, "team": {"type": "string", "title": "Team"}}
+      },
+      "rows": [{"day": "D1", "team": "T", "n": 60}, {"day": "D2", "team": "T", "n": 75}, {"day": "D3", "team": "T", "n": 100}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"color": {"kind": "Visualization.DivergingScale", "domain": {"midpoint": {"value": 50}}}},
+        "marks": [
+          {
+            "kind": "Visualization.RectangleMark",
+            "x": {"expression": "row.day", "chain": {"root": "row", "path": ["day"]}},
+            "y": {"expression": "row.team", "chain": {"root": "row", "path": ["team"]}},
+            "color": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      }
+    },
+    "texts": [
+      ["D1", 400, 10],
+      ["D2", 400, 10],
+      ["D3", 400, 10],
+      ["T", 400, 5],
+      ["Day", 600, 18],
+      ["Team", 600, 24],
+      ["Load", 600, 24],
+      ["50", 400, 10],
+      ["100", 400, 15]
+    ],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "rectangle", "x": 34.5, "y": 10.25, "width": 29.23, "height": 87.75, "fill": "#ccccff", "datum": 0},
+            {"type": "rectangle", "x": 63.73, "y": 10.25, "width": 29.24, "height": 87.75, "fill": "#8080ff", "datum": 1},
+            {"type": "rectangle", "x": 92.97, "y": 10.25, "width": 29.23, "height": 87.75, "fill": "#0000ff", "datum": 2}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M34.5,98L122.2,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "D1", "x": 49.12, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "text", "text": "D2", "x": 78.35, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "text", "text": "D3", "x": 107.58, "y": 116.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M34.5,10.25L34.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "T", "x": 25.5, "y": 57.63, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Day", "x": 78.35, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Team", "x": 13.75, "y": 54.13, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "legend",
+          "children": [
+            {"type": "text", "text": "Load", "x": 143.2, "y": 13.75, "weight": 600, "fill": "text"},
+            {"type": "rectangle", "x": 143.2, "y": 20.25, "width": 3.87, "height": 10, "fill": "#ffffff"},
+            {"type": "rectangle", "x": 147.07, "y": 20.25, "width": 3.86, "height": 10, "fill": "#f4f4ff"},
+            {"type": "rectangle", "x": 150.93, "y": 20.25, "width": 3.87, "height": 10, "fill": "#e9e9ff"},
+            {"type": "rectangle", "x": 154.8, "y": 20.25, "width": 3.87, "height": 10, "fill": "#dedeff"},
+            {"type": "rectangle", "x": 158.67, "y": 20.25, "width": 3.86, "height": 10, "fill": "#d3d3ff"},
+            {"type": "rectangle", "x": 162.53, "y": 20.25, "width": 3.87, "height": 10, "fill": "#c8c8ff"},
+            {"type": "rectangle", "x": 166.4, "y": 20.25, "width": 3.87, "height": 10, "fill": "#bcbcff"},
+            {"type": "rectangle", "x": 170.27, "y": 20.25, "width": 3.86, "height": 10, "fill": "#b1b1ff"},
+            {"type": "rectangle", "x": 174.13, "y": 20.25, "width": 3.87, "height": 10, "fill": "#a6a6ff"},
+            {"type": "rectangle", "x": 178, "y": 20.25, "width": 3.87, "height": 10, "fill": "#9b9bff"},
+            {"type": "rectangle", "x": 181.87, "y": 20.25, "width": 3.86, "height": 10, "fill": "#9090ff"},
+            {"type": "rectangle", "x": 185.73, "y": 20.25, "width": 3.87, "height": 10, "fill": "#8585ff"},
+            {"type": "rectangle", "x": 189.6, "y": 20.25, "width": 3.87, "height": 10, "fill": "#7a7aff"},
+            {"type": "rectangle", "x": 193.47, "y": 20.25, "width": 3.86, "height": 10, "fill": "#6f6fff"},
+            {"type": "rectangle", "x": 197.33, "y": 20.25, "width": 3.87, "height": 10, "fill": "#6464ff"},
+            {"type": "rectangle", "x": 201.2, "y": 20.25, "width": 3.87, "height": 10, "fill": "#5959ff"},
+            {"type": "rectangle", "x": 205.07, "y": 20.25, "width": 3.86, "height": 10, "fill": "#4e4eff"},
+            {"type": "rectangle", "x": 208.93, "y": 20.25, "width": 3.87, "height": 10, "fill": "#4343ff"},
+            {"type": "rectangle", "x": 212.8, "y": 20.25, "width": 3.87, "height": 10, "fill": "#3737ff"},
+            {"type": "rectangle", "x": 216.67, "y": 20.25, "width": 3.86, "height": 10, "fill": "#2c2cff"},
+            {"type": "rectangle", "x": 220.53, "y": 20.25, "width": 3.87, "height": 10, "fill": "#2121ff"},
+            {"type": "rectangle", "x": 224.4, "y": 20.25, "width": 3.87, "height": 10, "fill": "#1616ff"},
+            {"type": "rectangle", "x": 228.27, "y": 20.25, "width": 3.86, "height": 10, "fill": "#0b0bff"},
+            {"type": "rectangle", "x": 232.13, "y": 20.25, "width": 3.87, "height": 10, "fill": "#0000ff"},
+            {"type": "text", "text": "50", "x": 143.2, "y": 41.25, "anchor": "start", "fill": "muted"},
+            {"type": "text", "text": "100", "x": 236, "y": 41.25, "anchor": "end", "fill": "muted"}
+          ]
+        }
+      ],
+      "legend": {"title": "Load", "entries": [], "ramp": [{"label": "50", "color": "#ffffff"}, {"label": "100", "color": "#0000ff"}]}
+    }
+  }
+]

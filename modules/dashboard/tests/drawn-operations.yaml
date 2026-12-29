@@ -1,0 +1,191 @@
+# An operations dashboard drawn whole for two callers: a panel per queue inside a section, tabs, a
+# note, a part of the interface no report can show, and costs of which each sees their own.
+kind: Telo.Application
+metadata: { name: DrawnOperationsTest, version: 1.0.0 }
+lang: en
+imports:
+  Assert: ../../assert
+  Authz: ../../authz
+  SemanticLayer: ../../semantic-layer
+  Visualization: ../../visualization
+  Dashboards: ../
+  Ui: ../../ui
+targets: [!ref report]
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: queues }
+source:
+  kind: Telo.Sequence
+  steps: []
+  outputs:
+    rows:
+      - { time: "2026-03-01T08:00:00Z", queue: billing, depth: 4 }
+      - { time: "2026-03-01T08:05:00Z", queue: billing, depth: 31 }
+      - { time: "2026-03-01T08:00:00Z", queue: mail, depth: 7 }
+      - { time: "2026-03-01T08:00:00Z", queue: a1, depth: 1 }
+      - { time: "2026-03-01T08:00:00Z", queue: a2, depth: 1 }
+      - { time: "2026-03-01T08:00:00Z", queue: a3, depth: 1 }
+      - { time: "2026-03-01T08:00:00Z", queue: a4, depth: 1 }
+      - { time: "2026-03-01T08:00:00Z", queue: zeta, depth: 1 }
+rows: !cel "result.rows"
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [time, queue, depth]
+    additionalProperties: false
+    properties:
+      time: { type: string, title: Time, format: date-time }
+      queue: { type: string, title: Queue }
+      depth: { type: [number, "null"], title: Waiting }
+timeDimension: time
+dimensions: { time: {}, queue: {} }
+measures: { depth: { kind: SemanticLayer.AggregateMeasure, aggregate: avg } }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: costs }
+source: { kind: Telo.Sequence, steps: [], outputs: { rows: [{ team: shared, monthly: 1200 }, { team: payments, monthly: 5400 }] } }
+rows: !cel "result.rows"
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [team, cost]
+    additionalProperties: false
+    properties:
+      team: { type: string, title: Team }
+      cost: { type: [number, "null"], title: Monthly cost }
+dimensions: { team: {} }
+measures:
+  cost: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: monthly }
+restriction: !cel >-
+  principal != null && principal.subject == 'ada' ? [] : [{'dimension': 'team', 'operator': 'eq', 'value': 'shared'}]
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+datasets: { queues: !ref queues, costs: !ref costs }
+composites: { metricsExplorer: !ref metricsExplorer }
+policy:
+  kind: Authz.CelPolicy
+  rules:
+    - { when: !cel "principal != null && principal.subject == 'ada'" }
+    # The mounts below admit nobody unsigned, so a null caller is the morning report.
+    - { when: !cel "action != 'dashboards.edit'" }
+dashboards:
+  - kind: Dashboards.Dashboard
+    name: operations
+    title: Operations
+    timeZone: Europe/Warsaw
+    weekStart: monday
+    reloadEvery: 30s
+    parameters:
+      queue: { type: string }
+      threshold: { type: integer, default: 25 }
+      detailed: { type: boolean, default: false }
+    controls:
+      - { kind: Dashboards.TextControl, parameter: queue }
+      - { kind: Dashboards.NumberControl, parameter: threshold }
+      - { kind: Dashboards.ToggleControl, parameter: detailed }
+    filters:
+      - { dataset: !ref queues, dimension: queue, operator: contains, parameter: queue }
+    cells:
+      - columns: 12
+        panel:
+          kind: Dashboards.SectionPanel
+          name: perQueue
+          title: { text: "Queues, {$queue}", values: { queue: !cel "parameters.queue != null ? parameters.queue : 'all queues'" } }
+          cells:
+            - panel:
+                kind: Dashboards.RepeatPanel
+                name: eachQueue
+                dataset: !ref queues
+                dimension: queue
+                limit: 6
+                columns: 6
+                panel:
+                  kind: Dashboards.ChartPanel
+                  name: depth
+                  title: { text: "{$queue}", values: { queue: !cel "repeat.queue" } }
+                  query:
+                    dataset: !ref queues
+                    dimensions: [time]
+                    grains: { time: auto }
+                    measures: [depth]
+                  chart:
+                    kind: Visualization.Plot
+                    marks:
+                      - { kind: Visualization.AreaMark, x: !cel "row.time", y: !cel "row.depth" }
+                      - { kind: Visualization.RuleMark, y: !cel "parameters.threshold", label: Alert }
+      - columns: 12
+        panel:
+          kind: Dashboards.TabsPanel
+          name: more
+          tabs:
+            - title: Costs
+              cells:
+                - columns: 8
+                  panel:
+                    kind: Dashboards.ChartPanel
+                    name: costs
+                    title: Monthly cost by team
+                    query: { dataset: !ref costs, dimensions: [team], measures: [cost] }
+                    chart:
+                      kind: Visualization.Plot
+                      coordinates: { kind: Visualization.PolarCoordinates, innerRadius: 0.6 }
+                      marks: [{ kind: Visualization.SectorMark, angle: !cel "row.cost", color: !cel "row.team" }]
+                - columns: 4
+                  panel: { kind: Dashboards.TextPanel, name: note, title: About, text: "Costs come from **last month's** invoice." }
+            - title: Metrics
+              cells:
+                - columns: 12
+                  panel: { kind: Dashboards.CompositePanel, name: explorer, title: Metrics, composite: !ref metricsExplorer }
+---
+kind: Ui.View
+metadata: { name: metricsExplorer }
+content: { kind: Ui.Text, text: Metrics }
+---
+kind: Telo.Sequence
+metadata: { name: report }
+steps:
+  - name: whole
+    invoke: &draw { kind: Dashboards.RenderDashboard, catalog: !ref catalog }
+    inputs: { dashboard: operations, principal: null, timeZone: UTC }
+  - name: billing
+    invoke: *draw
+    inputs: { dashboard: operations, parameters: { queue: bill, threshold: 40 }, principal: { subject: ada, issuer: null, kind: user, claims: {}, scopes: [], roles: [], permissions: [], org: null, amr: [], acr: null, sessionId: null, authenticatedAt: null, via: test } }
+  - name: drawn
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        titles: !cel "[steps.whole.result.title, steps.whole.result.timeZone, steps.billing.result.title, steps.billing.result.panels[0].title]"
+        # Six queues of seven, two a row over the whole page, in one grid.
+        whole: !cel "steps.whole.result.panels.map(p, [p.path, p.title, p.parent, p.grid, p.row, p.column, p.columns])"
+        repeated: !cel "steps.whole.result.panels.filter(p, p.path == 'perQueue.eachQueue.depth').map(p, [p.repeat['perQueue.eachQueue'], p.picture != null ? int(p.picture.width) : 0])"
+        truncated: !cel "steps.whole.result.panels.filter(p, p.truncated).map(p, p.path)"
+        tabs: !cel "steps.whole.result.panels.filter(p, p.parent == 8).map(p, [p.path, steps.whole.result.panels[8].tabs[p.grid]])"
+        others: !cel "steps.whole.result.panels.filter(p, p.path in ['more.note', 'more.explorer', 'perQueue.eachQueue']).map(p, [p.text, p.drawable])"
+        costs: !cel "[steps.whole, steps.billing].map(step, step.result.panels.filter(p, p.path == 'more.costs')[0].rows)"
+        billing: !cel "steps.billing.result.panels.filter(p, p.path.startsWith('perQueue.')).map(p, [p.title, p.truncated])"
+        failures: !cel "(steps.whole.result.panels + steps.billing.result.panels).filter(p, p.failure != null).map(p, p.failure)"
+      expected:
+        titles: [Operations, Europe/Warsaw, Operations, "Queues, bill"]
+        whole:
+          - [perQueue, "Queues, all queues", null, 0, 1, 1, 12]
+          - [perQueue.eachQueue, null, 0, 0, 1, 1, 12]
+          - [perQueue.eachQueue.depth, a1, 1, 0, 1, 1, 6]
+          - [perQueue.eachQueue.depth, a2, 1, 0, 1, 7, 6]
+          - [perQueue.eachQueue.depth, a3, 1, 0, 2, 1, 6]
+          - [perQueue.eachQueue.depth, a4, 1, 0, 2, 7, 6]
+          - [perQueue.eachQueue.depth, billing, 1, 0, 3, 1, 6]
+          - [perQueue.eachQueue.depth, mail, 1, 0, 3, 7, 6]
+          - [more, null, null, 0, 2, 1, 12]
+          - [more.costs, Monthly cost by team, 8, 0, 1, 1, 8]
+          - [more.note, About, 8, 0, 1, 9, 4]
+          - [more.explorer, Metrics, 8, 1, 1, 1, 12]
+        repeated: [[a1, 592], [a2, 592], [a3, 592], [a4, 592], [billing, 592], [mail, 592]]
+        truncated: [perQueue.eachQueue]
+        tabs: [[more.costs, Costs], [more.note, Costs], [more.explorer, Metrics]]
+        others: [[null, true], ["Costs come from **last month's** invoice.", true], [null, false]]
+        costs: [[{ team: shared, cost: 1200 }], [{ team: payments, cost: 5400 }, { team: shared, cost: 1200 }]]
+        billing: [[null, false], [billing, false]]
+        failures: []

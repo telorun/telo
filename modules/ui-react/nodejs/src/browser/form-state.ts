@@ -1,4 +1,5 @@
 import { readKeptRange } from "./date-ranges.js";
+import { holdsInstants, instantsReversed, readInstantRange } from "./range-instants.js";
 import { browserStorage } from "./filter-state.js";
 import { validate, type JsonSchema } from "./validation.js";
 
@@ -27,8 +28,12 @@ export type KeptRanges = Readonly<Record<string, readonly string[]>>;
 /** Whether a value kept for a property can be read back: a date range's held
  *  to its presets, any other to the property's interpreted profile. */
 export function keepable(schema: JsonSchema, ranges: KeptRanges, property: string, value: unknown): boolean {
-  if (Object.hasOwn(ranges, property)) return readKeptRange(value, ranges[property]) !== undefined;
   const declared = (schema.properties as Record<string, JsonSchema> | undefined)?.[property] ?? {};
+  if (Object.hasOwn(ranges, property)) {
+    if (readKeptRange(value, ranges[property]) !== undefined) return true;
+    const instants = holdsInstants(declared) ? readInstantRange(value, "UTC") : undefined;
+    return instants !== undefined && !instantsReversed(instants);
+  }
   return validate(declared, value).length === 0;
 }
 

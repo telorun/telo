@@ -42,6 +42,8 @@ import {
   isCelTypeValue,
   isCelUint,
 } from "./cel-value.js";
+import type { CelCostBudget } from "./evaluation-cost.js";
+import { chargeCompared, valueCostSize } from "./evaluation-cost.js";
 import { timestampNanos } from "./timestamp-value.js";
 
 /** The int64 and uint64 extremes as doubles. Each reads as the nearest double there is. */
@@ -140,9 +142,18 @@ export type ConstructibleFields = (typeName: string) => ReadonlySet<string> | un
 /**
  * CEL equality: by value, across the numeric types, and `false` across unrelated ones. A
  * value of a constructible type compares by type, by which declared fields are present, and
- * field by field.
+ * field by field. A `costBudget` is charged for what the comparison reads of a container or a
+ * long text, as it reads it.
  */
-export function celEqual(left: CelValue, right: CelValue, constructible?: ConstructibleFields): boolean {
+export function celEqual(
+  left: CelValue,
+  right: CelValue,
+  constructible?: ConstructibleFields,
+  costBudget?: CelCostBudget,
+): boolean {
+  if (costBudget !== undefined && typeof left === "string" && typeof right === "string" && left.length === right.length) {
+    chargeCompared(costBudget, left);
+  }
   // One identical primitive is equal to itself, and the two edges agree: `-0 === 0` and CEL
   // says they are equal, `NaN !== NaN` and CEL says they are not — so the slow path below
   // answers NaN correctly after this check declines it.
@@ -156,6 +167,7 @@ export function celEqual(left: CelValue, right: CelValue, constructible?: Constr
     case "string":
       return left === right;
     case "bytes":
+      chargeCompared(costBudget, left as Uint8Array);
       return compareBytes(left as Uint8Array, right as Uint8Array) === 0;
     case "google.protobuf.Timestamp":
       return timestampNanos(left as never) === timestampNanos(right as never);
@@ -164,17 +176,17 @@ export function celEqual(left: CelValue, right: CelValue, constructible?: Constr
     case "type":
       return isCelTypeValue(left) && isCelTypeValue(right) && left.name === right.name;
     case "list":
-      return equalLists(left as readonly CelValue[], right as readonly CelValue[], constructible);
+      return equalLists(left as readonly CelValue[], right as readonly CelValue[], constructible, costBudget);
     case "map":
-      return equalMaps(left, right, constructible);
+      return equalMaps(left, right, constructible, costBudget);
     case "optional":
-      return equalOptionals(left, right, constructible);
+      return equalOptionals(left, right, constructible, costBudget);
     default: {
       // A host's own named type. A constructible one is its fields; any other is equal
       // when the host's operator says so, which it registers itself, and with none
       // registered identity is all this engine knows.
       const fields = leftType === undefined ? undefined : constructible?.(leftType);
-      return fields ? equalFields(left, right, fields, constructible) : left === right;
+      return fields ? equalFields(left, right, fields, constructible, costBudget) : left === right;
     }
   }
 }
@@ -184,13 +196,14 @@ function equalFields(
   right: CelValue,
   fields: ReadonlySet<string>,
   constructible: ConstructibleFields | undefined,
+  costBudget: CelCostBudget | undefined,
 ): boolean {
   const a = left as unknown as Readonly<Record<string, CelValue>>;
   const b = right as unknown as Readonly<Record<string, CelValue>>;
   for (const field of fields) {
     const inLeft = Object.prototype.hasOwnProperty.call(a, field);
     if (inLeft !== Object.prototype.hasOwnProperty.call(b, field)) return false;
-    if (inLeft && !celEqual(a[field]!, b[field]!, constructible)) return false;
+    if (inLeft && !celEqual(a[field]!, b[field]!, constructible, costBudget)) return false;
   }
   return true;
 }
@@ -199,9 +212,11 @@ function equalLists(
   left: readonly CelValue[],
   right: readonly CelValue[],
   constructible: ConstructibleFields | undefined,
+  costBudget: CelCostBudget | undefined,
 ): boolean {
   if (left.length !== right.length) return false;
-  return left.every((value, at) => celEqual(value, right[at]!, constructible));
+  costBudget?.charge(left.length);
+  return left.every((value, at) => celEqual(value, right[at]!, constructible, costBudget));
 }
 
 /** Every key of a map, as the pairs equality walks. */
@@ -217,19 +232,30 @@ function mapPairs(value: CelValue): Map<CelMapKey, CelValue> | undefined {
   return undefined;
 }
 
-function equalMaps(left: CelValue, right: CelValue, constructible: ConstructibleFields | undefined): boolean {
+function equalMaps(
+  left: CelValue,
+  right: CelValue,
+  constructible: ConstructibleFields | undefined,
+  costBudget: CelCostBudget | undefined,
+): boolean {
+  costBudget?.charge(valueCostSize(left) + valueCostSize(right));
   const a = mapPairs(left);
   const b = mapPairs(right);
   if (!a || !b || a.size !== b.size) return false;
   for (const [identity, value] of a) {
     if (!b.has(identity)) return false;
-    if (!celEqual(value, b.get(identity)!, constructible)) return false;
+    if (!celEqual(value, b.get(identity)!, constructible, costBudget)) return false;
   }
   return true;
 }
 
-function equalOptionals(left: CelValue, right: CelValue, constructible: ConstructibleFields | undefined): boolean {
+function equalOptionals(
+  left: CelValue,
+  right: CelValue,
+  constructible: ConstructibleFields | undefined,
+  costBudget: CelCostBudget | undefined,
+): boolean {
   if (!isCelOptional(left) || !isCelOptional(right)) return false;
   if (left.present !== right.present) return false;
-  return !left.present || celEqual(left.held as CelValue, right.held as CelValue, constructible);
+  return !left.present || celEqual(left.held as CelValue, right.held as CelValue, constructible, costBudget);
 }

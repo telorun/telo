@@ -1,0 +1,13 @@
+kind: Telo.Application
+metadata: { name: EarlierScene, version: 1.0.0 }
+imports:
+  StaleMarks: ../../../../visualization/tests/__fixtures__/stale-marks
+  SvgChart: ../../../
+  Visualization: ../../../../visualization
+targets: []
+---
+kind: SvgChart.Render
+metadata: { name: drawn }
+inputType: { kind: Telo.JsonSchema, schema: { type: object, required: [rows], properties: { rows: { type: array, items: { type: object, required: [x], properties: { x: { type: number } } } } } } }
+rows: !path "inputs.rows"
+chart: { kind: Visualization.Plot, marks: [{ kind: Visualization.CustomMark, mark: !ref StaleMarks.earlier, channels: { x: { value: !cel "row.x" } } }] }

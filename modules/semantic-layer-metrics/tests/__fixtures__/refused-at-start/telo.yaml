@@ -1,0 +1,18 @@
+kind: Telo.Application
+metadata: { name: UnboundedSource, version: 1.0.0 }
+imports:
+  Fixture: ../half-bounded
+  SemanticLayer: ../../../../semantic-layer
+  SemanticLayerMetrics: ../../..
+targets: []
+---
+kind: Fixture.Source
+metadata: { name: store }
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: queues }
+source: !ref store
+model: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false, properties: { time: { type: string, format: date-time } } } }
+timeDimension: time
+dimensions: { time: {} }
+measures: {}

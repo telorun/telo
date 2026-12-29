@@ -1,0 +1,1203 @@
+kind: Telo.Library
+lang: en
+metadata:
+  name: Dashboards
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Visualization, Data]
+  description: >-
+    Dashboards declared as data: charts, figures, tables and notes on a grid, sharing
+    a period, a region or any other parameter that controls change and pressing a chart
+    writes. Every name a panel, control or filter uses is checked before the
+    application runs, and its users can save dashboards of their own, checked alike,
+    versioned, restored and allowed by a policy.
+requires: { telo: ">=unreleased" }
+imports: { Visualization: ../visualization, SemanticLayer: ../semantic-layer, SvgChart: ../svg-chart, Ui: ../ui, Auth: ../auth }
+exports:
+  kinds: [Dashboard, Panel, ChartPanel, TextPanel, CompositePanel, SectionPanel, TabsPanel, RepeatPanel, Control, DateRangeControl, ChoiceControl, TextControl, NumberControl, ToggleControl, Catalog, Store, SaveDashboard, RemoveDashboard, ListDashboards, GetDashboard, ListVersions, RestoreVersion, RenderDashboard]
+  resources: [Cell, Actor, DrawnPanel]
+  # What a store implements (docs/store-contract.md), and the one entry a dashboard is read through.
+  code:
+    - { specifier: "@telorun/dashboard", format: js, path: ./nodejs/dashboard.mjs, source: ./nodejs/src/index.ts }
+---
+kind: Telo.JsonSchema
+metadata: { name: Actor }
+schema:
+  title: Actor
+  description: Who saved a version or owns a dashboard. Where nobody was signed in, null stands in its place.
+  type: object
+  additionalProperties: false
+  required: [kind, issuer, id]
+  properties:
+    kind: { title: Kind, description: Whether it is a person or a service., enum: [user, system] }
+    issuer: { title: Issuer, description: "The authority that vouched for it, or null.", type: [string, "null"] }
+    id: { title: Id, description: What the issuer calls it., type: string, minLength: 1 }
+  examples: [{ kind: user, issuer: null, id: ada }]
+---
+kind: Telo.JsonSchema
+metadata: { name: Cell }
+schema:
+  title: Cell
+  description: One cell of the grid, the panel in it and how many of the 12 columns it takes.
+  type: object
+  additionalProperties: false
+  required: [panel]
+  properties:
+    columns: { $ref: "telo://Ui/GridCell#/properties/columns" }
+    compactColumns: { $ref: "telo://Ui/GridCell#/properties/compactColumns" }
+    panel: { title: Panel, description: What the cell shows., x-telo-ref: { kind: Self.Panel, use: schema } }
+  examples: [{ columns: 6, compactColumns: 12, panel: { kind: Dashboards.TextPanel, name: welcome, text: Add your charts here. } }]
+---
+kind: Telo.Abstract
+metadata:
+  name: Panel
+  description: >-
+    One titled part of a dashboard: a chart, a note, a group of others. Its name is unique
+    among the panels beside it and stays the same while its title changes.
+extends: Telo.Provider
+schema:
+  type: object
+  required: [name]
+  properties:
+    name: { title: Name, description: "What the panel is addressed by, unique among the panels beside it.", type: string, pattern: "^[A-Za-z][A-Za-z0-9_-]*$", maxLength: 128 }
+    title: { title: Title, description: "What the panel is headed by, over the dashboard's `parameters`.", $ref: "telo://Ui/BoundText" }
+    description: { title: Description, description: "What the panel shows, for a viewer who asks.", $ref: "telo://Ui/BoundText" }
+  x-telo-context:
+    type: object
+    additionalProperties:
+      x-telo-context-eval: [delegated, runtime]
+      x-telo-context-from-referrer: "*"
+      x-telo-context-withheld: a panel reads only what is bound where it is placed.
+---
+kind: Telo.Definition
+metadata:
+  name: ChartPanel
+  description: >-
+    A chart over the answer of one question to a dataset, with others drawn over it on
+    the same axes. Follows every filter of the dashboard on its datasets but those it leaves out.
+extends: Self.Panel
+controllers: [pkg:telo/local/js?path=./nodejs/dashboard.mjs&local_path=./nodejs/src/index.ts#ChartPanel]
+schema:
+  type: object
+  additionalProperties: false
+  required: [query, chart]
+  examples:
+    - name: revenueByRegion
+      title: Revenue by region
+      query: { dataset: !ref sales, dimensions: [region], measures: [revenue] }
+      chart:
+        kind: Visualization.Plot
+        marks: [{ kind: Visualization.BarMark, x: !cel "row.revenue", y: !cel "row.region" }]
+      unfilteredBy: [region]
+  properties:
+    query:
+      $ref: "telo://SemanticLayer/QueryDefinition"
+      properties:
+        dimensions: { items: { x-telo-known-values: { keysOf: /query/dataset/dimensions } } }
+        measures: { items: { x-telo-known-values: { keysOf: /query/dataset/measures } } }
+        filters: { items: { properties: { dimension: { x-telo-known-values: { keysOf: /query/dataset/dimensions } } } } }
+        comparison: { properties: { dimension: { x-telo-known-values: { keysOf: /query/dataset/dimensions } } } }
+    chart:
+      title: Chart
+      description: How the rows are drawn, over `row`, one of them, and `previous`, the same row in the compared period or null.
+      x-telo-ref: { kind: Visualization.Chart, use: schema }
+      x-telo-context: &rowOfQuery
+        type: object
+        properties:
+          row: { x-telo-context-from: query, x-telo-context-eval: delegated, type: object, properties: {}, additionalProperties: false }
+          previous: { x-telo-context-from: query, x-telo-context-eval: delegated, type: [object, "null"], properties: {}, additionalProperties: false }
+    overlays:
+      title: Overlays
+      description: Answers of other questions drawn over the chart on its axes. What falls outside them is not drawn.
+      type: array
+      maxItems: 10
+      items:
+        type: object
+        additionalProperties: false
+        required: [query, marks]
+        properties:
+          query: { $ref: "telo://SemanticLayer/QueryDefinition" }
+          marks:
+            title: Marks
+            description: The layers drawn, over `row` and `previous` of this overlay's own answer.
+            type: array
+            minItems: 1
+            items: { x-telo-ref: { kind: Visualization.Mark, use: schema } }
+            x-telo-context: *rowOfQuery
+    unfilteredBy:
+      title: Unfiltered by
+      description: Parameters whose filters the panel and its overlays ignore.
+      type: array
+      uniqueItems: true
+      items: { type: string }
+    to:
+      title: To
+      description: Where pressing a datum leads, over its `row`.
+      x-telo-ref: { kind: Ui.Destination, use: schema }
+      x-telo-context: *rowOfQuery
+  x-telo-resource-rules:
+    - resolve: [/chart]
+      kinds: { sharedScales: Visualization.Plot }
+      in: /overlays
+      condition: !cel "satisfies(self.chart, kinds.sharedScales)"
+      code: VISUALIZATION_SCALE_MISMATCH
+      message: The overlay is drawn over a chart that has no axes to share. Draw it over a `Plot`, or in a panel of its own.
+    # A kind built on `Plot` that offers no `marks` may fix a map out of sight, so it is passed over.
+    - resolve: [/chart/coordinates, "/overlays/*/marks/*"]
+      kinds: { plot: Visualization.Plot, outlines: Visualization.ShapeMark, map: Visualization.GeographicCoordinates }
+      in: "/overlays/*/marks"
+      condition: !cel >-
+        !satisfies(this, kinds.outlines) || !satisfies(self.chart, kinds.plot) || !has(self.chart.marks)
+        || (has(self.chart.coordinates) && satisfies(self.chart.coordinates, kinds.map))
+      code: VISUALIZATION_COORDINATES_MISMATCH
+      message: >-
+        The mark draws the outlines of a map over a plot that is none. Give the plot `coordinates` of the kind `GeographicCoordinates`,
+        or draw the rows with another mark.
+    # The rules below judge every query of the panel, its own and each overlay's. A name the own query
+    # misspells is `VALUE_UNKNOWN` where it is written, so it is passed over, in an overlay repeating it too.
+    - in: "(/overlays/*)*"
+      resolve: [/query/dataset, "/overlays/*/query/dataset"]
+      condition: !cel >-
+        key != 'query'
+        || cel.bind(written, (has(self.query.dimensions) ? self.query.dimensions : [])
+             + (has(self.query.filters) ? self.query.filters.map(f, f.dimension) : [])
+             + (has(self.query.comparison) ? [self.query.comparison.dimension] : []),
+           (!has(this.dimensions) || this.dimensions.all(n, n in this.dataset.dimensions || (n in written && !(n in self.query.dataset.dimensions))))
+           && (!has(this.filters) || this.filters.all(f, f.dimension in this.dataset.dimensions || (f.dimension in written && !(f.dimension in self.query.dataset.dimensions))))
+           && (!has(this.comparison) || this.comparison.dimension in this.dataset.dimensions
+                || (this.comparison.dimension in written && !(this.comparison.dimension in self.query.dataset.dimensions)))
+           && (!has(this.measures) || this.measures.all(n, n in this.dataset.measures
+                || (has(self.query.measures) && n in self.query.measures && !(n in self.query.dataset.measures))))
+           && (!has(this.sort) || this.sort.all(s, (has(this.dimensions) && s.property in this.dimensions) || (has(this.measures) && s.property in this.measures))))
+      code: SEMANTIC_LAYER_FIELD_UNKNOWN
+      message: !interpolate >-
+        The query names a dimension or measure its dataset does not declare, or sorts by one it does not ask for. The dataset has the
+        dimensions ${{ this.dataset.dimensions.map(n, n).join(', ') }} and ${{ size(this.dataset.measures) == 0 ? 'no measures' : 'the measures ' + this.dataset.measures.map(n, n).join(', ') }}.
+    - in: "(/overlays/*)*"
+      resolve: [/query/dataset/model, "/overlays/*/query/dataset/model"]
+      condition: !cel >-
+        key != 'query' || !has(this.grains)
+        || this.grains.all(n, has(this.dimensions) && n in this.dimensions
+             && (!has(this.dataset.model.schema.properties) || !(n in this.dataset.model.schema.properties)
+                 || cel.bind(p, this.dataset.model.schema.properties[n],
+                      '$ref' in p || 'x-telo-type' in p || 'anyOf' in p || ('format' in p && p.format in ['date', 'date-time']))))
+      code: SEMANTIC_LAYER_GRAIN_INVALID
+      message: >-
+        The query gives a grain to a dimension it does not group by, or to one that is no date or time. Add the dimension to
+        `dimensions`, or remove the grain.
+    - in: "(/overlays/*)*"
+      resolve: [/query/dataset/model, "/overlays/*/query/dataset/model"]
+      condition: !cel >-
+        key != 'query' || !has(this.comparison)
+        || !has(this.dataset.model.schema.properties) || !(this.comparison.dimension in this.dataset.model.schema.properties)
+        || cel.bind(p, this.dataset.model.schema.properties[this.comparison.dimension],
+             '$ref' in p || 'x-telo-type' in p || 'anyOf' in p || ('format' in p && p.format in ['date', 'date-time']))
+           && ((has(this.grains) && this.grains.exists(n, n == this.comparison.dimension))
+               || !has(this.dimensions) || !(this.comparison.dimension in this.dimensions)
+               || cel.bind(p, this.dataset.model.schema.properties[this.comparison.dimension],
+                    !('format' in p && p.format == 'date-time')
+                    && !('x-telo-type' in p && (type(p['x-telo-type']) == string ? p['x-telo-type'] : p['x-telo-type'].name) == 'Telo.Timestamp')))
+      code: SEMANTIC_LAYER_COMPARISON_INVALID
+      message: !interpolate >-
+        The query compares along '${{ this.comparison.dimension }}', ${{ has(this.dimensions) && this.comparison.dimension in this.dimensions
+        && cel.bind(p, this.dataset.model.schema.properties[this.comparison.dimension],
+        ('format' in p && p.format == 'date-time') || 'x-telo-type' in p)
+        ? 'which it groups by as single instants, so nothing stands beside them. Give it a grain, such as `day`.'
+        : 'which is no date or time, so no earlier period can be found.' }}
+    # A limit the dataset does not write is its schema's default, which a rule does not see.
+    - in: "(/overlays/*)*"
+      resolve: [/query/dataset, "/overlays/*/query/dataset"]
+      condition: !cel >-
+        key != 'query'
+        || ((!has(this.dimensions)
+             || size(this.dimensions) <= (has(this.dataset.limits) && has(this.dataset.limits.dimensions) ? this.dataset.limits.dimensions : 8))
+            && (!has(this.measures)
+                || size(this.measures) <= (has(this.dataset.limits) && has(this.dataset.limits.measures) ? this.dataset.limits.measures : 20)))
+      code: SEMANTIC_LAYER_LIMIT_EXCEEDED
+      message: >-
+        The query asks for more dimensions or measures than its dataset's `limits` allow in one question. Ask for fewer, or raise the limit
+        where the dataset is declared.
+---
+kind: Telo.Definition
+metadata:
+  name: TextPanel
+  description: >-
+    A note on a dashboard, written in Markdown: an explanation, a contact, a link. Its
+    text may read the dashboard's parameters.
+extends: Self.Panel
+controllers: [pkg:telo/local/js?path=./nodejs/dashboard.mjs&local_path=./nodejs/src/index.ts#TextPanel]
+schema:
+  type: object
+  additionalProperties: false
+  required: [text]
+  examples: [{ name: note, title: About, text: "Costs come from **last month's** invoice." }]
+  properties:
+    text: { title: Text, description: "The note as Markdown, over the dashboard's `parameters`.", $ref: "telo://Ui/BoundText" }
+---
+kind: Telo.Definition
+metadata:
+  name: CompositePanel
+  description: >-
+    Any part of a user interface placed on a dashboard, such as a list of records. The
+    dashboard's filters do not reach it.
+extends: Self.Panel
+controllers: [pkg:telo/local/js?path=./nodejs/dashboard.mjs&local_path=./nodejs/src/index.ts#CompositePanel]
+schema:
+  type: object
+  additionalProperties: false
+  required: [composite]
+  examples: [{ name: tickets, title: Open tickets, composite: !ref ticketList }]
+  properties:
+    composite: { title: Composite, description: What the panel shows., x-telo-ref: { kind: Ui.Composite, use: call } }
+---
+kind: Telo.Definition
+metadata:
+  name: SectionPanel
+  description: >-
+    Panels grouped under a title that folds them away. A folded section reads nothing until
+    it is opened.
+extends: Self.Panel
+controllers: [pkg:telo/local/js?path=./nodejs/dashboard.mjs&local_path=./nodejs/src/index.ts#SectionPanel]
+schema:
+  type: object
+  additionalProperties: false
+  required: [title, cells]
+  examples: [{ name: perQueue, title: Queues, open: false, cells: [{ columns: 6, panel: !ref depth }] }]
+  properties:
+    open: { title: Open, description: Whether it starts unfolded., type: boolean, default: true }
+    cells: { title: Cells, description: The grid of the section., type: array, items: { $ref: "telo://Self/Cell" } }
+  x-telo-resource-rules:
+    - in: /cells
+      resolve: [/cells/*/panel]
+      groupBy: !cel "has(this.panel) && has(this.panel.name) ? [this.panel.name] : []"
+      condition: !cel "group.size() == 1"
+      code: DASHBOARD_PANEL_NAME_DUPLICATE
+      message: !interpolate "The cell holds '${{ this.panel.name }}' beside another panel of that name. Give each a name of its own."
+---
+kind: Telo.Definition
+metadata:
+  name: TabsPanel
+  description: >-
+    Several grids of panels in one place, one chosen at a time by its tab. Only the
+    chosen one is read.
+extends: Self.Panel
+controllers: [pkg:telo/local/js?path=./nodejs/dashboard.mjs&local_path=./nodejs/src/index.ts#TabsPanel]
+schema:
+  type: object
+  additionalProperties: false
+  required: [tabs]
+  examples: [{ name: more, tabs: [{ title: Costs, cells: [{ panel: !ref costs }] }] }]
+  properties:
+    tabs:
+      title: Tabs
+      description: The tabs, in order.
+      type: array
+      minItems: 1
+      items:
+        type: object
+        additionalProperties: false
+        required: [title, cells]
+        properties:
+          title: { title: Title, description: "What the tab says, over the dashboard's `parameters`.", $ref: "telo://Ui/BoundText" }
+          cells: { title: Cells, description: The grid under the tab., type: array, items: { $ref: "telo://Self/Cell" } }
+  x-telo-resource-rules:
+    # A tab has no name, so the panels of all of them stand side by side.
+    - in: /tabs/*/cells
+      resolve: [/tabs/*/cells/*/panel]
+      groupBy: !cel "has(this.panel) && has(this.panel.name) ? [this.panel.name] : []"
+      condition: !cel "group.size() == 1"
+      code: DASHBOARD_PANEL_NAME_DUPLICATE
+      message: !interpolate "The cell holds '${{ this.panel.name }}' beside another panel of that name. Give each a name of its own."
+---
+kind: Telo.Definition
+metadata:
+  name: RepeatPanel
+  description: >-
+    Draws one panel once for each value of a dimension, such as a chart per queue or per
+    region, each filtered to its value.
+extends: Self.Panel
+controllers: [pkg:telo/local/js?path=./nodejs/dashboard.mjs&local_path=./nodejs/src/index.ts#RepeatPanel]
+schema:
+  type: object
+  additionalProperties: false
+  required: [dataset, dimension, panel]
+  examples: [{ name: eachQueue, dataset: !ref queues, dimension: queue, limit: 6, columns: 6, panel: !ref depth }]
+  properties:
+    dataset: { title: Dataset, description: The dataset whose values are taken., x-telo-ref: { kind: SemanticLayer.Dataset, use: dependency } }
+    dimension:
+      title: Dimension
+      description: The dimension whose values the panel is drawn for, in ascending order.
+      type: string
+      x-telo-known-values: { keysOf: /dataset/dimensions }
+      x-telo-synthesized-schema: { pick: { merge: [{ schema: { type: object } }, { from: 1/dataset/model }] }, names: { at: "0" } }
+    limit: { title: Limit, description: The most values drawn. Past it the panel says that only the first are shown., type: integer, minimum: 1, maximum: 100, default: 20 }
+    columns: { $ref: "telo://Ui/GridCell#/properties/columns" }
+    compactColumns: { $ref: "telo://Ui/GridCell#/properties/compactColumns" }
+    panel:
+      title: Panel
+      description: "What is drawn for each value, which it reads as `repeat.<dimension>`."
+      x-telo-ref: { kind: Self.Panel, use: schema }
+      x-telo-context:
+        type: object
+        properties:
+          # The nearest repeat's own value; one around it is not in scope.
+          repeat: { x-telo-context-from: dimension, x-telo-context-eval: [delegated, runtime], type: object, properties: {}, additionalProperties: false }
+---
+kind: Telo.Abstract
+metadata:
+  name: Control
+  description: >-
+    What a viewer changes a dashboard's parameters with: a period, a choice, a text, a
+    number or a switch.
+extends: Telo.Provider
+schema:
+  type: object
+  properties:
+    label: { title: Label, description: "What the control says. Omitted, the title of its parameter, or its name.", $ref: "telo://manifest#/$defs/Text", x-telo-text-values: {} }
+---
+kind: Telo.Definition
+metadata:
+  name: DateRangeControl
+  description: >-
+    Chooses a period, one of a list by name or two days, and writes its start and the instant after its end to two parameters.
+extends: Self.Control
+controllers: [pkg:telo/local/js?path=./nodejs/dashboard.mjs&local_path=./nodejs/src/index.ts#DateRangeControl]
+schema:
+  type: object
+  additionalProperties: false
+  required: [from, to]
+  examples: [{ from: from, to: to, default: thisYear, presets: !ref periods }]
+  properties:
+    from: { title: From, description: "The parameter written with the period's start.", type: string }
+    to: { title: To, description: The parameter written with the instant after its end., type: string }
+    default: { title: Default, description: "The name of the period shown at first. Omitted, the presets' own, or none.", type: string }
+    presets: { title: Presets, description: "The periods offered by name. Omitted, a common list.", x-telo-ref: { kind: Ui.DateRangePresets, use: schema } }
+  x-telo-resource-rules:
+    # Without `presets`, the list the controller offers. A library's own presets may hold theirs out of sight.
+    - resolve: [/presets]
+      condition: !cel >-
+        !has(self.default)
+        || (has(self.presets)
+            ? !has(self.presets.items) || self.presets.items.exists(p, p.name == self.default)
+            : self.default in ['last60Minutes', 'last4Hours', 'last24Hours', 'today', 'yesterday', 'last7Days', 'last30Days', 'thisWeek', 'lastWeek', 'thisMonth', 'lastMonth', 'thisQuarter', 'thisYear', 'lastYear'])
+      code: UI_DATE_RANGE_PRESET_UNKNOWN
+      message: !interpolate >-
+        The control starts at the period '${{ self.default }}', which it does not offer. It offers ${{ has(self.presets) ? self.presets.items.map(p, p.name).join(', ')
+        : ['last60Minutes', 'last4Hours', 'last24Hours', 'today', 'yesterday', 'last7Days', 'last30Days', 'thisWeek', 'lastWeek', 'thisMonth', 'lastMonth', 'thisQuarter', 'thisYear', 'lastYear'].join(', ') }}.
+        Name one of these, or remove `default`.
+  x-telo-referrer-rules:
+    - referrer: Self.Dashboard
+      condition: !cel >-
+        [self.from, self.to].all(name, !(name in (has(referrer.parameters) ? referrer.parameters : {}))
+          || cel.bind(taken, referrer.parameters[name], taken.type == 'string' && 'format' in taken && taken.format == 'date-time'))
+      code: DASHBOARD_PARAMETER_TYPE_MISMATCH
+      message: >-
+        The control writes instants, and a parameter it names holds none. Declare both as `{ type: string, format: date-time }`.
+    - referrer: Self.Dashboard
+      resolveSelf: [/presets]
+      condition: !cel "!has(self.presets) || (has(self.presets.weekStart) ? self.presets.weekStart : 'monday') == (has(referrer.weekStart) ? referrer.weekStart : 'monday')"
+      code: DASHBOARD_WEEK_START_MISMATCH
+      message: !interpolate >-
+        The control offers periods whose weeks start on ${{ (has(self.presets.weekStart) ? self.presets.weekStart : 'monday') }}, and the dashboard's start on
+        ${{ (has(referrer.weekStart) ? referrer.weekStart : 'monday') }}. Write the same `weekStart` on both.
+---
+kind: Telo.Definition
+metadata:
+  name: ChoiceControl
+  description: >-
+    Chooses one of the values a dimension has, narrowed by the filters on the other parameters.
+extends: Self.Control
+controllers: [pkg:telo/local/js?path=./nodejs/dashboard.mjs&local_path=./nodejs/src/index.ts#ChoiceControl]
+schema:
+  type: object
+  additionalProperties: false
+  required: [parameter, dataset, dimension]
+  examples: [{ parameter: region, dataset: !ref sales, dimension: region }]
+  properties:
+    parameter: { title: Parameter, description: The parameter written., type: string }
+    dataset: { title: Dataset, description: The dataset whose values are offered., x-telo-ref: { kind: SemanticLayer.Dataset, use: dependency } }
+    dimension: { title: Dimension, description: The dimension whose values are offered., type: string, x-telo-known-values: { keysOf: /dataset/dimensions } }
+  x-telo-referrer-rules:
+    - referrer: Self.Dashboard
+      resolveSelf: [/dataset/model]
+      condition: !cel >-
+        !(self.parameter in (has(referrer.parameters) ? referrer.parameters : {}))
+        || !has(self.dataset.model.schema.properties) || !(self.dimension in self.dataset.model.schema.properties)
+        || cel.bind(p, self.dataset.model.schema.properties[self.dimension],
+           cel.bind(taken, referrer.parameters[self.parameter],
+             !('type' in p) || cel.bind(types, type(p.type) == string ? [p.type] : p.type,
+                 (taken.type in types || (taken.type == 'integer' && 'number' in types) || (taken.type == 'number' && 'integer' in types))
+                 && (('format' in p && p.format in ['date', 'date-time']) == ('format' in taken && taken.format in ['date', 'date-time'])))))
+      code: DASHBOARD_PARAMETER_TYPE_MISMATCH
+      message: !interpolate >-
+        The control writes values of '${{ self.dimension }}' to the parameter '${{ self.parameter }}', which is of another type.
+        Give the parameter the dimension's type and format.
+---
+kind: Telo.Definition
+metadata:
+  name: TextControl
+  description: >-
+    Enters a text, such as part of a name to search for.
+extends: Self.Control
+controllers: [pkg:telo/local/js?path=./nodejs/dashboard.mjs&local_path=./nodejs/src/index.ts#TextControl]
+schema:
+  type: object
+  additionalProperties: false
+  required: [parameter]
+  examples: [{ parameter: queue }]
+  properties:
+    parameter: { title: Parameter, description: The parameter written., type: string }
+  x-telo-referrer-rules:
+    - referrer: Self.Dashboard
+      condition: !cel >-
+        !(self.parameter in (has(referrer.parameters) ? referrer.parameters : {})) || referrer.parameters[self.parameter].type == 'string'
+      code: DASHBOARD_PARAMETER_TYPE_MISMATCH
+      message: !interpolate "The control writes a text to the parameter '${{ self.parameter }}', which is no `string`."
+---
+kind: Telo.Definition
+metadata:
+  name: NumberControl
+  description: >-
+    Enters a number, such as a threshold.
+extends: Self.Control
+controllers: [pkg:telo/local/js?path=./nodejs/dashboard.mjs&local_path=./nodejs/src/index.ts#NumberControl]
+schema:
+  type: object
+  additionalProperties: false
+  required: [parameter]
+  examples: [{ parameter: threshold }]
+  properties:
+    parameter: { title: Parameter, description: The parameter written., type: string }
+  x-telo-referrer-rules:
+    - referrer: Self.Dashboard
+      condition: !cel >-
+        !(self.parameter in (has(referrer.parameters) ? referrer.parameters : {})) || referrer.parameters[self.parameter].type in ['number', 'integer']
+      code: DASHBOARD_PARAMETER_TYPE_MISMATCH
+      message: !interpolate "The control writes a number to the parameter '${{ self.parameter }}', which is neither `number` nor `integer`."
+---
+kind: Telo.Definition
+metadata:
+  name: ToggleControl
+  description: >-
+    Switches a parameter between true and false.
+extends: Self.Control
+controllers: [pkg:telo/local/js?path=./nodejs/dashboard.mjs&local_path=./nodejs/src/index.ts#ToggleControl]
+schema:
+  type: object
+  additionalProperties: false
+  required: [parameter]
+  examples: [{ parameter: detailed }]
+  properties:
+    parameter: { title: Parameter, description: The parameter written., type: string }
+  x-telo-referrer-rules:
+    - referrer: Self.Dashboard
+      condition: !cel >-
+        !(self.parameter in (has(referrer.parameters) ? referrer.parameters : {})) || referrer.parameters[self.parameter].type == 'boolean'
+      code: DASHBOARD_PARAMETER_TYPE_MISMATCH
+      message: !interpolate "The control writes true or false to the parameter '${{ self.parameter }}', which is no `boolean`."
+---
+kind: Telo.Definition
+metadata:
+  name: Dashboard
+  description: >-
+    A page of charts, figures and notes on a grid, with parameters its viewer changes:
+    a period, a region. Controls and pressed charts write them, and filters bind them to datasets.
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./nodejs/dashboard.mjs&local_path=./nodejs/src/index.ts#Dashboard]
+schema:
+  type: object
+  additionalProperties: false
+  required: [name, title, cells]
+  examples:
+    - name: sales
+      title: Sales
+      parameters: { region: { type: string } }
+      controls: [{ kind: Dashboards.ChoiceControl, parameter: region, dataset: !ref sales, dimension: region }]
+      filters: [{ dataset: !ref sales, dimension: region, operator: eq, parameter: region }]
+      cells: [{ columns: 12, panel: !ref revenueByMonth }]
+  properties:
+    name: { title: Name, description: "What the dashboard is addressed by, unique in its catalog.", type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9_-]*$", maxLength: 128 }
+    title: { title: Title, description: "What the dashboard is called, on its page and in every list. A fixed text, since a list has no value for a parameter.", $ref: "telo://manifest#/$defs/Text", x-telo-text-values: {} }
+    tags: { title: Tags, description: "Words it is found and permitted by.", type: array, uniqueItems: true, items: { type: string, minLength: 1 } }
+    parameters:
+      title: Parameters
+      description: >-
+        The values a viewer changes, by name, each with its type and an optional
+        `default`. Every one may be cleared, so it is read as possibly null.
+      type: object
+      default: {}
+      propertyNames: { pattern: "^[A-Za-z][A-Za-z0-9_]*$" }
+      additionalProperties:
+        $ref: "telo://manifest#/$defs/JsonSchema7"
+        required: [type]
+        properties: { type: { enum: [string, integer, number, boolean] } }
+    controls:
+      title: Controls
+      description: What the viewer changes the parameters with, in order.
+      type: array
+      items: { x-telo-ref: { kind: Self.Control, use: schema } }
+    filters:
+      title: Filters
+      description: Which parameter filters which dimension. Each reaches every question asked of its dataset, and none while the parameter is empty.
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [dataset, dimension, operator, parameter]
+        properties:
+          dataset: { title: Dataset, description: The dataset filtered., x-telo-ref: { kind: SemanticLayer.Dataset, use: dependency } }
+          dimension: { title: Dimension, description: The dimension compared., type: string }
+          operator: { title: Operator, description: "How it is compared; `contains` looks for a text in it.", enum: [eq, contains, gt, gte, lt, lte] }
+          parameter: { title: Parameter, description: The parameter it is compared with., type: string, x-telo-known-values: { keysOf: /parameters } }
+    cells: { title: Cells, description: The grid., type: array, items: { $ref: "telo://Self/Cell" } }
+    reloadEvery: { title: Reload every, description: "How often open pages read again. Omitted, only when something changes.", x-telo-type: { name: Telo.Duration, exclusiveMinimum: 0s } }
+    timeZone: { title: Time zone, description: "Where its days begin and end. Omitted, the viewer's.", type: string, format: time-zone }
+    weekStart: { title: Week start, description: The day its weeks begin on., enum: [monday, saturday, sunday], default: monday }
+  x-telo-resource-rules:
+    - in: /cells
+      resolve: [/cells/*/panel]
+      groupBy: !cel "has(this.panel) && has(this.panel.name) ? [this.panel.name] : []"
+      condition: !cel "group.size() == 1"
+      code: DASHBOARD_PANEL_NAME_DUPLICATE
+      message: !interpolate "The cell holds '${{ this.panel.name }}' beside another panel of that name. Give each a name of its own."
+    - reachable: { kind: Telo.Provider, use: schema, through: [schema] }
+      kinds: { panel: Self.ChartPanel, control: Self.Control, selection: Visualization.Selection }
+      condition: !cel >-
+        cel.bind(declared, (has(self.parameters) ? self.parameters : {}),
+          satisfies(this, kinds.panel)
+            ? (!has(this.unfilteredBy) || this.unfilteredBy.all(name, name in declared))
+            : (!satisfies(this, kinds.control) && !satisfies(this, kinds.selection))
+              || ((!has(this.parameter) || this.parameter in declared)
+                  && (!has(this.from) || this.from in declared)
+                  && (!has(this.to) || this.to in declared)))
+      code: DASHBOARD_PARAMETER_UNKNOWN
+      message: !interpolate >-
+        This part names a parameter the dashboard does not declare. It declares
+        ${{ (has(self.parameters) ? self.parameters : {}).map(name, name).join(', ') }}.
+    - in: /controls
+      resolve: [/controls]
+      groupBy: !cel "(has(this.parameter) ? [this.parameter] : []) + (has(this.from) ? [this.from] : []) + (has(this.to) ? [this.to] : [])"
+      condition: !cel "group.size() == 1 && (!has(this.from) || !has(this.to) || this.from != this.to)"
+      code: DASHBOARD_PARAMETER_CONTROL_DUPLICATE
+      message: The control writes a parameter another control writes too. Give each control a parameter of its own.
+    # The value first: only one its schema refuses, a period's name, looks through the controls.
+    - in: /parameters
+      resolve: [/controls, /controls/*/presets]
+      condition: !cel >-
+        !('default' in this) || this.default == null
+        || cel.bind(d, this.default,
+             ((!('enum' in this) || d in this.enum)
+                 && (this.type == 'string'
+                     ? type(d) == string
+                       && (!('format' in this) || !(this.format in ['date', 'date-time'])
+                           || d.matches(this.format == 'date' ? '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' : '^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt ][0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?([Zz]|[+-][0-9]{2}:?[0-9]{2})$'))
+                     : this.type == 'boolean' ? type(d) == bool
+                     : type(d) in [int, double] && (this.type == 'number' || double(int(d)) == double(d))
+                       && (!('minimum' in this) || double(d) >= double(this.minimum))
+                       && (!('maximum' in this) || double(d) <= double(this.maximum))))
+             || (has(self.controls) && self.controls.exists(c, has(c.from) && has(c.to) && key in [c.from, c.to]
+                   && (has(c.presets) ? !has(c.presets.items) || c.presets.items.exists(p, p.name == d)
+                       : d in ['last60Minutes', 'last4Hours', 'last24Hours', 'today', 'yesterday', 'last7Days', 'last30Days', 'thisWeek', 'lastWeek', 'thisMonth', 'lastMonth', 'thisQuarter', 'thisYear', 'lastYear']))))
+      code: DASHBOARD_PARAMETER_DEFAULT_INVALID
+      message: !interpolate >-
+        The parameter '${{ key }}' has a default that does not fit it. Write a value its schema takes, or a period its
+        `DateRangeControl` offers.
+    - in: /filters
+      resolve: [/filters/*/dataset]
+      condition: !cel "!has(this.dataset) || !has(this.dimension) || !has(this.dataset.dimensions) || this.dimension in this.dataset.dimensions"
+      code: SEMANTIC_LAYER_FIELD_UNKNOWN
+      message: !interpolate >-
+        The filter names '${{ this.dimension }}', which is no dimension of its dataset. It has
+        ${{ this.dataset.dimensions.map(name, name).join(', ') }}.
+    # A dimension takes the parameter's type; a time takes a text holding one.
+    - in: /filters
+      resolve: [/filters/*/dataset/model]
+      condition: !cel >-
+        !has(this.dataset) || !has(this.dimension) || !has(this.parameter)
+        || !has(self.parameters) || !(this.parameter in self.parameters)
+        || !has(this.dataset.model.schema.properties) || !(this.dimension in this.dataset.model.schema.properties)
+        || cel.bind(p, this.dataset.model.schema.properties[this.dimension],
+           cel.bind(taken, self.parameters[this.parameter],
+             !('type' in p) || cel.bind(types, type(p.type) == string ? [p.type] : p.type,
+                 (taken.type in types || (taken.type == 'integer' && 'number' in types) || (taken.type == 'number' && 'integer' in types))
+                 && (('format' in p && p.format in ['date', 'date-time']) == ('format' in taken && taken.format in ['date', 'date-time'])))))
+      code: DASHBOARD_PARAMETER_TYPE_MISMATCH
+      message: !interpolate >-
+        The filter compares '${{ this.dimension }}' with the parameter '${{ this.parameter }}', which is of another type.
+        Give the parameter the dimension's type and format.
+  x-telo-context:
+    type: object
+    properties:
+      parameters: { x-telo-context-from: parameters, x-telo-context-partial: true, x-telo-context-eval: [delegated, runtime], type: object, properties: {}, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata:
+  name: Catalog
+  description: >-
+    The dashboards an application offers, and what those its users save may name: the
+    datasets, interface parts, marks, charts and maps, each under a key. A policy decides who
+    may view, edit and use them.
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./nodejs/dashboard.mjs&local_path=./nodejs/src/index.ts#Catalog]
+schema:
+  type: object
+  additionalProperties: false
+  examples: [{ dashboards: [!ref sales], datasets: { sales: !ref salesDataset }, store: !ref dashboardStore }]
+  properties:
+    dashboards: { title: Dashboards, description: "The dashboards the application declares, which users can view and copy.", type: array, items: { x-telo-ref: { kind: Self.Dashboard, use: schema } } }
+    datasets:
+      title: Datasets
+      description: The datasets a saved dashboard may ask.
+      type: object
+      additionalProperties:
+        x-telo-ref: { kind: SemanticLayer.Dataset, use: dependency }
+        x-telo-synthesized-schema: { merge: [{ schema: { type: object } }, { from: 0/model }] }
+    composites: { title: Composites, description: The interface parts it may place., type: object, additionalProperties: { x-telo-ref: { kind: Ui.Composite, use: call } } }
+    marks: { title: Marks, description: The marks of other libraries it may draw with., type: object, additionalProperties: { x-telo-ref: { kind: Visualization.MarkExport, use: dependency } } }
+    charts: { title: Charts, description: The charts of other libraries it may draw., type: object, additionalProperties: { x-telo-ref: { kind: Visualization.ChartExport, use: dependency } } }
+    shapes: { title: Shapes, description: The maps it may draw., type: object, additionalProperties: { x-telo-ref: { kind: Visualization.GeographicShapes, use: dependency } } }
+    store: { title: Store, description: "Where dashboards saved by users are kept. Omitted, none can be saved.", x-telo-ref: { kind: Self.Store, use: dependency } }
+    policy:
+      title: Policy
+      description: >-
+        Decides `dashboards.view` and `dashboards.edit` on a dashboard, of `type` `dashboards` with its `name`, `owner`,
+        `tags` and whether it is `declared`, and `dashboards.use` on a `key` of the catalog's map named by `type`. Omitted, everyone may view and use, and a signed-in
+        caller may save and edit what is their own.
+      x-telo-ref: { kind: Auth.Policy, use: call }
+  x-telo-resource-rules:
+    - in: /dashboards
+      resolve: [/dashboards]
+      groupBy: !cel "has(this.name) ? [this.name] : []"
+      condition: !cel "group.size() == 1"
+      code: DASHBOARD_NAME_DUPLICATE
+      message: !interpolate "is named '${{ this.name }}' like another dashboard of the catalog. Give each a name of its own."
+---
+kind: Telo.JsonSchema
+metadata: { name: Issue }
+schema:
+  title: Issue
+  description: One error in a dashboard's document.
+  type: object
+  additionalProperties: false
+  required: [pointer, code, message]
+  properties:
+    pointer: { title: Pointer, description: "Where in the document, as a JSON Pointer; empty for the whole of it.", type: string }
+    code: { title: Code, description: The code `telo check` gives the same mistake., type: string }
+    rule: { title: Rule, description: "The violated rule's own code, where the error is about one.", type: string, minLength: 1 }
+    message: { title: Message, description: What is wrong., type: string }
+  examples: [{ pointer: /cells/0/panel/query/measures/0, code: VALUE_UNKNOWN, message: "`order` is not a measure of `sales`." }]
+---
+kind: Telo.Abstract
+metadata:
+  name: Store
+  description: >-
+    Keeps the dashboards users save: each with its versions, who saved them, its owner and
+    tags. A version number is never used twice for one name, so an old link never opens
+    another person's dashboard.
+extends: Telo.Provider
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata:
+  name: SaveDashboard
+  description: >-
+    Saves a dashboard written as YAML, checked as a manifest is and refused with every
+    error at its place. A save names the version it replaces, and one equal to what is saved
+    changes nothing, so it can be repeated.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/dashboard.mjs&local_path=./nodejs/src/index.ts#SaveDashboard]
+throws:
+  codes:
+    ERR_DASHBOARD_INVALID:
+      description: The document is refused; `issues` holds every error, as `telo check` reports the same mistake.
+      retryable: false
+      data:
+        type: object
+        additionalProperties: false
+        required: [issues]
+        properties: { issues: { type: array, items: { $ref: "telo://Self/Issue" } } }
+    ERR_DASHBOARD_VERSION_CONFLICT:
+      description: "The dashboard is not at `expectedVersion`: it was saved since, or a new one's name is taken."
+      retryable: false
+      data:
+        type: object
+        additionalProperties: false
+        required: [dashboard, expected, current]
+        properties: { dashboard: { type: string }, expected: { type: [integer, "null"] }, current: { type: [integer, "null"] } }
+    ERR_DASHBOARD_FORBIDDEN: { description: "The policy denies it, or without one the caller is not the signed-in owner.", retryable: false }
+    ERR_DASHBOARD_READ_ONLY: { description: "The application declares a dashboard of that name, which is copied instead, or its catalog has no `store`.", retryable: false }
+    ERR_DASHBOARD_LIMIT_EXCEEDED:
+      description: "The document holds more than 256 KiB, 30,000 values, 5,000 expressions, 200 panels or 1,000 parts, or asks more than 300 questions: a value is an item of a list or a member of a mapping, a part anything written with a `kind`, a question one a chart, an overlay, a repeat or a choice asks. An alias counts at each place it stands."
+      displayMessage: This dashboard asks for more than is allowed.
+      retryable: false
+      data:
+        type: object
+        additionalProperties: false
+        required: [limit, maximum]
+        properties:
+          limit: { description: What there is too much of., type: string, enum: [bytes, values, expressions, panels, parts, queries] }
+          maximum: { type: integer }
+          actual: { description: "How much there is, where it was counted.", type: integer }
+    ERR_DASHBOARD_STORE_UNAVAILABLE:
+      description: The store failed; its failure is the cause.
+      displayMessage: Dashboards cannot be reached right now. Try again later.
+    ERR_DASHBOARD_POLICY_UNAVAILABLE:
+      description: The policy failed, so nothing was decided or changed; its failure is the cause.
+      displayMessage: Whether you may do this could not be checked. Try again later.
+schema:
+  type: object
+  additionalProperties: false
+  required: [catalog]
+  examples: [{ catalog: !ref catalog }]
+  properties:
+    catalog: { title: Catalog, description: The catalog of the dashboards., x-telo-ref: { kind: Self.Catalog, use: dependency } }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [dashboard, document, principal]
+    properties:
+      dashboard: { description: "The dashboard's `name`.", type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9_-]*$", maxLength: 128 }
+      document: { description: "The dashboard as YAML, naming datasets, composites, marks, charts and shapes by their keys in the catalog.", type: string }
+      expectedVersion: { description: "The version the save replaces; null or omitted, it creates the dashboard.", type: [integer, "null"], minimum: 1, maximum: 9007199254740991 }
+      principal: { description: "Who asks, as the policy judges them; null when nobody is signed in.", anyOf: [{ $ref: "telo://Auth/Principal" }, { type: "null" }] }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [dashboard, version, changed]
+    properties:
+      dashboard: { description: "The dashboard's `name`.", type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9_-]*$", maxLength: 128 }
+      version: { description: The version now current., type: integer }
+      changed: { description: False when it equalled what was saved already., type: boolean }
+---
+kind: Telo.Definition
+metadata:
+  name: RemoveDashboard
+  description: >-
+    Removes a saved dashboard with all its versions. One created later under its name goes
+    on counting versions where this one stopped.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/dashboard.mjs&local_path=./nodejs/src/index.ts#RemoveDashboard]
+throws:
+  codes:
+    ERR_DASHBOARD_VERSION_CONFLICT:
+      description: "The dashboard is not at `expectedVersion`: it was saved since, or a new one's name is taken."
+      retryable: false
+      data:
+        type: object
+        additionalProperties: false
+        required: [dashboard, expected, current]
+        properties: { dashboard: { type: string }, expected: { type: [integer, "null"] }, current: { type: [integer, "null"] } }
+    ERR_DASHBOARD_FORBIDDEN: { description: "The policy denies it, or without one the caller is not the signed-in owner.", retryable: false }
+    ERR_DASHBOARD_READ_ONLY: { description: "The application declares a dashboard of that name, which is copied instead.", retryable: false }
+    ERR_DASHBOARD_NOT_FOUND: { description: No dashboard of that name., retryable: false }
+    ERR_DASHBOARD_STORE_UNAVAILABLE:
+      description: The store failed; its failure is the cause.
+      displayMessage: Dashboards cannot be reached right now. Try again later.
+    ERR_DASHBOARD_POLICY_UNAVAILABLE:
+      description: The policy failed, so nothing was decided or changed; its failure is the cause.
+      displayMessage: Whether you may do this could not be checked. Try again later.
+schema:
+  type: object
+  additionalProperties: false
+  required: [catalog]
+  examples: [{ catalog: !ref catalog }]
+  properties:
+    catalog: { title: Catalog, description: The catalog of the dashboards., x-telo-ref: { kind: Self.Catalog, use: dependency } }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [dashboard, expectedVersion, principal]
+    properties:
+      dashboard: { description: "The dashboard's `name`.", type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9_-]*$", maxLength: 128 }
+      expectedVersion: { description: The version the caller read., type: integer, minimum: 1, maximum: 9007199254740991 }
+      principal: { description: "Who asks, as the policy judges them; null when nobody is signed in.", anyOf: [{ $ref: "telo://Auth/Principal" }, { type: "null" }] }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [dashboard, version]
+    properties:
+      dashboard: { description: "The dashboard's `name`.", type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9_-]*$", maxLength: 128 }
+      version: { description: The version removed., type: integer }
+---
+kind: Telo.Definition
+metadata:
+  name: ListDashboards
+  description: >-
+    Lists the dashboards a caller may view, those the application declares and those its
+    users saved, by name. A page may hold fewer than asked for while more follow.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/dashboard.mjs&local_path=./nodejs/src/index.ts#ListDashboards]
+throws:
+  codes:
+    ERR_DASHBOARD_CURSOR_INVALID: { description: The `cursor` is not one this listing gave., retryable: false }
+    ERR_DASHBOARD_STORE_UNAVAILABLE:
+      description: The store failed; its failure is the cause.
+      displayMessage: Dashboards cannot be reached right now. Try again later.
+    ERR_DASHBOARD_POLICY_UNAVAILABLE:
+      description: The policy failed, so nothing was decided or changed; its failure is the cause.
+      displayMessage: Whether you may do this could not be checked. Try again later.
+schema:
+  type: object
+  additionalProperties: false
+  required: [catalog]
+  examples: [{ catalog: !ref catalog }]
+  properties:
+    catalog: { title: Catalog, description: The catalog of the dashboards., x-telo-ref: { kind: Self.Catalog, use: dependency } }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [principal]
+    properties:
+      principal: { description: "Who asks, as the policy judges them; null when nobody is signed in.", anyOf: [{ $ref: "telo://Auth/Principal" }, { type: "null" }] }
+      limit: { description: "How many at most, 1 to 200.", type: [integer, "null"], minimum: 1, maximum: 200, default: 50 }
+      cursor: { description: "The `next` of the page before; null or omitted, the first page.", type: [string, "null"] }
+      locale: { description: "The language texts are written in. Null or omitted, the application's own.", type: [string, "null"], format: language-tag }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [dashboards, next]
+    properties:
+      dashboards:
+        description: By name.
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [dashboard, title, version, declared, owner, tags]
+          properties:
+            dashboard: { description: "The dashboard's `name`.", type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9_-]*$", maxLength: 128 }
+            title: { description: "Its title in that language, or as written where nothing translates it.", type: string }
+            version: { description: The current version; null for a declared one., type: [integer, "null"] }
+            declared: { description: Whether the application declares it., type: boolean }
+            owner: { description: "Who created it; null for a declared one, or when nobody was signed in.", anyOf: [{ $ref: "telo://Self/Actor" }, { type: "null" }] }
+            tags: { description: Its tags., type: array, items: { type: string } }
+      next: { description: The cursor of the next page; null on the last., type: [string, "null"] }
+---
+kind: Telo.Definition
+metadata:
+  name: GetDashboard
+  description: >-
+    Answers a dashboard's document, its current version or an earlier one, with its owner and
+    tags, and the errors of one that no longer fits its catalog. A declared dashboard answers
+    the document a copy of it is saved from.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/dashboard.mjs&local_path=./nodejs/src/index.ts#GetDashboard]
+throws:
+  codes:
+    ERR_DASHBOARD_FORBIDDEN: { description: The policy denies viewing the dashboard., retryable: false }
+    ERR_DASHBOARD_NOT_FOUND: { description: "No dashboard of that name, or no such version of it.", retryable: false }
+    ERR_DASHBOARD_STORE_UNAVAILABLE:
+      description: The store failed; its failure is the cause.
+      displayMessage: Dashboards cannot be reached right now. Try again later.
+    ERR_DASHBOARD_POLICY_UNAVAILABLE:
+      description: The policy failed, so nothing was decided or changed; its failure is the cause.
+      displayMessage: Whether you may do this could not be checked. Try again later.
+schema:
+  type: object
+  additionalProperties: false
+  required: [catalog]
+  examples: [{ catalog: !ref catalog }]
+  properties:
+    catalog: { title: Catalog, description: The catalog of the dashboards., x-telo-ref: { kind: Self.Catalog, use: dependency } }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [dashboard, principal]
+    properties:
+      dashboard: { description: "The dashboard's `name`.", type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9_-]*$", maxLength: 128 }
+      version: { description: "The version read; null or omitted, the current one.", type: [integer, "null"], minimum: 1, maximum: 9007199254740991 }
+      principal: { description: "Who asks, as the policy judges them; null when nobody is signed in.", anyOf: [{ $ref: "telo://Auth/Principal" }, { type: "null" }] }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [dashboard, version, declared, owner, tags, savedAt, actor, document, issues]
+    properties:
+      dashboard: { description: "The dashboard's `name`.", type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9_-]*$", maxLength: 128 }
+      version: { description: Null for a declared one., type: [integer, "null"] }
+      declared: { description: Whether the application declares it., type: boolean }
+      owner: { description: "Who created it; null for a declared one, or when nobody was signed in.", anyOf: [{ $ref: "telo://Self/Actor" }, { type: "null" }] }
+      tags: { description: "Its tags as they are now, whatever version is read.", type: array, items: { type: string } }
+      savedAt: { description: When the version was saved; null for a declared one., anyOf: [{ x-telo-type: Telo.Timestamp }, { type: "null" }] }
+      actor: { description: "Who saved the version; null when nobody was signed in.", anyOf: [{ $ref: "telo://Self/Actor" }, { type: "null" }] }
+      document: { description: "The YAML, exactly as saved.", type: string }
+      issues: { description: "The errors it has against the catalog as it is now, for instance after a measure was renamed.", type: array, items: { $ref: "telo://Self/Issue" } }
+---
+kind: Telo.Definition
+metadata:
+  name: ListVersions
+  description: >-
+    Lists the versions of a saved dashboard, newest first, each with when it was saved and
+    by whom. A declared dashboard has none.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/dashboard.mjs&local_path=./nodejs/src/index.ts#ListVersions]
+throws:
+  codes:
+    ERR_DASHBOARD_FORBIDDEN: { description: The policy denies viewing the dashboard., retryable: false }
+    ERR_DASHBOARD_NOT_FOUND: { description: No dashboard of that name., retryable: false }
+    ERR_DASHBOARD_CURSOR_INVALID: { description: The `cursor` is not one this listing gave., retryable: false }
+    ERR_DASHBOARD_STORE_UNAVAILABLE:
+      description: The store failed; its failure is the cause.
+      displayMessage: Dashboards cannot be reached right now. Try again later.
+    ERR_DASHBOARD_POLICY_UNAVAILABLE:
+      description: The policy failed, so nothing was decided or changed; its failure is the cause.
+      displayMessage: Whether you may do this could not be checked. Try again later.
+schema:
+  type: object
+  additionalProperties: false
+  required: [catalog]
+  examples: [{ catalog: !ref catalog }]
+  properties:
+    catalog: { title: Catalog, description: The catalog of the dashboards., x-telo-ref: { kind: Self.Catalog, use: dependency } }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [dashboard, principal]
+    properties:
+      dashboard: { description: "The dashboard's `name`.", type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9_-]*$", maxLength: 128 }
+      principal: { description: "Who asks, as the policy judges them; null when nobody is signed in.", anyOf: [{ $ref: "telo://Auth/Principal" }, { type: "null" }] }
+      limit: { description: "How many at most, 1 to 200.", type: [integer, "null"], minimum: 1, maximum: 200, default: 50 }
+      cursor: { description: "The `next` of the page before; null or omitted, the first page.", type: [string, "null"] }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [versions, next]
+    properties:
+      versions:
+        description: Newest first.
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [version, savedAt, actor]
+          properties:
+            version: { description: Its number., type: integer }
+            savedAt: { description: When it was saved., x-telo-type: Telo.Timestamp }
+            actor: { description: "Who saved it; null when nobody was signed in.", anyOf: [{ $ref: "telo://Self/Actor" }, { type: "null" }] }
+      next: { description: The cursor of the next page; null on the last., type: [string, "null"] }
+---
+kind: Telo.Definition
+metadata:
+  name: RestoreVersion
+  description: >-
+    Saves an earlier version of a dashboard again, as a new version, checked against the
+    catalog as it is now. The owner stays who it was.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/dashboard.mjs&local_path=./nodejs/src/index.ts#RestoreVersion]
+throws:
+  codes:
+    ERR_DASHBOARD_INVALID:
+      description: The document is refused; `issues` holds every error, as `telo check` reports the same mistake.
+      retryable: false
+      data:
+        type: object
+        additionalProperties: false
+        required: [issues]
+        properties: { issues: { type: array, items: { $ref: "telo://Self/Issue" } } }
+    ERR_DASHBOARD_VERSION_CONFLICT:
+      description: "The dashboard is not at `expectedVersion`: it was saved since, or a new one's name is taken."
+      retryable: false
+      data:
+        type: object
+        additionalProperties: false
+        required: [dashboard, expected, current]
+        properties: { dashboard: { type: string }, expected: { type: [integer, "null"] }, current: { type: [integer, "null"] } }
+    ERR_DASHBOARD_FORBIDDEN: { description: "The policy denies it, or without one the caller is not the signed-in owner.", retryable: false }
+    ERR_DASHBOARD_READ_ONLY: { description: "The application declares a dashboard of that name, which is copied instead.", retryable: false }
+    ERR_DASHBOARD_NOT_FOUND: { description: "No dashboard of that name, or no such version of it.", retryable: false }
+    ERR_DASHBOARD_LIMIT_EXCEEDED:
+      description: "The document holds more than 256 KiB, 30,000 values, 5,000 expressions, 200 panels or 1,000 parts, or asks more than 300 questions: a value is an item of a list or a member of a mapping, a part anything written with a `kind`, a question one a chart, an overlay, a repeat or a choice asks. An alias counts at each place it stands."
+      displayMessage: This dashboard asks for more than is allowed.
+      retryable: false
+      data:
+        type: object
+        additionalProperties: false
+        required: [limit, maximum]
+        properties:
+          limit: { description: What there is too much of., type: string, enum: [bytes, values, expressions, panels, parts, queries] }
+          maximum: { type: integer }
+          actual: { description: "How much there is, where it was counted.", type: integer }
+    ERR_DASHBOARD_STORE_UNAVAILABLE:
+      description: The store failed; its failure is the cause.
+      displayMessage: Dashboards cannot be reached right now. Try again later.
+    ERR_DASHBOARD_POLICY_UNAVAILABLE:
+      description: The policy failed, so nothing was decided or changed; its failure is the cause.
+      displayMessage: Whether you may do this could not be checked. Try again later.
+schema:
+  type: object
+  additionalProperties: false
+  required: [catalog]
+  examples: [{ catalog: !ref catalog }]
+  properties:
+    catalog: { title: Catalog, description: The catalog of the dashboards., x-telo-ref: { kind: Self.Catalog, use: dependency } }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [dashboard, version, expectedVersion, principal]
+    properties:
+      dashboard: { description: "The dashboard's `name`.", type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9_-]*$", maxLength: 128 }
+      version: { description: The version brought back., type: integer, minimum: 1, maximum: 9007199254740991 }
+      expectedVersion: { description: The current version the caller read., type: integer, minimum: 1, maximum: 9007199254740991 }
+      principal: { description: "Who asks, as the policy judges them; null when nobody is signed in.", anyOf: [{ $ref: "telo://Auth/Principal" }, { type: "null" }] }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [dashboard, version, changed]
+    properties:
+      dashboard: { description: "The dashboard's `name`.", type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9_-]*$", maxLength: 128 }
+      version: { description: The version now current., type: integer }
+      changed: { description: False when it equalled what was saved already., type: boolean }
+---
+kind: Telo.Definition
+metadata:
+  name: RenderDashboard
+  description: >-
+    Draws a dashboard without a page, for a report or an email: every panel with its place on the
+    grid, its chart as SVG markup beside the rows, its texts written out. A panel that fails says why, and the others are drawn.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/dashboard.mjs&local_path=./nodejs/src/index.ts#RenderDashboard]
+throws:
+  codes:
+    ERR_DASHBOARD_FORBIDDEN: { description: The policy denies viewing the dashboard., retryable: false }
+    ERR_DASHBOARD_NOT_FOUND: { description: No dashboard of that name., retryable: false }
+    ERR_DASHBOARD_INVALID:
+      description: "The dashboard cannot be drawn: a saved one no longer fits its catalog outside of every panel, or a declared one has a computed default it cannot start with. `issues` holds every error."
+      retryable: false
+      data:
+        type: object
+        additionalProperties: false
+        required: [issues]
+        properties: { issues: { type: array, items: { $ref: "telo://Self/Issue" } } }
+    ERR_DASHBOARD_LIMIT_EXCEEDED:
+      description: "The saved document is past what a dashboard may hold: 256 KiB, 30,000 values, 5,000 expressions, 200 panels, 1,000 parts, 300 questions. A panel alone past a bound says so in its `failure`."
+      displayMessage: This dashboard asks for more than is allowed.
+      retryable: false
+      data:
+        type: object
+        additionalProperties: false
+        required: [limit, maximum]
+        properties:
+          limit: { description: What there is too much of., type: string, enum: [bytes, values, expressions, panels, parts, queries] }
+          maximum: { type: integer }
+          actual: { description: "How much there is, where it was counted.", type: integer }
+    ERR_DASHBOARD_STORE_UNAVAILABLE:
+      description: The store failed; its failure is the cause.
+      displayMessage: Dashboards cannot be reached right now. Try again later.
+    ERR_DASHBOARD_POLICY_UNAVAILABLE:
+      description: The policy failed, so nothing was decided or changed; its failure is the cause.
+      displayMessage: Whether you may do this could not be checked. Try again later.
+schema:
+  type: object
+  additionalProperties: false
+  required: [catalog]
+  examples: [{ catalog: !ref catalog }]
+  properties:
+    catalog: { title: Catalog, description: The catalog of the dashboards., x-telo-ref: { kind: Self.Catalog, use: dependency } }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [dashboard, principal]
+    properties:
+      dashboard: { description: "The dashboard's `name`.", type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9_-]*$", maxLength: 128 }
+      parameters:
+        description: "Its parameters by name, a period by its name too. One left out has its default, and null or an empty text clears one."
+        type: object
+        additionalProperties: { type: [string, number, boolean, "null"] }
+      principal: { description: "Whose dashboard it is drawn as: the policy is asked and every dataset is read as them; null for nobody signed in.", anyOf: [{ $ref: "telo://Auth/Principal" }, { type: "null" }] }
+      timeZone: { description: "Where days begin for a dashboard with no `timeZone` of its own; null or omitted, UTC.", type: [string, "null"], format: time-zone }
+      locale: { description: "The language texts, numbers and dates are written in. Null or omitted, the application's own.", type: [string, "null"], format: language-tag }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [dashboard, version, title, timeZone, panels]
+    properties:
+      dashboard: { description: "The dashboard's `name`.", type: string }
+      version: { description: The version drawn; null for a declared one., type: [integer, "null"] }
+      title: { description: "Its title, written out.", type: string }
+      timeZone: { description: The zone its days begin in., type: string }
+      panels: { description: "Every panel in reading order, those of folded sections and of every tab too, each after the one holding it.", type: array, items: { $ref: "telo://Self/DrawnPanel" } }
+---
+kind: Telo.JsonSchema
+metadata: { name: DrawnPanel }
+schema:
+  title: Drawn panel
+  description: One panel of a drawn dashboard, where it stands and what it shows.
+  type: object
+  additionalProperties: false
+  required: [path, kind, repeat, parent, grid, row, column, columns, title, description, tabs, truncated, text, picture, rows, previous, drawable, failure]
+  properties:
+    path: { title: Path, description: "The names from the dashboard down to it, joined with `.`.", type: string }
+    kind: { title: Kind, description: What sort of panel it is., enum: [Dashboards.ChartPanel, Dashboards.TextPanel, Dashboards.CompositePanel, Dashboards.SectionPanel, Dashboards.TabsPanel, Dashboards.RepeatPanel] }
+    repeat: { title: Repeat, description: "The value it is drawn for, by the path of each repeat around it.", type: object }
+    parent: { title: Parent, description: "The place in the whole of `panels`, from 0, of the one holding it; null on the dashboard's own grid.", type: [integer, "null"] }
+    grid: { title: Grid, description: "Which grid of the one holding it, from 0: the place of its tab in `tabs`, else 0.", type: integer }
+    row: { title: Row, description: "Its row in that grid, from 1.", type: integer }
+    column: { title: Column, description: "The column it starts at, 1 to 12.", type: integer }
+    columns: { title: Columns, description: How many of the 12 columns it takes., type: integer }
+    title: { title: Title, description: "Its title, written out.", type: [string, "null"] }
+    description: { title: Description, description: "Its description, written out.", type: [string, "null"] }
+    tabs: { title: Tabs, description: "What the tabs of a panel of tabs say, in order.", type: array, items: { type: string } }
+    truncated: { title: Truncated, description: Whether a repeated panel leaves out values past its limit., type: boolean }
+    text: { title: Text, description: "The Markdown of a note, its values filled in.", type: [string, "null"] }
+    picture:
+      title: Picture
+      description: "A chart as standalone SVG markup, with its size in pixels."
+      anyOf:
+        - { type: object, additionalProperties: false, required: [svg, width, height], properties: { svg: { type: string }, width: { type: number }, height: { type: number } } }
+        - { type: "null" }
+    rows: { title: Rows, description: The rows a chart is drawn from., type: [array, "null"], items: { type: object } }
+    previous: { title: Previous, description: "The row of the compared period beside each of `rows`, or null in its place; null without a comparison.", type: [array, "null"], items: { type: [object, "null"] } }
+    drawable: { title: Drawable, description: "False for a part of the interface, which only a page can show.", type: boolean }
+    failure:
+      title: Failure
+      description: Why it shows nothing. `ERR_DASHBOARD_PART_FAILED` is a failure of the application itself, told in its log; `code` is null for a chart that cannot be drawn and has none.
+      anyOf:
+        - { type: object, additionalProperties: false, required: [code, message], properties: { code: { type: [string, "null"] }, message: { type: string } } }
+        - { type: "null" }
+  examples:
+    - path: note
+      kind: Dashboards.TextPanel
+      repeat: {}
+      parent: null
+      grid: 0
+      row: 1
+      column: 1
+      columns: 12
+      title: About
+      description: null
+      tabs: []
+      truncated: false
+      text: "Costs come from **last month's** invoice."
+      picture: null
+      rows: null
+      previous: null
+      drawable: true
+      failure: null

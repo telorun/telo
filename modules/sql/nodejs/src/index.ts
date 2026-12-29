@@ -104,7 +104,14 @@ export {
   utcInstantText,
 } from "./schema/store-instant-values.js";
 export { readInt64Column, readTimestampColumn } from "./column-readers.js";
-export { SqlFragments, sqlComparison, sqlWhere } from "./sql-fragments.js";
+export { COMPARISON_SQL, SqlFragments, sqlComparison, sqlWhere } from "./sql-fragments.js";
+export type { SqlComparisonOperator } from "./sql-fragments.js";
+export { BoundedReadLimit, boundsReads } from "./bounded-read.js";
+export type { SqlBoundedReadConnection, SqlBoundedReadResult } from "./bounded-read.js";
+export { bucketBoundaryNanos, rendersTimeBuckets } from "./time-bucket-dialect.js";
+export type { SqlTimeBucketDialect } from "./time-bucket-dialect.js";
+export { rendersCodePointCollation } from "./code-point-collation-dialect.js";
+export type { SqlCodePointCollationDialect } from "./code-point-collation-dialect.js";
 export { RowSweep, SWEEP_BATCH_ROWS, retentionCutoffShift } from "./row-sweep.js";
 export type { RowSweepOptions } from "./row-sweep.js";
 export type { PendingReclamation, SchemaRunInput, SchemaRunStatus } from "./schema/schema-run.js";

@@ -1741,22 +1741,22 @@ resources:
                             - { header: Code, content: { kind: Ui.Value, value: !cel "row.code" } }
                             - { header: Problem, content: { kind: Ui.Value, value: !cel "row.message" } }
                         - { kind: Ui.Text, text: Current run, style: muted, visible: !cel "data.currentRun != null" }
-                        - { kind: Ui.Value, value: !cel "data.currentRun.counts", visible: !cel "data.currentRun != null" }
+                        - { kind: Ui.Value, value: !cel "data.currentRun == null ? null : data.currentRun.counts", visible: !cel "data.currentRun != null" }
                         - kind: Ui.List
                           heading: Current run failures
                           visible: !cel "data.currentRun != null && size(data.currentRun.failures) > 0"
-                          rows: !cel "data.currentRun.failures"
+                          rows: !cel "data.currentRun == null ? [] : data.currentRun.failures"
                           columns: &failureColumns
                             - { header: Code, content: { kind: Ui.Value, value: !cel "row.code" } }
                             - { header: Pages, content: { kind: Ui.Value, value: !cel "row.pages" } }
                             - { header: Message, content: { kind: Ui.Value, value: !cel "row.displayMessage" } }
                             - { header: Examples, content: { kind: Ui.Value, value: !cel "row.examples" } }
                         - { kind: Ui.Text, text: Last run, style: muted, visible: !cel "data.lastRun != null" }
-                        - { kind: Ui.Value, value: !cel "data.lastRun.counts", visible: !cel "data.lastRun != null" }
+                        - { kind: Ui.Value, value: !cel "data.lastRun == null ? null : data.lastRun.counts", visible: !cel "data.lastRun != null" }
                         - kind: Ui.List
                           heading: Last run failures
                           visible: !cel "data.lastRun != null && size(data.lastRun.failures) > 0"
-                          rows: !cel "data.lastRun.failures"
+                          rows: !cel "data.lastRun == null ? [] : data.lastRun.failures"
                           columns: *failureColumns
             - text: Manage
               children:
@@ -1866,16 +1866,16 @@ resources:
                     - { kind: Ui.Text, text: State, style: muted }
                     - { kind: Ui.Value, value: !cel "data.state" }
                     - { kind: Ui.Text, text: Failure, style: muted }
-                    - { kind: Ui.Value, value: !cel "data.failure.displayMessage" }
+                    - { kind: Ui.Value, value: !cel "data.failure == null ? null : data.failure.displayMessage" }
                     - kind: Ui.List
                       heading: Problems
-                      rows: !cel "data.result.findings"
+                      rows: !cel "data.result == null ? [] : data.result.findings"
                       columns:
                         - { header: Where, content: { kind: Ui.Value, value: !cel "row.pointer" } }
                         - { header: Problem, content: { kind: Ui.Value, value: !cel "row.message" } }
                     - kind: Ui.List
                       heading: Pages
-                      rows: !cel "data.result.samples"
+                      rows: !cel "data.result == null ? [] : data.result.samples"
                       columns: &sampleColumns
                         - { header: Page, content: { kind: Ui.Value, value: !cel "row.url" } }
                         - { header: Status, content: { kind: Ui.Value, value: !cel "row.status" } }
@@ -1918,7 +1918,7 @@ resources:
                     - { kind: Ui.Text, text: Draft revision, style: muted }
                     - { kind: Ui.Value, value: !cel "data.revision" }
                     - { kind: Ui.Text, text: Failure, style: muted }
-                    - { kind: Ui.Value, value: !cel "data.failure.displayMessage" }
+                    - { kind: Ui.Value, value: !cel "data.failure == null ? null : data.failure.displayMessage" }
                     - kind: Ui.List
                       heading: Verification
                       rows: !cel "data.verification"

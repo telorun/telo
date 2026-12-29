@@ -66,12 +66,17 @@ A group, beside everything a read holds:
 | `value` | the value its records hold, as read |
 | `label` | the value as shown: its label, its related record's, or the value as text |
 | `heading` | the label with the group's count, as the `valueCount` text says |
-| `records` | its records |
+| `records` | its records; none while the viewer may not see them, its `error` saying why |
 | `total` | its read's `total` |
 | `hasMore` | whether `onEndReached({ group })` reads more of it |
 | `loading` | whether a page of it is being read |
 | `error` | its read's failure |
 | `children` | under `parent`: its expanded records' children |
+
+A read refused with 401, 403, 404 or 410 holds no record until it answers: its
+level — the outermost, a group or a record's children — comes with `records: []`, no
+`total` and its `error`. Where no other read holds a record, the layout stays mounted
+and is hidden instead, with the props it had, and the listing draws the failure in its place.
 
 ## Intents
 

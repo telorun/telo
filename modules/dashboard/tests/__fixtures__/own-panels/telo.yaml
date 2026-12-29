@@ -1,0 +1,25 @@
+kind: Telo.Library
+metadata:
+  name: OwnPanels
+  version: 1.0.0
+  description: Test fixture, a panel a library builds on a chart panel with a chart of its own, for as many rows as its importer says.
+variables: { most: { type: integer } }
+imports: { Dashboards: ../../../, SemanticLayer: ../../../../semantic-layer, Visualization: ../../../../visualization }
+exports: { kinds: [Ranking] }
+---
+kind: Telo.Definition
+metadata: { name: Ranking, description: The first sellers by orders. }
+extends: Dashboards.ChartPanel
+schema:
+  type: object
+  additionalProperties: false
+  required: [name, dataset]
+  properties:
+    name: { type: string }
+    dataset: { x-telo-ref: { kind: SemanticLayer.Dataset, use: dependency } }
+base:
+  name: !cel "self.name"
+  query: { dataset: !cel "self.dataset", dimensions: [seller], measures: [orders], limit: !cel "variables.most" }
+  chart:
+    kind: Visualization.Plot
+    marks: [{ kind: Visualization.BarMark, x: !cel "row.seller", y: !cel "row.orders" }]

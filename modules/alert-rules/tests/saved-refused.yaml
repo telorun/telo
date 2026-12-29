@@ -121,6 +121,43 @@ steps:
           group: !cel "{'name': 'g', 'interval': duration('1m'), 'rules': [{'type': 'alerting', 'name': 'a', 'source': dyn({'kind': 'Metrics.Query', 'source': 'points', 'expr': {'metric': 'requests'}})}]}"
     catch:
       - { name: inlineOutcome, value: !cel "{'code': error.code, 'pointers': error.data.issues.map(i, i.pointer)}" }
+  # An expression no key takes one for is never run.
+  - name: failing
+    try:
+      - name: failingOutcome
+        invoke: !ref save
+        inputs:
+          actor: { kind: user, id: ada }
+          group: { name: g, interval: 1m, rules: [{ type: alerting, name: a, source: feed, inputs: { scale: !literal "${{ string(1 / 0) }}" } }] }
+    catch:
+      - { name: failingOutcome, value: !cel "error.data.issues.map(i, [i.pointer, i.code])" }
+  # As many rules as a comparison of each with every other could not judge.
+  - name: many
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      group: { name: many, interval: 1m, rules: !cel "range(400).map(i, {'type': 'alerting', 'name': 'r' + string(i), 'source': 'feed'})" }
+  - name: manyRepeated
+    try:
+      - name: manyRepeatedOutcome
+        invoke: !ref save
+        inputs:
+          actor: { kind: user, id: ada }
+          group: { name: g, interval: 1m, rules: !cel "range(400).map(i, {'type': 'alerting', 'name': 'r' + string(i == 399 ? 7 : i), 'source': 'feed'})" }
+    catch:
+      - { name: manyRepeatedOutcome, value: !cel "sort(error.data.issues.map(i, i.code + ' ' + i.pointer))" }
+  - name: oversized
+    try:
+      - name: oversizedOutcome
+        invoke: !ref save
+        inputs:
+          actor: { kind: user, id: ada }
+          group:
+            name: g
+            interval: 1m
+            rules: [{ type: alerting, name: a, source: feed, inputs: { scale: !cel "range(30000)" } }]
+    catch:
+      - { name: oversizedOutcome, value: !cel "error.data.issues" }
   - name: issues
     invoke: { kind: Assert.Equals }
     inputs:
@@ -131,16 +168,24 @@ steps:
         misfit: !cel "steps.misfitOutcome.result"
         ruleNames: !cel "steps.ruleNamesOutcome.result"
         inline: !cel "steps.inlineOutcome.result"
+        failing: !cel "steps.failingOutcome.result"
+        many: !cel "steps.many.result.changed"
+        manyRepeated: !cel "steps.manyRepeatedOutcome.result"
+        oversized: !cel "steps.oversizedOutcome.result"
       expected:
         label:
-          - { pointer: "/group/rules/0/condition", code: CEL_UNKNOWN_FIELD, message: "AlertRules.RuleGroup: !cel: 'sample.labels.servce' is not defined (available: service, shard)" }
+          - { pointer: "/group/rules/0/condition", code: CEL_UNKNOWN_FIELD, message: "'sample.labels.servce' is not defined (available: service, shard)" }
         secret:
-          - { pointer: "/group/rules/0/condition", code: CEL_UNKNOWN_IDENTIFIER, message: "AlertRules.RuleGroup: !cel: 'secrets' is not available here: the declaration is a stored document, whose expressions read only the bindings its kind declares and `clock`" }
+          - { pointer: "/group/rules/0/condition", code: CEL_UNKNOWN_IDENTIFIER, message: "'secrets' is not available here: the declaration is a stored document, whose expressions read only the bindings its kind declares and `clock`" }
         unknownSource:
           - { pointer: "/group/rules/0/source", code: UNRESOLVED_REFERENCE, message: "'/ruler/sources/nowhere' of AlertRules.GroupSaver 'save→operation' reaches no declaration to fill this slot with." }
         misfit:
-          - { pointer: "/group/rules/0/source", code: CONTRACT_INPUTS_MISMATCH, message: "AlertRules.RuleGroup: at 'rules[0].source', Metrics.Query 'requestsByCode' produces at '/samples' what Metrics.Write 'writeByCode' at 'record' cannot take as its 'samples' input: /: no alternative matches — /: value type mismatch — the source's output is 'Telo.Stream', the member it fills expects 'array'; <of>/labels/code: type mismatch — the source's output is 'string', the member it fills expects 'integer'." }
+          - { pointer: "/group/rules/0/source", code: CONTRACT_INPUTS_MISMATCH, message: "at 'rules[0].source', Metrics.Query 'requestsByCode' produces at '/samples' what Metrics.Write 'writeByCode' at 'record' cannot take as its 'samples' input: /: no alternative matches — /: value type mismatch — the source's output is 'Telo.Stream', the member it fills expects 'array'; <of>/labels/code: type mismatch — the source's output is 'string', the member it fills expects 'integer'." }
         ruleNames:
-          - { pointer: "/group/rules/0", code: RESOURCE_RULE_VIOLATED, message: "AlertRules.RuleGroup at 'rules[0]': holds two rules with one name; a rule's name is its identity within the group." }
-          - { pointer: "/group/rules/1", code: RESOURCE_RULE_VIOLATED, message: "AlertRules.RuleGroup at 'rules[1]': holds two rules with one name; a rule's name is its identity within the group." }
+          - { pointer: "/group/rules/0", code: RESOURCE_RULE_VIOLATED, message: "The group holds two rules with one name; a rule's name is its identity within the group." }
+          - { pointer: "/group/rules/1", code: RESOURCE_RULE_VIOLATED, message: "The group holds two rules with one name; a rule's name is its identity within the group." }
         inline: { code: ERR_INPUT_INVALID, pointers: [/group/rules/0/source] }
+        failing: [[/group/rules/0/inputs/scale, UNTAGGED_INTERPOLATION]]
+        many: true
+        manyRepeated: [RESOURCE_RULE_VIOLATED /group/rules/399, RESOURCE_RULE_VIOLATED /group/rules/7]
+        oversized: [{ pointer: /group, code: PREPARED_LIMIT_EXCEEDED, message: "The document holds more than 30,000 values, an alias counted at each place it stands." }]

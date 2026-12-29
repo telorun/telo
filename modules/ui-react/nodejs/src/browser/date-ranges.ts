@@ -1,5 +1,6 @@
 /**
- * Date-range arithmetic over calendar days, the renderer's twin of `ui`'s
+ * Date-range arithmetic over calendar days, and over instants where a preset is
+ * finer than a day, the renderer's twin of `ui`'s
  * reference: a preset's bounds resolved against the page's server clock in the
  * delivered time zone, what makes a preset unavailable, week numbers, stepping,
  * the first instant of a day, and how a held range is written down and read
@@ -7,12 +8,13 @@
  * arguments. `ui`'s `conformance/date-ranges.json` pins every rule.
  */
 
-export type Period = "day" | "week" | "month" | "quarter" | "halfYear" | "year";
+export type DayPeriod = "day" | "week" | "month" | "quarter" | "halfYear" | "year";
+export type Period = "minute" | "hour" | DayPeriod;
 export type WeekStart = "monday" | "saturday" | "sunday";
 export type LengthUnit = "day" | "week" | "month" | "quarter" | "year";
 /** A calendar day, `YYYY-MM-DD`. */
 export type Day = string;
-/** The period holding today, moved by `offset` periods (0 when omitted). */
+/** The period holding now, moved by `offset` periods (0 when omitted). */
 export interface PeriodBound {
   period: Period;
   offset?: number;
@@ -29,19 +31,30 @@ export interface DayRange {
   from: Day | null;
   to: Day | null;
 }
-/** What a control holds: a preset's name, or an absolute range. */
-export type HeldRange = string | DayRange;
+/** A range of time, `to` the first instant after it; a null end is open. */
+export interface InstantRange {
+  from: string | null;
+  to: string | null;
+}
+/** What a control holds: a preset's name, or an absolute range — two days, or two instants. */
+export type HeldRange = string | DayRange | InstantRange;
+/** The page's server clock and the zone a range is resolved in. */
+export interface RangeMoment {
+  now: string | number;
+  timeZone: string;
+}
 export interface RangeLength {
   unit: LengthUnit;
   count: number;
 }
 /** Why a preset cannot be chosen: longer than the control allows, an end left
- *  open that the property requires, or no day at all. */
+ *  open that the property requires, or no time at all. */
 export type PresetUnavailable = "tooLong" | "openEnded" | "empty";
 
 const DAY_MS = 86_400_000;
-const MONTHS: Record<Exclude<Period, "day" | "week">, number> = { month: 1, quarter: 3, halfYear: 6, year: 12 };
-const PERIODS_LARGEST_FIRST: Period[] = ["year", "halfYear", "quarter", "month", "week", "day"];
+const FINE_MS = { minute: 60_000, hour: 3_600_000 };
+const MONTHS: Record<Exclude<DayPeriod, "day" | "week">, number> = { month: 1, quarter: 3, halfYear: 6, year: 12 };
+const PERIODS_LARGEST_FIRST: DayPeriod[] = ["year", "halfYear", "quarter", "month", "week", "day"];
 const WEEK_START_DAY: Record<WeekStart, number> = { sunday: 0, monday: 1, saturday: 6 };
 
 const pad = (value: number, width = 2) => String(value).padStart(width, "0");
@@ -66,7 +79,7 @@ const ymd = (year: number, month: number, date: number): Day => dayAt(Date.UTC(y
 const parts = (day: Day) => ({ year: Number(day.slice(0, 4)), month: Number(day.slice(5, 7)) - 1, date: Number(day.slice(8, 10)) });
 
 /** The first day of the period holding `day`. */
-export function periodStart(day: Day, period: Period, weekStart: WeekStart): Day {
+export function periodStart(day: Day, period: DayPeriod, weekStart: WeekStart): Day {
   if (period === "day") return day;
   if (period === "week") {
     const days = ordinal(day);
@@ -79,7 +92,7 @@ export function periodStart(day: Day, period: Period, weekStart: WeekStart): Day
 }
 
 /** The first day of the period `count` periods after the one starting on `start`. */
-function shiftStart(start: Day, period: Period, count: number): Day {
+function shiftStart(start: Day, period: DayPeriod, count: number): Day {
   if (period === "day") return dayAt(ordinal(start) + count);
   if (period === "week") return dayAt(ordinal(start) + 7 * count);
   const { year, month } = parts(start);
@@ -87,10 +100,10 @@ function shiftStart(start: Day, period: Period, count: number): Day {
 }
 
 /** The last day of the period starting on `start`. */
-const endOf = (start: Day, period: Period): Day => dayAt(ordinal(shiftStart(start, period, 1)) - 1);
+const endOf = (start: Day, period: DayPeriod): Day => dayAt(ordinal(shiftStart(start, period, 1)) - 1);
 
 /** The last day of the period holding `day`. */
-export function periodEnd(day: Day, period: Period, weekStart: WeekStart): Day {
+export function periodEnd(day: Day, period: DayPeriod, weekStart: WeekStart): Day {
   return endOf(periodStart(day, period, weekStart), period);
 }
 
@@ -164,43 +177,110 @@ export function dayStartInstant(day: Day, timeZone: string): string {
     if (Math.floor(wallClock(middle, timeZone) / DAY_MS) >= days) high = middle;
     else low = middle;
   }
-  return new Date(high).toISOString().replace(".000Z", "Z");
+  return instantText(high);
+}
+
+const instantText = (at: number): string => new Date(at).toISOString().replace(".000Z", "Z");
+const timeOf = (moment: string | number): number => (typeof moment === "number" ? moment : Date.parse(moment));
+
+/** The nearest instant the zone's clock reads a whole minute or hour at: the last up to `at`, or the first after it. */
+function wholeReading(at: number, unit: number, side: "from" | "to", timeZone: string): number {
+  const past = (instant: number) => ((wallReading(instant, timeZone) % unit) + unit) % unit;
+  let found = side === "from" ? at - past(at) : at + unit - past(at);
+  // A clock change of less than the unit leaves the reading between two whole ones.
+  for (let rest = past(found); rest !== 0; rest = past(found)) found += side === "from" ? -rest : unit - rest;
+  return found;
 }
 
 const offsetOf = (bound: PeriodBound): number => Number(bound.offset ?? 0);
 
+/** A bound finer than a day, which stands at an instant and on no whole day. */
+const isFine = (bound: Bound | null | undefined): bound is PeriodBound & { period: "minute" | "hour" } =>
+  bound != null && typeof bound === "object" && (bound.period === "minute" || bound.period === "hour");
+
+/** Whether a preset holds a bound finer than a day, so it stands for two instants and never for days. */
+export const finerThanDay = (preset: DateRangePreset): boolean => isFine(preset.from) || isFine(preset.to);
+
+/** Whether an absolute range is held as instants. */
+export const heldAsInstants = (range: DayRange | InstantRange): boolean => [range.from, range.to].some((end) => end !== null && !isDay(end));
+
+/** The instant a bound stands at: the first moment of what it names for `from`,
+ *  the first after it for `to`. A minute or an hour starts where the zone's
+ *  clock reads a whole one and is moved by elapsed time. */
+function boundInstant(bound: Bound | null | undefined, side: "from" | "to", at: RangeMoment, weekStart: WeekStart): string | null {
+  if (isFine(bound)) {
+    const unit = FINE_MS[bound.period];
+    return instantText(wholeReading(timeOf(at.now), unit, side, at.timeZone) + offsetOf(bound) * unit);
+  }
+  const day = resolveBound(bound, side, at, weekStart);
+  return day === null ? null : dayStartInstant(side === "from" ? day : nextDay(day), at.timeZone);
+}
+
+/** The instants a preset runs between now. */
+export function presetInstants(preset: DateRangePreset, at: RangeMoment, weekStart: WeekStart): InstantRange {
+  return { from: boundInstant(preset.from, "from", at, weekStart), to: boundInstant(preset.to, "to", at, weekStart) };
+}
+
 /** The day a bound names on the side it stands on: a literal day as written, a
- *  period's first day for `from` and its last for `to`; null for an open end. */
-export function resolveBound(bound: Bound | null | undefined, side: "from" | "to", today: Day, weekStart: WeekStart): Day | null {
+ *  period's first day for `from` and its last for `to`, the day a minute or an
+ *  hour touches; null for an open end. */
+export function resolveBound(bound: Bound | null | undefined, side: "from" | "to", at: RangeMoment, weekStart: WeekStart): Day | null {
   if (bound == null) return null;
   if (typeof bound === "string") return bound;
-  const start = shiftStart(periodStart(today, bound.period, weekStart), bound.period, offsetOf(bound));
-  return side === "from" ? start : endOf(start, bound.period);
+  if (isFine(bound)) return dayTouched(boundInstant(bound, side, at, weekStart)!, side, at.timeZone);
+  const { period } = bound as { period: DayPeriod };
+  const start = shiftStart(periodStart(dayIn(at.now, at.timeZone), period, weekStart), period, offsetOf(bound));
+  return side === "from" ? start : endOf(start, period);
 }
 
-/** The days a preset holds today. */
-export function presetRange(preset: DateRangePreset, today: Day, weekStart: WeekStart): DayRange {
-  return { from: resolveBound(preset.from, "from", today, weekStart), to: resolveBound(preset.to, "to", today, weekStart) };
+/** The day an end of a range of time stands on: one ending at a midnight ends on the day before it. */
+const dayTouched = (instant: string, side: "from" | "to", timeZone: string): Day => dayIn(Date.parse(instant) - (side === "to" ? 1 : 0), timeZone);
+
+/** The days a preset holds today; of one finer than a day, those it touches. */
+export function presetRange(preset: DateRangePreset, at: RangeMoment, weekStart: WeekStart): DayRange {
+  return { from: resolveBound(preset.from, "from", at, weekStart), to: resolveBound(preset.to, "to", at, weekStart) };
 }
 
-/** Whether a range holds no day: it starts after it ends. */
-export const rangeEmpty = (range: DayRange): boolean => range.from !== null && range.to !== null && range.from > range.to;
+/** What a preset holds now: two instants where a bound is finer than a day, else days. */
+export const presetSpan = (preset: DateRangePreset, at: RangeMoment, weekStart: WeekStart): DayRange | InstantRange =>
+  finerThanDay(preset) ? presetInstants(preset, at, weekStart) : presetRange(preset, at, weekStart);
+
+/** The days two instants touch. */
+export const daysTouched = (range: InstantRange, timeZone: string): DayRange => ({
+  from: range.from === null ? null : dayTouched(range.from, "from", timeZone),
+  to: range.to === null ? null : dayTouched(range.to, "to", timeZone),
+});
+
+/** Whether a range holds nothing: days starting after they end, or instants with no time between them. */
+export const rangeEmpty = (range: DayRange | InstantRange): boolean => {
+  if (range.from === null || range.to === null) return false;
+  return heldAsInstants(range) ? Date.parse(range.from) >= Date.parse(range.to) : range.from > range.to;
+};
+
+/** The day `length` after `day`, a month's day past the shorter month's end taking its last day. */
+function dayAfter(day: Day, length: RangeLength): Day {
+  const count = Number(length.count);
+  if (length.unit === "day" || length.unit === "week") return dayAt(ordinal(day) + count * (length.unit === "week" ? 7 : 1));
+  const { year, month, date } = parts(day);
+  const target = month + count * MONTHS[length.unit];
+  const last = Number(endOf(ymd(year, target, 1), "month").slice(8, 10));
+  return ymd(year, target, Math.min(date, last));
+}
 
 /** Whether a range is longer than a length: it reaches the day `count` units
- *  after its start, a month's day past the shorter month's end taking its last
- *  day. A range with an open end is longer than any length. */
-export function rangeLongerThan(range: DayRange, length: RangeLength): boolean {
+ *  after its start, or of two instants passes that day at the same time in the
+ *  zone — never short of whole days of 24 hours, however long the clock's day
+ *  is. A range with an open end is longer than any length. */
+export function rangeLongerThan(range: DayRange | InstantRange, length: RangeLength, timeZone: string): boolean {
   if (range.from === null || range.to === null) return true;
-  const count = Number(length.count);
-  let reached: Day;
-  if (length.unit === "day" || length.unit === "week") reached = dayAt(ordinal(range.from) + count * (length.unit === "week" ? 7 : 1));
-  else {
-    const { year, month, date } = parts(range.from);
-    const target = month + count * MONTHS[length.unit];
-    const last = Number(endOf(ymd(year, target, 1), "month").slice(8, 10));
-    reached = ymd(year, target, Math.min(date, last));
-  }
-  return range.to >= reached;
+  if (!heldAsInstants(range)) return range.to >= dayAfter(range.from, length);
+  const from = Date.parse(range.from);
+  const wall = wallReading(from, timeZone);
+  const day = dayAt(Math.floor(wall / DAY_MS));
+  const reached = dayAfter(day, length);
+  const limit = instantAtWall(ordinal(reached) * DAY_MS + (((wall % DAY_MS) + DAY_MS) % DAY_MS), timeZone);
+  const elapsed = length.unit === "day" || length.unit === "week" ? from + (ordinal(reached) - ordinal(day)) * DAY_MS : limit;
+  return Date.parse(range.to) > Math.max(limit, elapsed);
 }
 
 /** Which members of the range the entered property requires. */
@@ -209,17 +289,17 @@ export interface RequiredEnds {
   to: boolean;
 }
 
-/** Why a preset cannot be chosen today, or null when it can: it resolves to no
- *  day, leaves open an end the property requires, or is longer than
+/** Why a preset cannot be chosen now, or null when it can: it resolves to no
+ *  time, leaves open an end the property requires, or is longer than
  *  `maximumLength` — an open range always is. */
 export function presetUnavailable(
   preset: DateRangePreset,
-  context: { today: Day; weekStart: WeekStart; maximumLength?: RangeLength | null; requires?: RequiredEnds | null },
+  context: RangeMoment & { weekStart: WeekStart; maximumLength?: RangeLength | null; requires?: RequiredEnds | null },
 ): PresetUnavailable | null {
-  const range = presetRange(preset, context.today, context.weekStart);
+  const range = presetSpan(preset, context, context.weekStart);
   if (rangeEmpty(range)) return "empty";
   if ((context.requires?.from && range.from === null) || (context.requires?.to && range.to === null)) return "openEnded";
-  if (context.maximumLength && rangeLongerThan(range, context.maximumLength)) return "tooLong";
+  if (context.maximumLength && rangeLongerThan(range, context.maximumLength, context.timeZone)) return "tooLong";
   return null;
 }
 
@@ -252,7 +332,7 @@ export function wholeWeekNumber(range: DayRange, weekStart: WeekStart): number |
 }
 
 /** How many of a period a range is a whole run of, or 0. */
-function wholeRun(range: { from: Day; to: Day }, period: Period, weekStart: WeekStart): number {
+function wholeRun(range: { from: Day; to: Day }, period: DayPeriod, weekStart: WeekStart): number {
   if (periodStart(range.from, period, weekStart) !== range.from) return 0;
   if (periodEnd(range.to, period, weekStart) !== range.to) return 0;
   if (period === "day") return ordinal(range.to) - ordinal(range.from) + 1;
@@ -265,39 +345,48 @@ function wholeRun(range: { from: Day; to: Day }, period: Period, weekStart: Week
 /** The range a step moves to, or null where stepping is disabled. A preset
  *  whose two ends share a period moves by the periods it spans; any other range
  *  by the largest calendar period its days are a whole run of, else by its
- *  length in days. Disabled on an open range, a range holding no day, a name
+ *  length in days. Two instants, and a preset with a bound finer than a day,
+ *  move by their own length and come to two instants. Disabled on an open range, a range holding no time, a name
  *  no preset carries, and where the result is longer than `maximumLength`. */
 export function stepRange(
   held: HeldRange,
   direction: "previous" | "next",
-  context: { presets: readonly DateRangePreset[]; today: Day; weekStart: WeekStart; maximumLength?: RangeLength | null },
-): DayRange | null {
+  context: RangeMoment & { presets: readonly DateRangePreset[]; weekStart: WeekStart; maximumLength?: RangeLength | null },
+): DayRange | InstantRange | null {
   const sign = direction === "next" ? 1 : -1;
-  let range: DayRange;
-  let shared: { period: Period; count: number } | undefined;
+  let range: DayRange | InstantRange;
+  let shared: { period: DayPeriod; count: number } | undefined;
   if (typeof held === "string") {
     const preset = context.presets.find((candidate) => candidate.name === held);
     if (!preset) return null;
-    range = presetRange(preset, context.today, context.weekStart);
+    range = presetSpan(preset, context, context.weekStart);
     const { from, to } = preset;
-    if (from != null && to != null && typeof from === "object" && typeof to === "object" && from.period === to.period) {
-      shared = { period: from.period, count: offsetOf(to) - offsetOf(from) + 1 };
+    if (from != null && to != null && !finerThanDay(preset) && typeof from === "object" && typeof to === "object" && from.period === to.period) {
+      shared = { period: from.period as DayPeriod, count: offsetOf(to) - offsetOf(from) + 1 };
     }
   } else range = held;
   if (range.from === null || range.to === null || rangeEmpty(range)) return null;
   const closed = { from: range.from, to: range.to };
-  let result: DayRange;
-  if (shared && shared.count > 0) result = movedPeriods(closed, shared.period, sign * shared.count, context.weekStart);
+  let result: DayRange | InstantRange;
+  if (heldAsInstants(range)) result = movedInstants(closed, sign);
+  else if (shared && shared.count > 0) result = movedPeriods(closed, shared.period, sign * shared.count, context.weekStart);
   else {
     const period = PERIODS_LARGEST_FIRST.find((candidate) => wholeRun(closed, candidate, context.weekStart) > 0)!;
     result = movedPeriods(closed, period, sign * wholeRun(closed, period, context.weekStart), context.weekStart);
   }
-  if (context.maximumLength && rangeLongerThan(result, context.maximumLength)) return null;
+  if (context.maximumLength && rangeLongerThan(result, context.maximumLength, context.timeZone)) return null;
   return result;
 }
 
+/** Two instants moved by the time between them. */
+function movedInstants(range: { from: string; to: string }, sign: number): InstantRange {
+  const [from, to] = [Date.parse(range.from), Date.parse(range.to)];
+  const by = sign * (to - from);
+  return { from: instantText(from + by), to: instantText(to + by) };
+}
+
 /** A range of whole periods moved by `count` of them. */
-function movedPeriods(range: { from: Day; to: Day }, period: Period, count: number, weekStart: WeekStart): DayRange {
+function movedPeriods(range: { from: Day; to: Day }, period: DayPeriod, count: number, weekStart: WeekStart): DayRange {
   if (period === "day" || period === "week") {
     const days = count * (period === "week" ? 7 : 1);
     return { from: dayAt(ordinal(range.from) + days), to: dayAt(ordinal(range.to) + days) };
@@ -313,15 +402,15 @@ export function writeHeldRange(held: HeldRange): string {
 }
 
 /** What a written range reads as: the name of a preset the control has, a
- *  valid interval, cleared when present and empty, or dropped — a name no
+ *  valid interval of two days or, where the control takes `instants`, of two of those, cleared when present and empty, or dropped — a name no
  *  preset carries, a malformed or reversed interval, or one open at both ends. */
-export function readHeldRange(text: string, names: readonly string[]): { held: HeldRange } | { cleared: true } | { dropped: true } {
+export function readHeldRange(text: string, names: readonly string[], instants = false): { held: HeldRange } | { cleared: true } | { dropped: true } {
   if (text === "") return { cleared: true };
   if (!text.includes("/")) return names.includes(text) ? { held: text } : { dropped: true };
   const ends = text.split("/");
   if (ends.length !== 2) return { dropped: true };
   const [from, to] = ends.map((end) => (end === ".." ? null : end));
-  const range = keptInterval(from, to);
+  const range = keptInterval(from, to) ?? (instants ? instantInterval(from!, to!) : undefined);
   return range ? { held: range } : { dropped: true };
 }
 
@@ -333,6 +422,14 @@ export function readKeptRange(value: unknown, names: readonly string[]): HeldRan
   const { from, to, ...rest } = value as Record<string, unknown>;
   if (Object.keys(rest).length > 0) return undefined;
   return keptInterval(from ?? null, to ?? null);
+}
+
+const INSTANT = /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d+)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$/;
+const isInstant = (text: string): boolean => isDay(INSTANT.exec(text)?.[1]);
+
+function instantInterval(from: string | null, to: string | null): InstantRange | undefined {
+  if ((from === null && to === null) || [from, to].some((end) => end !== null && !isInstant(end))) return undefined;
+  return rangeEmpty({ from, to }) ? undefined : { from, to };
 }
 
 function keptInterval(from: unknown, to: unknown): DayRange | undefined {

@@ -1,0 +1,9 @@
+# The page count does not exist while the content is laid out.
+kind: Telo.Application
+metadata: { name: PageInContent, version: 1.0.0 }
+imports: { PdfMake: ../../ }
+targets: []
+---
+kind: PdfMake.Document
+metadata: { name: numbered }
+content: [{ text: !cel "string(page)" }]

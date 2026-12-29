@@ -8,8 +8,8 @@
 import { celDurationFromNanos, durationNanos, InvokeError, isCelDuration, type InvokeContext } from "@telorun/sdk";
 import { evaluateInstant, evaluateRange, QueryTooLargeError, type EvaluationOptions } from "./promql/evaluator.js";
 import {
-  nodeKind,
-  type AggregateNode, type BinaryNode, type CallNode, type ExpressionNode, type MetricRef, type RangeNode,
+  nodeKind, WINDOW_RANGE,
+  type AggregateNode, type BinaryNode, type CallNode, type ExpressionNode, type MetricRef, type Range, type RangeNode,
   type SelectorNode, type SubqueryNode,
 } from "./promql/expression.js";
 import { formatFloat } from "./promql/aggregation.js";
@@ -28,6 +28,7 @@ export function durationMillis(value: unknown, where: string): number {
 export type ExpressionValue = number | { readonly [key: string]: unknown };
 
 const durationValue = (ms: number) => celDurationFromNanos(BigInt(ms) * 1_000_000n);
+const rangeValue = (range: Range) => (range === WINDOW_RANGE ? range : durationValue(range));
 
 /** The `Metrics.Expression` value of an evaluator tree — {@link readExpression}'s inverse for a tree whose metrics are names. */
 export function expressionValue(node: ExpressionNode): ExpressionValue {
@@ -45,11 +46,11 @@ export function expressionValue(node: ExpressionNode): ExpressionValue {
     }
     case "range": {
       const r = node as RangeNode;
-      return { range: durationValue(r.range), selector: expressionValue(r.selector) };
+      return { range: rangeValue(r.range), selector: expressionValue(r.selector) };
     }
     case "subquery": {
       const q = node as SubqueryNode;
-      const out: Record<string, unknown> = { subquery: expressionValue(q.subquery), range: durationValue(q.range) };
+      const out: Record<string, unknown> = { subquery: expressionValue(q.subquery), range: rangeValue(q.range) };
       if (q.step !== undefined) out.step = durationValue(q.step);
       if (q.at !== undefined) out.at = q.at;
       return withModifiers(out, q);
@@ -87,13 +88,29 @@ const passThrough: MetricResolver = (metric, where) => {
   throw expressionInvalid(`${where}: 'metric' must name a metric here`);
 };
 
+export interface ReadExpressionOptions {
+  /** Takes `range: window`, for a caller that evaluates over a window of its own. */
+  window?: boolean;
+}
+
 /** The evaluator's tree of a `Metrics.Expression` value: every duration in milliseconds and every `metric` resolved, checked node by node. */
-export function readExpression(raw: unknown, resolve: MetricResolver = passThrough, where = "expr"): ExpressionNode {
+export function readExpression(
+  raw: unknown,
+  resolve: MetricResolver = passThrough,
+  where = "expr",
+  options: ReadExpressionOptions = {},
+): ExpressionNode {
   if (typeof raw === "number") return raw;
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) throw expressionInvalid(`${where} is not an expression node`);
   const node = raw as Record<string, unknown>;
   const kind = nodeKind(node as ExpressionNode);
   const durationOf = (key: string) => (node[key] === undefined ? undefined : durationMillis(node[key], `${where}.${key}`));
+  const read = (child: unknown, at: string, within = options) => readExpression(child, resolve, `${where}.${at}`, within);
+  const rangeOf = (): Range => {
+    if (node.range !== WINDOW_RANGE) return durationMillis(node.range, `${where}.range`);
+    if (options.window) return WINDOW_RANGE;
+    throw expressionInvalid(`${where}.range is 'window', and nothing here gives a window. Write a duration.`);
+  };
   const withModifiers = <T extends { offset?: number; at?: SelectorNode["at"] }>(out: T): T => {
     const offset = durationOf("offset");
     if (offset !== undefined) out.offset = offset;
@@ -112,35 +129,29 @@ export function readExpression(raw: unknown, resolve: MetricResolver = passThrou
       return withModifiers(out);
     }
     case "range":
-      return {
-        range: durationMillis(node.range, `${where}.range`),
-        selector: readExpression(node.selector, resolve, `${where}.selector`) as SelectorNode,
-      } satisfies RangeNode;
+      return { range: rangeOf(), selector: read(node.selector, "selector") as SelectorNode } satisfies RangeNode;
     case "subquery": {
-      const out: SubqueryNode = { subquery: readExpression(node.subquery, resolve, `${where}.subquery`), range: durationMillis(node.range, `${where}.range`) };
+      // What a subquery holds is evaluated at its own steps, where a range is a written duration.
+      const out: SubqueryNode = { subquery: read(node.subquery, "subquery", { window: false }), range: rangeOf() };
       const step = durationOf("step");
       if (step !== undefined) out.step = step;
       return withModifiers(out);
     }
     case "call":
-      return { call: node.call as string, args: (node.args as unknown[]).map((arg, i) => readExpression(arg, resolve, `${where}.args[${i}]`)) } satisfies CallNode;
+      return { call: node.call as string, args: (node.args as unknown[]).map((arg, i) => read(arg, `args[${i}]`)) } satisfies CallNode;
     case "negate":
-      return { negate: readExpression(node.negate, resolve, `${where}.negate`) };
+      return { negate: read(node.negate, "negate") };
     case "aggregate": {
       const a = node as unknown as AggregateNode;
-      const out: AggregateNode = { aggregate: a.aggregate, expr: readExpression(a.expr, resolve, `${where}.expr`) };
+      const out: AggregateNode = { aggregate: a.aggregate, expr: read(a.expr, "expr") };
       if (a.by) out.by = a.by;
       if (a.without) out.without = a.without;
-      if (a.param !== undefined) out.param = readExpression(a.param, resolve, `${where}.param`);
+      if (a.param !== undefined) out.param = read(a.param, "param");
       return out;
     }
     case "binary": {
       const b = node as unknown as BinaryNode;
-      const out: BinaryNode = {
-        binary: b.binary,
-        left: readExpression(b.left, resolve, `${where}.left`),
-        right: readExpression(b.right, resolve, `${where}.right`),
-      };
+      const out: BinaryNode = { binary: b.binary, left: read(b.left, "left"), right: read(b.right, "right") };
       if (b.bool) out.bool = true;
       if (b.on) out.on = b.on;
       if (b.ignoring) out.ignoring = b.ignoring;

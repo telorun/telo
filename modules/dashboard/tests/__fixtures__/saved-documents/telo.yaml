@@ -1,0 +1,40 @@
+kind: Telo.Library
+metadata:
+  name: SavedDocuments
+  version: 1.0.0
+  description: Test fixture judging dashboards written as text, the way a store of them would.
+imports: { Dashboards: ../../../, SemanticLayer: ../../../../semantic-layer, Visualization: ../../../../visualization }
+exports: { kinds: [Judge, HeldKinds] }
+---
+kind: Telo.Definition
+metadata: { name: Judge }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/saved-documents.mjs#Judge]
+schema:
+  type: object
+  additionalProperties: false
+  required: [datasets, marks]
+  properties:
+    datasets: { type: object, additionalProperties: { x-telo-ref: { kind: SemanticLayer.Dataset, use: dependency } } }
+    marks: { type: object, additionalProperties: { x-telo-ref: { kind: Visualization.MarkExport, use: dependency } } }
+    maps: { type: object, additionalProperties: { x-telo-ref: { kind: Visualization.GeographicShapes, use: dependency } } }
+inputType:
+  type: object
+  additionalProperties: false
+  required: [text, references]
+  properties:
+    text: { type: string }
+    references: { type: object, additionalProperties: { type: string } }
+outputType:
+  type: object
+  required: [findings, name]
+  properties:
+    findings: { type: array, items: { type: string } }
+    name: { type: [string, "null"] }
+---
+kind: Telo.Definition
+metadata: { name: HeldKinds }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/saved-documents.mjs#HeldKinds]
+schema: { type: object, additionalProperties: false }
+outputType: { type: object, required: [kinds], properties: { kinds: { type: array, items: { type: string } } } }

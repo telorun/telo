@@ -1,0 +1,7 @@
+# A restriction's days are the application's, UTC where it names no zone, so nobody sees more by asking in another.
+kind: Telo.Application
+metadata: { name: RestrictionDays, version: 1.0.0 }
+imports: { Assert: ../../assert, Records: ./__fixtures__/restricted-records }
+targets:
+  - { name: counted, invoke: !ref Records.counted }
+  - { name: verify, invoke: { kind: Assert.Equals }, inputs: { actual: !cel "steps.counted.result", expected: { instants: [1, 1, 1], days: [2, 2, 2] } } }

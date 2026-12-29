@@ -1,0 +1,61 @@
+# Records around the first midnight of 2026, restricted to that year by a day beside an instant
+# (`since`) and by an instant beside days (`onward`), and asked in the zones furthest apart.
+kind: Telo.Library
+metadata:
+  name: RestrictedRecords
+  version: 1.0.0
+  description: >-
+    Test fixture: how many records a restriction by dates leaves whoever asks, wherever they are.
+imports: { SemanticLayer: ../../.. }
+exports: { resources: [counted] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Record }
+schema:
+  type: object
+  additionalProperties: false
+  properties: { at: { type: string, format: date-time }, day: { type: string, format: date }, records: { type: integer } }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: since }
+source:
+  kind: Telo.Value
+  value:
+    rows: [{ at: "2025-12-31T12:00:00Z" }, { at: "2025-12-31T15:00:00Z" }, { at: "2025-12-31T23:30:00Z" }, { at: "2026-01-01T05:00:00Z" }]
+rows: !cel "result.rows"
+model: !ref Record
+dimensions: { at: {} }
+measures: { records: { kind: SemanticLayer.AggregateMeasure, aggregate: count } }
+restriction: !cel "[{'dimension': 'at', 'operator': 'gte', 'value': '2026-01-01'}]"
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: onward }
+source: { kind: Telo.Value, value: { rows: [{ day: "2025-12-31" }, { day: "2026-01-01" }, { day: "2026-01-02" }] } }
+rows: !cel "result.rows"
+model: !ref Record
+dimensions: { day: {} }
+measures: { records: { kind: SemanticLayer.AggregateMeasure, aggregate: count } }
+restriction: !cel "[{'dimension': 'day', 'operator': 'gte', 'value': timestamp('2026-01-01T00:00:00Z')}]"
+---
+kind: SemanticLayer.Query
+metadata: { name: instants }
+dataset: !ref since
+measures: [records]
+---
+kind: SemanticLayer.Query
+metadata: { name: days }
+dataset: !ref onward
+measures: [records]
+---
+kind: Telo.Sequence
+metadata: { name: counted }
+steps:
+  - { name: instantsUtc, invoke: !ref instants, inputs: { principal: null, timeZone: UTC } }
+  - { name: instantsEast, invoke: !ref instants, inputs: { principal: null, timeZone: Pacific/Kiritimati } }
+  - { name: instantsWest, invoke: !ref instants, inputs: { principal: null, timeZone: Pacific/Pago_Pago } }
+  - { name: daysUtc, invoke: !ref days, inputs: { principal: null, timeZone: UTC } }
+  - { name: daysEast, invoke: !ref days, inputs: { principal: null, timeZone: Pacific/Kiritimati } }
+  - { name: daysWest, invoke: !ref days, inputs: { principal: null, timeZone: Pacific/Pago_Pago } }
+outputs:
+  instants: !cel "(steps.instantsUtc.result.rows + steps.instantsEast.result.rows + steps.instantsWest.result.rows).map(row, row.records)"
+  days: !cel "(steps.daysUtc.result.rows + steps.daysEast.result.rows + steps.daysWest.result.rows).map(row, row.records)"

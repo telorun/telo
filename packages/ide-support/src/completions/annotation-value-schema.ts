@@ -2,7 +2,7 @@ import { TELO_SCHEMA_ANNOTATIONS } from "@telorun/analyzer";
 
 /** Annotations whose value is a mapping with keys of its own, read from the
  *  analyzer's keyword schemas — the one source of both completion and hover. */
-const STRUCTURED = ["x-telo-ref", "x-telo-referrer-rules"] as const;
+const STRUCTURED = ["x-telo-ref", "x-telo-resource-rules", "x-telo-referrer-rules"] as const;
 
 const isObject = (value: unknown): value is Record<string, any> =>
   !!value && typeof value === "object" && !Array.isArray(value);

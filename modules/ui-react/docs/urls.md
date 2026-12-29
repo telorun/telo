@@ -203,6 +203,29 @@ operator is not `in`, a value the property's type or `enum` refuses,
 presets lack or no valid interval, is dropped, and the store — and the address —
 rewritten without it.
 
+## Values of a form in the page's own parameters
+
+A form with `parameters` reads and writes the query parameters it names, with
+no prefix of the renderer's: `/sales?from=thisMonth&to=thisMonth&region=south`.
+
+- Text is written as it is, a number and a boolean as JSON, and a list repeats
+  its key. An absent key is the value the form starts with; a present and empty
+  one (`region=`) is cleared.
+- A date range chosen as a preset writes the preset's name to both ends. Both
+  holding one name the field offers read as that preset; anything else is read
+  end by end. Two days of a property holding instants are written as the start
+  of the first and the start of the day after the last, in the field's zone,
+  else the page's.
+- The current entry is replaced, never added to: at once for a choice, Enter
+  and leaving the field, 300 ms after the last keystroke for typed text. Every
+  other change of the address — a chart's selection, a link, back — is followed.
+- A value the model refuses is not written. A text the field does not take is
+  left in the address and said under the field (`field-warning`), and the value
+  the form starts with applies.
+- **Reset** (`form-reset`) takes every parameter of the form out of the address.
+
+The rows are `ui`'s `conformance/form-parameters.json`.
+
 ## Date range presets
 
 The presets a date range offers keep each viewer's pins and default where their
@@ -295,6 +318,7 @@ entries share onto a single address, so the page holds one React and one host.
     { "path": "/", "title": "Todos", "layouts": ["6d1e0b4a91c2"] },
     { "path": "/sign-in", "title": "Sign in", "layouts": [] }
   ],
+  "pageAddresses": { "Admin.todos": "/", "Admin.signIn": "/sign-in" },
   "stylesheets": [ "/admin/_telo/ui/assets/…/renderer.css", "…" ],
   "controls": {
     "stylesheets": { "Select": "/admin/_telo/ui/assets/…/select.css", "…": "…" },
@@ -330,6 +354,10 @@ digest of the place of the first router drawing the layout, so every replica
 says the same and two routers naming one declaration share it. The document
 carries neither a navigation nor a header: those travel in the layout document.
 It holds no link's declaration; every link by reference is an address.
+`pageAddresses` holds the address of every page, and of every router with a
+page at `/`, by the name of the module declaring it and its own: what a link in
+a [fragment's answer](#fragments) names. A name several of them have is
+`null`, so a link never leads to the wrong one; one in no router has no entry.
 
 ## The layout document
 
@@ -561,9 +589,14 @@ children.
   often its body changes.
 - **Drawing.** `loading` is drawn before a node's first answer; a node whose
   request changes keeps drawing its last answer until the new one is in, and
-  an answer to a request it no longer makes is never drawn. A failed read
-  draws `failure` over `error` and keeps `content` out of sight; a failed tick
-  of `reloadEvery` keeps `content` drawn, the failure beside it.
+  an answer to a request it no longer makes is never drawn. Where reading
+  the same request again fails — on an interval, on focus, after a change —
+  `content` stays, `failure` is drawn beneath it over `error` and `data`, null
+  wherever `content` does not stand, and a line says when what stands was read
+  (`query-stale`). A 401, 403, 404 or 410 takes
+  `content` out of sight, until an answer brings it back: the viewer may no
+  longer see it, or it is gone. So does the failure of a changed request, whose
+  last answer was to another question.
 - **What is sent.** `GET` when `input` is null, else `method` (`QUERY` or
   `POST`) with the body as JSON and `content-type: application/json`. The body
   template is evaluated over `query` and `params` as
@@ -579,7 +612,8 @@ children.
   is not one).
 - **Reading again.** When the resolved request changes; on `focus` (and a
   restore from the back/forward cache); every `reloadEvery`, skipped while a
-  read is in flight or the document is hidden; when its path is announced
+  read is in flight or the document is hidden, and once when a node drawing it is
+  shown again after an interval has passed; when its path is announced
   ([invalidation](#invalidation)), once however many nodes draw it; and, under
   `reloadOn: [unauthorized]`, when a request made by anything drawn in any of
   its nodes' lists answers 401 — its own read never counts. Any number of
@@ -599,3 +633,23 @@ children.
   twice for a scalar, or gives a value its declaration refuses is absent —
   `format: date` / `date-time` included, so `?to=oops` under
   `{ type: string, format: date }` reads `to` as absent.
+
+## Fragments
+
+A `fragment` node is read by `GET` from its address, on this origin alone, as a
+query's request is: one read per address, the same rules for a failed one.
+
+- **Mount path.** Each request says where the application is mounted:
+  `Telo-Mount-Path: /admin`, left out at the root. The route answering takes
+  that path off its own request path before it writes an address, and answers
+  `Vary: Telo-Mount-Path`, so an application served under a prefix, or behind a
+  proxy that strips one, needs no setting.
+- **Links by name.** A link in the answer may name its page
+  (`"path": { "page": "Shop.orderPage" }`). It is replaced by the address
+  `pageAddresses` gives the name before anything is drawn, its `pathParams`
+  filled as usual. A name with no entry, a page in no router, and a name
+  whose entry is `null`, one several pages have, are drawn as
+  `ERR_UI_PAGE_UNROUTED` where the link stands, each saying what to do.
+- **What stays.** A node answered again keeps its place, whatever its position,
+  and so what it read and holds. A changed `grid` is updated in place: the cells
+  whose content is still there stay, and only new ones read.

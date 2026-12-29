@@ -1,31 +1,51 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { changeKey, resolveRequest, type AddressWire } from "./address-wire.js";
 import { resolveBasePath, unresolvedFailure, type BasePath } from "./base-path.js";
-import { boundFilters, fetchPage, filterFailure, filterParam, type Operator, type Param } from "./collection.js";
+import { boundFilters, fetchPage, filterFailure, filterParam, send, type Operator, type Param } from "./collection.js";
 import { clockBindings, outcomeKey, useClockSite } from "./clock-site.js";
 import { evaluate, readPath, type Binding, type PathBinding } from "./delegated.js";
 import { extendRoots, type Roots } from "./scope.js";
 import type { Say } from "./texts.js";
 import { resolveDestination, type DestinationWire, type ResolvedDestination } from "./destination.js";
-import { useHost } from "./host.js";
+import { useHost, type Host } from "./host.js";
+import { queryRoot } from "./query-root.js";
 import { RendererContext, underMount } from "./renderer-context.js";
-import { useSay } from "./texts.js";
-import { errorSpec, type ErrorSpec } from "./ui-error.js";
-import type { JsonSchema } from "./validation.js";
+import { findingText, useSay } from "./texts.js";
+import { errorSpec, UiError, type ErrorSpec, type OwnText } from "./ui-error.js";
+import { validate, type JsonSchema } from "./validation.js";
 
-/** Where a field's options come from, as the page document says. */
-export interface OptionSourceSpec {
-  type: "collection";
+/** What every source says of the options it offers. */
+interface OfferedOptions {
   schema: JsonSchema;
   value: PathBinding;
   label: Binding;
   hint?: Binding;
   to?: DestinationWire;
+  pageSize: number;
+}
+
+/** The records of a collection. */
+export interface CollectionOptionsSpec extends OfferedOptions {
+  type: "collection";
   basePath: BasePath;
   filters: Record<string, Binding>;
-  pageSize: number;
   /** Absent: nothing is searched. */
   search?: { type: "filter"; property: string; operator: Operator } | { type: "text" };
 }
+
+/** What a route answers as `{ choices, next }`, searched and paged by it. */
+export interface EndpointOptionsSpec extends OfferedOptions {
+  type: "endpoint";
+  /** The page's query parameters `url` reads as `query`. */
+  query: Record<string, JsonSchema>;
+  url: AddressWire;
+}
+
+/** Where a field's options come from, as the page document says. */
+export type OptionSourceSpec = CollectionOptionsSpec | EndpointOptionsSpec;
+
+/** Whether typed text narrows what a source offers. */
+export const searchable = (spec: OptionSourceSpec): boolean => spec.type === "endpoint" || spec.search !== undefined;
 
 /** One option: the value choosing it yields, and how it is shown. */
 export interface ChoiceOption {
@@ -91,12 +111,94 @@ export function useOptionsOf(spec: OptionSourceSpec | undefined, rows: readonly 
 const valueProperty = (spec: OptionSourceSpec): string | undefined =>
   "root" in spec.value && spec.value.path.length === 1 ? spec.value.path[0] : undefined;
 
+/** How many answers in a row with no option and a further page are read on without being asked. */
+const READ_ON = 5;
+
+interface Page {
+  rows: OptionRow[];
+  next: string | null;
+}
+
+/** What a source reads over the roots in scope. */
+interface SourceReads {
+  /** What it asks, as one text; undefined while it can read nothing. */
+  key?: string;
+  failure?: ErrorSpec;
+  /** The path a write under reads it again. */
+  changePath?: string;
+  page(cursor?: string): Promise<Page>;
+  /** The records holding these values of `property`; absent where a source looks none up. */
+  lookup?(property: string, values: readonly unknown[]): Promise<Page>;
+}
+
+/** The records of a collection read as options: by its filters, and what was searched for. */
+function collectionReads(spec: CollectionOptionsSpec, roots: Roots, search: string, host: Host, prefix: string): SourceReads {
+  const base = resolveBasePath(spec.basePath, roots, "option source basePath");
+  const at = base.ok ? underMount(prefix, base.address) : "";
+  const bound = base.ok ? boundFilters(spec.filters, roots) : ({ kind: "nothing" } as const);
+  const searched: Param[] =
+    search === "" || !spec.search ? [] : [spec.search.type === "filter" ? filterParam(spec.search.property, spec.search.operator, search) : ["search", search]];
+  const filters = bound.kind === "params" ? [...bound.params, ...searched] : undefined;
+  return {
+    ...(filters ? { key: JSON.stringify([at, ...filters]) } : {}),
+    failure: unresolvedFailure(base) ?? (bound.kind === "failure" ? filterFailure(bound) : undefined),
+    ...(base.ok ? { changePath: base.address } : {}),
+    page: (cursor) => fetchPage(host, at, { limit: spec.pageSize, cursor, filters: filters ?? [] }),
+    lookup: (property, values) => fetchPage(host, at, { limit: spec.pageSize, filters: [...(filters ?? []), ...values.map((value) => filterParam(property, "in", String(value)))] }),
+  };
+}
+
+const endpointAnswer = (schema: JsonSchema): JsonSchema => ({
+  type: "object",
+  required: ["choices", "next"],
+  properties: { choices: { type: "array", items: schema }, next: { type: ["string", "null"] } },
+});
+
+/** What a route answers read as options: its own address, then the search, the page's size and where it starts. */
+function endpointReads(spec: EndpointOptionsSpec, roots: Roots, search: string, host: Host, prefix: string, say: Say): SourceReads {
+  const scope = extendRoots(roots, { query: queryRoot(spec.query, host.location.search) }, { query: { type: "object", properties: spec.query } });
+  const url = resolveRequest(spec.url, scope, "option source url");
+  if (!url.ok) return { failure: unresolvedFailure(url), page: () => Promise.reject(url.error) };
+  return {
+    key: JSON.stringify([url.address, search]),
+    changePath: changeKey(url.address),
+    page: async (cursor) => {
+      const sent = new URLSearchParams([...(search === "" ? [] : [["search", search]]), ["limit", String(spec.pageSize)], ...(cursor === undefined ? [] : [["cursor", cursor]])]);
+      const response = await send(host, underMount(prefix, `${url.address}${url.address.includes("?") ? "&" : "?"}${sent}`), { headers: { accept: "application/json" } });
+      const invalid = (key: string, values?: OwnText["values"]) => new UiError("ERR_UI_RESPONSE_INVALID", say(key, values), { key, ...(values ? { values } : {}) });
+      const answer = (await response.json().catch(() => {
+        throw invalid("answerNotJson");
+      })) as { choices: OptionRow[]; next: string | null };
+      const findings = validate(endpointAnswer(spec.schema), answer, [], { formats: false });
+      if (findings.length > 0) throw invalid("answerNotModel", { detail: findingText(findings[0], say) });
+      return { rows: answer.choices, next: answer.next };
+    },
+  };
+}
+
+function useSourceReads(spec: OptionSourceSpec, roots: Roots, search = ""): SourceReads {
+  const host = useHost();
+  const say = useSay();
+  const { prefix } = useContext(RendererContext);
+  return spec.type === "endpoint" ? endpointReads(spec, roots, search, host, prefix, say) : collectionReads(spec, roots, search, host, prefix);
+}
+
+/** How often what a source reads was written under since it was drawn: each write reads it again, as it does a listing. */
+function useChanges(path: string | undefined): number {
+  const host = useHost();
+  const [changes, setChanges] = useState(0);
+  useEffect(() => (path === undefined ? undefined : host.onChanged(path, () => setChanges((count) => count + 1))), [path]);
+  return changes;
+}
+
 export interface OptionPages {
   options: ChoiceOption[];
   loading: boolean;
   failure?: ErrorSpec;
   /** Whether a further page exists. */
   more: boolean;
+  /** Whether the pages read on by themselves ended with no option and a further page: it is read when asked for. */
+  paused: boolean;
   /** Read the next page; nothing while one is in flight. */
   next(): void;
   /** Whether the source can read anything now: every filter it reads holds a value. */
@@ -111,24 +213,12 @@ export interface OptionPages {
  * to an older one is discarded.
  */
 export function useOptionPages(spec: OptionSourceSpec, roots: Roots, search = "", active = true): OptionPages {
-  const host = useHost();
-  const say = useSay();
-  const prefix = useContext(RendererContext).prefix;
   // What the source requests is the caller's place: an address or filter reading `clock` is requested again only when it changes.
-  const requests = useMemo(() => clockBindings([spec.basePath, spec.filters]), [spec.basePath, spec.filters]);
-  const base = resolveBasePath(spec.basePath, roots, "option source basePath");
-  const collectionAt = base.ok ? underMount(prefix, base.address) : "";
-  const bound = base.ok ? boundFilters(spec.filters, roots) : ({ kind: "nothing" } as const);
-  const filters = bound.kind === "params" ? bound.params : undefined;
-  const filterError = bound.kind === "failure" ? filterFailure(bound) : undefined;
-  const searched: Param[] =
-    search === "" || !spec.search ? [] : [spec.search.type === "filter" ? filterParam(spec.search.property, spec.search.operator, search) : ["search", search]];
-  // A write under the source's path reads it again, as it does a listing.
-  const [changes, setChanges] = useState(0);
-  const changePath = base.ok ? base.address : undefined;
-  useEffect(() => (changePath === undefined ? undefined : host.onChanged(changePath, () => setChanges((count) => count + 1))), [changePath]);
-  const key = filters === undefined ? undefined : JSON.stringify([collectionAt, ...filters, ...searched, changes]);
-  const [state, setState] = useState<{ key?: string; rows: OptionRow[]; cursor: string | null; loading: boolean; failure?: ErrorSpec }>({
+  const requests = useMemo(() => clockBindings(spec.type === "endpoint" ? [spec.url] : [spec.basePath, spec.filters]), [spec]);
+  const source = useSourceReads(spec, roots, search);
+  const changes = useChanges(source.changePath);
+  const key = source.key === undefined ? undefined : JSON.stringify([source.key, changes]);
+  const [state, setState] = useState<{ key?: string; rows: OptionRow[]; cursor: string | null; loading: boolean; paused?: boolean; failure?: ErrorSpec }>({
     rows: [],
     cursor: null,
     loading: false,
@@ -136,17 +226,26 @@ export function useOptionPages(spec: OptionSourceSpec, roots: Roots, search = ""
   const latest = useRef(0);
   const inFlight = useRef(false);
 
+  /** One page, and the ones after it while a route answers none with a further page. */
+  const readOn = async (cursor: string | undefined): Promise<Page> => {
+    for (let follows = 0, at = cursor; ; follows++) {
+      const page = await source.page(at);
+      const rows = page.rows.filter((row) => optionValue(spec, row, roots) !== undefined);
+      if (spec.type !== "endpoint" || rows.length > 0 || page.next === null || follows === READ_ON) return { rows, next: page.next };
+      at = page.next;
+    }
+  };
   const read = (cursor: string | undefined, append: boolean) => {
-    if (filters === undefined) return;
+    if (key === undefined) return;
     const request = ++latest.current;
     inFlight.current = true;
     setState((held) => ({ ...held, key, loading: true }));
-    fetchPage(host, collectionAt, { limit: spec.pageSize, cursor, filters: [...filters, ...searched] }).then(
+    readOn(cursor).then(
       (page) => {
         if (request !== latest.current) return;
         inFlight.current = false;
-        const rows = page.rows.filter((row) => optionValue(spec, row, roots) !== undefined);
-        setState((held) => ({ key, rows: append ? [...held.rows, ...rows] : rows, cursor: page.next, loading: false }));
+        const paused = spec.type === "endpoint" && page.rows.length === 0 && page.next !== null;
+        setState((held) => ({ key, rows: append ? [...held.rows, ...page.rows] : page.rows, cursor: page.next, loading: false, paused }));
       },
       (error) => {
         if (request !== latest.current) return;
@@ -169,13 +268,13 @@ export function useOptionPages(spec: OptionSourceSpec, roots: Roots, search = ""
   }, [key, active]);
 
   const current = state.key === key && key !== undefined;
-  const unresolved = unresolvedFailure(base) ?? filterError;
   const options = useOptionsOf(spec, current ? state.rows : NO_ROWS, roots, requests);
   return {
     options,
     loading: current && state.loading,
-    ...(unresolved ? { failure: unresolved } : current && state.failure ? { failure: state.failure } : {}),
+    ...(source.failure ? { failure: source.failure } : current && state.failure ? { failure: state.failure } : {}),
     more: current && state.cursor !== null,
+    paused: current && state.paused === true,
     next: () => {
       if (!current || inFlight.current || state.cursor === null) return;
       read(state.cursor, true);
@@ -186,8 +285,8 @@ export function useOptionPages(spec: OptionSourceSpec, roots: Roots, search = ""
 
 /**
  * The options of the chosen values, labelled: those the read pages hold, and
- * the rest looked up by `value` under `in` — in batches of the source's page
- * size, under its current filters. A chosen value no lookup returns is dropped
+ * the rest looked up by `value` under `in` — in batches of a collection's page
+ * size, under its current filters; a route is asked for none, so its chosen values stay. A chosen value no lookup returns is dropped
  * through `onDropped`; so is every value while the source can read nothing.
  * Labels are never kept beyond what the source answers.
  */
@@ -198,18 +297,11 @@ export function useChosenOptions(
   offered: ChoiceOption[],
   onDropped: (kept: unknown[]) => void,
 ): ChoiceOption[] {
-  const host = useHost();
-  const prefix = useContext(RendererContext).prefix;
   const say = useSay();
-  const base = resolveBasePath(spec.basePath, roots, "option source basePath");
-  const collectionAt = base.ok ? underMount(prefix, base.address) : "";
-  const bound = base.ok ? boundFilters(spec.filters, roots) : ({ kind: "nothing" } as const);
-  const filters = bound.kind === "params" ? bound.params : undefined;
+  const source = useSourceReads(spec, roots);
   // A write under the source's path looks every chosen value up again, though the picker is closed.
-  const [changes, setChanges] = useState(0);
-  const changePath = base.ok ? base.address : undefined;
-  useEffect(() => (changePath === undefined ? undefined : host.onChanged(changePath, () => setChanges((count) => count + 1))), [changePath]);
-  const filtersKey = filters === undefined ? undefined : JSON.stringify([collectionAt, ...filters, changes]);
+  const changes = useChanges(source.changePath);
+  const filtersKey = source.key === undefined ? undefined : JSON.stringify([source.key, changes]);
   const [known, setKnown] = useState<{ filters?: string; options: Map<string, OptionRow> }>({ options: new Map() });
   const latest = useRef(0);
   const dropped = useRef(onDropped);
@@ -228,7 +320,9 @@ export function useChosenOptions(
 
   useEffect(() => {
     if (chosen.length === 0) return;
-    if (filters === undefined) {
+    const { lookup } = source;
+    if (!lookup) return;
+    if (filtersKey === undefined) {
       dropped.current([]);
       return;
     }
@@ -239,14 +333,7 @@ export function useChosenOptions(
     const request = ++latest.current;
     const batches: unknown[][] = [];
     for (let at = 0; at < asked.length; at += spec.pageSize) batches.push(asked.slice(at, at + spec.pageSize));
-    Promise.all(
-      batches.map((batch) =>
-        fetchPage(host, collectionAt, {
-          limit: spec.pageSize,
-          filters: [...filters, ...batch.map((value) => filterParam(property, "in", String(value)))],
-        }),
-      ),
-    ).then(
+    Promise.all(batches.map((batch) => lookup(property, batch))).then(
       (pages) => {
         if (request !== latest.current) return;
         const found = new Map(fresh ? known.options : []);
@@ -264,5 +351,16 @@ export function useChosenOptions(
     );
   }, [filtersKey, missingKey]);
 
-  return chosen.map((value) => labelled.get(optionKey(value)) ?? { value, label: String(value) });
+  // A route is asked for no label: the one its pages gave is kept while the field stands, else the label is read over the value alone.
+  const seen = useRef(new Map<string, ChoiceOption>());
+  if (spec.type === "endpoint") for (const option of labelled.values()) seen.current.set(optionKey(option.value), option);
+  return chosen.map((value) => labelled.get(optionKey(value)) ?? seen.current.get(optionKey(value)) ?? { value, label: labelOver(spec, value, roots) });
+}
+
+/** The label of a value no record was read for: over a record holding the value alone where a route offers it, else its text. */
+export function labelOver(spec: OptionSourceSpec, value: unknown, roots: Roots): string {
+  if (spec.type !== "endpoint" || !("root" in spec.value) || spec.value.path.length === 0) return String(value);
+  const row = [...spec.value.path].reverse().reduce<unknown>((held, name) => ({ [name]: held }), value);
+  const outcome = evaluate(spec.label, extendRoots(roots, { row }, { row: spec.schema }));
+  return outcome.kind === "value" ? String(outcome.value) : String(value);
 }

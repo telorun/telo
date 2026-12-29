@@ -42,6 +42,8 @@ import {
   type NeedResolution,
   type CoReferrer,
   type PrepareDeclarationOptions,
+  type DeclarationKind,
+  type DeclarationReading,
   type PreparedDeclarationResult,
   type ReferenceContract,
   refSentinelTarget,
@@ -105,6 +107,7 @@ import { isRefSentinel } from "@telorun/templating";
 import { ZoneContext } from "./zone-context.js";
 import type { InstanceExpansionInputs } from "./controllers/resource-definition/template-instance-expansion.js";
 import { heldAt } from "./dependency-injection.js";
+import { readStoredDeclaration } from "./prepared-declarations.js";
 import { isNeedFulfilment, type NeedFulfilment } from "./need-fulfilment.js";
 import type { NeedObservations } from "./need-observation.js";
 import {
@@ -1331,6 +1334,21 @@ export class ResourceContextImpl implements ResourceContext {
       },
       text,
       options,
+    );
+  }
+
+  readDeclaration(text: string): DeclarationReading {
+    return readStoredDeclaration(`${this.#resolvedKind ?? "resource"} '${(this.metadata?.name as string) ?? "<unnamed>"}'`, text);
+  }
+
+  resolveDeclarationKinds(kind: string): readonly DeclarationKind[] {
+    return this.kernel.resolveDeclarationKinds(
+      {
+        label: `${this.#resolvedKind ?? "resource"} '${(this.metadata?.name as string) ?? "<unnamed>"}'`,
+        kind: this.#resolvedKind ?? "",
+        holder: this.recordedHolder(),
+      },
+      kind,
     );
   }
 

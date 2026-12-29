@@ -1,0 +1,553 @@
+# dashboard-ui's texts in Chinese.
+kind: Telo.TextTranslations
+metadata: { name: chineseTranslations }
+lang: zh
+texts:
+  - { text: "Dashboards", translation: "仪表板" }
+  - { text: "Dashboard", translation: "仪表板" }
+  - { text: "Title", translation: "标题" }
+  - { text: "Tags", translation: "标签" }
+  - { text: "There are no dashboards you can open.", translation: "没有您可以打开的仪表板。" }
+  - { text: "More dashboards", translation: "更多仪表板" }
+  - { text: "All dashboards", translation: "所有仪表板" }
+  - { text: "Only the first {$count} are shown.", translation: "仅显示前 {$count} 项。" }
+  - { text: "Dashboards cannot be reached right now. Try again later.", translation: "目前无法访问仪表板。请稍后重试。" }
+  - { text: "Whether you may do this could not be checked. Try again later.", translation: "无法确认您是否有权执行此操作。请稍后重试。" }
+  - { text: "Undo", translation: "撤销" }
+  - { text: "Redo", translation: "重做" }
+  - { text: "Undone.", translation: "已撤销。" }
+  - { text: "Redone.", translation: "已重做。" }
+  - { text: "Preview", translation: "预览" }
+  - { text: "Text", translation: "文本" }
+  - { text: "History", translation: "历史记录" }
+  - { text: "Save", translation: "保存" }
+  - { text: "Remove", translation: "移除" }
+  - { text: "Close", translation: "关闭" }
+  - { text: "Cancel", translation: "取消" }
+  - { text: "Done", translation: "完成" }
+  - { text: "More", translation: "更多" }
+  - { text: "Name", translation: "名称" }
+  - { text: "Time zone", translation: "时区" }
+  - { text: "First day of the week", translation: "每周第一天" }
+  - { text: "Read again every", translation: "重新读取间隔" }
+  - { text: "Add", translation: "添加" }
+  - { text: "The dashboard", translation: "仪表板" }
+  - { text: "Settings", translation: "设置" }
+  - { text: "Dataset", translation: "数据集" }
+  - { text: "Charts", translation: "图表" }
+  - { text: "Panels", translation: "面板" }
+  - { text: "Parameters", translation: "参数" }
+  - { text: "Controls", translation: "控件" }
+  - { text: "Filters", translation: "筛选器" }
+  - { text: "Columns", translation: "列" }
+  - { text: "Columns on a narrow page", translation: "窄页面上的列" }
+  - { text: "Stands in", translation: "所在位置" }
+  - { text: "The dashboard itself", translation: "仪表板本身" }
+  - { text: "Move earlier", translation: "前移" }
+  - { text: "Move later", translation: "后移" }
+  - { text: "Narrower", translation: "变窄" }
+  - { text: "Wider", translation: "变宽" }
+  - { text: "Duplicate", translation: "复制一份" }
+  - { text: "Move up", translation: "上移" }
+  - { text: "Add: {$list}", translation: "添加：{$list}" }
+  - { text: "Remove {$item}", translation: "移除 {$item}" }
+  - { text: "A name: {$list}", translation: "名称：{$list}" }
+  - { text: "Nothing to choose from.", translation: "没有可选项。" }
+  - { text: "None", translation: "无" }
+  - { text: "As usual", translation: "照常" }
+  - { text: "A fixed value", translation: "固定值" }
+  - { text: "An expression", translation: "表达式" }
+  - { text: "Starts as", translation: "初始值" }
+  - { text: "Let viewers filter by…", translation: "允许查看者筛选…" }
+  - { text: "Viewers can now filter by {$name}.", translation: "查看者现在可以按 {$name} 筛选。" }
+  - { text: "Dataset filtered", translation: "被筛选的数据集" }
+  - { text: "Dimension filtered", translation: "被筛选的维度" }
+  - { text: "Comparison", translation: "比较" }
+  - { text: "Parameter", translation: "参数" }
+  - { text: "Number", translation: "数字" }
+  - { text: "Whole number", translation: "整数" }
+  - { text: "Yes or no", translation: "是或否" }
+  - { text: "Date and time", translation: "日期和时间" }
+  - { text: "Date", translation: "日期" }
+  - { text: "Drop a panel here.", translation: "将面板拖放到此处。" }
+  - { text: "{$title}, {$kind}, {$columns} of 12 columns", translation: "{$title}，{$kind}，占 12 列中的 {$columns} 列" }
+  - { text: "{$title}, {$kind}, repeated", translation: "{$title}，{$kind}，重复" }
+  - { text: "{$title} was added.", translation: "已添加 {$title}。" }
+  - { text: "{$title} was moved.", translation: "已移动 {$title}。" }
+  - { text: "{$title} was removed.", translation: "已移除 {$title}。" }
+  - { text: "{$title} now takes {$columns} of 12 columns.", translation: "{$title} 现在占 12 列中的 {$columns} 列。" }
+  - { text: "It cannot move further.", translation: "无法继续移动。" }
+  - { text: "Opening…", translation: "正在打开…" }
+  - { text: "The server did not answer. Your changes are kept.", translation: "服务器没有响应。您的更改已保留。" }
+  - { text: "You may not change this dashboard.", translation: "您不能更改此仪表板。" }
+  - { text: "You may not create dashboards here.", translation: "您不能在此处创建仪表板。" }
+  - { text: "The application declares this dashboard. Copy it to change it.", translation: "此仪表板由应用程序声明。请复制后再更改。" }
+  - { text: "Dashboards cannot be edited here yet: the application needs ui-react 0.28.0 or later.", translation: "此处暂时无法编辑仪表板：应用程序需要 ui-react 0.28.0 或更高版本。" }
+  - { text: "Not saved yet", translation: "尚未保存" }
+  - { text: "Unsaved changes", translation: "未保存的更改" }
+  - { text: "Saved as version {$version}.", translation: "已保存为版本 {$version}。" }
+  - { text: "Nothing had changed.", translation: "没有任何更改。" }
+  - { text: "Not saved. What is wrong is marked where it stands.", translation: "未保存。错误已在其所在位置标出。" }
+  - { text: "Somebody saved this dashboard after you opened it. Your changes are kept here and are not saved.", translation: "在您打开此仪表板之后，有人保存了它。您的更改保留在此处，尚未保存。" }
+  - { text: "Save over version {$version}", translation: "覆盖保存版本 {$version}" }
+  - { text: "Open the saved one", translation: "打开已保存的仪表板" }
+  - { text: "Version {$version}", translation: "版本 {$version}" }
+  - { text: "The current one", translation: "当前版本" }
+  - { text: "Take version {$version} back", translation: "恢复版本 {$version}" }
+  - { text: "Version {$version} is current again.", translation: "版本 {$version} 再次成为当前版本。" }
+  - { text: "The dashboard as YAML. Take it away, or paste another one in its place.", translation: "YAML 格式的仪表板。您可以带走它，或在此处粘贴另一个。" }
+  - { text: "Copy the text", translation: "复制文本" }
+  - { text: "Copied.", translation: "已复制。" }
+  - { text: "Download", translation: "下载" }
+  - { text: "Use this text", translation: "使用此文本" }
+  - { text: "This cannot be read: {$reason}", translation: "无法读取：{$reason}" }
+  - { text: "Remove {$name}?", translation: "移除 {$name}？" }
+  - { text: "Every version of it is removed with it.", translation: "它的所有版本都会一并移除。" }
+  - { text: "{$name} was removed.", translation: "已移除 {$name}。" }
+  - { text: "Figure", translation: "数字卡" }
+  - { text: "Figure beside last year's", translation: "与去年并列的数字" }
+  - { text: "Gauge", translation: "仪表" }
+  - { text: "Bars", translation: "条形图" }
+  - { text: "Stacked bars over time", translation: "随时间变化的堆叠条形图" }
+  - { text: "Bars with a target", translation: "带目标的条形图" }
+  - { text: "Line over time", translation: "随时间变化的折线" }
+  - { text: "Line per group", translation: "每组一条折线" }
+  - { text: "Area over time", translation: "随时间变化的面积图" }
+  - { text: "Small charts side by side", translation: "并排的小图表" }
+  - { text: "Points", translation: "散点" }
+  - { text: "Heat map", translation: "热力图" }
+  - { text: "Numbers in a grid", translation: "网格中的数字" }
+  - { text: "Box plot", translation: "箱线图" }
+  - { text: "Candlesticks", translation: "K 线图" }
+  - { text: "Ring", translation: "环形图" }
+  - { text: "Treemap", translation: "树状图" }
+  - { text: "Sunburst", translation: "旭日图" }
+  - { text: "Funnel", translation: "漏斗图" }
+  - { text: "Flows", translation: "流向图" }
+  - { text: "Network", translation: "网络图" }
+  - { text: "Table", translation: "表格" }
+  - { text: "Pivot table", translation: "数据透视表" }
+  - { text: "Map:", translation: "地图：" }
+  - { text: "Marks:", translation: "标记：" }
+  - { text: "Chart:", translation: "图表：" }
+  - { text: "Note", translation: "备注" }
+  - { text: "Section", translation: "分区" }
+  - { text: "Tabs", translation: "选项卡" }
+  - { text: "One chart per group", translation: "每组一个图表" }
+  - { text: "New dashboard", translation: "新建仪表板" }
+  - { text: "Change", translation: "更改" }
+  - { text: "Copy", translation: "复制" }
+  - { text: "This part is drawn when the dashboard is opened.", translation: "此部分会在打开仪表板时绘制。" }
+  - { text: "Edit a dashboard", translation: "编辑仪表板" }
+  - { text: "Copy a dashboard", translation: "复制仪表板" }
+  - { text: "Discard unsaved changes?", translation: "放弃未保存的更改？" }
+  - { text: "What you entered has not been saved.", translation: "您输入的内容尚未保存。" }
+  - { text: "Discard", translation: "放弃" }
+  - { text: "Keep editing", translation: "继续编辑" }
+  - { text: "Drop the comments in the text?", translation: "删除文本中的注释？" }
+  - { text: "This change cannot be made in the text as it stands, which is written anew without its comments.", translation: "无法在现有文本中直接进行此更改，文本将重新写入，且不含注释。" }
+  - { text: "Change it anyway", translation: "仍然更改" }
+  - { text: "Not saved. What is written in these fields cannot be read yet.", translation: "未保存。这些字段中的内容还无法读取。" }
+  - { text: "Discard what is written in {$item}", translation: "放弃 {$item} 中的内容" }
+  - { text: "This is more than a dashboard may hold.", translation: "这超出了仪表板可容纳的量。" }
+  - { text: "This dashboard can only be shown as its text. Change it here until it can be read.", translation: "此仪表板只能以文本显示。请在此处修改，直到可以读取为止。" }
+  - { text: "Somebody removed this dashboard after you opened it. Your changes are kept here and are not saved.", translation: "在您打开此仪表板后，有人将其移除了。您的更改保留在此处，尚未保存。" }
+  - { text: "Save as a new dashboard", translation: "另存为新仪表板" }
+  - { text: "Yes", translation: "是" }
+  - { text: "No", translation: "否" }
+  - { text: "Period", translation: "时间段" }
+  - { text: "Last 60 minutes", translation: "过去 60 分钟" }
+  - { text: "Last 4 hours", translation: "过去 4 小时" }
+  - { text: "Last 24 hours", translation: "过去 24 小时" }
+  - { text: "Today", translation: "今天" }
+  - { text: "Yesterday", translation: "昨天" }
+  - { text: "Last 7 days", translation: "过去 7 天" }
+  - { text: "Last 30 days", translation: "过去 30 天" }
+  - { text: "This week", translation: "本周" }
+  - { text: "Last week", translation: "上周" }
+  - { text: "This month", translation: "本月" }
+  - { text: "Last month", translation: "上月" }
+  - { text: "This quarter", translation: "本季度" }
+  - { text: "This year", translation: "今年" }
+  - { text: "Last year", translation: "去年" }
+  - { text: "Chart panel", translation: "图表面板" }
+  - { text: "A chart over the answer of one question to a dataset, with others drawn over it on the same axes. Follows every filter of the dashboard on its datasets but those it leaves out.", translation: "对数据集提一个问题并把答案画成图表，其他答案可在相同坐标轴上叠加。遵循仪表板对其数据集的所有筛选，被排除的除外。" }
+  - { text: "What the panel is addressed by, unique among the panels beside it.", translation: "面板的标识名称，在相邻面板中唯一。" }
+  - { text: "What the panel is headed by, over the dashboard's `parameters`.", translation: "面板的标题，可使用仪表板的 `parameters`。" }
+  - { text: "Description", translation: "说明" }
+  - { text: "What the panel shows, for a viewer who asks.", translation: "面板显示的内容，供查看者了解。" }
+  - { text: "Chart", translation: "图表" }
+  - { text: "How the rows are drawn, over `row`, one of them, and `previous`, the same row in the compared period or null.", translation: "行的绘制方式，可使用其中一行 `row`，以及比较期间的同一行 `previous`（可能为 null）。" }
+  - { text: "Overlays", translation: "叠加层" }
+  - { text: "Answers of other questions drawn over the chart on its axes. What falls outside them is not drawn.", translation: "其他问题的答案，画在图表的坐标轴上。超出范围的部分不绘制。" }
+  - { text: "Marks", translation: "标记" }
+  - { text: "The layers drawn, over `row` and `previous` of this overlay's own answer.", translation: "绘制的图层，可使用此叠加层答案中的 `row` 和 `previous`。" }
+  - { text: "Unfiltered by", translation: "不受其筛选" }
+  - { text: "Parameters whose filters the panel and its overlays ignore.", translation: "面板及其叠加层忽略其筛选的参数。" }
+  - { text: "To", translation: "前往" }
+  - { text: "Where pressing a datum leads, over its `row`.", translation: "按下数据后前往何处，可使用其 `row`。" }
+  - { text: "Query", translation: "查询" }
+  - { text: "Measures of a dataset grouped by dimensions. A row holds one property for each name asked for.", translation: "数据集的度量，按维度分组。每行为每个请求的名称包含一个属性。" }
+  - { text: "The dataset asked.", translation: "被查询的数据集。" }
+  - { text: "Dimensions", translation: "维度" }
+  - { text: "What the measures are grouped by, each a dimension of the dataset. Omitted, one row over everything.", translation: "度量的分组依据，每项都是数据集的一个维度。省略时，全部合为一行。" }
+  - { text: "Measures", translation: "度量" }
+  - { text: "The figures asked for, each a measure of the dataset. Omitted, the distinct dimension values.", translation: "请求的数字，每项都是数据集的一个度量。省略时，为维度的不同取值。" }
+  - { text: "Grains", translation: "时间粒度" }
+  - { text: "How wide the buckets of a time dimension are, by its name. `auto` picks the finest giving at most 300 buckets, or the dataset's own limit where that is lower.", translation: "时间维度的区间宽度，按其名称指定。`auto` 选择最多产生 300 个区间的最细粒度；若数据集自身的限制更低，则以其为准。" }
+  - { text: "Which records count. All must hold.", translation: "哪些记录计入。必须全部满足。" }
+  - { text: "Sort", translation: "排序" }
+  - { text: "The order of the rows, by names the query asks for, the first deciding.", translation: "行的顺序，按查询请求的名称，第一个优先。" }
+  - { text: "Property", translation: "属性" }
+  - { text: "A dimension or measure the query asks for.", translation: "查询请求的一个维度或度量。" }
+  - { text: "Direction", translation: "方向" }
+  - { text: "Which end comes first.", translation: "哪一端在前。" }
+  - { text: "Limit", translation: "上限" }
+  - { text: "The most rows answered. Omitted, as many as the dataset allows.", translation: "最多返回的行数。省略时，以数据集允许的数量为准。" }
+  - { text: "An earlier period answered beside this one, the range filtered on a time dimension moved back.", translation: "与当前期间并列的较早期间：将时间维度上筛选的范围向前移动。" }
+  - { text: "Dimension", translation: "维度名称" }
+  - { text: "The time dimension whose filtered range is moved.", translation: "其筛选范围被移动的时间维度。" }
+  - { text: "Offset", translation: "偏移" }
+  - { text: "How far back the compared period lies.", translation: "比较期间早多久。" }
+  - { text: "Unit", translation: "单位" }
+  - { text: "The calendar unit counted.", translation: "计数所用的日历单位。" }
+  - { text: "Count", translation: "数量" }
+  - { text: "How many units.", translation: "多少个单位。" }
+  - { text: "Filter", translation: "筛选" }
+  - { text: "Keeps the records whose dimension compares with a value.", translation: "保留维度满足与某值比较的记录。" }
+  - { text: "The dimension compared.", translation: "被比较的维度。" }
+  - { text: "Operator", translation: "运算符" }
+  - { text: "How it is compared. `contains` looks for a text in it, `in` takes a list, and `absent` keeps records holding none.", translation: "比较方式。`contains` 在其中查找文本，`in` 接受一个列表，`absent` 保留没有值的记录。" }
+  - { text: "Value", translation: "值" }
+  - { text: "What it is compared with, a list for `in`. Left out for `absent`.", translation: "与之比较的值，`in` 时为列表。`absent` 时省略。" }
+  - { text: "Choice control", translation: "选择控件" }
+  - { text: "Chooses one of the values a dimension has, narrowed by the filters on the other parameters.", translation: "从维度的取值中选一个，取值受其他参数的筛选限制。" }
+  - { text: "Label", translation: "标签" }
+  - { text: "What the control says. Omitted, the title of its parameter, or its name.", translation: "控件上的文字。省略时，为其参数的标题或名称。" }
+  - { text: "The parameter written.", translation: "写入的参数。" }
+  - { text: "The dataset whose values are offered.", translation: "提供取值的数据集。" }
+  - { text: "The dimension whose values are offered.", translation: "提供取值的维度。" }
+  - { text: "Composite panel", translation: "组合面板" }
+  - { text: "Any part of a user interface placed on a dashboard, such as a list of records. The dashboard's filters do not reach it.", translation: "放在仪表板上的任意界面部分，例如记录列表。仪表板的筛选对它不起作用。" }
+  - { text: "Composite", translation: "界面部分" }
+  - { text: "What the panel shows.", translation: "面板显示的内容。" }
+  - { text: "Date range control", translation: "日期范围控件" }
+  - { text: "Chooses a period, one of a list by name or two days, and writes its start and the instant after its end to two parameters.", translation: "选择一个期间，可按名称从列表中选或选两天，并把其开始和结束后的瞬间写入两个参数。" }
+  - { text: "From", translation: "从" }
+  - { text: "The parameter written with the period's start.", translation: "写入期间开始的参数。" }
+  - { text: "The parameter written with the instant after its end.", translation: "写入期间结束后瞬间的参数。" }
+  - { text: "Default", translation: "默认值" }
+  - { text: "The name of the period shown at first. Omitted, the presets' own, or none.", translation: "最初显示的期间名称。省略时，为期间列表自身的默认值，或无。" }
+  - { text: "Presets", translation: "可选期间" }
+  - { text: "The periods offered by name. Omitted, a common list.", translation: "按名称提供的期间。省略时，为常用列表。" }
+  - { text: "Number control", translation: "数字控件" }
+  - { text: "Enters a number, such as a threshold.", translation: "输入一个数字，例如阈值。" }
+  - { text: "Repeat panel", translation: "重复面板" }
+  - { text: "Draws one panel once for each value of a dimension, such as a chart per queue or per region, each filtered to its value.", translation: "为维度的每个取值各绘制一次面板，例如每个队列或每个地区一个图表，各自筛选到其取值。" }
+  - { text: "The dataset whose values are taken.", translation: "取值来源的数据集。" }
+  - { text: "The dimension whose values the panel is drawn for, in ascending order.", translation: "为其取值绘制面板的维度，按升序排列。" }
+  - { text: "The most values drawn. Past it the panel says that only the first are shown.", translation: "最多绘制的取值数。超出时，面板会说明仅显示前面的部分。" }
+  - { text: "Panel", translation: "面板" }
+  - { text: "What is drawn for each value, which it reads as `repeat.<dimension>`.", translation: "为每个取值绘制的内容，以 `repeat.<dimension>` 读取该值。" }
+  - { text: "Cell", translation: "单元格" }
+  - { text: "One cell of a grid of 12 columns, with how many of them it takes on a wide and on a narrow page.", translation: "12 列网格中的一个单元格，以及它在宽页面和窄页面上占用的列数。" }
+  - { text: "Content", translation: "内容" }
+  - { text: "What the cell holds.", translation: "单元格包含的内容。" }
+  - { text: "How many of the 12 columns the cell takes.", translation: "单元格占用 12 列中的几列。" }
+  - { text: "Compact columns", translation: "窄页面列数" }
+  - { text: "How many of the 12 columns the cell takes on a narrow page, whatever `columns` says.", translation: "单元格在窄页面上占用 12 列中的几列，不受 `columns` 影响。" }
+  - { text: "Section panel", translation: "分区面板" }
+  - { text: "Panels grouped under a title that folds them away. A folded section reads nothing until it is opened.", translation: "归在一个可折叠标题下的面板。折叠的分区在打开之前不读取任何内容。" }
+  - { text: "Open", translation: "打开" }
+  - { text: "Whether it starts unfolded.", translation: "最初是否展开。" }
+  - { text: "Cells", translation: "单元格列表" }
+  - { text: "The grid of the section.", translation: "分区的网格。" }
+  - { text: "One cell of the grid, the panel in it and how many of the 12 columns it takes.", translation: "网格中的一个单元格、其中的面板及其占用 12 列中的几列。" }
+  - { text: "What the cell shows.", translation: "单元格显示的内容。" }
+  - { text: "Tabs panel", translation: "选项卡面板" }
+  - { text: "Several grids of panels in one place, one chosen at a time by its tab. Only the chosen one is read.", translation: "同一位置的多个面板网格，通过选项卡一次选择一个。仅读取所选的一个。" }
+  - { text: "The tabs, in order.", translation: "选项卡，按顺序。" }
+  - { text: "What the tab says, over the dashboard's `parameters`.", translation: "选项卡上的文字，可使用仪表板的 `parameters`。" }
+  - { text: "The grid under the tab.", translation: "选项卡下的网格。" }
+  - { text: "Text control", translation: "文本控件" }
+  - { text: "Enters a text, such as part of a name to search for.", translation: "输入一段文本，例如要搜索的名称的一部分。" }
+  - { text: "Text panel", translation: "文本面板" }
+  - { text: "A note on a dashboard, written in Markdown: an explanation, a contact, a link. Its text may read the dashboard's parameters.", translation: "仪表板上的备注，用 Markdown 书写：说明、联系人、链接。其文本可读取仪表板的参数。" }
+  - { text: "The note as Markdown, over the dashboard's `parameters`.", translation: "Markdown 备注，可使用仪表板的 `parameters`。" }
+  - { text: "Toggle control", translation: "开关控件" }
+  - { text: "Switches a parameter between true and false.", translation: "在真与假之间切换参数。" }
+  - { text: "Date range presets", translation: "日期范围列表" }
+  - { text: "A shareable list of named date ranges — today, this week, last month, this quarter, a half-year, a fixed period, all time — offered by date range fields and filters alike, with the presets pinned to begin with, a default, the day a week starts on, and where each viewer's own pins and default are kept so a pin made in one control shows in every other.", translation: "可共享的命名日期范围列表——今天、本周、上月、本季度、半年、固定期间、全部时间——供日期范围字段和筛选使用，包括最初固定的项、默认值、每周第一天，以及保存每位查看者固定项和默认值的位置，使在一个控件中固定的项在所有控件中显示。" }
+  - { text: "Items", translation: "项目" }
+  - { text: "The presets, in the order drawn. Each runs from the start of its `from` through the end of its `to`; an omitted bound is open.", translation: "期间，按绘制顺序。每个从其 `from` 的开始到其 `to` 的结束；省略的边界不限。" }
+  - { text: "What a control holds and a default names, letters and digits.", translation: "控件保存、默认值引用的名称：字母和数字。" }
+  - { text: "How the preset is shown.", translation: "期间的显示方式。" }
+  - { text: "The first day, or the period whose start it is.", translation: "第一天，或以其为开始的期间。" }
+  - { text: "The last day, or the period whose end it is.", translation: "最后一天，或以其为结束的期间。" }
+  - { text: "The name of the preset a control starts at when nothing else chooses one.", translation: "没有其他选择时控件起始使用的期间名称。" }
+  - { text: "Initial pins", translation: "最初固定" }
+  - { text: "The names of the presets pinned until a viewer changes them, drawn in `items` order. Omitted, every preset is pinned.", translation: "在查看者更改之前固定的期间名称，按 `items` 的顺序绘制。省略时，全部固定。" }
+  - { text: "Week start", translation: "每周起始日" }
+  - { text: "The day a week begins on, for a `week` bound, stepping and week numbers.", translation: "一周从哪天开始，用于 `week` 边界、步进和周数。" }
+  - { text: "State", translation: "状态" }
+  - { text: "Where each viewer's pins and default are kept; presets naming one `key` share them. Omitted, in memory, per control.", translation: "保存每位查看者固定项和默认值的位置；使用相同 `key` 的列表共享它们。省略时，按控件保存在内存中。" }
+  - { text: "Key", translation: "键" }
+  - { text: "The name they are kept under, letters and digits.", translation: "保存时使用的名称：字母和数字。" }
+  - { text: "Store", translation: "存储" }
+  - { text: "Where they are stored between visits.", translation: "两次访问之间的保存位置。" }
+  - { text: "Periods before the one holding now (negative) or after it.", translation: "当前所在期间之前（负数）或之后的期间数。" }
+  - { text: "Navigate", translation: "导航" }
+  - { text: "Goes to an address: a page of the application, a path built from the record or page values in scope, or an outside https, http or mailto address. An address that does not resolve goes nowhere.", translation: "前往一个地址：应用的页面、由记录或页面可用值组成的路径，或外部的 https、http 或 mailto 地址。无法解析的地址不会前往任何地方。" }
+  - { text: "Address", translation: "地址" }
+  - { text: "Where it goes, its values read from the roots bound where it is written.", translation: "前往何处，其值取自书写位置可用的数据。" }
+  - { text: "Path", translation: "路径" }
+  - { text: "The address: a path template whose `\\{name\\}` segments `pathParams` fills, an expression over data holding a whole address, the page it leads to, or a router, meaning its page at `/`.", translation: "地址：其 `\\{name\\}` 段由 `pathParams` 填充的路径模板、给出完整地址的表达式、所前往的页面，或路由器（即其位于 `/` 的页面）。" }
+  - { text: "Path parameters", translation: "路径参数" }
+  - { text: "The value of each `\\{name\\}` segment of `path`: an expression over a root in scope, or a fixed value. One that holds nothing leaves the address unresolved.", translation: "`path` 中每个 `\\{name\\}` 段的值：表达式或固定值。为空时，地址无法解析。" }
+  - { text: "Query parameters", translation: "查询参数" }
+  - { text: "Parameters appended to the address in the order written: an expression over a root in scope, or a fixed value. A list repeats its key; null and an empty list are left out.", translation: "按书写顺序附加到地址的参数：表达式或固定值。列表会重复其键；null 和空列表会被省略。" }
+  - { text: "Area mark", translation: "面积" }
+  - { text: "A filled area under a line, stacked or not, or between two values such as the bounds of an estimate.", translation: "线下方的填充区域，可堆叠也可不堆叠，或介于两个值之间，例如估计的上下限。" }
+  - { text: "X", translation: "X" }
+  - { text: "The horizontal position.", translation: "水平位置。" }
+  - { text: "Y", translation: "Y" }
+  - { text: "The vertical position.", translation: "垂直位置。" }
+  - { text: "Second Y", translation: "第二个 Y" }
+  - { text: "The other edge of the area. Omitted, zero, or the area it is stacked on.", translation: "区域的另一条边。省略时，为零或其堆叠所在的区域。" }
+  - { text: "Colour", translation: "颜色" }
+  - { text: "What tells one series from another, or the value a colour stands for.", translation: "区分各系列的依据，或颜色所代表的值。" }
+  - { text: "Stack", translation: "堆叠" }
+  - { text: "How areas at one position share it: on top of each other (`zero`), as shares of the whole (`normalize`), or overlapping (`none`). Omitted, `zero` where `color` is given.", translation: "同一位置的区域如何共处：叠放（`zero`）、按占整体的份额（`normalize`）或重叠（`none`）。省略时，若指定了 `color` 则为 `zero`。" }
+  - { text: "Channel", translation: "通道" }
+  - { text: "One visual property of a mark, an expression over the drawn `row` or a fixed value.", translation: "标记的一个视觉属性：基于所绘制 `row` 的表达式或固定值。" }
+  - { text: "Band scale", translation: "带状比例尺" }
+  - { text: "A strip per category, as bars and heatmap cells take.", translation: "每个类别一条带，供条形和热力图单元格使用。" }
+  - { text: "The heading of the axis or legend. Omitted, the title of the property the channel reads.", translation: "坐标轴或图例的标题。省略时，为通道所读属性的标题。" }
+  - { text: "Domain", translation: "取值范围" }
+  - { text: "The categories, in order. Omitted, those of the data in the order they come.", translation: "类别，按顺序。省略时，为数据中的类别，按出现顺序。" }
+  - { text: "Padding", translation: "间距" }
+  - { text: "The share of each step left empty, from 0 to 1.", translation: "每一步留空的比例，从 0 到 1。" }
+  - { text: "Opposite side", translation: "对侧" }
+  - { text: "Whether the axis stands on the other side: at the right, or at the top.", translation: "坐标轴是否位于另一侧：右侧或顶部。" }
+  - { text: "Bar mark", translation: "条形" }
+  - { text: "Bars, growing from the category or time axis: upright, lying, stacked or side by side.", translation: "从类别轴或时间轴伸出的条形：竖直、水平、堆叠或并排。" }
+  - { text: "How bars at one position share it: on top of each other (`zero`), as shares of the whole (`normalize`), or side by side (`none`). Omitted, `zero` where `color` is given.", translation: "同一位置的条形如何共处：叠放（`zero`）、按占整体的份额（`normalize`）或并排（`none`）。省略时，若指定了 `color` 则为 `zero`。" }
+  - { text: "Box plot mark", translation: "箱线" }
+  - { text: "The spread of many values per category: the middle half as a box, whiskers to the usual extremes, outliers as dots.", translation: "每个类别中多个值的分布：中间一半为箱体，须延伸到通常的极值，离群值为圆点。" }
+  - { text: "Candlestick mark", translation: "蜡烛" }
+  - { text: "The open, high, low and close of a price per period, the body coloured by whether it rose or fell.", translation: "每个期间价格的开盘、最高、最低和收盘，实体按涨跌着色。" }
+  - { text: "The period.", translation: "期间。" }
+  - { text: "The first price.", translation: "第一个价格。" }
+  - { text: "High", translation: "最高" }
+  - { text: "The highest price.", translation: "最高价格。" }
+  - { text: "Low", translation: "最低" }
+  - { text: "The lowest price.", translation: "最低价格。" }
+  - { text: "The last price.", translation: "最后一个价格。" }
+  - { text: "Custom chart", translation: "自定义图表" }
+  - { text: "A whole chart drawn by a function a library ships, from the channels and settings given here.", translation: "由库提供的函数，用此处给出的通道和设置绘制的完整图表。" }
+  - { text: "The published drawing function.", translation: "已发布的绘制函数。" }
+  - { text: "Channels", translation: "通道列表" }
+  - { text: "The values the function reads of a row, by name.", translation: "函数从行中读取的值，按名称。" }
+  - { text: "Properties", translation: "设置项" }
+  - { text: "The settings the function takes, held to what it declares.", translation: "函数接受的设置，按其声明进行检查。" }
+  - { text: "Column", translation: "单列" }
+  - { text: "One value read from the row, with the heading and the number format it is shown with.", translation: "从行中读取的一个值，及其标题和数字格式。" }
+  - { text: "What is shown, an expression over the drawn `row`.", translation: "显示的内容：基于所绘制 `row` 的表达式。" }
+  - { text: "Header", translation: "列标题" }
+  - { text: "What it is headed by. Omitted, the title of the property `value` reads, or nothing.", translation: "其标题。省略时，为 `value` 所读属性的标题，或无。" }
+  - { text: "Format", translation: "格式" }
+  - { text: "How a number is written. Omitted, as its measure says.", translation: "数字的书写方式。省略时，以其度量为准。" }
+  - { text: "What the number measures: `percent` takes a ratio (1 is 100 %), `bytes` a count of bytes, `duration` a number of seconds, and a currency code an amount of that currency.", translation: "数字所度量的内容：`percent` 接受比率（1 即 100 %），`bytes` 为字节数，`duration` 为秒数，货币代码为该货币的金额。" }
+  - { text: "Decimals", translation: "小数位数" }
+  - { text: "How many fraction digits are written; left out, the unit and language decide.", translation: "书写的小数位数；省略时，由单位和语言决定。" }
+  - { text: "Compact", translation: "缩写" }
+  - { text: "Shortens a large number, as in 1.2M.", translation: "缩短较大的数字，例如 1.2M。" }
+  - { text: "Suffix", translation: "后缀" }
+  - { text: "A text written right after the number, its leading space included.", translation: "紧跟在数字后面的文本，包括其开头的空格。" }
+  - { text: "Custom mark", translation: "自定义标记" }
+  - { text: "A layer drawn by a function a library ships, from the channels and settings given here.", translation: "由库提供的函数，用此处给出的通道和设置绘制的图层。" }
+  - { text: "Mark", translation: "标记名称" }
+  - { text: "Diverging scale", translation: "发散比例尺" }
+  - { text: "Two colours meeting at a middle value, for being above or below it: profit and loss, over and under target.", translation: "两种颜色在中间值相接，用于高于或低于该值的情况：盈亏、超过或低于目标。" }
+  - { text: "The values the scale covers, and the one where the colours meet.", translation: "比例尺覆盖的值，以及颜色相接处的值。" }
+  - { text: "Minimum", translation: "最小值" }
+  - { text: "The smallest value covered. Omitted or null, the data's own.", translation: "覆盖的最小值。省略或为 null 时，取自数据。" }
+  - { text: "The smallest value covered. Omitted or null, the data's own, and with bars or areas the power below it.", translation: "覆盖的最小值。省略或为 null 时，取自数据；使用柱或面积时，取其下方的幂。" }
+  - { text: "Midpoint", translation: "中点" }
+  - { text: "Where the two colours meet, which the scale covers whatever its ends are. Null, at 0.", translation: "两种颜色相接的位置；无论两端在何处，比例尺都涵盖该值。为 null 时，在 0。" }
+  - { text: "Maximum", translation: "最大值" }
+  - { text: "The largest value covered. Omitted or null, the data's own.", translation: "覆盖的最大值。省略或为 null 时，取自数据。" }
+  - { text: "How its numbers are written. Omitted, as the measure says.", translation: "其数字的书写方式。省略时，以度量为准。" }
+  - { text: "Steps of a process, one row per step in order, each with the share kept from the step before: sign-ups, checkouts, pipelines.", translation: "流程的各步骤，每步一行并按顺序排列，各自显示从上一步保留的份额：注册、结账、销售管道。" }
+  - { text: "Category", translation: "类别" }
+  - { text: "The name of a step.", translation: "步骤的名称。" }
+  - { text: "How many reached it.", translation: "到达该步骤的数量。" }
+  - { text: "How the value is written. Omitted, as its measure says.", translation: "值的书写方式。省略时，以其度量为准。" }
+  - { text: "One value between two bounds, with bands such as behind and on track. Drawn from the first row.", translation: "介于两个界限之间的一个值，带有“落后”和“正常”等区段。取自第一行。" }
+  - { text: "The value shown.", translation: "显示的值。" }
+  - { text: "The lower bound.", translation: "下限。" }
+  - { text: "The upper bound.", translation: "上限值。" }
+  - { text: "Thresholds", translation: "阈值列表" }
+  - { text: "The bands between the bounds, ascending by `from`.", translation: "界限之间的区段，按 `from` 升序。" }
+  - { text: "Threshold", translation: "阈值" }
+  - { text: "A band of values, from a bound up to the next one, with the colour and the name it is shown by.", translation: "从一个界限到下一个界限的值区段，及其显示的颜色和名称。" }
+  - { text: "The smallest value of the band.", translation: "区段的最小值。" }
+  - { text: "The colour of the band.", translation: "区段的颜色。" }
+  - { text: "The band's name, so colour is never its only sign.", translation: "区段的名称，使颜色不会成为其唯一标识。" }
+  - { text: "Geographic coordinates", translation: "地理坐标" }
+  - { text: "Draws on a map: longitudes and latitudes through a projection, fitted to what is drawn.", translation: "在地图上绘制：经纬度经投影后适配所绘制的内容。" }
+  - { text: "Projection", translation: "投影" }
+  - { text: "How the globe is laid flat: keeping directions (`mercator`), areas (`equal-earth`), or neither exactly.", translation: "如何将地球展平：保持方向（`mercator`）、保持面积（`equal-earth`），或两者都不精确保持。" }
+  - { text: "Interval selection", translation: "区间选择" }
+  - { text: "Brushing along an axis writes the two ends of the chosen range to two parameters, as a time zoom does.", translation: "沿坐标轴拖动会把所选范围的两端写入两个参数，如同时间缩放。" }
+  - { text: "The axis brushed.", translation: "拖动所沿的坐标轴。" }
+  - { text: "The parameter written with the range's start.", translation: "写入范围起点的参数。" }
+  - { text: "The parameter written with the range's end.", translation: "写入范围终点的参数。" }
+  - { text: "Line mark", translation: "折线" }
+  - { text: "A line through the rows of each series, in the order of its horizontal axis.", translation: "穿过每个系列各行的线，按其水平轴的顺序。" }
+  - { text: "Linear scale", translation: "线性比例尺" }
+  - { text: "Equal steps for equal differences, the usual scale of numbers.", translation: "相等的差对应相等的步长，数字的常用比例尺。" }
+  - { text: "The values the scale covers. Omitted, those of the data.", translation: "比例尺覆盖的值。省略时，取自数据。" }
+  - { text: "Ticks", translation: "刻度" }
+  - { text: "About how many ticks the axis has. Omitted, as many as fit.", translation: "坐标轴大约有多少个刻度。省略时，能放下多少就有多少。" }
+  - { text: "Logarithmic scale", translation: "对数比例尺" }
+  - { text: "Equal steps for equal ratios, for values spanning several powers. It has no place for zero or below.", translation: "相等的比率对应相等的步长，用于跨多个数量级的值。不能容纳零或更小的值。" }
+  - { text: "Base", translation: "底数" }
+  - { text: "The ratio between two main ticks.", translation: "两个主刻度之间的比率。" }
+  - { text: "Things and the links between them, linked ones drawn close together. One picture is drawn for the same rows wherever it is shown.", translation: "事物及其之间的联系，相连的彼此靠近。相同的行在任何地方都绘制出相同的图。" }
+  - { text: "Source", translation: "来源" }
+  - { text: "One end of a link.", translation: "联系的一端。" }
+  - { text: "Target", translation: "目标" }
+  - { text: "The other end.", translation: "另一端。" }
+  - { text: "How strong the link is. Omitted, every link is as strong.", translation: "联系的强度。省略时，所有联系强度相同。" }
+  - { text: "Ordinal scale", translation: "序数比例尺" }
+  - { text: "A fixed colour per category, such as a brand's own colour for each region.", translation: "每个类别一种固定颜色，例如每个地区使用品牌自己的颜色。" }
+  - { text: "Colours", translation: "颜色列表" }
+  - { text: "The colour of a category, by its value. One left out takes the next colour of the palette.", translation: "按值指定的类别颜色。未列出的类别使用调色板中的下一种颜色。" }
+  - { text: "Values crossed by two sets of categories: regions down the side, months across the top, revenue in each cell.", translation: "两组类别交叉的值：侧边为地区，顶部为月份，每个单元格为收入。" }
+  - { text: "Rows", translation: "行列表" }
+  - { text: "The categories down the side, outermost first.", translation: "侧边的类别，最外层在前。" }
+  - { text: "The categories across the top, outermost first.", translation: "顶部的类别，最外层在前。" }
+  - { text: "Values", translation: "值列表" }
+  - { text: "What each cell shows.", translation: "每个单元格显示的内容。" }
+  - { text: "Plot", translation: "坐标图" }
+  - { text: "Layers of marks over shared axes: a bar chart with a target line, a heatmap, a pie, a map, small multiples. Marks are drawn in order, and each channel is read from the drawn row.", translation: "共享坐标轴上的多层标记：带目标线的条形图、热力图、饼图、地图、小型多图。标记按顺序绘制，每个通道从所绘制的行读取。" }
+  - { text: "The layers, drawn in order.", translation: "图层，按顺序绘制。" }
+  - { text: "Scales", translation: "比例尺" }
+  - { text: "The scale of a channel, shared by every mark. Omitted, each follows the type of its values.", translation: "通道的比例尺，由所有标记共享。省略时，按其值的类型确定。" }
+  - { text: "The scale of the horizontal axis.", translation: "水平轴的比例尺。" }
+  - { text: "The scale of the vertical axis.", translation: "垂直轴的比例尺。" }
+  - { text: "The scale of the colours.", translation: "颜色的比例尺。" }
+  - { text: "Size", translation: "大小" }
+  - { text: "The scale of the point sizes.", translation: "点大小的比例尺。" }
+  - { text: "Coordinates", translation: "坐标系" }
+  - { text: "The space the marks are drawn in. Omitted, a horizontal and a vertical axis.", translation: "绘制标记的空间。省略时，为一条水平轴和一条垂直轴。" }
+  - { text: "Facet", translation: "分面" }
+  - { text: "Repeats the plot for each value of a channel, all sharing their scales.", translation: "为通道的每个值重复绘制图表，所有图表共享比例尺。" }
+  - { text: "Row", translation: "行" }
+  - { text: "One plot below another for each value.", translation: "每个值一个图表，上下排列。" }
+  - { text: "One plot beside another for each value.", translation: "每个值一个图表，左右排列。" }
+  - { text: "Legend", translation: "图例" }
+  - { text: "Where the legend stands, drawn when a mark has a colour channel.", translation: "图例的位置；当标记具有颜色通道时绘制。" }
+  - { text: "Selections", translation: "选择" }
+  - { text: "What pressing or brushing the plot chooses.", translation: "在图表上按下或拖动所选择的内容。" }
+  - { text: "Point mark", translation: "点" }
+  - { text: "A dot per row, sized and coloured by its values: scatter plots, bubble charts, the latest value of a line.", translation: "每行一个圆点，大小和颜色取自其值：散点图、气泡图、折线的最新值。" }
+  - { text: "What the area of the dot stands for.", translation: "圆点面积所代表的内容。" }
+  - { text: "Point scale", translation: "点状比例尺" }
+  - { text: "An evenly spaced place per category, without a width of its own.", translation: "每个类别一个均匀分布的位置，没有自身宽度。" }
+  - { text: "Point selection", translation: "点选" }
+  - { text: "Pressing one datum writes its value to a parameter, and pressing it again clears it.", translation: "按下一个数据会把其值写入参数，再次按下则清除。" }
+  - { text: "What a pressed datum writes.", translation: "按下的数据所写入的值。" }
+  - { text: "Polar coordinates", translation: "极坐标" }
+  - { text: "Draws around a centre: pies and rings of slices, bars as wedges, lines as radar charts.", translation: "围绕中心绘制：由扇形组成的饼图和环形图、楔形的条形、雷达图式的线。" }
+  - { text: "Inner radius", translation: "内半径" }
+  - { text: "How much of the radius is left empty in the middle, from 0, a pie, to 1.", translation: "中间留空的半径比例，从 0（饼图）到 1。" }
+  - { text: "Rectangle mark", translation: "矩形" }
+  - { text: "A filled cell per row where a column and a line meet, coloured by its value: heatmaps, calendars.", translation: "每行在列与行交汇处填充一个单元格，按其值着色：热力图、日历。" }
+  - { text: "Rule mark", translation: "直线" }
+  - { text: "A straight line across the plot: a target, a limit, a release. It stands at `x`, lies at `y`, or both.", translation: "横穿图表的直线：目标、限制、发布。位于 `x`、`y` 或两者。" }
+  - { text: "Where an upright line stands.", translation: "竖直线的位置。" }
+  - { text: "Where a level line lies.", translation: "水平线的位置。" }
+  - { text: "What is written at the line.", translation: "线旁书写的内容。" }
+  - { text: "How numbers in the label are written. Omitted, as their measure says.", translation: "标签中数字的书写方式。省略时，以其度量为准。" }
+  - { text: "Sankey", translation: "桑基图" }
+  - { text: "Flows between stages, each link as wide as the amount that takes it: where visitors go, where money ends up.", translation: "阶段之间的流动，每条联系的宽度等于流经的数量：访客去向、资金归处。" }
+  - { text: "Where a flow starts.", translation: "流动的起点。" }
+  - { text: "Where it ends.", translation: "流动的终点。" }
+  - { text: "How wide it is.", translation: "流动的宽度。" }
+  - { text: "Sector mark", translation: "扇形" }
+  - { text: "Slices of a circle, each as wide as its share of the total. In polar coordinates it draws a pie or a ring.", translation: "圆的扇形，各自的宽度等于其占总量的份额。在极坐标中绘制为饼图或环形图。" }
+  - { text: "Angle", translation: "角度" }
+  - { text: "How wide a slice is.", translation: "扇形的宽度。" }
+  - { text: "How the figure behind the angle is written. Omitted, as its measure says.", translation: "角度所代表数字的书写方式。省略时，以其度量为准。" }
+  - { text: "Sequential scale", translation: "顺序比例尺" }
+  - { text: "One colour from pale to strong as the value grows, for amounts such as visits per day.", translation: "随值增大由浅到深的一种颜色，用于每日访问量等数量。" }
+  - { text: "Shape mark", translation: "形状" }
+  - { text: "The outlines of a map, each coloured by the row naming it: sales by country, incidents by district. A row naming no outline is left to the table of values.", translation: "地图的轮廓，各由指明它的行着色：各国销售额、各区事件数。未指明轮廓的行只出现在数值表中。" }
+  - { text: "Shapes", translation: "形状列表" }
+  - { text: "The outlines drawn.", translation: "绘制的轮廓。" }
+  - { text: "Which outline a row is about, as the outlines' own key names it.", translation: "行所涉及的轮廓，按轮廓自身的键指明。" }
+  - { text: "Stat", translation: "统计数字" }
+  - { text: "One figure in large type, with the change from another one, such as the same period a year ago, and the name of the band it falls in, such as healthy or too slow. Drawn from the first row.", translation: "以大字显示的一个数字，附带相对另一个数字（例如去年同期）的变化，以及其所在区段的名称，例如“正常”或“过慢”。取自第一行。" }
+  - { text: "The figure shown.", translation: "显示的数字。" }
+  - { text: "Compared to", translation: "对比值" }
+  - { text: "The figure the change is counted from. Omitted, or null, no change is shown.", translation: "计算变化所依据的数字。省略或为 null 时，不显示变化。" }
+  - { text: "The bands the figure can fall in, ascending by `from`. The name of the one it is in is written under it. Omitted, no band is shown.", translation: "数字可能落入的区段，按 `from` 升序。所在区段的名称写在数字下方。省略时，不显示区段。" }
+  - { text: "How the figure is written. Omitted, as its measure says.", translation: "数字的书写方式。省略时，以其度量为准。" }
+  - { text: "Nested rings around a centre, each arc as long as its share of the total: a hierarchy read from the inside out.", translation: "围绕中心的嵌套圆环，每段弧的长度等于其占总量的份额：由内向外读取的层级。" }
+  - { text: "Levels", translation: "层级" }
+  - { text: "The hierarchy, outermost first, one channel per level.", translation: "层级，最外层在前，每层一个通道。" }
+  - { text: "The length of an arc.", translation: "弧的长度。" }
+  - { text: "The rows themselves, one line each, with chosen columns, headings and number formats.", translation: "各行本身，每行一条，带有所选的列、标题和数字格式。" }
+  - { text: "The columns, in order.", translation: "列，按顺序。" }
+  - { text: "Text mark", translation: "文本标记" }
+  - { text: "A text per row at a position: the value above a bar, a note at a date.", translation: "每行在某个位置显示一段文本：条形上方的值、日期旁的备注。" }
+  - { text: "What is written at the position.", translation: "在该位置书写的内容。" }
+  - { text: "How the text is written where it is a number. Omitted, as its measure says.", translation: "文本为数字时的书写方式。省略时，以其度量为准。" }
+  - { text: "Threshold scale", translation: "阈值比例尺" }
+  - { text: "A colour and a name per band of values, such as low, medium and high.", translation: "每个值区段一种颜色和一个名称，例如低、中、高。" }
+  - { text: "The bands, ascending by `from`.", translation: "区段，按 `from` 升序。" }
+  - { text: "Time scale", translation: "时间比例尺" }
+  - { text: "Dates and times, with ticks at whole days, weeks, months or years.", translation: "日期和时间，刻度位于整天、整周、整月或整年。" }
+  - { text: "The earliest instant covered. Omitted or null, the data's own.", translation: "覆盖的最早时刻。省略或为 null 时，取自数据。" }
+  - { text: "The latest instant covered. Omitted or null, the data's own.", translation: "覆盖的最晚时刻。省略或为 null 时，取自数据。" }
+  - { text: "Nested rectangles, each as large as its share of the total: what makes up a whole, by category and subcategory.", translation: "嵌套的矩形，各自的大小等于其占总量的份额：按类别和子类别显示整体的构成。" }
+  - { text: "The size of a rectangle.", translation: "矩形的大小。" }
+  - { text: "Minute", translation: "分钟" }
+  - { text: "Hour", translation: "小时" }
+  - { text: "Day", translation: "天" }
+  - { text: "Week", translation: "周" }
+  - { text: "Month", translation: "月" }
+  - { text: "Quarter", translation: "季度" }
+  - { text: "Year", translation: "年" }
+  - { text: "Automatic", translation: "自动" }
+  - { text: "Percent", translation: "百分比" }
+  - { text: "Bytes", translation: "字节" }
+  - { text: "Duration", translation: "时长" }
+  - { text: "Half-year", translation: "半年" }
+  - { text: "Ascending", translation: "升序" }
+  - { text: "Descending", translation: "降序" }
+  - { text: "equals", translation: "等于" }
+  - { text: "contains", translation: "包含" }
+  - { text: "is more than", translation: "大于" }
+  - { text: "is at least", translation: "至少为" }
+  - { text: "is less than", translation: "小于" }
+  - { text: "is at most", translation: "至多为" }
+  - { text: "is one of", translation: "是其中之一" }
+  - { text: "is absent", translation: "没有值" }
+  - { text: "Monday", translation: "星期一" }
+  - { text: "Saturday", translation: "星期六" }
+  - { text: "Sunday", translation: "星期日" }
+  - { text: "On top of each other", translation: "叠放" }
+  - { text: "As shares of the whole", translation: "按占整体的份额" }
+  - { text: "Not stacked", translation: "不堆叠" }
+  - { text: "Mercator", translation: "墨卡托" }
+  - { text: "Equal Earth", translation: "Equal Earth" }
+  - { text: "Equirectangular", translation: "等距圆柱" }
+  - { text: "Natural Earth", translation: "Natural Earth" }
+  - { text: "Horizontal axis", translation: "水平轴" }
+  - { text: "Vertical axis", translation: "垂直轴" }
+  - { text: "At the right", translation: "右侧" }
+  - { text: "At the bottom", translation: "底部" }
+  - { text: "No legend", translation: "无图例" }

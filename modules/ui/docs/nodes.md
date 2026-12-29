@@ -10,11 +10,13 @@ kinds of this page draw one thing each:
 | `Ui.Box` | `children`, `press?` | a group |
 | `Ui.Stack` | `children`, `press?` | its children one under another |
 | `Ui.Columns` | `children`, `press?` | its children side by side |
+| `Ui.Grid` | `cells` | [cells on twelve columns](#grid), each as wide as it says |
 | `Ui.Text` | `text` | a run of text |
 | `Ui.Badge` | `text`, `size?` | a short label |
 | `Ui.Link` | `text`, `to`, `button?` | a link to a [destination](presses.md), inline or drawn as a button |
 | `Ui.Menu` | `text`, `items`, `size?` | a [button opening a list of links](#menus) |
 | `Ui.Tabs` | `tabs`, `address?`, `size?` | [content under tabs](#tabs), one tab at a time |
+| `Ui.Collapsible` | `text`, `children`, `open?` | [content under a title](#collapsible-content) that folds it |
 | `Ui.Image` | `src`, `alt` | an image |
 | `Ui.Svg` | `markup`, `alt` | SVG markup, drawn as an image |
 | `Ui.Value` | `value`, `text?`, `to?` | one value of a data scope, presented as its schema says; an object, a map or a list as [a summary of its parts](listing.md#nested-values-in-a-cell), never as JSON |
@@ -29,7 +31,7 @@ kinds of this page draw one thing each:
 Each of them also takes:
 
 - `style` — one name from the style list, or a list of them; every one but
-  `Ui.Tabs`, whose look is its theme's.
+  `Ui.Tabs` and `Ui.Collapsible`, whose look is their theme's.
 - `when` — a boolean, `true` when left out: whether the node is **delivered**.
   It is evaluated on the server — per request on a page's own nodes (where it
   may read `request`), once at creation inside a composite — and a node whose
@@ -56,7 +58,7 @@ target: a [`Ui.Press`](presses.md#presses) — `to`, the destination, and
 `label`, the press's name. The region's own links and buttons stay targets of
 their own. A pressed badge, image or SVG is a `Ui.Box` with `press`
 around it, and a pressed text is a `Ui.Link`; `press` on any other node is a
-`SCHEMA_VIOLATION`.
+`SCHEMA_VIOLATION`. A pressed grid is a `Ui.Box` with `press` around it.
 
 ```yaml
 - kind: Ui.Box
@@ -67,6 +69,49 @@ around it, and a pressed text is a `Ui.Link`; `press` on any other node is a
     - { kind: Ui.Badge, text: New }
     - { kind: Ui.Text, style: heading, text: Getting started }
 ```
+
+## Grid
+
+A `Ui.Grid` lays its `cells` out on twelve columns. Each cell is a
+`Ui.GridCell`:
+
+| Field | | |
+| --- | --- | --- |
+| `content` | required | the element the cell holds, a grid included |
+| `columns` | 1–12, default 12 | how many of the twelve columns it takes |
+| `compactColumns` | 1–12, default 12 | how many it takes on a narrow page (below the renderer's breakpoint), whatever `columns` says |
+
+```yaml
+- kind: Ui.Grid
+  cells:
+    - { columns: 4, compactColumns: 6, content: !ref openCount }
+    - { columns: 4, compactColumns: 6, content: !ref overdueCount }
+    - { columns: 4, content: !ref doneThisWeek }
+    - { columns: 8, content: !ref throughputChart }
+    - { columns: 4, content: !ref recentActivity }
+    - { content: !ref taskTable }
+```
+
+- **Order.** Cells fill a row in list order and wrap to a new one when the next
+  does not fit; a row whose spans do not reach twelve leaves its remainder empty.
+  There is no position or order key, so the order written is the order drawn,
+  read and reached by keyboard. It is layout, not a data grid.
+- **Narrow pages.** By default every cell takes the whole row there. Two tiles
+  stay side by side with `compactColumns: 6` on both.
+- **Height.** A row is as tall as its tallest cell. A cell is not a node: it
+  takes no `style`, `when`, `visible` or `fill`; those go on its content, or on a
+  [`Ui.Placement`](elements.md#placing-an-element-uiplacement) around content
+  that takes none, such as a listing or a composite.
+- **Left out.** A cell whose content is not delivered is not sent; one whose
+  content is hidden by `visible` takes no column while hidden. Either way the
+  cells after it move up. A grid with no cell delivered is left out whole.
+- **Reading.** What a cell holds — a query, a listing, a fragment — sends its
+  reads while the cell is in view or within one screen of it. A cell further away
+  sends none, and catches up with one read when it comes near.
+- **Spacing** is the theme's and no key sets it.
+
+A renderer receives `{ type: grid, cells: [{ columns, compactColumns, content }] }`,
+both spans written on every cell.
 
 ## Bars
 
@@ -132,8 +177,11 @@ node its element answers, as `style` and `visible` do).
 - **Below the minimum** the room scrolls, never a node inside it.
 
 A box drawn on its own — a surface's form, a listing's empty tree, a call's
-answer, a row action, a menu's items, a split view's actions, a chat's header —
-is decided inside itself and fills nothing around it. A card or board layout
+answer, a row action, a menu's items, a split view's actions, a chat's header, a
+grid's cell — is decided inside itself and fills nothing around it. So `fill` on
+a cell's content stretches it to the height of its row and leaves the grid as it
+is, while `fill` on the grid fills the page's room, its rows sharing the spare
+height; it scrolls inside itself only when no cell's content fills. A card or board layout
 gives one row's records one height; a list record is as tall as its content.
 
 ## Links drawn as buttons
@@ -214,6 +262,27 @@ chooses the first. Only the chosen tab's nodes are drawn: another tab's are draw
 and start their requests anew, when it is chosen. A `Ui.Tabs` none of whose
 tabs is delivered is left out, as a node whose `when` is false is.
 
+## Collapsible content
+
+A `Ui.Collapsible` draws its `text` as a heading that folds the `children` under
+it. `open` says whether it starts unfolded, `false` when left out:
+
+```yaml
+- kind: Ui.Collapsible
+  text: Queues
+  open: true
+  children: [!ref queueCharts]
+```
+
+Folding decides what is read. Content that starts folded is drawn, and starts its
+requests, when it is first opened. Folded again it keeps what it holds and reads
+nothing until it is opened, when it catches up with one read. The choice lasts as
+long as the page is drawn and is not in its address, since it does not change what
+the page says; use [tabs](#tabs) with an address for that.
+
+The title is a level-3 heading holding a button, pressed with Enter or Space, that
+tells assistive technology whether the content is shown.
+
 ## Query views
 
 A `Ui.QueryView` draws one
@@ -225,9 +294,12 @@ nodes, laid out as a `Ui.Box` lays out its `children`. It is transparent to
 - `content` is drawn once an answer is in, over `data` (typed from the query's
   `model`: `data.nmae` is `CEL_UNKNOWN_FIELD`).
 - `loading` is drawn before the node's first answer; omitted, `ui` fills a muted
-  "Loading…" text, and `loading: []` draws nothing.
+  "Loading…" text, and `loading: []` draws nothing. Where `content` holds a
+  chart it stands in the chart's room, so nothing below moves when the rows come.
 - `failure` is drawn over `error` (a `Ui.RequestError`) when the read does not
-  succeed; omitted, `ui` fills the error's code and message.
+  succeed, and over `data`, the answer that stays drawn above it, null where none does
+  ([one query, one read](query.md#one-query-one-read)); omitted, `ui` fills the error's
+  code and message.
 - Each list is also over `query` — the parameters the query declares under its
   own `query`, whether it is named or inline, closed and empty when it declares
   none (`query.signn` is `CEL_UNKNOWN_FIELD`, a parameter named `type` read as a
@@ -253,7 +325,7 @@ a parameter is chosen, hide it with `visible`.
 ## Values and lists
 
 A `Ui.Value` and a `Ui.List` name what they draw with [`!cel` expressions](conditions.md) the browser evaluates
-over the roots in scope — `data` inside a [query view](#query-views)'s `content`, `query` where
+over the roots in scope — `data` inside a [query view](#query-views)'s `content` and `failure`, `query` where
 query parameters are declared, `params` — the page's [path
 variables](page.md#params) — wherever a page's nodes are, `error` in a query view's or a call's `failure`,
 `result`, `input` and `values` in a [call's answer](mutation.md#the-answer),
@@ -705,13 +777,125 @@ now](filters.md#values-relative-to-now) a list of one `{ unit, offset }`.
 
 ## Nodes a renderer receives
 
-Of the nodes composites and panes answer, five have a kind of their own to
+Of the nodes composites and panes answer, six have a kind of their own to
 write and no element of the table above:
 
 | `type` | Members | Is |
 | --- | --- | --- |
 | `chat` | `spec`, `basePath`, `header`, `placeholder`, `starters`, `show`, `buttons`, `composer`, `conversation`, `invalidates`, `style?`, `visible?` | the node [`Ui.Chat`](chat.md) provides, every member present |
 | `split` | `aside` — every member of a [`Ui.Aside`](split-view.md#the-aside) present — `content`, `style?`, `visible?` | the node [`Ui.SplitView`](split-view.md) provides |
-| `time-series-chart` | `series`, `label`, `from`, `to`, `mode`, `stacked`, `format`, `unit`, `zoom` | the node [`Ui.TimeSeriesChart`](time-series-chart.md) provides, every member present |
+| `chart` | `chart`, `row`, `rows`, `overlays`, `weekStart`, `title?`, `description?`, `to?`, `parameters?`, `domains?`, `timeZone?`, `formats?`, `previous?`, `style?`, `visible?` | [a chart](#chart), as [`Ui.Chart`](chart.md) provides |
+| `fragment` | `url`, `style?`, `visible?` | [nodes read from an address](#fragment) after the page |
 | `navbar` | `title?`, `start`, `end`, `navigation`, `placement`, `visible?` | the node [`Ui.Navbar`](navigation.md#uinavbar) answers, every member but `title` present |
 | `navigation-column` | `navigation`, `state`, `visible?` | the node [`Ui.NavigationColumn`](navigation.md#uinavigationcolumn) answers, `state` `null` when the open groups are kept in memory |
+
+### `chart`
+
+| Member | |
+| --- | --- |
+| `title`, `description` | texts over the roots around the node. The title is drawn above the chart in one row with its menu, as a `text` of style `subheading`, the description under it as one of style `muted`; the title is part of the accessible name of the picture, the table and the menu, and names the downloaded files. Both stand while there is nothing else to show |
+| `chart` | the declaration of a `Visualization.Chart`: its `kind` under its module's own name, and its fields. A channel is a binding over `row`, a fixed value `{ "value": … }`; a text a text record, or `{ text, values }` with a binding for each placeholder; a reference the part it names |
+| `row` | the JSON Schema of one row, an object schema that is whole in itself |
+| `rows` | a binding over the roots around the node, yielding a list of rows |
+| `previous` | a binding yielding the compared rows, as many as `rows` and in their order, `null` where a row has no counterpart. A list of another length, or none, compares nothing |
+| `formats` | the `I18n.NumberFormat` of each property of a row that has one, its `suffix` a text record |
+| `overlays` | `{ row, rows, marks, formats? }`, each drawn over the same axes |
+| `domains` | a binding yielding the ends of the axes the declaration leaves open: `{ "<property>": { "min": …, "max": … } }`, by the property of a row the axis draws, `null` for an open end. A scale's own `domain` wins whole |
+| `to` | a [destination](presses.md), its bindings over `row` and `previous` beside the roots around the node. Absent, nothing opens |
+| `parameters` | the JSON Schema of each query parameter a selection may write, by name. A name without one is written as text |
+| `timeZone` | a binding yielding a listed zone; the viewer's when absent |
+| `weekStart` | `monday`, `saturday` or `sunday` |
+
+A published drawing function is `{ module: { digest, name }, export, abi }`, and the outlines of a map `{ outlines: { digest, name }, key }`: files of the application, listed in the `assets` of whatever provided the node.
+
+What is pressed opens `to` when it stands for exactly one of the chart's own `rows`: a bar, a point, a line of a table. Beside a `PointSelection` the press asks which of the two is meant.
+
+A selection is judged against `parameters` before the address changes. An end of a brushed range is first moved to the nearest value its type holds: a whole number for `integer`, a midnight in the chart's zone for `format: date`. A value the parameter does not take is `ERR_UI_CHART_SELECTION_INVALID`, shown above the chart until the next selection; the address stays, and of a range neither end is written.
+
+```json
+{
+  "type": "chart",
+  "row": { "type": "object", "properties": { "region": { "type": "string", "title": "Region" }, "revenue": { "type": "number", "title": "Revenue" } } },
+  "rows": { "expression": "data.regions", "chain": { "root": "data", "path": ["regions"] } },
+  "chart": {
+    "kind": "Visualization.Plot",
+    "marks": [
+      {
+        "kind": "Visualization.BarMark",
+        "x": { "expression": "row.revenue", "chain": { "root": "row", "path": ["revenue"] } },
+        "y": { "expression": "row.region", "chain": { "root": "row", "path": ["region"] } }
+      }
+    ]
+  },
+  "domains": { "value": { "revenue": { "min": 0, "max": null } } },
+  "to": {
+    "type": "navigate",
+    "href": {
+      "path": { "value": "/regions/{region}" },
+      "pathParams": { "region": { "expression": "row.region", "chain": { "root": "row", "path": ["region"] } } },
+      "queryParams": {}
+    }
+  },
+  "parameters": { "region": { "type": "string" } },
+  "formats": { "revenue": { "unit": "EUR", "decimals": 0 } },
+  "overlays": [],
+  "weekStart": "monday",
+  "fill": false
+}
+```
+
+### `fragment`
+
+Nodes the page does not hold when it is delivered: the renderer reads them from `url` and draws them where the fragment stands.
+
+```json
+{
+  "type": "fragment",
+  "url": {
+    "path": { "value": "/api/layout" },
+    "pathParams": {},
+    "queryParams": { "region": { "expression": "query.region", "chain": { "root": "query", "path": ["region"] } } }
+  },
+  "fill": false
+}
+```
+
+`url` is an address like a query's, under the application's own mount. One that leads elsewhere is refused before anything is sent, and so is a redirect to another origin. It is read with `GET` and answers
+
+```json
+{ "children": [{ "type": "text", "text": { "text": "Hello", "context": null, "lang": "en", "computed": false }, "fill": false }] }
+```
+
+**What the answer holds** is nodes of `Ui.SpecNode`, as a page's document would:
+
+- A binding reads the roots around the fragment: the page's `query` and `params`, and where it stands in a `query` node that node's `query`, `data` and `error`. A `query` node of the answer brings its own, a form its values.
+- A text is a text record, already in the viewer's language.
+- `fill` and every other required member is written. Nothing completes an answer. A size is a step or `null`.
+- A destination is written as an address, whose path may name a page instead: see below.
+- A component, a drawing function and a file are drawn only when the application serves them, which it does for whatever it published when it started. An answer cannot bring a script of its own.
+- A `fragment` in an answer is read in turn.
+
+**What cannot be drawn is refused where it stands**, and the nodes beside it are drawn: an unknown `type` or a node without the members it needs is `ERR_UI_NODE_INVALID`, a component written against another contract `ERR_UI_COMPONENT_ABI_UNSUPPORTED`, one the application does not serve `ERR_UI_COMPONENT_LOAD_FAILED`. A file named by anything but its SHA-256 digest and its path below it, such as one holding `..`, is requested from nowhere: `ERR_UI_NODE_INVALID`, or `ERR_UI_COMPONENT_LOAD_FAILED` for the drawing function or the outlines of a chart.
+
+**While it is read** the fragment is one of four things:
+
+| | |
+| --- | --- |
+| loading | no answer yet, and a loading notice in its place |
+| idle | the answer drawn |
+| stale | the last answer still drawn while a changed address is read; or when reading the same address again failed, with the failure and when the answer was read beneath it |
+| failed | no answer to draw, and the failure in its place |
+
+A 401, 403, 404 or 410 leaves the failure alone: the viewer may no longer see the nodes, or they are gone, and they are not drawn again while the next address is read. So does the failure of a changed address, whose last answer was to another question.
+
+**Each request says where the application stands**, in the header `Telo-Mount-Path: /admin`, left out at the root. A route answering nodes takes that path off the front of its own request path, at a `/`, before it writes an address; a path not beginning with it had it removed by a proxy, and is used as it is. The route answers `Vary: Telo-Mount-Path`. So an application served under a prefix needs no setting, and every address in an answer is written as if it stood at the root.
+
+**A link names its page**, since only the application knows where a page is served:
+
+```json
+{ "path": { "page": "Shop.orderPage" }, "pathParams": { "orderId": { "expression": "row.id", "chain": { "root": "row", "path": ["id"] } } }, "queryParams": {} }
+```
+
+`page` is the name of the module declaring the page and the page's own; a router's name stands for its page at `/`. A name the application serves at no address, or gives two pages, is `ERR_UI_PAGE_UNROUTED` where the link stands.
+
+A changed address reads again and cancels the read it replaces. A node equal to one drawn before stays as it is, with what it holds, wherever the new answer puts it. A changed `grid` is updated in place, and the cells whose content is still in it stay the same way.

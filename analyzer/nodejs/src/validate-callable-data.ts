@@ -75,6 +75,7 @@ import {
 } from "./template-body-lookup.js";
 import type { TemplateForwardViews } from "./template-forward.js";
 import { readProjectionRef, type ProjectionScope, type ProjectionTrail } from "./schema-projection.js";
+import { isJudgedDeclaration } from "./judged-declaration.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { scopeAddress, type ScopeAddress, type ScopeSite } from "./scope-address.js";
 import { ScopedNameResolver } from "./scoped-name-resolver.js";
@@ -776,7 +777,7 @@ export function validateCallableData(input: CallableDataInput): AnalysisDiagnost
       const [found] = reader.judge.reads(reader.valueReads(site.data, manifest as Record<string, any>, undefined), [manifest]);
       if (!found) continue;
       diagnostics.push(
-        callableDataDiagnostic(callableReferenceNotDataMessage(callableLabel(manifest), site.path, plainNotData(found)), {
+        callableDataDiagnostic(callableReferenceNotDataMessage(isJudgedDeclaration(manifest) ? undefined : callableLabel(manifest), site.path, plainNotData(found)), {
           resource: { kind: manifest.kind, name: nameOf(manifest) },
           filePath: (manifest.metadata as { source?: string } | undefined)?.source,
           path: site.path,

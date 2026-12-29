@@ -1,0 +1,62 @@
+# A condition a user saved that would run for 100 million steps is stopped at its
+# cost limit: that rule's error, `onError` deciding its alerts, and the group's
+# next rule is evaluated.
+kind: Telo.Application
+metadata:
+  name: AlertRulesEvaluationCost
+  version: 1.0.0
+  description: A saved condition too costly to evaluate is its own rule's error.
+lang: en
+imports: { AlertRules: ../, Fixture: ./__fixtures__/memory-store, Assert: ../../assert }
+targets: [!ref test]
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: Fixture.Feed
+metadata: { name: feed }
+---
+kind: Fixture.FeedSource
+metadata: { name: readings }
+feed: !ref feed
+---
+kind: Fixture.Inbox
+metadata: { name: manager }
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+alertmanagers: [!ref manager]
+sources: { readings: !ref readings }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: AlertRules.Evaluator
+    metadata: { name: evaluator }
+    ruler: !ref ruler
+targets: [!ref evaluator]
+steps:
+  - { name: feed, invoke: { kind: Fixture.SetFeed, feed: !ref feed }, inputs: { samples: [{ labels: { service: a }, value: 1 }] } }
+  - name: saved
+    invoke: { kind: AlertRules.SaveGroup, ruler: !ref ruler }
+    inputs:
+      actor: { kind: user, id: ada }
+      group:
+        name: costly
+        interval: 1s
+        rules:
+          - { type: alerting, name: Endless, source: readings, condition: "range(10000).all(a, range(10000).all(b, a + b >= 0))" }
+          - { type: alerting, name: Next, source: readings, condition: "sample.value > 0.0" }
+  - { name: evaluated, invoke: { kind: Fixture.AwaitEvaluation, store: !ref store }, inputs: { group: costly } }
+  - name: states
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        health: !cel "steps.evaluated.result.rules.map(r, [r.name, r.health])"
+        stopped: !cel "steps.evaluated.result.rules[0].lastError.endsWith('costs more than its budget of 1001000 units and was stopped')"
+        alerts: !cel "steps.evaluated.result.series.map(s, s.labels)"
+      expected:
+        health: [[Endless, error], [Next, ok]]
+        stopped: true
+        alerts: [{ alertname: Endless, rule_state: error }, { alertname: Next, service: a }]

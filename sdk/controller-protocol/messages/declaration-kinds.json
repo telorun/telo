@@ -1,0 +1,77 @@
+{
+  "name": "Declaration.Kinds",
+  "direction": "controller-to-kernel",
+  "spec": "7. Resolution & schema",
+  "request": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "description": "The kinds a stored document of `kind` may declare inline, at any depth: exactly the ones `Declaration.Prepare` accepts there from the asking instance. A kind no such document is of is ERR_INVALID_VALUE.",
+    "type": "object",
+    "properties": {
+      "instance": {
+        "type": "string",
+        "minLength": 1
+      },
+      "kind": {
+        "description": "The document's kind, spelled as the module declaring the asking instance's kind spells it, or canonical for a kind of that module.",
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "instance",
+      "kind"
+    ],
+    "additionalProperties": false
+  },
+  "response": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "description": "Every such kind once, sorted by `kind`. Plain JSON.",
+    "type": "object",
+    "properties": {
+      "kinds": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "description": "As the document writes it.",
+              "type": "string",
+              "minLength": 1
+            },
+            "extends": {
+              "description": "The kinds it extends, nearest first and written as `kind` is, without its built-in role.",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "description": {
+              "description": "What the kind does; absent where its module says nothing.",
+              "type": "string"
+            },
+            "schema": {
+              "description": "The JSON Schema of its fields beside `kind` and `metadata`, self-contained: every named shape it reaches is held under its own `$defs`. Its annotations are kept, the kinds they name written as `kind` is, and a tagged value in it is `{ __tagged: true, engine, source }`.",
+              "type": "object"
+            }
+          },
+          "required": [
+            "kind",
+            "extends",
+            "schema"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "kinds"
+    ],
+    "additionalProperties": false
+  },
+  "errors": [
+    "ERR_INVALID_VALUE"
+  ],
+  "synchronous": true,
+  "reentrant": false
+}

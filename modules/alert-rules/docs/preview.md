@@ -10,4 +10,6 @@ Each evaluation reads the source at that instant less the group's query offset, 
 
 The answer is `{ evaluations, failed, lastError, alerts, truncated }`: each alert is one time a label set was active — `labels`, `annotations`, its last `value`, `activeAt`, `firedAt` (null if it never fired) and `resolvedAt` (null if still active at the end), in the order they became active. At most 500 are listed; `truncated` counts the rest.
 
-A range ending before it starts, more than 11,000 evaluations, or a recording rule is `PREVIEW_INVALID`. A source that answers the same samples whatever `time` it is given previews them at every instant.
+A range ending before it starts, more than 11,000 evaluations, or a recording rule is `PREVIEW_INVALID`. So is a rule whose expressions and annotations cost too much to preview over the range: the evaluations of a saved rule, or of a definition not yet saved, may together cost 10,000,000 units and 1,000 more for each sample read, beside the [limit each evaluation has](runtime-groups.md#validation). The `reason` says after how many evaluations it stopped and how the last failed one failed, and no part of the history is answered; preview a shorter range, or simplify the rule. An evaluation that passes only its own limit is counted in `failed`, and the preview goes on. A rule declared in a manifest has neither limit. A preview lets other work of the application in after every evaluation, and ends once its caller has gone.
+
+A source that answers the same samples whatever `time` it is given previews them at every instant.

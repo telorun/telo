@@ -48,18 +48,12 @@ fn a_non_finite_number_has_no_json_tree() {
 
 #[test]
 fn an_alias_inside_its_own_anchor_is_refused() {
-    match load("a: &x [1, *x]\n").1 {
-        Err(JsonRefusal::Tag(error)) => {
-            assert_eq!(error.refusal, TagRefusal::Unsupported(UnsupportedConstruct::SelfContainingAlias))
-        }
-        other => panic!("{other:?}"),
-    }
+    assert!(matches!(load("a: &x [1, *x]\n").1, Err(JsonRefusal::SelfContainingAlias { range: [10, 12] })));
 }
 
 #[test]
-fn nesting_of_any_depth_composes_and_a_tree_past_the_bound_is_refused() {
-    // Indentation, flow brackets and block indicators on one line each nest a collection:
-    // the lexer, the parser and the composer hold them on their own stacks.
+fn a_document_nested_past_what_is_read_holds_that_one_error() {
+    // Indentation, flow brackets and block indicators on one line each nest a collection.
     let mut block = String::new();
     for level in 0..2_000 {
         block.push_str(&" ".repeat(level));
@@ -71,8 +65,8 @@ fn nesting_of_any_depth_composes_and_a_tree_past_the_bound_is_refused() {
         format!("{}x\n", "- ".repeat(200_000)),
     ] {
         let (errors, json) = load(&text);
-        assert_eq!(errors, Vec::<&str>::new());
-        assert!(matches!(json, Err(JsonRefusal::Tag(error)) if error.refusal == TagRefusal::Unsupported(UnsupportedConstruct::TreeDepth)));
+        assert_eq!(errors, vec!["RESOURCE_EXHAUSTION"]);
+        assert!(matches!(json, Ok(None)));
     }
 }
 

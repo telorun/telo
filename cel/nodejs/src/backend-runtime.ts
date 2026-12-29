@@ -21,7 +21,7 @@ import { activationHolds } from "./activation.js";
 import { BoundedCache } from "./bounded-cache.js";
 import type { CelType, NominalType } from "./cel-type.js";
 import type { CelCostBudget, FunctionCost } from "./evaluation-cost.js";
-import { callCost, chargeOne } from "./evaluation-cost.js";
+import { callCost, chargeHeld, chargeOne, costedArguments } from "./evaluation-cost.js";
 import {
   BOOL,
   BYTES,
@@ -679,7 +679,11 @@ export class CallSite {
   ): CelValue {
     // Charged before the work, so a call that would build what the budget cannot afford never runs.
     const budget = frame.costBudget;
-    if (budget !== undefined) budget.charge(dispatch ? callCost(dispatch.cost, a, b, c, d) : 1);
+    if (budget !== undefined) {
+      const cost = dispatch?.cost;
+      budget.charge(callCost(cost, a, b, c, d));
+      if (cost?.deep) for (const value of costedArguments(cost, a, b, c, d)) chargeHeld(budget, value);
+    }
     if (!dispatch) {
       const names = [this.t0, this.t1, this.t2, this.t3].slice(0, Math.max(this.count, 0));
       return celError(

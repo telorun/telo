@@ -1,5 +1,6 @@
 import { RuntimeError, type ResourceContext, type ResourceInstance, type RuntimeResource } from "@telorun/sdk";
 import { isCollectionEndpoint, type Operator } from "./collection-endpoint.js";
+import { addressSpec, type AddressConfig } from "./address-spec.js";
 import { destinationAt, type DestinationSpec } from "./destination.js";
 import { modelSchema, type JsonSchema } from "./model-schema.js";
 import { isChain, type Binding, type PathBinding } from "./row-binding.js";
@@ -93,6 +94,51 @@ class CollectionOptions implements ResourceInstance, OptionSourceInstance {
   }
 }
 
-export async function create(resource: CollectionOptionsResource, ctx: ResourceContext): Promise<ResourceInstance> {
-  return new CollectionOptions(resource, ctx);
-}
+export const CollectionOptionsController = {
+  async create(resource: CollectionOptionsResource, ctx: ResourceContext): Promise<ResourceInstance> {
+    return new CollectionOptions(resource, ctx);
+  },
+};
+
+type EndpointOptionsResource = RuntimeResource & {
+  model: unknown;
+  value: PathBinding;
+  label: Binding;
+  hint?: Binding | null;
+  to?: unknown;
+  url: AddressConfig;
+  query?: Record<string, JsonSchema> | null;
+  pageSize?: number | bigint | null;
+};
+
+/** What a renderer sends beside an endpoint's own parameters: the text searched for, the page's size and where it starts. */
+const SENT = ["search", "limit", "cursor"];
+
+export const EndpointOptionsController = {
+  async create(resource: EndpointOptionsResource, ctx: ResourceContext): Promise<ResourceInstance & OptionSourceInstance> {
+    const owner = `Ui.EndpointOptions '${resource.metadata.name}'`;
+    return {
+      provide: async () => {
+        const url = addressSpec(resource.url, ctx, `${owner} url`);
+        const reserved = Object.keys(url.queryParams).find((name) => SENT.includes(name));
+        if (reserved !== undefined) {
+          throw new RuntimeError(
+            "ERR_UI_OPTION_PARAMETER_RESERVED",
+            `${owner}: 'url.queryParams.${reserved}' is a parameter the field sends itself: ${SENT.map((name) => `'${name}'`).join(", ")} hold what the viewer typed and which page is read. Name this one otherwise.`,
+          );
+        }
+        return {
+          type: "endpoint",
+          schema: modelSchema(resource.model, ctx, owner),
+          value: resource.value,
+          label: resource.label,
+          ...(resource.hint != null ? { hint: resource.hint } : {}),
+          ...(resource.to != null ? { to: await destinationAt(resource.to, ctx, () => `'to' of ${owner}`) } : {}),
+          query: resource.query ?? {},
+          url,
+          pageSize: Number(resource.pageSize ?? 25),
+        };
+      },
+    };
+  },
+};

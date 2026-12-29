@@ -22,8 +22,18 @@ Each at ABI `node-137` (Node 24) and `node-141` (Node 25).
 
 A Node host outside that set fails when the connection is created, with
 `ERR_NATIVE_FILE_UNAVAILABLE` naming the host tuple and every tuple the module
-ships. Nothing is compiled on the host as a fallback. Bun needs no native file
+ships. Nothing is compiled on the host as a fallback. Bun needs no addon
 and runs on any platform Bun supports.
+
+## The interrupt extension
+
+A second native file, `sqlite-interrupt`, ends a running read at its time limit. It is a
+SQLite extension rather than a Node addon, so one file per platform serves Node at any ABI
+and Bun alike, on the operating systems, architectures and libcs of the table above.
+
+It is optional. Where it is missing, or on Bun on macOS, whose SQLite loads no extensions, a
+connection opens and works, and only a consumer that needs a time limit refuses it. The
+log at level `debug` says why a host has none.
 
 ## Baking an image
 
@@ -35,7 +45,8 @@ and ABI:
 $ telo install --platform linux/arm64/gnu --abi node-137
 ```
 
-Without `--abi`, no addon is warmed, and install reports each one it skipped.
+Without `--abi`, no addon is warmed, and install reports each one it skipped. The
+interrupt extension states no ABI, so it is warmed either way.
 
 ## Running from a source checkout
 
@@ -48,6 +59,12 @@ addon does not match the pin, the connection fails with
 
 ```console
 $ telo release stage --module modules/sqlite
+```
+
+To run a changed interrupt extension before it is released, build it into the checkout (Linux):
+
+```console
+$ node modules/sqlite/scripts/build-interrupt-extension.mjs --out /tmp/interrupt --platform linux-amd64-gnu --stage
 ```
 
 Bumping better-sqlite3 means editing `sources.better-sqlite3.version` and running

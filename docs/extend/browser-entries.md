@@ -11,9 +11,16 @@ for the API its controllers serve. `exports.browser:` is where it says so. An
 entry is built by the kernel — from source in a checkout, at publish for a
 release — and a controller asks for it by name and serves what it gets.
 
-A browser entry is never imported by a kernel. It is data a controller hands to
-a browser, which is why it has its own block and its own layer rather than
-riding in `exports.code:`.
+A browser entry is data a controller hands to a browser, which is why it has its
+own block and its own layer rather than riding in `exports.code:`. A controller
+may also import the file it resolved, so a pure function runs in a page and on the
+server from one build: `const { file } = await ctx.resolveBrowserEntry("@acme/badges")`,
+then `await import(file)`. That works for an entry with no `external` and no use of
+the DOM, whatever surrounds a file the kernel built or fetched from a published
+module. A file the module's own directory carries already built, with no sources
+beside it, is imported as it stands: give it a `.mjs` path, or keep a
+`package.json` of `{"type":"module"}` above it in the module, since Node reads a
+`.js` file by the nearest `package.json`.
 
 ## Declaring an entry
 

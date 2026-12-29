@@ -9,7 +9,10 @@ import { create } from "../src/connection-controller.js";
 const addon = createRequire(import.meta.url).resolve("better-sqlite3/build/Release/better_sqlite3.node");
 
 const ctx = {
-  resolveNativeFile: async () => pathToFileURL(addon).href,
+  resolveNativeFile: async (name: string) => {
+    if (name === "better-sqlite3") return pathToFileURL(addon).href;
+    throw Object.assign(new Error("no entry matches this host"), { code: "ERR_NATIVE_FILE_UNAVAILABLE" });
+  },
   log: { enabled: () => false, debug() {} },
   zonesFor: () => [],
 } as never;

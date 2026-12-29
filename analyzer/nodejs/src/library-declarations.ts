@@ -20,6 +20,8 @@ import { readResourceInputs } from "./resource-input.js";
 export interface LibraryDeclarations {
   /** True when `module` is an imported library this analysis holds documents for. */
   holds(module: string): boolean;
+  /** The `Telo.Library` document of `module`. */
+  document(module: string): ResourceManifest | undefined;
   /** The resource `module` declares under `name`. */
   declaration(module: string, name: string): ResourceManifest | undefined;
   /** True when `name` is one of the resource INPUTS `module` requires of its importer. */
@@ -31,12 +33,12 @@ export interface LibraryDeclarations {
 const key = (module: string, name: string): string => `${module}\0${name}`;
 
 export function libraryDeclarations(documents: readonly ModuleDocuments[]): LibraryDeclarations {
-  const modules = new Set<string>();
+  const modules = new Map<string, ResourceManifest | undefined>();
   const declarations = new Map<string, ResourceManifest>();
   const imports = new Map<string, ResourceManifest>();
   const inputs = new Set<string>();
   for (const library of documents) {
-    modules.add(library.module);
+    modules.set(library.module, library.manifests.find((doc) => doc.kind === "Telo.Library"));
     for (const manifest of library.manifests) {
       const name = manifest.metadata?.name;
       if (isModuleKind(manifest.kind)) {
@@ -53,6 +55,7 @@ export function libraryDeclarations(documents: readonly ModuleDocuments[]): Libr
   }
   return {
     holds: (module) => modules.has(module),
+    document: (module) => modules.get(module),
     declaration: (module, name) => declarations.get(key(module, name)),
     isInput: (module, name) => inputs.has(key(module, name)),
     importOf: (module, alias) => imports.get(key(module, alias)),

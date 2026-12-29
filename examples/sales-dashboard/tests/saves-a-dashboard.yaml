@@ -1,0 +1,112 @@
+kind: Telo.Application
+metadata:
+  name: SalesDashboardSaveTest
+  version: 1.0.0
+  description: >-
+    Saves a dashboard through the API of `examples/sales-dashboard` as its editor
+    does, changes the one the example saved for its users, and restarts over the
+    same database: the change stays.
+imports:
+  App: ../../../modules/app
+  HttpClient: ../../../modules/http-client
+  Assert: ../../../modules/assert
+variables:
+  scratchDir:
+    env: SALES_TEST_SCRATCH_DIR
+    type: string
+    x-telo-type: Telo.HostPath
+    default: .telo
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  mailbox: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
+targets: [!ref run]
+---
+kind: HttpClient.Client
+metadata: { name: api }
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
+---
+# The application is started twice over one database file, named once per run.
+kind: Telo.Sequence
+metadata: { name: run }
+steps:
+  - name: database
+    value: { file: !cel "'sales-save-' + uuidv4() + '.db'" }
+  - name: change
+    invoke: !ref test
+    inputs: { file: !cel "steps.database.result.file", restarted: false }
+  - name: restart
+    invoke: !ref test
+    inputs: { file: !cel "steps.database.result.file", restarted: true }
+---
+# One holder and one instance name for both starts, as the sibling tests use: run by hand, the tests
+# of a directory share a state directory, which refuses a child path none of them declares.
+kind: Telo.Sequence
+metadata: { name: test }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [file, restarted], properties: { file: { type: string }, restarted: { type: boolean } } }
+with:
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ../telo.yaml
+    ports: { http: !cel "ports.http", mailbox: !cel "ports.mailbox" }
+    variables: { dbFile: !cel "variables.scratchDir.joinPath(inputs.file)" }
+targets: [!ref app]
+steps:
+  - name: phase
+    if: !cel "!inputs.restarted"
+    then:
+      - name: create
+        invoke: { kind: HttpClient.Request, client: !ref api, method: POST }
+        inputs:
+          url: /api/analytics/dashboards
+          body:
+            document: |
+              kind: Dashboards.Dashboard
+              name: west
+              title: West
+              cells:
+                - columns: 12
+                  panel:
+                    kind: Dashboards.ChartPanel
+                    name: orders
+                    title: Orders
+                    query: { dataset: sales, measures: [orders], filters: [{ dimension: region, operator: eq, value: West }] }
+                    chart: { kind: Visualization.Stat, value: !cel "row.orders" }
+      - name: west
+        invoke: &get { kind: HttpClient.Request, client: !ref api }
+        inputs: { url: /api/analytics/dashboards/west/panels/orders/rows }
+      - name: saved
+        invoke: *get
+        inputs: { url: /api/analytics/dashboards/north }
+      - name: edit
+        invoke: { kind: HttpClient.Request, client: !ref api, method: PUT }
+        inputs:
+          url: /api/analytics/dashboards/north
+          headers: { If-Match: "\"1\"" }
+          body:
+            document: |
+              kind: Dashboards.Dashboard
+              name: north
+              title: Northern region
+              cells:
+                - columns: 12
+                  panel: { kind: Dashboards.TextPanel, name: note, title: Note, text: Kept. }
+      - name: check
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual:
+            created: !cel "steps.create.result.status"
+            orders: !cel "steps.west.result.body.rows[0].orders > 0"
+            edited: !cel "[steps.edit.result.status, steps.edit.result.body.version, steps.edit.result.body.changed]"
+          expected: { created: 201, orders: true, edited: [200, 2, true] }
+    # The same application over the same database: what it saves on a first start is left as the user changed it.
+    else:
+      - name: kept
+        invoke: { kind: HttpClient.Request, client: !ref api }
+        inputs: { url: /api/analytics/dashboards/north }
+      - name: unchanged
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: { version: !cel "steps.kept.result.body.version", renamed: !cel "steps.kept.result.body.document.contains('title: Northern region')" }
+          expected: { version: 2, renamed: true }

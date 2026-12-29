@@ -1,6 +1,9 @@
 name: Build the SQLite musl addons
 
-# Telo's own build of better-sqlite3's addon for `libc: musl`, with the C++ runtime linked in
+# Two builds of the sqlite module's own native files, chosen by the `build` input. Each is run by
+# hand and publishes a release of its own (a dedicated tag, never a product release).
+#
+# `musl-addons`: Telo's own build of better-sqlite3's addon for `libc: musl`, with the C++ runtime linked in
 # (`modules/sqlite/scripts/build-musl-addons.mjs`). Upstream's musl prebuilds name
 # `libstdc++.so.6`, which a bare musl system lacks, and a native file may need nothing the
 # musl runtime itself does not (`kernel/specs/module-artifact.md` §2.1).
@@ -10,12 +13,25 @@ name: Build the SQLite musl addons
 # (a dedicated tag, never a product release), under the names upstream's prebuilds have, so the
 # module's `sources:` block fetches them with the same url template. The run prints the member
 # `sha256` of each; pin them with `telo release stage --pin --module modules/sqlite`.
+#
+# `interrupt-extension`: the SQLite extension that ends a running statement at its time limit
+# (`modules/sqlite/interrupt-extension/`), for every platform the module ships better-sqlite3 on,
+# cross-compiled on one runner by `modules/sqlite/scripts/build-interrupt-extension.mjs` and loaded
+# on every one of them before anything is published. Run it when the source changed under a new
+# VERSION in that script, and push nothing to the branch until it has finished; the release is `sqlite-interrupt-v<version>`, pinned the same
+# way.
 
 on:
   workflow_dispatch:
     inputs:
+      build:
+        description: 'What to build and publish.'
+        type: choice
+        options: [musl-addons, interrupt-extension]
+        required: true
+        default: musl-addons
       revision:
-        description: 'The build revision of this better-sqlite3 version, 1 for the first; a rebuild of the same version is a new revision.'
+        description: 'musl-addons only: the build revision of this better-sqlite3 version, 1 for the first; a rebuild of the same version is a new revision.'
         type: string
         required: true
         default: '1'
@@ -26,6 +42,7 @@ permissions:
 jobs:
   build:
     name: Build (${{ matrix.arch }})
+    if: inputs.build == 'musl-addons'
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -110,3 +127,135 @@ jobs:
             --title "better-sqlite3 $version for musl, build $REVISION" \
             --notes "Telo's build of better-sqlite3 $version's addon for linux musl, the C++ runtime linked in. Built by modules/sqlite/scripts/build-musl-addons.mjs at $GITHUB_SHA; each archive holds build/Release/better_sqlite3.node, whose sha256 is in MEMBER-SHA256." \
             "$out"/*
+
+  build-interrupt:
+    name: Build the interrupt extension
+    if: inputs.build == 'interrupt-extension'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+
+      - name: Build every platform
+        run: node modules/sqlite/scripts/build-interrupt-extension.mjs --out "$RUNNER_TEMP/extension"
+
+      - name: Upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: interrupt-extension
+          path: ${{ runner.temp }}/extension/*.tar.gz
+          if-no-files-found: error
+
+  check-interrupt:
+    name: Load (${{ matrix.platform }})
+    needs: build-interrupt
+    runs-on: ${{ matrix.runner }}
+    # A library that ends nothing leaves its check running.
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # 32-bit ARM has no runner: its containers are emulated.
+        include:
+          - { platform: linux-amd64-gnu, runner: ubuntu-latest, library: sqlite_interrupt.so }
+          - { platform: linux-arm64-gnu, runner: ubuntu-24.04-arm, library: sqlite_interrupt.so }
+          - { platform: linux-arm-gnu, runner: ubuntu-latest, library: sqlite_interrupt.so, container: linux/arm/v7, emulated: true }
+          - { platform: linux-amd64-musl, runner: ubuntu-latest, library: sqlite_interrupt.so, container: linux/amd64 }
+          - { platform: linux-arm64-musl, runner: ubuntu-24.04-arm, library: sqlite_interrupt.so, container: linux/arm64 }
+          - { platform: linux-arm-musl, runner: ubuntu-latest, library: sqlite_interrupt.so, container: linux/arm/v7, emulated: true }
+          - { platform: darwin-amd64, runner: macos-15-intel, library: sqlite_interrupt.dylib }
+          - { platform: darwin-arm64, runner: macos-latest, library: sqlite_interrupt.dylib }
+          - { platform: windows-amd64, runner: windows-latest, library: sqlite_interrupt.dll }
+          - { platform: windows-arm64, runner: windows-11-arm, library: sqlite_interrupt.dll }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
+        if: matrix.emulated
+
+      - name: Download the extension
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: interrupt-extension
+          path: extension
+
+      - name: End an endless statement with it
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          LIBRARY: ${{ matrix.library }}
+          CONTAINER: ${{ matrix.container }}
+          ALPINE: alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
+          DEBIAN: node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e
+        run: |
+          set -euo pipefail
+          tar xzf extension/sqlite-interrupt-v*-"$PLATFORM".tar.gz -C extension
+          if [ -z "$CONTAINER" ]; then
+            node modules/sqlite/scripts/build-interrupt-extension.mjs --check "extension/$LIBRARY"
+          elif [[ "$PLATFORM" == *-gnu ]]; then
+            docker run --rm --platform "$CONTAINER" -v "$PWD:/work:ro" -w /work "$DEBIAN" \
+              node modules/sqlite/scripts/build-interrupt-extension.mjs --check "extension/$LIBRARY"
+          else
+            docker run --rm --platform "$CONTAINER" -v "$PWD:/work:ro" -w /work "$ALPINE" sh -euc \
+              'apk add --no-cache nodejs >/dev/null; node modules/sqlite/scripts/build-interrupt-extension.mjs --check "extension/$1"' - "$LIBRARY"
+          fi
+
+  publish-interrupt:
+    name: Publish the interrupt extension
+    needs: [build-interrupt, check-interrupt]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # zizmor: ignore[excessive-permissions] attaches the extension to its own release
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Download the extension
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: interrupt-extension
+          path: assets
+
+      - name: Attach it to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd assets
+          [ "$(ls sqlite-interrupt-v*.tar.gz | wc -l)" -eq 10 ] || { echo "expected ten builds" >&2; ls >&2; exit 1; }
+          version=$(ls sqlite-interrupt-v*-linux-amd64-gnu.tar.gz | sed 's/^sqlite-interrupt-v\(.*\)-linux-amd64-gnu.*/\1/')
+          tag="sqlite-interrupt-v$version"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag exists: a published build is never replaced; raise VERSION in build-interrupt-extension.mjs" >&2
+            exit 1
+          fi
+          sha256sum -- *.tar.gz > SHA256SUMS
+          # Each member's hash, the value the module's `sources:` entry pins.
+          for archive in *.tar.gz; do
+            echo "$(tar xzOf "$archive" | sha256sum | cut -d' ' -f1)  $archive"
+          done | tee MEMBER-SHA256
+          gh release create "$tag" --target "$GITHUB_SHA" --latest=false \
+            --title "SQLite interrupt extension $version" \
+            --notes "The SQLite extension that ends a running statement at its time limit, for the sqlite module. Built by modules/sqlite/scripts/build-interrupt-extension.mjs; each archive holds one library, whose sha256 is in MEMBER-SHA256." \
+            ./*

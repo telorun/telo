@@ -100,7 +100,9 @@ written into a native controller's PURL as `abi=telo-<n>`.
   message set plus the six meter messages (§9.5), `Attempt.Open` / `Attempt.Close`
   (§6.8), `Schema.Synthesized`
   (§7.2), `Ref.Contract` (§7.1), `Declaration.Prepare` / `Declaration.Release`
-  with `Declaration.Prepare`'s `standIns` (§7.9), the listener
+  with `Declaration.Prepare`'s `standIns`, `Declaration.Kinds`,
+  `Declaration.Read` (§7.9),
+  `Value.Expand`'s `maxCost` and `cost` (§7.4), the listener
   claim answering who holds the socket, with its datagram form (§9.4),
   `Watch.GenerationChanged` (§9.6), `Runtime.PortsResolved`, `Runtime.Exited`'s `failure`, `Runtime.Run`'s
   `context`, the `isolation` of `Runtime.Run` and `Runtime.Check`,
@@ -289,7 +291,9 @@ One row per message, in the lexical order of the file names in
 | `Controller.SinkFlush` | `kernel-to-controller` | `5. Lifecycle` | no | no |
 | `Controller.SinkWrite` | `kernel-to-controller` | `5. Lifecycle` | no | no |
 | `Controller.Snapshot` | `kernel-to-controller` | `5. Lifecycle` | no | yes |
+| `Declaration.Kinds` | `controller-to-kernel` | `7. Resolution & schema` | yes | no |
 | `Declaration.Prepare` | `controller-to-kernel` | `7. Resolution & schema` | no | no |
+| `Declaration.Read` | `controller-to-kernel` | `7. Resolution & schema` | yes | no |
 | `Declaration.Release` | `controller-to-kernel` | `7. Resolution & schema` | no | no |
 | `Dispatch.DetachSettle` | `controller-to-kernel` | `6. Invocation` | no | no |
 | `Dispatch.Detach` | `controller-to-kernel` | `6. Invocation` | no | no |
@@ -1193,6 +1197,16 @@ is then into that declaration's manifest — a pointer inside an inline declarat
 it holds evaluating under that declaration's kind — and the scope is the bindings
 supplied and `clock` alone.
 
+**What a prepared declaration's expressions compute is metered; a resource's are
+not.** `maxCost` is what the expansion may spend, in the units an evaluation is
+charged: one per name or member read, call and element iterated, and the size of
+what a function reads or builds. Absent, it is 1,000,000. The answer's `cost` is
+what was spent, so a controller sharing one limit over several expansions sends
+each the rest. An evaluation past it is stopped before the work it cannot pay
+for and is `ERR_EVALUATION_LIMIT_EXCEEDED`, `data: { limit: "evaluation",
+maximum }`, `maximum` being `maxCost`. For an instance's handle `maxCost` is
+ignored and no `cost` is answered.
+
 It is **synchronous and reentrant**: synchronous because a controller expands a
 value in order to act on it, and reentrant because the expression may reach a
 module function whose controller is at the blocked end (§6.7).
@@ -1426,18 +1440,66 @@ self-relative JSON Pointer into the asking instance's own declaration.
 - **Its expressions read only what its kind declares.** In CEL, the bindings of
   the kind's own regions and `clock`; `variables`, `secrets`, `resources`,
   `ports`, `module` and `self` are `CEL_UNKNOWN_IDENTIFIER`, a module call
-  `FUNCTION_CALL_UNBOUND`. Only `!cel`, `!interpolate` and `!literal` are
-  accepted (`PREPARED_TAG_UNSUPPORTED`); a reserved metadata stamp is
+  `FUNCTION_CALL_UNBOUND`. Of the tags it may hold only `!cel`, `!interpolate`,
+  `!literal` and the plain types of YAML's core schema (`!!str`, `!!int`,
+  `!!float`, `!!bool`, `!!null`, `!!map`, `!!seq`), a tag compared as `%TAG`
+  resolves it. Any other — `!!omap`, `!!set`, `!!binary`, `!!timestamp`, one no
+  runtime knows — is `PREPARED_TAG_UNSUPPORTED` at the value, with nothing
+  beneath it read. A reserved metadata stamp is
   `METADATA_RESERVED_FIELD`. Its texts are written in the root Application's
   `lang:` (`und` without one). Resource and referrer rules relating it to other
   declarations see the module's other declarations, a library's own included.
+- **It is bounded before it is judged**, whatever stores it. Past one of these
+  it is `PREPARED_LIMIT_EXCEEDED` at `""`, its `data` naming the `limit` and its
+  `maximum`, and nothing more is judged:
+
+  | `limit` | at most | what is counted |
+  | --- | --- | --- |
+  | `bytes` | 262,144 | first the text as sent, before anything parses it, `data` then holding its length as `actual`; then its keys, texts and expressions in UTF-8 |
+  | `values` | 30,000 | every item of a list and every member of a mapping, at every depth, a tagged value being one |
+  | `expressions` | 5,000 | every `!cel`, and every hole of an `!interpolate` |
+  | `declarations` | 1,000 | the document itself and every declaration it writes inline |
+
+  An alias is counted at each place it stands. The document nests at most 100
+  levels, past which it is `SCHEMA_NESTING_EXCEEDED`. A text that does not read
+  as one YAML document — YAML 1.2, without merge keys — is
+  `MANIFEST_PARSE_FAILED`, as is an alias inside the value its own anchor names.
+  Reading takes time in proportion to the text, whatever the text is.
+- **A rule that could not be checked is not a rule kept.** `telo check` warns
+  where a rule of a dependency's kind spends its budget or fails, since a
+  declared resource still meets its controller; a stored document meets none, so
+  here each is an error, `rule` naming the rule. A resource or referrer rule
+  past its 1,000,000 units is `PREPARED_LIMIT_EXCEEDED` with `limit: rules`, at
+  the list its `in:` walks or, without one, at the declaration. All rules of the
+  document together have 10,000,000; the one that spends them is told the same
+  way with that `maximum`, and no rule after it runs. A rule whose condition
+  fails is `RESOURCE_RULE_INVALID` or `REFERRER_RULE_INVALID` at the element
+  reached, unless the document's schema already refuses what it read. A rule
+  that reads a creation-time expression is judged on its value once the document
+  is evaluated. One that reads a per-call expression or a stand-in stays skipped
+  (`RESOURCE_RULE_SKIPPED`, `REFERRER_RULE_SKIPPED`): no value exists.
+- **A creation-time expression that fails is a finding**, `ERR_EVALUATION_FAILED`
+  at the expression, whatever failed in it. Preparing goes on, so the first
+  failing expression of every declaration of the document is answered. A
+  per-call field's expression raises from `Value.Expand` instead.
+- **Its creation-time expressions share a cost limit** of 1,000,000 units
+  (§7.4), inline declarations included. Past it the document draws an
+  `ERR_EVALUATION_LIMIT_EXCEEDED` diagnostic at the declaration being evaluated,
+  its `data` `{ limit: "evaluation", maximum: 1000000 }`,
+  nothing after it is evaluated, and it has no handle. Each expansion of a
+  per-call field has a limit of its own.
 - **Only a malformed request is refused** (`ERR_INVALID_VALUE`: a `text` that is
   no string, a key that is no JSON Pointer into the document, a value that is no
   JSON Pointer, or one naming a place of the asking declaration that holds no
   reference slot; a stand-in that is no map of `kind`, `inputType` and
   `outputType`, names no resource kind, or holds a contract that is no plain
   JSON object; a pointer that is a key of both maps). Everything about the document is answered as `diagnostics`,
-  `{ pointer?, code, message, severity }`, and the declaration — `handle` and
+  `{ pointer?, code, rule?, message, severity, data? }`, `rule` being the code of the
+  rule of a kind the finding is about — a resource or referrer rule, violated,
+  skipped or failed — and absent on any other finding, and `data` the limit passed
+  (`{ limit, maximum, actual? }`), under the two codes that name one. A `message` is the sentence true at
+  `pointer`: it opens with no kind, name or tag of the document, and names another declaration
+  where the finding is reported there. The declaration — `handle` and
   `manifest` — is answered exactly when none is an error. `manifest` is the
   document as a controller of its kind receives its own: creation-time fields
   evaluated, each `Text` its record, per-call fields `$teloCompiled` nodes, and
@@ -1447,6 +1509,59 @@ self-relative JSON Pointer into the asking instance's own declaration.
 - **A handle lives until `Declaration.Release`** or the asking instance's
   teardown, whichever is first; releasing one twice does nothing. `Value.Expand`
   addresses it as it addresses an instance (§7.4), and raises what it raises.
+
+The findings only a prepared document draws, or draws for the document whole:
+
+| code | the document | `pointer` |
+| --- | --- | --- |
+| `MANIFEST_PARSE_FAILED` | does not read as one YAML document | `""` |
+| `PREPARED_LIMIT_EXCEEDED` | holds more bytes, values, expressions or declarations than a document may | `""` |
+| `PREPARED_LIMIT_EXCEEDED` | holds too much for a rule of its kind (`limit: rules`) | the list the rule walks, else the declaration |
+| `SCHEMA_NESTING_EXCEEDED` | nests more than 100 levels | `""` |
+| `PREPARED_TAG_UNSUPPORTED` | holds a tag other than `!cel`, `!interpolate`, `!literal` and the plain types | the value |
+| `ERR_EVALUATION_FAILED` | holds a creation-time expression that failed | the expression |
+| `ERR_EVALUATION_LIMIT_EXCEEDED` | holds creation-time expressions costing more than 1,000,000 units together | the declaration being evaluated |
+
+`Declaration.Read` answers what a text holds before it is judged, for a
+controller that decides by it — whose document it is, what it is named, which
+places it writes a reference into. It takes the text and answers
+`{ diagnostics, document? }`: `document` the mapping the text writes, exactly
+when nothing keeps it from being read; otherwise `diagnostics`, each an error at
+`""` — `MANIFEST_PARSE_FAILED`, `SCHEMA_NESTING_EXCEEDED`, `SCHEMA_VIOLATION`
+where the text is no mapping, and `PREPARED_LIMIT_EXCEEDED` for `bytes`,
+`values` and `expressions`. The document is plain data: each alias a copy of
+what it names, and each value behind a tag
+`{ "__tagged": true, "engine": "cel", "source": "…" }`, the tag without its
+leading `!`; under a tag no stored document may hold, `source` is absent and so
+is what the tag stood on. Nothing in it is judged, so a document read may still
+be refused by `Declaration.Prepare`, which reads the same text the same way: a
+controller that parses the text itself may see another document than the one
+judged. It depends on nothing but the text and creates nothing, so it is
+synchronous. A `text` that is no string is `ERR_INVALID_VALUE`.
+
+`Declaration.Kinds` answers what a stored document of a kind may hold, so that a
+controller offering its users the choice reads it from the kinds themselves. For
+`kind`, resolved as a document's `kind:` is, it lists every kind such a document
+may declare inline: at each slot that only reads what it holds, every
+instantiable kind the slot accepts, and the same of each of those, transitively,
+a kind reached twice — one holding itself through another included — once. The
+list and `Declaration.Prepare` agree: a kind it holds is accepted in some place
+of such a document, and an inline declaration of any other kind is refused in
+every place. A kind the document cannot write — not exported to, or not imported
+by, the module declaring the asking instance's kind — and an abstract one are
+therefore absent; the kind asked for is present only where a document of it may
+hold another.
+
+Each entry is `{ kind, extends, description?, schema }`: `kind` as the document
+writes it, through the first import that exports it, a kind of the module itself
+under the module's name; `extends` the kinds it extends, nearest first, without
+its built-in role; `schema` its fields beside `kind` and `metadata`, inherited
+ones included, self-contained, the kinds its `x-telo-ref` slots name written as
+`kind` is, and every tagged value in it, a rule's `condition` for one, as
+`{ "__tagged": true, "engine": "cel", "source": "…" }`, never compiled. The list is sorted by `kind` in code-unit order. A kind that resolves
+to nothing, is abstract or is a document kind is `ERR_INVALID_VALUE`. It creates
+nothing, so it is synchronous. A holder that was answered is out of date once a
+reconcile would answer otherwise.
 
 ## 8. Channels
 
@@ -1886,7 +2001,7 @@ codes cross unchanged and are not listed here.
 | `ERR_OUTPUT_INVALID` | a result did not satisfy the resolved `outputType`, or an error's `data` did not satisfy the `data` schema its code declares | `Dispatch.Invoke`, `Dispatch.InvokeResolved`, `Controller.Provide`, `Throws.DisplayMessage` |
 | `ERR_CONTRACT_UNRESOLVABLE` | a declared contract resolved to no schema at all | `Controller.Create`, `Dispatch.Invoke`, `Dispatch.InvokeResolved`, `Schema.Resolve` |
 | `ERR_SCHEMA_PROJECTION_UNRESOLVED` | a projected schema could not be resolved | `Schema.Resolve` |
-| `ERR_INVALID_VALUE` | a pointer into the asking instance's declaration is no JSON Pointer or ends where no reference slot is, or a declaration to prepare is malformed (§7.9) | `Schema.Synthesized`, `Ref.Contract`, `Declaration.Prepare` |
+| `ERR_INVALID_VALUE` | a pointer into the asking instance's declaration is no JSON Pointer or ends where no reference slot is, a declaration to prepare or read is malformed, or no stored declaration is of the kind asked (§7.9) | `Schema.Synthesized`, `Ref.Contract`, `Declaration.Prepare`, `Declaration.Read`, `Declaration.Kinds` |
 | `ERR_FUNCTION_FAILED` | a module function raised | `Callable.Call`, `Value.Expand` |
 | `ERR_INVOKE_CANCELLED` | the invocation's token was cancelled, the target was withdrawn by the runtime and does not stand again yet, or co-referrers are asked for while a reconciliation rebuilds them — a **signal**, rethrown by anything that catches | `Controller.Invoke`, `Controller.Run`, `Dispatch.Invoke`, `Dispatch.InvokeResolved`, `Dispatch.Run`, `Ref.CoReferrers` |
 | `ERR_DURABLE_SUSPENDED` | a durable run parked — a **signal**, rethrown by anything that catches | `Controller.Invoke`, `Dispatch.Invoke`, `Dispatch.InvokeResolved` |
@@ -1906,6 +2021,7 @@ codes cross unchanged and are not listed here.
 | `ERR_MESSAGE_PLURAL_CATEGORY_INVALID` | a computed text selects a plural category the language it is written in lacks | `Value.Expand` |
 | `ERR_MESSAGE_PLACEHOLDER_UNBOUND` | a text's values lack a name the text reads | `Value.Expand` |
 | `ERR_MESSAGE_PLACEHOLDER_VALUE_UNSUPPORTED` | a text's value is neither a string nor a number, or a selector's is not a number | `Value.Expand` |
+| `ERR_EVALUATION_LIMIT_EXCEEDED` | an evaluation of a prepared declaration cost more than its limit | `Value.Expand` |
 | `ERR_MODULE_FILES_UNAVAILABLE` | a module file could not be staged or is unpinned | `Module.File`, `Module.ControllerFile` |
 | `ERR_REF_UNRESOLVED` | a pointer names no reference slot of the asking instance's kind, one whose target is not a need's fulfilment, or one declaring no `callsCoReferrers`, or reaches no declaration; a `holder` names no earlier answer; a `target` created from no declaration | `Need.Resolve`, `Need.Verify`, `Ref.CoReferrers`, `Ref.Contract`, `Ref.Declaration` |
 | `ERR_NEED_UNMET` | an observation does not satisfy the outermost need; `data` holds `need`, `type`, `source`, `required` and `actual` | `Need.Verify`, and the entry point whose controller reported it: `Controller.Init`, `Controller.Run`, `Controller.Invoke` |

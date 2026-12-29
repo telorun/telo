@@ -45,7 +45,7 @@ describe("a drafted store over a schema that cannot render the current instant",
   });
 
   it("is refused at creation, naming the schema and its kind", async () => {
-    const schema = { qualifiedTableName: () => "t" };
+    const schema = { connection: {}, qualifiedTableName: () => "t" };
     stampRefIdentity(schema, "Old.Schema", "appSchema", { module: "file:///elsewhere" });
     await expect(create(resource(schema), ctx)).rejects.toThrow(
       /'schema' references 'appSchema' of kind 'Old\.Schema', whose engine module predates instant rendering/,

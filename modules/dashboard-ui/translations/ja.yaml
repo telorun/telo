@@ -1,0 +1,553 @@
+# dashboard-ui's texts in Japanese.
+kind: Telo.TextTranslations
+metadata: { name: japaneseTranslations }
+lang: ja
+texts:
+  - { text: "Dashboards", translation: "ダッシュボード" }
+  - { text: "Dashboard", translation: "ダッシュボード" }
+  - { text: "Title", translation: "タイトル" }
+  - { text: "Tags", translation: "タグ" }
+  - { text: "There are no dashboards you can open.", translation: "開けるダッシュボードはありません。" }
+  - { text: "More dashboards", translation: "他のダッシュボード" }
+  - { text: "All dashboards", translation: "すべてのダッシュボード" }
+  - { text: "Only the first {$count} are shown.", translation: "最初の {$count} 件のみ表示しています。" }
+  - { text: "Dashboards cannot be reached right now. Try again later.", translation: "現在ダッシュボードにアクセスできません。後でもう一度お試しください。" }
+  - { text: "Whether you may do this could not be checked. Try again later.", translation: "この操作の権限を確認できませんでした。後でもう一度お試しください。" }
+  - { text: "Undo", translation: "元に戻す" }
+  - { text: "Redo", translation: "やり直す" }
+  - { text: "Undone.", translation: "元に戻しました。" }
+  - { text: "Redone.", translation: "やり直しました。" }
+  - { text: "Preview", translation: "プレビュー" }
+  - { text: "Text", translation: "テキスト" }
+  - { text: "History", translation: "履歴" }
+  - { text: "Save", translation: "保存" }
+  - { text: "Remove", translation: "削除" }
+  - { text: "Close", translation: "閉じる" }
+  - { text: "Cancel", translation: "キャンセル" }
+  - { text: "Done", translation: "完了" }
+  - { text: "More", translation: "その他" }
+  - { text: "Name", translation: "名前" }
+  - { text: "Time zone", translation: "タイムゾーン" }
+  - { text: "First day of the week", translation: "週の最初の曜日" }
+  - { text: "Read again every", translation: "再読み込みの間隔" }
+  - { text: "Add", translation: "追加" }
+  - { text: "The dashboard", translation: "ダッシュボード" }
+  - { text: "Settings", translation: "設定" }
+  - { text: "Dataset", translation: "データセット" }
+  - { text: "Charts", translation: "グラフ" }
+  - { text: "Panels", translation: "パネル" }
+  - { text: "Parameters", translation: "パラメーター" }
+  - { text: "Controls", translation: "コントロール" }
+  - { text: "Filters", translation: "フィルター" }
+  - { text: "Columns", translation: "列" }
+  - { text: "Columns on a narrow page", translation: "狭いページでの列" }
+  - { text: "Stands in", translation: "配置先" }
+  - { text: "The dashboard itself", translation: "ダッシュボード自体" }
+  - { text: "Move earlier", translation: "前へ移動" }
+  - { text: "Move later", translation: "後ろへ移動" }
+  - { text: "Narrower", translation: "狭くする" }
+  - { text: "Wider", translation: "広くする" }
+  - { text: "Duplicate", translation: "複製" }
+  - { text: "Move up", translation: "上へ移動" }
+  - { text: "Add: {$list}", translation: "追加: {$list}" }
+  - { text: "Remove {$item}", translation: "{$item} を削除" }
+  - { text: "A name: {$list}", translation: "名前: {$list}" }
+  - { text: "Nothing to choose from.", translation: "選べるものがありません。" }
+  - { text: "None", translation: "なし" }
+  - { text: "As usual", translation: "通常どおり" }
+  - { text: "A fixed value", translation: "固定値" }
+  - { text: "An expression", translation: "式" }
+  - { text: "Starts as", translation: "初期値" }
+  - { text: "Let viewers filter by…", translation: "閲覧者が絞り込める項目…" }
+  - { text: "Viewers can now filter by {$name}.", translation: "閲覧者は {$name} で絞り込めるようになりました。" }
+  - { text: "Dataset filtered", translation: "絞り込むデータセット" }
+  - { text: "Dimension filtered", translation: "絞り込むディメンション" }
+  - { text: "Comparison", translation: "比較" }
+  - { text: "Parameter", translation: "パラメーター" }
+  - { text: "Number", translation: "数値" }
+  - { text: "Whole number", translation: "整数" }
+  - { text: "Yes or no", translation: "はい・いいえ" }
+  - { text: "Date and time", translation: "日付と時刻" }
+  - { text: "Date", translation: "日付" }
+  - { text: "Drop a panel here.", translation: "ここにパネルをドロップします。" }
+  - { text: "{$title}, {$kind}, {$columns} of 12 columns", translation: "{$title}、{$kind}、12 列中 {$columns} 列" }
+  - { text: "{$title}, {$kind}, repeated", translation: "{$title}、{$kind}、繰り返し" }
+  - { text: "{$title} was added.", translation: "{$title} を追加しました。" }
+  - { text: "{$title} was moved.", translation: "{$title} を移動しました。" }
+  - { text: "{$title} was removed.", translation: "{$title} を削除しました。" }
+  - { text: "{$title} now takes {$columns} of 12 columns.", translation: "{$title} は 12 列中 {$columns} 列になりました。" }
+  - { text: "It cannot move further.", translation: "これ以上移動できません。" }
+  - { text: "Opening…", translation: "開いています…" }
+  - { text: "The server did not answer. Your changes are kept.", translation: "サーバーが応答しませんでした。変更は保持されています。" }
+  - { text: "You may not change this dashboard.", translation: "このダッシュボードは変更できません。" }
+  - { text: "You may not create dashboards here.", translation: "ここではダッシュボードを作成できません。" }
+  - { text: "The application declares this dashboard. Copy it to change it.", translation: "このダッシュボードはアプリケーションが宣言しています。変更するにはコピーしてください。" }
+  - { text: "Dashboards cannot be edited here yet: the application needs ui-react 0.28.0 or later.", translation: "ここではまだダッシュボードを編集できません。アプリケーションには ui-react 0.28.0 以降が必要です。" }
+  - { text: "Not saved yet", translation: "まだ保存されていません" }
+  - { text: "Unsaved changes", translation: "未保存の変更" }
+  - { text: "Saved as version {$version}.", translation: "バージョン {$version} として保存しました。" }
+  - { text: "Nothing had changed.", translation: "変更はありませんでした。" }
+  - { text: "Not saved. What is wrong is marked where it stands.", translation: "保存されていません。誤りはその場所に示されています。" }
+  - { text: "Somebody saved this dashboard after you opened it. Your changes are kept here and are not saved.", translation: "開いた後に、ほかの人がこのダッシュボードを保存しました。変更はここに保持されていますが、保存されていません。" }
+  - { text: "Save over version {$version}", translation: "バージョン {$version} に上書き保存" }
+  - { text: "Open the saved one", translation: "保存されたものを開く" }
+  - { text: "Version {$version}", translation: "バージョン {$version}" }
+  - { text: "The current one", translation: "現在のバージョン" }
+  - { text: "Take version {$version} back", translation: "バージョン {$version} に戻す" }
+  - { text: "Version {$version} is current again.", translation: "バージョン {$version} が再び現在のバージョンになりました。" }
+  - { text: "The dashboard as YAML. Take it away, or paste another one in its place.", translation: "YAML 形式のダッシュボードです。持ち出すか、別のものをここに貼り付けてください。" }
+  - { text: "Copy the text", translation: "テキストをコピー" }
+  - { text: "Copied.", translation: "コピーしました。" }
+  - { text: "Download", translation: "ダウンロード" }
+  - { text: "Use this text", translation: "このテキストを使う" }
+  - { text: "This cannot be read: {$reason}", translation: "読み取れません: {$reason}" }
+  - { text: "Remove {$name}?", translation: "{$name} を削除しますか？" }
+  - { text: "Every version of it is removed with it.", translation: "すべてのバージョンも一緒に削除されます。" }
+  - { text: "{$name} was removed.", translation: "{$name} を削除しました。" }
+  - { text: "Figure", translation: "数値カード" }
+  - { text: "Figure beside last year's", translation: "前年と並べた数値" }
+  - { text: "Gauge", translation: "ゲージ" }
+  - { text: "Bars", translation: "棒グラフ" }
+  - { text: "Stacked bars over time", translation: "時系列の積み上げ棒グラフ" }
+  - { text: "Bars with a target", translation: "目標付き棒グラフ" }
+  - { text: "Line over time", translation: "時系列の折れ線" }
+  - { text: "Line per group", translation: "グループごとの折れ線" }
+  - { text: "Area over time", translation: "時系列の面グラフ" }
+  - { text: "Small charts side by side", translation: "小さなグラフを並べる" }
+  - { text: "Points", translation: "散布図" }
+  - { text: "Heat map", translation: "ヒートマップ" }
+  - { text: "Numbers in a grid", translation: "格子状の数値" }
+  - { text: "Box plot", translation: "箱ひげ図" }
+  - { text: "Candlesticks", translation: "ローソク足" }
+  - { text: "Ring", translation: "リング" }
+  - { text: "Treemap", translation: "ツリーマップ" }
+  - { text: "Sunburst", translation: "サンバースト" }
+  - { text: "Funnel", translation: "ファネル" }
+  - { text: "Flows", translation: "フロー" }
+  - { text: "Network", translation: "ネットワーク" }
+  - { text: "Table", translation: "表" }
+  - { text: "Pivot table", translation: "ピボットテーブル" }
+  - { text: "Map:", translation: "地図:" }
+  - { text: "Marks:", translation: "マーク:" }
+  - { text: "Chart:", translation: "グラフ:" }
+  - { text: "Note", translation: "メモ" }
+  - { text: "Section", translation: "セクション" }
+  - { text: "Tabs", translation: "タブ" }
+  - { text: "One chart per group", translation: "グループごとに 1 つのグラフ" }
+  - { text: "New dashboard", translation: "新しいダッシュボード" }
+  - { text: "Change", translation: "変更" }
+  - { text: "Copy", translation: "コピー" }
+  - { text: "This part is drawn when the dashboard is opened.", translation: "この部分はダッシュボードを開いたときに描画されます。" }
+  - { text: "Edit a dashboard", translation: "ダッシュボードの編集" }
+  - { text: "Copy a dashboard", translation: "ダッシュボードのコピー" }
+  - { text: "Discard unsaved changes?", translation: "未保存の変更を破棄しますか？" }
+  - { text: "What you entered has not been saved.", translation: "入力した内容は保存されていません。" }
+  - { text: "Discard", translation: "破棄" }
+  - { text: "Keep editing", translation: "編集を続ける" }
+  - { text: "Drop the comments in the text?", translation: "テキスト内のコメントを削除しますか？" }
+  - { text: "This change cannot be made in the text as it stands, which is written anew without its comments.", translation: "この変更は現在のテキストのままでは行えないため、コメントなしで書き直されます。" }
+  - { text: "Change it anyway", translation: "それでも変更する" }
+  - { text: "Not saved. What is written in these fields cannot be read yet.", translation: "保存されていません。これらのフィールドの内容はまだ読み取れません。" }
+  - { text: "Discard what is written in {$item}", translation: "{$item} の入力内容を破棄" }
+  - { text: "This is more than a dashboard may hold.", translation: "ダッシュボードに入れられる量を超えています。" }
+  - { text: "This dashboard can only be shown as its text. Change it here until it can be read.", translation: "このダッシュボードはテキストとしてのみ表示できます。読み取れるようになるまでここで変更してください。" }
+  - { text: "Somebody removed this dashboard after you opened it. Your changes are kept here and are not saved.", translation: "開いた後に、誰かがこのダッシュボードを削除しました。変更はここに保持されていますが、保存されていません。" }
+  - { text: "Save as a new dashboard", translation: "新しいダッシュボードとして保存" }
+  - { text: "Yes", translation: "はい" }
+  - { text: "No", translation: "いいえ" }
+  - { text: "Period", translation: "期間" }
+  - { text: "Last 60 minutes", translation: "過去60分間" }
+  - { text: "Last 4 hours", translation: "過去4時間" }
+  - { text: "Last 24 hours", translation: "過去24時間" }
+  - { text: "Today", translation: "今日" }
+  - { text: "Yesterday", translation: "昨日" }
+  - { text: "Last 7 days", translation: "過去7日間" }
+  - { text: "Last 30 days", translation: "過去30日間" }
+  - { text: "This week", translation: "今週" }
+  - { text: "Last week", translation: "先週" }
+  - { text: "This month", translation: "今月" }
+  - { text: "Last month", translation: "先月" }
+  - { text: "This quarter", translation: "今四半期" }
+  - { text: "This year", translation: "今年" }
+  - { text: "Last year", translation: "昨年" }
+  - { text: "Chart panel", translation: "グラフパネル" }
+  - { text: "A chart over the answer of one question to a dataset, with others drawn over it on the same axes. Follows every filter of the dashboard on its datasets but those it leaves out.", translation: "データセットへの 1 つの質問の答えを描くグラフ。ほかの答えを同じ軸に重ねられます。除外したものを除き、そのデータセットに対するダッシュボードのすべてのフィルターに従います。" }
+  - { text: "What the panel is addressed by, unique among the panels beside it.", translation: "パネルを指す名前。隣り合うパネルの中で一意です。" }
+  - { text: "What the panel is headed by, over the dashboard's `parameters`.", translation: "パネルの見出し。ダッシュボードの `parameters` を使えます。" }
+  - { text: "Description", translation: "説明" }
+  - { text: "What the panel shows, for a viewer who asks.", translation: "パネルが示す内容。知りたい閲覧者のためのものです。" }
+  - { text: "Chart", translation: "グラフ" }
+  - { text: "How the rows are drawn, over `row`, one of them, and `previous`, the same row in the compared period or null.", translation: "行の描き方。その 1 行である `row` と、比較期間の同じ行である `previous`（または null）を使えます。" }
+  - { text: "Overlays", translation: "重ね描き" }
+  - { text: "Answers of other questions drawn over the chart on its axes. What falls outside them is not drawn.", translation: "ほかの質問の答えをグラフの軸に重ねて描きます。はみ出す部分は描かれません。" }
+  - { text: "Marks", translation: "マーク" }
+  - { text: "The layers drawn, over `row` and `previous` of this overlay's own answer.", translation: "描かれるレイヤー。この重ね描き自身の答えの `row` と `previous` を使えます。" }
+  - { text: "Unfiltered by", translation: "絞り込まれないパラメーター" }
+  - { text: "Parameters whose filters the panel and its overlays ignore.", translation: "パネルと重ね描きがフィルターを無視するパラメーター。" }
+  - { text: "To", translation: "移動先" }
+  - { text: "Where pressing a datum leads, over its `row`.", translation: "データを押したときの行き先。その `row` を使えます。" }
+  - { text: "Query", translation: "クエリ" }
+  - { text: "Measures of a dataset grouped by dimensions. A row holds one property for each name asked for.", translation: "データセットのメジャーをディメンションごとにまとめたもの。行は、求めた名前ごとに 1 つのプロパティを持ちます。" }
+  - { text: "The dataset asked.", translation: "質問するデータセット。" }
+  - { text: "Dimensions", translation: "ディメンション" }
+  - { text: "What the measures are grouped by, each a dimension of the dataset. Omitted, one row over everything.", translation: "メジャーをまとめる単位。それぞれデータセットのディメンションです。省略すると全体で 1 行です。" }
+  - { text: "Measures", translation: "メジャー" }
+  - { text: "The figures asked for, each a measure of the dataset. Omitted, the distinct dimension values.", translation: "求める数値。それぞれデータセットのメジャーです。省略するとディメンションの異なる値です。" }
+  - { text: "Grains", translation: "時間の粒度" }
+  - { text: "How wide the buckets of a time dimension are, by its name. `auto` picks the finest giving at most 300 buckets, or the dataset's own limit where that is lower.", translation: "時間ディメンションの区間の幅を名前ごとに示します。`auto` は区間が最大 300、またはそれより低いデータセットの上限に収まる最も細かいものを選びます。" }
+  - { text: "Which records count. All must hold.", translation: "対象になるレコード。すべてを満たす必要があります。" }
+  - { text: "Sort", translation: "並べ替え" }
+  - { text: "The order of the rows, by names the query asks for, the first deciding.", translation: "クエリで求めた名前による行の順序。最初のものが優先します。" }
+  - { text: "Property", translation: "プロパティ" }
+  - { text: "A dimension or measure the query asks for.", translation: "クエリが求めるディメンションまたはメジャー。" }
+  - { text: "Direction", translation: "方向" }
+  - { text: "Which end comes first.", translation: "どちらの端を先にするか。" }
+  - { text: "Limit", translation: "上限" }
+  - { text: "The most rows answered. Omitted, as many as the dataset allows.", translation: "答えの最大行数。省略するとデータセットが許す数です。" }
+  - { text: "An earlier period answered beside this one, the range filtered on a time dimension moved back.", translation: "この期間に並べる以前の期間。時間ディメンションで絞り込んだ範囲を前にずらします。" }
+  - { text: "Dimension", translation: "ディメンション名" }
+  - { text: "The time dimension whose filtered range is moved.", translation: "絞り込んだ範囲をずらす時間ディメンション。" }
+  - { text: "Offset", translation: "ずらす幅" }
+  - { text: "How far back the compared period lies.", translation: "比較期間がどれだけ前か。" }
+  - { text: "Unit", translation: "単位" }
+  - { text: "The calendar unit counted.", translation: "数える暦の単位。" }
+  - { text: "Count", translation: "数" }
+  - { text: "How many units.", translation: "単位の数。" }
+  - { text: "Filter", translation: "フィルター条件" }
+  - { text: "Keeps the records whose dimension compares with a value.", translation: "ディメンションが値との比較を満たすレコードを残します。" }
+  - { text: "The dimension compared.", translation: "比較するディメンション。" }
+  - { text: "Operator", translation: "演算子" }
+  - { text: "How it is compared. `contains` looks for a text in it, `in` takes a list, and `absent` keeps records holding none.", translation: "比較の方法。`contains` は中のテキストを探し、`in` はリストを取り、`absent` は値のないレコードを残します。" }
+  - { text: "Value", translation: "値" }
+  - { text: "What it is compared with, a list for `in`. Left out for `absent`.", translation: "比較する値。`in` ではリスト。`absent` では省略します。" }
+  - { text: "Choice control", translation: "選択コントロール" }
+  - { text: "Chooses one of the values a dimension has, narrowed by the filters on the other parameters.", translation: "ディメンションの値から 1 つを選びます。候補はほかのパラメーターのフィルターで絞られます。" }
+  - { text: "Label", translation: "ラベル" }
+  - { text: "What the control says. Omitted, the title of its parameter, or its name.", translation: "コントロールに表示する言葉。省略するとパラメーターのタイトルまたは名前です。" }
+  - { text: "The parameter written.", translation: "書き込むパラメーター。" }
+  - { text: "The dataset whose values are offered.", translation: "値を候補にするデータセット。" }
+  - { text: "The dimension whose values are offered.", translation: "値を候補にするディメンション。" }
+  - { text: "Composite panel", translation: "複合パネル" }
+  - { text: "Any part of a user interface placed on a dashboard, such as a list of records. The dashboard's filters do not reach it.", translation: "レコードの一覧など、ダッシュボードに置く画面の部品。ダッシュボードのフィルターは及びません。" }
+  - { text: "Composite", translation: "画面の部品" }
+  - { text: "What the panel shows.", translation: "パネルが示す内容です。" }
+  - { text: "Date range control", translation: "期間コントロール" }
+  - { text: "Chooses a period, one of a list by name or two days, and writes its start and the instant after its end to two parameters.", translation: "期間を一覧の名前または 2 つの日付で選び、開始と終了直後の時点を 2 つのパラメーターに書き込みます。" }
+  - { text: "From", translation: "開始" }
+  - { text: "The parameter written with the period's start.", translation: "期間の開始を書き込むパラメーター。" }
+  - { text: "The parameter written with the instant after its end.", translation: "期間の終了直後の時点を書き込むパラメーター。" }
+  - { text: "Default", translation: "既定" }
+  - { text: "The name of the period shown at first. Omitted, the presets' own, or none.", translation: "最初に表示する期間の名前。省略すると期間一覧の既定、またはなしです。" }
+  - { text: "Presets", translation: "選べる期間" }
+  - { text: "The periods offered by name. Omitted, a common list.", translation: "名前で選べる期間。省略すると一般的な一覧です。" }
+  - { text: "Number control", translation: "数値コントロール" }
+  - { text: "Enters a number, such as a threshold.", translation: "しきい値などの数値を入力します。" }
+  - { text: "Repeat panel", translation: "繰り返しパネル" }
+  - { text: "Draws one panel once for each value of a dimension, such as a chart per queue or per region, each filtered to its value.", translation: "ディメンションの値ごとに 1 つのパネルを描きます。キューごと、地域ごとのグラフなど、それぞれの値で絞り込まれます。" }
+  - { text: "The dataset whose values are taken.", translation: "値を取るデータセット。" }
+  - { text: "The dimension whose values the panel is drawn for, in ascending order.", translation: "値ごとにパネルを描くディメンション。昇順です。" }
+  - { text: "The most values drawn. Past it the panel says that only the first are shown.", translation: "描く値の最大数。超えると、最初のものだけを表示していると示します。" }
+  - { text: "Panel", translation: "パネル" }
+  - { text: "What is drawn for each value, which it reads as `repeat.<dimension>`.", translation: "値ごとに描くもの。値は `repeat.<dimension>` として読みます。" }
+  - { text: "Cell", translation: "セル" }
+  - { text: "One cell of a grid of 12 columns, with how many of them it takes on a wide and on a narrow page.", translation: "12 列のグリッドの 1 つのセルと、広いページと狭いページで占める列数。" }
+  - { text: "Content", translation: "内容" }
+  - { text: "What the cell holds.", translation: "セルの内容。" }
+  - { text: "How many of the 12 columns the cell takes.", translation: "セルが 12 列のうち占める列数。" }
+  - { text: "Compact columns", translation: "狭いページの列数" }
+  - { text: "How many of the 12 columns the cell takes on a narrow page, whatever `columns` says.", translation: "狭いページでセルが 12 列のうち占める列数。`columns` の値によりません。" }
+  - { text: "Section panel", translation: "セクションパネル" }
+  - { text: "Panels grouped under a title that folds them away. A folded section reads nothing until it is opened.", translation: "見出しの下にまとめ、折りたためるパネル。折りたたんだセクションは開くまで何も読み込みません。" }
+  - { text: "Open", translation: "開く" }
+  - { text: "Whether it starts unfolded.", translation: "最初に開いているかどうか。" }
+  - { text: "Cells", translation: "セル一覧" }
+  - { text: "The grid of the section.", translation: "セクションのグリッド。" }
+  - { text: "One cell of the grid, the panel in it and how many of the 12 columns it takes.", translation: "グリッドの 1 つのセルと、その中のパネル、12 列のうち占める列数。" }
+  - { text: "What the cell shows.", translation: "セルが示す内容。" }
+  - { text: "Tabs panel", translation: "タブパネル" }
+  - { text: "Several grids of panels in one place, one chosen at a time by its tab. Only the chosen one is read.", translation: "1 か所に置いた複数のパネルのグリッド。タブで 1 つずつ選びます。選んだものだけが読み込まれます。" }
+  - { text: "The tabs, in order.", translation: "タブ。順番どおりです。" }
+  - { text: "What the tab says, over the dashboard's `parameters`.", translation: "タブに表示する言葉。ダッシュボードの `parameters` を使えます。" }
+  - { text: "The grid under the tab.", translation: "タブの下のグリッド。" }
+  - { text: "Text control", translation: "テキストコントロール" }
+  - { text: "Enters a text, such as part of a name to search for.", translation: "検索する名前の一部などのテキストを入力します。" }
+  - { text: "Text panel", translation: "テキストパネル" }
+  - { text: "A note on a dashboard, written in Markdown: an explanation, a contact, a link. Its text may read the dashboard's parameters.", translation: "Markdown で書くダッシュボードのメモ。説明、連絡先、リンクなど。ダッシュボードのパラメーターを読めます。" }
+  - { text: "The note as Markdown, over the dashboard's `parameters`.", translation: "Markdown のメモ。ダッシュボードの `parameters` を使えます。" }
+  - { text: "Toggle control", translation: "切り替えコントロール" }
+  - { text: "Switches a parameter between true and false.", translation: "パラメーターを真と偽の間で切り替えます。" }
+  - { text: "Date range presets", translation: "期間の一覧" }
+  - { text: "A shareable list of named date ranges — today, this week, last month, this quarter, a half-year, a fixed period, all time — offered by date range fields and filters alike, with the presets pinned to begin with, a default, the day a week starts on, and where each viewer's own pins and default are kept so a pin made in one control shows in every other.", translation: "今日、今週、先月、今四半期、半期、固定の期間、全期間など、名前の付いた期間の共有一覧。日付範囲の欄とフィルターの両方で使えます。最初に固定するもの、既定、週の始まり、閲覧者ごとの固定と既定の保存先を持ち、1 つのコントロールで固定したものがすべてに表示されます。" }
+  - { text: "Items", translation: "項目" }
+  - { text: "The presets, in the order drawn. Each runs from the start of its `from` through the end of its `to`; an omitted bound is open.", translation: "期間。描かれる順です。それぞれ `from` の始まりから `to` の終わりまで。省略した端は限りがありません。" }
+  - { text: "What a control holds and a default names, letters and digits.", translation: "コントロールが保持し、既定が指す名前。英字と数字です。" }
+  - { text: "How the preset is shown.", translation: "期間の表示名。" }
+  - { text: "The first day, or the period whose start it is.", translation: "最初の日、またはそれが始まりとなる期間。" }
+  - { text: "The last day, or the period whose end it is.", translation: "最後の日、またはそれが終わりとなる期間。" }
+  - { text: "The name of the preset a control starts at when nothing else chooses one.", translation: "ほかに選ばれていないときにコントロールが始める期間の名前。" }
+  - { text: "Initial pins", translation: "最初に固定" }
+  - { text: "The names of the presets pinned until a viewer changes them, drawn in `items` order. Omitted, every preset is pinned.", translation: "閲覧者が変えるまで固定する期間の名前。`items` の順に描かれます。省略するとすべて固定です。" }
+  - { text: "Week start", translation: "週の始まり" }
+  - { text: "The day a week begins on, for a `week` bound, stepping and week numbers.", translation: "週が始まる曜日。`week` の端、送り、週番号に使います。" }
+  - { text: "State", translation: "状態" }
+  - { text: "Where each viewer's pins and default are kept; presets naming one `key` share them. Omitted, in memory, per control.", translation: "閲覧者ごとの固定と既定の保存先。同じ `key` の一覧は共有します。省略するとコントロールごとにメモリーに置かれます。" }
+  - { text: "Key", translation: "キー" }
+  - { text: "The name they are kept under, letters and digits.", translation: "保存に使う名前。英字と数字です。" }
+  - { text: "Store", translation: "保存先" }
+  - { text: "Where they are stored between visits.", translation: "訪問の間に保存する場所。" }
+  - { text: "Periods before the one holding now (negative) or after it.", translation: "現在を含む期間より前（負の数）または後の期間数。" }
+  - { text: "Navigate", translation: "移動" }
+  - { text: "Goes to an address: a page of the application, a path built from the record or page values in scope, or an outside https, http or mailto address. An address that does not resolve goes nowhere.", translation: "アドレスへ移動します。アプリケーションのページ、レコードやページの値から作るパス、または外部の https、http、mailto アドレス。解決できないアドレスではどこにも移動しません。" }
+  - { text: "Address", translation: "アドレス" }
+  - { text: "Where it goes, its values read from the roots bound where it is written.", translation: "行き先。値は書かれた場所で使えるものから読みます。" }
+  - { text: "Path", translation: "パス" }
+  - { text: "The address: a path template whose `\\{name\\}` segments `pathParams` fills, an expression over data holding a whole address, the page it leads to, or a router, meaning its page at `/`.", translation: "アドレス。`\\{name\\}` の部分を `pathParams` が埋めるパスのひな型、アドレス全体を返す式、行き先のページ、またはルーター（その `/` のページ）です。" }
+  - { text: "Path parameters", translation: "パスのパラメーター" }
+  - { text: "The value of each `\\{name\\}` segment of `path`: an expression over a root in scope, or a fixed value. One that holds nothing leaves the address unresolved.", translation: "`path` の `\\{name\\}` の部分それぞれの値。式または固定値です。空だとアドレスは解決されません。" }
+  - { text: "Query parameters", translation: "クエリのパラメーター" }
+  - { text: "Parameters appended to the address in the order written: an expression over a root in scope, or a fixed value. A list repeats its key; null and an empty list are left out.", translation: "書いた順にアドレスへ加えるパラメーター。式または固定値です。リストはキーを繰り返し、null と空のリストは省きます。" }
+  - { text: "Area mark", translation: "面" }
+  - { text: "A filled area under a line, stacked or not, or between two values such as the bounds of an estimate.", translation: "線の下の塗り。積み上げの有無を選べ、推定の上下限のような 2 つの値の間も塗れます。" }
+  - { text: "X", translation: "X" }
+  - { text: "The horizontal position.", translation: "横の位置。" }
+  - { text: "Y", translation: "Y" }
+  - { text: "The vertical position.", translation: "縦の位置。" }
+  - { text: "Second Y", translation: "2 つ目の Y" }
+  - { text: "The other edge of the area. Omitted, zero, or the area it is stacked on.", translation: "面のもう一方の端。省略すると 0、または積み上げの下の面です。" }
+  - { text: "Colour", translation: "色" }
+  - { text: "What tells one series from another, or the value a colour stands for.", translation: "系列を区別するもの、または色が表す値。" }
+  - { text: "Stack", translation: "積み上げ" }
+  - { text: "How areas at one position share it: on top of each other (`zero`), as shares of the whole (`normalize`), or overlapping (`none`). Omitted, `zero` where `color` is given.", translation: "同じ位置の面の置き方。上に重ねる（`zero`）、全体に対する割合（`normalize`）、重なり合う（`none`）。省略すると、`color` があれば `zero` です。" }
+  - { text: "Channel", translation: "チャネル" }
+  - { text: "One visual property of a mark, an expression over the drawn `row` or a fixed value.", translation: "マークの見た目の属性 1 つ。描く `row` についての式または固定値です。" }
+  - { text: "Band scale", translation: "帯スケール" }
+  - { text: "A strip per category, as bars and heatmap cells take.", translation: "カテゴリーごとの帯。棒やヒートマップのセルに使います。" }
+  - { text: "The heading of the axis or legend. Omitted, the title of the property the channel reads.", translation: "軸または凡例の見出し。省略するとチャネルが読むプロパティのタイトルです。" }
+  - { text: "Domain", translation: "範囲" }
+  - { text: "The categories, in order. Omitted, those of the data in the order they come.", translation: "カテゴリー。順番どおりです。省略するとデータに現れる順です。" }
+  - { text: "Padding", translation: "余白" }
+  - { text: "The share of each step left empty, from 0 to 1.", translation: "各段の空ける割合。0 から 1 までです。" }
+  - { text: "Opposite side", translation: "反対側" }
+  - { text: "Whether the axis stands on the other side: at the right, or at the top.", translation: "軸を反対側（右または上）に置くかどうか。" }
+  - { text: "Bar mark", translation: "棒" }
+  - { text: "Bars, growing from the category or time axis: upright, lying, stacked or side by side.", translation: "カテゴリー軸または時間軸から伸びる棒。縦、横、積み上げ、並列。" }
+  - { text: "How bars at one position share it: on top of each other (`zero`), as shares of the whole (`normalize`), or side by side (`none`). Omitted, `zero` where `color` is given.", translation: "同じ位置の棒の置き方。上に重ねる（`zero`）、全体に対する割合（`normalize`）、並べる（`none`）。省略すると、`color` があれば `zero` です。" }
+  - { text: "Box plot mark", translation: "箱ひげ" }
+  - { text: "The spread of many values per category: the middle half as a box, whiskers to the usual extremes, outliers as dots.", translation: "カテゴリーごとの多数の値の散らばり。中央の半分を箱、通常の両端までをひげ、外れ値を点で描きます。" }
+  - { text: "Candlestick mark", translation: "ローソク" }
+  - { text: "The open, high, low and close of a price per period, the body coloured by whether it rose or fell.", translation: "期間ごとの価格の始値、高値、安値、終値。胴の色は上昇か下落かを示します。" }
+  - { text: "The period.", translation: "期間。" }
+  - { text: "The first price.", translation: "最初の価格。" }
+  - { text: "High", translation: "高値" }
+  - { text: "The highest price.", translation: "最も高い価格。" }
+  - { text: "Low", translation: "安値" }
+  - { text: "The lowest price.", translation: "最も低い価格。" }
+  - { text: "The last price.", translation: "最後の価格。" }
+  - { text: "Custom chart", translation: "独自のグラフ" }
+  - { text: "A whole chart drawn by a function a library ships, from the channels and settings given here.", translation: "ライブラリーの関数が、ここで指定したチャネルと設定から描くグラフ全体。" }
+  - { text: "The published drawing function.", translation: "公開された描画関数。" }
+  - { text: "Channels", translation: "チャネル一覧" }
+  - { text: "The values the function reads of a row, by name.", translation: "関数が行から読む値。名前ごとです。" }
+  - { text: "Properties", translation: "設定項目" }
+  - { text: "The settings the function takes, held to what it declares.", translation: "関数が取る設定。関数の宣言と照らし合わせます。" }
+  - { text: "Column", translation: "列の内容" }
+  - { text: "One value read from the row, with the heading and the number format it is shown with.", translation: "行から読む 1 つの値と、その見出しと数値の書式。" }
+  - { text: "What is shown, an expression over the drawn `row`.", translation: "表示する内容。描く `row` についての式です。" }
+  - { text: "Header", translation: "見出し" }
+  - { text: "What it is headed by. Omitted, the title of the property `value` reads, or nothing.", translation: "その見出し。省略すると `value` が読むプロパティのタイトル、またはなしです。" }
+  - { text: "Format", translation: "書式" }
+  - { text: "How a number is written. Omitted, as its measure says.", translation: "数値の書き方。省略するとメジャーの指定に従います。" }
+  - { text: "What the number measures: `percent` takes a ratio (1 is 100 %), `bytes` a count of bytes, `duration` a number of seconds, and a currency code an amount of that currency.", translation: "数値が表すもの。`percent` は比率（1 が 100 %）、`bytes` はバイト数、`duration` は秒数、通貨コードはその通貨の金額です。" }
+  - { text: "Decimals", translation: "小数桁数" }
+  - { text: "How many fraction digits are written; left out, the unit and language decide.", translation: "書く小数の桁数。省略すると単位と言語で決まります。" }
+  - { text: "Compact", translation: "短縮" }
+  - { text: "Shortens a large number, as in 1.2M.", translation: "大きな数値を 1.2M のように短くします。" }
+  - { text: "Suffix", translation: "接尾辞" }
+  - { text: "A text written right after the number, its leading space included.", translation: "数値の直後に書くテキスト。先頭の空白も含みます。" }
+  - { text: "Custom mark", translation: "独自のマーク" }
+  - { text: "A layer drawn by a function a library ships, from the channels and settings given here.", translation: "ライブラリーの関数が、ここで指定したチャネルと設定から描くレイヤー。" }
+  - { text: "Mark", translation: "マーク名" }
+  - { text: "Diverging scale", translation: "発散スケール" }
+  - { text: "Two colours meeting at a middle value, for being above or below it: profit and loss, over and under target.", translation: "中央の値で接する 2 色。損益や目標の上下など、値を上回るか下回るかを示します。" }
+  - { text: "The values the scale covers, and the one where the colours meet.", translation: "スケールが覆う値と、色が接する値。" }
+  - { text: "Minimum", translation: "最小" }
+  - { text: "The smallest value covered. Omitted or null, the data's own.", translation: "覆う最小の値。省略または null ではデータの値です。" }
+  - { text: "The smallest value covered. Omitted or null, the data's own, and with bars or areas the power below it.", translation: "覆う最小の値。省略または null ではデータの値で、棒や面ではその下の累乗です。" }
+  - { text: "Midpoint", translation: "中央" }
+  - { text: "Where the two colours meet, which the scale covers whatever its ends are. Null, at 0.", translation: "2 色が接する位置。両端がどこであっても、スケールはこの値を含みます。null では 0 です。" }
+  - { text: "Maximum", translation: "最大" }
+  - { text: "The largest value covered. Omitted or null, the data's own.", translation: "覆う最大の値。省略または null ではデータの値です。" }
+  - { text: "How its numbers are written. Omitted, as the measure says.", translation: "スケールの数値の書き方。省略するとメジャーの指定に従います。" }
+  - { text: "Steps of a process, one row per step in order, each with the share kept from the step before: sign-ups, checkouts, pipelines.", translation: "手順の段階。段階ごとに 1 行を順に並べ、前の段階から残った割合を示します。登録、購入、商談など。" }
+  - { text: "Category", translation: "カテゴリー" }
+  - { text: "The name of a step.", translation: "段階の名前。" }
+  - { text: "How many reached it.", translation: "そこに達した数。" }
+  - { text: "How the value is written. Omitted, as its measure says.", translation: "値の書き方。省略するとメジャーの指定に従います。" }
+  - { text: "One value between two bounds, with bands such as behind and on track. Drawn from the first row.", translation: "2 つの限界の間の 1 つの値。「遅れ」「順調」などの帯を付けられます。最初の行から描きます。" }
+  - { text: "The value shown.", translation: "表示する値。" }
+  - { text: "The lower bound.", translation: "下限。" }
+  - { text: "The upper bound.", translation: "上限の値。" }
+  - { text: "Thresholds", translation: "しきい値の一覧" }
+  - { text: "The bands between the bounds, ascending by `from`.", translation: "限界の間の帯。`from` の昇順です。" }
+  - { text: "Threshold", translation: "しきい値" }
+  - { text: "A band of values, from a bound up to the next one, with the colour and the name it is shown by.", translation: "ある境界から次の境界までの値の帯と、その色と名前。" }
+  - { text: "The smallest value of the band.", translation: "帯の最小の値。" }
+  - { text: "The colour of the band.", translation: "帯の色。" }
+  - { text: "The band's name, so colour is never its only sign.", translation: "帯の名前。色だけが目印にならないようにします。" }
+  - { text: "Geographic coordinates", translation: "地理座標" }
+  - { text: "Draws on a map: longitudes and latitudes through a projection, fitted to what is drawn.", translation: "地図に描きます。経度と緯度を、描くものに合わせて投影します。" }
+  - { text: "Projection", translation: "投影法" }
+  - { text: "How the globe is laid flat: keeping directions (`mercator`), areas (`equal-earth`), or neither exactly.", translation: "地球を平らにする方法。方向を保つ（`mercator`）、面積を保つ（`equal-earth`）、どちらも正確には保たない、のいずれかです。" }
+  - { text: "Interval selection", translation: "範囲選択" }
+  - { text: "Brushing along an axis writes the two ends of the chosen range to two parameters, as a time zoom does.", translation: "軸に沿ってなぞると、選んだ範囲の両端を 2 つのパラメーターに書き込みます。時間の拡大と同じです。" }
+  - { text: "The axis brushed.", translation: "なぞる軸。" }
+  - { text: "The parameter written with the range's start.", translation: "範囲の始まりを書き込むパラメーター。" }
+  - { text: "The parameter written with the range's end.", translation: "範囲の終わりを書き込むパラメーター。" }
+  - { text: "Line mark", translation: "折れ線" }
+  - { text: "A line through the rows of each series, in the order of its horizontal axis.", translation: "各系列の行を横軸の順に結ぶ線。" }
+  - { text: "Linear scale", translation: "線形スケール" }
+  - { text: "Equal steps for equal differences, the usual scale of numbers.", translation: "等しい差を等しい幅で示す、数値の通常のスケール。" }
+  - { text: "The values the scale covers. Omitted, those of the data.", translation: "スケールが覆う値。省略するとデータの値です。" }
+  - { text: "Ticks", translation: "目盛り" }
+  - { text: "About how many ticks the axis has. Omitted, as many as fit.", translation: "軸のおおよその目盛り数。省略すると収まるだけ付けます。" }
+  - { text: "Logarithmic scale", translation: "対数スケール" }
+  - { text: "Equal steps for equal ratios, for values spanning several powers. It has no place for zero or below.", translation: "等しい比を等しい幅で示し、桁の異なる値に使います。0 以下は置けません。" }
+  - { text: "Base", translation: "底" }
+  - { text: "The ratio between two main ticks.", translation: "主な目盛り同士の比。" }
+  - { text: "Things and the links between them, linked ones drawn close together. One picture is drawn for the same rows wherever it is shown.", translation: "ものとそのつながり。つながるもの同士を近くに描きます。同じ行からは、どこでも同じ図が描かれます。" }
+  - { text: "Source", translation: "起点" }
+  - { text: "One end of a link.", translation: "つながりの一方の端。" }
+  - { text: "Target", translation: "終点" }
+  - { text: "The other end.", translation: "もう一方の端。" }
+  - { text: "How strong the link is. Omitted, every link is as strong.", translation: "つながりの強さ。省略するとすべて同じ強さです。" }
+  - { text: "Ordinal scale", translation: "順序スケール" }
+  - { text: "A fixed colour per category, such as a brand's own colour for each region.", translation: "カテゴリーごとの決まった色。地域ごとのブランド色など。" }
+  - { text: "Colours", translation: "色の一覧" }
+  - { text: "The colour of a category, by its value. One left out takes the next colour of the palette.", translation: "値ごとのカテゴリーの色。書かれていないものはパレットの次の色を取ります。" }
+  - { text: "Values crossed by two sets of categories: regions down the side, months across the top, revenue in each cell.", translation: "2 組のカテゴリーが交わる値。横に地域、上に月、各セルに売上など。" }
+  - { text: "Rows", translation: "行の一覧" }
+  - { text: "The categories down the side, outermost first.", translation: "横に並ぶカテゴリー。外側から順です。" }
+  - { text: "The categories across the top, outermost first.", translation: "上に並ぶカテゴリー。外側から順です。" }
+  - { text: "Values", translation: "値の一覧" }
+  - { text: "What each cell shows.", translation: "各セルが示す内容。" }
+  - { text: "Plot", translation: "軸グラフ" }
+  - { text: "Layers of marks over shared axes: a bar chart with a target line, a heatmap, a pie, a map, small multiples. Marks are drawn in order, and each channel is read from the drawn row.", translation: "共通の軸に重ねたマークのレイヤー。目標線付きの棒グラフ、ヒートマップ、円グラフ、地図、小さなグラフの並びなど。マークは順に描かれ、各チャネルは描く行から読みます。" }
+  - { text: "The layers, drawn in order.", translation: "レイヤー。順に描かれます。" }
+  - { text: "Scales", translation: "スケール" }
+  - { text: "The scale of a channel, shared by every mark. Omitted, each follows the type of its values.", translation: "チャネルのスケール。すべてのマークで共通です。省略すると値の型に従います。" }
+  - { text: "The scale of the horizontal axis.", translation: "横軸のスケール。" }
+  - { text: "The scale of the vertical axis.", translation: "縦軸のスケール。" }
+  - { text: "The scale of the colours.", translation: "色のスケール。" }
+  - { text: "Size", translation: "大きさ" }
+  - { text: "The scale of the point sizes.", translation: "点の大きさのスケール。" }
+  - { text: "Coordinates", translation: "座標系" }
+  - { text: "The space the marks are drawn in. Omitted, a horizontal and a vertical axis.", translation: "マークを描く空間。省略すると横軸と縦軸です。" }
+  - { text: "Facet", translation: "分割" }
+  - { text: "Repeats the plot for each value of a channel, all sharing their scales.", translation: "チャネルの値ごとにグラフを繰り返します。スケールは共通です。" }
+  - { text: "Row", translation: "行" }
+  - { text: "One plot below another for each value.", translation: "値ごとに 1 つのグラフを縦に並べます。" }
+  - { text: "One plot beside another for each value.", translation: "値ごとに 1 つのグラフを横に並べます。" }
+  - { text: "Legend", translation: "凡例" }
+  - { text: "Where the legend stands, drawn when a mark has a colour channel.", translation: "凡例の位置。マークに色のチャネルがあるときに描かれます。" }
+  - { text: "Selections", translation: "選択" }
+  - { text: "What pressing or brushing the plot chooses.", translation: "グラフを押すかなぞるかして選ぶもの。" }
+  - { text: "Point mark", translation: "点" }
+  - { text: "A dot per row, sized and coloured by its values: scatter plots, bubble charts, the latest value of a line.", translation: "行ごとに 1 つの点。大きさと色は値によります。散布図、バブルチャート、折れ線の最新値など。" }
+  - { text: "What the area of the dot stands for.", translation: "点の面積が表すもの。" }
+  - { text: "Point scale", translation: "点スケール" }
+  - { text: "An evenly spaced place per category, without a width of its own.", translation: "カテゴリーごとに等間隔の位置。幅は持ちません。" }
+  - { text: "Point selection", translation: "点の選択" }
+  - { text: "Pressing one datum writes its value to a parameter, and pressing it again clears it.", translation: "データを押すとその値をパラメーターに書き込み、もう一度押すと消します。" }
+  - { text: "What a pressed datum writes.", translation: "押したデータが書き込む値。" }
+  - { text: "Polar coordinates", translation: "極座標" }
+  - { text: "Draws around a centre: pies and rings of slices, bars as wedges, lines as radar charts.", translation: "中心の周りに描きます。扇形の円グラフとリング、くさび形の棒、レーダーチャートの線。" }
+  - { text: "Inner radius", translation: "内側の半径" }
+  - { text: "How much of the radius is left empty in the middle, from 0, a pie, to 1.", translation: "中央に空ける半径の割合。0（円グラフ）から 1 までです。" }
+  - { text: "Rectangle mark", translation: "長方形" }
+  - { text: "A filled cell per row where a column and a line meet, coloured by its value: heatmaps, calendars.", translation: "列と行が交わる所を行ごとに塗ったセル。値で色を付けます。ヒートマップ、カレンダーなど。" }
+  - { text: "Rule mark", translation: "直線" }
+  - { text: "A straight line across the plot: a target, a limit, a release. It stands at `x`, lies at `y`, or both.", translation: "グラフを横切る直線。目標、限度、リリースなど。`x` に立つ、`y` に引く、またはその両方です。" }
+  - { text: "Where an upright line stands.", translation: "縦線の位置。" }
+  - { text: "Where a level line lies.", translation: "横線の位置。" }
+  - { text: "What is written at the line.", translation: "線のそばに書く内容。" }
+  - { text: "How numbers in the label are written. Omitted, as their measure says.", translation: "ラベル内の数値の書き方。省略するとメジャーの指定に従います。" }
+  - { text: "Sankey", translation: "サンキー図" }
+  - { text: "Flows between stages, each link as wide as the amount that takes it: where visitors go, where money ends up.", translation: "段階の間の流れ。つながりの幅は通る量に等しくなります。訪問者の行き先、お金の行き先など。" }
+  - { text: "Where a flow starts.", translation: "流れの始まり。" }
+  - { text: "Where it ends.", translation: "流れの終わり。" }
+  - { text: "How wide it is.", translation: "流れの幅。" }
+  - { text: "Sector mark", translation: "扇形" }
+  - { text: "Slices of a circle, each as wide as its share of the total. In polar coordinates it draws a pie or a ring.", translation: "円の扇形。幅は全体に対する割合に等しくなります。極座標では円グラフまたはリングになります。" }
+  - { text: "Angle", translation: "角度" }
+  - { text: "How wide a slice is.", translation: "扇形の幅。" }
+  - { text: "How the figure behind the angle is written. Omitted, as its measure says.", translation: "角度が表す数値の書き方。省略するとメジャーの指定に従います。" }
+  - { text: "Sequential scale", translation: "連続スケール" }
+  - { text: "One colour from pale to strong as the value grows, for amounts such as visits per day.", translation: "値が増えるほど薄い色から濃い色になる 1 色。1 日の訪問数などの量に使います。" }
+  - { text: "Shape mark", translation: "図形" }
+  - { text: "The outlines of a map, each coloured by the row naming it: sales by country, incidents by district. A row naming no outline is left to the table of values.", translation: "地図の輪郭。それを指す行の値で色を付けます。国別の売上、地区別の件数など。輪郭を指さない行は値の表にだけ現れます。" }
+  - { text: "Shapes", translation: "図形の一覧" }
+  - { text: "The outlines drawn.", translation: "描く輪郭。" }
+  - { text: "Which outline a row is about, as the outlines' own key names it.", translation: "行がどの輪郭についてのものか。輪郭自身のキーで指します。" }
+  - { text: "Stat", translation: "大きな数値" }
+  - { text: "One figure in large type, with the change from another one, such as the same period a year ago, and the name of the band it falls in, such as healthy or too slow. Drawn from the first row.", translation: "大きな文字の 1 つの数値。前年同期など別の数値からの変化と、「正常」「遅すぎる」など該当する帯の名前を添えます。最初の行から描きます。" }
+  - { text: "The figure shown.", translation: "表示する数値。" }
+  - { text: "Compared to", translation: "比較対象" }
+  - { text: "The figure the change is counted from. Omitted, or null, no change is shown.", translation: "変化の基準になる数値。省略または null では変化を表示しません。" }
+  - { text: "The bands the figure can fall in, ascending by `from`. The name of the one it is in is written under it. Omitted, no band is shown.", translation: "数値が入る帯。`from` の昇順です。該当する帯の名前が下に書かれます。省略すると帯を表示しません。" }
+  - { text: "How the figure is written. Omitted, as its measure says.", translation: "この数値の書き方。省略するとメジャーの指定に従います。" }
+  - { text: "Nested rings around a centre, each arc as long as its share of the total: a hierarchy read from the inside out.", translation: "中心を囲む入れ子の輪。弧の長さは全体に対する割合に等しく、内側から読む階層です。" }
+  - { text: "Levels", translation: "階層" }
+  - { text: "The hierarchy, outermost first, one channel per level.", translation: "階層。外側から順で、段ごとに 1 つのチャネルです。" }
+  - { text: "The length of an arc.", translation: "弧の長さ。" }
+  - { text: "The rows themselves, one line each, with chosen columns, headings and number formats.", translation: "行そのもの。1 行ずつ、選んだ列、見出し、数値の書式で示します。" }
+  - { text: "The columns, in order.", translation: "列。順番どおりです。" }
+  - { text: "Text mark", translation: "テキストマーク" }
+  - { text: "A text per row at a position: the value above a bar, a note at a date.", translation: "行ごとに位置に置くテキスト。棒の上の値、日付のメモなど。" }
+  - { text: "What is written at the position.", translation: "その位置に書く内容。" }
+  - { text: "How the text is written where it is a number. Omitted, as its measure says.", translation: "テキストが数値のときの書き方。省略するとメジャーの指定に従います。" }
+  - { text: "Threshold scale", translation: "しきい値スケール" }
+  - { text: "A colour and a name per band of values, such as low, medium and high.", translation: "値の帯ごとの色と名前。低、中、高など。" }
+  - { text: "The bands, ascending by `from`.", translation: "帯。`from` の昇順です。" }
+  - { text: "Time scale", translation: "時間スケール" }
+  - { text: "Dates and times, with ticks at whole days, weeks, months or years.", translation: "日付と時刻。日、週、月、年の区切りに目盛りを付けます。" }
+  - { text: "The earliest instant covered. Omitted or null, the data's own.", translation: "覆う最も早い時点。省略または null ではデータの値です。" }
+  - { text: "The latest instant covered. Omitted or null, the data's own.", translation: "覆う最も遅い時点。省略または null ではデータの値です。" }
+  - { text: "Nested rectangles, each as large as its share of the total: what makes up a whole, by category and subcategory.", translation: "入れ子の長方形。大きさは全体に対する割合に等しく、カテゴリーと下位カテゴリーごとに全体の内訳を示します。" }
+  - { text: "The size of a rectangle.", translation: "長方形の大きさ。" }
+  - { text: "Minute", translation: "分" }
+  - { text: "Hour", translation: "時間" }
+  - { text: "Day", translation: "日" }
+  - { text: "Week", translation: "週" }
+  - { text: "Month", translation: "月" }
+  - { text: "Quarter", translation: "四半期" }
+  - { text: "Year", translation: "年" }
+  - { text: "Automatic", translation: "自動" }
+  - { text: "Percent", translation: "パーセント" }
+  - { text: "Bytes", translation: "バイト" }
+  - { text: "Duration", translation: "所要時間" }
+  - { text: "Half-year", translation: "半期" }
+  - { text: "Ascending", translation: "昇順" }
+  - { text: "Descending", translation: "降順" }
+  - { text: "equals", translation: "等しい" }
+  - { text: "contains", translation: "含む" }
+  - { text: "is more than", translation: "より大きい" }
+  - { text: "is at least", translation: "以上" }
+  - { text: "is less than", translation: "より小さい" }
+  - { text: "is at most", translation: "以下" }
+  - { text: "is one of", translation: "いずれか" }
+  - { text: "is absent", translation: "値がない" }
+  - { text: "Monday", translation: "月曜日" }
+  - { text: "Saturday", translation: "土曜日" }
+  - { text: "Sunday", translation: "日曜日" }
+  - { text: "On top of each other", translation: "上に重ねる" }
+  - { text: "As shares of the whole", translation: "全体に対する割合" }
+  - { text: "Not stacked", translation: "積み上げない" }
+  - { text: "Mercator", translation: "メルカトル" }
+  - { text: "Equal Earth", translation: "Equal Earth" }
+  - { text: "Equirectangular", translation: "正距円筒" }
+  - { text: "Natural Earth", translation: "Natural Earth" }
+  - { text: "Horizontal axis", translation: "横軸" }
+  - { text: "Vertical axis", translation: "縦軸" }
+  - { text: "At the right", translation: "右" }
+  - { text: "At the bottom", translation: "下" }
+  - { text: "No legend", translation: "凡例なし" }

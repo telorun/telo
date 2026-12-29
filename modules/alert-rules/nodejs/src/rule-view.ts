@@ -1,18 +1,13 @@
 import { createHash } from "node:crypto";
 import {
-  formatMessage,
   durationNanos,
   isCelDuration,
   isCelTimestamp,
   isCompiledValue,
   timestampMillis,
-  readMessage,
   Stream,
-  textValuesFromSources,
   type CelTimestamp,
   type InvokeContext,
-  type MessageValue,
-  type ResourceContext,
   type TextRecord,
 } from "@telorun/sdk";
 
@@ -25,12 +20,23 @@ export interface Sample {
   value: unknown;
 }
 
-/** What an alerting rule decides per sample, declared or saved alike. */
-export interface AlertingBehaviour {
+/** What an alerting rule's expressions say of each sample of one evaluation. */
+export interface SampleJudgement {
   /** Whether the sample is active; true without a condition. */
   holds(sample: Sample): boolean;
   /** The rule's labels over the sample, as written values. */
   labels(sample: Sample): Record<string, unknown>;
+  /** Spends units on work done for the evaluation, or fails naming `subject` once they are past its limit.
+   *  It and `spent` are absent for a declared rule, which is not metered. */
+  charge?(units: number, subject: () => string): void;
+  /** The cost units spent so far. */
+  readonly spent?: number;
+}
+
+/** What an alerting rule decides, declared or saved alike. */
+export interface AlertingBehaviour {
+  /** Judges the samples of one evaluation, `count` of them. */
+  judging(count: number): SampleJudgement;
   annotations: Record<string, TextRecord>;
   forMs: number;
   keepFiringForMs: number;
@@ -157,16 +163,4 @@ export function recordedSamples(answer: unknown, limit: number): RecordedSamples
     ),
     count: () => read,
   };
-}
-
-/** An annotation formatted for one sample, in the application's fallback language. */
-export function formattedText(ctx: ResourceContext, record: TextRecord, sample: Sample): string {
-  const shown = ctx.translations.translate(ctx.translations.fallback, record);
-  const read = readMessage(shown.text);
-  if (!read.ok) throw new Error(`the text is not a message: ${read.problems.map((problem) => problem.message).join("; ")}`);
-  const values: Record<string, MessageValue> = {};
-  for (const [name, value] of Object.entries(textValuesFromSources(["sample/labels", "sample/value"], { sample }))) {
-    values[name] = typeof value === "number" || typeof value === "bigint" ? value : String(value);
-  }
-  return formatMessage(read.message, shown.lang, values);
 }

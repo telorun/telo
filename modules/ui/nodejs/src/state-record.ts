@@ -22,7 +22,8 @@ export interface StateSpec {
 /**
  * The state record a renderer receives: the properties kept — the ones
  * listed, which must be shown and kept, or every one shown but those never
- * kept (a `writeOnly` property, a file, a list of files) — the address, and
+ * kept (a `writeOnly` property, a file, a list of files, one `addressed`
+ * keeps in the page's own parameters) — the address, and
  * the store (`memory` when none is named).
  * `at` names the record's place in the owner.
  */
@@ -34,6 +35,7 @@ export async function stateSpec(
   owner: string,
   at: string,
   shows: string,
+  addressed: readonly string[] = [],
 ): Promise<StateSpec> {
   const listed = state?.fields ?? undefined;
   const properties = (schema.properties ?? {}) as Record<string, JsonSchema>;
@@ -44,6 +46,12 @@ export async function stateSpec(
         `${owner}: '${at}.fields[${index}]' keeps a property no ${shows} shows ('${property}'). Name only properties the ${shows}s enter, or leave '${at}.fields' out to keep every one.`,
       );
     }
+    if (addressed.includes(property)) {
+      throw new RuntimeError(
+        "ERR_UI_STATE_FIELD_NOT_KEPT",
+        `${owner}: '${at}.fields[${index}]' names '${property}', which 'parameters' keeps in the page's address, so it is not kept here as well. Remove it from '${at}.fields'.`,
+      );
+    }
     if (Object.hasOwn(properties, property) && isNeverKept(properties[property])) {
       throw new RuntimeError(
         "ERR_UI_STATE_FIELD_NOT_KEPT",
@@ -51,7 +59,7 @@ export async function stateSpec(
       );
     }
   });
-  const fields = listed ?? shown.filter((property) => !Object.hasOwn(properties, property) || !isNeverKept(properties[property]));
+  const fields = listed ?? shown.filter((property) => !addressed.includes(property) && (!Object.hasOwn(properties, property) || !isNeverKept(properties[property])));
   const store =
     state?.store == null
       ? memoryStore()

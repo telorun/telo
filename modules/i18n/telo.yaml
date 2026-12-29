@@ -6,15 +6,20 @@ metadata:
   license: MIT
   categories: [Data]
   description: >-
-    Translation of an application's texts into the caller's language: functions
-    formatting a text written in the manifest, or a message received at run time
-    such as an error's, with its values and plural rules in the language asked
-    for, translated by the application's own translations, falling back through
-    regional variants to the source.
+    Translation and formatting in the caller's language: translate a manifest's
+    texts or an error's message with values and plural rules, falling back
+    through regional variants to the source, and write money, percentages, byte
+    sizes, short forms such as 1.2M, dates and times in a time zone the same way
+    on every machine and browser.
 # Reading the application's translations needs the seam of 0.129.0.
 requires: { telo: ">=0.129.0" }
 lang: en
-exports: { kinds: [Catalog], resources: [translate, translateRecord] }
+exports:
+  kinds: [Catalog]
+  resources: [translate, translateRecord, NumberFormat]
+  # The number and date writers, which a dependent's code imports as `@telorun/i18n`.
+  code:
+    - { specifier: "@telorun/i18n", format: js, path: ./nodejs/i18n.mjs, source: ./nodejs/src/index.ts }
 ---
 kind: Telo.Definition
 metadata:
@@ -89,3 +94,45 @@ schema: { type: object, additionalProperties: false }
 ---
 kind: Self.RecordTranslator
 metadata: { name: translateRecord }
+---
+kind: Telo.JsonSchema
+metadata: { name: NumberFormat }
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    unit:
+      title: Unit
+      description: >-
+        What the number measures: `percent` takes a ratio (1 is 100 %), `bytes` a count of bytes,
+        `duration` a number of seconds, and a currency code an amount of that currency.
+      type: string
+      enum: [
+        percent, bytes, duration, AED, AFN, ALL, AMD, AOA, ARS, AUD, AWG, AZN, BAM, BBD, BDT, BHD,
+        BIF, BMD, BND, BOB, BRL, BSD, BTN, BWP, BYN, BZD, CAD, CDF, CHF, CLP, CNY, COP, CRC, CUP,
+        CVE, CZK, DJF, DKK, DOP, DZD, EGP, ERN, ETB, EUR, FJD, FKP, GBP, GEL, GHS, GIP, GMD, GNF,
+        GTQ, GYD, HKD, HNL, HTG, HUF, IDR, ILS, INR, IQD, IRR, ISK, JMD, JOD, JPY, KES, KGS, KHR,
+        KMF, KPW, KRW, KWD, KYD, KZT, LAK, LBP, LKR, LRD, LSL, LYD, MAD, MDL, MGA, MKD, MMK, MNT,
+        MOP, MRU, MUR, MVR, MWK, MXN, MYR, MZN, NAD, NGN, NIO, NOK, NPR, NZD, OMR, PAB, PEN, PGK,
+        PHP, PKR, PLN, PYG, QAR, RON, RSD, RUB, RWF, SAR, SBD, SCR, SDG, SEK, SGD, SHP, SLE, SOS,
+        SRD, SSP, STN, SYP, SZL, THB, TJS, TMT, TND, TOP, TRY, TTD, TWD, TZS, UAH, UGX, USD, UYU,
+        UZS, VES, VND, VUV, WST, XAF, XCD, XCG, XOF, XPF, YER, ZAR, ZMW, ZWG
+      ]
+    decimals:
+      title: Decimals
+      description: How many fraction digits are written; left out, the unit and language decide.
+      type: integer
+      minimum: 0
+      maximum: 20
+    compact:
+      title: Compact
+      description: Shortens a large number, as in 1.2M.
+      type: boolean
+    suffix:
+      title: Suffix
+      description: A text written right after the number, its leading space included.
+      $ref: "telo://manifest#/$defs/Text"
+  examples:
+    - { unit: EUR, decimals: 2 }
+    - { unit: percent, decimals: 1 }
+    - { compact: true, suffix: " orders" }

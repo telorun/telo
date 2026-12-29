@@ -1,0 +1,12 @@
+# Half an hour before the year 2026 begins in UTC, and half an hour into it in Warsaw: a period
+# chosen by name is that of the dashboard's zone, or of the viewer's where it has none.
+kind: Telo.Application
+metadata: { name: PeriodsByNameTest, version: 1.0.0 }
+imports: { Test: ../../test }
+targets: [!ref shifted]
+---
+kind: Test.Suite
+metadata: { name: shifted }
+include: ["__fixtures__/shifted-clock/*.yaml"]
+exclude: []
+env: { TELO_HOST_CLOCK_START: "2025-12-31T23:30:00Z" }

@@ -22,6 +22,7 @@ imports:
   Font: ../../font
   Pdf: ../../pdf
   Assert: ../../assert
+  Borrowed: { source: ./__fixtures__/borrowed-font, resources: { face: !ref websafe } }
 targets:
   - !ref testEmbeddedFont
 ---
@@ -44,22 +45,6 @@ defaultStyle: { font: Brand, fontSize: 12 }
 content:
   - { text: Hello from the brand face. }
 ---
-# Declared inside a scope rather than at the top level: at the top level this
-# document would fail at boot — correctly — and take the whole test with it.
-kind: Telo.Sequence
-metadata: { name: renderUnembeddable }
-with:
-  - kind: PdfMake.Document
-    metadata: { name: unembeddable }
-    fonts:
-      Web: !ref websafe
-    defaultStyle: { font: Web }
-    content:
-      - { text: This cannot render. }
-steps:
-  - name: render
-    invoke: !ref unembeddable
----
 kind: Telo.Sequence
 metadata: { name: testEmbeddedFont }
 steps:
@@ -80,12 +65,12 @@ steps:
   - name: facelessFamilyFails
     try:
       - name: enterScope
-        invoke: !ref renderUnembeddable
+        invoke: !ref Borrowed.renderUnembeddable
     catch:
       # The MESSAGE is what identifies this failure, not the code: a creation
       # failure is not an invocation, so it reaches a `catch:` as the kernel's
       # generic wrapper rather than as anything this module chose. That is also
-      # why the kind declares no `ERR_INVALID_FONT` under `throws:` — no dispatch
+      # why the kind declares no `ERR_FONT_FACE_MISSING` under `throws:` — no dispatch
       # can raise it, and a `catches:` naming it would never fire.
       - name: assert
         inputs:

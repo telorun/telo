@@ -102,7 +102,7 @@ schema:
   required: [id, matchers, startsAt, endsAt, createdBy, comment, state]
   properties:
     id: { type: string }
-    matchers: { type: string, description: The silence's matchers written as `label="value"`, joined by commas. }
+    matchers: { type: string, description: "The silence's matchers written as `label=\"value\"`, joined by commas." }
     startsAt: { type: string, format: date-time }
     endsAt: { type: string, format: date-time }
     createdBy: { type: string }
@@ -672,7 +672,7 @@ resources:
               heading: Alert groups
               rows: !cel "data.groups"
               columns:
-                - { header: Group, content: { kind: Ui.Value, value: !cel "string(row.labels)" } }
+                - { header: Group, content: { kind: Ui.Value, value: !cel "sort(row.labels.map(l, l)).map(l, l + '=' + row.labels[l]).join(', ')" } }
                 - { header: Receiver, content: { kind: Ui.Value, value: !cel "row.receiver" } }
                 - { header: Alerts, content: { kind: Ui.Value, value: !cel "row.alerts" } }
                 - { header: Count, content: { kind: Ui.Value, value: !cel "string(row.count)" } }
@@ -693,7 +693,7 @@ resources:
                 - { header: Alert, content: { kind: Ui.Value, value: !cel "row.name" } }
                 - { header: State, content: { kind: Ui.Value, value: !cel "row.state" } }
                 - { header: Summary, content: { kind: Ui.Value, value: !cel "row.summary" } }
-                - { header: Labels, content: { kind: Ui.Value, value: !cel "string(row.labels)" } }
+                - { header: Labels, content: { kind: Ui.Value, value: !cel "sort(row.labels.map(l, l)).map(l, l + '=' + row.labels[l]).join(', ')" } }
                 - { header: Receivers, content: { kind: Ui.Value, value: !cel "row.receivers" } }
                 - { header: Acknowledged by, content: { kind: Ui.Value, value: !cel "row.acknowledgedBy" } }
                 - { header: Since, content: { kind: Ui.Time, value: !cel "row.startsAt" } }
@@ -764,7 +764,7 @@ resources:
               columns:
                 - { header: Alert, content: { kind: Ui.Value, value: !cel "row.name" } }
                 - { header: State, content: { kind: Ui.Value, value: !cel "row.state" } }
-                - { header: Labels, content: { kind: Ui.Value, value: !cel "string(row.labels)" } }
+                - { header: Labels, content: { kind: Ui.Value, value: !cel "sort(row.labels.map(l, l)).map(l, l + '=' + row.labels[l]).join(', ')" } }
         - kind: Ui.QueryView
           query:
             kind: Ui.Query

@@ -134,14 +134,14 @@ fn a_path_that_does_not_exist_is_a_load_failure_diagnostic() {
 #[test]
 fn a_construct_this_reader_cannot_hold_is_held_back_and_reported_on_stderr_while_other_paths_are_judged() {
     let dir = tempfile::tempdir().unwrap();
-    write(dir.path(), "old.yaml", format!("%YAML 1.1\n---\n{CLEAN}").as_bytes());
+    write(dir.path(), "old.yaml", format!("ratio: .inf\n{CLEAN}").as_bytes());
     write(dir.path(), "refused.yaml", REFUSED.as_bytes());
 
     let output = telo(dir.path(), &["check", "-o", "json", "old.yaml", "refused.yaml"]);
     assert_eq!(output.status.code(), Some(1));
     let reported = stderr(&output);
     assert!(reported.starts_with("[ERR_UNSUPPORTED_MANIFEST_FEATURE] 'old.yaml', document 1, line "), "{reported}");
-    assert!(reported.contains("%YAML"), "{reported}");
+    assert!(reported.contains("no JSON representation"), "{reported}");
     let payload = envelope(&output);
     assert_eq!(payload["ok"], false);
     assert_eq!(payload["errorCount"], 1, "{payload}");

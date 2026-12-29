@@ -1,0 +1,929 @@
+[
+  {
+    "id": "zero-on-a-logarithmic-scale",
+    "about": "A logarithm has no place for zero.",
+    "input": {
+      "row": {"type": "object", "properties": {"day": {"type": "string"}, "revenue": {"type": "number"}}},
+      "rows": [{"day": "a", "revenue": 5}, {"day": "b", "revenue": 0}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"y": {"kind": "Visualization.LogarithmicScale"}},
+        "marks": [
+          {
+            "kind": "Visualization.BarMark",
+            "x": {"expression": "row.day", "chain": {"root": "row", "path": ["day"]}},
+            "y": {"expression": "row.revenue", "chain": {"root": "row", "path": ["revenue"]}}
+          }
+        ]
+      }
+    },
+    "expected": {
+      "failure": {
+        "code": "ERR_VISUALIZATION_SCALE_MISMATCH",
+        "message": "The value 0 of `y` has no place on a logarithmic scale.",
+        "data": {"channel": "y", "value": 0, "scale": "logarithmic"}
+      }
+    }
+  },
+  {
+    "id": "text-on-a-logarithmic-scale",
+    "about": "Nor for a text.",
+    "input": {
+      "row": {"type": "object", "properties": {"day": {"type": "string"}, "revenue": {"type": "number"}}},
+      "rows": [{"day": "a", "revenue": 5}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"y": {"kind": "Visualization.LogarithmicScale"}},
+        "marks": [
+          {
+            "kind": "Visualization.PointMark",
+            "x": {"expression": "row.revenue", "chain": {"root": "row", "path": ["revenue"]}},
+            "y": {"expression": "row.day", "chain": {"root": "row", "path": ["day"]}}
+          }
+        ]
+      }
+    },
+    "expected": {
+      "failure": {
+        "code": "ERR_VISUALIZATION_SCALE_MISMATCH",
+        "message": "The value \"a\" of `y` has no place on a logarithmic scale.",
+        "data": {"channel": "y", "value": "a", "scale": "logarithmic"}
+      }
+    }
+  },
+  {
+    "id": "text-on-a-time-scale",
+    "about": "A text that is no date has no place on a time scale.",
+    "input": {
+      "row": {"type": "object", "properties": {"day": {"type": "string"}, "revenue": {"type": "number"}}},
+      "rows": [{"day": "soon", "revenue": 5}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"x": {"kind": "Visualization.TimeScale"}},
+        "marks": [
+          {
+            "kind": "Visualization.LineMark",
+            "x": {"expression": "row.day", "chain": {"root": "row", "path": ["day"]}},
+            "y": {"expression": "row.revenue", "chain": {"root": "row", "path": ["revenue"]}}
+          }
+        ]
+      }
+    },
+    "expected": {
+      "failure": {
+        "code": "ERR_VISUALIZATION_SCALE_MISMATCH",
+        "message": "The value \"soon\" of `x` has no place on a time scale.",
+        "data": {"channel": "x", "value": "soon", "scale": "time"}
+      }
+    }
+  },
+  {
+    "id": "colour-scale-on-an-axis",
+    "about": "A scale of colours places nothing.",
+    "input": {
+      "row": {"type": "object", "properties": {"day": {"type": "string"}, "revenue": {"type": "number"}}},
+      "rows": [{"day": "a", "revenue": 5}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"x": {"kind": "Visualization.OrdinalScale"}},
+        "marks": [
+          {
+            "kind": "Visualization.BarMark",
+            "x": {"expression": "row.day", "chain": {"root": "row", "path": ["day"]}},
+            "y": {"expression": "row.revenue", "chain": {"root": "row", "path": ["revenue"]}}
+          }
+        ]
+      }
+    },
+    "expected": {
+      "failure": {
+        "code": "ERR_VISUALIZATION_SCALE_MISMATCH",
+        "message": "The value \"a\" of `x` has no place on an ordinal scale.",
+        "data": {"channel": "x", "value": "a", "scale": "ordinal"}
+      }
+    }
+  },
+  {
+    "id": "below-every-threshold",
+    "about": "An amount under the lowest band has no colour.",
+    "input": {
+      "row": {"type": "object", "properties": {"day": {"type": "string"}, "revenue": {"type": "number"}}},
+      "rows": [{"day": "a", "revenue": 5}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"color": {"kind": "Visualization.ThresholdScale", "thresholds": [{"from": 10, "color": "red", "label": "High"}]}},
+        "marks": [
+          {
+            "kind": "Visualization.BarMark",
+            "x": {"expression": "row.day", "chain": {"root": "row", "path": ["day"]}},
+            "y": {"expression": "row.revenue", "chain": {"root": "row", "path": ["revenue"]}},
+            "color": {"expression": "row.revenue", "chain": {"root": "row", "path": ["revenue"]}}
+          }
+        ]
+      }
+    },
+    "expected": {
+      "failure": {
+        "code": "ERR_VISUALIZATION_SCALE_MISMATCH",
+        "message": "The value 5 of `color` has no place on a threshold scale.",
+        "data": {"channel": "color", "value": 5, "scale": "threshold"}
+      }
+    }
+  },
+  {
+    "id": "negative-slice",
+    "about": "A slice cannot be less than nothing.",
+    "input": {
+      "row": {"type": "object", "properties": {"day": {"type": "string"}, "revenue": {"type": "number"}}},
+      "rows": [{"day": "a", "revenue": -5}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "marks": [{"kind": "Visualization.SectorMark", "angle": {"expression": "row.revenue", "chain": {"root": "row", "path": ["revenue"]}}}]
+      }
+    },
+    "expected": {
+      "failure": {
+        "code": "ERR_VISUALIZATION_SCALE_MISMATCH",
+        "message": "The value -5 of `angle` has no place on an angular scale.",
+        "data": {"channel": "angle", "value": -5, "scale": "angular"}
+      }
+    }
+  },
+  {
+    "id": "infinite-amount",
+    "about": "Nor an amount without end.",
+    "input": {
+      "row": {"type": "object", "properties": {"day": {"type": "string"}, "revenue": {"type": "number"}}},
+      "rows": [{"day": "a", "revenue": 0}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "marks": [
+          {
+            "kind": "Visualization.BarMark",
+            "x": {"expression": "row.day", "chain": {"root": "row", "path": ["day"]}},
+            "y": {"expression": "1.0 / row.revenue"}
+          }
+        ]
+      }
+    },
+    "expected": {
+      "failure": {
+        "code": "ERR_VISUALIZATION_SCALE_MISMATCH",
+        "message": "The value Infinity of `y` has no place on a linear scale.",
+        "data": {"channel": "y", "value": "Infinity", "scale": "linear"}
+      }
+    }
+  },
+  {
+    "id": "missing-property",
+    "about": "A row lacking what a channel reads fails the chart too, in the words of the evaluator.",
+    "input": {
+      "row": {"type": "object", "properties": {"day": {"type": "string"}, "revenue": {"type": "number"}}},
+      "rows": [{"day": "a"}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "marks": [
+          {
+            "kind": "Visualization.BarMark",
+            "x": {"expression": "row.day", "chain": {"root": "row", "path": ["day"]}},
+            "y": {"expression": "row.revenue", "chain": {"root": "row", "path": ["revenue"]}}
+          }
+        ]
+      }
+    },
+    "expected": {"failure": {"code": "no_such_key", "data": {"channel": "y", "expression": "row.revenue"}}}
+  },
+  {
+    "id": "negative-tile",
+    "about": "A part of a whole cannot be less than nothing.",
+    "input": {
+      "row": {"type": "object", "properties": {"team": {"type": "string", "title": "Team"}, "cost": {"type": "number", "title": "Cost"}}},
+      "rows": [{"team": "a", "cost": -5}],
+      "chart": {
+        "kind": "Visualization.Treemap",
+        "levels": [{"expression": "row.team", "chain": {"root": "row", "path": ["team"]}}],
+        "value": {"expression": "row.cost", "chain": {"root": "row", "path": ["cost"]}}
+      }
+    },
+    "expected": {
+      "failure": {
+        "code": "ERR_VISUALIZATION_SCALE_MISMATCH",
+        "message": "The value -5 of `value` has no place on a proportional scale.",
+        "data": {"channel": "value", "value": -5, "scale": "proportional"}
+      }
+    }
+  },
+  {
+    "id": "shapes-without-a-map",
+    "about": "Outlines are drawn on a map alone.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {
+          "country": {"type": "string", "title": "Country"},
+          "sales": {"type": "number", "title": "Sales"},
+          "lon": {"type": "number", "title": "Longitude"},
+          "lat": {"type": "number", "title": "Latitude"}
+        }
+      },
+      "rows": [],
+      "shapes": {
+        "key": "iso",
+        "data": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "properties": {"iso": "A"},
+              "geometry": {"type": "Polygon", "coordinates": [[[0, 0], [40, 0], [40, 20], [0, 20], [0, 0]], [[10, 5], [10, 15], [20, 15], [20, 5], [10, 5]]]}
+            },
+            {
+              "type": "Feature",
+              "properties": {"iso": "B"},
+              "geometry": {
+                "type": "MultiPolygon",
+                "coordinates": [[[[-40, 0], [-30, 0], [-30, 10], [-40, 10], [-40, 0]]], [[[-20, 10], [-10, 10], [-10, 20], [-20, 20], [-20, 10]]]]
+              }
+            }
+          ]
+        }
+      },
+      "chart": {
+        "kind": "Visualization.Plot",
+        "marks": [{"kind": "Visualization.ShapeMark", "key": {"expression": "row.country", "chain": {"root": "row", "path": ["country"]}}}]
+      }
+    },
+    "expected": {
+      "failure": {
+        "code": "ERR_VISUALIZATION_COORDINATES_MISMATCH",
+        "message": "A shape mark is drawn in geographic coordinates, and the plot has others.",
+        "data": {}
+      }
+    }
+  },
+  {
+    "id": "shapes-in-a-round-plot",
+    "about": "Nor are they in a round one.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {
+          "country": {"type": "string", "title": "Country"},
+          "sales": {"type": "number", "title": "Sales"},
+          "lon": {"type": "number", "title": "Longitude"},
+          "lat": {"type": "number", "title": "Latitude"}
+        }
+      },
+      "rows": [],
+      "shapes": {
+        "key": "iso",
+        "data": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "properties": {"iso": "A"},
+              "geometry": {"type": "Polygon", "coordinates": [[[0, 0], [40, 0], [40, 20], [0, 20], [0, 0]], [[10, 5], [10, 15], [20, 15], [20, 5], [10, 5]]]}
+            },
+            {
+              "type": "Feature",
+              "properties": {"iso": "B"},
+              "geometry": {
+                "type": "MultiPolygon",
+                "coordinates": [[[[-40, 0], [-30, 0], [-30, 10], [-40, 10], [-40, 0]]], [[[-20, 10], [-10, 10], [-10, 20], [-20, 20], [-20, 10]]]]
+              }
+            }
+          ]
+        }
+      },
+      "chart": {
+        "kind": "Visualization.Plot",
+        "coordinates": {"kind": "Visualization.PolarCoordinates"},
+        "marks": [{"kind": "Visualization.ShapeMark", "key": {"expression": "row.country", "chain": {"root": "row", "path": ["country"]}}}]
+      }
+    },
+    "expected": {
+      "failure": {
+        "code": "ERR_VISUALIZATION_COORDINATES_MISMATCH",
+        "message": "A shape mark is drawn in geographic coordinates, and the plot has others.",
+        "data": {}
+      }
+    }
+  },
+  {
+    "id": "shapes-over-a-plot",
+    "about": "Nor over a plot that is no map.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {
+          "country": {"type": "string", "title": "Country"},
+          "sales": {"type": "number", "title": "Sales"},
+          "lon": {"type": "number", "title": "Longitude"},
+          "lat": {"type": "number", "title": "Latitude"}
+        }
+      },
+      "rows": [{"country": "A", "sales": 1, "lon": 0, "lat": 0}],
+      "shapes": {
+        "key": "iso",
+        "data": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "properties": {"iso": "A"},
+              "geometry": {"type": "Polygon", "coordinates": [[[0, 0], [40, 0], [40, 20], [0, 20], [0, 0]], [[10, 5], [10, 15], [20, 15], [20, 5], [10, 5]]]}
+            },
+            {
+              "type": "Feature",
+              "properties": {"iso": "B"},
+              "geometry": {
+                "type": "MultiPolygon",
+                "coordinates": [[[[-40, 0], [-30, 0], [-30, 10], [-40, 10], [-40, 0]]], [[[-20, 10], [-10, 10], [-10, 20], [-20, 20], [-20, 10]]]]
+              }
+            }
+          ]
+        }
+      },
+      "chart": {
+        "kind": "Visualization.Plot",
+        "marks": [
+          {
+            "kind": "Visualization.PointMark",
+            "x": {"expression": "row.lon", "chain": {"root": "row", "path": ["lon"]}},
+            "y": {"expression": "row.lat", "chain": {"root": "row", "path": ["lat"]}}
+          }
+        ]
+      },
+      "overlays": [
+        {
+          "row": {
+            "type": "object",
+            "properties": {
+              "country": {"type": "string", "title": "Country"},
+              "sales": {"type": "number", "title": "Sales"},
+              "lon": {"type": "number", "title": "Longitude"},
+              "lat": {"type": "number", "title": "Latitude"}
+            }
+          },
+          "rows": [{"country": "A", "sales": 1, "lon": 0, "lat": 0}],
+          "marks": [{"kind": "Visualization.ShapeMark", "key": {"expression": "row.country", "chain": {"root": "row", "path": ["country"]}}}]
+        }
+      ]
+    },
+    "expected": {
+      "failure": {
+        "code": "ERR_VISUALIZATION_COORDINATES_MISMATCH",
+        "message": "A shape mark is drawn in geographic coordinates, and the plot has others.",
+        "data": {}
+      }
+    }
+  },
+  {
+    "id": "end-of-a-domain",
+    "about": "An end of a domain is a value of its scale.",
+    "input": {
+      "row": {"type": "object", "properties": {"t": {"type": "string", "title": "Time", "format": "date-time"}, "n": {"type": "number", "title": "Depth"}}},
+      "rows": [],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {
+          "x": {"kind": "Visualization.TimeScale", "domain": {"min": {"expression": "'spring'"}}},
+          "y": {"kind": "Visualization.LinearScale", "ticks": 0}
+        },
+        "marks": [
+          {
+            "kind": "Visualization.LineMark",
+            "x": {"expression": "row.t", "chain": {"root": "row", "path": ["t"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      }
+    },
+    "expected": {
+      "failure": {
+        "code": "ERR_VISUALIZATION_SCALE_MISMATCH",
+        "message": "The value \"spring\" of `x` has no place on a time scale.",
+        "data": {"channel": "x", "value": "spring", "scale": "time"}
+      }
+    }
+  },
+  {
+    "id": "failing-end-of-a-domain",
+    "about": "One that does not evaluate names itself.",
+    "input": {
+      "row": {"type": "object", "properties": {"t": {"type": "string", "title": "Time", "format": "date-time"}, "n": {"type": "number", "title": "Depth"}}},
+      "rows": [],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {
+          "x": {"kind": "Visualization.TimeScale", "domain": {"max": {"expression": "query.to"}}},
+          "y": {"kind": "Visualization.LinearScale", "ticks": 0}
+        },
+        "marks": [
+          {
+            "kind": "Visualization.LineMark",
+            "x": {"expression": "row.t", "chain": {"root": "row", "path": ["t"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      }
+    },
+    "expected": {
+      "failure": {
+        "code": "no_such_variable",
+        "message": "`domain.max` does not evaluate: no such variable: query.to",
+        "data": {"channel": "domain.max", "expression": "query.to"}
+      }
+    }
+  },
+  {
+    "id": "computed-end-of-a-domain",
+    "about": "One computed from a member that is not there fails, as anything computed does.",
+    "input": {
+      "row": {"type": "object", "properties": {"t": {"type": "string", "title": "Time", "format": "date-time"}, "n": {"type": "number", "title": "Depth"}}},
+      "rows": [],
+      "roots": {"query": {"value": {}}},
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {
+          "x": {"kind": "Visualization.TimeScale", "domain": {"max": {"expression": "query.to + 'Z'"}}},
+          "y": {"kind": "Visualization.LinearScale", "ticks": 0}
+        },
+        "marks": [
+          {
+            "kind": "Visualization.LineMark",
+            "x": {"expression": "row.t", "chain": {"root": "row", "path": ["t"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      }
+    },
+    "expected": {
+      "failure": {
+        "code": "no_such_key",
+        "message": "`domain.max` does not evaluate: no such key: \"to\"",
+        "data": {"channel": "domain.max", "expression": "query.to + 'Z'"}
+      }
+    }
+  },
+  {
+    "id": "text-in-bands",
+    "about": "A figure in bands is a number.",
+    "input": {
+      "row": {"type": "object", "properties": {"team": {"type": "string", "title": "Team"}, "cost": {"type": "number", "title": "Cost"}}},
+      "rows": [{"team": "Red", "cost": 40}],
+      "chart": {
+        "kind": "Visualization.Stat",
+        "value": {"expression": "row.team", "chain": {"root": "row", "path": ["team"]}},
+        "thresholds": [{"from": 0, "color": "#00ff00", "label": "Good"}]
+      }
+    },
+    "expected": {
+      "failure": {
+        "code": "ERR_VISUALIZATION_SCALE_MISMATCH",
+        "message": "The value \"Red\" of `value` has no place on a threshold scale.",
+        "data": {"channel": "value", "value": "Red", "scale": "threshold"}
+      }
+    }
+  },
+  {
+    "id": "computed-from-an-absent-member",
+    "about": "What is computed from a member that is not there does not evaluate.",
+    "input": {
+      "row": {"type": "object", "properties": {"n": {"type": "number", "title": "Depth"}}},
+      "rows": [{"n": 10}, {"n": 20}],
+      "roots": {"query": {"value": {}}},
+      "chart": {
+        "kind": "Visualization.Plot",
+        "marks": [
+          {
+            "kind": "Visualization.PointMark",
+            "x": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          },
+          {"kind": "Visualization.RuleMark", "y": {"expression": "query.goal * 2"}}
+        ]
+      }
+    },
+    "expected": {"failure": {"code": "no_such_key", "data": {"channel": "y", "expression": "query.goal * 2"}}}
+  },
+  {
+    "id": "root-not-bound",
+    "about": "Nor does a path on a root nobody bound.",
+    "input": {
+      "row": {"type": "object", "properties": {"n": {"type": "number", "title": "Depth"}}},
+      "rows": [{"n": 10}, {"n": 20}],
+      "roots": {},
+      "chart": {
+        "kind": "Visualization.Plot",
+        "marks": [
+          {
+            "kind": "Visualization.PointMark",
+            "x": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          },
+          {"kind": "Visualization.RuleMark", "y": {"expression": "query.goal", "chain": {"root": "query", "path": ["goal"]}}}
+        ]
+      }
+    },
+    "expected": {"failure": {"code": "no_such_variable", "data": {"channel": "y", "expression": "query.goal"}}}
+  },
+  {
+    "id": "past-the-globe",
+    "about": "A longitude is no further than 360 degrees from zero.",
+    "input": {
+      "row": {"type": "object", "properties": {"lon": {"type": "number"}, "lat": {"type": "number"}, "name": {"type": "string"}}},
+      "rows": [{"lon": 0, "lat": 10}, {"lon": 1000000000, "lat": 50}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "coordinates": {"kind": "Visualization.GeographicCoordinates"},
+        "marks": [
+          {
+            "kind": "Visualization.PointMark",
+            "x": {"expression": "row.lon", "chain": {"root": "row", "path": ["lon"]}},
+            "y": {"expression": "row.lat", "chain": {"root": "row", "path": ["lat"]}}
+          }
+        ]
+      }
+    },
+    "expected": {
+      "failure": {
+        "code": "ERR_VISUALIZATION_SCALE_MISMATCH",
+        "message": "The value 1000000000 of `x` has no place on a geographic scale.",
+        "data": {"channel": "x", "value": 1000000000, "scale": "geographic"}
+      }
+    }
+  },
+  {
+    "id": "past-a-pole",
+    "about": "A latitude is no further than 90.",
+    "input": {
+      "row": {"type": "object", "properties": {"lon": {"type": "number"}, "lat": {"type": "number"}, "name": {"type": "string"}}},
+      "rows": [{"lon": 0, "lat": 91}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "coordinates": {"kind": "Visualization.GeographicCoordinates"},
+        "marks": [
+          {
+            "kind": "Visualization.PointMark",
+            "x": {"expression": "row.lon", "chain": {"root": "row", "path": ["lon"]}},
+            "y": {"expression": "row.lat", "chain": {"root": "row", "path": ["lat"]}}
+          }
+        ]
+      }
+    },
+    "expected": {
+      "failure": {
+        "code": "ERR_VISUALIZATION_SCALE_MISMATCH",
+        "message": "The value 91 of `y` has no place on a geographic scale.",
+        "data": {"channel": "y", "value": 91, "scale": "geographic"}
+      }
+    }
+  },
+  {
+    "id": "past-the-globe-over-a-map",
+    "about": "So it is for a mark over the map.",
+    "input": {
+      "row": {"type": "object", "properties": {"lon": {"type": "number"}, "lat": {"type": "number"}, "name": {"type": "string"}}},
+      "rows": [{"lon": 0, "lat": 10}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "coordinates": {"kind": "Visualization.GeographicCoordinates"},
+        "marks": [
+          {
+            "kind": "Visualization.PointMark",
+            "x": {"expression": "row.lon", "chain": {"root": "row", "path": ["lon"]}},
+            "y": {"expression": "row.lat", "chain": {"root": "row", "path": ["lat"]}}
+          }
+        ]
+      },
+      "overlays": [
+        {
+          "row": {"type": "object", "properties": {"lon": {"type": "number"}, "lat": {"type": "number"}, "name": {"type": "string"}}},
+          "rows": [{"lon": 20037508, "lat": 0}],
+          "marks": [{"kind": "Visualization.RuleMark", "x": {"expression": "row.lon", "chain": {"root": "row", "path": ["lon"]}}}]
+        }
+      ]
+    },
+    "expected": {
+      "failure": {
+        "code": "ERR_VISUALIZATION_SCALE_MISMATCH",
+        "message": "The value 20037508 of `x` has no place on a geographic scale.",
+        "data": {"channel": "x", "value": 20037508, "scale": "geographic"}
+      }
+    }
+  },
+  {
+    "id": "domain-past-the-globe",
+    "about": "And for an end of what an axis covers.",
+    "input": {
+      "row": {"type": "object", "properties": {"lon": {"type": "number"}, "lat": {"type": "number"}, "name": {"type": "string"}}},
+      "rows": [{"lon": 0, "lat": 10}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "coordinates": {"kind": "Visualization.GeographicCoordinates"},
+        "marks": [
+          {
+            "kind": "Visualization.PointMark",
+            "x": {"expression": "row.lon", "chain": {"root": "row", "path": ["lon"]}},
+            "y": {"expression": "row.lat", "chain": {"root": "row", "path": ["lat"]}}
+          }
+        ]
+      },
+      "domains": {"lon": {"min": -1000000, "max": 0}}
+    },
+    "expected": {
+      "failure": {
+        "code": "ERR_VISUALIZATION_SCALE_MISMATCH",
+        "message": "The value -1000000 of `x` has no place on a geographic scale.",
+        "data": {"channel": "x", "value": -1000000, "scale": "geographic"}
+      }
+    }
+  },
+  {
+    "id": "sum-past-the-globe",
+    "about": "And for what stacked bars add up to.",
+    "input": {
+      "row": {"type": "object", "properties": {"lon": {"type": "number"}, "lat": {"type": "number"}, "name": {"type": "string"}}},
+      "rows": [{"lon": 0, "lat": 80, "name": "a"}, {"lon": 0, "lat": 80, "name": "b"}, {"lon": 0, "lat": 80, "name": "c"}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "coordinates": {"kind": "Visualization.GeographicCoordinates"},
+        "marks": [
+          {
+            "kind": "Visualization.BarMark",
+            "x": {"expression": "row.lon", "chain": {"root": "row", "path": ["lon"]}},
+            "y": {"expression": "row.lat", "chain": {"root": "row", "path": ["lat"]}},
+            "color": {"expression": "row.name", "chain": {"root": "row", "path": ["name"]}}
+          }
+        ]
+      }
+    },
+    "expected": {
+      "failure": {
+        "code": "ERR_VISUALIZATION_SCALE_MISMATCH",
+        "message": "The value 240 of `y` has no place on a geographic scale.",
+        "data": {"channel": "y", "value": 240, "scale": "geographic"}
+      }
+    }
+  },
+  {
+    "id": "instant-on-a-map",
+    "about": "An instant is no longitude.",
+    "input": {
+      "row": {"type": "object", "properties": {"at": {"type": "string", "format": "date-time"}, "lat": {"type": "number"}}},
+      "rows": [{"at": "2026-03-01T00:00:00Z", "lat": 1}, {"at": "2026-03-02T00:00:00Z", "lat": 2}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "coordinates": {"kind": "Visualization.GeographicCoordinates"},
+        "marks": [
+          {
+            "kind": "Visualization.RectangleMark",
+            "x": {"expression": "row.at", "chain": {"root": "row", "path": ["at"]}},
+            "y": {"expression": "row.lat", "chain": {"root": "row", "path": ["lat"]}}
+          }
+        ]
+      }
+    },
+    "expected": {
+      "failure": {
+        "code": "ERR_VISUALIZATION_SCALE_MISMATCH",
+        "message": "The value \"2026-03-01T00:00:00Z\" of `x` has no place on a geographic scale.",
+        "data": {"channel": "x", "value": "2026-03-01T00:00:00Z", "scale": "geographic"}
+      }
+    }
+  },
+  {
+    "id": "time-scale-on-a-map",
+    "about": "Nor has a map an axis of time or of categories.",
+    "input": {
+      "row": {"type": "object", "properties": {"lon": {"type": "number"}, "lat": {"type": "number"}, "name": {"type": "string"}}},
+      "rows": [{"lon": 0, "lat": 10}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "coordinates": {"kind": "Visualization.GeographicCoordinates"},
+        "scales": {"x": {"kind": "Visualization.TimeScale"}},
+        "marks": [
+          {
+            "kind": "Visualization.PointMark",
+            "x": {"expression": "row.lon", "chain": {"root": "row", "path": ["lon"]}},
+            "y": {"expression": "row.lat", "chain": {"root": "row", "path": ["lat"]}}
+          }
+        ]
+      }
+    },
+    "expected": {
+      "failure": {
+        "code": "ERR_VISUALIZATION_SCALE_MISMATCH",
+        "message": "`x` is in degrees on a map, so it takes no time scale.",
+        "data": {"channel": "x", "value": 0, "scale": "time"}
+      }
+    }
+  },
+  {
+    "id": "slices-past-every-number",
+    "about": "Slices that add up to more than any number have no share of it.",
+    "input": {
+      "row": {"type": "object", "properties": {"name": {"type": "string"}, "to": {"type": "string"}, "n": {"type": "number"}}},
+      "rows": [{"n": 1e+308, "name": "a"}, {"n": 1e+308, "name": "b"}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "marks": [
+          {
+            "kind": "Visualization.SectorMark",
+            "angle": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}},
+            "color": {"expression": "row.name", "chain": {"root": "row", "path": ["name"]}}
+          }
+        ]
+      }
+    },
+    "expected": {
+      "failure": {
+        "code": "ERR_VISUALIZATION_SCALE_MISMATCH",
+        "message": "The value Infinity of `angle` has no place on an angular scale.",
+        "data": {"channel": "angle", "value": "Infinity", "scale": "angular"}
+      }
+    }
+  },
+  {
+    "id": "stack-past-every-number",
+    "about": "So have bars on each other no end.",
+    "input": {
+      "row": {"type": "object", "properties": {"name": {"type": "string"}, "to": {"type": "string"}, "n": {"type": "number"}}},
+      "rows": [{"n": 1e+308, "name": "a"}, {"n": 1e+308, "name": "b"}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "marks": [
+          {
+            "kind": "Visualization.BarMark",
+            "x": {"value": "all"},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}},
+            "color": {"expression": "row.name", "chain": {"root": "row", "path": ["name"]}}
+          }
+        ]
+      }
+    },
+    "expected": {
+      "failure": {
+        "code": "ERR_VISUALIZATION_SCALE_MISMATCH",
+        "message": "The value Infinity of `y` has no place on a linear scale.",
+        "data": {"channel": "y", "value": "Infinity", "scale": "linear"}
+      }
+    }
+  },
+  {
+    "id": "shares-past-every-number",
+    "about": "And no share of what they add up to.",
+    "input": {
+      "row": {"type": "object", "properties": {"name": {"type": "string"}, "to": {"type": "string"}, "n": {"type": "number"}}},
+      "rows": [{"n": 1e+308, "name": "a"}, {"n": 1e+308, "name": "b"}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "marks": [
+          {
+            "kind": "Visualization.BarMark",
+            "x": {"value": "all"},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}},
+            "color": {"expression": "row.name", "chain": {"root": "row", "path": ["name"]}},
+            "stack": "normalize"
+          }
+        ]
+      }
+    },
+    "expected": {
+      "failure": {
+        "code": "ERR_VISUALIZATION_SCALE_MISMATCH",
+        "message": "The value Infinity of `y` has no place on a linear scale.",
+        "data": {"channel": "y", "value": "Infinity", "scale": "linear"}
+      }
+    }
+  },
+  {
+    "id": "rings-past-every-number",
+    "about": "A hierarchy adds up its rows.",
+    "input": {
+      "row": {"type": "object", "properties": {"name": {"type": "string"}, "to": {"type": "string"}, "n": {"type": "number"}}},
+      "rows": [{"n": 1e+308, "name": "a"}, {"n": 1e+308, "name": "b"}],
+      "chart": {
+        "kind": "Visualization.Sunburst",
+        "levels": [{"expression": "row.name", "chain": {"root": "row", "path": ["name"]}}],
+        "value": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+      }
+    },
+    "expected": {
+      "failure": {
+        "code": "ERR_VISUALIZATION_SCALE_MISMATCH",
+        "message": "The value Infinity of `value` has no place on an angular scale.",
+        "data": {"channel": "value", "value": "Infinity", "scale": "angular"}
+      }
+    }
+  },
+  {
+    "id": "flows-past-every-number",
+    "about": "A thing of a flow takes what all its links bring.",
+    "input": {
+      "row": {"type": "object", "properties": {"name": {"type": "string"}, "to": {"type": "string"}, "n": {"type": "number"}}},
+      "rows": [{"n": 1e+308, "name": "a", "to": "c"}, {"n": 1e+308, "name": "b", "to": "c"}],
+      "chart": {
+        "kind": "Visualization.Sankey",
+        "source": {"expression": "row.name", "chain": {"root": "row", "path": ["name"]}},
+        "target": {"expression": "row.to", "chain": {"root": "row", "path": ["to"]}},
+        "value": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+      }
+    },
+    "expected": {
+      "failure": {
+        "code": "ERR_VISUALIZATION_SCALE_MISMATCH",
+        "message": "The value Infinity of `value` has no place on a proportional scale.",
+        "data": {"channel": "value", "value": "Infinity", "scale": "proportional"}
+      }
+    }
+  },
+  {
+    "id": "links-past-every-number",
+    "about": "Two rows of one link are added up.",
+    "input": {
+      "row": {"type": "object", "properties": {"name": {"type": "string"}, "to": {"type": "string"}, "n": {"type": "number"}}},
+      "rows": [{"n": 1e+308, "name": "a", "to": "c"}, {"n": 1e+308, "name": "a", "to": "c"}],
+      "chart": {
+        "kind": "Visualization.Network",
+        "source": {"expression": "row.name", "chain": {"root": "row", "path": ["name"]}},
+        "target": {"expression": "row.to", "chain": {"root": "row", "path": ["to"]}},
+        "value": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+      }
+    },
+    "expected": {
+      "failure": {
+        "code": "ERR_VISUALIZATION_SCALE_MISMATCH",
+        "message": "The value Infinity of `value` has no place on a proportional scale.",
+        "data": {"channel": "value", "value": "Infinity", "scale": "proportional"}
+      }
+    }
+  },
+  {
+    "id": "year-zero",
+    "about": "The year 0 is in no calendar a date is written by.",
+    "input": {
+      "row": {"type": "object", "properties": {"at": {"type": "string", "title": "End", "format": "date"}, "n": {"type": "number", "title": "Load"}}},
+      "rows": [{"at": "0000-06-01", "n": 1}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "marks": [
+          {
+            "kind": "Visualization.BarMark",
+            "x": {"expression": "row.at", "chain": {"root": "row", "path": ["at"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      }
+    },
+    "expected": {
+      "failure": {
+        "code": "ERR_VISUALIZATION_SCALE_MISMATCH",
+        "message": "The value \"0000-06-01\" of `x` has no place on a time scale.",
+        "data": {"channel": "x", "value": "0000-06-01", "scale": "time"}
+      }
+    }
+  },
+  {
+    "id": "next-to-nothing",
+    "about": "Numbers so near to zero that no other lies between two ticks have no place on an axis.",
+    "input": {
+      "row": {"type": "object", "properties": {"n": {"type": "number", "title": "Load"}}},
+      "rows": [{"n": 3e-310}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"y": {"kind": "Visualization.LinearScale"}},
+        "marks": [{"kind": "Visualization.PointMark", "x": {"value": 1}, "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}}]
+      }
+    },
+    "expected": {
+      "failure": {
+        "code": "ERR_VISUALIZATION_SCALE_MISMATCH",
+        "message": "The value 3e-310 of `y` has no place on a linear scale.",
+        "data": {"channel": "y", "value": 3e-310, "scale": "linear"}
+      }
+    }
+  },
+  {
+    "id": "next-to-nothing-on-a-logarithmic-scale",
+    "about": "Nor have they on a logarithmic one.",
+    "input": {
+      "row": {"type": "object", "properties": {"n": {"type": "number", "title": "Load"}}},
+      "rows": [{"n": 3e-323}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"y": {"kind": "Visualization.LogarithmicScale"}},
+        "marks": [{"kind": "Visualization.PointMark", "x": {"value": 1}, "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}}]
+      }
+    },
+    "expected": {
+      "failure": {
+        "code": "ERR_VISUALIZATION_SCALE_MISMATCH",
+        "message": "The value 3e-323 of `y` has no place on a logarithmic scale.",
+        "data": {"channel": "y", "value": 3e-323, "scale": "logarithmic"}
+      }
+    }
+  }
+]

@@ -3,14 +3,26 @@
   "version": "0.4.0",
   "license": "MIT",
   "private": true,
-  "description": "The std/i18n module controller bundle. Never published to npm — the code ships inside the module artifact; this package exists to TYPE-CHECK the source, which esbuild does not do.",
+  "description": "The std/i18n module's controller bundle and the number and date writers a dependent reaches through `@telorun/i18n` (the module's `exports.code:` entry). Never published to npm — the code ships inside the module artifact; this package exists to declare the dependencies esbuild inlines and to TYPE-CHECK the source, which esbuild does not do.",
   "type": "module",
+  "sideEffects": false,
   "scripts": {
-    "build": "tsc -p tsconfig.lib.json"
+    "build": "tsc -p tsconfig.lib.json",
+    "test": "vitest run",
+    "generate:number-data": "node scripts/generate-number-data.mjs",
+    "generate:date-time-data": "node scripts/generate-date-time-data.mjs"
+  },
+  "dependencies": {
+    "@telorun/cel": "workspace:*",
+    "@telorun/message-format": "workspace:*"
   },
   "devDependencies": {
     "@telorun/sdk": "workspace:*",
     "@types/node": "^20.0.0",
+    "cldr-core": "48.2.0",
+    "cldr-dates-full": "48.2.0",
+    "cldr-numbers-full": "48.2.0",
+    "cldr-units-full": "48.2.0",
     "esbuild": "catalog:",
     "typescript": "^5.0.0",
     "vitest": "^2.1.8"

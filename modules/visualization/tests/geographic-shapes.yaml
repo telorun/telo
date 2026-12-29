@@ -1,0 +1,30 @@
+# Outlines answer what a page serves once as a cached asset, and a file that does not fit
+# is refused when the application starts: `telo check` reads no shipped file.
+kind: Telo.Application
+metadata: { name: GeographicShapes, version: 1.0.0 }
+imports:
+  Assert: ../../assert
+  DrawingReader: ./__fixtures__/drawing-reader
+  Visualization: ../
+targets:
+  - name: read
+    invoke:
+      kind: DrawingReader.ReadShapes
+      shapes: { kind: Visualization.GeographicShapes, data: !include-text ./__fixtures__/shapes/countries.geojson, key: iso }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.read.result"
+      expected:
+        digest: e49ec50870c63ad3a118bef97800f7af773e2765354e417e422e3cdb85d5298f
+        mediaType: application/geo+json
+        key: iso
+        features: 2
+  - !ref refused
+---
+kind: Assert.Manifest
+metadata: { name: refused }
+source: ./__fixtures__/shapes/telo.yaml
+expect:
+  errors: []
+  runFails: "[ERR_VISUALIZATION_SHAPES_INVALID] RuntimeError: 'halfNamed': /features/1/properties: there is no `iso`, and an outline is named by it."

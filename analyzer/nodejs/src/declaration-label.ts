@@ -16,6 +16,8 @@
  */
 import type { ResourceManifest } from "@telorun/sdk";
 import type { DeclarationRequests, EntryHolder } from "./declaration-requests.js";
+import { isGeneratedDeclaration } from "./generated-name.js";
+import { isJudgedDeclaration } from "./judged-declaration.js";
 import { printedKindOf, printKindFor } from "./kind-spelling.js";
 import { parseKeys, pathText } from "./template-expansion.js";
 
@@ -24,6 +26,23 @@ type Keys = readonly (string | number)[];
 /** A forward view's label: the body entry it stands for. */
 export function entryLabel(entryKind: string, entryName: string): string {
   return `the ${entryKind} entry '${entryName}'`;
+}
+
+/**
+ * What a message about `m` opens with: `<Kind>/<name>: `, then the tag it is
+ * about (`!<engine>: `) when given. Empty for the declaration a judgement was
+ * asked about, whose host reads each finding at its place in the document.
+ */
+export function messageLead(m: { readonly kind?: unknown; readonly metadata?: unknown }, name: unknown, engine?: string): string {
+  if (isJudgedDeclaration(m)) return "";
+  return `${printedKindOf(m)}/${String(name)}: ${engine === undefined ? "" : `!${engine}: `}`;
+}
+
+/** The declaration `m` as the subject a sentence opens with: `named`, or "The
+ *  declaration" for the one a judgement was asked about. A part written inline
+ *  in that one keeps its name. */
+export function messageSubject(m: ResourceManifest, named: string): string {
+  return isJudgedDeclaration(m) && !isGeneratedDeclaration(m) ? "The declaration" : named;
 }
 
 /** Where a declaration is written: the top-level declaration holding it, and

@@ -1,0 +1,185 @@
+# An operations dashboard as a PDF: every panel in its place under its title, a failed one and a part
+# of the interface said so, the report's words in two languages, and a caller who may not view refused.
+kind: Telo.Application
+metadata: { name: DashboardPdfReportTest, version: 1.0.0 }
+lang: en
+translations:
+  catalogs: [!ref DashboardPdf.germanTranslations]
+imports:
+  AcmeMarks: ../../visualization/tests/__fixtures__/acme-marks
+  Assert: ../../assert
+  Authz: ../../authz
+  DashboardPdf: ../
+  Dashboards: ../../dashboard
+  Pdf: ../../pdf
+  SemanticLayer: ../../semantic-layer
+  Ui: ../../ui
+  Visualization: ../../visualization
+targets: [!ref report]
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: queues }
+source:
+  kind: Telo.Sequence
+  steps: []
+  outputs:
+    rows:
+      - { queue: billing, depth: 31 }
+      - { queue: mail, depth: 7 }
+      - { queue: search, depth: 0 }
+rows: !cel "result.rows"
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [queue, depth]
+    additionalProperties: false
+    properties:
+      queue: { type: string, title: Queue }
+      depth: { type: [number, "null"], title: Waiting }
+dimensions: { queue: {} }
+measures: { depth: { kind: SemanticLayer.AggregateMeasure, aggregate: sum } }
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+policy: { kind: Authz.CelPolicy, rules: [{ when: !cel "principal == null || principal.subject != 'eve'" }] }
+dashboards:
+  - kind: Dashboards.Dashboard
+    name: operations
+    title: Operations this morning
+    cells:
+      - columns: 12
+        panel:
+          kind: Dashboards.SectionPanel
+          name: queues
+          title: Queues
+          cells:
+            - columns: 6
+              panel:
+                kind: Dashboards.RepeatPanel
+                name: each
+                dataset: !ref queues
+                dimension: queue
+                limit: 2
+                panel:
+                  kind: Dashboards.ChartPanel
+                  name: depth
+                  title: { text: "Queue {$queue}", values: { queue: !cel "repeat.queue" } }
+                  query: { dataset: !ref queues, dimensions: [queue], measures: [depth] }
+                  chart:
+                    kind: Visualization.Plot
+                    marks: [{ kind: AcmeMarks.LollipopMark, x: !cel "row.queue", y: !cel "row.depth" }]
+            - columns: 6
+              panel:
+                kind: Dashboards.ChartPanel
+                name: broken
+                title: Logarithmic depth
+                query: { dataset: !ref queues, dimensions: [queue], measures: [depth] }
+                chart:
+                  kind: Visualization.Plot
+                  scales: { y: { kind: Visualization.LogarithmicScale } }
+                  marks: [{ kind: Visualization.PointMark, x: !cel "row.queue", y: !cel "row.depth" }]
+      - columns: 12
+        panel:
+          kind: Dashboards.TabsPanel
+          name: more
+          title: More
+          tabs:
+            - title: Figures
+              cells:
+                - columns: 6
+                  panel:
+                    kind: Dashboards.ChartPanel
+                    name: table
+                    title: Depth by queue
+                    query: { dataset: !ref queues, dimensions: [queue], measures: [depth] }
+                    chart: { kind: Visualization.Table, columns: [{ value: !cel "row.queue" }, { value: !cel "row.depth" }] }
+                - columns: 6
+                  panel:
+                    kind: Dashboards.TextPanel
+                    name: note
+                    title: About
+                    description: Who to call.
+                    text: |
+                      Costs come from **last month's** invoice. See [the runbook](https://example.com/runbook).
+
+                      - Page the *on-call* engineer
+                      - Then wait
+
+                      | Team | Phone |
+                      | --- | --- |
+                      | Payments | 100 |
+            - title: Metrics
+              cells:
+                - columns: 12
+                  panel: { kind: Dashboards.CompositePanel, name: explorer, title: Metrics explorer, composite: !ref explorer }
+---
+kind: Ui.View
+metadata: { name: explorer }
+content: { kind: Ui.Text, text: Metrics }
+---
+kind: DashboardPdf.Render
+metadata: { name: inEnglish }
+catalog: !ref catalog
+header: [{ text: !cel "'Report ' + inputs.dashboard", alignment: right, margin: [0, 15, 40, 0] }]
+footer: [{ text: Confidential, alignment: center }]
+---
+kind: Telo.Sequence
+metadata: { name: report }
+steps:
+  - name: english
+    invoke: !ref inEnglish
+    inputs: { dashboard: operations, principal: null }
+  - name: german
+    invoke: { kind: DashboardPdf.Render, catalog: !ref catalog, pageSize: LETTER, pageOrientation: landscape, locale: de }
+    inputs: { dashboard: operations, principal: null }
+  - name: readEnglish
+    invoke: &read { kind: Pdf.Text }
+    inputs: { data: !cel "steps.english.result.bytes" }
+  - name: readGerman
+    invoke: *read
+    inputs: { data: !cel "steps.german.result.bytes" }
+  - name: forbidden
+    try:
+      - name: refused
+        invoke: !ref inEnglish
+        inputs:
+          dashboard: operations
+          principal: { subject: eve, issuer: null, kind: user, claims: {}, scopes: [], roles: [], permissions: [], org: null, amr: [], acr: null, sessionId: null, authenticatedAt: null, via: test }
+      - name: drawnAnyway
+        throw: { code: ERR_TEST_DRAWN, message: A caller the policy denies got a report. }
+    catch:
+      - name: forbiddenCode
+        value: !cel "error.code"
+  - name: assert
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        answered: !cel "[steps.english.result.title, steps.english.result.dashboard, steps.english.result.timeZone]"
+        # A repeat left values out.
+        truncated: !cel "steps.english.result.truncated"
+        # Every word looked for is found, the list of those missing empty.
+        missing: !cel >-
+          ['Report operations', 'Confidential', 'Operations this morning', 'Queues', 'Queue billing', 'Queue mail',
+           'Only the first 2 are shown.', 'Logarithmic depth', 'More', 'Figures', 'Depth by queue', 'billing', '31', 'About',
+           'Who to call.', 'last month', 'the runbook', 'Page the on-call engineer', 'Then wait', 'Payments', '100', 'Metrics',
+           'Metrics explorer', 'This part is only shown on the page.'].filter(word, !replace(steps.readEnglish.result.text, '\n', ' ').contains(word))
+        absent: !cel "['Queue search'].filter(word, steps.readEnglish.result.text.contains(word))"
+        # The failed panel says why where it stands, under its title and before the next section.
+        failure: !cel >-
+          steps.readEnglish.result.text.indexOf('logarithmic') > steps.readEnglish.result.text.indexOf('Logarithmic depth')
+          && steps.readEnglish.result.text.indexOf('logarithmic') < steps.readEnglish.result.text.indexOf('More')
+        # Both repeated charts draw the other module's mark, so each writes its axis, and the table its heading.
+        waiting: !cel "size(split(replace(steps.readEnglish.result.text, '\\n', ' '), ' ').filter(word, word == 'Waiting'))"
+        german: !cel >-
+          ['Nur die ersten 2 werden angezeigt.', 'Dieser Teil wird nur auf der Seite angezeigt.'].filter(word, !replace(steps.readGerman.result.text, '\n', ' ').contains(word))
+        forbidden: !cel "steps.forbiddenCode.result"
+      expected:
+        answered: [Operations this morning, operations, UTC]
+        truncated: true
+        missing: []
+        absent: []
+        failure: true
+        waiting: 3
+        german: []
+        forbidden: ERR_DASHBOARD_FORBIDDEN

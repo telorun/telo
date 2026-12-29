@@ -14,10 +14,12 @@ import { barParams, type BarField, type BarHolding } from "../src/filter-params.
 
 interface Row {
   name: string;
-  listing: ListingReads;
+  listing: ListingReads & { paging: string };
   reads: ReadPlan;
   read: ReadPosition;
   event: "open" | "more" | "reload" | "values";
+  /** The last read was refused as one the viewer may no longer see. */
+  refused?: boolean;
   loaded?: string[];
   answers?: (string | null)[];
   relations?: Record<string, RelatedSource>;
@@ -47,7 +49,7 @@ function requested(row: Row): CollectionRequest[] {
     case "more":
       return [pageRequest(row.listing, row.reads, row.read, row.loaded!.at(-1))];
     case "reload":
-      return reloadRequests(row.listing, row.reads, row.read, row.loaded!.length, row.answers ?? []);
+      return reloadRequests(row.listing, row.reads, row.read, row.loaded!.length, row.answers ?? [], row.refused ? { paged: row.listing.paging === "pages" } : undefined);
     case "values": {
       const request = valuesRequest(row.listing, row.reads, row.relations ?? {});
       return request ? [request] : [];

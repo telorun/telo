@@ -1,0 +1,100 @@
+# Datasets whose fields name what the table does not offer.
+kind: Telo.Application
+metadata: { name: RefusedColumns, version: 1.0.0 }
+imports: { SQLite: ../../../../sqlite, SemanticLayer: ../../../../semantic-layer, SemanticLayerSql: ../../.. }
+targets: []
+---
+kind: SQLite.Connection
+metadata: { name: db }
+---
+kind: SQLite.Table
+metadata: { name: orders }
+table: orders
+columns: { region: { type: text }, amount: { type: real } }
+internalColumns: { note: { type: text } }
+---
+kind: SQLite.Schema
+metadata: { name: tables }
+connection: !ref db
+tables: [!ref orders]
+---
+kind: Telo.JsonSchema
+metadata: { name: Order }
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    region: { type: string }
+    place: { type: string }
+    note: { type: string }
+    upper: { type: string }
+    orders: { type: integer }
+    priced: { type: integer }
+    revenue: { type: [number, "null"] }
+    amount: { type: [number, "null"] }
+    double: { type: [number, "null"] }
+    average: { type: [number, "null"] }
+---
+kind: SemanticLayerSql.TableDataset
+metadata: { name: wrongDimension }
+connection: !ref db
+schema: !ref tables
+table: !ref orders
+model: !ref Order
+dimensions: { region: { field: regoin } }
+measures: {}
+---
+kind: SemanticLayerSql.TableDataset
+metadata: { name: unnamedDimension }
+connection: !ref db
+schema: !ref tables
+table: !ref orders
+model: !ref Order
+dimensions: { place: {} }
+measures: {}
+---
+kind: SemanticLayerSql.TableDataset
+metadata: { name: internalDimension }
+connection: !ref db
+schema: !ref tables
+table: !ref orders
+model: !ref Order
+dimensions: { note: {} }
+measures: {}
+---
+kind: SemanticLayerSql.TableDataset
+metadata: { name: wrongMeasure }
+connection: !ref db
+schema: !ref tables
+table: !ref orders
+model: !ref Order
+dimensions: { region: {} }
+measures: { revenue: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: amout } }
+---
+kind: SemanticLayerSql.TableDataset
+metadata: { name: unnamedMeasure }
+connection: !ref db
+schema: !ref tables
+table: !ref orders
+model: !ref Order
+dimensions: { region: {} }
+measures: { revenue: { kind: SemanticLayer.AggregateMeasure, aggregate: sum } }
+---
+kind: SemanticLayerSql.TableDataset
+metadata: { name: wrongCount }
+connection: !ref db
+schema: !ref tables
+table: !ref orders
+model: !ref Order
+dimensions: { region: {} }
+measures: { priced: { kind: SemanticLayer.AggregateMeasure, aggregate: count, field: price } }
+---
+# An expression is judged by the database, and the names beside it still are here.
+kind: SemanticLayerSql.TableDataset
+metadata: { name: besideExpressions }
+connection: !ref db
+schema: !ref tables
+table: !ref orders
+model: !ref Order
+dimensions: { upper: { field: !sql "upper(region)" }, region: { field: regionn } }
+measures: { double: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: !sql "amount * 2" }, revenue: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: amuont } }

@@ -1,0 +1,117 @@
+kind: Telo.Application
+metadata:
+  name: MonitoringExampleLastHourTest
+  version: 1.0.0
+  description: >-
+    Starts `examples/monitoring` over a database holding five minutes of calls: its
+    dashboard opens on the last 60 minutes, draws a point for each of those minutes
+    and reads 0 % failed calls.
+imports:
+  App: ../../../modules/app
+  HttpClient: ../../../modules/http-client
+  Assert: ../../../modules/assert
+  Metrics: ../../../modules/metrics-sqlite
+  SQLite: ../../../modules/sqlite
+  OtlpFixture: ../../../modules/metrics-sql/tests/__fixtures__/otlp-fixture
+variables:
+  scratchDir:
+    env: MONITORING_TEST_SCRATCH_DIR
+    type: string
+    x-telo-type: Telo.HostPath
+    default: .telo
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  mailbox: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
+targets: [!ref run]
+---
+# Retention is judged by the database's clock, so the calls are dated back from the real now.
+kind: Telo.Sequence
+metadata: { name: run }
+steps:
+  - name: earlier
+    value:
+      file: !cel "'monitoring-last-hour-' + uuidv4() + '.db'"
+      at: !cel "[300, 240, 180, 120, 60].map(s, string(clock.now - duration(string(s) + 's')))"
+  - name: seed
+    invoke: !ref seed
+    inputs: { file: !cel "steps.earlier.result.file", at: !cel "steps.earlier.result.at" }
+  - name: open
+    invoke: !ref test
+    inputs: { file: !cel "steps.earlier.result.file", lastSeeded: !cel "steps.earlier.result.at[4]" }
+---
+kind: Telo.Sequence
+metadata: { name: seed }
+inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false, required: [file, at], properties: { file: { type: string }, at: { type: array, items: { type: string } } } } }
+with:
+  - kind: SQLite.Connection
+    metadata: { name: db }
+    file: !cel "variables.scratchDir.joinPath(inputs.file)"
+  - kind: Metrics.SeriesTable
+    metadata: { name: series }
+    table: monitoring_metric_series
+  - kind: Metrics.PointTable
+    metadata: { name: points }
+    table: monitoring_metric_points
+  - kind: SQLite.Schema
+    metadata: { name: schema }
+    connection: !ref db
+    ledger: monitoring
+    tables: [!ref series, !ref points]
+  - kind: Metrics.Store
+    metadata: { name: store }
+    connection: !ref db
+    schema: !ref schema
+    series: !ref series
+    points: !ref points
+    retention: 30d
+  - kind: OtlpFixture.Ingest
+    metadata: { name: ingest }
+    store: !ref store
+targets: [!ref schema]
+steps:
+  - name: calls
+    invoke: !ref ingest
+    inputs:
+      scope: { name: telo }
+      metrics:
+        - name: telo.dispatch.duration
+          unit: s
+          type: histogram
+          temporality: delta
+          points:
+            - { time: !cel "inputs.at[0]", start: !cel "inputs.at[0]", count: 1, sum: 0.01, bucketCounts: [0, 1], explicitBounds: [0.001], attributes: &call { telo.resource.name: orders, telo.resource.kind: Acme.Query, telo.dispatch.outcome: ok } }
+            - { time: !cel "inputs.at[1]", start: !cel "inputs.at[1]", count: 2, sum: 0.02, bucketCounts: [0, 2], explicitBounds: [0.001], attributes: *call }
+            - { time: !cel "inputs.at[2]", start: !cel "inputs.at[2]", count: 3, sum: 0.03, bucketCounts: [0, 3], explicitBounds: [0.001], attributes: *call }
+            - { time: !cel "inputs.at[3]", start: !cel "inputs.at[3]", count: 4, sum: 0.04, bucketCounts: [0, 4], explicitBounds: [0.001], attributes: *call }
+            - { time: !cel "inputs.at[4]", start: !cel "inputs.at[4]", count: 5, sum: 0.05, bucketCounts: [0, 5], explicitBounds: [0.001], attributes: *call }
+  - name: stored
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "[steps.calls.result.accepted, size(steps.calls.result.rejected)]", expected: [5, 0] }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false, required: [file, lastSeeded], properties: { file: { type: string }, lastSeeded: { type: string } } } }
+with:
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ../telo.yaml
+    ports: { http: !cel "ports.http", mailbox: !cel "ports.mailbox" }
+    variables:
+      dbFile: !cel "variables.scratchDir.joinPath(inputs.file)"
+      recordEvery: 1s
+targets: [!ref app]
+steps:
+  - name: overTime
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/analytics/dashboards/application/panels/callsOverTime/rows" }
+  - name: failureRate
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/analytics/dashboards/application/panels/failureRate/rows" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        earlier: !cel "steps.overTime.result.body.rows.filter(r, timestamp(r.time) <= timestamp(inputs.lastSeeded)).map(r, r.calls)"
+        axis: !cel "string(timestamp(steps.overTime.result.body.domains.time.max) - timestamp(steps.overTime.result.body.domains.time.min))"
+        failed: !cel "steps.failureRate.result.body.rows[0].failureRate"
+      expected: { earlier: [1.0, 2.0, 3.0, 4.0, 5.0], axis: 3600s, failed: 0.0 }

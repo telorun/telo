@@ -93,6 +93,15 @@ describe("formatDiagnostics", () => {
     expect(line).toContain("Some.Kind.ghost: something is wrong");
   });
 
+  it("names the rule before the code, which stays the last word", () => {
+    const origin = { filePath: FILE, path: "kind", resource: { kind: "Acme.Table", name: "orders" } };
+    const d: RuntimeDiagnostic = { severity: "error", message: "names no column.", code: "RESOURCE_RULE_VIOLATED", rule: "ACME_COLUMN_UNKNOWN", origin };
+
+    expect(captureErr(() => formatDiagnostics([d], log, "telo.yaml", graphWith("Acme.Table", "orders", 15)))[0]).toMatch(
+      /telo\.yaml:16:7  error  names no column\.  ACME_COLUMN_UNKNOWN  RESOURCE_RULE_VIOLATED$/,
+    );
+  });
+
   it("renders a runtime failure by resource, with no position", () => {
     const d: RuntimeDiagnostic = {
       severity: "error",
@@ -195,6 +204,22 @@ describe("formatAnalysisDiagnostics — structured payload", () => {
     ] as never);
     expect(some!.configurations).toEqual(configurations);
     expect(every).not.toHaveProperty("configurations");
+  });
+
+  it("carries the name of a violated rule beside the code, and prints it before the code", () => {
+    const violated = { severity: 1, code: "RESOURCE_RULE_VIOLATED", message: "names no column.", data: { rule: "ACME_COLUMN_UNKNOWN" } };
+    const [ruled, plain] = collect([violated, { severity: 1, code: "X", message: "m" }] as never);
+    expect(ruled).toMatchObject({ code: "RESOURCE_RULE_VIOLATED", rule: "ACME_COLUMN_UNKNOWN" });
+    expect(plain).not.toHaveProperty("rule");
+
+    const stdout = { isTTY: false, text: "", write(c: string) { this.text += c; return true; } };
+    const restore = installOutput(new Output({ format: "text", stdout, stderr: { write: () => true }, env: {} }));
+    try {
+      formatAnalysisDiagnostics([violated, { severity: 1, code: "X", message: "m" }] as never, graph, log, "telo.yaml");
+    } finally {
+      restore();
+    }
+    expect(stdout.text).toBe("telo.yaml:1:1  error  names no column.  ACME_COLUMN_UNKNOWN  RESOURCE_RULE_VIOLATED\ntelo.yaml:1:1  error  m  X\n");
   });
 
   it("reports an info or hint diagnostic under its own severity", () => {

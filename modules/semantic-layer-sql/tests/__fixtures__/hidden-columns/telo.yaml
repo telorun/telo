@@ -1,0 +1,17 @@
+kind: Telo.Library
+metadata:
+  name: HiddenColumns
+  version: 1.0.0
+  description: >-
+    Test fixture: a kind of table that decides its own columns, so whoever declares one sees none.
+imports: { SQLite: ../../../../sqlite }
+exports: { kinds: [LedgerTable] }
+---
+kind: Telo.Definition
+metadata: { name: LedgerTable }
+extends: SQLite.Table
+schema: { type: object, additionalProperties: false, required: [table], properties: { table: { type: string } } }
+base:
+  table: !cel "self.table"
+  columns: { account: { type: text } }
+  internalColumns: { settled_by: { type: text } }

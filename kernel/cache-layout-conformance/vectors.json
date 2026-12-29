@@ -291,6 +291,18 @@
       "name": "6551f99ad4e3206a292e555774e856d8"
     }
   ],
+  "browserTrees": [
+    {
+      "id": "a browser layer",
+      "pinnedRef": "oci://ghcr.io/acme/agent@1.0.0#sha256-1PC8WineBrUQ-apCjx7tupJgErWR_velGOd2p8m9GCQ",
+      "blobs": [
+        "sha256:f191e625176e7514249870c60bc24622131b04927a418001d1969c9cecd260f1"
+      ],
+      "layout": 2,
+      "input": "oci://ghcr.io/acme/agent@1.0.0#sha256-1PC8WineBrUQ-apCjx7tupJgErWR_velGOd2p8m9GCQ\nsha256:f191e625176e7514249870c60bc24622131b04927a418001d1969c9cecd260f1\nlayout:2",
+      "name": "8838154695e909b0316c248a2f7da17b"
+    }
+  ],
   "moduleFiles": [
     {
       "id": "a module file",

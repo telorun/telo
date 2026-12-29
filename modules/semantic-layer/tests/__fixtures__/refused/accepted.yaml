@@ -1,0 +1,74 @@
+# Measures resting on others as they may, rows read by computed names, every type a field can have, and compared times with a grain.
+kind: Telo.Application
+metadata: { name: AcceptedMeasures, version: 1.0.0 }
+imports: { SemanticLayer: ../../../, SampleData: ../sample-data }
+variables: { currency: { env: CURRENCY, type: string, default: eur } }
+targets: []
+---
+kind: SampleData.RowsDataset
+metadata: { name: derived }
+rows: []
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      at: { type: string, format: date-time }
+      orders: { type: integer }
+      ordersToDate: { type: [integer, "null"] }
+      own: { type: [number, "null"] }
+      ownToDate: { type: [number, "null"] }
+      averageToDate: { type: [number, "null"] }
+dimensions: { at: {} }
+measures:
+  orders: { kind: SemanticLayer.AggregateMeasure, aggregate: count }
+  ordersToDate: { kind: SemanticLayer.CumulativeMeasure, measure: orders, over: at }
+  own: { kind: SampleData.OwnMeasure }
+  ownToDate: { kind: SemanticLayer.CumulativeMeasure, measure: own, over: at }
+  averageToDate: { kind: SemanticLayer.RatioMeasure, numerator: ownToDate, denominator: ordersToDate }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: computedFields }
+source: { kind: Telo.Value, value: { rows: [] } }
+rows: !cel "result.rows"
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { currency: { type: string }, total: { type: [number, "null"] } } }
+dimensions: { currency: { field: !cel "variables.currency" } }
+measures: { total: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: !interpolate "total_${{ variables.currency }}" } }
+---
+kind: SampleData.RowsDataset
+metadata: { name: everyType }
+rows: []
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      text: { type: [string, "null"] }
+      whole: { type: integer }
+      number: { type: [integer, number, "null"] }
+      flag: { type: boolean }
+      day: { type: string, format: date }
+      instant: { x-telo-type: Telo.Timestamp }
+      texts: { enum: [a, b, null] }
+      numbers: { enum: [1, 2.5] }
+      union: { anyOf: [{ type: string, format: date-time }, { type: "null" }] }
+dimensions: { text: {}, whole: {}, number: {}, flag: {}, day: {}, instant: {}, texts: {}, numbers: {}, union: {} }
+measures: {}
+---
+kind: SemanticLayer.Query
+metadata: { name: comparedMonths }
+dataset: !ref SampleData.sales
+dimensions: [orderedAt]
+measures: [revenue]
+grains: { orderedAt: day }
+comparison: { dimension: orderedAt, offset: { unit: year, count: 1 } }
+---
+kind: SemanticLayer.Query
+metadata: { name: comparedDays }
+dataset: !ref everyType
+dimensions: [day]
+comparison: { dimension: day, offset: { unit: year, count: 1 } }

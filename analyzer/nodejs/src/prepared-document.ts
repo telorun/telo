@@ -12,26 +12,39 @@
  * Every refusal is a finding about the document; the host refuses the call
  * itself (a malformed mapping) before reading. Browser-safe.
  */
+import type { Document } from "yaml";
 import type { CelEnvironment } from "@telorun/cel";
 import type { ResourceManifest } from "@telorun/sdk";
 import {
   celEngine,
   siteEnvironment,
-  expansionTagLabel,
+  EXPANSION_MARKER,
   interpolateEngine,
   interpolationShape,
   isExpansionSentinel,
-  isRefSentinel,
-  isTaggedSentinel,
   literalEngine,
+  REF_ENGINE,
+  type CelProgramSite,
 } from "@telorun/templating";
-import { parseYamlText } from "./parse-loaded-file.js";
+import {
+  asWholeDocumentFinding,
+  pastPreparedLimit,
+  PREPARED_LIMITS,
+  readDeclarationText,
+  unsupportedTag,
+  type PreparedDocumentFinding,
+} from "./declaration-text.js";
+import { documentKindRefusals } from "./document-kind-refusal.js";
+import { documentNameRefusals } from "./document-name-refusal.js";
+import { buildDocumentPositions, type DocumentPosition } from "./position-metadata.js";
+import { documentToAst } from "./yaml-ast.js";
+import { isStoredTag } from "./yaml-document-value.js";
 import { expandManifestFragments } from "./manifest-schemas.js";
 import { precompileDoc } from "./precompile.js";
 import { METADATA_RESERVED_FIELD, metadataStampMessage, writtenMetadataStamps } from "./metadata-stamps.js";
 import type { ReachSite } from "./reach-sites.js";
 import { setOwnProperty } from "./own-property.js";
-import { possibleUses, type RefUse } from "./ref-slot.js";
+import { onlyReadsTarget, possibleUses } from "./ref-slot.js";
 import {
   isInlineDeclaration,
   RESOLVED_REFERENCE_MARKER,
@@ -42,14 +55,6 @@ import { untaggedInterpolationMessage } from "./untagged-interpolation.js";
 
 /** The tags a stored document may hold: the expression tags and `!literal`. */
 const ACCEPTED_ENGINES: ReadonlySet<string> = new Set([celEngine.name, interpolateEngine.name, literalEngine.name]);
-
-/** One refusal of a stored document. */
-export interface PreparedDocumentFinding {
-  /** A JSON Pointer into the document, `""` for the whole of it. */
-  readonly pointer: string;
-  readonly code: string;
-  readonly message: string;
-}
 
 /** What a mapped reference slot is filled with. */
 export type MappedReference =
@@ -93,7 +98,7 @@ export interface PreparedInline {
 
 /** The document, refused, or ready to be compiled and judged. */
 export interface PreparedDocumentReading {
-  readonly findings: PreparedDocumentFinding[];
+  readonly findings: readonly PreparedDocumentFinding[];
   readonly document?: ResourceManifest;
   /** Every inline declaration it holds, each before those inside it. */
   readonly inlines?: readonly PreparedInline[];
@@ -102,39 +107,12 @@ export interface PreparedDocumentReading {
   readonly standIns?: readonly PreparedStandIn[];
 }
 
-/** The uses a slot reads what it holds through, never dispatching to it. */
-const READING_USES: ReadonlySet<RefUse> = new Set<RefUse>(["dependency", "schema"]);
-
 export function readPreparedDocument(text: string, host: PreparedDocumentHost): PreparedDocumentReading {
-  const parsed = parseYamlText(text);
-  if (parsed.parseErrors.length > 0) {
-    return {
-      findings: parsed.parseErrors.map((error) => ({
-        pointer: "",
-        code: error.code ?? "MANIFEST_PARSE_FAILED",
-        message: error.range
-          ? `line ${error.range.start.line + 1}, column ${error.range.start.character + 1}: ${error.message}`
-          : error.message,
-      })),
-    };
-  }
-  if (parsed.manifests.length !== 1) {
-    return {
-      findings: [
-        {
-          pointer: "",
-          code: "MANIFEST_PARSE_FAILED",
-          message: `The text holds ${parsed.manifests.length} YAML documents; a stored declaration is exactly one.`,
-        },
-      ],
-    };
-  }
-  const written = parsed.manifests[0] as unknown;
-  if (!isPlainMapping(written)) {
-    return {
-      findings: [{ pointer: "", code: "SCHEMA_VIOLATION", message: "The document is not a mapping; a stored declaration is a resource declaration." }],
-    };
-  }
+  const read = readDeclarationText(text);
+  if (!read.document) return { findings: read.findings };
+  const written = read.document;
+  const unnamed = identityRefusals(written, read.composed, text);
+  if (unnamed.length > 0) return { findings: unnamed };
   const findings: PreparedDocumentFinding[] = [];
   for (const field of writtenMetadataStamps(written)) {
     findings.push({
@@ -187,8 +165,9 @@ export function readPreparedDocument(text: string, host: PreparedDocumentHost): 
       const at = [...keys, ...site.keys.map(String)];
       const pointer = renderPointer(at);
       const inline = site.data;
-      const uses = [...new Set(site.refs.flatMap(({ slot }) => possibleUses(slot)))];
-      if (uses.length === 0 || !uses.every((use) => READING_USES.has(use))) {
+      const slots = site.refs.map(({ slot }) => slot);
+      if (!onlyReadsTarget(slots)) {
+        const uses = [...new Set(slots.flatMap(possibleUses))];
         findings.push({
           pointer,
           code: "INVALID_REFERENCE",
@@ -216,6 +195,7 @@ export function readPreparedDocument(text: string, host: PreparedDocumentHost): 
     }
   };
   readInlines(document, []);
+  if (1 + inlines.length > PREPARED_LIMITS.declarations) return { findings: [pastPreparedLimit("declarations")] };
   return findings.length > 0 ? { findings } : { findings, document, inlines, standIns };
 }
 
@@ -231,22 +211,22 @@ function walkWritten(value: unknown, keys: readonly string[], findings: Prepared
     }
     return;
   }
-  if (isRefSentinel(value)) {
-    findings.push({
-      pointer,
-      code: "UNRESOLVED_REFERENCE",
-      message:
-        `'!ref ${value.source}' names a resource, which a stored document never does: ` +
-        `its caller maps a reference of its own declaration into each slot it fills.`,
-    });
-    return;
-  }
-  if (isTaggedSentinel(value)) {
-    if (!ACCEPTED_ENGINES.has(value.engine)) findings.push(unsupportedTag(pointer, `!${value.engine}`));
+  if (isStoredTag(value)) {
+    if (value.engine === REF_ENGINE && value.source !== undefined) {
+      findings.push({
+        pointer,
+        code: "UNRESOLVED_REFERENCE",
+        message:
+          `'!ref ${value.source}' names a resource, which a stored document never does: ` +
+          `its caller maps a reference of its own declaration into each slot it fills.`,
+      });
+    } else if (value.source === undefined || !ACCEPTED_ENGINES.has(value.engine)) {
+      findings.push(unsupportedTag(pointer, value));
+    }
     return;
   }
   if (isExpansionSentinel(value)) {
-    findings.push(unsupportedTag(pointer, expansionTagLabel(value)!));
+    findings.push(unsupportedTag(pointer, { __tagged: true, engine: value[EXPANSION_MARKER] }));
     return;
   }
   if (Array.isArray(value)) {
@@ -264,14 +244,14 @@ function walkWritten(value: unknown, keys: readonly string[], findings: Prepared
   for (const [key, member] of Object.entries(value)) walkWritten(member, [...keys, key], findings);
 }
 
-function unsupportedTag(pointer: string, tag: string): PreparedDocumentFinding {
-  return {
-    pointer,
-    code: "PREPARED_TAG_UNSUPPORTED",
-    message:
-      `'${pointer || "/"}' is tagged ${tag}, which a stored document cannot hold: ` +
-      `it may hold only !cel, !interpolate and !literal.`,
+/** A `kind:` or a name that is no text, refused as the loader refuses a file's. */
+function identityRefusals(written: Record<string, unknown>, composed: Document, text: string): PreparedDocumentFinding[] {
+  const judged = (positions: readonly DocumentPosition[]) => {
+    const documents: unknown[] = [written];
+    return [...documentKindRefusals(documents, positions), ...documentNameRefusals(documents, positions)];
   };
+  if (judged([]).length === 0) return [];
+  return judged(buildDocumentPositions(text, [documentToAst(composed, text)])).map(asWholeDocumentFinding);
 }
 
 /** The container at `keys`, each mapping a key names and nothing holds made on
@@ -327,6 +307,8 @@ export function compilePreparedDocument(
   document: ResourceManifest,
   environment: CelEnvironment,
   moduleNames: ReadonlySet<string>,
+  /** Filled with every expression compiled, whose program the host may replace. */
+  programSites?: CelProgramSite[],
 ): ResourceManifest {
-  return precompileDoc(structuredClone(document), siteEnvironment(environment, moduleNames), moduleNames) as ResourceManifest;
+  return precompileDoc(structuredClone(document), siteEnvironment(environment, moduleNames), moduleNames, "", programSites) as ResourceManifest;
 }

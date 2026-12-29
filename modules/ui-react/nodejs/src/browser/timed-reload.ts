@@ -4,11 +4,13 @@ import { useEffect, useRef } from "react";
  * `reloadEvery` outside a component: `reload` every `interval` milliseconds
  * between `start` and `stop`. A tick is skipped while `inFlight` says a read is
  * under way, and is not run while the document is hidden; coming back to
- * visibility runs one read if an interval has passed since the last, and the
- * interval starts again from it.
+ * visibility, or started again, it runs one read if an interval has passed since
+ * the last, and the interval starts again from it.
  */
 export class ReloadTimer {
   private stopping?: () => void;
+  /** When the last read ran, or the timer first started. */
+  private last?: number;
 
   constructor(
     private readonly interval: number,
@@ -23,24 +25,24 @@ export class ReloadTimer {
   start(): void {
     if (this.stopping) return;
     const interval = this.interval;
-    let last = Date.now();
     const tick = () => {
       if (document.visibilityState === "hidden" || this.inFlight()) return;
-      last = Date.now();
+      this.last = Date.now();
       this.reload();
     };
     let timer = setInterval(tick, interval);
-    const onVisibility = () => {
-      if (document.visibilityState === "hidden" || Date.now() - last < interval) return;
+    const catchUp = () => {
+      if (document.visibilityState === "hidden" || Date.now() - (this.last ??= Date.now()) < interval) return;
       clearInterval(timer);
       tick();
       timer = setInterval(tick, interval);
     };
-    document.addEventListener("visibilitychange", onVisibility);
+    document.addEventListener("visibilitychange", catchUp);
     this.stopping = () => {
       clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisibility);
+      document.removeEventListener("visibilitychange", catchUp);
     };
+    catchUp();
   }
 
   stop(): void {

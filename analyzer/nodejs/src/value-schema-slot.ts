@@ -10,6 +10,7 @@
  * reader, so no two of them disagree about what the annotation marks or where
  * its location leads.
  */
+import { heldIndices } from "./held-items.js";
 import {
   appendConcreteKey,
   concretePathOf,
@@ -963,7 +964,7 @@ export function resolveScopeValues(
         const child = (container as Record<string, unknown>)[String(token)];
         if (child !== undefined) next.push({ path: appendConcreteKey(entry.path, String(token)), value: child });
       } else if (token.wildcard === "[]") {
-        if (Array.isArray(container)) container.forEach((item, i) => next.push({ path: `${entry.path}[${i}]`, value: item }));
+        if (Array.isArray(container)) for (const i of heldIndices(container)) next.push({ path: `${entry.path}[${i}]`, value: container[i] });
       } else if (!Array.isArray(container)) {
         for (const [key, value] of Object.entries(container)) next.push({ path: appendConcreteKey(entry.path, key), value });
       }

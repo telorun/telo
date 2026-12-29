@@ -1,0 +1,37 @@
+kind: Telo.Library
+metadata:
+  name: SavedStore
+  version: 1.0.0
+  description: Test fixture, a store in a database of this process, and callers to save as.
+imports: { DashboardSqlite: ../../../../dashboard-sqlite, SQLite: ../../../../sqlite, Auth: ../../../../auth }
+exports: { resources: [migrate, store, caller] }
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: DashboardSqlite.DashboardTable
+metadata: { name: dashboards }
+---
+kind: DashboardSqlite.VersionTable
+metadata: { name: versions }
+---
+kind: SQLite.Schema
+metadata: { name: migrate }
+connection: !ref db
+tables: [!ref dashboards, !ref versions]
+---
+kind: DashboardSqlite.Store
+metadata: { name: store }
+connection: !ref db
+schema: !ref migrate
+dashboards: !ref dashboards
+versions: !ref versions
+---
+kind: Telo.Function
+metadata: { name: caller, description: Who asks, known to an issuer. }
+params: [{ name: kind, schema: { enum: [user, service] } }, { name: issuer, schema: { type: [string, "null"] } }, { name: subject, schema: { type: string } }]
+returns: { schema: { $ref: "telo://Auth/Principal" } }
+body: !cel >-
+  { 'subject': subject, 'issuer': issuer, 'kind': kind, 'claims': {}, 'scopes': [], 'roles': [], 'permissions': [],
+    'org': null, 'amr': [], 'acr': null, 'sessionId': null, 'authenticatedAt': null, 'via': 'test' }

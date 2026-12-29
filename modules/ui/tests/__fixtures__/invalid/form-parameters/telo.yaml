@@ -1,0 +1,64 @@
+# Parameters of a form naming what its model lacks or an address cannot hold, two values of one
+# parameter, and an option route sending what the field sends itself.
+kind: Telo.Library
+metadata: { name: UiInvalidFormParameters, version: 1.0.0, description: Test fixture exporting forms and an option source whose query parameters cannot be written. }
+imports: { Ui: ../../../../ }
+exports: { resources: [unknownProperty, wholeObject, nullableListMember, fieldLeftOut, objectWithNoField, memberLeftOut, halfPeriod, writtenTwice, keptTwice, cursorOfItsOwn] }
+---
+kind: Telo.JsonSchema
+metadata: { name: View }
+schema:
+  type: object
+  properties:
+    period: { type: object, properties: { from: { type: string, format: date-time }, to: { type: string, format: date-time } } }
+    region: { type: string }
+    size: { type: object, properties: { width: { type: integer }, height: { type: integer } } }
+    tags: { type: array, items: { type: string } }
+    secret: { type: string, writeOnly: true }
+    nested: { type: object, properties: { names: { type: array, items: { type: string } }, aliases: { type: [array, "null"], items: { type: string } } } }
+---
+{ kind: Ui.Form, metadata: { name: unknownProperty }, model: !ref View, parameters: { regoin: region, tags: tags } }
+---
+{ kind: Ui.Form, metadata: { name: unknownMember }, model: !ref View, parameters: { period: { from: from, till: to } } }
+---
+{ kind: Ui.Form, metadata: { name: wholeObject }, model: !ref View, parameters: { period: period } }
+---
+{ kind: Ui.Form, metadata: { name: membersOfText }, model: !ref View, parameters: { region: { name: region } } }
+---
+{ kind: Ui.Form, metadata: { name: listMember }, model: !ref View, parameters: { nested: { names: names } } }
+---
+{ kind: Ui.Form, metadata: { name: nullableListMember }, model: !ref View, parameters: { nested: { aliases: aliases } } }
+---
+{ kind: Ui.Form, metadata: { name: secretInAddress }, model: !ref View, parameters: { secret: secret } }
+---
+{ kind: Ui.Form, metadata: { name: fieldLeftOut }, model: !ref View, fields: [tags], parameters: { tags: tags, region: region } }
+---
+{ kind: Ui.Form, metadata: { name: objectWithNoField }, model: !ref View, parameters: { size: { width: w } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Size }
+schema: { type: object, properties: { width: { type: integer }, height: { type: integer } } }
+---
+kind: Ui.Form
+metadata: { name: memberLeftOut }
+model: !ref View
+fields: [{ kind: Ui.ObjectField, property: size, model: !ref Size, fields: [height] }]
+parameters: { size: { width: w, height: h } }
+---
+{ kind: Ui.Form, metadata: { name: halfPeriod }, model: !ref View, fields: [{ kind: Ui.DateRangeField, property: period }], parameters: { period: { from: from } } }
+---
+{ kind: Ui.Form, metadata: { name: writtenTwice }, model: !ref View, fields: [{ kind: Ui.DateRangeField, property: period }, region], parameters: { period: { from: from, to: region }, region: region } }
+---
+kind: Ui.Form
+metadata: { name: keptTwice }
+model: !ref View
+parameters: { region: region }
+state: { key: view, address: true, fields: [region, tags] }
+---
+kind: Ui.EndpointOptions
+metadata: { name: cursorOfItsOwn }
+model: { kind: Telo.JsonSchema, schema: { type: object, required: [value], properties: { value: { type: string } } } }
+value: !path "row.value"
+label: !cel "row.value"
+query: { from: { type: string } }
+url: { path: /api/regions, queryParams: { cursor: !cel "query.from" } }

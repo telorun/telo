@@ -1,6 +1,6 @@
 import { barFilterKey } from "./bar-params.js";
 import type { Operator } from "./collection.js";
-import { presetOpenEnded, rangeLongerThan, readHeldRange, type Bound, type RangeLength } from "./date-ranges.js";
+import { heldAsInstants, presetOpenEnded, rangeLongerThan, readHeldRange, type Bound, type RangeLength } from "./date-ranges.js";
 import type { Values } from "./filter-state.js";
 import { separated } from "./separated.js";
 import { plainTypes, type JsonSchema } from "./validation.js";
@@ -120,9 +120,10 @@ function readRange(field: RangeTokenField, raw: string): { value: string } | { r
   const preset = field.presets.find((each) => each.name.toLowerCase() === lower || each.label.toLowerCase() === lower);
   if (preset) return field.maximumLength && presetOpenEnded(preset) ? { reason: "value-invalid" } : { value: preset.name };
   if (!raw.includes("/")) return { reason: "value-not-listed" };
-  const read = readHeldRange(raw, []);
+  const read = readHeldRange(raw, [], field.schema.format === "date-time");
   if (!("held" in read) || typeof read.held === "string") return { reason: "value-invalid" };
-  return field.maximumLength && rangeLongerThan(read.held, field.maximumLength) ? { reason: "value-invalid" } : { value: raw };
+  // How long two instants are depends on the zone, which the bar holding them judges.
+  return field.maximumLength && !heldAsInstants(read.held) && rangeLongerThan(read.held, field.maximumLength, "UTC") ? { reason: "value-invalid" } : { value: raw };
 }
 
 /** One typed value as its filter holds it, or why it cannot. */

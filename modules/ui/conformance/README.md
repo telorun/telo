@@ -2,10 +2,10 @@
 
 Data files a renderer's tests read, so every renderer answers what `ui`
 answers. Each is one JSON object, `{ description, rows }`, every row carrying a
-`name` and the case's inputs and expected outcome. All twenty-eight ship with the
+`name` and the case's inputs and expected outcome. All twenty-nine ship with the
 module through `files:`. `clock.json` has `scenarios` and `offsets` instead of `rows`;
 `date-ranges.json` has `presets` beside its `rows`, and `listing-reads.json`
-`bars`. `file-extensions.json` is a table, not rows: `{ description, source,
+`bars`. `form-parameters.json` has `now`, `timeZone` and `forms` beside its `rows`. `file-extensions.json` is a table, not rows: `{ description, source,
 extensions }`.
 
 | File | Pins |
@@ -23,7 +23,8 @@ extensions }`.
 | `merge-patch.json` | the merge patch an edit form sends, what it holds once its record is read again, and the `If-Match` a write carries while a node reading its path is shown |
 | `write-order.json` | the paths a write names, when two writes conflict, and the order writes are sent, dropped and announced in for each way a write ends |
 | `form-writes.json` | when entered values settle, what a form's `form` root holds, and when its `autosave` sends, a write dropped and a read again included |
-| `form-placement.json` | what `form` and `data` read in a content tree under a query that follows a form: the record the drawn answer was read for, not a newer settled one |
+| `form-parameters.json` | how a form with `parameters` reads the page's address and writes it: values and lists as text and back, presets, two instants in a zone, what is cleared and what is ignored |
+| `form-placement.json` | what `form` and `data` read in a content tree under a query that follows a form: the record the drawn answer was read for, not a newer settled one, and in `failure` the answer still drawn, or null |
 | `toasts.json` | how long a toast stays, how many show at once, which toasts are one, and what a toast's call does when pressed, dismissed or dropped while pending, its inputs failing or holding nothing included |
 | `delegated-outcomes.json` | the three outcomes of a delegated expression over its roots: a value, nothing, a failure |
 | `integer-binding.json` | how a root's JSON numbers are put in the representation its schema declares before an expression reads them |
@@ -47,11 +48,12 @@ shown period, a tree level — and one event on it. Its members:
 | Member | |
 | --- | --- |
 | `name` | what the row shows |
-| `listing` | what every read of the listing carries: `basePath`, `pageSize`, `filters` (the listing's own, as the `[name, value]` pairs sent), `bar` (the filter bar's, in the bar's order), `sort` (the viewer's: one property, `-` before it for descending; absent for none), and `paging` (the listing's, which the requests do not depend on) |
+| `listing` | what every read of the listing carries: `basePath`, `pageSize`, `filters` (the listing's own, as the `[name, value]` pairs sent), `bar` (the filter bar's, in the bar's order), `sort` (the viewer's: one property, `-` before it for descending; absent for none), and `paging` (the listing's, which only a `refused` reload depends on) |
 | `reads` | the layout spec's `reads`, as `ui` produces it |
 | `read` | which read of the product: `group` (a group's value, as sent), `period` (`{ from, to }`, the shown period's first and last moment, as sent), `parent` (the key of the record whose children are read; absent for the roots) |
 | `event` | `open` (the read's first page), `more` (its next page), `reload` (the pages loaded, read again), `values` (one page of the grouping's values) |
 | `loaded` | with `more` and `reload`: the `next` each page loaded so far answered, in order |
+| `refused` | with `reload`, `true` where the read was last refused with 401, 403, 404 or 410, so none of its pages is drawn: it reads those loaded again from the first, at most ten, and under `pages` the first alone |
 | `answers` | with `reload`: the `next` each refetched page answers, in order |
 | `relations` | with `values` over a relation: each relation's source, `{ basePath, pageSize }`, by the key `reads.groups.relation` names |
 | `requests` | what is sent, in order, each `{ path, params }`: the app-relative path and the query parameters as `[name, value]` pairs in the order sent |
@@ -106,7 +108,8 @@ The rules the rows pin:
   the zone. Over `date` it sends `<property>.gte` the first day and
   `<property>.lte` the last; over `date-time`, `<property>.gte` the first
   instant of the first day and `<property>.lt` the first instant of the day
-  after the last, in the zone, in UTC without milliseconds. An open end sends
+  after the last, in the zone, in UTC without milliseconds; two instants held, or a
+  preset of minutes or hours, are sent as they are. An open end sends
   nothing for its side. A range that is dropped, cleared, holds no day or is
   longer than `maximumLength` sends nothing.
 
@@ -199,7 +202,8 @@ presets, maximumLength? }`, each preset `{ name, label, from, to }` with a bound
 as `date-ranges.json` writes it; its key is `<property>.range`. `:` picks a
 property's date range before any other of its filters. Its value is a preset's
 name or label, matched ignoring case and held as the name, or an interval
-`<from>/<to>` with `..` for an open end, held as written; a name its presets lack
+`<from>/<to>` with `..` for an open end, held as written — of two instants where the
+property is a `date-time`, whose length is left to the bar; a name its presets lack
 is `value-not-listed`, and an interval holding a day that does not exist,
 ending before it starts or longer than `maximumLength` — a preset with an open
 end beside it included — is `value-invalid`. A range owns its property's
@@ -563,19 +567,23 @@ nothing may read it: an answer depending on it fails the row.
 
 | `kind` | Members | Pins |
 | --- | --- | --- |
-| `resolve` | `now`, `timeZone`, `weekStart`, `preset`, `range` | the `{ from, to }` days a preset holds, `null` for an open end |
+| `resolve` | `now`, `timeZone`, `weekStart`, `preset`, `range` | the `{ from, to }` days a preset holds — of one of minutes or hours, those it touches —, `null` for an open end |
+| `instants` | `now`, `timeZone`, `weekStart`, `preset`, `range` | the `{ from, to }` instants a preset runs between, `to` the first after it |
 | `unavailable` | `now`, `timeZone`, `weekStart`, `preset`, `maximumLength?`, `requires?`, `unavailable` | why a preset cannot be chosen: `empty`, `openEnded`, `tooLong`, or `null` |
 | `weekNumber` | `day`, `weekStart`, `week` | the number of the week holding a day |
 | `weekLabel` | `range`, `weekStart`, `week` | the number a range of one whole week is labelled with, or `null` |
 | `step` | `now`, `timeZone`, `weekStart`, `held`, `direction`, `maximumLength?`, `result` | the range a step moves to, or `null` where stepping is disabled |
 | `dayStart` | `day`, `timeZone`, `instant` | the first instant of a day in a zone, RFC 3339 in UTC |
 | `write` | `held`, `text` | how a held range is written in an address or a store |
-| `read` | `text`, `names`, `read` | what written text reads as: `{ held }`, `{ cleared: true }` or `{ dropped: true }` |
+| `read` | `text`, `names`, `instants?`, `read` | what written text reads as, two instants taken where `instants` is true: `{ held }`, `{ cleared: true }` or `{ dropped: true }` |
 | `kept` | `kept`, `names`, `read` | what a form's kept value reads as: `{ held }` or `{ dropped: true }` |
 
 The rules the rows pin:
 
-- A bound names the period holding today moved by `offset` periods; a range runs
+- A `minute` or an `hour` is the one holding `now`: it starts at the last instant
+  the zone's clock reads a whole one at, ends at the next, and is moved by elapsed
+  time.
+- A bound names the period holding now moved by `offset` periods; a range runs
   from the first day of the `from` period through the last day of the `to`
   period. A `week` starts on `weekStart`; a quarter and a half-year start in
   January.
@@ -583,14 +591,17 @@ The rules the rows pin:
   property `requires` is open, and `tooLong` where it is longer than
   `maximumLength` — every open range is. A range is longer than `{ unit, count }`
   when it reaches the day `count` units after its start, a month's day past a
-  shorter month's end taking that month's last day.
+  shorter month's end taking that month's last day. Two instants are longer when
+  they pass that day at the time of day they start at, and never while they span no
+  more than `count` times 24 hours, or 7 times that.
 - Weeks starting on Monday are numbered by ISO 8601. Weeks starting on Saturday
   or Sunday count the week holding 1 January as 1, a week running into the next
   year included.
 - A `held` range is a preset's name or `{ from, to }`. A preset whose two bounds
   share a `period` steps by the periods it spans; any other range by the largest
   of `year`, `halfYear`, `quarter`, `month`, `week` whose whole run its days are,
-  else by its length in days. A step is disabled on an open range, a range
+  else by its length in days. Two instants, and a preset with a bound finer than a
+  day, step by their own length into two instants. A step is disabled on an open range, a range
   holding no day, a name no preset carries, and where the result is longer than
   `maximumLength`.
 - The first instant of a day is the earliest instant whose day in the zone is

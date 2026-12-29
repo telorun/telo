@@ -27,6 +27,7 @@
  *
  * Browser-safe.
  */
+import type { DeclarationReadings } from "./declaration-readings.js";
 import type { FunctionReader } from "./module-function-index.js";
 import type { CelType } from "@telorun/cel";
 import type { ResourceManifest } from "@telorun/sdk";
@@ -39,6 +40,7 @@ import type { LibraryDeclarations } from "./library-declarations.js";
 import type { InputNarrowing } from "./kernel-globals.js";
 import type { ReferentReads, ReferrerReads } from "./read-place.js";
 import type { ChildApplication } from "./child-application.js";
+import type { ShownDeclaration } from "./shown-declaration.js";
 import type { AnalysisDiagnostic } from "./types.js";
 import { declared, isDeclaredJudgement, type Judgement } from "./schema-comparison.js";
 import { liftedReaderExtent, withinReaderExtent } from "./reader-extent.js";
@@ -146,6 +148,8 @@ export interface RelationReaderScope {
   /** Every name a declaration of `module` bears in some configuration, as
    *  written. */
   namesIn(module: string | undefined): readonly string[];
+  /** What the pass reads of a declaration once, where it holds each whole. */
+  readonly readings?: DeclarationReadings;
 }
 
 /** One relation the group judges: its anchor's projected keys, and the places
@@ -257,6 +261,8 @@ export interface RelationFacts {
 /** The door a relation's rule asks: the registries, the named requests, and
  *  the declared read places by place. */
 export interface RelationDoor {
+  /** What the pass reads of a declaration once, where it holds each whole. */
+  readonly readings?: DeclarationReadings;
   readonly defs: DefinitionLookup;
   readonly aliases: AliasResolver;
   readonly aliasesByModule: Map<string, AliasResolver>;
@@ -298,6 +304,10 @@ export interface RelationDoor {
   /** What each object on the way to the anchor holds beside it — refused
    *  unless the instance reads it. */
   enclosing(): readonly EnclosingMembers[];
+  /** The declaration as every instance of the group shows it — each one's
+   *  anchor, the places it reads and what encloses it — where the driver holds
+   *  it whole: refused unless the instance reads what encloses it. */
+  shown?(): ShownDeclaration;
   /** What the configuration decides of a module instance's inputs. */
   readonly narrowing: InputNarrowing | undefined;
   /** What an import's `variables:` / `secrets:` are typed by: the library's

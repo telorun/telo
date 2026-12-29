@@ -1,0 +1,566 @@
+# What every dataset answers alike, once, for every backend. A run supplies four datasets over
+# `../dataset-records`. Three hold `daily` with the model `Day`: dimensions `at` and `kind`, and the
+# measures `orders` (a count), `total` (the sum of `amount`), `totalToDate` (`total` added up along
+# `at`) and `average` (`total` divided by `orders`). `visits` holds the records and model `Visit`.
+kind: Telo.Library
+metadata:
+  name: DatasetSuite
+  version: 1.0.0
+  description: >-
+    Test fixture: the calendar, comparisons, order, filters and limits of a dataset, run
+    unchanged by every backend.
+imports: { SemanticLayer: ../../.., Assert: ../../../../assert }
+resources:
+  daily: { kind: SemanticLayer.Dataset, description: "`daily`, with the default limits." }
+  coarse: { kind: SemanticLayer.Dataset, description: "`daily`, with `limits.timeBuckets: 50`." }
+  bounded: { kind: SemanticLayer.Dataset, description: "`daily`, with `limits.rows: 100`." }
+  visits:
+    kind: SemanticLayer.Dataset
+    description: >-
+      `visits`: dimensions `id`, `at`, `place`, `paid`, `day`, and the measures `visits` (a count), `priced` (a count of
+      `amount`), `total` and `average` and `cheapest` (of `amount`), `first` and `last` (of `at`), `lastDay` (of `day`),
+      `firstPlace` and `lastPlace` (of `place`), `everPaid` (the largest `paid`).
+exports: { resources: [comparisons, comparedRecords, calendar, texts, values, limits] }
+---
+# Every comparison. A backend with no record of zero, such as one over samples, runs
+# `comparedRecords` alone: `absentGroups` and `comparedDays` ask for a count of 0 for a group holding no record.
+kind: Telo.Sequence
+metadata: { name: comparisons }
+steps:
+  - { name: records, invoke: !ref comparedRecords }
+  - { name: absent, invoke: !ref absentGroups }
+  - { name: days, invoke: !ref comparedDays }
+---
+# A total is a number of days, so each figure says which days it took in.
+kind: Telo.Sequence
+metadata: { name: comparedRecords }
+steps:
+  - name: weekAYearBack
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref daily
+      dimensions: [at]
+      measures: [total]
+      grains: { at: week }
+      comparison: { dimension: at, offset: { unit: year, count: 1 } }
+    inputs:
+      principal: null
+      filters: [{ dimension: at, operator: gte, value: "2026-03-04" }, { dimension: at, operator: lt, value: "2026-03-16" }]
+  - name: dailyByMonth
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref daily
+      dimensions: [at]
+      measures: [total]
+      grains: { at: day }
+      comparison: { dimension: at, offset: { unit: month, count: 1 } }
+    inputs:
+      principal: null
+      filters: [{ dimension: at, operator: gte, value: "2026-02-01" }, { dimension: at, operator: lt, value: "2026-03-01" }]
+  - name: marchByMonth
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref daily
+      dimensions: [at]
+      measures: [total]
+      grains: { at: day }
+      comparison: { dimension: at, offset: { unit: month, count: 1 } }
+    inputs:
+      principal: null
+      filters: [{ dimension: at, operator: gte, value: "2026-03-01" }, { dimension: at, operator: lt, value: "2026-04-01" }]
+  - name: fourWeeksOfMarch
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref daily
+      dimensions: [at]
+      measures: [total]
+      grains: { at: day }
+      comparison: { dimension: at, offset: { unit: month, count: 1 } }
+    inputs:
+      principal: null
+      filters: [{ dimension: at, operator: gte, value: "2026-03-01" }, { dimension: at, operator: lte, value: "2026-03-28T23:59:59.999Z" }]
+  - name: yesterday
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref daily
+      dimensions: [at]
+      measures: [total]
+      grains: { at: day }
+      comparison: { dimension: at, offset: { unit: month, count: 1 } }
+    inputs:
+      principal: null
+      filters: [{ dimension: at, operator: gte, value: "2026-03-30" }, { dimension: at, operator: lt, value: "2026-03-31" }]
+  - name: monthsAcrossLeapDay
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref daily
+      dimensions: [at]
+      measures: [total]
+      grains: { at: month }
+      comparison: { dimension: at, offset: { unit: year, count: 1 } }
+    inputs:
+      principal: null
+      filters: [{ dimension: at, operator: gte, value: "2025-01-01" }, { dimension: at, operator: lt, value: "2025-04-01" }]
+  - name: weekAcrossLeapDay
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref daily
+      dimensions: [at]
+      measures: [total]
+      grains: { at: week }
+      comparison: { dimension: at, offset: { unit: year, count: 1 } }
+    inputs:
+      principal: null
+      filters: [{ dimension: at, operator: gte, value: "2025-02-24" }, { dimension: at, operator: lt, value: "2025-03-10" }]
+  - name: weekInLeapYear
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref daily
+      dimensions: [at]
+      measures: [total]
+      grains: { at: week }
+      comparison: { dimension: at, offset: { unit: year, count: 1 } }
+    inputs:
+      principal: null
+      filters: [{ dimension: at, operator: gte, value: "2024-02-26" }, { dimension: at, operator: lt, value: "2024-03-11" }]
+  - name: monthAWeekBack
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref daily
+      dimensions: [at]
+      measures: [total]
+      grains: { at: month }
+      comparison: { dimension: at, offset: { unit: week, count: 1 } }
+    inputs:
+      principal: null
+      filters: [{ dimension: at, operator: gte, value: "2026-03-01" }, { dimension: at, operator: lt, value: "2026-04-01" }]
+  - name: wholePeriods
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref daily
+      measures: [total, average]
+      comparison: { dimension: at, offset: { unit: quarter, count: 1 } }
+    inputs:
+      principal: null
+      filters: [{ dimension: at, operator: gte, value: "2026-04-01" }, { dimension: at, operator: lt, value: "2026-07-01" }]
+  # The day 2024 has and 2025 lacks lies between two buckets, and still counts.
+  - name: yearToDate
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref daily
+      dimensions: [at]
+      measures: [totalToDate]
+      grains: { at: day }
+      sort: [{ property: at, direction: descending }]
+      limit: 2
+      comparison: { dimension: at, offset: { unit: year, count: 1 } }
+    inputs:
+      principal: null
+      filters: [{ dimension: at, operator: gte, value: "2025-01-01" }, { dimension: at, operator: lt, value: "2025-03-02" }]
+  # Havana's clocks skip midnight on 9 March 2025.
+  - name: skippedMidnight
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref daily
+      dimensions: [at]
+      measures: [total]
+      grains: { at: day }
+      comparison: { dimension: at, offset: { unit: year, count: 1 } }
+    inputs:
+      principal: null
+      timeZone: America/Havana
+      filters: [{ dimension: at, operator: gte, value: "2026-03-09" }, { dimension: at, operator: lt, value: "2026-03-10" }]
+  # Listed times move one by one, so nothing between them counts.
+  - name: listed
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref daily
+      measures: [total]
+      comparison: { dimension: at, offset: { unit: month, count: 1 } }
+    inputs: { principal: null, filters: [{ dimension: at, operator: in, value: ["2026-03-10T12:00:00Z", "2026-03-20T12:00:00Z"] }] }
+  # Both are 28 February a month earlier.
+  - name: listedOnOneDay
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref daily
+      measures: [total]
+      comparison: { dimension: at, offset: { unit: month, count: 1 } }
+    inputs: { principal: null, filters: [{ dimension: at, operator: in, value: ["2026-03-28T12:00:00Z", "2026-03-31T12:00:00Z"] }] }
+  # What another filter leaves of a list is what moves.
+  - name: listedWithinPeriod
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref daily
+      dimensions: [at]
+      measures: [total]
+      grains: { at: day }
+      comparison: { dimension: at, offset: { unit: month, count: 1 } }
+    inputs:
+      principal: null
+      filters: [{ dimension: at, operator: in, value: ["2026-03-29T12:00:00Z", "2026-03-31T12:00:00Z"] }, { dimension: at, operator: gte, value: "2026-03-30" }]
+  # An open end is the data's own, and gives nothing to compare with.
+  - name: openEnd
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref daily
+      dimensions: [at]
+      measures: [total]
+      grains: { at: day }
+      comparison: { dimension: at, offset: { unit: year, count: 1 } }
+    inputs: { principal: null, filters: [{ dimension: at, operator: gte, value: "2026-12-30" }] }
+  - name: openStart
+    invoke: { kind: SemanticLayer.Query, dataset: !ref daily, dimensions: [at], measures: [total], grains: { at: month } }
+    inputs: { principal: null, filters: [{ dimension: at, operator: lt, value: "2023-02-04" }] }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        weekAYearBack: { rows: !cel "steps.weekAYearBack.result.rows", previous: !cel "steps.weekAYearBack.result.previous" }
+        dailyByMonth:
+          days: !cel "size(steps.dailyByMonth.result.rows)"
+          compared: !cel "steps.dailyByMonth.result.previous.filter(row, row != null && row.total == 1).size()"
+          last: !cel "steps.dailyByMonth.result.previous[27]"
+        marchByMonth:
+          compared: !cel "steps.marchByMonth.result.previous.filter(row, row != null && row.total == 1).size()"
+          lastOfFebruary: !cel "steps.marchByMonth.result.previous[27]"
+          after: !cel "slice(steps.marchByMonth.result.previous, 28, 31)"
+        fourWeeksOfMarch: !cel "slice(steps.fourWeeksOfMarch.result.previous, 26, 28)"
+        yesterday: { rows: !cel "steps.yesterday.result.rows", previous: !cel "steps.yesterday.result.previous" }
+        monthsAcrossLeapDay:
+          rows: !cel "steps.monthsAcrossLeapDay.result.rows.map(row, row.total)"
+          previous: !cel "steps.monthsAcrossLeapDay.result.previous.map(row, row == null ? null : row.total)"
+        weekAcrossLeapDay: !cel "steps.weekAcrossLeapDay.result.previous"
+        weekInLeapYear: !cel "steps.weekInLeapYear.result.previous"
+        monthAWeekBack: !cel "steps.monthAWeekBack.result.previous"
+        wholePeriods: { rows: !cel "steps.wholePeriods.result.rows", previous: !cel "steps.wholePeriods.result.previous" }
+        yearToDate: { rows: !cel "steps.yearToDate.result.rows", previous: !cel "steps.yearToDate.result.previous" }
+        skippedMidnight: { rows: !cel "steps.skippedMidnight.result.rows", previous: !cel "steps.skippedMidnight.result.previous" }
+        listed: { rows: !cel "steps.listed.result.rows", previous: !cel "steps.listed.result.previous" }
+        listedOnOneDay: { rows: !cel "steps.listedOnOneDay.result.rows", previous: !cel "steps.listedOnOneDay.result.previous" }
+        listedWithinPeriod: { rows: !cel "steps.listedWithinPeriod.result.rows", previous: !cel "steps.listedWithinPeriod.result.previous" }
+        openEnd: { rows: !cel "steps.openEnd.result.rows", previous: !cel "steps.openEnd.result.previous" }
+        openStart: !cel "steps.openStart.result.rows"
+      expected:
+        # The first week is asked for from Wednesday, so the compared one is as short.
+        weekAYearBack:
+          rows: [{ at: "2026-03-02T00:00:00Z", total: 5 }, { at: "2026-03-09T00:00:00Z", total: 7 }]
+          previous: [{ at: "2025-03-02T00:00:00Z", total: 5 }, { at: "2025-03-09T00:00:00Z", total: 7 }]
+        dailyByMonth: { days: 28, compared: 28, last: { at: "2026-01-28T00:00:00Z", total: 1 } }
+        marchByMonth: { compared: 28, lastOfFebruary: { at: "2026-02-28T00:00:00Z", total: 1 }, after: [null, null, null] }
+        fourWeeksOfMarch: [{ at: "2026-02-27T00:00:00Z", total: 1 }, { at: "2026-02-28T00:00:00Z", total: 1 }]
+        yesterday:
+          rows: [{ at: "2026-03-30T00:00:00Z", total: 1 }]
+          previous: [{ at: "2026-02-28T00:00:00Z", total: 1 }]
+        monthsAcrossLeapDay: { rows: [31, 28, 31], previous: [31, 29, 31] }
+        # The eighth day between the two starts is left out.
+        weekAcrossLeapDay: [{ at: "2024-02-24T00:00:00Z", total: 7 }, { at: "2024-03-03T00:00:00Z", total: 7 }]
+        weekInLeapYear: [{ at: "2023-02-26T00:00:00Z", total: 6 }, { at: "2023-03-04T00:00:00Z", total: 7 }]
+        monthAWeekBack: [{ at: "2026-02-22T00:00:00Z", total: 31 }]
+        wholePeriods: { rows: [{ total: 91, average: 1 }], previous: [{ total: 90, average: 1 }] }
+        yearToDate:
+          rows: [{ at: "2025-03-01T00:00:00Z", totalToDate: 60 }, { at: "2025-02-28T00:00:00Z", totalToDate: 59 }]
+          previous: [{ at: "2024-03-01T00:00:00Z", totalToDate: 61 }, { at: "2024-02-28T00:00:00Z", totalToDate: 59 }]
+        skippedMidnight:
+          rows: [{ at: "2026-03-09T04:00:00Z", total: 1 }]
+          previous: [{ at: "2025-03-09T05:00:00Z", total: 1 }]
+        listed: { rows: [{ total: 2 }], previous: [{ total: 2 }] }
+        listedOnOneDay: { rows: [{ total: 2 }], previous: [{ total: 1 }] }
+        listedWithinPeriod: { rows: [{ at: "2026-03-31T00:00:00Z", total: 1 }], previous: [{ at: "2026-02-28T00:00:00Z", total: 1 }] }
+        openEnd:
+          rows: [{ at: "2026-12-30T00:00:00Z", total: 1 }, { at: "2026-12-31T00:00:00Z", total: 1 }]
+          previous: [null, null]
+        openStart: [{ at: "2023-01-01T00:00:00Z", total: 31 }, { at: "2023-02-01T00:00:00Z", total: 3 }]
+---
+kind: Telo.Sequence
+metadata: { name: absentGroups }
+steps:
+  - name: keyInOnePeriod
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref daily
+      dimensions: [at, kind]
+      measures: [orders, total, totalToDate]
+      grains: { at: month }
+      comparison: { dimension: at, offset: { unit: month, count: 1 } }
+    inputs:
+      principal: null
+      filters: [{ dimension: at, operator: gte, value: "2026-03-01" }, { dimension: at, operator: lt, value: "2026-04-01" }]
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        keyInOnePeriod: { rows: !cel "steps.keyInOnePeriod.result.rows", previous: !cel "steps.keyInOnePeriod.result.previous" }
+      expected:
+        keyInOnePeriod:
+          rows:
+            - { at: "2026-03-01T00:00:00Z", kind: rare, orders: 0, total: null, totalToDate: null }
+            - { at: "2026-03-01T00:00:00Z", kind: usual, orders: 31, total: 31, totalToDate: 31 }
+          previous:
+            - { at: "2026-02-01T00:00:00Z", kind: rare, orders: 1, total: 1, totalToDate: 1 }
+            - { at: "2026-02-01T00:00:00Z", kind: usual, orders: 27, total: 27, totalToDate: 27 }
+---
+# Days of no zone, compared without a grain. There are three visits on 29 March, two on the 30th and two on the 31st.
+kind: Telo.Sequence
+metadata: { name: comparedDays }
+steps:
+  - name: listed
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref visits
+      measures: [visits]
+      comparison: { dimension: day, offset: { unit: day, count: 1 } }
+    inputs: { principal: null, filters: [{ dimension: day, operator: in, value: ["2026-03-29", "2026-03-31"] }] }
+  - name: grouped
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref visits
+      dimensions: [day]
+      measures: [visits]
+      comparison: { dimension: day, offset: { unit: day, count: 2 } }
+    inputs:
+      principal: null
+      filters: [{ dimension: day, operator: gte, value: "2026-03-31" }, { dimension: day, operator: lt, value: "2026-04-03" }]
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        listed: { rows: !cel "steps.listed.result.rows", previous: !cel "steps.listed.result.previous" }
+        grouped: { rows: !cel "steps.grouped.result.rows", previous: !cel "steps.grouped.result.previous" }
+      expected:
+        # 28 March has none, and the three of the 29th lie between the two compared days.
+        listed: { rows: [{ visits: 5 }], previous: [{ visits: 2 }] }
+        grouped:
+          rows: [{ day: "2026-03-31", visits: 2 }, { day: "2026-04-01", visits: 0 }, { day: "2026-04-02", visits: 0 }]
+          previous: [{ day: "2026-03-29", visits: 3 }, { day: "2026-03-30", visits: 2 }, { day: "2026-03-31", visits: 2 }]
+---
+kind: Telo.Sequence
+metadata: { name: calendar }
+steps:
+  # 29 March 2026 has 23 hours in Warsaw. The bounds are days, so they begin there too.
+  - name: shortDay
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref visits
+      dimensions: [at]
+      measures: [visits]
+      grains: { at: day }
+      filters: [{ dimension: at, operator: gte, value: "2026-03-29" }]
+    inputs: { principal: null, timeZone: Europe/Warsaw, filters: [{ dimension: at, operator: lt, value: "2026-03-31" }] }
+  - name: sameDaysInTokyo
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref visits
+      dimensions: [at]
+      measures: [visits]
+      grains: { at: day }
+      filters: [{ dimension: at, operator: gte, value: "2026-03-29" }]
+    inputs: { principal: null, timeZone: Asia/Tokyo, filters: [{ dimension: at, operator: lt, value: "2026-03-31" }] }
+  - name: sundayWeeks
+    invoke: { kind: SemanticLayer.Query, dataset: !ref visits, dimensions: [day], measures: [visits], grains: { day: week } }
+    inputs: { principal: null, timeZone: Asia/Tokyo, weekStart: sunday }
+  - name: mondayWeeks
+    invoke: { kind: SemanticLayer.Query, dataset: !ref visits, dimensions: [day], measures: [visits], grains: { day: week } }
+    inputs: { principal: null, timeZone: Asia/Tokyo }
+  - name: automatic
+    invoke: { kind: SemanticLayer.Query, dataset: !ref daily, dimensions: [at], measures: [orders], grains: { at: auto } }
+    inputs: &year
+      principal: null
+      filters: [{ dimension: at, operator: gte, value: "2025-01-01" }, { dimension: at, operator: lt, value: "2026-01-01" }]
+  - name: automaticWithinFifty
+    invoke: { kind: SemanticLayer.Query, dataset: !ref coarse, dimensions: [at], measures: [orders], grains: { at: auto } }
+    inputs: *year
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        shortDay: !cel "steps.shortDay.result.rows"
+        sameDaysInTokyo: !cel "steps.sameDaysInTokyo.result.rows"
+        sundayWeeks: !cel "steps.sundayWeeks.result.rows"
+        mondayWeeks: !cel "steps.mondayWeeks.result.rows"
+        automatic: { buckets: !cel "size(steps.automatic.result.rows)", second: !cel "steps.automatic.result.rows[1]" }
+        automaticWithinFifty: { buckets: !cel "size(steps.automaticWithinFifty.result.rows)", second: !cel "steps.automaticWithinFifty.result.rows[1]" }
+      expected:
+        shortDay: [{ at: "2026-03-28T23:00:00Z", visits: 3 }, { at: "2026-03-29T22:00:00Z", visits: 2 }]
+        sameDaysInTokyo: [{ at: "2026-03-28T15:00:00Z", visits: 3 }, { at: "2026-03-29T15:00:00Z", visits: 2 }]
+        # A day has no zone, so its weeks are the same everywhere.
+        sundayWeeks: [{ day: "2026-03-29", visits: 7 }]
+        mondayWeeks: [{ day: "2026-03-23", visits: 3 }, { day: "2026-03-30", visits: 4 }]
+        automatic: { buckets: 53, second: { at: "2025-01-06T00:00:00Z", orders: 7 } }
+        automaticWithinFifty: { buckets: 12, second: { at: "2025-02-01T00:00:00Z", orders: 28 } }
+---
+kind: Telo.Sequence
+metadata: { name: texts }
+# `id` tells apart what a case-insensitive column groups as one.
+steps:
+  - name: first
+    invoke: { kind: SemanticLayer.Query, dataset: !ref visits, dimensions: [place, id], limit: 3 }
+    inputs: &anyone { principal: null }
+  - name: last
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref visits
+      dimensions: [place, id]
+      sort: [{ property: place, direction: descending }]
+      limit: 3
+    inputs: *anyone
+  - name: all
+    invoke: { kind: SemanticLayer.Query, dataset: !ref visits, dimensions: [place, id], sort: [{ property: place, direction: descending }] }
+    inputs: *anyone
+  # Every group has one visit, so the place decides.
+  - name: tied
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref visits
+      dimensions: [place, id]
+      measures: [visits]
+      sort: [{ property: visits, direction: descending }]
+      limit: 2
+    inputs: *anyone
+  - name: after
+    invoke: { kind: SemanticLayer.Query, dataset: !ref visits, dimensions: [place, id], filters: [{ dimension: place, operator: gt, value: M }] }
+    inputs: *anyone
+  - name: upTo
+    invoke: { kind: SemanticLayer.Query, dataset: !ref visits, dimensions: [place, id], filters: [{ dimension: place, operator: lte, value: M }] }
+    inputs: *anyone
+  - name: ends
+    invoke: { kind: SemanticLayer.Query, dataset: !ref visits, measures: [firstPlace, lastPlace] }
+    inputs: *anyone
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        first: !cel "steps.first.result.rows.map(row, row.place)"
+        last: !cel "steps.last.result.rows.map(row, row.place)"
+        all: !cel "steps.all.result.rows.map(row, row.place)"
+        tied: !cel "steps.tied.result.rows.map(row, row.place)"
+        after: !cel "steps.after.result.rows.map(row, row.place)"
+        upTo: !cel "steps.upTo.result.rows.map(row, row.place)"
+        ends: !cel "steps.ends.result.rows"
+      expected:
+        first: [Berlin, M, berlin]
+        last: ["😀", "～", Łódź]
+        all: ["😀", "～", Łódź, zebra, berlin, M, Berlin, null]
+        tied: [Berlin, M]
+        after: [berlin, zebra, Łódź, "～", "😀"]
+        upTo: [Berlin, M]
+        ends: [{ firstPlace: Berlin, lastPlace: "😀" }]
+---
+kind: Telo.Sequence
+metadata: { name: values }
+steps:
+  - name: grouped
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref visits
+      dimensions: [paid]
+      measures: [visits, priced, total, average, cheapest, first, last, lastDay, everPaid]
+    inputs: &anyone { principal: null }
+  # Text with no offset is UTC, and an instant counts, never how it is written.
+  - name: instants
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref visits
+      dimensions: [at]
+      measures: [visits]
+      filters: [{ dimension: at, operator: in, value: ["2026-03-29T02:30:00+02:00", "2026-03-29T01:30:00Z", "2026-03-30T10:00:00Z"] }]
+    inputs: *anyone
+  - name: days
+    invoke: { kind: SemanticLayer.Query, dataset: !ref visits, dimensions: [day], measures: [visits], filters: [{ dimension: day, operator: lte, value: "2026-03-30" }] }
+    inputs: *anyone
+  - name: absent
+    invoke: { kind: SemanticLayer.Query, dataset: !ref visits, dimensions: [id], filters: [{ dimension: at, operator: absent }] }
+    inputs: *anyone
+  - name: contains
+    invoke: { kind: SemanticLayer.Query, dataset: !ref visits, dimensions: [place], filters: [{ dimension: place, operator: contains, value: er }] }
+    inputs: *anyone
+  - name: containsCapital
+    invoke: { kind: SemanticLayer.Query, dataset: !ref visits, dimensions: [place], filters: [{ dimension: place, operator: contains, value: Ber }] }
+    inputs: *anyone
+  - name: chosen
+    invoke: { kind: SemanticLayer.Query, dataset: !ref visits, dimensions: [id], filters: [{ dimension: id, operator: in, value: [2, 7, 99] }, { dimension: paid, operator: eq, value: true }] }
+    inputs: *anyone
+  - name: fractions
+    invoke: { kind: SemanticLayer.Query, dataset: !ref visits, dimensions: [id], filters: [{ dimension: id, operator: gt, value: 6.5 }] }
+    inputs: *anyone
+  # A number beyond every int64, as a caller may type one, lies past every record.
+  - name: belowHuge
+    invoke: { kind: SemanticLayer.Query, dataset: !ref visits, measures: [visits], filters: [{ dimension: id, operator: lt, value: 1.0e+30 }] }
+    inputs: *anyone
+  - name: aboveHuge
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref visits
+      measures: [visits]
+      filters: [{ dimension: id, operator: gte, value: 9223372036854775808.0 }]
+    inputs: *anyone
+  - name: amongHuge
+    invoke: { kind: SemanticLayer.Query, dataset: !ref visits, dimensions: [id], filters: [{ dimension: id, operator: in, value: [2, -1.0e+30] }] }
+    inputs: *anyone
+  # Without a match the whole is one empty row, and a group is none.
+  - name: nothing
+    invoke: { kind: SemanticLayer.Query, dataset: !ref visits, measures: [visits, total], filters: [{ dimension: id, operator: in, value: [] }] }
+    inputs: *anyone
+  - name: noGroup
+    invoke: { kind: SemanticLayer.Query, dataset: !ref visits, dimensions: [place], measures: [visits], filters: [{ dimension: place, operator: eq, value: null }] }
+    inputs: *anyone
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        grouped: !cel "steps.grouped.result.rows"
+        instants: !cel "steps.instants.result.rows"
+        days: !cel "steps.days.result.rows"
+        absent: !cel "steps.absent.result.rows"
+        contains: !cel "steps.contains.result.rows.map(row, row.place)"
+        containsCapital: !cel "steps.containsCapital.result.rows.map(row, row.place)"
+        chosen: !cel "steps.chosen.result.rows"
+        fractions: !cel "steps.fractions.result.rows"
+        huge: !cel "[steps.belowHuge.result.rows, steps.aboveHuge.result.rows, steps.amongHuge.result.rows]"
+        nothing: !cel "steps.nothing.result.rows"
+        noGroup: !cel "steps.noGroup.result.rows"
+      expected:
+        grouped:
+          - { paid: false, visits: 3, priced: 3, total: 24, average: 8, cheapest: 1, first: "2026-03-29T00:30:00Z", last: "2026-03-31T11:00:00Z", lastDay: "2026-03-31", everPaid: false }
+          - { paid: true, visits: 4, priced: 3, total: 16.5, average: 5.5, cheapest: 2, first: "2026-03-28T23:30:00Z", last: "2026-03-31T10:00:00Z", lastDay: "2026-03-31", everPaid: true }
+          - { paid: null, visits: 1, priced: 1, total: 0.25, average: 0.25, cheapest: 0.25, first: "2026-03-29T22:30:00Z", last: "2026-03-29T22:30:00Z", lastDay: "2026-03-30", everPaid: null }
+        instants: [{ at: "2026-03-29T00:30:00Z", visits: 1 }, { at: "2026-03-29T01:30:00Z", visits: 1 }, { at: "2026-03-30T10:00:00Z", visits: 1 }]
+        days: [{ day: "2026-03-29", visits: 3 }, { day: "2026-03-30", visits: 2 }]
+        absent: [{ id: 5 }]
+        contains: [Berlin, berlin]
+        containsCapital: [Berlin]
+        chosen: [{ id: 7 }]
+        fractions: [{ id: 7 }, { id: 8 }]
+        huge: [[{ visits: 8 }], [{ visits: 0 }], [{ id: 2 }]]
+        nothing: [{ visits: 0, total: null }]
+        noGroup: []
+---
+# One past a limit is refused, never answered in part.
+kind: Telo.Sequence
+metadata: { name: limits }
+steps:
+  - name: rows
+    try:
+      - name: ask
+        invoke: { kind: SemanticLayer.Query, dataset: !ref bounded, dimensions: [at], measures: [orders] }
+        inputs: &anyone { principal: null }
+      - { name: answered, throw: { code: ANSWERED, message: a question past its dataset's rows was answered } }
+    catch:
+      - name: refused
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: { code: !cel "error.code", data: !cel "error.data" }
+          expected: { code: ERR_SEMANTIC_LAYER_LIMIT_EXCEEDED, data: { limit: rows, maximum: 100 } }
+  - name: buckets
+    try:
+      - name: ask
+        invoke: { kind: SemanticLayer.Query, dataset: !ref coarse, dimensions: [at], measures: [orders], grains: { at: week } }
+        inputs:
+          principal: null
+          filters: [{ dimension: at, operator: gte, value: "2025-01-01" }, { dimension: at, operator: lt, value: "2026-01-01" }]
+      - { name: answered, throw: { code: ANSWERED, message: a question past its dataset's buckets was answered } }
+    catch:
+      - name: refused
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: { code: !cel "error.code", data: !cel "error.data" }
+          expected: { code: ERR_SEMANTIC_LAYER_LIMIT_EXCEEDED, data: { limit: timeBuckets, maximum: 50 } }

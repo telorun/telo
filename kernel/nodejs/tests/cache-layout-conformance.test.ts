@@ -4,7 +4,7 @@ import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { layerTreeName } from "../src/bundle/module-artifact.js";
+import { BROWSER_TREE_LAYOUT, layerTreeName } from "../src/bundle/module-artifact.js";
 import { encodeCachePathSegment } from "../src/cache-path-segment.js";
 import { linkedEntryName } from "../src/controller-loaders/linked-entries.js";
 import { napiLibraryIndexName, napiLibraryIndexText } from "../src/controller-loaders/napi-loader.js";
@@ -43,6 +43,7 @@ interface Vectors {
   moduleHomes: Array<{ id: string; ref: string; home: string }>;
   segments: Array<{ id: string; segment: string; encoded: string }>;
   layerTrees: Array<{ id: string; pinnedRef: string; blobs: string[]; input: string; name: string }>;
+  browserTrees: Array<{ id: string; pinnedRef: string; blobs: string[]; layout: number; input: string; name: string }>;
   moduleFiles: Array<{
     id: string;
     manifestUrl: string;
@@ -137,6 +138,14 @@ describe("layer trees", () => {
   it.each(vectors.layerTrees)("$id", (row) => {
     expect(layerTreeName(row.pinnedRef, row.blobs)).toBe(row.name);
     // The vector's `input` is the text the name hashes.
+    expect(contentDigest(row.input).slice("sha256:".length, "sha256:".length + 32)).toBe(row.name);
+  });
+});
+
+describe("browser layer trees", () => {
+  it.each(vectors.browserTrees)("$id", (row) => {
+    expect(row.layout).toBe(BROWSER_TREE_LAYOUT);
+    expect(layerTreeName(row.pinnedRef, row.blobs, row.layout)).toBe(row.name);
     expect(contentDigest(row.input).slice("sha256:".length, "sha256:".length + 32)).toBe(row.name);
   });
 });

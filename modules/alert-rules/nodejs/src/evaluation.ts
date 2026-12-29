@@ -1,6 +1,7 @@
 import { isCancellationError, type InvokeContext, type ResourceContext } from "@telorun/sdk";
+import { annotationFormatter } from "./annotations.js";
 import { timestampOf } from "./instants.js";
-import { fingerprintOf, formattedText, labelText, readSamples, recordedSamples, type GroupPlan, type RuleView, type Sample } from "./rule-view.js";
+import { fingerprintOf, labelText, readSamples, recordedSamples, type GroupPlan, type RuleView, type Sample } from "./rule-view.js";
 import type { SeriesKey, SeriesState } from "./store-contract.js";
 
 /** One alert a rule holds active at an evaluation. */
@@ -57,20 +58,20 @@ function stateAlert(rule: RuleView, state: "noData" | "error" | null): Map<strin
 /** The alerts an alerting rule holds active over `samples`, by fingerprint; more than a non-zero `limit` fails. */
 export function alertsOf(rule: RuleView, samples: Sample[], limit: number, scope: Pick<EvaluationScope, "ctx">): Map<string, ActiveAlert> {
   const behaviour = rule.alerting!;
+  const judgement = behaviour.judging(samples.length);
+  const annotationsOf = annotationFormatter(scope.ctx, behaviour.annotations, judgement);
   const active = new Map<string, ActiveAlert>();
   for (const sample of samples) {
-    if (!behaviour.holds(sample)) continue;
+    if (!judgement.holds(sample)) continue;
     const labels: Record<string, string> = {};
     for (const [name, value] of Object.entries(sample.labels)) {
       if (value !== null && value !== undefined) labels[name] = labelText(value, () => `the source's label '${name}'`);
     }
-    for (const [name, value] of Object.entries(behaviour.labels(sample))) labels[name] = labelText(value, () => `the rule's label '${name}'`);
+    for (const [name, value] of Object.entries(judgement.labels(sample))) labels[name] = labelText(value, () => `the rule's label '${name}'`);
     // An empty label value means the label is absent, as it does to an alert manager.
     for (const [name, value] of Object.entries(labels)) if (value === "") delete labels[name];
     labels.alertname = rule.name;
-    const annotations: Record<string, string> = {};
-    for (const [name, text] of Object.entries(behaviour.annotations)) annotations[name] = formattedText(scope.ctx, text, sample);
-    active.set(fingerprintOf(labels), { labels, annotations, value: valueOf(sample.value) });
+    active.set(fingerprintOf(labels), { labels, annotations: annotationsOf(sample), value: valueOf(sample.value) });
   }
   if (limit > 0 && active.size > limit) throw new Error(`the rule produced ${active.size} alerts, more than the group's limit of ${limit}`);
   return active;

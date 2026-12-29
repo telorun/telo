@@ -1,8 +1,22 @@
-import { pointerSegments, renderPointer, type DeclarationCrossing, type MappedReference } from "@telorun/analyzer";
 import {
+  pointerSegments,
+  PREPARED_LIMIT_EXCEEDED,
+  readDeclaration,
+  renderPointer,
+  type DeclarationCrossing,
+  type DeclarationFinding,
+  type MappedReference,
+  type PreparedDocumentFinding,
+  type PreparedLimit,
+} from "@telorun/analyzer";
+import {
+  isCompiledValue,
   RuntimeError,
+  type CompiledValue,
+  type DeclarationReading,
   type EvaluationContext as IEvaluationContext,
   type PreparedDeclaration,
+  type PreparedDeclarationDiagnostic,
   type ResourceDefinition,
   type ResourceManifest,
 } from "@telorun/sdk";
@@ -18,6 +32,39 @@ import { mappedConsumerOf, templateInstanceOf } from "./template-body-contexts.j
  * until each is released. The judgement and the evaluation are the kernel's
  * (`Kernel.prepareDeclaration`).
  */
+
+/** `ctx.readDeclaration`: what a stored text holds, unjudged. */
+export function readStoredDeclaration(label: string, text: unknown): DeclarationReading {
+  const { findings, document } = readDeclaration(storedText(label, text));
+  const diagnostics = findings.map(documentDiagnostic);
+  return document ? { diagnostics, document } : { diagnostics };
+}
+
+/** The text of a stored declaration; anything else refuses the call. */
+export function storedText(label: string, text: unknown): string {
+  if (typeof text !== "string") {
+    throw new RuntimeError("ERR_INVALID_VALUE", `${label}: the text of a stored declaration must be a string.`);
+  }
+  return text;
+}
+
+/** A refusal of the document as its reader found it. */
+export function documentDiagnostic({ pointer, code, message, data }: PreparedDocumentFinding): PreparedDeclarationDiagnostic {
+  return { pointer, code, message, severity: "error", ...(data ? { data } : {}) };
+}
+
+/** A judgement's finding about the document, as its caller is told it. */
+export function judgedDiagnostic({ pointer, code, message, severity, diagnostic }: DeclarationFinding): PreparedDeclarationDiagnostic {
+  const { rule, limit, maximum } = (diagnostic.data ?? {}) as { rule?: unknown } & Partial<PreparedLimit>;
+  return {
+    ...(pointer !== undefined ? { pointer } : {}),
+    code,
+    ...(typeof rule === "string" && rule ? { rule } : {}),
+    message,
+    severity,
+    ...(code === PREPARED_LIMIT_EXCEEDED && limit !== undefined && maximum !== undefined ? { data: { limit, maximum } } : {}),
+  };
+}
 
 /** The handles a kernel holds, each until it is released. */
 export class PreparedDeclarations {
@@ -299,6 +346,17 @@ export function mappedTargets(
     if (placed && typeof placed === "object") targets.set(placed, declaration);
   }
   return targets;
+}
+
+/** Where `expression` stands beneath `root`, a compiled document, or undefined. */
+export function keysOfExpression(root: unknown, expression: CompiledValue): string[] | undefined {
+  if (root === expression) return [];
+  if (!root || typeof root !== "object" || isCompiledValue(root)) return undefined;
+  for (const [key, value] of Object.entries(root)) {
+    const beneath = keysOfExpression(value, expression);
+    if (beneath) return [key, ...beneath];
+  }
+  return undefined;
 }
 
 /** The value at `keys` beneath `root`, undefined where nothing is. */

@@ -1,0 +1,13 @@
+kind: Telo.Application
+metadata: { name: NumberedDimension, version: 1.0.0 }
+imports: { SemanticLayer: ../../../ }
+variables: { names: { env: FIELD_NAMES, type: object, default: { figure: 7 } } }
+targets: []
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: sales }
+source: { kind: Telo.Value, value: { rows: [] } }
+rows: !cel "result.rows"
+model: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false, properties: { figure: { type: [number, "null"] } } } }
+dimensions: { figure: { field: !cel "variables.names.figure" } }
+measures: {}

@@ -783,7 +783,7 @@ describe("a listing's related records", () => {
       path: "/",
       loadModule: loadFixtureComponents,
       collections: { "/api/posts": posts, "/api/authors": authors },
-      pages: { "/": { title: "Posts", children: [postsListing(), { type: "component", module: { digest: "cc", name: "components.js" }, export: "HostProbe", abi: "ui_react-1", external: ["react"], stylesheets: [], props: { basePath: { value: "/api/authors" } } }] } },
+      pages: { "/": { title: "Posts", children: [postsListing(), { type: "component", module: { digest: "c".repeat(64), name: "components.js" }, export: "HostProbe", abi: "ui_react-1", external: ["react"], stylesheets: [], props: { basePath: { value: "/api/authors" } } }] } },
     });
     const asked = () => rendered!.requests.filter((request) => request.startsWith("GET /api/authors")).length;
     expect(asked()).toBe(2);

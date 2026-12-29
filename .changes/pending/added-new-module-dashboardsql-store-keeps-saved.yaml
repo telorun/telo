@@ -1,0 +1,4 @@
+units:
+  modules/dashboard-sql: Added
+body: "New module: `DashboardSql.Store` keeps saved dashboards and their versions in two
+  SQL tables, and refuses a `schema` on another connection or one not listing them."

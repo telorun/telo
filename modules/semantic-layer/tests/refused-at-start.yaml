@@ -1,0 +1,47 @@
+# What no rule sees is refused when the application starts: a mistake a kind hands on through
+# `base:`, one library imported twice whose dataset names its answers on one store, a
+# computed field that is no name, and a model whose properties the check does not see.
+kind: Telo.Application
+metadata: { name: RefusedAtStart, version: 1.0.0 }
+imports: { Assert: ../../assert }
+targets: [!ref timeDimension, !ref measureBasis, !ref window, !ref cacheName, !ref dimensionField, !ref measureField, !ref fieldType, !ref fieldUnknown]
+---
+kind: Assert.Manifest
+metadata: { name: timeDimension }
+source: ./__fixtures__/refused-at-start/time-dimension.yaml
+expect: { runFails: ERR_SEMANTIC_LAYER_TIME_DIMENSION_INVALID }
+---
+kind: Assert.Manifest
+metadata: { name: measureBasis }
+source: ./__fixtures__/refused-at-start/measure-basis.yaml
+expect: { runFails: ERR_SEMANTIC_LAYER_MEASURE_BASIS_INVALID }
+---
+kind: Assert.Manifest
+metadata: { name: window }
+source: ./__fixtures__/refused-at-start/window.yaml
+expect: { runFails: ERR_SEMANTIC_LAYER_TIME_DIMENSION_INVALID }
+---
+kind: Assert.Manifest
+metadata: { name: cacheName }
+source: ./__fixtures__/refused-at-start/cache-name.yaml
+expect: { runFails: ERR_SEMANTIC_LAYER_CACHE_NAME_DUPLICATE }
+---
+kind: Assert.Manifest
+metadata: { name: dimensionField }
+source: ./__fixtures__/refused-at-start/dimension-field.yaml
+expect: { runFails: ERR_SEMANTIC_LAYER_DIMENSION_FIELD_INVALID }
+---
+kind: Assert.Manifest
+metadata: { name: measureField }
+source: ./__fixtures__/refused-at-start/measure-field.yaml
+expect: { runFails: ERR_SEMANTIC_LAYER_MEASURE_FIELD_INVALID }
+---
+kind: Assert.Manifest
+metadata: { name: fieldType }
+source: ./__fixtures__/refused-at-start/field-type.yaml
+expect: { runFails: ERR_SEMANTIC_LAYER_FIELD_TYPE_UNSUPPORTED }
+---
+kind: Assert.Manifest
+metadata: { name: fieldUnknown }
+source: ./__fixtures__/refused-at-start/field-unknown.yaml
+expect: { runFails: ERR_SEMANTIC_LAYER_FIELD_UNKNOWN }

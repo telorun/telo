@@ -1,0 +1,39 @@
+# Each expression turns the histogram into a number, or reads none of its values.
+kind: Telo.Application
+metadata: { name: HistogramReduced, version: 1.0.0 }
+requires: { telo: ">=unreleased" }
+imports: { Metrics: ../../.., Store: ../memory-store }
+---
+kind: Store.Store
+metadata: { name: store }
+retention: 30d
+---
+kind: Metrics.Histogram
+metadata: { name: latency }
+name: test.latency
+---
+kind: Metrics.Gauge
+metadata: { name: up }
+name: test.up
+---
+kind: Metrics.Query
+metadata: { name: quantile }
+source: !ref store
+expr:
+  call: histogram_quantile
+  args: [0.95, { aggregate: sum, expr: { call: rate, args: [{ range: 300000, selector: { metric: !ref latency } }] } }]
+---
+kind: Metrics.Query
+metadata: { name: counted }
+source: !ref store
+expr: { aggregate: count, expr: { metric: !ref latency } }
+---
+kind: Metrics.Query
+metadata: { name: filtered }
+source: !ref store
+expr: { binary: unless, left: { metric: !ref up }, right: { aggregate: sum, expr: { metric: !ref latency } } }
+---
+kind: Metrics.Query
+metadata: { name: sumComponent }
+source: !ref store
+expr: { aggregate: max, expr: { metric: !ref latency, component: sum } }

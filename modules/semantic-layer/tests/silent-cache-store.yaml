@@ -1,0 +1,46 @@
+# A cache store that never answers costs a read of the dataset: neither reading nor keeping an
+# answer holds the question back, and the application still ends.
+kind: Telo.Application
+metadata: { name: SilentCacheStore, version: 1.0.0 }
+imports:
+  Assert: ../../assert
+  SemanticLayer: ..
+  SilentStore: ./__fixtures__/silent-store
+targets: [!ref questions]
+---
+kind: Telo.Value
+metadata: { name: orders }
+value: [{ id: 1 }, { id: 2 }]
+---
+kind: Telo.JsonSchema
+metadata: { name: Order }
+schema: { type: object, additionalProperties: false, properties: { orders: { type: integer } } }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: unread }
+source: !ref orders
+rows: !cel "result"
+model: !ref Order
+dimensions: {}
+measures: { orders: { kind: SemanticLayer.AggregateMeasure, aggregate: count } }
+cache: { store: { kind: SilentStore.Store, silent: [get, set] }, ttl: 1h }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: unwritten }
+source: !ref orders
+rows: !cel "result"
+model: !ref Order
+dimensions: {}
+measures: { orders: { kind: SemanticLayer.AggregateMeasure, aggregate: count } }
+cache: { store: { kind: SilentStore.Store, silent: [set] }, ttl: 1h }
+---
+kind: Telo.Sequence
+metadata: { name: questions }
+steps:
+  - { name: unread, invoke: { kind: SemanticLayer.Query, dataset: !ref unread, measures: [orders] }, inputs: { principal: null } }
+  - { name: unwritten, invoke: { kind: SemanticLayer.Query, dataset: !ref unwritten, measures: [orders] }, inputs: { principal: null } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "[steps.unread.result.rows, steps.unwritten.result.rows]"
+      expected: [[{ orders: 2 }], [{ orders: 2 }]]

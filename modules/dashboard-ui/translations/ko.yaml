@@ -1,0 +1,553 @@
+# dashboard-ui's texts in Korean.
+kind: Telo.TextTranslations
+metadata: { name: koreanTranslations }
+lang: ko
+texts:
+  - { text: "Dashboards", translation: "대시보드" }
+  - { text: "Dashboard", translation: "대시보드" }
+  - { text: "Title", translation: "제목" }
+  - { text: "Tags", translation: "태그" }
+  - { text: "There are no dashboards you can open.", translation: "열 수 있는 대시보드가 없습니다." }
+  - { text: "More dashboards", translation: "대시보드 더 보기" }
+  - { text: "All dashboards", translation: "모든 대시보드" }
+  - { text: "Only the first {$count} are shown.", translation: "처음 {$count}개만 표시됩니다." }
+  - { text: "Dashboards cannot be reached right now. Try again later.", translation: "지금은 대시보드에 연결할 수 없습니다. 나중에 다시 시도하세요." }
+  - { text: "Whether you may do this could not be checked. Try again later.", translation: "이 작업을 할 수 있는지 확인하지 못했습니다. 나중에 다시 시도하세요." }
+  - { text: "Undo", translation: "실행 취소" }
+  - { text: "Redo", translation: "다시 실행" }
+  - { text: "Undone.", translation: "실행을 취소했습니다." }
+  - { text: "Redone.", translation: "다시 실행했습니다." }
+  - { text: "Preview", translation: "미리 보기" }
+  - { text: "Text", translation: "텍스트" }
+  - { text: "History", translation: "기록" }
+  - { text: "Save", translation: "저장" }
+  - { text: "Remove", translation: "제거" }
+  - { text: "Close", translation: "닫기" }
+  - { text: "Cancel", translation: "취소" }
+  - { text: "Done", translation: "완료" }
+  - { text: "More", translation: "더 보기" }
+  - { text: "Name", translation: "이름" }
+  - { text: "Time zone", translation: "시간대" }
+  - { text: "First day of the week", translation: "한 주의 첫날" }
+  - { text: "Read again every", translation: "다시 읽는 간격" }
+  - { text: "Add", translation: "추가" }
+  - { text: "The dashboard", translation: "대시보드" }
+  - { text: "Settings", translation: "설정" }
+  - { text: "Dataset", translation: "데이터 세트" }
+  - { text: "Charts", translation: "차트" }
+  - { text: "Panels", translation: "패널" }
+  - { text: "Parameters", translation: "매개변수" }
+  - { text: "Controls", translation: "컨트롤" }
+  - { text: "Filters", translation: "필터" }
+  - { text: "Columns", translation: "열" }
+  - { text: "Columns on a narrow page", translation: "좁은 페이지의 열" }
+  - { text: "Stands in", translation: "위치" }
+  - { text: "The dashboard itself", translation: "대시보드 자체" }
+  - { text: "Move earlier", translation: "앞으로 이동" }
+  - { text: "Move later", translation: "뒤로 이동" }
+  - { text: "Narrower", translation: "좁게" }
+  - { text: "Wider", translation: "넓게" }
+  - { text: "Duplicate", translation: "복제" }
+  - { text: "Move up", translation: "위로 이동" }
+  - { text: "Add: {$list}", translation: "추가: {$list}" }
+  - { text: "Remove {$item}", translation: "{$item} 제거" }
+  - { text: "A name: {$list}", translation: "이름: {$list}" }
+  - { text: "Nothing to choose from.", translation: "선택할 항목이 없습니다." }
+  - { text: "None", translation: "없음" }
+  - { text: "As usual", translation: "평소대로" }
+  - { text: "A fixed value", translation: "고정 값" }
+  - { text: "An expression", translation: "식" }
+  - { text: "Starts as", translation: "시작 값" }
+  - { text: "Let viewers filter by…", translation: "보는 사람이 필터링할 항목…" }
+  - { text: "Viewers can now filter by {$name}.", translation: "이제 보는 사람이 {$name}(으)로 필터링할 수 있습니다." }
+  - { text: "Dataset filtered", translation: "필터링되는 데이터 세트" }
+  - { text: "Dimension filtered", translation: "필터링되는 차원" }
+  - { text: "Comparison", translation: "비교" }
+  - { text: "Parameter", translation: "매개변수" }
+  - { text: "Number", translation: "숫자" }
+  - { text: "Whole number", translation: "정수" }
+  - { text: "Yes or no", translation: "예 또는 아니요" }
+  - { text: "Date and time", translation: "날짜 및 시간" }
+  - { text: "Date", translation: "날짜" }
+  - { text: "Drop a panel here.", translation: "여기에 패널을 놓으세요." }
+  - { text: "{$title}, {$kind}, {$columns} of 12 columns", translation: "{$title}, {$kind}, 12열 중 {$columns}열" }
+  - { text: "{$title}, {$kind}, repeated", translation: "{$title}, {$kind}, 반복됨" }
+  - { text: "{$title} was added.", translation: "{$title} 추가됨." }
+  - { text: "{$title} was moved.", translation: "{$title} 이동됨." }
+  - { text: "{$title} was removed.", translation: "{$title} 제거됨." }
+  - { text: "{$title} now takes {$columns} of 12 columns.", translation: "{$title}: 이제 12열 중 {$columns}열을 차지합니다." }
+  - { text: "It cannot move further.", translation: "더 이상 이동할 수 없습니다." }
+  - { text: "Opening…", translation: "여는 중…" }
+  - { text: "The server did not answer. Your changes are kept.", translation: "서버가 응답하지 않았습니다. 변경 내용은 유지됩니다." }
+  - { text: "You may not change this dashboard.", translation: "이 대시보드를 변경할 수 없습니다." }
+  - { text: "You may not create dashboards here.", translation: "여기에서 대시보드를 만들 수 없습니다." }
+  - { text: "The application declares this dashboard. Copy it to change it.", translation: "이 대시보드는 애플리케이션이 선언합니다. 변경하려면 복사하세요." }
+  - { text: "Dashboards cannot be edited here yet: the application needs ui-react 0.28.0 or later.", translation: "아직 여기에서 대시보드를 편집할 수 없습니다. 애플리케이션에 ui-react 0.28.0 이상이 필요합니다." }
+  - { text: "Not saved yet", translation: "아직 저장되지 않음" }
+  - { text: "Unsaved changes", translation: "저장되지 않은 변경 내용" }
+  - { text: "Saved as version {$version}.", translation: "버전 {$version}(으)로 저장했습니다." }
+  - { text: "Nothing had changed.", translation: "변경된 내용이 없었습니다." }
+  - { text: "Not saved. What is wrong is marked where it stands.", translation: "저장되지 않았습니다. 잘못된 부분은 해당 위치에 표시되어 있습니다." }
+  - { text: "Somebody saved this dashboard after you opened it. Your changes are kept here and are not saved.", translation: "이 대시보드를 연 후 다른 사람이 저장했습니다. 변경 내용은 여기에 유지되며 저장되지 않았습니다." }
+  - { text: "Save over version {$version}", translation: "버전 {$version} 위에 저장" }
+  - { text: "Open the saved one", translation: "저장된 대시보드 열기" }
+  - { text: "Version {$version}", translation: "버전 {$version}" }
+  - { text: "The current one", translation: "현재 버전" }
+  - { text: "Take version {$version} back", translation: "버전 {$version} 되돌리기" }
+  - { text: "Version {$version} is current again.", translation: "버전 {$version}이(가) 다시 현재 버전입니다." }
+  - { text: "The dashboard as YAML. Take it away, or paste another one in its place.", translation: "YAML 형식의 대시보드입니다. 가져가거나 다른 대시보드를 그 자리에 붙여 넣으세요." }
+  - { text: "Copy the text", translation: "텍스트 복사" }
+  - { text: "Copied.", translation: "복사했습니다." }
+  - { text: "Download", translation: "다운로드" }
+  - { text: "Use this text", translation: "이 텍스트 사용" }
+  - { text: "This cannot be read: {$reason}", translation: "읽을 수 없습니다: {$reason}" }
+  - { text: "Remove {$name}?", translation: "{$name}을(를) 제거하시겠습니까?" }
+  - { text: "Every version of it is removed with it.", translation: "모든 버전이 함께 제거됩니다." }
+  - { text: "{$name} was removed.", translation: "{$name} 제거됨." }
+  - { text: "Figure", translation: "수치" }
+  - { text: "Figure beside last year's", translation: "작년과 나란히 본 수치" }
+  - { text: "Gauge", translation: "게이지" }
+  - { text: "Bars", translation: "막대" }
+  - { text: "Stacked bars over time", translation: "시간별 누적 막대" }
+  - { text: "Bars with a target", translation: "목표가 있는 막대" }
+  - { text: "Line over time", translation: "시간별 선" }
+  - { text: "Line per group", translation: "그룹별 선" }
+  - { text: "Area over time", translation: "시간별 영역" }
+  - { text: "Small charts side by side", translation: "나란히 놓인 작은 차트" }
+  - { text: "Points", translation: "점" }
+  - { text: "Heat map", translation: "히트맵" }
+  - { text: "Numbers in a grid", translation: "격자 속 숫자" }
+  - { text: "Box plot", translation: "상자 그림" }
+  - { text: "Candlesticks", translation: "캔들스틱" }
+  - { text: "Ring", translation: "고리" }
+  - { text: "Treemap", translation: "트리맵" }
+  - { text: "Sunburst", translation: "선버스트" }
+  - { text: "Funnel", translation: "깔때기" }
+  - { text: "Flows", translation: "흐름" }
+  - { text: "Network", translation: "네트워크" }
+  - { text: "Table", translation: "표" }
+  - { text: "Pivot table", translation: "피벗 테이블" }
+  - { text: "Map:", translation: "지도:" }
+  - { text: "Marks:", translation: "마크:" }
+  - { text: "Chart:", translation: "차트:" }
+  - { text: "Note", translation: "메모" }
+  - { text: "Section", translation: "섹션" }
+  - { text: "Tabs", translation: "탭" }
+  - { text: "One chart per group", translation: "그룹당 차트 하나" }
+  - { text: "New dashboard", translation: "새 대시보드" }
+  - { text: "Change", translation: "변경" }
+  - { text: "Copy", translation: "복사" }
+  - { text: "This part is drawn when the dashboard is opened.", translation: "이 부분은 대시보드를 열 때 그려집니다." }
+  - { text: "Edit a dashboard", translation: "대시보드 편집" }
+  - { text: "Copy a dashboard", translation: "대시보드 복사" }
+  - { text: "Discard unsaved changes?", translation: "저장하지 않은 변경 사항을 버릴까요?" }
+  - { text: "What you entered has not been saved.", translation: "입력한 내용이 저장되지 않았습니다." }
+  - { text: "Discard", translation: "버리기" }
+  - { text: "Keep editing", translation: "계속 편집" }
+  - { text: "Drop the comments in the text?", translation: "텍스트의 주석을 삭제할까요?" }
+  - { text: "This change cannot be made in the text as it stands, which is written anew without its comments.", translation: "이 변경은 현재 텍스트에 그대로 적용할 수 없어 주석 없이 텍스트를 다시 씁니다." }
+  - { text: "Change it anyway", translation: "그래도 변경" }
+  - { text: "Not saved. What is written in these fields cannot be read yet.", translation: "저장되지 않았습니다. 이 필드에 입력한 내용을 아직 읽을 수 없습니다." }
+  - { text: "Discard what is written in {$item}", translation: "{$item}에 입력한 내용 버리기" }
+  - { text: "This is more than a dashboard may hold.", translation: "대시보드에 담을 수 있는 양을 넘었습니다." }
+  - { text: "This dashboard can only be shown as its text. Change it here until it can be read.", translation: "이 대시보드는 텍스트로만 표시할 수 있습니다. 읽을 수 있을 때까지 여기에서 변경하세요." }
+  - { text: "Somebody removed this dashboard after you opened it. Your changes are kept here and are not saved.", translation: "대시보드를 연 뒤에 누군가 이 대시보드를 제거했습니다. 변경 사항은 여기에 유지되며 저장되지 않았습니다." }
+  - { text: "Save as a new dashboard", translation: "새 대시보드로 저장" }
+  - { text: "Yes", translation: "예" }
+  - { text: "No", translation: "아니요" }
+  - { text: "Period", translation: "기간" }
+  - { text: "Last 60 minutes", translation: "지난 60분" }
+  - { text: "Last 4 hours", translation: "지난 4시간" }
+  - { text: "Last 24 hours", translation: "지난 24시간" }
+  - { text: "Today", translation: "오늘" }
+  - { text: "Yesterday", translation: "어제" }
+  - { text: "Last 7 days", translation: "지난 7일" }
+  - { text: "Last 30 days", translation: "지난 30일" }
+  - { text: "This week", translation: "이번 주" }
+  - { text: "Last week", translation: "지난주" }
+  - { text: "This month", translation: "이번 달" }
+  - { text: "Last month", translation: "지난달" }
+  - { text: "This quarter", translation: "이번 분기" }
+  - { text: "This year", translation: "올해" }
+  - { text: "Last year", translation: "작년" }
+  - { text: "Chart panel", translation: "차트 패널" }
+  - { text: "A chart over the answer of one question to a dataset, with others drawn over it on the same axes. Follows every filter of the dashboard on its datasets but those it leaves out.", translation: "데이터 세트에 대한 한 질문의 답을 그린 차트로, 다른 답을 같은 축에 겹쳐 그릴 수 있습니다. 제외한 것을 빼고 해당 데이터 세트에 대한 대시보드의 모든 필터를 따릅니다." }
+  - { text: "What the panel is addressed by, unique among the panels beside it.", translation: "패널을 가리키는 이름으로, 옆에 있는 패널 중에서 고유합니다." }
+  - { text: "What the panel is headed by, over the dashboard's `parameters`.", translation: "패널의 제목으로, 대시보드의 `parameters`를 쓸 수 있습니다." }
+  - { text: "Description", translation: "설명" }
+  - { text: "What the panel shows, for a viewer who asks.", translation: "패널이 보여 주는 내용으로, 궁금한 사람을 위한 것입니다." }
+  - { text: "Chart", translation: "차트" }
+  - { text: "How the rows are drawn, over `row`, one of them, and `previous`, the same row in the compared period or null.", translation: "행을 그리는 방식으로, 그중 한 행인 `row`와 비교 기간의 같은 행인 `previous`(또는 null)를 쓸 수 있습니다." }
+  - { text: "Overlays", translation: "겹쳐 그리기" }
+  - { text: "Answers of other questions drawn over the chart on its axes. What falls outside them is not drawn.", translation: "다른 질문의 답을 차트의 축에 겹쳐 그립니다. 벗어나는 부분은 그리지 않습니다." }
+  - { text: "Marks", translation: "마크" }
+  - { text: "The layers drawn, over `row` and `previous` of this overlay's own answer.", translation: "그릴 레이어로, 이 겹쳐 그리기 자체 답의 `row`와 `previous`를 쓸 수 있습니다." }
+  - { text: "Unfiltered by", translation: "필터링하지 않는 매개변수" }
+  - { text: "Parameters whose filters the panel and its overlays ignore.", translation: "패널과 겹쳐 그리기가 필터를 무시하는 매개변수입니다." }
+  - { text: "To", translation: "이동 위치" }
+  - { text: "Where pressing a datum leads, over its `row`.", translation: "데이터를 누르면 이동할 곳으로, 그 `row`를 쓸 수 있습니다." }
+  - { text: "Query", translation: "쿼리" }
+  - { text: "Measures of a dataset grouped by dimensions. A row holds one property for each name asked for.", translation: "차원별로 묶은 데이터 세트의 측정값입니다. 행에는 요청한 이름마다 속성이 하나씩 있습니다." }
+  - { text: "The dataset asked.", translation: "질문할 데이터 세트입니다." }
+  - { text: "Dimensions", translation: "차원" }
+  - { text: "What the measures are grouped by, each a dimension of the dataset. Omitted, one row over everything.", translation: "측정값을 묶는 기준으로, 각각 데이터 세트의 차원입니다. 생략하면 전체를 한 행으로 답합니다." }
+  - { text: "Measures", translation: "측정값" }
+  - { text: "The figures asked for, each a measure of the dataset. Omitted, the distinct dimension values.", translation: "요청하는 수치로, 각각 데이터 세트의 측정값입니다. 생략하면 차원의 서로 다른 값입니다." }
+  - { text: "Grains", translation: "시간 단위" }
+  - { text: "How wide the buckets of a time dimension are, by its name. `auto` picks the finest giving at most 300 buckets, or the dataset's own limit where that is lower.", translation: "시간 차원의 구간 너비를 이름별로 정합니다. `auto`는 구간이 최대 300개 또는 더 낮은 데이터 세트 자체 한도 안에 드는 가장 작은 단위를 고릅니다." }
+  - { text: "Which records count. All must hold.", translation: "포함할 레코드입니다. 모두 만족해야 합니다." }
+  - { text: "Sort", translation: "정렬" }
+  - { text: "The order of the rows, by names the query asks for, the first deciding.", translation: "쿼리가 요청한 이름에 따른 행의 순서로, 첫 번째가 우선합니다." }
+  - { text: "Property", translation: "속성" }
+  - { text: "A dimension or measure the query asks for.", translation: "쿼리가 요청하는 차원 또는 측정값입니다." }
+  - { text: "Direction", translation: "방향" }
+  - { text: "Which end comes first.", translation: "어느 끝이 먼저 오는지 정합니다." }
+  - { text: "Limit", translation: "한도" }
+  - { text: "The most rows answered. Omitted, as many as the dataset allows.", translation: "답할 최대 행 수입니다. 생략하면 데이터 세트가 허용하는 만큼입니다." }
+  - { text: "An earlier period answered beside this one, the range filtered on a time dimension moved back.", translation: "이 기간 옆에 함께 답하는 이전 기간으로, 시간 차원에서 필터링한 범위를 뒤로 옮긴 것입니다." }
+  - { text: "Dimension", translation: "차원 이름" }
+  - { text: "The time dimension whose filtered range is moved.", translation: "필터링한 범위를 옮길 시간 차원입니다." }
+  - { text: "Offset", translation: "이동 폭" }
+  - { text: "How far back the compared period lies.", translation: "비교 기간이 얼마나 이전인지 정합니다." }
+  - { text: "Unit", translation: "단위" }
+  - { text: "The calendar unit counted.", translation: "세는 달력 단위입니다." }
+  - { text: "Count", translation: "개수" }
+  - { text: "How many units.", translation: "단위의 개수입니다." }
+  - { text: "Filter", translation: "필터 조건" }
+  - { text: "Keeps the records whose dimension compares with a value.", translation: "차원이 값과의 비교를 만족하는 레코드를 남깁니다." }
+  - { text: "The dimension compared.", translation: "비교할 차원입니다." }
+  - { text: "Operator", translation: "연산자" }
+  - { text: "How it is compared. `contains` looks for a text in it, `in` takes a list, and `absent` keeps records holding none.", translation: "비교 방식입니다. `contains`는 그 안에서 텍스트를 찾고, `in`은 목록을 받으며, `absent`는 값이 없는 레코드를 남깁니다." }
+  - { text: "Value", translation: "값" }
+  - { text: "What it is compared with, a list for `in`. Left out for `absent`.", translation: "비교할 값으로, `in`이면 목록입니다. `absent`이면 생략합니다." }
+  - { text: "Choice control", translation: "선택 컨트롤" }
+  - { text: "Chooses one of the values a dimension has, narrowed by the filters on the other parameters.", translation: "차원의 값 중 하나를 고릅니다. 다른 매개변수의 필터로 좁혀집니다." }
+  - { text: "Label", translation: "레이블" }
+  - { text: "What the control says. Omitted, the title of its parameter, or its name.", translation: "컨트롤에 표시할 말입니다. 생략하면 매개변수의 제목 또는 이름입니다." }
+  - { text: "The parameter written.", translation: "값을 쓸 매개변수입니다." }
+  - { text: "The dataset whose values are offered.", translation: "값을 제공할 데이터 세트입니다." }
+  - { text: "The dimension whose values are offered.", translation: "값을 제공할 차원입니다." }
+  - { text: "Composite panel", translation: "복합 패널" }
+  - { text: "Any part of a user interface placed on a dashboard, such as a list of records. The dashboard's filters do not reach it.", translation: "레코드 목록처럼 대시보드에 놓는 인터페이스의 일부입니다. 대시보드의 필터가 미치지 않습니다." }
+  - { text: "Composite", translation: "인터페이스 부분" }
+  - { text: "What the panel shows.", translation: "패널이 보여 주는 내용입니다." }
+  - { text: "Date range control", translation: "기간 컨트롤" }
+  - { text: "Chooses a period, one of a list by name or two days, and writes its start and the instant after its end to two parameters.", translation: "목록의 이름이나 두 날짜로 기간을 고르고, 시작과 끝 직후 시점을 두 매개변수에 씁니다." }
+  - { text: "From", translation: "시작" }
+  - { text: "The parameter written with the period's start.", translation: "기간의 시작을 쓸 매개변수입니다." }
+  - { text: "The parameter written with the instant after its end.", translation: "기간의 끝 직후 시점을 쓸 매개변수입니다." }
+  - { text: "Default", translation: "기본값" }
+  - { text: "The name of the period shown at first. Omitted, the presets' own, or none.", translation: "처음 표시할 기간의 이름입니다. 생략하면 기간 목록 자체의 기본값이거나 없음입니다." }
+  - { text: "Presets", translation: "제공할 기간" }
+  - { text: "The periods offered by name. Omitted, a common list.", translation: "이름으로 제공할 기간입니다. 생략하면 일반적인 목록입니다." }
+  - { text: "Number control", translation: "숫자 컨트롤" }
+  - { text: "Enters a number, such as a threshold.", translation: "임계값 같은 숫자를 입력합니다." }
+  - { text: "Repeat panel", translation: "반복 패널" }
+  - { text: "Draws one panel once for each value of a dimension, such as a chart per queue or per region, each filtered to its value.", translation: "대기열별 또는 지역별 차트처럼 차원의 값마다 패널을 하나씩 그리며, 각각 해당 값으로 필터링합니다." }
+  - { text: "The dataset whose values are taken.", translation: "값을 가져올 데이터 세트입니다." }
+  - { text: "The dimension whose values the panel is drawn for, in ascending order.", translation: "값마다 패널을 그릴 차원으로, 오름차순입니다." }
+  - { text: "The most values drawn. Past it the panel says that only the first are shown.", translation: "그릴 값의 최대 개수입니다. 넘으면 처음 것만 표시한다고 알립니다." }
+  - { text: "Panel", translation: "패널" }
+  - { text: "What is drawn for each value, which it reads as `repeat.<dimension>`.", translation: "값마다 그릴 내용으로, 값을 `repeat.<dimension>`으로 읽습니다." }
+  - { text: "Cell", translation: "셀" }
+  - { text: "One cell of a grid of 12 columns, with how many of them it takes on a wide and on a narrow page.", translation: "12열 그리드의 셀 하나와, 넓은 페이지와 좁은 페이지에서 차지하는 열 수입니다." }
+  - { text: "Content", translation: "내용" }
+  - { text: "What the cell holds.", translation: "셀에 담긴 내용입니다." }
+  - { text: "How many of the 12 columns the cell takes.", translation: "셀이 12열 중 차지하는 열 수입니다." }
+  - { text: "Compact columns", translation: "좁은 페이지의 열 수" }
+  - { text: "How many of the 12 columns the cell takes on a narrow page, whatever `columns` says.", translation: "좁은 페이지에서 셀이 12열 중 차지하는 열 수로, `columns` 값과 무관합니다." }
+  - { text: "Section panel", translation: "섹션 패널" }
+  - { text: "Panels grouped under a title that folds them away. A folded section reads nothing until it is opened.", translation: "접을 수 있는 제목 아래 묶은 패널입니다. 접힌 섹션은 열기 전까지 아무것도 읽지 않습니다." }
+  - { text: "Open", translation: "열림" }
+  - { text: "Whether it starts unfolded.", translation: "처음에 펼쳐져 있는지 정합니다." }
+  - { text: "Cells", translation: "셀 목록" }
+  - { text: "The grid of the section.", translation: "섹션의 그리드입니다." }
+  - { text: "One cell of the grid, the panel in it and how many of the 12 columns it takes.", translation: "그리드의 셀 하나와 그 안의 패널, 12열 중 차지하는 열 수입니다." }
+  - { text: "What the cell shows.", translation: "셀이 보여 주는 내용입니다." }
+  - { text: "Tabs panel", translation: "탭 패널" }
+  - { text: "Several grids of panels in one place, one chosen at a time by its tab. Only the chosen one is read.", translation: "한곳에 있는 여러 패널 그리드로, 탭으로 한 번에 하나씩 고릅니다. 고른 것만 읽습니다." }
+  - { text: "The tabs, in order.", translation: "탭으로, 순서대로입니다." }
+  - { text: "What the tab says, over the dashboard's `parameters`.", translation: "탭에 표시할 말로, 대시보드의 `parameters`를 쓸 수 있습니다." }
+  - { text: "The grid under the tab.", translation: "탭 아래의 그리드입니다." }
+  - { text: "Text control", translation: "텍스트 컨트롤" }
+  - { text: "Enters a text, such as part of a name to search for.", translation: "찾을 이름의 일부 같은 텍스트를 입력합니다." }
+  - { text: "Text panel", translation: "텍스트 패널" }
+  - { text: "A note on a dashboard, written in Markdown: an explanation, a contact, a link. Its text may read the dashboard's parameters.", translation: "Markdown으로 쓴 대시보드의 메모로, 설명, 연락처, 링크 등입니다. 대시보드의 매개변수를 읽을 수 있습니다." }
+  - { text: "The note as Markdown, over the dashboard's `parameters`.", translation: "Markdown 메모로, 대시보드의 `parameters`를 쓸 수 있습니다." }
+  - { text: "Toggle control", translation: "전환 컨트롤" }
+  - { text: "Switches a parameter between true and false.", translation: "매개변수를 참과 거짓 사이에서 전환합니다." }
+  - { text: "Date range presets", translation: "기간 목록" }
+  - { text: "A shareable list of named date ranges — today, this week, last month, this quarter, a half-year, a fixed period, all time — offered by date range fields and filters alike, with the presets pinned to begin with, a default, the day a week starts on, and where each viewer's own pins and default are kept so a pin made in one control shows in every other.", translation: "오늘, 이번 주, 지난달, 이번 분기, 반기, 고정 기간, 전체 기간처럼 이름이 있는 기간의 공유 목록으로, 날짜 범위 필드와 필터가 함께 제공합니다. 처음 고정할 항목, 기본값, 한 주의 시작 요일, 보는 사람마다의 고정과 기본값을 보관할 곳을 정하며, 한 컨트롤에서 고정한 것이 모든 컨트롤에 나타납니다." }
+  - { text: "Items", translation: "항목" }
+  - { text: "The presets, in the order drawn. Each runs from the start of its `from` through the end of its `to`; an omitted bound is open.", translation: "그리는 순서대로의 기간입니다. 각각 `from`의 시작부터 `to`의 끝까지이며, 생략한 쪽은 제한이 없습니다." }
+  - { text: "What a control holds and a default names, letters and digits.", translation: "컨트롤이 보관하고 기본값이 가리키는 이름으로, 문자와 숫자입니다." }
+  - { text: "How the preset is shown.", translation: "기간을 표시하는 이름입니다." }
+  - { text: "The first day, or the period whose start it is.", translation: "첫날 또는 그 시작이 되는 기간입니다." }
+  - { text: "The last day, or the period whose end it is.", translation: "마지막 날 또는 그 끝이 되는 기간입니다." }
+  - { text: "The name of the preset a control starts at when nothing else chooses one.", translation: "다른 선택이 없을 때 컨트롤이 시작하는 기간의 이름입니다." }
+  - { text: "Initial pins", translation: "처음 고정" }
+  - { text: "The names of the presets pinned until a viewer changes them, drawn in `items` order. Omitted, every preset is pinned.", translation: "보는 사람이 바꾸기 전까지 고정할 기간의 이름으로, `items` 순서로 그립니다. 생략하면 모두 고정합니다." }
+  - { text: "Week start", translation: "한 주의 시작" }
+  - { text: "The day a week begins on, for a `week` bound, stepping and week numbers.", translation: "한 주가 시작하는 요일로, `week` 경계와 이동, 주 번호에 씁니다." }
+  - { text: "State", translation: "상태" }
+  - { text: "Where each viewer's pins and default are kept; presets naming one `key` share them. Omitted, in memory, per control.", translation: "보는 사람마다의 고정과 기본값을 보관할 곳이며, `key`가 같은 목록은 이를 공유합니다. 생략하면 컨트롤마다 메모리에 보관합니다." }
+  - { text: "Key", translation: "키" }
+  - { text: "The name they are kept under, letters and digits.", translation: "보관할 때 쓰는 이름으로, 문자와 숫자입니다." }
+  - { text: "Store", translation: "저장소" }
+  - { text: "Where they are stored between visits.", translation: "방문 사이에 보관하는 곳입니다." }
+  - { text: "Periods before the one holding now (negative) or after it.", translation: "현재가 속한 기간보다 앞(음수) 또는 뒤의 기간 수입니다." }
+  - { text: "Navigate", translation: "이동" }
+  - { text: "Goes to an address: a page of the application, a path built from the record or page values in scope, or an outside https, http or mailto address. An address that does not resolve goes nowhere.", translation: "주소로 이동합니다. 애플리케이션의 페이지, 레코드나 페이지의 값으로 만든 경로, 외부 https, http, mailto 주소입니다. 확인되지 않는 주소는 아무 데로도 이동하지 않습니다." }
+  - { text: "Address", translation: "주소" }
+  - { text: "Where it goes, its values read from the roots bound where it is written.", translation: "이동할 곳으로, 값은 쓰인 위치에서 사용할 수 있는 데이터에서 읽습니다." }
+  - { text: "Path", translation: "경로" }
+  - { text: "The address: a path template whose `\\{name\\}` segments `pathParams` fills, an expression over data holding a whole address, the page it leads to, or a router, meaning its page at `/`.", translation: "주소로, `\\{name\\}` 부분을 `pathParams`가 채우는 경로 틀, 전체 주소를 주는 식, 이동할 페이지, 또는 라우터(그 `/` 페이지)입니다." }
+  - { text: "Path parameters", translation: "경로 매개변수" }
+  - { text: "The value of each `\\{name\\}` segment of `path`: an expression over a root in scope, or a fixed value. One that holds nothing leaves the address unresolved.", translation: "`path`의 각 `\\{name\\}` 부분의 값으로, 식 또는 고정 값입니다. 비어 있으면 주소가 확인되지 않습니다." }
+  - { text: "Query parameters", translation: "쿼리 매개변수" }
+  - { text: "Parameters appended to the address in the order written: an expression over a root in scope, or a fixed value. A list repeats its key; null and an empty list are left out.", translation: "쓴 순서대로 주소에 붙이는 매개변수로, 식 또는 고정 값입니다. 목록은 키를 반복하고, null과 빈 목록은 생략합니다." }
+  - { text: "Area mark", translation: "영역" }
+  - { text: "A filled area under a line, stacked or not, or between two values such as the bounds of an estimate.", translation: "선 아래를 채운 영역으로, 쌓거나 쌓지 않을 수 있고, 추정의 상한과 하한 같은 두 값 사이도 채웁니다." }
+  - { text: "X", translation: "X" }
+  - { text: "The horizontal position.", translation: "가로 위치입니다." }
+  - { text: "Y", translation: "Y" }
+  - { text: "The vertical position.", translation: "세로 위치입니다." }
+  - { text: "Second Y", translation: "두 번째 Y" }
+  - { text: "The other edge of the area. Omitted, zero, or the area it is stacked on.", translation: "영역의 다른 쪽 끝입니다. 생략하면 0 또는 아래에 쌓인 영역입니다." }
+  - { text: "Colour", translation: "색상" }
+  - { text: "What tells one series from another, or the value a colour stands for.", translation: "계열을 구분하는 것 또는 색상이 나타내는 값입니다." }
+  - { text: "Stack", translation: "쌓기" }
+  - { text: "How areas at one position share it: on top of each other (`zero`), as shares of the whole (`normalize`), or overlapping (`none`). Omitted, `zero` where `color` is given.", translation: "같은 위치의 영역을 두는 방식입니다. 위로 쌓기(`zero`), 전체에 대한 비율(`normalize`), 겹치기(`none`). 생략하면 `color`가 있을 때 `zero`입니다." }
+  - { text: "Channel", translation: "채널" }
+  - { text: "One visual property of a mark, an expression over the drawn `row` or a fixed value.", translation: "마크의 시각 속성 하나로, 그리는 `row`에 대한 식 또는 고정 값입니다." }
+  - { text: "Band scale", translation: "띠 척도" }
+  - { text: "A strip per category, as bars and heatmap cells take.", translation: "범주마다 하나씩 두는 띠로, 막대와 히트맵 셀에 씁니다." }
+  - { text: "The heading of the axis or legend. Omitted, the title of the property the channel reads.", translation: "축이나 범례의 제목입니다. 생략하면 채널이 읽는 속성의 제목입니다." }
+  - { text: "Domain", translation: "값 범위" }
+  - { text: "The categories, in order. Omitted, those of the data in the order they come.", translation: "범주로, 순서대로입니다. 생략하면 데이터에 나온 순서입니다." }
+  - { text: "Padding", translation: "간격" }
+  - { text: "The share of each step left empty, from 0 to 1.", translation: "각 단계에서 비워 두는 비율로, 0에서 1까지입니다." }
+  - { text: "Opposite side", translation: "반대쪽" }
+  - { text: "Whether the axis stands on the other side: at the right, or at the top.", translation: "축을 반대쪽인 오른쪽이나 위쪽에 둘지 정합니다." }
+  - { text: "Bar mark", translation: "막대 마크" }
+  - { text: "Bars, growing from the category or time axis: upright, lying, stacked or side by side.", translation: "범주 축이나 시간 축에서 뻗는 막대로, 세로, 가로, 쌓기, 나란히 두기가 있습니다." }
+  - { text: "How bars at one position share it: on top of each other (`zero`), as shares of the whole (`normalize`), or side by side (`none`). Omitted, `zero` where `color` is given.", translation: "같은 위치의 막대를 두는 방식입니다. 위로 쌓기(`zero`), 전체에 대한 비율(`normalize`), 나란히(`none`). 생략하면 `color`가 있을 때 `zero`입니다." }
+  - { text: "Box plot mark", translation: "상자 그림 마크" }
+  - { text: "The spread of many values per category: the middle half as a box, whiskers to the usual extremes, outliers as dots.", translation: "범주마다 많은 값의 분포로, 가운데 절반은 상자, 일반적인 양 끝까지는 수염, 이상값은 점으로 그립니다." }
+  - { text: "Candlestick mark", translation: "캔들스틱 마크" }
+  - { text: "The open, high, low and close of a price per period, the body coloured by whether it rose or fell.", translation: "기간별 가격의 시가, 고가, 저가, 종가로, 몸통 색은 올랐는지 내렸는지를 나타냅니다." }
+  - { text: "The period.", translation: "기간입니다." }
+  - { text: "The first price.", translation: "첫 가격입니다." }
+  - { text: "High", translation: "고가" }
+  - { text: "The highest price.", translation: "가장 높은 가격입니다." }
+  - { text: "Low", translation: "저가" }
+  - { text: "The lowest price.", translation: "가장 낮은 가격입니다." }
+  - { text: "The last price.", translation: "마지막 가격입니다." }
+  - { text: "Custom chart", translation: "사용자 지정 차트" }
+  - { text: "A whole chart drawn by a function a library ships, from the channels and settings given here.", translation: "라이브러리의 함수가 여기서 지정한 채널과 설정으로 그리는 전체 차트입니다." }
+  - { text: "The published drawing function.", translation: "게시된 그리기 함수입니다." }
+  - { text: "Channels", translation: "채널 목록" }
+  - { text: "The values the function reads of a row, by name.", translation: "함수가 행에서 읽는 값으로, 이름별입니다." }
+  - { text: "Properties", translation: "설정 항목" }
+  - { text: "The settings the function takes, held to what it declares.", translation: "함수가 받는 설정으로, 함수의 선언에 맞는지 확인합니다." }
+  - { text: "Column", translation: "열 항목" }
+  - { text: "One value read from the row, with the heading and the number format it is shown with.", translation: "행에서 읽는 값 하나와 그 머리글, 숫자 형식입니다." }
+  - { text: "What is shown, an expression over the drawn `row`.", translation: "표시할 내용으로, 그리는 `row`에 대한 식입니다." }
+  - { text: "Header", translation: "머리글" }
+  - { text: "What it is headed by. Omitted, the title of the property `value` reads, or nothing.", translation: "머리글입니다. 생략하면 `value`가 읽는 속성의 제목이거나 없음입니다." }
+  - { text: "Format", translation: "형식" }
+  - { text: "How a number is written. Omitted, as its measure says.", translation: "숫자를 쓰는 방식입니다. 생략하면 측정값의 지정을 따릅니다." }
+  - { text: "What the number measures: `percent` takes a ratio (1 is 100 %), `bytes` a count of bytes, `duration` a number of seconds, and a currency code an amount of that currency.", translation: "숫자가 나타내는 것입니다. `percent`는 비율(1이 100 %), `bytes`는 바이트 수, `duration`은 초 수, 통화 코드는 그 통화의 금액입니다." }
+  - { text: "Decimals", translation: "소수 자릿수" }
+  - { text: "How many fraction digits are written; left out, the unit and language decide.", translation: "쓸 소수 자릿수입니다. 생략하면 단위와 언어가 정합니다." }
+  - { text: "Compact", translation: "축약" }
+  - { text: "Shortens a large number, as in 1.2M.", translation: "큰 숫자를 1.2M처럼 줄입니다." }
+  - { text: "Suffix", translation: "접미사" }
+  - { text: "A text written right after the number, its leading space included.", translation: "숫자 바로 뒤에 쓰는 텍스트로, 앞의 공백도 포함합니다." }
+  - { text: "Custom mark", translation: "사용자 지정 마크" }
+  - { text: "A layer drawn by a function a library ships, from the channels and settings given here.", translation: "라이브러리의 함수가 여기서 지정한 채널과 설정으로 그리는 레이어입니다." }
+  - { text: "Mark", translation: "마크 이름" }
+  - { text: "Diverging scale", translation: "발산 척도" }
+  - { text: "Two colours meeting at a middle value, for being above or below it: profit and loss, over and under target.", translation: "가운데 값에서 만나는 두 색으로, 손익이나 목표 초과와 미달처럼 그 값보다 위인지 아래인지 나타냅니다." }
+  - { text: "The values the scale covers, and the one where the colours meet.", translation: "척도가 포함하는 값과 색이 만나는 값입니다." }
+  - { text: "Minimum", translation: "최솟값" }
+  - { text: "The smallest value covered. Omitted or null, the data's own.", translation: "포함하는 가장 작은 값입니다. 생략하거나 null이면 데이터의 값입니다." }
+  - { text: "The smallest value covered. Omitted or null, the data's own, and with bars or areas the power below it.", translation: "포함하는 가장 작은 값입니다. 생략하거나 null이면 데이터의 값이고, 막대나 영역에서는 그 아래의 거듭제곱입니다." }
+  - { text: "Midpoint", translation: "중간점" }
+  - { text: "Where the two colours meet, which the scale covers whatever its ends are. Null, at 0.", translation: "두 색이 만나는 곳으로, 양 끝이 어디든 척도는 이 값을 포함합니다. null이면 0입니다." }
+  - { text: "Maximum", translation: "최댓값" }
+  - { text: "The largest value covered. Omitted or null, the data's own.", translation: "포함하는 가장 큰 값입니다. 생략하거나 null이면 데이터의 값입니다." }
+  - { text: "How its numbers are written. Omitted, as the measure says.", translation: "척도의 숫자를 쓰는 방식입니다. 생략하면 측정값의 지정을 따릅니다." }
+  - { text: "Steps of a process, one row per step in order, each with the share kept from the step before: sign-ups, checkouts, pipelines.", translation: "과정의 단계로, 단계마다 한 행씩 순서대로 두고 앞 단계에서 남은 비율을 보여 줍니다. 가입, 결제, 영업 등입니다." }
+  - { text: "Category", translation: "범주" }
+  - { text: "The name of a step.", translation: "단계의 이름입니다." }
+  - { text: "How many reached it.", translation: "그 단계에 이른 수입니다." }
+  - { text: "How the value is written. Omitted, as its measure says.", translation: "값을 쓰는 방식입니다. 생략하면 측정값의 지정을 따릅니다." }
+  - { text: "One value between two bounds, with bands such as behind and on track. Drawn from the first row.", translation: "두 한계 사이의 값 하나로, '지연', '정상' 같은 구간을 둘 수 있습니다. 첫 행에서 그립니다." }
+  - { text: "The value shown.", translation: "표시할 값입니다." }
+  - { text: "The lower bound.", translation: "하한입니다." }
+  - { text: "The upper bound.", translation: "상한입니다." }
+  - { text: "Thresholds", translation: "임계값 목록" }
+  - { text: "The bands between the bounds, ascending by `from`.", translation: "한계 사이의 구간으로, `from` 오름차순입니다." }
+  - { text: "Threshold", translation: "임계값" }
+  - { text: "A band of values, from a bound up to the next one, with the colour and the name it is shown by.", translation: "한 경계부터 다음 경계까지의 값 구간과, 표시할 색상과 이름입니다." }
+  - { text: "The smallest value of the band.", translation: "구간의 가장 작은 값입니다." }
+  - { text: "The colour of the band.", translation: "구간의 색상입니다." }
+  - { text: "The band's name, so colour is never its only sign.", translation: "구간의 이름으로, 색상만이 유일한 표시가 되지 않게 합니다." }
+  - { text: "Geographic coordinates", translation: "지리 좌표" }
+  - { text: "Draws on a map: longitudes and latitudes through a projection, fitted to what is drawn.", translation: "지도에 그립니다. 경도와 위도를 그리는 내용에 맞춘 투영으로 나타냅니다." }
+  - { text: "Projection", translation: "투영법" }
+  - { text: "How the globe is laid flat: keeping directions (`mercator`), areas (`equal-earth`), or neither exactly.", translation: "지구를 평면에 펴는 방식입니다. 방향 유지(`mercator`), 면적 유지(`equal-earth`), 또는 둘 다 정확히는 유지하지 않음." }
+  - { text: "Interval selection", translation: "범위 선택" }
+  - { text: "Brushing along an axis writes the two ends of the chosen range to two parameters, as a time zoom does.", translation: "축을 따라 끌면 고른 범위의 양 끝을 두 매개변수에 씁니다. 시간 확대와 같습니다." }
+  - { text: "The axis brushed.", translation: "끌어서 고르는 축입니다." }
+  - { text: "The parameter written with the range's start.", translation: "범위의 시작을 쓸 매개변수입니다." }
+  - { text: "The parameter written with the range's end.", translation: "범위의 끝을 쓸 매개변수입니다." }
+  - { text: "Line mark", translation: "선 마크" }
+  - { text: "A line through the rows of each series, in the order of its horizontal axis.", translation: "각 계열의 행을 가로축 순서로 잇는 선입니다." }
+  - { text: "Linear scale", translation: "선형 척도" }
+  - { text: "Equal steps for equal differences, the usual scale of numbers.", translation: "같은 차이를 같은 간격으로 나타내는 숫자의 일반적인 척도입니다." }
+  - { text: "The values the scale covers. Omitted, those of the data.", translation: "척도가 포함하는 값입니다. 생략하면 데이터의 값입니다." }
+  - { text: "Ticks", translation: "눈금" }
+  - { text: "About how many ticks the axis has. Omitted, as many as fit.", translation: "축의 대략적인 눈금 수입니다. 생략하면 들어가는 만큼입니다." }
+  - { text: "Logarithmic scale", translation: "로그 척도" }
+  - { text: "Equal steps for equal ratios, for values spanning several powers. It has no place for zero or below.", translation: "같은 비율을 같은 간격으로 나타내며, 자릿수가 크게 다른 값에 씁니다. 0 이하는 놓을 수 없습니다." }
+  - { text: "Base", translation: "밑" }
+  - { text: "The ratio between two main ticks.", translation: "주 눈금 사이의 비율입니다." }
+  - { text: "Things and the links between them, linked ones drawn close together. One picture is drawn for the same rows wherever it is shown.", translation: "대상과 그 사이의 연결로, 연결된 것끼리 가깝게 그립니다. 같은 행이면 어디서나 같은 그림이 됩니다." }
+  - { text: "Source", translation: "출발" }
+  - { text: "One end of a link.", translation: "연결의 한쪽 끝입니다." }
+  - { text: "Target", translation: "도착" }
+  - { text: "The other end.", translation: "다른 쪽 끝입니다." }
+  - { text: "How strong the link is. Omitted, every link is as strong.", translation: "연결의 세기입니다. 생략하면 모두 같은 세기입니다." }
+  - { text: "Ordinal scale", translation: "순서 척도" }
+  - { text: "A fixed colour per category, such as a brand's own colour for each region.", translation: "지역마다 브랜드 고유 색처럼 범주마다 정해진 색상입니다." }
+  - { text: "Colours", translation: "색상 목록" }
+  - { text: "The colour of a category, by its value. One left out takes the next colour of the palette.", translation: "값별 범주의 색상입니다. 빠진 범주는 팔레트의 다음 색을 씁니다." }
+  - { text: "Values crossed by two sets of categories: regions down the side, months across the top, revenue in each cell.", translation: "두 범주 집합이 교차하는 값으로, 옆에는 지역, 위에는 월, 각 셀에는 매출을 둡니다." }
+  - { text: "Rows", translation: "행 목록" }
+  - { text: "The categories down the side, outermost first.", translation: "옆에 놓인 범주로, 가장 바깥쪽부터입니다." }
+  - { text: "The categories across the top, outermost first.", translation: "위에 놓인 범주로, 가장 바깥쪽부터입니다." }
+  - { text: "Values", translation: "값 목록" }
+  - { text: "What each cell shows.", translation: "각 셀이 보여 주는 내용입니다." }
+  - { text: "Plot", translation: "축 차트" }
+  - { text: "Layers of marks over shared axes: a bar chart with a target line, a heatmap, a pie, a map, small multiples. Marks are drawn in order, and each channel is read from the drawn row.", translation: "공유 축 위의 마크 레이어로, 목표선이 있는 막대, 히트맵, 원형, 지도, 작은 차트 모음 등입니다. 마크는 순서대로 그리고, 각 채널은 그리는 행에서 읽습니다." }
+  - { text: "The layers, drawn in order.", translation: "레이어로, 순서대로 그립니다." }
+  - { text: "Scales", translation: "척도" }
+  - { text: "The scale of a channel, shared by every mark. Omitted, each follows the type of its values.", translation: "모든 마크가 공유하는 채널의 척도입니다. 생략하면 값의 형식을 따릅니다." }
+  - { text: "The scale of the horizontal axis.", translation: "가로축의 척도입니다." }
+  - { text: "The scale of the vertical axis.", translation: "세로축의 척도입니다." }
+  - { text: "The scale of the colours.", translation: "색상의 척도입니다." }
+  - { text: "Size", translation: "크기" }
+  - { text: "The scale of the point sizes.", translation: "점 크기의 척도입니다." }
+  - { text: "Coordinates", translation: "좌표계" }
+  - { text: "The space the marks are drawn in. Omitted, a horizontal and a vertical axis.", translation: "마크를 그리는 공간입니다. 생략하면 가로축과 세로축입니다." }
+  - { text: "Facet", translation: "분할" }
+  - { text: "Repeats the plot for each value of a channel, all sharing their scales.", translation: "채널의 값마다 차트를 반복하며, 척도를 공유합니다." }
+  - { text: "Row", translation: "행" }
+  - { text: "One plot below another for each value.", translation: "값마다 차트를 하나씩 아래로 놓습니다." }
+  - { text: "One plot beside another for each value.", translation: "값마다 차트를 하나씩 옆으로 놓습니다." }
+  - { text: "Legend", translation: "범례" }
+  - { text: "Where the legend stands, drawn when a mark has a colour channel.", translation: "범례의 위치로, 마크에 색상 채널이 있을 때 그립니다." }
+  - { text: "Selections", translation: "선택" }
+  - { text: "What pressing or brushing the plot chooses.", translation: "차트를 누르거나 끌어서 고르는 것입니다." }
+  - { text: "Point mark", translation: "점 마크" }
+  - { text: "A dot per row, sized and coloured by its values: scatter plots, bubble charts, the latest value of a line.", translation: "행마다 점 하나로, 크기와 색상은 값에 따릅니다. 산점도, 거품형 차트, 선의 최신 값 등입니다." }
+  - { text: "What the area of the dot stands for.", translation: "점의 면적이 나타내는 것입니다." }
+  - { text: "Point scale", translation: "점 척도" }
+  - { text: "An evenly spaced place per category, without a width of its own.", translation: "범주마다 같은 간격으로 놓인 자리로, 자체 너비는 없습니다." }
+  - { text: "Point selection", translation: "점 선택" }
+  - { text: "Pressing one datum writes its value to a parameter, and pressing it again clears it.", translation: "데이터를 누르면 그 값을 매개변수에 쓰고, 다시 누르면 지웁니다." }
+  - { text: "What a pressed datum writes.", translation: "누른 데이터가 쓰는 값입니다." }
+  - { text: "Polar coordinates", translation: "극좌표" }
+  - { text: "Draws around a centre: pies and rings of slices, bars as wedges, lines as radar charts.", translation: "중심 둘레에 그립니다. 조각으로 된 원형과 고리, 쐐기 모양 막대, 방사형 선입니다." }
+  - { text: "Inner radius", translation: "안쪽 반지름" }
+  - { text: "How much of the radius is left empty in the middle, from 0, a pie, to 1.", translation: "가운데 비워 둘 반지름의 비율로, 0(원형)에서 1까지입니다." }
+  - { text: "Rectangle mark", translation: "사각형 마크" }
+  - { text: "A filled cell per row where a column and a line meet, coloured by its value: heatmaps, calendars.", translation: "열과 행이 만나는 곳을 행마다 채운 셀로, 값으로 색을 입힙니다. 히트맵, 달력 등입니다." }
+  - { text: "Rule mark", translation: "직선 마크" }
+  - { text: "A straight line across the plot: a target, a limit, a release. It stands at `x`, lies at `y`, or both.", translation: "차트를 가로지르는 직선으로, 목표, 한도, 출시 등입니다. `x`에 서거나 `y`에 놓이거나 둘 다입니다." }
+  - { text: "Where an upright line stands.", translation: "세로선의 위치입니다." }
+  - { text: "Where a level line lies.", translation: "가로선의 위치입니다." }
+  - { text: "What is written at the line.", translation: "선 옆에 쓰는 내용입니다." }
+  - { text: "How numbers in the label are written. Omitted, as their measure says.", translation: "레이블의 숫자를 쓰는 방식입니다. 생략하면 측정값의 지정을 따릅니다." }
+  - { text: "Sankey", translation: "산키 다이어그램" }
+  - { text: "Flows between stages, each link as wide as the amount that takes it: where visitors go, where money ends up.", translation: "단계 사이의 흐름으로, 연결의 너비는 지나는 양과 같습니다. 방문자의 이동, 돈의 흐름 등입니다." }
+  - { text: "Where a flow starts.", translation: "흐름이 시작하는 곳입니다." }
+  - { text: "Where it ends.", translation: "흐름이 끝나는 곳입니다." }
+  - { text: "How wide it is.", translation: "흐름의 너비입니다." }
+  - { text: "Sector mark", translation: "부채꼴 마크" }
+  - { text: "Slices of a circle, each as wide as its share of the total. In polar coordinates it draws a pie or a ring.", translation: "원의 조각으로, 너비는 전체에 대한 비율과 같습니다. 극좌표에서는 원형이나 고리가 됩니다." }
+  - { text: "Angle", translation: "각도" }
+  - { text: "How wide a slice is.", translation: "조각의 너비입니다." }
+  - { text: "How the figure behind the angle is written. Omitted, as its measure says.", translation: "각도가 나타내는 수치를 쓰는 방식입니다. 생략하면 측정값의 지정을 따릅니다." }
+  - { text: "Sequential scale", translation: "순차 척도" }
+  - { text: "One colour from pale to strong as the value grows, for amounts such as visits per day.", translation: "값이 커질수록 옅은 색에서 짙은 색이 되는 한 가지 색으로, 하루 방문 수 같은 양에 씁니다." }
+  - { text: "Shape mark", translation: "도형 마크" }
+  - { text: "The outlines of a map, each coloured by the row naming it: sales by country, incidents by district. A row naming no outline is left to the table of values.", translation: "지도의 윤곽으로, 그것을 가리키는 행의 값으로 색을 입힙니다. 국가별 매출, 구역별 사건 등입니다. 윤곽을 가리키지 않는 행은 값 표에만 나타납니다." }
+  - { text: "Shapes", translation: "도형 목록" }
+  - { text: "The outlines drawn.", translation: "그릴 윤곽입니다." }
+  - { text: "Which outline a row is about, as the outlines' own key names it.", translation: "행이 어느 윤곽에 관한 것인지, 윤곽 자체의 키로 가리킵니다." }
+  - { text: "Stat", translation: "주요 수치" }
+  - { text: "One figure in large type, with the change from another one, such as the same period a year ago, and the name of the band it falls in, such as healthy or too slow. Drawn from the first row.", translation: "큰 글자의 수치 하나로, 전년 같은 기간 등 다른 수치와의 변화와, '정상', '너무 느림'처럼 속한 구간의 이름을 함께 보여 줍니다. 첫 행에서 그립니다." }
+  - { text: "The figure shown.", translation: "표시할 수치입니다." }
+  - { text: "Compared to", translation: "비교 대상" }
+  - { text: "The figure the change is counted from. Omitted, or null, no change is shown.", translation: "변화를 세는 기준 수치입니다. 생략하거나 null이면 변화를 표시하지 않습니다." }
+  - { text: "The bands the figure can fall in, ascending by `from`. The name of the one it is in is written under it. Omitted, no band is shown.", translation: "수치가 속할 수 있는 구간으로, `from` 오름차순입니다. 속한 구간의 이름이 아래에 쓰입니다. 생략하면 구간을 표시하지 않습니다." }
+  - { text: "How the figure is written. Omitted, as its measure says.", translation: "수치를 쓰는 방식입니다. 생략하면 측정값의 지정을 따릅니다." }
+  - { text: "Nested rings around a centre, each arc as long as its share of the total: a hierarchy read from the inside out.", translation: "중심 둘레의 겹친 고리로, 호의 길이는 전체에 대한 비율과 같습니다. 안쪽에서부터 읽는 계층입니다." }
+  - { text: "Levels", translation: "수준" }
+  - { text: "The hierarchy, outermost first, one channel per level.", translation: "계층으로, 가장 바깥쪽부터이며 수준마다 채널이 하나입니다." }
+  - { text: "The length of an arc.", translation: "호의 길이입니다." }
+  - { text: "The rows themselves, one line each, with chosen columns, headings and number formats.", translation: "행 자체로, 고른 열, 머리글, 숫자 형식으로 한 줄씩 보여 줍니다." }
+  - { text: "The columns, in order.", translation: "열로, 순서대로입니다." }
+  - { text: "Text mark", translation: "텍스트 마크" }
+  - { text: "A text per row at a position: the value above a bar, a note at a date.", translation: "행마다 한 위치에 놓는 텍스트로, 막대 위의 값, 날짜 옆의 메모 등입니다." }
+  - { text: "What is written at the position.", translation: "그 위치에 쓰는 내용입니다." }
+  - { text: "How the text is written where it is a number. Omitted, as its measure says.", translation: "텍스트가 숫자일 때 쓰는 방식입니다. 생략하면 측정값의 지정을 따릅니다." }
+  - { text: "Threshold scale", translation: "임계값 척도" }
+  - { text: "A colour and a name per band of values, such as low, medium and high.", translation: "낮음, 보통, 높음처럼 값 구간마다의 색상과 이름입니다." }
+  - { text: "The bands, ascending by `from`.", translation: "구간으로, `from` 오름차순입니다." }
+  - { text: "Time scale", translation: "시간 척도" }
+  - { text: "Dates and times, with ticks at whole days, weeks, months or years.", translation: "날짜와 시간으로, 일, 주, 월, 연 단위에 눈금을 둡니다." }
+  - { text: "The earliest instant covered. Omitted or null, the data's own.", translation: "포함하는 가장 이른 시점입니다. 생략하거나 null이면 데이터의 값입니다." }
+  - { text: "The latest instant covered. Omitted or null, the data's own.", translation: "포함하는 가장 늦은 시점입니다. 생략하거나 null이면 데이터의 값입니다." }
+  - { text: "Nested rectangles, each as large as its share of the total: what makes up a whole, by category and subcategory.", translation: "겹친 사각형으로, 크기는 전체에 대한 비율과 같습니다. 범주와 하위 범주별로 전체의 구성을 보여 줍니다." }
+  - { text: "The size of a rectangle.", translation: "사각형의 크기입니다." }
+  - { text: "Minute", translation: "분" }
+  - { text: "Hour", translation: "시간" }
+  - { text: "Day", translation: "일" }
+  - { text: "Week", translation: "주" }
+  - { text: "Month", translation: "월" }
+  - { text: "Quarter", translation: "분기" }
+  - { text: "Year", translation: "연도" }
+  - { text: "Automatic", translation: "자동" }
+  - { text: "Percent", translation: "백분율" }
+  - { text: "Bytes", translation: "바이트" }
+  - { text: "Duration", translation: "소요 시간" }
+  - { text: "Half-year", translation: "반기" }
+  - { text: "Ascending", translation: "오름차순" }
+  - { text: "Descending", translation: "내림차순" }
+  - { text: "equals", translation: "같음" }
+  - { text: "contains", translation: "포함" }
+  - { text: "is more than", translation: "보다 큼" }
+  - { text: "is at least", translation: "이상" }
+  - { text: "is less than", translation: "보다 작음" }
+  - { text: "is at most", translation: "이하" }
+  - { text: "is one of", translation: "다음 중 하나" }
+  - { text: "is absent", translation: "값 없음" }
+  - { text: "Monday", translation: "월요일" }
+  - { text: "Saturday", translation: "토요일" }
+  - { text: "Sunday", translation: "일요일" }
+  - { text: "On top of each other", translation: "위로 쌓기" }
+  - { text: "As shares of the whole", translation: "전체에 대한 비율" }
+  - { text: "Not stacked", translation: "쌓지 않음" }
+  - { text: "Mercator", translation: "메르카토르" }
+  - { text: "Equal Earth", translation: "Equal Earth" }
+  - { text: "Equirectangular", translation: "등장방형" }
+  - { text: "Natural Earth", translation: "Natural Earth" }
+  - { text: "Horizontal axis", translation: "가로축" }
+  - { text: "Vertical axis", translation: "세로축" }
+  - { text: "At the right", translation: "오른쪽" }
+  - { text: "At the bottom", translation: "아래쪽" }
+  - { text: "No legend", translation: "범례 없음" }

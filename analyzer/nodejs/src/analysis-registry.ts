@@ -1,9 +1,9 @@
-import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
+import { RuntimeError, type ResourceDefinition, type ResourceManifest } from "@telorun/sdk";
 import { listRequests } from "./declaration-requests.js";
 import { AliasResolver } from "./alias-resolver.js";
 import { KERNEL_BUILTINS } from "./builtins.js";
 import { readCelEnvironment, type CelEnvironmentShape } from "./cel-environment-document.js";
-import { rolesUnder } from "./role-roster.js";
+import { isRosterEntry, rolesUnder } from "./role-roster.js";
 import type { BuildModuleGraphOptions, ModuleGraphDeps } from "./module-graph.js";
 import { choiceScopeOf } from "./choice-scope.js";
 import { ManifestAnalysis } from "./manifest-analysis.js";
@@ -18,6 +18,10 @@ import {
   type DerivedSlotContext,
 } from "./derived-slots.js";
 import { isInstantiableDefinition } from "./instantiable-kind.js";
+import { canonicalKindName } from "./kind-spelling.js";
+import { preparedInlineKinds, withTagsAsWritten } from "./prepared-document-kinds.js";
+import { withSpelledAnnotationKinds } from "./resolve-schema-ref-kinds.js";
+import { selfContainedSchema } from "./self-contained-schema.js";
 import { computeSuggestKind, computeValidUserFacingKinds } from "./kind-suggest.js";
 import { visitManifest as runVisitManifest, type ManifestVisitor } from "./manifest-visitor.js";
 import {
@@ -28,7 +32,7 @@ import {
   type CelEvalMode,
   type CelEvalSites,
 } from "./eval-paths.js";
-import { type ContractDirection, type DefResolver } from "./extends-resolution.js";
+import { ancestorChain, type ContractDirection, type DefResolver } from "./extends-resolution.js";
 import { projectionModules, resolveContract, resolveNamedShape } from "./invocation-contract.js";
 import { judgeWithoutShapes } from "./schema-validation.js";
 import { judgeComparison } from "./schema-judge.js";
@@ -101,6 +105,19 @@ export interface AnalysisRegistryScope {
  */
 /** What a whole-resource schema validation reports, as a write site reads it. */
 type WriteIssues = readonly { path: string; message: string }[];
+
+/** A kind a stored document may declare inline. */
+export interface PreparedDocumentKind {
+  /** As the document writes it. */
+  readonly kind: string;
+  /** The kinds it extends, nearest first, without its built-in role. */
+  readonly extends: readonly string[];
+  readonly description?: string;
+  /** Its author-facing schema, beside the envelope's `kind` and `metadata`:
+   *  self-contained, the kinds its annotations name written as `kind` is, each
+   *  tagged value `{ __tagged, engine, source }`. */
+  readonly schema: Record<string, any>;
+}
 
 export class AnalysisRegistry {
   private readonly defs: DefinitionRegistry;
@@ -1024,6 +1041,60 @@ export class AnalysisRegistry {
       }
     }
     return Array.from(out);
+  }
+
+  /**
+   * The kinds a stored document read in this module's scope, of canonical
+   * `kind`, may declare inline at any depth (`readPreparedDocument`), sorted by
+   * how the document writes them. A kind the scope cannot name is none.
+   */
+  preparedDocumentKinds(kind: string): PreparedDocumentKind[] {
+    const canonicalKinds = preparedInlineKinds(kind, {
+      defs: this.defs,
+      aliases: this.aliases,
+      aliasesByModule: this.aliasesByModule,
+      nameable: (canonical) =>
+        this.writtenKind(canonical) !== undefined && this.defs.effectiveKind(canonical)?.role !== "Telo.Template",
+    });
+    return canonicalKinds
+      .map((canonical): PreparedDocumentKind => {
+        const definition = this.defs.resolve(canonical)!;
+        const { schema, unresolved } = selfContainedSchema(
+          (this.defs.effectiveSchema(canonical) ?? {}) as Record<string, any>,
+          this.shapeLookup,
+        );
+        if (unresolved.length > 0) {
+          throw new RuntimeError(
+            "ERR_FATAL",
+            `The schema of '${canonical}' names ${unresolved.map((id) => `'${id}'`).join(", ")}, which no registered shape answers.`,
+          );
+        }
+        const description = (definition.metadata as { description?: unknown }).description;
+        return {
+          kind: this.writtenKind(canonical)!,
+          extends: ancestorChain(definition, this.scopedDefResolver())
+            .map((ancestor) => `${ancestor.metadata.module}.${ancestor.metadata.name}`)
+            .filter((ancestor) => !isRosterEntry(ancestor))
+            .map((ancestor) => this.spelledKind(ancestor)),
+          ...(typeof description === "string" ? { description } : {}),
+          schema: withTagsAsWritten(
+            withSpelledAnnotationKinds(schema, (each) => (this.defs.resolve(each) ? this.spelledKind(each) : undefined)),
+          ),
+        };
+      })
+      .sort((a, b) => (a.kind < b.kind ? -1 : 1));
+  }
+
+  /** The canonical kind `canonical` as this scope's file writes it: through the
+   *  first import exporting it, else by its module's name. */
+  private spelledKind(canonical: string): string {
+    return this.aliases.spellKind(canonical) ?? canonicalKindName(canonical, (identity) => this.moduleNameOf(identity));
+  }
+
+  /** {@link spelledKind}, where that spelling names the kind here. */
+  private writtenKind(canonical: string): string | undefined {
+    const spelled = this.spelledKind(canonical);
+    return this.aliases.resolveKind(spelled) === canonical ? spelled : undefined;
   }
 
   /** @internal Set by `StaticAnalyzer.analyze` — the imported libraries' own

@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import {
-  dayIn,
   dayStartInstant,
+  presetInstants,
   presetRange,
   presetUnavailable,
   readHeldRange,
@@ -14,6 +14,7 @@ import {
   type DateRangePreset,
   type DayRange,
   type HeldRange,
+  type InstantRange,
   type RangeLength,
   type RequiredEnds,
   type WeekStart,
@@ -25,10 +26,11 @@ type Row = { name: string } & (
   | ({ kind: "unavailable"; preset: string; maximumLength?: RangeLength; requires?: RequiredEnds; unavailable: string | null } & Clocked)
   | { kind: "weekNumber"; day: string; weekStart: WeekStart; week: number }
   | { kind: "weekLabel"; range: DayRange; weekStart: WeekStart; week: number | null }
-  | ({ kind: "step"; held: HeldRange; direction: "previous" | "next"; maximumLength?: RangeLength; result: DayRange | null } & Clocked)
+  | ({ kind: "step"; held: HeldRange; direction: "previous" | "next"; maximumLength?: RangeLength; result: DayRange | InstantRange | null } & Clocked)
+  | ({ kind: "instants"; preset: string; range: InstantRange } & Clocked)
   | { kind: "dayStart"; day: string; timeZone: string; instant: string }
   | { kind: "write"; held: HeldRange; text: string }
-  | { kind: "read"; text: string; names: string[]; read: object }
+  | { kind: "read"; text: string; names: string[]; instants?: boolean; read: object }
   | { kind: "kept"; kept: unknown; names: string[]; read: object }
 );
 
@@ -42,10 +44,12 @@ const preset = (name: string) => presets.find((candidate) => candidate.name === 
 function answer(row: Row): { answer: unknown; expected: unknown } {
   switch (row.kind) {
     case "resolve":
-      return { answer: presetRange(preset(row.preset), dayIn(row.now, row.timeZone), row.weekStart), expected: row.range };
+      return { answer: presetRange(preset(row.preset), row, row.weekStart), expected: row.range };
+    case "instants":
+      return { answer: presetInstants(preset(row.preset), row, row.weekStart), expected: row.range };
     case "unavailable":
       return {
-        answer: presetUnavailable(preset(row.preset), { today: dayIn(row.now, row.timeZone), weekStart: row.weekStart, maximumLength: row.maximumLength, requires: row.requires }),
+        answer: presetUnavailable(preset(row.preset), { now: row.now, timeZone: row.timeZone, weekStart: row.weekStart, maximumLength: row.maximumLength, requires: row.requires }),
         expected: row.unavailable,
       };
     case "weekNumber":
@@ -54,7 +58,7 @@ function answer(row: Row): { answer: unknown; expected: unknown } {
       return { answer: wholeWeekNumber(row.range, row.weekStart), expected: row.week };
     case "step":
       return {
-        answer: stepRange(row.held, row.direction, { presets, today: dayIn(row.now, row.timeZone), weekStart: row.weekStart, maximumLength: row.maximumLength }),
+        answer: stepRange(row.held, row.direction, { presets, now: row.now, timeZone: row.timeZone, weekStart: row.weekStart, maximumLength: row.maximumLength }),
         expected: row.result,
       };
     case "dayStart":
@@ -62,7 +66,7 @@ function answer(row: Row): { answer: unknown; expected: unknown } {
     case "write":
       return { answer: writeHeldRange(row.held), expected: row.text };
     case "read":
-      return { answer: readHeldRange(row.text, row.names), expected: row.read };
+      return { answer: readHeldRange(row.text, row.names, row.instants), expected: row.read };
     case "kept": {
       const held = readKeptRange(row.kept, row.names);
       return { answer: held === undefined ? { dropped: true } : { held }, expected: row.read };

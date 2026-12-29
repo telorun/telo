@@ -1,0 +1,60 @@
+# Panels of a library's own kinds whose `base:` writes the chart, inline or by reference: each
+# resource draws its own, and a misspelt member of the row is found where it is written.
+kind: Telo.Application
+metadata: { name: MappedPanelsTest, version: 1.0.0 }
+lang: en
+imports:
+  Assert: ../../assert
+  Authz: ../../authz
+  Dashboards: ../
+  MappedPanels: { source: ./__fixtures__/mapped-panels, variables: { unit: EUR } }
+variables: { unit: { env: MAPPED_PANELS_UNIT, type: string, default: USD } }
+targets: [!ref draws, !ref refused]
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+datasets: { sales: !ref MappedPanels.sales }
+policy: { kind: Authz.CelPolicy, rules: [{ when: !cel "action != 'dashboards.edit'" }] }
+dashboards:
+  - kind: Dashboards.Dashboard
+    name: mapped
+    title: Mapped
+    cells:
+      - panel: { kind: MappedPanels.Revenue, name: first, note: !cel "row.region + '!'", factor: 3 }
+      - panel: { kind: MappedPanels.Revenue, name: second, note: plain, factor: 5 }
+      - { panel: { kind: MappedPanels.NamedRevenue, name: named } }
+      - { panel: { kind: MappedPanels.Compared, name: compared } }
+      - { panel: { kind: MappedPanels.Sellers, name: sellers, by: seller } }
+      - { panel: { kind: MappedPanels.Grouped, name: grouped } }
+---
+kind: Telo.Sequence
+metadata: { name: draws }
+steps:
+  - name: whole
+    invoke: { kind: Dashboards.RenderDashboard, catalog: !ref catalog }
+    inputs: { dashboard: mapped, principal: null, timeZone: UTC }
+  - name: drawn
+    invoke: { kind: Assert.Equals }
+    inputs:
+      # What each picture says, of the words any of them may.
+      actual: !cel >-
+        cel.bind(words, ['North', 'North!', 'plain', 'x6', 'x10', 'EUR', 'USD', 'ada'],
+          steps.whole.result.panels.map(p, [p.path, p.failure, p.picture == null ? null : words.filter(w, p.picture.svg.contains('>' + w + '<'))]))
+      expected:
+        - [first, null, [North, North!, x6, EUR]]
+        - [second, null, [North, plain, x10, EUR]]
+        - [named, null, [North]]
+        - [compared, null, [North]]
+        - [sellers, null, [ada]]
+        - [grouped, null, null]
+        - [grouped.regions, null, [North]]
+---
+kind: Assert.Manifest
+metadata: { name: refused }
+source: ./__fixtures__/mapped-panels/refused/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_FIELD, message: "'row.revenu' is not defined" }
+    - { code: CEL_UNKNOWN_FIELD, message: "'row.regio' is not defined" }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "'self' is not available here" }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "unknown identifier 'row'" }

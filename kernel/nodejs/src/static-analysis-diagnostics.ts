@@ -29,7 +29,7 @@ import {
  * what failed to initialize.
  */
 export function staticDiagnosticToRuntime(d: AnalysisDiagnostic): RuntimeDiagnostic {
-  const data = d.data as DiagnosticOrigin | undefined;
+  const data = d.data as (DiagnosticOrigin & { rule?: string }) | undefined;
   const origin: DiagnosticOrigin = {};
   if (data?.filePath !== undefined) origin.filePath = data.filePath;
   if (data?.path !== undefined) origin.path = data.path;
@@ -46,6 +46,7 @@ export function staticDiagnosticToRuntime(d: AnalysisDiagnostic): RuntimeDiagnos
       : "warning",
     message: d.message,
     code: d.code !== undefined ? String(d.code) : undefined,
+    ...(data?.rule !== undefined ? { rule: data.rule } : {}),
     resource: describeResource(data?.resource),
     // Only when something is actually set, so `origin` stays usable as the
     // "this came from static analysis" predicate its contract promises.

@@ -16,6 +16,8 @@ import {
 import {
   addDays,
   dayIn,
+  finerThanDay,
+  heldAsInstants,
   isDay,
   monthStart,
   periodStart,
@@ -25,24 +27,28 @@ import {
   type Day,
   type DayRange,
   type HeldRange,
+  type InstantRange,
   type PresetUnavailable,
+  type RangeMoment,
   type RequiredEnds,
 } from "./date-ranges.js";
+import { dayOfInstant, type RangeSide } from "./range-instants.js";
 import { useStep } from "./control-size.js";
 import { useControl, useControls } from "./effective-controls.js";
 import { usePresetPreferences } from "./range-preferences.js";
 import { Reasoned, unavailable } from "./reasoned.js";
 import { RendererContext } from "./renderer-context.js";
+import { ClearButton } from "./clear-button.js";
 import { Surface } from "./surface.js";
 import { useSay, useText, type Say } from "./texts.js";
 
 /** The text naming why a preset cannot be chosen. */
 export const PRESET_REASONS: Record<PresetUnavailable, string> = { tooLong: "presetTooLong", openEnded: "presetOpenEnded", empty: "presetEmpty" };
 
-/** Today under the page's server clock, in the delivered zone — never the device's. */
-export const pageToday = (): Day => {
+/** Now under the page's server clock, in the delivered zone or the one named — never the device's. */
+export const pageMoment = (timeZone?: string): RangeMoment => {
   const at = readMoment();
-  return dayIn(at.now, at.timeZone);
+  return timeZone === undefined ? at : { now: at.now, timeZone };
 };
 
 const dayFormat = (lang: string) => new Intl.DateTimeFormat([lang, "en"], { dateStyle: "medium", timeZone: "UTC" });
@@ -50,10 +56,11 @@ const dayFormat = (lang: string) => new Intl.DateTimeFormat([lang, "en"], { date
 /** What a range control shows for what it holds: a preset's label — also for two
  *  days a preset spans today — the two days otherwise, or any time; a range of
  *  one whole week followed by its number where the control draws week numbers. */
-export function rangeText(entry: RangeEntrySpec, held: HeldRange | null, days: DayRange | null | undefined, today: Day, lang: string, say: Say, text: (label: PresetSpec["label"]) => string): string {
+export function rangeText(entry: RangeEntrySpec, held: HeldRange | null, days: DayRange | null | undefined, at: RangeMoment, lang: string, say: Say, text: (label: PresetSpec["label"]) => string): string {
   if (held === null) return say("rangeAnyTime");
+  if (typeof held !== "string" && heldAsInstants(held)) return instantsText(held, at.timeZone, lang);
   let shown: string;
-  const matching = typeof held === "string" ? presetNamed(entry, held) : presetMatching(entry, held, today);
+  const matching = typeof held === "string" ? presetNamed(entry, held) : presetMatching(entry, held, at);
   if (typeof held === "string" || matching) {
     shown = matching ? text(matching.label) : String(held);
   } else {
@@ -61,8 +68,20 @@ export function rangeText(entry: RangeEntrySpec, held: HeldRange | null, days: D
     const end = (day: Day | null) => (day === null ? "…" : format.format(new Date(`${day}T00:00:00Z`)));
     shown = `${end(held.from)} – ${end(held.to)}`;
   }
-  const week = entry.weekNumbers && days ? wholeWeekNumber(days, weekStartOf(entry)) : null;
+  const week = entry.weekNumbers && days && !(matching && finerThanDay(matching)) ? wholeWeekNumber(days, weekStartOf(entry)) : null;
   return week === null ? shown : `${shown} · ${say("weekNumber", { week })}`;
+}
+
+/** What a range control shows for two instants: each end as its day where it is the day's edge, else with its time. */
+function instantsText(range: InstantRange, timeZone: string, lang: string): string {
+  const days = dayFormat(lang);
+  const times = new Intl.DateTimeFormat([lang, "en"], { dateStyle: "medium", timeStyle: "short", timeZone });
+  const end = (instant: string | null, side: RangeSide) => {
+    if (instant === null) return "…";
+    const { day, edge } = dayOfInstant(instant, side, timeZone);
+    return edge ? days.format(new Date(`${day}T00:00:00Z`)) : times.format(new Date(instant));
+  };
+  return `${end(range.from, "from")} – ${end(range.to, "to")}`;
 }
 
 /** The weeks the months shown hold, each with its number as finished text. */
@@ -121,14 +140,15 @@ export function RangePanel({ id, label, entry, owner, held, days, judge, onChoos
   const [search, setSearch] = useState("");
   const [typed, setTyped] = useState<DateRange>(typedOf(days));
   useEffect(() => setTyped(typedOf(days)), [days?.from, days?.to]);
-  const [month, setMonth] = useState<Day>(monthStart(days?.from ?? days?.to ?? judge.today));
+  const today = dayIn(judge.now, judge.timeZone);
+  const [month, setMonth] = useState<Day>(monthStart(days?.from ?? days?.to ?? today));
   const [pending, setPending] = useState<Day | null>(null);
   const months = 1;
-  const startsAt = entry.default ?? preferences.viewerDefault ?? entry.presets?.default ?? null;
+  const startsAt = entry.default ?? (entry.shared ? null : preferences.viewerDefault) ?? entry.presets?.default ?? null;
 
   const preset = (item: PresetSpec, place: string) => {
     const reason = presetUnavailableOf(entry, item, judge);
-    const on = held === item.name || (typeof held === "object" && held !== null && presetMatching(entry, held, judge.today)?.name === item.name);
+    const on = held === item.name || (typeof held === "object" && held !== null && presetMatching(entry, held, judge)?.name === item.name);
     return (
       <Reasoned reason={reason === null ? null : say(PRESET_REASONS[reason])}>
         <button
@@ -241,7 +261,7 @@ export function RangePanel({ id, label, entry, owner, held, days, judge, onChoos
         weekStart={weekStartOf(entry)}
         month={month.slice(0, 7)}
         months={months}
-        today={judge.today}
+        today={today}
         value={shown}
         {...(entry.weekNumbers ? { weeks: weeksShown(month, months, entry, say) } : {})}
         monthLabel={fieldName(lang, "month")}
@@ -287,18 +307,26 @@ interface RangeControlProps {
   held: HeldRange | null;
   /** The days held as the control shows them. */
   days: DayRange | null;
+  /** The two instants held, where an end is no day's edge: shown with its time, and stepped by their own length. */
+  instants?: InstantRange;
   /** Which members the property requires, for a form's field. */
   requires?: RequiredEnds;
   invalid: boolean;
   describedBy?: string;
+  /** The id of its label, which names the trigger with what it holds. */
+  labelledBy?: string;
+  /** Offers emptying both ends, named by this text. */
+  clearLabel?: string;
   /** Drawn as a bar's chip: the trigger is the chip, saying this. */
   chip?: { text: string; active?: string };
   /** A preset, a completed calendar range or a step is a choice; typed dates a commit. */
   onChange: (held: HeldRange | null, how: "choice" | "commit") => void;
+  /** Two instants stepped to; without it they are a choice like any other. */
+  onInstants?: (range: InstantRange) => void;
 }
 
 /** The arrows stepping a range and the trigger opening its panel. */
-export function DateRangeControl({ id, label, entry, owner, held, days, requires, invalid, describedBy, chip, onChange }: RangeControlProps) {
+export function DateRangeControl({ id, label, entry, owner, held, days, instants, requires, invalid, describedBy, labelledBy, clearLabel, chip, onChange, onInstants }: RangeControlProps) {
   useClockPlace([entry.presets]);
   const say = useSay();
   const text = useText();
@@ -307,20 +335,22 @@ export function DateRangeControl({ id, label, entry, owner, held, days, requires
   const { lang, compact } = useContext(RendererContext);
   const trigger = useRef<HTMLButtonElement | null>(null);
   const [open, setOpen] = useState(false);
-  const today = pageToday();
-  const judge: RangeJudge = { today, maximumLength: entry.maximumLength, requires };
+  const at = pageMoment(entry.timeZone);
+  const judge: RangeJudge = { ...at, maximumLength: entry.maximumLength, requires };
+  const ranged = instants ?? held;
   const step = (direction: "previous" | "next") =>
-    held === null ? null : stepRange(held, direction, { presets: entry.presets?.items ?? [], today, weekStart: weekStartOf(entry), maximumLength: entry.maximumLength });
+    ranged === null ? null : stepRange(ranged, direction, { ...at, presets: entry.presets?.items ?? [], weekStart: weekStartOf(entry), maximumLength: entry.maximumLength });
   const arrow = (direction: "previous" | "next") => {
     const moved = step(direction);
+    const move = moved === null ? undefined : () => (onInstants && heldAsInstants(moved) ? onInstants(moved) : onChange(moved, "choice"));
     return (
       <button
         data-telo-part={direction === "previous" ? "range-previous" : "range-next"}
         data-size={size}
         type="button"
         aria-label={say(direction === "previous" ? "previousRange" : "nextRange")}
-        aria-disabled={moved === null ? true : undefined}
-        onClick={() => moved && onChange(moved, "choice")}
+        aria-disabled={move === undefined ? true : undefined}
+        onClick={() => move?.()}
       >
         <Icon name={direction} />
       </button>
@@ -340,14 +370,16 @@ export function DateRangeControl({ id, label, entry, owner, held, days, requires
         aria-expanded={open}
         aria-invalid={invalid ? true : undefined}
         aria-describedby={describedBy}
+        aria-labelledby={labelledBy === undefined ? undefined : `${labelledBy} ${id}`}
         data-state={chip ? (open ? "open" : "closed") : undefined}
         data-active={chip?.active}
         title={chip?.text}
         onClick={() => setOpen(!open)}
       >
-        {chip?.text ?? rangeText(entry, held, days, today, lang, say, text)}
+        {chip?.text ?? rangeText(entry, ranged, days, at, lang, say, text)}
       </button>
       {arrow("next")}
+      {clearLabel !== undefined && held !== null && <ClearButton label={clearLabel} trigger={trigger} onClear={() => onChange(null, "choice")} />}
       {open && (
         <Surface spec={surface} title={label} anchor={trigger} onClose={() => setOpen(false)}>
           <RangePanel
@@ -370,5 +402,5 @@ export function DateRangeControl({ id, label, entry, owner, held, days, requires
   );
 }
 
-/** The days a held range is today, for a control showing it. */
-export const shownDays = (entry: RangeEntrySpec, held: HeldRange | null, today: Day): DayRange | null => (held === null ? null : (daysOf(entry, held, today) ?? null));
+/** The days a held range is now, for a control showing it. */
+export const shownDays = (entry: RangeEntrySpec, held: HeldRange | null, at: RangeMoment): DayRange | null => (held === null ? null : (daysOf(entry, held, at) ?? null));

@@ -940,6 +940,32 @@ describe("referrer rules — resolveSelf", () => {
   });
 });
 
+describe("referrer rules — `ancestors`", () => {
+  const rule = (extra: Record<string, unknown> = {}) => ({
+    type: "object",
+    properties: { parts: { type: "array", items: { type: "object" } } },
+    "x-telo-referrer-rules": [
+      {
+        referrer: "HttpServer.Server",
+        condition: cel("size(ancestors) <= referrer.depth && ancestors[0] == self"),
+        code: "PART_TOO_DEEP",
+        message: "holds a server that takes fewer levels.",
+        ...extra,
+      },
+    ],
+  });
+
+  it("holds every object around the element of the resource under `in:`", () => {
+    const tree = { ...reference(), parts: [{ parts: [{ parts: [{}] }] }] } as ResourceManifest;
+    const findings = evaluateReferrerRules(tree, rule({ in: "/parts(/*/parts)*" }), [referrer(server({ depth: 2 }))], kindMatches);
+    expect(findings).toMatchObject([{ kind: "violation", element: "parts[0].parts[0].parts[0]" }]);
+  });
+
+  it("is an unknown name at the kind in a rule with no `in:`", () => {
+    expect(declarationMessages(rule())).toEqual([expect.stringContaining("ancestors")]);
+  });
+});
+
 describe("co-referrer rules", () => {
   const storeSlot = { "x-telo-ref": { kind: "Q.Table", use: "dependency" } };
   const SCHEMAS: Record<string, Record<string, any>> = {

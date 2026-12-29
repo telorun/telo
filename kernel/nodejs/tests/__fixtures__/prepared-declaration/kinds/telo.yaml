@@ -29,7 +29,15 @@ kind: Telo.Definition
 metadata: { name: Board }
 extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./controllers.mjs#Board]
-schema: { type: object, additionalProperties: false, properties: {} }
+schema:
+  type: object
+  additionalProperties: false
+  properties: {}
+  x-telo-referrer-rules:
+    - referrer: Self.Rule
+      condition: !cel "referrer.name != 'board'"
+      code: RULE_NAMED_BOARD
+      message: is named as a board is
 ---
 kind: Telo.Definition
 metadata: { name: Rule }
@@ -41,6 +49,7 @@ schema:
   required: [name, source, board]
   properties:
     name: { type: string }
+    priority: { type: integer, x-telo-eval: compile }
     source:
       x-telo-ref:
         kind: Telo.Operation
@@ -73,7 +82,11 @@ schema:
   additionalProperties: false
   required: [name]
   properties:
-    name: { type: string }
+    name: { type: string, x-telo-eval: compile }
+    priority: { type: integer, x-telo-eval: compile }
+    share: { type: integer }
+    at: { x-telo-type: Telo.Timestamp, x-telo-eval: compile }
+    window: { x-telo-type: Telo.Duration, x-telo-eval: compile }
     condition:
       type: boolean
       x-telo-eval: runtime
@@ -92,6 +105,16 @@ schema:
     timer: { x-telo-ref: { kind: Telo.Operation, use: call, inputs: /timerArgs } }
     timerArgs: { type: object, default: {} }
     nested: { x-telo-ref: { kind: Self.Item, use: dependency } }
+  x-telo-resource-rules:
+    - condition: !cel "!has(self.share) || 100 / self.share > 0"
+      code: ITEM_SHARE_USELESS
+      message: takes no share
+    - condition: !cel "!has(self.at) || timestamp(self.at) > timestamp('2020-01-01T00:00:00Z')"
+      code: ITEM_TOO_OLD
+      message: is from before 2020
+    - condition: !cel "!has(self.window) || duration(self.window) > duration('1m')"
+      code: ITEM_WINDOW_SHORT
+      message: covers no minute
 ---
 kind: Telo.Definition
 metadata: { name: Group }
@@ -106,7 +129,19 @@ schema:
     board: { x-telo-ref: { kind: Self.Board, use: dependency } }
     items: { type: array, items: { x-telo-ref: { kind: Self.Item, use: dependency } } }
     handler: { x-telo-ref: { kind: Telo.Operation, use: call } }
+    layout: { type: array, items: { $ref: "#/$defs/box" } }
+  $defs:
+    box:
+      type: object
+      additionalProperties: false
+      properties:
+        frame: { type: string }
+        boxes: { type: array, items: { $ref: "#/$defs/box" } }
   x-telo-resource-rules:
+    - in: /layout(/*/boxes)*
+      condition: !cel "!has(this.frame) || !ancestors.exists(a, has(a.frame))"
+      code: FRAME_NESTED
+      message: !interpolate "The frame stands in the frame '${{ ancestors.filter(a, has(a.frame))[0].frame }}'."
     - coReferrers: /board
       condition: !cel "!coReferrers.exists(o, o.name == self.name)"
       code: GROUP_NAME_DUPLICATE

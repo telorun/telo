@@ -64,6 +64,14 @@ tokens:
   color.warning: oklch(0.666 0.179 58.318)
   color.success: oklch(0.596 0.145 163.225)
   color.scrim: oklch(0 0 0 / 50%)
+  color.chart-1: "#0d30bd"
+  color.chart-2: "#9f4c01"
+  color.chart-3: "#409d83"
+  color.chart-4: "#643260"
+  color.chart-5: "#0c7391"
+  color.chart-6: "#831c09"
+  color.chart-7: "#a78300"
+  color.chart-8: "#8871d4"
   radius.xs: 0.125rem
   radius.sm: 0.375rem
   radius.md: 0.5rem

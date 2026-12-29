@@ -35,7 +35,9 @@ steps:
       actual:
         children: !cel "steps.read.result.node.children.map(c, c.type)"
         fields: !cel "steps.read.result.node.children[0].fields.map(f, {'type': f.type, 'property': f.property, 'control': f.control})"
-        chart: !cel "{'type': steps.read.result.node.children[1].content[0].type, 'series': steps.read.result.node.children[1].content[0].series.expression, 'from': steps.read.result.node.children[1].content[0].from.expression, 'to': steps.read.result.node.children[1].content[0].to.expression, 'zoom': steps.read.result.node.children[1].content[0].zoom}"
+        chart: !cel >-
+          cel.bind(c, steps.read.result.node.children[1].content[0],
+            {'type': c.type, 'marks': c.chart.marks, 'period': c.chart.scales.x.domain, 'selections': c.chart.selections})
         autosave: !cel "{'method': steps.read.result.node.children[0].autosave.mutation.method, 'url': steps.read.result.node.children[0].autosave.mutation.url.path.value}"
       expected:
         children: [form, query, columns, query, query]
@@ -43,5 +45,15 @@ steps:
           - { type: input, property: expression, control: auto }
           - { type: input, property: step, control: auto }
           - { type: input, property: label, control: auto }
-        chart: { type: time-series-chart, series: data.series, from: query.from, to: query.to, zoom: { from: from, to: to } }
+        chart:
+          type: chart
+          marks:
+            - kind: Visualization.LineMark
+              x: { expression: row.time, chain: { root: row, path: [time] } }
+              y: { expression: row.value, chain: { root: row, path: [value] } }
+              color: { expression: row.series, chain: { root: row, path: [series] } }
+          period:
+            min: { expression: query.from, chain: { root: query, path: [from] } }
+            max: { expression: query.to, chain: { root: query, path: [to] } }
+          selections: [{ kind: Visualization.IntervalSelection, channel: x, from: from, to: to }]
         autosave: { method: PUT, url: /api/metrics/expression }

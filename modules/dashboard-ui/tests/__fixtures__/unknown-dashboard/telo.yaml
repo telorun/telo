@@ -1,0 +1,41 @@
+kind: Telo.Application
+metadata: { name: UnknownDashboard, version: 1.0.0 }
+lang: en
+imports:
+  Dashboards: ../../../../dashboard
+  DashboardUi: ../../../
+  SavedStore: ../../../../dashboard/tests/__fixtures__/saved-store
+targets: [!ref SavedStore.migrate]
+---
+kind: Dashboards.Catalog
+metadata: { name: declared }
+dashboards: [{ kind: Dashboards.Dashboard, name: sales, title: Sales, cells: [] }]
+---
+kind: Dashboards.Catalog
+metadata: { name: saved }
+store: !ref SavedStore.store
+---
+kind: DashboardUi.View
+metadata: { name: known }
+catalog: !ref declared
+basePath: /api
+dashboard: sales
+---
+kind: DashboardUi.View
+metadata: { name: misspelt }
+catalog: !ref declared
+basePath: /api
+dashboard: sale
+---
+kind: DashboardUi.Editor
+metadata: { name: copyOfNothing }
+catalog: !ref saved
+basePath: /api
+copy: true
+---
+# Users save this one's, so its names are known only once it runs.
+kind: DashboardUi.View
+metadata: { name: anyone }
+catalog: !ref saved
+basePath: /api
+dashboard: sale

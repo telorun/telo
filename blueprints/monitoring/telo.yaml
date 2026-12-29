@@ -8,9 +8,9 @@ metadata:
   license: MIT
   description: >-
     Metrics monitoring and alerting for an application, ready to run: record
-    metrics into the application's SQLite database, evaluate declared and saved
-    alert rules over them, route and deliver firing alerts by email, and browse
-    metrics, alerts and rules in one web console with an expression editor.
+    metrics into the application's SQLite database, chart its calls, failures,
+    latency and memory on a ready dashboard, alert by email on declared and saved
+    rules, and browse metrics, alerts and rules in one web console.
   categories: [Observability]
 requires: { telo: ">=unreleased" }
 imports:
@@ -27,6 +27,13 @@ imports:
   MetricsUi: ../../modules/metrics-ui
   AlertingUi: ../../modules/alerting-ui
   AlertRulesUi: ../../modules/alert-rules-ui
+  # The runtime's own instruments, which the dashboard reads.
+  RuntimeMetrics: ../../modules/metrics
+  SemanticLayer: ../../modules/semantic-layer
+  SemanticLayerMetrics: ../../modules/semantic-layer-metrics
+  Visualization: ../../modules/visualization
+  Dashboards: ../../modules/dashboard
+  DashboardUi: ../../modules/dashboard-ui
 resources:
   connection:
     kind: SQLite.Connection
@@ -44,7 +51,7 @@ variables:
     x-telo-type: Telo.Duration
     default: 10s
     description: How long the manager waits for more alerts of one group before notifying.
-exports: { resources: [stack, metricsStore, ruleStore, manager, server] }
+exports: { resources: [stack, metricsStore, ruleStore, manager, server, dashboards, operations, processes] }
 ---
 kind: SQLite.Schema
 metadata: { name: schema }
@@ -154,6 +161,179 @@ kind: AlertRules.Evaluator
 metadata: { name: evaluator }
 ruler: !ref ruler
 ---
+# The calls the runtime made, from the metric it records of every dispatch.
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: operations }
+source: !ref metricsStore
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [time, resource, resourceKind, calls, failures, failureRate, duration]
+    properties:
+      time: { type: string, title: Time, format: date-time }
+      resource: { type: string, title: Resource }
+      resourceKind: { type: string, title: Kind }
+      calls: { type: [number, "null"], title: Calls }
+      failures: { type: [number, "null"], title: Failures }
+      failureRate: { type: [number, "null"], title: Failure rate }
+      duration: { type: [number, "null"], title: 95th percentile duration }
+timeDimension: time
+dimensions: { time: {}, resource: { field: telo.resource.name }, resourceKind: { field: telo.resource.kind } }
+measures:
+  calls:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    format: { decimals: 0 }
+    expr: { aggregate: sum, expr: { call: increase, args: [{ range: window, selector: { metric: !ref RuntimeMetrics.dispatchDuration, component: count } }] } }
+  failures:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    format: { decimals: 0 }
+    # No failed series yet is no failures, not nothing: the calls times zero stand in.
+    expr:
+      binary: or
+      left: { aggregate: sum, expr: { call: increase, args: [{ range: window, selector: { metric: !ref RuntimeMetrics.dispatchDuration, component: count, matchers: [{ label: telo.dispatch.outcome, op: "=", value: failed }] } }] } }
+      right: { binary: "*", left: 0, right: { aggregate: sum, expr: { call: increase, args: [{ range: window, selector: { metric: !ref RuntimeMetrics.dispatchDuration, component: count } }] } } }
+  failureRate: { kind: SemanticLayer.RatioMeasure, numerator: failures, denominator: calls, format: { unit: percent, decimals: 1 } }
+  duration:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    format: { unit: duration }
+    expr:
+      call: histogram_quantile
+      args:
+        - 0.95
+        - { aggregate: sum, by: [le], expr: { call: increase, args: [{ range: window, selector: { metric: !ref RuntimeMetrics.dispatchDuration, component: bucket } }] } }
+---
+# What the process itself takes, added over its replicas.
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: processes }
+source: !ref metricsStore
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [time, memory, cpu]
+    properties:
+      time: { type: string, title: Time, format: date-time }
+      memory: { type: [number, "null"], title: Memory }
+      cpu: { type: [number, "null"], title: Processor time }
+timeDimension: time
+dimensions: { time: {} }
+measures:
+  memory:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    format: { unit: bytes }
+    expr: { aggregate: sum, expr: { metric: process.memory.usage } }
+  # Seconds of processor time each second: 100 % is one core kept busy.
+  cpu:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    format: { unit: percent }
+    expr: { aggregate: sum, expr: { call: rate, args: [{ range: window, selector: { metric: process.cpu.time } }] } }
+---
+kind: Dashboards.Catalog
+metadata: { name: dashboards }
+datasets: { operations: !ref operations, processes: !ref processes }
+dashboards:
+  - kind: Dashboards.Dashboard
+    name: application
+    title: Application
+    reloadEvery: 30s
+    parameters:
+      from: { type: string, format: date-time }
+      to: { type: string, format: date-time }
+      resource: { type: string, title: Resource }
+    controls:
+      - { kind: Dashboards.DateRangeControl, from: from, to: to, default: last60Minutes }
+      - { kind: Dashboards.ChoiceControl, parameter: resource, dataset: !ref operations, dimension: resource }
+    filters:
+      - { dataset: !ref operations, dimension: time, operator: gte, parameter: from }
+      - { dataset: !ref operations, dimension: time, operator: lt, parameter: to }
+      - { dataset: !ref operations, dimension: resource, operator: eq, parameter: resource }
+      - { dataset: !ref processes, dimension: time, operator: gte, parameter: from }
+      - { dataset: !ref processes, dimension: time, operator: lt, parameter: to }
+    cells:
+      - columns: 4
+        compactColumns: 12
+        panel:
+          kind: Dashboards.ChartPanel
+          name: calls
+          title: Calls
+          query: { dataset: !ref operations, measures: [calls] }
+          chart: { kind: Visualization.Stat, value: !cel "row.calls" }
+      - columns: 4
+        compactColumns: 12
+        panel:
+          kind: Dashboards.ChartPanel
+          name: failureRate
+          title: Failed calls
+          query: { dataset: !ref operations, measures: [failureRate] }
+          chart: { kind: Visualization.Stat, value: !cel "row.failureRate" }
+      - columns: 4
+        compactColumns: 12
+        panel:
+          kind: Dashboards.ChartPanel
+          name: duration
+          title: Duration, 95th percentile
+          query: { dataset: !ref operations, measures: [duration] }
+          chart: { kind: Visualization.Stat, value: !cel "row.duration" }
+      - columns: 6
+        panel:
+          kind: Dashboards.ChartPanel
+          name: callsOverTime
+          title: Calls over time
+          query: { dataset: !ref operations, dimensions: [time], grains: { time: auto }, measures: [calls] }
+          chart:
+            kind: Visualization.Plot
+            marks: [{ kind: Visualization.LineMark, x: !cel "row.time", y: !cel "row.calls" }]
+            selections: [{ kind: Visualization.IntervalSelection, channel: x, from: from, to: to }]
+      - columns: 6
+        panel:
+          kind: Dashboards.ChartPanel
+          name: durationOverTime
+          title: Duration over time
+          query: { dataset: !ref operations, dimensions: [time], grains: { time: auto }, measures: [duration] }
+          chart:
+            kind: Visualization.Plot
+            marks: [{ kind: Visualization.LineMark, x: !cel "row.time", y: !cel "row.duration" }]
+            selections: [{ kind: Visualization.IntervalSelection, channel: x, from: from, to: to }]
+      - columns: 12
+        panel:
+          kind: Dashboards.ChartPanel
+          name: busiest
+          title: Busiest resources
+          query:
+            dataset: !ref operations
+            dimensions: [resource, resourceKind]
+            measures: [calls, failures, duration]
+            sort: [{ property: calls, direction: descending }]
+            limit: 10
+          chart:
+            kind: Visualization.Table
+            columns: [{ value: !cel "row.resource" }, { value: !cel "row.resourceKind" }, { value: !cel "row.calls" }, { value: !cel "row.failures" }, { value: !cel "row.duration" }]
+      - columns: 6
+        panel:
+          kind: Dashboards.ChartPanel
+          name: memory
+          title: Memory
+          query: { dataset: !ref processes, dimensions: [time], grains: { time: auto }, measures: [memory] }
+          chart:
+            kind: Visualization.Plot
+            marks: [{ kind: Visualization.AreaMark, x: !cel "row.time", y: !cel "row.memory" }]
+      - columns: 6
+        panel:
+          kind: Dashboards.ChartPanel
+          name: processor
+          title: Processor
+          query: { dataset: !ref processes, dimensions: [time], grains: { time: auto }, measures: [cpu] }
+          chart:
+            kind: Visualization.Plot
+            marks: [{ kind: Visualization.AreaMark, x: !cel "row.time", y: !cel "row.cpu" }]
+---
+kind: DashboardUi.Api
+metadata: { name: dashboardsApi }
+catalog: !ref dashboards
+---
 kind: MetricsUi.Api
 metadata: { name: metricsApi }
 source: !ref metricsStore
@@ -179,10 +359,18 @@ router:
         title: Monitoring
         navigation:
           items:
+            - { kind: Ui.NavigationPage, page: !ref dashboardPage }
             - { kind: Ui.NavigationPage, page: !ref alertsPage }
             - { kind: Ui.NavigationPage, page: !ref metricsPage }
             - { kind: Ui.NavigationPage, page: !ref rulesPage }
   pages:
+    - kind: Ui.Page
+      metadata: { name: dashboardPage }
+      path: /dashboard
+      title: Dashboard
+      width: full
+      children:
+        - { kind: DashboardUi.View, catalog: !ref dashboards, basePath: /api/analytics, dashboard: application }
     - kind: Ui.Page
       metadata: { name: alertsPage }
       path: /alerts
@@ -211,6 +399,7 @@ kind: Http.Server
 metadata: { name: server }
 listen: { port: !cel "variables.port" }
 mounts:
+  - { path: /api/analytics, mount: !ref dashboardsApi, authentication: { anonymous: allow } }
   - { path: /api/metrics, mount: !ref metricsApi, authentication: { anonymous: allow } }
   - { path: /api/alerting, mount: !ref alertsApi, authentication: { anonymous: allow } }
   - { path: /api/rules, mount: !ref rulesApi, authentication: { anonymous: allow } }

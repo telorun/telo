@@ -1,0 +1,19 @@
+kind: Telo.Library
+metadata: { name: DashboardDatabase, version: 1.0.0, description: "The schema and its two tables on the library's own connection, named like the application's." }
+imports: { SQLite: ../../../../../sqlite, DashboardSqlite: ../../../.. }
+exports: { resources: [schema, dashboards, versions] }
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: DashboardSqlite.DashboardTable
+metadata: { name: dashboards }
+---
+kind: DashboardSqlite.VersionTable
+metadata: { name: versions }
+---
+kind: SQLite.Schema
+metadata: { name: schema }
+connection: !ref db
+tables: [!ref dashboards, !ref versions]

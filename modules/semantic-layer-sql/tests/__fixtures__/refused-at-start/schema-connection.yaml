@@ -1,0 +1,23 @@
+# The library is handed a schema that runs on another connection than the one beside it.
+kind: Telo.Application
+metadata: { name: SuppliedSchema, version: 1.0.0 }
+imports:
+  SQLite: ../../../../sqlite
+  Supplied: { source: ../supplied-dataset, resources: { connection: !ref db, tables: !ref tables, orders: !ref orders } }
+targets: []
+---
+kind: SQLite.Connection
+metadata: { name: db }
+---
+kind: SQLite.Connection
+metadata: { name: archive }
+---
+kind: SQLite.Table
+metadata: { name: orders }
+table: orders
+columns: { region: { type: text } }
+---
+kind: SQLite.Schema
+metadata: { name: tables }
+connection: !ref archive
+tables: [!ref orders]

@@ -1,0 +1,44 @@
+kind: Telo.Library
+metadata:
+  name: AcmeMarks
+  version: 1.0.0
+  description: Test fixture shipping a mark, a kind naming it and a whole chart of its own.
+imports: { Visualization: ../../../ }
+exports:
+  kinds: [LollipopMark]
+  resources: [lollipop, calendar]
+  browser:
+    - specifier: "@acme/marks"
+      path: ./browser/marks.js
+      source: ./browser/src/marks.js
+      abi: visualization_scene-1
+      exports: [lollipop, calendar]
+---
+kind: Visualization.MarkExport
+metadata: { name: lollipop }
+entry: "@acme/marks"
+export: lollipop
+props:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties: { radius: { type: number, default: 4 } }
+---
+kind: Visualization.ChartExport
+metadata: { name: calendar }
+entry: "@acme/marks"
+export: calendar
+props: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false, properties: {} } }
+---
+kind: Telo.Definition
+metadata: { name: LollipopMark, description: Draws a stem and a dot per row. }
+extends: Visualization.CustomMark
+schema:
+  type: object
+  additionalProperties: false
+  required: [x, y]
+  properties: { x: { $ref: "telo://Visualization/Channel" }, y: { $ref: "telo://Visualization/Channel" } }
+base:
+  mark: !ref lollipop
+  channels: { x: { value: !cel "self.x" }, y: { value: !cel "self.y" } }

@@ -34,15 +34,33 @@ export type { CelHandlers } from "@telorun/templating";
  * caller that only walks a tree parses here instead of cloning an environment
  * per site, and a caller that also type-checks hands its own typed environment
  * the tree it already has.
+ *
+ * The passes of an analysis each walk one expression's tree, and declarations
+ * repeat one another's texts, so the texts last read against one set of names are
+ * kept with it, a bounded number of them.
  */
 export function parseCelSource(
   source: string,
-  moduleNames?: ReadonlySet<string>,
+  moduleNames: ReadonlySet<string> = NO_MODULE_NAMES,
 ): CelExpression | undefined {
-  const namespaces = moduleNames ? celNamespaceNames(moduleNames) : undefined;
-  const parsed = parseExpression(source, namespaces ? { namespaces } : undefined);
-  return parsed.diagnostics.length > 0 ? undefined : parsed;
+  let read = readTexts.get(moduleNames);
+  if (read?.size !== moduleNames.size || read.trees.size >= MOST_READ_TEXTS) {
+    readTexts.set(moduleNames, (read = { size: moduleNames.size, namespaces: celNamespaceNames(moduleNames), trees: new Map() }));
+  }
+  const known = read.trees.get(source);
+  if (known !== undefined) return known ?? undefined;
+  const parsed = parseExpression(source, read.namespaces ? { namespaces: read.namespaces } : undefined);
+  const tree = parsed.diagnostics.length > 0 ? null : parsed;
+  read.trees.set(source, tree);
+  return tree ?? undefined;
 }
+
+const NO_MODULE_NAMES: ReadonlySet<string> = new Set();
+const MOST_READ_TEXTS = 256;
+const readTexts = new WeakMap<
+  ReadonlySet<string>,
+  { readonly size: number; readonly namespaces: ReturnType<typeof celNamespaceNames>; readonly trees: Map<string, CelExpression | null> }
+>();
 
 // The module-name filter and the dispatch adapter are templating's, which owns
 // the name set (`CompileEnv.moduleNames`) and the one host seam a module

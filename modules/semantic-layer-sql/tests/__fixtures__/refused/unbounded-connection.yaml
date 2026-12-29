@@ -1,0 +1,18 @@
+# A dataset over a connection that cannot end a read.
+kind: Telo.Application
+metadata: { name: UnboundedConnection, version: 1.0.0 }
+imports: { BareConnection: ../bare-connection, SemanticLayerSql: ../../.. }
+targets: []
+---
+kind: BareConnection.Connection
+metadata: { name: db }
+---
+kind: SemanticLayerSql.SelectDataset
+metadata: { name: orders }
+connection: !ref db
+select: SELECT region FROM orders
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { region: { type: string } } }
+dimensions: { region: {} }
+measures: {}

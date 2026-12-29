@@ -87,9 +87,12 @@ One loader serves every path in a single invocation, so `telo check a b c` resol
 ```
 manifest.yaml:14:5  error    No Telo.Definition found for kind "Http.Srver".  UNDEFINED_KIND
 manifest.yaml:22:7  warning  variables.port is declared but never referenced in any CEL expression.  UNUSED_DECLARATION
+manifest.yaml:31:3  error    Sql.Table/orders at 'indexes[0]': names a column this table does not declare.  SQL_INDEX_UNKNOWN_COLUMN  RESOURCE_RULE_VIOLATED
 
-1 error, 1 warning
+2 errors, 1 warning
 ```
+
+Where a kind's own rule refused the resource, the rule's name stands before the code, and is `rule` beside `code` under `-o json`.
 
 Every code is listed in the [diagnostics reference](../docs/reference/diagnostics.md),
 along with what triggers it and how to fix it.

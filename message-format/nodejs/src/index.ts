@@ -16,6 +16,14 @@ export { readMessage, readText, type MessageResult, type TextResult } from "./me
 export { messageIdentity, messageVariables, textIdentity, type TextIdentity } from "./message-identity.js";
 export { invalidPluralCategories, unknownVariables } from "./message-checks.js";
 export { lookupLanguage, truncationChain } from "./language-lookup.js";
-export { CLDR_VERSION, pluralCategories } from "./cldr-locale.js";
-export { formatNumber, pluralCategory, pluralCategoryOfDecimal, type NumberValue } from "./number-format.js";
+export { CLDR_VERSION, numberLocaleChain, pluralCategories } from "./cldr-locale.js";
+export {
+  formatDecimal,
+  formatNumber,
+  pluralCategory,
+  pluralCategoryOfDecimal,
+  type DecimalStyle,
+  type FormattedDecimal,
+  type NumberValue,
+} from "./number-format.js";
 export { formatMessage, type MessageValue } from "./message-format.js";

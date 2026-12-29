@@ -97,6 +97,55 @@ describe("resource rules — resolve", () => {
     expect(findings.map((f) => f.kind)).toEqual(["unbound"]);
   });
 
+  it("keeps what each pointer names past one shared reference", () => {
+    const slot = { "x-telo-ref": { kind: "std.Language", use: "schema" } };
+    const paired = {
+      type: "object",
+      properties: { main: slot, old: slot, new: slot },
+      "x-telo-resource-rules": [
+        { resolve: ["/main/old", "/main/new"], condition: cel("self.main.old.code != self.main.new.code"), code: "SAME", message: "same" },
+      ],
+    };
+    const verdictOf = (newest: string) => {
+      const main = { ...language("main", "main"), old: ref("a"), new: ref("b") } as unknown as ResourceManifest;
+      const binder = binderOver([language("a", "a"), language("b", newest), main], paired);
+      const holder = { kind: "std.Recognizer", metadata: { name: "r" }, main: ref("main") } as unknown as ResourceManifest;
+      return evaluateResourceRules(holder, paired, undefined, undefined, binder).map((f) => f.kind);
+    };
+    expect(verdictOf("b")).toEqual([]);
+    expect(verdictOf("a")).toEqual(["violation"]);
+  });
+
+  it("resolves through every entry of a list an earlier pointer resolved", () => {
+    const slot = { "x-telo-ref": { kind: "std.Language", use: "schema" } };
+    const choosing = {
+      type: "object",
+      properties: { fields: { type: "array", items: slot }, options: { type: "object", properties: { model: slot } } },
+      "x-telo-resource-rules": [
+        {
+          resolve: ["/fields", "/fields/*/options/model"],
+          in: "/fields",
+          condition: cel("!has(this.options) || this.options.model.code == this.code"),
+          code: "MISMATCH",
+          message: "offers values of another type",
+        },
+      ],
+    };
+    const field = (name: string, model: unknown) =>
+      ({ ...language(name, "text"), options: { model } }) as unknown as ResourceManifest;
+    const binder = binderOver(
+      [language("text", "text"), language("number", "number"), language("plain", "text"), field("sound", ref("text")), field("wrong", ref("number"))],
+      choosing,
+    );
+    const fields = [ref("plain"), ref("sound"), ref("wrong"), field("", language("", "number"))];
+    const holder = { kind: "std.Recognizer", metadata: { name: "r" }, fields } as unknown as ResourceManifest;
+    const findings = evaluateResourceRules(holder, choosing, undefined, undefined, binder);
+    expect(findings.map((f) => [f.kind, "path" in f ? f.path : undefined])).toEqual([
+      ["violation", "fields[2]"],
+      ["violation", "fields[3]"],
+    ]);
+  });
+
   /**
    * `resolve:` used to write every named pointer into the rewritten subject,
    * resolved or not — so an OMITTED optional collection became a key that exists

@@ -38,10 +38,10 @@ stylesheets and its sets' stylesheets against what was drawn:
    of the part's [reserved properties](https://hub.telo.run/module/oci/ghcr.io/telorun/ui-react/)
    — directly, through a shorthand (`inset`, `overflow`, `grid`, `grid-area`,
    `padding`, `margin`, `margin-block`, `background`, `mask`, `flex`,
-   `flex-flow`, `place-items`, `all`), through its logical name
+   `flex-flow`, `place-items`, `place-self`, `gap`, `grid-gap`, `all`), through its logical name
    (`inset-block-end`, `block-size`, `min-block-size`, `max-inline-size`,
    `padding-inline-start`, `margin-block-start`), through a
-   physical longhand (`padding-left`, `grid-column-start`) or through its
+   physical longhand (`padding-left`, `grid-column-start`, `grid-column-gap`) or through its
    prefixed one (`-webkit-mask-image`) — is `property-reserved`. A reservation
    qualified by a state (`data-fill="true"`) counts a rule only where, in some
    snapshot, it matched a part carrying that state — the named part, or any
@@ -65,8 +65,11 @@ stylesheets and its sets' stylesheets against what was drawn:
    would change nothing. A token the renderer's own layer reads — the
    contract's `rendererTokens`: `width.page`, the measure of a contained page,
    `space.page`, the page inset, `width.sm`, `width.md` and `width.lg`, the
-   widths of its surfaces and asides, and `control-height.xs` … `xl`, the
-   units of its measures counted in controls — needs no `var()` of the theme's;
+   widths of its surfaces and asides, `space.lg`, the cap of a grid's column
+   gap, `control-height.xs` … `xl`, the
+   units of its measures counted in controls, and `color.chart-1` … `color.chart-8`,
+   `color.surface`, `color.text`, `color.muted` and `color.border`, the colours
+   it paints a chart in — needs no `var()` of the theme's;
    it still needs a default.
 6. **A theme sizes everything from tokens.** Over the theme's stylesheets and
    its control sets' stylesheets, a declaration may hold no absolute length

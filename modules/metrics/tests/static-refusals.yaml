@@ -5,7 +5,7 @@
 # (`job`, `instance`, …), and two instruments of one module with one name — each
 # refused at the declaring library, and at run from a consumer; a duplicate only
 # the controller can see (a `base:` child, which inherits no rule); a query
-# reading a component of an instrument that has none, a label its operand lacks,
+# reading a component of an instrument that has none or a histogram nothing reduces, a label its operand lacks,
 # or a counter function over a gauge; a reader of a label a query drops; and
 # arithmetic on a label, which is text whatever its attribute declares.
 kind: Telo.Application
@@ -30,6 +30,9 @@ targets:
   - !ref duplicateBaseChild
   - !ref componentOfGauge
   - !ref componentOfGaugeFromConsumer
+  - !ref histogramRead
+  - !ref histogramReadFromConsumer
+  - !ref histogramReduced
   - !ref labelRefusals
   - !ref labelsAccepted
   - !ref labelFromDependency
@@ -150,6 +153,26 @@ expect:
   errors:
     - { code: RESOURCE_RULE_VIOLATED, message: "Metrics.Query/depthBuckets at 'expr': reads a bucket, count or sum of an instrument that records no distribution" }
   runFails: "ERR_METRICS_COMPONENT_INVALID"
+---
+kind: Assert.Manifest
+metadata: { name: histogramRead }
+source: ./__fixtures__/histogram-not-reduced/library/telo.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "Metrics.Query/total at 'expr.expr.args[0].selector': reads a histogram whole" }
+---
+kind: Assert.Manifest
+metadata: { name: histogramReadFromConsumer }
+source: ./__fixtures__/histogram-not-reduced/consumer.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "Metrics.Query/total at 'expr.expr.args[0].selector': reads a histogram whole" }
+  runFails: "ERR_METRICS_HISTOGRAM_NOT_REDUCED"
+---
+kind: Assert.Manifest
+metadata: { name: histogramReduced }
+source: ./__fixtures__/histogram-not-reduced/accepted.yaml
+expect: { runs: true }
 ---
 kind: Assert.Manifest
 metadata: { name: labelRefusals }

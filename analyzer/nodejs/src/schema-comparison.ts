@@ -181,6 +181,27 @@ export const NO_CONDITIONS: ConditionJudge = () => {
   throw new Error("internal: a modifier default's condition was asked where its check declares none.");
 };
 
+/** A driver whose every answer is at hand: what it holds never varies, so a check
+ *  has no stage to declare. */
+export interface Answers {
+  compare(comparison: ComparisonPlan): ComparisonVerdict;
+  read(read: ShapeRead): Record<string, any> | undefined;
+}
+
+let atHand: Answers | undefined;
+
+/** `body`, each comparison, condition and named shape it asks answered where it
+ *  is asked, so a check runs once rather than once a question. */
+export function answeredAtOnce<T>(answers: Answers, body: () => T): T {
+  const outer = atHand;
+  atHand = answers;
+  try {
+    return body();
+  } finally {
+    atHand = outer;
+  }
+}
+
 /** The answer a question pass gives: nothing is decided yet. */
 const UNDECIDED: ComparisonVerdict = { verdict: "uncompiled" };
 
@@ -192,6 +213,8 @@ const UNDECIDED: ComparisonVerdict = { verdict: "uncompiled" };
  * question pass's result stands.
  */
 export function withConditions<R>(compute: (conditions: ConditionJudge) => Judgement<R>): Judgement<R> {
+  const answers = atHand;
+  if (answers) return compute((comparison) => answers.compare(comparison));
   const asked: ValueComparison[] = [];
   const first = compute((comparison) => {
     asked.push(comparison);
@@ -260,6 +283,14 @@ interface AskState {
  * questions of the runs before it in their order.
  */
 export function asking<R>(compute: (ask: Ask) => Judgement<R>): Judgement<R> {
+  const answers = atHand;
+  if (answers) {
+    return compute({
+      compare: (comparison) => answers.compare(comparison),
+      shape: (id) => answers.read({ kind: "shape", id }),
+      announcedShape: (id) => answers.read({ kind: "shape", id, announced: true }),
+    });
+  }
   let state: AskState = { verdicts: [], shapes: new Map(), asked: 0 };
   const read = (wanted: ShapeRead): Record<string, any> | undefined => {
     const key = readKey(wanted);

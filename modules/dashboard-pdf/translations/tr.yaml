@@ -1,0 +1,8 @@
+# The report's own words in Turkish.
+kind: Self.Translations
+metadata: { name: turkishTranslations }
+lang: tr
+messages:
+  notDrawn: "Bu bölüm yalnızca sayfada gösterilir."
+  leftOut: "Yalnızca ilk {$count} tanesi gösteriliyor."
+  rowsLeftOut: "{$total} satırdan yalnızca ilk {$count} tanesi gösteriliyor."

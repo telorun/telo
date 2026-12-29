@@ -1,0 +1,96 @@
+# What a cache may and may not serve again. Every reading of the source draws new tokens, so an
+# answer holding an old one came from the cache.
+kind: Telo.Application
+metadata: { name: CachedAnswers, version: 1.0.0 }
+imports:
+  Assert: ../../assert
+  CacheMemory: ../../cache-memory
+  SemanticLayer: ..
+  Krakow: { source: ./__fixtures__/branch-visits, variables: { branch: Krakow }, resources: { store: !ref store } }
+  Gdansk: { source: ./__fixtures__/branch-visits, variables: { branch: Gdansk }, resources: { store: !ref store } }
+targets: [!ref questions]
+---
+kind: CacheMemory.Store
+metadata: { name: store }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: sales }
+source:
+  kind: Telo.Sequence
+  steps: []
+  outputs:
+    rows:
+      - { at: "2026-03-01T22:30:00Z", owner: ada, token: !cel "uuidv4()", units: !cel "9007199254740992" }
+      - { at: "2026-03-01T23:30:00Z", owner: ada, token: !cel "uuidv4()", units: 1 }
+      - { at: "2026-03-01T23:30:00Z", owner: bob, token: !cel "uuidv4()", units: 5 }
+rows: !cel "result.rows"
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      at: { type: string, format: date-time }
+      owner: { type: string }
+      token: { type: string }
+      units: { type: [integer, "null"] }
+dimensions: { at: {}, owner: {}, token: {} }
+measures: { units: { kind: SemanticLayer.AggregateMeasure, aggregate: sum } }
+restriction: !cel "[{'dimension': 'owner', 'operator': 'eq', 'value': principal == null ? null : principal.subject}]"
+cache: { store: !ref store, ttl: 1h }
+---
+kind: SemanticLayer.Query
+metadata: { name: tokens }
+dataset: !ref sales
+dimensions: [owner, token]
+measures: [units]
+---
+kind: SemanticLayer.Query
+metadata: { name: days }
+dataset: !ref sales
+dimensions: [at]
+measures: [units]
+grains: { at: day }
+---
+kind: Telo.Sequence
+metadata: { name: questions }
+steps:
+  - name: ada
+    invoke: !ref tokens
+    inputs: { principal: &ada { subject: ada, issuer: null, kind: user, claims: {}, scopes: [], roles: [], permissions: [], org: null, amr: [], acr: null, sessionId: null, authenticatedAt: null, via: session } }
+  - name: bob
+    invoke: !ref tokens
+    inputs: { principal: { subject: bob, issuer: null, kind: user, claims: {}, scopes: [], roles: [], permissions: [], org: null, amr: [], acr: null, sessionId: null, authenticatedAt: null, via: session } }
+  - { name: nobody, invoke: !ref tokens, inputs: { principal: null } }
+  - { name: adaAgain, invoke: !ref tokens, inputs: { principal: *ada } }
+  - { name: narrowed, invoke: !ref tokens, inputs: { principal: *ada, filters: [{ dimension: owner, operator: eq, value: bob }] } }
+  - { name: warsaw, invoke: !ref days, inputs: { principal: *ada, timeZone: Europe/Warsaw } }
+  - { name: tokyo, invoke: !ref days, inputs: { principal: *ada, timeZone: Asia/Tokyo } }
+  - { name: warsawAgain, invoke: !ref days, inputs: { principal: *ada, timeZone: Europe/Warsaw } }
+  - { name: krakow, invoke: { kind: SemanticLayer.Query, dataset: !ref Krakow.visits, dimensions: [branch] }, inputs: { principal: null } }
+  - { name: gdansk, invoke: { kind: SemanticLayer.Query, dataset: !ref Gdansk.visits, dimensions: [branch] }, inputs: { principal: null } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        ada: !cel "steps.ada.result.rows.map(row, row.owner)"
+        bob: !cel "steps.bob.result.rows.map(row, [row.owner, row.units])"
+        nobody: !cel "steps.nobody.result.rows"
+        # An int64 past what a double holds is the same one served again.
+        servedAgain: !cel "steps.adaAgain.result.rows == steps.ada.result.rows && steps.adaAgain.result.rows.exists(row, row.units == 9007199254740992)"
+        narrowed: !cel "steps.narrowed.result.rows"
+        # Ada sold on two days in Warsaw and on one in Tokyo.
+        warsaw: !cel "steps.warsaw.result.rows.map(row, row.at)"
+        tokyo: !cel "steps.tokyo.result.rows.map(row, row.at)"
+        warsawAgain: !cel "steps.warsawAgain.result.rows == steps.warsaw.result.rows"
+        branches: !cel "steps.krakow.result.rows + steps.gdansk.result.rows"
+      expected:
+        ada: [ada, ada]
+        bob: [[bob, 5]]
+        nobody: []
+        servedAgain: true
+        narrowed: []
+        warsaw: ["2026-02-28T23:00:00Z", "2026-03-01T23:00:00Z"]
+        tokyo: ["2026-03-01T15:00:00Z"]
+        warsawAgain: true
+        branches: [{ branch: Krakow }, { branch: Gdansk }]

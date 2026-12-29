@@ -1,0 +1,337 @@
+# A source's limits stop a question with no word of samples, and a dataset of rows says what a
+# question reads where its own limit stops it. A question past its time stops, and the store's
+# connection serves the next one. A `retry:` ends at the first refusal of the source's limits,
+# which asking again would only meet again, and goes on for a question that ran out of time. The
+# application's timers run while windows are being evaluated, so other work is served and a
+# caller who leaves is noticed.
+kind: Telo.Application
+metadata: { name: DatasetLimitsTest, version: 1.0.0 }
+imports:
+  Assert: ../../assert
+  Metrics: ../../metrics-sqlite
+  SQLite: ../../sqlite
+  SemanticLayer: ../../semantic-layer
+  SemanticLayerMetrics: ../
+  OtlpFixture: ../../metrics-sql/tests/__fixtures__/otlp-fixture
+  Ticking: ./__fixtures__/ticking
+targets: [!ref migrate, !ref run, !ref attempts]
+---
+kind: Assert.Events
+metadata: { name: attempts }
+filter:
+  - { type: "beyondSource.InvokeRejected" }
+  - { type: "outOfTime.InvokeRejected" }
+expect:
+  - { event: beyondSource.InvokeRejected, times: 1 }
+  - { event: outOfTime.InvokeRejected, times: 3 }
+---
+kind: SQLite.Connection
+metadata: { name: db }
+---
+kind: Metrics.SeriesTable
+metadata: { name: seriesTable }
+table: s
+---
+kind: Metrics.PointTable
+metadata: { name: pointTable }
+table: p
+---
+kind: SQLite.Schema
+metadata: { name: migrate }
+connection: !ref db
+tables: [!ref seriesTable, !ref pointTable]
+---
+kind: Metrics.Store
+metadata: { name: store }
+connection: !ref db
+schema: !ref migrate
+series: !ref seriesTable
+points: !ref pointTable
+retention: 3650d
+---
+kind: Metrics.Store
+metadata: { name: fewSamples }
+connection: !ref db
+schema: !ref migrate
+series: !ref seriesTable
+points: !ref pointTable
+retention: 3650d
+maxSamples: 3
+---
+kind: Metrics.Store
+metadata: { name: fewSeries }
+connection: !ref db
+schema: !ref migrate
+series: !ref seriesTable
+points: !ref pointTable
+retention: 3650d
+maxSeries: 1
+---
+kind: Metrics.Gauge
+metadata: { name: depth }
+name: app.queue.depth
+attributes:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [queue], properties: { queue: { type: string } } }
+---
+kind: Metrics.Write
+metadata: { name: write }
+store: !ref store
+instrument: !ref depth
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: bySamples }
+source: !ref fewSamples
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties: { time: { type: string, format: date-time }, queue: { type: string }, depth: { type: [number, "null"] } }
+timeDimension: time
+dimensions: { time: {}, queue: {} }
+measures:
+  depth:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { metric: !ref depth } }
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: bySeries }
+source: !ref fewSeries
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties: { time: { type: string, format: date-time }, queue: { type: string }, depth: { type: [number, "null"] } }
+timeDimension: time
+dimensions: { time: {}, queue: {} }
+measures:
+  depth:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { metric: !ref depth } }
+---
+kind: Metrics.Counter
+metadata: { name: many }
+name: app.many
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: hurried }
+source: !ref store
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties: { time: { type: string, format: date-time }, total: { type: [number, "null"] } }
+timeDimension: time
+dimensions: { time: {} }
+measures:
+  total:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { call: increase, args: [{ range: window, selector: { metric: !ref many } }] } }
+limits: { duration: 1ms }
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: unhurried }
+source: !ref store
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties: { time: { type: string, format: date-time }, total: { type: [number, "null"] } }
+timeDimension: time
+dimensions: { time: {} }
+measures:
+  total:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { call: increase, args: [{ range: window, selector: { metric: !ref many } }] } }
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: patient }
+source: !ref store
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties: { time: { type: string, format: date-time }, total: { type: [number, "null"] } }
+timeDimension: time
+dimensions: { time: {} }
+measures:
+  total:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { call: increase, args: [{ range: window, selector: { metric: !ref many } }] } }
+limits: { timeBuckets: 30000, rows: 30000 }
+---
+# 12,000 records for one total, past the 10,000 a dataset of rows reads.
+kind: SemanticLayer.RowsDataset
+metadata: { name: records }
+source: { kind: Telo.Value, value: { rows: !cel "range(12000).map(i, {'amount': i})" } }
+rows: !cel "result.rows"
+model: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false, properties: { total: { type: [integer, "null"] } } } }
+dimensions: {}
+measures: { total: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: amount } }
+---
+kind: SemanticLayer.Query
+metadata: { name: beyondSource }
+dataset: !ref bySamples
+measures: [depth]
+---
+kind: SemanticLayer.Query
+metadata: { name: outOfTime }
+dataset: !ref hurried
+dimensions: [time]
+grains: { time: hour }
+measures: [total]
+---
+kind: SemanticLayer.Query
+metadata: { name: everyMinute }
+dataset: !ref patient
+dimensions: [time]
+grains: { time: minute }
+measures: [total]
+filters: [{ dimension: time, operator: gte, value: "2026-02-01T00:00:00Z" }, { dimension: time, operator: lt, value: "2026-02-15T00:00:00Z" }]
+---
+kind: Telo.Sequence
+metadata: { name: run }
+steps:
+  - name: write0
+    invoke: !ref write
+    inputs:
+      time: "2026-03-01T08:00:10Z"
+      samples: [{ labels: { queue: orders }, value: 1 }, { labels: { queue: refunds }, value: 2 }]
+  - name: write1
+    invoke: !ref write
+    inputs:
+      time: "2026-03-01T08:01:10Z"
+      samples: [{ labels: { queue: orders }, value: 1 }, { labels: { queue: refunds }, value: 2 }]
+  - name: samples
+    try:
+      - name: samplesAsk
+        invoke: { kind: SemanticLayer.Query, dataset: !ref bySamples, measures: [depth] }
+        inputs: { principal: null, filters: [{ dimension: time, operator: gte, value: "2026-03-01T08:00:00Z" }, { dimension: time, operator: lt, value: "2026-03-01T09:00:00Z" }] }
+      - { name: samplesAnswered, throw: { code: ANSWERED, message: a question past its source's limits was answered } }
+    catch:
+      - name: samplesRefused
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: { code: !cel "error.code", data: !cel "error.data", message: !cel "error.message" }
+          expected:
+            code: ERR_SEMANTIC_LAYER_LIMIT_EXCEEDED
+            data: { limit: source }
+            message: "The dataset bySamples cannot answer this: it covers more data than its source reads for one question. A shorter period or a narrower filter may fit."
+  - name: series
+    try:
+      - name: seriesAsk
+        invoke: { kind: SemanticLayer.Query, dataset: !ref bySeries, measures: [depth] }
+        inputs: { principal: null, filters: [{ dimension: time, operator: gte, value: "2026-03-01T08:00:00Z" }, { dimension: time, operator: lt, value: "2026-03-01T09:00:00Z" }] }
+      - { name: seriesAnswered, throw: { code: ANSWERED, message: a question past its source's limits was answered } }
+    catch:
+      - name: seriesRefused
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: { code: !cel "error.code", data: !cel "error.data", message: !cel "error.message" }
+          expected:
+            code: ERR_SEMANTIC_LAYER_LIMIT_EXCEEDED
+            data: { limit: source }
+            message: "The dataset bySeries cannot answer this: it covers more data than its source reads for one question. A shorter period or a narrower filter may fit."
+  - name: evaluate
+    try:
+      - name: evaluateAsk
+        invoke: { kind: SemanticLayer.Evaluate, dataset: !ref bySamples, measure: depth, window: 1h, principal: null }
+        inputs: { time: "2026-03-01T09:00:00Z" }
+      - { name: evaluateAnswered, throw: { code: ANSWERED, message: a question past its source's limits was answered } }
+    catch:
+      - name: evaluateRefused
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: { code: !cel "error.code", data: !cel "error.data", message: !cel "error.message" }
+          expected:
+            code: ERR_SEMANTIC_LAYER_LIMIT_EXCEEDED
+            data: { limit: source }
+            message: "The dataset bySamples cannot answer this: it covers more data than its source reads for one question. A shorter period or a narrower filter may fit."
+  - name: openStart
+    try:
+      - name: openStartAsk
+        invoke: { kind: SemanticLayer.Query, dataset: !ref bySamples, dimensions: [time], grains: { time: minute }, measures: [depth] }
+        inputs: { principal: null, filters: [{ dimension: time, operator: lt, value: "2026-03-01T09:00:00Z" }] }
+      - { name: openStartAnswered, throw: { code: ANSWERED, message: a question past its source's limits was answered } }
+    catch:
+      - name: openStartRefused
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: { code: !cel "error.code", data: !cel "error.data", message: !cel "error.message" }
+          expected:
+            code: ERR_SEMANTIC_LAYER_LIMIT_EXCEEDED
+            data: { limit: source }
+            message: "The dataset bySamples cannot answer this: it covers more data than its source reads for one question. A shorter period or a narrower filter may fit."
+  - name: load
+    invoke: { kind: OtlpFixture.Ingest, store: !ref store }
+    inputs:
+      scope: { name: DatasetLimitsTest, version: 1.0.0 }
+      metrics:
+        - name: app.many
+          type: sum
+          temporality: delta
+          isMonotonic: true
+          points: !cel >-
+            range(20000).map(i, string(timestamp('2026-02-01T00:00:00Z') + duration(string(i * 60) + 's'))).map(at, {'time': at, 'value': 1.0})
+  - name: slow
+    try:
+      - name: slowAsk
+        invoke: { kind: SemanticLayer.Query, dataset: !ref hurried, dimensions: [time], grains: { time: hour }, measures: [total] }
+        inputs: &all { principal: null, filters: [{ dimension: time, operator: gte, value: "2026-02-01T00:00:00Z" }, { dimension: time, operator: lt, value: "2026-02-05T00:00:00Z" }] }
+      - { name: slowAnswered, throw: { code: ANSWERED, message: a question past its time was answered } }
+    catch:
+      - name: slowRefused
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_SEMANTIC_LAYER_TIMEOUT }
+  - name: after
+    invoke: { kind: SemanticLayer.Query, dataset: !ref unhurried, measures: [total] }
+    inputs: *all
+  - name: served
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.after.result.rows", expected: [{ total: 5760.0 }] }
+  - name: meanwhile
+    invoke: { kind: Ticking.While, ask: !ref everyMinute }
+  - name: ticked
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.meanwhile.result.ticks > 10", expected: true }
+  - name: rows
+    try:
+      - name: rowsAsk
+        invoke: { kind: SemanticLayer.Query, dataset: !ref records, measures: [total] }
+        inputs: { principal: null }
+      - { name: rowsAnswered, throw: { code: ANSWERED, message: a question past its dataset's rows was answered } }
+    catch:
+      - name: rowsRefused
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: { data: !cel "error.data", message: !cel "error.message" }
+          expected:
+            data: { limit: rows, maximum: 10000 }
+            message: "The dataset records reads or answers at most 10000 rows for one question, and this one needs more."
+  - name: stopped
+    try:
+      - name: stoppedAsk
+        retry: { attempts: 3, delay: 1ms }
+        invoke: !ref beyondSource
+        inputs: { principal: null }
+      - { name: stoppedAnswered, throw: { code: ANSWERED, message: a question past its source's limits was answered } }
+    catch:
+      - name: stoppedRefused
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_SEMANTIC_LAYER_LIMIT_EXCEEDED }
+  - name: repeated
+    try:
+      - name: repeatedAsk
+        retry: { attempts: 2, delay: 1ms }
+        invoke: !ref outOfTime
+        inputs: { principal: null, filters: [{ dimension: time, operator: gte, value: "2026-02-01T00:00:00Z" }, { dimension: time, operator: lt, value: "2026-02-05T00:00:00Z" }] }
+      - { name: repeatedAnswered, throw: { code: ANSWERED, message: a question past its time was answered } }
+    catch:
+      - name: repeatedRefused
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_SEMANTIC_LAYER_TIMEOUT }

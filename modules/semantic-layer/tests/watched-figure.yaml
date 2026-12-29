@@ -1,0 +1,80 @@
+# A figure watched by an alerting rule: revenue of the last hour by region, evaluated each half
+# hour of one evening, crosses the rule's threshold in the North alone and falls below it again.
+kind: Telo.Application
+metadata: { name: WatchedFigure, version: 1.0.0 }
+lang: en
+imports:
+  Assert: ../../assert
+  AlertRules: ../../alert-rules
+  Fixture: ../../alert-rules/tests/__fixtures__/memory-store
+  SemanticLayer: ..
+targets: [!ref test]
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: sales }
+source:
+  kind: Telo.Value
+  value:
+    rows:
+      - { at: "2026-03-01T19:00:00Z", region: North, amount: 60 }
+      - { at: "2026-03-01T19:20:00Z", region: North, amount: 70 }
+      - { at: "2026-03-01T19:10:00Z", region: South, amount: 90 }
+      - { at: "2026-03-01T19:30:00Z", region: null, amount: null }
+      - { at: "2026-03-01T19:30:00Z", region: East, amount: 500 }
+rows: !cel "result.rows"
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [at, region, revenue]
+    properties: { at: { type: string, format: date-time }, region: { type: [string, "null"] }, revenue: { type: [number, "null"] } }
+timeDimension: at
+dimensions: { at: {}, region: {} }
+measures: { revenue: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: amount } }
+# The rule reads as its own principal, who sees every region but the East.
+restriction: !cel >-
+  principal != null && principal.subject == 'watcher'
+    ? [{'dimension': 'region', 'operator': 'in', 'value': ['North', 'South']}] : [{'dimension': 'region', 'operator': 'in', 'value': []}]
+---
+kind: SemanticLayer.Evaluate
+metadata: { name: hourlyRevenue }
+dataset: !ref sales
+measure: revenue
+dimensions: [region]
+window: 1h
+principal: { subject: watcher, issuer: null, kind: service, claims: {}, scopes: [], roles: [], permissions: [], org: null, amr: [], acr: null, sessionId: null, authenticatedAt: null, via: application }
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: AlertRules.RuleGroup
+metadata: { name: revenue }
+store: !ref store
+name: revenue
+interval: 30m
+rules: [{ kind: AlertRules.AlertingRule, name: HighRevenue, source: !ref hourlyRevenue, onNoData: ok, condition: !cel "sample.value > 100.0", labels: { region: !cel "sample.labels.region" } }]
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: evening
+    invoke: { kind: AlertRules.Preview, ruler: !ref ruler }
+    inputs: { rule: { group: revenue, name: HighRevenue }, start: "2026-03-01T19:00:00Z", end: "2026-03-01T21:00:00Z" }
+  # The hour ending at 20:00 begins at 19:00 and leaves 20:00 to the next one.
+  - { name: atEight, invoke: !ref hourlyRevenue, inputs: { time: "2026-03-01T20:00:00Z" } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        failed: !cel "steps.evening.result.lastError"
+        alerts: !cel "steps.evening.result.alerts.map(a, [a.labels.region, a.value, a.firedAt, a.resolvedAt])"
+        atEight: !cel "steps.atEight.result.samples"
+      expected:
+        failed: null
+        alerts: !cel "[['North', 130, timestamp('2026-03-01T19:30:00Z'), timestamp('2026-03-01T20:30:00Z')]]"
+        atEight: [{ labels: { region: North }, value: 130 }, { labels: { region: South }, value: 90 }]

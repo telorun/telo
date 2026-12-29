@@ -1,0 +1,494 @@
+[
+  {
+    "id": "funnel",
+    "about": "A bar per row, and between two the share the later one keeps of the one before. A row without an amount is no step.",
+    "input": {
+      "row": {"type": "object", "properties": {"step": {"type": "string", "title": "Step"}, "n": {"type": "integer", "title": "Visitors"}}},
+      "rows": [{"step": "Seen", "n": 200}, {"step": "Tried", "n": 100}, {"step": "Asked", "n": null}, {"step": "Paid", "n": 20}],
+      "height": 138,
+      "chart": {
+        "kind": "Visualization.Funnel",
+        "category": {"expression": "row.step", "chain": {"root": "row", "path": ["step"]}},
+        "value": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+      }
+    },
+    "texts": [
+      ["Seen", 400, 20],
+      ["200", 400, 15],
+      ["Tried", 400, 25],
+      ["100", 400, 15],
+      ["50%", 400, 15],
+      ["100 (50%)", 400, 45],
+      ["Paid", 400, 20],
+      ["20", 400, 10],
+      ["20%", 400, 15],
+      ["20 (20%)", 400, 40]
+    ],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M37,34L236,34L186.25,54L86.75,54Z", "fill": "#111111", "opacity": 0.25},
+            {"type": "rectangle", "x": 37, "y": 4, "width": 199, "height": 30, "fill": "#111111", "datum": 0},
+            {"type": "text", "text": "Seen", "x": 29, "y": 22.5, "anchor": "end", "fill": "text"},
+            {"type": "text", "text": "200", "x": 136.5, "y": 22.5, "anchor": "middle", "fill": "#ffffff"},
+            {"type": "path", "d": "M86.75,84L186.25,84L146.45,104L126.55,104Z", "fill": "#111111", "opacity": 0.25},
+            {"type": "rectangle", "x": 86.75, "y": 54, "width": 99.5, "height": 30, "fill": "#111111", "datum": 1},
+            {"type": "text", "text": "Tried", "x": 29, "y": 72.5, "anchor": "end", "fill": "text"},
+            {"type": "text", "text": "100", "x": 136.5, "y": 72.5, "anchor": "middle", "fill": "#ffffff"},
+            {"type": "text", "text": "50%", "x": 136.5, "y": 47.5, "anchor": "middle", "fill": "text"},
+            {"type": "rectangle", "x": 126.55, "y": 104, "width": 19.9, "height": 30, "fill": "#111111", "datum": 2},
+            {"type": "text", "text": "Paid", "x": 29, "y": 122.5, "anchor": "end", "fill": "text"},
+            {"type": "text", "text": "20", "x": 136.5, "y": 122.5, "anchor": "middle", "fill": "#ffffff"},
+            {"type": "text", "text": "20%", "x": 136.5, "y": 97.5, "anchor": "middle", "fill": "text"}
+          ]
+        }
+      ],
+      "data": [
+        {"name": "Step: Seen, Visitors: 200", "x": 136.5, "y": 19, "rows": [0]},
+        {"name": "Step: Tried, Visitors: 100, Kept from the step before: 50%", "x": 136.5, "y": 69, "rows": [1]},
+        {"name": "Step: Paid, Visitors: 20, Kept from the step before: 20%", "x": 136.5, "y": 119, "rows": [3]}
+      ]
+    }
+  },
+  {
+    "id": "funnel-low",
+    "about": "Without a line's height between the bars the share stands with the amount.",
+    "input": {
+      "row": {"type": "object", "properties": {"step": {"type": "string", "title": "Step"}, "n": {"type": "integer", "title": "Visitors"}}},
+      "rows": [{"step": "Seen", "n": 200}, {"step": "Tried", "n": 100}, {"step": "Asked", "n": null}, {"step": "Paid", "n": 20}],
+      "height": 66,
+      "chart": {
+        "kind": "Visualization.Funnel",
+        "category": {"expression": "row.step", "chain": {"root": "row", "path": ["step"]}},
+        "value": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+      }
+    },
+    "texts": [
+      ["Seen", 400, 20],
+      ["200", 400, 15],
+      ["Tried", 400, 25],
+      ["100", 400, 15],
+      ["50%", 400, 15],
+      ["100 (50%)", 400, 45],
+      ["Paid", 400, 20],
+      ["20", 400, 10],
+      ["20%", 400, 15],
+      ["20 (20%)", 400, 40]
+    ],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M37,17.38L236,17.38L186.25,26.31L86.75,26.31Z", "fill": "#111111", "opacity": 0.25},
+            {"type": "rectangle", "x": 37, "y": 4, "width": 199, "height": 13.38, "fill": "#111111", "datum": 0},
+            {"type": "text", "text": "Seen", "x": 29, "y": 14.19, "anchor": "end", "fill": "text"},
+            {"type": "text", "text": "200", "x": 136.5, "y": 14.19, "anchor": "middle", "fill": "#ffffff"},
+            {"type": "path", "d": "M86.75,39.69L186.25,39.69L146.45,48.62L126.55,48.62Z", "fill": "#111111", "opacity": 0.25},
+            {"type": "rectangle", "x": 86.75, "y": 26.31, "width": 99.5, "height": 13.38, "fill": "#111111", "datum": 1},
+            {"type": "text", "text": "Tried", "x": 29, "y": 36.5, "anchor": "end", "fill": "text"},
+            {"type": "text", "text": "100 (50%)", "x": 136.5, "y": 36.5, "anchor": "middle", "fill": "#ffffff"},
+            {"type": "rectangle", "x": 126.55, "y": 48.62, "width": 19.9, "height": 13.38, "fill": "#111111", "datum": 2},
+            {"type": "text", "text": "Paid", "x": 29, "y": 58.81, "anchor": "end", "fill": "text"},
+            {"type": "text", "text": "20 (20%)", "x": 150.45, "y": 58.81, "fill": "text"}
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "gauge",
+    "about": "Half a turn from the lower bound to the upper, filled as far as the value has come in the colour of its band, whose name is written too.",
+    "input": {
+      "row": {"type": "object", "properties": {"step": {"type": "string", "title": "Step"}, "n": {"type": "integer", "title": "Visitors"}}},
+      "rows": [{"step": "", "n": 50}, {"step": "", "n": 90}],
+      "width": 208,
+      "height": 146,
+      "chart": {
+        "kind": "Visualization.Gauge",
+        "value": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}},
+        "max": 100,
+        "thresholds": [{"from": 80, "color": "#00ff00", "label": "On track"}, {"from": 0, "color": "#ff0000", "label": "Behind"}]
+      }
+    },
+    "texts": [["50", 600, 12], ["0", 400, 5], ["100", 400, 15], ["Behind", 400, 30], ["On track", 400, 40], ["+2", 400, 10]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M4,106.5A100,100 0 0 1 184.9,47.72L180.05,51.25A94,94 0 0 0 10,106.5Z", "fill": "#ff0000"},
+            {"type": "path", "d": "M184.9,47.72A100,100 0 0 1 204,106.5L198,106.5A94,94 0 0 0 180.05,51.25Z", "fill": "#00ff00"},
+            {"type": "path", "d": "M12,106.5A92,92 0 0 1 196,106.5L172,106.5A68,68 0 0 0 36,106.5Z", "fill": "grid"},
+            {"type": "path", "d": "M12,106.5A92,92 0 0 1 104,14.5L104,38.5A68,68 0 0 0 36,106.5Z", "fill": "#ff0000", "datum": 0},
+            {"type": "text", "text": "50", "x": 104, "y": 94, "anchor": "middle", "size": 34, "weight": 600, "fill": "text"},
+            {"type": "text", "text": "Behind", "x": 104, "y": 106.5, "anchor": "middle", "fill": "text"},
+            {"type": "text", "text": "0", "x": 24, "y": 116.25, "anchor": "middle", "fill": "muted"},
+            {"type": "text", "text": "100", "x": 184, "y": 116.25, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "legend",
+          "children": [
+            {
+              "type": "group",
+              "part": "legend-entry",
+              "children": [
+                {"type": "rectangle", "x": 4, "y": 130.75, "width": 10, "height": 10, "fill": "#ff0000"},
+                {"type": "text", "text": "Behind", "x": 20, "y": 139.25, "fill": "text"}
+              ]
+            },
+            {
+              "type": "group",
+              "part": "legend-entry",
+              "children": [
+                {"type": "rectangle", "x": 66, "y": 130.75, "width": 10, "height": 10, "fill": "#00ff00"},
+                {"type": "text", "text": "On track", "x": 82, "y": 139.25, "fill": "text"}
+              ]
+            }
+          ]
+        }
+      ],
+      "data": [{"name": "Visitors: 50 (Behind)", "x": 104, "y": 26.5, "rows": [0]}],
+      "legend": {
+        "title": null,
+        "entries": [
+          {"series": null, "label": "Behind", "color": "#ff0000", "hidden": false},
+          {"series": null, "label": "On track", "color": "#00ff00", "hidden": false}
+        ],
+        "ramp": null
+      }
+    }
+  },
+  {
+    "id": "gauge-past-its-bounds",
+    "about": "A value past a bound fills the arc and is written as it is; under the lowest band it has none.",
+    "input": {
+      "row": {"type": "object", "properties": {"step": {"type": "string", "title": "Step"}, "n": {"type": "integer", "title": "Visitors"}}},
+      "rows": [{"step": "", "n": -20}],
+      "width": 208,
+      "height": 120,
+      "chart": {
+        "kind": "Visualization.Gauge",
+        "value": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}},
+        "min": -10,
+        "max": 10,
+        "thresholds": [{"from": 0, "color": "#00ff00", "label": "Good"}],
+        "format": {"unit": "EUR", "decimals": 0}
+      }
+    },
+    "texts": [["-€20", 600, 24], ["-€10", 400, 20], ["€10", 400, 15], ["Good", 400, 20]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M104,4A79,79 0 0 1 183,83L178.26,83A74.26,74.26 0 0 0 104,8.74Z", "fill": "#00ff00"},
+            {"type": "path", "d": "M31.74,83A72.26,72.26 0 0 1 176.26,83L157.3,83A53.3,53.3 0 0 0 50.7,83Z", "fill": "grid"},
+            {"type": "group", "datum": 0, "children": []},
+            {"type": "text", "text": "-€20", "x": 104, "y": 83, "anchor": "middle", "size": 26.65, "weight": 600, "fill": "text"},
+            {"type": "text", "text": "-€10", "x": 41.22, "y": 92.75, "anchor": "middle", "fill": "muted"},
+            {"type": "text", "text": "€10", "x": 166.78, "y": 92.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "legend",
+          "children": [
+            {
+              "type": "group",
+              "part": "legend-entry",
+              "children": [
+                {"type": "rectangle", "x": 4, "y": 104.75, "width": 10, "height": 10, "fill": "#00ff00"},
+                {"type": "text", "text": "Good", "x": 20, "y": 113.25, "fill": "text"}
+              ]
+            }
+          ]
+        }
+      ],
+      "data": [{"name": "Visitors: -€20", "x": 41.22, "y": 83, "rows": [0]}]
+    }
+  },
+  {
+    "id": "stat-up",
+    "about": "The figure as large as fits, and beneath it an arrow, a colour and words for how it stands to the one compared.",
+    "input": {
+      "row": {"type": "object", "properties": {"revenue": {"type": ["number", "null"], "title": "Revenue"}}},
+      "rows": [{"revenue": 1500}],
+      "previous": [{"revenue": 1200}],
+      "formats": {"revenue": {"unit": "EUR", "decimals": 0}},
+      "height": 88,
+      "chart": {
+        "kind": "Visualization.Stat",
+        "value": {"expression": "row.revenue", "chain": {"root": "row", "path": ["revenue"]}},
+        "comparedTo": {"expression": "previous != null ? previous.revenue : null"}
+      }
+    },
+    "texts": [["€1,500", 600, 36], ["Up 25% from €1,200", 400, 90]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "text", "text": "€1,500", "x": 4, "y": 51.97, "size": 49.2, "weight": 600, "fill": "text", "datum": 0},
+            {"type": "path", "d": "M4,81.75L12,81.75L8,73.75Z", "fill": "#00aa00"},
+            {"type": "text", "text": "Up 25% from €1,200", "x": 18, "y": 81.25, "fill": "#00aa00"}
+          ]
+        }
+      ],
+      "data": [{"name": "Revenue: €1,500, Change: Up 25% from €1,200", "x": 92.56, "y": 34.75, "rows": [0]}]
+    }
+  },
+  {
+    "id": "stat-down",
+    "about": "A small share keeps two digits.",
+    "input": {
+      "row": {"type": "object", "properties": {"revenue": {"type": ["number", "null"], "title": "Revenue"}}},
+      "rows": [{"revenue": 980}],
+      "previous": [{"revenue": 1000}],
+      "formats": {"revenue": {"unit": "EUR", "decimals": 0}},
+      "height": 88,
+      "chart": {
+        "kind": "Visualization.Stat",
+        "value": {"expression": "row.revenue", "chain": {"root": "row", "path": ["revenue"]}},
+        "comparedTo": {"expression": "previous != null ? previous.revenue : null"}
+      }
+    },
+    "texts": [["€980", 600, 24], ["Down 2.0% from €1,000", 400, 105]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "text", "text": "€980", "x": 4, "y": 51.97, "size": 49.2, "weight": 600, "fill": "text", "datum": 0},
+            {"type": "path", "d": "M4,73.75L12,73.75L8,81.75Z", "fill": "#aa0000"},
+            {"type": "text", "text": "Down 2.0% from €1,000", "x": 18, "y": 81.25, "fill": "#aa0000"}
+          ]
+        }
+      ],
+      "data": [{"name": "Revenue: €980, Change: Down 2.0% from €1,000", "x": 63.04, "y": 34.75, "rows": [0]}]
+    }
+  },
+  {
+    "id": "stat-against-nothing",
+    "about": "A share of zero is no number, so the difference is said.",
+    "input": {
+      "row": {"type": "object", "properties": {"revenue": {"type": ["number", "null"], "title": "Revenue"}}},
+      "rows": [{"revenue": 500}],
+      "previous": [{"revenue": 0}],
+      "formats": {"revenue": {"unit": "EUR", "decimals": 0}},
+      "height": 88,
+      "chart": {
+        "kind": "Visualization.Stat",
+        "value": {"expression": "row.revenue", "chain": {"root": "row", "path": ["revenue"]}},
+        "comparedTo": {"expression": "previous != null ? previous.revenue : null"}
+      }
+    },
+    "texts": [["€500", 600, 24], ["Up €500 from €0", 400, 75]],
+    "expected": {"data": [{"name": "Revenue: €500, Change: Up €500 from €0", "x": 63.04, "y": 34.75, "rows": [0]}]}
+  },
+  {
+    "id": "stat-unchanged",
+    "about": "The same figure has neither arrow nor a colour of its own.",
+    "input": {
+      "row": {"type": "object", "properties": {"revenue": {"type": ["number", "null"], "title": "Revenue"}}},
+      "rows": [{"revenue": 500}],
+      "previous": [{"revenue": 500}],
+      "formats": {"revenue": {"unit": "EUR", "decimals": 0}},
+      "height": 88,
+      "chart": {
+        "kind": "Visualization.Stat",
+        "value": {"expression": "row.revenue", "chain": {"root": "row", "path": ["revenue"]}},
+        "comparedTo": {"expression": "previous != null ? previous.revenue : null"}
+      }
+    },
+    "texts": [["€500", 600, 24], ["Unchanged from €500", 400, 95]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "text", "text": "€500", "x": 4, "y": 51.97, "size": 49.2, "weight": 600, "fill": "text", "datum": 0},
+            {"type": "text", "text": "Unchanged from €500", "x": 4, "y": 81.25, "fill": "muted"}
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "stat-without-a-figure",
+    "about": "No value is a dash, with no change and nothing to point at.",
+    "input": {
+      "row": {"type": "object", "properties": {"revenue": {"type": ["number", "null"], "title": "Revenue"}}},
+      "rows": [{"revenue": null}],
+      "previous": [{"revenue": 500}],
+      "formats": {"revenue": {"unit": "EUR", "decimals": 0}},
+      "height": 88,
+      "chart": {
+        "kind": "Visualization.Stat",
+        "value": {"expression": "row.revenue", "chain": {"root": "row", "path": ["revenue"]}},
+        "comparedTo": {"expression": "previous != null ? previous.revenue : null"}
+      }
+    },
+    "texts": [["–", 600, 6]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [{"type": "text", "text": "–", "x": 4, "y": 52.75, "size": 50, "weight": 600, "fill": "muted"}]
+        }
+      ],
+      "data": [],
+      "tables": [{"overlay": null, "columns": [["Revenue", "end"], ["Compared to", "end"]], "rows": [["", "€500"]]}]
+    }
+  },
+  {
+    "id": "stat-in-a-band",
+    "about": "The band the figure is in is named beneath it, beside its colour, and wherever the figure is read out.",
+    "input": {
+      "row": {"type": "object", "properties": {"revenue": {"type": ["number", "null"], "title": "Revenue"}}},
+      "rows": [{"revenue": 1500}],
+      "previous": [null],
+      "formats": {"revenue": {"unit": "EUR", "decimals": 0}},
+      "height": 88,
+      "chart": {
+        "kind": "Visualization.Stat",
+        "value": {"expression": "row.revenue", "chain": {"root": "row", "path": ["revenue"]}},
+        "thresholds": [{"from": 1000, "color": "#00ff00", "label": "On track"}, {"from": 0, "color": "#ff0000", "label": "Behind"}]
+      }
+    },
+    "texts": [["€1,500", 600, 36], ["On track", 400, 40]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "text", "text": "€1,500", "x": 4, "y": 51.97, "size": 49.2, "weight": 600, "fill": "text", "datum": 0},
+            {"type": "rectangle", "x": 4, "y": 72.75, "width": 10, "height": 10, "fill": "#00ff00"},
+            {"type": "text", "text": "On track", "x": 20, "y": 81.25, "fill": "text"}
+          ]
+        }
+      ],
+      "data": [{"name": "Revenue: €1,500 (On track)", "x": 92.56, "y": 34.75, "rows": [0]}],
+      "tables": [{"overlay": null, "columns": [["Revenue", "end"]], "rows": [["€1,500"]]}],
+      "legend": {"title": null, "entries": [], "ramp": null}
+    }
+  },
+  {
+    "id": "stat-in-a-band-compared",
+    "about": "The band stands above the change, and the figure makes room for both.",
+    "input": {
+      "row": {"type": "object", "properties": {"revenue": {"type": ["number", "null"], "title": "Revenue"}}},
+      "rows": [{"revenue": 500}],
+      "previous": [{"revenue": 1000}],
+      "formats": {"revenue": {"unit": "EUR", "decimals": 0}},
+      "height": 88,
+      "chart": {
+        "kind": "Visualization.Stat",
+        "value": {"expression": "row.revenue", "chain": {"root": "row", "path": ["revenue"]}},
+        "comparedTo": {"expression": "previous != null ? previous.revenue : null"},
+        "thresholds": [{"from": 1000, "color": "#00ff00", "label": "On track"}, {"from": 0, "color": "#ff0000", "label": "Behind"}]
+      }
+    },
+    "texts": [["€500", 600, 24], ["Behind", 400, 30], ["Down 50% from €1,000", 400, 100]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "text", "text": "€500", "x": 4, "y": 37.54, "size": 34.4, "weight": 600, "fill": "text", "datum": 0},
+            {"type": "rectangle", "x": 4, "y": 54.25, "width": 10, "height": 10, "fill": "#ff0000"},
+            {"type": "text", "text": "Behind", "x": 20, "y": 62.75, "fill": "text"},
+            {"type": "path", "d": "M4,73.75L12,73.75L8,81.75Z", "fill": "#aa0000"},
+            {"type": "text", "text": "Down 50% from €1,000", "x": 18, "y": 81.25, "fill": "#aa0000"}
+          ]
+        }
+      ],
+      "data": [{"name": "Revenue: €500 (Behind), Change: Down 50% from €1,000", "x": 45.28, "y": 25.5, "rows": [0]}]
+    }
+  },
+  {
+    "id": "stat-on-a-bound",
+    "about": "A band holds the value it starts at.",
+    "input": {
+      "row": {"type": "object", "properties": {"revenue": {"type": ["number", "null"], "title": "Revenue"}}},
+      "rows": [{"revenue": 1000}],
+      "previous": [null],
+      "formats": {"revenue": {"unit": "EUR", "decimals": 0}},
+      "height": 88,
+      "chart": {
+        "kind": "Visualization.Stat",
+        "value": {"expression": "row.revenue", "chain": {"root": "row", "path": ["revenue"]}},
+        "thresholds": [{"from": 1000, "color": "#00ff00", "label": "On track"}, {"from": 0, "color": "#ff0000", "label": "Behind"}]
+      }
+    },
+    "texts": [["€1,000", 600, 36], ["On track", 400, 40]],
+    "expected": {"data": [{"name": "Revenue: €1,000 (On track)", "x": 92.56, "y": 34.75, "rows": [0]}]}
+  },
+  {
+    "id": "stat-below-the-bands",
+    "about": "Below the first band there is none.",
+    "input": {
+      "row": {"type": "object", "properties": {"revenue": {"type": ["number", "null"], "title": "Revenue"}}},
+      "rows": [{"revenue": -5}],
+      "previous": [null],
+      "formats": {"revenue": {"unit": "EUR", "decimals": 0}},
+      "height": 88,
+      "chart": {
+        "kind": "Visualization.Stat",
+        "value": {"expression": "row.revenue", "chain": {"root": "row", "path": ["revenue"]}},
+        "thresholds": [{"from": 1000, "color": "#00ff00", "label": "On track"}, {"from": 0, "color": "#ff0000", "label": "Behind"}]
+      }
+    },
+    "texts": [["-€5", 600, 18]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [{"type": "text", "text": "-€5", "x": 4, "y": 52.75, "size": 50, "weight": 600, "fill": "text", "datum": 0}]
+        }
+      ],
+      "data": [{"name": "Revenue: -€5", "x": 49, "y": 35.25, "rows": [0]}]
+    }
+  },
+  {
+    "id": "stat-in-no-band",
+    "about": "No value is in no band.",
+    "input": {
+      "row": {"type": "object", "properties": {"revenue": {"type": ["number", "null"], "title": "Revenue"}}},
+      "rows": [{"revenue": null}],
+      "previous": [null],
+      "formats": {"revenue": {"unit": "EUR", "decimals": 0}},
+      "height": 88,
+      "chart": {
+        "kind": "Visualization.Stat",
+        "value": {"expression": "row.revenue", "chain": {"root": "row", "path": ["revenue"]}},
+        "thresholds": [{"from": 1000, "color": "#00ff00", "label": "On track"}, {"from": 0, "color": "#ff0000", "label": "Behind"}]
+      }
+    },
+    "texts": [["–", 600, 6]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [{"type": "text", "text": "–", "x": 4, "y": 52.75, "size": 50, "weight": 600, "fill": "muted"}]
+        }
+      ]
+    }
+  }
+]

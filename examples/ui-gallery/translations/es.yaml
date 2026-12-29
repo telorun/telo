@@ -503,6 +503,13 @@ texts:
   - { text: "Layouts", translation: "Diseños" }
   - { text: "As cards, or a list on a narrow screen", translation: "Como tarjetas, o una lista en una pantalla estrecha" }
   - { text: "The posts as cards, loading more as you reach the end. Below the breakpoint the same listing is a list: a layout says how records are drawn, and everything else is the listing's own.", translation: "Las entradas como tarjetas, que cargan más al llegar al final. Por debajo del punto de corte el mismo listado es una lista: un diseño dice cómo se dibujan los registros, y todo lo demás es del propio listado." }
+  - { text: "On a grid of twelve columns", translation: "En una cuadrícula de doce columnas" }
+  - { text: "Each cell says how many of the twelve columns it takes. Below the breakpoint a cell takes the whole row, unless it says how many columns it keeps there.", translation: "Cada celda dice cuántas de las doce columnas ocupa. Por debajo del punto de ruptura, una celda ocupa toda la fila, salvo que diga cuántas columnas conserva allí." }
+  - { text: "Two thirds of a row", translation: "Dos tercios de una fila" }
+  - { text: "One third of a row", translation: "Un tercio de una fila" }
+  - { text: "One half", translation: "Una mitad" }
+  - { text: "The other half", translation: "La otra mitad" }
+  - { text: "A whole row", translation: "Una fila entera" }
   - { text: "On a board by status", translation: "En un tablero por estado" }
   - { text: "One column per status, each read and counted on its own. Drag a card to another column, or move it from its menu, to change its status; every list of posts on the page reads again.", translation: "Una columna por estado, cada una leída y contada por su cuenta. Arrastra una tarjeta a otra columna, o muévela desde su menú, para cambiar su estado; todas las listas de entradas de la página se vuelven a leer." }
   - { text: "A column's create button opens the new-post page with that column's status filled in, and the board's own button starts an empty form.", translation: "El botón de crear de una columna abre la página de entrada nueva con el estado de la columna ya indicado, y el botón propio del tablero inicia un formulario vacío." }

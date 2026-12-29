@@ -1,8 +1,10 @@
 import { readBrowserEntries, type ArtifactLayer } from "@telorun/analyzer";
+import { execFile } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
@@ -117,11 +119,11 @@ function builtFiles(built: Awaited<ReturnType<typeof checkout>>): PayloadFile[] 
   }));
 }
 
-async function published(files: PayloadFile[]): Promise<ModuleArtifact> {
+async function published(files: PayloadFile[], abi = "ui-1"): Promise<ModuleArtifact> {
   const blob = `sha256:${"3".repeat(64)}`;
   const layer: ArtifactLayer = {
     role: "browser",
-    selector: { format: "esm", abi: "ui-1" },
+    selector: { format: "esm", abi },
     blob,
     integrity: await computeFilesIntegrity(files),
   };
@@ -239,6 +241,56 @@ describe("resolving a browser entry", () => {
       host(await published(files)),
     );
     expect(fromLayer.answer.siblings).toEqual(["browser/chunks/shared.js"]);
+  });
+});
+
+describe("a built browser entry imported in Node", () => {
+  // Pure functions, sharing a chunk with a second entry built beside them.
+  const pure = readBrowserEntries({
+    exports: {
+      browser: ["double", "triple"].map((name) => ({
+        specifier: `@demo/${name}`,
+        path: `./browser/${name}.js`,
+        source: `./src/${name}.js`,
+        abi: "scene-1",
+        exports: [name],
+      })),
+    },
+  }).entries;
+  const locate = (module: BrowserEntryModule, from: BrowserEntryHost) =>
+    resolveBrowserEntryFiles("@demo/double", module, from, "Demo.Mark/dot");
+
+  /** Resolved in a checkout, beneath a project whose own `.js` files are CommonJS. */
+  async function inCheckout() {
+    write(dir, "package.json", JSON.stringify({ type: "commonjs" }));
+    const root = path.join(dir, "checkout");
+    write(root, "src/scale.js", "export const scale = (x, by) => x * by;\n");
+    write(root, "src/double.js", 'import { scale } from "./scale.js";\nexport const double = (x) => scale(x, 2);\n');
+    write(root, "src/triple.js", 'import { scale } from "./scale.js";\nexport const triple = (x) => scale(x, 3);\n');
+    return locate({ ...moduleAt(root), browser: pure }, host());
+  }
+
+  /** The same built files as a published module's layer, extracted. */
+  async function fromLayer() {
+    const built = await inCheckout();
+    const root = path.dirname(path.dirname(fileURLToPath(built.file)));
+    const files = [built.file, `${built.file}.siblings.json`, ...built.siblings].map((uri) => ({
+      name: path.relative(root, fileURLToPath(uri)).split(path.sep).join("/"),
+      content: fs.readFileSync(fileURLToPath(uri)),
+    }));
+    return locate({ source: "oci://reg.test/demo/scenes@1.0.0", browser: pure }, host(await published(files, "scene-1")));
+  }
+
+  it.each([
+    ["a checkout", inCheckout],
+    ["a published layer", fromLayer],
+  ])("runs from %s, whatever the project around it says its files are", async (_, resolve) => {
+    const { file, siblings } = await resolve();
+    expect(siblings).toHaveLength(1);
+    // Node's own loader, which this runner's transform would stand in for.
+    const script = `const { double } = await import(${JSON.stringify(file)}); process.stdout.write(String(double(21)));`;
+    const { stdout, stderr } = await promisify(execFile)(process.execPath, ["--input-type=module", "-e", script]);
+    expect({ stdout, stderr }).toEqual({ stdout: "42", stderr: "" });
   });
 });
 

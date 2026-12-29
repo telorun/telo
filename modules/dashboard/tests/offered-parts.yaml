@@ -1,0 +1,74 @@
+# What a caller may build a dashboard from: the kinds a save would take, and the catalog's entries
+# they may use, a mark of another library with its settings.
+kind: Telo.Application
+metadata: { name: OfferedPartsTest, version: 1.0.0 }
+imports:
+  AcmeMarks: ../../visualization/tests/__fixtures__/acme-marks
+  Assert: ../../assert
+  Authz: ../../authz
+  Dashboards: ../
+  OpenedDashboards: ./__fixtures__/opened-dashboards
+  SavedStore: ./__fixtures__/saved-store
+  SemanticLayer: ../../semantic-layer
+targets: [!ref SavedStore.migrate, !ref offered]
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: sales }
+source: { kind: Telo.Value, value: [] }
+rows: !cel "result"
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [region, orderedAt, amount]
+    properties: { region: { type: string }, orderedAt: { type: string, format: date-time, title: Ordered }, amount: { type: [number, "null"] } }
+dimensions: { region: {}, orderedAt: {} }
+measures: { amount: { kind: SemanticLayer.AggregateMeasure, aggregate: sum } }
+---
+kind: Dashboards.Dashboard
+metadata: { name: overview }
+name: overview
+title: Overview
+cells: []
+---
+# Bob uses `sales` alone, and changes nothing.
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+dashboards: [!ref overview]
+datasets: { sales: !ref sales, orders: !ref sales }
+marks: { lollipop: !ref AcmeMarks.lollipop }
+store: !ref SavedStore.store
+policy:
+  kind: Authz.CelPolicy
+  rules: [{ when: !cel "principal == null" }, { when: !cel "action == 'dashboards.use' && resource.key == 'sales'" }]
+---
+kind: OpenedDashboards.Offer
+metadata: { name: offer }
+catalog: !ref catalog
+---
+kind: Telo.Sequence
+metadata: { name: offered }
+steps:
+  - { name: all, invoke: !ref offer, inputs: { principal: null, dashboards: [overview] } }
+  - { name: bob, invoke: !ref offer, inputs: { principal: !cel "SavedStore.caller('user', null, 'bob')", dashboards: [] } }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        kinds: !cel "['Dashboards.ChartPanel', 'Visualization.RuleMark', 'Dashboards.Catalog', 'AcmeMarks.LollipopMark'].filter(kind, kind in steps.all.result.kinds)"
+        all: !cel "steps.all.result.transformMap(key, value, key != 'kinds', value)"
+        bob: !cel "steps.bob.result.transformMap(key, value, key != 'kinds', value)"
+      expected:
+        kinds: [Dashboards.ChartPanel, Visualization.RuleMark]
+        all:
+          datasets:
+            - { key: orders, dimensions: &dimensions [{ name: region, title: region, type: text }, { name: orderedAt, title: Ordered, type: instant }], measures: &measures [{ name: amount, title: amount }] }
+            - { key: sales, dimensions: *dimensions, measures: *measures }
+          marks: [{ key: lollipop, props: { type: object, additionalProperties: false, properties: { radius: { type: number, default: 4 } } } }]
+          # A declared dashboard is changed by nobody.
+          mayEdit: { a new one: true, overview: false }
+        bob:
+          datasets: [{ key: sales, dimensions: *dimensions, measures: *measures }]
+          marks: []
+          mayEdit: { a new one: false }

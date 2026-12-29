@@ -1,0 +1,247 @@
+# Every example of docs/wire.md the sales application answers, sent and compared member by member, at the instant they were written.
+kind: Telo.Application
+metadata: { name: SalesWire, version: 1.0.0 }
+lang: en
+imports:
+  App: ../../../../app
+  Assert: ../../../../assert
+  HttpClient: ../../../../http-client
+  Sql: ../../../../sql
+  SQLite: ../../../../sqlite
+targets: [!ref wire]
+variables: { state: { env: DASHBOARD_UI_TEST_DIR, type: string, x-telo-type: { name: Telo.HostPath, entry: directory }, default: ./.telo } }
+---
+kind: Telo.Sequence
+metadata: { name: wire }
+steps: [{ name: run, invoke: !ref exchange, inputs: { file: !cel "variables.state.joinPath('dashboard-ui-' + uuidv4() + '.db')" } }]
+---
+kind: Telo.Sequence
+metadata: { name: exchange }
+inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false, required: [file], properties: { file: { x-telo-type: Telo.HostPath } } } }
+with:
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ../sales/telo.yaml
+    ports: { http: 0 }
+    variables: { dbFile: !cel "inputs.file" }
+  - { kind: SQLite.Connection, metadata: { name: db }, file: !cel "inputs.file" }
+  - { kind: Sql.Command, metadata: { name: command }, connection: !ref db }
+  - { kind: HttpClient.Client, metadata: { name: client }, throwOnHttpError: false, timeout: 300000 }
+  - { kind: HttpClient.Request, metadata: { name: call }, client: !ref client }
+targets: [!ref app]
+steps:
+  - { name: at, value: !cel "'http://127.0.0.1:' + string(resources.app.status.ports.http)" }
+  - name: orders
+    invoke: !ref command
+    inputs:
+      sql: >-
+        INSERT INTO orders (ordered_at, region, amount) VALUES
+        ('2025-01-20T10:00:00Z', 'North', 98020), ('2025-06-02T10:00:00Z', 'North', 542080),
+        ('2026-01-05T10:00:00Z', 'North', 81200), ('2026-01-19T10:00:00Z', 'South', 40310.5),
+        ('2026-03-15T10:00:00Z', 'Northwest', 690890)
+  - name: campaigns
+    invoke: !ref command
+    inputs: { sql: "INSERT INTO campaigns (name, starts_at) VALUES ('Winter sale', '2026-01-12T08:00:00Z')" }
+  - name: byName
+    invoke: !ref call
+    inputs:
+      url: !interpolate "${{ steps.at.result }}/api/analytics/dashboards/sales-overview/panels/revenue/rows?parameters.from=thisYear&parameters.to=thisYear"
+      headers: {"cookie": "telo-time-zone=Europe/Warsaw"}
+  - name: byMonth
+    invoke: !ref call
+    inputs:
+      url: !interpolate "${{ steps.at.result }}/api/analytics/dashboards/sales-overview/panels/revenueByMonth/rows?parameters.from=2026-01-01T00%3A00%3A00Z&parameters.to=2026-02-01T00%3A00%3A00Z"
+      headers: {"cookie": "telo-time-zone=UTC"}
+  - name: choices
+    invoke: !ref call
+    inputs:
+      url: !interpolate "${{ steps.at.result }}/api/analytics/dashboards/sales-overview/controls/region/choices?search=no&limit=20"
+  - name: absent
+    invoke: !ref call
+    inputs:
+      url: !interpolate "${{ steps.at.result }}/api/analytics/dashboards/west"
+  - name: created
+    invoke: !ref call
+    inputs:
+      url: !interpolate "${{ steps.at.result }}/api/analytics/dashboards"
+      method: POST
+      headers: {"content-type": "application/json"}
+      body: {"document":"kind: Dashboards.Dashboard\nname: south\ntitle: South\ncells:\n  - columns: 12\n    panel: { kind: Dashboards.TextPanel, name: note, title: Note, text: Soon. }\n"}
+  - name: taken
+    invoke: !ref call
+    inputs:
+      url: !interpolate "${{ steps.at.result }}/api/analytics/dashboards"
+      method: POST
+      headers: {"content-type": "application/json"}
+      body: {"document":"kind: Dashboards.Dashboard\nname: south\ntitle: Another south\ncells:\n  - columns: 12\n    panel: { kind: Dashboards.TextPanel, name: note, title: Note, text: Mine. }\n"}
+  - name: unchanged
+    invoke: !ref call
+    inputs:
+      url: !interpolate "${{ steps.at.result }}/api/analytics/dashboards/south"
+      method: PUT
+      headers: {"if-match": "\"1\"", "content-type": "application/json"}
+      body: {"document":"kind: Dashboards.Dashboard\nname: south\ntitle: South\ncells:\n  - columns: 12\n    panel: { kind: Dashboards.TextPanel, name: note, title: Note, text: Soon. }\n"}
+  - name: read
+    invoke: !ref call
+    inputs:
+      url: !interpolate "${{ steps.at.result }}/api/analytics/dashboards/south"
+  - name: version
+    invoke: !ref call
+    inputs:
+      url: !interpolate "${{ steps.at.result }}/api/analytics/dashboards/south/versions/1"
+  - name: listed
+    invoke: !ref call
+    inputs:
+      url: !interpolate "${{ steps.at.result }}/api/analytics/dashboards?limit=20"
+  - name: removed
+    invoke: !ref call
+    inputs:
+      url: !interpolate "${{ steps.at.result }}/api/analytics/dashboards/south"
+      method: DELETE
+      headers: {"if-match": "\"1\""}
+  - name: readOnly
+    invoke: !ref call
+    inputs:
+      url: !interpolate "${{ steps.at.result }}/api/analytics/dashboards/sales-overview"
+      method: PUT
+      headers: {"content-type": "application/json"}
+      body: {"document":"kind: Dashboards.Dashboard\nname: sales-overview\ntitle: Mine\ncells:\n  - columns: 12\n    panel: { kind: Dashboards.TextPanel, name: note, title: Note, text: Mine. }\n"}
+  - name: north1
+    invoke: !ref call
+    inputs:
+      url: !interpolate "${{ steps.at.result }}/api/analytics/dashboards"
+      method: POST
+      headers: {"content-type": "application/json"}
+      body: {"document": "kind: Dashboards.Dashboard\nname: north\ntitle: One\ncells:\n  - columns: 12\n    panel:\n      kind: Dashboards.ChartPanel\n      name: orders\n      title: Orders\n      query: { dataset: sales, measures: [orders] }\n      chart: { kind: Visualization.Stat, value: !cel \"row.orders\" }\n"}
+  - name: north2
+    invoke: !ref call
+    inputs:
+      url: !interpolate "${{ steps.at.result }}/api/analytics/dashboards/north"
+      method: PUT
+      headers: {"if-match": "\"1\"", "content-type": "application/json"}
+      body: {"document": "kind: Dashboards.Dashboard\nname: north\ntitle: Two\ncells:\n  - columns: 12\n    panel:\n      kind: Dashboards.ChartPanel\n      name: orders\n      title: Orders\n      query: { dataset: sales, measures: [orders] }\n      chart: { kind: Visualization.Stat, value: !cel \"row.orders\" }\n"}
+  - name: north3
+    invoke: !ref call
+    inputs:
+      url: !interpolate "${{ steps.at.result }}/api/analytics/dashboards/north"
+      method: PUT
+      headers: {"if-match": "\"2\"", "content-type": "application/json"}
+      body: {"document": "kind: Dashboards.Dashboard\nname: north\ntitle: Three\ncells:\n  - columns: 12\n    panel:\n      kind: Dashboards.ChartPanel\n      name: orders\n      title: Orders\n      query: { dataset: sales, measures: [orders] }\n      chart: { kind: Visualization.Stat, value: !cel \"row.orders\" }\n"}
+  - name: mistaken
+    invoke: !ref call
+    inputs:
+      url: !interpolate "${{ steps.at.result }}/api/analytics/dashboards/north"
+      method: PUT
+      headers: {"if-match": "\"3\"", "content-type": "application/json"}
+      body: {"document":"kind: Dashboards.Dashboard\nname: north\ntitle: North\ncells:\n  - columns: 12\n    panel:\n      kind: Dashboards.ChartPanel\n      name: orders\n      title: Orders\n      query: { dataset: sales, measures: [order] }\n      chart: { kind: Visualization.Stat, value: !cel \"row.order\" }\n"}
+  - name: north4
+    invoke: !ref call
+    inputs:
+      url: !interpolate "${{ steps.at.result }}/api/analytics/dashboards/north"
+      method: PUT
+      headers: {"if-match": "\"3\"", "content-type": "application/json"}
+      body: {"document": "kind: Dashboards.Dashboard\nname: north\ntitle: North\ncells:\n  - columns: 12\n    panel:\n      kind: Dashboards.ChartPanel\n      name: orders\n      title: Orders\n      query: { dataset: sales, measures: [orders] }\n      chart: { kind: Visualization.Stat, value: !cel \"row.orders\" }\n# by someone else\n"}
+  - name: late
+    invoke: !ref call
+    inputs:
+      url: !interpolate "${{ steps.at.result }}/api/analytics/dashboards/north"
+      method: PUT
+      headers: {"if-match": "\"3\"", "content-type": "application/json"}
+      body: {"document":"kind: Dashboards.Dashboard\nname: north\ntitle: North\ncells:\n  - columns: 12\n    panel:\n      kind: Dashboards.ChartPanel\n      name: orders\n      title: Orders\n      query: { dataset: sales, measures: [orders] }\n      chart: { kind: Visualization.Stat, value: !cel \"row.orders\" }\n"}
+  - name: view
+    invoke: !ref call
+    inputs:
+      url: !interpolate "${{ steps.at.result }}/api/analytics/dashboards/north/view"
+  - name: sales
+    invoke: !ref call
+    inputs:
+      url: !interpolate "${{ steps.at.result }}/api/analytics/dashboards/sales-overview/view"
+  - { name: kinds, invoke: !ref call, inputs: { url: !interpolate "${{ steps.at.result }}/api/analytics/kinds" } }
+  - name: preview
+    invoke: !ref call
+    inputs:
+      url: !interpolate "${{ steps.at.result }}/api/analytics/preview"
+      method: POST
+      headers: {"content-type": "application/json"}
+      body: {"document":"kind: Dashboards.Dashboard\nname: draft\ntitle: Draft\ncells:\n  - columns: 12\n    panel:\n      kind: Dashboards.ChartPanel\n      name: orders\n      title: Orders\n      query: { dataset: sales, measures: [orders] }\n      chart: { kind: Visualization.Stat, value: !cel \"row.orders\" }\n","parameters":{}}
+  - name: answers
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        byName: [!cel "steps.byName.result.status", !cel "steps.byName.result.body"]
+        byMonth: [!cel "steps.byMonth.result.status", !cel "steps.byMonth.result.body"]
+        choices: [!cel "steps.choices.result.status", !cel "steps.choices.result.body"]
+        absent: [!cel "steps.absent.result.status", !cel "steps.absent.result.body"]
+        created: [!cel "steps.created.result.status", !cel "steps.created.result.headers['etag']", !cel "steps.created.result.headers['location']", !cel "steps.created.result.body"]
+        taken: [!cel "steps.taken.result.status", !cel "steps.taken.result.body"]
+        unchanged: [!cel "steps.unchanged.result.status", !cel "steps.unchanged.result.headers['etag']", !cel "steps.unchanged.result.body"]
+        read: [!cel "steps.read.result.status", !cel "steps.read.result.headers['etag']", !cel "steps.read.result.body"]
+        version: [!cel "steps.version.result.status", !cel "cel.bind(b, steps.version.result.body, b.transformMap(k, v, k == 'savedAt' ? string(v).substring(0, 14) : v))"]
+        listed: [!cel "steps.listed.result.status", !cel "steps.listed.result.body"]
+        removed: [!cel "steps.removed.result.status", !cel "steps.removed.result.body"]
+        readOnly: [!cel "steps.readOnly.result.status", !cel "steps.readOnly.result.body"]
+        mistaken: [!cel "steps.mistaken.result.status", !cel "steps.mistaken.result.body"]
+        late: [!cel "steps.late.result.status", !cel "steps.late.result.body"]
+        view: [!cel "steps.view.result.status", !cel "steps.view.result.headers['etag']", !cel "steps.view.result.body"]
+        varies: [!cel "steps.view.result.headers['vary']"]
+        form: !cel "steps.sales.result.body.children[1]"
+        revenue: !cel "steps.sales.result.body.children[2].cells[0].content.children[0].content[0]"
+        revenueByRegion: !cel "steps.sales.result.body.children[2].cells[2].content.children[0].content[0]"
+        revenueByMonth: !cel "steps.sales.result.body.children[2].cells[3].content.children[0].content[0]"
+        latestOrders: { to: !cel "steps.sales.result.body.children[2].cells[4].content.children[0].content[0].to" }
+        kinds: [!cel "steps.kinds.result.status", !cel "steps.kinds.result.body.transformMap(k, v, k != 'kinds', v)", !cel "steps.kinds.result.body.kinds.filter(k, k.kind == 'Visualization.RuleMark').map(k, {'kind': k.kind, 'title': k.title, 'extends': k['extends'], 'fields': k.schema.properties.transformMap(name, field, name in ['x', 'y', 'label'], field.title)})"]
+        preview: [!cel "steps.preview.result.status", !cel "steps.preview.result.body"]
+      expected:
+        kinds: [200, {"datasets":[{"key":"campaigns","dimensions":[{"name":"name","title":"Campaign","type":"text"},{"name":"startsAt","title":"Starts","type":"instant"}],"measures":[]},{"key":"sales","dimensions":[{"name":"orderId","title":"Order","type":"integer"},{"name":"orderedAt","title":"Ordered","type":"instant"},{"name":"region","title":"Region","type":"text"}],"measures":[{"name":"orders","title":"Orders"},{"name":"revenue","title":"Revenue"},{"name":"averageOrder","title":"Average order"},{"name":"revenueToDate","title":"Revenue to date"}]}],"composites":[],"marks":[],"charts":[],"shapes":[]}, [{"kind":"Visualization.RuleMark","title":"Rule mark","extends":["Visualization.Mark"],"fields":{"x":"X","y":"Y","label":"Label"}}]]
+        preview: [200, {"children":[{"type":"text","fill":false,"text":{"text":"Draft","context":null,"lang":"en","computed":false},"style":"heading"},{"type":"grid","fill":false,"cells":[{"columns":12,"compactColumns":12,"content":{"type":"stack","fill":false,"press":null,"children":[{"type":"chart","fill":false,"title":{"text":"Orders","context":null,"lang":"en","computed":false},"chart":{"kind":"Visualization.Stat","value":{"expression":"row.orders","chain":{"root":"row","path":["orders"]}}},"row":{"type":"object","required":["orders"],"additionalProperties":false,"properties":{"orders":{"type":"integer","title":"Orders"}}},"rows":{"value":[{"orders":5}]},"overlays":[],"timeZone":{"value":"UTC"},"weekStart":"monday"}]}}]}]}]
+        byName: [200, {"timeZone":"Europe/Warsaw","parameters":{},"rows":[{"revenue":812400.5}],"previous":[{"revenue":640100}],"overlays":[]}]
+        byMonth: [200, {"timeZone":"UTC","parameters":{},"domains":{"orderedAt":{"min":"2026-01-01T00:00:00Z","max":"2026-02-01T00:00:00Z"}},"rows":[{"orderedAt":"2026-01-01T00:00:00Z","region":"North","revenue":81200},{"orderedAt":"2026-01-01T00:00:00Z","region":"South","revenue":40310.5}],"overlays":[{"rows":[{"name":"Winter sale","startsAt":"2026-01-12T08:00:00Z"}]},{"rows":[{"orderedAt":"2026-01-01T00:00:00Z","revenue":121510.5}],"previous":[{"orderedAt":"2025-01-01T00:00:00Z","revenue":98020}]}]}]
+        choices: [200, {"choices":[{"value":"North"},{"value":"Northwest"}],"next":null}]
+        absent: [404, {"type":"about:blank","title":"Not Found","status":404,"code":"ERR_DASHBOARD_NOT_FOUND","detail":"There is no dashboard west."}]
+        created: [201, "\"1\"", "/api/analytics/dashboards/south", {"dashboard":"south","version":1,"changed":true}]
+        taken: [409, {"type":"about:blank","title":"Conflict","status":409,"code":"ERR_DASHBOARD_VERSION_CONFLICT","detail":"There is a dashboard south already.","data":{"dashboard":"south","expected":null,"current":1}}]
+        unchanged: [200, "\"1\"", {"dashboard":"south","version":1,"changed":false}]
+        read: [200, "\"1\"", {"dashboard":"south","version":1,"declared":false,"owner":null,"tags":[],"document":"kind: Dashboards.Dashboard\nname: south\ntitle: South\ncells:\n  - columns: 12\n    panel: { kind: Dashboards.TextPanel, name: note, title: Note, text: Soon. }\n","issues":[],"permissions":{"create":true,"edit":true}}]
+        version: [200, {"dashboard":"south","version":1,"savedAt":"2026-12-25T08:","actor":null,"document":"kind: Dashboards.Dashboard\nname: south\ntitle: South\ncells:\n  - columns: 12\n    panel: { kind: Dashboards.TextPanel, name: note, title: Note, text: Soon. }\n"}]
+        listed: [200, {"dashboards":[{"dashboard":"sales-overview","title":"Sales overview","version":null,"declared":true,"owner":null,"tags":[]},{"dashboard":"south","title":"South","version":1,"declared":false,"owner":null,"tags":[]}],"next":null,"permissions":{"create":true}}]
+        removed: [204, '']
+        readOnly: [403, {"type":"about:blank","title":"Forbidden","status":403,"code":"ERR_DASHBOARD_READ_ONLY","detail":"The dashboard sales-overview is declared by the application. Copy it to change it."}]
+        mistaken: [422, {"type":"about:blank","title":"Unprocessable Content","status":422,"code":"ERR_DASHBOARD_INVALID","detail":"The dashboard north is not valid.","data":{"issues":[{"pointer":"/cells/0/panel/query/measures/0","code":"VALUE_UNKNOWN","message":"\"order\" is not one of orders, revenue, averageOrder, revenueToDate."}]}}]
+        late: [412, {"type":"about:blank","title":"Precondition Failed","status":412,"code":"ERR_DASHBOARD_VERSION_CONFLICT","detail":"The dashboard north is at version 4, not 3.","data":{"dashboard":"north","expected":3,"current":4}}]
+        view: [200, "\"4\"", {"children":[{"type":"text","fill":false,"text":{"text":"North","context":null,"lang":"en","computed":false},"style":"heading"},{"type":"grid","fill":false,"cells":[{"columns":12,"compactColumns":12,"content":{"type":"stack","fill":false,"press":null,"children":[{"type":"query","fill":false,"query":{"id":"Sales/catalog/north/orders","form":null,"schema":{"type":"object","required":["timeZone","parameters","rows","overlays"],"properties":{"timeZone":{"type":"string"},"parameters":{"type":"object","properties":{}},"rows":{"type":"array"},"overlays":{"type":"array"}}},"method":"GET","url":{"path":{"value":"/api/analytics/dashboards/north/panels/orders/rows"},"pathParams":{},"queryParams":{"version":{"value":"4"}}},"input":null,"query":{},"reloadOn":[]},"content":[{"type":"chart","fill":false,"title":{"text":"Orders","context":null,"lang":"en","computed":false},"chart":{"kind":"Visualization.Stat","value":{"expression":"row.orders","chain":{"root":"row","path":["orders"]}}},"row":{"type":"object","required":["orders"],"additionalProperties":false,"properties":{"orders":{"type":"integer","title":"Orders"}}},"rows":{"expression":"data.rows","chain":{"root":"data","path":["rows"]}},"overlays":[],"timeZone":{"expression":"data.timeZone","chain":{"root":"data","path":["timeZone"]}},"weekStart":"monday"}],"loading":[{"type":"text","fill":false,"text":{"text":"Orders","context":null,"lang":"en","computed":false},"style":"subheading"},{"type":"text","fill":false,"text":{"set":"Ui.Translations","key":"loading"},"style":"muted"}],"failure":[{"type":"text","fill":false,"text":{"text":"Orders","context":null,"lang":"en","computed":false},"style":"subheading","visible":{"expression":"data == null"}},{"type":"stack","fill":false,"press":null,"style":"danger","children":[{"type":"value","fill":false,"value":{"expression":"error.code","chain":{"root":"error","path":["code"]}},"present":{"type":"string"},"labels":[],"style":"strong"},{"type":"value","fill":false,"value":{"expression":"error.message","chain":{"root":"error","path":["message"]}},"present":{"type":"string"},"labels":[]}]}]}]}}]}]}]
+        varies: ["Telo-Mount-Path, Cookie"]
+        form: {"type":"form","fill":false,"id":"Sales/catalog/sales-overview/controls","parameters":{"from":{"from":"from","to":"to"},"region":"region"},"schema":{"type":"object","additionalProperties":false,"properties":{"from":{"type":"object","properties":{"from":{"type":"string","format":"date-time"},"to":{"type":"string","format":"date-time"}}},"region":{"type":"string"}}},"record":null,"initialValues":null,"unsaved":"discard","afterSubmit":"keep","onSubmit":null,"autosave":null,"onSuccess":[],"onFailure":[],"clearAnswerOn":[],"state":{"address":false,"store":{"type":"memory"},"fields":[]},"groups":[],"size":null,"fields":[{"type":"dateRange","property":"from","label":{"text":"Period","context":null,"lang":"en","computed":false},"description":null,"labels":[],"presets":{"items":[{"name":"thisMonth","label":{"text":"This month","context":null,"lang":"en","computed":false},"from":{"period":"month","offset":0},"to":{"period":"month","offset":0}},{"name":"thisYear","label":{"text":"This year","context":null,"lang":"en","computed":false},"from":{"period":"year","offset":0},"to":{"period":"year","offset":0}}],"default":null,"initialPins":["thisMonth","thisYear"],"weekStart":"monday","state":null},"default":"thisYear","weekNumbers":false,"surface":{"type":"popover","side":null,"align":null,"dismiss":{"escape":true,"outside":true},"compact":{"type":"drawer","side":"bottom","size":null,"modal":true,"dismiss":{"escape":true,"outside":true,"closeButton":true}}}},{"type":"picker","property":"region","label":{"text":"Region","context":null,"lang":"en","computed":false},"description":null,"labels":[],"surface":{"type":"popover","side":null,"align":null,"dismiss":{"escape":true,"outside":true},"compact":{"type":"drawer","side":"bottom","size":null,"modal":true,"dismiss":{"escape":true,"outside":true,"closeButton":true}}},"options":{"type":"endpoint","schema":{"type":"object","required":["value"],"properties":{"value":{"type":"string"}}},"value":{"root":"row","path":["value"]},"label":{"expression":"row.value","chain":{"root":"row","path":["value"]}},"query":{"from":{"type":"string"},"to":{"type":"string"}},"url":{"path":{"value":"/api/analytics/dashboards/sales-overview/controls/region/choices"},"pathParams":{},"queryParams":{"parameters.from":{"expression":"query.from","chain":{"root":"query","path":["from"]}},"parameters.to":{"expression":"query.to","chain":{"root":"query","path":["to"]}}}},"pageSize":20}}]}
+        revenue: {"type":"chart","fill":false,"title":{"text":"Revenue","context":null,"lang":"en","computed":false},"chart":{"kind":"Visualization.Stat","value":{"expression":"row.revenue","chain":{"root":"row","path":["revenue"]}},"comparedTo":{"expression":"previous != null ? previous.revenue : null"},"thresholds":[{"from":0,"color":"#c92a2a","label":{"text":"Behind","context":null,"lang":"en","computed":false}},{"from":750000,"color":"#2b8a3e","label":{"text":"On track","context":null,"lang":"en","computed":false}}]},"row":{"type":"object","required":["revenue"],"additionalProperties":false,"properties":{"revenue":{"type":["number","null"],"title":"Revenue"}}},"formats":{"revenue":{"unit":"EUR","decimals":0}},"rows":{"expression":"data.rows","chain":{"root":"data","path":["rows"]}},"previous":{"expression":"data.previous","chain":{"root":"data","path":["previous"]}},"overlays":[],"timeZone":{"expression":"data.timeZone","chain":{"root":"data","path":["timeZone"]}},"weekStart":"monday"}
+        revenueByRegion: {"type":"chart","fill":false,"title":{"text":"Revenue by region","context":null,"lang":"en","computed":false},"chart":{"kind":"Visualization.Plot","marks":[{"kind":"Visualization.BarMark","x":{"expression":"row.revenue","chain":{"root":"row","path":["revenue"]}},"y":{"expression":"row.region","chain":{"root":"row","path":["region"]}}}],"selections":[{"kind":"Visualization.PointSelection","value":{"expression":"row.region","chain":{"root":"row","path":["region"]}},"parameter":"region"}]},"parameters":{"region":{"type":"string"}},"row":{"type":"object","required":["region","revenue"],"additionalProperties":false,"properties":{"region":{"type":"string","title":"Region"},"revenue":{"type":["number","null"],"title":"Revenue"}}},"formats":{"revenue":{"unit":"EUR","decimals":0}},"rows":{"expression":"data.rows","chain":{"root":"data","path":["rows"]}},"overlays":[],"timeZone":{"expression":"data.timeZone","chain":{"root":"data","path":["timeZone"]}},"weekStart":"monday"}
+        revenueByMonth: {"type":"chart","fill":false,"title":{"text":"Revenue by month","context":null,"lang":"en","computed":false},"chart":{"kind":"Visualization.Plot","marks":[{"kind":"Visualization.BarMark","x":{"expression":"row.orderedAt","chain":{"root":"row","path":["orderedAt"]}},"y":{"expression":"row.revenue","chain":{"root":"row","path":["revenue"]}},"color":{"expression":"row.region","chain":{"root":"row","path":["region"]}}},{"kind":"Visualization.RuleMark","y":{"value":100000},"label":{"text":"Target","context":null,"lang":"en","computed":false}}],"selections":[{"kind":"Visualization.IntervalSelection","channel":"x","from":"from","to":"to"}]},"row":{"type":"object","required":["orderedAt","region","revenue"],"additionalProperties":false,"properties":{"orderedAt":{"type":"string","title":"Ordered","format":"date-time"},"region":{"type":"string","title":"Region"},"revenue":{"type":["number","null"],"title":"Revenue"}}},"formats":{"revenue":{"unit":"EUR","decimals":0}},"domains":{"expression":"data.domains","chain":{"root":"data","path":["domains"]}},"rows":{"expression":"data.rows","chain":{"root":"data","path":["rows"]}},"overlays":[{"row":{"type":"object","required":["name","startsAt"],"additionalProperties":false,"properties":{"name":{"type":"string","title":"Campaign"},"startsAt":{"type":"string","title":"Starts","format":"date-time"}}},"rows":{"expression":"data.overlays[0].rows"},"marks":[{"kind":"Visualization.RuleMark","x":{"expression":"row.startsAt","chain":{"root":"row","path":["startsAt"]}},"label":{"text":{"text":"{$name}","context":null,"lang":"en","computed":false},"values":{"name":{"expression":"row.name","chain":{"root":"row","path":["name"]}}}}}]},{"row":{"type":"object","required":["orderedAt","revenue"],"additionalProperties":false,"properties":{"orderedAt":{"type":"string","title":"Ordered","format":"date-time"},"revenue":{"type":["number","null"],"title":"Revenue"}}},"formats":{"revenue":{"unit":"EUR","decimals":0}},"rows":{"expression":"data.overlays[1].rows"},"previous":{"expression":"data.overlays[1].previous"},"marks":[{"kind":"Visualization.LineMark","x":{"expression":"row.orderedAt","chain":{"root":"row","path":["orderedAt"]}},"y":{"expression":"previous != null ? previous.revenue : null"}}]}],"timeZone":{"expression":"data.timeZone","chain":{"root":"data","path":["timeZone"]}},"weekStart":"monday","parameters":{"from":{"type":"string","format":"date-time"},"to":{"type":"string","format":"date-time"}}}
+        latestOrders: {"to":{"type":"navigate","href":{"path":{"value":"/orders/{orderId}"},"pathParams":{"orderId":{"expression":"row.orderId","chain":{"root":"row","path":["orderId"]}}},"queryParams":{}}}}
+  # A declared dashboard is served as its author writes it, so its text is saved as a copy.
+  - { name: declared, invoke: !ref call, inputs: { url: !interpolate "${{ steps.at.result }}/api/analytics/dashboards/sales-overview" } }
+  - name: copied
+    invoke: !ref call
+    inputs:
+      url: !interpolate "${{ steps.at.result }}/api/analytics/dashboards"
+      method: POST
+      headers: { content-type: application/json }
+      body: { document: !cel "replace(steps.declared.result.body.document, 'name: sales-overview', 'name: sales-copy')" }
+  - { name: copy, invoke: !ref call, inputs: { url: !interpolate "${{ steps.at.result }}/api/analytics/dashboards/sales-copy" } }
+  - name: copies
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: [!cel "steps.copied.result.status", !cel "steps.copied.result.body", !cel "steps.copy.result.body.issues"]
+      expected: [201, { dashboard: sales-copy, version: 1, changed: true }, []]
+  # A region of its own for each of 5001 orders is one more row than the dataset answers.
+  - name: many
+    invoke: !ref command
+    inputs: { sql: "INSERT INTO orders (ordered_at, region, amount) WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5001) SELECT '2026-05-01T10:00:00Z', 'r' || i, 1 FROM n" }
+  - name: tooLarge
+    invoke: !ref call
+    inputs:
+      url: !interpolate "${{ steps.at.result }}/api/analytics/dashboards/sales-overview/panels/revenueByMonth/rows"
+  - name: refused
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        tooLarge: [!cel "steps.tooLarge.result.status", !cel "steps.tooLarge.result.body"]
+      expected:
+        tooLarge: [413, {"type":"about:blank","title":"Content Too Large","status":413,"code":"ERR_SEMANTIC_LAYER_LIMIT_EXCEEDED","detail":"The dataset sales reads or answers at most 5000 rows for one question, and this one needs more.","data":{"limit":"rows","maximum":5000}}]

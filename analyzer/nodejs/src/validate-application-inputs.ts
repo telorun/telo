@@ -33,6 +33,8 @@ import { isResolvedReference } from "./resolved-reference.js";
 import { isInjectedDeclaration } from "./resource-input.js";
 import type { ScopeSite } from "./scope-address.js";
 import { declaringScopeOf, isScopeMemberDeclaration, scopeMemberOf } from "./scope-members.js";
+import { isJudgedDeclaration } from "./judged-declaration.js";
+import { messageLead } from "./declaration-label.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { declaredInputFindings } from "./validate-import-inputs.js";
 import { printedKindOf, quoteKind } from "./kind-spelling.js";
@@ -126,7 +128,7 @@ export function validateApplicationInputs(
     if (typeof source !== "string") return;
     const record = file ? records[file]?.[source] : undefined;
     if (!record) return;
-    const label = isGeneratedDeclaration(node) ? `the inline ${printedKindOf(node)}` : `${printedKindOf(node)}/${String(node.metadata?.name)}`;
+    const lead = holderLead(node);
     const at = (path: string) => (joinConcretePath(prefix, path));
     const report = (code: string, message: string, path: string, fix?: unknown, quotedPlace?: unknown) =>
       out.push({
@@ -138,7 +140,7 @@ export function validateApplicationInputs(
       });
 
     if ("failure" in record) {
-      reportFailure(record, label, slot.field, source, report);
+      reportFailure(record, lead, slot.field, source, report);
       return;
     }
     const child = record.application;
@@ -160,7 +162,7 @@ export function validateApplicationInputs(
         const names = [...declared.keys()];
         report(
           "APPLICATION_INPUT_UNDECLARED",
-          `${label}: '${mapPath}.${key}' names no ${SINGULAR[block]} ${declarer} declares — ` +
+          `${lead}'${mapPath}.${key}' names no ${SINGULAR[block]} ${declarer} declares — ` +
             (names.length > 0 ? `it declares ${names.map((n) => `'${n}'`).join(", ")}.` : `it declares none.`),
           appendConcreteKey(mapPath, key),
         );
@@ -183,7 +185,7 @@ export function validateApplicationInputs(
         nestedValue,
         blockSchema,
         scope.defs,
-        { subject: label, declarer },
+        { lead, declarer },
         Object.keys(accepted).map((name) => [...keys, name]),
       )) {
         report(finding.code, finding.message, finding.path, finding.fix, finding.quotedPlace);
@@ -193,7 +195,7 @@ export function validateApplicationInputs(
     function judgeNeed(need: ChildApplicationNeed, key: string, value: unknown, path: string): void {
       const shape = need.shape ?? (need.type?.startsWith("Telo.") ? scope.needType(need.type) : undefined);
       if (isResolvedReference(value) || !isPlainObject(value) || !shape || !need.type) return;
-      for (const finding of fieldSupplyFindings(value, shape, `${label}: need '${key}'`, need.type, path, need.parameters, undefined, quotedNeedType(need))) {
+      for (const finding of fieldSupplyFindings(value, shape, `${lead}need '${key}'`, need.type, path, need.parameters, undefined, quotedNeedType(need))) {
         report(finding.code, finding.message, finding.path);
       }
     }
@@ -273,7 +275,7 @@ export function applicationNeedRefFindings(input: {
   const { resource, module, need, key, path, reference: value, target, scope } = input;
   const out: { code: string; message: string; path: string }[] = [];
   const report = (code: string, message: string) => out.push({ code, message, path });
-  const label = isGeneratedDeclaration(resource) ? `the inline ${printedKindOf(resource)}` : `${printedKindOf(resource)}/${String(resource.metadata?.name)}`;
+  const lead = holderLead(resource);
   const declarer = `the application at '${input.source}'`;
   const shape = need.shape ?? (need.type?.startsWith("Telo.") ? scope.needType(need.type) : undefined);
   const written = value.alias ? `${value.alias}.${value.name}` : value.name;
@@ -282,7 +284,7 @@ export function applicationNeedRefFindings(input: {
   if (!supplied.type || !scope.needType(supplied.type)) {
     report(
       "REFERENCE_KIND_MISMATCH",
-      `${label}: need '${key}' is need type ${quotedNeedType(need)}, and '${written}' is ` +
+      `${lead}need '${key}' is need type ${quotedNeedType(need)}, and '${written}' is ` +
         `'${supplied.kind}', which is no need or fulfilment. A need is supplied by a need or ` +
         `fulfilment of its own type, or a map of its fields.`,
     );
@@ -291,7 +293,7 @@ export function applicationNeedRefFindings(input: {
   if (supplied.type !== need.type) {
     report(
       "REFERENCE_KIND_MISMATCH",
-      `${label}: need '${key}' is need type ${quotedNeedType(need)}, and '${written}' is ` +
+      `${lead}need '${key}' is need type ${quotedNeedType(need)}, and '${written}' is ` +
         `${quoteKind(supplied.type, undefined, supplied.kind)}. A need is supplied by a need or ` +
         `fulfilment of its own type.`,
     );
@@ -301,7 +303,7 @@ export function applicationNeedRefFindings(input: {
     for (const finding of fulfilmentValueFindings(
       supplied.fulfilment,
       shape,
-      `${label}: need '${key}'`,
+      `${lead}need '${key}'`,
       need.type,
       path,
       need.parameters,
@@ -315,10 +317,17 @@ export function applicationNeedRefFindings(input: {
   // An optional referent is refused at every reference slot already
   // (`NEED_OPTIONAL_REFERENCED`), so only what a need states is compared.
   if (!supplied.need || supplied.need.optional) return out;
-  for (const message of wholeForwardRefusals(label, key, declarer, written, need, supplied.need, shape)) {
+  for (const message of wholeForwardRefusals(lead, key, declarer, written, need, supplied.need, shape)) {
     report("NEED_FORWARD_INCOMPATIBLE", message);
   }
   return out;
+}
+
+/** What a message about `holder` opens with: an inline one by its kind alone. */
+function holderLead(holder: ResourceManifest): string {
+  return isGeneratedDeclaration(holder) && !isJudgedDeclaration(holder)
+    ? `the inline ${printedKindOf(holder)}: `
+    : messageLead(holder, holder.metadata?.name);
 }
 
 /** What a whole `!ref` names: a need of the holder's module (with what it
@@ -342,7 +351,7 @@ function suppliedBy(
 
 function reportFailure(
   record: Extract<ApplicationSourceRecord, { failure: unknown }>,
-  label: string,
+  lead: string,
   field: string,
   source: string,
   report: (code: string, message: string, path: string) => void,
@@ -350,11 +359,11 @@ function reportFailure(
   const code = importFailureCode(record.failure);
   const message =
     code === "INVALID_IMPORT_SOURCE"
-      ? `${label}: '${field}: ${source}' is not a recognized application source. Expected ` +
+      ? `${lead}'${field}: ${source}' is not a recognized application source. Expected ` +
         `'oci://host/repo@tag', 'https://…', or a relative path.`
       : code === "INVALID_IMPORT_TARGET"
-        ? `${label}: cannot run '${source}': ${record.failure.message}`
-        : `${label}: cannot resolve the application at '${source}': ${record.failure.message}`;
+        ? `${lead}cannot run '${source}': ${record.failure.message}`
+        : `${lead}cannot resolve the application at '${source}': ${record.failure.message}`;
   report(code, message, field);
 }
 

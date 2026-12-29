@@ -1,0 +1,99 @@
+kind: Telo.Application
+metadata:
+  name: SalesDashboardOverviewTest
+  version: 1.0.0
+  description: >-
+    Reads the panels of `examples/sales-dashboard` as its page does: this year
+    against last year, this month, one region pressed, the campaigns drawn over
+    the revenue chart and an order opened from the latest ones.
+imports:
+  App: ../../../modules/app
+  HttpClient: ../../../modules/http-client
+  Assert: ../../../modules/assert
+# Resolved against the working directory, so the database path built from it is
+# absolute, which the child's host-path variable accepts from a caller.
+variables:
+  scratchDir:
+    env: SALES_TEST_SCRATCH_DIR
+    type: string
+    x-telo-type: Telo.HostPath
+    default: .telo
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  mailbox: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
+targets: [!ref test]
+---
+kind: HttpClient.Client
+metadata: { name: api }
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ../telo.yaml
+    ports: { http: !cel "ports.http", mailbox: !cel "ports.mailbox" }
+    variables:
+      # A fresh database per run: the file outlives the test.
+      dbFile: !cel "variables.scratchDir.joinPath('sales-test-' + uuidv4() + '.db')"
+targets: [!ref app]
+steps:
+  - name: listed
+    invoke: { kind: HttpClient.Request, client: !ref api }
+    inputs: { url: /api/analytics/dashboards }
+  - name: revenue
+    invoke: &get { kind: HttpClient.Request, client: !ref api }
+    inputs: { url: /api/analytics/dashboards/sales-overview/panels/revenue/rows }
+  - name: thisMonth
+    invoke: *get
+    inputs: { url: "/api/analytics/dashboards/sales-overview/panels/revenue/rows?parameters.from=thisMonth&parameters.to=thisMonth" }
+  - name: months
+    invoke: *get
+    inputs: { url: /api/analytics/dashboards/sales-overview/panels/revenueByMonth/rows }
+  - name: regions
+    invoke: *get
+    inputs: { url: /api/analytics/dashboards/sales-overview/panels/revenueByRegion/rows }
+  - name: latest
+    invoke: *get
+    inputs: { url: /api/analytics/dashboards/sales-overview/panels/latestOrders/rows }
+  # Pressing "North" writes `region=North`: the other panels narrow, the one pressed keeps every bar.
+  - name: regionsAfterPress
+    invoke: *get
+    inputs: { url: "/api/analytics/dashboards/sales-overview/panels/revenueByRegion/rows?parameters.region=North" }
+  - name: latestAfterPress
+    invoke: *get
+    inputs: { url: "/api/analytics/dashboards/sales-overview/panels/latestOrders/rows?parameters.region=North" }
+  - name: revenueAfterPress
+    invoke: *get
+    inputs: { url: "/api/analytics/dashboards/sales-overview/panels/revenue/rows?parameters.region=North" }
+  - name: order
+    invoke: *get
+    inputs: { url: !interpolate "/api/orders/${{ steps.latest.result.body.rows[0].orderId }}" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        dashboards: !cel "steps.listed.result.body.dashboards.map(d, d.dashboard)"
+        comparedWithLastYear: !cel "steps.revenue.result.body.previous[0] != null && steps.revenue.result.body.previous[0].revenue > 0.0"
+        thisMonthIsPartOfTheYear: !cel "steps.thisMonth.result.body.rows[0].revenue > 0.0 && steps.thisMonth.result.body.rows[0].revenue <= steps.revenue.result.body.rows[0].revenue"
+        monthsDrawn: !cel "size(steps.months.result.body.rows) > 0"
+        campaigns: !cel "steps.months.result.body.overlays[0].rows.map(r, r.name)"
+        lastYearLine: !cel "steps.months.result.body.overlays[1].previous.exists(p, p != null)"
+        regions: !cel "steps.regions.result.body.rows.map(r, r.region)"
+        regionsAfterPress: !cel "steps.regionsAfterPress.result.body.rows.map(r, r.region)"
+        latestAfterPress: !cel "steps.latestAfterPress.result.body.rows.map(r, r.region == 'North')"
+        narrowed: !cel "steps.revenueAfterPress.result.body.rows[0].revenue < steps.revenue.result.body.rows[0].revenue"
+        order: !cel "steps.order.result.body.region == steps.latest.result.body.rows[0].region"
+      expected:
+        dashboards: [north, sales-overview]
+        comparedWithLastYear: true
+        thisMonthIsPartOfTheYear: true
+        monthsDrawn: true
+        campaigns: [Autumn offer, Spring launch, Winter sale]
+        lastYearLine: true
+        regions: [East, North, South, West]
+        regionsAfterPress: [East, North, South, West]
+        latestAfterPress: [true, true, true, true, true, true, true, true, true, true]
+        narrowed: true
+        order: true

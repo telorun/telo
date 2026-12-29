@@ -34,8 +34,12 @@ import {
   chainPlace,
   concretePrefix,
   coReferrerReads,
+  GROUP_BINDING,
   parseRulePointer,
   pointerSegments,
+  readGroupBy,
+  unfoldOnce,
+  ancestorPlaces,
   ruleReferentReads,
   type ResourceRuleSeverity,
 } from "./resource-rule.js";
@@ -104,11 +108,13 @@ export interface ReferrerRule {
    *  passes a named member, once per distinct binding. */
   readonly resolveInputs?: readonly string[];
   /** A collection of the DECLARING resource, as a resource rule's `in:`: the
-   *  rule runs per element, binding `this` and `key`, each verdict anchored at
-   *  its element. Exclusive with `peers`. */
+   *  rule runs per element, binding `this`, `key` and `ancestors`, each verdict
+   *  anchored at its element. Exclusive with `peers`. */
   readonly in?: string;
   /** Binds `kinds`: named lists of canonical kinds `satisfies` asks about. */
   readonly kinds?: RuleKinds;
+  /** As a resource rule's `groupBy:`, over the elements `in:` names. */
+  readonly groupBy?: string;
   /** CEL source. TRUE when the rule holds. */
   readonly condition: string;
   /** The rule's own name, carried in `data.rule`. Never a diagnostic code —
@@ -151,10 +157,9 @@ export function readReferrerRules(schema: unknown): ReferrerRule[] {
       return;
     }
     const { resolve, resolveSelf, resolveInputs } = entry;
-    const pointers = (value: unknown) =>
-      value === undefined ||
-      (Array.isArray(value) && value.every((p) => typeof p === "string" && pointerSegments(p)));
-    if (!pointers(resolve) || !pointers(resolveSelf) || !pointers(resolveInputs)) return;
+    const pointers = (value: unknown, read: (pointer: string) => unknown) =>
+      value === undefined || (Array.isArray(value) && value.every((p) => typeof p === "string" && read(p)));
+    if (!pointers(resolve, unfoldOnce) || !pointers(resolveSelf, unfoldOnce) || !pointers(resolveInputs, pointerSegments)) return;
     const collection = entry.in;
     if (collection !== undefined && (typeof collection !== "string" || !parseRulePointer(collection) || peers !== undefined)) return;
     if (entry.severity !== undefined && entry.severity !== "warning" && entry.severity !== "error") {
@@ -162,6 +167,8 @@ export function readReferrerRules(schema: unknown): ReferrerRule[] {
     }
     const kinds = entry.kinds === undefined ? undefined : readRuleKinds(entry.kinds);
     if (entry.kinds !== undefined && !kinds) return;
+    const groupBy = readGroupBy(entry);
+    if (groupBy === null) return;
     rules.push({
       ...(referrer === undefined ? {} : { referrer }),
       ...(kinds === undefined ? {} : { kinds }),
@@ -171,6 +178,7 @@ export function readReferrerRules(schema: unknown): ReferrerRule[] {
       ...(resolveSelf === undefined ? {} : { resolveSelf: resolveSelf as string[] }),
       ...(resolveInputs === undefined ? {} : { resolveInputs: resolveInputs as string[] }),
       ...(collection === undefined ? {} : { in: collection as string }),
+      ...(groupBy === undefined ? {} : { groupBy }),
       condition,
       code,
       message,
@@ -267,9 +275,13 @@ export function referrerSideReads(readings: readonly ReferrerRuleReading[]): {
     for (const call of programs.flatMap((compiled) => compiled.calls)) calls.add(call);
     for (const chain of chains) if (chain[0] === "referrer") read(concretePrefix(chainPlace(chain)));
     for (const pointer of rule.resolve ?? []) {
-      const at = crossingPlace(pointer);
-      read(at);
-      targets.push({ at, reads: ruleReferentReads([rule], [pointer], "referrer", moduleNames), transitive: true });
+      // A repeated group is recorded taken not at all and once, as a resource rule's is.
+      const plain = unfoldOnce(pointer) ?? [pointer];
+      const reads = ruleReferentReads([rule], plain, "referrer", moduleNames);
+      for (const at of crossings(plain)) {
+        read(at);
+        targets.push({ at, reads, transitive: true });
+      }
     }
     if (rule.peers !== undefined) {
       const at = placeAt([], rule.peers);
@@ -337,6 +349,11 @@ function peerEntryReads(chains: readonly (readonly string[])[]): ReferentReads {
   return () => out;
 }
 
+/** Where each of a rule's plain pointers first crosses, each once. */
+function crossings(pointers: readonly string[]) {
+  return new Map(pointers.map((pointer) => [JSON.stringify(crossingPlace(pointer)), crossingPlace(pointer)])).values();
+}
+
 /**
  * What referrer rules read in the resource they judge, reached through the
  * referrer's slot: the place each chain of a condition reaches off `self`,
@@ -349,18 +366,19 @@ export function referrerRuleSubjectReads(readings: readonly ReferrerRuleReading[
   for (const { rule, moduleNames } of readings) {
     const programs = ruleReadPrograms(rule, moduleNames);
     if (programs.length === 0) continue;
+    // An `in:` rule reads its collection's elements as `this`.
+    const collection = rule.in === undefined ? undefined : concretePrefix(pointerSegments(rule.in.split("(")[0]!.replace(/\/\*.*$/, "")) ?? []);
+    if (collection) places.set(JSON.stringify(collection), collection);
     for (const chain of programs.flatMap((compiled) => compiled.chains)) {
+      for (const keys of ancestorPlaces(chain, (collection ?? []).map(String))) places.set(JSON.stringify(keys), keys);
       if (chain[0] !== "self") continue;
       const keys = concretePrefix(chainPlace(chain));
       places.set(JSON.stringify(keys), keys);
     }
-    // An `in:` rule reads its collection's elements as `this`.
-    if (rule.in !== undefined) {
-      const keys = concretePrefix(pointerSegments(rule.in.split("(")[0]!.replace(/\/\*.*$/, "")) ?? []);
-      places.set(JSON.stringify(keys), keys);
-    }
-    for (const pointer of rule.resolveSelf ?? []) {
-      out.push({ kind: "reference", keys: crossingPlace(pointer), transitive: true, reads: ruleReferentReads([rule], rule.resolveSelf!, "self", moduleNames) });
+    if (rule.resolveSelf !== undefined) {
+      const plain = rule.resolveSelf.flatMap((pointer) => unfoldOnce(pointer) ?? [pointer]);
+      const reads = ruleReferentReads([rule], plain, "self", moduleNames);
+      for (const keys of crossings(plain)) out.push({ kind: "reference", keys, transitive: true, reads });
     }
     if (rule.coReferrers !== undefined) out.push({ kind: "referrers", reads: coReferrerReads(rule, moduleNames) });
   }
@@ -379,11 +397,13 @@ export function referrerRuleBindings(rule: {
   readonly kinds?: unknown;
   readonly resolveInputs?: unknown;
   readonly in?: unknown;
+  readonly groupBy?: unknown;
 }): readonly string[] {
   return [
     ...REFERRER_RULE_BINDINGS,
     ...(rule.resolveInputs === undefined ? [] : ["inputs"]),
-    ...(rule.in === undefined ? [] : ["this", "key"]),
+    ...(rule.in === undefined ? [] : ["this", "key", "ancestors"]),
+    ...(rule.groupBy === undefined ? [] : [GROUP_BINDING]),
     ...(rule.peers === undefined ? [] : ["peers", "entry"]),
     ...(rule.coReferrers === undefined ? [] : ["coReferrers"]),
     ...(rule.kinds === undefined ? [] : ["kinds"]),

@@ -1,0 +1,169 @@
+# Queue depth of an application's own metrics, drawn as SQL rows are: by minute, as one total, as
+# the choices of a filter, and watched by an alerting rule. Every replica reports the same queue,
+# so the measure takes one value per queue before it adds the queues.
+kind: Telo.Application
+metadata: { name: QueuesTest, version: 1.0.0 }
+lang: en
+imports:
+  Assert: ../../assert
+  AlertRules: ../../alert-rules
+  Fixture: ../../alert-rules/tests/__fixtures__/memory-store
+  Metrics: ../../metrics-sqlite
+  SQLite: ../../sqlite
+  SemanticLayer: ../../semantic-layer
+  SemanticLayerMetrics: ../
+targets: [!ref migrate, !ref run]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+---
+kind: Metrics.SeriesTable
+metadata: { name: seriesTable }
+table: s
+---
+kind: Metrics.PointTable
+metadata: { name: pointTable }
+table: p
+---
+kind: SQLite.Schema
+metadata: { name: migrate }
+connection: !ref db
+tables: [!ref seriesTable, !ref pointTable]
+---
+kind: Metrics.Store
+metadata: { name: store }
+connection: !ref db
+schema: !ref migrate
+series: !ref seriesTable
+points: !ref pointTable
+retention: 3650d
+---
+kind: Metrics.Gauge
+metadata: { name: queueDepth }
+name: operations.queue.depth
+attributes:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [queue]
+    properties: { queue: { type: string } }
+---
+kind: Metrics.Write
+metadata: { name: write }
+store: !ref store
+instrument: !ref queueDepth
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: queues }
+source: !ref store
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [time, queue, depth]
+    additionalProperties: false
+    properties:
+      time: { type: string, title: Time, format: date-time }
+      queue: { type: string, title: Queue }
+      depth: { type: [number, "null"], title: Waiting }
+timeDimension: time
+dimensions: { time: {}, queue: {} }
+measures:
+  depth:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { aggregate: max, by: [queue], expr: { metric: !ref queueDepth } } }
+---
+kind: SemanticLayer.Evaluate
+metadata: { name: queueDepthNow }
+dataset: !ref queues
+measure: depth
+dimensions: [queue]
+window: 5m
+principal: null
+---
+kind: Fixture.Store
+metadata: { name: ruleStore }
+---
+kind: AlertRules.RuleGroup
+metadata: { name: queueRules }
+store: !ref ruleStore
+name: queues
+interval: 1m
+rules:
+  - kind: AlertRules.AlertingRule
+    name: QueueBacklog
+    source: !ref queueDepthNow
+    onNoData: ok
+    condition: !cel "type(sample.value) == double && sample.value > 25.0"
+    labels: { queue: !cel "sample.labels.queue" }
+    annotations: { summary: "Queue {$queue} holds {$value} messages" }
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref ruleStore
+---
+kind: Telo.Sequence
+metadata: { name: run }
+steps:
+  - name: first
+    invoke: !ref write
+    inputs:
+      time: "2026-03-01T08:00:10Z"
+      samples: &first
+        - { labels: { queue: orders, instance: a }, value: 12 }
+        - { labels: { queue: refunds, instance: a }, value: 3 }
+        - { labels: { queue: orders, instance: b }, value: 12 }
+  - name: later
+    invoke: !ref write
+    inputs:
+      time: "2026-03-01T08:01:10Z"
+      samples:
+        - { labels: { queue: orders, instance: a }, value: 30 }
+        - { labels: { queue: refunds, instance: a }, value: 4 }
+        - { labels: { queue: orders, instance: b }, value: 30 }
+  # The last value of the minute is the minute's; one replica says nothing and dips nothing.
+  - name: latest
+    invoke: !ref write
+    inputs:
+      time: "2026-03-01T08:01:40Z"
+      samples:
+        - { labels: { queue: orders, instance: a }, value: 28 }
+  - name: byMinute
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref queues
+      dimensions: [time, queue]
+      grains: { time: minute }
+      measures: [depth]
+    inputs:
+      principal: null
+      filters: [{ dimension: time, operator: gte, value: "2026-03-01T08:00:00Z" }, { dimension: time, operator: lt, value: "2026-03-01T09:00:00Z" }]
+  - name: total
+    invoke: { kind: SemanticLayer.Query, dataset: !ref queues, measures: [depth] }
+    inputs: { principal: null }
+  - name: choices
+    invoke: { kind: SemanticLayer.Query, dataset: !ref queues, dimensions: [queue] }
+    inputs: { principal: null }
+  - name: alerting
+    invoke: { kind: AlertRules.Preview, ruler: !ref ruler }
+    inputs: { rule: { group: queues, name: QueueBacklog }, start: "2026-03-01T08:00:00Z", end: "2026-03-01T08:03:00Z" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        byMinute: !cel "steps.byMinute.result.rows"
+        total: !cel "steps.total.result.rows"
+        choices: !cel "steps.choices.result.rows"
+        failed: !cel "steps.alerting.result.lastError"
+        alerts: !cel "steps.alerting.result.alerts.map(a, [a.labels.queue, a.value, a.firedAt, a.resolvedAt])"
+      expected:
+        byMinute:
+          - { time: "2026-03-01T08:00:00Z", queue: orders, depth: 12.0 }
+          - { time: "2026-03-01T08:00:00Z", queue: refunds, depth: 3.0 }
+          - { time: "2026-03-01T08:01:00Z", queue: orders, depth: 30.0 }
+          - { time: "2026-03-01T08:01:00Z", queue: refunds, depth: 4.0 }
+        total: [{ depth: 34.0 }]
+        choices: [{ queue: orders }, { queue: refunds }]
+        failed: null
+        alerts: !cel "[['orders', 30.0, timestamp('2026-03-01T08:02:00Z'), null]]"

@@ -1,0 +1,57 @@
+# Charts each holding one mistake: outlines in a plot that is no map, a band without a name, and scales where they serve nothing.
+kind: Telo.Application
+metadata: { name: MistakenCharts, version: 1.0.0 }
+imports: { Visualization: ../../../, AcmeMaps: ../acme-maps }
+targets: []
+---
+kind: Visualization.Plot
+metadata: { name: withoutCoordinates }
+marks:
+  - { kind: Visualization.RuleMark, y: 1 }
+  - { kind: Visualization.ShapeMark, shapes: !ref AcmeMaps.regions, key: PL }
+---
+kind: Visualization.Plot
+metadata: { name: round }
+coordinates: { kind: Visualization.PolarCoordinates }
+marks: [{ kind: Visualization.ShapeMark, shapes: !ref AcmeMaps.regions, key: PL }]
+---
+kind: Visualization.ShapeMark
+metadata: { name: outlines }
+shapes: !ref AcmeMaps.regions
+key: PL
+---
+kind: Visualization.Plot
+metadata: { name: named }
+marks: [!ref outlines]
+---
+kind: Visualization.Plot
+metadata: { name: ofAnotherModule }
+marks: [{ kind: AcmeMaps.RegionMark, region: PL }]
+---
+kind: Visualization.Stat
+metadata: { name: namelessBand }
+value: 40
+thresholds: [{ from: 0, color: "#2b8a3e" }]
+---
+kind: Visualization.Plot
+metadata: { name: misplacedScales }
+scales:
+  x: { kind: Visualization.OrdinalScale }
+  color: { kind: Visualization.LinearScale }
+  size: { kind: Visualization.BandScale }
+marks: [{ kind: Visualization.PointMark, x: 1, y: 2 }]
+---
+kind: Visualization.Plot
+metadata: { name: goalAsColour }
+scales: { color: { kind: AcmeMaps.UpToScale, goal: 40 } }
+marks: [{ kind: Visualization.PointMark, x: 1, y: 2, color: 3 }]
+---
+kind: Visualization.LogarithmicScale
+metadata: { name: fromZero }
+domain: { min: 0 }
+---
+kind: Visualization.Plot
+metadata: { name: datedMap }
+coordinates: { kind: Visualization.GeographicCoordinates }
+scales: { x: { kind: Visualization.TimeScale } }
+marks: [{ kind: Visualization.PointMark, x: 21, y: 52 }]

@@ -1,0 +1,276 @@
+# Every chart and mark the sales and operations dashboards leave out, one of another module among
+# them, drawn for a report, and panels that fail beside others that do not.
+kind: Telo.Application
+metadata: { name: DrawnJourneysTest, version: 1.0.0 }
+lang: en
+imports:
+  Assert: ../../assert
+  Authz: ../../authz
+  SavedStore: ./__fixtures__/saved-store
+  AcmeMarks: ../../visualization/tests/__fixtures__/acme-marks
+  StaleMarks: ../../visualization/tests/__fixtures__/stale-marks
+  SemanticLayer: ../../semantic-layer
+  Visualization: ../../visualization
+  Dashboards: ../
+targets: [!ref SavedStore.migrate, !ref report]
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: visits }
+source:
+  kind: Telo.Sequence
+  steps: []
+  outputs:
+    rows:
+      - { origin: Search, landing: Home, day: "2026-03-01", count: 120, target: 100 }
+      - { origin: Search, landing: Pricing, day: "2026-03-01", count: 40, target: 50 }
+      - { origin: Email, landing: Pricing, day: "2026-03-01", count: 15, target: 20 }
+      - { origin: Search, landing: Home, day: "2026-03-02", count: 90, target: 100 }
+      - { origin: Email, landing: Home, day: "2026-03-02", count: 25, target: 20 }
+rows: !cel "result.rows"
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [origin, landing, day, visits, target]
+    additionalProperties: false
+    properties:
+      origin: { type: string, title: Origin }
+      landing: { type: string, title: Landing page }
+      day: { type: string, title: Day, format: date }
+      visits: { type: [integer, "null"], title: Visits }
+      target: { type: [integer, "null"], title: Target }
+dimensions: { origin: {}, landing: { parent: origin }, day: {} }
+measures:
+  visits: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: count }
+  target: { kind: SemanticLayer.AggregateMeasure, aggregate: sum }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: prices }
+source: { kind: Telo.Sequence, steps: [], outputs: { rows: [{ day: "2026-03-02", open: 10, high: 14, low: 9, close: 12 }, { day: "2026-03-03", open: 12, high: 13, low: 0, close: 11 }] } }
+rows: !cel "result.rows"
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [day, open, high, low, close]
+    additionalProperties: false
+    properties:
+      day: { type: string, title: Day, format: date }
+      open: { type: [number, "null"], title: Open }
+      high: { type: [number, "null"], title: High }
+      low: { type: [number, "null"], title: Low }
+      close: { type: [number, "null"], title: Close }
+dimensions: { day: {} }
+measures:
+  open: { kind: SemanticLayer.AggregateMeasure, aggregate: sum }
+  high: { kind: SemanticLayer.AggregateMeasure, aggregate: max }
+  low: { kind: SemanticLayer.AggregateMeasure, aggregate: min }
+  close: { kind: SemanticLayer.AggregateMeasure, aggregate: sum }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: crowded }
+source: { kind: Telo.Sequence, steps: [], outputs: { rows: [{ city: Riga }, { city: Oslo }] } }
+rows: !cel "result.rows"
+model: { kind: Telo.JsonSchema, schema: { type: object, required: [city], additionalProperties: false, properties: { city: { type: string } } } }
+dimensions: { city: {} }
+measures: {}
+limits: { rows: 1 }
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+datasets: { visits: !ref visits }
+marks: { lollipop: !ref AcmeMarks.lollipop }
+store: !ref SavedStore.store
+policy: { kind: Authz.CelPolicy, rules: [{ when: !cel "principal == null || action != 'dashboards.use' || resource.type != 'marks'" }] }
+dashboards:
+  - kind: Dashboards.Dashboard
+    name: journeys
+    title: Journeys
+    cells:
+      - columns: 4
+        panel:
+          kind: Dashboards.ChartPanel
+          name: goal
+          title: Visits against the goal
+          query: { dataset: !ref visits, measures: [visits] }
+          chart:
+            kind: Visualization.Gauge
+            value: !cel "row.visits"
+            min: 0
+            max: 1000
+            thresholds: [{ from: 0, color: "#c92a2a", label: Behind }, { from: 800, color: "#2b8a3e", label: On track }]
+      - columns: 4
+        panel:
+          kind: Dashboards.ChartPanel
+          name: funnel
+          title: By landing page
+          query: { dataset: !ref visits, dimensions: [landing], measures: [visits], sort: [{ property: visits, direction: descending }] }
+          chart: { kind: Visualization.Funnel, category: !cel "row.landing", value: !cel "row.visits" }
+      - columns: 4
+        panel:
+          kind: Dashboards.ChartPanel
+          name: treemap
+          title: Share
+          query: { dataset: !ref visits, dimensions: [origin, landing], measures: [visits] }
+          chart: { kind: Visualization.Treemap, levels: [!cel "row.origin", !cel "row.landing"], value: !cel "row.visits" }
+      - columns: 4
+        panel:
+          kind: Dashboards.ChartPanel
+          name: sunburst
+          title: Share, as rings
+          query: { dataset: !ref visits, dimensions: [origin, landing], measures: [visits] }
+          chart: { kind: Visualization.Sunburst, levels: [!cel "row.origin", !cel "row.landing"], value: !cel "row.visits" }
+      - columns: 4
+        panel:
+          kind: Dashboards.ChartPanel
+          name: flow
+          title: From origin to page
+          query: { dataset: !ref visits, dimensions: [origin, landing], measures: [visits] }
+          chart: { kind: Visualization.Sankey, source: !cel "row.origin", target: !cel "row.landing", value: !cel "row.visits" }
+      - columns: 4
+        panel:
+          kind: Dashboards.ChartPanel
+          name: network
+          title: Links
+          query: { dataset: !ref visits, dimensions: [origin, landing], measures: [visits] }
+          chart: { kind: Visualization.Network, source: !cel "row.origin", target: !cel "row.landing", value: !cel "row.visits" }
+      - columns: 6
+        panel:
+          kind: Dashboards.ChartPanel
+          name: pivot
+          title: Origin by day
+          query: { dataset: !ref visits, dimensions: [origin, day], measures: [visits] }
+          chart: { kind: Visualization.PivotTable, rows: [{ value: !cel "row.origin" }], columns: [{ value: !cel "row.day" }], values: [{ value: !cel "row.visits" }] }
+      - columns: 6
+        panel:
+          kind: Dashboards.ChartPanel
+          name: heatmap
+          title: Above and below target
+          query: { dataset: !ref visits, dimensions: [origin, day], measures: [visits, target] }
+          chart:
+            kind: Visualization.Plot
+            scales:
+              x: { kind: Visualization.BandScale, padding: 0.1 }
+              color: { kind: Visualization.DivergingScale, domain: { min: -100, midpoint: 0, max: 100 } }
+            marks:
+              - { kind: Visualization.RectangleMark, x: !cel "row.day", y: !cel "row.origin", color: !cel "row.visits != null && row.target != null ? row.visits - row.target : null" }
+              - { kind: Visualization.TextMark, x: !cel "row.day", y: !cel "row.origin", text: !cel "row.visits" }
+      - columns: 12
+        panel:
+          kind: Dashboards.ChartPanel
+          name: density
+          title: Visits
+          query: { dataset: !ref visits, dimensions: [landing, day], measures: [visits] }
+          chart:
+            kind: Visualization.Plot
+            scales: { color: { kind: Visualization.SequentialScale, domain: { min: 0 } } }
+            marks: [{ kind: Visualization.RectangleMark, x: !cel "row.day", y: !cel "row.landing", color: !cel "row.visits" }]
+      - columns: 4
+        panel:
+          kind: Dashboards.ChartPanel
+          name: spread
+          title: Spread
+          query: { dataset: !ref visits, dimensions: [origin, day], measures: [visits] }
+          chart:
+            kind: Visualization.Plot
+            scales:
+              x: { kind: Visualization.LogarithmicScale, base: 10 }
+              y: { kind: Visualization.PointScale }
+              color: { kind: Visualization.OrdinalScale, colors: { Search: "#0b7285", Email: "#e67700" } }
+            marks: [{ kind: Visualization.BoxPlotMark, x: !cel "row.visits", y: !cel "row.origin", color: !cel "row.origin" }]
+      - columns: 4
+        panel:
+          kind: Dashboards.ChartPanel
+          name: prices
+          title: Price
+          query: { dataset: !ref prices, dimensions: [day], measures: [open, high, low, close] }
+          chart:
+            kind: Visualization.Plot
+            scales: { x: { kind: Visualization.TimeScale, ticks: 7 } }
+            marks: [{ kind: Visualization.CandlestickMark, x: !cel "row.day", open: !cel "row.open", high: !cel "row.high", low: !cel "row.low", close: !cel "row.close" }]
+      - columns: 4
+        panel:
+          kind: Dashboards.ChartPanel
+          name: calendar
+          title: Calendar
+          query: { dataset: !ref visits, dimensions: [day], measures: [visits] }
+          chart: { kind: Visualization.CustomChart, chart: !ref AcmeMarks.calendar, channels: { day: { value: !cel "row.day" }, value: { value: !cel "row.visits" } }, props: {} }
+  - kind: Dashboards.Dashboard
+    name: faults
+    title: Faults
+    parameters: { note: { type: string } }
+    cells:
+      - columns: 4
+        panel:
+          kind: Dashboards.ChartPanel
+          name: noPlace
+          title: No place
+          query: { dataset: !ref visits, measures: [visits], filters: [{ dimension: origin, operator: eq, value: Nowhere }] }
+          chart:
+            kind: Visualization.Plot
+            scales: { x: { kind: Visualization.LogarithmicScale } }
+            marks: [{ kind: Visualization.BarMark, x: !cel "row.visits == null ? 0 : 1", y: Visits }]
+      - columns: 4
+        panel:
+          kind: Dashboards.ChartPanel
+          name: tooMany
+          query: { dataset: !ref crowded, dimensions: [city] }
+          chart: { kind: Visualization.Table, columns: [{ value: !cel "row.city" }] }
+      - columns: 4
+        panel: { kind: Dashboards.TextPanel, name: note, text: Still here. }
+      - columns: 6
+        panel:
+          kind: Dashboards.ChartPanel
+          name: earlierScene
+          query: { dataset: !ref visits, dimensions: [origin] }
+          chart: { kind: Visualization.Plot, marks: [{ kind: Visualization.CustomMark, mark: !ref StaleMarks.earlier, channels: { x: { value: !cel "row.origin" } } }] }
+      - columns: 6
+        panel:
+          kind: Dashboards.ChartPanel
+          name: noFunction
+          query: { dataset: !ref visits, dimensions: [origin] }
+          chart: { kind: Visualization.Plot, marks: [{ kind: Visualization.CustomMark, mark: !ref StaleMarks.missing, channels: { x: { value: !cel "row.origin" } } }] }
+---
+kind: Telo.Sequence
+metadata: { name: report }
+steps:
+  - { name: journeys, invoke: { kind: Dashboards.RenderDashboard, catalog: !ref catalog }, inputs: { dashboard: journeys, principal: null } }
+  - { name: faults, invoke: { kind: Dashboards.RenderDashboard, catalog: !ref catalog }, inputs: { dashboard: faults, principal: null } }
+  - name: save
+    invoke: { kind: Dashboards.SaveDashboard, catalog: !ref catalog }
+    inputs:
+      dashboard: stems
+      principal: null
+      document: |
+        kind: Dashboards.Dashboard
+        name: stems
+        title: Stems
+        cells:
+          - panel:
+              kind: Dashboards.ChartPanel
+              name: visits
+              query: { dataset: visits, dimensions: [origin], measures: [visits] }
+              chart:
+                kind: Visualization.Plot
+                marks: [{ kind: Visualization.CustomMark, mark: lollipop, channels: { x: { value: !cel "row.origin" }, y: { value: !cel "row.visits" } } }]
+  - { name: anyone, invoke: { kind: Dashboards.RenderDashboard, catalog: !ref catalog }, inputs: { dashboard: stems, principal: null } }
+  - { name: bob, invoke: { kind: Dashboards.RenderDashboard, catalog: !ref catalog }, inputs: { dashboard: stems, principal: !cel "SavedStore.caller('user', null, 'bob')" } }
+  - name: drawn
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        failures: !cel "steps.journeys.result.panels.filter(p, p.failure != null).map(p, [p.path, p.failure])"
+        missing: !cel "steps.journeys.result.panels.filter(p, p.picture == null).map(p, p.path)"
+        faults: !cel "steps.faults.result.panels.map(p, [p.path, p.title, p.text, p.picture == null, p.failure])"
+        # The mark of another module, by its key in the catalog, for one who may use it and one who may not.
+        saved: !cel "[steps.anyone, steps.bob].map(step, step.result.panels[0]).map(p, [p.picture != null, p.failure != null ? p.failure.message : null])"
+      expected:
+        failures: []
+        missing: []
+        faults:
+          - [noPlace, No place, null, true, { code: ERR_VISUALIZATION_SCALE_MISMATCH, message: The value 0 of `x` has no place on a logarithmic scale. }]
+          - [tooMany, null, null, true, { code: ERR_SEMANTIC_LAYER_LIMIT_EXCEEDED, message: "The dataset crowded reads or answers at most 1 rows for one question, and this one needs more." }]
+          - [note, null, Still here., true, null]
+          - [earlierScene, null, null, true, &partFailed { code: ERR_DASHBOARD_PART_FAILED, message: "This part of the dashboard cannot be shown. The application's log says why." }]
+          - [noFunction, null, null, true, *partFailed]
+        saved: [[true, null], [false, "You may not use the entry of the catalog's `marks` named at '/cells/0/panel/chart/marks/0/mark'."]]

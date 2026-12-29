@@ -1,0 +1,4 @@
+units:
+  modules/metrics-ui: Added
+body: The chart of `MetricsUi.Explorer` can be read from the keyboard, shown as a table
+  and saved as CSV or SVG.

@@ -12,8 +12,9 @@ export interface AssetFile {
   digest: string;
   /** Path below the digest; a browser entry's chunks keep theirs relative to it. */
   name: string;
-  /** Absolute path of the file on this host. */
-  file: string;
+  /** Absolute path of the file on this host. Absent where `body` holds what is served. */
+  file?: string;
+  body?: Uint8Array;
   mediaType: string;
 }
 

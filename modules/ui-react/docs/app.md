@@ -9,7 +9,7 @@ An application served from one router of pages. A `Telo.Mount`: list it under an
 | `theme` | required | one [`UiReact.Theme`](theme.md): `!ref UiReact.defaultTheme`, a theme another module publishes, or one of your own |
 | `tokens` | | your brand: one [`Ui.DesignTokens`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/), or a list of `{ tokens, when? }` |
 | `stylesheets` | | your own stylesheets, as host paths: `!module-path ./ui.css` |
-| `compactBelow` | `40rem` | the viewport width below which every surface's `compact` replacement applies: a CSS length in `px`, `rem` or `em` |
+| `compactBelow` | `40rem` | the viewport width below which every surface's `compact` replacement and every grid cell's `compactColumns` apply: a CSS length in `px`, `rem` or `em` |
 | `defaults` | | the values every element leaving a presentation member out takes: a control `size` at the top, one entry per element under `elements`, the page `width` among them — see [Defaults](#defaults) and [`Ui.Defaults`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) |
 | `toaster` | `{ side: bottom, align: end }` | where the application's one [toaster](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) sits: `side` `top` or `bottom` of the viewport and `align` `start`, `center` or `end` along it; below the breakpoint it spans the width at its edge |
 | `router` | required | the [`Ui.Router`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) holding the pages: a `Ui.PageRouter`, written in place or `!ref`, or a library's feature kind — see [Pages](#pages) |
@@ -388,6 +388,8 @@ gives them exactly the answer below; `modules/ui/conformance/` pins the rows.
 | enablement `condition` | failing | failing |
 | `value` / `time` / `markdown` value, column value | empty | `value-error` |
 | `Ui.BoundText` values | formatted as an absent value | the whole text becomes `value-error` |
+| a chart's channel over no `row` | null: a mark placed by it is not drawn | why, in place of the chart |
+| an end of a scale's `domain` | the data's own | why, in place of the chart |
 | `list.rows` | empty list | `value-error` in place of the list |
 | `annotations.rows` / `line` | no control | no control; the text stays |
 | `annotations.count` | no badge | `value-error` in the badge |
@@ -620,7 +622,9 @@ but the drawing is the listing's, whatever the layout:
   the `values: present` filters over its source: a tick is skipped while one of
   its reads is in flight, none runs while the document is hidden, and coming
   back to it reads once if an interval has passed. A tick, or any reload, that
-  fails keeps the records drawn with the failure beside them. A reload keeps
+  fails keeps the records drawn with the failure beside them, unless it is
+  refused with 401, 403, 404 or 410: the records of that read go, whatever
+  fails next, until an answer comes. A reload keeps
   what is drawn until it answers: it reads the loaded pages again from the
   first, each with the cursor the one before answered, and draws them
   together; with more than 10 pages loaded in a read it reads the first page
@@ -915,8 +919,8 @@ delete. A [`button` node](#buttons) and a markdown node's
   be chosen today is focusable, disabled, its reason in a tooltip. A start
   after the end blocks the submission and a range longer than
   `warnLongerThan` is warned of. Today is the page's server clock in the
-  delivered zone; a field resolves a preset when it starts and when one is
-  chosen, so midnight never moves what it holds.
+  delivered zone; a field resolves a preset when one is chosen and again each time
+  it is sent, or a query or a listing following its form reads.
 - **File fields.** A `file` field draws `FileInput` and holds the files picked in
   the form, never read back from the address or a store and never started from
   `initialValues`; `values.<property>` carries them unchanged — a `File` for a

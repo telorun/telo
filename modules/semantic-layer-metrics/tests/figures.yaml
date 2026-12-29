@@ -1,0 +1,285 @@
+# Ratios, quantiles and filters over labels, against the same records read as rows: the north
+# answered 1 of 10 requests with an error at a median between 1s and 2s, the south 9 of 30 under
+# a second. Only the north names its zone.
+kind: Telo.Application
+metadata: { name: MetricsFiguresTest, version: 1.0.0 }
+imports:
+  Assert: ../../assert
+  Metrics: ../../metrics-sqlite
+  SQLite: ../../sqlite
+  SemanticLayer: ../../semantic-layer
+  SemanticLayerMetrics: ../
+  OtlpFixture: ../../metrics-sql/tests/__fixtures__/otlp-fixture
+targets: [!ref migrate, !ref run]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+---
+kind: Metrics.SeriesTable
+metadata: { name: seriesTable }
+table: s
+---
+kind: Metrics.PointTable
+metadata: { name: pointTable }
+table: p
+---
+kind: SQLite.Schema
+metadata: { name: migrate }
+connection: !ref db
+tables: [!ref seriesTable, !ref pointTable]
+---
+kind: Metrics.Store
+metadata: { name: store }
+connection: !ref db
+schema: !ref migrate
+series: !ref seriesTable
+points: !ref pointTable
+retention: 3650d
+---
+kind: Metrics.Counter
+metadata: { name: requests }
+name: shop.requests
+attributes:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [region], properties: { region: { type: string }, zone: { type: string } } }
+---
+kind: Metrics.Counter
+metadata: { name: failures }
+name: shop.failures
+attributes:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [region], properties: { region: { type: string }, zone: { type: string } } }
+---
+kind: Metrics.Histogram
+metadata: { name: latency }
+name: shop.latency
+attributes:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [region], properties: { region: { type: string }, zone: { type: string } } }
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: figures }
+source: !ref store
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      at: { type: string, format: date-time }
+      region: { type: [string, "null"] }
+      zone: { type: [string, "null"] }
+      requests: { type: [number, "null"] }
+      failures: { type: [number, "null"] }
+      errorRatio: { type: [number, "null"] }
+      median: { type: [number, "null"] }
+timeDimension: at
+dimensions: { at: {}, region: {}, zone: {} }
+measures:
+  requests: 
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { call: increase, args: [{ range: window, selector: { metric: !ref requests } }] } }
+  failures: 
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { call: increase, args: [{ range: window, selector: { metric: !ref failures } }] } }
+  errorRatio: { kind: SemanticLayer.RatioMeasure, numerator: failures, denominator: requests }
+  median: 
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { call: histogram_quantile, args: [0.5, { aggregate: sum, by: [le], expr: { call: increase, args: [{ range: window, selector: { metric: !ref latency, component: bucket } }] } }] }
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: northOnly }
+source: !ref store
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      at: { type: string, format: date-time }
+      region: { type: [string, "null"] }
+      zone: { type: [string, "null"] }
+      requests: { type: [number, "null"] }
+      failures: { type: [number, "null"] }
+      errorRatio: { type: [number, "null"] }
+      median: { type: [number, "null"] }
+timeDimension: at
+dimensions: { at: {}, region: {}, zone: {} }
+measures:
+  requests: 
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { call: increase, args: [{ range: window, selector: { metric: !ref requests } }] } }
+  failures: 
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { call: increase, args: [{ range: window, selector: { metric: !ref failures } }] } }
+  errorRatio: { kind: SemanticLayer.RatioMeasure, numerator: failures, denominator: requests }
+  median: 
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { call: histogram_quantile, args: [0.5, { aggregate: sum, by: [le], expr: { call: increase, args: [{ range: window, selector: { metric: !ref latency, component: bucket } }] } }] }
+restriction: !cel "[{'dimension': 'region', 'operator': 'eq', 'value': 'north'}]"
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: records }
+source:
+  kind: Telo.Value
+  value:
+    rows:
+      - { at: "2026-03-02T10:00:30Z", region: north, zone: a1, requests: 10 }
+      - { at: "2026-03-02T10:00:30Z", region: south, zone: null, requests: 30 }
+rows: !cel "result.rows"
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      at: { type: string, format: date-time }
+      region: { type: [string, "null"] }
+      zone: { type: [string, "null"] }
+      requests: { type: [number, "null"] }
+timeDimension: at
+dimensions: { at: {}, region: {}, zone: {} }
+measures: { requests: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: requests } }
+---
+kind: Telo.Sequence
+metadata: { name: run }
+steps:
+  - name: load
+    invoke: { kind: OtlpFixture.Ingest, store: !ref store }
+    inputs:
+      # A referenced instrument is read by the scope of the module declaring it.
+      scope: { name: MetricsFiguresTest, version: 1.0.0 }
+      metrics:
+        - name: shop.requests
+          type: sum
+          temporality: delta
+          isMonotonic: true
+          points:
+            - { time: "2026-03-02T10:00:30Z", start: "2026-03-02T10:00:00Z", value: 10, attributes: { region: north, zone: a1 } }
+            - { time: "2026-03-02T10:00:30Z", start: "2026-03-02T10:00:00Z", value: 30, attributes: { region: south } }
+        - name: shop.failures
+          type: sum
+          temporality: delta
+          isMonotonic: true
+          points:
+            - { time: "2026-03-02T10:00:30Z", start: "2026-03-02T10:00:00Z", value: 1, attributes: { region: north, zone: a1 } }
+            - { time: "2026-03-02T10:00:30Z", start: "2026-03-02T10:00:00Z", value: 9, attributes: { region: south } }
+        - name: shop.latency
+          type: histogram
+          temporality: delta
+          points:
+            - { time: "2026-03-02T10:00:30Z", start: "2026-03-02T10:00:00Z", count: 4, sum: 6, bucketCounts: [0, 4, 0], explicitBounds: [1, 2], attributes: { region: north, zone: a1 } }
+            - { time: "2026-03-02T10:00:30Z", start: "2026-03-02T10:00:00Z", count: 4, sum: 2, bucketCounts: [4, 0, 0], explicitBounds: [1, 2], attributes: { region: south } }
+  - name: byRegion
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref figures
+      dimensions: [region]
+      measures: [requests, errorRatio, median]
+      filters: [{ dimension: at, operator: gte, value: "2026-03-02T10:00:00Z" }, { dimension: at, operator: lt, value: "2026-03-02T11:00:00Z" }]
+    inputs: { principal: null }
+  - name: total
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref figures
+      measures: [requests, errorRatio, median]
+      filters: [{ dimension: at, operator: gte, value: "2026-03-02T10:00:00Z" }, { dimension: at, operator: lt, value: "2026-03-02T11:00:00Z" }]
+    inputs: { principal: null }
+  - name: restricted
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref northOnly
+      measures: [requests, errorRatio, median]
+      filters: [{ dimension: at, operator: gte, value: "2026-03-02T10:00:00Z" }, { dimension: at, operator: lt, value: "2026-03-02T11:00:00Z" }]
+    inputs: { principal: null }
+  - name: absent
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref figures
+      dimensions: [region, zone]
+      measures: [requests]
+      filters: [{ dimension: at, operator: gte, value: "2026-03-02T10:00:00Z" }, { dimension: at, operator: lt, value: "2026-03-02T11:00:00Z" }, { dimension: zone, operator: absent }]
+    inputs: { principal: null }
+  - name: absentRows
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref records
+      dimensions: [region, zone]
+      measures: [requests]
+      filters: [{ dimension: at, operator: gte, value: "2026-03-02T10:00:00Z" }, { dimension: at, operator: lt, value: "2026-03-02T11:00:00Z" }, { dimension: zone, operator: absent }]
+    inputs: { principal: null }
+  - name: contains
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref figures
+      dimensions: [region, zone]
+      measures: [requests]
+      filters: [{ dimension: at, operator: gte, value: "2026-03-02T10:00:00Z" }, { dimension: at, operator: lt, value: "2026-03-02T11:00:00Z" }, { dimension: zone, operator: contains, value: a }]
+    inputs: { principal: null }
+  - name: containsRows
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref records
+      dimensions: [region, zone]
+      measures: [requests]
+      filters: [{ dimension: at, operator: gte, value: "2026-03-02T10:00:00Z" }, { dimension: at, operator: lt, value: "2026-03-02T11:00:00Z" }, { dimension: zone, operator: contains, value: a }]
+    inputs: { principal: null }
+  - name: chosen
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref figures
+      dimensions: [region, zone]
+      measures: [requests]
+      filters: [{ dimension: at, operator: gte, value: "2026-03-02T10:00:00Z" }, { dimension: at, operator: lt, value: "2026-03-02T11:00:00Z" }, { dimension: zone, operator: in, value: [a1, b2] }]
+    inputs: { principal: null }
+  - name: chosenRows
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref records
+      dimensions: [region, zone]
+      measures: [requests]
+      filters: [{ dimension: at, operator: gte, value: "2026-03-02T10:00:00Z" }, { dimension: at, operator: lt, value: "2026-03-02T11:00:00Z" }, { dimension: zone, operator: in, value: [a1, b2] }]
+    inputs: { principal: null }
+  - name: missing
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref figures
+      dimensions: [region, zone]
+      measures: [requests]
+      filters: [{ dimension: at, operator: gte, value: "2026-03-02T10:00:00Z" }, { dimension: at, operator: lt, value: "2026-03-02T11:00:00Z" }, { dimension: zone, operator: eq, value: null }]
+    inputs: { principal: null }
+  - name: missingRows
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref records
+      dimensions: [region, zone]
+      measures: [requests]
+      filters: [{ dimension: at, operator: gte, value: "2026-03-02T10:00:00Z" }, { dimension: at, operator: lt, value: "2026-03-02T11:00:00Z" }, { dimension: zone, operator: eq, value: null }]
+    inputs: { principal: null }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        byRegion: !cel "steps.byRegion.result.rows"
+        total: !cel "steps.total.result.rows"
+        restricted: !cel "steps.restricted.result.rows"
+        absent: !cel "steps.absent.result.rows"
+        absentRows: !cel "steps.absentRows.result.rows"
+        contains: !cel "steps.contains.result.rows"
+        containsRows: !cel "steps.containsRows.result.rows"
+        chosen: !cel "steps.chosen.result.rows"
+        chosenRows: !cel "steps.chosenRows.result.rows"
+        missing: !cel "steps.missing.result.rows"
+        missingRows: !cel "steps.missingRows.result.rows"
+      expected:
+        byRegion: [{ region: north, requests: 10.0, errorRatio: 0.1, median: 1.5 }, { region: south, requests: 30.0, errorRatio: 0.3, median: 0.5 }]
+        total: [{ requests: 40.0, errorRatio: 0.25, median: 1.0 }]
+        restricted: [{ requests: 10.0, errorRatio: 0.1, median: 1.5 }]
+        absent: [{ region: south, zone: null, requests: 30.0 }]
+        absentRows: [{ region: south, zone: null, requests: 30.0 }]
+        contains: [{ region: north, zone: a1, requests: 10.0 }]
+        containsRows: [{ region: north, zone: a1, requests: 10.0 }]
+        chosen: [{ region: north, zone: a1, requests: 10.0 }]
+        chosenRows: [{ region: north, zone: a1, requests: 10.0 }]
+        missing: []
+        missingRows: []

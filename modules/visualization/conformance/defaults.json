@@ -1,0 +1,33 @@
+{
+  "overlays": [],
+  "timeZone": "UTC",
+  "weekStart": "monday",
+  "locale": "en",
+  "now": 0,
+  "width": 240,
+  "height": 140,
+  "theme": {
+    "fontSize": 10,
+    "palette": ["#111111", "#222222", "#333333", "#444444"],
+    "sequential": ["#e0e0e0", "#000000"],
+    "diverging": ["#ff0000", "#ffffff", "#0000ff"],
+    "rise": "#00aa00",
+    "fall": "#aa0000",
+    "text": "text",
+    "mutedText": "muted",
+    "axis": "axis",
+    "grid": "grid"
+  },
+  "words": {
+    "x": "X", "y": "Y", "y2": "Second Y", "color": "Colour", "size": "Size", "angle": "Angle", "text": "Text",
+    "open": "Open", "high": "High", "low": "Low", "close": "Close",
+    "highest": "Highest", "upperQuartile": "Upper quartile", "median": "Median", "lowerQuartile": "Lower quartile", "lowest": "Lowest",
+    "value": "Value", "category": "Category", "level": "Level", "source": "Source", "target": "Target", "key": "Key",
+    "comparedTo": "Compared to", "change": "Change", "kept": "Kept from the step before",
+    "phrases": {
+      "increase": "Up {$change} from {$before}", "decrease": "Down {$change} from {$before}", "unchanged": "Unchanged from {$before}",
+      "moreRows": { "plural": "count", "cases": { "one": [{ "placeholder": "count" }, " more row"], "other": [{ "placeholder": "count" }, " more rows"] } },
+      "moreColumns": "{$count} more columns"
+    }
+  }
+}

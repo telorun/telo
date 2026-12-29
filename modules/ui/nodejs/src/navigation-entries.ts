@@ -112,7 +112,7 @@ export const NavigationPageController = entryController<Entry & { page: unknown 
   const text = resource.text ?? declaredText(page.title);
   return preparedEntry({ when: resource.when, text }, ctx, {
     assets,
-    entry: (own) => ({ type: "page", declaration: page.handle, name: page.name, text: own as TextRecord, ...icon }),
+    entry: (own) => ({ type: "page", declaration: page.handle, name: page.name, ...(page.page === undefined ? {} : { page: page.page }), text: own as TextRecord, ...icon }),
   });
 });
 

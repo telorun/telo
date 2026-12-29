@@ -93,11 +93,11 @@ export const isDrawn = (field: BarField): boolean => field.type === "dateRange" 
  */
 export type Values = Record<string, string[]>;
 
-/** What a range filter holds: a preset's name or two days — typed in the wrong
+/** What a range filter holds: a preset's name, two instants or two days — typed in the wrong
  *  order included, which is shown as entered and never applied — or nothing. */
 export const heldRange = (field: RangeFilterField, values: readonly string[]): HeldRange | null => {
   if (values.length !== 1) return null;
-  const read = readHeld(field, values[0]);
+  const read = readHeld(field, values[0], field.format === "date-time");
   if ("held" in read) return read.held;
   const [from, to, ...rest] = values[0].split("/");
   return rest.length === 0 && isDay(from) && isDay(to) && from > to ? { from, to } : null;
@@ -107,7 +107,7 @@ export const heldRange = (field: RangeFilterField, values: readonly string[]): H
 function holds(field: BarField, value: string): boolean {
   if (value === "") return false;
   // A range holds a preset's name or a valid interval.
-  if (field.type === "dateRange") return "held" in readHeld(field, value);
+  if (field.type === "dateRange") return "held" in readHeld(field, value, field.format === "date-time");
   // Whether a property is absent is asked for, or nothing is.
   if (field.operator === "absent") return value === "true";
   // A switch is on or holds nothing.

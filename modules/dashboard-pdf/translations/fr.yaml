@@ -1,0 +1,8 @@
+# The report's own words in French.
+kind: Self.Translations
+metadata: { name: frenchTranslations }
+lang: fr
+messages:
+  notDrawn: "Cette partie n’est affichée que sur la page."
+  leftOut: "Seuls les {$count} premiers sont affichés."
+  rowsLeftOut: "Seules les {$count} premières lignes sur {$total} sont affichées."

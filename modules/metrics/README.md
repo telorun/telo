@@ -55,7 +55,7 @@ imports:
 | [`Metrics.Query`](docs/queries.md) | A declared query, evaluated at the instant each call names. |
 | [`Metrics.Evaluate`, `Metrics.EvaluateRange`](docs/queries.md#kinds) | Evaluate a query given per call, at an instant or over a range. |
 | [`Metrics.Series`, `Metrics.LabelNames`, `Metrics.LabelValues`, `Metrics.Metadata`, `Metrics.Exemplars`](docs/queries.md#kinds) | The series lookups, answering as the Prometheus API does. |
-| `Metrics.RuntimeCounter`, `Metrics.RuntimeUpDownCounter`, `Metrics.RuntimeHistogram` | Declarations of the runtime's own instruments, under the `Metrics.RuntimeInstrument` abstract. |
+| `Metrics.RuntimeCounter`, `Metrics.RuntimeUpDownCounter`, `Metrics.RuntimeHistogram` | The kinds of the runtime's own instruments, whose `name` starts with `telo.`. Declaring one records nothing: a query normally references `Metrics.dispatchDuration`, `Metrics.dispatchActive` or `Metrics.sinkDropped`. |
 
 Exported instances: `Metrics.dispatchDuration` (a histogram),
 `Metrics.dispatchActive` (an up-down counter) and `Metrics.sinkDropped` (a counter)

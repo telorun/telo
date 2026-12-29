@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addressedLinks, type LinkTarget } from "../src/link-handles.js";
+import { addressedLinks, linkedByName, type LinkTarget } from "../src/link-handles.js";
 
 const record = (text: string) => ({ text, context: null, lang: "und", computed: false });
 const resolve = (declaration: string): LinkTarget => (declaration === "home" ? { address: "/home" } : { dead: `names ${declaration}, which nothing holds.` });
@@ -41,5 +41,16 @@ describe("links by reference in a delivered document", () => {
     );
     expect(told).toEqual(["the link 'Crawled sites' names gone, which nothing holds.", "the link 'Gone' names gone, which nothing holds."]);
     expect(done).toMatchObject([{ type: "error", code: "ERR_UI_PAGE_UNROUTED", message: told[0] }]);
+  });
+
+  it("names its declaration by module and name in what an address answers after the page", () => {
+    const nodes = [
+      { type: "link", fill: false, to: { href: { path: { declaration: "decl-1", name: "Ui.Page/order", of: "page", page: "Shop.order" }, pathParams: {} } } },
+      { type: "page", key: "order", declaration: "decl-1", name: "Ui.Page/order", page: "Shop.order", text: record("Order") },
+    ];
+    expect(linkedByName(nodes)).toEqual([
+      { type: "link", fill: false, to: { href: { path: { page: "Shop.order" }, pathParams: {} } } },
+      { type: "page", key: "order", path: { page: "Shop.order" }, text: record("Order") },
+    ]);
   });
 });

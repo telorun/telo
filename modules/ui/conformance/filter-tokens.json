@@ -333,6 +333,32 @@
       "typed": "startedAt:This week",
       "result": { "kind": "token", "field": "startedAt.range", "values": ["thisWeek"] },
       "after": { "startedAt.range": ["thisWeek"], "startedAt.absent": ["true"] }
+    },
+    {
+      "name": "two instants are a range of a date-time property",
+      "fields": [
+        {
+          "property": "startedAt",
+          "type": "dateRange",
+          "schema": { "type": "string", "format": "date-time", "title": "Started" },
+          "presets": []
+        }
+      ],
+      "typed": "startedAt:2026-12-02T08:01:00Z/2026-12-02T09:01:00Z",
+      "result": { "kind": "token", "field": "startedAt.range", "values": ["2026-12-02T08:01:00Z/2026-12-02T09:01:00Z"] }
+    },
+    {
+      "name": "two instants are no range of a date property",
+      "fields": [
+        {
+          "property": "startedAt",
+          "type": "dateRange",
+          "schema": { "type": "string", "format": "date", "title": "Started" },
+          "presets": []
+        }
+      ],
+      "typed": "startedAt:2026-12-02T08:01:00Z/2026-12-02T09:01:00Z",
+      "result": { "kind": "invalid", "reason": "value-invalid", "field": "startedAt.range" }
     }
   ]
 }

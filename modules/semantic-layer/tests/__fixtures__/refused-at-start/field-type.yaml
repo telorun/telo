@@ -1,0 +1,16 @@
+kind: Telo.Application
+metadata: { name: NamedType, version: 1.0.0 }
+imports: { SemanticLayer: ../../../ }
+targets: []
+---
+kind: Telo.JsonSchema
+metadata: { name: Tags }
+schema: { type: array, items: { type: string } }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: sales }
+source: { kind: Telo.Value, value: { rows: [] } }
+rows: !cel "result.rows"
+model: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false, properties: { tags: { $ref: "telo://Self/Tags" } } } }
+dimensions: { tags: {} }
+measures: {}

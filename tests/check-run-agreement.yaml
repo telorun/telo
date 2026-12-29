@@ -8475,7 +8475,7 @@ source: ./__fixtures__/check-run-agreement/mapped-inline/refused/telo.yaml
 expect:
   errors:
     - { code: REFERENCE_KIND_MISMATCH, message: "Telo.Definition/Card: the declaration at 'base.parts[0]' → 'Telo.Value' (role 'Telo.Operation') does not implement 'Parts.Part'" }
-    - { code: UNDEFINED_KIND, message: "Telo.Definition/Card: the declaration at 'base.parts[1]': No Telo.Definition found for kind 'Parts.Missing'." }
+    - { code: UNDEFINED_KIND, message: "Telo.Definition/Card: the declaration at 'base.parts[1]': No Telo.Definition found for kind 'Parts.Missing': module 'ChosenParts' declares no kind 'Missing'." }
     - { code: SCHEMA_VIOLATION, message: "Telo.Definition/Card: the inline Parts.Leaf (ChosenParts.Leaf): /text must be string" }
     - { code: CEL_UNKNOWN_FIELD, message: "Telo.Definition/Card: !cel: 'self.tilte' is not defined (available: title, kind, metadata)" }
     - { code: TEMPLATE_REF_UNKNOWN, message: "Telo.Definition/Card: 'parts[2]: !ref absent' on the inline Parts.Group (ChosenParts.Group) names no sibling" }

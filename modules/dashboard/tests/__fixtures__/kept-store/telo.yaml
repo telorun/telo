@@ -1,0 +1,42 @@
+kind: Telo.Library
+metadata:
+  name: KeptStore
+  version: 1.0.0
+  description: Test fixture, a store in memory that starts with the documents it is given, judged by nobody, and says how often one was read.
+imports: { Dashboards: ../../../, Auth: ../../../../auth }
+exports: { kinds: [Store, DocumentReads] }
+---
+kind: Telo.Definition
+metadata: { name: Store }
+extends: Dashboards.Store
+controllers: [pkg:telo/local/js?path=./nodejs/kept-store.mjs#Store]
+schema:
+  type: object
+  additionalProperties: false
+  required: [holds]
+  properties:
+    holds:
+      description: What it starts with, each at version 1.
+      x-telo-eval: compile
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [name, document]
+        properties: { name: { type: string }, tags: { type: array, items: { type: string } }, document: { type: string } }
+---
+kind: Telo.Definition
+metadata: { name: DocumentReads }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/kept-store.mjs#DocumentReads]
+schema:
+  type: object
+  additionalProperties: false
+  required: [store]
+  properties: { store: { x-telo-ref: { kind: Self.Store, use: dependency } } }
+inputType: { type: object, additionalProperties: false }
+outputType:
+  type: object
+  additionalProperties: false
+  required: [reads]
+  properties: { reads: { description: How many documents were read so far., type: integer } }

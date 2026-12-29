@@ -45,6 +45,7 @@ export class ReadLoad implements SearchedLoad {
       },
       signatures: { get: (id: string) => held.signatures.get(id) ?? this.signatures.get(id) },
       contractOf: (read) => held.contractOf(read),
+      declarationKindsOf: (read) => held.declarationKindsOf(read),
       surelyStarted: (started) => held.surelyStarted(started),
     };
   }

@@ -1,0 +1,9 @@
+kind: Telo.Application
+metadata: { name: Boards }
+imports: { Acme: ./boards, Shapes: ./shapes }
+---
+kind: Acme.Store
+metadata: { name: store }
+---
+kind: Shapes.Area
+metadata: { name: area }

@@ -12,7 +12,7 @@
  *
  * Browser-safe.
  */
-import { isUntrustedJudgement } from "./judged-declaration.js";
+import { isUntrustedJudgement, isJudgedDeclaration } from "./judged-declaration.js";
 import { chainReadsTimeVarying, createdPerScopeRun } from "./clock-root.js";
 import { rootMemberReads, rootReferences, type CelEnvironment, type CelNode, type CelType, type RootMemberRead, type SchemaDependency } from "@telorun/cel";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
@@ -89,6 +89,7 @@ import {
   type observedStateNames,
   type ScopedObservedResources,
 } from "./validate-observed-state.js";
+import { messageLead } from "./declaration-label.js";
 import { printedKindOf } from "./kind-spelling.js";
 import { unmarkedBindingsAbsentAtCompile } from "./context-eval.js";
 
@@ -431,7 +432,7 @@ export class CelJudge {
           severity: DiagnosticSeverity.Error,
           code: "PATH_OUTSIDE_ACCESSOR",
           source: SOURCE,
-          message: `${printedKindOf(m)}/${resource.name}: ${misplacedPathMessage(path, expr)}`,
+          message: `${messageLead(m, resource.name)}${misplacedPathMessage(path, expr)}`,
           data: { resource, filePath, path },
         });
       }
@@ -464,7 +465,7 @@ export class CelJudge {
         code: "CEL_IN_NON_EVAL_FIELD",
         source: SOURCE,
         ...quotedAt(
-          `${printedKindOf(m)}/${resource.name}: '!${engineName}' at '`,
+          `${messageLead(m, resource.name)}'!${engineName}' at '`,
           `' is never evaluated — the field is delegated, and whoever evaluates it evaluates one expression. Write '!cel' or '!interpolate'.`,
           { resource, filePath, path },
         ),
@@ -489,7 +490,7 @@ export class CelJudge {
         code: "CEL_IN_NON_EVAL_FIELD",
         source: SOURCE,
         ...quotedAt(
-          `${printedKindOf(m)}/${resource.name}: CEL at '`,
+          `${messageLead(m, resource.name)}CEL at '`,
           this.ownKind && stepBodyAt(this.sites, path) === undefined
             ? `' is never evaluated — the field has no x-telo-eval / x-telo-context annotation, so its value is read as a literal. Annotate the field as a CEL slot or remove the !${engineName} tag.`
             : `' is never evaluated — the field is read as written. Write a literal in place of the !${engineName} tag.`,
@@ -561,7 +562,7 @@ export class CelJudge {
             code: "OBSERVED_STATE_IN_STARTUP_FIELD",
             source: SOURCE,
             ...quotedAt(
-              `${printedKindOf(m)}/${resource.name}: '`,
+              `${messageLead(m, resource.name)}'`,
               `' is resolved once at startup, so '${chain.join(".")}' does not exist yet — '${read.name}' reports it only while the application is running. Read reported values where the call happens: a step's inputs:, a request's url, a route handler, or a returns: expression.`,
               { resource, filePath, path },
             ),
@@ -575,7 +576,7 @@ export class CelJudge {
             {
               declaration,
               name: read.name,
-              label: `${printedKindOf(m)}/${resource.name}`,
+              lead: messageLead(m, resource.name),
               startName: read.alias ? `${read.alias}.${read.name}` : read.name,
               field: read.field ?? OBSERVED_STATE_KEY,
             },
@@ -599,7 +600,7 @@ export class CelJudge {
         severity: DiagnosticSeverity.Error,
         code: "STEP_RESULT_UNAVAILABLE",
         source: SOURCE,
-        message: `${printedKindOf(m)}/${resource.name}: !${engineName}: ${unrunStepReadMessage(read)}`,
+        message: `${messageLead(m, resource.name, engineName)}${unrunStepReadMessage(read)}`,
         data: { resource, filePath, path },
       });
     }
@@ -819,7 +820,7 @@ export class CelJudge {
             severity: DiagnosticSeverity.Error,
             code: "FUNCTION_CALL_UNBOUND",
             source: SOURCE,
-            message: `${printedKindOf(m)}/${resource.name}: ${reason}.`,
+            message: `${messageLead(m, resource.name)}${reason}.`,
             data: { resource, filePath, path },
           });
         }
@@ -851,7 +852,7 @@ export class CelJudge {
             code: "CEL_NONDETERMINISTIC_IN_COMPILE_FIELD",
             source: SOURCE,
             ...quotedAt(
-              `${printedKindOf(m)}/${resource.name}: '`,
+              `${messageLead(m, resource.name)}'`,
               `' is evaluated once at startup, so ${volatile.map((n) => `\`${n}\``).join(", ")} ${volatile.length === 1 ? "is" : "are"} baked in at load and never re-evaluated. Move the expression to a field evaluated per call (x-telo-eval: runtime) if it should change over time.`,
               { resource, filePath, path },
             ),
@@ -871,7 +872,7 @@ export class CelJudge {
           severity: DiagnosticSeverity.Error,
           code: "ACCESSOR_NOT_PLAIN_CHAIN",
           source: SOURCE,
-          message: `${printedKindOf(m)}/${resource.name}: ${unbound.message}`,
+          message: `${messageLead(m, resource.name)}${unbound.message}`,
           data: { resource, filePath, path },
         });
       }
@@ -909,7 +910,7 @@ export class CelJudge {
             const node = delegated && chain[0] === "variables" ? undefined : withheldOnChain(withheld, chain);
             if (!node || reported.has(node)) continue;
             reported.add(node);
-            const stem = `${printedKindOf(m)}/${resource.name}: !${engineName}: `;
+            const stem = messageLead(m, resource.name, engineName);
             // The eval mode alone refuses a root `"*"` would read here.
             const notYetBound = createdOnce && node.location.length === 1 && variant?.unbound?.[node.location[0]!] !== undefined && inheritsAfterCreation(regions);
             const holder = notYetBound ? w.celScope.siteHolderOf(siteRef) : undefined;
@@ -960,7 +961,7 @@ export class CelJudge {
                   code: "CEL_UNKNOWN_IDENTIFIER",
                   source: SOURCE,
                   message:
-                    `${printedKindOf(m)}/${resource.name}: !${engineName}: reads \`${root}\` as a whole; every value an expression delegated to ` +
+                    `${messageLead(m, resource.name, engineName)}reads \`${root}\` as a whole; every value an expression delegated to ` +
                     `'${delegatedTo ?? "its evaluator"}' reads is written into what it is handed, so name ` +
                     (root === "variables" ? "the variable (`variables.<name>`)." : `the member it reads (\`${root}.<member>\`).`),
                   data: { resource, filePath, path },
@@ -974,7 +975,7 @@ export class CelJudge {
                   severity: DiagnosticSeverity.Error,
                   code: "CEL_UNKNOWN_IDENTIFIER",
                   source: SOURCE,
-                  message: `${printedKindOf(m)}/${resource.name}: !${engineName}: ${withheldMessage(node, withholderOf(variant, node))}`,
+                  message: `${messageLead(m, resource.name, engineName)}${withheldMessage(node, withholderOf(variant, node))}`,
                   data: { resource, filePath, path },
                 };
                 namesItsWithholder.add(finding);
@@ -1018,7 +1019,7 @@ export class CelJudge {
             severity: DiagnosticSeverity.Error,
             code: "ENGINE_DIAGNOSTIC",
             source: SOURCE,
-            message: `${printedKindOf(m)}/${resource.name}: !${engineName}: ${f.message}`,
+            message: `${messageLead(m, resource.name, engineName)}${f.message}`,
             data,
           });
         } else {
@@ -1032,7 +1033,7 @@ export class CelJudge {
             code: f.code,
             source: SOURCE,
             message:
-              `${printedKindOf(m)}/${resource.name}: !${engineName}: ${f.message}` +
+              `${messageLead(m, resource.name, engineName)}${f.message}` +
               (f.code === "CEL_TYPE_ERROR" ? valueBrandHint(result.readCheckedTypes) : "") +
               (f.code === "CEL_UNKNOWN_IDENTIFIER" ? environmentHint(w.defs, typedEnv, expressions, siteModuleNames, delegatedTo) : "") +
               (f.code === "CEL_UNKNOWN_IDENTIFIER" ? creationFieldHint(siteRef, expressions, siteModuleNames) : "") +
@@ -1077,7 +1078,7 @@ function unknownEngineDiagnostic(m: ResourceManifest, engineName: string, data: 
     severity: DiagnosticSeverity.Error,
     code: "UNKNOWN_ENGINE",
     source: SOURCE,
-    ...quotedAt(`${printedKindOf(m)}/${data.resource.name}: no templating engine registered for '!${engineName}' at '`, `'.`, { ...data }),
+    ...quotedAt(`${messageLead(m, data.resource.name)}no templating engine registered for '!${engineName}' at '`, `'.`, { ...data }),
   };
 }
 
@@ -1247,12 +1248,10 @@ function mergeVariantFindings(
               // The finding's own quote is of its place, no longer this copy's.
               const data = { ...(finding.data as Record<string, unknown>) };
               delete data.quotedPlace;
-              const quoted = quotingPath(
-                `${printedKindOf(r.manifest)}/${String(r.manifest.metadata?.name ?? "")} at '`,
-                r.path,
-                `': ${labelledAs(finding.message, { kind: printedKindOf(m), name: String(m.metadata?.name ?? "") }, labelAt(r.manifest))}`,
-                r.path,
-              );
+              const relabelled = labelledAs(finding.message, { kind: printedKindOf(m), name: String(m.metadata?.name ?? "") }, labelAt(r.manifest));
+              const quoted = isJudgedDeclaration(r.manifest)
+                ? { message: relabelled }
+                : quotingPath(`${printedKindOf(r.manifest)}/${String(r.manifest.metadata?.name ?? "")} at '`, r.path, `': ${relabelled}`, r.path);
               return {
                 ...finding,
                 message: quoted.message,

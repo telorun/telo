@@ -26,6 +26,7 @@ import type { CallGraph, CallGraphNode, StepGraphNode } from "./call-graph.js";
 import { moduleNamesEnvironment } from "./cel-environment.js";
 import { auditFlagsOf, renderChain, type CallableFlags } from "./callable-flags.js";
 import { moduleCallNamesOf } from "./module-call-names.js";
+import { messageSubject } from "./declaration-label.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { liveValueIn } from "./serializable-slot.js";
 import { effectiveContractField } from "./extends-resolution.js";
@@ -445,7 +446,7 @@ export function detachDiagnostic(args: { from: Named; slot: string; path: string
     code: "DURABLE_DETACH_FORBIDDEN",
     source: SOURCE,
     message:
-      `${kindOf(from)} '${from.name}' dispatches '${slot}' ` +
+      `${messageSubject(from.manifest, `${kindOf(from)} '${from.name}'`)} dispatches '${slot}' ` +
       `detached inside a durable region (${kindOf(provider)} ` +
       `'${provider.name}'). Progress is recorded when a step COMPLETES, so a ` +
       `detached dispatch would be recorded as done while its work was still running — ` +

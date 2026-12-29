@@ -68,7 +68,7 @@ export function renderRuleMessage(
       return written;
     }
     // A value known only once the resource is created has no text here.
-    if (findDynamicRead(compiled.reads, scope, compiled.identityReads) !== undefined) return written;
+    if (findDynamicRead(compiled.reads, scope, compiled.identityReads, compiled.typeReads) !== undefined) return written;
     try {
       return asText(compiled.parsed(scope, costBudget));
     } catch (err) {

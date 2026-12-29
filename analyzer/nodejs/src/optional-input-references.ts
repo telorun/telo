@@ -18,7 +18,7 @@ import type { CallGraph } from "./call-graph.js";
 import { refSentinelTarget } from "./ref-sentinel-target.js";
 import { isOptionalResourceInput, readSuppliedResources } from "./resource-input.js";
 import { isResolvedReference } from "./resolved-reference.js";
-import { printedKindOf } from "./kind-spelling.js";
+import { messageLead } from "./declaration-label.js";
 
 export interface OptionalInputReference {
   /** The resource input referenced. */
@@ -79,7 +79,7 @@ export function optionalInputReferenceMessage(reference: OptionalInputReference)
   const at =
     holder.kind === "Telo.Import"
       ? `Import '${holder.metadata?.name}': '${path}' forwards`
-      : `${printedKindOf(holder)}/${holder.metadata?.name}: '${path}' references`;
+      : `${messageLead(holder, holder.metadata?.name)}'${path}' references`;
   return (
     `${at} resource input '${input}', which is optional and may be absent. Reference it only ` +
     `inside an '!if' proving it present ('resources.${input} != null'), with this library's own ` +

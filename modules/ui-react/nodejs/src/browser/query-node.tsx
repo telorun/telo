@@ -1,17 +1,20 @@
-import { useCallback, useContext, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
-import { addressReads, changeKey, resolveRequest, type AddressWire } from "./address-wire.js";
+import { useContext, useMemo, useRef } from "react";
+import { addressReads, changeKey, resolveRequest, type AddressWire, type Resolution } from "./address-wire.js";
 import { clockBindings, useClockOutcomes } from "./clock-site.js";
+import { ChartPlace } from "./chart/chart-heading.js";
 import { fillAttribute, styleAttribute } from "./bindings.js";
 import { bodyReads, resolveBody, type BodyTemplate } from "./body-template.js";
-import { useFormRoot } from "./form-records.js";
-import { ResponseWatchContext, useHost, useHostStore, type ResponseWatcher } from "./host.js";
+import { FormRecordsContext, useFormRoot } from "./form-records.js";
+import { useHeldRead } from "./held-read.js";
+import { ResponseWatchContext, useHost, type ResponseWatcher } from "./host.js";
 import { Nodes, type SpecNode } from "./nodes.js";
 import { queryRoot } from "./query-root.js";
-import { QueryReads, type Holder, type QueryRequest, type QueryTerms, type ReadState } from "./query-reads.js";
+import { LastRead } from "./last-read.js";
+import { type AskedNow, type QueryRequest, type QueryTerms, type ReadState } from "./query-reads.js";
 import { QueryAddressContext, RendererContext, RootsContext, underMount, VisibleContext } from "./renderer-context.js";
-import { extendRoots, withoutRoots } from "./scope.js";
-import { useSay } from "./texts.js";
+import { extendRoots, withoutRoots, type Roots } from "./scope.js";
 import { REQUEST_ERROR_SCHEMA, type RequestError } from "./ui-error.js";
+import type { ChartNodeSpec } from "./chart/chart-spec.js";
 import type { JsonSchema } from "./validation.js";
 
 /** A query as the page document carries it, every member present (`reloadEvery` when set). */
@@ -28,27 +31,41 @@ interface QuerySpec {
   reloadEvery?: number;
 }
 
+/** What a query asks over the roots in scope: its address, and its request where that and the body can be read. */
+function asked(spec: QuerySpec, scope: Roots, prefix: string): { resolved: Resolution; bodyFailure?: string; request?: QueryRequest } {
+  const resolved = resolveRequest(spec.url, scope, `query '${spec.id}' url`);
+  if (!resolved.ok) return { resolved };
+  const body = spec.input === null ? undefined : resolveBody(spec.input.body, scope);
+  // A body with an expression that fails is not sent: the query draws its failure.
+  if (body !== undefined && !body.present && body.failure !== undefined) return { resolved, bodyFailure: body.failure };
+  return {
+    resolved,
+    request: { method: spec.method, url: underMount(prefix, resolved.address), changeAt: changeKey(resolved.address), ...(body?.present ? { body: { value: body.value } } : {}) },
+  };
+}
+
 /**
  * One query's answer drawn: `content` once an answer is in, `loading` before
  * the node's first, `failure` when the read does not succeed — laid out as a
  * box lays out its children. Every node naming the same query and resolving to
  * the same request draws from one read; a node whose request changes keeps
- * drawing its last answer until the new one is in. A failed read keeps the
- * content out of sight, but a failed tick of `reloadEvery` keeps it drawn, the
- * failure beside it. A query naming a form reads its settled, valid record as
+ * drawing its last answer until the new one is in. A failed read of the same
+ * request keeps the content drawn, the failure and when it was read beneath it,
+ * unless the failure says the viewer may no longer see it; any other failed
+ * read takes the content out of sight until an answer comes. `failure` reads `data`: what `content`
+ * stands drawn over, null where it does not. A query naming a form reads its settled, valid record as
  * `form`: it reads nothing and draws nothing while the form is not on the page,
  * or — when its `url` or body reads `form` — before the form first holds one.
  */
 export function QueryNode({ node }: { node: SpecNode }) {
-  const reads = useHostStore().queries;
   const host = useHost();
-  const say = useSay();
   const { prefix } = useContext(RendererContext);
   const outer = useContext(RootsContext);
   const visible = useContext(VisibleContext);
   const watchers = useContext(ResponseWatchContext);
   const spec = node.query as QuerySpec;
   const query = useMemo(() => queryRoot(spec.query, host.location.search), [spec.query, host.location.search]);
+  const forms = useContext(FormRecordsContext);
   const followed = useFormRoot(spec.form);
   const form = followed?.record;
   // `form` is the query's own: a query naming no form withholds one bound around it.
@@ -63,54 +80,29 @@ export function QueryNode({ node }: { node: SpecNode }) {
   const waiting = followed !== undefined && (!followed.placed || (readsForm && form === undefined));
   // Resolved only once there is a record to read: a url over `form` is not judged while it holds nothing.
   // Read at every draw, never memoized on the scope: a tick that changes what the address or body reads (`clock`) redraws this place, and must be seen.
-  const resolved = waiting ? undefined : resolveRequest(spec.url, scope, `query '${spec.id}' url`);
-  const body = resolved === undefined || !resolved.ok || spec.input === null ? undefined : resolveBody(spec.input.body, scope);
-  // A body with an expression that fails is not sent: the query draws its failure.
-  const bodyFailure = body !== undefined && !body.present ? body.failure : undefined;
-  const request = useMemo<QueryRequest | undefined>(() => {
-    if (resolved === undefined || !resolved.ok || bodyFailure !== undefined) return undefined;
-    return {
-      method: spec.method,
-      url: underMount(prefix, resolved.address),
-      changeAt: changeKey(resolved.address),
-      ...(body?.present ? { body: { value: body.value } } : {}),
-    };
-  }, [resolved, spec, body, bodyFailure, prefix]);
-  const key = request === undefined ? undefined : QueryReads.keyOf(spec.id, request);
-
-  const current = useRef(key);
-  current.current = key;
-  const holder = useRef<Holder>(undefined as unknown as Holder);
-  holder.current ??= {
-    visible,
-    watchers,
-    say,
-    own: (response) => {
-      if (response.status === 401 && current.current !== undefined) reads.trigger(current.current);
-    },
+  const asking = waiting ? undefined : asked(spec, scope, prefix);
+  const resolved = asking?.resolved;
+  const bodyFailure = asking?.bodyFailure;
+  const now = (): AskedNow | undefined => {
+    const record = spec.form === null ? undefined : forms.now(spec.form);
+    const request = record && asked(spec, extendRoots(scope, { form: record }, { form: followed?.schema }), prefix).request;
+    return request && { request, form: record };
   };
-  Object.assign(holder.current, { visible, watchers, say });
-
   const terms: QueryTerms = { id: spec.id, schema: spec.schema, reloadOn: spec.reloadOn, ...(spec.reloadEvery === undefined ? {} : { reloadEvery: spec.reloadEvery }) };
-  useEffect(() => (key === undefined || request === undefined ? undefined : reads.hold(key, terms, request, holder.current)), [key]);
-  useEffect(() => reads.shown(holder.current), [visible]);
-
-  const subscribe = useCallback((listener: () => void) => (key === undefined ? () => {} : reads.subscribe(key, listener)), [key]);
-  const state = useSyncExternalStore(subscribe, () => (key === undefined ? undefined : reads.state(key)));
+  const { state, drawn, withdrawn, own } = useHeldRead(terms, asking?.request, asking !== undefined && asking.request === undefined, now);
   const last = useRef<ReadState>(undefined);
   // The address the drawn answer was read at: it moves with the answer, not with the request.
   const answeredAt = useRef<string>(undefined);
   // The record of the followed form the drawn answer was read for: one snapshot per answer, never a newer settled record.
   const answeredFor = useRef<{ record: Record<string, unknown> | undefined; schema: unknown }>({ record: undefined, schema: undefined });
   if (state?.outcome !== undefined) {
-    if (last.current !== state) answeredFor.current = { record: form, schema: followed?.schema };
+    if (last.current !== state) answeredFor.current = { record: state.form ?? form, schema: followed?.schema };
     last.current = state;
-    answeredAt.current = request?.url;
+    answeredAt.current = asking?.request?.url;
   }
-  const drawn = state?.outcome !== undefined ? state : last.current;
 
   const unauthorized = spec.reloadOn.includes("unauthorized");
-  const inside = useMemo<readonly ResponseWatcher[]>(() => (unauthorized ? [holder.current.own, ...watchers] : watchers), [unauthorized, watchers]);
+  const inside = useMemo<readonly ResponseWatcher[]>(() => (unauthorized ? [own, ...watchers] : watchers), [unauthorized, watchers, own]);
   const data = drawn?.data;
   const { record: drawnForm, schema: drawnFormSchema } = answeredFor.current;
   const contentRoots = useMemo(
@@ -129,9 +121,9 @@ export function QueryNode({ node }: { node: SpecNode }) {
       ? drawn.outcome.error
       : undefined;
   const failed = failure !== undefined;
-  // A failed tick leaves what was read on show, the failure beside it.
-  const hidden = failed && !(drawn?.outcome?.tick === true && resolved?.ok === true);
-  const status = failed ? "error" : data === undefined ? "loading" : "idle";
+  const stale = failed && !withdrawn ? drawn : undefined;
+  const status = stale ? "stale" : failed ? "error" : data === undefined || withdrawn ? "loading" : "idle";
+  const chart = (node.content as SpecNode[]).find(({ type }) => type === "chart");
 
   // Before the form it follows is there to read, nothing is drawn — not even the loading tree.
   if (resolved === undefined) return null;
@@ -139,8 +131,8 @@ export function QueryNode({ node }: { node: SpecNode }) {
     <div data-telo-part="query" data-state={status} data-fill={fillAttribute(node)} data-style={styleAttribute(node.style)}>
       <ResponseWatchContext.Provider value={inside}>
         {data !== undefined && (
-          <div style={{ display: hidden ? "none" : "contents" }}>
-            <VisibleContext.Provider value={visible && !hidden}>
+          <div style={{ display: withdrawn ? "none" : "contents" }}>
+            <VisibleContext.Provider value={visible && !withdrawn}>
               <RootsContext.Provider value={contentRoots}>
                 <QueryAddressContext.Provider value={answeredAt.current}>
                   <Nodes nodes={node.content} />
@@ -151,14 +143,15 @@ export function QueryNode({ node }: { node: SpecNode }) {
         )}
         {status === "loading" && (
           <RootsContext.Provider value={scope}>
-            <Nodes nodes={node.loading} />
+            {chart ? <ChartPlace chart={chart as unknown as ChartNodeSpec}>{node.loading}</ChartPlace> : <Nodes nodes={node.loading} />}
           </RootsContext.Provider>
         )}
         {failed && (
-          <RootsContext.Provider value={extendRoots(scope, { error: failure }, { error: REQUEST_ERROR_SCHEMA })}>
+          <RootsContext.Provider value={extendRoots(scope, { error: failure, data: stale?.data ?? null }, { error: REQUEST_ERROR_SCHEMA, data: { ...spec.schema, type: ["object", "null"] } })}>
             <Nodes nodes={node.failure} />
           </RootsContext.Provider>
         )}
+        {stale && <LastRead at={stale.readAt!} />}
       </ResponseWatchContext.Provider>
     </div>
   );

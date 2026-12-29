@@ -1,0 +1,8 @@
+# The report's own words in Italian.
+kind: Self.Translations
+metadata: { name: italianTranslations }
+lang: it
+messages:
+  notDrawn: "Questa parte è mostrata solo nella pagina."
+  leftOut: "Sono mostrati solo i primi {$count}."
+  rowsLeftOut: "Sono mostrate solo le prime {$count} righe su {$total}."

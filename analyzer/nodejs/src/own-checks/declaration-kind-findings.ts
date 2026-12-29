@@ -8,7 +8,6 @@ import { BUILTIN_VOCABULARY_NOT_A_MODULE } from "../builtin-vocabulary.js";
 import { type DeclaredDefinition } from "../declared-definition.js";
 import { type ResourceManifest } from "@telorun/sdk";
 import { computeSuggestKind } from "../kind-suggest.js";
-import { loadedLibraryDocument } from "../module-documents.js";
 import { quoteKind, quoteKindFor, quotedKindOf, printedModuleName } from "../kind-spelling.js";
 import { readDeprecation } from "../deprecation.js";
 import { removedKindReason, undeclaredKindMessage } from "../undeclared-kind.js";
@@ -19,10 +18,13 @@ import { stampedIn } from "../analysis-families.js";
 import { userFacingImplementationsOf } from "../instantiable-kind.js";
 
 const SOURCE = "telo-analyzer";
+/** What the kind of a declaration is worded from. */
+export type KindFindingWorld = Pick<OwnCheckWorld, "defs" | "aliases" | "aliasesByModule" | "rootModules" | "libraries" | "scopedImportNamed">;
+
 /** What a declaration's `kind` says of it: no kind or name, a kind its module
  *  does not export or does not import, one nothing declares, an abstract one, a
  *  deprecated one. */
-export function declarationKindFindings(world: OwnCheckWorld, m: ResourceManifest, declared: DeclaredDefinition): AnalysisDiagnostic[] {
+export function declarationKindFindings(world: KindFindingWorld, m: ResourceManifest, declared: DeclaredDefinition): AnalysisDiagnostic[] {
   reportOwnStage("kindSite");
   const { defs, aliases, aliasesByModule, rootModules } = world;
   const filePath = (m.metadata as { source?: string } | undefined)?.source;
@@ -49,7 +51,7 @@ export function declarationKindFindings(world: OwnCheckWorld, m: ResourceManifes
         data: { resource, filePath, path: "kind" },
       });
     case "undeclared": {
-      const libraryDoc = loadedLibraryDocument(world.moduleDocuments, declared.module);
+      const libraryDoc = world.libraries?.document(declared.module);
       return found({
         severity: DiagnosticSeverity.Error,
         code: "UNDEFINED_KIND",

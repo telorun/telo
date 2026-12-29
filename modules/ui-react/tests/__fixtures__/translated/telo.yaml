@@ -10,6 +10,7 @@ imports:
   Ui: ../../../../ui
   DataModel: ../../../../data-model
   UiReact: ../../../
+  Visualization: ../../../../visualization
 ports:
   http: { env: PORT, default: 0, protocol: http }
   cookie: { env: COOKIE_PORT, default: 0, protocol: http }
@@ -107,6 +108,13 @@ router:
         - kind: Ui.Box
           press: { to: { kind: Ui.Navigate, href: /help }, label: Help }
           children: [{ kind: Ui.Text, text: Unpaid invoices }]
+        - kind: Ui.Chart
+          model: !ref Invoice
+          rows: !cel "[{'number': 'INV-1'}]"
+          chart:
+            kind: Visualization.Plot
+            scales: { x: { kind: Visualization.BandScale, title: Number } }
+            marks: [{ kind: Visualization.BarMark, x: !cel "row.number", y: 1 }, { kind: Visualization.RuleMark, y: 1, label: Paid }]
 ---
 kind: Http.Server
 metadata: { name: server }

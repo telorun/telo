@@ -175,3 +175,10 @@ The query engine reads through `readPoints`; the series lookups' `Metadata` thro
 - `toRawSeries(series)` and `sourceReader(source)` are the conversion the engine
   applies and its reader over a source, exported for a front end evaluating
   elsewhere.
+- **Reads with a time limit.** A source may also implement
+  `readPointsWithin(request, timeoutMs, ctx)` and `listSeriesWithin(request, timeoutMs, ctx)`
+  (`MetricsBoundedReadSource`): they answer as `readPoints` and `listSeries` do, or
+  `exceeded: "duration"` once `timeoutMs` has passed. By then the read has ended where it
+  runs, and it ends too when the caller leaves. A source that cannot end a running read
+  leaves both out. `boundsSourceReads(source)` is true where both exist; a reader that
+  promises a time limit of its own refuses a source without them.

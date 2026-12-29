@@ -175,6 +175,21 @@ steps:
           site: { name: shop, seeds: { urls: ["https://acme.example/"] }, client: blank, credential: partner }
     catch:
       - { name: credentialThroughEmptyError, value: !cel "[error.code, error.data.issues.map(i, [i.pointer, i.code])]" }
+  - name: oversized
+    try:
+      - name: saveOversized
+        invoke: !ref save
+        inputs:
+          actor: { kind: user, id: ada }
+          site: { name: shop, seeds: { urls: !cel "range(30000).map(n, 'https://acme.example/' + string(n))" } }
+    catch:
+      - { name: oversizedError, value: !cel "[error.code, error.data.issues.map(i, [i.pointer, i.code])]" }
+  # An expression where a site takes text is text, never run.
+  - name: quoted
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      site: { name: quoted, seeds: { urls: ["https://acme.example/"] }, links: { inputs: { instructions: !literal "${{ string(1 / 0) }}" } } }
   - name: clean
     invoke: !ref save
     inputs:
@@ -215,6 +230,8 @@ steps:
         unknownKey: !cel "steps.unknownKeyError.result"
         credentialWithoutOrigin: !cel "steps.credentialWithoutOriginError.result"
         credentialThroughEmpty: !cel "steps.credentialThroughEmptyError.result"
+        oversized: !cel "steps.oversizedError.result"
+        quoted: !cel "steps.quoted.result.changed"
         clean: !cel "[steps.clean.result.revision, steps.clean.result.changed]"
         credentialWithOrigin: !cel "[steps.credentialWithOrigin.result.changed, steps.credentialThroughKind.result.changed]"
       expected:
@@ -227,6 +244,8 @@ steps:
         unknownKey: [ERR_CRAWL_SITE_INVALID, [[/site/pageTypes/0/handler, UNRESOLVED_REFERENCE]], true]
         credentialWithoutOrigin: [ERR_CRAWL_SITE_INVALID, [[/site/credential, CRAWL_CREDENTIAL_ORIGINS_MISSING]]]
         credentialThroughEmpty: [ERR_CRAWL_SITE_INVALID, [[/site/credential, CRAWL_CREDENTIAL_ORIGINS_MISSING]]]
+        oversized: [ERR_CRAWL_SITE_INVALID, [[/site, PREPARED_LIMIT_EXCEEDED]]]
+        quoted: true
         clean: [1, true]
         credentialWithOrigin: [true, true]
 ---

@@ -1,0 +1,52 @@
+# A library's rules are not judged again at a consumer's start, so the measure refuses itself.
+kind: Telo.Library
+metadata: { name: HistogramAtStart, version: 1.0.0 }
+imports:
+  Metrics: ../../../../../metrics-sqlite
+  SQLite: ../../../../../sqlite
+  SemanticLayer: ../../../../../semantic-layer
+  SemanticLayerMetrics: ../../../..
+exports: { resources: [total] }
+---
+kind: SQLite.Connection
+metadata: { name: db }
+---
+kind: Metrics.SeriesTable
+metadata: { name: seriesTable }
+table: s
+---
+kind: Metrics.PointTable
+metadata: { name: pointTable }
+table: p
+---
+kind: SQLite.Schema
+metadata: { name: migrate }
+connection: !ref db
+tables: [!ref seriesTable, !ref pointTable]
+---
+kind: Metrics.Store
+metadata: { name: source }
+connection: !ref db
+schema: !ref migrate
+series: !ref seriesTable
+points: !ref pointTable
+retention: 30d
+---
+kind: Metrics.Histogram
+metadata: { name: latency }
+name: app.latency
+attributes:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [queue], properties: { queue: { type: string } } }
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: total }
+source: !ref source
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { queue: { type: [string, "null"] }, m: { type: [number, "null"] } } }
+dimensions: { queue: {} }
+measures:
+  m:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { call: increase, args: [{ range: window, selector: { metric: !ref latency } }] } }

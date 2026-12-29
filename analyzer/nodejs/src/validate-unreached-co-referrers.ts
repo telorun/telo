@@ -1,6 +1,8 @@
 import type { ResourceManifest } from "@telorun/sdk";
 import type { CallGraph, CallGraphEdge, ResourceGraphNode } from "./call-graph.js";
-import { registeredCoReferrerCalls, scopedCoReferrerCalls } from "./co-referrers.js";
+import { messageSubject } from "./declaration-label.js";
+import { registryCoReferrerCalls } from "./co-referrer-stand-ins.js";
+import { scopedCoReferrerCalls } from "./co-referrers.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
 import { shownReference } from "./validate-co-referrers.js";
 import { pointerToPath } from "./resource-rule.js";
@@ -28,10 +30,7 @@ export function unreachedCoReferrerDiagnostics(
   kindOf: (manifest: ResourceManifest) => string | undefined,
 ): AnalysisDiagnostic[] {
   const resolve = (kind: string) => defs.resolve(kind);
-  const calls = registeredCoReferrerCalls(
-    defs.kinds().flatMap((kind) => defs.resolve(kind) ?? []),
-    resolve,
-  );
+  const calls = registryCoReferrerCalls(defs);
   if (calls.length === 0) return [];
 
   const dispatches = graph.edges.filter((edge) => edge.callsCoReferrers);
@@ -81,7 +80,7 @@ export function unreachedCoReferrerDiagnostic(
   slot: string,
   twinModule: string | undefined,
 ): AnalysisDiagnostic {
-  const head = `${printedKindOf(node.manifest)} '${node.name}' names ${target} at '${slot}', but no dispatch through a 'callsCoReferrers' slot names that ${target}`;
+  const head = `${messageSubject(node.manifest, `${printedKindOf(node.manifest)} '${node.name}'`)} names ${target} at '${slot}', but no dispatch through a 'callsCoReferrers' slot names that ${target}`;
   const message =
     twinModule !== undefined
       ? `${head}: the dispatch names another instance of it, because module '${printedModuleName(twinModule)}' is imported more than once as isolated. Declare that library 'lifecycle: shared' so every import reaches one instance.`

@@ -1,0 +1,22 @@
+# Asks a question and counts how often the application's own timers ran while it was answered.
+kind: Telo.Library
+metadata:
+  name: Ticking
+  version: 1.0.0
+  description: >-
+    Test fixture: invokes a question beside a timer that arms itself again every millisecond, and
+    reports how often the timer ran before the answer.
+exports: { kinds: [While] }
+---
+kind: Telo.Definition
+metadata:
+  name: While
+  description: Invokes a question and counts the turns a repeating timer got meanwhile.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/ticking.mjs&local_path=./nodejs/ticking.ts#While]
+outputType: { kind: Telo.JsonSchema, schema: { type: object, required: [ticks], properties: { ticks: { type: integer } } } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [ask]
+  properties: { ask: { x-telo-ref: { kind: Telo.Operation, use: call } } }

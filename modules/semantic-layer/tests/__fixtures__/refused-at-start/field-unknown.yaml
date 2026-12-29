@@ -1,0 +1,12 @@
+kind: Telo.Application
+metadata: { name: OpenModel, version: 1.0.0 }
+imports: { SemanticLayer: ../../../ }
+targets: []
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: sales }
+source: { kind: Telo.Value, value: { rows: [] } }
+rows: !cel "result.rows"
+model: { kind: Telo.JsonSchema, schema: { type: object } }
+dimensions: { tags: {} }
+measures: {}

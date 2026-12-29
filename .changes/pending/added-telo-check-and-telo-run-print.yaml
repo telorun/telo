@@ -1,0 +1,4 @@
+units:
+  cli: Added
+body: "`telo check` and `telo run` print the name of the rule a resource breaks before
+  the code, and `-o json` carries it as `rule`."

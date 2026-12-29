@@ -1,0 +1,162 @@
+# The nodes a page is given for what a dashboard holds beside its panels: a field for each control,
+# sections that fold, links to pages by name, and addresses as the application asking writes them.
+kind: Telo.Application
+metadata: { name: DashboardUiControlsTest, version: 1.0.0 }
+lang: en
+imports:
+  Assert: ../../assert
+  DashboardUi: ../
+  Dashboards: ../../dashboard
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  SemanticLayer: ../../semantic-layer
+  Ui: ../../ui
+  Visualization: ../../visualization
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+translations: { catalogs: [!ref DashboardUi.polishTranslations] }
+targets: [!ref reads]
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: sales }
+source: { kind: Telo.Sequence, steps: [], outputs: { rows: [{ at: "2026-05-05T10:00:00Z", region: North }, { at: "2026-05-06T10:00:00Z", region: South }] } }
+rows: !cel "result.rows"
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [at, region, orders], additionalProperties: false, properties: { at: { type: string, format: date-time }, region: { type: string }, orders: { type: integer } } }
+timeDimension: at
+dimensions: { at: {}, region: {} }
+measures: { orders: { kind: SemanticLayer.AggregateMeasure, aggregate: count } }
+---
+kind: Ui.Page
+metadata: { name: orderPage }
+path: "/orders/{region}"
+children: [{ kind: Ui.Text, text: An order }]
+---
+kind: Dashboards.Dashboard
+metadata: { name: every }
+name: every
+title: Sales
+timeZone: Asia/Tokyo
+parameters:
+  from: { type: string, format: date-time, default: "2026-05-04T00:00:00Z" }
+  to: { type: string, format: date-time }
+  since: { type: string, format: date-time, default: thisYear }
+  until: { type: string, format: date-time, default: thisYear }
+  region: { type: string, title: Region }
+  size: { type: string, title: Size, enum: [small, large], default: small }
+  most: { type: integer, title: At most, description: Of each region, minimum: 0, default: 25 }
+  detailed: { type: boolean }
+controls:
+  - { kind: Dashboards.DateRangeControl, from: from, to: to }
+  - { kind: Dashboards.DateRangeControl, from: since, to: until, label: Compared with }
+  - { kind: Dashboards.ChoiceControl, parameter: region, dataset: !ref sales, dimension: region }
+  - { kind: Dashboards.TextControl, parameter: size }
+  - { kind: Dashboards.NumberControl, parameter: most }
+  - { kind: Dashboards.ToggleControl, parameter: detailed }
+filters: [{ dataset: !ref sales, dimension: at, operator: gte, parameter: from }]
+cells:
+  - panel:
+      kind: Dashboards.SectionPanel
+      name: plain
+      title: Orders
+      description: By region
+      cells:
+        - panel:
+            kind: Dashboards.ChartPanel
+            name: orders
+            query: { dataset: !ref sales, dimensions: [region], measures: [orders] }
+            chart: { kind: Visualization.Plot, marks: [{ kind: Visualization.BarMark, x: !cel "row.orders", y: !cel "row.region" }] }
+            to: { kind: Ui.Navigate, href: { path: !ref orderPage, pathParams: { region: !cel "row.region" } } }
+  - panel:
+      kind: Dashboards.SectionPanel
+      name: following
+      title: { text: "In {$region}", values: { region: !cel "parameters.region != null ? parameters.region : 'every region'" } }
+      open: false
+      cells: []
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+dashboards: [!ref every]
+datasets: { sales: !ref sales }
+---
+kind: HttpClient.Client
+metadata: { name: client }
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
+throwOnHttpError: false
+timeout: 300000
+---
+kind: HttpClient.Request
+metadata: { name: call }
+client: !ref client
+---
+kind: Telo.Sequence
+metadata: { name: reads }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts:
+      - { path: /team/api, mount: { kind: DashboardUi.Api, catalog: !ref catalog } }
+targets: [!ref server]
+steps:
+  - { name: view, invoke: !ref call, inputs: { url: /team/api/dashboards/every/view, headers: { telo-mount-path: /team } } }
+  - { name: polish, invoke: !ref call, inputs: { url: /team/api/dashboards/every/view, headers: { accept-language: pl } } }
+  # A proxy took the prefix off already, or the header names no whole segment of the path.
+  - { name: stripped, invoke: !ref call, inputs: { url: /team/api/dashboards/every/view, headers: { telo-mount-path: /sales } } }
+  - { name: halfway, invoke: !ref call, inputs: { url: /team/api/dashboards/every/view, headers: { telo-mount-path: /te } } }
+  # Every node is one a renderer knows.
+  - name: known
+    invoke: { kind: Assert.Schema, schema: { type: array, items: { $ref: "telo://Ui/SpecNode" } } }
+    inputs: !cel "steps.view.result.body.children"
+  - name: fields
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        types: !cel "steps.view.result.body.children.map(n, n.type)"
+        id: !cel "steps.view.result.body.children[1].id"
+        parameters: !cel "steps.view.result.body.children[1].parameters"
+        properties: !cel "steps.view.result.body.children[1].schema.properties"
+        fields: !cel "steps.view.result.body.children[1].fields.map(f, [f.type, f.property, f.label.text, f.description != null ? f.description.text : null, f.labels.map(l, l.value), has(f.control) ? f.control : null])"
+        periods: !cel "steps.view.result.body.children[1].fields.filter(f, f.type == 'dateRange').map(f, [f['default'], f.timeZone, f.presets.items.map(p, p.name), f.presets.weekStart])"
+        polish: !cel "[steps.polish.result.body.children[1].fields[0]].map(f, [f.label.text] + f.presets.items.map(p, p.label.text))[0]"
+        choices: !cel "steps.view.result.body.children[1].fields[2].options.url"
+      expected:
+        types: [text, form, grid]
+        id: DashboardUiControlsTest/catalog/every/controls
+        parameters: { from: { from: from, to: to }, since: { from: since, to: until }, region: region, size: size, most: most, detailed: detailed }
+        properties:
+          # One end starts at an instant and the other nowhere, so what the period starts at is no name.
+          from: { type: object, properties: { from: &instant { type: string, format: date-time }, to: *instant }, default: { from: "2026-05-04T00:00:00Z" } }
+          since: { type: object, properties: { from: *instant, to: *instant } }
+          region: { type: string }
+          size: { type: string, enum: [small, large], default: small }
+          most: { type: integer, minimum: 0, default: 25 }
+          detailed: { type: boolean }
+        fields:
+          - [dateRange, from, Period, null, [], null]
+          - [dateRange, since, Compared with, null, [], null]
+          - [picker, region, Region, null, [], null]
+          - [input, size, Size, null, [small, large], auto]
+          - [input, most, At most, Of each region, [], auto]
+          - [input, detailed, detailed, null, [], toggle]
+        periods:
+          - [null, Asia/Tokyo, &names [last60Minutes, last4Hours, last24Hours, today, yesterday, last7Days, last30Days, thisWeek, lastWeek, thisMonth, lastMonth, thisQuarter, thisYear, lastYear], monday]
+          - [thisYear, Asia/Tokyo, *names, monday]
+        polish: [Okres, Ostatnie 60 minut, Ostatnie 4 godziny, Ostatnie 24 godziny, Dzisiaj, Wczoraj, Ostatnie 7 dni, Ostatnie 30 dni, Ten tydzień, Poprzedni tydzień, Ten miesiąc, Poprzedni miesiąc, Ten kwartał, Ten rok, Poprzedni rok]
+        # Under the application's own prefix, and with the parameter that filters what is offered.
+        choices: { path: { value: /api/dashboards/every/controls/region/choices }, pathParams: {}, queryParams: { parameters.from: { expression: query.from, chain: { root: query, path: [from] } } } }
+  - name: panels
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        plain: !cel "[steps.view.result.body.children[2].cells[0].content.children[0]].map(s, [s.type, s.text.text, s.open, s.children.map(n, n.type)])"
+        following: !cel "[steps.view.result.body.children[2].cells[1].content.children[0]].map(q, [q.type, q.query.url.path.value, q.content[0].type, q.content[0].open, q.content[0].children])"
+        link: !cel "steps.view.result.body.children[2].cells[0].content.children[0].children[1].cells[0].content.children[0].content[0].to.href.path"
+        varies: !cel "steps.view.result.headers['vary'].contains('Telo-Mount-Path')"
+        elsewhere: !cel "[steps.stripped, steps.halfway].map(s, s.result.body.children[2].cells[1].content.children[0].query.url.path.value)"
+      expected:
+        plain: [[collapsible, Orders, true, [text, grid]]]
+        following: [[query, /api/dashboards/every/parameters, collapsible, false, []]]
+        link: { page: DashboardUiControlsTest.orderPage }
+        varies: true
+        elsewhere: [/team/api/dashboards/every/parameters, /team/api/dashboards/every/parameters]

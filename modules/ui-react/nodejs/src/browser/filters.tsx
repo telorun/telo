@@ -9,9 +9,9 @@ import type { Operator } from "./collection.js";
 import { typedValue } from "./filter-choices.js";
 import { FilterControl } from "./filter-control.js";
 import { readMoment } from "./ambient-roots.js";
-import { heldDays } from "./bar-params.js";
-import { readHeld, startingPreset } from "./date-range-entry.js";
-import { DateRangeControl, pageToday, rangeText, shownDays } from "./date-range-control.js";
+import { appliedRange } from "./bar-params.js";
+import { readHeld, spanOf, startingPreset } from "./date-range-entry.js";
+import { DateRangeControl, pageMoment, rangeText, shownDays } from "./date-range-control.js";
 import { rangeEmpty, rangeLongerThan, writeHeldRange } from "./date-ranges.js";
 import { LONGER_THAN } from "./record-fields.js";
 import {
@@ -125,7 +125,7 @@ const rangeInvalid = (field: RangeFilterField, values: string[]): boolean => {
   const held = heldRange(field, values);
   if (held === null) return false;
   if (typeof held !== "string" && rangeEmpty(held)) return true;
-  return heldDays(field, writeHeldRange(held), readMoment()) === undefined;
+  return appliedRange(field, writeHeldRange(held), readMoment()) === undefined;
 };
 
 /** What a filter holds, as a chip says it: a range's preset or days, each
@@ -133,7 +133,7 @@ const rangeInvalid = (field: RangeFilterField, values: string[]): boolean => {
 function shownValue(field: BarField, values: string[], say: Say, text: (label: WireText) => string, labels: RelatedLabels, lang: string): string {
   if (field.type === "dateRange") {
     const held = heldRange(field, values);
-    return rangeText(field, held, shownDays(field, held, pageToday()), pageToday(), lang, say, text);
+    return rangeText(field, held, shownDays(field, held, pageMoment()), pageMoment(), lang, say, text);
   }
   return values
     .map((value) => {
@@ -266,7 +266,7 @@ export function Filters({ node }: { node: SpecNode }) {
   const defaultsNow = (): Values =>
     declaredDefaults(fields, (field) =>
       startingPreset(field, currentPreferences(store, environment.prefix, field.presets, ownerOf(field)).default ?? null, {
-        today: pageToday(),
+        ...pageMoment(),
         maximumLength: field.maximumLength,
       }),
     );
@@ -396,7 +396,7 @@ export function Filters({ node }: { node: SpecNode }) {
         entry={field}
         owner={ownerOf(field)}
         held={heldNow}
-        days={shownDays(field, heldNow, pageToday())}
+        days={shownDays(field, heldNow, pageMoment())}
         invalid={rangeInvalid(field, values)}
         {...(placement.controls === "chips" ? { chip: { text: summary, active } } : {})}
         onChange={(next) => set(field, next === null ? [] : [writeHeldRange(next)], "choice")}
@@ -410,9 +410,11 @@ export function Filters({ node }: { node: SpecNode }) {
     if (only.type === "dateRange") {
       const control = range(only, group.members[0], active);
       // A range longer than `warnLongerThan` is warned of, never refused.
-      const days = shownDays(only, heldRange(only, held(only)), pageToday());
+      const chosen = heldRange(only, held(only));
+      const at = pageMoment();
+      const span = chosen === null ? undefined : spanOf(only, chosen, at);
       const limit = only.warnLongerThan;
-      const warning = limit && days?.from && days.to && !rangeInvalid(only, held(only)) && rangeLongerThan(days, limit) && (
+      const warning = limit && span?.from && span.to && !rangeInvalid(only, held(only)) && rangeLongerThan(span, limit, at.timeZone) && (
         <span data-telo-part="field-warning">{say(LONGER_THAN[limit.unit], { count: limit.count })}</span>
       );
       if (placement.controls === "chips") {

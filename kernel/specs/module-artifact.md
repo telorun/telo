@@ -39,7 +39,7 @@ Every layer has exactly one **role**:
 | `controller` | zero or more | the entry-point files of the controller candidates sharing one selector, plus whatever their sibling declarations claim |
 | `library` | zero or more | the entry point this module's `exports.code:` entry of one selector names — what a *dependent module's* code resolves this module's declared specifier to |
 | `native` | zero or more | the files of every `native:` entry sharing one selector, a directory entry's whole tree included — platform-specific files the runtime does not import as code |
-| `browser` | zero or more | the built ES modules of every `exports.browser:` entry sharing one selector, with the files built beside each (§1.3) — code a page imports and no kernel does |
+| `browser` | zero or more | the built ES modules of every `exports.browser:` entry sharing one selector, with the files built beside each (§1.3) — code a page imports, and never controller code |
 | `assets` | zero or one | the files the author claimed via `assets:` |
 | `common` | zero or one | every remaining file `files:` selected |
 | `sbom` | zero or one | `sbom.cdx.json`, the artifact's bill of materials (§7) — a layer that **describes the artifact and holds no module file** |
@@ -214,8 +214,18 @@ The sibling list is a JSON object:
   `!module-path` tag, a `files:` / `assets:` pattern, a `native:` entry or a
   code entry puts an author's file at that path.
 
-A `browser` layer is **not** a code layer in the sense of §1.1: no kernel imports
-it, and it is never materialized by controller resolution.
+A `browser` layer is **not** a code layer in the sense of §1.1: it is never
+materialized by controller resolution. A controller MAY import an entry it
+resolved, from the very file a page is served, where the entry needs nothing a
+page alone has: no `external`, whose names nothing answers there, and no DOM. A
+runtime that hosts JavaScript MUST make that import work whatever surrounds the
+files, for every entry it builds or extracts: the directory it builds entries into,
+and the tree of a browser layer (§5), hold at their root a `package.json` of
+`{"type":"module"}`, which is in no layer and no sibling list. A file a module's own
+directory carries already built is served and imported where it stands, with nothing
+added beside it: such an entry MUST be a `.mjs` file, or have a `package.json` of
+`{"type":"module"}` above it in the module, to be imported in a project whose own
+`.js` files are CommonJS.
 
 ### 1.4 License notices of built code
 
@@ -567,8 +577,10 @@ digest of the module's pinned ref and the set's `blob` digests, at
 `<module dir>/.trees/<name>`, and immutable once in place. `<name>` is the first
 32 lowercase hex characters of SHA-256 over the UTF-8 bytes of the pinned ref as
 the importer wrote it, pin included, followed, for each distinct `blob` digest of
-the set in ascending byte order, by `\n` and the digest
-(`kernel/cache-layout-conformance/vectors.json`). Needing another set
+the set in ascending byte order, by `\n` and the digest, and for a browser
+layer, whose tree holds a file of the runtime's own (§1.3), by `\nlayout:` and the
+number of the layout it is written in, `2` — a tree of an earlier layout is another
+tree (`kernel/cache-layout-conformance/vectors.json`). Needing another set
 is another tree, never extraction into one already in place, and a republish to
 different bytes is another tree. A published module's directory is named by its
 ref as the importer wrote it — `<cacheRoot>/manifests/oci/<host>/<repo…>/<tag>/`

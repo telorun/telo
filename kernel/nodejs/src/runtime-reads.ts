@@ -10,7 +10,7 @@
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { DeclarationCrossing } from "@telorun/analyzer";
-import type { ReferenceContract } from "@telorun/sdk";
+import type { DeclarationKind, ReferenceContract } from "@telorun/sdk";
 import type { Holder } from "./holder.js";
 import type { CallerRecord } from "./prepared-declarations.js";
 
@@ -24,11 +24,21 @@ export interface ContractRead {
   readonly callerIn: (crossing: DeclarationCrossing) => CallerRecord | undefined;
 }
 
+/** The kinds a holder was answered a document it stores may hold. */
+export interface DeclarationKindsRead {
+  /** The holder's own kind, whose module's names a document is read in. */
+  readonly caller: string;
+  readonly kind: string;
+  readonly answer: readonly DeclarationKind[];
+}
+
 interface HolderRecord {
   /** The instance itself, whichever resource it opened a context for made the read. */
   readonly holder: Holder;
   /** By the caller and pointer asked. */
   readonly contracts: Map<string, ContractRead>;
+  /** By the caller and kind asked. */
+  readonly kinds: Map<string, DeclarationKindsRead>;
   /** Declarations read whole. */
   readonly declarations: Set<string>;
   /** Declarations something was derived from that nothing can derive again. */
@@ -43,7 +53,7 @@ export class RuntimeReads {
     let record = this.holders.get(holder.id);
     // One of an instance that was discarded says nothing of the next.
     if (!record?.holder.stands) {
-      this.holders.set(holder.id, (record = { holder, contracts: new Map(), declarations: new Set(), reached: new Set() }));
+      this.holders.set(holder.id, (record = { holder, contracts: new Map(), kinds: new Map(), declarations: new Set(), reached: new Set() }));
     }
     return record;
   }
@@ -51,6 +61,11 @@ export class RuntimeReads {
   /** `caller`, a declaration `holder` runs, was answered a contract. */
   addContract(holder: Holder, caller: string, read: ContractRead): void {
     this.of(holder).contracts.set(`${caller}\0${read.pointer}`, read);
+  }
+
+  /** `holder` was answered the kinds a document it stores may hold. */
+  addKinds(holder: Holder, read: DeclarationKindsRead): void {
+    this.of(holder).kinds.set(`${read.caller}\0${read.kind}`, read);
   }
 
   /** `holder` was handed the declaration `target`. */
@@ -70,10 +85,11 @@ export class RuntimeReads {
 
   /** Take over what `other` recorded, which holds nothing from then on. */
   adopt(other: RuntimeReads): void {
-    for (const { holder, contracts, declarations, reached } of other.holders.values()) {
+    for (const { holder, contracts, kinds, declarations, reached } of other.holders.values()) {
       if (!holder.stands) continue;
       const own = this.of(holder);
       for (const [asked, read] of contracts) own.contracts.set(asked, read);
+      for (const [asked, read] of kinds) own.kinds.set(asked, read);
       for (const target of declarations) own.declarations.add(target);
       for (const target of reached) own.reached.add(target);
     }
@@ -88,11 +104,12 @@ export class RuntimeReads {
   *entries(): Iterable<{
     readonly holder: Holder;
     readonly contracts: Iterable<ContractRead>;
+    readonly kinds: Iterable<DeclarationKindsRead>;
     readonly declarations: ReadonlySet<string>;
     readonly reached: ReadonlySet<string>;
   }> {
-    for (const { holder, contracts, declarations, reached } of this.holders.values()) {
-      if (holder.stands) yield { holder, contracts: contracts.values(), declarations, reached };
+    for (const { holder, contracts, kinds, declarations, reached } of this.holders.values()) {
+      if (holder.stands) yield { holder, contracts: contracts.values(), kinds: kinds.values(), declarations, reached };
     }
   }
 }

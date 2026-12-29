@@ -1,0 +1,250 @@
+# A counter's growth belongs to the window of the sample reporting it. The `shop: a` series starts
+# at 10:00:40, exports every minute, is silent for twelve and restarts once; `shop: b` has been
+# counting since the day before and was not read then, so its first sample is a baseline. Delta
+# and cumulative exports of the same growth answer alike.
+kind: Telo.Application
+metadata: { name: CounterGrowthTest, version: 1.0.0 }
+imports:
+  Assert: ../../assert
+  Metrics: ../../metrics-sqlite
+  SQLite: ../../sqlite
+  SemanticLayer: ../../semantic-layer
+  SemanticLayerMetrics: ../
+  OtlpFixture: ../../metrics-sql/tests/__fixtures__/otlp-fixture
+targets: [!ref migrate, !ref run]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+---
+kind: Metrics.SeriesTable
+metadata: { name: seriesTable }
+table: s
+---
+kind: Metrics.PointTable
+metadata: { name: pointTable }
+table: p
+---
+kind: SQLite.Schema
+metadata: { name: migrate }
+connection: !ref db
+tables: [!ref seriesTable, !ref pointTable]
+---
+kind: Metrics.Store
+metadata: { name: store }
+connection: !ref db
+schema: !ref migrate
+series: !ref seriesTable
+points: !ref pointTable
+retention: 3650d
+---
+kind: Metrics.Counter
+metadata: { name: requests }
+name: shop.requests
+attributes:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [shop], properties: { shop: { type: string } } }
+---
+kind: Metrics.Counter
+metadata: { name: requestsDelta }
+name: shop.requests.delta
+attributes:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [shop], properties: { shop: { type: string } } }
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: cumulative }
+source: !ref store
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      at: { type: string, format: date-time }
+      shop: { type: [string, "null"] }
+      total: { type: [number, "null"] }
+      running: { type: [number, "null"] }
+timeDimension: at
+dimensions: { at: {}, shop: {} }
+measures:
+  total: 
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { call: increase, args: [{ range: window, selector: { metric: !ref requests } }] } }
+  running: { kind: SemanticLayer.CumulativeMeasure, measure: total, over: at }
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: delta }
+source: !ref store
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      at: { type: string, format: date-time }
+      shop: { type: [string, "null"] }
+      total: { type: [number, "null"] }
+timeDimension: at
+dimensions: { at: {}, shop: {} }
+measures:
+  total: 
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { call: increase, args: [{ range: window, selector: { metric: !ref requestsDelta } }] } }
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: daily }
+source: !ref store
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      day: { type: string, format: date }
+      shop: { type: [string, "null"] }
+      total: { type: [number, "null"] }
+timeDimension: day
+dimensions: { day: {}, shop: {} }
+measures:
+  total: 
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { call: increase, args: [{ range: window, selector: { metric: !ref requests } }] } }
+---
+kind: Telo.Sequence
+metadata: { name: run }
+steps:
+  - name: load
+    invoke: { kind: OtlpFixture.Ingest, store: !ref store }
+    inputs:
+      # A referenced instrument is read by the scope of the module declaring it.
+      scope: { name: CounterGrowthTest, version: 1.0.0 }
+      metrics:
+        - name: shop.requests
+          type: sum
+          temporality: cumulative
+          isMonotonic: true
+          points:
+            - { time: "2026-03-02T10:01:10Z", start: "2026-03-02T10:00:40Z", value: 3, attributes: { shop: a } }
+            - { time: "2026-03-02T10:02:10Z", start: "2026-03-02T10:00:40Z", value: 5, attributes: { shop: a } }
+            - { time: "2026-03-02T10:03:10Z", start: "2026-03-02T10:00:40Z", value: 8, attributes: { shop: a } }
+            - { time: "2026-03-02T10:15:10Z", start: "2026-03-02T10:00:40Z", value: 20, attributes: { shop: a } }
+            - { time: "2026-03-02T10:16:10Z", start: "2026-03-02T10:00:40Z", value: 21, attributes: { shop: a } }
+            - { time: "2026-03-02T10:17:10Z", start: "2026-03-02T10:16:40Z", value: 4, attributes: { shop: a } }
+            - { time: "2026-03-02T10:18:10Z", start: "2026-03-02T10:16:40Z", value: 6, attributes: { shop: a } }
+            - { time: "2026-03-02T10:01:10Z", start: "2026-03-01T00:00:00Z", value: 100, attributes: { shop: b } }
+            - { time: "2026-03-02T10:02:10Z", start: "2026-03-01T00:00:00Z", value: 103, attributes: { shop: b } }
+            - { time: "2026-03-02T12:00:00Z", start: "2026-03-02T11:59:00Z", value: 5, attributes: { shop: c } }
+            - { time: "2026-03-03T12:00:00Z", start: "2026-03-02T11:59:00Z", value: 12, attributes: { shop: c } }
+            - { time: "2026-03-04T12:00:00Z", start: "2026-03-02T11:59:00Z", value: 20, attributes: { shop: c } }
+        - name: shop.requests.delta
+          type: sum
+          temporality: delta
+          isMonotonic: true
+          points:
+            - { time: "2026-03-02T10:01:10Z", start: "2026-03-02T10:00:40Z", value: 3, attributes: { shop: a } }
+            - { time: "2026-03-02T10:02:10Z", start: "2026-03-02T10:01:10Z", value: 2, attributes: { shop: a } }
+            - { time: "2026-03-02T10:03:10Z", start: "2026-03-02T10:02:10Z", value: 3, attributes: { shop: a } }
+            - { time: "2026-03-02T10:15:10Z", start: "2026-03-02T10:03:10Z", value: 12, attributes: { shop: a } }
+            - { time: "2026-03-02T10:16:10Z", start: "2026-03-02T10:15:10Z", value: 1, attributes: { shop: a } }
+            - { time: "2026-03-02T10:17:10Z", start: "2026-03-02T10:16:10Z", value: 4, attributes: { shop: a } }
+            - { time: "2026-03-02T10:18:10Z", start: "2026-03-02T10:17:10Z", value: 2, attributes: { shop: a } }
+  - name: minutes
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref cumulative
+      dimensions: [at]
+      grains: { at: minute }
+      measures: [total]
+      filters: [{ dimension: at, operator: gte, value: "2026-03-02T10:00:00Z" }, { dimension: at, operator: lt, value: "2026-03-02T11:00:00Z" }, { dimension: shop, operator: eq, value: a }]
+    inputs: { principal: null }
+  - name: deltaMinutes
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref delta
+      dimensions: [at]
+      grains: { at: minute }
+      measures: [total]
+      filters: [{ dimension: at, operator: gte, value: "2026-03-02T10:00:00Z" }, { dimension: at, operator: lt, value: "2026-03-02T11:00:00Z" }, { dimension: shop, operator: eq, value: a }]
+    inputs: { principal: null }
+  - name: grains
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref cumulative
+      dimensions: [at]
+      grains: { at: hour }
+      measures: [total]
+      filters: [{ dimension: at, operator: gte, value: "2026-03-02T10:00:00Z" }, { dimension: at, operator: lt, value: "2026-03-02T11:00:00Z" }, { dimension: shop, operator: eq, value: a }]
+    inputs: { principal: null }
+  - name: day
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref cumulative
+      dimensions: [at]
+      grains: { at: day }
+      measures: [total]
+      filters: [{ dimension: at, operator: gte, value: "2026-03-02T10:00:00Z" }, { dimension: at, operator: lt, value: "2026-03-02T11:00:00Z" }, { dimension: shop, operator: eq, value: a }]
+    inputs: { principal: null }
+  - name: shops
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref cumulative
+      dimensions: [shop]
+      measures: [total]
+      filters: [{ dimension: at, operator: gte, value: "2026-03-02T10:00:00Z" }, { dimension: at, operator: lt, value: "2026-03-02T11:00:00Z" }]
+    inputs: { principal: null }
+  - name: deltaTotal
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref delta
+      measures: [total]
+      filters: [{ dimension: at, operator: gte, value: "2026-03-02T10:00:00Z" }, { dimension: at, operator: lt, value: "2026-03-02T11:00:00Z" }]
+    inputs: { principal: null }
+  - name: openStart
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref cumulative
+      dimensions: [shop]
+      measures: [total]
+      filters: [{ dimension: at, operator: lt, value: "2026-03-02T11:00:00Z" }, { dimension: shop, operator: eq, value: a }]
+    inputs: { principal: null }
+  - name: running
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref cumulative
+      dimensions: [at]
+      grains: { at: minute }
+      measures: [running]
+      filters: [{ dimension: at, operator: gte, value: "2026-03-02T10:00:00Z" }, { dimension: at, operator: lt, value: "2026-03-02T11:00:00Z" }, { dimension: shop, operator: eq, value: a }]
+    inputs: { principal: null }
+  - name: days
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref daily
+      dimensions: [day]
+      grains: { day: day }
+      measures: [total]
+      filters: [{ dimension: day, operator: in, value: ["2026-03-02", "2026-03-04"] }, { dimension: shop, operator: eq, value: c }]
+    inputs: { principal: null }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        minutes: !cel "steps.minutes.result.rows"
+        delta: !cel "steps.deltaMinutes.result.rows"
+        hour: !cel "steps.grains.result.rows"
+        day: !cel "steps.day.result.rows"
+        shops: !cel "steps.shops.result.rows"
+        deltaTotal: !cel "steps.deltaTotal.result.rows"
+        openStart: !cel "steps.openStart.result.rows"
+        running: !cel "steps.running.result.rows"
+        days: !cel "steps.days.result.rows"
+      expected:
+        minutes: [{ at: "2026-03-02T10:01:00Z", total: 3.0 }, { at: "2026-03-02T10:02:00Z", total: 2.0 }, { at: "2026-03-02T10:03:00Z", total: 3.0 }, { at: "2026-03-02T10:15:00Z", total: 12.0 }, { at: "2026-03-02T10:16:00Z", total: 1.0 }, { at: "2026-03-02T10:17:00Z", total: 4.0 }, { at: "2026-03-02T10:18:00Z", total: 2.0 }]
+        delta: [{ at: "2026-03-02T10:01:00Z", total: 3.0 }, { at: "2026-03-02T10:02:00Z", total: 2.0 }, { at: "2026-03-02T10:03:00Z", total: 3.0 }, { at: "2026-03-02T10:15:00Z", total: 12.0 }, { at: "2026-03-02T10:16:00Z", total: 1.0 }, { at: "2026-03-02T10:17:00Z", total: 4.0 }, { at: "2026-03-02T10:18:00Z", total: 2.0 }]
+        hour: [{ at: "2026-03-02T10:00:00Z", total: 27.0 }]
+        day: [{ at: "2026-03-02T00:00:00Z", total: 27.0 }]
+        shops: [{ shop: a, total: 27.0 }, { shop: b, total: 3.0 }]
+        deltaTotal: [{ total: 27.0 }]
+        openStart: [{ shop: a, total: 27.0 }]
+        running: [{ at: "2026-03-02T10:01:00Z", running: 3.0 }, { at: "2026-03-02T10:02:00Z", running: 5.0 }, { at: "2026-03-02T10:03:00Z", running: 8.0 }, { at: "2026-03-02T10:15:00Z", running: 20.0 }, { at: "2026-03-02T10:16:00Z", running: 21.0 }, { at: "2026-03-02T10:17:00Z", running: 25.0 }, { at: "2026-03-02T10:18:00Z", running: 27.0 }]
+        days: [{ day: "2026-03-02", total: 5.0 }, { day: "2026-03-04", total: 8.0 }]

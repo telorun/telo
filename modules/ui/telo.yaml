@@ -35,10 +35,10 @@ restrictions:
       the earlier spellings.
 lang: en
 # The conformance rows a renderer's tests read.
-files: [conformance/match.json, conformance/control-fits.json, conformance/file-cardinality.json, conformance/never-kept.json, conformance/listing-reads.json, conformance/addresses.json, conformance/current-location.json, conformance/invalidations.json, conformance/filter-tokens.json, conformance/template-bindings.json, conformance/merge-patch.json, conformance/write-order.json, conformance/form-writes.json, conformance/form-placement.json, conformance/toasts.json, conformance/enablement.json, conformance/delegated-outcomes.json, conformance/integer-binding.json, conformance/clock.json, conformance/date-ranges.json, conformance/defaults.json, conformance/parsed-text.json, conformance/issue-landing.json, conformance/held-values.json, conformance/repeater.json, conformance/file-admission.json, conformance/file-extensions.json, conformance/presentation.json]
+files: [conformance/match.json, conformance/control-fits.json, conformance/file-cardinality.json, conformance/never-kept.json, conformance/listing-reads.json, conformance/addresses.json, conformance/current-location.json, conformance/invalidations.json, conformance/filter-tokens.json, conformance/template-bindings.json, conformance/merge-patch.json, conformance/write-order.json, conformance/form-writes.json, conformance/form-parameters.json, conformance/form-placement.json, conformance/toasts.json, conformance/enablement.json, conformance/delegated-outcomes.json, conformance/integer-binding.json, conformance/clock.json, conformance/date-ranges.json, conformance/defaults.json, conformance/parsed-text.json, conformance/issue-landing.json, conformance/held-values.json, conformance/repeater.json, conformance/file-admission.json, conformance/file-extensions.json, conformance/presentation.json]
 # ui's own texts translated, one `Self.Translations` per language.
 include: [./translations/de.yaml, ./translations/es.yaml, ./translations/fr.yaml, ./translations/hi.yaml, ./translations/it.yaml, ./translations/ja.yaml, ./translations/ko.yaml, ./translations/nl.yaml, ./translations/pl.yaml, ./translations/pt.yaml, ./translations/ru.yaml, ./translations/tr.yaml, ./translations/uk.yaml, ./translations/zh.yaml]
-imports: { Font: ../font, DataModel: ../data-model, Conversation: ../conversation }
+imports: { Font: ../font, DataModel: ../data-model, Conversation: ../conversation, Visualization: ../visualization }
 migrations:
   UI_COLLECTION_PRESENTATION_REMOVED:
     reason: >-
@@ -182,8 +182,8 @@ migrations:
       - { rewrite: Self.CardLayout, match: { type: object, required: [size], properties: { size: { const: medium } } }, set: { size: md } }
       - { rewrite: Self.CardLayout, match: { type: object, required: [size], properties: { size: { const: large } } }, set: { size: lg } }
 exports:
-  kinds: [Translations, Element, Box, Stack, Columns, Bar, Text, Badge, Link, Menu, Tabs, Image, Svg, Value, Time, Markdown, List, Button, CommandButton, QueryView, Placement, Composite, Surface, Overlay, ViewportOverlay, Dialog, Drawer, Popover, InlineSurface, Panel, Effect, Destination, Navigate, OpenPage, Toast, Close, FilterPlacement, FoldingFilterPlacement, AbovePlacement, AsidePlacement, CollapsiblePlacement, OverlayPlacement, SearchBoxPlacement, StateStore, LocalStore, SessionStore, NavigationEntry, NavigationPage, NavigationLink, NavigationGroup, NavigationMenu, NavigationPlacement, CompactNavigationPlacement, HeaderNavigation, OverlayNavigation, TabBarNavigation, Icon, FileIcon, ButtonDisplay, TextButton, IconButton, Page, PageLayout, Router, PageRouter, Pane, NavigationPane, Navbar, NavigationColumn, View, CollectionEndpoint, CollectionSource, ConversationSource, Chat, SplitView, Listing, ListingLayout, TableLayout, TableColumn, ValueColumn, ComponentColumn, FieldColumn, ListLayout, CardLayout, BoardLayout, CalendarLayout, TimelineLayout, TreeLayout, ComponentLayout, Form, Prompt, Filters, Filter, DateRangeFilter, Component, ComponentExport, DesignTokens, Query, Mutation, Field, InputField, ChoiceField, PickerField, DateRangePresets, DateRangeField, OptionSource, CollectionOptions, TimeSeriesChart, ParsedTextField, ObjectField, RepeaterField, KeyValueField, FileField]
-  resources: [chineseTranslations, dutchTranslations, frenchTranslations, germanTranslations, hindiTranslations, italianTranslations, japaneseTranslations, koreanTranslations, polishTranslations, portugueseTranslations, russianTranslations, spanishTranslations, turkishTranslations, ukrainianTranslations, Renderer, BoundText, Match, Condition, EnablementRule, Enablement, RequestError, AppRelativeReference, QueryParameters, Address, RequestTarget, InvalidationTarget, Control, FieldGroup, StateRecord, FieldAnswer, FilterAnswer, OptionSourceSpec, Relation, ListingLayoutSpec, ListingLayoutAnswer, controlFits, fileCardinality, neverKept, MutationPress, MutationCall, Move, Command, Press, Grouping, Span, InlineEdit, ColumnEntry, TableColumnAnswer, Node, ListColumn, MenuItem, AsideAction, SpecNode, OverlaySpec, SurfaceSpec, DestinationSpec, EffectSpec, ToastSpec, ToastDraft, CloseSpec, MutationPressSpec, PromptSpec, MutationSpec, QuerySpec, PressSpec, ButtonDisplaySpec, AfterSubmit, UnsavedInput, FilterPolicy, FilterBar, FilterDisplay, FilterPlacementSpec, StateStoreSpec, DateRangeEntry, DateRangePresetsSpec, Navigation, NavigationItem, NavigationEntryAnswer, NavigationPlacementSpec, PageWidth, Frame, RowActionsDisplay, Size, Defaults, Aside]
+  kinds: [Translations, Element, Box, Stack, Columns, Grid, Bar, Text, Badge, Link, Menu, Tabs, Collapsible, Image, Svg, Value, Time, Markdown, List, Button, CommandButton, QueryView, Placement, Composite, Surface, Overlay, ViewportOverlay, Dialog, Drawer, Popover, InlineSurface, Panel, Effect, Destination, Navigate, OpenPage, Toast, Close, FilterPlacement, FoldingFilterPlacement, AbovePlacement, AsidePlacement, CollapsiblePlacement, OverlayPlacement, SearchBoxPlacement, StateStore, LocalStore, SessionStore, NavigationEntry, NavigationPage, NavigationLink, NavigationGroup, NavigationMenu, NavigationPlacement, CompactNavigationPlacement, HeaderNavigation, OverlayNavigation, TabBarNavigation, Icon, FileIcon, ButtonDisplay, TextButton, IconButton, Page, PageLayout, Router, PageRouter, Pane, NavigationPane, Navbar, NavigationColumn, View, CollectionEndpoint, CollectionSource, ConversationSource, Chat, SplitView, Listing, ListingLayout, TableLayout, TableColumn, ValueColumn, ComponentColumn, FieldColumn, ListLayout, CardLayout, BoardLayout, CalendarLayout, TimelineLayout, TreeLayout, ComponentLayout, Form, Prompt, Filters, Filter, DateRangeFilter, Component, ComponentExport, DesignTokens, Query, Mutation, Field, InputField, ChoiceField, PickerField, DateRangePresets, DateRangeField, OptionSource, CollectionOptions, EndpointOptions, Chart, ParsedTextField, ObjectField, RepeaterField, KeyValueField, FileField]
+  resources: [chineseTranslations, dutchTranslations, frenchTranslations, germanTranslations, hindiTranslations, italianTranslations, japaneseTranslations, koreanTranslations, polishTranslations, portugueseTranslations, russianTranslations, spanishTranslations, turkishTranslations, ukrainianTranslations, Renderer, BoundText, Match, Condition, EnablementRule, Enablement, RequestError, AppRelativeReference, QueryParameters, Address, RequestTarget, InvalidationTarget, Control, FieldGroup, StateRecord, FieldAnswer, FilterAnswer, OptionSourceSpec, Relation, ListingLayoutSpec, ListingLayoutAnswer, controlFits, fileCardinality, neverKept, MutationPress, MutationCall, Move, Command, Press, Grouping, Span, InlineEdit, ColumnEntry, TableColumnAnswer, Node, GridCell, ListColumn, MenuItem, AsideAction, SpecNode, OverlaySpec, SurfaceSpec, DestinationSpec, EffectSpec, ToastSpec, ToastDraft, CloseSpec, MutationPressSpec, PromptSpec, MutationSpec, QuerySpec, PressSpec, ButtonDisplaySpec, AfterSubmit, UnsavedInput, FilterPolicy, FilterBar, FilterDisplay, FilterPlacementSpec, StateStoreSpec, DateRangeEntry, DateRangePresetsSpec, Navigation, NavigationItem, NavigationEntryAnswer, NavigationPlacementSpec, PageWidth, Frame, RowActionsDisplay, Size, Defaults, Aside]
   # The entry point a renderer's controller bundle resolves `@telorun/ui` to:
   # how a built browser entry becomes the files a page loads, so a renderer
   # addresses its own entries exactly as a placed component's are addressed.
@@ -636,6 +636,20 @@ schema:
             - additionalProperties: false
               required: [type]
               properties: { type: { const: text } }
+    # Read from `url` with `search`, `limit` and `cursor` beside its own parameters; an answer is
+    # `{ choices, next }`. `query` declares the page's query parameters its expressions read.
+    - additionalProperties: false
+      required: [type, schema, value, label, query, url, pageSize]
+      properties:
+        type: { const: endpoint }
+        schema: { type: object }
+        value: { $ref: "telo:Ui/SpecNode#/$defs/Path" }
+        label: { $ref: "telo:Ui/SpecNode#/$defs/Binding" }
+        hint: { $ref: "telo:Ui/SpecNode#/$defs/Binding" }
+        to: { $ref: "telo:Ui/DestinationSpec" }
+        query: { type: object }
+        url: { $ref: "telo:Ui/SpecNode#/$defs/Address" }
+        pageSize: { type: integer }
 ---
 # How screens show the records a property points at: where they are read, and how one is labelled, hinted, linked and searched.
 kind: Telo.JsonSchema
@@ -1406,6 +1420,35 @@ schema:
         default: { $ref: "#/$defs/Style" }
 ---
 kind: Telo.JsonSchema
+metadata: { name: GridCell }
+schema:
+  title: Cell
+  description: One cell of a grid of 12 columns, with how many of them it takes on a wide and on a narrow page.
+  type: object
+  additionalProperties: false
+  required: [content]
+  properties:
+    content:
+      title: Content
+      description: What the cell holds.
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+      $ref: "telo://Self/Node"
+    columns:
+      title: Columns
+      description: How many of the 12 columns the cell takes.
+      type: integer
+      minimum: 1
+      maximum: 12
+      default: 12
+    compactColumns:
+      title: Compact columns
+      description: How many of the 12 columns the cell takes on a narrow page, whatever `columns` says.
+      type: integer
+      minimum: 1
+      maximum: 12
+      default: 12
+---
+kind: Telo.JsonSchema
 metadata: { name: ListColumn }
 schema:
   title: List column
@@ -1496,6 +1539,26 @@ schema:
         style: { $ref: "#/$defs/Style" }
         visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
+    # Its cells as delivered for the request, never none, each with both spans
+    # of the twelve columns filled.
+    - additionalProperties: false
+      required: [type, cells, fill]
+      properties:
+        type: { const: grid }
+        cells:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required: [columns, compactColumns, content]
+            properties:
+              columns: { type: integer, minimum: 1, maximum: 12 }
+              compactColumns: { type: integer, minimum: 1, maximum: 12 }
+              content: { $ref: "#" }
+        style: { $ref: "#/$defs/Style" }
+        visible: { $ref: "#/$defs/Visible" }
+        fill: { type: boolean }
     - additionalProperties: false
       required: [type, text, fill]
       properties:
@@ -1544,6 +1607,16 @@ schema:
               text: { $ref: "#/$defs/NodeText" }
               children: { type: array, items: { $ref: "#" } }
         address: { $ref: "telo:Ui/OverlaySpec#/$defs/Address" }
+        visible: { $ref: "#/$defs/Visible" }
+        fill: { type: boolean }
+    # Content under a title that folds it; `open` is how it starts, and folded content is not drawn.
+    - additionalProperties: false
+      required: [type, text, open, children, fill]
+      properties:
+        type: { const: collapsible }
+        text: { $ref: "#/$defs/NodeText" }
+        open: { type: boolean }
+        children: { type: array, items: { $ref: "#" } }
         visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
     - additionalProperties: false
@@ -1641,7 +1714,7 @@ schema:
         visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
     - additionalProperties: false
-      required: [type, id, schema, record, initialValues, unsaved, afterSubmit, fields, groups, state, onSubmit, autosave, onSuccess, onFailure, clearAnswerOn, size, fill]
+      required: [type, id, schema, record, initialValues, unsaved, afterSubmit, fields, groups, state, parameters, onSubmit, autosave, onSuccess, onFailure, clearAnswerOn, size, fill]
       properties:
         type: { const: form }
         # The declaration's identity: the settled record of every placement of
@@ -1667,6 +1740,14 @@ schema:
         fields: { type: array, items: { $ref: "#/$defs/Field" } }
         groups: { type: array, items: { $ref: "#/$defs/Group" } }
         state: { $ref: "#/$defs/State" }
+        # The query parameter of the page each property is written to and read from, one per member for an
+        # object; null when the form writes none.
+        parameters:
+          anyOf:
+            - { type: "null" }
+            - type: object
+              additionalProperties:
+                anyOf: [{ type: string }, { type: object, additionalProperties: { type: string } }]
         # The write sent when the form is submitted, instead of a collection write.
         onSubmit: { anyOf: [{ type: "null" }, { $ref: "#/$defs/FormSubmit" }] }
         # The write sent as the values settle.
@@ -1823,7 +1904,8 @@ schema:
         visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
     # One query's answer drawn: `content` once an answer is in, `loading`
-    # before the first, `failure` when the read does not succeed.
+    # before the first, `failure` when the read does not succeed: over `error` and
+    # `data`, the answer `content` still stands drawn over, or null.
     - additionalProperties: false
       required: [type, query, content, loading, failure, fill]
       properties:
@@ -1952,27 +2034,51 @@ schema:
         style: { $ref: "#/$defs/Style" }
         visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
-    # A time series: lines or areas over a range, drawn with zoom, series
-    # toggles and a readout. Every member is present, `null` when not written.
+    # A chart of rows, as `@telorun/visualization` lays one out. `row` is the closed schema of one of
+    # them, `formats` the number format of each property that has one, `previous` the row each is
+    # compared with or null, one for each. `timeZone` is present only where it is not the page's.
     - additionalProperties: false
-      required: [type, series, label, from, to, mode, stacked, format, unit, zoom, fill]
+      required: [type, chart, row, rows, overlays, weekStart, fill]
       properties:
-        type: { const: time-series-chart }
-        series: { $ref: "#/$defs/Binding" }
-        label: { anyOf: [{ type: "null" }, { $ref: "#/$defs/Binding" }] }
-        from: { anyOf: [{ type: "null" }, { $ref: "#/$defs/Binding" }] }
-        to: { anyOf: [{ type: "null" }, { $ref: "#/$defs/Binding" }] }
-        mode: { enum: [line, area] }
-        stacked: { type: boolean }
-        format: { enum: [number, percent, bytes, duration] }
-        unit: { $ref: "#/$defs/Description" }
-        zoom:
-          anyOf:
-            - { type: "null" }
-            - type: object
-              additionalProperties: false
-              required: [from, to]
-              properties: { from: { type: string }, to: { type: string } }
+        type: { const: chart }
+        # What it is called: drawn above it beside its menu, and the name of its picture, table and files.
+        title: { $ref: "#/$defs/NodeText" }
+        description: { $ref: "#/$defs/NodeText" }
+        chart: { $ref: "#/$defs/ChartPart" }
+        row: { type: object }
+        formats: { $ref: "#/$defs/ChartFormats" }
+        rows: { $ref: "#/$defs/Binding" }
+        previous: { $ref: "#/$defs/Binding" }
+        # What an axis covers whose scale writes no `domain`, by property: `{ "<property>": { min, max } }`, null for an open end.
+        domains: { $ref: "#/$defs/Binding" }
+        # The JSON Schema of each parameter its selections write.
+        parameters: { type: object, additionalProperties: { type: object } }
+        # Where pressing what stands for one row leads, its bindings over that `row` and its `previous`.
+        to: { $ref: "telo:Ui/DestinationSpec" }
+        overlays:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [row, rows, marks]
+            properties:
+              row: { type: object }
+              formats: { $ref: "#/$defs/ChartFormats" }
+              rows: { $ref: "#/$defs/Binding" }
+              previous: { $ref: "#/$defs/Binding" }
+              marks: { type: array, minItems: 1, items: { $ref: "#/$defs/ChartPart" } }
+        timeZone: { $ref: "#/$defs/Binding" }
+        weekStart: { enum: [monday, saturday, sunday] }
+        style: { $ref: "#/$defs/Style" }
+        visible: { $ref: "#/$defs/Visible" }
+        fill: { type: boolean }
+    # Nodes read from an address of the page's own origin once the page is open: a `GET` answering
+    # `{ children }`, drawn in place of it. What an answer must hold is `docs/nodes.md`.
+    - additionalProperties: false
+      required: [type, url, fill]
+      properties:
+        type: { const: fragment }
+        url: { $ref: "#/$defs/Address" }
         style: { $ref: "#/$defs/Style" }
         visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
@@ -2016,11 +2122,14 @@ schema:
       items:
         type: object
         additionalProperties: false
-        required: [digest, name, file, mediaType]
+        required: [digest, name, mediaType]
+        # A file of this host, or its bytes.
+        anyOf: [{ required: [file] }, { required: [body] }]
         properties:
           digest: { type: string, pattern: "^[0-9a-f]{64}$" }
           name: { type: string }
           file: { x-telo-type: Telo.HostPath }
+          body: { x-telo-type: Telo.Bytes }
           mediaType: { type: string }
     # A control step: the one a controller wrote, or `null` for the application's.
     Step:
@@ -2073,6 +2182,7 @@ schema:
           anyOf:
             - { $ref: "#/$defs/Binding" }
             - { $ref: "#/$defs/DeclarationLink" }
+            - { $ref: "#/$defs/PageLink" }
         pathParams: { type: object, additionalProperties: { $ref: "#/$defs/Binding" } }
         queryParams: { type: object, additionalProperties: { $ref: "#/$defs/Binding" } }
     # A text as the renderer receives it from `ui`: the record a controller
@@ -2098,6 +2208,29 @@ schema:
       properties:
         text: { $ref: "telo://manifest#/$defs/TextRecord" }
         values: { type: object, additionalProperties: { $ref: "#/$defs/Binding" } }
+    # A chart, a mark or a scale as declared, each channel a binding and each text a record; its kind
+    # says which members it has. `props` are settings of a published function, handed on as they are.
+    ChartPart:
+      anyOf:
+        - { $ref: "telo://manifest#/$defs/TextRecord" }
+        - { $ref: "#/$defs/BoundText" }
+        - { $ref: "#/$defs/Binding" }
+        - type: object
+          properties: { props: { type: object } }
+          additionalProperties: { $ref: "#/$defs/ChartPart" }
+        - { type: array, items: { $ref: "#/$defs/ChartPart" } }
+        - { type: [string, number, boolean, "null"] }
+    # The number format of each property of a row that has one.
+    ChartFormats:
+      type: object
+      additionalProperties:
+        type: object
+        additionalProperties: false
+        properties:
+          unit: { type: string }
+          decimals: { type: integer, minimum: 0, maximum: 20 }
+          compact: { type: boolean }
+          suffix: { $ref: "telo://manifest#/$defs/TextRecord" }
     # A key of a keyed translation set, by the set's canonical kind
     # (`Ui.Translations`); the renderer shows the set's message for the key.
     KeyedText:
@@ -2314,9 +2447,10 @@ schema:
         surface: { $ref: "telo:Ui/OverlaySpec" }
         group: { type: string }
         visible: { $ref: "#/$defs/Visible" }
-    # A `from` and a `to` date, with presets resolved in the delivered time zone.
-    # `default` is the field's own, null when it names none; `presets` is null
-    # when it offers none.
+    # A `from` and a `to` date, or the instants the first day and the day after the
+    # last start at, as the property holds. Presets and instants are resolved in
+    # `timeZone`, the delivered one when absent. `default` is the field's own, null
+    # when it names none; `presets` is null when it offers none.
     DateRangeField:
       type: object
       additionalProperties: false
@@ -2332,6 +2466,7 @@ schema:
         maximumLength: { $ref: "#/$defs/RangeLength" }
         warnLongerThan: { $ref: "#/$defs/RangeLength" }
         weekNumbers: { type: boolean }
+        timeZone: { type: string }
         surface: { $ref: "telo:Ui/OverlaySpec" }
         group: { type: string }
         visible: { $ref: "#/$defs/Visible" }
@@ -2547,6 +2682,14 @@ schema:
         declaration: { type: string, minLength: 1 }
         name: { type: string }
         of: { enum: [page, router] }
+        page: { type: string }
+    # A link by reference in what a `fragment` is answered: `<Module>.<name>` of a page or router, which the
+    # renderer replaces with the address the application document's `pageAddresses` gives it.
+    PageLink:
+      type: object
+      additionalProperties: false
+      required: [page]
+      properties: { page: { type: string, minLength: 1 } }
     # A place a renderer reads: a path from a named root.
     PathValue:
       type: object
@@ -2647,7 +2790,7 @@ schema:
           properties:
             type: { const: page }
             key: { type: string }
-            path: { type: string }
+            path: { anyOf: [{ type: string }, { $ref: "#/$defs/PageLink" }] }
             text: { $ref: "#/$defs/Text" }
             icon: { $ref: "#/$defs/AssetRef" }
         - additionalProperties: false
@@ -2657,6 +2800,7 @@ schema:
             key: { type: string }
             declaration: { type: string, minLength: 1 }
             name: { type: string }
+            page: { type: string }
             text: { $ref: "#/$defs/Text" }
             icon: { $ref: "#/$defs/AssetRef" }
         - additionalProperties: false
@@ -3142,7 +3286,7 @@ schema:
           additionalProperties: false
           required: [period, offset]
           properties:
-            period: { enum: [day, week, month, quarter, halfYear, year] }
+            period: { enum: [minute, hour, day, week, month, quarter, halfYear, year] }
             offset: { type: integer }
 ---
 # A navigation tree. A page is named by reference, so its path changes in one place. It binds nothing:
@@ -3240,6 +3384,7 @@ schema:
         key: { type: string }
         declaration: { type: string, minLength: 1 }
         name: { type: string }
+        page: { type: string }
         text: { $ref: "telo:Ui/SpecNode#/$defs/Text" }
         icon: { $ref: "telo:Ui/SpecNode#/$defs/AssetRef" }
     Link:
@@ -3669,6 +3814,32 @@ schema:
 ---
 kind: Telo.Definition
 metadata:
+  name: Grid
+  description: >-
+    Arranges parts of a page on twelve columns, each taking as many as it is
+    given: a chart two thirds wide beside a summary, summary tiles over a
+    full-width table. Cells stack on a narrow screen unless told otherwise. Holds
+    any elements and answers them resolved, or nothing when none is delivered.
+extends: Self.Element
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#GridController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [cells]
+  properties:
+    cells:
+      title: Cells
+      description: The cells, in order. Each follows the one before it, on a new row where it does not fit.
+      type: array
+      minItems: 1
+      items: { $ref: "telo://Self/GridCell" }
+    style: { $ref: "telo://Self/Node#/$defs/NodeStyle" }
+    when: { $ref: "telo://Self/Node#/$defs/When" }
+    visible: { $ref: "telo://Self/Node#/$defs/Visible" }
+    fill: { $ref: "telo://Self/Node#/$defs/Fill" }
+---
+kind: Telo.Definition
+metadata:
   name: Bar
   description: >-
     A row with a start, a centre and an end: an application bar, a card's header, a
@@ -3879,6 +4050,41 @@ schema:
       x-telo-eval: runtime
       x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
       $ref: "telo://Self/Size"
+    when: { $ref: "telo://Self/Node#/$defs/When" }
+    visible: { $ref: "telo://Self/Node#/$defs/Visible" }
+    fill: { $ref: "telo://Self/Node#/$defs/Fill" }
+---
+kind: Telo.Definition
+metadata:
+  name: Collapsible
+  description: >-
+    A section under a title that folds and unfolds it: advanced settings, a group of
+    charts below the first ones, answers to common questions. What is folded is not
+    read until it is opened, and keeps what it held when folded again.
+extends: Self.Element
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#CollapsibleController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [text, children]
+  examples: [{ text: Queues, open: true, children: [!ref queueCharts] }]
+  properties:
+    text:
+      title: Text
+      description: The title, which folds and unfolds the section.
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+      $ref: "telo://Self/BoundText"
+    children:
+      title: Children
+      description: The elements under the title.
+      type: array
+      items: { $ref: "telo://Self/Node" }
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+    open:
+      title: Open
+      description: Whether the section starts unfolded. What a viewer folds lasts as long as the page is shown.
+      type: boolean
+      default: false
     when: { $ref: "telo://Self/Node#/$defs/When" }
     visible: { $ref: "telo://Self/Node#/$defs/Visible" }
     fill: { $ref: "telo://Self/Node#/$defs/Fill" }
@@ -4258,7 +4464,9 @@ schema:
           form: { x-telo-context-eval: delegated, x-telo-context-ref-from: query/form/model, x-telo-context-withheld: "the query names no form in `form`." }
     failure:
       title: Failure
-      description: Drawn when the read does not succeed, over `error`. Omitted, the error's code and message.
+      description: >-
+        Drawn when the read does not succeed, over `error` and `data`: the answer `content` still
+        stands drawn over, null where it does not. Omitted, the error's code and message.
       type: array
       items: { $ref: "telo://Self/Node" }
       x-telo-context:
@@ -4266,6 +4474,8 @@ schema:
         properties:
           request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" }
           error: { x-telo-context-eval: delegated, $ref: "telo://Self/RequestError" }
+          # `content` is always written, so this is always nullable.
+          data: { x-telo-context-ref-from: query/model, x-telo-context-eval: delegated, x-telo-context-nullable-when: { at: 0/content, matches: {}, absent: true } }
           query: { x-telo-context-eval: delegated, x-telo-context-from: query/query, type: object, properties: {}, additionalProperties: false }
           form: { x-telo-context-eval: delegated, x-telo-context-ref-from: query/form/model, x-telo-context-withheld: "the query names no form in `form`." }
     style: { $ref: "telo://Self/Node#/$defs/NodeStyle" }
@@ -6762,101 +6972,99 @@ schema:
 ---
 kind: Telo.Definition
 metadata:
-  name: TimeSeriesChart
+  name: Chart
   description: >-
-    An interactive chart of one or more time series over a range, drawn as lines
-    or areas, stacked or not. The viewer drags across it to zoom, clicks a legend
-    entry to hide a series, and reads every series' value at the hovered time as
-    a number, a percentage, a size in bytes or a duration. Gaps in the data stay
-    gaps, and a zoom can be written to the page address.
+    An interactive chart of the rows a page reads: bars, lines, areas, points, heatmaps, pies,
+    maps and more, with a tooltip, a legend that hides series, zooming by dragging, reading from
+    the keyboard, a table alternative and CSV and image downloads. What a viewer selects can be
+    written to the page address.
 extends: Self.Composite
-controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#TimeSeriesChartController]
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#ChartController]
 schema:
   type: object
   additionalProperties: false
-  required: [series]
+  required: [model, rows, chart]
+  examples:
+    - title: Revenue by region
+      model: !ref RegionRevenue
+      rows: !cel "data.regions"
+      chart:
+        kind: Visualization.Plot
+        marks: [{ kind: Visualization.BarMark, x: !cel "row.revenue", y: !cel "row.region" }]
   properties:
-    series:
-      title: Series
-      description: >-
-        The series drawn, a chain over the roots where the chart is placed. Each
-        has its `labels` and its `points`, each point a `time` and a `value`; a
-        value that is not a finite number is a gap.
+    title: { title: Title, description: "What the chart is called, over the roots where it is placed. It stands above the chart beside its menu, and names it to assistive technology and in downloaded files.", $ref: "telo://Self/BoundText" }
+    description: { title: Description, description: "A line under the title, over the same roots.", $ref: "telo://Self/BoundText" }
+    model:
+      title: Model
+      description: The shape of one row, which types `row` in every expression of the chart.
+      x-telo-ref: { kind: Telo.Type, use: schema }
+    rows: &chartRows
+      title: Rows
+      description: The rows drawn, a list over the roots where the chart is placed.
       x-telo-eval: { mode: delegated, environment: Self.Renderer }
+      type: array
+      items: { type: object }
+    chart:
+      title: Chart
+      description: How the rows are drawn, over `row`, one of them. A selection writes the query parameters of the page it names.
+      x-telo-ref: { kind: Visualization.Chart, use: schema }
+      x-telo-context: &chartRow
+        type: object
+        properties: { row: { x-telo-context-eval: delegated, x-telo-context-from: model, type: object, properties: {}, additionalProperties: false } }
+    overlays:
+      title: Overlays
+      description: Rows of another source drawn over the chart on its axes, such as releases or a forecast. What falls outside them is not drawn.
       type: array
       items:
         type: object
-        required: [points]
+        additionalProperties: false
+        required: [model, rows, marks]
         properties:
-          labels: { type: object, additionalProperties: { type: string } }
-          points:
+          model: { title: Model, description: The shape of one row of this overlay., x-telo-ref: { kind: Telo.Type, use: schema } }
+          rows: *chartRows
+          marks:
+            title: Marks
+            description: The layers drawn, over `row`, a row of this overlay.
             type: array
-            items:
-              type: object
-              required: [time, value]
-              properties:
-                time: { type: string, format: date-time }
-                value: { anyOf: [{ type: number }, { type: string }, { type: "null" }] }
-    label:
-      title: Label
-      description: >-
-        A series' name in the legend and the readout, over `series` (the one
-        series) beside the roots where the chart is placed. Omitted, the
-        series' labels as `name=value` pairs.
-      x-telo-eval: { mode: delegated, environment: Self.Renderer }
-      type: string
+            minItems: 1
+            items: { x-telo-ref: { kind: Visualization.Mark, use: schema } }
+            x-telo-context: *chartRow
+    to:
+      title: To
+      description: Where pressing something that stands for one of the rows leads, a destination over that `row`. A press that could also select asks which.
+      x-telo-ref: { kind: Self.Destination, use: dependency }
       x-telo-context:
         type: object
         properties:
-          series: { x-telo-context-element-from-item: 0/series, x-telo-context-eval: delegated }
-    from:
-      title: From
-      description: The start of the range drawn. Omitted, the earliest point.
+          row: { x-telo-context-eval: delegated, x-telo-context-from: model, type: object, properties: {}, additionalProperties: false }
+          previous: { x-telo-context-eval: delegated, type: "null" }
+    timeZone:
+      title: Time zone
+      description: The zone its dates are cut and written in. Omitted, the one the page was delivered in.
       x-telo-eval: { mode: delegated, environment: Self.Renderer }
       type: string
-      format: date-time
-    to:
-      title: To
-      description: The end of the range drawn. Omitted, the latest point.
-      x-telo-eval: { mode: delegated, environment: Self.Renderer }
-      type: string
-      format: date-time
-    mode:
-      title: Mode
-      description: Whether each series is a `line` or a filled `area`.
-      enum: [line, area]
-      default: line
-    stacked:
-      title: Stacked
-      description: Whether the series add up, each drawn on top of those before it; the readout still shows each series' own value.
-      type: boolean
-      default: false
-    format:
-      title: Format
-      description: >-
-        How values are written on the axis and in the readout: `number`;
-        `percent`, a ratio where 1 is 100 %; `bytes`, a size in binary units; or
-        `duration`, seconds.
-      enum: [number, percent, bytes, duration]
-      default: number
-    unit:
-      title: Unit
-      description: Written after every value, as in `req/s`; the format already says a percentage, a size or a duration.
-      $ref: "telo://manifest#/$defs/Text"
-      x-telo-text-values: {}
-    zoom:
-      title: Zoom
-      description: >-
-        Where a zoom is written: the names of two query parameters of the page
-        address, replaced as the viewer zooms and removed when the zoom is
-        reset, so a page reads them as `query` and gives them back as `from` and
-        `to`. Omitted, a zoom lasts as long as the chart is shown.
-      type: object
-      additionalProperties: false
-      required: [from, to]
-      properties:
-        from: { title: From, description: The query parameter holding the start of the zoomed range., type: string, pattern: "^[A-Za-z][A-Za-z0-9_-]*$" }
-        to: { title: To, description: The query parameter holding the end of the zoomed range., type: string, pattern: "^[A-Za-z][A-Za-z0-9_-]*$" }
+      format: time-zone
+    weekStart:
+      title: Week start
+      description: The day a week begins on, for the ticks of a time axis.
+      enum: [monday, saturday, sunday]
+      default: monday
+  x-telo-resource-rules:
+    - resolve: [/chart]
+      kinds: { sharedScales: Visualization.Plot }
+      in: /overlays
+      condition: !cel "satisfies(self.chart, kinds.sharedScales)"
+      code: VISUALIZATION_SCALE_MISMATCH
+      message: is drawn over a chart that has no axes to share. Draw it over a `Plot`, or as a chart of its own.
+    # A chart of its own is refused above, and a library's kind may fix its coordinates out of sight.
+    - resolve: [/chart/coordinates, "/overlays/*/marks/*"]
+      kinds: { plot: Visualization.Plot, outlines: Visualization.ShapeMark, map: Visualization.GeographicCoordinates }
+      in: "/overlays/*/marks"
+      condition: !cel >-
+        !satisfies(this, kinds.outlines) || !satisfies(self.chart, kinds.plot) || !has(self.chart.marks)
+        || (has(self.chart.coordinates) && satisfies(self.chart.coordinates, kinds.map))
+      code: VISUALIZATION_COORDINATES_MISMATCH
+      message: draws the outlines of a map over a plot that is none. Give the plot `coordinates` of the kind `GeographicCoordinates`, or draw the rows with another mark.
 ---
 kind: Telo.Definition
 metadata:
@@ -8592,6 +8800,18 @@ schema:
         Where the values entered are kept between visits. Omitted, they are
         not kept.
       $ref: "telo://Self/StateRecord"
+    parameters:
+      title: Parameters
+      description: >-
+        The query parameter of the page each property is written to and read from, or
+        one per member of an object property. The address is then where the values
+        live: a link opens them, and what reads the page's query follows.
+      type: object
+      minProperties: 1
+      additionalProperties:
+        anyOf:
+          - { title: Parameter, $ref: "#/$defs/Parameter" }
+          - { title: Parameters by member, type: object, minProperties: 1, additionalProperties: { $ref: "#/$defs/Parameter" } }
     onSubmit:
       title: On submit
       description: >-
@@ -8744,7 +8964,84 @@ schema:
       type: array
       uniqueItems: true
       items: { type: string }
+  $defs:
+    # Named as `Ui.QueryParameters` names one.
+    Parameter:
+      type: string
+      pattern: "^[A-Za-z_][A-Za-z0-9_]*$"
+      not:
+        anyOf:
+          - { pattern: "^_telo" }
+          - { enum: [as, break, const, continue, else, "false", for, function, if, import, in, let, loop, namespace, "null", package, return, "true", var, void, while] }
   x-telo-resource-rules:
+    - resolve: [/model]
+      in: /parameters
+      condition: !cel >-
+        cel.bind(m, has(self.model.schema) ? self.model.schema : self.model,
+          has(m.properties) && key in m.properties
+          && (type(this) == string || type(m.properties[key]) != map || !('properties' in m.properties[key])
+              || this.all(member, member in m.properties[key].properties)))
+      code: UI_FORM_PARAMETER_UNKNOWN_PROPERTY
+      message: >-
+        writes a property the model does not declare, or a member its property does
+        not. Use a property of `model`, or add this one to it.
+    - resolve: [/model]
+      in: /parameters
+      condition: !cel >-
+        cel.bind(m, has(self.model.schema) ? self.model.schema : self.model,
+          !has(m.properties) || !(key in m.properties)
+          || (type(this) == string
+              ? Self.controlFits('auto', m.properties[key], null) && !Self.neverKept(m.properties[key])
+              : cel.bind(p, m.properties[key],
+                  type(p) == map && 'properties' in p && !Self.neverKept(p)
+                  && this.all(member, !(member in p.properties)
+                     || (Self.controlFits('auto', p.properties[member], null) && !Self.neverKept(p.properties[member])
+                         && !('type' in p.properties[member]
+                              && flatten([p.properties[member].type]).filter(each, each != 'null') == ['array']))))))
+      code: UI_FORM_PARAMETER_UNSUPPORTED
+      message: >-
+        writes a property an address cannot hold. One parameter holds a string, a
+        number, a boolean, one of an `enum`, or a list of those, never a `writeOnly`
+        property; an object is written member by member, each a plain value.
+    - in: /parameters
+      condition: !cel >-
+        cel.bind(all, flatten(self.parameters.map(p, type(self.parameters[p]) == string ? [self.parameters[p]] : self.parameters[p].map(member, self.parameters[p][member]))),
+          (type(this) == string ? [this] : this.map(member, this[member])).all(name, all.filter(other, other == name).size() == 1))
+      code: UI_FORM_PARAMETER_DUPLICATE
+      message: >-
+        writes a parameter another value is written to too, so an address could hold
+        only one of the two. Give each a parameter of its own.
+    - resolve: [/model, /fields, /fields/*/model, /fields/*/fields]
+      in: /parameters
+      kinds: { object: Self.ObjectField }
+      condition: !cel >-
+        cel.bind(m, has(self.model.schema) ? self.model.schema : self.model,
+          !has(m.properties) || !(key in m.properties)
+          || (type(this) == string && !Self.controlFits('auto', m.properties[key], null))
+          || (!has(self.fields)
+              ? Self.controlFits('auto', m.properties[key], null)
+              : self.fields.exists(e, type(e) == string
+                  ? e == key || (e == '*' && Self.controlFits('auto', m.properties[key], null))
+                  : e.property == key
+                    && (type(this) == string || !satisfies(e, kinds.object)
+                        || cel.bind(o, has(e.model.schema) ? e.model.schema : e.model,
+                             this.all(member, 'properties' in o && member in o.properties
+                               && (!('fields' in e) || e.fields.exists(n, type(n) == string ? n == member || n == '*' : n.property == member))))))))
+      code: UI_FORM_PARAMETER_NOT_ENTERED
+      message: >-
+        writes a property, or a member of one, no field enters, so what the address
+        says of it would never be read. List a field for it, or remove it from
+        `parameters`.
+    - resolve: [/fields]
+      in: /parameters
+      kinds: { range: Self.DateRangeField }
+      condition: !cel >-
+        !has(self.fields) || type(this) == string || ('from' in this && 'to' in this)
+        || !self.fields.exists(e, type(e) != string && e.property == key && satisfies(e, kinds.range))
+      code: UI_FORM_PARAMETER_RANGE_HALF
+      message: >-
+        writes one end of a period and not the other, so a link would open another
+        period than the one chosen. Give both `from` and `to` a parameter.
     - resolve: [/autosave/mutation]
       condition: !cel "!has(self.autosave) || (has(self.autosave.mutation.method) && self.autosave.mutation.method != 'POST')"
       code: UI_FORM_AUTOSAVE_NOT_IDEMPOTENT
@@ -8903,12 +9200,12 @@ schema:
         !has(self.model) || !has(self.state) || !has(self.state.fields) ||
         cel.bind(m, has(self.model.schema) ? self.model.schema : self.model,
           !has(m.properties) || self.state.fields.all(k, !(k in m.properties)
-            || !Self.neverKept(m.properties[k])))
+            || (!Self.neverKept(m.properties[k]) && (!has(self.parameters) || !(k in self.parameters)))))
       code: UI_STATE_FIELD_NOT_KEPT
       message: >-
-        names a property under `state.fields` that is never kept — a file, a
-        list of files or a `writeOnly` property — so it cannot be named in
-        state.fields. Remove it from `state.fields`.
+        names a property under `state.fields` that is never kept there — a file, a
+        list of files, a `writeOnly` property, or one `parameters` keeps in the
+        page's address. Remove it from `state.fields`.
 ---
 kind: Telo.Definition
 metadata:
@@ -9738,8 +10035,8 @@ schema:
     items:
       title: Items
       description: >-
-        The presets, in the order drawn. Each runs from the first day of its
-        `from` through the last day of its `to`; an omitted bound is open.
+        The presets, in the order drawn. Each runs from the start of its `from`
+        through the end of its `to`; an omitted bound is open.
       type: array
       minItems: 1
       items:
@@ -9753,8 +10050,8 @@ schema:
             type: string
             pattern: "^[A-Za-z][A-Za-z0-9]*$"
           label: { title: Label, description: How the preset is shown., $ref: "telo://manifest#/$defs/Text", x-telo-text-values: {} }
-          from: { title: From, description: "The first day, or the period whose first day it is.", $ref: "#/$defs/Bound" }
-          to: { title: To, description: "The last day, or the period whose last day it is.", $ref: "#/$defs/Bound" }
+          from: { title: From, description: "The first day, or the period whose start it is.", $ref: "#/$defs/Bound" }
+          to: { title: To, description: "The last day, or the period whose end it is.", $ref: "#/$defs/Bound" }
     default:
       title: Default
       description: The name of the preset a control starts at when nothing else chooses one.
@@ -9792,7 +10089,7 @@ schema:
           description: Where they are stored between visits.
           x-telo-ref: { kind: Self.StateStore, use: dependency }
   $defs:
-    # A literal day, or the period holding today moved by `offset` periods.
+    # A literal day, or the period holding now moved by `offset` periods.
     Bound:
       anyOf:
         - { type: string, format: date }
@@ -9800,11 +10097,12 @@ schema:
           additionalProperties: false
           required: [period]
           properties:
-            period: { title: Period, enum: [day, week, month, quarter, halfYear, year] }
-            offset: { title: Offset, description: Periods before today's (negative) or after it., type: integer, default: 0 }
+            period: { title: Period, enum: [minute, hour, day, week, month, quarter, halfYear, year] }
+            offset: { title: Offset, description: Periods before the one holding now (negative) or after it., type: integer, default: 0 }
   x-telo-resource-rules:
     - in: /items
-      condition: !cel "self.items.exists_one(x, x.name == this.name)"
+      groupBy: !cel "[this.name]"
+      condition: !cel "group.size() == 1"
       code: UI_DATE_RANGE_PRESET_NAME_DUPLICATE
       message: >-
         has the name of another preset. A control holds a preset by its name:
@@ -9832,11 +10130,11 @@ kind: Telo.Definition
 metadata:
   name: DateRangeField
   description: >-
-    A form field entering a period from one date to another: typed dates or a
-    calendar, shared presets such as this week or last month resolved in the
-    viewer's time zone and kept by name so they stay current, arrows stepping
-    to the next period, an optional longest range, and a warning past a length.
-    A start after the end blocks submission.
+    A form field entering a period from one date to another, held as dates or as
+    the instants it starts and ends at: typed dates or a calendar, shared presets
+    such as this week or last month kept by name so they stay current, arrows
+    stepping to the next period, an optional longest range, and a warning past a
+    length. A start after the end blocks submission.
 extends: Self.Field
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#DateRangeFieldController]
 schema:
@@ -9849,6 +10147,11 @@ schema:
     warnLongerThan: { $ref: "telo://Self/DateRangeEntry#/properties/warnLongerThan" }
     weekNumbers: { $ref: "telo://Self/DateRangeEntry#/properties/weekNumbers" }
     surface: { $ref: "telo://Self/DateRangeEntry#/properties/surface" }
+    timeZone:
+      title: Time zone
+      description: The zone its days begin in and its presets are resolved in. Omitted, the page's.
+      type: string
+      format: time-zone
   x-telo-resource-rules:
     - resolve: [/presets]
       condition: !cel >-
@@ -9874,11 +10177,13 @@ schema:
              'type' in p && p.type == 'object' && 'properties' in p && type(p.properties) == map
              && size(p.properties) == 2 && 'from' in p.properties && 'to' in p.properties
              && [p.properties.from, p.properties.to].all(d,
-                  type(d) == map && 'type' in d && d.type == 'string' && 'format' in d && d.format == 'date')))
+                  type(d) == map && 'type' in d && d.type == 'string' && 'format' in d && d.format in ['date', 'date-time'])
+             && p.properties.from.format == p.properties.to.format))
       code: UI_DATE_RANGE_PROPERTY_INVALID
       message: >-
         enters a property that is not a date range: an object of exactly `from`
-        and `to`, each `type: string` with `format: date`.
+        and `to`, each `type: string`, both with `format: date` or both with
+        `format: date-time`.
     - resolveInputs: [/model]
       condition: !cel >-
         cel.bind(m, inputs.model,
@@ -9888,6 +10193,19 @@ schema:
       message: >-
         starts at a preset while the model gives the property a `default` too.
         Remove the field's `default`, or the property's.
+    - resolveSelf: [/presets]
+      resolveInputs: [/model]
+      condition: !cel >-
+        cel.bind(m, inputs.model,
+          !has(self.presets) || !has(m.properties) || !(self.property in m.properties)
+          || cel.bind(p, m.properties[self.property],
+             !('properties' in p) || type(p.properties) != map || !('from' in p.properties) || type(p.properties.from) != map
+             || !('format' in p.properties.from) || p.properties.from.format != 'date'
+             || !self.presets.items.exists(x, [has(x.from) ? x.from : null, has(x.to) ? x.to : null].exists(b, type(b) == map && b.period in ['minute', 'hour']))))
+      code: UI_DATE_RANGE_PRESET_FINER_THAN_DAY
+      message: >-
+        offers a preset counted in minutes or hours over a property that holds
+        days. Give both members `format: date-time`, or name presets of days.
 ---
 kind: Telo.Definition
 metadata:
@@ -10363,7 +10681,8 @@ metadata:
     such as this week or last month kept by name so they stay current, a
     calendar and typed dates, arrows stepping to the next period, an optional
     longest range and a warning past a length. Days are counted in the viewer's
-    time zone, so a date-time filter asks for whole days from midnight.
+    time zone, so a date-time filter asks for whole days from midnight, or for the
+    last minutes or hours.
 extends: Self.Filter
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#DateRangeFilterController]
 schema:
@@ -10404,6 +10723,18 @@ schema:
       message: >-
         filters a property that is neither a `date` nor a `date-time`: a range
         of days filters a property declaring one of those formats.
+    - referrer: Self.Filters
+      resolve: [/source/collection, /source/collection/model]
+      resolveSelf: [/presets]
+      condition: !cel >-
+        cel.bind(m, (has(referrer.source.collection.model.schema) ? referrer.source.collection.model.schema : referrer.source.collection.model),
+          !has(self.presets) || !has(m.properties) || !(self.property in m.properties) || type(m.properties[self.property]) != map
+          || !('format' in m.properties[self.property]) || m.properties[self.property].format != 'date'
+          || !self.presets.items.exists(x, [has(x.from) ? x.from : null, has(x.to) ? x.to : null].exists(b, type(b) == map && b.period in ['minute', 'hour'])))
+      code: UI_DATE_RANGE_PRESET_FINER_THAN_DAY
+      message: >-
+        offers a preset counted in minutes or hours over a property that holds
+        days. Give the property `format: date-time`, or name presets of days.
     # Both ends' pairs, whichever ends a range holds: `lte` a day for a date,
     # `lt` the first instant of the next day for a date-time.
     - referrer: Self.Filters
@@ -10585,6 +10916,53 @@ schema:
 ---
 kind: Telo.Definition
 metadata:
+  name: EndpointOptions
+  description: >-
+    Options read from a route of the application's own: searched as the viewer types,
+    paged as the list scrolls, and narrowed by other values of the page or the form,
+    for a list of choices no collection holds, such as the distinct values of a
+    report's column. The route answers the choices and where the next ones start.
+extends: Self.OptionSource
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#EndpointOptionsController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [url]
+  properties:
+    url:
+      title: URL
+      description: >-
+        Where the options are read from, over `query`, the page's `params` and the
+        form's `values`. `search`, `limit` and `cursor` are sent beside its own
+        parameters, and the answer is `{ choices, next }`.
+      $ref: "telo://Self/RequestTarget"
+      x-telo-context:
+        type: object
+        properties:
+          query: { x-telo-context-eval: delegated, x-telo-context-from: query, type: object, properties: {}, additionalProperties: false }
+          params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
+          values: { x-telo-context-from-referrer: values, x-telo-context-eval: delegated }
+    query:
+      title: Query
+      description: The query parameters of the page that `url` reads.
+      $ref: "telo://Self/QueryParameters"
+    pageSize:
+      title: Page size
+      description: Options per request, sent as `limit`.
+      type: integer
+      minimum: 1
+      maximum: 100
+      default: 25
+  x-telo-resource-rules:
+    - in: /url/queryParams
+      condition: !cel "!(key in ['search', 'limit', 'cursor'])"
+      code: UI_OPTION_PARAMETER_RESERVED
+      message: >-
+        sends a parameter the field sends itself: `search`, `limit` and `cursor` hold
+        what the viewer typed and which page is read. Name this one otherwise.
+---
+kind: Telo.Definition
+metadata:
   name: Component
   description: >-
     Places a custom browser component on a page or in a data grid cell, with the
@@ -10671,6 +11049,14 @@ schema:
     color.warning: { type: string }
     color.success: { type: string }
     color.scrim: { type: string }
+    color.chart-1: { type: string }
+    color.chart-2: { type: string }
+    color.chart-3: { type: string }
+    color.chart-4: { type: string }
+    color.chart-5: { type: string }
+    color.chart-6: { type: string }
+    color.chart-7: { type: string }
+    color.chart-8: { type: string }
     radius.xs: { type: string }
     radius.sm: { type: string }
     radius.md: { type: string }
@@ -10781,6 +11167,14 @@ kind: Telo.KeyedTranslations
 metadata: { name: Translations }
 keys:
   loading: { message: Loading…, description: Drawn while a read has not answered yet. }
+  lastRead:
+    message: "Last read {$time}"
+    values: { time: { type: string } }
+    description: Drawn under what a failed refresh left shown, saying when it was read. `time` is a time of day, with the date where it is not today's.
+  parameterIgnored:
+    message: "The address asks for “{$value}”, which is not offered here. It is ignored."
+    values: { value: { type: string } }
+    description: Drawn under a field whose value in the page's address does not fit it. `value` is the text of the address.
   noRows:
     message: No rows.
     description: Drawn where a listing's records would be when it has none.
@@ -10945,8 +11339,8 @@ keys:
   defaultPreset: { message: Default, description: Beside the date range preset a control starts at. }
   makeDefaultPreset: { message: Make default, description: "Makes a date range preset the one the viewer's controls start at." }
   resetDefaultPreset: { message: Reset default, description: "Makes the presets' own default the one the viewer's controls start at again." }
-  presetTooLong: { message: Longer than the longest range allowed, description: Why a date range preset cannot be chosen. }
-  presetOpenEnded: { message: Needs both a start and an end, description: Why a date range preset with an open end cannot be chosen. }
+  presetTooLong: { message: Longer than the longest range allowed, description: Why a date range or a preset of one cannot be chosen. }
+  presetOpenEnded: { message: Needs both a start and an end, description: Why a date range or a preset with an open end cannot be chosen. }
   presetEmpty: { message: Holds no day, description: Why a date range preset ending before it starts cannot be chosen. }
   previousRange: { message: Previous period, description: Moves a date range back by its length. }
   nextRange: { message: Next period, description: Moves a date range forward by its length. }
@@ -11325,16 +11719,84 @@ keys:
   rowActionsMenu:
     message: "Actions"
     description: "Names the button that opens a record's actions menu."
-  chartEmpty: { message: No data in this range., description: Drawn in place of a time series chart whose series hold no value. }
+  chartEmpty: { message: Nothing to show., description: Drawn in place of a chart whose rows hold nothing to draw. }
   chartPlot:
-    message: "Chart of {$count} series. Left and right arrows move the readout, plus and minus zoom, Escape clears it."
+    message: "Chart, values: {$count}. Arrow keys read them, Enter selects one, plus and minus zoom, Escape stops reading."
     values: { count: { type: integer } }
-    description: Names the plot of a time series chart for assistive technology and says how to use it from the keyboard.
-  chartSeries: { message: Series, description: Names the list of toggles that hide and show the series of a time series chart. }
-  chartReadout: { message: Readout, description: "Names the readout of a time series chart, listing every series' value at one time." }
-  chartNoValue: { message: No value, description: A series' value in a chart's readout where it has none at that time. }
-  chartSeriesUntitled: { message: "Series {$number}", values: { number: { type: integer } }, description: Names a series of a time series chart that has no labels. }
-  chartResetZoom: { message: Reset zoom, description: Returns a time series chart to the whole range. }
+    description: Names a chart for assistive technology and says how it is used from the keyboard.
+  chartNoValue: { message: No value, description: Said of a series in a chart's tooltip where it has no value at the place read. }
+  chartSelected: { message: selected, description: "Said after a value of a chart that is the selected one, as in `North, 40, selected`." }
+  chartResetZoom: { message: Reset zoom, description: Returns a chart to the whole range. }
+  chartClearSelection: { message: Clear selection, description: Clears what was selected on a chart. }
+  chartMenu: { message: Chart options, description: Names the button opening what can be done with a chart. }
+  chartTable: { message: Values of the chart, description: Names the table showing a chart's values in place of its picture. }
+  chartShowTable: { message: Show as table, description: Shows a chart's values as a table. }
+  chartShowPicture: { message: Show as chart, description: Shows the chart again in place of its table. }
+  chartDownloadRows: { message: Download as CSV, description: Saves a chart's values as a CSV file. }
+  chartDownloadPicture: { message: Download as SVG, description: Saves a chart's picture as an SVG file. }
+  chartFullScreen: { message: Full screen, description: Shows a chart on the whole screen. }
+  chartLeaveFullScreen: { message: Leave full screen, description: Returns a chart shown on the whole screen to its page. }
+  chartPressSelect: { message: Select, description: "Offered where pressing a value of a chart could select it or open something: selects it." }
+  chartPressOpen: { message: Open, description: "Offered where pressing a value of a chart could select it or open something: opens it." }
+  chartSelectionType:
+    message: "This chart selects {$selected}, and `{$parameter}` takes {$taken}."
+    values: { selected: { type: string }, parameter: { type: string }, taken: { type: string } }
+    description: "Shown on a chart whose pressed or marked value is of another type than the parameter it is written to; `selected` and `taken` are the `chartTakes…` words."
+  chartSelectionValue:
+    message: "`{$parameter}` does not take {$value}."
+    values: { parameter: { type: string }, value: { type: string } }
+    description: Shown on a chart whose pressed or marked value the parameter it is written to does not admit.
+  chartTakesNumber: { message: a number, description: "What a chart selects or a parameter takes, as the object of `chartSelectionType`." }
+  chartTakesInteger: { message: a whole number, description: "What a chart selects or a parameter takes, as the object of `chartSelectionType`." }
+  chartTakesText: { message: text, description: "What a chart selects or a parameter takes, as the object of `chartSelectionType`." }
+  chartTakesBoolean: { message: true or false, description: "What a chart selects or a parameter takes, as the object of `chartSelectionType`." }
+  chartTakesDate: { message: a date, description: "What a chart selects or a parameter takes, as the object of `chartSelectionType`." }
+  chartTakesInstant: { message: a date and time, description: "What a chart selects or a parameter takes, as the object of `chartSelectionType`." }
+  chartX: { message: Horizontal value, description: "Heads what a chart draws from left to right, where nothing names it." }
+  chartY: { message: Vertical value, description: "Heads what a chart draws from bottom to top, where nothing names it." }
+  chartSecondY: { message: Other edge, description: "Heads the second edge of a band drawn on a chart, where nothing names it." }
+  chartColor: { message: Colour, description: "Heads what the colours of a chart stand for, where nothing names it." }
+  chartSize: { message: Size, description: "Heads what the size of a chart's dots stands for, where nothing names it." }
+  chartAngle: { message: Share, description: "Heads what the width of a pie chart's slices stands for, where nothing names it." }
+  chartText: { message: Text, description: "Heads the words written on a chart, where nothing names them." }
+  chartOpen: { message: Open, description: The first price of a period. }
+  chartHigh: { message: High, description: The highest price of a period. }
+  chartLow: { message: Low, description: The lowest price of a period. }
+  chartClose: { message: Close, description: The last price of a period. }
+  chartHighest: { message: Highest, description: The upper end of a box plot without its outliers. }
+  chartUpperQuartile: { message: Upper quartile, description: The value three quarters of a box plot's values are below. }
+  chartMedian: { message: Median, description: The middle one of a box plot's values. }
+  chartLowerQuartile: { message: Lower quartile, description: The value a quarter of a box plot's values are below. }
+  chartLowest: { message: Lowest, description: The lower end of a box plot without its outliers. }
+  chartValue: { message: Value, description: "Heads the figure a chart shows, where nothing names it." }
+  chartCategory: { message: Category, description: "Heads what a part of a chart is about, where nothing names it." }
+  chartLevel: { message: Level, description: "Heads one level of a chart of parts within parts, where nothing names it." }
+  chartSource: { message: From, description: Heads where a flow of a chart starts. }
+  chartTarget: { message: To, description: Heads where a flow of a chart ends. }
+  chartKey: { message: Area, description: "Heads which area of a map a value is about, where nothing names it." }
+  chartComparedTo: { message: Before, description: Heads the earlier figure another is compared with. }
+  chartChange: { message: Change, description: Heads by how much a figure differs from the earlier one. }
+  chartKept: { message: Kept, description: Heads the share of a funnel's step that reached the next one. }
+  chartIncrease:
+    message: "{$change} more than {$before}"
+    values: { change: { type: number }, before: { type: number } }
+    description: Says by how much a figure grew.
+  chartDecrease:
+    message: "{$change} less than {$before}"
+    values: { change: { type: number }, before: { type: number } }
+    description: Says by how much a figure fell.
+  chartUnchanged:
+    message: "Same as before, {$before}"
+    values: { before: { type: number } }
+    description: Says that a figure did not change.
+  chartMoreRows:
+    message: { plural: count, cases: { one: "{$count} more row", other: "{$count} more rows" } }
+    values: { count: { type: integer } }
+    description: Says how many rows of a chart's table there was no room for.
+  chartMoreColumns:
+    message: { plural: count, cases: { one: "{$count} more column", other: "{$count} more columns" } }
+    values: { count: { type: integer } }
+    description: Says how many columns of a chart's table there was no room for.
   entryKey: { message: Key, description: Names the key box of one row of a key-value or repeater field. }
   entryValue: { message: Value, description: Names the value control of one row of a key-value field. }
   addEntry: { message: Add entry, description: The button adding a row to a key-value or repeater field. }

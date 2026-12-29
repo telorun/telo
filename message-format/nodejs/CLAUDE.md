@@ -52,7 +52,7 @@ How a tag resolves:
 
 ## The vectors
 
-`message-format/conformance/` holds one vector set, read by `conformance/vector-runner.ts` here and `rust/tests/conformance.rs` there. Both pin the row count of every set, plus 12 396 expanded CLDR samples.
+`message-format/conformance/` holds one vector set, read by `conformance/vector-runner.ts` here and `rust/tests/conformance.rs` there. Both pin the row count of every set, plus 12 396 expanded CLDR samples. `decimals.json` runs through `runDecimalVectors`, apart from `runVectors`, so a browser entry need not export the number primitives.
 - **The runner takes the core as a parameter and reads no file**, so a browser entry that inlines the core runs the same rows. Load them with `conformance/load-vectors.ts` or any other way, then call `runVectors(core, vectors)`.
 - **Its blind spot** is a row rewritten in place, which shows up as a fixture diff. A row that goes missing fails the count pin.
 
@@ -68,6 +68,6 @@ How a tag resolves:
 | Rule grammar and evaluation | `src/plural-rule.ts` |
 | Operands | `src/plural-operands.ts` |
 | The pattern subset | `src/decimal-pattern.ts` |
-| Rounding, grouping, digits | `src/number-format.ts` |
+| Rounding, grouping, digits | `src/number-format.ts`; `formatDecimal` for a caller placing the number in its own pattern |
 | Selection and formatting | `src/message-format.ts` |
 | RFC 4647 | `src/language-lookup.ts` |

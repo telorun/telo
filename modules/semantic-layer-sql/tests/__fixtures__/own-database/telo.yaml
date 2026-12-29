@@ -1,0 +1,22 @@
+kind: Telo.Library
+metadata:
+  name: OwnDatabase
+  version: 1.0.0
+  description: >-
+    Test fixture: a schema and its table on the library's own connection, which is named `db`
+    as an application's may be.
+imports: { SQLite: ../../../../sqlite }
+exports: { resources: [tables, orders] }
+---
+kind: SQLite.Connection
+metadata: { name: db }
+---
+kind: SQLite.Table
+metadata: { name: orders }
+table: orders
+columns: { region: { type: text } }
+---
+kind: SQLite.Schema
+metadata: { name: tables }
+connection: !ref db
+tables: [!ref orders]

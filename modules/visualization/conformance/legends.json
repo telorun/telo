@@ -1,0 +1,746 @@
+[
+  {
+    "id": "below",
+    "about": "A legend below the plot takes three tenths of the height at most. The entries it has no room for are left out, and how many they are stands after the last one.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {"day": {"type": "string", "title": "Day"}, "n": {"type": "number", "title": "Load"}, "team": {"type": "string", "title": "Team"}}
+      },
+      "rows": [
+        {"day": "D1", "n": 1, "team": "Team 1"},
+        {"day": "D2", "n": 2, "team": "Team 2"},
+        {"day": "D1", "n": 3, "team": "Team 3"},
+        {"day": "D2", "n": 4, "team": "Team 4"},
+        {"day": "D1", "n": 5, "team": "Team 5"},
+        {"day": "D2", "n": 6, "team": "Team 6"},
+        {"day": "D1", "n": 7, "team": "Team 7"},
+        {"day": "D2", "n": 8, "team": "Team 8"},
+        {"day": "D1", "n": 9, "team": "Team 9"},
+        {"day": "D2", "n": 10, "team": "Team 10"},
+        {"day": "D1", "n": 11, "team": "Team 11"},
+        {"day": "D2", "n": 12, "team": "Team 12"},
+        {"day": "D1", "n": 13, "team": "Team 13"},
+        {"day": "D2", "n": 14, "team": "Team 14"},
+        {"day": "D1", "n": 15, "team": "Team 15"},
+        {"day": "D2", "n": 16, "team": "Team 16"},
+        {"day": "D1", "n": 17, "team": "Team 17"},
+        {"day": "D2", "n": 18, "team": "Team 18"},
+        {"day": "D1", "n": 19, "team": "Team 19"},
+        {"day": "D2", "n": 20, "team": "Team 20"},
+        {"day": "D1", "n": 21, "team": "Team 21"},
+        {"day": "D2", "n": 22, "team": "Team 22"},
+        {"day": "D1", "n": 23, "team": "Team 23"},
+        {"day": "D2", "n": 24, "team": "Team 24"}
+      ],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "legend": "bottom",
+        "marks": [
+          {
+            "kind": "Visualization.PointMark",
+            "x": {"expression": "row.day", "chain": {"root": "row", "path": ["day"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}},
+            "color": {"expression": "row.team", "chain": {"root": "row", "path": ["team"]}}
+          }
+        ]
+      },
+      "width": 340,
+      "height": 260
+    },
+    "texts": [
+      ["D1", 400, 10],
+      ["D2", 400, 10],
+      ["0", 400, 5],
+      ["5", 400, 5],
+      ["10", 400, 10],
+      ["15", 400, 10],
+      ["20", 400, 10],
+      ["25", 400, 10],
+      ["Day", 600, 18],
+      ["Load", 600, 24],
+      ["Team", 600, 24],
+      ["Team 1", 400, 30],
+      ["Team 2", 400, 30],
+      ["Team 3", 400, 30],
+      ["Team 4", 400, 30],
+      ["Team 5", 400, 30],
+      ["Team 6", 400, 30],
+      ["Team 7", 400, 30],
+      ["Team 8", 400, 30],
+      ["Team 9", 400, 30],
+      ["Team 10", 400, 35],
+      ["Team 11", 400, 35],
+      ["Team 12", 400, 35],
+      ["Team 13", 400, 35],
+      ["Team 14", 400, 35],
+      ["Team 15", 400, 35],
+      ["Team 16", 400, 35],
+      ["Team 17", 400, 35],
+      ["Team 18", 400, 35],
+      ["Team 19", 400, 35],
+      ["Team 20", 400, 35],
+      ["Team 21", 400, 35],
+      ["Team 22", 400, 35],
+      ["Team 23", 400, 35],
+      ["Team 24", 400, 35],
+      ["+24", 400, 15]
+    ],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "grid",
+          "children": [
+            {"type": "path", "d": "M39.5,145L331,145", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M39.5,118.05L331,118.05", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M39.5,91.1L331,91.1", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M39.5,64.15L331,64.15", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M39.5,37.2L331,37.2", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M39.5,10.25L331,10.25", "stroke": "grid", "strokeWidth": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M115.5,139.61a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#111111", "opacity": 0.8, "datum": 0},
+            {"type": "path", "d": "M248,134.22a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#222222", "opacity": 0.8, "datum": 1},
+            {"type": "path", "d": "M115.5,128.83a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#333333", "opacity": 0.8, "datum": 2},
+            {"type": "path", "d": "M248,123.44a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#444444", "opacity": 0.8, "datum": 3},
+            {"type": "path", "d": "M115.5,118.05a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#111111", "opacity": 0.8, "datum": 4},
+            {"type": "path", "d": "M248,112.66a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#222222", "opacity": 0.8, "datum": 5},
+            {"type": "path", "d": "M115.5,107.27a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#333333", "opacity": 0.8, "datum": 6},
+            {"type": "path", "d": "M248,101.88a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#444444", "opacity": 0.8, "datum": 7},
+            {"type": "path", "d": "M115.5,96.49a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#111111", "opacity": 0.8, "datum": 8},
+            {"type": "path", "d": "M248,91.1a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#222222", "opacity": 0.8, "datum": 9},
+            {"type": "path", "d": "M115.5,85.71a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#333333", "opacity": 0.8, "datum": 10},
+            {"type": "path", "d": "M248,80.32a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#444444", "opacity": 0.8, "datum": 11},
+            {"type": "path", "d": "M115.5,74.93a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#111111", "opacity": 0.8, "datum": 12},
+            {"type": "path", "d": "M248,69.54a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#222222", "opacity": 0.8, "datum": 13},
+            {"type": "path", "d": "M115.5,64.15a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#333333", "opacity": 0.8, "datum": 14},
+            {"type": "path", "d": "M248,58.76a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#444444", "opacity": 0.8, "datum": 15},
+            {"type": "path", "d": "M115.5,53.37a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#111111", "opacity": 0.8, "datum": 16},
+            {"type": "path", "d": "M248,47.98a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#222222", "opacity": 0.8, "datum": 17},
+            {"type": "path", "d": "M115.5,42.59a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#333333", "opacity": 0.8, "datum": 18},
+            {"type": "path", "d": "M248,37.2a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#444444", "opacity": 0.8, "datum": 19},
+            {"type": "path", "d": "M115.5,31.81a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#111111", "opacity": 0.8, "datum": 20},
+            {"type": "path", "d": "M248,26.42a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#222222", "opacity": 0.8, "datum": 21},
+            {"type": "path", "d": "M115.5,21.03a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#333333", "opacity": 0.8, "datum": 22},
+            {"type": "path", "d": "M248,15.64a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#444444", "opacity": 0.8, "datum": 23}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M39.5,145L331,145", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "D1", "x": 119, "y": 163.75, "anchor": "middle", "fill": "muted"},
+            {"type": "text", "text": "D2", "x": 251.5, "y": 163.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M39.5,10.25L39.5,145", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M39.5,145L34.5,145", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "0", "x": 30.5, "y": 148.5, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M39.5,118.05L34.5,118.05", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "5", "x": 30.5, "y": 121.55, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M39.5,91.1L34.5,91.1", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "10", "x": 30.5, "y": 94.6, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M39.5,64.15L34.5,64.15", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "15", "x": 30.5, "y": 67.65, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M39.5,37.2L34.5,37.2", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "20", "x": 30.5, "y": 40.7, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M39.5,10.25L34.5,10.25", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "25", "x": 30.5, "y": 13.75, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Day", "x": 185.25, "y": 180.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Load", "x": 13.75, "y": 77.63, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "legend",
+          "children": [
+            {"type": "text", "text": "Team", "x": 4, "y": 200.75, "weight": 600, "fill": "text"},
+            {
+              "type": "group",
+              "part": "legend-entry",
+              "series": "Team 1",
+              "children": [
+                {"type": "rectangle", "x": 4, "y": 207.25, "width": 10, "height": 10, "fill": "#111111"},
+                {"type": "text", "text": "Team 1", "x": 20, "y": 215.75, "fill": "text"}
+              ]
+            },
+            {
+              "type": "group",
+              "part": "legend-entry",
+              "series": "Team 2",
+              "children": [
+                {"type": "rectangle", "x": 66, "y": 207.25, "width": 10, "height": 10, "fill": "#222222"},
+                {"type": "text", "text": "Team 2", "x": 82, "y": 215.75, "fill": "text"}
+              ]
+            },
+            {
+              "type": "group",
+              "part": "legend-entry",
+              "series": "Team 3",
+              "children": [
+                {"type": "rectangle", "x": 128, "y": 207.25, "width": 10, "height": 10, "fill": "#333333"},
+                {"type": "text", "text": "Team 3", "x": 144, "y": 215.75, "fill": "text"}
+              ]
+            },
+            {
+              "type": "group",
+              "part": "legend-entry",
+              "series": "Team 4",
+              "children": [
+                {"type": "rectangle", "x": 190, "y": 207.25, "width": 10, "height": 10, "fill": "#444444"},
+                {"type": "text", "text": "Team 4", "x": 206, "y": 215.75, "fill": "text"}
+              ]
+            },
+            {
+              "type": "group",
+              "part": "legend-entry",
+              "series": "Team 5",
+              "children": [
+                {"type": "rectangle", "x": 252, "y": 207.25, "width": 10, "height": 10, "fill": "#111111"},
+                {"type": "text", "text": "Team 5", "x": 268, "y": 215.75, "fill": "text"}
+              ]
+            },
+            {
+              "type": "group",
+              "part": "legend-entry",
+              "series": "Team 6",
+              "children": [
+                {"type": "rectangle", "x": 4, "y": 219.75, "width": 10, "height": 10, "fill": "#222222"},
+                {"type": "text", "text": "Team 6", "x": 20, "y": 228.25, "fill": "text"}
+              ]
+            },
+            {
+              "type": "group",
+              "part": "legend-entry",
+              "series": "Team 7",
+              "children": [
+                {"type": "rectangle", "x": 66, "y": 219.75, "width": 10, "height": 10, "fill": "#333333"},
+                {"type": "text", "text": "Team 7", "x": 82, "y": 228.25, "fill": "text"}
+              ]
+            },
+            {
+              "type": "group",
+              "part": "legend-entry",
+              "series": "Team 8",
+              "children": [
+                {"type": "rectangle", "x": 128, "y": 219.75, "width": 10, "height": 10, "fill": "#444444"},
+                {"type": "text", "text": "Team 8", "x": 144, "y": 228.25, "fill": "text"}
+              ]
+            },
+            {
+              "type": "group",
+              "part": "legend-entry",
+              "series": "Team 9",
+              "children": [
+                {"type": "rectangle", "x": 190, "y": 219.75, "width": 10, "height": 10, "fill": "#111111"},
+                {"type": "text", "text": "Team 9", "x": 206, "y": 228.25, "fill": "text"}
+              ]
+            },
+            {
+              "type": "group",
+              "part": "legend-entry",
+              "series": "Team 10",
+              "children": [
+                {"type": "rectangle", "x": 252, "y": 219.75, "width": 10, "height": 10, "fill": "#222222"},
+                {"type": "text", "text": "Team 10", "x": 268, "y": 228.25, "fill": "text"}
+              ]
+            },
+            {
+              "type": "group",
+              "part": "legend-entry",
+              "series": "Team 11",
+              "children": [
+                {"type": "rectangle", "x": 4, "y": 232.25, "width": 10, "height": 10, "fill": "#333333"},
+                {"type": "text", "text": "Team 11", "x": 20, "y": 240.75, "fill": "text"}
+              ]
+            },
+            {
+              "type": "group",
+              "part": "legend-entry",
+              "series": "Team 12",
+              "children": [
+                {"type": "rectangle", "x": 71, "y": 232.25, "width": 10, "height": 10, "fill": "#444444"},
+                {"type": "text", "text": "Team 12", "x": 87, "y": 240.75, "fill": "text"}
+              ]
+            },
+            {
+              "type": "group",
+              "part": "legend-entry",
+              "series": "Team 13",
+              "children": [
+                {"type": "rectangle", "x": 138, "y": 232.25, "width": 10, "height": 10, "fill": "#111111"},
+                {"type": "text", "text": "Team 13", "x": 154, "y": 240.75, "fill": "text"}
+              ]
+            },
+            {
+              "type": "group",
+              "part": "legend-entry",
+              "series": "Team 14",
+              "children": [
+                {"type": "rectangle", "x": 205, "y": 232.25, "width": 10, "height": 10, "fill": "#222222"},
+                {"type": "text", "text": "Team 14", "x": 221, "y": 240.75, "fill": "text"}
+              ]
+            },
+            {
+              "type": "group",
+              "part": "legend-entry",
+              "series": "Team 15",
+              "children": [
+                {"type": "rectangle", "x": 272, "y": 232.25, "width": 10, "height": 10, "fill": "#333333"},
+                {"type": "text", "text": "Team 15", "x": 288, "y": 240.75, "fill": "text"}
+              ]
+            },
+            {
+              "type": "group",
+              "part": "legend-entry",
+              "series": "Team 16",
+              "children": [
+                {"type": "rectangle", "x": 4, "y": 244.75, "width": 10, "height": 10, "fill": "#444444"},
+                {"type": "text", "text": "Team 16", "x": 20, "y": 253.25, "fill": "text"}
+              ]
+            },
+            {
+              "type": "group",
+              "part": "legend-entry",
+              "series": "Team 17",
+              "children": [
+                {"type": "rectangle", "x": 71, "y": 244.75, "width": 10, "height": 10, "fill": "#111111"},
+                {"type": "text", "text": "Team 17", "x": 87, "y": 253.25, "fill": "text"}
+              ]
+            },
+            {
+              "type": "group",
+              "part": "legend-entry",
+              "series": "Team 18",
+              "children": [
+                {"type": "rectangle", "x": 138, "y": 244.75, "width": 10, "height": 10, "fill": "#222222"},
+                {"type": "text", "text": "Team 18", "x": 154, "y": 253.25, "fill": "text"}
+              ]
+            },
+            {
+              "type": "group",
+              "part": "legend-entry",
+              "series": "Team 19",
+              "children": [
+                {"type": "rectangle", "x": 205, "y": 244.75, "width": 10, "height": 10, "fill": "#333333"},
+                {"type": "text", "text": "Team 19", "x": 221, "y": 253.25, "fill": "text"}
+              ]
+            },
+            {"type": "text", "text": "+5", "x": 272, "y": 253.25, "fill": "muted"}
+          ]
+        }
+      ],
+      "legend": {
+        "title": "Team",
+        "entries": [
+          {"series": "Team 1", "label": "Team 1", "color": "#111111", "hidden": false},
+          {"series": "Team 2", "label": "Team 2", "color": "#222222", "hidden": false},
+          {"series": "Team 3", "label": "Team 3", "color": "#333333", "hidden": false},
+          {"series": "Team 4", "label": "Team 4", "color": "#444444", "hidden": false},
+          {"series": "Team 5", "label": "Team 5", "color": "#111111", "hidden": false},
+          {"series": "Team 6", "label": "Team 6", "color": "#222222", "hidden": false},
+          {"series": "Team 7", "label": "Team 7", "color": "#333333", "hidden": false},
+          {"series": "Team 8", "label": "Team 8", "color": "#444444", "hidden": false},
+          {"series": "Team 9", "label": "Team 9", "color": "#111111", "hidden": false},
+          {"series": "Team 10", "label": "Team 10", "color": "#222222", "hidden": false},
+          {"series": "Team 11", "label": "Team 11", "color": "#333333", "hidden": false},
+          {"series": "Team 12", "label": "Team 12", "color": "#444444", "hidden": false},
+          {"series": "Team 13", "label": "Team 13", "color": "#111111", "hidden": false},
+          {"series": "Team 14", "label": "Team 14", "color": "#222222", "hidden": false},
+          {"series": "Team 15", "label": "Team 15", "color": "#333333", "hidden": false},
+          {"series": "Team 16", "label": "Team 16", "color": "#444444", "hidden": false},
+          {"series": "Team 17", "label": "Team 17", "color": "#111111", "hidden": false},
+          {"series": "Team 18", "label": "Team 18", "color": "#222222", "hidden": false},
+          {"series": "Team 19", "label": "Team 19", "color": "#333333", "hidden": false},
+          {"series": "Team 20", "label": "Team 20", "color": "#444444", "hidden": false},
+          {"series": "Team 21", "label": "Team 21", "color": "#111111", "hidden": false},
+          {"series": "Team 22", "label": "Team 22", "color": "#222222", "hidden": false},
+          {"series": "Team 23", "label": "Team 23", "color": "#333333", "hidden": false},
+          {"series": "Team 24", "label": "Team 24", "color": "#444444", "hidden": false}
+        ],
+        "ramp": null
+      }
+    }
+  },
+  {
+    "id": "below-long-names",
+    "about": "The count takes the room it needs from the entries of the last line, the first of which stays.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {"day": {"type": "string", "title": "Day"}, "n": {"type": "number", "title": "Load"}, "team": {"type": "string", "title": "Team"}}
+      },
+      "rows": [
+        {"day": "D1", "n": 1, "team": "A long name 1"},
+        {"day": "D1", "n": 2, "team": "A long name 2"},
+        {"day": "D1", "n": 3, "team": "A long name 3"},
+        {"day": "D1", "n": 4, "team": "A long name 4"},
+        {"day": "D1", "n": 5, "team": "A long name 5"},
+        {"day": "D1", "n": 6, "team": "A long name 6"},
+        {"day": "D1", "n": 7, "team": "A long name 7"},
+        {"day": "D1", "n": 8, "team": "A long name 8"}
+      ],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "legend": "bottom",
+        "marks": [
+          {
+            "kind": "Visualization.PointMark",
+            "x": {"expression": "row.day", "chain": {"root": "row", "path": ["day"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}},
+            "color": {"expression": "row.team", "chain": {"root": "row", "path": ["team"]}}
+          }
+        ]
+      },
+      "width": 110
+    },
+    "texts": [
+      ["D1", 400, 10],
+      ["0", 400, 5],
+      ["5", 400, 5],
+      ["10", 400, 10],
+      ["Day", 600, 18],
+      ["Load", 600, 24],
+      ["Team", 600, 24],
+      ["A long name 1", 400, 65],
+      ["A long name 2", 400, 65],
+      ["A long name 3", 400, 65],
+      ["A long name 4", 400, 65],
+      ["A long name 5", 400, 65],
+      ["A long name 6", 400, 65],
+      ["A long name 7", 400, 65],
+      ["A long name 8", 400, 65],
+      ["+8", 400, 10]
+    ],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "grid",
+          "children": [
+            {"type": "path", "d": "M39.5,62.5L101,62.5", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M39.5,36.38L101,36.38", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M39.5,10.25L101,10.25", "stroke": "grid", "strokeWidth": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M66.75,57.28a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#111111", "opacity": 0.8, "datum": 0},
+            {"type": "path", "d": "M66.75,52.05a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#222222", "opacity": 0.8, "datum": 1},
+            {"type": "path", "d": "M66.75,46.83a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#333333", "opacity": 0.8, "datum": 2},
+            {"type": "path", "d": "M66.75,41.6a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#444444", "opacity": 0.8, "datum": 3},
+            {"type": "path", "d": "M66.75,36.38a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#111111", "opacity": 0.8, "datum": 4},
+            {"type": "path", "d": "M66.75,31.15a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#222222", "opacity": 0.8, "datum": 5},
+            {"type": "path", "d": "M66.75,25.93a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#333333", "opacity": 0.8, "datum": 6},
+            {"type": "path", "d": "M66.75,20.7a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#444444", "opacity": 0.8, "datum": 7}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M39.5,62.5L101,62.5", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "D1", "x": 70.25, "y": 81.25, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M39.5,10.25L39.5,62.5", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M39.5,62.5L34.5,62.5", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "0", "x": 30.5, "y": 66, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M39.5,36.38L34.5,36.38", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "5", "x": 30.5, "y": 39.88, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M39.5,10.25L34.5,10.25", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "10", "x": 30.5, "y": 13.75, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Day", "x": 70.25, "y": 97.75, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Load", "x": 13.75, "y": 36.38, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "legend",
+          "children": [
+            {"type": "text", "text": "Team", "x": 4, "y": 118.25, "weight": 600, "fill": "text"},
+            {
+              "type": "group",
+              "part": "legend-entry",
+              "series": "A long name 1",
+              "children": [
+                {"type": "rectangle", "x": 4, "y": 124.75, "width": 10, "height": 10, "fill": "#111111"},
+                {"type": "text", "text": "A long name…", "x": 20, "y": 133.25, "fill": "text"}
+              ]
+            },
+            {"type": "text", "text": "+7", "x": 96, "y": 133.25, "fill": "muted"}
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "beside",
+    "about": "Beside the plot the count stands on the last line there is room for.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {"day": {"type": "string", "title": "Day"}, "n": {"type": "number", "title": "Load"}, "team": {"type": "string", "title": "Team"}}
+      },
+      "rows": [
+        {"day": "D1", "n": 1, "team": "Team 1"},
+        {"day": "D2", "n": 2, "team": "Team 2"},
+        {"day": "D1", "n": 3, "team": "Team 3"},
+        {"day": "D2", "n": 4, "team": "Team 4"},
+        {"day": "D1", "n": 5, "team": "Team 5"},
+        {"day": "D2", "n": 6, "team": "Team 6"},
+        {"day": "D1", "n": 7, "team": "Team 7"},
+        {"day": "D2", "n": 8, "team": "Team 8"},
+        {"day": "D1", "n": 9, "team": "Team 9"},
+        {"day": "D2", "n": 10, "team": "Team 10"},
+        {"day": "D1", "n": 11, "team": "Team 11"},
+        {"day": "D2", "n": 12, "team": "Team 12"},
+        {"day": "D1", "n": 13, "team": "Team 13"},
+        {"day": "D2", "n": 14, "team": "Team 14"},
+        {"day": "D1", "n": 15, "team": "Team 15"},
+        {"day": "D2", "n": 16, "team": "Team 16"},
+        {"day": "D1", "n": 17, "team": "Team 17"},
+        {"day": "D2", "n": 18, "team": "Team 18"},
+        {"day": "D1", "n": 19, "team": "Team 19"},
+        {"day": "D2", "n": 20, "team": "Team 20"},
+        {"day": "D1", "n": 21, "team": "Team 21"},
+        {"day": "D2", "n": 22, "team": "Team 22"},
+        {"day": "D1", "n": 23, "team": "Team 23"},
+        {"day": "D2", "n": 24, "team": "Team 24"}
+      ],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "marks": [
+          {
+            "kind": "Visualization.PointMark",
+            "x": {"expression": "row.day", "chain": {"root": "row", "path": ["day"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}},
+            "color": {"expression": "row.team", "chain": {"root": "row", "path": ["team"]}}
+          }
+        ]
+      }
+    },
+    "texts": [
+      ["D1", 400, 10],
+      ["D2", 400, 10],
+      ["0", 400, 5],
+      ["20", 400, 10],
+      ["40", 400, 10],
+      ["Day", 600, 18],
+      ["Load", 600, 24],
+      ["Team", 600, 24],
+      ["Team 1", 400, 30],
+      ["Team 2", 400, 30],
+      ["Team 3", 400, 30],
+      ["Team 4", 400, 30],
+      ["Team 5", 400, 30],
+      ["Team 6", 400, 30],
+      ["Team 7", 400, 30],
+      ["Team 8", 400, 30],
+      ["Team 9", 400, 30],
+      ["Team 10", 400, 35],
+      ["Team 11", 400, 35],
+      ["Team 12", 400, 35],
+      ["Team 13", 400, 35],
+      ["Team 14", 400, 35],
+      ["Team 15", 400, 35],
+      ["Team 16", 400, 35],
+      ["Team 17", 400, 35],
+      ["Team 18", 400, 35],
+      ["Team 19", 400, 35],
+      ["Team 20", 400, 35],
+      ["Team 21", 400, 35],
+      ["Team 22", 400, 35],
+      ["Team 23", 400, 35],
+      ["Team 24", 400, 35],
+      ["+24", 400, 15]
+    ],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "grid",
+          "children": [
+            {"type": "path", "d": "M39.5,98L164,98", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M39.5,54.13L164,54.13", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M39.5,10.25L164,10.25", "stroke": "grid", "strokeWidth": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M69.95,95.81a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#111111", "opacity": 0.8, "datum": 0},
+            {"type": "path", "d": "M126.55,93.61a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#222222", "opacity": 0.8, "datum": 1},
+            {"type": "path", "d": "M69.95,91.42a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#333333", "opacity": 0.8, "datum": 2},
+            {"type": "path", "d": "M126.55,89.23a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#444444", "opacity": 0.8, "datum": 3},
+            {"type": "path", "d": "M69.95,87.03a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#111111", "opacity": 0.8, "datum": 4},
+            {"type": "path", "d": "M126.55,84.84a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#222222", "opacity": 0.8, "datum": 5},
+            {"type": "path", "d": "M69.95,82.64a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#333333", "opacity": 0.8, "datum": 6},
+            {"type": "path", "d": "M126.55,80.45a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#444444", "opacity": 0.8, "datum": 7},
+            {"type": "path", "d": "M69.95,78.26a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#111111", "opacity": 0.8, "datum": 8},
+            {"type": "path", "d": "M126.55,76.06a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#222222", "opacity": 0.8, "datum": 9},
+            {"type": "path", "d": "M69.95,73.87a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#333333", "opacity": 0.8, "datum": 10},
+            {"type": "path", "d": "M126.55,71.68a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#444444", "opacity": 0.8, "datum": 11},
+            {"type": "path", "d": "M69.95,69.48a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#111111", "opacity": 0.8, "datum": 12},
+            {"type": "path", "d": "M126.55,67.29a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#222222", "opacity": 0.8, "datum": 13},
+            {"type": "path", "d": "M69.95,65.09a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#333333", "opacity": 0.8, "datum": 14},
+            {"type": "path", "d": "M126.55,62.9a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#444444", "opacity": 0.8, "datum": 15},
+            {"type": "path", "d": "M69.95,60.71a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#111111", "opacity": 0.8, "datum": 16},
+            {"type": "path", "d": "M126.55,58.51a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#222222", "opacity": 0.8, "datum": 17},
+            {"type": "path", "d": "M69.95,56.32a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#333333", "opacity": 0.8, "datum": 18},
+            {"type": "path", "d": "M126.55,54.13a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#444444", "opacity": 0.8, "datum": 19},
+            {"type": "path", "d": "M69.95,51.93a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#111111", "opacity": 0.8, "datum": 20},
+            {"type": "path", "d": "M126.55,49.74a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#222222", "opacity": 0.8, "datum": 21},
+            {"type": "path", "d": "M69.95,47.54a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#333333", "opacity": 0.8, "datum": 22},
+            {"type": "path", "d": "M126.55,45.35a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#444444", "opacity": 0.8, "datum": 23}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M39.5,98L164,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "D1", "x": 73.45, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "text", "text": "D2", "x": 130.05, "y": 116.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M39.5,10.25L39.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M39.5,98L34.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "0", "x": 30.5, "y": 101.5, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M39.5,54.13L34.5,54.13", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "20", "x": 30.5, "y": 57.63, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M39.5,10.25L34.5,10.25", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "40", "x": 30.5, "y": 13.75, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Day", "x": 101.75, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Load", "x": 13.75, "y": 54.13, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "legend",
+          "children": [
+            {"type": "text", "text": "Team", "x": 185, "y": 13.75, "weight": 600, "fill": "text"},
+            {
+              "type": "group",
+              "part": "legend-entry",
+              "series": "Team 1",
+              "children": [
+                {"type": "rectangle", "x": 185, "y": 20.25, "width": 10, "height": 10, "fill": "#111111"},
+                {"type": "text", "text": "Team 1", "x": 201, "y": 28.75, "fill": "text"}
+              ]
+            },
+            {
+              "type": "group",
+              "part": "legend-entry",
+              "series": "Team 2",
+              "children": [
+                {"type": "rectangle", "x": 185, "y": 32.75, "width": 10, "height": 10, "fill": "#222222"},
+                {"type": "text", "text": "Team 2", "x": 201, "y": 41.25, "fill": "text"}
+              ]
+            },
+            {
+              "type": "group",
+              "part": "legend-entry",
+              "series": "Team 3",
+              "children": [
+                {"type": "rectangle", "x": 185, "y": 45.25, "width": 10, "height": 10, "fill": "#333333"},
+                {"type": "text", "text": "Team 3", "x": 201, "y": 53.75, "fill": "text"}
+              ]
+            },
+            {
+              "type": "group",
+              "part": "legend-entry",
+              "series": "Team 4",
+              "children": [
+                {"type": "rectangle", "x": 185, "y": 57.75, "width": 10, "height": 10, "fill": "#444444"},
+                {"type": "text", "text": "Team 4", "x": 201, "y": 66.25, "fill": "text"}
+              ]
+            },
+            {
+              "type": "group",
+              "part": "legend-entry",
+              "series": "Team 5",
+              "children": [
+                {"type": "rectangle", "x": 185, "y": 70.25, "width": 10, "height": 10, "fill": "#111111"},
+                {"type": "text", "text": "Team 5", "x": 201, "y": 78.75, "fill": "text"}
+              ]
+            },
+            {
+              "type": "group",
+              "part": "legend-entry",
+              "series": "Team 6",
+              "children": [
+                {"type": "rectangle", "x": 185, "y": 82.75, "width": 10, "height": 10, "fill": "#222222"},
+                {"type": "text", "text": "Team 6", "x": 201, "y": 91.25, "fill": "text"}
+              ]
+            },
+            {
+              "type": "group",
+              "part": "legend-entry",
+              "series": "Team 7",
+              "children": [
+                {"type": "rectangle", "x": 185, "y": 95.25, "width": 10, "height": 10, "fill": "#333333"},
+                {"type": "text", "text": "Team 7", "x": 201, "y": 103.75, "fill": "text"}
+              ]
+            },
+            {
+              "type": "group",
+              "part": "legend-entry",
+              "series": "Team 8",
+              "children": [
+                {"type": "rectangle", "x": 185, "y": 107.75, "width": 10, "height": 10, "fill": "#444444"},
+                {"type": "text", "text": "Team 8", "x": 201, "y": 116.25, "fill": "text"}
+              ]
+            },
+            {"type": "text", "text": "+16", "x": 185, "y": 128.75, "fill": "muted"}
+          ]
+        }
+      ]
+    }
+  }
+]

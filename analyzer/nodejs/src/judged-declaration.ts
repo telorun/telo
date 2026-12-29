@@ -1,4 +1,5 @@
 import { scopeMemberOf } from "./scope-members.js";
+import type { JudgementRuleCost } from "./judgement-rules.js";
 import type { AnalysisDiagnostic } from "./types.js";
 
 /** The stamp marking the declaration a declaration judgement was asked about —
@@ -33,6 +34,11 @@ export interface JudgementReading {
    *  among them: read as a declaration of that library, never skipped as
    *  forwarded. Read by module instance and name, as the analysis judges copies. */
   readonly peer: (m: { readonly metadata?: unknown }) => boolean;
+  /** What the rules of the judged declaration spend. */
+  readonly ruleCost: JudgementRuleCost;
+  /** Set for the judgement of evaluated values: the codes of the rules it
+   *  judges, and nothing else. */
+  readonly onlyRules?: ReadonlySet<string>;
 }
 
 let reading: JudgementReading | undefined;
@@ -56,6 +62,18 @@ export function isUntrustedJudgement(m: unknown): boolean {
 /** The `lang:` an untrusted judged declaration's texts are written in. */
 export function untrustedJudgementLang(): string | null {
   return reading?.lang ?? null;
+}
+
+/** What the rules judging `m` spend, where it is the judged declaration or drawn
+ *  out of it: a rule not checked to its end is then an error at the document. */
+export function judgementRuleCost(m: unknown): JudgementRuleCost | undefined {
+  return reading !== undefined && isJudgedDeclaration(m) ? reading.ruleCost : undefined;
+}
+
+/** The codes of the rules a judgement of evaluated values judges — undefined
+ *  for any other run, which judges every one. */
+export function onlyRulesJudged(): ReadonlySet<string> | undefined {
+  return reading?.onlyRules;
 }
 
 /** Whether `m` is a declaration a judgement drew in as a group peer. */

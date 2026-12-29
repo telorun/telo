@@ -1,5 +1,5 @@
 import { analyzeLoadedGraph, Loader } from "@telorun/analyzer";
-import { formatDuration, isCelDuration, type PreparedDeclarationResult, type ResourceContext } from "@telorun/sdk";
+import { CelCostBudget, formatDuration, isCelDuration, type PreparedDeclarationResult, type ResourceContext } from "@telorun/sdk";
 import * as fs from "fs/promises";
 import * as os from "os";
 import * as path from "path";
@@ -138,6 +138,238 @@ describe("a co-referrer clash", () => {
   });
 });
 
+describe("a finding about a rule of a kind", () => {
+  it("names the rule, and no other finding does", async () => {
+    const found = async (name: string, extra = "") =>
+      (await prepare("app", `kind: Acme.Rule\nmetadata: { name: judged }\nname: ${name}\n${extra}`)).diagnostics
+        .filter((d) => d.pointer !== undefined)
+        .map(({ code, rule }) => ({ code, rule }));
+    expect(await found("dup")).toEqual([{ code: "RESOURCE_RULE_VIOLATED", rule: "RULE_NAME_DUPLICATE" }]);
+    expect(await found("board")).toEqual([{ code: "REFERRER_RULE_VIOLATED", rule: "RULE_NAMED_BOARD" }]);
+    expect(await found("other", "args: 7\n")).toEqual([{ code: "SCHEMA_VIOLATION", rule: undefined }]);
+  });
+});
+
+describe("what a stored document's expressions may cost", () => {
+  /** A hundred million steps, however it is written. */
+  const COSTLY = "size(range(10000).filter(a, range(10000).exists(b, a + b < 0)))";
+  const passed = (maximum: number) =>
+    expect.objectContaining({ code: "ERR_EVALUATION_LIMIT_EXCEEDED", data: { limit: "evaluation", maximum } });
+
+  it("is bounded where the controller sets no budget, one call's cost never another's", async () => {
+    const { declaration } = await prepare("app", rule("costly", `when: !cel "${COSTLY} == 0"\n`));
+    const evaluate = () => declaration!.expandValue(declaration!.manifest.when, { sample: { value: 1 } });
+    expect(evaluate).toThrow(passed(1_000_000));
+    expect(evaluate).toThrow(passed(1_000_000));
+    await declaration!.release();
+  });
+
+  it("is what a budget handed to several evaluations leaves them together", async () => {
+    const { declaration } = await prepare("app", rule("shared", 'when: !cel "range(400).all(n, n >= 0)"\n'));
+    const evaluate = (budget: CelCostBudget) => declaration!.expandValue(declaration!.manifest.when, {}, budget);
+    const alone = new CelCostBudget(1_000_000);
+    expect(evaluate(alone)).toBe(true);
+    const shared = new CelCostBudget(alone.spent * 2);
+    expect([evaluate(shared), evaluate(shared), shared.remaining]).toEqual([true, true, 0]);
+    expect(() => evaluate(shared)).toThrow(passed(alone.spent * 2));
+    await declaration!.release();
+  });
+
+  it("is one sum for the creation-time ones, and a finding at the declaration passing it", async () => {
+    expect(summary(await prepare("app", rule("costly", `priority: !cel "${COSTLY}"\n`)))).toEqual(["ERR_EVALUATION_LIMIT_EXCEEDED "]);
+    // Four hundred thousand elements each: the third is past the million the document has.
+    const item = (name: string) => `  - { kind: Acme.Item, name: ${name}, priority: !cel "size(range(400000))" }\n`;
+    const items = (...names: string[]) =>
+      `kind: Acme.Group\nmetadata: { name: many }\nname: many\nitems:\n${names.map(item).join("")}`;
+    const options = { references: { "/board": "/board" } };
+    expect(summary(await prepare("app", items("a", "b"), options))).toEqual([]);
+    expect((await prepare("app", items("a", "b", "c"), options)).diagnostics).toEqual([
+      expect.objectContaining({ pointer: "/items/2", code: "ERR_EVALUATION_LIMIT_EXCEEDED", data: { limit: "evaluation", maximum: 1_000_000 } }),
+    ]);
+  });
+
+  it("is told by a budget alone", async () => {
+    const { declaration } = await prepare("app", rule("unbudgeted", "when: !cel \"true\"\n"));
+    expect(() => declaration!.expandValue(declaration!.manifest.when, {}, 5 as never)).toThrow(expect.objectContaining({ code: "ERR_INVALID_VALUE" }));
+    await declaration!.release();
+  });
+});
+
+describe("a creation-time expression that fails", () => {
+  const FAILING = '!cel "size(string(1 / 0))"';
+  const item = (name: string, priority: string, rest = "") => `  - { kind: Acme.Item, name: ${name}, priority: ${priority}${rest} }\n`;
+  const group = (items: string) => `kind: Acme.Group\nmetadata: { name: many }\nname: many\nitems:\n${items}`;
+  const options = { references: { "/board": "/board" } };
+
+  it("is the document's finding, at the expression", async () => {
+    const { diagnostics, declaration } = await prepare("app", rule("failing", `priority: ${FAILING}\n`));
+    expect(declaration).toBeUndefined();
+    expect(diagnostics).toEqual([
+      expect.objectContaining({ pointer: "/priority", code: "ERR_EVALUATION_FAILED", severity: "error", message: expect.stringMatching(/^Expression .*string\(1 \/ 0\).* failed: /) }),
+    ]);
+  });
+
+  it("is told for every declaration of the document, those past it included", async () => {
+    const nested = `, nested: { kind: Acme.Item, name: inner, priority: ${FAILING} }`;
+    const text = group(item("a", FAILING) + item("b", "1", nested) + item("c", FAILING));
+    expect(summary(await prepare("app", text, options))).toEqual([
+      "ERR_EVALUATION_FAILED /items/0/priority",
+      "ERR_EVALUATION_FAILED /items/1/nested/priority",
+      "ERR_EVALUATION_FAILED /items/2/priority",
+    ]);
+  });
+
+  it("ends the preparing only where it spends the document's budget", async () => {
+    const text = group(item("a", FAILING) + item("b", '!cel "size(range(2000000))"') + item("c", FAILING));
+    expect(summary(await prepare("app", text, options))).toEqual(["ERR_EVALUATION_FAILED /items/0/priority", "ERR_EVALUATION_LIMIT_EXCEEDED /items/1"]);
+  });
+});
+
+describe("how much a stored document may hold", () => {
+  const refusal = (limit: string, maximum: number, message: string, actual?: number) => ({
+    pointer: "",
+    code: "PREPARED_LIMIT_EXCEEDED",
+    message: `The document ${message}`,
+    severity: "error",
+    data: { limit, maximum, ...(actual === undefined ? {} : { actual }) },
+  });
+  /** A rule holding seven values beside the list's: its four members, the name in its metadata, `args.tagged` and `args.list`. */
+  const holding = (list: string) => rule("large", `args: { tagged: !literal "one", list: ${list} }\n`);
+  const numbers = (count: number) => `[${Array.from({ length: count }, (unused, at) => at % 10).join(",")}]`;
+
+  it("is thirty thousand values, a tagged one counted once", async () => {
+    expect(summary(await prepare("app", holding(numbers(29_993))))).toEqual([]);
+    expect((await prepare("app", holding(numbers(29_994)))).diagnostics).toEqual([
+      refusal("values", 30_000, "holds more than 30,000 values, an alias counted at each place it stands."),
+    ]);
+  });
+
+  it("is a text of 256 KiB, whose length a longer one is told", async () => {
+    const text = rule("long", `# ${"x".repeat(262_144)}\n`);
+    expect((await prepare("app", text)).diagnostics).toEqual([
+      refusal("bytes", 262_144, "holds more than 256 KiB, an alias counted at each place it stands.", Buffer.byteLength(text)),
+    ]);
+  });
+
+  it("is a thousand declarations, itself counted", async () => {
+    const holding = (count: number) => `kind: Acme.Group\nname: many\nitems:\n${Array.from({ length: count }, (unused, at) => `  - { kind: Acme.Item, name: i${at} }\n`).join("")}`;
+    expect((await prepare("app", holding(1_000), { references: { "/board": "/board" } })).diagnostics).toEqual([
+      refusal("declarations", 1_000, "declares more than 1,000 parts with a `kind`, itself counted, an alias at each place it stands."),
+    ]);
+  });
+
+  it("counts an alias at each place it stands", async () => {
+    const text = `kind: Acme.Rule\nmetadata: { name: repeated }\nname: repeated\nargs:\n  one: &one ${numbers(3_000)}\n  many: [${Array.from({ length: 10 }, () => "*one").join(", ")}]\n`;
+    expect(summary(await prepare("app", text))).toEqual(["PREPARED_LIMIT_EXCEEDED "]);
+  });
+
+  it("is a hundred levels", async () => {
+    // The document and `args` are the first two.
+    const nested = (levels: number) => rule("deep", `args: { list: ${"[".repeat(levels)}${"]".repeat(levels)} }\n`);
+    expect(summary(await prepare("app", nested(98)))).toEqual([]);
+    expect((await prepare("app", nested(99))).diagnostics).toEqual([
+      expect.objectContaining({ pointer: "", code: "SCHEMA_NESTING_EXCEEDED", message: expect.stringContaining("nested deeper than the 100 levels") }),
+    ]);
+  });
+
+  it("is refused where an alias stands in its own value", async () => {
+    expect(summary(await prepare("app", rule("endless", "args: { list: &list [*list] }\n")))).toEqual(["MANIFEST_PARSE_FAILED "]);
+  });
+
+  it("is refused, never a stack overflow, where the text nests without end", async () => {
+    const codes = async (close: string) => {
+      const { diagnostics } = await prepare("app", rule("deepest", `args: { list: ${"[".repeat(100_000)}${close}\n`));
+      return [...new Set(diagnostics.map((d) => `${d.code} ${d.pointer}`))];
+    };
+    const coded = [expect.stringMatching(/^(MANIFEST_PARSE_FAILED|SCHEMA_NESTING_EXCEEDED) $/)];
+    expect(await codes("")).toEqual(coded);
+    expect(await codes(`${"]".repeat(100_000)} }`)).toEqual(coded);
+  });
+});
+
+describe("a rule of a kind a stored document could not be checked by", () => {
+  const options = { references: { "/board": "/board" } };
+  const group = (items: string[]) => `kind: Acme.Group\nname: many\nitems:\n${items.map((item) => `  - { kind: Acme.Item, ${item} }\n`).join("")}`;
+
+  it("refuses the document at the list it stopped in, naming the limit", async () => {
+    const result = await prepare("app", group(Array.from({ length: 900 }, (unused, at) => `name: i${at}`)), options);
+    expect(result.diagnostics).toEqual([
+      expect.objectContaining({
+        pointer: "/items",
+        code: "PREPARED_LIMIT_EXCEEDED",
+        rule: "ITEM_NAME_DUPLICATE",
+        severity: "error",
+        data: { limit: "rules", maximum: 1_000_000 },
+      }),
+    ]);
+    expect(result.declaration).toBeUndefined();
+  });
+
+  it("refuses the document where its condition fails", async () => {
+    const result = await prepare("app", group(["name: a", "name: b, share: 0"]), options);
+    expect(result.diagnostics).toEqual([
+      expect.objectContaining({ pointer: "/items/1", code: "RESOURCE_RULE_INVALID", rule: "ITEM_SHARE_USELESS", severity: "error" }),
+    ]);
+    expect(result.declaration).toBeUndefined();
+  });
+
+  it("judges what a creation-time expression answered", async () => {
+    const named = (...names: string[]) => prepare("app", group(names.map((name) => `name: !cel "'${name}'"`)), options);
+    const repeated = await named("a", "a");
+    expect(repeated.diagnostics.map((d) => [d.code, d.rule, d.pointer])).toEqual([
+      ["RESOURCE_RULE_VIOLATED", "ITEM_NAME_DUPLICATE", "/items/0"],
+      ["RESOURCE_RULE_VIOLATED", "ITEM_NAME_DUPLICATE", "/items/1"],
+    ]);
+    expect(repeated.declaration).toBeUndefined();
+    const distinct = await named("a", "b");
+    expect(distinct.diagnostics).toEqual([]);
+    await distinct.declaration!.release();
+  });
+
+  it("judges a computed instant and a computed duration as such", async () => {
+    const judged = async (item: string) => {
+      const { diagnostics, declaration } = await prepare("app", group([`name: a, ${item}`]), options);
+      await declaration?.release();
+      return diagnostics.map((d) => [d.code, d.rule]);
+    };
+    expect(await judged(`at: !cel "timestamp('2024-01-01T00:00:00Z')"`)).toEqual([]);
+    expect(await judged(`at: !cel "timestamp('2010-01-01T00:00:00Z')"`)).toEqual([["RESOURCE_RULE_VIOLATED", "ITEM_TOO_OLD"]]);
+    expect(await judged(`window: !cel "duration('5m')"`)).toEqual([]);
+    expect(await judged(`window: !cel "duration('5s')"`)).toEqual([["RESOURCE_RULE_VIOLATED", "ITEM_WINDOW_SHORT"]]);
+  });
+});
+
+describe("a stored text read before it is judged", () => {
+  const read = (text: unknown) => callers().app!.readDeclaration!(text as string);
+
+  it("is the document it writes, whatever a judgement would say of it", () => {
+    const text = 'kind: Acme.Nowhere\nname: &name cpu\nagain: *name\nwhen: !cel "secrets.key"\nsource: !ref feed\nbag: !!omap [a: 1]\n';
+    expect(read(text)).toEqual({
+      diagnostics: [],
+      document: {
+        kind: "Acme.Nowhere",
+        name: "cpu",
+        again: "cpu",
+        when: { __tagged: true, engine: "cel", source: "secrets.key" },
+        source: { __tagged: true, engine: "ref", source: "feed" },
+        bag: { __tagged: true, engine: "!omap" },
+      },
+    });
+  });
+
+  it("is told why it cannot be read as preparing it is", async () => {
+    for (const text of ["kind: [", "- a\n", rule("wide", `args: [${"1,".repeat(30_000)}]\n`)]) {
+      const answer = read(text);
+      expect(answer).toEqual({ diagnostics: (await prepare("app", text)).diagnostics });
+      expect(answer.diagnostics).not.toEqual([]);
+    }
+  });
+
+  it("is refused where it is no text", () => {
+    expect(() => read({ kind: "Acme.Rule" })).toThrow(expect.objectContaining({ code: "ERR_INVALID_VALUE" }));
+  });
+});
+
 describe("what a stored document may not hold", () => {
   it("is refused as the document's own finding", async () => {
     const text = [
@@ -266,6 +498,14 @@ describe("an inline declaration a stored document holds", () => {
     expect(summary(await prepare("app", group("twice", items), ON_BOARD))).toEqual([
       "RESOURCE_RULE_VIOLATED /items/0",
       "RESOURCE_RULE_VIOLATED /items/1",
+    ]);
+  });
+
+  it("is judged by a rule reading what stands around an element of a tree", async () => {
+    const layout = "layout: [{ frame: outer, boxes: [{ boxes: [{ frame: inner }] }] }]\n";
+    const { diagnostics } = await prepare("app", group("framed", "  - { kind: Acme.Item, name: a }\n", layout), ON_BOARD);
+    expect(diagnostics.map(({ rule, pointer, message }) => ({ rule, pointer, message }))).toEqual([
+      { rule: "FRAME_NESTED", pointer: "/layout/0/boxes/0/boxes/0", message: "The frame stands in the frame 'outer'." },
     ]);
   });
 

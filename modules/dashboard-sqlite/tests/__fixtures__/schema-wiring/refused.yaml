@@ -1,0 +1,49 @@
+kind: Telo.Application
+metadata: { name: RefusedSchemas, version: 1.0.0, description: Stores whose schema is not the one that creates their tables where they look for them. }
+imports: { DashboardSqlite: ../../.., SQLite: ../../../../sqlite, Database: ./database }
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: SQLite.Connection
+metadata: { name: other }
+file: ":memory:"
+---
+kind: DashboardSqlite.DashboardTable
+metadata: { name: dashboards }
+---
+kind: DashboardSqlite.VersionTable
+metadata: { name: versions }
+---
+kind: SQLite.Schema
+metadata: { name: schema }
+connection: !ref db
+tables: [!ref dashboards]
+---
+kind: SQLite.Schema
+metadata: { name: otherSchema }
+connection: !ref other
+tables: [!ref dashboards, !ref versions]
+---
+kind: DashboardSqlite.Store
+metadata: { name: onAnotherConnection }
+connection: !ref db
+schema: !ref otherSchema
+dashboards: !ref dashboards
+versions: !ref versions
+---
+# Two connections named `db`, the application's and the library's.
+kind: DashboardSqlite.Store
+metadata: { name: onAnotherOfThatName }
+connection: !ref db
+schema: !ref Database.schema
+dashboards: !ref Database.dashboards
+versions: !ref Database.versions
+---
+kind: DashboardSqlite.Store
+metadata: { name: unlistedVersions }
+connection: !ref db
+schema: !ref schema
+dashboards: !ref dashboards
+versions: !ref versions

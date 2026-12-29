@@ -1,3 +1,4 @@
+import { sitesByPlace } from "./declaration-readings.js";
 import { effectiveContractField, importerDefResolver } from "./extends-resolution.js";
 import { unwrapInputContract } from "./holder-members.js";
 import { isTypeKind } from "./type-field-schema.js";
@@ -22,7 +23,7 @@ import { inputBindings, type InputsBindingEnv } from "./inputs-binding.js";
 import type { Ask } from "./schema-comparison.js";
 import { fieldPathOf, type ResourceDefinition, type ResourceManifest } from "@telorun/sdk";
 import { reportRuleEvaluation } from "./cel-site-judgements.js";
-import { judgedWithheld } from "./judged-declaration.js";
+import { judgedWithheld, judgementRuleCost, onlyRulesJudged } from "./judged-declaration.js";
 import type { DefResolver } from "./extends-resolution.js";
 import { READS_WHOLE, type ReadKeys, type Referent, type ReferentReads, type ReferrerReads } from "./read-place.js";
 import {
@@ -258,6 +259,7 @@ function referrerDiagnostic(report: ReturnType<typeof reportReferrerRules>[numbe
       filePath: (report.manifest.metadata as { source?: string } | undefined)?.source,
       path: report.path,
       rule: report.rule,
+      ...report.limit,
     },
   };
   return report.path === undefined ? diagnostic : withQuotedPath(diagnostic, report.quotes ?? report.path);
@@ -297,7 +299,8 @@ export function referrerRuleFindings(
   const subjectModule = (subject.metadata as { module?: string } | undefined)?.module;
   const subjectIsOurs = !subjectModule || door.rootModules.has(subjectModule);
   const keysOf = (path: string) => parseKeys(path) as readonly (string | number)[];
-  const sitesOf = (declaration: ResourceManifest) => door.defs.referenceSites(declaration, door.aliases, door.aliasesByModule);
+  const sitesOf = (declaration: ResourceManifest) =>
+    sitesByPlace(door.readings, declaration, () => door.defs.referenceSites(declaration, door.aliases, door.aliasesByModule)).sites;
   // A shape the binder read (`extends` folded) stands for the JSON Schema it declares, wherever its module is.
   const schemaOf = (declaration: Record<string, unknown>): Record<string, unknown> | undefined => {
     if (!isTypeKind(declaration.kind, door.requests)) return undefined;
@@ -351,6 +354,8 @@ export function referrerRuleFindings(
     return found.filter((each) => (rule.referrer === undefined || matches(rule.referrer, each.kind)) && !judgedWithheld(each.manifest));
   };
   const labels = new DeclarationLabels(door.requests);
+  const only = onlyRulesJudged();
+  const ruleCost = judgementRuleCost(holder) ?? judgementRuleCost(subject);
   const boundInputs = new Map<ReferrerRule, ReturnType<typeof inputBindings>>();
   const out: RelationFinding[] = [];
   for (const { declarer, rules } of groups) {
@@ -381,12 +386,16 @@ export function referrerRuleFindings(
     };
     for (const rule of rules) {
       if (rule.referrer !== undefined && !matches(rule.referrer, holder.kind)) continue;
+      if (only && !only.has(rule.code)) continue;
+      // This site judges one referrer, so its loop is one subject with a meter
+      // of its own; in a judgement, one more of what the document may spend.
+      const costBudget = ruleCost ? ruleCost.meter() : ruleCostBudget();
+      if (!costBudget) continue;
       const coSlot = rule.coReferrers === undefined ? undefined : pointerToPath(rule.coReferrers);
       // A condition that does not compile is reported where the resource is
       // declared; the rule still met this referrer.
       const compiles = !("reason" in compileRuleCondition(rule.condition, moduleNames));
-      // This site judges one referrer, so its loop is one subject with a meter of its own.
-      const findings: ReferrerRuleFinding[] = compiles
+      const evaluated: ReferrerRuleFinding[] = compiles
         ? evaluateReferrerRuleAt(
             subject,
             rule,
@@ -394,9 +403,11 @@ export function referrerRuleFindings(
             coSlot === undefined ? [] : through(rule, coSlot),
             matches,
             context,
-            ruleCostBudget(),
+            costBudget,
           )
         : [];
+      const maximum = ruleCost?.charge(costBudget, evaluated.some((each) => each.kind === "over-budget"));
+      const findings = maximum === undefined ? evaluated : evaluated.map((each) => (each.kind === "over-budget" ? { ...each, maximum } : each));
       const reports = reportReferrerRules(subject, declarerManifest, findings, ours, named, subjectIsOurs, labels);
       // A failing message hole is a defect beside the violation, which stands;
       // any other failure is the verdict.

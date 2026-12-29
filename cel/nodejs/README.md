@@ -233,7 +233,8 @@ program.evaluate({ request: { query: {} } });              // 25n
 - **An evaluation can be bounded by cost, not by time.** Hand it `costBudget: new CelCostBudget(n)`
   and it is charged one abstract unit per name read, member read, call and comprehension element,
   plus, for a function whose work grows with its arguments, their size as its signature declares
-  (`cost` in the signature data). Spending past `n` throws `cost_budget_exhausted`, which no `||`,
+  (`cost` in the signature data) and what it learns as it runs: how far a comparison descends, how
+  often a pattern matches, how long a replaced text becomes. Spending past `n` throws `cost_budget_exhausted`, which no `||`,
   `exists` or `all` absorbs; the same expression over the same data spends the same units on both
   backends and every machine. One budget may serve several evaluations, and a namespaced call's
   context carries it, so a host function evaluating another expression charges the same budget.

@@ -46,6 +46,18 @@ native:
   - { name: better-sqlite3, format: node, os: darwin, arch: arm64, abi: node-141, path: ./native/darwin-arm64-node-141/better_sqlite3.node }
   - { name: better-sqlite3, format: node, os: windows, arch: amd64, abi: node-141, path: ./native/windows-amd64-node-141/better_sqlite3.node }
   - { name: better-sqlite3, format: node, os: windows, arch: arm64, abi: node-141, path: ./native/windows-arm64-node-141/better_sqlite3.node }
+  # Ends a running statement at its time limit, on Node and Bun alike. Without its file a
+  # connection opens and cannot bound a read (docs/design-notes.md).
+  - { name: sqlite-interrupt, format: sqlite-extension, os: linux, arch: amd64, libc: gnu, path: ./native/linux-amd64-gnu/sqlite_interrupt.so }
+  - { name: sqlite-interrupt, format: sqlite-extension, os: linux, arch: arm64, libc: gnu, path: ./native/linux-arm64-gnu/sqlite_interrupt.so }
+  - { name: sqlite-interrupt, format: sqlite-extension, os: linux, arch: arm, libc: gnu, path: ./native/linux-arm-gnu/sqlite_interrupt.so }
+  - { name: sqlite-interrupt, format: sqlite-extension, os: linux, arch: amd64, libc: musl, path: ./native/linux-amd64-musl/sqlite_interrupt.so }
+  - { name: sqlite-interrupt, format: sqlite-extension, os: linux, arch: arm64, libc: musl, path: ./native/linux-arm64-musl/sqlite_interrupt.so }
+  - { name: sqlite-interrupt, format: sqlite-extension, os: linux, arch: arm, libc: musl, path: ./native/linux-arm-musl/sqlite_interrupt.so }
+  - { name: sqlite-interrupt, format: sqlite-extension, os: darwin, arch: amd64, path: ./native/darwin-amd64/sqlite_interrupt.dylib }
+  - { name: sqlite-interrupt, format: sqlite-extension, os: darwin, arch: arm64, path: ./native/darwin-arm64/sqlite_interrupt.dylib }
+  - { name: sqlite-interrupt, format: sqlite-extension, os: windows, arch: amd64, path: ./native/windows-amd64/sqlite_interrupt.dll }
+  - { name: sqlite-interrupt, format: sqlite-extension, os: windows, arch: arm64, path: ./native/windows-arm64/sqlite_interrupt.dll }
 sources:
   better-sqlite3:
     version: 12.8.0
@@ -114,6 +126,24 @@ sources:
         { upstream: node-v141-linuxmusl-arm64, member: build/Release/better_sqlite3.node, sha256: 10e5cdc0365f29de23895c42d210cedebedc67d74d4ca42d45345857b79f2a1f, executable: true }
       ./native/linux-arm-musl-node-141/better_sqlite3.node:
         { upstream: node-v141-linuxmusl-arm, member: build/Release/better_sqlite3.node, sha256: d9678bb0a0d8dcaf80dbbd2edb3da9455835c61b31edfc25804e3c1a5927a6cf, executable: true }
+  # Telo's own extension, built for every platform above (docs/design-notes.md).
+  sqlite-interrupt:
+    version: 1.0.0
+    purl: pkg:generic/sqlite-interrupt
+    url: https://github.com/telorun/telo/releases/download/sqlite-interrupt-v{version}/sqlite-interrupt-v{version}-{upstream}.tar.gz
+    archive: tar.gz
+    notices: [./LICENSE]
+    entries:
+      ./native/linux-amd64-gnu/sqlite_interrupt.so: { upstream: linux-amd64-gnu, member: sqlite_interrupt.so, sha256: aa5dba1ffad263625e158c9f57ce34d535847499550f4fd2d8fca282aa159474, executable: true }
+      ./native/linux-arm64-gnu/sqlite_interrupt.so: { upstream: linux-arm64-gnu, member: sqlite_interrupt.so, sha256: c1f9aecbabf3428468815b1a88006512cfe12b43e660933a3b338ba27ba0f84f, executable: true }
+      ./native/linux-arm-gnu/sqlite_interrupt.so: { upstream: linux-arm-gnu, member: sqlite_interrupt.so, sha256: fb2c50716dc712488cc3dd9c5cca427568b24cea1d1df93fe014921a3d2997f0, executable: true }
+      ./native/linux-amd64-musl/sqlite_interrupt.so: { upstream: linux-amd64-musl, member: sqlite_interrupt.so, sha256: a27c656ede605cc59f9e79ee307238ebd9f8ee92de77463d13a8998bcb2af666, executable: true }
+      ./native/linux-arm64-musl/sqlite_interrupt.so: { upstream: linux-arm64-musl, member: sqlite_interrupt.so, sha256: 20ae4cc99441a71a542b1c9f0d99af3dfae41b607a1dd251b32109e45fe4e7e0, executable: true }
+      ./native/linux-arm-musl/sqlite_interrupt.so: { upstream: linux-arm-musl, member: sqlite_interrupt.so, sha256: 4426fb4be5ea46b5e589c74bfaba5cf62138fd7ff9fa6ade72042669f13ea545, executable: true }
+      ./native/darwin-amd64/sqlite_interrupt.dylib: { upstream: darwin-amd64, member: sqlite_interrupt.dylib, sha256: ed91aaf0bbf4af9594adf7117603f8f8a48c27ce711c1984d4c97e8df391e5e6, executable: true }
+      ./native/darwin-arm64/sqlite_interrupt.dylib: { upstream: darwin-arm64, member: sqlite_interrupt.dylib, sha256: 93d8a089681ffa4958f02708c637fe2a4aa928dc4461787364d2a921f0295a28, executable: true }
+      ./native/windows-amd64/sqlite_interrupt.dll: { upstream: windows-amd64, member: sqlite_interrupt.dll, sha256: 41d4c6fcce9b27a9b161cecf3c05ce0578b48b37a8bde4afef512b1b35e4f73b, executable: false }
+      ./native/windows-arm64/sqlite_interrupt.dll: { upstream: windows-arm64, member: sqlite_interrupt.dll, sha256: 2b33d82f538e0d6bf041319d5efc4686380468a2d076998f461904c5d2ef9972, executable: false }
 ---
 kind: Telo.Definition
 metadata:

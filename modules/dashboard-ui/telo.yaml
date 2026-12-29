@@ -1,0 +1,919 @@
+kind: Telo.Library
+lang: en
+metadata:
+  name: DashboardUi
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Visualization, Data]
+  description: >-
+    Dashboards in a browser: a page listing them and a page for each, drawn from charts,
+    figures and notes that read their own data, filter each other when pressed and keep
+    what was chosen in the address. An editor places panels on a grid, sets them with
+    forms and saves versions, so users build reports without code. A JSON API reads and
+    saves the same dashboards, each request judged for its caller.
+requires: { telo: ">=unreleased" }
+imports: { Dashboards: ../dashboard, Ui: ../ui, Http: ../http-server, Auth: ../auth }
+# Its texts translated, one `Telo.TextTranslations` per language.
+include: [./translations/de.yaml, ./translations/es.yaml, ./translations/fr.yaml, ./translations/hi.yaml, ./translations/it.yaml, ./translations/ja.yaml, ./translations/ko.yaml, ./translations/nl.yaml, ./translations/pl.yaml, ./translations/pt.yaml, ./translations/ru.yaml, ./translations/tr.yaml, ./translations/uk.yaml, ./translations/zh.yaml]
+exports:
+  browser:
+    - specifier: "@telorun/dashboard-editor"
+      path: ./browser/dashboard-editor.js
+      source: ./nodejs/src/editor/index.ts
+      abi: ui_react-1
+      external: [react, react/jsx-runtime, react-dom, "@telorun/ui-react"]
+      exports: [DashboardEditor]
+  kinds: [Api, View, Editor, DashboardPages]
+  resources: [chineseTranslations, dutchTranslations, frenchTranslations, germanTranslations, hindiTranslations, italianTranslations, japaneseTranslations, koreanTranslations, polishTranslations, portugueseTranslations, russianTranslations, spanishTranslations, turkishTranslations, ukrainianTranslations]
+---
+kind: Telo.JsonSchema
+metadata: { name: Issue }
+schema:
+  title: Issue
+  description: One error in a dashboard's document.
+  type: object
+  additionalProperties: false
+  required: [pointer, code, message]
+  properties:
+    pointer: { type: string }
+    code: { type: string }
+    rule: { type: string }
+    message: { type: string }
+  examples: [{ pointer: /cells/0/panel/query/measures/0, code: VALUE_UNKNOWN, message: "`order` is not a measure of `sales`." }]
+---
+kind: Telo.JsonSchema
+metadata: { name: ReadRequest }
+schema:
+  title: Read request
+  description: What a route hands on of a request reading one dashboard.
+  type: object
+  additionalProperties: false
+  required: [dashboard, query, principal, timeZone]
+  properties:
+    dashboard: { description: "The dashboard's `name`.", type: string }
+    query: { description: "The keys of the address: `version`, `repeat` and `parameters.<name>`.", type: object }
+    principal: { description: Who asks; null when nobody is signed in., anyOf: [{ $ref: "telo://Auth/Principal" }, { type: "null" }] }
+    timeZone: { description: Where the viewer's days begin., type: string }
+    panel: { description: The path of a panel., type: string }
+    parameter: { description: The parameter a control offers choices for., type: string }
+    path: { description: Where the request was sent., type: string }
+    request:
+      description: What the parts of an interface a dashboard places are drawn for.
+      type: object
+      additionalProperties: false
+      required: [headers, lang]
+      properties: { headers: { type: object }, ip: { type: string }, lang: { type: string } }
+  examples: [{ dashboard: north, query: { parameters.region: North }, principal: null, timeZone: UTC }]
+---
+kind: Telo.JsonSchema
+metadata: { name: ControlWords }
+schema:
+  title: Control words
+  description: What the controls of a dashboard say where it writes no words itself.
+  type: object
+  additionalProperties: false
+  required: [period, periods]
+  properties:
+    period: { title: Period, description: What a period control without a label says., $ref: "telo://manifest#/$defs/Text" }
+    periods: { title: Periods, description: "What each period of the common list is called, by its name.", type: object, additionalProperties: { $ref: "telo://manifest#/$defs/Text" } }
+  examples: [{ period: Period, periods: { today: Today } }]
+---
+kind: Telo.Abstract
+metadata:
+  name: DashboardRead
+  description: Reads something of one dashboard for whoever asks, with the parameters of the request.
+extends: Telo.Operation
+throws:
+  codes:
+    ERR_DASHBOARD_FORBIDDEN: { description: "The policy denies viewing the dashboard, or using a dataset of it.", retryable: false }
+    ERR_DASHBOARD_NOT_FOUND: { description: "No dashboard, version, panel or control of that name.", retryable: false }
+    ERR_DASHBOARD_CURSOR_INVALID: { description: The `cursor` is not one this listing gave., retryable: false }
+    ERR_DASHBOARD_INVALID:
+      description: "The dashboard, or the panel read, no longer fits its catalog; `issues` holds every error."
+      retryable: false
+      data: { type: object, additionalProperties: false, required: [issues], properties: { issues: { type: array, items: { $ref: "telo://Self/Issue" } } } }
+    ERR_SEMANTIC_LAYER_LIMIT_EXCEEDED:
+      description: The question asks for more than its dataset allows.
+      retryable: false
+      data: { type: object, additionalProperties: false, required: [limit], properties: { limit: { type: string }, maximum: { type: integer } } }
+    ERR_SEMANTIC_LAYER_TIMEOUT: { description: The dataset did not answer within its limit. }
+    ERR_DASHBOARD_LIMIT_EXCEEDED:
+      description: "The document is past what a dashboard may hold, or the panel read past what one may ask for."
+      displayMessage: This dashboard asks for more than is allowed.
+      retryable: false
+      data:
+        type: object
+        additionalProperties: false
+        required: [limit, maximum]
+        properties:
+          limit: { description: What there is too much of., type: string, enum: [bytes, values, expressions, panels, parts, queries, rows, evaluation] }
+          maximum: { type: integer }
+          actual: { description: "How much there is, where it was counted.", type: integer }
+    ERR_DASHBOARD_PART_FAILED:
+      description: What the application gives the part read failed; the failure is the cause, and the log names it.
+      displayMessage: This part of the dashboard cannot be shown.
+    ERR_DASHBOARD_STORE_UNAVAILABLE:
+      description: The store failed; its failure is the cause.
+      displayMessage: Dashboards cannot be reached right now. Try again later.
+    ERR_DASHBOARD_POLICY_UNAVAILABLE:
+      description: The policy failed, so nothing was decided; its failure is the cause.
+      displayMessage: Whether you may do this could not be checked. Try again later.
+schema:
+  type: object
+  required: [catalog]
+  properties:
+    catalog: { title: Catalog, description: The catalog of the dashboards., x-telo-ref: { kind: Dashboards.Catalog, use: dependency } }
+---
+kind: Telo.Definition
+metadata: { name: ReadView, description: Answers a dashboard as the nodes a page draws it with. }
+extends: Self.DashboardRead
+controllers: [pkg:telo/local/js?path=./nodejs/dashboard-ui.mjs&local_path=./nodejs/src/index.ts#ReadView]
+inputType: !ref ReadRequest
+schema: { type: object, additionalProperties: false, required: [controlWords], properties: { controlWords: { $ref: "telo://Self/ControlWords" } } }
+outputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [version, children], properties: { version: { type: [integer, "null"] }, children: { type: array, items: { type: object } } } }
+---
+kind: Telo.Definition
+metadata: { name: ReadPanelView, description: "Answers the nodes of a repeated panel, once for each value, or of a note that reads parameters." }
+extends: Self.DashboardRead
+controllers: [pkg:telo/local/js?path=./nodejs/dashboard-ui.mjs&local_path=./nodejs/src/index.ts#ReadPanelView]
+inputType: !ref ReadRequest
+schema:
+  type: object
+  additionalProperties: false
+  required: [leftOut]
+  properties:
+    leftOut: { title: Left out, description: Said beneath the panels where values past the limit are left out., $ref: "telo://manifest#/$defs/Text", x-telo-text-values: { count: { type: integer } } }
+outputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [children], properties: { children: { type: array, items: { type: object } } } }
+---
+kind: Telo.Definition
+metadata: { name: ReadRows, description: "Answers the rows of a chart panel and of its overlays, with the parameters its chart reads." }
+extends: Self.DashboardRead
+controllers: [pkg:telo/local/js?path=./nodejs/dashboard-ui.mjs&local_path=./nodejs/src/index.ts#ReadRows]
+inputType: !ref ReadRequest
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: ReadParameters, description: The resolved parameters the titles, descriptions and notes of a dashboard's panels read. }
+extends: Self.DashboardRead
+controllers: [pkg:telo/local/js?path=./nodejs/dashboard-ui.mjs&local_path=./nodejs/src/index.ts#ReadParameters]
+inputType: !ref ReadRequest
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: ReadChoices, description: The values a choice control offers. }
+extends: Self.DashboardRead
+controllers: [pkg:telo/local/js?path=./nodejs/dashboard-ui.mjs&local_path=./nodejs/src/index.ts#ReadChoices]
+inputType: !ref ReadRequest
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: ReadDocumentName, description: The name a document gives its dashboard. }
+extends: Self.DashboardRead
+controllers: [pkg:telo/local/js?path=./nodejs/dashboard-ui.mjs&local_path=./nodejs/src/index.ts#ReadDocumentName]
+schema: { type: object, additionalProperties: false }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [document], properties: { document: { type: string } } }
+outputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [dashboard], properties: { dashboard: { type: string } } }
+---
+kind: Telo.Definition
+metadata: { name: ReadKinds, description: "Answers what the caller may build a dashboard from: the kinds a document may hold, and the entries it may name." }
+extends: Self.DashboardRead
+controllers: [pkg:telo/local/js?path=./nodejs/dashboard-ui.mjs&local_path=./nodejs/src/index.ts#ReadKinds]
+schema:
+  type: object
+  additionalProperties: false
+  required: [words, choices]
+  properties:
+    words: { title: Words, description: "The titles and descriptions of the kinds, each as its schema writes it.", type: array, items: { $ref: "telo://manifest#/$defs/Text" } }
+    choices:
+      title: Choices
+      description: "What the values a field offers are called, by the field's name and the value."
+      type: object
+      additionalProperties: { type: object, additionalProperties: { $ref: "telo://manifest#/$defs/Text" } }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [principal, lang], properties: { principal: { anyOf: [{ $ref: "telo:Auth/Principal" }, { type: "null" }] }, lang: { type: string } } }
+---
+kind: Telo.Definition
+metadata: { name: ReadPermission, description: "Answers what the caller may do: create a dashboard, and change the one named." }
+extends: Self.DashboardRead
+controllers: [pkg:telo/local/js?path=./nodejs/dashboard-ui.mjs&local_path=./nodejs/src/index.ts#ReadPermission]
+schema: { type: object, additionalProperties: false }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [principal], properties: { dashboard: { type: [string, "null"] }, principal: { anyOf: [{ $ref: "telo:Auth/Principal" }, { type: "null" }] } } }
+outputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false, required: [create], properties: { create: { type: boolean }, edit: { type: boolean } } } }
+---
+kind: Telo.Definition
+metadata: { name: ReadPreview, description: "Answers a document stored nowhere as the nodes a page draws it with, which hold their rows already." }
+extends: Self.DashboardRead
+controllers: [pkg:telo/local/js?path=./nodejs/dashboard-ui.mjs&local_path=./nodejs/src/index.ts#ReadPreview]
+schema:
+  type: object
+  additionalProperties: false
+  required: [leftOut, placeholder, controlWords]
+  properties:
+    controlWords: { $ref: "telo://Self/ControlWords" }
+    leftOut: { title: Left out, description: Said beneath the panels where values past the limit are left out., $ref: "telo://manifest#/$defs/Text", x-telo-text-values: { count: { type: integer } } }
+    placeholder: { title: Placeholder, description: What stands for a part of the interface., $ref: "telo://manifest#/$defs/Text" }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [document, parameters, principal, timeZone, request]
+    properties:
+      document: { type: string }
+      parameters: { type: object }
+      principal: { anyOf: [{ $ref: "telo:Auth/Principal" }, { type: "null" }] }
+      timeZone: { type: string }
+      request: { $ref: "telo://Self/ReadRequest#/properties/request" }
+---
+kind: Telo.Definition
+metadata:
+  name: Api
+  description: >-
+    Serves dashboards as JSON below the path it is mounted at: the list, each one as a page
+    draws it, the rows of its panels, and its documents and versions to read, save, restore
+    and remove. Acts as the request's caller, and answers every failure as a problem document.
+extends: Telo.Mount
+schema:
+  type: object
+  additionalProperties: false
+  required: [catalog]
+  examples: [{ catalog: !ref catalog }]
+  properties:
+    catalog: { title: Catalog, description: The dashboards served and what they may use., x-telo-ref: { kind: Dashboards.Catalog, use: dependency } }
+mount: !ref api
+resources:
+  - kind: Self.ReadView
+    metadata: { name: readView }
+    catalog: !cel "self.catalog"
+    controlWords: &controlWords
+      period: Period
+      periods:
+        last60Minutes: Last 60 minutes
+        last4Hours: Last 4 hours
+        last24Hours: Last 24 hours
+        today: Today
+        yesterday: Yesterday
+        last7Days: Last 7 days
+        last30Days: Last 30 days
+        thisWeek: This week
+        lastWeek: Last week
+        thisMonth: This month
+        lastMonth: Last month
+        thisQuarter: This quarter
+        thisYear: This year
+        lastYear: Last year
+  - { kind: Self.ReadPanelView, metadata: { name: readPanelView }, catalog: !cel "self.catalog", leftOut: "Only the first {$count} are shown." }
+  - { kind: Self.ReadRows, metadata: { name: readRows }, catalog: !cel "self.catalog" }
+  - { kind: Self.ReadParameters, metadata: { name: readParameters }, catalog: !cel "self.catalog" }
+  - { kind: Self.ReadChoices, metadata: { name: readChoices }, catalog: !cel "self.catalog" }
+  - { kind: Self.ReadDocumentName, metadata: { name: readDocumentName }, catalog: !cel "self.catalog" }
+  # The words of every kind a dashboard may hold, which only this module shows: a text missing
+  # here or in a catalog of ./translations fails `form-words.test.ts`.
+  - kind: Self.ReadKinds
+    metadata: { name: readKinds }
+    catalog: !cel "self.catalog"
+    choices:
+      grains: { minute: "Minute", hour: "Hour", day: "Day", week: "Week", month: "Month", quarter: "Quarter", year: "Year", auto: "Automatic" }
+      unit: { minute: "Minute", hour: "Hour", day: "Day", week: "Week", month: "Month", quarter: "Quarter", year: "Year", percent: "Percent", bytes: "Bytes", duration: "Duration" }
+      period: { minute: "Minute", hour: "Hour", day: "Day", week: "Week", month: "Month", quarter: "Quarter", halfYear: "Half-year", year: "Year" }
+      direction: { ascending: "Ascending", descending: "Descending" }
+      operator: { eq: "equals", contains: "contains", gt: "is more than", gte: "is at least", lt: "is less than", lte: "is at most", "in": "is one of", absent: "is absent" }
+      weekStart: { monday: "Monday", saturday: "Saturday", sunday: "Sunday" }
+      stack: { zero: "On top of each other", normalize: "As shares of the whole", none: "Not stacked" }
+      projection: { mercator: "Mercator", equal-earth: "Equal Earth", equirectangular: "Equirectangular", natural-earth: "Natural Earth" }
+      channel: { x: "Horizontal axis", y: "Vertical axis" }
+      legend: { right: "At the right", bottom: "At the bottom", none: "No legend" }
+    words: ["Chart panel", "A chart over the answer of one question to a dataset, with others drawn over it on the same axes. Follows every filter of the dashboard on its datasets but those it leaves out.", "Name", "What the panel is addressed by, unique among the panels beside it.", "Title", "What the panel is headed by, over the dashboard's `parameters`.", "Description", "What the panel shows, for a viewer who asks.", "Chart", "How the rows are drawn, over `row`, one of them, and `previous`, the same row in the compared period or null.", "Overlays", "Answers of other questions drawn over the chart on its axes. What falls outside them is not drawn.", "Marks", "The layers drawn, over `row` and `previous` of this overlay's own answer.", "Unfiltered by", "Parameters whose filters the panel and its overlays ignore.", "To", "Where pressing a datum leads, over its `row`.", "Query", "Measures of a dataset grouped by dimensions. A row holds one property for each name asked for.", "Dataset", "The dataset asked.", "Dimensions", "What the measures are grouped by, each a dimension of the dataset. Omitted, one row over everything.", "Measures", "The figures asked for, each a measure of the dataset. Omitted, the distinct dimension values.", "Grains", "How wide the buckets of a time dimension are, by its name. `auto` picks the finest giving at most 300 buckets, or the dataset's own limit where that is lower.", "Filters", "Which records count. All must hold.", "Sort", "The order of the rows, by names the query asks for, the first deciding.", "Property", "A dimension or measure the query asks for.", "Direction", "Which end comes first.", "Limit", "The most rows answered. Omitted, as many as the dataset allows.", "Comparison", "An earlier period answered beside this one, the range filtered on a time dimension moved back.", "Dimension", "The time dimension whose filtered range is moved.", "Offset", "How far back the compared period lies.", "Unit", "The calendar unit counted.", "Count", "How many units.", "Filter", "Keeps the records whose dimension compares with a value.", "The dimension compared.", "Operator", "How it is compared. `contains` looks for a text in it, `in` takes a list, and `absent` keeps records holding none.", "Value", "What it is compared with, a list for `in`. Left out for `absent`.", "Choice control", "Chooses one of the values a dimension has, narrowed by the filters on the other parameters.", "Label", "What the control says. Omitted, the title of its parameter, or its name.", "Parameter", "The parameter written.", "The dataset whose values are offered.", "The dimension whose values are offered.", "Composite panel", "Any part of a user interface placed on a dashboard, such as a list of records. The dashboard's filters do not reach it.", "Composite", "What the panel shows.", "Date range control", "Chooses a period, one of a list by name or two days, and writes its start and the instant after its end to two parameters.", "From", "The parameter written with the period's start.", "The parameter written with the instant after its end.", "Default", "The name of the period shown at first. Omitted, the presets' own, or none.", "Presets", "The periods offered by name. Omitted, a common list.", "Number control", "Enters a number, such as a threshold.", "Repeat panel", "Draws one panel once for each value of a dimension, such as a chart per queue or per region, each filtered to its value.", "The dataset whose values are taken.", "The dimension whose values the panel is drawn for, in ascending order.", "The most values drawn. Past it the panel says that only the first are shown.", "Panel", "What is drawn for each value, which it reads as `repeat.<dimension>`.", "Cell", "One cell of a grid of 12 columns, with how many of them it takes on a wide and on a narrow page.", "Content", "What the cell holds.", "Columns", "How many of the 12 columns the cell takes.", "Compact columns", "How many of the 12 columns the cell takes on a narrow page, whatever `columns` says.", "Section panel", "Panels grouped under a title that folds them away. A folded section reads nothing until it is opened.", "Open", "Whether it starts unfolded.", "Cells", "The grid of the section.", "One cell of the grid, the panel in it and how many of the 12 columns it takes.", "What the cell shows.", "Tabs panel", "Several grids of panels in one place, one chosen at a time by its tab. Only the chosen one is read.", "Tabs", "The tabs, in order.", "What the tab says, over the dashboard's `parameters`.", "The grid under the tab.", "Text control", "Enters a text, such as part of a name to search for.", "Text panel", "A note on a dashboard, written in Markdown: an explanation, a contact, a link. Its text may read the dashboard's parameters.", "Text", "The note as Markdown, over the dashboard's `parameters`.", "Toggle control", "Switches a parameter between true and false.", "Date range presets", "A shareable list of named date ranges — today, this week, last month, this quarter, a half-year, a fixed period, all time — offered by date range fields and filters alike, with the presets pinned to begin with, a default, the day a week starts on, and where each viewer's own pins and default are kept so a pin made in one control shows in every other.", "Items", "The presets, in the order drawn. Each runs from the start of its `from` through the end of its `to`; an omitted bound is open.", "What a control holds and a default names, letters and digits.", "How the preset is shown.", "The first day, or the period whose start it is.", "The last day, or the period whose end it is.", "The name of the preset a control starts at when nothing else chooses one.", "Initial pins", "The names of the presets pinned until a viewer changes them, drawn in `items` order. Omitted, every preset is pinned.", "Week start", "The day a week begins on, for a `week` bound, stepping and week numbers.", "State", "Where each viewer's pins and default are kept; presets naming one `key` share them. Omitted, in memory, per control.", "Key", "The name they are kept under, letters and digits.", "Store", "Where they are stored between visits.", "Period", "Periods before the one holding now (negative) or after it.", "Navigate", "Goes to an address: a page of the application, a path built from the record or page values in scope, or an outside https, http or mailto address. An address that does not resolve goes nowhere.", "Address", "Where it goes, its values read from the roots bound where it is written.", "Path", "The address: a path template whose `\\{name\\}` segments `pathParams` fills, an expression over data holding a whole address, the page it leads to, or a router, meaning its page at `/`.", "Path parameters", "The value of each `\\{name\\}` segment of `path`: an expression over a root in scope, or a fixed value. One that holds nothing leaves the address unresolved.", "Query parameters", "Parameters appended to the address in the order written: an expression over a root in scope, or a fixed value. A list repeats its key; null and an empty list are left out.", "Area mark", "A filled area under a line, stacked or not, or between two values such as the bounds of an estimate.", "X", "The horizontal position.", "Y", "The vertical position.", "Second Y", "The other edge of the area. Omitted, zero, or the area it is stacked on.", "Colour", "What tells one series from another, or the value a colour stands for.", "Stack", "How areas at one position share it: on top of each other (`zero`), as shares of the whole (`normalize`), or overlapping (`none`). Omitted, `zero` where `color` is given.", "Channel", "One visual property of a mark, an expression over the drawn `row` or a fixed value.", "Band scale", "A strip per category, as bars and heatmap cells take.", "The heading of the axis or legend. Omitted, the title of the property the channel reads.", "Domain", "The categories, in order. Omitted, those of the data in the order they come.", "Padding", "The share of each step left empty, from 0 to 1.", "Opposite side", "Whether the axis stands on the other side: at the right, or at the top.", "Bar mark", "Bars, growing from the category or time axis: upright, lying, stacked or side by side.", "How bars at one position share it: on top of each other (`zero`), as shares of the whole (`normalize`), or side by side (`none`). Omitted, `zero` where `color` is given.", "Box plot mark", "The spread of many values per category: the middle half as a box, whiskers to the usual extremes, outliers as dots.", "Candlestick mark", "The open, high, low and close of a price per period, the body coloured by whether it rose or fell.", "The period.", "The first price.", "High", "The highest price.", "Low", "The lowest price.", "Close", "The last price.", "Custom chart", "A whole chart drawn by a function a library ships, from the channels and settings given here.", "The published drawing function.", "Channels", "The values the function reads of a row, by name.", "Properties", "The settings the function takes, held to what it declares.", "Column", "One value read from the row, with the heading and the number format it is shown with.", "What is shown, an expression over the drawn `row`.", "Header", "What it is headed by. Omitted, the title of the property `value` reads, or nothing.", "Format", "How a number is written. Omitted, as its measure says.", "What the number measures: `percent` takes a ratio (1 is 100 %), `bytes` a count of bytes, `duration` a number of seconds, and a currency code an amount of that currency.", "Decimals", "How many fraction digits are written; left out, the unit and language decide.", "Compact", "Shortens a large number, as in 1.2M.", "Suffix", "A text written right after the number, its leading space included.", "Custom mark", "A layer drawn by a function a library ships, from the channels and settings given here.", "Mark", "Diverging scale", "Two colours meeting at a middle value, for being above or below it: profit and loss, over and under target.", "The values the scale covers, and the one where the colours meet.", "Minimum", "The smallest value covered. Omitted or null, the data's own.", "The smallest value covered. Omitted or null, the data's own, and with bars or areas the power below it.", "Midpoint", "Where the two colours meet, which the scale covers whatever its ends are. Null, at 0.", "Maximum", "The largest value covered. Omitted or null, the data's own.", "How its numbers are written. Omitted, as the measure says.", "Funnel", "Steps of a process, one row per step in order, each with the share kept from the step before: sign-ups, checkouts, pipelines.", "Category", "The name of a step.", "How many reached it.", "How the value is written. Omitted, as its measure says.", "Gauge", "One value between two bounds, with bands such as behind and on track. Drawn from the first row.", "The value shown.", "The lower bound.", "The upper bound.", "Thresholds", "The bands between the bounds, ascending by `from`.", "Threshold", "A band of values, from a bound up to the next one, with the colour and the name it is shown by.", "The smallest value of the band.", "The colour of the band.", "The band's name, so colour is never its only sign.", "Geographic coordinates", "Draws on a map: longitudes and latitudes through a projection, fitted to what is drawn.", "Projection", "How the globe is laid flat: keeping directions (`mercator`), areas (`equal-earth`), or neither exactly.", "Interval selection", "Brushing along an axis writes the two ends of the chosen range to two parameters, as a time zoom does.", "The axis brushed.", "The parameter written with the range's start.", "The parameter written with the range's end.", "Line mark", "A line through the rows of each series, in the order of its horizontal axis.", "Linear scale", "Equal steps for equal differences, the usual scale of numbers.", "The values the scale covers. Omitted, those of the data.", "Ticks", "About how many ticks the axis has. Omitted, as many as fit.", "Logarithmic scale", "Equal steps for equal ratios, for values spanning several powers. It has no place for zero or below.", "Base", "The ratio between two main ticks.", "Network", "Things and the links between them, linked ones drawn close together. One picture is drawn for the same rows wherever it is shown.", "Source", "One end of a link.", "Target", "The other end.", "How strong the link is. Omitted, every link is as strong.", "Ordinal scale", "A fixed colour per category, such as a brand's own colour for each region.", "Colours", "The colour of a category, by its value. One left out takes the next colour of the palette.", "Pivot table", "Values crossed by two sets of categories: regions down the side, months across the top, revenue in each cell.", "Rows", "The categories down the side, outermost first.", "The categories across the top, outermost first.", "Values", "What each cell shows.", "Plot", "Layers of marks over shared axes: a bar chart with a target line, a heatmap, a pie, a map, small multiples. Marks are drawn in order, and each channel is read from the drawn row.", "The layers, drawn in order.", "Scales", "The scale of a channel, shared by every mark. Omitted, each follows the type of its values.", "The scale of the horizontal axis.", "The scale of the vertical axis.", "The scale of the colours.", "Size", "The scale of the point sizes.", "Coordinates", "The space the marks are drawn in. Omitted, a horizontal and a vertical axis.", "Facet", "Repeats the plot for each value of a channel, all sharing their scales.", "Row", "One plot below another for each value.", "One plot beside another for each value.", "Legend", "Where the legend stands, drawn when a mark has a colour channel.", "Selections", "What pressing or brushing the plot chooses.", "Point mark", "A dot per row, sized and coloured by its values: scatter plots, bubble charts, the latest value of a line.", "What the area of the dot stands for.", "Point scale", "An evenly spaced place per category, without a width of its own.", "Point selection", "Pressing one datum writes its value to a parameter, and pressing it again clears it.", "What a pressed datum writes.", "Polar coordinates", "Draws around a centre: pies and rings of slices, bars as wedges, lines as radar charts.", "Inner radius", "How much of the radius is left empty in the middle, from 0, a pie, to 1.", "Rectangle mark", "A filled cell per row where a column and a line meet, coloured by its value: heatmaps, calendars.", "Rule mark", "A straight line across the plot: a target, a limit, a release. It stands at `x`, lies at `y`, or both.", "Where an upright line stands.", "Where a level line lies.", "What is written at the line.", "How numbers in the label are written. Omitted, as their measure says.", "Sankey", "Flows between stages, each link as wide as the amount that takes it: where visitors go, where money ends up.", "Where a flow starts.", "Where it ends.", "How wide it is.", "Sector mark", "Slices of a circle, each as wide as its share of the total. In polar coordinates it draws a pie or a ring.", "Angle", "How wide a slice is.", "How the figure behind the angle is written. Omitted, as its measure says.", "Sequential scale", "One colour from pale to strong as the value grows, for amounts such as visits per day.", "Shape mark", "The outlines of a map, each coloured by the row naming it: sales by country, incidents by district. A row naming no outline is left to the table of values.", "Shapes", "The outlines drawn.", "Which outline a row is about, as the outlines' own key names it.", "Stat", "One figure in large type, with the change from another one, such as the same period a year ago, and the name of the band it falls in, such as healthy or too slow. Drawn from the first row.", "The figure shown.", "Compared to", "The figure the change is counted from. Omitted, or null, no change is shown.", "The bands the figure can fall in, ascending by `from`. The name of the one it is in is written under it. Omitted, no band is shown.", "How the figure is written. Omitted, as its measure says.", "Sunburst", "Nested rings around a centre, each arc as long as its share of the total: a hierarchy read from the inside out.", "Levels", "The hierarchy, outermost first, one channel per level.", "The length of an arc.", "Table", "The rows themselves, one line each, with chosen columns, headings and number formats.", "The columns, in order.", "Text mark", "A text per row at a position: the value above a bar, a note at a date.", "What is written at the position.", "How the text is written where it is a number. Omitted, as its measure says.", "Threshold scale", "A colour and a name per band of values, such as low, medium and high.", "The bands, ascending by `from`.", "Time scale", "Dates and times, with ticks at whole days, weeks, months or years.", "The earliest instant covered. Omitted or null, the data's own.", "The latest instant covered. Omitted or null, the data's own.", "Treemap", "Nested rectangles, each as large as its share of the total: what makes up a whole, by category and subcategory.", "The size of a rectangle."]
+  - { kind: Self.ReadPermission, metadata: { name: readPermission }, catalog: !cel "self.catalog" }
+  - kind: Self.ReadPreview
+    metadata: { name: readPreview }
+    catalog: !cel "self.catalog"
+    leftOut: "Only the first {$count} are shown."
+    placeholder: This part is drawn when the dashboard is opened.
+    controlWords: *controlWords
+  - { kind: Dashboards.ListDashboards, metadata: { name: listDashboards }, catalog: !cel "self.catalog" }
+  - { kind: Dashboards.GetDashboard, metadata: { name: getDashboard }, catalog: !cel "self.catalog" }
+  - { kind: Dashboards.ListVersions, metadata: { name: listVersions }, catalog: !cel "self.catalog" }
+  - { kind: Dashboards.SaveDashboard, metadata: { name: saveDashboard }, catalog: !cel "self.catalog" }
+  - { kind: Dashboards.RemoveDashboard, metadata: { name: removeDashboard }, catalog: !cel "self.catalog" }
+  - { kind: Dashboards.RestoreVersion, metadata: { name: restoreVersion }, catalog: !cel "self.catalog" }
+  # `permissions` says what a page may offer the caller; every write is still judged.
+  - kind: Telo.Sequence
+    metadata: { name: listRoute }
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, additionalProperties: false, required: [limit, cursor, principal, lang], properties: { limit: { type: [integer, "null"] }, cursor: { type: [string, "null"] }, principal: { anyOf: [{ $ref: "telo:Auth/Principal" }, { type: "null" }] }, lang: { type: string } } }
+    steps:
+      - { name: list, invoke: !ref listDashboards, inputs: { limit: !cel "inputs.limit", cursor: !cel "inputs.cursor", principal: !cel "inputs.principal", locale: !cel "inputs.lang" } }
+      - { name: permission, invoke: !ref readPermission, inputs: { principal: !cel "inputs.principal" } }
+    outputs: { dashboards: !cel "steps.list.result.dashboards", next: !cel "steps.list.result.next", permissions: !cel "steps.permission.result" }
+  - kind: Telo.Sequence
+    metadata: { name: getRoute }
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, additionalProperties: false, required: [dashboard, principal], properties: { dashboard: { type: string }, principal: { anyOf: [{ $ref: "telo:Auth/Principal" }, { type: "null" }] } } }
+    steps:
+      - { name: read, invoke: !ref getDashboard, inputs: { dashboard: !cel "inputs.dashboard", principal: !cel "inputs.principal" } }
+      - { name: permission, invoke: !ref readPermission, inputs: { dashboard: !cel "inputs.dashboard", principal: !cel "inputs.principal" } }
+    outputs: { read: !cel "steps.read.result", permissions: !cel "steps.permission.result" }
+  - kind: Telo.Sequence
+    metadata: { name: createRoute }
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, additionalProperties: false, required: [document, principal], properties: { document: { type: string }, principal: { anyOf: [{ $ref: "telo:Auth/Principal" }, { type: "null" }] } } }
+    steps:
+      - { name: named, invoke: !ref readDocumentName, inputs: { document: !cel "inputs.document" } }
+      - { name: saved, invoke: !ref saveDashboard, inputs: { dashboard: !cel "steps.named.result.dashboard", document: !cel "inputs.document", principal: !cel "inputs.principal" } }
+    outputs: !cel "steps.saved.result"
+  # A change names the version it was made to. What the application declares has none, so
+  # the change itself is refused then, by the operation it is asked of.
+  - kind: Telo.Sequence
+    metadata: { name: versionNamed }
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, additionalProperties: false, required: [dashboard, ifMatch, principal], properties: { dashboard: { type: string }, ifMatch: { type: [string, "null"] }, principal: { anyOf: [{ $ref: "telo:Auth/Principal" }, { type: "null" }] } } }
+    steps:
+      - name: unnamed
+        if: !cel "inputs.ifMatch == null"
+        then:
+          - { name: current, invoke: !ref getDashboard, inputs: { dashboard: !cel "inputs.dashboard", principal: !cel "inputs.principal" } }
+          - name: saved
+            if: !cel "!steps.current.result.declared"
+            then:
+              - name: refused
+                throw:
+                  code: ERR_INPUT_INVALID
+                  message: A saved dashboard is changed with the version it was read at in `If-Match`.
+                  data: { issues: [{ pointer: /headers/if-match, keyword: required, params: { missingProperty: if-match } }] }
+    outputs: { version: !cel "inputs.ifMatch != null ? int(inputs.ifMatch.substring(1, size(inputs.ifMatch) - 1)) : 1" }
+  - kind: Telo.Sequence
+    metadata: { name: saveRoute }
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, additionalProperties: false, required: [dashboard, document, ifMatch, principal], properties: { dashboard: { type: string }, document: { type: string }, ifMatch: { type: [string, "null"] }, principal: { anyOf: [{ $ref: "telo:Auth/Principal" }, { type: "null" }] } } }
+    steps:
+      - { name: named, invoke: !ref versionNamed, inputs: { dashboard: !cel "inputs.dashboard", ifMatch: !cel "inputs.ifMatch", principal: !cel "inputs.principal" } }
+      - { name: saved, invoke: !ref saveDashboard, inputs: { dashboard: !cel "inputs.dashboard", document: !cel "inputs.document", expectedVersion: !cel "steps.named.result.version", principal: !cel "inputs.principal" } }
+    outputs: !cel "steps.saved.result"
+  - kind: Telo.Sequence
+    metadata: { name: removeRoute }
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, additionalProperties: false, required: [dashboard, ifMatch, principal], properties: { dashboard: { type: string }, ifMatch: { type: [string, "null"] }, principal: { anyOf: [{ $ref: "telo:Auth/Principal" }, { type: "null" }] } } }
+    steps:
+      - { name: named, invoke: !ref versionNamed, inputs: { dashboard: !cel "inputs.dashboard", ifMatch: !cel "inputs.ifMatch", principal: !cel "inputs.principal" } }
+      - { name: removed, invoke: !ref removeDashboard, inputs: { dashboard: !cel "inputs.dashboard", expectedVersion: !cel "steps.named.result.version", principal: !cel "inputs.principal" } }
+    outputs: !cel "steps.removed.result"
+  - kind: Telo.Sequence
+    metadata: { name: restoreRoute }
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, additionalProperties: false, required: [dashboard, version, ifMatch, principal], properties: { dashboard: { type: string }, version: { type: integer }, ifMatch: { type: [string, "null"] }, principal: { anyOf: [{ $ref: "telo:Auth/Principal" }, { type: "null" }] } } }
+    steps:
+      - { name: named, invoke: !ref versionNamed, inputs: { dashboard: !cel "inputs.dashboard", ifMatch: !cel "inputs.ifMatch", principal: !cel "inputs.principal" } }
+      - { name: restored, invoke: !ref restoreVersion, inputs: { dashboard: !cel "inputs.dashboard", version: !cel "inputs.version", expectedVersion: !cel "steps.named.result.version", principal: !cel "inputs.principal" } }
+    outputs: !cel "steps.restored.result"
+  - kind: Http.Api
+    metadata: { name: api }
+    catches:
+      - { when: !cel "error.code == 'ERR_INPUT_INVALID'", status: 400, content: { application/problem+json: {} } }
+      # The message is written for whoever asked; the problem of a code without a display message would leave it out.
+      - when: !cel "error.code == 'ERR_DASHBOARD_CURSOR_INVALID'"
+        status: 400
+        content: &saying
+          application/problem+json:
+            body: !cel >-
+              {'type': 'about:blank', 'title': problem.title, 'status': problem.status, 'code': error.code, 'detail': error.message,
+               ?'data': problem.data != null ? optional.of(problem.data) : optional.none()}
+      - { when: !cel "error.code in ['ERR_DASHBOARD_FORBIDDEN', 'ERR_DASHBOARD_READ_ONLY']", status: 403, content: *saying }
+      - { when: !cel "error.code == 'ERR_DASHBOARD_NOT_FOUND'", status: 404, content: *saying }
+      # A name taken is a conflict; a version read before is a condition that no longer holds.
+      - { when: !cel "error.code == 'ERR_DASHBOARD_VERSION_CONFLICT' && problem.data != null && problem.data.expected == null", status: 409, content: *saying }
+      - { when: !cel "error.code == 'ERR_DASHBOARD_VERSION_CONFLICT'", status: 412, content: *saying }
+      - { when: !cel "error.code in ['ERR_SEMANTIC_LAYER_LIMIT_EXCEEDED', 'ERR_DASHBOARD_LIMIT_EXCEEDED']", status: 413, content: *saying }
+      - { when: !cel "error.code == 'ERR_DASHBOARD_INVALID'", status: 422, content: *saying }
+      # What failed is the application's own, and only its log names it.
+      - { when: !cel "error.code in ['ERR_DASHBOARD_STORE_UNAVAILABLE', 'ERR_DASHBOARD_POLICY_UNAVAILABLE']", status: 503, content: { application/problem+json: {} } }
+      - { when: !cel "error.code == 'ERR_SEMANTIC_LAYER_TIMEOUT'", status: 504, content: *saying }
+    routes:
+      - request:
+          method: GET
+          path: /dashboards
+          schema: { query: &page { type: object, additionalProperties: false, properties: { limit: { type: integer, minimum: 1, maximum: 200 }, cursor: { type: string } } } }
+        handler: !ref listRoute
+        inputs: { principal: !cel "request.principal", lang: !cel "request.lang", limit: !cel "has(request.query.limit) ? request.query.limit : null", cursor: !cel "has(request.query.cursor) ? request.query.cursor : null" }
+        returns: [{ status: 200, headers: &fresh { Cache-Control: no-store }, content: { application/json: { body: !cel "result" } } }]
+      - request:
+          method: POST
+          path: /dashboards
+          schema: { query: &nothing { type: object, additionalProperties: false }, body: &document { type: object, additionalProperties: false, required: [document], properties: { document: { type: string } } } }
+        handler: !ref createRoute
+        inputs: { document: !cel "request.body.document", principal: !cel "request.principal" }
+        returns:
+          - status: 201
+            when: !cel "result.changed"
+            headers: { Location: !cel "request.path.split('?')[0] + '/' + result.dashboard", ETag: !cel "'\"' + string(result.version) + '\"'" }
+            content: { application/json: { body: !cel "result" } }
+          - { status: 200, headers: { ETag: !cel "'\"' + string(result.version) + '\"'" }, content: { application/json: { body: !cel "result" } } }
+      - request: { method: GET, path: "/dashboards/{dashboard}", schema: { query: *nothing } }
+        handler: !ref getRoute
+        inputs: { dashboard: !cel "request.params.dashboard", principal: !cel "request.principal" }
+        returns:
+          - status: 200
+            when: !cel "result.read.version != null"
+            headers: { ETag: !cel "'\"' + string(result.read.version) + '\"'", Cache-Control: no-store }
+            content:
+              application/json:
+                body: &dashboard
+                  dashboard: !cel "result.read.dashboard"
+                  version: !cel "result.read.version"
+                  declared: !cel "result.read.declared"
+                  owner: !cel "result.read.owner"
+                  tags: !cel "result.read.tags"
+                  document: !cel "result.read.document"
+                  issues: !cel "result.read.issues"
+                  permissions: !cel "result.permissions"
+          - { status: 200, headers: *fresh, content: { application/json: { body: *dashboard } } }
+      - request:
+          method: PUT
+          path: "/dashboards/{dashboard}"
+          schema:
+            query: *nothing
+            headers: &ifMatch { type: object, properties: { if-match: { type: string, pattern: "^\"[1-9][0-9]{0,15}\"$", description: The ETag of the dashboard as it was read. Once it has another version the change is refused with 412. } } }
+            body: *document
+        handler: !ref saveRoute
+        inputs: { dashboard: !cel "request.params.dashboard", document: !cel "request.body.document", ifMatch: !cel "'if-match' in request.headers ? request.headers['if-match'] : null", principal: !cel "request.principal" }
+        returns: [{ status: 200, headers: { ETag: !cel "'\"' + string(result.version) + '\"'" }, content: { application/json: { body: !cel "result" } } }]
+      - request: { method: DELETE, path: "/dashboards/{dashboard}", schema: { query: *nothing, headers: *ifMatch } }
+        handler: !ref removeRoute
+        inputs: { dashboard: !cel "request.params.dashboard", ifMatch: !cel "'if-match' in request.headers ? request.headers['if-match'] : null", principal: !cel "request.principal" }
+        returns: [{ status: 204 }]
+      - request:
+          method: GET
+          path: "/dashboards/{dashboard}/view"
+          schema: { query: { type: object, additionalProperties: false, properties: { version: { type: integer, minimum: 1, maximum: 9007199254740991 } } } }
+        handler: !ref readView
+        inputs: &readNodes
+          dashboard: !cel "request.params.dashboard"
+          query: !cel "request.query"
+          principal: !cel "request.principal"
+          timeZone: !cel "request.timeZone"
+          path: !cel "request.path"
+          request: { headers: !cel "request.headers", ip: !cel "request.ip", lang: !cel "request.lang" }
+        returns:
+          - status: 200
+            when: !cel "result.version != null"
+            headers: { Vary: Telo-Mount-Path, Cache-Control: no-store, ETag: !cel "'\"' + string(result.version) + '\"'" }
+            content: { application/json: { body: { children: !cel "result.children" } } }
+          - { status: 200, headers: { Vary: Telo-Mount-Path, Cache-Control: no-store }, content: { application/json: { body: { children: !cel "result.children" } } } }
+      - request:
+          method: GET
+          path: "/dashboards/{dashboard}/parameters"
+          schema:
+            query:
+              type: object
+              additionalProperties: false
+              properties: { version: { type: integer, minimum: 1, maximum: 9007199254740991 } }
+              patternProperties: { "^parameters\\.": { type: string } }
+        handler: !ref readParameters
+        inputs: { dashboard: !cel "request.params.dashboard", query: !cel "request.query", principal: !cel "request.principal", timeZone: !cel "request.timeZone" }
+        returns: [{ status: 200, headers: *fresh, content: { application/json: { body: !cel "result" } } }]
+      - request:
+          method: GET
+          path: "/dashboards/{dashboard}/panels/{panel}/view"
+          schema:
+            query: &panelKeys
+              type: object
+              additionalProperties: false
+              properties: { version: { type: integer, minimum: 1, maximum: 9007199254740991 }, repeat: { type: string, description: "A JSON object from the path of each repeat around the panel to its value." } }
+              patternProperties: { "^parameters\\.": { type: string } }
+        handler: !ref readPanelView
+        inputs:
+          dashboard: !cel "request.params.dashboard"
+          panel: !cel "request.params.panel"
+          query: !cel "request.query"
+          principal: !cel "request.principal"
+          timeZone: !cel "request.timeZone"
+          path: !cel "request.path"
+          request: { headers: !cel "request.headers", ip: !cel "request.ip", lang: !cel "request.lang" }
+        returns: [{ status: 200, headers: { Vary: Telo-Mount-Path, Cache-Control: no-store }, content: { application/json: { body: !cel "result" } } }]
+      - request: { method: GET, path: "/dashboards/{dashboard}/panels/{panel}/rows", schema: { query: *panelKeys } }
+        handler: !ref readRows
+        inputs: { dashboard: !cel "request.params.dashboard", panel: !cel "request.params.panel", query: !cel "request.query", principal: !cel "request.principal", timeZone: !cel "request.timeZone" }
+        returns: [{ status: 200, headers: *fresh, content: { application/json: { body: !cel "result" } } }]
+      - request:
+          method: GET
+          path: "/dashboards/{dashboard}/controls/{parameter}/choices"
+          schema:
+            query:
+              type: object
+              additionalProperties: false
+              properties: { version: { type: integer, minimum: 1, maximum: 9007199254740991 }, search: { type: string }, limit: { type: integer, minimum: 1, maximum: 200 }, cursor: { type: string } }
+              patternProperties: { "^parameters\\.": { type: string } }
+        handler: !ref readChoices
+        inputs: { dashboard: !cel "request.params.dashboard", parameter: !cel "request.params.parameter", query: !cel "request.query", principal: !cel "request.principal", timeZone: !cel "request.timeZone" }
+        returns: [{ status: 200, headers: *fresh, content: { application/json: { body: !cel "result" } } }]
+      - request: { method: GET, path: "/dashboards/{dashboard}/versions", schema: { query: *page } }
+        handler: !ref listVersions
+        inputs: { dashboard: !cel "request.params.dashboard", principal: !cel "request.principal", limit: !cel "has(request.query.limit) ? request.query.limit : null", cursor: !cel "has(request.query.cursor) ? request.query.cursor : null" }
+        returns: [{ status: 200, headers: *fresh, content: { application/json: { body: !cel "result" } } }]
+      - request: { method: GET, path: "/dashboards/{dashboard}/versions/{version}", schema: { params: &version { type: object, properties: { dashboard: { type: string }, version: { type: integer, minimum: 1, maximum: 9007199254740991 } } }, query: *nothing } }
+        handler: !ref getDashboard
+        inputs: { dashboard: !cel "request.params.dashboard", version: !cel "request.params.version", principal: !cel "request.principal" }
+        returns:
+          - status: 200
+            headers: *fresh
+            content:
+              application/json:
+                body: { dashboard: !cel "result.dashboard", version: !cel "result.version", savedAt: !cel "result.savedAt", actor: !cel "result.actor", document: !cel "result.document" }
+      - request: { method: POST, path: "/dashboards/{dashboard}/versions/{version}/restore", schema: { params: *version, query: *nothing, headers: *ifMatch } }
+        handler: !ref restoreRoute
+        inputs: { dashboard: !cel "request.params.dashboard", version: !cel "request.params.version", ifMatch: !cel "'if-match' in request.headers ? request.headers['if-match'] : null", principal: !cel "request.principal" }
+        returns: [{ status: 200, headers: { ETag: !cel "'\"' + string(result.version) + '\"'" }, content: { application/json: { body: !cel "result" } } }]
+      - request: { method: GET, path: /kinds, schema: { query: *nothing } }
+        handler: !ref readKinds
+        inputs: { principal: !cel "request.principal", lang: !cel "request.lang" }
+        returns: [{ status: 200, headers: *fresh, content: { application/json: { body: !cel "result" } } }]
+      - request:
+          method: POST
+          path: /preview
+          schema: { query: *nothing, body: { type: object, additionalProperties: false, required: [document], properties: { document: { type: string }, parameters: { type: object } } } }
+        handler: !ref readPreview
+        inputs:
+          document: !cel "request.body.document"
+          parameters: !cel "has(request.body.parameters) ? request.body.parameters : {}"
+          principal: !cel "request.principal"
+          timeZone: !cel "request.timeZone"
+          request: { headers: !cel "request.headers", ip: !cel "request.ip", lang: !cel "request.lang" }
+        returns: [{ status: 200, content: { application/json: { body: !cel "result" } } }]
+---
+kind: Telo.Definition
+metadata:
+  name: View
+  description: >-
+    Places one dashboard on a page: its charts, figures and notes, each reading its own data
+    and following what is chosen or pressed, which the page's address keeps. Saved
+    dashboards are shown as they stand when the page is opened.
+extends: Ui.Composite
+controllers: [pkg:telo/local/js?path=./nodejs/dashboard-ui.mjs&local_path=./nodejs/src/index.ts#View]
+schema:
+  type: object
+  additionalProperties: false
+  required: [catalog, basePath, dashboard]
+  examples: [{ catalog: !ref catalog, basePath: /api/analytics, dashboard: sales-overview }]
+  properties:
+    catalog: { title: Catalog, description: The catalog the API serves., x-telo-ref: { kind: Dashboards.Catalog, use: dependency } }
+    basePath: { title: Base path, description: The app-relative path the API of the same catalog is mounted at., $ref: "telo://Ui/AppRelativeReference" }
+    dashboard: { title: Dashboard, description: "The dashboard's `name`, or an expression over the page's `params`.", type: string, x-telo-eval: { mode: delegated, environment: Ui.Renderer } }
+  x-telo-resource-rules:
+    # One that users save is known only once the application runs.
+    - resolve: [/catalog, /catalog/dashboards]
+      condition: !cel "!('value' in self.dashboard) || has(self.catalog.store) || (has(self.catalog.dashboards) && self.catalog.dashboards.exists(d, d.name == self.dashboard.value))"
+      code: DASHBOARD_UNKNOWN
+      message: !interpolate >-
+        shows the dashboard '${{ self.dashboard.value }}', which its catalog does not declare, and without a `store` none can be
+        saved. It declares ${{ has(self.catalog.dashboards) && size(self.catalog.dashboards) > 0 ? self.catalog.dashboards.map(d, d.name).join(', ') : 'none' }}.
+---
+kind: Ui.ComponentExport
+metadata: { name: editorComponent }
+entry: "@telorun/dashboard-editor"
+export: DashboardEditor
+props:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [basePath, texts]
+    properties: { basePath: { type: string }, dashboard: { type: string }, copy: { type: boolean }, texts: { type: object, additionalProperties: { type: string } } }
+---
+kind: Telo.Definition
+metadata: { name: EditingPart, description: Places the dashboard editor with its words in the viewer's language. }
+extends: Ui.Composite
+controllers: [pkg:telo/local/js?path=./nodejs/dashboard-ui.mjs&local_path=./nodejs/src/index.ts#EditingPart]
+schema:
+  type: object
+  additionalProperties: false
+  required: [component, catalog, basePath, texts]
+  properties:
+    component: { title: Component, description: The part drawn., x-telo-ref: { kind: Ui.ComponentExport, use: dependency } }
+    catalog: { title: Catalog, description: The catalog the API serves., x-telo-ref: { kind: Dashboards.Catalog, use: dependency } }
+    basePath: { title: Base path, description: The app-relative path the API of the same catalog is mounted at., $ref: "telo://Ui/AppRelativeReference" }
+    dashboard: { title: Dashboard, description: "The dashboard's `name`, or an expression over the page's `params`.", type: string, x-telo-eval: { mode: delegated, environment: Ui.Renderer } }
+    copy: { title: Copy, description: "Whether what is opened is saved as a new dashboard.", type: boolean, default: false }
+    texts:
+      title: Texts
+      description: The words it says, by the names it reads them by.
+      type: object
+      additionalProperties: { $ref: "telo://manifest#/$defs/Text", x-telo-text-values: { list: { type: string }, item: { type: string }, name: { type: string }, title: { type: string }, kind: { type: string }, columns: { type: integer }, version: { type: integer }, reason: { type: string } } }
+---
+kind: Telo.Definition
+metadata:
+  name: Editor
+  description: >-
+    Builds, changes and saves a dashboard in the browser: panels placed on the grid by mouse
+    or keyboard, a form for every chart and setting, the real picture beside them, earlier
+    versions to take back, and the whole as text to export or paste.
+extends: Self.EditingPart
+schema:
+  type: object
+  additionalProperties: false
+  required: [catalog, basePath]
+  if: { required: [copy], properties: { copy: { const: true } } }
+  then: { required: [dashboard] }
+  examples: [{ catalog: !ref catalog, basePath: /api/analytics, dashboard: !cel "params.dashboard" }]
+  properties:
+    catalog: { title: Catalog, description: The catalog the API serves., x-telo-ref: { kind: Dashboards.Catalog, use: dependency } }
+    basePath: { title: Base path, description: The app-relative path the API of the same catalog is mounted at., $ref: "telo://Ui/AppRelativeReference" }
+    dashboard: { title: Dashboard, description: "The dashboard's `name`, or an expression over the page's `params`. Omitted, a new one is made.", type: string, x-telo-eval: { mode: delegated, environment: Ui.Renderer } }
+    copy: { title: Copy, description: "What is opened is saved as a new dashboard, leaving the one opened as it is.", type: boolean, default: false }
+base:
+  component: !ref editorComponent
+  catalog: !cel "self.catalog"
+  basePath: !cel "self.basePath"
+  dashboard: !cel "self.dashboard"
+  copy: !cel "self.copy"
+  texts:
+    undo: Undo
+    redo: Redo
+    undone: "Undone."
+    redone: "Redone."
+    preview: Preview
+    text: Text
+    history: History
+    save: Save
+    remove: Remove
+    close: Close
+    cancel: Cancel
+    done: Done
+    more: More
+    title: Title
+    name: Name
+    tags: Tags
+    timeZone: Time zone
+    weekStart: First day of the week
+    weekStart_monday: Monday
+    weekStart_saturday: Saturday
+    weekStart_sunday: Sunday
+    reloadEvery: Read again every
+    palette: Add
+    canvas: The dashboard
+    settings: Settings
+    dataset: Dataset
+    charts: Charts
+    panels: Panels
+    parameters: Parameters
+    controls: Controls
+    filters: Filters
+    columns: Columns
+    compactColumns: Columns on a narrow page
+    placeIn: Stands in
+    wholeDashboard: The dashboard itself
+    earlier: Move earlier
+    later: Move later
+    narrower: Narrower
+    wider: Wider
+    duplicate: Duplicate
+    moveUp: Move up
+    addTo: "Add: {$list}"
+    removeItem: "Remove {$item}"
+    nameIn: "A name: {$list}"
+    nothingToChoose: "Nothing to choose from."
+    none: "None"
+    asUsual: As usual
+    fixedValue: A fixed value
+    expression: An expression
+    startsAt: Starts as
+    filterBy: "Let viewers filter by…"
+    filterAdded: "Viewers can now filter by {$name}."
+    filter_dataset: Dataset filtered
+    filter_dimension: Dimension filtered
+    filter_operator: Comparison
+    operator_eq: equals
+    operator_contains: contains
+    operator_gt: is more than
+    operator_gte: is at least
+    operator_lt: is less than
+    operator_lte: is at most
+    filter_parameter: Parameter
+    type_text: Text
+    type_number: Number
+    type_integer: Whole number
+    type_flag: Yes or no
+    type_instant: Date and time
+    type_day: Date
+    emptyGrid: "Drop a panel here."
+    panelPlace: "{$title}, {$kind}, {$columns} of 12 columns"
+    panelRepeated: "{$title}, {$kind}, repeated"
+    placed: "{$title} was added."
+    moved: "{$title} was moved."
+    removed: "{$title} was removed."
+    resized: "{$title} now takes {$columns} of 12 columns."
+    cannotMove: "It cannot move further."
+    opening: "Opening…"
+    unanswered: "The server did not answer. Your changes are kept."
+    mayNotEdit: "You may not change this dashboard."
+    mayNotCreate: "You may not create dashboards here."
+    declaredElsewhere: "The application declares this dashboard. Copy it to change it."
+    olderHost: "Dashboards cannot be edited here yet: the application needs ui-react 0.28.0 or later."
+    notSavedYet: Not saved yet
+    unsaved: Unsaved changes
+    savedAs: "Saved as version {$version}."
+    nothingChanged: "Nothing had changed."
+    notSaved: "Not saved. What is wrong is marked where it stands."
+    conflict: "Somebody saved this dashboard after you opened it. Your changes are kept here and are not saved."
+    saveOver: "Save over version {$version}"
+    openTheirs: Open the saved one
+    versionNumber: "Version {$version}"
+    currentVersion: The current one
+    restoreVersion: "Take version {$version} back"
+    restored: "Version {$version} is current again."
+    textHint: "The dashboard as YAML. Take it away, or paste another one in its place."
+    copyText: Copy the text
+    copied: "Copied."
+    download: Download
+    useText: Use this text
+    notReadable: "This cannot be read: {$reason}"
+    removeQuestion: "Remove {$name}?"
+    removeDetail: "Every version of it is removed with it."
+    removedDashboard: "{$name} was removed."
+    discardQuestion: "Discard unsaved changes?"
+    discardDetail: "What you entered has not been saved."
+    discard: Discard
+    keepEditing: Keep editing
+    commentsQuestion: "Drop the comments in the text?"
+    commentsDetail: "This change cannot be made in the text as it stands, which is written anew without its comments."
+    changeAnyway: Change it anyway
+    unreadFields: "Not saved. What is written in these fields cannot be read yet."
+    discardText: "Discard what is written in {$item}"
+    tooMuch: "This is more than a dashboard may hold."
+    textOnly: "This dashboard can only be shown as its text. Change it here until it can be read."
+    gone: "Somebody removed this dashboard after you opened it. Your changes are kept here and are not saved."
+    saveAsNew: Save as a new dashboard
+    "yes": "Yes"
+    "no": "No"
+    templateFigure: Figure
+    templateFigureCompared: Figure beside last year's
+    templateGauge: Gauge
+    templateBars: Bars
+    templateStackedBars: Stacked bars over time
+    templateBarsWithTarget: Bars with a target
+    templateLine: Line over time
+    templateLines: Line per group
+    templateArea: Area over time
+    templateSmallMultiples: Small charts side by side
+    templatePoints: Points
+    templateHeatmap: Heat map
+    templateLabels: Numbers in a grid
+    templateBoxPlot: Box plot
+    templateCandlesticks: Candlesticks
+    templateDonut: Ring
+    templateTreemap: Treemap
+    templateSunburst: Sunburst
+    templateFunnel: Funnel
+    templateSankey: Flows
+    templateNetwork: Network
+    templateTable: Table
+    templatePivotTable: Pivot table
+    templateMap: "Map:"
+    templateMark: "Marks:"
+    templateChart: "Chart:"
+    templateNote: Note
+    templateSection: Section
+    templateTabs: Tabs
+    templateRepeat: One chart per group
+    newDashboard: New dashboard
+---
+kind: Telo.JsonSchema
+metadata: { name: DashboardList }
+schema:
+  title: Dashboard list
+  description: One page of the dashboards the viewer may open.
+  type: object
+  additionalProperties: false
+  required: [dashboards, next, permissions]
+  properties:
+    dashboards:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [dashboard, title, version, declared, owner, tags]
+        properties:
+          dashboard: { type: string }
+          title: { type: string }
+          version: { type: [integer, "null"] }
+          declared: { type: boolean }
+          owner: { type: [object, "null"] }
+          tags: { type: array, items: { type: string } }
+    next: { type: [string, "null"] }
+    permissions: { type: object, additionalProperties: false, required: [create], properties: { create: { type: boolean } } }
+  examples: [{ dashboards: [{ dashboard: sales-overview, title: Sales overview, version: null, declared: true, owner: null, tags: [] }], next: null, permissions: { create: true } }]
+---
+kind: Telo.JsonSchema
+metadata: { name: DashboardPermissions }
+schema:
+  title: What may be done to a dashboard
+  type: object
+  required: [permissions]
+  properties: { permissions: { type: object, additionalProperties: false, required: [edit, create], properties: { edit: { type: boolean }, create: { type: boolean } } } }
+  examples: [{ permissions: { edit: true, create: true } }]
+---
+kind: Telo.Definition
+metadata:
+  name: DashboardPages
+  description: >-
+    The pages of an application's dashboards, to serve alone or under a prefix: a list of
+    those the viewer may open, and a page for each, linked to one another wherever they stand.
+extends: Ui.Router
+schema:
+  type: object
+  additionalProperties: false
+  required: [catalog, basePath]
+  examples: [{ catalog: !ref catalog, basePath: /api/analytics }]
+  properties:
+    catalog: { title: Catalog, description: The catalog the API serves., x-telo-ref: { kind: Dashboards.Catalog, use: dependency } }
+    basePath: { title: Base path, description: The app-relative path the API of the same catalog is mounted at., $ref: "telo://Ui/AppRelativeReference" }
+resources:
+  - kind: Ui.PageRouter
+    metadata: { name: router }
+    pages:
+      - kind: Ui.Page
+        metadata: { name: listPage }
+        path: /
+        title: Dashboards
+        query: { cursor: { type: string } }
+        children:
+          - { kind: Ui.Text, text: Dashboards, style: heading }
+          - kind: Ui.QueryView
+            query:
+              kind: Ui.Query
+              model: !ref DashboardList
+              query: { cursor: { type: string } }
+              url: { path: !cel "self.basePath + '/dashboards'", queryParams: { cursor: !cel "query.cursor" } }
+            content:
+              - { kind: Ui.Link, text: New dashboard, visible: !cel "data.permissions.create", to: { kind: Ui.Navigate, href: { path: !ref newPage } } }
+              - kind: Ui.List
+                visible: !cel "size(data.dashboards) > 0"
+                rows: !cel "data.dashboards"
+                columns:
+                  - header: Title
+                    content:
+                      kind: Ui.Value
+                      value: !cel "row.title"
+                      to: { kind: Ui.Navigate, href: { path: !ref dashboardPage, pathParams: { dashboard: !cel "row.dashboard" } } }
+                  - { header: Tags, content: { kind: Ui.Value, value: !cel "row.tags" } }
+              - { kind: Ui.Text, text: There are no dashboards you can open., style: muted, visible: !cel "size(data.dashboards) == 0 && data.next == null" }
+              - kind: Ui.Link
+                text: More dashboards
+                visible: !cel "data.next != null"
+                to: { kind: Ui.Navigate, href: { path: !ref listPage, queryParams: { cursor: !cel "data.next" } } }
+      # A name starts with a letter or a digit, so a path starting with `-` is free for other pages.
+      - kind: Ui.Page
+        metadata: { name: dashboardPage }
+        path: /{dashboard}
+        title: Dashboard
+        width: full
+        children:
+          - { kind: Ui.Link, text: All dashboards, to: { kind: Ui.Navigate, href: { path: !ref listPage } } }
+          # What cannot be asked is offered to nobody; the dashboard beneath says what is wrong.
+          - kind: Ui.QueryView
+            query: { kind: Ui.Query, model: !ref DashboardPermissions, url: { path: !cel "self.basePath + '/dashboards/{dashboard}'", pathParams: { dashboard: !cel "params.dashboard" } } }
+            loading: []
+            failure: []
+            content:
+              - kind: Ui.Bar
+                start:
+                  - { kind: Ui.Link, text: Change, visible: !cel "data.permissions.edit", to: { kind: Ui.Navigate, href: { path: !ref editPage, pathParams: { dashboard: !cel "params.dashboard" } } } }
+                  - { kind: Ui.Link, text: Copy, visible: !cel "data.permissions.create", to: { kind: Ui.Navigate, href: { path: !ref copyPage, pathParams: { dashboard: !cel "params.dashboard" } } } }
+          - { kind: Self.View, catalog: !cel "self.catalog", basePath: !cel "self.basePath", dashboard: !cel "params.dashboard" }
+      - kind: Ui.Page
+        metadata: { name: newPage }
+        path: /-/edit
+        title: New dashboard
+        width: full
+        children: [{ kind: Self.Editor, catalog: !cel "self.catalog", basePath: !cel "self.basePath" }]
+      - kind: Ui.Page
+        metadata: { name: editPage }
+        path: /-/edit/{dashboard}
+        title: Edit a dashboard
+        width: full
+        children: [{ kind: Self.Editor, catalog: !cel "self.catalog", basePath: !cel "self.basePath", dashboard: !cel "params.dashboard" }]
+      - kind: Ui.Page
+        metadata: { name: copyPage }
+        path: /-/copy/{dashboard}
+        title: Copy a dashboard
+        width: full
+        children: [{ kind: Self.Editor, catalog: !cel "self.catalog", basePath: !cel "self.basePath", dashboard: !cel "params.dashboard", copy: true }]
+invoke: !ref router

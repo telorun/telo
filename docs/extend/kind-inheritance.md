@@ -233,7 +233,10 @@ holds it and torn down after it, in the module that wrote the mapping, reading
 what an entry of a [template body](./templated-definitions.md) reads — `self`,
 that module's `resources` and imports, and whatever the slots it stands in bind.
 `telo check` judges it at the mapping. Give it a `metadata.name` only where
-another declaration of the same mapping refers to it (`!ref <name>`). `base:`
+another declaration of the same mapping refers to it (`!ref <name>`). A chart, a
+mark or a page part is one too: its expressions read what is bound where it
+stands, and a plain `self.<path>` hands on what the author wrote. Only a data
+shape stays where it is written. `base:`
 takes no `!if`, `!switch` or `!for-each`; a kind whose parts vary is a template.
 
 **A base-form child's own fields are compile-eval, without annotation.** They are

@@ -1,0 +1,197 @@
+# A dashboard written as text is judged like one written in a manifest: its datasets and marks
+# come from whoever stores it, a sound one is prepared, and a mistake draws the finding `telo
+# check` draws, at the place in the text.
+kind: Telo.Application
+metadata: { name: SavedDashboards, version: 1.0.0 }
+lang: en
+imports:
+  Assert: ../../assert
+  AcmeMaps: ../../visualization/tests/__fixtures__/acme-maps
+  AcmeMarks: ../../visualization/tests/__fixtures__/acme-marks
+  SampleData: ../../semantic-layer/tests/__fixtures__/sample-data
+  SavedDocuments: ./__fixtures__/saved-documents
+targets:
+  - name: sound
+    invoke: !ref judge
+    inputs:
+      references:
+        /cells/0/panel/query/dataset: /datasets/sales
+        /cells/1/panel/query/dataset: /datasets/sales
+        /cells/1/panel/chart/marks/0/mark: /marks/lollipop
+      text: |
+        kind: Dashboards.Dashboard
+        name: north
+        title: North
+        tags: [regional]
+        cells:
+          - columns: 12
+            panel:
+              kind: Dashboards.ChartPanel
+              name: revenueToDate
+              title: Revenue to date
+              query:
+                dataset: sales
+                dimensions: [orderedAt]
+                grains: { orderedAt: week }
+                measures: [revenueToDate]
+                filters: [{ dimension: region, operator: eq, value: North }]
+              chart:
+                kind: Visualization.Plot
+                marks: [{ kind: Visualization.LineMark, x: !cel "row.orderedAt", y: !cel "row.revenueToDate" }]
+          - columns: 6
+            panel:
+              kind: Dashboards.ChartPanel
+              name: orders
+              query: { dataset: sales, dimensions: [region], measures: [orders] }
+              chart:
+                kind: Visualization.Plot
+                marks:
+                  - kind: Visualization.CustomMark
+                    mark: lollipop
+                    channels: { x: { value: !cel "row.region" }, y: { value: !cel "row.orders" } }
+                    props: { radius: 6 }
+          # A name is used again under another panel.
+          - panel: { kind: Dashboards.SectionPanel, name: one, title: One, cells: [{ panel: { kind: Dashboards.TextPanel, name: note, text: A note } }] }
+          - panel: { kind: Dashboards.SectionPanel, name: two, title: Two, cells: [{ panel: { kind: Dashboards.TextPanel, name: note, text: Another } }] }
+  - name: soundPrepared
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.sound.result", expected: { findings: [], name: north } }
+  - name: mistaken
+    invoke: !ref judge
+    inputs:
+      references:
+        /filters/0/dataset: /datasets/sales
+        /filters/1/dataset: /datasets/sales
+        /controls/1/dataset: /datasets/sales
+        /cells/0/panel/query/dataset: /datasets/sales
+        /cells/0/panel/overlays/0/query/dataset: /datasets/campaigns
+        /cells/1/panel/cells/0/panel/query/dataset: /datasets/sales
+        /cells/2/panel/query/dataset: /datasets/sales
+        /cells/2/panel/chart/marks/0/mark: /marks/lollipop
+        /cells/3/panel/query/dataset: /datasets/sales
+      text: |
+        kind: Dashboards.Dashboard
+        name: mistaken
+        title: Mistaken
+        weekStart: sunday
+        parameters: { from: { type: string, format: date-time }, to: { type: string, format: date-time }, since: { type: string, format: date-time }, region: { type: string } }
+        controls:
+          - { kind: Dashboards.DateRangeControl, from: from, to: to }
+          - { kind: Dashboards.ChoiceControl, parameter: since, dataset: sales, dimension: region }
+        filters:
+          - { dataset: sales, dimension: region, operator: eq, parameter: regoin }
+          - { dataset: sales, dimension: regoin, operator: eq, parameter: region }
+        cells:
+          - panel:
+              kind: Dashboards.ChartPanel
+              name: revenue
+              query: { dataset: sales, measures: [revenu] }
+              chart: { kind: Visualization.Stat, value: !cel "row.revenue" }
+              overlays:
+                - query: { dataset: campaigns, dimensions: [startsAt] }
+                  marks: [{ kind: Visualization.RuleMark, x: !cel "row.orderedAt" }]
+          - panel:
+              kind: Dashboards.SectionPanel
+              name: section
+              title: Section
+              cells:
+                - panel:
+                    kind: Dashboards.ChartPanel
+                    name: revenue
+                    query:
+                      dataset: sales
+                      dimensions: [region]
+                      grains: { region: month }
+                      measures: [revenue]
+                      comparison: { dimension: region, offset: { unit: year, count: 1 } }
+                    chart:
+                      kind: Visualization.Plot
+                      marks: [{ kind: Visualization.BarMark, x: !cel "row.region", y: !cel "row.revenu" }]
+                      selections: [{ kind: Visualization.PointSelection, value: !cel "row.region", parameter: regoin }]
+          - panel:
+              kind: Dashboards.ChartPanel
+              name: marked
+              query: { dataset: sales, dimensions: [region], measures: [orders] }
+              chart:
+                kind: Visualization.Plot
+                marks: [{ kind: Visualization.CustomMark, mark: lollipop, channels: { x: { value: !cel "row.region" } }, props: { radius: wide } }]
+          - panel:
+              kind: Dashboards.ChartPanel
+              name: calendar
+              query: { dataset: sales, measures: [orders], timeZone: UTC }
+              chart: { kind: Visualization.Stat, value: !cel "row.orders" }
+          - panel: { kind: Dashboards.TextPanel, name: calendar, text: A note }
+          - panel:
+              kind: Dashboards.TabsPanel
+              name: tabs
+              tabs:
+                - { title: One, cells: [{ panel: { kind: Dashboards.TextPanel, name: note, text: A note } }] }
+                - title: Two
+                  cells:
+                    - panel:
+                        kind: Dashboards.SectionPanel
+                        name: note
+                        title: Notes
+                        cells:
+                          - panel: { kind: Dashboards.TextPanel, name: note, text: A note }
+                          - panel: { kind: Dashboards.TextPanel, name: note, text: Another }
+  - name: mistakenRefused
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.mistaken.result"
+      expected:
+        name: null
+        findings:
+          - CEL_UNKNOWN_FIELD /cells/0/panel/chart/value
+          - RESOURCE_RULE_VIOLATED VISUALIZATION_SCALE_MISMATCH /cells/0/panel/overlays/0
+          - CEL_UNKNOWN_FIELD /cells/0/panel/overlays/0/marks/0/x
+          - VALUE_UNKNOWN /cells/0/panel/query/measures/0
+          - CEL_UNKNOWN_FIELD /cells/1/panel/cells/0/panel/chart/marks/0/y
+          - RESOURCE_RULE_VIOLATED DASHBOARD_PARAMETER_UNKNOWN /cells/1/panel/cells/0/panel/chart/selections/0
+          - RESOURCE_RULE_VIOLATED SEMANTIC_LAYER_COMPARISON_INVALID /cells/1/panel/cells/0/panel/query
+          - RESOURCE_RULE_VIOLATED SEMANTIC_LAYER_GRAIN_INVALID /cells/1/panel/cells/0/panel/query
+          - SCHEMA_VIOLATION /cells/2/panel/chart/marks/0/props/radius
+          # Names side by side: in the dashboard, across two tabs, and in a section.
+          - RESOURCE_RULE_VIOLATED DASHBOARD_PANEL_NAME_DUPLICATE /cells/3
+          - SCHEMA_VIOLATION /cells/3/panel/query
+          - RESOURCE_RULE_VIOLATED DASHBOARD_PANEL_NAME_DUPLICATE /cells/4
+          - RESOURCE_RULE_VIOLATED DASHBOARD_PANEL_NAME_DUPLICATE /cells/5/panel/tabs/0/cells/0
+          - RESOURCE_RULE_VIOLATED DASHBOARD_PANEL_NAME_DUPLICATE /cells/5/panel/tabs/1/cells/0
+          - RESOURCE_RULE_VIOLATED DASHBOARD_PANEL_NAME_DUPLICATE /cells/5/panel/tabs/1/cells/0/panel/cells/0
+          - RESOURCE_RULE_VIOLATED DASHBOARD_PANEL_NAME_DUPLICATE /cells/5/panel/tabs/1/cells/0/panel/cells/1
+          - REFERRER_RULE_VIOLATED DASHBOARD_PARAMETER_TYPE_MISMATCH /controls/1
+          - VALUE_UNKNOWN /filters/0/parameter
+          - RESOURCE_RULE_VIOLATED SEMANTIC_LAYER_FIELD_UNKNOWN /filters/1
+  - name: mapless
+    invoke: !ref judge
+    inputs:
+      references: { /cells/0/panel/query/dataset: /datasets/sales, /cells/0/panel/chart/marks/0/shapes: /maps/regions }
+      text: |
+        kind: Dashboards.Dashboard
+        name: mapless
+        title: Without a map
+        cells:
+          - panel:
+              kind: Dashboards.ChartPanel
+              name: orders
+              query: { dataset: sales, dimensions: [region], measures: [orders] }
+              chart:
+                kind: Visualization.Plot
+                marks: [{ kind: Visualization.ShapeMark, shapes: regions, key: !cel "row.region" }]
+  - name: maplessRefused
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.mapless.result"
+      expected: { name: null, findings: [RESOURCE_RULE_VIOLATED VISUALIZATION_COORDINATES_MISMATCH /cells/0/panel/chart/marks/0] }
+  - { name: held, invoke: { kind: SavedDocuments.HeldKinds }, inputs: {} }
+  - name: heldListed
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.held.result.kinds.filter(kind, kind.startsWith('Dashboards.') || kind == 'Visualization.CustomMark')"
+      expected: [Dashboards.ChartPanel, Dashboards.ChoiceControl, Dashboards.CompositePanel, Dashboards.DateRangeControl, Dashboards.NumberControl, Dashboards.RepeatPanel, Dashboards.SectionPanel, Dashboards.TabsPanel, Dashboards.TextControl, Dashboards.TextPanel, Dashboards.ToggleControl, Visualization.CustomMark]
+---
+kind: SavedDocuments.Judge
+metadata: { name: judge }
+datasets: { sales: !ref SampleData.sales, campaigns: !ref SampleData.campaigns }
+marks: { lollipop: !ref AcmeMarks.lollipop }
+maps: { regions: !ref AcmeMaps.regions }

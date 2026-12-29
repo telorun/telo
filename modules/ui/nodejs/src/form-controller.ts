@@ -5,6 +5,7 @@ import { effectsAt } from "./effect.js";
 import { enablementRules } from "./enablement.js";
 import { enteredFields, type GroupConfig } from "./entered-fields.js";
 import { holdsFile } from "./file-property.js";
+import { formParameters, type FormParameters } from "./form-parameters.js";
 import { declaredModel, modelSchema } from "./model-schema.js";
 import { formWrite, type FormWriteConfig } from "./mutation-calls.js";
 import { queryId } from "./query-controller.js";
@@ -25,6 +26,7 @@ type FormResource = RuntimeResource & {
   fields?: unknown[] | null;
   groups?: GroupConfig[] | null;
   state?: StateConfig | null;
+  parameters?: FormParameters | null;
   onSubmit?: FormWriteConfig | null;
   autosave?: FormWriteConfig | null;
   onSuccess?: unknown[] | null;
@@ -58,7 +60,8 @@ class Form extends ResolvedOnce {
       "model",
       written?.relations,
     );
-    const state = await stateSpec(this.resource.state, fields.map((field) => field.property), schema, this.ctx, owner, "state", "field");
+    const parameters = formParameters(this.resource.parameters, schema, fields, owner);
+    const state = await stateSpec(this.resource.state, fields.map((field) => field.property), schema, this.ctx, owner, "state", "field", Object.keys(parameters ?? {}));
     const properties = (schema.properties ?? {}) as Record<string, unknown>;
     for (const [index, property] of (this.resource.clearAnswerOn ?? []).entries()) {
       if (!Object.hasOwn(properties, property)) {
@@ -120,6 +123,7 @@ class Form extends ResolvedOnce {
       fields,
       groups,
       state,
+      parameters,
       onSubmit: submitting,
       autosave: saving,
       onSuccess,

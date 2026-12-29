@@ -8,7 +8,8 @@ import type { ScopedImportIndex } from "./scoped-import-index.js";
 import { scopesDeclaredBy } from "./scope-members.js";
 import { pathText } from "./template-expansion.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
-import { printedKindOf, printedModuleName } from "./kind-spelling.js";
+import { messageLead } from "./declaration-label.js";
+import { printedModuleName } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -100,7 +101,7 @@ export function scopeArrayNameCollisions(holder: ResourceManifest, rootModules: 
         code: "DUPLICATE_RESOURCE_NAME",
         source: SOURCE,
         message:
-          `${printedKindOf(holder)}/${holder.metadata?.name as string}: '${name}' is declared in its ` +
+          `${messageLead(holder, holder.metadata?.name)}'${name}' is declared in its ` +
           `\`${first}:\` scope and again in its \`${scope.path}:\` scope; a member is named by its ` +
           `holder and its name, so the two cannot be told apart. Rename one of them.`,
         data: {

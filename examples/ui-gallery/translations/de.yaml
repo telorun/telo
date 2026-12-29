@@ -503,6 +503,13 @@ texts:
   - { text: "Layouts", translation: "Layouts" }
   - { text: "As cards, or a list on a narrow screen", translation: "Als Karten oder als Liste auf schmalem Bildschirm" }
   - { text: "The posts as cards, loading more as you reach the end. Below the breakpoint the same listing is a list: a layout says how records are drawn, and everything else is the listing's own.", translation: "Die Beiträge als Karten, die mehr laden, sobald Sie das Ende erreichen. Unterhalb des Umbruchpunkts ist dieselbe Auflistung eine Liste: Ein Layout sagt, wie Datensätze gezeichnet werden, alles andere gehört der Auflistung selbst." }
+  - { text: "On a grid of twelve columns", translation: "Auf einem Raster aus zwölf Spalten" }
+  - { text: "Each cell says how many of the twelve columns it takes. Below the breakpoint a cell takes the whole row, unless it says how many columns it keeps there.", translation: "Jede Zelle sagt, wie viele der zwölf Spalten sie einnimmt. Unterhalb des Umbruchpunkts nimmt eine Zelle die ganze Zeile ein, außer sie sagt, wie viele Spalten sie dort behält." }
+  - { text: "Two thirds of a row", translation: "Zwei Drittel einer Zeile" }
+  - { text: "One third of a row", translation: "Ein Drittel einer Zeile" }
+  - { text: "One half", translation: "Eine Hälfte" }
+  - { text: "The other half", translation: "Die andere Hälfte" }
+  - { text: "A whole row", translation: "Eine ganze Zeile" }
   - { text: "On a board by status", translation: "Auf einem Board nach Status" }
   - { text: "One column per status, each read and counted on its own. Drag a card to another column, or move it from its menu, to change its status; every list of posts on the page reads again.", translation: "Eine Spalte pro Status, jede für sich gelesen und gezählt. Ziehen Sie eine Karte in eine andere Spalte oder verschieben Sie sie über ihr Menü, um ihren Status zu ändern; jede Liste von Beiträgen auf der Seite wird neu gelesen." }
   - { text: "A column's create button opens the new-post page with that column's status filled in, and the board's own button starts an empty form.", translation: "Die Anlegen-Schaltfläche einer Spalte öffnet die Seite für einen neuen Beitrag mit dem Status der Spalte, die eigene Schaltfläche der Tafel startet ein leeres Formular." }

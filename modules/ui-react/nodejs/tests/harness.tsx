@@ -32,7 +32,7 @@ export const BUNDLE = "bundle-1";
 /** The members of a node that hold a text a person reads. */
 const TEXT_MEMBERS = new Set(["text", "label", "header", "heading", "title", "alt", "confirm", "description"]);
 /** The members that hold data, never a text. */
-const DATA_MEMBERS = new Set(["schema", "present", "answer", "matches", "value", "inputs", "props", "values", "rows", "visible", "condition", "by", "cases", "buttons", "button", "toggle"]);
+const DATA_MEMBERS = new Set(["schema", "row", "present", "answer", "matches", "value", "inputs", "props", "values", "rows", "visible", "condition", "by", "cases", "buttons", "button", "toggle"]);
 
 /**
  * A page written with plain strings where a person reads text, as a server
@@ -195,6 +195,8 @@ export async function render(options: {
   path: string;
   prefix?: string;
   pages: Record<string, Page>;
+  /** Where the application serves each page by its declared name. */
+  pageAddresses?: Record<string, string | null>;
   /** Collections by app-relative `basePath`, served under the mount. */
   collections?: Record<string, Record<string, unknown>[]>;
   /** Whether the collections answer each record with an `ETag` and hold writes to `If-Match`; true unless false. */
@@ -300,6 +302,7 @@ export async function render(options: {
           ...(page.title === undefined ? {} : { title: wireText(page.title) }),
           layouts: layoutsOf(page),
         })),
+        pageAddresses: options.pageAddresses ?? {},
         texts: uiTexts(options.messages),
         stylesheets: [`${prefix}/_telo/ui/assets/aa/base.css`],
         controls: options.controls ?? { stylesheets: {}, sets: [] },

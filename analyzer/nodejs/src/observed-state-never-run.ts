@@ -25,8 +25,8 @@ export interface NeverRunCandidate {
   readonly declaration: string;
   /** Its name, which a start of another resource may share. */
   readonly name: string;
-  /** The reader as a message names it (`Telo.Sequence/reader`). */
-  readonly label: string;
+  /** What the reader's message opens with ({@link messageLead}). */
+  readonly lead: string;
   /** The read as written (`job`, `Lib.job`). */
   readonly startName: string;
   /** The observed-state field read. */
@@ -45,8 +45,8 @@ export interface NeverRunWording {
 
 /** The finding's text. */
 function neverRunMessage(candidate: NeverRunCandidate, wording: NeverRunWording): string {
-  const { label, startName, field, name } = candidate;
-  const head = `${label}: '${startName}' reports '${field}' only while it is running, and nothing starts it`;
+  const { lead, startName, field, name } = candidate;
+  const head = `${lead}'${startName}' reports '${field}' only while it is running, and nothing starts it`;
   if (wording.target !== undefined) {
     return `${head}: '${wording.target}' starts it, but nothing starts '${wording.target}'. Add '!ref ${wording.target}' to a targets: list.`;
   }

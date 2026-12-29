@@ -1,0 +1,31 @@
+# One page with a range of dates over a list of days and a range of instants over a list of minutes.
+kind: Telo.Library
+metadata: { name: DateRangeLists, version: 1.0.0, description: Test fixture placing a period of dates beside one of instants. }
+imports: { Ui: ../../.. }
+---
+kind: Telo.JsonSchema
+metadata: { name: View }
+schema:
+  type: object
+  properties:
+    due: { type: object, properties: { from: { type: string, format: date }, to: { type: string, format: date } } }
+    seen: { type: object, properties: { from: { type: string, format: date-time }, to: { type: string, format: date-time } } }
+---
+kind: Ui.DateRangePresets
+metadata: { name: days }
+items: [{ name: thisMonth, label: This month, from: { period: month }, to: { period: month } }]
+---
+kind: Ui.DateRangePresets
+metadata: { name: minutes }
+items: [{ name: last60Minutes, label: Last 60 minutes, from: { period: minute, offset: -59 }, to: { period: minute } }]
+---
+kind: Ui.Page
+metadata: { name: both }
+path: /both
+children:
+  - kind: Ui.Form
+    model: !ref View
+    parameters: { due: { from: dueFrom, to: dueTo }, seen: { from: from, to: to } }
+    fields:
+      - { kind: Ui.DateRangeField, property: due, presets: !ref days }
+      - { kind: Ui.DateRangeField, property: seen, presets: !ref minutes }

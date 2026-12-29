@@ -11,7 +11,7 @@ metadata:
     a value a bar preset sets on the filter included.
 imports: { Ui: ../../../../, DataModel: ../../../../../data-model, Weeks: ../../external-filter }
 exports:
-  resources: [rangeNotAccepted, rangeBesideComparison, rangeTwice, rangeProperty, rangePresetUnknown, rangeDefaultUnavailable, presetUnknownKind, presetValueInvalid, presetValueNoPresets, presetValueNotText, foreignBesideComparison, foreignPresetValue, foreignNotAccepted]
+  resources: [rangeNotAccepted, rangeBesideComparison, rangeTwice, rangeProperty, rangeFinerThanDay, rangePresetUnknown, rangeDefaultUnavailable, presetUnknownKind, presetValueInvalid, presetValueNoPresets, presetValueNotText, foreignBesideComparison, foreignPresetValue, foreignNotAccepted]
 ---
 kind: Telo.JsonSchema
 metadata: { name: Entry }
@@ -88,6 +88,15 @@ metadata: { name: rangeProperty }
 source: !ref entries
 fields:
   - { kind: Ui.DateRangeFilter, property: note }
+content: { kind: Ui.Text, text: Entries }
+---
+kind: Ui.Filters
+metadata: { name: rangeFinerThanDay }
+source: !ref entries
+fields:
+  - kind: Ui.DateRangeFilter
+    property: doneOn
+    presets: { kind: Ui.DateRangePresets, items: [{ name: last60Minutes, label: Last 60 minutes, from: { period: minute, offset: -59 }, to: { period: minute } }] }
 content: { kind: Ui.Text, text: Entries }
 ---
 kind: Ui.DateRangeFilter

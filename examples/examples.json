@@ -10,7 +10,7 @@
       "id": "build-an-app",
       "title": "Build an app",
       "description": "Complete applications with a database, an API and screens, from a task list to a reporting console.",
-      "examples": ["todo-app", "url-shortener", "report-console"]
+      "examples": ["todo-app", "url-shortener", "report-console", "sales-dashboard"]
     },
     {
       "id": "data",

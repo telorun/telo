@@ -21,7 +21,7 @@ mod plural_operands;
 mod plural_rule;
 
 pub use cldr_data::CLDR_LICENSE;
-pub use cldr_locale::{plural_categories, CLDR_VERSION};
+pub use cldr_locale::{number_locale_chain, plural_categories, CLDR_VERSION};
 pub use json_value::{parse_json, JsonError, JsonValue};
 pub use language_lookup::{lookup_language, truncation_chain};
 pub use message_checks::{invalid_plural_categories, unknown_variables};
@@ -30,6 +30,8 @@ pub use message_identity::{message_identity, message_variables, text_identity, T
 pub use message_model::{Message, Pattern, PatternPart, PluralCategory, PluralSelection, Text, PLURAL_CATEGORIES};
 pub use message_problem::{MessageCode, MessageFormatError, MessageProblem, SourceRange};
 pub use message_reader::{read_message, read_text};
-pub use number_format::{format_number, plural_category, plural_category_of_decimal, NumberValue};
+pub use number_format::{
+    format_decimal, format_number, plural_category, plural_category_of_decimal, DecimalStyle, FormattedDecimal, NumberValue,
+};
 pub use pattern_parser::parse_pattern;
 pub use pattern_serializer::serialize_pattern;

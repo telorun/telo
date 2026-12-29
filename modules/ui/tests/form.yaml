@@ -322,6 +322,7 @@ steps:
               pages: { type: array, items: { type: object } }
           record: null
           initialValues: null
+          parameters: null
           unsaved: confirm
           afterSubmit: close
           fields:

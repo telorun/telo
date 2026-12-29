@@ -1,0 +1,292 @@
+# Where a report breaks its pages: a row of the grid is never split, a row taller than a page breaks
+# between the paragraphs and table lines inside it, and a table's header stands on every page of it.
+kind: Telo.Application
+metadata: { name: DashboardPdfPaginationTest, version: 1.0.0 }
+lang: en
+imports:
+  Assert: ../../assert
+  DashboardPdf: ../
+  Dashboards: ../../dashboard
+  Pdf: ../../pdf
+  SemanticLayer: ../../semantic-layer
+  Visualization: ../../visualization
+targets: [!ref report]
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: queues }
+source:
+  kind: Telo.Sequence
+  steps: []
+  outputs:
+    rows:
+      - { queue: queue01, depth: 1 }
+      - { queue: queue02, depth: 2 }
+      - { queue: queue03, depth: 3 }
+      - { queue: queue04, depth: 4 }
+      - { queue: queue05, depth: 5 }
+      - { queue: queue06, depth: 6 }
+      - { queue: queue07, depth: 7 }
+      - { queue: queue08, depth: 8 }
+      - { queue: queue09, depth: 9 }
+      - { queue: queue10, depth: 10 }
+      - { queue: queue11, depth: 11 }
+      - { queue: queue12, depth: 12 }
+      - { queue: queue13, depth: 13 }
+      - { queue: queue14, depth: 14 }
+      - { queue: queue15, depth: 15 }
+      - { queue: queue16, depth: 16 }
+      - { queue: queue17, depth: 17 }
+      - { queue: queue18, depth: 18 }
+      - { queue: queue19, depth: 19 }
+      - { queue: queue20, depth: 20 }
+      - { queue: queue21, depth: 21 }
+      - { queue: queue22, depth: 22 }
+      - { queue: queue23, depth: 23 }
+      - { queue: queue24, depth: 24 }
+      - { queue: queue25, depth: 25 }
+      - { queue: queue26, depth: 26 }
+      - { queue: queue27, depth: 27 }
+      - { queue: queue28, depth: 28 }
+      - { queue: queue29, depth: 29 }
+      - { queue: queue30, depth: 30 }
+      - { queue: queue31, depth: 31 }
+      - { queue: queue32, depth: 32 }
+      - { queue: queue33, depth: 33 }
+      - { queue: queue34, depth: 34 }
+      - { queue: queue35, depth: 35 }
+      - { queue: queue36, depth: 36 }
+      - { queue: queue37, depth: 37 }
+      - { queue: queue38, depth: 38 }
+      - { queue: queue39, depth: 39 }
+      - { queue: queue40, depth: 40 }
+      - { queue: queue41, depth: 41 }
+      - { queue: queue42, depth: 42 }
+      - { queue: queue43, depth: 43 }
+      - { queue: queue44, depth: 44 }
+      - { queue: queue45, depth: 45 }
+      - { queue: queue46, depth: 46 }
+      - { queue: queue47, depth: 47 }
+      - { queue: queue48, depth: 48 }
+      - { queue: queue49, depth: 49 }
+      - { queue: queue50, depth: 50 }
+      - { queue: queue51, depth: 51 }
+      - { queue: queue52, depth: 52 }
+      - { queue: queue53, depth: 53 }
+      - { queue: queue54, depth: 54 }
+      - { queue: queue55, depth: 55 }
+      - { queue: queue56, depth: 56 }
+      - { queue: queue57, depth: 57 }
+      - { queue: queue58, depth: 58 }
+      - { queue: queue59, depth: 59 }
+      - { queue: queue60, depth: 60 }
+rows: !cel "result.rows"
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [queue, depth]
+    additionalProperties: false
+    properties:
+      queue: { type: string, title: Queue name }
+      depth: { type: [number, "null"], title: Waiting }
+dimensions: { queue: {} }
+measures: { depth: { kind: SemanticLayer.AggregateMeasure, aggregate: sum } }
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+dashboards:
+  - kind: Dashboards.Dashboard
+    name: rows
+    title: Rows
+    cells:
+      - columns: 6
+        panel: { kind: Dashboards.TextPanel, name: left1, title: Left 1, text: "start1. pad0 pad1 pad2 pad3 pad4 pad5 pad6 pad7 pad8 pad9 pad10 pad11 pad12 pad13 pad14 pad15 pad16.\n\npad0 pad1 pad2 pad3 pad4 pad5 pad6 pad7 pad8.\n\npad0 pad1 pad2 pad3 pad4 pad5 pad6 pad7 pad8. end1." }
+      - columns: 6
+        panel: { kind: Dashboards.TextPanel, name: right1, text: "head1. pad0 pad1 pad2 pad3 pad4 pad5 pad6 pad7 tail1." }
+      - columns: 6
+        panel: { kind: Dashboards.TextPanel, name: left2, title: Left 2, text: "start2. pad0 pad1 pad2 pad3 pad4 pad5 pad6 pad7 pad8 pad9 pad10 pad11 pad12 pad13 pad14 pad15 pad16 pad17 pad18 pad19.\n\npad0 pad1 pad2 pad3 pad4 pad5 pad6 pad7 pad8 pad9 pad10 pad11.\n\npad0 pad1 pad2 pad3 pad4 pad5 pad6 pad7 pad8 pad9 pad10 pad11. end2." }
+      - columns: 6
+        panel: { kind: Dashboards.TextPanel, name: right2, text: "head2. pad0 pad1 pad2 pad3 pad4 pad5 pad6 pad7 tail2." }
+      - columns: 6
+        panel: { kind: Dashboards.TextPanel, name: left3, title: Left 3, text: "start3. pad0 pad1 pad2 pad3 pad4 pad5 pad6 pad7 pad8 pad9 pad10 pad11 pad12 pad13 pad14 pad15 pad16 pad17 pad18 pad19 pad20 pad21 pad22.\n\npad0 pad1 pad2 pad3 pad4 pad5 pad6 pad7 pad8 pad9 pad10 pad11 pad12 pad13 pad14.\n\npad0 pad1 pad2 pad3 pad4 pad5 pad6 pad7 pad8 pad9 pad10 pad11 pad12 pad13 pad14. end3." }
+      - columns: 6
+        panel: { kind: Dashboards.TextPanel, name: right3, text: "head3. pad0 pad1 pad2 pad3 pad4 pad5 pad6 pad7 tail3." }
+      - columns: 6
+        panel: { kind: Dashboards.TextPanel, name: left4, title: Left 4, text: "start4. pad0 pad1 pad2 pad3 pad4 pad5 pad6 pad7 pad8 pad9 pad10 pad11 pad12 pad13 pad14 pad15 pad16 pad17 pad18 pad19 pad20 pad21 pad22 pad23 pad24 pad25.\n\npad0 pad1 pad2 pad3 pad4 pad5 pad6 pad7 pad8 pad9 pad10 pad11 pad12 pad13 pad14 pad15 pad16 pad17.\n\npad0 pad1 pad2 pad3 pad4 pad5 pad6 pad7 pad8 pad9 pad10 pad11 pad12 pad13 pad14 pad15 pad16 pad17. end4." }
+      - columns: 6
+        panel: { kind: Dashboards.TextPanel, name: right4, text: "head4. pad0 pad1 pad2 pad3 pad4 pad5 pad6 pad7 tail4." }
+      - columns: 6
+        panel: { kind: Dashboards.TextPanel, name: left5, title: Left 5, text: "start5. pad0 pad1 pad2 pad3 pad4 pad5 pad6 pad7 pad8 pad9 pad10 pad11 pad12 pad13 pad14 pad15 pad16 pad17 pad18 pad19 pad20 pad21 pad22 pad23 pad24 pad25 pad26 pad27 pad28.\n\npad0 pad1 pad2 pad3 pad4 pad5 pad6 pad7 pad8 pad9 pad10 pad11 pad12 pad13 pad14 pad15 pad16 pad17 pad18 pad19 pad20.\n\npad0 pad1 pad2 pad3 pad4 pad5 pad6 pad7 pad8 pad9 pad10 pad11 pad12 pad13 pad14 pad15 pad16 pad17 pad18 pad19 pad20. end5." }
+      - columns: 6
+        panel: { kind: Dashboards.TextPanel, name: right5, text: "head5. pad0 pad1 pad2 pad3 pad4 pad5 pad6 pad7 tail5." }
+      - columns: 6
+        panel: { kind: Dashboards.TextPanel, name: left6, title: Left 6, text: "start6. pad0 pad1 pad2 pad3 pad4 pad5 pad6 pad7 pad8 pad9 pad10 pad11 pad12 pad13 pad14 pad15 pad16 pad17 pad18 pad19 pad20 pad21 pad22 pad23 pad24 pad25 pad26 pad27 pad28 pad29 pad30 pad31.\n\npad0 pad1 pad2 pad3 pad4 pad5 pad6 pad7 pad8 pad9 pad10 pad11 pad12 pad13 pad14 pad15 pad16 pad17 pad18 pad19 pad20 pad21 pad22 pad23.\n\npad0 pad1 pad2 pad3 pad4 pad5 pad6 pad7 pad8 pad9 pad10 pad11 pad12 pad13 pad14 pad15 pad16 pad17 pad18 pad19 pad20 pad21 pad22 pad23. end6." }
+      - columns: 6
+        panel: { kind: Dashboards.TextPanel, name: right6, text: "head6. pad0 pad1 pad2 pad3 pad4 pad5 pad6 pad7 tail6." }
+  - kind: Dashboards.Dashboard
+    name: tall
+    title: Tall
+    cells:
+      - columns: 6
+        panel:
+          kind: Dashboards.TextPanel
+          name: diary
+          text: |
+            para1. Nothing new to report today.
+
+            para2. Nothing new to report today.
+
+            para3. Nothing new to report today.
+
+            para4. Nothing new to report today.
+
+            para5. Nothing new to report today.
+
+            para6. Nothing new to report today.
+
+            para7. Nothing new to report today.
+
+            para8. Nothing new to report today.
+
+            para9. Nothing new to report today.
+
+            para10. Nothing new to report today.
+
+            para11. Nothing new to report today.
+
+            para12. Nothing new to report today.
+
+            para13. Nothing new to report today.
+
+            para14. Nothing new to report today.
+
+            para15. Nothing new to report today.
+
+            para16. Nothing new to report today.
+
+            para17. Nothing new to report today.
+
+            para18. Nothing new to report today.
+
+            para19. Nothing new to report today.
+
+            para20. Nothing new to report today.
+
+            para21. Nothing new to report today.
+
+            para22. Nothing new to report today.
+
+            para23. Nothing new to report today.
+
+            para24. Nothing new to report today.
+
+            para25. Nothing new to report today.
+
+            para26. Nothing new to report today.
+
+            para27. Nothing new to report today.
+
+            para28. Nothing new to report today.
+
+            para29. Nothing new to report today.
+
+            para30. Nothing new to report today.
+
+      - columns: 6
+        panel:
+          kind: Dashboards.ChartPanel
+          name: table
+          title: Every queue
+          query: { dataset: !ref queues, dimensions: [queue], measures: [depth] }
+          chart: { kind: Visualization.Table, columns: [{ value: !cel "row.queue" }, { value: !cel "row.depth" }] }
+      - columns: 12
+        panel: { kind: Dashboards.TextPanel, name: essay, text: "w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 w11 w12 w13 w14 w15 w16 w17 w18 w19 w20 w21 w22 w23 w24 w25 w26 w27 w28 w29 w30 w31 w32 w33 w34 w35 w36 w37 w38 w39 w40 w41 w42 w43 w44 w45 w46 w47 w48 w49 w50 w51 w52 w53 w54 w55 w56 w57 w58 w59 w60 w61 w62 w63 w64 w65 w66 w67 w68 w69 w70 w71 w72 w73 w74 w75 w76 w77 w78 w79 w80 w81 w82 w83 w84 w85 w86 w87 w88 w89 w90 w91 w92 w93 w94 w95 w96 w97 w98 w99 w100 w101 w102 w103 w104 w105 w106 w107 w108 w109 w110 w111 w112 w113 w114 w115 w116 w117 w118 w119 w120 w121 w122 w123 w124 w125 w126 w127 w128 w129 w130 w131 w132 w133 w134 w135 w136 w137 w138 w139 w140 w141 w142 w143 w144 w145 w146 w147 w148 w149 w150 w151 w152 w153 w154 w155 w156 w157 w158 w159 w160 w161 w162 w163 w164 w165 w166 w167 w168 w169 w170 w171 w172 w173 w174 w175 w176 w177 w178 w179 w180 w181 w182 w183 w184 w185 w186 w187 w188 w189 w190 w191 w192 w193 w194 w195 w196 w197 w198 w199 w200 w201 w202 w203 w204 w205 w206 w207 w208 w209 w210 w211 w212 w213 w214 w215 w216 w217 w218 w219 w220 w221 w222 w223 w224 w225 w226 w227 w228 w229 w230 w231 w232 w233 w234 w235 w236 w237 w238 w239 w240 w241 w242 w243 w244 w245 w246 w247 w248 w249 w250 w251 w252 w253 w254 w255 w256 w257 w258 w259 w260 w261 w262 w263 w264 w265 w266 w267 w268 w269 w270 w271 w272 w273 w274 w275 w276 w277 w278 w279 w280 w281 w282 w283 w284 w285 w286 w287 w288 w289 w290 w291 w292 w293 w294 w295 w296 w297 w298 w299 w300 w301 w302 w303 w304 w305 w306 w307 w308 w309 w310 w311 w312 w313 w314 w315 w316 w317 w318 w319 w320 w321 w322 w323 w324 w325 w326 w327 w328 w329 w330 w331 w332 w333 w334 w335 w336 w337 w338 w339 w340 w341 w342 w343 w344 w345 w346 w347 w348 w349 w350 w351 w352 w353 w354 w355 w356 w357 w358 w359 w360 w361 w362 w363 w364 w365 w366 w367 w368 w369 w370 w371 w372 w373 w374 w375 w376 w377 w378 w379 w380 w381 w382 w383 w384 w385 w386 w387 w388 w389 w390 w391 w392 w393 w394 w395 w396 w397 w398 w399 w400 w401 w402 w403 w404 w405 w406 w407 w408 w409 w410 w411 w412 w413 w414 w415 w416 w417 w418 w419 w420 w421 w422 w423 w424 w425 w426 w427 w428 w429 w430 w431 w432 w433 w434 w435 w436 w437 w438 w439 w440 w441 w442 w443 w444 w445 w446 w447 w448 w449 w450 w451 w452 w453 w454 w455 w456 w457 w458 w459 w460 w461 w462 w463 w464 w465 w466 w467 w468 w469 w470 w471 w472 w473 w474 w475 w476 w477 w478 w479 w480 w481 w482 w483 w484 w485 w486 w487 w488 w489 w490 w491 w492 w493 w494 w495 w496 w497 w498 w499 w500 w501 w502 w503 w504 w505 w506 w507 w508 w509 w510 w511 w512 w513 w514 w515 w516 w517 w518 w519 w520 w521 w522 w523 w524 w525 w526 w527 w528 w529 w530 w531 w532 w533 w534 w535 w536 w537 w538 w539 w540 w541 w542 w543 w544 w545 w546 w547 w548 w549 w550 w551 w552 w553 w554 w555 w556 w557 w558 w559 w560 w561 w562 w563 w564 w565 w566 w567 w568 w569 w570 w571 w572 w573 w574 w575 w576 w577 w578 w579 w580 w581 w582 w583 w584 w585 w586 w587 w588 w589 w590 w591 w592 w593 w594 w595 w596 w597 w598 w599 w600 w601 w602 w603 w604 w605 w606 w607 w608 w609 w610 w611 w612 w613 w614 w615 w616 w617 w618 w619 w620 w621 w622 w623 w624 w625 w626 w627 w628 w629 w630 w631 w632 w633 w634 w635 w636 w637 w638 w639 w640 w641 w642 w643 w644 w645 w646 w647 w648 w649 w650 w651 w652 w653 w654 w655 w656 w657 w658 w659 w660 w661 w662 w663 w664 w665 w666 w667 w668 w669 w670 w671 w672 w673 w674 w675 w676 w677 w678 w679 w680 w681 w682 w683 w684 w685 w686 w687 w688 w689 w690 w691 w692 w693 w694 w695 w696 w697 w698 w699 w700" }
+  - kind: Dashboards.Dashboard
+    name: repeated
+    title: Repeated
+    cells:
+      - panel:
+          kind: Dashboards.RepeatPanel
+          name: each
+          dataset: !ref queues
+          dimension: queue
+          limit: 12
+          columns: 6
+          panel:
+            kind: Dashboards.ChartPanel
+            name: depth
+            title: { text: "Of {$queue}", values: { queue: !cel "repeat.queue" } }
+            query: { dataset: !ref queues, dimensions: [queue], measures: [depth] }
+            chart: { kind: Visualization.Plot, marks: [{ kind: Visualization.BarMark, x: !cel "row.queue", y: !cel "row.depth" }] }
+---
+kind: DashboardPdf.Render
+metadata: { name: small }
+catalog: !ref catalog
+pageSize: A6
+pageMargins: [20]
+font: { size: 9 }
+header: [{ text: !interpolate "next ${{ page + 1 }}${{ page == pageCount ? ' End' : '' }}", alignment: right, margin: [20, 5] }]
+footer: [{ text: !interpolate "${{ page }} / ${{ pageCount }}", alignment: center }]
+---
+kind: Telo.Sequence
+metadata: { name: report }
+steps:
+  - name: rows
+    invoke: !ref small
+    inputs: { dashboard: rows, principal: null }
+  - name: tall
+    invoke: !ref small
+    inputs: { dashboard: tall, principal: null }
+  - name: readRows
+    invoke: &read { kind: Pdf.Text }
+    inputs: { data: !cel "steps.rows.result.bytes" }
+  - name: readTall
+    invoke: *read
+    inputs: { data: !cel "steps.tall.result.bytes" }
+  - name: repeated
+    invoke: { kind: DashboardPdf.Render, catalog: !ref catalog }
+    inputs: { dashboard: repeated, principal: null }
+  - name: readRepeated
+    invoke: *read
+    inputs: { data: !cel "steps.repeated.result.bytes" }
+  - name: assert
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        # Every page says its number and how many there are.
+        unnumbered: !cel >-
+          steps.readTall.result.pages.filter(page, !page.contains(' / ' + string(steps.readTall.result.pageCount))).size()
+        numbered: !cel >-
+          [steps.readTall.result.pages[0].contains('1 / ' + string(steps.readTall.result.pageCount)),
+          steps.readTall.result.pages[0].contains('next 2'), steps.readTall.result.pages[steps.readTall.result.pageCount - 1].contains('End')]
+        severalPages: !cel "[steps.readRows.result.pageCount > 1, steps.readTall.result.pageCount > 3]"
+        # Each row's two panels, from the first word to the last, stand on one page.
+        split: !cel >-
+          [1, 2, 3, 4, 5, 6].filter(i, !steps.readRows.result.pages.exists_one(page,
+          ['Left ' + string(i), 'start' + string(i) + '.', 'end' + string(i) + '.', 'head' + string(i) + '.', 'tail' + string(i) + '.']
+          .all(word, page.contains(word))))
+        # The pages of the table hold its header, and every line stands once.
+        headerless: !cel >-
+          steps.readTall.result.pages.filter(page, page.matches('queue[0-9]{2}') && !(page.contains('Queue name') && page.contains('Waiting'))).size()
+        tablePages: !cel "steps.readTall.result.pages.filter(page, page.matches('queue[0-9]{2}')).size() > 1"
+        lines: !cel "size(split(replace(steps.readTall.result.text, '\\n', ' '), ' ').filter(word, word.matches('^queue[0-9]{2}$')))"
+        paragraphs: !cel "size(split(replace(steps.readTall.result.text, '\\n', ' '), ' ').filter(word, word.matches('^para[0-9]+[.]$')))"
+        # A paragraph taller than a page is cut between words, none lost.
+        essay: !cel "size(split(replace(steps.readTall.result.text, '\\n', ' '), ' ').filter(word, word.matches('^w[0-9]+$')))"
+        # Twelve charts, two a row: each page holds whole rows, a title and the axis under it for each, in order, and the note last.
+        repeated: !cel >-
+          steps.readRepeated.result.pages.map(page, [size(split(page, 'Of queue')) - 1, size(split(page, 'Waiting')) - 1])
+        repeatedNote: !cel >-
+          steps.readRepeated.result.pages.map(page, page.contains('Only the first 12 are shown.'))
+      expected:
+        repeated: [[4, 4], [6, 6], [2, 2]]
+        repeatedNote: [false, false, true]
+        unnumbered: 0
+        numbered: [true, true, true]
+        severalPages: [true, true]
+        split: []
+        headerless: 0
+        tablePages: true
+        lines: 60
+        paragraphs: 30
+        essay: 700

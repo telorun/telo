@@ -26,12 +26,14 @@ import type { ResourceManifest } from "@telorun/sdk";
 import { MODULE_CALL_DISPATCH_KEY, type ModuleCallDispatch } from "@telorun/templating";
 import {
   RULE_BUDGET_EXHAUSTED,
+  RULE_COST_BUDGET,
   UNTAGGED_CONDITION,
   compileRuleCondition,
   conditionRefused,
   conditionRefusals,
   exhaustedRuleBudget,
-  messageCallRefusals,
+  groupByRefusals,
+  groupByRefused,
   messageRefusals,
   readRuleMessage,
   ruleCostBudget,
@@ -45,16 +47,21 @@ import {
   type PeerBinder,
   type PeerBindingFailure,
 } from "./peer-binding.js";
+import { isJudgedDeclaration, judgementRuleCost } from "./judged-declaration.js";
+import { ruleListPath, uncheckedRuleText, unfinishedRuleText } from "./judgement-rules.js";
+import { PREPARED_LIMIT_EXCEEDED, type PreparedLimit } from "./declaration-text.js";
+import { groupByProblems, RuleGroupExhausted, RuleGroupFailure, RuleGroups } from "./rule-group.js";
 import type { DiagnosticFix } from "./types.js";
-import { failedOnRefusedData, typedWithin, type DeclarationTyping } from "./rule-failing-read.js";
+import { RefusedDataReader, typedAncestors, typedWithin, type DeclarationTyping, type RuleRoot } from "./rule-failing-read.js";
 import { readRefSlot, REF_USES, isRefUse } from "./ref-slot.js";
 import type { ReachAnchor } from "./reachable-walk.js";
 import { manifestDeclarationKey, markDeclarationIdentity } from "./rule-binding-marks.js";
 import {
   RESOURCE_RULES_ANNOTATION,
   celSourceOf,
-  findDynamicRead,
+  dynamicReadFinder,
   type DynamicLeaf,
+  groupByBindings,
   isSlotPointer,
   isTaggedCondition,
   parseRulePointer,
@@ -62,6 +69,7 @@ import {
   pointerToPath,
   readRawResourceRules,
   readResourceRules,
+  readsAncestors,
   resolvePointersIn,
   resolveRuleSubjects,
   type ResourceRule,
@@ -106,9 +114,11 @@ export type ResourceRuleFinding =
     }
   | { kind: "skipped"; rule: ResourceRule; path: string; dynamic: DynamicLeaf; reached?: ReachedAt }
   | { kind: "unbound"; rule: ResourceRule; failure: PeerBindingFailure; reached?: ReachedAt }
-  | { kind: "failed"; rule: ResourceRule; path: string; reason: string }
-  /** The rule spent its cost budget at `path`; the subjects after it went unjudged. */
-  | { kind: "over-budget"; rule: ResourceRule; path: string };
+  /** `in`: the expression that failed, the condition where absent. */
+  | { kind: "failed"; rule: ResourceRule; path: string; reason: string; in?: "groupBy"; reached?: ReachedAt }
+  /** The rule spent its cost budget at `path`; the subjects after it went
+   *  unjudged. `maximum`, in a judgement: the budget it ran out of. */
+  | { kind: "over-budget"; rule: ResourceRule; path: string; maximum?: number };
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
@@ -285,12 +295,22 @@ export type KindSchemas = (
   kind: string,
 ) => readonly { schema: Record<string, any>; module: string | undefined }[];
 
+/** What a rule pointer is judged to name in a schema. */
+export type RulePointerVerdict = "ok" | "absent" | "unknown" | "repeats-over-reference";
+
+/** The refusal of a repeated group stepping over a reference, shared by both rule families. */
+export const groupOverReferenceMessage = (key: string, pointer: string): string =>
+  `'${key}' names '${pointer}', whose repeated group steps over a reference slot. A group repeats ` +
+  "over this resource's own fields only; repeat it up to the reference, and continue past the " +
+  "reference after the group.";
+
 /**
  * Whether a rule's `resolve:` pointer names something the schema declares: a
  * field at each segment (`*` for every item or value), following local
  * references and, through `shapes`, named ones, and continuing past a
- * reference slot inside every kind the slot may hold. `unknown` where a slot's
- * kinds cannot be read here.
+ * reference slot inside every kind the slot may hold. A repeated group is
+ * judged taken not at all and once, and may not step over a reference.
+ * `unknown` where a slot's kinds cannot be read here.
  */
 export function rulePointerReaches(
   schema: unknown,
@@ -299,12 +319,23 @@ export function rulePointerReaches(
   /** `root`: the document `schema`'s own local references resolve in, where
    *  `schema` is a node inside one. */
   reading?: { module: string | undefined; shapes?: RuleShapeLookup; root?: Record<string, any> },
-): "ok" | "absent" | "unknown" {
+): RulePointerVerdict {
+  if (/[()|]/.test(pointer)) {
+    const unfolded = unfoldOnce(pointer);
+    if (!unfolded) return "absent";
+    if (groupMeetsReference(schema, pointer, { module: reading?.module, shapes: reading?.shapes })) {
+      return "repeats-over-reference";
+    }
+    const each = unfolded.map((plain) => rulePointerReaches(schema, plain, kindSchemas, reading));
+    return each.includes("absent") ? "absent" : each.includes("unknown") ? "unknown" : "ok";
+  }
   const segments = pointerSegments(pointer);
   if (!segments) return "absent";
   const shapes = reading?.shapes;
-  const seen = new Set<unknown>();
-  const following = new Set<object>();
+  // Guards are on a node AND what is left to read: a recursive shape is met
+  // again further along the pointer, which is no cycle.
+  const seen = new PlacesMet();
+  const following = new PlacesMet();
   const walk = (place: SchemaPlace | undefined, node: unknown, rest: readonly string[]): "ok" | "absent" | "unknown" => {
     if (!isObject(node)) return rest.length === 0 && node !== undefined ? "ok" : "absent";
     if (rest.length === 0) return "ok";
@@ -313,19 +344,19 @@ export function rulePointerReaches(
     if (slot) {
       if (!kindSchemas || slot.kinds.length === 0) return "unknown";
       const schemas = slot.kinds.flatMap((kind) => kindSchemas(kind));
-      if (schemas.length === 0 || seen.has(node)) return "unknown";
-      seen.add(node);
+      if (schemas.length === 0 || seen.has(node, rest.length)) return "unknown";
+      seen.add(node, rest.length);
       const verdicts = schemas.map((s) => walk({ node: s.schema, root: s.schema, module: s.module }, s.schema, rest));
       return verdicts.includes("ok") ? "ok" : verdicts.includes("unknown") ? "unknown" : "absent";
     }
     const verdicts: Array<"ok" | "absent" | "unknown"> = [];
     const ref = node.$ref;
-    if (typeof ref === "string" && !following.has(node)) {
-      following.add(node);
+    if (typeof ref === "string" && !following.has(node, rest.length)) {
+      following.add(node, rest.length);
       const target = referencedPlace(ref, at, shapes);
       if (target) verdicts.push(walk(target, target.node, rest));
       else if (!ref.startsWith("#")) verdicts.push("unknown");
-      following.delete(node);
+      following.delete(node, rest.length);
     }
     const [segment, ...tail] = rest;
     const properties = isObject(node.properties) ? node.properties : undefined;
@@ -345,6 +376,25 @@ export function rulePointerReaches(
   return walk(isObject(schema) ? { node: schema, root: reading?.root ?? schema, module: reading?.module } : undefined, schema, segments);
 }
 
+/** The schema nodes a pointer walk is at, each with how many segments it had left there. */
+class PlacesMet {
+  readonly #met = new Map<object, Set<number>>();
+
+  has(node: object, left: number): boolean {
+    return this.#met.get(node)?.has(left) === true;
+  }
+
+  add(node: object, left: number): void {
+    const held = this.#met.get(node);
+    if (held) held.add(left);
+    else this.#met.set(node, new Set([left]));
+  }
+
+  delete(node: object, left: number): void {
+    this.#met.get(node)?.delete(left);
+  }
+}
+
 /** Whether walking `segments` through the schema meets a reference slot at any
  *  node along the way, the last included. */
 function slotAlong(
@@ -352,16 +402,16 @@ function slotAlong(
   segments: readonly string[],
   reading: { module: string | undefined; shapes?: RuleShapeLookup },
 ): boolean {
-  const following = new Set<object>();
+  const following = new PlacesMet();
   const walk = (place: SchemaPlace, rest: readonly string[]): boolean => {
     const node = place.node;
     if (readRefSlot(node)) return true;
     const ref = node.$ref;
-    if (typeof ref === "string" && !following.has(node)) {
-      following.add(node);
+    if (typeof ref === "string" && !following.has(node, rest.length)) {
+      following.add(node, rest.length);
       const target = referencedPlace(ref, place, reading.shapes);
       const met = target !== undefined && walk(target, rest);
-      following.delete(node);
+      following.delete(node, rest.length);
       if (met) return true;
     }
     for (const key of ["anyOf", "oneOf", "allOf"] as const) {
@@ -554,20 +604,17 @@ export function validateResourceRuleDeclarations(
       } else {
         const reading = { module: (manifest.metadata as { module?: string } | undefined)?.module, shapes };
         entry.resolve.forEach((pointer: unknown, i: number) => {
-          const unfolded = typeof pointer === "string" ? unfoldOnce(pointer) : undefined;
-          if (!unfolded) {
+          if (typeof pointer !== "string" || !unfoldOnce(pointer)) {
             issue(
               `${at}.resolve[${i}]`,
               "Each 'resolve' entry must be a JSON Pointer starting with '/', optionally with '*' and repeated groups '(…)*'.",
             );
-          } else if (groupMeetsReference(schema, pointer as string, reading)) {
-            issue(
-              `${at}.resolve[${i}]`,
-              `'resolve' names '${pointer}', whose repeated group steps over a reference slot. A group repeats ` +
-                "over this resource's own fields only; repeat it up to the reference, and continue past the " +
-                "reference after the group.",
-            );
-          } else if (unfolded.some((each) => rulePointerReaches(schema, each, kindSchemas, reading) === "absent")) {
+            return;
+          }
+          const verdict = rulePointerReaches(schema, pointer, kindSchemas, reading);
+          if (verdict === "repeats-over-reference") {
+            issue(`${at}.resolve[${i}]`, groupOverReferenceMessage("resolve", pointer));
+          } else if (verdict === "absent") {
             issue(
               `${at}.resolve[${i}]`,
               `'resolve' names '${pointer}', which this kind's schema does not declare. It must ` +
@@ -619,12 +666,16 @@ export function validateResourceRuleDeclarations(
       issue(`${at}.condition`, UNTAGGED_CONDITION, untaggedConditionFix(condition));
     }
 
-    if (condition) {
-      for (const refusal of conditionRefusals(condition, moduleNames, resourceRuleBindings(entry))) {
+    const bindings = resourceRuleBindings(entry);
+    for (const [key, refusals] of [
+      ["groupBy", groupByProblems(entry, moduleNames, groupByBindings(bindings))],
+      ["condition", condition ? conditionRefusals(condition, moduleNames, bindings) : []],
+    ] as const) {
+      for (const refusal of refusals) {
         issues.push({
           code: refusal.code ?? "RESOURCE_RULE_INVALID",
           manifest,
-          path: `${at}.condition`,
+          path: `${at}.${key}`,
           message: refusal.message,
           ...(refusal.fix ? { fix: refusal.fix } : {}),
         });
@@ -753,7 +804,8 @@ function coDeclaredBinding(
  *
  * `self` binds the resource, `this` the element under test — the two coexist in
  * cel-js, which is what lets a rule correlate an element against the whole
- * (`c in self.columns`) with no path language — `coReferrers`, with
+ * (`c in self.columns`) with no path language — `ancestors`, with `in:`, every
+ * object around `this`, `coReferrers`, with
  * `coReferrers:`, the other resources the rule judges sharing `self`'s target,
  * `coDeclared`, with `coDeclared: true`, the other resources of `self`'s
  * module the rule judges, and `walked`, with `reachable:`, whether the walk
@@ -792,8 +844,13 @@ export function evaluateResourceRules(
   if (rules.length === 0) return [];
 
   const findings: ResourceRuleFinding[] = [];
+  // In a judgement of the resource, the meter all its rules share.
+  const ruleCost = judgementRuleCost(manifest);
 
   for (const rule of rules) {
+    // One meter for the whole subject loop: spending it stops the loop.
+    const costBudget = ruleCost ? ruleCost.meter() : ruleCostBudget();
+    if (!costBudget) break;
     const bound = resolvedRuleView(manifest, rule.resolve, binder, kind, rule.kinds !== undefined);
     if (!bound.ok) {
       findings.push({ kind: "unbound", rule, failure: bound.failure });
@@ -841,7 +898,7 @@ export function evaluateResourceRules(
         reached: { anchor: reference.anchor, ...(reference.reach ? { reach: reference.reach } : {}) },
       }));
     } else {
-      subjects = rule.in === undefined ? [{ path: "", value: self }] : resolveRuleSubjects(self, rule.in);
+      subjects = rule.in === undefined ? [{ path: "", value: self }] : resolveRuleSubjects(self, rule.in, readsAncestors(rule, moduleNames));
     }
     // `undefined` means the pointer resolved to a scalar — a declaration defect
     // the strict half reports at the kind. Evaluating anyway would report it
@@ -849,13 +906,31 @@ export function evaluateResourceRules(
     if (subjects === undefined) continue;
 
     // A condition the kind's own check refuses is reported there, once.
-    if (conditionRefused(rule.condition, moduleNames, resourceRuleBindings(rule))) continue;
+    const names = resourceRuleBindings(rule);
+    if (conditionRefused(rule.condition, moduleNames, names)) {
+      if (ruleCost) {
+        findings.push({ kind: "failed", rule, path: "", reason: conditionRefusals(rule.condition, moduleNames, names)[0]!.message });
+      }
+      continue;
+    }
+    if (rule.groupBy !== undefined && groupByRefused(rule.groupBy, moduleNames, groupByBindings(names))) {
+      if (ruleCost) {
+        const reason = groupByRefusals(rule.groupBy, moduleNames, groupByBindings(names))[0]!.message;
+        findings.push({ kind: "failed", rule, path: "", reason, in: "groupBy" });
+      }
+      continue;
+    }
     const compiled = compileRuleCondition(rule.condition, moduleNames);
+    const grouping = rule.groupBy === undefined ? undefined : compileRuleCondition(rule.groupBy, moduleNames);
     if ("reason" in compiled) {
       findings.push({ kind: "failed", rule, path: "", reason: compiled.reason });
       continue;
     }
-    const { parsed, reads: chains, identityReads, root } = compiled;
+    if (grouping && "reason" in grouping) {
+      findings.push({ kind: "failed", rule, path: "", reason: grouping.reason, in: "groupBy" });
+      continue;
+    }
+    const { parsed, reads: chains, identityReads, typeReads, root } = compiled;
     // A reference a dependency wrote is reported at the slot the walk entered
     // it through, once per declaration it reaches there.
     const reported = new Set<string>();
@@ -868,19 +943,101 @@ export function evaluateResourceRules(
       return true;
     };
 
-    // One meter for the whole subject loop: spending it stops the loop.
-    const costBudget = ruleCostBudget();
+    const findDynamic = dynamicReadFinder(chains, identityReads, typeReads);
+    /** What a rule's expression reads at `subject`. */
+    const scopeAt = (subject: (typeof subjects & object)[number]): Record<string, unknown> => ({
+      ...({
+        self,
+        this: subject.value,
+        key: subject.key ?? null,
+      } satisfies Record<(typeof RESOURCE_RULE_BINDINGS)[number], unknown>),
+      ...(subject.ancestors ? { ancestors: subject.ancestors.values } : {}),
+      ...bindings,
+      ...(subject.walked === undefined ? {} : { walked: subject.walked }),
+      ...(functions ? { [MODULE_CALL_DISPATCH_KEY]: functions } : {}),
+    });
+    const typedAt = (subject: RuleSubject) => typedWithin(self, subject.path, subject.value, typing!);
+    let typedElements: WeakMap<readonly unknown[], RuleRoot["elements"]> | undefined;
+    /** What each root an expression reads at `subject` holds, typed. */
+    const rootsAt = (subject: (typeof subjects & object)[number], group?: { elements: readonly unknown[]; indexes: readonly number[] }): Record<string, RuleRoot> => {
+      let elements = group && (typedElements ??= new WeakMap()).get(group.elements);
+      if (group && !elements) typedElements!.set(group.elements, (elements = group.indexes.map((index) => typedAt(subjects![index]!))));
+      return {
+        self: { value: self },
+        this: { value: subject.value, ...(subject.reached ? {} : { typed: typedAt(subject) }) },
+        ...(subject.ancestors
+          ? { ancestors: { value: subject.ancestors.values, elements: typedAncestors(self, subject.ancestors, typing!) } }
+          : {}),
+        ...(group ? { group: { value: group.elements, elements } } : {}),
+        ...Object.fromEntries(Object.entries(bindings).map(([name, value]) => [name, { value }])),
+      };
+    };
+    let exhaustedAt: string | undefined;
+    let groups: RuleGroups | undefined;
+    if (grouping) {
+      let refusedKeys: RefusedDataReader | undefined;
+      try {
+        groups = new RuleGroups(
+          subjects,
+          grouping,
+          (index) => scopeAt(subjects![index]!),
+          (error, index) =>
+            typing !== undefined &&
+            (refusedKeys ??= new RefusedDataReader(grouping.root, typing)).failedOnRefusedData(error, rootsAt(subjects![index]!)),
+          costBudget,
+        );
+      } catch (err) {
+        if (err instanceof RuleGroupFailure) {
+          findings.push({ kind: "failed", rule, path: subjects[err.index]!.path, reason: err.message, in: "groupBy" });
+          ruleCost?.charge(costBudget, false);
+          continue;
+        }
+        if (!(err instanceof RuleGroupExhausted)) throw err;
+        exhaustedAt = subjects[err.index]!.path;
+      }
+    }
     let unboundReported = false;
-    for (const subject of subjects) {
+    let refusedData: RefusedDataReader | undefined;
+    for (const [index, subject] of exhaustedAt === undefined ? subjects.entries() : []) {
       // The collection itself is known only once the resource is created.
       if (subject.dynamic) {
         findings.push({ kind: "skipped", rule, path: subject.path, dynamic: subject.dynamic });
         continue;
       }
-      // Only the nodes this condition READS decide whether it can run — see
-      // `readNodes`. Scanning the whole subject would disable every
-      // resource-wide rule on any manifest containing one unrelated expression.
-      const dynamic = findDynamicRead(chains, { self, this: subject.value, ...bindings }, identityReads);
+      const scope = scopeAt(subject);
+      let group: { elements: readonly unknown[]; indexes: readonly number[] } | undefined;
+      let held: unknown;
+      let dynamic: DynamicLeaf | undefined;
+      try {
+        const grouped = groups?.of(index);
+        // Its keys failed on data its schema refuses, which that finding reports.
+        if (grouped && "refused" in grouped) continue;
+        // An element whose keys are not known is in no group, its own included.
+        if (grouped && "dynamic" in grouped) dynamic = grouped.dynamic;
+        else if (grouped) {
+          group = grouped;
+          scope.group = grouped.elements;
+        }
+        // Only the nodes this condition READS decide whether it can run — see
+        // `readNodes`. Scanning the whole subject would disable every
+        // resource-wide rule on any manifest containing one unrelated expression.
+        dynamic ??= findDynamic(scope);
+        if (dynamic === undefined) held = parsed(scope, costBudget);
+      } catch (err) {
+        if (exhaustedRuleBudget(err)) {
+          exhaustedAt = subject.path;
+          break;
+        }
+        if (typing && (refusedData ??= new RefusedDataReader(root, typing)).failedOnRefusedData(err, rootsAt(subject, group))) continue;
+        findings.push({
+          kind: "failed",
+          rule,
+          path: subject.path,
+          reason: err instanceof Error ? err.message : String(err),
+          ...(subject.reached ? { reached: subject.reached } : {}),
+        });
+        break;
+      }
       if (dynamic?.failure) {
         // About the rule rather than one subject, so reported once.
         if (!unboundReported) {
@@ -895,43 +1052,8 @@ export function evaluateResourceRules(
         }
         continue;
       }
-      const activation = {
-        self,
-        this: subject.value,
-        key: subject.key ?? null,
-      } satisfies Record<(typeof RESOURCE_RULE_BINDINGS)[number], unknown>;
-      const scope = {
-        ...activation,
-        ...bindings,
-        ...(subject.walked === undefined ? {} : { walked: subject.walked }),
-        ...(functions ? { [MODULE_CALL_DISPATCH_KEY]: functions } : {}),
-      };
-      let held: unknown;
-      try {
-        held = parsed(scope, costBudget);
-      } catch (err) {
-        if (exhaustedRuleBudget(err)) {
-          findings.push({ kind: "over-budget", rule, path: subject.path });
-          break;
-        }
-        if (typing && failedOnRefusedData(err, root, {
-          self: { value: self },
-          this: {
-            value: subject.value,
-            ...(subject.reached ? {} : { typed: typedWithin(self, subject.path, subject.value, typing) }),
-          },
-          ...Object.fromEntries(Object.entries(bindings).map(([name, value]) => [name, { value }])),
-        }, typing)) continue;
-        findings.push({
-          kind: "failed",
-          rule,
-          path: subject.path,
-          reason: err instanceof Error ? err.message : String(err),
-        });
-        break;
-      }
       if (held !== true && once(subject, "violation")) {
-        const message = renderRuleMessage(rule.message, moduleNames, resourceRuleBindings(rule), scope, costBudget);
+        const message = renderRuleMessage(rule.message, moduleNames, names, scope, costBudget);
         findings.push({
           kind: "violation",
           rule,
@@ -941,6 +1063,10 @@ export function evaluateResourceRules(
           ...(subject.reached ? { reached: subject.reached } : {}),
         });
       }
+    }
+    const maximum = ruleCost?.charge(costBudget, exhaustedAt !== undefined);
+    if (exhaustedAt !== undefined) {
+      findings.push({ kind: "over-budget", rule, path: exhaustedAt, ...(maximum === undefined ? {} : { maximum }) });
     }
   }
 
@@ -1011,7 +1137,8 @@ export interface ResourceRuleDiagnostic {
     | "RESOURCE_RULE_VIOLATED"
     | "RESOURCE_RULE_SKIPPED"
     | "RESOURCE_RULE_INVALID"
-    | "RESOURCE_RULE_UNEXERCISED";
+    | "RESOURCE_RULE_UNEXERCISED"
+    | typeof PREPARED_LIMIT_EXCEEDED;
   severity: "error" | "warning" | "information";
   message: string;
   /** The resource the finding is reported ON — the offending one for a
@@ -1019,6 +1146,8 @@ export interface ResourceRuleDiagnostic {
   manifest: ResourceManifest;
   path?: string;
   rule: string;
+  /** Under `PREPARED_LIMIT_EXCEEDED`, the budget a judged document's rule ran out of. */
+  limit?: PreparedLimit;
   /**
    * An EVALUATION-TIME failure of the rule itself — it threw, or it ran out of
    * budget. Reported ONCE per `(declaring kind, rule code)` per analysis
@@ -1053,7 +1182,10 @@ export function reportResourceRules(
   named?: (manifest: ResourceManifest) => string | undefined,
 ): ResourceRuleDiagnostic[] {
   const name = (manifest.metadata?.name as string | undefined) ?? "<unnamed>";
+  // The judged declaration is not named: its host reads each finding at its place.
+  const judged = isJudgedDeclaration(manifest);
   const subject = named?.(manifest) ?? `${printedKindOf(manifest)}/${name}`;
+  const lead = judged ? "" : `${subject}: `;
   const out: ResourceRuleDiagnostic[] = [];
   /** A defect in the rule found at `at`: once per rule, by the caller's ledger. */
   const defect = (rule: ResourceRule, because: string, at: string | undefined, part = ""): ResourceRuleDiagnostic => ({
@@ -1065,7 +1197,7 @@ export function reportResourceRules(
     message:
       `Rule '${rule.code}' on kind ${quotedKindOf(manifest)} ${because} ` +
       `This is a defect in the rule, not in the manifest it ran against (first seen at ` +
-      `${subject}${at ? ` at '${at}'` : ""})` +
+      `${judged ? "the judged declaration" : subject}${at ? ` at '${at}'` : ""})` +
       (declarationIsOurs ? "." : " — it is declared by a module this workspace does not own.") +
       " Reported once for this rule, however many resources it fails on.",
     manifest: definition ?? manifest,
@@ -1077,6 +1209,32 @@ export function reportResourceRules(
   for (const finding of findings) {
     const at = "path" in finding && finding.path !== "" ? finding.path : undefined;
     const reached = "reached" in finding ? finding.reached : undefined;
+    // A judged document meets no controller of its own: a rule not checked to
+    // its end is an error at it, whoever declares the rule.
+    if (judged && finding.kind === "over-budget") {
+      out.push({
+        code: PREPARED_LIMIT_EXCEEDED,
+        severity: "error",
+        message: unfinishedRuleText(finding.rule.code),
+        manifest,
+        path: ruleListPath(finding.rule) || undefined,
+        rule: finding.rule.code,
+        limit: { limit: "rules", maximum: finding.maximum ?? RULE_COST_BUDGET },
+      });
+      continue;
+    }
+    if (judged && finding.kind === "failed") {
+      const place = reached && isJudgedDeclaration(reached.anchor.manifest) ? reached.anchor : { manifest, path: reached ? "" : finding.path };
+      out.push({
+        code: "RESOURCE_RULE_INVALID",
+        severity: "error",
+        message: uncheckedRuleText(finding.rule.code, finding.in ? `its 'groupBy' failed: ${finding.reason}` : finding.reason),
+        manifest: place.manifest,
+        path: place.path || undefined,
+        rule: finding.rule.code,
+      });
+      continue;
+    }
     if (reached) {
       // A `reachable:` rule's finding: at the reference it judged, naming the
       // resource the rule belongs to — and what it reached in a dependency.
@@ -1093,7 +1251,7 @@ export function reportResourceRules(
           ...base,
           code: "RESOURCE_RULE_VIOLATED",
           severity: finding.rule.severity,
-          message: `${subject}: ${finding.message}${detail}`,
+          message: `${lead}${finding.message}${detail}`,
         });
         if (finding.messageFailure) {
           out.push(defect(finding.rule, messageFailureText(finding.messageFailure), reached.anchor.path || undefined, ".message"));
@@ -1107,7 +1265,7 @@ export function reportResourceRules(
           code: "RESOURCE_RULE_SKIPPED",
           severity: "information",
           message:
-            `${subject}: rule '${finding.rule.code}' did not run — ` +
+            `${lead}rule '${finding.rule.code}' did not run — ` +
             `${bindingFailureReason(finding.failure)} Reported rather than dropped: a check whose ` +
             "coverage varies invisibly reads as passing.",
         });
@@ -1119,7 +1277,7 @@ export function reportResourceRules(
           code: "RESOURCE_RULE_SKIPPED",
           severity: "information",
           message:
-            `${subject}: rule '${finding.rule.code}' did not run for a reference it reaches${detail} — ` +
+            `${lead}rule '${finding.rule.code}' did not run for a reference it reaches${detail} — ` +
             `what it reads holds ${finding.dynamic.what} at '${finding.dynamic.path}', which is not known until ` +
             "the resource is created. Reported rather than dropped: a check whose coverage varies invisibly reads as passing.",
         });
@@ -1134,7 +1292,7 @@ export function reportResourceRules(
         // `data.rule`.
         code: "RESOURCE_RULE_VIOLATED",
         severity: finding.rule.severity,
-        message: `${subject}${at ? ` at '${at}'` : ""}: ${finding.message}`,
+        message: judged ? finding.message : `${subject}${at ? ` at '${at}'` : ""}: ${finding.message}`,
         manifest,
         path: at,
         rule: finding.rule.code,
@@ -1153,7 +1311,7 @@ export function reportResourceRules(
         code: "RESOURCE_RULE_SKIPPED",
         severity: "information",
         message:
-          `${subject}: rule '${finding.rule.code}' did not run — ` +
+          `${lead}rule '${finding.rule.code}' did not run — ` +
           `${bindingFailureReason(finding.failure)} Reported rather than dropped: a check whose ` +
           "coverage varies invisibly reads as passing.",
         manifest,
@@ -1167,7 +1325,7 @@ export function reportResourceRules(
         code: "RESOURCE_RULE_SKIPPED",
         severity: "information",
         message:
-          `${subject}: rule '${finding.rule.code}' did not run` +
+          `${lead}rule '${finding.rule.code}' did not run` +
           `${at ? ` at '${at}'` : ""} — the value holds ${finding.dynamic.what} at ` +
           `'${finding.dynamic.path}', which is not known until the resource is created. ` +
           "Reported rather than dropped: a check whose coverage varies invisibly reads as passing.",
@@ -1180,10 +1338,10 @@ export function reportResourceRules(
 
     const because =
       finding.kind === "failed"
-        ? `failed to evaluate: ${finding.reason}. Guard an optional field with \`in\` or \`.?\`.`
+        ? `failed to evaluate${finding.in ? " its 'groupBy'" : ""}: ${finding.reason}. Guard an optional field with \`in\` or \`.?\`.`
         : RULE_BUDGET_EXHAUSTED;
     // Once for the whole analysis, not per site: see `evaluationFailure`.
-    out.push(defect(finding.rule, because, at));
+    out.push(defect(finding.rule, because, at, finding.kind === "failed" && finding.in ? `.${finding.in}` : ""));
   }
 
   return out;

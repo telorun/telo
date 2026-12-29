@@ -1,0 +1,109 @@
+# A dashboard's panel reading more samples than its metrics source allows is answered 413 by the dashboards' API.
+kind: Telo.Application
+metadata: { name: PanelPastSourceLimitTest, version: 1.0.0 }
+lang: en
+imports:
+  Assert: ../../assert
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  Metrics: ../../metrics-sqlite
+  SQLite: ../../sqlite
+  SemanticLayer: ../../semantic-layer
+  SemanticLayerMetrics: ../
+  Visualization: ../../visualization
+  Dashboards: ../../dashboard
+  DashboardUi: ../../dashboard-ui
+targets: [!ref migrate, !ref run]
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+---
+kind: SQLite.Connection
+metadata: { name: db }
+---
+kind: Metrics.SeriesTable
+metadata: { name: seriesTable }
+table: s
+---
+kind: Metrics.PointTable
+metadata: { name: pointTable }
+table: p
+---
+kind: SQLite.Schema
+metadata: { name: migrate }
+connection: !ref db
+tables: [!ref seriesTable, !ref pointTable]
+---
+kind: Metrics.Store
+metadata: { name: store }
+connection: !ref db
+schema: !ref migrate
+series: !ref seriesTable
+points: !ref pointTable
+retention: 3650d
+maxSamples: 3
+---
+kind: Metrics.Gauge
+metadata: { name: depth }
+name: app.queue.depth
+---
+kind: Metrics.Write
+metadata: { name: write }
+store: !ref store
+instrument: !ref depth
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: queues }
+source: !ref store
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties: { time: { type: string, format: date-time }, depth: { type: [number, "null"] } }
+timeDimension: time
+dimensions: { time: {} }
+measures:
+  depth:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { metric: !ref depth } }
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+datasets: { queues: !ref queues }
+dashboards:
+  - kind: Dashboards.Dashboard
+    name: operations
+    title: Operations
+    cells:
+      - columns: 12
+        panel:
+          kind: Dashboards.ChartPanel
+          name: depth
+          title: Queue depth
+          query:
+            dataset: !ref queues
+            measures: [depth]
+            filters: [{ dimension: time, operator: gte, value: "2026-03-01T08:00:00Z" }, { dimension: time, operator: lt, value: "2026-03-01T09:00:00Z" }]
+          chart: { kind: Visualization.Stat, value: !cel "row.depth" }
+---
+kind: Telo.Sequence
+metadata: { name: run }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts:
+      - { path: /api, mount: { kind: DashboardUi.Api, catalog: !ref catalog }, authentication: { anonymous: allow } }
+targets: [!ref server]
+steps:
+  - { name: write0, invoke: !ref write, inputs: { time: "2026-03-01T08:00:10Z", samples: [{ labels: {}, value: 1 }] } }
+  - { name: write1, invoke: !ref write, inputs: { time: "2026-03-01T08:01:10Z", samples: [{ labels: {}, value: 1 }] } }
+  - { name: write2, invoke: !ref write, inputs: { time: "2026-03-01T08:02:10Z", samples: [{ labels: {}, value: 1 }] } }
+  - { name: write3, invoke: !ref write, inputs: { time: "2026-03-01T08:03:10Z", samples: [{ labels: {}, value: 1 }] } }
+  - name: read
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "${{ resources.server.status.localUrl }}/api/dashboards/operations/panels/depth/rows" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { status: !cel "steps.read.result.status", code: !cel "steps.read.result.body.code", data: !cel "steps.read.result.body.data" }
+      expected: { status: 413, code: ERR_SEMANTIC_LAYER_LIMIT_EXCEEDED, data: { limit: source } }

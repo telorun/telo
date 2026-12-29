@@ -123,7 +123,15 @@ initializes. `telo check` is that gate, earlier and with no side effects.
 manifest.yaml:14:5  error  No Telo.Definition found for kind "Http.Srver".  UNDEFINED_KIND
 ```
 
-`file:line:column`, severity, message, code. Search the
+`file:line:column`, severity, message, code. Where a kind's own rule refused the
+resource, the rule's name stands before the code, and `-o json` carries it as
+`rule`:
+
+```
+manifest.yaml:21:7  error  Sql.Table/orders at 'indexes[0]': names a column this table does not declare.  SQL_INDEX_UNKNOWN_COLUMN  RESOURCE_RULE_VIOLATED
+```
+
+The library declaring the kind documents that name. Search the
 [diagnostics reference](../reference/diagnostics.md) for the **code** — the message
 contains your resource names, the code is stable.
 

@@ -406,7 +406,9 @@ of `jiff-tzdb` together, a Rust test holding the two to each other. The calendar
 (`src/zoned-calendar.ts`) still takes a zone's RULES from `Intl`, but only for a name the predicate
 admits; a listed name the host's `Intl` lacks fails as the host fails, an engine failure that
 propagates and is never reworded as the catalog's refusal. The list ships in the entry, browser build
-included.
+included. A repeated wall clock is its earlier instant and a skipped one moves forward by the gap
+(`instantOfCivilTime`); `templating/cel-conformance/civil-time.json` pins both for both engines. One
+`Intl.DateTimeFormat` is kept per zone.
 
 **A catalog function may be DEPRECATED, and the checker says so from the data alone.** An entry's
 `deprecated: { reason, replacedBy }` maps each of its signatures to the CEL written in its place. Two
@@ -1189,12 +1191,16 @@ where it was found, the short-circuit rules would be unimplementable. The codes 
 `CostLimit`): `EvaluateOptions.costBudget` is a mutable `CelCostBudget` the frame carries, charged one
 abstract unit per activation read, member read (each segment of a chain), call dispatch (a namespaced
 one through `namespaceCall`) and comprehension element, plus the size a function's `cost` declares —
-data on its signature (`{ size: <position> | "all" }`, `{ count: <position> }`), so a port charges by
-the same table; literals, aggregates, `&&` / `||` / `?:` and `cel.bind` are free. Every charge sits in
+data on its signature (`{ size: <position> | "all" }`, `{ count: <position> }`, `deep: true` for what the
+sized argument holds, `units: <n>` for a call far above a unit), so a port charges by the same table; literals, aggregates, `&&` / `||` / `?:` and `cel.bind` are free. Every charge sits in
 `backend-runtime.ts`, `comprehension-runtime.ts` or the call site, which both backends call, so they
 spend identically by construction (`tests/backend-identity.test.ts` compares `spent` per case) and the
 emitted text is the same with or without a budget. A charge is made BEFORE the work, so a doubling
-`xs + xs` is stopped before it allocates. Exhaustion throws `CelEvaluationError` with
+`xs + xs` is stopped before it allocates. **What a signature cannot tell the implementation charges as it
+learns it**, through the `charge…` functions of that file over `ctx.costBudget`: a comparison's descent,
+`distinct`'s comparisons, a text or pattern search, a replacement's result, a format's width, listing a
+map's keys before a comprehension. The measure for a new function: no expression spends a million units
+in more than a few seconds. Exhaustion throws `CelEvaluationError` with
 `cost_budget_exhausted` from the charge point — TERMINAL, never an error value, so no `||`, `exists`
 or `all` absorbs it — and leaves the meter spent, so a later charge throws too. The meter rides
 `CelCallContext.costBudget`, so a host function that evaluates another expression hands it on. With no

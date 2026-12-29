@@ -6,7 +6,7 @@
 //! Node consumer that opts into `migrate`; fragment expansion and precompile run in the Node
 //! loader only.
 
-use telo_templating::{document_to_json, expansion_tag_misuse, JsonRefusal, LinePos, TagRefusal, YamlError};
+use telo_templating::{document_to_json, expansion_tag_misuse, JsonRefusal, LinePos, TagRefusal, YamlError, NESTED_PAST_READING};
 
 use crate::document_kind_refusal::document_kind_refusals;
 use crate::document_name_refusal::document_name_refusals;
@@ -15,6 +15,7 @@ use crate::loaded_types::{LoadedFile, ParseError, ParseErrorOrigin};
 use crate::loader_expansion_refusals::loader_expansion_refusals;
 use crate::migrations::migrate_manifests;
 use crate::position_metadata::{build_document_positions, build_line_offsets, offset_to_position};
+use crate::schema_validation::{schema_nesting_exceeded_sentence, ValidationUnfinished, SCHEMA_NESTING_EXCEEDED};
 use crate::types::{Position, Range, ResourceManifest};
 use crate::yaml_ast::{document_to_ast, manifest_documents, AstDocument};
 
@@ -23,6 +24,7 @@ use crate::yaml_ast::{document_to_ast, manifest_documents, AstDocument};
 pub enum YamlErrorKind {
     DuplicateKey,
     UnresolvedAlias,
+    SelfContainingAlias,
     AliasLimit,
     UnclosedQuote,
     UnclosedFlowCollection,
@@ -40,6 +42,7 @@ pub fn parse_error_message(kind: YamlErrorKind) -> &'static str {
     match kind {
         YamlErrorKind::DuplicateKey => "This key is already written earlier in the same mapping; a mapping holds each key once, so remove or rename one of the two.",
         YamlErrorKind::UnresolvedAlias => "This alias names no anchor written before it in the document; write the anchor (`&name`) on an earlier value, or write the value out in place of the alias.",
+        YamlErrorKind::SelfContainingAlias => "This alias stands inside the value its own anchor names, so the value would hold itself; write the value out in place of the alias, or anchor a value that does not hold it.",
         YamlErrorKind::AliasLimit => "The aliases in this document expand into more copies of their values than a manifest may hold; write the repeated values out, or alias them fewer times.",
         YamlErrorKind::UnclosedQuote => "A quoted value is never closed; end it with the quote character it opens with.",
         YamlErrorKind::UnclosedFlowCollection => "A bracketed list or map ('[…]' or '{…}') is not closed, or a line inside it is not indented past the key holding it; close it with the matching ']' or '}', and indent its continuation lines.",
@@ -81,11 +84,17 @@ fn range_from_line_pos(line_pos: [LinePos; 2]) -> Range {
     Range { start: at(line_pos[0]), end: at(line_pos[1]) }
 }
 
-/// One of `yaml`'s errors as a parse error of the loader.
+/// One of `yaml`'s errors as a parse error of the loader; a document nested past what is
+/// read, the depth refusal of the whole of it.
 pub fn yaml_parse_error(error: &YamlError) -> ParseError {
+    let origin = if error.message == NESTED_PAST_READING {
+        ParseErrorOrigin::Loader { code: SCHEMA_NESTING_EXCEEDED, message: schema_nesting_exceeded_sentence("The document", ValidationUnfinished::ValueDepth), path: None }
+    } else {
+        ParseErrorOrigin::Yaml(parse_error_kind(error.code, &error.message))
+    };
     ParseError {
         document_index: error.document_index,
-        origin: ParseErrorOrigin::Yaml(parse_error_kind(error.code, &error.message)),
+        origin,
         range: Some(range_from_line_pos(error.line_pos)),
     }
 }
@@ -115,6 +124,14 @@ pub fn parse_loaded_file(source: &str, requested_url: &str, text: &str) -> Loade
                     document_index,
                     origin: ParseErrorOrigin::Yaml(YamlErrorKind::AliasLimit),
                     range: None,
+                });
+            }
+            Err(JsonRefusal::SelfContainingAlias { range }) => {
+                manifests.push(None);
+                parse_errors.push(ParseError {
+                    document_index,
+                    origin: ParseErrorOrigin::Yaml(YamlErrorKind::SelfContainingAlias),
+                    range: Some(range_of(range)),
                 });
             }
             Err(JsonRefusal::UnresolvedAlias { range }) => {

@@ -40,14 +40,14 @@ schema:
     - in: /indexes
       condition: !cel "this.columns.all(c, c in self.columns)"
       code: SQL_INDEX_UNKNOWN_COLUMN
-      message: names a column this table does not declare.
+      message: An index names a column this table does not declare.
 ```
 
 | Field | Meaning |
 | --- | --- |
 | `condition` | CEL, **TRUE when the rule holds**. Required. |
-| `code` | Names the rule. Reported in the diagnostic's `data.rule`. Required, unique within the kind. |
-| `message` | What the relationship means, written by the kind's author: text, or `!interpolate` text naming the offending value. Required. |
+| `code` | Names the rule. `telo check` prints it before the diagnostic's code and carries it as `rule` under `-o json`; the analyzer and the editor hold it in `data.rule`. Required, unique within the kind. |
+| `message` | What the relationship means, written by the kind's author: text, or `!interpolate` text naming the offending value. Required, and a whole sentence: a stored document's reader sees it alone. |
 | `in` | JSON Pointer to the collection to iterate, with `*` and repeated groups to name several. Optional. |
 | `reachable` | `{ kind, use, through }`: iterate the declarations references of `kind` name, found by a walk through other resources. Optional, and exclusive with `in`. |
 | `severity` | `error` (default) or `warning`. |
@@ -56,19 +56,19 @@ schema:
 
 A plain `message` says the same thing at every violation. Written as
 `!interpolate`, its `${{ }}` holes read the rule's own bindings — `self`,
-`this`, `key` and whatever `coReferrers:`, `coDeclared:` and `kinds:` bind — so
+`this`, `key` and whatever `in:`, `coReferrers:`, `coDeclared:` and `kinds:` bind — so
 the message can name the value and the repair:
 
 ```yaml
     - in: /users
       condition: !cel "Acme.normalize(key) == key"
       code: ACME_USER_NOT_NORMALIZED
-      message: !interpolate "identifier '${{ key }}' is not in normal form; write '${{ Acme.normalize(key) }}'"
+      message: !interpolate "Identifier '${{ key }}' is not in normal form; write '${{ Acme.normalize(key) }}'."
 ```
 
 ```
-app.yaml:9:5  error  Acme.Users/users at 'users.Alice': identifier 'Alice' is not
-in normal form; write 'alice'  RESOURCE_RULE_VIOLATED
+app.yaml:9:5  error  Acme.Users/users at 'users.Alice': Identifier 'Alice' is not
+in normal form; write 'alice'.  ACME_USER_NOT_NORMALIZED  RESOURCE_RULE_VIOLATED
 ```
 
 The holes are held to everything the condition is (see [Restrictions](#restrictions))
@@ -91,7 +91,7 @@ reports at the resource, which is what a discouraged-value warning wants:
     - condition: !cel "!has(self.reclaim) || (type(dyn(self.reclaim.afterDuration)) == string ? !string(dyn(self.reclaim.afterDuration)).matches('^[+-]?(0|([0.]+(ns|us|µs|μs|ms|s|m|h|d|w))+)$') : dyn(self.reclaim.afterDuration) != 0)"
       code: SQL_RECLAIM_DURATION_DISABLED
       severity: warning
-      message: sets reclaim.afterDuration to 0ms, switching off the time backstop.
+      message: A reclaim.afterDuration of 0ms switches off the time backstop.
 ```
 
 `in:` may name more than one collection. `*` is every item of a list or value
@@ -124,6 +124,8 @@ two independent claims, and a rule anchored `/indexes` while filtering
 | `self` | the whole resource |
 | `this` | the element `in:` iterates — an array item, or a map entry's **value** — or, with `reachable:`, each declaration the walk finds |
 | `key` | the map key, when the collection is a map (`null` for an array) |
+| `ancestors` | *(with `in:`)* every object around `this`, the resource first and the nearest last |
+| `group` | *(with `groupBy:`)* every element sharing a key with `this`, itself included |
 | `coReferrers` | *(with `coReferrers:`)* the other resources this rule judges whose slot names the declaration mine names |
 | `coDeclared` | *(with `coDeclared: true`)* the other resources this rule judges that my module declares |
 
@@ -135,6 +137,71 @@ element against *itself* is just a closure:
     - in: /foreignKeys
       condition: !cel "size(this.columns) == size(this.references.columns)"
 ```
+
+### What stands around an element: `ancestors`
+
+A rule over a tree often asks where a node stands: an aggregate inside another
+aggregate, a branch nested too deep. `ancestors` lists every object on the way
+from the resource to `this`, and holds at any depth a repeated group reaches:
+
+```yaml
+    - in: /expression(/*/arguments)*
+      condition: !cel "!has(this.aggregate) || !ancestors.exists(a, has(a.aggregate))"
+      code: AGGREGATE_NESTED
+      message: !interpolate "An aggregate stands inside another, ${{ size(ancestors) - 1 }} levels down."
+```
+
+`ancestors[0]` is the resource, equal to `self`, and `ancestors[size(ancestors) - 1]`
+is the nearest object. A list is never an entry, so an element of a list has the
+object holding that list as its nearest ancestor; a map is an object, so an entry
+of a map has the map itself. `this` is not among them. Each entry is what the
+resource holds there, with the references `resolve:` names bound as they are
+beneath `self`.
+
+A member of an entry that is an expression skips the rule for that element, as
+one of `this` does. `size(ancestors)`, `a.aggregate` and `has(a.aggregate)` are
+judged whatever the other members hold. An entry used whole, `a.?aggregate`
+included, reads the whole resource, so an expression anywhere in it skips the
+rule: write `has(a.aggregate) && a.aggregate == …`.
+
+The name exists only in a rule with `in:`. A rule without it reading `ancestors`
+is refused at the kind (`CEL_UNKNOWN_IDENTIFIER`).
+
+### Comparing the elements of a list: `groupBy:`
+
+A name used twice in a list, two defaults for one group of choices: such a rule
+is about the elements that have something in common. `groupBy:` says what, as a
+list of keys, and binds `group` to every element sharing at least one key with
+`this`, itself included, in written order:
+
+```yaml
+    - in: /cells
+      groupBy: !cel "has(this.name) ? [this.name] : []"
+      condition: !cel "group.size() == 1"
+      code: CELL_NAME_DUPLICATE
+      message: !interpolate "${{ group.size() }} cells are named '${{ this.name }}'."
+```
+
+Written without it — `self.cells.filter(c, c.name == this.name).size() == 1` —
+the rule reads every element for every element, and past a few hundred of them
+it spends its [budget](#budget) and stops. With `groupBy:` a list ten times as
+long costs ten times as much.
+
+- **The keys.** `groupBy` is evaluated once per element, over the names the
+  condition reads except `group`. Two keys are one where `==` calls them equal, so
+  `1` and `1.0` are. For a key of several parts write a list inside the list:
+  `[[this.method, this.path]]`.
+- **Several keys** put an element in every group it names: `[this.id, this.alias]`
+  finds an alias that is another element's id.
+- **No key**, an empty list, leaves the element alone in its group.
+- **A key not known yet**, read from an expression, skips that element alone; the
+  others are still judged, without it.
+- `group` may be read like any list. `group.size()` is judged whatever its elements
+  hold; a member read of each (`group.filter(g, g.default)`) skips the rule where
+  one of them holds an expression there.
+
+`groupBy:` needs `in:` and the `!cel` tag, and answers a list. Anything else is
+`RESOURCE_RULE_INVALID` at the rule's `groupBy`.
 
 ### Reading what a reference names: `resolve:`
 
@@ -150,7 +217,7 @@ the same collection with each entry resolved.
       in: /languages
       condition: !cel "size(self.languages.filter(o, o.code == this.code)) == 1"
       code: LANGUAGE_CODE_DUPLICATE
-      message: lists two language models under the same code.
+      message: Two language models have the same code.
 ```
 
 The resolution is the one a referrer rule's `peers:` uses: the kind's reference
@@ -238,7 +305,7 @@ x-telo-resource-rules:
   - coReferrers: /store
     condition: !cel "!coReferrers.exists(o, o.name == self.name)"
     code: SESSION_NAME_DUPLICATE
-    message: claims a name another session set on this store already claims.
+    message: Another session set on this store has the same name.
 ```
 
 `coReferrers:` is a JSON Pointer to ONE reference slot of this kind. `coReferrers`
@@ -276,7 +343,7 @@ x-telo-resource-rules:
   - coDeclared: true
     condition: !cel "!coDeclared.exists(o, o.name.lowerAscii() == self.name.lowerAscii())"
     code: GAUGE_NAME_DUPLICATE
-    message: is named like another gauge this module declares.
+    message: Another gauge this module declares has the same name.
 ```
 
 `coDeclared` binds every other resource of my module that is of this kind or of a
@@ -316,7 +383,7 @@ x-telo-resource-rules:
     kinds: { distribution: [Self.Histogram, Self.RuntimeHistogram] }
     condition: !cel "!has(self.component) || satisfies(self.metric, kinds.distribution)"
     code: COMPONENT_INVALID
-    message: reads a component of an instrument that records no distribution.
+    message: A component is read of an instrument that records no distribution.
 ```
 
 The first argument is a declaration the rule binds — through `resolve:`,
@@ -340,7 +407,7 @@ x-telo-resource-rules:
     reachable: { kind: Ui.Page, use: schema, through: [dependency, call] }
     condition: !cel "self.pages.exists(p, p == this)"
     code: PAGE_UNLISTED
-    message: names a page the site does not list.
+    message: A page is reached that the site does not list.
 ```
 
 | Key | Meaning |
@@ -405,7 +472,7 @@ schema:
     - reachable: { kind: Self.Section, use: schema, through: [dependency] }
       condition: !cel "walked"
       code: ACME_SECTION_UNPLACED
-      message: names a section the site does not hold. Place it, or remove the reference.
+      message: The site does not hold this section. Place it, or remove the reference.
 ```
 
 `appendix` below is a section of no site, so the rule reports the reference to
@@ -473,6 +540,24 @@ A rule is skipped when a value it reads holds a `!cel` or an `!include-*` embed 
 the comparison would run against a placeholder — and the skip names the tag it
 found and the value that holds it (`self.routes[1].path`).
 
+**`type(…)` is answered where the tag alone fixes the type**, whatever the value
+will be, so a rule can refuse a form its kind cannot use:
+
+| The value holds | `type(…)` answers |
+| --- | --- |
+| `!interpolate`, `!include-text` | `string` |
+| `!include-bytes` | `bytes` |
+| `!sql` | `map`, never a string |
+| `!cel`, a host path (`!module-path`, `!native-path`) | nothing: the rule is skipped |
+
+```yaml
+# A field that names a property, where `!sql "…"` is no name.
+condition: !cel "!has(this.field) || type(this.field) == string"
+```
+
+Only the type is known. A rule that goes on to read the value, as
+`this.field.startsWith("x")` does, is skipped as before.
+
 An [accessor field](./accessor-fields.md) is not such a value: it is never
 evaluated, so a rule reads it as the binding the controller receives —
 `{ root: "row", path: ["id"] }` for `!cel "row.id"`, `{ value: 5 }` for a
@@ -519,11 +604,14 @@ Coverage that varies invisibly reads as passing, so both ways it can vary are
 reported:
 
 - **`RESOURCE_RULE_SKIPPED`** — a value the condition reads holds a `!cel`
-  expression, which is not known until the resource is created. Skipped **per
+  expression, which is not known until the resource is created, and the condition
+  asks for more than a [type its tag fixes](#restrictions). Skipped **per
   element**, and only when a node the condition actually *reads* is dynamic: an
   unrelated `version: !cel "module.version"` elsewhere on the resource does not
   disable the rule, and neither does an expression in a field of a list entry
-  when the condition reads another field of it through a comprehension.
+  when the condition reads another field of it through a comprehension. In a
+  [stored document](#in-a-stored-document) the rule is judged once the expression
+  has a value.
 - **`RESOURCE_RULE_UNEXERCISED`** — the `in:` collection was empty, or the
   `reachable:` walk found nothing, on every resource of the kind in this
   workspace, so nothing proved the condition. Worth
@@ -535,12 +623,13 @@ reported:
 | Code | Severity | Means |
 | --- | --- | --- |
 | `RESOURCE_RULE_VIOLATED` | the rule's `severity` | a resource broke the rule; `data.rule` names it, `data.path` anchors it |
-| `RESOURCE_RULE_INVALID` | error for a malformed declaration, and for an evaluation failure in a rule this workspace declares; warning for an evaluation failure in a dependency's | the rule itself is malformed, throws, or exceeded its evaluation cost budget |
+| `RESOURCE_RULE_INVALID` | error for a malformed declaration, and for an evaluation failure in a rule this workspace declares; warning for an evaluation failure in a dependency's | the rule itself is malformed, throws, or exceeded its evaluation cost budget; at a [stored document](#in-a-stored-document), always an error |
 | `RESOURCE_RULE_SKIPPED` | information | the rule could not run here: a value it reads is not known until creation, or a reference it reads through — `resolve:`, the `coReferrers:` slot, or a hop of the `reachable:` walk — names nothing it can compare |
 | `RESOURCE_RULE_UNEXERCISED` | information | the rule never ran anywhere |
 
 Every violation reports under the one `RESOURCE_RULE_VIOLATED` code, with your
-`code` in `data.rule`. Diagnostic codes are analyzer-owned and surfaces branch on
+`code` in `data.rule`, which `telo check` prints before it and names `rule` under
+`-o json`. Diagnostic codes are analyzer-owned and surfaces branch on
 them, so a module contributing arbitrary ones could shadow machinery that never
 expected a third party there. `data.rule` keeps a violation nameable and
 greppable without entering that space.
@@ -579,6 +668,26 @@ pointing at a line the reader does not own and cannot fix: a count that grows
 with the consumer's manifest size for a single defect somewhere else is noise,
 not an actionable error.
 
+### In a stored document
+
+A document a controller prepares with
+[`ctx.prepareDeclaration`](./controller-protocol.md) — a dashboard or an alert rule
+its users wrote — meets no controller of its own, so a rule that could not be
+checked refuses it. The error stands at the document and carries the rule's `code`
+as `rule`, whoever declares the rule:
+
+- a rule that throws is `RESOURCE_RULE_INVALID` at the element it reached: "The rule
+  'CELL_NAME_DUPLICATE' could not be checked here: … The mistake is in the rule, not
+  in the document.";
+- a rule that spends its budget is `PREPARED_LIMIT_EXCEEDED` with `limit: rules`, at
+  the list its `in:` goes through. All the rules judging one document, and what it
+  declares inline, may spend 10,000,000 units together; past that no further rule
+  runs, and the document is refused the same way;
+- a rule skipped over an expression evaluated at creation is judged again on the
+  values, once the document is evaluated.
+
+So write a rule over a list with `groupBy:`, or a long but sound document is refused.
+
 ## Budget
 
 A rule gets an evaluation cost budget of 1,000,000 units per resource, shared by
@@ -588,7 +697,10 @@ work grows with its arguments — concatenation, comparison, `in` over a list,
 the string and list functions — is also charged their size. Past the budget,
 evaluation stops and the rule is reported as defective — a dependency's
 quadratic rule must not hang a consumer's `telo check` or the editor's
-keystroke-time analysis.
+keystroke-time analysis. A rule comparing every element of a list with every other
+gets there at a few hundred elements; compare them with
+[`groupBy:`](#comparing-the-elements-of-a-list-groupby) instead, which costs one
+evaluation per element, and the elements joined where one has several keys.
 
 The budget counts work, not time, so the same manifest gets the same verdict on
 every machine and under any load. It stops a single expression as well as a long

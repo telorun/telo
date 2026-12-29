@@ -5,7 +5,7 @@
  * whose two sides differ in length, a rename whose source is still declared.
  *
  * The predicate is CEL over `self` (the whole resource), `this` (the element
- * under test) and, with `coReferrers:` / `coDeclared:`, `coReferrers` /
+ * under test), with `in:` `ancestors` (every object around it) and, with `coReferrers:` / `coDeclared:`, `coReferrers` /
  * `coDeclared`, so correlating two
  * collections is a comprehension closure rather than a path language with
  * wildcard bindings to design. `in:` names the
@@ -26,6 +26,7 @@
  *
  * Browser-safe: no Node built-ins.
  */
+import { childNodes, type CelNode } from "@telorun/cel";
 import { readRuleKinds, type RuleKinds } from "./rule-kinds.js";
 import {
   CEL_ENGINE,
@@ -51,6 +52,7 @@ import {
 import { isRefSlot, isRefUse, readRefSlot, type RefUse } from "./ref-slot.js";
 import { readRuleMessage, ruleReadPrograms, type RuleMessage } from "./rule-condition.js";
 import { declarationIdentityOf, isBoundDeclaration, isComparableTag, unboundFailureOf } from "./rule-binding-marks.js";
+import { tagSampleOf } from "./rule-tag-type.js";
 import { isStepSlot } from "./step-slot.js";
 import type { PeerBindingFailure } from "./peer-binding.js";
 import { appendConcreteKey, concretePathOf, joinConcretePath, type ResourceDefinition } from "@telorun/sdk";
@@ -88,6 +90,10 @@ export interface ResourceRule {
   readonly reachable?: ReachableSpec;
   /** Binds `kinds`: named lists of canonical kinds `satisfies` asks about. */
   readonly kinds?: RuleKinds;
+  /** CEL source answering the keys an element of `in:` is grouped by. Binds
+   *  `group`: every element sharing at least one key with `this`, itself
+   *  included, in written order (`rule-group.ts`). */
+  readonly groupBy?: string;
   /** CEL source. TRUE when the rule holds. */
   readonly condition: string;
   /** The rule's own name, carried in `data.rule`. Never a diagnostic code —
@@ -152,10 +158,39 @@ export interface RuleSubject {
   readonly value: unknown;
   /** Present when the collection is a map: the entry's key. */
   readonly key?: string;
+  /** What stands around the element, where it was asked for: one list for
+   *  every element of a collection. */
+  readonly ancestors?: RuleAncestors;
   /** Present when the pointer reached a value known only once the resource is
    *  created — the collection itself, or a container on the way to it: the
    *  rule cannot run there, and the skip is reported. */
   readonly dynamic?: DynamicLeaf;
+}
+
+/** Every object around an element, the resource first and the nearest last,
+ *  lists left out — each the object the resource holds, never a copy. */
+export interface RuleAncestors {
+  readonly values: readonly unknown[];
+  /** Where each stands in the resource, `""` for the resource itself. */
+  readonly paths: readonly string[];
+}
+
+/** The objects around a place, nearest first, each link shared by every place
+ *  beneath it. */
+interface Enclosing {
+  readonly value: unknown;
+  readonly path: string;
+  readonly outer?: Enclosing;
+}
+
+function ancestorsOf(nearest: Enclosing | undefined): RuleAncestors {
+  const values: unknown[] = [];
+  const paths: string[] = [];
+  for (let at = nearest; at; at = at.outer) {
+    values.push(at.value);
+    paths.push(at.path);
+  }
+  return { values: values.reverse(), paths: paths.reverse() };
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -213,6 +248,13 @@ export function celSourceOf(value: unknown): string | undefined {
   return undefined;
 }
 
+/** A rule's `groupBy:` as its CEL source; `null` for one the rule cannot run
+ *  with — malformed, or beside no `in:`. */
+export function readGroupBy(rule: Readonly<Record<string, unknown>>): string | undefined | null {
+  if (rule.groupBy === undefined) return undefined;
+  return (rule.in === undefined ? undefined : celSourceOf(rule.groupBy)) || null;
+}
+
 /** The annotation exactly as written, for the strict half. `undefined` when the
  *  kind declares none; a non-array is returned as-is so the shape can be
  *  reported rather than silently skipped. */
@@ -253,6 +295,8 @@ export function readResourceRules(schema: unknown): ResourceRule[] {
     if (entry.reachable !== undefined && (!reachable || pointer !== undefined)) return;
     const kinds = entry.kinds === undefined ? undefined : readRuleKinds(entry.kinds);
     if (entry.kinds !== undefined && !kinds) return;
+    const groupBy = readGroupBy(entry);
+    if (groupBy === null) return;
     rules.push({
       ...(pointer === undefined ? {} : { in: pointer }),
       ...(resolve === undefined ? {} : { resolve: resolve as string[] }),
@@ -260,6 +304,7 @@ export function readResourceRules(schema: unknown): ResourceRule[] {
       ...(entry.coDeclared === true ? { coDeclared: true as const } : {}),
       ...(reachable === undefined ? {} : { reachable }),
       ...(kinds === undefined ? {} : { kinds }),
+      ...(groupBy === undefined ? {} : { groupBy }),
       condition,
       code,
       message,
@@ -449,6 +494,13 @@ interface PointerPlace {
   readonly value: unknown;
   readonly path: string;
   readonly dynamic?: DynamicLeaf;
+  /** The objects around it, where they are asked for. */
+  readonly within?: Enclosing;
+}
+
+/** What encloses the places beneath `place`. */
+function enclosingBeneath({ value, path, within }: PointerPlace): Enclosing | undefined {
+  return isObject(value) ? { value, path, ...(within ? { outer: within } : {}) } : within;
 }
 
 /** A key or index appended to a diagnostic path. */
@@ -468,8 +520,9 @@ const MAX_REPEAT_DEPTH = 64;
  * A step never looks inside a tagged value (`!cel`, an embed, a `!ref`) or a
  * compiled one: a value known only at creation becomes a `dynamic` place that
  * every later step carries unchanged, and a reference is no container.
+ * `enclosed` records on each place the objects around it.
  */
-function placesAlong(from: readonly PointerPlace[], steps: readonly RulePointerStep[]): PointerPlace[] {
+function placesAlong(from: readonly PointerPlace[], steps: readonly RulePointerStep[], enclosed = false): PointerPlace[] {
   let places = [...from];
   for (const step of steps) {
     const next: PointerPlace[] = [];
@@ -479,12 +532,14 @@ function placesAlong(from: readonly PointerPlace[], steps: readonly RulePointerS
       seen.add(place.path);
       next.push(place);
     };
-    const child = (value: unknown, path: string) => {
-      const dynamic = dynamicNode(value, path);
-      reach(dynamic ? { value, path, dynamic } : { value, path });
-    };
     for (const place of places) {
       const { value, path } = place;
+      let within: Enclosing | undefined;
+      const child = (held: unknown, at: string) => {
+        const dynamic = dynamicNode(held, at);
+        if (enclosed) within ??= enclosingBeneath(place);
+        reach({ value: held, path: at, ...(dynamic ? { dynamic } : {}), ...(within ? { within } : {}) });
+      };
       if (place.dynamic) {
         reach(place);
         continue;
@@ -507,7 +562,7 @@ function placesAlong(from: readonly PointerPlace[], steps: readonly RulePointerS
         reach(place);
         for (let depth = 0; frontier.length > 0 && depth < MAX_REPEAT_DEPTH; depth++) {
           frontier = step.alternatives
-            .flatMap((alternative) => placesAlong(frontier, alternative))
+            .flatMap((alternative) => placesAlong(frontier, alternative, enclosed))
             .filter((reached) => !seen.has(reached.path));
           frontier.forEach(reach);
           // A dynamic place has nothing beneath it to repeat into.
@@ -563,16 +618,20 @@ export function pointerToPath(pointer: string): string {
  * collection, which a place of it holding something else in this resource does
  * not contradict: that place contributes nothing, as an absent one does, and
  * schema validation reports the value.
+ *
+ * With `enclosed`, each element carries what stands around it, for a rule
+ * reading `ancestors`; a rule that reads none records nothing.
  */
 export function resolveRuleSubjects(
   config: unknown,
   pointer: string,
+  enclosed = false,
 ): RuleSubject[] | undefined {
   const steps = parseRulePointer(pointer);
   if (!steps) return [];
   const one = namesOnePlace(steps);
   const subjects: RuleSubject[] = [];
-  for (const place of placesAlong([{ value: config, path: "" }], steps)) {
+  for (const place of placesAlong([{ value: config, path: "" }], steps, enclosed)) {
     if (place.dynamic) {
       subjects.push({ path: place.path, value: place.value, dynamic: place.dynamic });
       continue;
@@ -583,9 +642,21 @@ export function resolveRuleSubjects(
       if (one) return undefined;
       continue;
     }
-    subjects.push(...each);
+    if (enclosed && each.length > 0) {
+      const ancestors = ancestorsOf(enclosingBeneath(place));
+      for (const subject of each) subjects.push({ ...subject, ancestors });
+    } else subjects.push(...each);
   }
   return subjects;
+}
+
+/** Whether an expression of a rule names `ancestors`. */
+export function readsAncestors(
+  rule: { readonly condition: string; readonly groupBy?: string; readonly message?: RuleMessage },
+  moduleNames?: ReadonlySet<string>,
+): boolean {
+  const names = (node: CelNode): boolean => (node.kind === "ident" && node.name === "ancestors") || childNodes(node).some(names);
+  return ruleReadPrograms(rule, moduleNames).some((program) => names(program.root));
 }
 
 /** The elements of one collection, or `undefined` for a value that is none. */
@@ -687,6 +758,9 @@ export function findDynamicLeaf(value: unknown, base = "", whole = false, identi
 export interface ReadNode {
   readonly node: unknown;
   readonly path: string;
+  /** Whether the node is what the chain names; else one on the way to it, past
+   *  which nothing is known. */
+  readonly reached: boolean;
 }
 
 /**
@@ -719,24 +793,28 @@ export function readNodes(
    *  `self`/`referrer` for a referrer rule. A chain rooted at a name that is not
    *  bound reads nothing. */
   roots: Record<string, unknown>,
+  /** Lists each element a chain reads whole, not the list holding them. */
+  elements = false,
 ): ReadNode[] {
   const nodes: ReadNode[] = [];
   const walk = (start: unknown, chain: readonly string[], from: number, at: string): void => {
     let current = start;
     let path = at;
+    let reached = true;
     for (let i = from; i < chain.length; i++) {
       const segment = chain[i]!;
       // A member a binding could not bind is read the moment anything is read
       // through it.
-      if (unboundFailureOf(current)) break;
       // A value not known until creation is read whole by any member read
       // through it: what its sentinel holds is no member of the value.
-      if (dynamicNode(current, path)) break;
-      if (segment === INDEX_SEGMENT) break;
+      if (unboundFailureOf(current) || dynamicNode(current, path) || segment === INDEX_SEGMENT) {
+        reached = false;
+        break;
+      }
       // A presence test depends on the keys of the owner of its member: on the
       // owner's value only when the owner is itself not yet known.
       if (chain[i + 1] === PRESENCE_SEGMENT) {
-        if (dynamicNode(current, path)) nodes.push({ node: current, path });
+        if (dynamicNode(current, path)) nodes.push({ node: current, path, reached: true });
         return;
       }
       if (segment === EACH_SEGMENT) {
@@ -744,7 +822,8 @@ export function readNodes(
         const whole = chain[i + 1] === ELEMENT_SEGMENT;
         if (Array.isArray(current)) {
           // Each element whole is the list whole, which stops at a nested declaration.
-          if (whole) nodes.push({ node: current, path });
+          if (whole && elements) current.forEach((node, index) => nodes.push({ node, path: `${path}[${index}]`, reached: true }));
+          else if (whole) nodes.push({ node: current, path, reached: true });
           else current.forEach((item, index) => walk(item, chain, i + 1, `${path}[${index}]`));
         } else if (isObject(current) && !whole) {
           for (const [key, item] of Object.entries(current)) {
@@ -765,7 +844,7 @@ export function readNodes(
       }
       if (current === undefined) return;
     }
-    if (current !== undefined) nodes.push({ node: current, path });
+    if (current !== undefined) nodes.push({ node: current, path, reached });
   };
   for (const chain of chains) {
     const root = chain[0];
@@ -777,41 +856,120 @@ export function readNodes(
 
 /** The first leaf a condition reads that is not known until the resource is
  *  created, named by the chain that reads it. */
-export function findDynamicRead(
+export const findDynamicRead = (
   chains: readonly (readonly string[])[],
   roots: Record<string, unknown>,
+  identityReads?: readonly (readonly string[])[],
+  typeReads?: readonly (readonly string[])[],
+): DynamicLeaf | undefined => dynamicReadFinder(chains, identityReads, typeReads)(roots);
+
+/**
+ * {@link findDynamicRead} for a condition evaluated over many elements. What a
+ * chain finds under a root is settled once per root, so
+ * each element reads what stands at `this` and never the resource again.
+ */
+export function dynamicReadFinder(
+  chains: readonly (readonly string[])[],
   /** The chains a condition reads only as an operand of `==`, `!=` or `in`
    *  (`CompiledRule.identityReads`): a declaration there is its identity. */
   identityReads: readonly (readonly string[])[] = [],
-): DynamicLeaf | undefined {
+  /** The chains it reads only to ask `type(…)` (`CompiledRule.typeReads`): a tag
+   *  that fixes the type of its value answers for it. */
+  typeReads: readonly (readonly string[])[] = [],
+): (roots: Record<string, unknown>) => DynamicLeaf | undefined {
   const compared = new Set(identityReads.map((chain) => JSON.stringify(chain)));
-  const content = chains.filter((chain) => !compared.has(JSON.stringify(chain)));
-  const identity = chains.filter((chain) => compared.has(JSON.stringify(chain)));
-  const reads = [
-    ...readNodes(content, roots).map((read) => ({ read, identity: false })),
-    ...readNodes(identity, roots).map((read) => ({ read, identity: true })),
+  const asked = new Set(typeReads.map((chain) => JSON.stringify(chain)));
+  const isIn = (from: ReadonlySet<string>) => (chain: readonly string[]) => from.has(JSON.stringify(chain));
+  interface Read {
+    readonly chain: readonly string[];
+    readonly identity: boolean;
+    readonly type: boolean;
+    /** What it finds under each root it was asked about. */
+    readonly under: WeakMap<object, { readonly found: DynamicLeaf | undefined }>;
+  }
+  const reads: Read[] = [
+    ...chains.filter((chain) => !isIn(compared)(chain) && !isIn(asked)(chain)).map((chain) => ({ chain, identity: false, type: false, under: new WeakMap() })),
+    ...chains.filter(isIn(compared)).map((chain) => ({ chain, identity: true, type: false, under: new WeakMap() })),
+    ...chains.filter(isIn(asked)).map((chain) => ({ chain, identity: false, type: true, under: new WeakMap() })),
   ];
-  for (const { read, identity: only } of reads) {
-    const failure = findUnboundMember(read.node, only);
-    if (failure) return { path: read.path, what: "a member that could not be bound", failure };
-    const leaf = findDynamicLeaf(read.node, "", false, only);
+  return (roots) => {
+    for (const read of reads) {
+      const root = read.chain[0] === undefined ? undefined : roots[read.chain[0]];
+      // Nothing under a plain value is unknown.
+      if (root === null || typeof root !== "object") continue;
+      let under = read.under.get(root);
+      if (!under) read.under.set(root, (under = { found: dynamicUnder(read, roots) }));
+      if (under.found) return under.found;
+    }
+    return undefined;
+  };
+}
+
+/** The first leaf one chain reads that is not known until the resource is created. */
+function dynamicUnder(
+  { chain, identity, type }: { readonly chain: readonly string[]; readonly identity: boolean; readonly type: boolean },
+  roots: Record<string, unknown>,
+): DynamicLeaf | undefined {
+  for (const { node, path, reached } of readNodes([chain], roots, type)) {
+    if (type && reached && tagSampleOf(node)) continue;
+    const failure = findUnboundMember(node, identity);
+    if (failure) return { path, what: "a member that could not be bound", failure };
+    const leaf = findDynamicLeaf(node, "", false, identity);
     if (!leaf) continue;
-    const own = dynamicNode(read.node, "") !== undefined;
-    const path = own
-      ? read.path
-      : joinConcretePath(read.path, leaf.path);
-    return { path, what: leaf.what };
+    const own = dynamicNode(node, "") !== undefined;
+    return { path: own ? path : joinConcretePath(path, leaf.path), what: leaf.what };
   }
   return undefined;
 }
 
-/** A rule as {@link ruleReferentReads} reads it: its condition and message,
+/** What a chain reads of each ancestor, every element and index in it a `*`: the
+ *  member path and whether it ends in a presence test; undefined for a chain
+ *  reading no member of one (`ruleChains` reads one taken whole as `self`). */
+function ancestorRead(chain: readonly string[]): { path: string[]; presence: boolean } | undefined {
+  if (chain[0] !== "ancestors" || chain.length < 3) return undefined;
+  const presence = chain[chain.length - 1] === PRESENCE_SEGMENT;
+  return {
+    path: chain.slice(2, presence ? -1 : undefined).map((segment) => (segment === INDEX_SEGMENT || segment === EACH_SEGMENT ? "*" : segment)),
+    presence,
+  };
+}
+
+/**
+ * The places of the resource a chain through `ancestors` reads, for a rule
+ * whose collection is at `item`: the member it reaches in each object on the
+ * way there. What lies past the collection's first wildcard is beneath the
+ * collection, which the rule reads whole.
+ */
+export function ancestorPlaces(chain: readonly string[], item: readonly string[]): (string | number)[][] {
+  const read = ancestorRead(chain);
+  if (!read) return [];
+  const member = read.presence && read.path.length > 1 ? read.path.slice(0, -1) : read.path;
+  return Array.from({ length: concretePrefix(item).length + 1 }, (_, depth) => concretePrefix([...item.slice(0, depth), ...member]));
+}
+
+/** A chain through `group` as the one it reads of each element — `this` read
+ *  the same way, whole where the list is; undefined where the list is only
+ *  iterated. Any other chain is itself. */
+function elementRead(chain: readonly string[]): readonly string[] | undefined {
+  if (chain[0] !== "group") return chain;
+  const element = chain[1];
+  if (element === EACH_SEGMENT && chain.length === 2) return undefined;
+  const one = element === EACH_SEGMENT || element === INDEX_SEGMENT || /^\d+$/.test(element ?? "");
+  return one ? ["this", ...chain.slice(2)] : ["this"];
+}
+
+/** A rule as {@link ruleReferentReads} reads it: its expressions,
  *  and where `this` stands — the resource itself where it iterates nothing. */
 export interface RuleReading {
   readonly condition: string;
+  readonly groupBy?: string;
   readonly message?: RuleMessage;
   readonly in?: string;
 }
+
+/** The place a path of members names in a declaration. */
+const memberPlace = (path: readonly string[]) =>
+  placeAt([], `/${path.map((s) => s.replace(/~/g, "~0").replace(/\//g, "~1")).join("/")}`);
 
 /**
  * What rules read in each declaration a `resolve:` pointer of `root` crosses
@@ -846,7 +1004,30 @@ export function ruleReferentReads(
       const steps = parseRulePointer(rule.in);
       item = steps ? steps.map((step) => (step.kind === "key" ? step.key : "*")) : [];
     }
-    for (const chain of programs.flatMap((compiled) => compiled.chains)) {
+    for (const written of programs.flatMap((compiled) => compiled.chains)) {
+      const chain = rule.groupBy === undefined ? written : elementRead(written);
+      if (chain === undefined) continue;
+      const ofAncestor = ancestorRead(chain);
+      if (ofAncestor) {
+        const { path, presence } = ofAncestor;
+        // An ancestor stands in the resource, at any depth of its collection, so
+        // the chain enters a declaration where its members end as a crossing does
+        // — every prefix of a pointer being one, a value read whole above it too.
+        for (const crossing of crossings) {
+          for (let k = 1; k <= Math.min(path.length, crossing.length); k++) {
+            const tail = crossing.slice(crossing.length - k);
+            if (!tail.every((segment, i) => meets(path[i]!, segment))) continue;
+            const rest = path.slice(k);
+            if (rest.length === 0) {
+              if (presence) continue;
+              return READS_WHOLE;
+            }
+            const read = presence && rest.length > 1 ? rest.slice(0, -1) : rest;
+            if (read[0] !== "*") readPlace(memberPlace(read));
+          }
+        }
+        continue;
+      }
       const base = chain[0] === root ? [] : chain[0] === "this" ? item : null;
       if (base === null) continue;
       const presence = chain[chain.length - 1] === PRESENCE_SEGMENT;
@@ -864,7 +1045,7 @@ export function ruleReferentReads(
         // into; the owner, whose value may be an expression, below it.
         const read = presence && rest.length > 1 ? rest.slice(0, -1) : rest;
         if (read[0] === "*") continue;
-        readPlace(placeAt([], `/${read.map((s) => s.replace(/~/g, "~0").replace(/\//g, "~1")).join("/")}`));
+        readPlace(memberPlace(read));
       }
     }
   }
@@ -994,6 +1175,7 @@ export function resourceRuleReads(rules: readonly ResourceRule[], moduleNames?: 
     for (const compiled of ruleReadPrograms(rule, moduleNames)) {
       for (const call of compiled.calls) calls.add(call);
       for (const chain of compiled.chains) {
+        for (const keys of ancestorPlaces(chain, item)) read(keys);
         const base = chain[0] === "self" ? [] : chain[0] === "this" ? item : undefined;
         if (base === undefined) continue;
         read(concretePrefix(chainPlace(chain, base)));
@@ -1033,23 +1215,35 @@ export function resourceRuleReads(rules: readonly ResourceRule[], moduleNames?: 
 }
 
 /** Every name a resource rule's condition is evaluated with — the activation
- *  `evaluateResourceRules` builds: the resource, the subject, its key, and the
+ *  `evaluateResourceRules` builds: the resource, the subject, its key, and what
+ *  stands around the subject where the rule iterates with `in:`, the
  *  co-referrers, the co-declarations and whether the walk enters the subject
  *  where the rule asks for them. */
 export const RESOURCE_RULE_BINDINGS = ["self", "this", "key"] as const;
 
+/** What `groupBy:` binds beside `in:`, for a rule of either family. */
+export const GROUP_BINDING = "group";
+
+/** What a rule's `groupBy` reads, of the bindings its condition reads. */
+export const groupByBindings = (bindings: readonly string[]): readonly string[] =>
+  bindings.filter((name) => name !== GROUP_BINDING);
+
 /** The bindings one resource rule's condition reads from. */
 export function resourceRuleBindings(rule: {
+  readonly in?: unknown;
   readonly reachable?: unknown;
   readonly coReferrers?: unknown;
   readonly coDeclared?: unknown;
   readonly kinds?: unknown;
+  readonly groupBy?: unknown;
 }): readonly string[] {
-  if (rule.reachable === undefined && rule.coReferrers === undefined && rule.coDeclared !== true && rule.kinds === undefined) {
+  if (rule.in === undefined && rule.reachable === undefined && rule.coReferrers === undefined && rule.coDeclared !== true && rule.kinds === undefined && rule.groupBy === undefined) {
     return RESOURCE_RULE_BINDINGS;
   }
   return [
     ...RESOURCE_RULE_BINDINGS,
+    ...(rule.in === undefined ? [] : ["ancestors"]),
+    ...(rule.groupBy === undefined ? [] : [GROUP_BINDING]),
     ...(rule.reachable === undefined ? [] : ["walked"]),
     ...(rule.coReferrers === undefined ? [] : ["coReferrers"]),
     ...(rule.coDeclared === true ? ["coDeclared"] : []),

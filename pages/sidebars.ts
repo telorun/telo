@@ -29,6 +29,7 @@ const sidebars: SidebarsConfig = {
         { type: "doc", id: "docs/guides/composing-behaviour", label: "Composing behaviour" },
         { type: "doc", id: "docs/guides/durable-execution", label: "Durable execution" },
         { type: "doc", id: "docs/guides/talking-to-a-database", label: "Talking to a database" },
+        { type: "doc", id: "docs/guides/dashboards", label: "Dashboards" },
         { type: "doc", id: "docs/guides/crawling-websites", label: "Crawling websites" },
         { type: "doc", id: "docs/guides/untrusted-input", label: "Handling untrusted input" },
         { type: "doc", id: "apps/hub/guides/build-ui", label: "Building a user interface" },

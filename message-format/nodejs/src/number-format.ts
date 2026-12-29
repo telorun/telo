@@ -79,9 +79,16 @@ function incremented(digits: string): { digits: string; carried: boolean } {
   return { digits: `1${out.join("")}`, carried: true };
 }
 
-export function roundedDecimal(value: NumberValue, pattern: string): RoundedDecimal {
-  const { minimumIntegerDigits, minimumFractionDigits, maximumFractionDigits } = parseDecimalPattern(pattern);
+/** `value × 10^shift`, rounded: the shift moves the decimal point of the value's digits, so it is exact. */
+function roundedAt(
+  value: NumberValue,
+  shift: number,
+  minimumIntegerDigits: number,
+  minimumFractionDigits: number,
+  maximumFractionDigits: number,
+): RoundedDecimal {
   let { digits, point } = significantDigits(value);
+  if (digits !== "") point += shift;
   const keep = point + maximumFractionDigits;
   if (keep < 0) {
     digits = "";
@@ -108,6 +115,11 @@ export function roundedDecimal(value: NumberValue, pattern: string): RoundedDeci
   integer = integer.padStart(Math.max(1, minimumIntegerDigits), "0");
   const negative = !zero && (typeof value === "bigint" ? value < 0n : value < 0);
   return { negative, integer, fraction };
+}
+
+export function roundedDecimal(value: NumberValue, pattern: string): RoundedDecimal {
+  const { minimumIntegerDigits, minimumFractionDigits, maximumFractionDigits } = parseDecimalPattern(pattern);
+  return roundedAt(value, 0, minimumIntegerDigits, minimumFractionDigits, maximumFractionDigits);
 }
 
 export function decimalOperands(decimal: RoundedDecimal): PluralOperands {
@@ -168,4 +180,63 @@ export function pluralCategoryOfDecimal(text: string, lang: string): PluralCateg
   const operands = operandsOfDecimal(text);
   if (operands === null) throw new RangeError(`${JSON.stringify(text)} is not a decimal number`);
   return categoryOfOperands(operands, lang);
+}
+
+/** How {@link formatDecimal} writes a number. What is left out is the language's own. */
+export interface DecimalStyle {
+  readonly minimumFractionDigits: number;
+  /** Never below `minimumFractionDigits`. */
+  readonly maximumFractionDigits: number;
+  /** A power of ten the value is multiplied by, exactly, before it is rounded; 0 when left out. */
+  readonly shift?: number;
+  /** A decimal pattern of the subset (`#,##0.00`); only its grouping is read. */
+  readonly pattern?: string;
+  readonly decimal?: string;
+  readonly group?: string;
+  readonly minimumGroupingDigits?: number;
+}
+
+export interface FormattedDecimal {
+  /** Whether the rounded value is below zero; a result of zero never is. */
+  readonly negative: boolean;
+  /** The rounded magnitude in ASCII (`1234.50`): what plural rules and magnitudes are read from. */
+  readonly digits: string;
+  /** The rounded magnitude as the language writes it, without a sign. */
+  readonly text: string;
+  readonly minusSign: string;
+}
+
+/**
+ * A number's magnitude and sign apart, rounded half-to-even to the digits asked for and
+ * written with the language's digits, separators and grouping — what a caller placing the
+ * number inside a pattern of its own (a currency, a unit, a short form) builds on.
+ */
+export function formatDecimal(value: NumberValue, lang: string, style: DecimalStyle): FormattedDecimal {
+  const { minimumFractionDigits, maximumFractionDigits, shift = 0 } = style;
+  if (!isDigitCount(minimumFractionDigits) || !isDigitCount(maximumFractionDigits) || !Number.isInteger(shift)) {
+    throw new RangeError("fraction digits are non-negative integers, and a shift is an integer");
+  }
+  if (maximumFractionDigits < minimumFractionDigits) {
+    throw new RangeError("maximumFractionDigits is below minimumFractionDigits");
+  }
+  const own = numberEntryFor(lang);
+  const decimal = roundedAt(checkedNumber(value), shift, 1, minimumFractionDigits, maximumFractionDigits);
+  const entry: CldrNumberEntry = {
+    digits: own.digits,
+    minusSign: own.minusSign,
+    pattern: style.pattern ?? own.pattern,
+    decimal: style.decimal ?? own.decimal,
+    group: style.group ?? own.group,
+    minimumGroupingDigits: String(style.minimumGroupingDigits ?? own.minimumGroupingDigits),
+  };
+  return {
+    negative: decimal.negative,
+    digits: decimal.fraction === "" ? decimal.integer : `${decimal.integer}.${decimal.fraction}`,
+    text: localizedDecimal({ ...decimal, negative: false }, entry),
+    minusSign: entry.minusSign,
+  };
+}
+
+function isDigitCount(value: number): boolean {
+  return Number.isInteger(value) && value >= 0;
 }

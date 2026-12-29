@@ -1,5 +1,5 @@
 import { joinConcretePath } from "@telorun/sdk";
-import { importerDefResolver } from "./extends-resolution.js";
+import { importerDefResolver, MAPPING_ROOT, mappingPlaceOf } from "./extends-resolution.js";
 import { localRefName } from "./ref-sentinel-target.js";
 import { SCHEMA_NESTING_EXCEEDED, schemaNestingExceededMessage } from "./schema-validation.js";
 import { isEntryOwned } from "./entry-ownership.js";
@@ -268,8 +268,10 @@ export function validateTemplateBody(
 }
 
 /** How a message names the body entry `entry`, written at `prefix`: an
- *  extracted one by its kind, its name being generated. */
+ *  extracted one by its kind, its name being generated, and what a `base:`
+ *  mapping builds by the mapping. */
 export function templateEntryLabel(entry: ResourceManifest, prefix: string): string {
+  if (mappingPlaceOf(entry) === MAPPING_ROOT) return "the `base:` mapping";
   const metadata = entry.metadata as { name?: unknown } | undefined;
   return typeof metadata?.name === "string" && isGeneratedDeclaration(entry)
     ? `the inline ${printedKindOf(entry)}`

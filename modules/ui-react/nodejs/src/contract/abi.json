@@ -1,4 +1,5 @@
 {
+  "generation": "ui_react-1",
   "specifiers": ["react", "react/jsx-runtime", "react-dom", "@telorun/ui-react"],
-  "hostFields": ["location", "navigate", "href", "fetch", "notifyChanged", "onChanged", "toast"]
+  "hostFields": ["location", "navigate", "href", "fetch", "notifyChanged", "onChanged", "toast", "draw", "holdUnsaved"]
 }

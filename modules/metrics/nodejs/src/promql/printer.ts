@@ -2,7 +2,7 @@
 
 import { formatPromDuration } from "./duration.js";
 import {
-  BINARY_PRECEDENCE, nodeKind, numberValue,
+  BINARY_PRECEDENCE, nodeKind, numberValue, WINDOW_RANGE, type Range,
   type AggregateNode, type BinaryNode, type CallNode, type ExpressionNode, type Matcher,
   type MetricRef, type NegateNode, type RangeNode, type SelectorNode, type SubqueryNode,
 } from "./expression.js";
@@ -29,7 +29,7 @@ function print(node: ExpressionNode): string {
     case "selector": return printSelector(node as SelectorNode, "");
     case "range": {
       const r = node as RangeNode;
-      return printSelector(r.selector, `[${formatPromDuration(r.range)}]`);
+      return printSelector(r.selector, `[${writtenRange(r.range)}]`);
     }
     case "call": {
       const c = node as CallNode;
@@ -51,7 +51,7 @@ function print(node: ExpressionNode): string {
       const s = node as SubqueryNode;
       const inner = needsParensForPostfix(s.subquery) ? `(${print(s.subquery)})` : print(s.subquery);
       const step = s.step !== undefined ? formatPromDuration(s.step) : "";
-      return `${inner}[${formatPromDuration(s.range)}:${step}]${modifiers(s.at, s.offset)}`;
+      return `${inner}[${writtenRange(s.range)}:${step}]${modifiers(s.at, s.offset)}`;
     }
     case "binary": {
       const b = node as BinaryNode;
@@ -89,6 +89,8 @@ function needsParensForPostfix(node: ExpressionNode): boolean {
 function hasModifiers(selector: SelectorNode): boolean {
   return selector.offset !== undefined || selector.at !== undefined;
 }
+
+const writtenRange = (range: Range) => (range === WINDOW_RANGE ? range : formatPromDuration(range));
 
 function printSelector(selector: SelectorNode, range: string): string {
   const name = selectorName(selector);

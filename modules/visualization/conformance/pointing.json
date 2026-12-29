@@ -1,0 +1,105 @@
+[
+  {
+    "id": "press-brush-and-hide",
+    "about": "What a pointer means, what pressing writes, and a hidden series: its rows leave the picture and its colour stays its own.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {"team": {"type": "string"}, "half": {"type": "string", "title": "Half"}, "n": {"type": "integer", "title": "Sold"}}
+      },
+      "rows": [{"team": "Red", "half": "H1", "n": 30}, {"team": "Red", "half": "H2", "n": 10}, {"team": "Blue", "half": "H2", "n": 20}],
+      "hidden": ["H1"],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "legend": "bottom",
+        "selections": [
+          {
+            "kind": "Visualization.PointSelection",
+            "value": {"expression": "row.team", "chain": {"root": "row", "path": ["team"]}},
+            "parameter": "team"
+          },
+          {"kind": "Visualization.IntervalSelection", "channel": "y", "from": "least", "to": "most"}
+        ],
+        "marks": [
+          {
+            "kind": "Visualization.BarMark",
+            "x": {"expression": "row.team", "chain": {"root": "row", "path": ["team"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}},
+            "color": {"expression": "row.half", "chain": {"root": "row", "path": ["half"]}}
+          }
+        ]
+      }
+    },
+    "texts": [
+      ["Red", 400, 15],
+      ["Blue", 400, 20],
+      ["0", 400, 5],
+      ["10", 400, 10],
+      ["20", 400, 10],
+      ["Sold", 600, 24],
+      ["Half", 600, 24],
+      ["H1", 400, 10],
+      ["H2", 400, 10],
+      ["+2", 400, 10]
+    ],
+    "expected": {
+      "data": [
+        {"name": "X: Red, Sold: 10, Half: H2", "x": 91.73, "y": 44.63, "rows": [1], "series": "H2", "selection": {"team": "Red"}},
+        {"name": "X: Blue, Sold: 20, Half: H2", "x": 178.77, "y": 10.25, "rows": [2], "series": "H2", "selection": {"team": "Blue"}}
+      ],
+      "legend": {
+        "title": "Half",
+        "entries": [{"series": "H1", "label": "H1", "color": "#111111", "hidden": true}, {"series": "H2", "label": "H2", "color": "#222222", "hidden": false}],
+        "ramp": null
+      },
+      "selections": [{"type": "point", "parameter": "team"}, {"type": "interval", "channel": "y", "from": "least", "to": "most"}],
+      "pointer": [{"at": [180, 60], "means": {"datum": 1, "values": {"x": "Blue", "y": 5.53}}}, {"at": [180, 8], "means": null}, {"at": [2, 2], "means": null}],
+      "tables": [
+        {
+          "overlay": null,
+          "columns": [["X", "start"], ["Sold", "end"], ["Half", "start"]],
+          "rows": [["Red", "30", "H1"], ["Red", "10", "H2"], ["Blue", "20", "H2"]]
+        }
+      ]
+    }
+  },
+  {
+    "id": "along-a-line",
+    "about": "A pointer anywhere above or below a line means the nearest place along it, and the time under it is an instant.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {
+          "day": {"type": "string", "title": "Day", "format": "date"},
+          "host": {"type": "string", "title": "Host"},
+          "load": {"type": ["number", "null"], "title": "Load"}
+        }
+      },
+      "rows": [{"day": "2026-03-03", "host": "a", "load": 30}, {"day": "2026-03-01", "host": "a", "load": 10}, {"day": "2026-03-02", "host": "a", "load": 20}],
+      "timeZone": "Europe/Warsaw",
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"x": {"kind": "Visualization.TimeScale"}},
+        "selections": [{"kind": "Visualization.IntervalSelection", "channel": "x", "from": "from", "to": "to"}],
+        "marks": [
+          {
+            "kind": "Visualization.LineMark",
+            "x": {"expression": "row.day + 'T06:00:00Z'"},
+            "y": {"expression": "row.load", "chain": {"root": "row", "path": ["load"]}}
+          }
+        ]
+      }
+    },
+    "texts": [["Mar 2", 400, 25], ["Mar 3", 400, 25], ["10", 400, 10], ["20", 400, 10], ["30", 400, 10], ["Load", 600, 24]],
+    "expected": {
+      "data": [
+        {"name": "X: Mar 1, 2026, 7:00 AM, Load: 10", "x": 39.5, "y": 114.5, "rows": [1]},
+        {"name": "X: Mar 2, 2026, 7:00 AM, Load: 20", "x": 135.25, "y": 62.38, "rows": [2]},
+        {"name": "X: Mar 3, 2026, 7:00 AM, Load: 30", "x": 231, "y": 10.25, "rows": [0]}
+      ],
+      "selections": [{"type": "interval", "channel": "x", "from": "from", "to": "to"}],
+      "pointer": [{"at": [120, 100], "means": {"datum": 1, "values": {"x": "2026-03-02T02:10:39Z", "y": 12.8}}}],
+      "across": {"channel": "x", "value": "2026-03-02T06:00:00Z", "lines": [{"from": {"x": 135.25, "y": 114.5}, "to": {"x": 135.25, "y": 10.25}}]}
+    }
+  }
+]

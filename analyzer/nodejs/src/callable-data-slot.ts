@@ -86,7 +86,8 @@ export interface NotData {
 /** The one sentence both halves refuse a data site with
  *  (`CALLABLE_REFERENCE_NOT_DATA` / `ERR_CALLABLE_REFERENCE_NOT_DATA`). */
 export function callableReferenceNotDataMessage(
-  holder: string,
+  /** How the message names what holds it; absent for the judged declaration. */
+  holder: string | undefined,
   sitePath: string,
   notData: NotData,
 ): string {
@@ -134,5 +135,5 @@ export function callableReferenceNotDataMessage(
         return `${quote(last)} names no resource created in the scope that wrote it`;
     }
   })();
-  return `${holder}: holds ${quote(notData.chain[0]!)} at '${sitePath}' as data, but ${why}.`;
+  return `${holder === undefined ? "The declaration" : `${holder}:`} holds ${quote(notData.chain[0]!)} at '${sitePath}' as data, but ${why}.`;
 }

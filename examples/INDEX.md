@@ -177,6 +177,25 @@ telo https://raw.githubusercontent.com/telorun/telo/stable/examples/report-conso
 - [ReportConsoleRadixThemeTest](./report-console/tests/radix-theme.yaml) — Runs `examples/report-console` beside a copy whose only change is its theme — `Radix.theme` instead of `UiReact.defaultTheme` — and reads what each serves: the copy draws fourteen controls from the Radix set and serves no built-in mechanics for them, with the Radix stylesheets in place of the built-in look, while its pages, forms and routes are the example's own and its Polish translation applies the same, so nothing the screen sends, checks or keeps differs.
 - [ReportConsoleScreenTest](./report-console/tests/serves-the-console.yaml) — Runs `examples/report-console` and reads what its screen is given: the application document in English and in Polish, the report page — the sign-in gate and its conditions, the account query, the report form with its pickers, date range, project choice, columns, toggles, groups, kept values and enablement, and the answer it draws: plural headings, warning boxes, the files list with its billing-only columns and its draft and upload row actions, the failure box — and the projects page's listing with its query and row action. The routes these call are asserted by `answers-every-route.yaml`.
 
+### I want a sales dashboard my users can filter, save and get by email
+
+Labels: `Visualization` · `Data` · `Storage`
+
+Give an application a sales dashboard its users filter, save and receive as a PDF by email. Charts and figures read totals declared once, pressing a bar or brushing a range filters the others, anyone can build and save a dashboard of their own in the browser, and a report is mailed on a schedule or on demand.
+
+```sh title="sales-dashboard/telo.yaml"
+telo https://raw.githubusercontent.com/telorun/telo/stable/examples/sales-dashboard/telo.yaml
+```
+
+[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Fstable%2Fexamples%2Fsales-dashboard%2Ftelo.yaml) · [View `sales-dashboard/telo.yaml` on GitHub →](./sales-dashboard/telo.yaml) · [Read the walkthrough →](./sales-dashboard/README.md)
+
+**Tests** — each test is an application of its own:
+
+- [SalesDashboardOverviewTest](./sales-dashboard/tests/draws-and-filters-the-sales-overview.yaml) — Reads the panels of `examples/sales-dashboard` as its page does: this year against last year, this month, one region pressed, the campaigns drawn over the revenue chart and an order opened from the latest ones.
+- [SalesDashboardScheduleTest](./sales-dashboard/tests/mails-the-report-on-a-schedule.yaml) — Runs `examples/sales-dashboard` with a schedule of every second and waits for the report to reach the stand-in mailbox with nobody asking for it.
+- [SalesDashboardReportTest](./sales-dashboard/tests/mails-the-report.yaml) — Asks `examples/sales-dashboard` for its report: the stand-in mailbox receives the PDF, and the PDF holds the dashboard's panels and the latest orders its page shows.
+- [SalesDashboardSaveTest](./sales-dashboard/tests/saves-a-dashboard.yaml) — Saves a dashboard through the API of `examples/sales-dashboard` as its editor does, changes the one the example saved for its users, and restarts over the same database: the change stays.
+
 ## Data and streams
 
 Moving data safely: transactional transfers between accounts and streaming imports and exports.
@@ -521,7 +540,8 @@ Labels: `Observability` · `Storage`
 An application that monitors itself. It reports the depth of a job queue as a
 metric, keeps the metric in SQLite, evaluates an alert rule over it every
 interval, emails a firing alert to the on-call address and serves one console
-with the metrics explorer, the alerts and the rule editor.
+with a dashboard of its own calls, the metrics explorer, the alerts and the
+rule editor.
 
 ```sh title="monitoring/telo.yaml"
 telo https://raw.githubusercontent.com/telorun/telo/stable/examples/monitoring/telo.yaml
@@ -531,7 +551,9 @@ telo https://raw.githubusercontent.com/telorun/telo/stable/examples/monitoring/t
 
 **Tests** — each test is an application of its own:
 
-- [MonitoringExampleTest](./monitoring/tests/alert-reaches-the-mailbox.yaml) — Runs `examples/monitoring` with its metric above the rule's threshold and waits for the stand-in mailbox to receive the firing alert's email, then reads the console's alert list and rule groups and opens the rules page over the same run.
+- [MonitoringExampleTest](./monitoring/tests/alert-reaches-the-mailbox.yaml) — Runs `examples/monitoring` with its metric above the rule's threshold and waits for the stand-in mailbox to receive the firing alert's email, then reads the console's alert list and rule groups, opens the rules page and reads the dashboard's figures over the same run.
+- [MonitoringExampleLastHourTest](./monitoring/tests/dashboard-starts-at-the-last-hour.yaml) — Starts `examples/monitoring` over a database holding five minutes of calls: its dashboard opens on the last 60 minutes, draws a point for each of those minutes and reads 0 % failed calls.
+- [MonitoringImporterTest](./monitoring/tests/mounts-the-dashboard-in-another-app.yaml) — Imports the monitoring blueprint into an application of its own, which mounts the blueprint's dashboard under a path of its own behind sign-in and declares a dashboard over the blueprint's figures.
 
 ### I want to test my manifest the way I run it
 
@@ -638,11 +660,11 @@ telo https://raw.githubusercontent.com/telorun/telo/stable/examples/ui-gallery/t
 **Tests** — each test is an application of its own:
 
 - [UiGalleryRoutesTest](./ui-gallery/tests/answers-every-route.yaml) — Runs `examples/ui-gallery` on a database of its own and calls the project, record, tag, session and brand routes its pages call, with the records the pages would send: the team record, project summaries and their people, the projects collection a page at a time, sorted, filtered and labelled by `in`, and a create, read, replace and delete round trip with the 400 validation problem for a refused record; tagging a project and its two refusals; the clock; a whole session — refused sign-ins, signing in, the guarded routes with and without it, signing out — the language switch under each mount, and the brand switch; and a reader's route, a listing, an action's route, the task desk component's counts and tasks and the guard under the `/radix`, `/brand` and `/sidebar` mounts, which have no brand switch.
-- [UiGalleryBrandThemeTest](./ui-gallery/tests/brand-theme.yaml) — The theme the `/brand` mount of `examples/ui-gallery` draws with meets the renderer's contract with nothing left out: every part styled, no reserved layout property set, every design token given a value and read, every scene drawn with Radix's controls, and every vector of those controls met.
+- [UiGalleryBrandThemeTest](./ui-gallery/tests/brand-theme.yaml) — The theme the `/brand` mount of `examples/ui-gallery` draws with meets the renderer's contract: every part but a grid's cell styled, no reserved layout property set, every design token given a value and read, every scene drawn with Radix's controls, and every vector of those controls met.
 - [UiGalleryLatePagesRoutesTest](./ui-gallery/tests/components-crud-themes.yaml) — Runs `examples/ui-gallery` on a database of its own and calls the routes its last pages added, as the page calls them: the team's handbook and mirror addresses an action navigates by; the route that sends every request back to itself, so a browser gets no answer; and pausing a project, which the session guard refuses with 401 without a session, the route with 403 and no body for a member who is no manager, and which a manager's session carries out — with a 404 for an unknown project and a 409 for one not running, worded in the caller's language and naming it.
 - [UiGalleryFormsActionsTest](./ui-gallery/tests/forms-and-actions.yaml) — Runs `examples/ui-gallery` on a database of its own and calls the routes its forms and actions call, as they call them: the two forms' writes with the server's refusals landing on a field; the option sources a page at a time, narrowed by another field's value, searched, and labelling chosen values by `in`; every action's route with its success, its 400 validation problem and its other problems, the answer an action's output model refuses, and each row action's route on a table and on a list.
 - [UiGalleryInlineFieldsTest](./ui-gallery/tests/inline-fields.yaml) — Runs `examples/ui-gallery` on a database of its own and reads the two pages that edit values where they are shown: the tasks table whose columns are controls, and the board whose cards carry their own. It then sends what a control sends, a one-member merge patch, and reads the task back with everything else kept.
-- [UiGalleryLayoutsTest](./ui-gallery/tests/layouts.yaml) — Runs `examples/ui-gallery` on a database of its own and reads its layouts page: posts as cards with a compact list, on a board by status and on a calendar, milestones on a timeline in a lane per status, and the reporting lines as a tree. It then calls what those layouts call: a board move, a timeline's read of one lane's period and its move, and the tree's roots and children.
+- [UiGalleryLayoutsTest](./ui-gallery/tests/layouts.yaml) — Runs `examples/ui-gallery` on a database of its own and reads its layouts page: posts as cards with a compact list, on a board by status and on a calendar, milestones on a timeline in a lane per status, the reporting lines as a tree, and a grid whose cells each say how many of twelve columns they take. It then calls what those layouts call: a board move, a timeline's read of one lane's period and its move, and the tree's roots and children.
 - [UiGalleryRelatedRecordsTest](./ui-gallery/tests/related-records.yaml) — Runs `examples/ui-gallery` on a database of its own and reads its related records page: posts whose author is shown by name in a table and as cards; filter bars offering every author or only those with posts; the post form's author picker; and the authors' generated screen. It then calls what those screens call: the facet request behind the present authors, the batched label lookup, and a write the foreign key refuses.
 - [UiGalleryReviewScreensTest](./ui-gallery/tests/review-screens.yaml) — Runs `examples/ui-gallery` on a database of its own and reads its review pages: the inbox listing reloading on a timer with a preset relative to now, a document's page addressed by its ID with its Markdown, item controls, decision buttons and timeline, the comparison of two revisions, and a worker's page listing under a path filled from the address. It then calls what those screens call: the inbox list filtered, sorted, paged and faceted and refusing an undeclared filter, a worker's commands scoped by the route, a document, a comparison, decisions on the revision read and on a replaced one, and comments.
 - [UiGallerySearchTest](./ui-gallery/tests/searches-posts.yaml) — Runs `examples/ui-gallery` on a database of its own and reads its search pages: the three bars over the posts, one drawn as a search box, one beside the table and one opening with a search already typed, with the search and placement each carries; and the requests those bars send, a search joined to a status filter, the authors present under a search, and the refusal of a search over the authors, which declare none.

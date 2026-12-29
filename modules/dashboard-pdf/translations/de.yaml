@@ -1,0 +1,8 @@
+# The report's own words in German.
+kind: Self.Translations
+metadata: { name: germanTranslations }
+lang: de
+messages:
+  notDrawn: "Dieser Teil wird nur auf der Seite angezeigt."
+  leftOut: "Nur die ersten {$count} werden angezeigt."
+  rowsLeftOut: "Nur die ersten {$count} von {$total} Zeilen werden angezeigt."

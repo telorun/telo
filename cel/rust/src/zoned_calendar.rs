@@ -16,9 +16,7 @@
 //! solver, `iso_text_in` and `days_in_month` set it as `setUTCFullYear` does, with no 0 to 99
 //! switch; a wall-clock year at or below zero is written as Intl writes it, its era year
 //! (`1 − year`) with no era; and the date of every spelling but exactly `UTC` (or `Z`) writes its year unpadded; an instant
-//! whose wall clock lies past the time range writes its offset `-NaN:NaN`; and a wall clock
-//! that occurs twice resolves to whichever instant the solver's first guess lands on —
-//! the later east of UTC — where Node's own comment promises the earlier. Each is held by a
+//! whose wall clock lies past the time range writes its offset `-NaN:NaN`. Each is held by a
 //! named test. `Date.UTC`'s arithmetic is `ecmascript_time_value`, the one place it lives,
 //! and the solver is `solve_wall_clock`, pure over the two readings it is handed.
 //!
@@ -153,14 +151,14 @@ fn same_wall_clock(left: &CivilTime, right: &CivilTime) -> bool {
     pairs.iter().all(|&(left, right)| left as f64 == right as f64)
 }
 
-/// The instant whose wall clock in `zone` is these fields. The first candidate is the wall
-/// clock read as UTC corrected by the offset there, and it wins whenever the offset at it
-/// reads back unchanged — which decides every wall clock that occurs twice in the bundled
-/// database: the earlier instant west of UTC, the later east of it. Otherwise a second
-/// candidate is taken from the offset at the first; the one whose wall clock reads back
-/// wins, the earlier where both do, and the later where neither does, so a wall clock a
-/// gap skips moves forward out of it, keeping its day. `None` where Node throws: a name that
-/// is not a time zone, or a reading outside the time range.
+/// The instant whose wall clock in `zone` is these fields: a wall clock that occurs twice
+/// takes its earlier instant, one a gap skips moves forward by the length of the gap. The
+/// first candidate is the wall clock read as UTC corrected by the offset there; where the
+/// offset at it reads back unchanged, it wins unless the offset a day before it was larger
+/// and the wall clock under that one reads back too. Otherwise a second candidate is taken
+/// from the offset at the first; the one whose wall clock reads back wins, the earlier where
+/// both do, and the later where neither does. `None` where Node throws: a name that is not a
+/// time zone, or a reading outside the time range.
 pub fn instant_of_civil_time(fields: &CivilTime, zone: &str) -> Option<i64> {
     let zone = calendar_zone(zone)?;
     solve_wall_clock(fields, |instant| offset_at(instant, zone), |instant| civil_in(instant, zone))
@@ -183,6 +181,15 @@ fn solve_wall_clock(
     let candidate_a = as_utc - offset_a;
     let offset_b = offset_at(candidate_a)?;
     if offset_a == offset_b {
+        // The wall clock reads back at `candidate_a`; where the offset a day before was
+        // larger, the clock was since set back and may have shown these fields once already.
+        let offset_before = offset_at((candidate_a - MS_PER_DAY as i64).max(-MAX_TIME_VALUE))?;
+        if offset_before > offset_a {
+            let earlier = as_utc - offset_before;
+            if same_wall_clock(&wall_clock_at(earlier)?, fields) {
+                return Some(earlier);
+            }
+        }
         return Some(candidate_a);
     }
     let candidate_b = as_utc - offset_b;

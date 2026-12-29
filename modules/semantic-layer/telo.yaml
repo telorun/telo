@@ -1,0 +1,682 @@
+kind: Telo.Library
+metadata:
+  name: SemanticLayer
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Data, Visualization]
+  description: >-
+    Business figures defined once and asked for by name: revenue, orders or average
+    basket, grouped by month, region or any other dimension, compared with an earlier
+    period, limited to what the caller may see. A misspelt name, a time grain on a
+    category or a total that cannot be empty is refused before the application runs.
+requires: { telo: ">=unreleased" }
+imports: { I18n: ../i18n, Auth: ../auth, Cache: ../cache }
+exports:
+  kinds: [Dataset, Measure, AggregateMeasure, RatioMeasure, CumulativeMeasure, RowsDataset, Query, Evaluate]
+  resources: [QueryDefinition, Filter]
+  # The contract a dataset backend implements; docs/dataset-contract.md.
+  code:
+    - specifier: "@telorun/semantic-layer"
+      format: js
+      path: ./nodejs/semantic-layer.mjs
+      source: ./nodejs/src/index.ts
+---
+kind: Telo.Function
+metadata: { name: holdsInstant, description: Whether a property of a model holds a date and time. }
+params: [{ name: property, schema: { type: object } }]
+returns: { schema: { type: boolean } }
+body: !cel >-
+  ('format' in property && property.format == 'date-time')
+  || ('x-telo-type' in property
+      && (type(property['x-telo-type']) == string ? property['x-telo-type'] : property['x-telo-type'].name) == 'Telo.Timestamp')
+---
+# The twin of `fieldOf` in nodejs/src/model-fields.ts. What a `$ref` names, and a union inside a union, is left to it.
+kind: Telo.Function
+metadata: { name: holdsField, description: "Whether a property of a model has a type a dimension or measure can hold: text, a number, a boolean, a date or a time." }
+params: [{ name: property, schema: { type: object } }]
+returns: { schema: { type: boolean } }
+body: !cel >-
+  cel.bind(branches, ('anyOf' in property ? property.anyOf : []) + ('oneOf' in property ? property.oneOf : []),
+    branches.exists(branch, 'anyOf' in branch || 'oneOf' in branch)
+    || ([property] + branches).exists(part,
+         '$ref' in part || Self.holdsInstant(part) || ('format' in part && part.format == 'date')
+         || ('type' in part
+             && cel.bind(types, (type(part.type) == string ? [part.type] : part.type).filter(name, name != 'null'),
+                  (size(types) == 1 && types[0] in ['string', 'integer', 'number', 'boolean'])
+                  || (size(types) == 2 && 'integer' in types && 'number' in types)))
+         || ('enum' in part
+             && cel.bind(values, part.enum.filter(value, value != null),
+                  size(values) > 0
+                  && (values.all(value, type(value) == string) || values.all(value, type(value) == bool)
+                      || values.all(value, type(value) in [int, uint, double]))))))
+---
+kind: Telo.JsonSchema
+metadata: { name: Filter }
+schema:
+  title: Filter
+  description: Keeps the records whose dimension compares with a value.
+  type: object
+  additionalProperties: false
+  required: [dimension, operator]
+  properties:
+    dimension: { title: Dimension, description: The dimension compared., type: string }
+    operator:
+      title: Operator
+      description: "How it is compared. `contains` looks for a text in it, `in` takes a list, and `absent` keeps records holding none."
+      enum: [eq, contains, gt, gte, lt, lte, in, absent]
+    value:
+      title: Value
+      description: What it is compared with, a list for `in`. Left out for `absent`.
+      x-telo-eval: runtime
+      anyOf:
+        - { type: [string, number, boolean, "null"] }
+        - { type: array, items: { type: [string, number, boolean] } }
+  examples: [{ dimension: region, operator: eq, value: North }]
+---
+# What a panel, an overlay and a query ask alike. Who asks and in which calendar comes with each call.
+kind: Telo.JsonSchema
+metadata: { name: QueryDefinition }
+schema:
+  title: Query
+  description: Measures of a dataset grouped by dimensions. A row holds one property for each name asked for.
+  type: object
+  additionalProperties: false
+  required: [dataset]
+  anyOf: [{ required: [dimensions] }, { required: [measures] }]
+  # A name the model lacks stays untyped: it is refused where it is written, not again where a row is read.
+  x-telo-synthesized-schema:
+    merge:
+      - { pick: { merge: [{ schema: { type: object } }, { from: 0/dataset/model }] }, names: { at: 0/dimensions } }
+      - { pick: { merge: [{ schema: { type: object } }, { from: 0/dataset/model }] }, names: { at: 0/measures } }
+  properties:
+    dataset: { title: Dataset, description: The dataset asked., x-telo-ref: { kind: Self.Dataset, use: dependency } }
+    dimensions:
+      title: Dimensions
+      description: What the measures are grouped by, each a dimension of the dataset. Omitted, one row over everything.
+      type: array
+      uniqueItems: true
+      items: { type: string }
+    measures:
+      title: Measures
+      description: The figures asked for, each a measure of the dataset. Omitted, the distinct dimension values.
+      type: array
+      uniqueItems: true
+      items: { type: string }
+    grains:
+      title: Grains
+      description: >-
+        How wide the buckets of a time dimension are, by its name. `auto` picks the
+        finest giving at most 300 buckets, or the dataset's own limit where that is lower.
+      type: object
+      additionalProperties: { enum: [minute, hour, day, week, month, quarter, year, auto], x-telo-eval: runtime }
+    filters:
+      title: Filters
+      description: Which records count. All must hold.
+      type: array
+      items: { $ref: "telo://Self/Filter" }
+    sort:
+      title: Sort
+      description: The order of the rows, by names the query asks for, the first deciding.
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [property]
+        properties:
+          property: { title: Property, description: A dimension or measure the query asks for., type: string }
+          direction: { title: Direction, description: Which end comes first., enum: [ascending, descending], default: ascending }
+    limit: { title: Limit, description: "The most rows answered. Omitted, as many as the dataset allows.", type: integer, minimum: 1, x-telo-eval: runtime }
+    comparison:
+      title: Comparison
+      description: An earlier period answered beside this one, the range filtered on a time dimension moved back.
+      type: object
+      additionalProperties: false
+      required: [dimension, offset]
+      properties:
+        dimension: { title: Dimension, description: The time dimension whose filtered range is moved., type: string }
+        offset:
+          title: Offset
+          description: How far back the compared period lies.
+          type: object
+          additionalProperties: false
+          required: [unit, count]
+          properties:
+            unit: { title: Unit, description: The calendar unit counted., enum: [minute, hour, day, week, month, quarter, year] }
+            count: { title: Count, description: How many units., type: integer, minimum: 1 }
+  examples:
+    - dataset: sales
+      dimensions: [orderedAt]
+      grains: { orderedAt: month }
+      measures: [revenue]
+      comparison: { dimension: orderedAt, offset: { unit: year, count: 1 } }
+---
+kind: Telo.Abstract
+metadata:
+  name: Measure
+  description: >-
+    A figure of a dataset, named by the property of the dataset's model it fills, with
+    the number format it is shown in everywhere.
+extends: Telo.Provider
+schema:
+  type: object
+  properties:
+    format:
+      title: Format
+      description: How the figure is written wherever it is shown, unless a place says otherwise.
+      $ref: "telo://I18n/NumberFormat"
+---
+kind: Telo.Definition
+metadata:
+  name: AggregateMeasure
+  description: >-
+    Counts records, or takes the sum, average, smallest or largest of one of their
+    fields: orders, revenue, the highest price.
+extends: Self.Measure
+controllers: [pkg:telo/local/js?path=./nodejs/semantic-layer.mjs&local_path=./nodejs/src/index.ts#AggregateMeasure]
+schema:
+  type: object
+  additionalProperties: false
+  required: [aggregate]
+  examples: [{ aggregate: sum, field: amount, format: { unit: EUR, decimals: 0 } }]
+  properties:
+    aggregate: { title: Aggregate, description: How the records of a group become one figure., enum: [count, sum, avg, min, max] }
+    field:
+      title: Field
+      description: >-
+        What the source calls the figure: a column, an expression of the source's own
+        language, a property of its rows. Omitted, the measure's name; for `count`, every record.
+      type: string
+      x-telo-eval: runtime
+---
+kind: Telo.Definition
+metadata:
+  name: RatioMeasure
+  description: >-
+    One measure divided by another within each group: average basket, conversion rate.
+    Empty where the denominator is zero.
+extends: Self.Measure
+controllers: [pkg:telo/local/js?path=./nodejs/semantic-layer.mjs&local_path=./nodejs/src/index.ts#RatioMeasure]
+schema:
+  type: object
+  additionalProperties: false
+  required: [numerator, denominator]
+  examples: [{ numerator: revenue, denominator: orders }]
+  properties:
+    numerator: { title: Numerator, description: The measure divided., type: string }
+    denominator: { title: Denominator, description: The measure it is divided by., type: string }
+  x-telo-referrer-rules:
+    - referrer: Self.Dataset
+      condition: !cel "self.numerator in referrer.measures && self.denominator in referrer.measures"
+      code: SEMANTIC_LAYER_FIELD_UNKNOWN
+      message: divides measures the dataset does not declare. `numerator` and `denominator` each name one of its measures.
+    - referrer: Self.Dataset
+      resolve: [/measures/*]
+      kinds: { ratio: Self.RatioMeasure }
+      condition: !cel >-
+        [self.numerator, self.denominator].all(name, !(name in referrer.measures) || !satisfies(referrer.measures[name], kinds.ratio))
+      code: SEMANTIC_LAYER_MEASURE_BASIS_INVALID
+      message: divides a ratio, or by one. `numerator` and `denominator` each name a measure that is no ratio itself.
+---
+kind: Telo.Definition
+metadata:
+  name: CumulativeMeasure
+  description: >-
+    A count or a sum added up from the start of the asked range to each point in time:
+    revenue to date, sign-ups so far.
+extends: Self.Measure
+controllers: [pkg:telo/local/js?path=./nodejs/semantic-layer.mjs&local_path=./nodejs/src/index.ts#CumulativeMeasure]
+schema:
+  type: object
+  additionalProperties: false
+  required: [measure, over]
+  examples: [{ measure: revenue, over: orderedAt }]
+  properties:
+    measure: { title: Measure, description: The measure added up., type: string }
+    over: { title: Over, description: The time dimension it is added up along., type: string }
+  x-telo-referrer-rules:
+    - referrer: Self.Dataset
+      condition: !cel "self.measure in referrer.measures && self.over in referrer.dimensions"
+      code: SEMANTIC_LAYER_FIELD_UNKNOWN
+      message: adds up a measure, or along a dimension, the dataset does not declare. `measure` names one of its measures and `over` one of its dimensions.
+    # What may be added up is listed, so an aggregate the grammar gains is refused until it is admitted here.
+    - referrer: Self.Dataset
+      resolve: [/measures/*]
+      kinds: { derived: [Self.RatioMeasure, Self.CumulativeMeasure], aggregate: Self.AggregateMeasure }
+      condition: !cel >-
+        !(self.measure in referrer.measures)
+        || (!satisfies(referrer.measures[self.measure], kinds.derived)
+            && (!satisfies(referrer.measures[self.measure], kinds.aggregate) || !has(referrer.measures[self.measure].aggregate)
+                || referrer.measures[self.measure].aggregate in ['count', 'sum']))
+      code: SEMANTIC_LAYER_MEASURE_BASIS_INVALID
+      message: adds up figures that have no sum. `measure` names a count, a sum, or a measure of the dataset's own kind.
+    - referrer: Self.Dataset
+      resolve: [/model]
+      condition: !cel >-
+        !(self.over in referrer.dimensions)
+        || !has(referrer.model.schema.properties) || !(self.over in referrer.model.schema.properties)
+        || cel.bind(p, referrer.model.schema.properties[self.over],
+             '$ref' in p || 'x-telo-type' in p || 'anyOf' in p || ('format' in p && p.format in ['date', 'date-time']))
+      code: SEMANTIC_LAYER_TIME_DIMENSION_INVALID
+      message: adds up along a dimension that is no date or time. `over` names one that `model` gives the format `date` or `date-time`.
+---
+kind: Telo.Abstract
+metadata:
+  name: Dataset
+  description: >-
+    Records that can be asked for figures: what they can be grouped by, what can be
+    counted or added up, who may see which of them, and how much one question may read.
+extends: Telo.Provider
+schema:
+  type: object
+  required: [model, dimensions, measures]
+  properties:
+    model:
+      title: Model
+      description: The type, title and format of every dimension and measure, one property each.
+      x-telo-ref: { kind: Telo.Type, use: schema }
+    timeDimension:
+      title: Time dimension
+      description: The dimension telling when a record happened, read where a figure is asked for at an instant.
+      type: string
+      x-telo-known-values: { keysOf: /dimensions }
+    dimensions:
+      title: Dimensions
+      description: What records can be grouped and filtered by, each named as a property of `model`.
+      type: object
+      additionalProperties:
+        type: object
+        additionalProperties: false
+        properties:
+          field:
+            title: Field
+            description: >-
+              What the source calls it: a column, an expression of the source's own
+              language, a label, a property of its rows. Omitted, the dimension's name.
+            type: string
+            x-telo-eval: runtime
+          parent:
+            title: Parent
+            description: The dimension this one divides further, as a country divides a continent.
+            type: string
+            x-telo-known-values: { keysOf: /dimensions }
+    measures:
+      title: Measures
+      description: The figures records can be asked for, each named as a property of `model`.
+      type: object
+      additionalProperties: { x-telo-ref: { kind: Self.Measure, use: dependency } }
+    restriction:
+      title: Restriction
+      description: >-
+        The filters added to every question for the caller asking it, over `principal`,
+        null for an anonymous one. Nothing a question says can widen it. A date in one is a
+        day in the application's `timeZone`, never in the caller's.
+      x-telo-eval: runtime
+      x-telo-context:
+        type: object
+        properties: { principal: { anyOf: [{ $ref: "telo://Auth/Principal" }, { type: "null" }] } }
+      type: array
+      items: { $ref: "telo://Self/Filter" }
+    limits:
+      title: Limits
+      description: The most one question may ask for. One past a limit is refused, never answered in part.
+      type: object
+      additionalProperties: false
+      default: {}
+      properties:
+        rows: { title: Rows, description: The most rows read or answered., type: integer, minimum: 1, default: 10000 }
+        timeBuckets: { title: Time buckets, description: The most buckets of a time dimension., type: integer, minimum: 1, default: 1000 }
+        dimensions: { title: Dimensions, description: The most dimensions., type: integer, minimum: 1, default: 8 }
+        measures: { title: Measures, description: The most measures., type: integer, minimum: 1, default: 20 }
+        duration: { title: Duration, description: The longest a question may take., x-telo-type: { name: Telo.Duration, exclusiveMinimum: 0s }, default: 30s }
+    cache:
+      title: Cache
+      description: >-
+        Where answers are kept, and for how long. An answer is never shared between
+        callers with different restrictions.
+      type: object
+      additionalProperties: false
+      required: [store, ttl]
+      properties:
+        store: { title: Store, description: Where answers are kept., x-telo-ref: { kind: Cache.Store, use: dependency } }
+        ttl: { title: Time to live, description: How long an answer is served again., x-telo-type: { name: Telo.Duration, exclusiveMinimum: 0s } }
+        name:
+          title: Name
+          description: >-
+            What replicas share this dataset's answers under. It says that every dataset of
+            this name on the store reads the same records. Omitted, each running application
+            keeps its own answers.
+          type: string
+          pattern: "^[A-Za-z0-9_.-]+$"
+          maxLength: 64
+  x-telo-resource-rules:
+    - resolve: [/model]
+      condition: !cel >-
+        !has(self.model.schema.properties)
+        || (self.dimensions.all(name, name in self.model.schema.properties)
+            && self.measures.all(name, name in self.model.schema.properties))
+      code: SEMANTIC_LAYER_FIELD_UNKNOWN
+      message: !interpolate >-
+        declares ${{ (self.dimensions.map(name, name) + self.measures.map(name, name)).filter(name, !(name in self.model.schema.properties)).join(', ') }}
+        as a dimension or measure, and `model` has no such property. Add it to `model`, or name a property it has.
+    - resolve: [/model]
+      condition: !cel >-
+        !has(self.model.schema.properties)
+        || (self.dimensions.map(name, name) + self.measures.map(name, name))
+             .all(name, !(name in self.model.schema.properties) || Self.holdsField(self.model.schema.properties[name]))
+      code: SEMANTIC_LAYER_FIELD_TYPE_UNSUPPORTED
+      message: !interpolate >-
+        gives ${{ (self.dimensions.map(name, name) + self.measures.map(name, name)).filter(name, name in self.model.schema.properties
+        && !Self.holdsField(self.model.schema.properties[name])).map(name, "'" + name + "'").join(', ') }} a type in `model` that no
+        dataset can hold. Use text, a number, a boolean, a date or a time.
+    # A group with nothing to add up has no total, only a count.
+    - resolve: [/model, /measures/*]
+      in: /measures
+      condition: !cel >-
+        (has(this.aggregate) && this.aggregate == 'count')
+        || !has(self.model.schema.properties) || !(key in self.model.schema.properties)
+        || cel.bind(property, self.model.schema.properties[key],
+           'type' in property
+             ? (type(property.type) == string ? property.type == 'null' : 'null' in property.type)
+             : (!('anyOf' in property) || property.anyOf.exists(branch, 'type' in branch && branch.type == 'null')))
+      code: SEMANTIC_LAYER_MEASURE_NOT_NULLABLE
+      message: !interpolate >-
+        fills '${{ key }}', whose type in `model` does not admit null, and a group with no value has none.
+        Write its type as a list with "null", such as `[number, "null"]`.
+    - resolve: [/model]
+      condition: !cel >-
+        !has(self.timeDimension) || !(self.timeDimension in self.dimensions)
+        || !has(self.model.schema.properties) || !(self.timeDimension in self.model.schema.properties)
+        || cel.bind(p, self.model.schema.properties[self.timeDimension],
+             '$ref' in p || 'x-telo-type' in p || 'anyOf' in p || ('format' in p && p.format in ['date', 'date-time']))
+      code: SEMANTIC_LAYER_TIME_DIMENSION_INVALID
+      message: !interpolate >-
+        names '${{ self.timeDimension }}' as its `timeDimension`, which is no date or time. Name one that `model` gives the
+        format `date` or `date-time`, or leave it out.
+    - coReferrers: /cache/store
+      condition: !cel >-
+        !has(self.cache) || !has(self.cache.name)
+        || !coReferrers.exists(other, has(other.cache.name) && other.cache.name == self.cache.name)
+      code: SEMANTIC_LAYER_CACHE_NAME_DUPLICATE
+      message: !interpolate >-
+        keeps its answers under the name '${{ self.cache.name }}', which another dataset on this store already uses, so each would
+        be answered with the other's rows. Give each a `cache.name` of its own.
+---
+kind: Telo.Definition
+metadata:
+  name: RowsDataset
+  description: >-
+    Figures over the rows an operation answers: a request, a file, a query of another
+    system. The rows are read anew for every read and grouped in memory, and a question is
+    refused once there are more of them than the dataset's `limits.rows`.
+extends: Self.Dataset
+controllers: [pkg:telo/local/js?path=./nodejs/semantic-layer.mjs&local_path=./nodejs/src/index.ts#RowsDataset]
+schema:
+  type: object
+  additionalProperties: false
+  required: [source, rows]
+  examples:
+    - source: !ref fetchCosts
+      rows: !cel "result.rows"
+      model: !ref Cost
+      dimensions: { team: {} }
+      measures: { cost: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: monthly } }
+  properties:
+    source:
+      title: Source
+      description: What answers the rows.
+      x-telo-ref: { kind: Telo.Operation, use: call, inputs: /inputs }
+    inputs:
+      title: Inputs
+      description: The arguments the source is called with, evaluated for each call.
+      type: object
+      default: {}
+      x-telo-eval: runtime
+    rows:
+      title: Rows
+      description: The rows in what the source answered, over `result`, as a list or a stream.
+      x-telo-eval: runtime
+      x-telo-context:
+        type: object
+        properties: { result: { description: What the source answered., x-telo-context-ref-from: source/outputType } }
+      anyOf:
+        - { type: array, items: { type: object } }
+        - { x-telo-type: { name: Telo.Stream, of: { type: object } } }
+    measures:
+      type: object
+      additionalProperties: { x-telo-ref: { kind: [Self.AggregateMeasure, Self.RatioMeasure, Self.CumulativeMeasure], use: dependency } }
+  # `!sql` is an expression for a database; rows are read by the names of their properties.
+  x-telo-resource-rules:
+    - in: /dimensions
+      condition: !cel "!has(this.field) || type(this.field) == string"
+      code: SEMANTIC_LAYER_DIMENSION_FIELD_INVALID
+      message: !interpolate >-
+        gives the dimension '${{ key }}' a `field` that is no name, and rows are read without a database. Name a property of
+        the rows.
+    - resolve: [/measures/*]
+      in: /measures
+      condition: !cel "!has(this.field) || type(this.field) == string"
+      code: SEMANTIC_LAYER_MEASURE_FIELD_INVALID
+      message: !interpolate >-
+        gives the measure '${{ key }}' a `field` that is no name, and rows are read without a database. Name a property of
+        the rows.
+---
+kind: Telo.Definition
+metadata:
+  name: Query
+  description: >-
+    Answers figures of a dataset grouped by its dimensions: revenue by month and region,
+    the ten largest customers, this year beside the last. Called with who asks, which
+    decides what may be seen, the time zone days begin in, and further filters. Raises when
+    the question is larger or slower than the dataset allows.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/semantic-layer.mjs&local_path=./nodejs/src/index.ts#Query]
+throws:
+  codes:
+    ERR_SEMANTIC_LAYER_LIMIT_EXCEEDED:
+      description: The question reads or answers more than the dataset's `limits`, or its source, allow. Asking again does not help.
+      retryable: false
+      data:
+        type: object
+        additionalProperties: false
+        required: [limit]
+        properties:
+          limit: { description: "The limit passed; `source` is one of the source's own.", enum: [rows, timeBuckets, dimensions, measures, source] }
+          maximum: { description: What it allows. Left out for `source`., type: integer }
+    ERR_SEMANTIC_LAYER_TIMEOUT: { description: The dataset did not answer within its `limits.duration`; the read was ended. }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [principal]
+    properties:
+      principal:
+        description: Who asks, null for nobody signed in. The dataset's `restriction` reads it.
+        anyOf: [{ $ref: "telo://Auth/Principal" }, { type: "null" }]
+      filters:
+        description: Further filters. They narrow the written ones and never replace them.
+        type: array
+        default: []
+        items:
+          $ref: "telo://Self/Filter"
+          properties: { dimension: { x-telo-known-values: { keysOf: /dataset/dimensions } } }
+      timeZone: { description: The time zone days begin in., type: string, format: time-zone, default: UTC }
+      weekStart: { description: The day weeks begin on., enum: [monday, saturday, sunday], default: monday }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [rows]
+    properties:
+      rows:
+        description: One row for each group, holding what the question names.
+        type: array
+        items: { type: object, x-telo-value-schema-from: /dataset }
+      previous:
+        description: With a `comparison`, the same rows in the compared period, one for each of `rows` in its order, null where there is none.
+        type: array
+        items: { anyOf: [{ type: object, x-telo-value-schema-from: /dataset }, { type: "null" }] }
+schema:
+  type: object
+  additionalProperties: false
+  required: [dataset]
+  anyOf: [{ required: [dimensions] }, { required: [measures] }]
+  examples:
+    - { dataset: !ref sales, dimensions: [region], measures: [revenue], sort: [{ property: revenue, direction: descending }], limit: 10 }
+  properties:
+    dataset:
+      title: Dataset
+      description: The dataset asked.
+      x-telo-ref: { kind: Self.Dataset, use: dependency }
+      # A row: the dataset's model narrowed to what the question names.
+      x-telo-synthesized-schema:
+        merge:
+          - { pick: { merge: [{ schema: { type: object } }, { from: 0/model }] }, names: { at: 1/dimensions } }
+          - { pick: { merge: [{ schema: { type: object } }, { from: 0/model }] }, names: { at: 1/measures } }
+    dimensions: { $ref: "telo://Self/QueryDefinition#/properties/dimensions", items: { x-telo-known-values: { keysOf: /dataset/dimensions } } }
+    measures: { $ref: "telo://Self/QueryDefinition#/properties/measures", items: { x-telo-known-values: { keysOf: /dataset/measures } } }
+    grains: { $ref: "telo://Self/QueryDefinition#/properties/grains" }
+    filters:
+      $ref: "telo://Self/QueryDefinition#/properties/filters"
+      items: { properties: { dimension: { x-telo-known-values: { keysOf: /dataset/dimensions } } } }
+    sort: { $ref: "telo://Self/QueryDefinition#/properties/sort" }
+    limit: { $ref: "telo://Self/QueryDefinition#/properties/limit" }
+    comparison:
+      $ref: "telo://Self/QueryDefinition#/properties/comparison"
+      properties: { dimension: { x-telo-known-values: { keysOf: /dataset/dimensions } } }
+  x-telo-resource-rules:
+    - condition: !cel >-
+        !has(self.sort) || self.sort.all(s, (has(self.dimensions) && s.property in self.dimensions) || (has(self.measures) && s.property in self.measures))
+      code: SEMANTIC_LAYER_FIELD_UNKNOWN
+      message: sorts by a name the question does not ask for. Sort by one of its `dimensions` or `measures`.
+    - resolve: [/dataset/model]
+      condition: !cel >-
+        !has(self.grains)
+        || self.grains.all(n, has(self.dimensions) && n in self.dimensions
+             && (!has(self.dataset.model.schema.properties) || !(n in self.dataset.model.schema.properties)
+                 || cel.bind(p, self.dataset.model.schema.properties[n],
+                      '$ref' in p || 'x-telo-type' in p || 'anyOf' in p || ('format' in p && p.format in ['date', 'date-time']))))
+      code: SEMANTIC_LAYER_GRAIN_INVALID
+      message: >-
+        gives a grain to a dimension it does not group by, or to one that is no date or time. Add the dimension to
+        `dimensions`, or remove the grain.
+    - resolve: [/dataset/model]
+      condition: !cel >-
+        !has(self.comparison)
+        || !has(self.dataset.model.schema.properties) || !(self.comparison.dimension in self.dataset.model.schema.properties)
+        || cel.bind(p, self.dataset.model.schema.properties[self.comparison.dimension],
+             '$ref' in p || 'x-telo-type' in p || 'anyOf' in p || ('format' in p && p.format in ['date', 'date-time']))
+           && ((has(self.grains) && self.grains.exists(n, n == self.comparison.dimension))
+               || !has(self.dimensions) || !(self.comparison.dimension in self.dimensions)
+               || !Self.holdsInstant(self.dataset.model.schema.properties[self.comparison.dimension]))
+      code: SEMANTIC_LAYER_COMPARISON_INVALID
+      message: !interpolate >-
+        compares along '${{ self.comparison.dimension }}', ${{ Self.holdsInstant(self.dataset.model.schema.properties[self.comparison.dimension])
+        ? 'which it groups by as single instants, so nothing stands beside them. Give it a grain, such as `day`.'
+        : 'which is no date or time, so no earlier period can be found.' }}
+    # A limit the dataset does not write is its schema's default, which a rule does not see.
+    - resolve: [/dataset]
+      condition: !cel >-
+        (!has(self.dimensions)
+         || size(self.dimensions) <= (has(self.dataset.limits) && has(self.dataset.limits.dimensions) ? self.dataset.limits.dimensions : 8))
+        && (!has(self.measures)
+            || size(self.measures) <= (has(self.dataset.limits) && has(self.dataset.limits.measures) ? self.dataset.limits.measures : 20))
+      code: SEMANTIC_LAYER_LIMIT_EXCEEDED
+      message: >-
+        asks for more dimensions or measures than its dataset's `limits` allow in one question. Ask for fewer, or raise the limit
+        where the dataset is declared.
+---
+kind: Telo.Definition
+metadata:
+  name: Evaluate
+  description: >-
+    Reads one figure of a dataset for the time window ending at the instant it is called
+    with, one sample per group: revenue in the last hour by region. For watching a figure
+    with an alerting rule. Raises when the question is larger or slower than the dataset
+    allows.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/semantic-layer.mjs&local_path=./nodejs/src/index.ts#Evaluate]
+throws:
+  codes:
+    ERR_SEMANTIC_LAYER_LIMIT_EXCEEDED:
+      description: The question reads or answers more than the dataset's `limits`, or its source, allow. Asking again does not help.
+      retryable: false
+      data:
+        type: object
+        additionalProperties: false
+        required: [limit]
+        properties:
+          limit: { description: "The limit passed; `source` is one of the source's own.", enum: [rows, timeBuckets, dimensions, measures, source] }
+          maximum: { description: What it allows. Left out for `source`., type: integer }
+    ERR_SEMANTIC_LAYER_TIMEOUT: { description: The dataset did not answer within its `limits.duration`; the read was ended. }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [time]
+    properties: { time: { description: The instant the window ends at., x-telo-type: Telo.Timestamp } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [samples]
+    properties:
+      samples:
+        description: One sample for each group that has the figure; a group without one gives none.
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [labels, value]
+          properties:
+            labels: { description: "The group's dimensions as text, empty where a record holds none.", type: object, x-telo-value-schema-from: /dimensions }
+            value: { description: The figure., type: number }
+schema:
+  type: object
+  additionalProperties: false
+  required: [dataset, measure]
+  examples: [{ dataset: !ref sales, measure: revenue, dimensions: [region], window: 1h }]
+  properties:
+    dataset: { $ref: "telo://Self/QueryDefinition#/properties/dataset" }
+    measure: { title: Measure, description: The figure read., type: string, x-telo-known-values: { keysOf: /dataset/measures } }
+    dimensions:
+      title: Dimensions
+      description: What the figure is read for each value of. Omitted, one sample over everything.
+      type: array
+      uniqueItems: true
+      default: []
+      items: { type: string, x-telo-known-values: { keysOf: /dataset/dimensions } }
+      x-telo-synthesized-schema: { stringify: { pick: { merge: [{ schema: { type: object } }, { from: 1/dataset/model }] }, names: { at: "0" } } }
+    window:
+      title: Window
+      description: >-
+        How far back from the instant records count, by the dataset's time dimension.
+        Omitted, every record before it, or every record of a dataset with no time dimension.
+      x-telo-type: { name: Telo.Duration, exclusiveMinimum: 0s }
+    filters:
+      $ref: "telo://Self/QueryDefinition#/properties/filters"
+      items: { properties: { dimension: { x-telo-known-values: { keysOf: /dataset/dimensions } } } }
+    principal:
+      title: Principal
+      description: Who the figure is read as. Omitted, nobody signed in.
+      default: null
+      x-telo-eval: compile
+      anyOf: [{ $ref: "telo://Auth/Principal" }, { type: "null" }]
+  x-telo-resource-rules:
+    - resolve: [/dataset]
+      condition: !cel "!has(self.window) || has(self.dataset.timeDimension)"
+      code: SEMANTIC_LAYER_TIME_DIMENSION_INVALID
+      message: reads a window of a dataset that has no `timeDimension`. Declare one on the dataset, or leave `window` out.
+    # A limit the dataset does not write is its schema's default, which a rule does not see.
+    - resolve: [/dataset]
+      condition: !cel >-
+        !has(self.dimensions)
+        || size(self.dimensions) <= (has(self.dataset.limits) && has(self.dataset.limits.dimensions) ? self.dataset.limits.dimensions : 8)
+      code: SEMANTIC_LAYER_LIMIT_EXCEEDED
+      message: >-
+        asks for more dimensions than its dataset's `limits` allow in one question. Ask for fewer, or raise the limit
+        where the dataset is declared.

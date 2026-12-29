@@ -7,7 +7,8 @@ metadata:
     An application that monitors itself. It reports the depth of a job queue as a
     metric, keeps the metric in SQLite, evaluates an alert rule over it every
     interval, emails a firing alert to the on-call address and serves one console
-    with the metrics explorer, the alerts and the rule editor.
+    with a dashboard of its own calls, the metrics explorer, the alerts and the
+    rule editor.
 
     The mail goes to a stand-in mailbox the example starts itself — nothing is
     sent anywhere; read it at `/messages` on the mailbox port:
@@ -28,6 +29,8 @@ imports:
   SQLite: ../../modules/sqlite
   Mail: ../../modules/mail
   Http: ../../modules/http-server
+  SemanticLayer: ../../modules/semantic-layer
+  SemanticLayerMetrics: ../../modules/semantic-layer-metrics
 variables:
   dbFile:
     env: DB_FILE
@@ -123,6 +126,28 @@ observe:
     measurements:
       - { attributes: { queue: orders }, value: !cel "variables.queueDepth" }
 ---
+# The queue's depth as a figure: what a chart would draw and what the alert watches.
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: queues }
+source: !ref Monitoring.metricsStore
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [time, queue, depth]
+    properties:
+      time: { type: string, title: Time, format: date-time }
+      queue: { type: string, title: Queue }
+      depth: { type: [number, "null"], title: Waiting }
+timeDimension: time
+dimensions: { time: {}, queue: {} }
+measures:
+  # Every replica reports the same queue: one value per queue, then the queues added.
+  depth:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { aggregate: max, by: [queue], expr: { metric: !ref queueDepthGauge } } }
+---
 kind: AlertRules.RuleGroup
 metadata: { name: queueRules }
 store: !ref Monitoring.ruleStore
@@ -131,11 +156,8 @@ interval: !cel "variables.evaluateEvery"
 rules:
   - kind: AlertRules.AlertingRule
     name: QueueBacklog
-    source:
-      kind: Metrics.Query
-      source: !ref Monitoring.metricsStore
-      expr: { metric: !ref queueDepthGauge }
-    condition: !cel "type(sample.value) == double && sample.value > 25.0"
+    source: { kind: SemanticLayer.Evaluate, dataset: !ref queues, measure: depth, dimensions: [queue], window: 5m, principal: null }
+    condition: !cel "sample.value > 25.0"
     # The gauge has no point until the first store; that is not an alert.
     onNoData: ok
     labels: { severity: warning }

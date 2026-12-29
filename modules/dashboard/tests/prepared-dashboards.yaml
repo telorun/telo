@@ -1,0 +1,46 @@
+# A saved dashboard is judged once and then kept: a thousand openings of the 64 used last read no
+# document again, and one used before them is read and judged anew.
+kind: Telo.Application
+metadata: { name: PreparedDashboards, version: 1.0.0 }
+lang: en
+imports:
+  Assert: ../../assert
+  Dashboards: ../
+  KeptStore: ./__fixtures__/kept-store
+  OpenedDashboards: ./__fixtures__/opened-dashboards
+  Run: ../../run
+targets: [!ref kept]
+---
+kind: KeptStore.Store
+metadata: { name: store }
+holds: !cel "range(66).map(n, {'name': 'd' + string(n), 'document': '{ kind: Dashboards.Dashboard, name: d' + string(n) + ', title: One, cells: [] }'})"
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+store: !ref store
+---
+kind: KeptStore.DocumentReads
+metadata: { name: documentReads }
+store: !ref store
+---
+# Opens the dashboards of these numbers, one after another.
+kind: Run.Projection
+metadata: { name: opened }
+inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false, required: [numbers], properties: { numbers: { type: array, items: { type: integer } } } } }
+collection: !cel "inputs.numbers"
+steps:
+  - { name: open, invoke: { kind: OpenedDashboards.Open, catalog: !ref catalog }, inputs: { dashboard: !cel "'d' + string(item)", principal: null } }
+outputs: { title: !cel "steps.open.result.title" }
+---
+kind: Telo.Sequence
+metadata: { name: kept }
+steps:
+  - { name: all, invoke: !ref opened, inputs: { numbers: !cel "range(66)" } }
+  - { name: first, invoke: !ref documentReads }
+  - { name: again, invoke: !ref opened, inputs: { numbers: !cel "range(1000).map(n, 2 + n % 64)" } }
+  - { name: afterAThousand, invoke: !ref documentReads }
+  - { name: earlier, invoke: !ref opened, inputs: { numbers: [0] } }
+  - { name: afterAnEarlierOne, invoke: !ref documentReads }
+  - name: counted
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "[steps.first, steps.afterAThousand, steps.afterAnEarlierOne].map(s, s.result.reads)", expected: [66, 66, 67] }

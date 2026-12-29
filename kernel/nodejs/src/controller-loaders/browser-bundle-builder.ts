@@ -7,6 +7,7 @@ import { loadEsbuild } from "./esbuild-runtime.js";
 import { PORTABLE_BUNDLE_OPTIONS, portableBundleText } from "./portable-bundle-text.js";
 import { packageSupplyPlugin, type PackageSupply } from "./package-supply.js";
 import { contributingInputs } from "./bundle-attribution.js";
+import { writeEsModuleScope } from "../bundle/es-module-scope.js";
 import { publishCacheDirectory } from "../cache-entries.js";
 import { holdBuild, replaceBuildIndex } from "./superseded-builds.js";
 
@@ -56,7 +57,7 @@ export const BROWSER_SIBLINGS_SUFFIX = ".siblings.json";
 
 /** Moves when what a build writes changes, so a cached build of the previous
  *  layout is not served. */
-const BUILD_LAYOUT = 2;
+const BUILD_LAYOUT = 3;
 
 /**
  * The esbuild options a browser entry is built with. Beside
@@ -100,7 +101,8 @@ export interface BrowserBuildGroup {
 
 /** A built group, on disk. */
 export interface BuiltBrowserGroup {
-  /** The directory holding every built file at its module-root-relative path. */
+  /** The directory holding every built file at its module-root-relative path,
+   *  and a scope file that is no part of the build (`es-module-scope.ts`). */
   readonly directory: string;
   /** Every built file, sidecars included, as module-root-relative POSIX paths. */
   readonly files: readonly string[];
@@ -359,6 +361,7 @@ async function build(
   // A peer building the same key publishes the same bytes; whichever stands is the build.
   const publish = () =>
     publishCacheDirectory(directory, async (partial) => {
+      await writeEsModuleScope(partial);
       for (const [file, content] of contents) {
         const target = path.join(partial, file);
         await fs.mkdir(path.dirname(target), { recursive: true });

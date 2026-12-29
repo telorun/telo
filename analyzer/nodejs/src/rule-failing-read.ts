@@ -13,7 +13,7 @@
  */
 import { childNodes, type CelNode } from "@telorun/cel";
 import { EACH_SEGMENT, ELEMENT_SEGMENT, extractValueReadChains, INDEX_SEGMENT, PRESENCE_SEGMENT } from "@telorun/templating";
-import { pointerSegments } from "./resource-rule.js";
+import { pointerSegments, type RuleAncestors } from "./resource-rule.js";
 import { declarationIdentityOf, isBoundDeclaration } from "./rule-binding-marks.js";
 import { mapChildren } from "./rule-condition.js";
 import { resolveSchemaReference } from "./schema-reference.js";
@@ -52,6 +52,8 @@ export interface RuleRoot {
   readonly typed?: Typed;
   /** What types each element of a list that stands nowhere whole. */
   readonly element?: Typed;
+  /** What types each element of such a list, one by one. */
+  readonly elements?: readonly (Typed | undefined)[];
 }
 
 /** Any element of a list, any value of a map. */
@@ -259,9 +261,7 @@ type Landing = "holds" | "refused" | "absent";
 
 /** Where a chain of reads lands, in every element it passes: `absent` where a
  *  member is missing (or its holder holds none) and the schema admits that. */
-function landings(chain: readonly string[], roots: Readonly<Record<string, RuleRoot>>, typing: ReadTyping): Landing[] {
-  const root = Object.hasOwn(roots, chain[0]!) ? roots[chain[0]!] : undefined;
-  if (!root) return [];
+function landings(chain: readonly string[], root: RuleRoot, typing: ReadTyping): Landing[] {
   const out: Landing[] = [];
   const visit = (value: unknown, held: Typed | undefined, at: number, refusedAbove: boolean): void => {
     const typed = typing.typed(value, held);
@@ -278,7 +278,7 @@ function landings(chain: readonly string[], roots: Readonly<Record<string, RuleR
         return;
       }
       const element = typing.member(typed, ANY, value) ?? (at === 1 ? root.element : undefined);
-      for (const each of elements) visit(each, element, at + 1, refused);
+      elements.forEach((each, i) => visit(each, at === 1 && root.elements ? root.elements[i] : element, at + 1, refused));
       return;
     }
     if (!isObject(value) || !Object.hasOwn(value, segment) || value[segment] === undefined) {
@@ -291,30 +291,61 @@ function landings(chain: readonly string[], roots: Readonly<Record<string, RuleR
   return out;
 }
 
-/** Whether evaluating `root` failed (`error`) on a read of what its
- *  declaration's schema refuses. */
-export function failedOnRefusedData(
-  error: unknown,
-  root: CelNode,
-  roots: Readonly<Record<string, RuleRoot>>,
-  declarations: DeclarationTyping,
-): boolean {
-  const { code, range } = (error ?? {}) as { code?: unknown; range?: CelNode["range"] };
-  if (typeof code !== "string" || !range) return false;
-  const node = nodeAt(root, range);
-  if (!node) return false;
-  const typing = new ReadTyping(declarations);
-  const landingsOf = (read: CelNode) => chainsOf(root, read).map((chain) => landings(chain, roots, typing));
-  if (code === "no_such_key") {
-    // One of the missing members is the one that failed, so each must be the schema's.
-    const missing = landingsOf(node).flat().filter((each) => each !== "holds");
-    return missing.length > 0 && missing.every((each) => each === "refused");
+/**
+ * Whether evaluating a rule's condition failed on a read of what its
+ * declaration's schema refuses, asked for each element the rule judges. What a
+ * read finds in a value every element is judged beside — the resource, a
+ * binding, the group of several elements — is settled once for the condition; only what stands at the element
+ * itself is read for each.
+ */
+export class RefusedDataReader {
+  private readonly typing: ReadTyping;
+  private readonly settled = new Map<string, WeakMap<object, { readonly root: RuleRoot; readonly found: Landing[] }>>();
+
+  constructor(
+    private readonly condition: CelNode,
+    declarations: DeclarationTyping,
+  ) {
+    this.typing = new ReadTyping(declarations);
   }
-  // A value the operation was handed: in every element a comprehension passes,
-  // since which one failed is not known.
-  return [node, ...handedTo(node, roots)].some((read) =>
-    landingsOf(read).some((each) => each.length > 0 && each.every((landing) => landing === "refused")),
-  );
+
+  failedOnRefusedData(error: unknown, roots: Readonly<Record<string, RuleRoot>>): boolean {
+    const { code, range } = (error ?? {}) as { code?: unknown; range?: CelNode["range"] };
+    if (typeof code !== "string" || !range) return false;
+    const node = nodeAt(this.condition, range);
+    if (!node) return false;
+    const landingsOf = (read: CelNode) => chainsOf(this.condition, read).map((chain) => this.landings(chain, roots));
+    if (code === "no_such_key") {
+      // One of the missing members is the one that failed, so each must be the schema's.
+      const missing = landingsOf(node).flat().filter((each) => each !== "holds");
+      return missing.length > 0 && missing.every((each) => each === "refused");
+    }
+    // A value the operation was handed: in every element a comprehension passes,
+    // since which one failed is not known.
+    return [node, ...handedTo(node, roots)].some((read) =>
+      landingsOf(read).some((each) => each.length > 0 && each.every((landing) => landing === "refused")),
+    );
+  }
+
+  private landings(chain: readonly string[], roots: Readonly<Record<string, RuleRoot>>): readonly Landing[] {
+    const root = Object.hasOwn(roots, chain[0]!) ? roots[chain[0]!]! : undefined;
+    if (!root) return [];
+    const { value } = root;
+    if (value === null || typeof value !== "object") return landings(chain, root, this.typing);
+    const key = JSON.stringify(chain);
+    let byValue = this.settled.get(key);
+    if (!byValue) this.settled.set(key, (byValue = new WeakMap()));
+    const known = byValue.get(value);
+    if (known && sameRoot(known.root, root)) return known.found;
+    const found = landings(chain, root, this.typing);
+    byValue.set(value, { root, found });
+    return found;
+  }
+}
+
+/** Whether two bindings are of one value, typed alike. */
+function sameRoot(a: RuleRoot, b: RuleRoot): boolean {
+  return a.value === b.value && a.typed === b.typed && a.element === b.element && a.elements === b.elements;
 }
 
 /** Every node whose value is certainly part of what `node` was handed: not a
@@ -353,6 +384,11 @@ export function typedElementAt(declaration: unknown, pointer: string, declaratio
     typed = typing.typed(value, typed);
   }
   return typing.member(typed, ANY, value ?? []);
+}
+
+/** What types each object around an element of a rule's collection in `self`. */
+export function typedAncestors(self: unknown, ancestors: RuleAncestors, declarations: DeclarationTyping): (Typed | undefined)[] {
+  return ancestors.values.map((value, i) => typedWithin(self, ancestors.paths[i]!, value, declarations));
 }
 
 /** What types `subject`, which stands at `path` in `self`. */

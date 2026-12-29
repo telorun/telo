@@ -19,7 +19,7 @@ import { ModuleContext } from "./module-context.js";
 import type { KindRef } from "./ref.js";
 import type { NeedObservation, NeedResolution } from "./need-resolution.js";
 import type { CoReferrer } from "./co-referrer.js";
-import type { PrepareDeclarationOptions, PreparedDeclarationResult } from "./prepared-declaration.js";
+import type { DeclarationKind, DeclarationReading, PrepareDeclarationOptions, PreparedDeclarationResult } from "./prepared-declaration.js";
 import type { ReferenceContract } from "./reference-contract.js";
 import type { ClaimedDatagramListener, ClaimedListener, HandedConnection, HandedDatagram } from "./host-listener.js";
 import { ResourceInstance } from "./resource-instance.js";
@@ -465,6 +465,29 @@ export interface ResourceContext extends ControllerContext {
    * a controller that needs it refuses to start without it.
    */
   prepareDeclaration?(text: string, options?: PrepareDeclarationOptions): Promise<PreparedDeclarationResult>;
+  /**
+   * What `text` — one stored YAML document an untrusted author wrote — holds,
+   * nothing of it judged (`Declaration.Read`): how a controller finds the name,
+   * the places or the references a document writes itself before it asks for
+   * {@link prepareDeclaration}, which reads the same text the same way. Within
+   * the limits of a stored document whatever the text is; only a `text` that is
+   * no string is `ERR_INVALID_VALUE`.
+   *
+   * Optional because a third-party context implementation must keep compiling;
+   * a controller that needs it refuses to start without it.
+   */
+  readDeclaration?(text: string): DeclarationReading;
+  /**
+   * The kinds a stored document of `kind` may declare inline, at any depth
+   * (`Declaration.Kinds`): at each slot that only reads what it holds, every
+   * kind satisfying it that the document can name — the kinds
+   * {@link prepareDeclaration} takes there. Sorted by `kind`. `kind` is spelled
+   * as a document's is; one no document can be of is `ERR_INVALID_VALUE`.
+   *
+   * Optional because a third-party context implementation must keep compiling;
+   * a controller that needs it refuses to start without it.
+   */
+  resolveDeclarationKinds?(kind: string): readonly DeclarationKind[];
   /**
    * The kind, role and contract of the target at `pointer` — a self-relative
    * JSON Pointer to one of this resource's own reference sites, or through one

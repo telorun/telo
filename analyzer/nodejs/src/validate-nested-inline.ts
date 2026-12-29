@@ -5,7 +5,7 @@ import { abstractKindMessage, isInstantiableDefinition } from "./instantiable-ki
 import { collectRefs } from "./reference-field-map.js";
 import { isInlineDeclaration } from "./resolved-reference.js";
 import { collectProperties, resolveRef } from "./schema-compat.js";
-import { SCHEMA_NESTING_EXCEEDED, schemaNestingExceededMessage } from "./schema-validation.js";
+import { SCHEMA_NESTING_EXCEEDED, schemaNestingExceededSentence } from "./schema-validation.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { valueSchemaJudgement } from "./validate-value-schema.js";
 import {
@@ -139,13 +139,15 @@ export function validateNestedInline(
     readonly filePath: string | undefined;
     /** The scope the declaration is written in, which spells its kinds. */
     readonly scope: KindSpeller;
+    /** The declaration a judgement was asked about: its findings carry no label. */
+    readonly unlabelled?: boolean;
   },
   lookupDefinition: InlineDefinitionLookup,
   types: DeclarationRequests,
   implementationsOf: (canonicalKind: string) => string[],
 ): Judgement<AnalysisDiagnostic[]> {
   const { resource, filePath, scope } = at;
-  const label = `${printWrittenKind(resource.kind, scope)}/${resource.name}`;
+  const lead = at.unlabelled ? "" : `${printWrittenKind(resource.kind, scope)}/${resource.name}: `;
 
   function validateInline(inline: Record<string, any>, path: string): Judgement<AnalysisDiagnostic[]> {
     const kind = inline.kind as string;
@@ -158,7 +160,7 @@ export function validateNestedInline(
           severity: DiagnosticSeverity.Error,
           code: "UNDEFINED_KIND",
           source: SOURCE,
-          message: `${label}: inline ${kind} at '${path}': No Telo.Definition found for kind '${kind}'.`,
+          message: `${lead}inline ${kind} at '${path}': No Telo.Definition found for kind '${kind}'.`,
           data: { resource, filePath, path: `${path}.kind` },
         },
       ];
@@ -174,7 +176,7 @@ export function validateNestedInline(
           severity: DiagnosticSeverity.Error,
           code: "ABSTRACT_KIND_INSTANTIATED",
           source: SOURCE,
-          message: `${label}: inline ${printKind(canonical, scope, kind)} at '${path}': ${abstractKindMessage(quoteKind(canonical, scope, kind), implementationsOf(canonical))}`,
+          message: `${lead}inline ${printKind(canonical, scope, kind)} at '${path}': ${abstractKindMessage(quoteKind(canonical, scope, kind), implementationsOf(canonical))}`,
           data: { resource, filePath, path: `${path}.kind` },
         },
       ];
@@ -236,7 +238,7 @@ export function validateNestedInline(
               severity: DiagnosticSeverity.Error,
               code: SCHEMA_NESTING_EXCEEDED,
               source: SOURCE,
-              message: schemaNestingExceededMessage(label, `the inline ${printWrittenKind(kind, scope)} at '${place}'`, unfinished),
+              message: `${lead}${schemaNestingExceededSentence(`the inline ${printWrittenKind(kind, scope)} at '${place}'`, unfinished)}`,
               data: { resource, filePath, path: place },
             },
             place,
@@ -251,7 +253,7 @@ export function validateNestedInline(
               severity: DiagnosticSeverity.Error,
               code: "SCHEMA_VIOLATION",
               source: SOURCE,
-              message: `${label}: inline ${printWrittenKind(kind, scope)} at '${path}': ${issue.message}`,
+              message: `${lead}inline ${printWrittenKind(kind, scope)} at '${path}': ${issue.message}`,
               data: { resource, filePath, path: joinConcretePath(path, issue.path) },
             },
             [

@@ -55,7 +55,11 @@ data:
     - { pointer: /site/links/follow, code: CEL_UNKNOWN_FIELD, message: "(build 3f9a1c2b7d40, crawl 0.3.0) 'page.titel' is not defined…" }
 ```
 
+A definition holding more than 256 KiB, 30,000 values (each list item and each member counted), 5,000 expressions or 1,000 inline declarations is the one issue `PREPARED_LIMIT_EXCEEDED` at `/site`, its message naming the limit.
+
 The verdict is the one every running build of the crawler would give — see [Two applications](two-applications.md) for catalogs and which builds judge.
+
+A saved condition cannot keep the crawler busy. Over one page, `match.when` and `links.follow` together may cost 1,000,000 units and 1,000 more per link the page holds; a unit is one read, call or element, so an ordinary condition over one link costs a few. Past that the condition is stopped with `ERR_EVALUATION_LIMIT_EXCEEDED` and the page fails as it does when a condition fails to evaluate: retried under the crawler's `retry`, then dead-lettered. A preview fails with that code. A condition of a site declared in a manifest has no such limit.
 
 ## Revisions
 

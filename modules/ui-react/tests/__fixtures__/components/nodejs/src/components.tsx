@@ -24,6 +24,25 @@ export function Counter({ step, fail }: { step: number; fail?: boolean }) {
 }
 
 /** Uses everything the host offers, one control per capability. */
+/** Draws the nodes it is given, and holds unsaved input once asked to. */
+export function NodeCanvas({ nodes }: { nodes: unknown[] }) {
+  const host = useHost();
+  const [held, setHeld] = useState(false);
+  const [discarded, setDiscarded] = useState(0);
+  useEffect(() => (held ? host.holdUnsaved(() => setDiscarded((count) => count + 1)) : undefined), [held]);
+  return (
+    <section data-fixture="canvas" data-discarded={discarded}>
+      {host.draw(nodes)}
+      <button type="button" data-fixture="hold" onClick={() => setHeld(!held)}>
+        Hold
+      </button>
+      <button type="button" data-fixture="leave" onClick={() => host.navigate("/done")}>
+        Leave
+      </button>
+    </section>
+  );
+}
+
 export function HostProbe({ basePath }: { basePath: string }) {
   const host = useHost();
   const [chunks, setChunks] = useState<string[]>([]);

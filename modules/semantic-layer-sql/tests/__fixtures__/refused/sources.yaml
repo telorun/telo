@@ -1,0 +1,122 @@
+# Datasets each holding one mistake about where their records are; `plain` holds none.
+kind: Telo.Application
+metadata: { name: RefusedSources, version: 1.0.0 }
+imports:
+  SQLite: ../../../../sqlite
+  SemanticLayer: ../../../../semantic-layer
+  SemanticLayerSql: ../../..
+  SampleData: ../../../../semantic-layer/tests/__fixtures__/sample-data
+  OwnDatabase: ../own-database
+targets: []
+---
+kind: SQLite.Connection
+metadata: { name: db }
+---
+kind: SQLite.Connection
+metadata: { name: archive }
+---
+kind: SQLite.Table
+metadata: { name: orders }
+table: orders
+columns: { region: { type: text } }
+---
+kind: SQLite.Table
+metadata: { name: forgotten }
+table: forgotten
+columns: { region: { type: text } }
+---
+kind: SQLite.Schema
+metadata: { name: tables }
+connection: !ref db
+tables: [!ref orders]
+---
+kind: SQLite.Schema
+metadata: { name: archived }
+connection: !ref archive
+tables: [!ref orders]
+---
+kind: Telo.JsonSchema
+metadata: { name: Order }
+schema: { type: object, additionalProperties: false, properties: { region: { type: string }, own: { type: [number, "null"] } } }
+---
+kind: SemanticLayerSql.TableDataset
+metadata: { name: plain }
+connection: !ref db
+schema: !ref tables
+table: !ref orders
+model: !ref Order
+dimensions: { region: {} }
+measures: {}
+---
+kind: SemanticLayerSql.TableDataset
+metadata: { name: unlisted }
+connection: !ref db
+schema: !ref tables
+table: !ref forgotten
+model: !ref Order
+dimensions: { region: {} }
+measures: {}
+---
+kind: SemanticLayerSql.TableDataset
+metadata: { name: archivedSchema }
+connection: !ref db
+schema: !ref archived
+table: !ref orders
+model: !ref Order
+dimensions: { region: {} }
+measures: {}
+---
+# The library's own connection is named `db` too.
+kind: SemanticLayerSql.TableDataset
+metadata: { name: namesake }
+connection: !ref db
+schema: !ref OwnDatabase.tables
+table: !ref OwnDatabase.orders
+model: !ref Order
+dimensions: { region: {} }
+measures: {}
+---
+# A table's name alone does not say where the table is.
+kind: SemanticLayerSql.TableDataset
+metadata: { name: unaddressed }
+connection: !ref db
+table: !ref orders
+model: !ref Order
+dimensions: { region: {} }
+measures: {}
+---
+kind: SemanticLayerSql.TableDataset
+metadata: { name: tableAndSelect }
+connection: !ref db
+schema: !ref tables
+table: !ref orders
+select: SELECT region FROM orders
+model: !ref Order
+dimensions: { region: {} }
+measures: {}
+---
+kind: SemanticLayerSql.SelectDataset
+metadata: { name: selectWithSchema }
+connection: !ref db
+schema: !ref tables
+select: SELECT region FROM orders
+model: !ref Order
+dimensions: { region: {} }
+measures: {}
+---
+# Who asks is not known when the SELECT is read.
+kind: SemanticLayerSql.SelectDataset
+metadata: { name: selectOfCaller }
+connection: !ref db
+select: !sql "SELECT region FROM orders WHERE region = ${{ principal.subject }}"
+model: !ref Order
+dimensions: { region: {} }
+measures: {}
+---
+kind: SemanticLayerSql.SelectDataset
+metadata: { name: foreignMeasure }
+connection: !ref db
+select: SELECT region FROM orders
+model: !ref Order
+dimensions: { region: {} }
+measures: { own: { kind: SampleData.OwnMeasure } }

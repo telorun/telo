@@ -86,6 +86,13 @@ function resolve<T>(table: ReadonlyMap<string, T>, tag: string, parent: (tag: st
   throw new Error("the CLDR data has no root locale");
 }
 
+/** The tags number data is looked up under for `tag`, in CLDR's inheritance order: lowercase, ending at `root`. */
+export function numberLocaleChain(tag: string): readonly string[] {
+  const chain: string[] = [];
+  for (let at: string | null = lookupStart(tag); at !== null; at = mainParent(at)) chain.push(at);
+  return chain;
+}
+
 export function numberEntryFor(tag: string): CldrNumberEntry {
   return resolve(cldr().numbers, tag, mainParent)[1];
 }

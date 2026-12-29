@@ -1,0 +1,533 @@
+[
+  {
+    "id": "holes-and-parts",
+    "about": "A hole is no part of an outline, and several parts are one. An outline no row names is pale and means nothing; a row naming no outline is in the table alone.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {
+          "country": {"type": "string", "title": "Country"},
+          "sales": {"type": "number", "title": "Sales"},
+          "lon": {"type": "number", "title": "Longitude"},
+          "lat": {"type": "number", "title": "Latitude"}
+        }
+      },
+      "rows": [{"country": "A", "sales": 10, "lon": 0, "lat": 0}, {"country": "Atlantis", "sales": 20, "lon": 0, "lat": 0}],
+      "width": 168,
+      "height": 58,
+      "shapes": {
+        "key": "iso",
+        "data": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "properties": {"iso": "A"},
+              "geometry": {"type": "Polygon", "coordinates": [[[0, 0], [40, 0], [40, 20], [0, 20], [0, 0]], [[10, 5], [10, 15], [20, 15], [20, 5], [10, 5]]]}
+            },
+            {
+              "type": "Feature",
+              "properties": {"iso": "B"},
+              "geometry": {
+                "type": "MultiPolygon",
+                "coordinates": [[[[-40, 0], [-30, 0], [-30, 10], [-40, 10], [-40, 0]]], [[[-20, 10], [-10, 10], [-10, 20], [-20, 20], [-20, 10]]]]
+              }
+            }
+          ]
+        }
+      },
+      "chart": {
+        "kind": "Visualization.Plot",
+        "coordinates": {"kind": "Visualization.GeographicCoordinates", "projection": "equirectangular"},
+        "legend": "none",
+        "marks": [
+          {
+            "kind": "Visualization.ShapeMark",
+            "key": {"expression": "row.country", "chain": {"root": "row", "path": ["country"]}},
+            "color": {"expression": "row.sales", "chain": {"root": "row", "path": ["sales"]}}
+          }
+        ]
+      }
+    },
+    "texts": [],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {
+              "type": "path",
+              "d": "M84,49L84,9L164,9L164,49L89,49ZM104,39L124,39L124,19L104,19L104,34Z",
+              "fill": "#e0e0e0",
+              "stroke": "axis",
+              "strokeWidth": 0.5,
+              "datum": 0
+            },
+            {"type": "path", "d": "M4,49L4,29L24,29L24,49L9,49ZM44,29L44,9L64,9L64,29L49,29Z", "fill": "grid", "stroke": "axis", "strokeWidth": 0.5}
+          ]
+        }
+      ],
+      "data": [{"name": "Country: A, Sales: 10", "x": 124, "y": 29, "rows": [0]}],
+      "tables": [{"overlay": null, "columns": [["Country", "start"], ["Sales", "end"]], "rows": [["A", "10"], ["Atlantis", "20"]]}],
+      "pointer": [
+        {"at": [104, 29], "means": {"datum": null, "values": {}}},
+        {"at": [124, 29], "means": {"datum": 0, "values": {}}},
+        {"at": [14, 40], "means": {"datum": null, "values": {}}}
+      ]
+    }
+  },
+  {
+    "id": "over-the-antimeridian",
+    "about": "An outline over the antimeridian on a map of the whole globe is at both its edges.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {
+          "country": {"type": "string", "title": "Country"},
+          "sales": {"type": "number", "title": "Sales"},
+          "lon": {"type": "number", "title": "Longitude"},
+          "lat": {"type": "number", "title": "Latitude"}
+        }
+      },
+      "rows": [{"country": "F", "sales": 10, "lon": 0, "lat": 0}],
+      "width": 368,
+      "height": 58,
+      "shapes": {
+        "key": "iso",
+        "data": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "properties": {"iso": "F"},
+              "geometry": {"type": "Polygon", "coordinates": [[[170, -10], [-170, -10], [-170, 10], [170, 10], [170, -10]]]}
+            },
+            {
+              "type": "Feature",
+              "properties": {"iso": "W"},
+              "geometry": {"type": "Polygon", "coordinates": [[[-160, -5], [0, -5], [160, -5], [160, 5], [0, 5], [-160, 5], [-160, -5]]]}
+            }
+          ]
+        }
+      },
+      "chart": {
+        "kind": "Visualization.Plot",
+        "coordinates": {"kind": "Visualization.GeographicCoordinates", "projection": "equirectangular"},
+        "legend": "none",
+        "marks": [
+          {
+            "kind": "Visualization.ShapeMark",
+            "key": {"expression": "row.country", "chain": {"root": "row", "path": ["country"]}},
+            "color": {"expression": "row.sales", "chain": {"root": "row", "path": ["sales"]}}
+          }
+        ]
+      }
+    },
+    "texts": [],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {
+              "type": "path",
+              "d": "M4,19L14,19L14,39L4,39L4,19ZM364,39L354,39L354,19L364,19L364,39Z",
+              "fill": "#000000",
+              "stroke": "axis",
+              "strokeWidth": 0.5,
+              "datum": 0
+            },
+            {"type": "path", "d": "M24,34L24,24L344,24L344,34L26.5,34Z", "fill": "grid", "stroke": "axis", "strokeWidth": 0.5}
+          ]
+        }
+      ],
+      "data": [{"name": "Country: F, Sales: 10", "x": 9, "y": 29, "rows": [0]}]
+    }
+  },
+  {
+    "id": "turned-to-face",
+    "about": "What stands around a wide gap is turned to the middle, so a place the antimeridian runs through is whole, and where its file cut it is no border.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {
+          "country": {"type": "string", "title": "Country"},
+          "sales": {"type": "number", "title": "Sales"},
+          "lon": {"type": "number", "title": "Longitude"},
+          "lat": {"type": "number", "title": "Latitude"}
+        }
+      },
+      "rows": [{"country": "F", "sales": 10, "lon": 0, "lat": 0}],
+      "width": 208,
+      "height": 108,
+      "shapes": {
+        "key": "iso",
+        "data": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "properties": {"iso": "F"},
+              "geometry": {
+                "type": "MultiPolygon",
+                "coordinates": [[[[170, -10], [180, -10], [180, 10], [170, 10], [170, -10]]], [[[-180, -10], [-170, -10], [-170, 10], [-180, 10], [-180, -10]]]]
+              }
+            }
+          ]
+        }
+      },
+      "chart": {
+        "kind": "Visualization.Plot",
+        "coordinates": {"kind": "Visualization.GeographicCoordinates", "projection": "equirectangular"},
+        "legend": "none",
+        "marks": [
+          {
+            "kind": "Visualization.ShapeMark",
+            "key": {"expression": "row.country", "chain": {"root": "row", "path": ["country"]}},
+            "color": {"expression": "row.sales", "chain": {"root": "row", "path": ["sales"]}}
+          }
+        ]
+      }
+    },
+    "texts": [],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {
+              "type": "path",
+              "d": "M54,104L54,4L104,4L104,104L66.5,104ZM104,104L104,4L154,4L154,104L116.5,104Z",
+              "fill": "#000000",
+              "stroke": "#000000",
+              "strokeWidth": 0.5,
+              "datum": 0
+            },
+            {"type": "path", "d": "M54,104L54,4L104,4M104,104L54,104M104,4L154,4L154,104L104,104", "stroke": "axis", "strokeWidth": 0.5}
+          ]
+        }
+      ],
+      "data": [{"name": "Country: F, Sales: 10", "x": 79, "y": 54, "rows": [0]}]
+    }
+  },
+  {
+    "id": "mercator",
+    "about": "Mercator, taken where none is written, keeps directions: an outline of 40 by 60 degrees from the equator.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {
+          "country": {"type": "string", "title": "Country"},
+          "sales": {"type": "number", "title": "Sales"},
+          "lon": {"type": "number", "title": "Longitude"},
+          "lat": {"type": "number", "title": "Latitude"}
+        }
+      },
+      "rows": [{"country": "A", "sales": 10, "lon": 0, "lat": 0}],
+      "width": 108,
+      "height": 108,
+      "shapes": {
+        "key": "iso",
+        "data": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "properties": {"iso": "A"},
+              "geometry": {"type": "Polygon", "coordinates": [[[-20, 0], [20, 0], [20, 60], [-20, 60], [-20, 0]]]}
+            }
+          ]
+        }
+      },
+      "chart": {
+        "kind": "Visualization.Plot",
+        "coordinates": {"kind": "Visualization.GeographicCoordinates"},
+        "legend": "none",
+        "marks": [
+          {
+            "kind": "Visualization.ShapeMark",
+            "key": {"expression": "row.country", "chain": {"root": "row", "path": ["country"]}},
+            "color": {"expression": "row.sales", "chain": {"root": "row", "path": ["sales"]}}
+          }
+        ]
+      }
+    },
+    "texts": [],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {
+              "type": "path",
+              "d": "M27.49,104L27.49,4L80.51,4L80.51,104L30.81,104Z",
+              "fill": "#000000",
+              "stroke": "axis",
+              "strokeWidth": 0.5,
+              "datum": 0
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "equal-earth",
+    "about": "Equal Earth keeps areas: an outline of 40 by 60 degrees from the equator.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {
+          "country": {"type": "string", "title": "Country"},
+          "sales": {"type": "number", "title": "Sales"},
+          "lon": {"type": "number", "title": "Longitude"},
+          "lat": {"type": "number", "title": "Latitude"}
+        }
+      },
+      "rows": [{"country": "A", "sales": 10, "lon": 0, "lat": 0}],
+      "width": 108,
+      "height": 108,
+      "shapes": {
+        "key": "iso",
+        "data": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "properties": {"iso": "A"},
+              "geometry": {"type": "Polygon", "coordinates": [[[-20, 0], [20, 0], [20, 60], [-20, 60], [-20, 0]]]}
+            }
+          ]
+        }
+      },
+      "chart": {
+        "kind": "Visualization.Plot",
+        "coordinates": {"kind": "Visualization.GeographicCoordinates", "projection": "equal-earth"},
+        "legend": "none",
+        "marks": [
+          {
+            "kind": "Visualization.ShapeMark",
+            "key": {"expression": "row.country", "chain": {"root": "row", "path": ["country"]}},
+            "color": {"expression": "row.sales", "chain": {"root": "row", "path": ["sales"]}}
+          }
+        ]
+      }
+    },
+    "texts": [],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {
+              "type": "path",
+              "d": "M26.37,104L26.38,99.35L26.42,94.7L26.48,90.06L26.57,85.44L26.68,80.83L26.82,76.25L26.98,71.69L27.17,67.17L27.38,62.69L27.61,58.25L27.87,53.85L28.15,49.52L28.46,45.24L28.79,41.03L29.14,36.89L29.51,32.82L29.9,28.84L30.32,24.96L30.75,21.17L31.21,17.49L31.68,13.92L32.17,10.47L32.67,7.16L33.18,4L74.82,4L75.33,7.16L75.83,10.47L76.32,13.92L76.79,17.49L77.25,21.17L77.68,24.96L78.1,28.84L78.49,32.82L78.86,36.89L79.21,41.03L79.54,45.24L79.85,49.52L80.13,53.85L80.39,58.25L80.62,62.69L80.83,67.17L81.02,71.69L81.18,76.25L81.32,80.83L81.43,85.44L81.52,90.06L81.58,94.7L81.62,99.35L81.63,104L29.82,104Z",
+              "fill": "#000000",
+              "stroke": "axis",
+              "strokeWidth": 0.5,
+              "datum": 0
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "natural-earth",
+    "about": "Natural Earth keeps neither exactly: an outline of 40 by 60 degrees from the equator.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {
+          "country": {"type": "string", "title": "Country"},
+          "sales": {"type": "number", "title": "Sales"},
+          "lon": {"type": "number", "title": "Longitude"},
+          "lat": {"type": "number", "title": "Latitude"}
+        }
+      },
+      "rows": [{"country": "A", "sales": 10, "lon": 0, "lat": 0}],
+      "width": 108,
+      "height": 108,
+      "shapes": {
+        "key": "iso",
+        "data": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "properties": {"iso": "A"},
+              "geometry": {"type": "Polygon", "coordinates": [[[-20, 0], [20, 0], [20, 60], [-20, 60], [-20, 0]]]}
+            }
+          ]
+        }
+      },
+      "chart": {
+        "kind": "Visualization.Plot",
+        "coordinates": {"kind": "Visualization.GeographicCoordinates", "projection": "natural-earth"},
+        "legend": "none",
+        "marks": [
+          {
+            "kind": "Visualization.ShapeMark",
+            "key": {"expression": "row.country", "chain": {"root": "row", "path": ["country"]}},
+            "color": {"expression": "row.sales", "chain": {"root": "row", "path": ["sales"]}}
+          }
+        ]
+      }
+    },
+    "texts": [],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {
+              "type": "path",
+              "d": "M24.9,104L24.91,99.79L24.94,95.58L24.98,91.37L25.04,87.16L25.11,82.95L25.21,78.73L25.32,74.51L25.45,70.28L25.59,66.05L25.76,61.82L25.94,57.58L26.15,53.34L26.37,49.11L26.61,44.87L26.88,40.65L27.16,36.44L27.46,32.25L27.79,28.08L28.14,23.94L28.51,19.85L28.89,15.8L29.3,11.81L29.73,7.87L30.17,4L77.83,4L78.27,7.87L78.7,11.81L79.11,15.8L79.49,19.85L79.86,23.94L80.21,28.08L80.54,32.25L80.84,36.44L81.12,40.65L81.39,44.87L81.63,49.11L81.85,53.34L82.06,57.58L82.24,61.82L82.41,66.05L82.55,70.28L82.68,74.51L82.79,78.73L82.89,82.95L82.96,87.16L83.02,91.37L83.06,95.58L83.09,99.79L83.1,104L28.54,104Z",
+              "fill": "#000000",
+              "stroke": "axis",
+              "strokeWidth": 0.5,
+              "datum": 0
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "points-and-facets",
+    "about": "Longitudes and latitudes place other marks on the map, which is one size in every facet.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {
+          "country": {"type": "string", "title": "Country"},
+          "sales": {"type": "number", "title": "Sales"},
+          "lon": {"type": "number", "title": "Longitude"},
+          "lat": {"type": "number", "title": "Latitude"}
+        }
+      },
+      "rows": [{"country": "A", "sales": 10, "lon": 20, "lat": 10}, {"country": "B", "sales": 20, "lon": -35, "lat": 5}],
+      "width": 200,
+      "height": 100,
+      "shapes": {
+        "key": "iso",
+        "data": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "properties": {"iso": "A"},
+              "geometry": {"type": "Polygon", "coordinates": [[[0, 0], [40, 0], [40, 20], [0, 20], [0, 0]], [[10, 5], [10, 15], [20, 15], [20, 5], [10, 5]]]}
+            },
+            {
+              "type": "Feature",
+              "properties": {"iso": "B"},
+              "geometry": {
+                "type": "MultiPolygon",
+                "coordinates": [[[[-40, 0], [-30, 0], [-30, 10], [-40, 10], [-40, 0]]], [[[-20, 10], [-10, 10], [-10, 20], [-20, 20], [-20, 10]]]]
+              }
+            }
+          ]
+        }
+      },
+      "chart": {
+        "kind": "Visualization.Plot",
+        "coordinates": {"kind": "Visualization.GeographicCoordinates", "projection": "equirectangular"},
+        "legend": "none",
+        "facet": {"column": {"expression": "row.country", "chain": {"root": "row", "path": ["country"]}}},
+        "marks": [
+          {
+            "kind": "Visualization.ShapeMark",
+            "key": {"expression": "row.country", "chain": {"root": "row", "path": ["country"]}},
+            "color": {"expression": "row.sales", "chain": {"root": "row", "path": ["sales"]}}
+          },
+          {
+            "kind": "Visualization.PointMark",
+            "x": {"expression": "row.lon", "chain": {"root": "row", "path": ["lon"]}},
+            "y": {"expression": "row.lat", "chain": {"root": "row", "path": ["lat"]}},
+            "color": {"expression": "row.sales", "chain": {"root": "row", "path": ["sales"]}}
+          }
+        ]
+      }
+    },
+    "texts": [["Longitude", 600, 54], ["Latitude", 600, 48], ["A", 600, 6], ["B", 600, 6]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {
+              "type": "path",
+              "d": "M48,69.25L48,47.25L92,47.25L92,69.25L50.75,69.25ZM59,63.75L70,63.75L70,52.75L59,52.75L59,61Z",
+              "fill": "#e0e0e0",
+              "stroke": "axis",
+              "strokeWidth": 0.5,
+              "datum": 0
+            },
+            {
+              "type": "path",
+              "d": "M4,69.25L4,58.25L15,58.25L15,69.25L6.75,69.25ZM26,58.25L26,47.25L37,47.25L37,58.25L28.75,58.25Z",
+              "fill": "grid",
+              "stroke": "axis",
+              "strokeWidth": 0.5
+            }
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [{"type": "path", "d": "M66.5,58.25a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#e0e0e0", "opacity": 0.8, "datum": 1}]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {
+              "type": "path",
+              "d": "M152,69.25L152,47.25L196,47.25L196,69.25L154.75,69.25ZM163,63.75L174,63.75L174,52.75L163,52.75L163,61Z",
+              "fill": "grid",
+              "stroke": "axis",
+              "strokeWidth": 0.5
+            },
+            {
+              "type": "path",
+              "d": "M108,69.25L108,58.25L119,58.25L119,69.25L110.75,69.25ZM130,58.25L130,47.25L141,47.25L141,58.25L132.75,58.25Z",
+              "fill": "#000000",
+              "stroke": "axis",
+              "strokeWidth": 0.5,
+              "datum": 2
+            }
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [{"type": "path", "d": "M110,63.75a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#000000", "opacity": 0.8, "datum": 3}]
+        },
+        {
+          "type": "group",
+          "part": "facet",
+          "children": [{"type": "text", "text": "A", "x": 48, "y": 13.75, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "facet",
+          "children": [{"type": "text", "text": "B", "x": 152, "y": 13.75, "anchor": "middle", "weight": 600, "fill": "text"}]
+        }
+      ],
+      "data": [
+        {"name": "Country: A, Sales: 10", "x": 70, "y": 58.25, "rows": [0]},
+        {"name": "Country: A, Longitude: 20, Latitude: 10, Sales: 10", "x": 70, "y": 58.25, "rows": [0]},
+        {"name": "Country: B, Sales: 20", "x": 113.5, "y": 63.75, "rows": [1]},
+        {"name": "Country: B, Longitude: -35, Latitude: 5, Sales: 20", "x": 113.5, "y": 63.75, "rows": [1]}
+      ]
+    }
+  }
+]

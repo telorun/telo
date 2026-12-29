@@ -1,0 +1,103 @@
+# Formatting annotations counts towards what a saved rule may cost: past the limit
+# it is that rule's error and the next rule is evaluated, and a preview ends with a
+# reason. A long annotation is read once for all its samples, so it stays within
+# the limit, and a declared rule has none.
+kind: Telo.Application
+metadata:
+  name: AlertRulesAnnotationCost
+  version: 1.0.0
+  description: The cost limit of a saved rule's annotations, in an evaluation and in a preview.
+lang: en
+imports: { AlertRules: ../, Fixture: ./__fixtures__/memory-store, Assert: ../../assert }
+targets: [!ref test]
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: Fixture.Feed
+metadata: { name: feed }
+---
+kind: Fixture.FeedSource
+metadata: { name: readings }
+feed: !ref feed
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+alertmanagers: [{ kind: Fixture.Inbox }]
+sources: { readings: !ref readings }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: AlertRules.Evaluator
+    metadata: { name: evaluator }
+    ruler: !ref ruler
+targets: [!ref evaluator]
+steps:
+  - name: feed
+    invoke: { kind: Fixture.SetFeed, feed: !ref feed }
+    inputs: { samples: !cel "range(1000).map(i, {'labels': {'service': 's' + string(i)}, 'value': 1.5})" }
+  - name: saved
+    invoke: { kind: AlertRules.SaveGroup, ruler: !ref ruler }
+    inputs:
+      actor: { kind: user, id: ada }
+      group:
+        name: costly
+        interval: 1s
+        rules:
+          - type: alerting
+            name: Wide
+            source: readings
+            annotations: { summary: !cel "range(100).map(i, '{$value}').join(' ')" }
+          - type: alerting
+            name: Long
+            source: readings
+            annotations: { summary: !cel "range(2000).map(i, 'some words').join('')" }
+  - { name: evaluated, invoke: { kind: Fixture.AwaitEvaluation, store: !ref store }, inputs: { group: costly } }
+  - name: attempt
+    try:
+      - name: previewed
+        invoke: { kind: AlertRules.Preview, ruler: !ref ruler }
+        inputs:
+          rule: { group: costly, name: Wide }
+          start: "2026-01-01T00:00:00Z"
+          end: "2026-01-01T00:00:14Z"
+    catch:
+      - { name: refusal, value: !cel "[error.code, error.data.reason]" }
+  - name: declared
+    invoke:
+      kind: AlertRules.AlertingRule
+      name: Declared
+      source: !ref readings
+      annotations:
+        summary: >-
+          {$value} {$value} {$value} {$value} {$value} {$value} {$value} {$value} {$value} {$value}
+          {$value} {$value} {$value} {$value} {$value} {$value} {$value} {$value} {$value} {$value}
+          {$value} {$value} {$value} {$value} {$value} {$value} {$value} {$value} {$value} {$value}
+          {$value} {$value} {$value} {$value} {$value} {$value} {$value} {$value} {$value} {$value}
+          {$value} {$value} {$value} {$value} {$value} {$value} {$value} {$value} {$value} {$value}
+          {$value} {$value} {$value} {$value} {$value} {$value} {$value} {$value} {$value} {$value}
+          {$value} {$value} {$value} {$value} {$value} {$value} {$value} {$value} {$value} {$value}
+          {$value} {$value} {$value} {$value} {$value} {$value} {$value} {$value} {$value} {$value}
+          {$value} {$value} {$value} {$value} {$value} {$value} {$value} {$value} {$value} {$value}
+          {$value} {$value} {$value} {$value} {$value} {$value} {$value} {$value} {$value} {$value}
+    inputs: { time: "2026-01-01T00:00:00Z" }
+  - name: states
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        health: !cel "steps.evaluated.result.rules.map(r, [r.name, r.health, r.lastError])"
+        previewed: !cel "steps.refusal.result"
+        declared: !cel "steps.declared.result.alerts.size()"
+      expected:
+        health:
+          - [Wide, error, 'Annotation "summary" failed: the evaluation costs more than its budget of 2000000 units and was stopped']
+          - [Long, ok, null]
+        previewed:
+          - PREVIEW_INVALID
+          - >-
+            the rule's expressions cost more than one preview may spend; it stopped after 11 of 15 evaluations.
+            Preview a shorter range, or simplify the rule. The last failure: Annotation "summary" failed: the evaluation
+            costs more than its budget of 2000000 units and was stopped
+        declared: 1000

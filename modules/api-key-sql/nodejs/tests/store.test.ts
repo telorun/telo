@@ -37,6 +37,7 @@ function build(answers: (statement: string) => Array<Record<string, unknown>>) {
     toRowCount: (result: { rows: unknown[] }) => result.rows.length,
   } as unknown as SqlConnection;
   const schema = {
+    connection,
     qualifiedTableName: () => '"api_keys"',
     currentInstant: () => "NOW",
     currentInstantPlus: (duration: { seconds: bigint }) =>

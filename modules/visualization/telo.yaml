@@ -1,0 +1,1016 @@
+kind: Telo.Library
+metadata:
+  name: Visualization
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Visualization]
+  description: >-
+    Declares charts as layered marks over shared axes: bars, lines, areas, points,
+    heatmaps, pies, maps, box plots and candlesticks, beside treemaps, sankeys,
+    funnels, gauges, single figures and pivot tables. Every channel is an expression
+    over the drawn row, so a misspelt field is refused before the application runs.
+requires: { telo: ">=unreleased" }
+imports: { I18n: ../i18n }
+exports:
+  kinds: [Chart, Plot, Treemap, Sunburst, Sankey, Network, Funnel, Gauge, Stat, Table, PivotTable, CustomChart, Mark, BarMark, LineMark, AreaMark, PointMark, RuleMark, RectangleMark, SectorMark, TextMark, ShapeMark, BoxPlotMark, CandlestickMark, CustomMark, LinearScale, LogarithmicScale, TimeScale, BandScale, PointScale, OrdinalScale, SequentialScale, DivergingScale, ThresholdScale, Coordinates, PolarCoordinates, GeographicCoordinates, Selection, PointSelection, IntervalSelection, MarkExport, ChartExport, GeographicShapes]
+  resources: [Renderer, Channel, BoundText, Column, Threshold]
+  code:
+    - { specifier: "@telorun/visualization", format: js, path: ./nodejs/visualization.mjs, source: ./nodejs/src/index.ts }
+---
+# What evaluates a chart's expressions: a browser or a static renderer, once per row.
+kind: Telo.CelEnvironment
+metadata: { name: Renderer }
+libraries: { base64: 1, json: 1 }
+context:
+  type: object
+  properties:
+    clock: { $ref: "telo://manifest#/$defs/Clock" }
+    locale: { $ref: "telo://manifest#/$defs/Locale" }
+---
+kind: Telo.JsonSchema
+metadata: { name: Channel }
+schema:
+  title: Channel
+  description: One visual property of a mark, an expression over the drawn `row` or a fixed value.
+  type: [string, number, boolean, "null"]
+  x-telo-eval: { mode: delegated, environment: Self.Renderer }
+  examples: [100000]
+---
+# A text whose placeholders are filled from the drawn row, translated like any other.
+kind: Telo.JsonSchema
+metadata: { name: BoundText }
+schema:
+  title: Bound text
+  description: Words of a chart, plain or with a value of the drawn `row` for each placeholder.
+  anyOf:
+    - { $ref: "telo://manifest#/$defs/Text", x-telo-text-values: {} }
+    - type: object
+      additionalProperties: false
+      required: [text, values]
+      properties:
+        text:
+          title: Text
+          description: The text, its placeholders and plural selectors named by `values`.
+          $ref: "telo://manifest#/$defs/Text"
+        values:
+          title: Values
+          description: A value for every placeholder and plural selector the text reads, by name.
+          type: object
+          x-telo-text-values-for: /text
+          additionalProperties: { x-telo-eval: { mode: delegated, environment: Self.Renderer } }
+  examples: [Target, { text: "{$count} visits", values: { count: 420 } }]
+---
+kind: Telo.JsonSchema
+metadata: { name: Column }
+schema:
+  title: Column
+  description: One value read from the row, with the heading and the number format it is shown with.
+  type: object
+  additionalProperties: false
+  required: [value]
+  properties:
+    value: { title: Value, description: "What is shown, an expression over the drawn `row`.", $ref: "telo://Self/Channel" }
+    header: { title: Header, description: "What it is headed by. Omitted, the title of the property `value` reads, or nothing.", $ref: "telo://manifest#/$defs/Text", x-telo-text-values: {} }
+    format: { title: Format, description: "How a number is written. Omitted, as its measure says.", $ref: "telo://I18n/NumberFormat" }
+  examples: [{ value: 1200, header: Paid, format: { unit: EUR, decimals: 2 } }]
+---
+kind: Telo.JsonSchema
+metadata: { name: Threshold }
+schema:
+  title: Threshold
+  description: A band of values, from a bound up to the next one, with the colour and the name it is shown by.
+  type: object
+  additionalProperties: false
+  required: [from, color, label]
+  properties:
+    from: { title: From, description: The smallest value of the band., type: number }
+    color: { title: Colour, description: The colour of the band., type: string }
+    label: { title: Label, description: "The band's name, so colour is never its only sign.", $ref: "telo://manifest#/$defs/Text", x-telo-text-values: {} }
+  examples: [{ from: 800, color: "#2b8a3e", label: On track }]
+---
+kind: Telo.Abstract
+metadata:
+  name: Chart
+  description: >-
+    Anything drawn from rows: a plot with axes, a treemap, a gauge, a table. What it reads of a row is typed where it is placed.
+extends: Telo.Provider
+schema:
+  type: object
+  x-telo-context:
+    type: object
+    additionalProperties:
+      x-telo-context-eval: delegated
+      x-telo-context-from-referrer: "*"
+      x-telo-context-withheld: a chart reads only what is bound where it is placed.
+---
+kind: Telo.Abstract
+metadata:
+  name: Mark
+  description: >-
+    One layer of a plot, drawn once per row or once per series: bars, a line, a target. Its channels map each row to a position, a colour or a size.
+extends: Telo.Provider
+schema:
+  type: object
+  x-telo-context:
+    type: object
+    additionalProperties:
+      x-telo-context-eval: delegated
+      x-telo-context-from-referrer: "*"
+      x-telo-context-withheld: a mark reads only what is bound where its chart is placed.
+---
+kind: Telo.Abstract
+metadata:
+  name: Scale
+  description: >-
+    How the values of a channel become positions, colours or sizes. Written only to choose another kind of scale than the values call for, or to pin what it covers.
+extends: Telo.Provider
+schema:
+  type: object
+  x-telo-context:
+    type: object
+    properties:
+      row: { x-telo-context-withheld: "a scale covers the whole chart, so it reads no single row." }
+      previous: { x-telo-context-withheld: "a scale covers the whole chart, so it reads no single row." }
+    additionalProperties:
+      x-telo-context-eval: delegated
+      x-telo-context-from-referrer: "*"
+      x-telo-context-withheld: a scale reads only what is bound where its chart is placed.
+  properties:
+    title:
+      title: Title
+      description: The heading of the axis or legend. Omitted, the title of the property the channel reads.
+      $ref: "telo://manifest#/$defs/Text"
+      x-telo-text-values: {}
+---
+kind: Telo.Abstract
+metadata:
+  name: Coordinates
+  description: >-
+    The space a plot is drawn in. A plot naming none is drawn over a horizontal and a vertical axis.
+extends: Telo.Provider
+schema: { type: object }
+---
+kind: Telo.Abstract
+metadata:
+  name: Selection
+  description: >-
+    What pressing or brushing a plot chooses, written to the named parameters so that everything reading them follows.
+extends: Telo.Provider
+schema:
+  type: object
+  x-telo-context:
+    type: object
+    additionalProperties:
+      x-telo-context-eval: delegated
+      x-telo-context-from-referrer: "*"
+      x-telo-context-withheld: a selection reads only what is bound where its chart is placed.
+---
+kind: Telo.Definition
+metadata:
+  name: Plot
+  description: >-
+    Layers of marks over shared axes: a bar chart with a target line, a heatmap, a pie, a map, small multiples. Marks are drawn in order, and each channel is read from the drawn row.
+extends: Self.Chart
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#Plot]
+schema:
+  type: object
+  additionalProperties: false
+  required: [marks]
+  examples:
+    - marks: [{ kind: Visualization.BarMark, x: !cel "row.revenue", y: !cel "row.region" }]
+    # Bars per month and region, with a target line and an axis pinned at zero.
+    - scales: { y: { kind: Visualization.LinearScale, domain: { min: 0 } } }
+      marks:
+        - { kind: Visualization.BarMark, x: !cel "row.orderedAt", y: !cel "row.revenue", color: !cel "row.region" }
+        - { kind: Visualization.RuleMark, y: 100000, label: Target }
+  properties:
+    marks:
+      title: Marks
+      description: The layers, drawn in order.
+      type: array
+      minItems: 1
+      items: { x-telo-ref: { kind: Self.Mark, use: schema } }
+    scales:
+      title: Scales
+      description: The scale of a channel, shared by every mark. Omitted, each follows the type of its values.
+      type: object
+      additionalProperties: false
+      properties:
+        x: { title: X, description: The scale of the horizontal axis., x-telo-ref: { kind: [Self.LinearScale, Self.LogarithmicScale, Self.TimeScale, Self.BandScale, Self.PointScale], use: schema } }
+        y: { title: Y, description: The scale of the vertical axis., x-telo-ref: { kind: [Self.LinearScale, Self.LogarithmicScale, Self.TimeScale, Self.BandScale, Self.PointScale], use: schema } }
+        color: { title: Colour, description: The scale of the colours., x-telo-ref: { kind: [Self.OrdinalScale, Self.SequentialScale, Self.DivergingScale, Self.ThresholdScale], use: schema } }
+        size: { title: Size, description: The scale of the point sizes., x-telo-ref: { kind: [Self.LinearScale, Self.LogarithmicScale], use: schema } }
+    coordinates:
+      title: Coordinates
+      description: The space the marks are drawn in. Omitted, a horizontal and a vertical axis.
+      x-telo-ref: { kind: Self.Coordinates, use: schema }
+    facet:
+      title: Facet
+      description: Repeats the plot for each value of a channel, all sharing their scales.
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        row: { title: Row, description: One plot below another for each value., $ref: "telo://Self/Channel" }
+        column: { title: Column, description: One plot beside another for each value., $ref: "telo://Self/Channel" }
+    legend:
+      title: Legend
+      description: Where the legend stands, drawn when a mark has a colour channel.
+      enum: [right, bottom, none]
+      default: right
+    selections:
+      title: Selections
+      description: What pressing or brushing the plot chooses.
+      type: array
+      items: { x-telo-ref: { kind: Self.Selection, use: schema } }
+  x-telo-resource-rules:
+    - resolve: [/marks, /coordinates]
+      kinds: { outlines: Self.ShapeMark, map: Self.GeographicCoordinates }
+      in: /marks
+      condition: !cel "!satisfies(this, kinds.outlines) || (has(self.coordinates) && satisfies(self.coordinates, kinds.map))"
+      code: VISUALIZATION_COORDINATES_MISMATCH
+      message: The mark draws the outlines of a map, and the plot is none. Give the plot `coordinates` of the kind `GeographicCoordinates`, or draw the rows with another mark.
+    - resolve: [/coordinates, /scales/x, /scales/y]
+      kinds: { map: Self.GeographicCoordinates, linear: Self.LinearScale, logarithmic: Self.LogarithmicScale }
+      condition: !cel >-
+        !(has(self.coordinates) && satisfies(self.coordinates, kinds.map)) || !has(self.scales)
+        || ((!has(self.scales.x) || satisfies(self.scales.x, kinds.linear) || satisfies(self.scales.x, kinds.logarithmic))
+        && (!has(self.scales.y) || satisfies(self.scales.y, kinds.linear) || satisfies(self.scales.y, kinds.logarithmic)))
+      code: VISUALIZATION_SCALE_MISMATCH
+      message: On a map `x` and `y` are in degrees, which only a scale of numbers holds. Leave the scale out, or give it a `LinearScale`.
+---
+kind: Telo.Definition
+metadata:
+  name: Treemap
+  description: >-
+    Nested rectangles, each as large as its share of the total: what makes up a whole, by category and subcategory.
+extends: Self.Chart
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#Treemap]
+schema:
+  type: object
+  additionalProperties: false
+  required: [levels, value]
+  examples: [{ levels: [!cel "row.continent", !cel "row.country"], value: !cel "row.revenue" }]
+  properties:
+    levels:
+      title: Levels
+      description: The hierarchy, outermost first, one channel per level.
+      type: array
+      minItems: 1
+      items: { $ref: "telo://Self/Channel" }
+    value: { title: Value, description: The size of a rectangle., $ref: "telo://Self/Channel" }
+    format: { title: Format, description: "How the value is written. Omitted, as its measure says.", $ref: "telo://I18n/NumberFormat" }
+---
+kind: Telo.Definition
+metadata:
+  name: Sunburst
+  description: >-
+    Nested rings around a centre, each arc as long as its share of the total: a hierarchy read from the inside out.
+extends: Self.Chart
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#Sunburst]
+schema:
+  type: object
+  additionalProperties: false
+  required: [levels, value]
+  examples: [{ levels: [!cel "row.continent", !cel "row.country"], value: !cel "row.revenue" }]
+  properties:
+    levels:
+      title: Levels
+      description: The hierarchy, outermost first, one channel per level.
+      type: array
+      minItems: 1
+      items: { $ref: "telo://Self/Channel" }
+    value: { title: Value, description: The length of an arc., $ref: "telo://Self/Channel" }
+    format: { title: Format, description: "How the value is written. Omitted, as its measure says.", $ref: "telo://I18n/NumberFormat" }
+---
+kind: Telo.Definition
+metadata:
+  name: Sankey
+  description: >-
+    Flows between stages, each link as wide as the amount that takes it: where visitors go, where money ends up.
+extends: Self.Chart
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#Sankey]
+schema:
+  type: object
+  additionalProperties: false
+  required: [source, target, value]
+  examples: [{ source: !cel "row.origin", target: !cel "row.landing", value: !cel "row.visits" }]
+  properties:
+    source: { title: Source, description: Where a flow starts., $ref: "telo://Self/Channel" }
+    target: { title: Target, description: Where it ends., $ref: "telo://Self/Channel" }
+    value: { title: Value, description: How wide it is., $ref: "telo://Self/Channel" }
+    format: { title: Format, description: "How the value is written. Omitted, as its measure says.", $ref: "telo://I18n/NumberFormat" }
+---
+kind: Telo.Definition
+metadata:
+  name: Network
+  description: >-
+    Things and the links between them, linked ones drawn close together. One picture is drawn for the same rows wherever it is shown.
+extends: Self.Chart
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#Network]
+schema:
+  type: object
+  additionalProperties: false
+  required: [source, target]
+  examples: [{ source: !cel "row.origin", target: !cel "row.landing", value: !cel "row.visits" }]
+  properties:
+    source: { title: Source, description: One end of a link., $ref: "telo://Self/Channel" }
+    target: { title: Target, description: The other end., $ref: "telo://Self/Channel" }
+    value: { title: Value, description: "How strong the link is. Omitted, every link is as strong.", $ref: "telo://Self/Channel" }
+    format: { title: Format, description: "How the value is written. Omitted, as its measure says.", $ref: "telo://I18n/NumberFormat" }
+---
+kind: Telo.Definition
+metadata:
+  name: Funnel
+  description: >-
+    Steps of a process, one row per step in order, each with the share kept from the step before: sign-ups, checkouts, pipelines.
+extends: Self.Chart
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#Funnel]
+schema:
+  type: object
+  additionalProperties: false
+  required: [category, value]
+  examples: [{ category: !cel "row.step", value: !cel "row.visitors" }]
+  properties:
+    category: { title: Category, description: The name of a step., $ref: "telo://Self/Channel" }
+    value: { title: Value, description: How many reached it., $ref: "telo://Self/Channel" }
+    format: { title: Format, description: "How the value is written. Omitted, as its measure says.", $ref: "telo://I18n/NumberFormat" }
+---
+kind: Telo.Definition
+metadata:
+  name: Gauge
+  description: >-
+    One value between two bounds, with bands such as behind and on track. Drawn from the first row.
+extends: Self.Chart
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#Gauge]
+schema:
+  type: object
+  additionalProperties: false
+  required: [value, max]
+  examples: [{ value: !cel "row.visits", max: 1000, thresholds: [{ from: 0, color: "#c92a2a", label: Behind }, { from: 800, color: "#2b8a3e", label: On track }] }]
+  properties:
+    value: { title: Value, description: The value shown., $ref: "telo://Self/Channel" }
+    min: { title: Minimum, description: The lower bound., type: number, default: 0 }
+    max: { title: Maximum, description: The upper bound., type: number }
+    thresholds:
+      title: Thresholds
+      description: The bands between the bounds, ascending by `from`.
+      type: array
+      items: { $ref: "telo://Self/Threshold" }
+    format: { title: Format, description: "How the value is written. Omitted, as its measure says.", $ref: "telo://I18n/NumberFormat" }
+---
+kind: Telo.Definition
+metadata:
+  name: Stat
+  description: >-
+    One figure in large type, with the change from another one, such as the same period a year ago, and the name of the band it falls in, such as healthy or too slow. Drawn from the first row.
+extends: Self.Chart
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#Stat]
+schema:
+  type: object
+  additionalProperties: false
+  required: [value]
+  examples:
+    - { value: !cel "row.revenue", comparedTo: !cel "previous != null ? previous.revenue : null" }
+    - { value: !cel "row.errorRate", thresholds: [{ from: 0, color: "#2b8a3e", label: Healthy }, { from: 0.02, color: "#c92a2a", label: Failing }] }
+  properties:
+    value: { title: Value, description: The figure shown., $ref: "telo://Self/Channel" }
+    comparedTo: { title: Compared to, description: "The figure the change is counted from. Omitted, or null, no change is shown.", $ref: "telo://Self/Channel" }
+    thresholds:
+      title: Thresholds
+      description: "The bands the figure can fall in, ascending by `from`. The name of the one it is in is written under it. Omitted, no band is shown."
+      type: array
+      items: { $ref: "telo://Self/Threshold" }
+    format: { title: Format, description: "How the figure is written. Omitted, as its measure says.", $ref: "telo://I18n/NumberFormat" }
+---
+kind: Telo.Definition
+metadata:
+  name: Table
+  description: >-
+    The rows themselves, one line each, with chosen columns, headings and number formats.
+extends: Self.Chart
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#Table]
+schema:
+  type: object
+  additionalProperties: false
+  required: [columns]
+  examples: [{ columns: [{ value: !cel "row.region" }, { value: !cel "row.revenue", format: { unit: EUR, decimals: 2 } }] }]
+  properties:
+    columns:
+      title: Columns
+      description: The columns, in order.
+      type: array
+      minItems: 1
+      items: { $ref: "telo://Self/Column" }
+---
+kind: Telo.Definition
+metadata:
+  name: PivotTable
+  description: >-
+    Values crossed by two sets of categories: regions down the side, months across the top, revenue in each cell.
+extends: Self.Chart
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#PivotTable]
+schema:
+  type: object
+  additionalProperties: false
+  required: [rows, columns, values]
+  examples: [{ rows: [{ value: !cel "row.region" }], columns: [{ value: !cel "row.month" }], values: [{ value: !cel "row.revenue" }] }]
+  properties:
+    rows:
+      title: Rows
+      description: "The categories down the side, outermost first."
+      type: array
+      minItems: 1
+      items: { $ref: "telo://Self/Column" }
+    columns:
+      title: Columns
+      description: "The categories across the top, outermost first."
+      type: array
+      minItems: 1
+      items: { $ref: "telo://Self/Column" }
+    values:
+      title: Values
+      description: What each cell shows.
+      type: array
+      minItems: 1
+      items: { $ref: "telo://Self/Column" }
+---
+kind: Telo.Definition
+metadata:
+  name: CustomChart
+  description: >-
+    A whole chart drawn by a function a library ships, from the channels and settings given here.
+extends: Self.Chart
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#CustomChart]
+schema:
+  type: object
+  additionalProperties: false
+  required: [chart, channels]
+  examples: [{ chart: !ref calendar, channels: { day: { value: !cel "row.day" }, value: { value: !cel "row.visits" } } }]
+  properties:
+    chart: { title: Chart, description: The published drawing function., x-telo-ref: { kind: Self.ChartExport, use: dependency } }
+    channels:
+      title: Channels
+      description: The values the function reads of a row, by name.
+      type: object
+      additionalProperties: { $ref: "telo://Self/Column" }
+    props:
+      title: Properties
+      description: The settings the function takes, held to what it declares.
+      type: object
+      x-telo-value-schema-from: /chart/props
+---
+kind: Telo.Definition
+metadata:
+  name: BarMark
+  description: >-
+    Bars, growing from the category or time axis: upright, lying, stacked or side by side.
+extends: Self.Mark
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#BarMark]
+schema:
+  type: object
+  additionalProperties: false
+  required: [x, y]
+  examples: [{ x: !cel "row.month", y: !cel "row.revenue", color: !cel "row.region", stack: normalize }]
+  properties:
+    x: { title: X, description: The horizontal position., $ref: "telo://Self/Channel" }
+    y: { title: Y, description: The vertical position., $ref: "telo://Self/Channel" }
+    color: { title: Colour, description: "What tells one series from another, or the value a colour stands for.", $ref: "telo://Self/Channel" }
+    stack:
+      title: Stack
+      description: "How bars at one position share it: on top of each other (`zero`), as shares of the whole (`normalize`), or side by side (`none`). Omitted, `zero` where `color` is given."
+      enum: [zero, normalize, none]
+---
+kind: Telo.Definition
+metadata:
+  name: LineMark
+  description: >-
+    A line through the rows of each series, in the order of its horizontal axis.
+extends: Self.Mark
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#LineMark]
+schema:
+  type: object
+  additionalProperties: false
+  required: [x, y]
+  examples: [{ x: !cel "row.day", y: !cel "row.revenue" }]
+  properties:
+    x: { title: X, description: The horizontal position., $ref: "telo://Self/Channel" }
+    y: { title: Y, description: The vertical position., $ref: "telo://Self/Channel" }
+    color: { title: Colour, description: "What tells one series from another, or the value a colour stands for.", $ref: "telo://Self/Channel" }
+---
+kind: Telo.Definition
+metadata:
+  name: AreaMark
+  description: >-
+    A filled area under a line, stacked or not, or between two values such as the bounds of an estimate.
+extends: Self.Mark
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#AreaMark]
+schema:
+  type: object
+  additionalProperties: false
+  required: [x, y]
+  examples: [{ x: !cel "row.day", y: !cel "row.low", y2: !cel "row.high" }]
+  properties:
+    x: { title: X, description: The horizontal position., $ref: "telo://Self/Channel" }
+    y: { title: Y, description: The vertical position., $ref: "telo://Self/Channel" }
+    y2: { title: Second Y, description: "The other edge of the area. Omitted, zero, or the area it is stacked on.", $ref: "telo://Self/Channel" }
+    color: { title: Colour, description: "What tells one series from another, or the value a colour stands for.", $ref: "telo://Self/Channel" }
+    stack:
+      title: Stack
+      description: "How areas at one position share it: on top of each other (`zero`), as shares of the whole (`normalize`), or overlapping (`none`). Omitted, `zero` where `color` is given."
+      enum: [zero, normalize, none]
+---
+kind: Telo.Definition
+metadata:
+  name: PointMark
+  description: >-
+    A dot per row, sized and coloured by its values: scatter plots, bubble charts, the latest value of a line.
+extends: Self.Mark
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#PointMark]
+schema:
+  type: object
+  additionalProperties: false
+  required: [x, y]
+  examples: [{ x: !cel "row.price", y: !cel "row.rating", size: !cel "row.sold" }]
+  properties:
+    x: { title: X, description: The horizontal position., $ref: "telo://Self/Channel" }
+    y: { title: Y, description: The vertical position., $ref: "telo://Self/Channel" }
+    color: { title: Colour, description: "What tells one series from another, or the value a colour stands for.", $ref: "telo://Self/Channel" }
+    size: { title: Size, description: What the area of the dot stands for., $ref: "telo://Self/Channel" }
+---
+kind: Telo.Definition
+metadata:
+  name: RuleMark
+  description: >-
+    A straight line across the plot: a target, a limit, a release. It stands at `x`, lies at `y`, or both.
+extends: Self.Mark
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#RuleMark]
+schema:
+  type: object
+  additionalProperties: false
+  anyOf: [{ required: [x] }, { required: [y] }]
+  examples: [{ y: 100000, label: Target }]
+  properties:
+    x: { title: X, description: Where an upright line stands., $ref: "telo://Self/Channel" }
+    y: { title: Y, description: Where a level line lies., $ref: "telo://Self/Channel" }
+    color: { title: Colour, description: "What tells one series from another, or the value a colour stands for.", $ref: "telo://Self/Channel" }
+    label: { title: Label, description: What is written at the line., $ref: "telo://Self/BoundText" }
+    format: { title: Format, description: "How numbers in the label are written. Omitted, as their measure says.", $ref: "telo://I18n/NumberFormat" }
+---
+kind: Telo.Definition
+metadata:
+  name: RectangleMark
+  description: >-
+    A filled cell per row where a column and a line meet, coloured by its value: heatmaps, calendars.
+extends: Self.Mark
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#RectangleMark]
+schema:
+  type: object
+  additionalProperties: false
+  required: [x, y]
+  examples: [{ x: !cel "row.day", y: !cel "row.hour", color: !cel "row.visits" }]
+  properties:
+    x: { title: X, description: The horizontal position., $ref: "telo://Self/Channel" }
+    y: { title: Y, description: The vertical position., $ref: "telo://Self/Channel" }
+    color: { title: Colour, description: "What tells one series from another, or the value a colour stands for.", $ref: "telo://Self/Channel" }
+---
+kind: Telo.Definition
+metadata:
+  name: SectorMark
+  description: >-
+    Slices of a circle, each as wide as its share of the total. In polar coordinates it draws a pie or a ring.
+extends: Self.Mark
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#SectorMark]
+schema:
+  type: object
+  additionalProperties: false
+  required: [angle]
+  examples: [{ angle: !cel "row.cost", color: !cel "row.team" }]
+  properties:
+    angle: { title: Angle, description: How wide a slice is., $ref: "telo://Self/Channel" }
+    color: { title: Colour, description: "What tells one series from another, or the value a colour stands for.", $ref: "telo://Self/Channel" }
+    format: { title: Format, description: "How the figure behind the angle is written. Omitted, as its measure says.", $ref: "telo://I18n/NumberFormat" }
+---
+kind: Telo.Definition
+metadata:
+  name: TextMark
+  description: >-
+    A text per row at a position: the value above a bar, a note at a date.
+extends: Self.Mark
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#TextMark]
+schema:
+  type: object
+  additionalProperties: false
+  required: [x, y, text]
+  examples: [{ x: !cel "row.day", y: !cel "row.visits", text: !cel "row.visits" }]
+  properties:
+    x: { title: X, description: The horizontal position., $ref: "telo://Self/Channel" }
+    y: { title: Y, description: The vertical position., $ref: "telo://Self/Channel" }
+    text: { title: Text, description: What is written at the position., $ref: "telo://Self/Channel" }
+    color: { title: Colour, description: "What tells one series from another, or the value a colour stands for.", $ref: "telo://Self/Channel" }
+    format: { title: Format, description: "How the text is written where it is a number. Omitted, as its measure says.", $ref: "telo://I18n/NumberFormat" }
+---
+kind: Telo.Definition
+metadata:
+  name: ShapeMark
+  description: >-
+    The outlines of a map, each coloured by the row naming it: sales by country, incidents by district. A row naming no outline is left to the table of values.
+extends: Self.Mark
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#ShapeMark]
+schema:
+  type: object
+  additionalProperties: false
+  required: [shapes, key]
+  examples: [{ shapes: !ref countries, key: !cel "row.country", color: !cel "row.sales" }]
+  properties:
+    shapes: { title: Shapes, description: The outlines drawn., x-telo-ref: { kind: Self.GeographicShapes, use: dependency } }
+    key: { title: Key, description: "Which outline a row is about, as the outlines' own key names it.", $ref: "telo://Self/Channel" }
+    color: { title: Colour, description: "What tells one series from another, or the value a colour stands for.", $ref: "telo://Self/Channel" }
+---
+kind: Telo.Definition
+metadata:
+  name: BoxPlotMark
+  description: >-
+    The spread of many values per category: the middle half as a box, whiskers to the usual extremes, outliers as dots.
+extends: Self.Mark
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#BoxPlotMark]
+schema:
+  type: object
+  additionalProperties: false
+  required: [x, y]
+  examples: [{ x: !cel "row.duration", y: !cel "row.team" }]
+  properties:
+    x: { title: X, description: The horizontal position., $ref: "telo://Self/Channel" }
+    y: { title: Y, description: The vertical position., $ref: "telo://Self/Channel" }
+    color: { title: Colour, description: "What tells one series from another, or the value a colour stands for.", $ref: "telo://Self/Channel" }
+---
+kind: Telo.Definition
+metadata:
+  name: CandlestickMark
+  description: >-
+    The open, high, low and close of a price per period, the body coloured by whether it rose or fell.
+extends: Self.Mark
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#CandlestickMark]
+schema:
+  type: object
+  additionalProperties: false
+  required: [x, open, high, low, close]
+  examples: [{ x: !cel "row.day", open: !cel "row.open", high: !cel "row.high", low: !cel "row.low", close: !cel "row.close" }]
+  properties:
+    x: { title: X, description: The period., $ref: "telo://Self/Channel" }
+    open: { title: Open, description: The first price., $ref: "telo://Self/Channel" }
+    high: { title: High, description: The highest price., $ref: "telo://Self/Channel" }
+    low: { title: Low, description: The lowest price., $ref: "telo://Self/Channel" }
+    close: { title: Close, description: The last price., $ref: "telo://Self/Channel" }
+---
+kind: Telo.Definition
+metadata:
+  name: CustomMark
+  description: >-
+    A layer drawn by a function a library ships, from the channels and settings given here.
+extends: Self.Mark
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#CustomMark]
+schema:
+  type: object
+  additionalProperties: false
+  required: [mark, channels]
+  examples: [{ mark: !ref lollipop, channels: { x: { value: !cel "row.team" }, y: { value: !cel "row.score" } }, props: { radius: 6 } }]
+  properties:
+    mark: { title: Mark, description: The published drawing function., x-telo-ref: { kind: Self.MarkExport, use: dependency } }
+    channels:
+      title: Channels
+      description: The values the function reads of a row, by name.
+      type: object
+      additionalProperties: { $ref: "telo://Self/Column" }
+    props:
+      title: Properties
+      description: The settings the function takes, held to what it declares.
+      type: object
+      x-telo-value-schema-from: /mark/props
+---
+kind: Telo.Definition
+metadata:
+  name: LinearScale
+  description: >-
+    Equal steps for equal differences, the usual scale of numbers.
+extends: Self.Scale
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#LinearScale]
+schema:
+  type: object
+  additionalProperties: false
+  examples: [{ domain: { min: 0, max: 100 }, ticks: 5 }]
+  properties:
+    domain:
+      title: Domain
+      description: The values the scale covers. Omitted, those of the data.
+      type: object
+      additionalProperties: false
+      properties:
+        min: { title: Minimum, description: "The smallest value covered. Omitted or null, the data's own.", type: [number, "null"], x-telo-eval: { mode: delegated, environment: Self.Renderer } }
+        max: { title: Maximum, description: "The largest value covered. Omitted or null, the data's own.", type: [number, "null"], x-telo-eval: { mode: delegated, environment: Self.Renderer } }
+    ticks: { title: Ticks, description: "About how many ticks the axis has. Omitted, as many as fit.", type: integer, minimum: 0 }
+    format: { title: Format, description: "How its numbers are written. Omitted, as the measure says.", $ref: "telo://I18n/NumberFormat" }
+    opposite: { title: Opposite side, description: "Whether the axis stands on the other side: at the right, or at the top.", type: boolean, default: false }
+---
+kind: Telo.Definition
+metadata:
+  name: LogarithmicScale
+  description: >-
+    Equal steps for equal ratios, for values spanning several powers. It has no place for zero or below.
+extends: Self.Scale
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#LogarithmicScale]
+schema:
+  type: object
+  additionalProperties: false
+  examples: [{ base: 10 }]
+  properties:
+    base: { title: Base, description: The ratio between two main ticks., type: number, exclusiveMinimum: 1, default: 10 }
+    domain:
+      title: Domain
+      description: The values the scale covers. Omitted, those of the data.
+      type: object
+      additionalProperties: false
+      properties:
+        min: { title: Minimum, description: "The smallest value covered. Omitted or null, the data's own, and with bars or areas the power below it.", type: [number, "null"], exclusiveMinimum: 0, x-telo-eval: { mode: delegated, environment: Self.Renderer } }
+        max: { title: Maximum, description: "The largest value covered. Omitted or null, the data's own.", type: [number, "null"], exclusiveMinimum: 0, x-telo-eval: { mode: delegated, environment: Self.Renderer } }
+    ticks: { title: Ticks, description: "About how many ticks the axis has. Omitted, as many as fit.", type: integer, minimum: 0 }
+    format: { title: Format, description: "How its numbers are written. Omitted, as the measure says.", $ref: "telo://I18n/NumberFormat" }
+    opposite: { title: Opposite side, description: "Whether the axis stands on the other side: at the right, or at the top.", type: boolean, default: false }
+---
+kind: Telo.Definition
+metadata:
+  name: TimeScale
+  description: >-
+    Dates and times, with ticks at whole days, weeks, months or years.
+extends: Self.Scale
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#TimeScale]
+schema:
+  type: object
+  additionalProperties: false
+  examples: [{ ticks: 7 }]
+  properties:
+    domain:
+      title: Domain
+      description: The values the scale covers. Omitted, those of the data.
+      type: object
+      additionalProperties: false
+      properties:
+        min: { title: Minimum, description: "The earliest instant covered. Omitted or null, the data's own.", type: [string, "null"], anyOf: [{ format: date-time }, { format: date }], x-telo-eval: { mode: delegated, environment: Self.Renderer } }
+        max: { title: Maximum, description: "The latest instant covered. Omitted or null, the data's own.", type: [string, "null"], anyOf: [{ format: date-time }, { format: date }], x-telo-eval: { mode: delegated, environment: Self.Renderer } }
+    ticks: { title: Ticks, description: "About how many ticks the axis has. Omitted, as many as fit.", type: integer, minimum: 0 }
+    opposite: { title: Opposite side, description: "Whether the axis stands on the other side: at the right, or at the top.", type: boolean, default: false }
+---
+kind: Telo.Definition
+metadata:
+  name: BandScale
+  description: >-
+    A strip per category, as bars and heatmap cells take.
+extends: Self.Scale
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#BandScale]
+schema:
+  type: object
+  additionalProperties: false
+  examples: [{ padding: 0.1 }]
+  properties:
+    domain:
+      title: Domain
+      description: The categories, in order. Omitted, those of the data in the order they come.
+      type: array
+      uniqueItems: true
+      items: { type: [string, number, boolean] }
+    padding: { title: Padding, description: "The share of each step left empty, from 0 to 1.", type: number, minimum: 0, exclusiveMaximum: 1 }
+    opposite: { title: Opposite side, description: "Whether the axis stands on the other side: at the right, or at the top.", type: boolean, default: false }
+---
+kind: Telo.Definition
+metadata:
+  name: PointScale
+  description: >-
+    An evenly spaced place per category, without a width of its own.
+extends: Self.Scale
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#PointScale]
+schema:
+  type: object
+  additionalProperties: false
+  examples: [{ domain: [North, East, South, West] }]
+  properties:
+    domain:
+      title: Domain
+      description: The categories, in order. Omitted, those of the data in the order they come.
+      type: array
+      uniqueItems: true
+      items: { type: [string, number, boolean] }
+    padding: { title: Padding, description: "The share of each step left empty, from 0 to 1.", type: number, minimum: 0, exclusiveMaximum: 1 }
+    opposite: { title: Opposite side, description: "Whether the axis stands on the other side: at the right, or at the top.", type: boolean, default: false }
+---
+kind: Telo.Definition
+metadata:
+  name: OrdinalScale
+  description: >-
+    A fixed colour per category, such as a brand's own colour for each region.
+extends: Self.Scale
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#OrdinalScale]
+schema:
+  type: object
+  additionalProperties: false
+  examples: [{ colors: { North: "#0b7285", South: "#e67700" } }]
+  properties:
+    domain:
+      title: Domain
+      description: The categories, in order. Omitted, those of the data in the order they come.
+      type: array
+      uniqueItems: true
+      items: { type: [string, number, boolean] }
+    colors:
+      title: Colours
+      description: The colour of a category, by its value. One left out takes the next colour of the palette.
+      type: object
+      additionalProperties: { type: string }
+---
+kind: Telo.Definition
+metadata:
+  name: SequentialScale
+  description: >-
+    One colour from pale to strong as the value grows, for amounts such as visits per day.
+extends: Self.Scale
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#SequentialScale]
+schema:
+  type: object
+  additionalProperties: false
+  examples: [{ domain: { min: 0 } }]
+  properties:
+    domain:
+      title: Domain
+      description: The values the scale covers. Omitted, those of the data.
+      type: object
+      additionalProperties: false
+      properties:
+        min: { title: Minimum, description: "The smallest value covered. Omitted or null, the data's own.", type: [number, "null"], x-telo-eval: { mode: delegated, environment: Self.Renderer } }
+        max: { title: Maximum, description: "The largest value covered. Omitted or null, the data's own.", type: [number, "null"], x-telo-eval: { mode: delegated, environment: Self.Renderer } }
+    format: { title: Format, description: "How its numbers are written. Omitted, as the measure says.", $ref: "telo://I18n/NumberFormat" }
+---
+kind: Telo.Definition
+metadata:
+  name: DivergingScale
+  description: >-
+    Two colours meeting at a middle value, for being above or below it: profit and loss, over and under target.
+extends: Self.Scale
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#DivergingScale]
+schema:
+  type: object
+  additionalProperties: false
+  examples: [{ domain: { min: -100, midpoint: 0, max: 100 } }]
+  properties:
+    domain:
+      title: Domain
+      description: The values the scale covers, and the one where the colours meet.
+      type: object
+      additionalProperties: false
+      properties:
+        min: { title: Minimum, description: "The smallest value covered. Omitted or null, the data's own.", type: [number, "null"], x-telo-eval: { mode: delegated, environment: Self.Renderer } }
+        midpoint: { title: Midpoint, description: "Where the two colours meet, which the scale covers whatever its ends are. Null, at 0.", type: [number, "null"], default: 0, x-telo-eval: { mode: delegated, environment: Self.Renderer } }
+        max: { title: Maximum, description: "The largest value covered. Omitted or null, the data's own.", type: [number, "null"], x-telo-eval: { mode: delegated, environment: Self.Renderer } }
+    format: { title: Format, description: "How its numbers are written. Omitted, as the measure says.", $ref: "telo://I18n/NumberFormat" }
+---
+kind: Telo.Definition
+metadata:
+  name: ThresholdScale
+  description: >-
+    A colour and a name per band of values, such as low, medium and high.
+extends: Self.Scale
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#ThresholdScale]
+schema:
+  type: object
+  additionalProperties: false
+  required: [thresholds]
+  examples: [{ thresholds: [{ from: 0, color: "#cfe8f3", label: Low }, { from: 500, color: "#1696d2", label: High }] }]
+  properties:
+    thresholds:
+      title: Thresholds
+      description: The bands, ascending by `from`.
+      type: array
+      minItems: 1
+      items: { $ref: "telo://Self/Threshold" }
+    format: { title: Format, description: "How its numbers are written. Omitted, as the measure says.", $ref: "telo://I18n/NumberFormat" }
+---
+kind: Telo.Definition
+metadata:
+  name: PolarCoordinates
+  description: >-
+    Draws around a centre: pies and rings of slices, bars as wedges, lines as radar charts.
+extends: Self.Coordinates
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#PolarCoordinates]
+schema:
+  type: object
+  additionalProperties: false
+  examples: [{ innerRadius: 0.6 }]
+  properties:
+    innerRadius: { title: Inner radius, description: "How much of the radius is left empty in the middle, from 0, a pie, to 1.", type: number, minimum: 0, exclusiveMaximum: 1, default: 0 }
+---
+kind: Telo.Definition
+metadata:
+  name: GeographicCoordinates
+  description: >-
+    Draws on a map: longitudes and latitudes through a projection, fitted to what is drawn.
+extends: Self.Coordinates
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#GeographicCoordinates]
+schema:
+  type: object
+  additionalProperties: false
+  examples: [{ projection: equal-earth }]
+  properties:
+    projection: { title: Projection, description: "How the globe is laid flat: keeping directions (`mercator`), areas (`equal-earth`), or neither exactly.", enum: [mercator, equal-earth, equirectangular, natural-earth], default: mercator }
+---
+kind: Telo.Definition
+metadata:
+  name: PointSelection
+  description: >-
+    Pressing one datum writes its value to a parameter, and pressing it again clears it.
+extends: Self.Selection
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#PointSelection]
+schema:
+  type: object
+  additionalProperties: false
+  required: [value, parameter]
+  examples: [{ value: !cel "row.region", parameter: region }]
+  properties:
+    value: { title: Value, description: What a pressed datum writes., $ref: "telo://Self/Channel" }
+    parameter: { title: Parameter, description: The parameter written., type: string, minLength: 1 }
+---
+kind: Telo.Definition
+metadata:
+  name: IntervalSelection
+  description: >-
+    Brushing along an axis writes the two ends of the chosen range to two parameters, as a time zoom does.
+extends: Self.Selection
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#IntervalSelection]
+schema:
+  type: object
+  additionalProperties: false
+  required: [channel, from, to]
+  examples: [{ channel: x, from: from, to: to }]
+  properties:
+    channel: { title: Channel, description: The axis brushed., enum: [x, y] }
+    from: { title: From, description: "The parameter written with the range's start.", type: string, minLength: 1 }
+    to: { title: To, description: "The parameter written with the range's end.", type: string, minLength: 1 }
+---
+kind: Telo.Definition
+metadata:
+  name: MarkExport
+  description: >-
+    Publishes a function a library ships that draws a mark of its own, so charts anywhere can use it: the library's browser entry, the exported name, and the settings it takes. It answers shapes and touches no page.
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#PublishedFunction]
+schema:
+  type: object
+  additionalProperties: false
+  required: [entry, export, props]
+  examples: [{ entry: "@acme/marks", export: lollipop, props: !ref LollipopProps }]
+  properties:
+    entry: { title: Entry, description: "The specifier of one of the declaring module's browser entries.", type: string }
+    export:
+      title: Export
+      description: The name the function is exported under.
+      type: string
+      x-telo-browser-export: { entry: /entry, abi: [visualization_scene-1], external: [] }
+    props: { title: Properties, description: The settings the function takes., x-telo-ref: { kind: Telo.Type, use: schema } }
+---
+kind: Telo.Definition
+metadata:
+  name: ChartExport
+  description: >-
+    Publishes a function a library ships that draws a chart of its own, so charts anywhere can use it: the library's browser entry, the exported name, and the settings it takes. It answers shapes and touches no page.
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#PublishedFunction]
+schema:
+  type: object
+  additionalProperties: false
+  required: [entry, export, props]
+  examples: [{ entry: "@acme/marks", export: calendar, props: !ref CalendarProps }]
+  properties:
+    entry: { title: Entry, description: "The specifier of one of the declaring module's browser entries.", type: string }
+    export:
+      title: Export
+      description: The name the function is exported under.
+      type: string
+      x-telo-browser-export: { entry: /entry, abi: [visualization_scene-1], external: [] }
+    props: { title: Properties, description: The settings the function takes., x-telo-ref: { kind: Telo.Type, use: schema } }
+---
+kind: Telo.Definition
+metadata:
+  name: GeographicShapes
+  description: >-
+    Outlines for maps, such as countries or districts, from GeoJSON shipped with the application, and the property that names each one.
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./nodejs/visualization.mjs&local_path=./nodejs/src/index.ts#GeographicShapes]
+schema:
+  type: object
+  additionalProperties: false
+  required: [data, key]
+  examples:
+    # A shipped file is written `data: !include-text ./countries.geojson`.
+    - key: iso
+      data: '{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"iso":"PL"},"geometry":{"type":"Polygon","coordinates":[[[14,54],[24,54],[24,50],[14,50],[14,54]]]}}]}'
+  properties:
+    data: { title: Data, description: "The outlines as GeoJSON text, a feature collection.", type: string, contentMediaType: application/geo+json }
+    key: { title: Key, description: The property of a feature that names it., type: string, minLength: 1 }

@@ -1,7 +1,7 @@
 import type { CelEnvironment } from "@telorun/cel";
 import { RuntimeError, type ResourceManifest } from "@telorun/sdk";
 import { siteEnvironment, type CelProgramSite } from "@telorun/templating";
-import { visit, type Document } from "yaml";
+import type { Document, Node } from "yaml";
 import { buildCelEnvironment } from "./cel-environment.js";
 import type { LoadedFile, ParseError } from "./loaded-types.js";
 import type { ParseCell } from "./parse-cell.js";
@@ -16,7 +16,9 @@ import { isKindExample } from "./kind-example.js";
 import { expandManifestFragments } from "./manifest-schemas.js";
 import { moduleCallNamesOfFile } from "./module-call-names.js";
 import { precompileDoc } from "./precompile.js";
-import { documentToAst, parseManifestDocuments } from "./yaml-ast.js";
+import { SCHEMA_NESTING_EXCEEDED, schemaNestingExceededSentence, VALUE_DEPTH_EXCEEDED } from "./schema-validation.js";
+import { documentToAst, isNestedPastReading, parseManifestDocuments } from "./yaml-ast.js";
+import { fileValueOf, type AliasFailure } from "./yaml-document-value.js";
 import type { CachedYamlParse } from "./yaml-parse-cache.js";
 
 export interface ParseOptions {
@@ -50,6 +52,8 @@ export const PARSE_ERROR_MESSAGES = {
     "This key is already written earlier in the same mapping; a mapping holds each key once, so remove or rename one of the two.",
   unresolvedAlias:
     "This alias names no anchor written before it in the document; write the anchor (`&name`) on an earlier value, or write the value out in place of the alias.",
+  selfContainingAlias:
+    "This alias stands inside the value its own anchor names, so the value would hold itself; write the value out in place of the alias, or anchor a value that does not hold it.",
   aliasLimit:
     "The aliases in this document expand into more copies of their values than a manifest may hold; write the repeated values out, or alias them fewer times.",
   unclosedQuote: "A quoted value is never closed; end it with the quote character it opens with.",
@@ -67,12 +71,6 @@ export const PARSE_ERROR_MESSAGES = {
 } as const;
 
 export type ParseErrorKind = keyof typeof PARSE_ERROR_MESSAGES;
-
-/** How far a document's aliases may multiply its data before the load refuses it
- *  (`aliasLimit`). One bound with the Rust composer's `MAX_ALIAS_COUNT`
- *  (`templating/rust/src/yaml_tags.rs`): handed to `yaml` by name rather than left to
- *  its default, so the two change together. */
-const MAX_ALIAS_COUNT = 100;
 
 /** The kind of one of the `yaml` package's errors, read from its code and, where one code
  *  covers several causes, its message. */
@@ -106,30 +104,10 @@ function parseErrorKind(err: import("yaml").YAMLError): ParseErrorKind {
   }
 }
 
-/** The kind of a failure `doc.toJS()` throws, which is how `yaml` refuses an alias:
- *  undefined for anything else, which is not the parser's to report. */
-function aliasFailureKind(error: unknown): "unresolvedAlias" | "aliasLimit" | undefined {
-  if (!(error instanceof ReferenceError)) return undefined;
-  if (error.message.startsWith("Unresolved alias")) return "unresolvedAlias";
-  if (error.message.startsWith("Excessive alias count")) return "aliasLimit";
-  return undefined;
-}
-
-/** The first alias of `doc`, in conversion order, naming no anchor before it. */
-function unresolvedAliasRange(doc: Document, text: string): import("./types.js").Range | undefined {
-  let range: import("./types.js").Range | undefined;
-  visit(doc, {
-    Alias(_key, node) {
-      if (node.resolve(doc) || !node.range) return;
-      const lineOffsets = buildLineOffsets(text);
-      range = {
-        start: offsetToPosition(node.range[0], lineOffsets),
-        end: offsetToPosition(node.range[1], lineOffsets),
-      };
-      return visit.BREAK;
-    },
-  });
-  return range;
+function rangeOfNode(node: Node, text: string): import("./types.js").Range | undefined {
+  if (!node.range) return undefined;
+  const lineOffsets = buildLineOffsets(text);
+  return { start: offsetToPosition(node.range[0], lineOffsets), end: offsetToPosition(node.range[1], lineOffsets) };
 }
 
 /** The yaml lib reports 1-based `{line, col}` pairs; convert to a 0-based
@@ -160,34 +138,39 @@ export interface ParsedYaml {
   readonly manifests: ReadonlyArray<ResourceManifest | null>;
 }
 
+/** What the parser refuses of `doc`. */
+export function documentErrors(doc: Document, documentIndex: number): ParseError[] {
+  return doc.errors.map((err) => {
+    const range = rangeFromLinePos(err.linePos);
+    return isNestedPastReading(err)
+      ? { documentIndex, code: SCHEMA_NESTING_EXCEEDED, message: NESTED_TOO_DEEP, range }
+      : { documentIndex, message: PARSE_ERROR_MESSAGES[parseErrorKind(err)], range };
+  });
+}
+
+/** What a document nesting past the levels a validation follows is told. */
+export const NESTED_TOO_DEEP = schemaNestingExceededSentence("The document", VALUE_DEPTH_EXCEEDED);
+
+/** An alias of `text` standing for nothing, told at the alias — but for one past
+ *  how far aliases may multiply, which is the document's. */
+export function aliasError({ kind, node }: AliasFailure, documentIndex: number, text: string): ParseError {
+  const range = kind === "aliasLimit" ? undefined : rangeOfNode(node, text);
+  return { documentIndex, message: PARSE_ERROR_MESSAGES[kind], ...(range ? { range } : {}) };
+}
+
 export function parseYamlText(text: string): ParsedYaml {
   const documents = parseManifestDocuments(text);
   const astDocuments = documents.map((doc) => documentToAst(doc, text));
   const positions = buildDocumentPositions(text, astDocuments);
 
-  const parseErrors: ParseError[] = [];
-  documents.forEach((doc, documentIndex) => {
-    for (const err of doc.errors) {
-      parseErrors.push({
-        documentIndex,
-        message: PARSE_ERROR_MESSAGES[parseErrorKind(err)],
-        range: rangeFromLinePos(err.linePos),
-      });
-    }
-  });
-
+  const parseErrors: ParseError[] = documents.flatMap((doc, documentIndex) => documentErrors(doc, documentIndex));
   const manifests = documents.map((doc, documentIndex) => {
-    let raw: unknown;
-    try {
-      raw = doc.toJS({ json: true, mapAsMap: false, maxAliasCount: MAX_ALIAS_COUNT });
-    } catch (error) {
-      const kind = aliasFailureKind(error);
-      if (!kind) throw error;
-      const range = kind === "unresolvedAlias" ? unresolvedAliasRange(doc, text) : undefined;
-      parseErrors.push({ documentIndex, message: PARSE_ERROR_MESSAGES[kind], ...(range ? { range } : {}) });
+    const read = fileValueOf(doc);
+    if ("failure" in read) {
+      parseErrors.push(aliasError(read.failure, documentIndex, text));
       return null;
     }
-    return raw === null || raw === undefined ? null : (raw as ResourceManifest);
+    return (read.value ?? null) as ResourceManifest | null;
   });
   parseErrors.push(...documentKindRefusals(manifests, positions));
   parseErrors.push(...documentNameRefusals(manifests, positions));

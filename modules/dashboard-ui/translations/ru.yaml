@@ -1,0 +1,553 @@
+# dashboard-ui's texts in Russian.
+kind: Telo.TextTranslations
+metadata: { name: russianTranslations }
+lang: ru
+texts:
+  - { text: "Dashboards", translation: "Панели" }
+  - { text: "Dashboard", translation: "Панель" }
+  - { text: "Title", translation: "Название" }
+  - { text: "Tags", translation: "Метки" }
+  - { text: "There are no dashboards you can open.", translation: "Нет панелей, которые вы можете открыть." }
+  - { text: "More dashboards", translation: "Ещё панели" }
+  - { text: "All dashboards", translation: "Все панели" }
+  - { text: "Only the first {$count} are shown.", translation: "Показаны только первые {$count}." }
+  - { text: "Dashboards cannot be reached right now. Try again later.", translation: "Панели сейчас недоступны. Повторите попытку позже." }
+  - { text: "Whether you may do this could not be checked. Try again later.", translation: "Не удалось проверить, можно ли вам это делать. Повторите попытку позже." }
+  - { text: "Undo", translation: "Отменить" }
+  - { text: "Redo", translation: "Повторить" }
+  - { text: "Undone.", translation: "Отменено." }
+  - { text: "Redone.", translation: "Повторено." }
+  - { text: "Preview", translation: "Предпросмотр" }
+  - { text: "Text", translation: "Текст" }
+  - { text: "History", translation: "История" }
+  - { text: "Save", translation: "Сохранить" }
+  - { text: "Remove", translation: "Удалить" }
+  - { text: "Close", translation: "Закрыть" }
+  - { text: "Cancel", translation: "Отмена" }
+  - { text: "Done", translation: "Готово" }
+  - { text: "More", translation: "Ещё" }
+  - { text: "Name", translation: "Имя" }
+  - { text: "Time zone", translation: "Часовой пояс" }
+  - { text: "First day of the week", translation: "Первый день недели" }
+  - { text: "Read again every", translation: "Перечитывать каждые" }
+  - { text: "Add", translation: "Добавить" }
+  - { text: "The dashboard", translation: "Панель мониторинга" }
+  - { text: "Settings", translation: "Настройки" }
+  - { text: "Dataset", translation: "Набор данных" }
+  - { text: "Charts", translation: "Диаграммы" }
+  - { text: "Panels", translation: "Блоки" }
+  - { text: "Parameters", translation: "Параметры" }
+  - { text: "Controls", translation: "Элементы управления" }
+  - { text: "Filters", translation: "Фильтры" }
+  - { text: "Columns", translation: "Столбцы" }
+  - { text: "Columns on a narrow page", translation: "Столбцы на узкой странице" }
+  - { text: "Stands in", translation: "Находится в" }
+  - { text: "The dashboard itself", translation: "Сама панель мониторинга" }
+  - { text: "Move earlier", translation: "Переместить раньше" }
+  - { text: "Move later", translation: "Переместить позже" }
+  - { text: "Narrower", translation: "Уже" }
+  - { text: "Wider", translation: "Шире" }
+  - { text: "Duplicate", translation: "Дублировать" }
+  - { text: "Move up", translation: "Переместить вверх" }
+  - { text: "Add: {$list}", translation: "Добавить: {$list}" }
+  - { text: "Remove {$item}", translation: "Удалить: {$item}" }
+  - { text: "A name: {$list}", translation: "Имя: {$list}" }
+  - { text: "Nothing to choose from.", translation: "Не из чего выбирать." }
+  - { text: "None", translation: "Нет" }
+  - { text: "As usual", translation: "Как обычно" }
+  - { text: "A fixed value", translation: "Постоянное значение" }
+  - { text: "An expression", translation: "Выражение" }
+  - { text: "Starts as", translation: "Начальное значение" }
+  - { text: "Let viewers filter by…", translation: "Разрешить фильтровать по…" }
+  - { text: "Viewers can now filter by {$name}.", translation: "Теперь можно фильтровать по полю {$name}." }
+  - { text: "Dataset filtered", translation: "Фильтруемый набор данных" }
+  - { text: "Dimension filtered", translation: "Фильтруемое измерение" }
+  - { text: "Comparison", translation: "Сравнение" }
+  - { text: "Parameter", translation: "Параметр" }
+  - { text: "Number", translation: "Число" }
+  - { text: "Whole number", translation: "Целое число" }
+  - { text: "Yes or no", translation: "Да или нет" }
+  - { text: "Date and time", translation: "Дата и время" }
+  - { text: "Date", translation: "Дата" }
+  - { text: "Drop a panel here.", translation: "Перетащите блок сюда." }
+  - { text: "{$title}, {$kind}, {$columns} of 12 columns", translation: "{$title}, {$kind}, столбцов: {$columns} из 12" }
+  - { text: "{$title}, {$kind}, repeated", translation: "{$title}, {$kind}, повторяется" }
+  - { text: "{$title} was added.", translation: "Добавлено: {$title}." }
+  - { text: "{$title} was moved.", translation: "Перемещено: {$title}." }
+  - { text: "{$title} was removed.", translation: "Удалено: {$title}." }
+  - { text: "{$title} now takes {$columns} of 12 columns.", translation: "{$title}: теперь столбцов {$columns} из 12." }
+  - { text: "It cannot move further.", translation: "Дальше переместить нельзя." }
+  - { text: "Opening…", translation: "Открывается…" }
+  - { text: "The server did not answer. Your changes are kept.", translation: "Сервер не ответил. Ваши изменения сохранены на странице." }
+  - { text: "You may not change this dashboard.", translation: "Вы не можете изменять эту панель." }
+  - { text: "You may not create dashboards here.", translation: "Вы не можете создавать здесь панели." }
+  - { text: "The application declares this dashboard. Copy it to change it.", translation: "Эта панель объявлена приложением. Скопируйте её, чтобы изменить." }
+  - { text: "Dashboards cannot be edited here yet: the application needs ui-react 0.28.0 or later.", translation: "Здесь пока нельзя редактировать панели: приложению нужен ui-react 0.28.0 или новее." }
+  - { text: "Not saved yet", translation: "Ещё не сохранено" }
+  - { text: "Unsaved changes", translation: "Несохранённые изменения" }
+  - { text: "Saved as version {$version}.", translation: "Сохранено как версия {$version}." }
+  - { text: "Nothing had changed.", translation: "Ничего не изменилось." }
+  - { text: "Not saved. What is wrong is marked where it stands.", translation: "Не сохранено. Ошибки отмечены там, где они находятся." }
+  - { text: "Somebody saved this dashboard after you opened it. Your changes are kept here and are not saved.", translation: "Кто-то сохранил эту панель после того, как вы её открыли. Ваши изменения остались здесь и не сохранены." }
+  - { text: "Save over version {$version}", translation: "Сохранить поверх версии {$version}" }
+  - { text: "Open the saved one", translation: "Открыть сохранённую" }
+  - { text: "Version {$version}", translation: "Версия {$version}" }
+  - { text: "The current one", translation: "Текущая" }
+  - { text: "Take version {$version} back", translation: "Вернуть версию {$version}" }
+  - { text: "Version {$version} is current again.", translation: "Версия {$version} снова текущая." }
+  - { text: "The dashboard as YAML. Take it away, or paste another one in its place.", translation: "Панель в формате YAML. Заберите её или вставьте вместо неё другую." }
+  - { text: "Copy the text", translation: "Копировать текст" }
+  - { text: "Copied.", translation: "Скопировано." }
+  - { text: "Download", translation: "Скачать" }
+  - { text: "Use this text", translation: "Использовать этот текст" }
+  - { text: "This cannot be read: {$reason}", translation: "Не удаётся прочитать: {$reason}" }
+  - { text: "Remove {$name}?", translation: "Удалить {$name}?" }
+  - { text: "Every version of it is removed with it.", translation: "Вместе с ней будут удалены все её версии." }
+  - { text: "{$name} was removed.", translation: "Удалено: {$name}." }
+  - { text: "Figure", translation: "Показатель" }
+  - { text: "Figure beside last year's", translation: "Показатель рядом с прошлогодним" }
+  - { text: "Gauge", translation: "Шкала" }
+  - { text: "Bars", translation: "Столбики" }
+  - { text: "Stacked bars over time", translation: "Столбики с накоплением во времени" }
+  - { text: "Bars with a target", translation: "Столбики с целью" }
+  - { text: "Line over time", translation: "Линия во времени" }
+  - { text: "Line per group", translation: "Линия для каждой группы" }
+  - { text: "Area over time", translation: "Область во времени" }
+  - { text: "Small charts side by side", translation: "Маленькие диаграммы рядом" }
+  - { text: "Points", translation: "Точки" }
+  - { text: "Heat map", translation: "Тепловая карта" }
+  - { text: "Numbers in a grid", translation: "Числа в сетке" }
+  - { text: "Box plot", translation: "Ящик с усами" }
+  - { text: "Candlesticks", translation: "Свечи" }
+  - { text: "Ring", translation: "Кольцо" }
+  - { text: "Treemap", translation: "Древовидная карта" }
+  - { text: "Sunburst", translation: "Солнечные лучи" }
+  - { text: "Funnel", translation: "Воронка" }
+  - { text: "Flows", translation: "Потоки" }
+  - { text: "Network", translation: "Сеть" }
+  - { text: "Table", translation: "Таблица" }
+  - { text: "Pivot table", translation: "Сводная таблица" }
+  - { text: "Map:", translation: "Карта:" }
+  - { text: "Marks:", translation: "Метки:" }
+  - { text: "Chart:", translation: "Диаграмма:" }
+  - { text: "Note", translation: "Заметка" }
+  - { text: "Section", translation: "Раздел" }
+  - { text: "Tabs", translation: "Вкладки" }
+  - { text: "One chart per group", translation: "Одна диаграмма на группу" }
+  - { text: "New dashboard", translation: "Новая панель" }
+  - { text: "Change", translation: "Изменить" }
+  - { text: "Copy", translation: "Копировать" }
+  - { text: "This part is drawn when the dashboard is opened.", translation: "Эта часть рисуется при открытии панели." }
+  - { text: "Edit a dashboard", translation: "Редактирование панели" }
+  - { text: "Copy a dashboard", translation: "Копирование панели" }
+  - { text: "Discard unsaved changes?", translation: "Отбросить несохранённые изменения?" }
+  - { text: "What you entered has not been saved.", translation: "Введённые данные не сохранены." }
+  - { text: "Discard", translation: "Отбросить" }
+  - { text: "Keep editing", translation: "Продолжить редактирование" }
+  - { text: "Drop the comments in the text?", translation: "Удалить комментарии из текста?" }
+  - { text: "This change cannot be made in the text as it stands, which is written anew without its comments.", translation: "Это изменение нельзя внести в текст как он есть: он будет записан заново без комментариев." }
+  - { text: "Change it anyway", translation: "Всё равно изменить" }
+  - { text: "Not saved. What is written in these fields cannot be read yet.", translation: "Не сохранено. Написанное в этих полях пока нельзя прочитать." }
+  - { text: "Discard what is written in {$item}", translation: "Отбросить написанное в поле {$item}" }
+  - { text: "This is more than a dashboard may hold.", translation: "Это больше, чем может содержать панель." }
+  - { text: "This dashboard can only be shown as its text. Change it here until it can be read.", translation: "Эту панель можно показать только как текст. Изменяйте его здесь, пока он не станет читаемым." }
+  - { text: "Somebody removed this dashboard after you opened it. Your changes are kept here and are not saved.", translation: "Кто-то удалил эту панель после того, как вы её открыли. Ваши изменения остаются здесь и не сохранены." }
+  - { text: "Save as a new dashboard", translation: "Сохранить как новую панель" }
+  - { text: "Yes", translation: "Да" }
+  - { text: "No", translation: "Нет" }
+  - { text: "Period", translation: "Период" }
+  - { text: "Last 60 minutes", translation: "Последние 60 минут" }
+  - { text: "Last 4 hours", translation: "Последние 4 часа" }
+  - { text: "Last 24 hours", translation: "Последние 24 часа" }
+  - { text: "Today", translation: "Сегодня" }
+  - { text: "Yesterday", translation: "Вчера" }
+  - { text: "Last 7 days", translation: "Последние 7 дней" }
+  - { text: "Last 30 days", translation: "Последние 30 дней" }
+  - { text: "This week", translation: "Эта неделя" }
+  - { text: "Last week", translation: "Прошлая неделя" }
+  - { text: "This month", translation: "Этот месяц" }
+  - { text: "Last month", translation: "Прошлый месяц" }
+  - { text: "This quarter", translation: "Этот квартал" }
+  - { text: "This year", translation: "Этот год" }
+  - { text: "Last year", translation: "Прошлый год" }
+  - { text: "Chart panel", translation: "Блок диаграммы" }
+  - { text: "A chart over the answer of one question to a dataset, with others drawn over it on the same axes. Follows every filter of the dashboard on its datasets but those it leaves out.", translation: "Диаграмма ответа на один вопрос к набору данных, с другими поверх неё на тех же осях. Следует всем фильтрам панели по своим наборам данных, кроме исключённых." }
+  - { text: "What the panel is addressed by, unique among the panels beside it.", translation: "Имя блока, единственное среди соседних." }
+  - { text: "What the panel is headed by, over the dashboard's `parameters`.", translation: "Заголовок блока, с доступом к `parameters` панели." }
+  - { text: "Description", translation: "Описание" }
+  - { text: "What the panel shows, for a viewer who asks.", translation: "Что показывает блок, для того, кто об этом спросит." }
+  - { text: "Chart", translation: "Диаграмма" }
+  - { text: "How the rows are drawn, over `row`, one of them, and `previous`, the same row in the compared period or null.", translation: "Как рисуются строки, с доступом к `row`, одной из них, и `previous`, той же строке за сравниваемый период или null." }
+  - { text: "Overlays", translation: "Наложения" }
+  - { text: "Answers of other questions drawn over the chart on its axes. What falls outside them is not drawn.", translation: "Ответы на другие вопросы, нарисованные поверх диаграммы на её осях. То, что выходит за них, не рисуется." }
+  - { text: "Marks", translation: "Метки" }
+  - { text: "The layers drawn, over `row` and `previous` of this overlay's own answer.", translation: "Рисуемые слои, с доступом к `row` и `previous` из ответа этого наложения." }
+  - { text: "Unfiltered by", translation: "Не фильтруется по" }
+  - { text: "Parameters whose filters the panel and its overlays ignore.", translation: "Параметры, фильтры которых блок и его наложения не учитывают." }
+  - { text: "To", translation: "Ведёт к" }
+  - { text: "Where pressing a datum leads, over its `row`.", translation: "Куда ведёт нажатие на данные, с доступом к их `row`." }
+  - { text: "Query", translation: "Запрос" }
+  - { text: "Measures of a dataset grouped by dimensions. A row holds one property for each name asked for.", translation: "Меры набора данных, сгруппированные по измерениям. В строке по одному свойству на каждое запрошенное имя." }
+  - { text: "The dataset asked.", translation: "Опрашиваемый набор данных." }
+  - { text: "Dimensions", translation: "Измерения" }
+  - { text: "What the measures are grouped by, each a dimension of the dataset. Omitted, one row over everything.", translation: "По чему группируются меры, каждое — измерение набора данных. Если не указано, одна строка по всему." }
+  - { text: "Measures", translation: "Меры" }
+  - { text: "The figures asked for, each a measure of the dataset. Omitted, the distinct dimension values.", translation: "Запрошенные показатели, каждый — мера набора данных. Если не указано, различные значения измерений." }
+  - { text: "Grains", translation: "Шаг времени" }
+  - { text: "How wide the buckets of a time dimension are, by its name. `auto` picks the finest giving at most 300 buckets, or the dataset's own limit where that is lower.", translation: "Ширина интервалов измерения времени, по его имени. `auto` выбирает самый мелкий, дающий не больше 300 интервалов, или предел набора данных, если он ниже." }
+  - { text: "Which records count. All must hold.", translation: "Какие записи учитываются. Должны выполняться все." }
+  - { text: "Sort", translation: "Сортировка" }
+  - { text: "The order of the rows, by names the query asks for, the first deciding.", translation: "Порядок строк по запрошенным именам; решает первое." }
+  - { text: "Property", translation: "Свойство" }
+  - { text: "A dimension or measure the query asks for.", translation: "Измерение или мера из запроса." }
+  - { text: "Direction", translation: "Направление" }
+  - { text: "Which end comes first.", translation: "Какой конец идёт первым." }
+  - { text: "Limit", translation: "Предел" }
+  - { text: "The most rows answered. Omitted, as many as the dataset allows.", translation: "Наибольшее число строк в ответе. Если не указано, сколько позволяет набор данных." }
+  - { text: "An earlier period answered beside this one, the range filtered on a time dimension moved back.", translation: "Более ранний период рядом с этим: отфильтрованный диапазон измерения времени, сдвинутый назад." }
+  - { text: "Dimension", translation: "Измерение" }
+  - { text: "The time dimension whose filtered range is moved.", translation: "Измерение времени, отфильтрованный диапазон которого сдвигается." }
+  - { text: "Offset", translation: "Сдвиг" }
+  - { text: "How far back the compared period lies.", translation: "Насколько раньше находится сравниваемый период." }
+  - { text: "Unit", translation: "Единица" }
+  - { text: "The calendar unit counted.", translation: "Считаемая календарная единица." }
+  - { text: "Count", translation: "Количество" }
+  - { text: "How many units.", translation: "Сколько единиц." }
+  - { text: "Filter", translation: "Фильтр" }
+  - { text: "Keeps the records whose dimension compares with a value.", translation: "Оставляет записи, измерение которых проходит сравнение со значением." }
+  - { text: "The dimension compared.", translation: "Сравниваемое измерение." }
+  - { text: "Operator", translation: "Оператор" }
+  - { text: "How it is compared. `contains` looks for a text in it, `in` takes a list, and `absent` keeps records holding none.", translation: "Как сравнивается. `contains` ищет в нём текст, `in` принимает список, а `absent` оставляет записи без значения." }
+  - { text: "Value", translation: "Значение" }
+  - { text: "What it is compared with, a list for `in`. Left out for `absent`.", translation: "С чем сравнивается, для `in` — список. Для `absent` не указывается." }
+  - { text: "Choice control", translation: "Поле выбора" }
+  - { text: "Chooses one of the values a dimension has, narrowed by the filters on the other parameters.", translation: "Выбирает одно из значений измерения, ограниченных фильтрами по другим параметрам." }
+  - { text: "Label", translation: "Подпись" }
+  - { text: "What the control says. Omitted, the title of its parameter, or its name.", translation: "Что говорит элемент управления. Если не указано, название его параметра или имя." }
+  - { text: "The parameter written.", translation: "Записываемый параметр." }
+  - { text: "The dataset whose values are offered.", translation: "Набор данных, значения которого предлагаются." }
+  - { text: "The dimension whose values are offered.", translation: "Измерение, значения которого предлагаются." }
+  - { text: "Composite panel", translation: "Составной блок" }
+  - { text: "Any part of a user interface placed on a dashboard, such as a list of records. The dashboard's filters do not reach it.", translation: "Любая часть интерфейса, помещённая на панель, например список записей. Фильтры панели на неё не действуют." }
+  - { text: "Composite", translation: "Часть интерфейса" }
+  - { text: "What the panel shows.", translation: "Что показывает блок." }
+  - { text: "Date range control", translation: "Выбор периода" }
+  - { text: "Chooses a period, one of a list by name or two days, and writes its start and the instant after its end to two parameters.", translation: "Выбирает период, один из списка или два дня, и записывает его начало и момент после его конца в два параметра." }
+  - { text: "From", translation: "От" }
+  - { text: "The parameter written with the period's start.", translation: "Параметр, в который записывается начало периода." }
+  - { text: "The parameter written with the instant after its end.", translation: "Параметр, в который записывается момент после его конца." }
+  - { text: "Default", translation: "По умолчанию" }
+  - { text: "The name of the period shown at first. Omitted, the presets' own, or none.", translation: "Имя периода, показанного сначала. Если не указано, заданный самими периодами или никакой." }
+  - { text: "Presets", translation: "Предлагаемые периоды" }
+  - { text: "The periods offered by name. Omitted, a common list.", translation: "Периоды, предлагаемые по имени. Если не указано, обычный список." }
+  - { text: "Number control", translation: "Поле числа" }
+  - { text: "Enters a number, such as a threshold.", translation: "Принимает число, например порог." }
+  - { text: "Repeat panel", translation: "Повторяющийся блок" }
+  - { text: "Draws one panel once for each value of a dimension, such as a chart per queue or per region, each filtered to its value.", translation: "Рисует один блок для каждого значения измерения, например диаграмму для каждой очереди или региона, с фильтром по своему значению." }
+  - { text: "The dataset whose values are taken.", translation: "Набор данных, из которого берутся значения." }
+  - { text: "The dimension whose values the panel is drawn for, in ascending order.", translation: "Измерение, для значений которого рисуется блок, по возрастанию." }
+  - { text: "The most values drawn. Past it the panel says that only the first are shown.", translation: "Наибольшее число рисуемых значений. Сверх него блок говорит, что показаны только первые." }
+  - { text: "Panel", translation: "Блок" }
+  - { text: "What is drawn for each value, which it reads as `repeat.<dimension>`.", translation: "Что рисуется для каждого значения, которое читается как `repeat.<dimension>`." }
+  - { text: "Cell", translation: "Ячейка" }
+  - { text: "One cell of a grid of 12 columns, with how many of them it takes on a wide and on a narrow page.", translation: "Одна ячейка сетки из 12 столбцов и сколько их она занимает на широкой и узкой странице." }
+  - { text: "Content", translation: "Содержимое" }
+  - { text: "What the cell holds.", translation: "Что содержит ячейка." }
+  - { text: "How many of the 12 columns the cell takes.", translation: "Сколько из 12 столбцов занимает ячейка." }
+  - { text: "Compact columns", translation: "Столбцы на узкой странице" }
+  - { text: "How many of the 12 columns the cell takes on a narrow page, whatever `columns` says.", translation: "Сколько из 12 столбцов занимает ячейка на узкой странице, что бы ни говорило `columns`." }
+  - { text: "Section panel", translation: "Блок раздела" }
+  - { text: "Panels grouped under a title that folds them away. A folded section reads nothing until it is opened.", translation: "Блоки под заголовком, который их сворачивает. Свёрнутый раздел ничего не читает, пока его не откроют." }
+  - { text: "Open", translation: "Открыто" }
+  - { text: "Whether it starts unfolded.", translation: "Развёрнут ли он сначала." }
+  - { text: "Cells", translation: "Ячейки" }
+  - { text: "The grid of the section.", translation: "Сетка раздела." }
+  - { text: "One cell of the grid, the panel in it and how many of the 12 columns it takes.", translation: "Одна ячейка сетки, блок в ней и сколько из 12 столбцов она занимает." }
+  - { text: "What the cell shows.", translation: "Что показывает ячейка." }
+  - { text: "Tabs panel", translation: "Блок вкладок" }
+  - { text: "Several grids of panels in one place, one chosen at a time by its tab. Only the chosen one is read.", translation: "Несколько сеток блоков в одном месте, выбираемых по одной вкладкой. Читается только выбранная." }
+  - { text: "The tabs, in order.", translation: "Вкладки, по порядку." }
+  - { text: "What the tab says, over the dashboard's `parameters`.", translation: "Что говорит вкладка, с доступом к `parameters` панели." }
+  - { text: "The grid under the tab.", translation: "Сетка под вкладкой." }
+  - { text: "Text control", translation: "Поле текста" }
+  - { text: "Enters a text, such as part of a name to search for.", translation: "Принимает текст, например часть искомого имени." }
+  - { text: "Text panel", translation: "Текстовый блок" }
+  - { text: "A note on a dashboard, written in Markdown: an explanation, a contact, a link. Its text may read the dashboard's parameters.", translation: "Заметка на панели в Markdown: пояснение, контакт, ссылка. Её текст может читать параметры панели." }
+  - { text: "The note as Markdown, over the dashboard's `parameters`.", translation: "Заметка в Markdown, с доступом к `parameters` панели." }
+  - { text: "Toggle control", translation: "Переключатель" }
+  - { text: "Switches a parameter between true and false.", translation: "Переключает параметр между истиной и ложью." }
+  - { text: "Date range presets", translation: "Список периодов" }
+  - { text: "A shareable list of named date ranges — today, this week, last month, this quarter, a half-year, a fixed period, all time — offered by date range fields and filters alike, with the presets pinned to begin with, a default, the day a week starts on, and where each viewer's own pins and default are kept so a pin made in one control shows in every other.", translation: "Общий список именованных периодов — сегодня, эта неделя, прошлый месяц, этот квартал, полугодие, заданный период, всё время — который предлагают поля дат и фильтры, с изначально закреплёнными, периодом по умолчанию, первым днём недели и местом, где хранятся закреплённые и выбранные по умолчанию каждого зрителя, чтобы закреплённое в одном поле было видно во всех." }
+  - { text: "Items", translation: "Элементы" }
+  - { text: "The presets, in the order drawn. Each runs from the start of its `from` through the end of its `to`; an omitted bound is open.", translation: "Периоды в порядке показа. Каждый идёт с начала своего `from` до конца своего `to`; неуказанная граница открыта." }
+  - { text: "What a control holds and a default names, letters and digits.", translation: "Что хранит элемент управления и называет значение по умолчанию: буквы и цифры." }
+  - { text: "How the preset is shown.", translation: "Как показывается период." }
+  - { text: "The first day, or the period whose start it is.", translation: "Первый день или период, началом которого он является." }
+  - { text: "The last day, or the period whose end it is.", translation: "Последний день или период, концом которого он является." }
+  - { text: "The name of the preset a control starts at when nothing else chooses one.", translation: "Имя периода, с которого начинает элемент управления, если ничто другое его не выбирает." }
+  - { text: "Initial pins", translation: "Изначально закреплённые" }
+  - { text: "The names of the presets pinned until a viewer changes them, drawn in `items` order. Omitted, every preset is pinned.", translation: "Имена закреплённых периодов, пока зритель их не изменит, в порядке `items`. Если не указано, закреплены все." }
+  - { text: "Week start", translation: "Начало недели" }
+  - { text: "The day a week begins on, for a `week` bound, stepping and week numbers.", translation: "День, с которого начинается неделя, для границы `week`, перехода и номеров недель." }
+  - { text: "State", translation: "Состояние" }
+  - { text: "Where each viewer's pins and default are kept; presets naming one `key` share them. Omitted, in memory, per control.", translation: "Где хранятся закреплённые и выбранные по умолчанию каждого зрителя; списки с одинаковым `key` делят их. Если не указано, в памяти, для каждого элемента." }
+  - { text: "Key", translation: "Ключ" }
+  - { text: "The name they are kept under, letters and digits.", translation: "Имя, под которым они хранятся: буквы и цифры." }
+  - { text: "Store", translation: "Хранилище" }
+  - { text: "Where they are stored between visits.", translation: "Где они хранятся между посещениями." }
+  - { text: "Periods before the one holding now (negative) or after it.", translation: "Периоды до текущего (отрицательное) или после него." }
+  - { text: "Navigate", translation: "Переход" }
+  - { text: "Goes to an address: a page of the application, a path built from the record or page values in scope, or an outside https, http or mailto address. An address that does not resolve goes nowhere.", translation: "Ведёт по адресу: на страницу приложения, по пути из доступных значений записи или страницы либо на внешний адрес https, http или mailto. Адрес, который нельзя определить, никуда не ведёт." }
+  - { text: "Address", translation: "Адрес" }
+  - { text: "Where it goes, its values read from the roots bound where it is written.", translation: "Куда он ведёт; значения читаются из того, что доступно в месте записи." }
+  - { text: "Path", translation: "Путь" }
+  - { text: "The address: a path template whose `\\{name\\}` segments `pathParams` fills, an expression over data holding a whole address, the page it leads to, or a router, meaning its page at `/`.", translation: "Адрес: шаблон пути, сегменты `\\{name\\}` которого заполняет `pathParams`, выражение с целым адресом, страница, на которую он ведёт, или маршрутизатор, то есть его страница `/`." }
+  - { text: "Path parameters", translation: "Параметры пути" }
+  - { text: "The value of each `\\{name\\}` segment of `path`: an expression over a root in scope, or a fixed value. One that holds nothing leaves the address unresolved.", translation: "Значение каждого сегмента `\\{name\\}` в `path`: выражение или постоянное значение. Пустое оставляет адрес неопределённым." }
+  - { text: "Query parameters", translation: "Параметры запроса" }
+  - { text: "Parameters appended to the address in the order written: an expression over a root in scope, or a fixed value. A list repeats its key; null and an empty list are left out.", translation: "Параметры, добавляемые к адресу в указанном порядке: выражение или постоянное значение. Список повторяет свой ключ; null и пустой список опускаются." }
+  - { text: "Area mark", translation: "Область" }
+  - { text: "A filled area under a line, stacked or not, or between two values such as the bounds of an estimate.", translation: "Закрашенная область под линией, с накоплением или без, либо между двумя значениями, например границами оценки." }
+  - { text: "X", translation: "X" }
+  - { text: "The horizontal position.", translation: "Положение по горизонтали." }
+  - { text: "Y", translation: "Y" }
+  - { text: "The vertical position.", translation: "Положение по вертикали." }
+  - { text: "Second Y", translation: "Второй Y" }
+  - { text: "The other edge of the area. Omitted, zero, or the area it is stacked on.", translation: "Другой край области. Если не указано, ноль или область, на которой она лежит." }
+  - { text: "Colour", translation: "Цвет" }
+  - { text: "What tells one series from another, or the value a colour stands for.", translation: "Что отличает один ряд от другого или какое значение обозначает цвет." }
+  - { text: "Stack", translation: "Накопление" }
+  - { text: "How areas at one position share it: on top of each other (`zero`), as shares of the whole (`normalize`), or overlapping (`none`). Omitted, `zero` where `color` is given.", translation: "Как области делят одно положение: друг на друге (`zero`), долями целого (`normalize`) или внахлёст (`none`). Если не указано, `zero`, когда задан `color`." }
+  - { text: "Channel", translation: "Канал" }
+  - { text: "One visual property of a mark, an expression over the drawn `row` or a fixed value.", translation: "Одно видимое свойство метки: выражение над рисуемой `row` или постоянное значение." }
+  - { text: "Band scale", translation: "Полосовая шкала" }
+  - { text: "A strip per category, as bars and heatmap cells take.", translation: "Полоса на каждую категорию, как нужно столбикам и ячейкам тепловой карты." }
+  - { text: "The heading of the axis or legend. Omitted, the title of the property the channel reads.", translation: "Заголовок оси или легенды. Если не указано, название свойства, которое читает канал." }
+  - { text: "Domain", translation: "Область значений" }
+  - { text: "The categories, in order. Omitted, those of the data in the order they come.", translation: "Категории, по порядку. Если не указано, из данных в порядке появления." }
+  - { text: "Padding", translation: "Отступ" }
+  - { text: "The share of each step left empty, from 0 to 1.", translation: "Пустая доля каждого шага, от 0 до 1." }
+  - { text: "Opposite side", translation: "Противоположная сторона" }
+  - { text: "Whether the axis stands on the other side: at the right, or at the top.", translation: "Стоит ли ось с другой стороны: справа или сверху." }
+  - { text: "Bar mark", translation: "Столбик" }
+  - { text: "Bars, growing from the category or time axis: upright, lying, stacked or side by side.", translation: "Столбики от оси категорий или времени: стоячие, лежачие, с накоплением или рядом." }
+  - { text: "How bars at one position share it: on top of each other (`zero`), as shares of the whole (`normalize`), or side by side (`none`). Omitted, `zero` where `color` is given.", translation: "Как столбики делят одно положение: друг на друге (`zero`), долями целого (`normalize`) или рядом (`none`). Если не указано, `zero`, когда задан `color`." }
+  - { text: "Box plot mark", translation: "Метка «ящик»" }
+  - { text: "The spread of many values per category: the middle half as a box, whiskers to the usual extremes, outliers as dots.", translation: "Разброс многих значений в категории: средняя половина ящиком, усы до обычных крайностей, выбросы точками." }
+  - { text: "Candlestick mark", translation: "Свеча" }
+  - { text: "The open, high, low and close of a price per period, the body coloured by whether it rose or fell.", translation: "Открытие, максимум, минимум и закрытие цены за период, цвет тела — по росту или падению." }
+  - { text: "The period.", translation: "Период." }
+  - { text: "The first price.", translation: "Первая цена." }
+  - { text: "High", translation: "Высшая" }
+  - { text: "The highest price.", translation: "Самая высокая цена." }
+  - { text: "Low", translation: "Низшая" }
+  - { text: "The lowest price.", translation: "Самая низкая цена." }
+  - { text: "The last price.", translation: "Последняя цена." }
+  - { text: "Custom chart", translation: "Своя диаграмма" }
+  - { text: "A whole chart drawn by a function a library ships, from the channels and settings given here.", translation: "Целая диаграмма, нарисованная функцией библиотеки по указанным здесь каналам и настройкам." }
+  - { text: "The published drawing function.", translation: "Опубликованная функция рисования." }
+  - { text: "Channels", translation: "Каналы" }
+  - { text: "The values the function reads of a row, by name.", translation: "Значения, которые функция читает из строки, по имени." }
+  - { text: "Properties", translation: "Свойства" }
+  - { text: "The settings the function takes, held to what it declares.", translation: "Настройки функции, проверяемые по её объявлению." }
+  - { text: "Column", translation: "Столбец" }
+  - { text: "One value read from the row, with the heading and the number format it is shown with.", translation: "Одно значение из строки, с заголовком и форматом числа." }
+  - { text: "What is shown, an expression over the drawn `row`.", translation: "Что показывается: выражение над рисуемой `row`." }
+  - { text: "Header", translation: "Заголовок" }
+  - { text: "What it is headed by. Omitted, the title of the property `value` reads, or nothing.", translation: "Его заголовок. Если не указано, название свойства, которое читает `value`, или ничего." }
+  - { text: "Format", translation: "Формат" }
+  - { text: "How a number is written. Omitted, as its measure says.", translation: "Как пишется число. Если не указано, как говорит его мера." }
+  - { text: "What the number measures: `percent` takes a ratio (1 is 100 %), `bytes` a count of bytes, `duration` a number of seconds, and a currency code an amount of that currency.", translation: "Что измеряет число: `percent` принимает отношение (1 — это 100 %), `bytes` — число байтов, `duration` — число секунд, а код валюты — сумму в ней." }
+  - { text: "Decimals", translation: "Знаки после запятой" }
+  - { text: "How many fraction digits are written; left out, the unit and language decide.", translation: "Сколько знаков после запятой пишется; если не указано, решают единица и язык." }
+  - { text: "Compact", translation: "Сокращённо" }
+  - { text: "Shortens a large number, as in 1.2M.", translation: "Сокращает большое число, например 1,2 млн." }
+  - { text: "Suffix", translation: "Суффикс" }
+  - { text: "A text written right after the number, its leading space included.", translation: "Текст сразу после числа, вместе с его начальным пробелом." }
+  - { text: "Custom mark", translation: "Своя метка" }
+  - { text: "A layer drawn by a function a library ships, from the channels and settings given here.", translation: "Слой, нарисованный функцией библиотеки по указанным здесь каналам и настройкам." }
+  - { text: "Mark", translation: "Метка" }
+  - { text: "Diverging scale", translation: "Расходящаяся шкала" }
+  - { text: "Two colours meeting at a middle value, for being above or below it: profit and loss, over and under target.", translation: "Два цвета, сходящиеся в среднем значении, для того, что выше или ниже него: прибыль и убыток, выше и ниже цели." }
+  - { text: "The values the scale covers, and the one where the colours meet.", translation: "Значения, которые охватывает шкала, и то, где сходятся цвета." }
+  - { text: "Minimum", translation: "Минимум" }
+  - { text: "The smallest value covered. Omitted or null, the data's own.", translation: "Наименьшее охваченное значение. Если не указано или null, из данных." }
+  - { text: "The smallest value covered. Omitted or null, the data's own, and with bars or areas the power below it.", translation: "Наименьшее охваченное значение. Если не указано или null, из данных, а для столбцов и областей — степень под ним." }
+  - { text: "Midpoint", translation: "Середина" }
+  - { text: "Where the two colours meet, which the scale covers whatever its ends are. Null, at 0.", translation: "Где сходятся два цвета; шкала охватывает это значение, какими бы ни были её концы. Null: в 0." }
+  - { text: "Maximum", translation: "Максимум" }
+  - { text: "The largest value covered. Omitted or null, the data's own.", translation: "Наибольшее охваченное значение. Если не указано или null, из данных." }
+  - { text: "How its numbers are written. Omitted, as the measure says.", translation: "Как пишутся её числа. Если не указано, как говорит мера." }
+  - { text: "Steps of a process, one row per step in order, each with the share kept from the step before: sign-ups, checkouts, pipelines.", translation: "Шаги процесса, по строке на шаг по порядку, каждый с долей, оставшейся от предыдущего: регистрации, покупки, продажи." }
+  - { text: "Category", translation: "Категория" }
+  - { text: "The name of a step.", translation: "Имя шага." }
+  - { text: "How many reached it.", translation: "Сколько до него дошло." }
+  - { text: "How the value is written. Omitted, as its measure says.", translation: "Как пишется значение. Если не указано, как говорит его мера." }
+  - { text: "One value between two bounds, with bands such as behind and on track. Drawn from the first row.", translation: "Одно значение между двумя границами, с полосами вроде «отстаёт» и «по плану». Рисуется по первой строке." }
+  - { text: "The value shown.", translation: "Показываемое значение." }
+  - { text: "The lower bound.", translation: "Нижняя граница." }
+  - { text: "The upper bound.", translation: "Верхняя граница." }
+  - { text: "Thresholds", translation: "Пороги" }
+  - { text: "The bands between the bounds, ascending by `from`.", translation: "Полосы между границами, по возрастанию `from`." }
+  - { text: "Threshold", translation: "Порог" }
+  - { text: "A band of values, from a bound up to the next one, with the colour and the name it is shown by.", translation: "Полоса значений от границы до следующей, с цветом и именем, под которым она показана." }
+  - { text: "The smallest value of the band.", translation: "Наименьшее значение полосы." }
+  - { text: "The colour of the band.", translation: "Цвет полосы." }
+  - { text: "The band's name, so colour is never its only sign.", translation: "Имя полосы, чтобы цвет никогда не был её единственным признаком." }
+  - { text: "Geographic coordinates", translation: "Географические координаты" }
+  - { text: "Draws on a map: longitudes and latitudes through a projection, fitted to what is drawn.", translation: "Рисует на карте: долготы и широты в проекции, подогнанной под нарисованное." }
+  - { text: "Projection", translation: "Проекция" }
+  - { text: "How the globe is laid flat: keeping directions (`mercator`), areas (`equal-earth`), or neither exactly.", translation: "Как разворачивается глобус: с сохранением направлений (`mercator`), площадей (`equal-earth`) или ничего в точности." }
+  - { text: "Interval selection", translation: "Выбор диапазона" }
+  - { text: "Brushing along an axis writes the two ends of the chosen range to two parameters, as a time zoom does.", translation: "Проведение вдоль оси записывает оба конца выбранного диапазона в два параметра, как при приближении по времени." }
+  - { text: "The axis brushed.", translation: "Ось, вдоль которой проводят." }
+  - { text: "The parameter written with the range's start.", translation: "Параметр, в который записывается начало диапазона." }
+  - { text: "The parameter written with the range's end.", translation: "Параметр, в который записывается конец диапазона." }
+  - { text: "Line mark", translation: "Линия" }
+  - { text: "A line through the rows of each series, in the order of its horizontal axis.", translation: "Линия через строки каждого ряда, в порядке его горизонтальной оси." }
+  - { text: "Linear scale", translation: "Линейная шкала" }
+  - { text: "Equal steps for equal differences, the usual scale of numbers.", translation: "Равные шаги для равных разностей, обычная шкала чисел." }
+  - { text: "The values the scale covers. Omitted, those of the data.", translation: "Значения, которые охватывает шкала. Если не указано, из данных." }
+  - { text: "Ticks", translation: "Деления" }
+  - { text: "About how many ticks the axis has. Omitted, as many as fit.", translation: "Сколько примерно делений у оси. Если не указано, сколько поместится." }
+  - { text: "Logarithmic scale", translation: "Логарифмическая шкала" }
+  - { text: "Equal steps for equal ratios, for values spanning several powers. It has no place for zero or below.", translation: "Равные шаги для равных отношений, для значений разных порядков. Нулю и меньшему на ней нет места." }
+  - { text: "Base", translation: "Основание" }
+  - { text: "The ratio between two main ticks.", translation: "Отношение двух главных делений." }
+  - { text: "Things and the links between them, linked ones drawn close together. One picture is drawn for the same rows wherever it is shown.", translation: "Вещи и связи между ними, связанные рядом друг с другом. Одни и те же строки везде дают одну и ту же картину." }
+  - { text: "Source", translation: "Источник" }
+  - { text: "One end of a link.", translation: "Один конец связи." }
+  - { text: "Target", translation: "Цель" }
+  - { text: "The other end.", translation: "Другой конец." }
+  - { text: "How strong the link is. Omitted, every link is as strong.", translation: "Насколько сильна связь. Если не указано, все одинаково сильны." }
+  - { text: "Ordinal scale", translation: "Порядковая шкала" }
+  - { text: "A fixed colour per category, such as a brand's own colour for each region.", translation: "Постоянный цвет на категорию, например цвет бренда для каждого региона." }
+  - { text: "Colours", translation: "Цвета" }
+  - { text: "The colour of a category, by its value. One left out takes the next colour of the palette.", translation: "Цвет категории по её значению. Пропущенная берёт следующий цвет палитры." }
+  - { text: "Values crossed by two sets of categories: regions down the side, months across the top, revenue in each cell.", translation: "Значения на пересечении двух наборов категорий: регионы сбоку, месяцы сверху, выручка в каждой ячейке." }
+  - { text: "Rows", translation: "Строки" }
+  - { text: "The categories down the side, outermost first.", translation: "Категории сбоку, начиная с самой внешней." }
+  - { text: "The categories across the top, outermost first.", translation: "Категории сверху, начиная с самой внешней." }
+  - { text: "Values", translation: "Значения" }
+  - { text: "What each cell shows.", translation: "Что показывает каждая ячейка." }
+  - { text: "Plot", translation: "Диаграмма с осями" }
+  - { text: "Layers of marks over shared axes: a bar chart with a target line, a heatmap, a pie, a map, small multiples. Marks are drawn in order, and each channel is read from the drawn row.", translation: "Слои меток на общих осях: столбики с линией цели, тепловая карта, круговая диаграмма, карта, малые диаграммы. Метки рисуются по порядку, а каждый канал читается из рисуемой строки." }
+  - { text: "The layers, drawn in order.", translation: "Слои, рисуемые по порядку." }
+  - { text: "Scales", translation: "Шкалы" }
+  - { text: "The scale of a channel, shared by every mark. Omitted, each follows the type of its values.", translation: "Шкала канала, общая для всех меток. Если не указано, по типу его значений." }
+  - { text: "The scale of the horizontal axis.", translation: "Шкала горизонтальной оси." }
+  - { text: "The scale of the vertical axis.", translation: "Шкала вертикальной оси." }
+  - { text: "The scale of the colours.", translation: "Шкала цветов." }
+  - { text: "Size", translation: "Размер" }
+  - { text: "The scale of the point sizes.", translation: "Шкала размеров точек." }
+  - { text: "Coordinates", translation: "Координаты" }
+  - { text: "The space the marks are drawn in. Omitted, a horizontal and a vertical axis.", translation: "Пространство, в котором рисуются метки. Если не указано, горизонтальная и вертикальная оси." }
+  - { text: "Facet", translation: "Разбиение" }
+  - { text: "Repeats the plot for each value of a channel, all sharing their scales.", translation: "Повторяет диаграмму для каждого значения канала, все с общими шкалами." }
+  - { text: "Row", translation: "Строка" }
+  - { text: "One plot below another for each value.", translation: "Одна диаграмма под другой для каждого значения." }
+  - { text: "One plot beside another for each value.", translation: "Одна диаграмма рядом с другой для каждого значения." }
+  - { text: "Legend", translation: "Легенда" }
+  - { text: "Where the legend stands, drawn when a mark has a colour channel.", translation: "Где стоит легенда; она рисуется, если у метки есть канал цвета." }
+  - { text: "Selections", translation: "Выделения" }
+  - { text: "What pressing or brushing the plot chooses.", translation: "Что выбирает нажатие или проведение по диаграмме." }
+  - { text: "Point mark", translation: "Точка" }
+  - { text: "A dot per row, sized and coloured by its values: scatter plots, bubble charts, the latest value of a line.", translation: "Точка на строку, размер и цвет по её значениям: точечные и пузырьковые диаграммы, последнее значение линии." }
+  - { text: "What the area of the dot stands for.", translation: "Что обозначает площадь точки." }
+  - { text: "Point scale", translation: "Точечная шкала" }
+  - { text: "An evenly spaced place per category, without a width of its own.", translation: "Равномерно расположенное место на категорию, без собственной ширины." }
+  - { text: "Point selection", translation: "Выбор точки" }
+  - { text: "Pressing one datum writes its value to a parameter, and pressing it again clears it.", translation: "Нажатие на данные записывает их значение в параметр, а повторное нажатие очищает его." }
+  - { text: "What a pressed datum writes.", translation: "Что записывают нажатые данные." }
+  - { text: "Polar coordinates", translation: "Полярные координаты" }
+  - { text: "Draws around a centre: pies and rings of slices, bars as wedges, lines as radar charts.", translation: "Рисует вокруг центра: круги и кольца из долей, столбики клиньями, линии радаром." }
+  - { text: "Inner radius", translation: "Внутренний радиус" }
+  - { text: "How much of the radius is left empty in the middle, from 0, a pie, to 1.", translation: "Какая часть радиуса остаётся пустой в середине, от 0, круга, до 1." }
+  - { text: "Rectangle mark", translation: "Прямоугольник" }
+  - { text: "A filled cell per row where a column and a line meet, coloured by its value: heatmaps, calendars.", translation: "Закрашенная ячейка на строку там, где сходятся столбец и ряд, в цвете её значения: тепловые карты, календари." }
+  - { text: "Rule mark", translation: "Прямая" }
+  - { text: "A straight line across the plot: a target, a limit, a release. It stands at `x`, lies at `y`, or both.", translation: "Прямая через всю диаграмму: цель, предел, выпуск. Стоит на `x`, лежит на `y` или и то и другое." }
+  - { text: "Where an upright line stands.", translation: "Где стоит вертикальная линия." }
+  - { text: "Where a level line lies.", translation: "Где лежит горизонтальная линия." }
+  - { text: "What is written at the line.", translation: "Что написано у линии." }
+  - { text: "How numbers in the label are written. Omitted, as their measure says.", translation: "Как пишутся числа в подписи. Если не указано, как говорит их мера." }
+  - { text: "Sankey", translation: "Диаграмма потоков" }
+  - { text: "Flows between stages, each link as wide as the amount that takes it: where visitors go, where money ends up.", translation: "Потоки между этапами, каждая связь шириной с проходящее по ней количество: куда идут посетители, где оседают деньги." }
+  - { text: "Where a flow starts.", translation: "Где поток начинается." }
+  - { text: "Where it ends.", translation: "Где он заканчивается." }
+  - { text: "How wide it is.", translation: "Какой он ширины." }
+  - { text: "Sector mark", translation: "Доля круга" }
+  - { text: "Slices of a circle, each as wide as its share of the total. In polar coordinates it draws a pie or a ring.", translation: "Доли круга, каждая шириной со свою часть целого. В полярных координатах получается круг или кольцо." }
+  - { text: "Angle", translation: "Угол" }
+  - { text: "How wide a slice is.", translation: "Какой ширины доля." }
+  - { text: "How the figure behind the angle is written. Omitted, as its measure says.", translation: "Как пишется показатель за углом. Если не указано, как говорит его мера." }
+  - { text: "Sequential scale", translation: "Последовательная шкала" }
+  - { text: "One colour from pale to strong as the value grows, for amounts such as visits per day.", translation: "Один цвет от бледного к насыщенному с ростом значения, для количеств вроде посещений в день." }
+  - { text: "Shape mark", translation: "Фигура" }
+  - { text: "The outlines of a map, each coloured by the row naming it: sales by country, incidents by district. A row naming no outline is left to the table of values.", translation: "Контуры карты, каждый в цвете строки, которая его называет: продажи по странам, происшествия по районам. Строка без контура остаётся только в таблице значений." }
+  - { text: "Shapes", translation: "Фигуры" }
+  - { text: "The outlines drawn.", translation: "Рисуемые контуры." }
+  - { text: "Which outline a row is about, as the outlines' own key names it.", translation: "О каком контуре строка, по ключу самих контуров." }
+  - { text: "Stat", translation: "Крупный показатель" }
+  - { text: "One figure in large type, with the change from another one, such as the same period a year ago, and the name of the band it falls in, such as healthy or too slow. Drawn from the first row.", translation: "Один показатель крупным шрифтом, с изменением относительно другого, например того же периода год назад, и именем его полосы, например «в норме» или «слишком медленно». Рисуется по первой строке." }
+  - { text: "The figure shown.", translation: "Показываемое число." }
+  - { text: "Compared to", translation: "По сравнению с" }
+  - { text: "The figure the change is counted from. Omitted, or null, no change is shown.", translation: "Число, от которого считается изменение. Если не указано или null, изменение не показывается." }
+  - { text: "The bands the figure can fall in, ascending by `from`. The name of the one it is in is written under it. Omitted, no band is shown.", translation: "Полосы, в которые может попасть показатель, по возрастанию `from`. Имя его полосы пишется под ним. Если не указано, полоса не показывается." }
+  - { text: "How the figure is written. Omitted, as its measure says.", translation: "Как пишется показатель. Если не указано, как говорит его мера." }
+  - { text: "Nested rings around a centre, each arc as long as its share of the total: a hierarchy read from the inside out.", translation: "Вложенные кольца вокруг центра, каждая дуга длиной со свою долю целого: иерархия, читаемая изнутри." }
+  - { text: "Levels", translation: "Уровни" }
+  - { text: "The hierarchy, outermost first, one channel per level.", translation: "Иерархия, начиная с самого внешнего, по каналу на уровень." }
+  - { text: "The length of an arc.", translation: "Длина дуги." }
+  - { text: "The rows themselves, one line each, with chosen columns, headings and number formats.", translation: "Сами строки, каждая в одну линию, с выбранными столбцами, заголовками и форматами чисел." }
+  - { text: "The columns, in order.", translation: "Столбцы, по порядку." }
+  - { text: "Text mark", translation: "Текстовая метка" }
+  - { text: "A text per row at a position: the value above a bar, a note at a date.", translation: "Текст на строку в заданном месте: значение над столбиком, пометка у даты." }
+  - { text: "What is written at the position.", translation: "Что написано в этом месте." }
+  - { text: "How the text is written where it is a number. Omitted, as its measure says.", translation: "Как пишется текст, если это число. Если не указано, как говорит его мера." }
+  - { text: "Threshold scale", translation: "Пороговая шкала" }
+  - { text: "A colour and a name per band of values, such as low, medium and high.", translation: "Цвет и имя на полосу значений, например низкое, среднее и высокое." }
+  - { text: "The bands, ascending by `from`.", translation: "Полосы, по возрастанию `from`." }
+  - { text: "Time scale", translation: "Шкала времени" }
+  - { text: "Dates and times, with ticks at whole days, weeks, months or years.", translation: "Даты и время, с делениями по целым дням, неделям, месяцам или годам." }
+  - { text: "The earliest instant covered. Omitted or null, the data's own.", translation: "Самый ранний охваченный момент. Если не указано или null, из данных." }
+  - { text: "The latest instant covered. Omitted or null, the data's own.", translation: "Самый поздний охваченный момент. Если не указано или null, из данных." }
+  - { text: "Nested rectangles, each as large as its share of the total: what makes up a whole, by category and subcategory.", translation: "Вложенные прямоугольники, каждый размером со свою долю целого: из чего состоит целое, по категориям и подкатегориям." }
+  - { text: "The size of a rectangle.", translation: "Размер прямоугольника." }
+  - { text: "Minute", translation: "Минута" }
+  - { text: "Hour", translation: "Час" }
+  - { text: "Day", translation: "День" }
+  - { text: "Week", translation: "Неделя" }
+  - { text: "Month", translation: "Месяц" }
+  - { text: "Quarter", translation: "Квартал" }
+  - { text: "Year", translation: "Год" }
+  - { text: "Automatic", translation: "Автоматически" }
+  - { text: "Percent", translation: "Процент" }
+  - { text: "Bytes", translation: "Байты" }
+  - { text: "Duration", translation: "Длительность" }
+  - { text: "Half-year", translation: "Полугодие" }
+  - { text: "Ascending", translation: "По возрастанию" }
+  - { text: "Descending", translation: "По убыванию" }
+  - { text: "equals", translation: "равно" }
+  - { text: "contains", translation: "содержит" }
+  - { text: "is more than", translation: "больше" }
+  - { text: "is at least", translation: "не меньше" }
+  - { text: "is less than", translation: "меньше" }
+  - { text: "is at most", translation: "не больше" }
+  - { text: "is one of", translation: "одно из" }
+  - { text: "is absent", translation: "отсутствует" }
+  - { text: "Monday", translation: "Понедельник" }
+  - { text: "Saturday", translation: "Суббота" }
+  - { text: "Sunday", translation: "Воскресенье" }
+  - { text: "On top of each other", translation: "Друг на друге" }
+  - { text: "As shares of the whole", translation: "Долями целого" }
+  - { text: "Not stacked", translation: "Без накопления" }
+  - { text: "Mercator", translation: "Меркатора" }
+  - { text: "Equal Earth", translation: "Equal Earth" }
+  - { text: "Equirectangular", translation: "Равнопромежуточная" }
+  - { text: "Natural Earth", translation: "Natural Earth" }
+  - { text: "Horizontal axis", translation: "Горизонтальная ось" }
+  - { text: "Vertical axis", translation: "Вертикальная ось" }
+  - { text: "At the right", translation: "Справа" }
+  - { text: "At the bottom", translation: "Снизу" }
+  - { text: "No legend", translation: "Без легенды" }

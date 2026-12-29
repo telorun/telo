@@ -1,0 +1,23 @@
+# A document set in a family its importer supplies: `telo check` cannot see whether it has bytes, so
+# the refusal at creation is what stops a family with none.
+kind: Telo.Library
+metadata: { name: BorrowedFont, version: 1.0.0 }
+imports: { PdfMake: ../../../, Font: ../../../../font }
+resources: { face: { kind: Font.Family } }
+exports: { resources: [renderUnembeddable] }
+---
+# Declared inside a scope rather than at the top level: at the top level this
+# document would fail at boot and take the whole test with it.
+kind: Telo.Sequence
+metadata: { name: renderUnembeddable }
+with:
+  - kind: PdfMake.Document
+    metadata: { name: unembeddable }
+    fonts:
+      Web: !ref face
+    defaultStyle: { font: Web }
+    content:
+      - { text: This cannot render. }
+steps:
+  - name: render
+    invoke: !ref unembeddable

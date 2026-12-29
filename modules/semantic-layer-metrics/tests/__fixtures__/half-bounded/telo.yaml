@@ -1,0 +1,14 @@
+# A metrics source that can end a read and no listing.
+kind: Telo.Library
+metadata:
+  name: HalfBounded
+  version: 1.0.0
+  description: "Test fixture: a metrics source offering a bounded read and no bounded listing."
+imports: { Metrics: ../../../../metrics }
+exports: { kinds: [Source] }
+---
+kind: Telo.Definition
+metadata: { name: Source, description: An empty source whose listing cannot be ended. }
+extends: Metrics.Source
+controllers: [pkg:telo/local/js?path=./nodejs/half-bounded.mjs&local_path=./nodejs/half-bounded.ts#Source]
+schema: { type: object, additionalProperties: false, properties: {} }

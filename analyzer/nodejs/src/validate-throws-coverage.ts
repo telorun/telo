@@ -31,6 +31,7 @@ import { builtinDocumentSchema } from "./builtins.js";
 import { throwsAllowedRoles } from "./role-roster.js";
 import { kindRole } from "./extends-resolution.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
+import { messageLead } from "./declaration-label.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { intersectDataSchemas } from "./caught-member.js";
 import { extractAccessChains, validateChainAgainstSchema } from "./validate-cel-context.js";
@@ -457,8 +458,8 @@ export function checkCelChainAgainstDataSchema(
   filePath: string | undefined,
   env: CelEnvironment,
   routing: { kind: string; name: string } = resource,
-  /** `resource`'s kind as its file spells it. */
-  kindLabel: string = resource.kind,
+  /** What a message about `resource` opens with. */
+  lead: string = `${resource.kind}/${resource.name}: `,
 ): AnalysisDiagnostic[] {
   const parsed = env.parse(entry.expr);
   if (parsed.diagnostics.length > 0) return [];
@@ -471,7 +472,7 @@ export function checkCelChainAgainstDataSchema(
         severity: DiagnosticSeverity.Error,
         code: "CEL_UNKNOWN_FIELD",
         source: SOURCE,
-        message: `${kindLabel}/${resource.name}: CEL at '${entry.path}': error.data.${err}`,
+        message: `${lead}CEL at '${entry.path}': error.data.${err}`,
         data: { resource: routing, filePath, path: entry.path },
       });
     }
@@ -526,7 +527,7 @@ function checkRetriedDispatches(
       if (policy.retryAfter === undefined || schemas.length === 0) return;
       const dataSchema = intersectDataSchemas(schemas);
       for (const entry of collectCelStrings(policy.retryAfter, `${at}.retryAfter`)) {
-        diagnostics.push(...checkCelChainAgainstDataSchema(entry, dataSchema, resource, filePath, env, routing, printedKindOf(manifest)));
+        diagnostics.push(...checkCelChainAgainstDataSchema(entry, dataSchema, resource, filePath, env, routing, messageLead(manifest, resource.name)));
       }
     });
   }

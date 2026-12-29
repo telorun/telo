@@ -1,8 +1,9 @@
-import { useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
 import type { LayoutEnd, LayoutLevel, LayoutProps, LayoutRecord } from "../../contract/ui-react-layouts.js";
 import { useControl } from "../effective-controls.js";
 import { ErrorNode, Loading } from "../nodes.js";
 import { useEndReached, useWindowedBlock } from "../record-window.js";
+import { VisibleContext } from "../renderer-context.js";
 
 /**
  * What the built-in layouts share: a record's entry, the end of a read, a
@@ -77,10 +78,14 @@ export interface Place {
   to: Record<string, unknown>;
 }
 
-/** The keyboard path of every move: the places the gesture could drop the record, in a menu. */
+/** The keyboard path of every move: the places the gesture could drop the record, in a menu, closed while its record is hidden. */
 export function MoveMenu({ size, record, places, word, onMove }: { size: LayoutProps["size"]; record: LayoutRecord; places: Place[]; word: string; onMove: LayoutProps["onMove"] }) {
   const Menu = useControl("Menu");
   const [open, setOpen] = useState(false);
+  const visible = useContext(VisibleContext);
+  useEffect(() => {
+    if (!visible) setOpen(false);
+  }, [visible]);
   if (!record.movable || places.length === 0) return null;
   return (
     <Menu

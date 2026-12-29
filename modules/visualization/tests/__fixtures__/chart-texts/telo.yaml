@@ -1,0 +1,26 @@
+# A target line's label, a column's heading and a number's suffix, each once translated and once not.
+kind: Telo.Application
+metadata: { name: ChartTexts, version: 1.0.0 }
+lang: en
+imports: { Visualization: ../../../ }
+translations:
+  catalogs:
+    - kind: Telo.TextTranslations
+      lang: de
+      texts:
+        - { text: Target, translation: Ziel }
+        - { text: Paid, translation: Bezahlt }
+        - { text: " orders", translation: " Bestellungen" }
+targets: []
+---
+kind: Visualization.Plot
+metadata: { name: lines }
+marks:
+  - { kind: Visualization.RuleMark, y: 100, label: Target }
+  - { kind: Visualization.RuleMark, y: 50, label: Alert }
+---
+kind: Visualization.Table
+metadata: { name: columns }
+columns:
+  - { value: 1, header: Paid, format: { suffix: " orders" } }
+  - { value: 1, header: Open, format: { suffix: " baskets" } }

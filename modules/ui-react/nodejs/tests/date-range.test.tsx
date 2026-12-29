@@ -104,6 +104,23 @@ describe("a date range filter", () => {
     expect([addressed("_telo.f.time.dueOn.range"), reads(rendered).at(-1)]).toEqual(["today", "dueOn.gte=2026-12-02&dueOn.lte=2026-12-02"]);
   });
 
+  it("holds a preset of minutes by its name, sends the instants it runs between, and steps it into two instants the address keeps", async () => {
+    const last60Minutes = { name: "last60Minutes", label: "Last 60 minutes", from: { period: "minute", offset: -59 }, to: { period: "minute", offset: 0 } };
+    const kept = { state: { key: "time", address: true, store: { type: "memory" }, fields: ["startedAt"] } };
+    const field = rangeFilter({ ...startedAt, presets: rangePresets({ items: [last60Minutes, ...rangePresets().items], initialPins: ["last60Minutes", "today"] }) });
+    rendered = await show([bar([field], kept)], { path: "/?_telo.f.time.startedAt.range=last60Minutes" });
+    expect([rendered.part("range-trigger").textContent, reads(rendered)]).toEqual(["Last 60 minutes", ["startedAt.gte=2026-12-02T09%3A01%3A00Z&startedAt.lt=2026-12-02T10%3A01%3A00Z"]]);
+    await rendered.click(rendered.part("range-previous"));
+    expect([addressed("_telo.f.time.startedAt.range"), reads(rendered).at(-1)]).toEqual(["2026-12-02T08:01:00Z/2026-12-02T09:01:00Z", "startedAt.gte=2026-12-02T08%3A01%3A00Z&startedAt.lt=2026-12-02T09%3A01%3A00Z"]);
+    expect(rendered.part("range-trigger").textContent!.replaceAll("\u202f", " ")).toBe("Dec 2, 2026, 9:01 AM – Dec 2, 2026, 10:01 AM");
+    // The calendar and the two dates stand on the day the instants touch, which is no choice of today.
+    await rendered.click(rendered.part("range-trigger"));
+    expect((rendered.part("date-range-from") as HTMLInputElement).value).toBe("2026-12-02");
+    expect(rendered.parts("range-preset").map((preset) => preset.getAttribute("data-state"))).toEqual(["off", "off"]);
+    await rendered.enter(rendered.part("date-range-to"), "2026-12-03");
+    expect(addressed("_telo.f.time.startedAt.range")).toBe("2026-12-02/2026-12-03");
+  });
+
   it("shows two days a preset spans today as that preset, selected in its panel, and as the days again once the preset no longer spans them", async () => {
     const kept = { state: { key: "time", address: true, store: { type: "memory" }, fields: ["dueOn"] } };
     rendered = await show([bar([rangeFilter({ weekNumbers: true })], kept)], { path: "/?_telo.f.time.dueOn.range=2026-11-30/2026-12-06" });

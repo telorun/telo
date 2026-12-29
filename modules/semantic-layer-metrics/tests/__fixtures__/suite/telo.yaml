@@ -1,0 +1,134 @@
+# The dataset suite's comparisons and limits over a metrics source, holding each of its
+# `daily` records as a gauge sample. `absentGroups` asks for a count of 0 where no record is, and
+# a figure over no samples has no value. The suite's `calendar`, `texts` and `values` cases ask for
+# `visits`, whose records a metrics source cannot hold: a second time and a day field, instants
+# and amounts that are missing, numbers and flags as dimensions, and the least and greatest of them.
+kind: Telo.Application
+metadata: { name: MetricsDatasetConformance, version: 1.0.0 }
+imports:
+  Metrics: ../../../../metrics-sqlite
+  SQLite: ../../../../sqlite
+  SemanticLayer: ../../../../semantic-layer
+  SemanticLayerMetrics: ../../..
+  OtlpFixture: ../../../../metrics-sql/tests/__fixtures__/otlp-fixture
+  Records: ../../../../semantic-layer/tests/__fixtures__/dataset-records
+  Suite:
+    source: ../../../../semantic-layer/tests/__fixtures__/dataset-suite
+    resources: { daily: !ref daily, coarse: !ref coarse, bounded: !ref bounded, visits: !ref daily }
+targets: [!ref migrate, !ref load, !ref Suite.comparedRecords, !ref Suite.limits]
+---
+# The suite's `Day`, admitting no value for a count, as a figure over samples has none where none are.
+kind: Telo.JsonSchema
+metadata: { name: Day }
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    at: { type: string, format: date-time }
+    kind: { type: string }
+    orders: { type: [integer, "null"] }
+    total: { type: [integer, "null"] }
+    totalToDate: { type: [integer, "null"] }
+    average: { type: [number, "null"] }
+---
+kind: SQLite.Connection
+metadata: { name: db }
+---
+kind: Metrics.SeriesTable
+metadata: { name: seriesTable }
+table: s
+---
+kind: Metrics.PointTable
+metadata: { name: pointTable }
+table: p
+---
+kind: SQLite.Schema
+metadata: { name: migrate }
+connection: !ref db
+tables: [!ref seriesTable, !ref pointTable]
+---
+kind: Metrics.Store
+metadata: { name: store }
+connection: !ref db
+schema: !ref migrate
+series: !ref seriesTable
+points: !ref pointTable
+retention: 3650d
+---
+kind: Metrics.Gauge
+metadata: { name: amount }
+name: shop.order.amount
+attributes:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [kind]
+    properties: { kind: { type: string } }
+---
+kind: Telo.Sequence
+metadata: { name: load }
+steps:
+  - name: records
+    invoke: !ref Records.daily
+    inputs: {}
+  - name: ingest
+    invoke: { kind: OtlpFixture.Ingest, store: !ref store }
+    inputs:
+      # A referenced instrument is read by the scope of the module declaring it.
+      scope: { name: MetricsDatasetConformance, version: 1.0.0 }
+      metrics:
+        - name: shop.order.amount
+          type: gauge
+          points: !cel >-
+            steps.records.result.rows.map(row, {'time': row.ordered_at, 'value': double(row.amount), 'attributes': {'kind': row.kind}})
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: daily }
+source: !ref store
+model: !ref Day
+timeDimension: at
+dimensions: { at: {}, kind: {} }
+measures:
+  orders:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { call: count_over_time, args: [{ range: window, selector: { metric: !ref amount } }] } }
+  total:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { call: sum_over_time, args: [{ range: window, selector: { metric: !ref amount } }] } }
+  totalToDate: { kind: SemanticLayer.CumulativeMeasure, measure: total, over: at }
+  average: { kind: SemanticLayer.RatioMeasure, numerator: total, denominator: orders }
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: coarse }
+source: !ref store
+model: !ref Day
+timeDimension: at
+dimensions: { at: {}, kind: {} }
+measures:
+  orders:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { call: count_over_time, args: [{ range: window, selector: { metric: !ref amount } }] } }
+  total:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { call: sum_over_time, args: [{ range: window, selector: { metric: !ref amount } }] } }
+  totalToDate: { kind: SemanticLayer.CumulativeMeasure, measure: total, over: at }
+  average: { kind: SemanticLayer.RatioMeasure, numerator: total, denominator: orders }
+limits: { timeBuckets: 50 }
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: bounded }
+source: !ref store
+model: !ref Day
+timeDimension: at
+dimensions: { at: {}, kind: {} }
+measures:
+  orders:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { call: count_over_time, args: [{ range: window, selector: { metric: !ref amount } }] } }
+  total:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { call: sum_over_time, args: [{ range: window, selector: { metric: !ref amount } }] } }
+  totalToDate: { kind: SemanticLayer.CumulativeMeasure, measure: total, over: at }
+  average: { kind: SemanticLayer.RatioMeasure, numerator: total, denominator: orders }
+limits: { rows: 100 }

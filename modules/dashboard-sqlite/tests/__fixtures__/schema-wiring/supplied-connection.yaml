@@ -1,0 +1,17 @@
+kind: Telo.Application
+metadata: { name: SuppliedConnection, version: 1.0.0, description: "A store on the connection the application hands to the library holding its schema and tables, under another name." }
+imports:
+  DashboardSqlite: ../../..
+  SQLite: ../../../../sqlite
+  Tables: { source: ./tables, resources: { connection: !ref db } }
+targets:
+  - !ref Tables.schema
+  - { name: listed, invoke: { kind: DashboardSqlite.ListDashboards, catalog: !ref catalog }, inputs: { principal: null } }
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: DashboardSqlite.Catalog
+metadata: { name: catalog }
+store: { kind: DashboardSqlite.Store, connection: !ref db, schema: !ref Tables.schema, dashboards: !ref Tables.dashboards, versions: !ref Tables.versions }

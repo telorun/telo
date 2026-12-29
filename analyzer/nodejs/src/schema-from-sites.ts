@@ -13,7 +13,8 @@ import { resolveTypeFieldToSchema } from "./type-field-schema.js";
 import { readingFor, recordRead } from "./read-ledger.js";
 import { isResolvedReference } from "./resolved-reference.js";
 import { schemaAtPointer } from "./schema-at-pointer.js";
-import { printedKindOf, quoteKind, quoteKindFor } from "./kind-spelling.js";
+import { messageLead } from "./declaration-label.js";
+import { quoteKind, quoteKindFor } from "./kind-spelling.js";
 
 /** An `x-telo-schema-from` slot resolved to the schema it derives. */
 export interface SchemaFromSite {
@@ -126,12 +127,12 @@ function derivedSites(
   const push = (site: SchemaFromSite | SchemaFromFailure): void => {
     out.push({ ...(target ? { target: target as ResourceManifest } : {}), site });
   };
-  const label = `${printedKindOf(resource)}/${resource.metadata?.name as string}`;
+  const lead = messageLead(resource, resource.metadata?.name);
   const anchor = readSchemaFrom(schemaFrom);
   if (!anchor) {
     push({
       code: "INVALID_SCHEMA_FROM",
-      message: `${label}: x-telo-schema-from "${schemaFrom}" must contain at least one "/" to separate anchor from JSON Pointer`,
+      message: `${lead}x-telo-schema-from "${schemaFrom}" must contain at least one "/" to separate anchor from JSON Pointer`,
       path: fieldPath,
     });
     return out;
@@ -148,7 +149,7 @@ function derivedSites(
       push({
         code: "SCHEMA_FROM_MISSING_PATH",
         message:
-          `${label}: x-telo-schema-from at '${fieldPath}' → cannot resolve alias ` +
+          `${lead}x-telo-schema-from at '${fieldPath}' → cannot resolve alias ` +
           `'${aliasName}' (in '${anchorName}'). Check the import that declares it.`,
         path: fieldPath,
       });
@@ -158,7 +159,7 @@ function derivedSites(
     if (!targetSchema) {
       push({
         code: "SCHEMA_FROM_MISSING_PATH",
-        message: `${label}: x-telo-schema-from at '${fieldPath}' → kind ${quoteKindFor(resource, targetKind)} has no schema`,
+        message: `${lead}x-telo-schema-from at '${fieldPath}' → kind ${quoteKindFor(resource, targetKind)} has no schema`,
         path: fieldPath,
       });
       return out;
@@ -167,7 +168,7 @@ function derivedSites(
     if (subSchema === undefined) {
       push({
         code: "SCHEMA_FROM_MISSING_PATH",
-        message: `${label}: x-telo-schema-from at '${fieldPath}' → kind ${quoteKindFor(resource, targetKind)} has no schema path '${jsonPointer}'`,
+        message: `${lead}x-telo-schema-from at '${fieldPath}' → kind ${quoteKindFor(resource, targetKind)} has no schema path '${jsonPointer}'`,
         path: fieldPath,
       });
       return out;
@@ -221,7 +222,7 @@ function derivedSites(
   if (!refSchema) {
     push({
       code: "SCHEMA_FROM_MISSING_PATH",
-      message: `${label}: x-telo-schema-from at '${path}' → kind ${quoteKind(refResolvedKind, ctx.aliases, ref.kind)} has no schema`,
+      message: `${lead}x-telo-schema-from at '${path}' → kind ${quoteKind(refResolvedKind, ctx.aliases, ref.kind)} has no schema`,
       path,
     });
     return out;
@@ -230,7 +231,7 @@ function derivedSites(
   if (subSchema === undefined) {
     push({
       code: "SCHEMA_FROM_MISSING_PATH",
-      message: `${label}: x-telo-schema-from at '${path}' → kind ${quoteKind(refResolvedKind, ctx.aliases, ref.kind)} has no schema path '${jsonPointer}'`,
+      message: `${lead}x-telo-schema-from at '${path}' → kind ${quoteKind(refResolvedKind, ctx.aliases, ref.kind)} has no schema path '${jsonPointer}'`,
       path,
     });
     return out;

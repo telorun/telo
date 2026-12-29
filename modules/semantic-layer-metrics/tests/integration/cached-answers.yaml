@@ -1,0 +1,152 @@
+# One `cache.name` over two metrics sources, through one Redis, a store resource standing for each
+# replica: a dataset serves what another read only where both read the same source. The second
+# dataset reads another store, the third the first one again.
+#
+# NEEDS A CONTAINER ENGINE: it starts its own Valkey.
+kind: Telo.Application
+metadata: { name: MetricsDatasetCachedAnswers, version: 1.0.0 }
+imports:
+  Assert: ../../../assert
+  CacheRedis: ../../../cache-redis
+  Container: ../../../container
+  Docker: ../../../docker
+  Metrics: ../../../metrics-sqlite
+  SQLite: ../../../sqlite
+  SemanticLayer: ../../../semantic-layer
+  SemanticLayerMetrics: ../..
+variables:
+  engineUrl: { env: TELO_HOST_CONTAINER_ENGINE_URL, type: string, default: "unix:///var/run/docker.sock" }
+secrets:
+  engineToken: { env: TELO_HOST_CONTAINER_ENGINE_TOKEN, type: string, default: "" }
+targets: [!ref migrate, !ref run]
+---
+kind: Docker.Engine
+metadata: { name: engine }
+endpoint: !cel "variables.engineUrl"
+token: !cel "secrets.engineToken"
+---
+kind: Container.Instance
+metadata: { name: server }
+engine: !ref engine
+image: valkey/valkey:8.1-alpine
+ports: [6379]
+readiness: { kind: Container.LogReady, text: Ready to accept connections }
+lifetime: 1h
+---
+kind: Container.Port
+metadata: { name: endpoint }
+container: !ref server
+port: 6379
+---
+kind: CacheRedis.Store
+metadata: { name: first }
+url: !interpolate "redis://${{ resources.endpoint.status.host }}:${{ resources.endpoint.status.port }}"
+---
+kind: CacheRedis.Store
+metadata: { name: second }
+url: !interpolate "redis://${{ resources.endpoint.status.host }}:${{ resources.endpoint.status.port }}"
+---
+kind: CacheRedis.Store
+metadata: { name: third }
+url: !interpolate "redis://${{ resources.endpoint.status.host }}:${{ resources.endpoint.status.port }}"
+---
+kind: SQLite.Connection
+metadata: { name: db }
+---
+kind: SQLite.Schema
+metadata: { name: migrate }
+connection: !ref db
+tables: [!ref hereSeries, !ref herePoints, !ref thereSeries, !ref therePoints]
+---
+kind: Metrics.SeriesTable
+metadata: { name: hereSeries }
+table: here_series
+---
+kind: Metrics.PointTable
+metadata: { name: herePoints }
+table: here_points
+---
+kind: Metrics.Store
+metadata: { name: here }
+connection: !ref db
+schema: !ref migrate
+series: !ref hereSeries
+points: !ref herePoints
+retention: 3650d
+---
+kind: Metrics.SeriesTable
+metadata: { name: thereSeries }
+table: there_series
+---
+kind: Metrics.PointTable
+metadata: { name: therePoints }
+table: there_points
+---
+kind: Metrics.Store
+metadata: { name: there }
+connection: !ref db
+schema: !ref migrate
+series: !ref thereSeries
+points: !ref therePoints
+retention: 3650d
+---
+kind: Metrics.Gauge
+metadata: { name: queueDepth }
+name: app.queue.depth
+attributes:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [queue], properties: { queue: { type: string } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Depth }
+schema: { type: object, additionalProperties: false, properties: { queue: { type: [string, "null"] }, depth: { type: [number, "null"] } } }
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: hereDepth }
+source: !ref here
+model: !ref Depth
+dimensions: { queue: {} }
+measures:
+  depth: { kind: SemanticLayerMetrics.ExpressionMeasure, expr: { aggregate: sum, expr: { metric: !ref queueDepth } } }
+cache: { store: !ref first, ttl: 1h, name: depth }
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: thereDepth }
+source: !ref there
+model: !ref Depth
+dimensions: { queue: {} }
+measures:
+  depth: { kind: SemanticLayerMetrics.ExpressionMeasure, expr: { aggregate: sum, expr: { metric: !ref queueDepth } } }
+cache: { store: !ref second, ttl: 1h, name: depth }
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: hereAgain }
+source: !ref here
+model: !ref Depth
+dimensions: { queue: {} }
+measures:
+  depth: { kind: SemanticLayerMetrics.ExpressionMeasure, expr: { aggregate: sum, expr: { metric: !ref queueDepth } } }
+cache: { store: !ref third, ttl: 1h, name: depth }
+---
+kind: Telo.Sequence
+metadata: { name: run }
+steps:
+  - name: fillHere
+    invoke: { kind: Metrics.Write, store: !ref here, instrument: !ref queueDepth }
+    inputs: { time: "2026-01-01T00:00:00Z", samples: [{ labels: { queue: a }, value: 1 }] }
+  - name: fillThere
+    invoke: { kind: Metrics.Write, store: !ref there, instrument: !ref queueDepth }
+    inputs: { time: "2026-01-01T00:00:00Z", samples: [{ labels: { queue: a }, value: 2 }] }
+  - { name: hereDepth, invoke: { kind: SemanticLayer.Query, dataset: !ref hereDepth, measures: [depth] }, inputs: { principal: null } }
+  # One connection takes its calls in order, so once this is served the answer before it is kept.
+  - { name: hereKept, invoke: { kind: SemanticLayer.Query, dataset: !ref hereDepth, measures: [depth] }, inputs: { principal: null } }
+  - { name: thereDepth, invoke: { kind: SemanticLayer.Query, dataset: !ref thereDepth, measures: [depth] }, inputs: { principal: null } }
+  - name: refill
+    invoke: { kind: Metrics.Write, store: !ref here, instrument: !ref queueDepth }
+    inputs: { time: "2026-01-01T00:01:00Z", samples: [{ labels: { queue: a }, value: 10 }] }
+  - { name: hereAgain, invoke: { kind: SemanticLayer.Query, dataset: !ref hereAgain, measures: [depth] }, inputs: { principal: null } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "[steps.hereDepth.result.rows[0].depth, steps.thereDepth.result.rows[0].depth, steps.hereAgain.result.rows[0].depth]"
+      expected: [1, 2, 1]

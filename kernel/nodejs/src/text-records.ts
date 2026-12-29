@@ -374,9 +374,7 @@ export function settleResourceTexts(
     }
     judgePairing(site, pairing.path, pairing.textPath, pairing.values, pairing.text, written);
   }
-  let copy: unknown = resource;
-  for (const { path, record } of records) copy = setCopied(copy, path, record);
-  const held = copy as ResourceManifest;
+  const held = withSettled(resource, records.map(({ path, record }) => ({ path, value: record }))) as ResourceManifest;
   const late =
     receivesRecords && lateFound ? lateTextsOf(walk, held, site, provenance, written) : undefined;
   if (records.length === 0 && !late) return undefined;
@@ -681,7 +679,7 @@ export class LateTexts {
     if (role.role === "text") {
       return settleText(this.site, role.fragment, value, role.path, role.lang, true, role.declaredValues, role.valuesFrom);
     }
-    let out = value;
+    const settledTexts: { path: ValuePath; value: unknown }[] = [];
     const seen = new Set<string>();
     const options = walkOptions(this.site, isCompiledValue);
     if (
@@ -705,7 +703,7 @@ export class LateTexts {
         seen.add(at);
         const path = [...role.path, ...text.path];
         const settled = settleText(this.site, text.fragment, text.value, path, role.lang, true, text.declaredValues, text.valuesFrom);
-        if (settled !== text.value) out = setCopied(out, text.path, settled);
+        if (settled !== text.value) settledTexts.push({ path: text.path, value: settled });
       }
       for (const pairing of walk.values) {
         judgePairing(
@@ -718,7 +716,7 @@ export class LateTexts {
         );
       }
     }
-    return out;
+    return withSettled(value, settledTexts);
   }
 
   private judge(pairing: LatePairing, produced: ReadonlyMap<object, unknown>): void {
@@ -738,13 +736,45 @@ function containsExpression(value: unknown): boolean {
   return expressionPaths(value).length > 0;
 }
 
-function setCopied(container: unknown, path: ValuePath, value: unknown): unknown {
-  if (path.length === 0) return value;
-  const [key, ...rest] = path;
-  const copy: any = Array.isArray(container) ? [...container] : { ...(container as object) };
-  copy[key as string | number] = setCopied((container as any)?.[key as string | number], rest, value);
-  return copy;
+let copyObserver: ((members: number) => void) | undefined;
+
+/** Observe, until the returned function is called, how many members each
+ *  container copied to hold a settled text has. */
+export function observeSettledCopies(listener: (members: number) => void): () => void {
+  copyObserver = listener;
+  return () => {
+    if (copyObserver === listener) copyObserver = undefined;
+  };
 }
+
+/** `root` holding each settled text at its place: the containers on the way are
+ *  copied, each once however many texts it holds. */
+function withSettled(root: unknown, settled: readonly { readonly path: ValuePath; readonly value: unknown }[]): unknown {
+  const holder: { root: unknown } = { root };
+  const copied = new Set<object>();
+  for (const { path, value } of settled) {
+    let at: any = holder;
+    let key: string | number = "root";
+    for (const next of path) {
+      const held: unknown = at[key];
+      if (held === null || typeof held !== "object" || !copied.has(held)) {
+        const copy: object = Array.isArray(held) ? [...held] : { ...(held as object) };
+        copied.add(copy);
+        copyObserver?.(Object.keys(copy).length);
+        place(at, key, copy);
+      }
+      at = at[key];
+      key = next as string | number;
+    }
+    place(at, key, value);
+  }
+  return holder.root;
+}
+
+/** An own member whatever its name: a plain assignment of `__proto__` is none. */
+const place = (target: object, key: string | number, value: unknown): void => {
+  Object.defineProperty(target, key, { value, writable: true, enumerable: true, configurable: true });
+};
 
 const controllerCopies = new WeakMap<object, { copy: object; textPaths: readonly ValuePath[] }>();
 
@@ -774,7 +804,7 @@ export function syncInjectedReferences(declaration: object): void {
         sync(value, current, deeper.map((path) => path.slice(1)));
         continue;
       }
-      Object.defineProperty(to, key, { value, writable: true, enumerable: true, configurable: true });
+      place(to, key, value);
     }
   };
   sync(declaration, held.copy, held.textPaths);

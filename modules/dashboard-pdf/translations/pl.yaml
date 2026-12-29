@@ -1,0 +1,8 @@
+# The report's own words in Polish.
+kind: Self.Translations
+metadata: { name: polishTranslations }
+lang: pl
+messages:
+  notDrawn: "Ta część jest pokazywana tylko na stronie."
+  leftOut: "Liczba pokazanych pozycji: {$count}. Pozostałe pominięto."
+  rowsLeftOut: "Liczba pokazanych wierszy: {$count} z {$total}. Pozostałe pominięto."

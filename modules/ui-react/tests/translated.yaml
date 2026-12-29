@@ -6,7 +6,7 @@ metadata:
     An application with translations serves each request in the language the
     server negotiated for it (Accept-Language, a cookie or a query): the
     documents carry the translated message and its tag, a text
-    with context is translated by its context, a press's label is translated,
+    with context is translated by its context, a press's label and the words of a chart are translated,
     an enumeration's labels are translated while its values stay as written, ui's own texts arrive as
     the keyed set the App names, in the language served, and the response
     says `Content-Language` and `Vary: Accept-Language, Cookie` (the cookie
@@ -129,6 +129,7 @@ steps:
           states: !cel "steps.polishPage.result.body.children[2].fields[1].labels"
           badge: !cel "steps.polishPage.result.body.children[3].text"
           pressLabel: !cel "steps.polishPage.result.body.children[4].press.label"
+          chart: !cel "[steps.polishPage.result.body.children[5].chart.scales.x.title, steps.polishPage.result.body.children[5].chart.marks[1].label]"
         german:
           lang: !cel "steps.germanApp.result.body.lang"
           title: !cel "steps.germanApp.result.body.title"
@@ -215,6 +216,7 @@ steps:
             - { value: paid, label: { lang: pl, message: [Opłacona] } }
           badge: { lang: pl, message: [Otwarte] }
           pressLabel: { lang: pl, message: [Pomoc] }
+          chart: [{ lang: pl, message: [Numer] }, { lang: pl, message: [Opłacona] }]
         german: { lang: en, title: { lang: en, message: [Invoices] }, contentLanguage: en }
         query: { lang: pl, vary: "Accept-Language, Cookie", contentLanguage: pl }
         shell: { lang: true, contentLanguage: pl }

@@ -1,0 +1,74 @@
+kind: Telo.Application
+metadata:
+  name: DashboardSqliteSuite
+  version: 1.0.0
+  description: The SQL dashboard store's behaviour suite on a SQLite file, over two connections to it.
+imports:
+  Suite:
+    source: ../../dashboard-sql/tests/__fixtures__/behaviour-suite
+    resources: { connection: !ref db, store: !ref store, replica: !ref replica, missing: !ref missing }
+  DashboardSqlite: ../
+  SQLite: ../../sqlite
+variables:
+  dbFile: { env: DASHBOARD_SQLITE_SUITE_DB, type: string, x-telo-type: Telo.HostPath, default: .telo/dashboard-sqlite-suite.db }
+targets: [!ref schema, !ref Suite.suite]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: !cel "variables.dbFile"
+---
+kind: SQLite.Connection
+metadata: { name: otherConnection }
+file: !cel "variables.dbFile"
+---
+kind: DashboardSqlite.DashboardTable
+metadata: { name: dashboards }
+---
+kind: DashboardSqlite.VersionTable
+metadata: { name: versions }
+---
+kind: SQLite.Schema
+metadata: { name: schema }
+connection: !ref db
+tables: [!ref dashboards, !ref versions]
+---
+kind: DashboardSqlite.Store
+metadata: { name: store }
+connection: !ref db
+schema: !ref schema
+dashboards: !ref dashboards
+versions: !ref versions
+---
+# No target: `schema` creates the same tables.
+kind: SQLite.Schema
+metadata: { name: replicaSchema }
+connection: !ref otherConnection
+tables: [!ref dashboards, !ref versions]
+---
+kind: DashboardSqlite.Store
+metadata: { name: replica }
+connection: !ref otherConnection
+schema: !ref replicaSchema
+dashboards: !ref dashboards
+versions: !ref versions
+---
+# Its schema is no target, so its tables are never created.
+kind: DashboardSqlite.DashboardTable
+metadata: { name: missingDashboards }
+table: missing_dashboards
+---
+kind: DashboardSqlite.VersionTable
+metadata: { name: missingVersions }
+table: missing_dashboard_versions
+---
+kind: SQLite.Schema
+metadata: { name: missingSchema }
+connection: !ref db
+tables: [!ref missingDashboards, !ref missingVersions]
+---
+kind: DashboardSqlite.Store
+metadata: { name: missing }
+connection: !ref db
+schema: !ref missingSchema
+dashboards: !ref missingDashboards
+versions: !ref missingVersions

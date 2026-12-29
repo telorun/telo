@@ -18,6 +18,7 @@ import { urlKeyOf } from "./crawl-identity.js";
 import type { Crawler } from "./crawler-controller.js";
 import type { PreparedSite } from "./declared-site.js";
 import { ERR_CRAWL_EXTRACTION_FAILED, ERR_CRAWL_FETCH_FAILED, ERR_CRAWL_PAGE_DISALLOWED, ERR_CRAWL_PAGE_TOO_LARGE, ERR_CRAWL_RENDER_FAILED, ERR_CRAWL_ROBOTS_UNREACHABLE, recordedUrl, selectorOf, statusFailure } from "./failure-records.js";
+import { PageCost } from "./page-cost.js";
 import { offeredLinks, pageTypeOf } from "./page-reading.js";
 import { reducedMarkup } from "./preview-markup.js";
 import { abandonBody, readBody } from "./response-body.js";
@@ -303,7 +304,8 @@ export class SitePreview {
       referrer: pending.referrer,
       fetchedAt: this.ctx.now(),
     };
-    const pageType = pageTypeOf(site, urlText, document, page);
+    const cost = new PageCost();
+    const pageType = pageTypeOf(site, urlText, document, page, cost);
     page.pageType = pageType?.name ?? null;
 
     let record: Record<string, unknown> | undefined;
@@ -323,7 +325,7 @@ export class SitePreview {
       }
     }
 
-    const { offered, dropped } = offeredLinks(site, document, page, (url) => this.normalized(url), this.crawler.settings.maxLinks);
+    const { offered, dropped } = offeredLinks(site, document, page, (url) => this.normalized(url), this.crawler.settings.maxLinks, cost);
     const beyondDepth = site.maxDepth !== undefined && pending.depth + 1 > site.maxDepth;
     const followed = beyondDepth ? [] : offered;
     return {

@@ -1,0 +1,55 @@
+kind: Telo.Library
+metadata:
+  name: FailingDatasets
+  version: 1.0.0
+  description: Test fixture, datasets each failing in its own way, all but one beside something no viewer is to read.
+imports: { SemanticLayer: ../../../../semantic-layer, SemanticLayerSql: ../../../../semantic-layer-sql, SQLite: ../../../../sqlite }
+exports: { resources: [upstream, posing, withheld, lost, crowded] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Visits }
+schema: { type: object, additionalProperties: false, required: [page, visits], properties: { page: { type: string }, visits: { type: integer } } }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: upstream }
+source: { kind: Telo.Sequence, steps: [{ name: asked, throw: { code: ERR_UPSTREAM, message: "https://reporter:hunter2@warehouse.internal refused the connection" } }], outputs: { rows: [] } }
+rows: !cel "result.rows"
+model: !ref Visits
+dimensions: { page: {} }
+measures: { visits: { kind: SemanticLayer.AggregateMeasure, aggregate: count } }
+---
+# With a code a viewer may read of the question they ask.
+kind: SemanticLayer.RowsDataset
+metadata: { name: posing }
+source: { kind: Telo.Sequence, steps: [{ name: asked, throw: { code: ERR_INPUT_INVALID, message: "hunter2 is no password of reporter", data: { issues: [{ pointer: /password, keyword: enum, params: {} }] } } }], outputs: { rows: [] } }
+rows: !cel "result.rows"
+model: !ref Visits
+dimensions: { page: {} }
+measures: { visits: { kind: SemanticLayer.AggregateMeasure, aggregate: count } }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: withheld }
+source: { kind: Telo.Sequence, steps: [], outputs: { rows: [{ page: /home }] } }
+rows: !cel "result.rows"
+model: !ref Visits
+dimensions: { page: {} }
+measures: { visits: { kind: SemanticLayer.AggregateMeasure, aggregate: count } }
+restriction: [{ dimension: page, operator: eq, value: !cel "string(1 / size(principal == null ? '' : 'hunter2'))" }]
+---
+kind: SemanticLayerSql.SelectDataset
+metadata: { name: lost }
+connection: { kind: SQLite.Connection, file: ":memory:" }
+select: SELECT page FROM warehouse_visits
+model: !ref Visits
+dimensions: { page: {} }
+measures: { visits: { kind: SemanticLayer.AggregateMeasure, aggregate: count } }
+---
+# Its own limit is what the question went past, which its asker is told.
+kind: SemanticLayer.RowsDataset
+metadata: { name: crowded }
+source: { kind: Telo.Sequence, steps: [], outputs: { rows: [{ page: /home }, { page: /about }] } }
+rows: !cel "result.rows"
+model: !ref Visits
+dimensions: { page: {} }
+measures: { visits: { kind: SemanticLayer.AggregateMeasure, aggregate: count } }
+limits: { rows: 1 }

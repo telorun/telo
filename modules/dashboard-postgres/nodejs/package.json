@@ -1,0 +1,20 @@
+{
+  "name": "@telorun/dashboard-postgres-build",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Build-only package for the dashboard-postgres module's bundled controller. Never published: it declares the dependencies the bundler resolves and type-checks the source.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.lib.json"
+  },
+  "dependencies": {
+    "@telorun/dashboard-sql": "workspace:*"
+  },
+  "devDependencies": {
+    "@telorun/sdk": "workspace:*",
+    "@types/node": "^20.0.0",
+    "esbuild": "catalog:",
+    "typescript": "^5.0.0"
+  }
+}

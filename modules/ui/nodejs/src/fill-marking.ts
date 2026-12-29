@@ -17,12 +17,12 @@ type Mark = (node: SpecNode) => SpecNode;
 /**
  * A tree with `fill` decided on every node: a node fills when it was written
  * with `fill: true` or holds a filling node in the room it passes down — its
- * children, a bar's regions, a tab's children, a split view's aside and content,
+ * children, a folded section's among them, a bar's regions, a tab's children, a split view's aside and content,
  * a query's lists, a filter bar's content. A tree drawn in a box of its own — a
  * listing's empty tree, an action's answers, a row action's
  * action, a menu's items, a split view's actions, a chat's header — is decided
  * inside that box and fills nothing around it, and so are a navigation bar's
- * sides and a list's cells. A node `decided` answers for keeps the mark it has.
+ * sides, a list's cells and a grid's cells. A node `decided` answers for keeps the mark it has.
  * Linear in the size of the tree.
  */
 export function filledNode(node: SpecNode, decided: (node: SpecNode) => boolean = () => false): SpecNode {
@@ -49,6 +49,10 @@ export function filledNode(node: SpecNode, decided: (node: SpecNode) => boolean 
     out.tabs = (node.tabs as Record<string, unknown>[]).map((tab) =>
       Array.isArray(tab.children) ? { ...tab, children: tab.children.map((child) => (isNode(child) ? passing(child) : child)) } : tab,
     );
+  }
+  // A grid's cell is a room of its own: what fills it stretches to the row, and fills nothing around it.
+  if (node.type === "grid" && Array.isArray(node.cells)) {
+    out.cells = (node.cells as Record<string, unknown>[]).map((cell) => (isNode(cell.content) ? { ...cell, content: own(cell.content) } : cell));
   }
   if (node.type === "split" && node.aside !== null && typeof node.aside === "object") {
     const aside = node.aside as { actions?: unknown[]; content?: unknown };

@@ -92,7 +92,7 @@ steps:
         - type: link
           fill: false
           text: { text: Archive, context: null, lang: und, computed: false }
-          to: { type: navigate, href: { path: { declaration: !cel "steps.read.result.children[1].to.href.path.declaration", name: Ui.Page/archive, of: page }, pathParams: {}, queryParams: {} } }
+          to: { type: navigate, href: { path: { declaration: !cel "steps.read.result.children[1].to.href.path.declaration", name: Ui.Page/archive, of: page, page: UiAddressTest.archive }, pathParams: {}, queryParams: {} } }
           button: null
         - type: link
           fill: false
@@ -116,7 +116,7 @@ steps:
             - type: link
               fill: false
               text: { text: Archive, context: null, lang: und, computed: false }
-              to: { type: navigate, href: { path: { declaration: !cel "steps.read.result.children[3].items[0].to.href.path.declaration", name: Ui.Page/archive, of: page }, pathParams: {}, queryParams: { tag: { value: x } } } }
+              to: { type: navigate, href: { path: { declaration: !cel "steps.read.result.children[3].items[0].to.href.path.declaration", name: Ui.Page/archive, of: page, page: UiAddressTest.archive }, pathParams: {}, queryParams: { tag: { value: x } } } }
               button: null
   - name: reader
     invoke: { kind: Assert.Equals }

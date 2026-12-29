@@ -1,0 +1,84 @@
+kind: Telo.Application
+metadata:
+  name: UiFormParametersTest
+  version: 1.0.0
+  description: |
+    A form writing its values to the page's query parameters provides where each stands, a period of
+    two instants with the zone its days begin in, and choices read from a route of the application's
+    own; its values stay out of what `state` keeps. A form writing none carries `parameters: null`.
+imports: { Ui: ../, Probe: ./__fixtures__/probe, Assert: ../../assert }
+targets: [!ref main]
+---
+kind: Telo.JsonSchema
+metadata: { name: View }
+schema:
+  type: object
+  properties:
+    period:
+      type: object
+      title: Period
+      properties: { from: { type: string, format: date-time }, to: { type: string, format: date-time } }
+    region: { type: string, title: Region }
+    threshold: { type: integer, title: Threshold, minimum: 0, default: 25 }
+    note: { type: string, title: Note }
+---
+kind: Ui.DateRangePresets
+metadata: { name: periods }
+items: [{ name: thisYear, label: This year, from: { period: year }, to: { period: year } }]
+---
+kind: Ui.Form
+metadata: { name: view }
+model: !ref View
+parameters: { period: { from: from, to: to }, region: region, threshold: threshold }
+state: { key: view, address: true }
+fields:
+  - { kind: Ui.DateRangeField, property: period, presets: !ref periods, default: thisYear, timeZone: Europe/Warsaw }
+  - kind: Ui.PickerField
+    property: region
+    options:
+      kind: Ui.EndpointOptions
+      model: { kind: Telo.JsonSchema, schema: { type: object, required: [value], properties: { value: { type: string } } } }
+      value: !path "row.value"
+      label: !cel "row.value"
+      query: { from: { type: string }, to: { type: string } }
+      url: { path: /api/regions, queryParams: { from: !cel "query.from", to: !cel "query.to", note: !cel "values.note" } }
+  - threshold
+  - note
+---
+kind: Ui.Form
+metadata: { name: plain }
+model: !ref View
+fields: [region]
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - { name: view, invoke: { kind: Probe.Read, source: !ref view } }
+  - { name: plain, invoke: { kind: Probe.Read, source: !ref plain } }
+  - name: written
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel >-
+        cel.bind(n, steps.view.result.node, {
+          'parameters': n.parameters, 'kept': n.state.fields, 'period': n.fields[0].timeZone, 'options': n.fields[1].options,
+          'plain': steps.plain.result.node.parameters
+        })
+      expected:
+        parameters: { period: { from: from, to: to }, region: region, threshold: threshold }
+        kept: [note]
+        period: Europe/Warsaw
+        options:
+          type: endpoint
+          schema: { type: object, required: [value], properties: { value: { type: string } } }
+          value: { root: row, path: [value] }
+          label: { expression: row.value, chain: { root: row, path: [value] } }
+          query: { from: { type: string }, to: { type: string } }
+          url:
+            path: { value: /api/regions }
+            pathParams: {}
+            queryParams:
+              from: { expression: query.from, chain: { root: query, path: [from] } }
+              to: { expression: query.to, chain: { root: query, path: [to] } }
+              note: { expression: values.note, chain: { root: values, path: [note] } }
+          pageSize: 25
+        plain: null

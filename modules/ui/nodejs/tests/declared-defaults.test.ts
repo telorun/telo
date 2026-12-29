@@ -8,7 +8,7 @@ import { DateRangeFieldController, InputFieldController } from "../src/field-con
 import { DateRangePresetsController } from "../src/date-range-presets.js";
 import { DateRangeFilterController } from "../src/filter-kind.js";
 import * as FiltersController from "../src/filters-controller.js";
-import * as CollectionOptionsController from "../src/option-source.js";
+import { CollectionOptionsController } from "../src/option-source.js";
 import * as surfaces from "../src/surface-controllers.js";
 import * as ChatController from "../src/chat-controller.js";
 import * as SplitViewController from "../src/split-view-controller.js";

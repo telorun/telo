@@ -1,0 +1,92 @@
+# A mark another library ships in small multiples, and a map, each written as an SVG file.
+kind: Telo.Application
+metadata: { name: Pictures, version: 1.0.0 }
+lang: en
+imports:
+  AcmeMarks: ../../../../visualization/tests/__fixtures__/acme-marks
+  Visualization: ../../../../visualization
+  SvgChart: ../../../../svg-chart
+  Fs: ../../../../fs
+variables:
+  outputDir:
+    env: OUTPUT_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: pictures
+targets:
+  - name: scores
+    invoke:
+      kind: SvgChart.Render
+      title: Scores
+      width: 480
+      height: 260
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          required: [rows]
+          additionalProperties: false
+          properties:
+            rows:
+              type: array
+              items:
+                type: object
+                required: [team, year, score]
+                additionalProperties: false
+                properties: { team: { type: string }, year: { type: string }, score: { type: number } }
+      rows: !path "inputs.rows"
+      chart:
+        kind: Visualization.Plot
+        facet: { column: !cel "row.year" }
+        scales: { y: { kind: Visualization.LinearScale, domain: { min: 0, max: 100 } } }
+        marks:
+          - kind: Visualization.CustomMark
+            mark: !ref AcmeMarks.lollipop
+            channels: { x: { value: !cel "row.team" }, y: { value: !cel "row.score" } }
+            props: { radius: 6 }
+    inputs:
+      rows:
+        - { team: Red, year: "2025", score: 61 }
+        - { team: Red, year: "2026", score: 74 }
+        - { team: Blue, year: "2025", score: 58 }
+        - { team: Blue, year: "2026", score: 80 }
+  - name: map
+    invoke:
+      kind: SvgChart.Render
+      title: Sales by country
+      width: 640
+      height: 480
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          required: [rows]
+          additionalProperties: false
+          properties:
+            rows:
+              type: array
+              items:
+                type: object
+                required: [country, sales]
+                additionalProperties: false
+                properties: { country: { type: string }, sales: { type: number } }
+      rows: !path "inputs.rows"
+      chart:
+        kind: Visualization.Plot
+        coordinates: { kind: Visualization.GeographicCoordinates, projection: mercator }
+        scales:
+          color:
+            kind: Visualization.ThresholdScale
+            thresholds: [{ from: 0, color: "#cfe8f3", label: Low }, { from: 500, color: "#1696d2", label: High }]
+        marks:
+          - kind: Visualization.ShapeMark
+            shapes: { kind: Visualization.GeographicShapes, data: !include-text ./countries.geojson, key: iso }
+            key: !cel "row.country"
+            color: !cel "row.sales"
+    inputs: { rows: [{ country: PL, sales: 640 }, { country: DE, sales: 310 }] }
+  - name: saveScores
+    invoke: { kind: Fs.FileWrite }
+    inputs: { path: !cel "variables.outputDir.joinPath('scores.svg')", createParents: true, content: !cel "steps.scores.result.svg" }
+  - name: saveMap
+    invoke: { kind: Fs.FileWrite }
+    inputs: { path: !cel "variables.outputDir.joinPath('map.svg')", createParents: true, content: !cel "steps.map.result.svg" }

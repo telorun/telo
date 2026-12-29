@@ -83,7 +83,7 @@ None.
     - Widening `topology` to an object breaks its promise, as above.
   - **Replacing an existing term:** `topology` stays for views built into the editor, and neither term can express the other.
 - **Future uses:**
-  - `SvgChart.Bar` declaring `canvas: { entry: "@telorun/svg-chart-canvas", export: canvas, shows: [Self.Bar] }`, so a chart is drawn over sample rows while its axes are edited.
+  - `SvgChart.Render` declaring `canvas: { entry: "@telorun/svg-chart-canvas", export: canvas, shows: [Self.Render] }`, so a chart is drawn over sample rows while its axes are edited.
   - `PdfMake.Document` declaring a canvas that draws its pages while its content is arranged.
 - **Editor:**
   - VS Code and Studio complete and hover the key from `Telo.Definition`'s built-in schema through the generic schema reader, and Studio's form draws it with existing controls.

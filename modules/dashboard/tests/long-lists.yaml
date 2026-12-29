@@ -1,0 +1,79 @@
+# Names used twice are found however long the list, each told at its entry, and as many different
+# ones are taken: a rule comparing each entry with every other would give up on them.
+kind: Telo.Application
+metadata: { name: LongLists, version: 1.0.0 }
+lang: en
+imports:
+  Assert: ../../assert
+  Authz: ../../authz
+  Dashboards: ../
+  KeptStore: ./__fixtures__/kept-store
+  Run: ../../run
+targets: [!ref judged]
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+store: { kind: KeptStore.Store, holds: [] }
+policy: { kind: Authz.CelPolicy, rules: [{ when: !cel "true" }] }
+---
+# Controls writing a parameter each, the last another's too where `last` names one.
+kind: Telo.Function
+metadata: { name: controls }
+params: [{ name: many, schema: { type: integer } }, { name: last, schema: { type: integer } }]
+returns: { schema: { type: string } }
+body: !cel >-
+  'parameters: {' + range(many).map(n, 'c' + string(n) + ': { type: string }').join(', ') + '}, cells: [], controls: ['
+  + range(many).map(n, '{ kind: Dashboards.TextControl, parameter: c' + string(n == many - 1 ? last : n) + ' }').join(', ') + ']'
+---
+kind: Telo.Function
+metadata: { name: periods, description: "One control offering this many periods, the last called as `last` says." }
+params: [{ name: many, schema: { type: integer } }, { name: last, schema: { type: integer } }]
+returns: { schema: { type: string } }
+body: !cel >-
+  'parameters: { from: { type: string, format: date-time }, to: { type: string, format: date-time } }, cells: [], controls: [{ kind: Dashboards.DateRangeControl, from: from, to: to, presets: { kind: Ui.DateRangePresets, items: ['
+  + range(many).map(n, '{ name: p' + string(n == many - 1 ? last : n) + ', label: Period, from: { period: day, offset: -1 }, to: { period: day } }').join(', ') + '] } }]'
+---
+# Saves each, and answers what it is refused with.
+kind: Run.Projection
+metadata: { name: saved }
+inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false, required: [parts], properties: { parts: { type: array, items: { type: string } } } } }
+collection: !cel "inputs.parts"
+steps:
+  - name: attempt
+    try:
+      - name: outcome
+        invoke: { kind: Dashboards.SaveDashboard, catalog: !ref catalog }
+        inputs: { dashboard: !cel "'d' + string(index)", document: !cel "'{ kind: Dashboards.Dashboard, name: d' + string(index) + ', title: Long, ' + item + ' }'", principal: null }
+    catch: [{ name: outcome, value: !cel "{'issues': error.data.issues.map(i, [i.pointer, i.?rule.orValue(i.message)])}" }]
+outputs: { issues: !cel "steps.outcome.result.?issues.orValue([])" }
+---
+kind: Telo.Sequence
+metadata: { name: judged }
+steps:
+  - name: saves
+    invoke: !ref saved
+    inputs:
+      parts:
+        - !cel "Self.controls(50, 48)"
+        - !cel "Self.controls(400, 398)"
+        - !cel "Self.controls(900, 898)"
+        - !cel "Self.controls(900, 899)"
+        - !cel "Self.periods(400, 398)"
+        - !cel "Self.periods(400, 399)"
+        # Both ends of one period.
+        - "parameters: { day: { type: string, format: date-time } }, cells: [], controls: [{ kind: Dashboards.DateRangeControl, from: day, to: day }]"
+        # Names known only once evaluated.
+        - "cells: [{ panel: { kind: Dashboards.TextPanel, name: !cel \"'a'\", text: One } }, { panel: { kind: Dashboards.TextPanel, name: !cel \"'a'\", text: Two } }]"
+  - name: told
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.saves.result.map(s, s.issues)"
+      expected:
+        - [[/controls/48, DASHBOARD_PARAMETER_CONTROL_DUPLICATE], [/controls/49, DASHBOARD_PARAMETER_CONTROL_DUPLICATE]]
+        - [[/controls/398, DASHBOARD_PARAMETER_CONTROL_DUPLICATE], [/controls/399, DASHBOARD_PARAMETER_CONTROL_DUPLICATE]]
+        - [[/controls/898, DASHBOARD_PARAMETER_CONTROL_DUPLICATE], [/controls/899, DASHBOARD_PARAMETER_CONTROL_DUPLICATE]]
+        - []
+        - [[/controls/0/presets/items/398, UI_DATE_RANGE_PRESET_NAME_DUPLICATE], [/controls/0/presets/items/399, UI_DATE_RANGE_PRESET_NAME_DUPLICATE]]
+        - []
+        - [[/controls/0, DASHBOARD_PARAMETER_CONTROL_DUPLICATE]]
+        - [[/cells/0, DASHBOARD_PANEL_NAME_DUPLICATE], [/cells/1, DASHBOARD_PANEL_NAME_DUPLICATE]]

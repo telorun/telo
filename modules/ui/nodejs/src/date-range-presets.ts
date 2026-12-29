@@ -1,5 +1,5 @@
 import { RuntimeError, type ResourceContext, type ResourceInstance, type RuntimeResource, type TextRecord } from "@telorun/sdk";
-import { presetOpenEnded, type Day, type Period, type RangeLength, type WeekStart } from "./date-ranges.js";
+import { finerThanDay, presetOpenEnded, type Day, type Period, type RangeLength, type WeekStart } from "./date-ranges.js";
 import { isStateStore, type StateStoreSpec } from "./state-store.js";
 import { isSurface, drawerSpec, popoverSpec, type SurfaceSpec } from "./surface-spec.js";
 
@@ -162,9 +162,19 @@ export async function dateRangeEntrySpec(entry: DateRangeEntryConfig, ctx: Resou
   };
 }
 
-/** What a range entry's own `default` cannot start at: a preset its presets do
- *  not hold, or one with an open end beside `maximumLength`, never available. */
-export function dateRangeEntryProblems(spec: DateRangeEntrySpec): DateRangeEntryProblem[] {
+/** What a range entry cannot offer or start at: a preset finer than a day over a
+ *  property holding days, a `default` its presets do not hold, or one with an
+ *  open end beside `maximumLength`, never available. */
+export function dateRangeEntryProblems(spec: DateRangeEntrySpec, format: "date" | "date-time" | undefined): DateRangeEntryProblem[] {
+  const finer = format === "date" ? spec.presets?.items.find(finerThanDay) : undefined;
+  if (finer) {
+    return [
+      {
+        code: "UI_DATE_RANGE_PRESET_FINER_THAN_DAY",
+        message: `offers a preset counted in minutes or hours ('${finer.name}') over a property that holds days. Give the property 'format: date-time', or name presets of days.`,
+      },
+    ];
+  }
   if (spec.default === null) return [];
   const preset = spec.presets?.items.find((item) => item.name === spec.default);
   if (!preset) {

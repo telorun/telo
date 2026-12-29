@@ -8,7 +8,8 @@ import type { OwnCheckWorld, OwnFinding } from "./own-check-world.js";
 import { VALUE_TYPES } from "@telorun/sdk";
 import { valueTypeRefusalCode } from "../schema-error-report.js";
 import { isTaggedSentinel } from "@telorun/templating";
-import { printedKindOf, quoteKindFor } from "../kind-spelling.js";
+import { messageLead } from "../declaration-label.js";
+import { quoteKindFor } from "../kind-spelling.js";
 import { importerDefResolver, inheritedRequiredFields, kindRole } from "../extends-resolution.js";
 import { writtenShapeSchema } from "../derived-shape.js";
 import { refusing } from "../placement.js";
@@ -23,7 +24,7 @@ import { PROPERTY_NAME_UNDECLARED, propertyNameFindings } from "../property-name
 import { serializableProblems } from "../serializable-slot.js";
 import { navigateSchemaToExprPath, type SchemaIssue } from "../schema-compat.js";
 import { ownValuePositions } from "../own-value-positions.js";
-import { SCHEMA_NESTING_EXCEEDED, schemaNestingExceededMessage, type ValidationUnfinished } from "../schema-validation.js";
+import { SCHEMA_NESTING_EXCEEDED, schemaNestingExceededSentence, type ValidationUnfinished } from "../schema-validation.js";
 import { valueSchemaJudgement } from "../validate-value-schema.js";
 import { issuesOf, unfinishedOf, type ValueComparison } from "../schema-comparison.js";
 import { judgeComparison, judgePlan, judgePrepared, prepared, resolveJudgement } from "../schema-judge.js";
@@ -73,7 +74,7 @@ function nestingDiagnostic(
     severity: DiagnosticSeverity.Error,
     code: SCHEMA_NESTING_EXCEEDED,
     source: SOURCE,
-    message: schemaNestingExceededMessage(`${printedKindOf(m)}/${name}`, place, unfinished),
+    message: `${messageLead(m, name)}${schemaNestingExceededSentence(place, unfinished)}`,
     data: {
       resource: { kind: m.kind, name },
       filePath: (m.metadata as { source?: string } | undefined)?.source,
@@ -135,7 +136,7 @@ export function ownSchemaChecks(world: OwnCheckWorld, m: ResourceManifest, decla
     for (const issue of issuesOf(verdict)) {
       // `throws:` is the rule-8 pass's, which names the rule.
       if (kindDocumentFindingReportedElsewhere(issue) || /^throws(\.|$)/.test(issue.path)) continue;
-      const quoted = quotingIssue(`${printedKindOf(m)}/${m.metadata?.name as string}: `, issue, issue.path);
+      const quoted = quotingIssue(messageLead(m, m.metadata?.name), issue, issue.path);
       push(
         {
           severity: DiagnosticSeverity.Error,
@@ -181,7 +182,7 @@ export function ownSchemaChecks(world: OwnCheckWorld, m: ResourceManifest, decla
         severity: DiagnosticSeverity.Error,
         code: projectionFailureCode(failure),
         source: SOURCE,
-        message: `${printedKindOf(m)}/${resource.name}: ${describeProjectionFailure(failure)}`,
+        message: `${messageLead(m, resource.name)}${describeProjectionFailure(failure)}`,
         data: { resource, filePath, path: pointerToPath(failure.pointer) },
       });
     }
@@ -245,7 +246,7 @@ export function ownSchemaChecks(world: OwnCheckWorld, m: ResourceManifest, decla
         severity: DiagnosticSeverity.Error,
         code: "SCHEMA_NOT_SERIALIZABLE",
         source: SOURCE,
-        message: `${printedKindOf(m)}/${resource.name}: ${problem.message}`,
+        message: `${messageLead(m, resource.name)}${problem.message}`,
         data: { resource, filePath, path: pointerToPath(problem.pointer) },
       });
     }
@@ -262,7 +263,7 @@ export function ownSchemaChecks(world: OwnCheckWorld, m: ResourceManifest, decla
           severity: DiagnosticSeverity.Error,
           code: problem.code,
           source: SOURCE,
-          message: `${printedKindOf(m)}/${resource.name}: ${problem.message}`,
+          message: `${messageLead(m, resource.name)}${problem.message}`,
           data: { resource, filePath, path: problem.path },
         },
         problem.judgedAt,
@@ -274,7 +275,7 @@ export function ownSchemaChecks(world: OwnCheckWorld, m: ResourceManifest, decla
         severity: DiagnosticSeverity.Error,
         code: XPATH_PREFIX_UNDECLARED,
         source: SOURCE,
-        message: `${printedKindOf(m)}/${resource.name}: ${problem.message}`,
+        message: `${messageLead(m, resource.name)}${problem.message}`,
         data: { resource, filePath, path: problem.path },
       });
     }
@@ -286,7 +287,7 @@ export function ownSchemaChecks(world: OwnCheckWorld, m: ResourceManifest, decla
         severity: DiagnosticSeverity.Error,
         code: VALUE_UNKNOWN,
         source: SOURCE,
-        message: `${printedKindOf(m)}/${resource.name}: ${problem.message}`,
+        message: `${messageLead(m, resource.name)}${problem.message}`,
         data: { resource, filePath, path },
       });
     }
@@ -296,7 +297,7 @@ export function ownSchemaChecks(world: OwnCheckWorld, m: ResourceManifest, decla
         severity: DiagnosticSeverity.Error,
         code: PROPERTY_NAME_UNDECLARED,
         source: SOURCE,
-        message: `${printedKindOf(m)}/${resource.name}: ${finding.message}`,
+        message: `${messageLead(m, resource.name)}${finding.message}`,
         data: { resource, filePath, path: finding.path },
       });
     }
@@ -329,11 +330,11 @@ export function ownSchemaChecks(world: OwnCheckWorld, m: ResourceManifest, decla
         : "";
     // A value type admitting text refuses one that does not read under its own
     // code, the reason already in the message.
-    const label = `${printedKindOf(m)}/${resource.name}: `;
+    const lead = messageLead(m, resource.name);
     const quote = (quoted: { quotedPlace?: QuotedPlace[] }) => (quoted.quotedPlace ? { quotedPlace: quoted.quotedPlace } : {});
     const textRefusal = valueTypeRefusalCode(issue);
     if (textRefusal !== undefined) {
-      const quoted = quotingIssue(label, issue, issue.path);
+      const quoted = quotingIssue(lead, issue, issue.path);
       push(
         {
           severity: DiagnosticSeverity.Error,
@@ -360,7 +361,7 @@ export function ownSchemaChecks(world: OwnCheckWorld, m: ResourceManifest, decla
             code: "HOST_PATH_UNTYPED_SOURCE",
             source: SOURCE,
             message:
-              `${printedKindOf(m)}/${resource.name}: '${issue.path}' is a Telo.HostPath, but !${written.engine} ` +
+              `${messageLead(m, resource.name)}'${issue.path}' is a Telo.HostPath, but !${written.engine} ` +
               `produces a plain string. ${HOST_PATH_SOURCES}${alsoAccepts(slotSchema)}`,
             data: { resource, filePath, path: issue.path },
           },
@@ -368,7 +369,7 @@ export function ownSchemaChecks(world: OwnCheckWorld, m: ResourceManifest, decla
         );
         continue;
       }
-      const quoted = quotingIssue(label, issue, issue.path, `.${alsoAccepts(slotSchema)}`);
+      const quoted = quotingIssue(lead, issue, issue.path, `.${alsoAccepts(slotSchema)}`);
       push(
         {
           severity: DiagnosticSeverity.Error,
@@ -387,7 +388,7 @@ export function ownSchemaChecks(world: OwnCheckWorld, m: ResourceManifest, decla
       );
       continue;
     }
-    const quoted = quotingIssue(label, issue, issue.path, hint);
+    const quoted = quotingIssue(lead, issue, issue.path, hint);
     push(
       {
         severity: DiagnosticSeverity.Error,

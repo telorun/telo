@@ -1,0 +1,30 @@
+# What a panel of a board shows; the boards know the abstract alone.
+kind: Telo.Library
+metadata: { name: Glyph }
+exports: { kinds: [Mark, Bar, Line] }
+---
+kind: Telo.Abstract
+metadata: { name: Mark }
+extends: Telo.Operation
+---
+kind: Telo.Definition
+metadata: { name: Bar, description: A bar per category. }
+extends: Self.Mark
+controllers: [pkg:telo/local/js?path=../controllers.mjs#Part]
+schema: { type: object, additionalProperties: false, properties: { tone: { $ref: "telo://Self/Tone" } } }
+---
+kind: Telo.Definition
+metadata: { name: Line }
+extends: Self.Bar
+controllers: [pkg:telo/local/js?path=../controllers.mjs#Part]
+schema: { type: object, properties: { overlay: { x-telo-ref: { kind: Self.Mark, use: dependency } } } }
+---
+kind: Telo.Definition
+metadata: { name: Withheld }
+extends: Self.Mark
+controllers: [pkg:telo/local/js?path=../controllers.mjs#Part]
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.JsonSchema
+metadata: { name: Tone }
+schema: { type: string, enum: [warm, cold] }

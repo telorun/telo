@@ -1,3 +1,4 @@
+import * as engine from "@telorun/cel";
 import * as source from "@telorun/message-format";
 import { build } from "esbuild";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
@@ -47,7 +48,7 @@ beforeAll(async () => {
         setup(build) {
           build.onResolve({ filter: /^@telorun\/cel$/ }, () => ({ path: "@telorun/cel", namespace: "engine" }));
           build.onLoad({ filter: /.*/, namespace: "engine" }, () => ({
-            contents: ["CelCompileError", "CelEnvironment", "CelEvaluationError", "celResultToPlainJson", "parseExpression", "registerFunctionCatalog", "representBySchema", "rootReferences"]
+            contents: Object.keys(engine)
               .map((name) => `export const ${name} = undefined;`)
               .join("\n"),
           }));
@@ -85,8 +86,9 @@ describe("the renderer entry as built", () => {
     expect(built).toMatch(/\/\*![^]*CLDR data \(Unicode CLDR, https:\/\/cldr\.unicode\.org\), used under this licence:[^]*SPDX-License-Identifier: Unicode-3\.0/);
   });
 
-  it("carries the licence notices of the highlighter, the markdown parser and the transcript's virtualizer it bundles", () => {
+  it("carries the licence notices of the highlighter, the markdown parser, the transcript's virtualizer and the chart engine's scales it bundles", () => {
     expect(built).toMatch(/\/\*![^]*highlight\.js 11[^]*BSD-3-Clause[^]*Copyright \(c\) 2006, Ivan Sagalaev[^]*Copyright \(c\) Titus Wormer/);
     expect(built).toMatch(/\/\*![^]*TanStack Virtual[^]*MIT[^]*Copyright \(c\) 2021-present Tanner Linsley/);
+    expect(built).toMatch(/\/\*![^]*d3-array[^]*ISC[^]*Copyright 2010-2026 Mike Bostock[^]*GeographicLib[^]*Copyright 2008-2012 Charles Karney/);
   });
 });

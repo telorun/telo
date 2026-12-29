@@ -1,0 +1,450 @@
+# What the wire examples leave out: a panel that fails among panels that do not, texts that follow
+# parameters, nested repeats, a draft drawn whole, who may do what, and requests that are refused.
+kind: Telo.Application
+metadata: { name: DashboardUiReadsTest, version: 1.0.0 }
+lang: en
+imports:
+  AcmeMaps: ../../visualization/tests/__fixtures__/acme-maps
+  AcmeMarks: ../../visualization/tests/__fixtures__/acme-marks
+  Assert: ../../assert
+  AuthBasic: ../../auth-basic
+  Authz: ../../authz
+  Crypto: ../../crypto
+  DashboardUi: ../
+  Dashboards: ../../dashboard
+  FailingPolicy: ../../dashboard/tests/__fixtures__/failing-policy
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  Identity: ../../identity
+  SavedStore: ../../dashboard/tests/__fixtures__/saved-store
+  SemanticLayer: ../../semantic-layer
+  SQLite: ../../sqlite
+  Timer: ../../timer
+  Ui: ../../ui
+  Visualization: ../../visualization
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+secrets: { hash: { env: DASHBOARD_UI_TEST_HASH, type: string, default: "$2a$04$pFpMFKqCC0YJE9WR.bQMueer1kBsU/n2NWc/qJTlfgrEuWHTfdP5m" } }
+translations: { catalogs: [!ref Ui.polishTranslations, !ref DashboardUi.polishTranslations, !ref figuresInPolish] }
+targets: [!ref SavedStore.migrate, !ref reads]
+---
+kind: Telo.JsonSchema
+metadata: { name: Sales }
+schema:
+  type: object
+  required: [region, seller, revenue]
+  additionalProperties: false
+  properties: { region: { type: string, title: Sales region }, seller: { type: string }, revenue: { type: [number, "null"] } }
+---
+kind: Telo.TextTranslations
+metadata: { name: figuresInPolish }
+lang: pl
+texts: [{ text: Sales region, translation: Region sprzedaży }, { text: Figures, context: numbers, translation: Liczby }, { text: Figures, context: people, translation: Postacie }]
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: sales }
+source:
+  kind: Telo.Sequence
+  steps: []
+  outputs:
+    rows:
+      - { region: East, seller: ada, amount: 1 }
+      - { region: North, seller: ada, amount: 100 }
+      - { region: North, seller: bob, amount: 60 }
+      - { region: South, seller: bob, amount: 40 }
+rows: !cel "result.rows"
+model: !ref Sales
+dimensions: { region: {}, seller: {} }
+measures: { revenue: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: amount } }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: slow }
+source: { kind: Telo.Sequence, steps: [{ name: wait, invoke: { kind: Timer.Delay }, inputs: { duration: 30s } }], outputs: { rows: [{ region: North, seller: ada, amount: 1 }] } }
+rows: !cel "result.rows"
+model: !ref Sales
+dimensions: { region: {}, seller: {} }
+measures: { revenue: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: amount } }
+limits: { duration: 1s }
+---
+kind: SQLite.Connection
+metadata: { name: askings }
+file: ":memory:"
+---
+# Writes down that it was asked.
+kind: SemanticLayer.RowsDataset
+metadata: { name: costs }
+source:
+  kind: Telo.Sequence
+  steps: [{ name: asked, invoke: { kind: SQLite.Command, connection: !ref askings }, inputs: { sql: INSERT INTO asked DEFAULT VALUES } }]
+  outputs: { rows: [{ region: North, seller: ada, amount: 1 }] }
+rows: !cel "result.rows"
+model: !ref Sales
+dimensions: { region: {}, seller: {} }
+measures: { revenue: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: amount } }
+---
+kind: Dashboards.Dashboard
+metadata: { name: figures }
+name: figures
+title: { text: Figures, context: numbers }
+parameters: { region: { type: string, default: North }, top: { type: integer } }
+filters: [{ dataset: !ref sales, dimension: region, operator: eq, parameter: region }]
+cells:
+  - columns: 6
+    panel:
+      kind: Dashboards.TabsPanel
+      name: more
+      tabs: [{ title: { text: "In {$region}", values: { region: !cel "parameters.region != null ? parameters.region : 'every region'" } }, cells: [{ panel: { kind: Dashboards.CompositePanel, name: hello, composite: { kind: Ui.View, content: { kind: Ui.Text, text: Hello } } } }] }]
+  - panel: { kind: Dashboards.TextPanel, name: note, description: Written by hand, text: { text: "Sold in **{$region}**.", values: { region: !cel "parameters.region != null ? parameters.region : 'every region'" } } }
+  - panel: { kind: Dashboards.ChartPanel, name: late, title: { text: "Late in {$region}", values: { region: !cel "parameters.region != null ? parameters.region : 'every region'" } }, description: Slowly, query: { dataset: !ref slow, measures: [revenue] }, chart: { kind: Visualization.Stat, value: !cel "row.revenue" } }
+  - panel:
+      kind: Dashboards.RepeatPanel
+      name: eachRegion
+      dataset: !ref sales
+      dimension: region
+      limit: 2
+      columns: 6
+      panel:
+        kind: Dashboards.RepeatPanel
+        name: eachSeller
+        title: { text: "{$region}", values: { region: !cel "repeat.region" } }
+        dataset: !ref sales
+        dimension: seller
+        panel:
+          kind: Dashboards.ChartPanel
+          name: sold
+          query: { dataset: !ref sales, measures: [revenue] }
+          chart: { kind: Visualization.Table, columns: [{ value: !cel "repeat.seller" }, { value: !cel "row.revenue" }] }
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+dashboards: [!ref figures]
+datasets: { sales: !ref sales, slow: !ref slow, costs: !ref costs }
+store: !ref SavedStore.store
+composites: { help: { kind: Ui.View, content: { kind: Ui.Text, text: Hello } } }
+marks: { lollipop: !ref AcmeMarks.lollipop }
+charts: { calendar: !ref AcmeMarks.calendar }
+shapes: { regions: !ref AcmeMaps.regions }
+# The password of each is s3cret. Eve may do nothing, Bob only looks, Cal edits with the sales alone, and Ada uses every entry.
+policy:
+  kind: Authz.CelPolicy
+  rules:
+    - { when: !cel "principal != null && principal.subject == 'ada'" }
+    - { when: !cel "principal != null && principal.subject == 'bob' && action != 'dashboards.edit' && !(action == 'dashboards.use' && resource.key == 'slow')" }
+    - { when: !cel "principal != null && principal.subject == 'cal' && !(action == 'dashboards.use' && resource.key != 'sales')" }
+---
+kind: Dashboards.Catalog
+metadata: { name: unjudged }
+dashboards: [!ref figures]
+policy: { kind: FailingPolicy.Policy }
+---
+kind: AuthBasic.Verifier
+metadata: { name: staff }
+realm: Figures
+passwords:
+  kind: Identity.PasswordVerifier
+  hasher: { kind: Crypto.PasswordHash, algorithm: bcrypt, parameters: { bcrypt: { cost: 4 } } }
+  lookups: [{ kind: Identity.DeclaredUsers, users: { ada: { passwordHash: &s3cret !cel "secrets.hash" }, bob: { passwordHash: *s3cret }, cal: { passwordHash: *s3cret }, eve: { passwordHash: *s3cret }, uncoded: { passwordHash: *s3cret } } }]
+---
+kind: HttpClient.Client
+metadata: { name: client }
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
+throwOnHttpError: false
+timeout: 300000
+---
+kind: HttpClient.Request
+metadata: { name: call }
+client: !ref client
+---
+kind: Telo.Sequence
+metadata: { name: reads }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts:
+      - { path: /api, mount: { kind: DashboardUi.Api, catalog: !ref catalog }, authentication: { verifiers: [{ verifier: !ref staff, from: { kind: Http.FromBasic } }] } }
+      - { path: /unjudged, mount: { kind: DashboardUi.Api, catalog: !ref unjudged }, authentication: { verifiers: [{ verifier: !ref staff, from: { kind: Http.FromBasic } }] } }
+targets: [!ref server]
+steps:
+  - { name: ada, value: { authorization: "Basic YWRhOnMzY3JldA==" } }
+  - { name: bob, value: { authorization: "Basic Ym9iOnMzY3JldA==" } }
+  - { name: eve, value: { authorization: "Basic ZXZlOnMzY3JldA==" } }
+  - { name: view, invoke: !ref call, inputs: { url: /api/dashboards/figures/view, headers: !cel "steps.bob.result" } }
+  - { name: note, invoke: !ref call, inputs: { url: /api/dashboards/figures/panels/note/view?parameters.region=, headers: !cel "steps.bob.result" } }
+  - { name: every, invoke: !ref call, inputs: { url: /api/dashboards/figures/panels/eachRegion/view?parameters.region=, headers: { authorization: "Basic Ym9iOnMzY3JldA==", accept-language: pl } } }
+  - { name: sellers, invoke: !ref call, inputs: { url: "/api/dashboards/figures/panels/eachRegion.eachSeller/view?repeat=%7B%22eachRegion%22%3A%22North%22%7D", headers: !cel "steps.bob.result" } }
+  - { name: nowhere, invoke: !ref call, inputs: { url: "/api/dashboards/figures/panels/eachRegion.eachSeller/view?parameters.region=West&repeat=%7B%22eachRegion%22%3A%22West%22%7D", headers: !cel "steps.bob.result" } }
+  - { name: late, invoke: !ref call, inputs: { url: /api/dashboards/figures/panels/late/rows, headers: !cel "steps.bob.result" } }
+  - name: shapes
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        # A tab whose title follows a parameter stands under the texts' query, and its content with it.
+        tabs: !cel "[steps.view.result.body.children[1].cells[0].content.children[0]].map(q, [q.query.url, q.query.query, q.content[0].type, q.content[0].tabs[0].text.values, q.content[0].tabs[0].children[0].cells[0].content.children[0].text.text])[0]"
+        # A chart writes its own title and description. While its rows are read or refused, texts reading parameters by themselves stand for them, none beside rows that stay.
+        chart: !cel "[steps.view.result.body.children[1].cells[2].content.children[0]].map(q, [q.query.schema.properties.parameters.required, q.query.query, q.content[0].title.values, q.content[0].description.text])[0]"
+        standing: !cel "[steps.view.result.body.children[1].cells[2].content.children[0]].map(q, [q.loading, q.failure].map(nodes, [nodes[0].query.url.path.value, nodes[0].content[0].text.values, nodes[0].content[0].style, nodes[1].text.text, nodes[1].style, size(nodes), nodes.map(node, node.?visible.?expression.orValue(''))]))[0]"
+        described: !cel "steps.view.result.body.children[1].cells[1].content.children[0].text.text"
+        # What a parameter decides is read apart, under a query that reads none and makes it known.
+        noteAt: !cel "[steps.view.result.body.children[1].cells[1].content.children[1]].map(q, [q.query.url.queryParams, q.query.query, q.content[0].type, q.content[0].url])[0]"
+        note: !cel "steps.note.result.body.children"
+        every: !cel "steps.every.result.body.children.map(n, n.type == 'text' ? [n.text.text, n.text.lang, n.style] : n.cells.map(c, [c.columns, c.compactColumns, c.content.children[0].text.text, c.content.children[1].content[0].children[0].url.queryParams.repeat.value]))"
+        sellers: !cel "steps.sellers.result.body.children[0].cells.map(c, c.content).map(n, [n.children[0].query.url.queryParams.repeat.value, n.children[0].content[0].chart.columns[0].value.expression])"
+        nowhere: !cel "steps.nowhere.result.body.children"
+        late: !cel "[steps.late.result.status, steps.late.result.body.code, steps.late.result.body.detail]"
+      expected:
+        tabs: [{ path: { value: /api/dashboards/figures/parameters }, pathParams: {}, queryParams: { parameters.region: { expression: query.region, chain: { root: query, path: [region] } } } }, { region: { type: string } }, tabs, { region: { expression: 'data.parameters.region != null ? data.parameters.region : "every region"' } }, Hello]
+        chart: [[region], { region: { type: string } }, { region: { expression: 'data.parameters.region != null ? data.parameters.region : "every region"' } }, Slowly]
+        standing:
+          - [/api/dashboards/figures/parameters, { region: { expression: 'data.parameters.region != null ? data.parameters.region : "every region"' } }, subheading, Slowly, muted, 3, ['', '', '']]
+          - [/api/dashboards/figures/parameters, { region: { expression: 'data.parameters.region != null ? data.parameters.region : "every region"' } }, subheading, Slowly, muted, 3, [data == null, data == null, '']]
+        described: Written by hand
+        noteAt:
+          - {}
+          - { region: { type: string } }
+          - fragment
+          - { path: { value: /api/dashboards/figures/panels/note/view }, pathParams: {}, queryParams: { parameters.region: { expression: query.region, chain: { root: query, path: [region] } } } }
+        note: [{ type: markdown, fill: false, value: { value: "Sold in **every region**." }, size: null }]
+        every: [[[6, 12, East, '{"eachRegion":"East"}'], [6, 12, North, '{"eachRegion":"North"}']], ["Liczba pokazanych pozycji: 2. Pozostałe pominięto.", und, muted]]
+        sellers: [['{"eachRegion":"North","eachRegion.eachSeller":"ada"}', '"ada"'], ['{"eachRegion":"North","eachRegion.eachSeller":"bob"}', '"bob"']]
+        nowhere: [{ type: text, fill: false, text: { set: Ui.Translations, key: nothingFound }, style: muted }]
+        late: [504, ERR_SEMANTIC_LAYER_TIMEOUT, The dataset slow did not answer within its limit of 1 s.]
+  - name: saved
+    invoke: !ref call
+    inputs:
+      url: /api/dashboards
+      method: POST
+      headers: !cel "steps.ada.result"
+      body:
+        document: |
+          kind: Dashboards.Dashboard
+          name: mixed
+          title: { text: Figures, context: people }
+          cells:
+            - panel: { kind: Dashboards.ChartPanel, name: open, query: { dataset: sales, measures: [revenue] }, chart: { kind: Visualization.Stat, value: !cel "row.revenue" } }
+            - panel: { kind: Dashboards.ChartPanel, name: closed, query: { dataset: slow, measures: [revenue] }, chart: { kind: Visualization.Stat, value: !cel "row.revenue" } }
+  - { name: mixed, invoke: !ref call, inputs: { url: /api/dashboards/mixed/view, headers: !cel "steps.bob.result" } }
+  - { name: open, invoke: !ref call, inputs: { url: /api/dashboards/mixed/panels/open/rows, headers: !cel "steps.bob.result" } }
+  - { name: closed, invoke: !ref call, inputs: { url: /api/dashboards/mixed/panels/closed/rows, headers: !cel "steps.bob.result" } }
+  - name: permitted
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        mixed: !cel "steps.mixed.result.body.children[1].cells.map(c, c.content.children[0].type)"
+        open: !cel "[steps.open.result.status, steps.open.result.body.rows]"
+        closed: !cel "[steps.closed.result.status, steps.closed.result.body.code]"
+      expected: { mixed: [query, query], open: [200, [{ revenue: 201 }]], closed: [403, ERR_DASHBOARD_FORBIDDEN] }
+  # Eve may not view: every route of a dashboard says so, and the list holds none.
+  - name: routes
+    value:
+      - { method: GET, url: /view }
+      - { method: GET, url: /parameters }
+      - { method: GET, url: /panels/open/view }
+      - { method: GET, url: /panels/open/rows }
+      - { method: GET, url: /controls/region/choices }
+      - { method: GET, url: "" }
+      - { method: GET, url: /versions }
+      - { method: GET, url: /versions/1 }
+      - { method: PUT, url: "", headers: { if-match: '"1"' }, body: { document: "kind: Dashboards.Dashboard\nname: mixed\ntitle: Eve\ncells: []\n" } }
+      - { method: PUT, url: "", body: { document: "kind: Dashboards.Dashboard\nname: mixed\ntitle: Eve\ncells: []\n" } }
+      - { method: DELETE, url: "", headers: { if-match: '"1"' } }
+      - { method: POST, url: /versions/1/restore, headers: { if-match: '"1"' } }
+  - { name: refused, value: [] }
+  - name: each
+    while: !cel "size(steps.refused.result) < size(steps.routes.result)"
+    do:
+      - { name: route, value: !cel "steps.routes.result[size(steps.refused.result)]" }
+      - name: asked
+        invoke: !ref call
+        inputs: !cel "{'url': '/api/dashboards/mixed' + steps.route.result.url, 'method': steps.route.result.method, 'headers': {'authorization': steps.eve.result.authorization, ?'if-match': steps.route.result.?headers['if-match']}, ?'body': steps.route.result.?body}"
+      - { name: refused, value: !cel "steps.refused.result + [[steps.asked.result.status, steps.asked.result.body.code]]" }
+  - { name: listed, invoke: !ref call, inputs: { url: /api/dashboards, headers: !cel "steps.eve.result" } }
+  - { name: unjudged, invoke: !ref call, inputs: { url: /unjudged/dashboards/figures/view, headers: { authorization: "Basic dW5jb2RlZDpzM2NyZXQ=" } } }
+  - name: forbidden
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { answers: !cel "distinct(steps.refused.result)", count: !cel "size(steps.refused.result)", listed: !cel "steps.listed.result.body", unjudged: !cel "steps.unjudged.result.body" }
+      expected:
+        answers: [[403, ERR_DASHBOARD_FORBIDDEN]]
+        count: 12
+        listed: { dashboards: [], next: null, permissions: { create: false } }
+        unjudged: { type: about:blank, title: Service Unavailable, status: 503, code: ERR_DASHBOARD_POLICY_UNAVAILABLE, detail: Whether you may do this could not be checked. Try again later. }
+  # A draft is one answer: parameters and rows written in, repeats expanded, and what fails in its place.
+  - name: draft
+    value: |
+      kind: Dashboards.Dashboard
+      name: draft
+      title: Draft
+      parameters: { region: { type: string, default: North }, late: { type: string } }
+      controls:
+        - { kind: Dashboards.ChoiceControl, parameter: region, dataset: sales, dimension: region }
+        - { kind: Dashboards.ChoiceControl, parameter: late, dataset: slow, dimension: region }
+      cells:
+        - panel:
+            kind: Dashboards.RepeatPanel
+            name: eachSeller
+            dataset: sales
+            dimension: seller
+            panel: { kind: Dashboards.ChartPanel, name: sold, title: { text: "{$seller}", values: { seller: !cel "repeat.seller" } }, query: { dataset: sales, measures: [revenue] }, chart: { kind: Visualization.Stat, value: !cel "row.revenue" } }
+        - panel: { kind: Dashboards.ChartPanel, name: late, title: Late, query: { dataset: slow, measures: [revenue] }, chart: { kind: Visualization.Stat, value: !cel "row.revenue" } }
+        - panel: { kind: Dashboards.ChartPanel, name: mistaken, query: { dataset: sales, measures: [profit] }, chart: { kind: Visualization.Stat, value: !cel "row.profit" } }
+        - panel: { kind: Dashboards.CompositePanel, name: help, title: { text: "Help for {$region}", values: { region: !cel "parameters.region != null ? parameters.region : 'every region'" } }, composite: help }
+  - { name: preview, invoke: !ref call, inputs: { url: /api/preview, method: POST, headers: !cel "steps.ada.result", body: { document: !cel "steps.draft.result", parameters: { region: South } } } }
+  - { name: badValue, invoke: !ref call, inputs: { url: /api/preview, method: POST, headers: !cel "steps.ada.result", body: { document: !cel "steps.draft.result", parameters: { regoin: South } } } }
+  - { name: whole, invoke: !ref call, inputs: { url: /api/preview, method: POST, headers: !cel "steps.ada.result", body: { document: "{ kind: Dashboards.Dashboard, name: draft, title: 1, cells: [] }" } } }
+  - { name: noEditor, invoke: !ref call, inputs: { url: /api/preview, method: POST, headers: !cel "steps.bob.result", body: { document: !cel "steps.draft.result" } } }
+  - { name: noUse, invoke: !ref call, inputs: { url: /api/preview, method: POST, headers: { authorization: "Basic Y2FsOnMzY3JldA==" }, body: { document: !cel "steps.draft.result" } } }
+  - name: drawn
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        repeated: !cel "steps.preview.result.body.children.filter(n, n.type == 'grid')[0].cells[0].content.children[0].cells.map(c, c.content).map(each, [each.children[0].title.text, each.children[0].rows.value])"
+        panels: !cel "steps.preview.result.body.children.filter(n, n.type == 'grid')[0].cells.map(c, c.content.children.filter(n, n.type in ['text', 'error']).map(n, n.type == 'text' ? n.text.text : n.code))"
+        issues: !cel "steps.preview.result.body.issues.map(i, i.pointer)"
+        badValue: !cel "[steps.badValue.result.status, steps.badValue.result.body.data.issues[0].pointer]"
+        whole: !cel "[steps.whole.result.status, steps.whole.result.body.code, steps.whole.result.body.data.issues[0].pointer]"
+        refused: !cel "[steps.noEditor.result.status, steps.noEditor.result.body.code]"
+        unoffered: !cel "[steps.noUse.result.body.children.map(n, n.type), steps.noUse.result.body.children[2].code, steps.noUse.result.body.children[1].schema.properties]"
+        unused: !cel "steps.noUse.result.body.children.filter(n, n.type == 'grid')[0].cells[1].content.children.filter(n, n.type == 'error').map(n, n.code)"
+      expected:
+        repeated: [[ada, [{ revenue: 101 }]], [bob, [{ revenue: 100 }]]]
+        panels: [[], [Late, ERR_SEMANTIC_LAYER_TIMEOUT], [ERR_DASHBOARD_INVALID], [Help for South, This part is drawn when the dashboard is opened.]]
+        issues: [/cells/2/panel/query/measures/0]
+        badValue: [400, /body/parameters/regoin]
+        whole: [422, ERR_DASHBOARD_INVALID, /title]
+        refused: [403, ERR_DASHBOARD_FORBIDDEN]
+        # A dataset one may not use is refused where its panel stands.
+        unused: [ERR_DASHBOARD_FORBIDDEN]
+        # So is a control offering its values, beneath the form, whose field then takes any.
+        unoffered: [[text, form, error, grid], ERR_DASHBOARD_FORBIDDEN, { region: { type: string, default: North, enum: [East, North, South] }, late: { type: string } }]
+  # In a draft, what its editor may not use is refused where it stands and never asked; saving it is refused whole.
+  - name: judged
+    value: |
+      kind: Dashboards.Dashboard
+      name: judged
+      title: Judged
+      parameters: { region: { type: string } }
+      controls: [{ kind: Dashboards.ChoiceControl, parameter: region, dataset: costs, dimension: region }]
+      cells:
+        - panel: { kind: Dashboards.ChartPanel, name: open, query: { dataset: sales, measures: [revenue] }, chart: { kind: Visualization.Stat, value: !cel "row.revenue" } }
+        - panel: { kind: Dashboards.ChartPanel, name: closed, query: { dataset: costs, measures: [revenue] }, chart: { kind: Visualization.Stat, value: !cel "row.revenue" } }
+        - panel: { kind: Dashboards.CompositePanel, name: help, composite: help }
+        - panel: { kind: Dashboards.ChartPanel, name: mark, query: { dataset: sales, dimensions: [region], measures: [revenue] }, chart: { kind: Visualization.Plot, marks: [{ kind: Visualization.CustomMark, mark: lollipop, channels: { x: { value: !cel "row.region" }, y: { value: !cel "row.revenue" } } }] } }
+        - panel: { kind: Dashboards.ChartPanel, name: chart, query: { dataset: sales, dimensions: [region], measures: [revenue] }, chart: { kind: Visualization.CustomChart, chart: calendar, channels: { value: { value: !cel "row.revenue" } } } }
+        - panel: { kind: Dashboards.ChartPanel, name: map, query: { dataset: sales, dimensions: [region], measures: [revenue] }, chart: { kind: Visualization.Plot, coordinates: { kind: Visualization.GeographicCoordinates }, marks: [{ kind: Visualization.ShapeMark, shapes: regions, key: !cel "row.region" }] } }
+  - { name: askable, invoke: { kind: SQLite.Command, connection: !ref askings }, inputs: { sql: CREATE TABLE asked (id INTEGER PRIMARY KEY) } }
+  - { name: calDraws, invoke: !ref call, inputs: { url: /api/preview, method: POST, headers: { authorization: "Basic Y2FsOnMzY3JldA==" }, body: { document: !cel "steps.judged.result" } } }
+  - { name: calSaves, invoke: !ref call, inputs: { url: /api/dashboards, method: POST, headers: { authorization: "Basic Y2FsOnMzY3JldA==" }, body: { document: !cel "steps.judged.result" } } }
+  # Neither saving a dashboard nor listing it asks what its panels show.
+  - { name: adaSaves, invoke: !ref call, inputs: { url: /api/dashboards, method: POST, headers: !cel "steps.ada.result", body: { document: !cel "steps.judged.result" } } }
+  - { name: polishList, invoke: !ref call, inputs: { url: /api/dashboards, headers: &polishAda { authorization: "Basic YWRhOnMzY3JldA==", accept-language: pl } } }
+  - { name: unasked, invoke: { kind: SQLite.Query, connection: !ref askings }, inputs: { sql: SELECT count(*) AS times FROM asked } }
+  - { name: adaDraws, invoke: !ref call, inputs: { url: /api/preview, method: POST, headers: !cel "steps.ada.result", body: { document: !cel "steps.judged.result" } } }
+  - { name: askedOf, invoke: { kind: SQLite.Query, connection: !ref askings }, inputs: { sql: SELECT count(*) AS times FROM asked } }
+  - name: refusedInPlace
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        status: !cel "steps.calDraws.result.status"
+        control: !cel "steps.calDraws.result.body.children[2].code"
+        panels: !cel "steps.calDraws.result.body.children[3].cells.map(c, c.content.children[0]).map(n, n.type == 'error' ? n.code : n.rows.value)"
+        saved: !cel "[steps.calSaves.result.status, steps.calSaves.result.body.code]"
+        allowed: !cel "steps.adaDraws.result.body.children[2].cells.map(c, c.content.children[0].type)"
+        listed: !cel "[steps.adaSaves.result.status, steps.polishList.result.body.dashboards.map(d, d.dashboard)]"
+        asked: !cel "[steps.unasked.result.rows[0].times == 0, steps.askedOf.result.rows[0].times > 0]"
+      expected:
+        status: 200
+        control: ERR_DASHBOARD_FORBIDDEN
+        panels: [[{ revenue: 201 }], ERR_DASHBOARD_FORBIDDEN, ERR_DASHBOARD_FORBIDDEN, ERR_DASHBOARD_FORBIDDEN, ERR_DASHBOARD_FORBIDDEN, ERR_DASHBOARD_FORBIDDEN]
+        allowed: [chart, chart, text, chart, chart, chart]
+        listed: [201, [figures, judged, mixed]]
+        saved: [403, ERR_DASHBOARD_FORBIDDEN]
+        asked: [true, true]
+  # A dashboard is called the same in a list, over its page and in a report, declared or saved: by the words of its own context.
+  - { name: polishDeclared, invoke: !ref call, inputs: { url: /api/dashboards/figures/view, headers: *polishAda } }
+  - { name: polishSaved, invoke: !ref call, inputs: { url: /api/dashboards/mixed/view, headers: *polishAda } }
+  - { name: drawnDeclared, invoke: { kind: Dashboards.RenderDashboard, catalog: !ref catalog }, inputs: { dashboard: figures, principal: !cel "SavedStore.caller('user', null, 'ada')", locale: pl } }
+  - { name: drawnSaved, invoke: { kind: Dashboards.RenderDashboard, catalog: !ref catalog }, inputs: { dashboard: mixed, principal: !cel "SavedStore.caller('user', null, 'ada')", locale: pl } }
+  - name: called
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        listed: !cel "steps.polishList.result.body.dashboards.map(d, [d.dashboard, d.title])"
+        headed: !cel "[steps.polishDeclared, steps.polishSaved].map(s, s.result.body.children[0].text.text)"
+        drawn: !cel "[steps.drawnDeclared.result.title, steps.drawnSaved.result.title]"
+      expected:
+        listed: [[figures, Liczby], [judged, Judged], [mixed, Postacie]]
+        headed: [Liczby, Postacie]
+        drawn: [Liczby, Postacie]
+  # The forms of an editor are in its reader's language, the application's own words among them.
+  - { name: polish, invoke: !ref call, inputs: { url: /api/kinds, headers: *polishAda } }
+  - { name: english, invoke: !ref call, inputs: { url: /api/kinds, headers: !cel "steps.bob.result" } }
+  - name: worded
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel >-
+        [steps.polish, steps.english].map(s, s.result.body).map(b,
+          { 'kind': b.kinds.filter(k, k.kind == 'Dashboards.ChartPanel')[0].title,
+            'fields': b.kinds.filter(k, k.kind == 'Dashboards.ChoiceControl')[0].schema.properties.transformMap(name, field, name in ['dataset', 'dimension'], field.title),
+            'channel': b.kinds.filter(k, k.kind == 'Visualization.IntervalSelection')[0].schema.properties.channel.oneOf,
+            'dimensions': b.datasets.filter(d, d.key == 'sales')[0].dimensions })
+      expected:
+        - kind: Panel wykresu
+          fields: { dataset: Zbiór danych, dimension: Wymiar }
+          channel: [{ const: x, title: Oś pozioma }, { const: "y", title: Oś pionowa }]
+          dimensions: [{ name: region, title: Region sprzedaży, type: text }, { name: seller, title: seller, type: text }]
+        - kind: Chart panel
+          fields: { dataset: Dataset, dimension: Dimension }
+          channel: [{ const: x, title: Horizontal axis }, { const: "y", title: Vertical axis }]
+          dimensions: [{ name: region, title: Sales region, type: text }, { name: seller, title: seller, type: text }]
+  # Who may change what is told beside what they read, which no cache keeps.
+  - { name: adaList, invoke: !ref call, inputs: { url: /api/dashboards, headers: !cel "steps.ada.result" } }
+  - { name: bobList, invoke: !ref call, inputs: { url: /api/dashboards, headers: !cel "steps.bob.result" } }
+  - { name: adaSaved, invoke: !ref call, inputs: { url: /api/dashboards/mixed, headers: !cel "steps.ada.result" } }
+  - { name: bobSaved, invoke: !ref call, inputs: { url: /api/dashboards/mixed, headers: !cel "steps.bob.result" } }
+  - { name: adaDeclared, invoke: !ref call, inputs: { url: /api/dashboards/figures, headers: !cel "steps.ada.result" } }
+  - name: allowed
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        permissions: !cel "[steps.adaList, steps.bobList, steps.adaSaved, steps.bobSaved, steps.adaDeclared].map(s, s.result.body.permissions)"
+        kept: !cel "distinct([steps.adaList, steps.adaSaved, steps.adaDeclared, steps.english, steps.mixed, steps.open, steps.view, steps.note].map(s, [s.result.headers['cache-control'], 'allow' in s.result.headers]))"
+      expected:
+        permissions: [{ create: true }, { create: false }, { create: true, edit: true }, { create: false, edit: false }, { create: true, edit: false }]
+        kept: [[no-store, false]]
+  # What a request may not say.
+  - { name: unknownKey, invoke: !ref call, inputs: { url: /api/dashboards/figures/panels/late/rows?query=all, headers: !cel "steps.bob.result" } }
+  - { name: unknownParameter, invoke: !ref call, inputs: { url: /api/dashboards/figures/panels/late/rows?parameters.regoin=North, headers: !cel "steps.bob.result" } }
+  - { name: noObject, invoke: !ref call, inputs: { url: "/api/dashboards/figures/panels/eachRegion.eachSeller.sold/rows?repeat=North", headers: !cel "steps.bob.result" } }
+  - { name: halfRepeat, invoke: !ref call, inputs: { url: "/api/dashboards/figures/panels/eachRegion.eachSeller.sold/rows?repeat=%7B%22eachRegion%22%3A%22North%22%7D", headers: !cel "steps.bob.result" } }
+  - { name: unversioned, invoke: !ref call, inputs: { url: /api/dashboards/mixed, method: DELETE, headers: !cel "steps.ada.result" } }
+  - { name: nameless, invoke: !ref call, inputs: { url: /api/dashboards, method: POST, headers: !cel "steps.ada.result", body: { document: "title: x" } } }
+  # A text that is no document at all, by POST as by PUT, and one that is too large.
+  - { name: broken, invoke: !ref call, inputs: { url: /api/dashboards, method: POST, headers: !cel "steps.ada.result", body: { document: "{ kind: Dashboards.Dashboard" } } }
+  - { name: tooLarge, invoke: !ref call, inputs: { url: /api/dashboards, method: POST, headers: !cel "steps.ada.result", body: { document: !cel "range(262145).map(n, ' ').join('')" } } }
+  - { name: noVersion, invoke: !ref call, inputs: { url: /api/dashboards/figures/view?version=1, headers: !cel "steps.bob.result" } }
+  - { name: badCursor, invoke: !ref call, inputs: { url: /api/dashboards?cursor=%20, headers: !cel "steps.bob.result" } }
+  - name: refusals
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        unknownKey: !cel "[steps.unknownKey.result.status, steps.unknownKey.result.body.data.issues[0]]"
+        unknownParameter: !cel "[steps.unknownParameter.result.status, steps.unknownParameter.result.body.data.issues[0]]"
+        noObject: !cel "[steps.noObject.result.status, steps.noObject.result.body.data.issues[0]]"
+        halfRepeat: !cel "[steps.halfRepeat.result.status, steps.halfRepeat.result.body.data.issues[0]]"
+        unversioned: !cel "[steps.unversioned.result.status, steps.unversioned.result.body.data.issues[0]]"
+        nameless: !cel "[steps.nameless.result.status, steps.nameless.result.body.data.issues[0]]"
+        broken: !cel "[steps.broken.result.status, steps.broken.result.body.data.issues.map(i, [i.pointer, i.code])]"
+        tooLarge: !cel "[steps.tooLarge.result.status, steps.tooLarge.result.body.code, steps.tooLarge.result.body.detail, steps.tooLarge.result.body.data]"
+        noVersion: !cel "[steps.noVersion.result.status, steps.noVersion.result.body.code]"
+        badCursor: !cel "[steps.badCursor.result.status, steps.badCursor.result.body.code]"
+      expected:
+        unknownKey: [400, { pointer: /query/query, keyword: additionalProperties, params: { additionalProperty: query } }]
+        unknownParameter: [400, { pointer: /query/parameters.regoin, keyword: additionalProperties, params: { additionalProperty: regoin } }]
+        noObject: [400, { pointer: /query/repeat, keyword: type, params: { type: object } }]
+        halfRepeat: [400, { pointer: /query/repeat/eachRegion.eachSeller, keyword: required, params: { missingProperty: eachRegion.eachSeller } }]
+        unversioned: [400, { pointer: /headers/if-match, keyword: required, params: { missingProperty: if-match } }]
+        nameless: [400, { pointer: /body/document, keyword: required, params: { missingProperty: name } }]
+        broken: [422, [["", MANIFEST_PARSE_FAILED]]]
+        tooLarge: [413, ERR_DASHBOARD_LIMIT_EXCEEDED, "The dashboard's document is larger than 256 KiB. Split it into several.", { limit: bytes, maximum: 262144, actual: 262145 }]
+        noVersion: [404, ERR_DASHBOARD_NOT_FOUND]
+        badCursor: [400, ERR_DASHBOARD_CURSOR_INVALID]

@@ -1,0 +1,91 @@
+# What a dataset is refused for before anything asks it (a name its model lacks, a figure that
+# may be empty and is typed as if it never were, a type none can hold, a measure computed from ones that give none,
+# two datasets under one name in a cache, SQL where rows are read), and then what a question is.
+kind: Telo.Application
+metadata: { name: DatasetRefusals, version: 1.0.0 }
+imports: { Assert: ../../assert }
+targets: [!ref datasets, !ref questions, !ref accepted]
+---
+kind: Assert.Manifest
+metadata: { name: datasets }
+source: ./__fixtures__/refused/datasets.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: "SampleData.RowsDataset/misspeltDimension: declares regoin as a dimension or measure, and `model` has no such property"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "SampleData.RowsDataset/totalNotNullable at 'measures.total': fills 'total', whose type in `model` does not admit null"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "SampleData.RowsDataset/unheldTypes: gives 'tags', 'sizes' a type in `model` that no dataset can hold"
+    - { code: VALUE_UNKNOWN, message: 'SampleData.RowsDataset/misspeltNames: "orderedOn" is not one of region' }
+    - { code: VALUE_UNKNOWN, message: 'SampleData.RowsDataset/misspeltNames: "contry" is not one of region' }
+    - code: REFERRER_RULE_VIOLATED
+      message: "SampleData.RowsDataset/ratioOfNothing at 'measures.revenue': required by SemanticLayer.RatioMeasure — divides measures the dataset does not declare"
+    - code: REFERRER_RULE_VIOLATED
+      message: "SampleData.RowsDataset/cumulativeOverNothing at 'measures.revenue': required by SemanticLayer.CumulativeMeasure — adds up a measure, or along a dimension, the dataset does not declare"
+    - { code: CEL_NULLABLE_ACCESS, message: "SampleData.RowsDataset/unguardedPrincipal: !cel: 'principal' may be null" }
+    - code: RESOURCE_RULE_VIOLATED
+      message: "SampleData.RowsDataset/timeOfText: names 'region' as its `timeDimension`, which is no date or time"
+    - code: REFERRER_RULE_VIOLATED
+      message: "SampleData.RowsDataset/addedAlongText at 'measures.ordersToDate': required by SemanticLayer.CumulativeMeasure — adds up along a dimension that is no date or time"
+    - code: REFERRER_RULE_VIOLATED
+      message: "SampleData.RowsDataset/ratioOfItself at 'measures.figure': required by SemanticLayer.RatioMeasure — divides a ratio, or by one"
+    - code: REFERRER_RULE_VIOLATED
+      message: "SampleData.RowsDataset/ratiosOfEachOther at 'measures.averageOrder': required by SemanticLayer.RatioMeasure — divides a ratio, or by one"
+    - code: REFERRER_RULE_VIOLATED
+      message: "SampleData.RowsDataset/ratiosOfEachOther at 'measures.figure': required by SemanticLayer.RatioMeasure — divides a ratio, or by one"
+    - code: REFERRER_RULE_VIOLATED
+      message: "SampleData.RowsDataset/addedAverage at 'measures.ordersToDate': required by SemanticLayer.CumulativeMeasure — adds up figures that have no sum"
+    - code: REFERRER_RULE_VIOLATED
+      message: "SampleData.RowsDataset/addedSmallest at 'measures.ordersToDate': required by SemanticLayer.CumulativeMeasure — adds up figures that have no sum"
+    - code: REFERRER_RULE_VIOLATED
+      message: "SampleData.RowsDataset/addedLargest at 'measures.ordersToDate': required by SemanticLayer.CumulativeMeasure — adds up figures that have no sum"
+    - code: REFERRER_RULE_VIOLATED
+      message: "SampleData.RowsDataset/addedRatio at 'measures.ordersToDate': required by SemanticLayer.CumulativeMeasure — adds up figures that have no sum"
+    - code: REFERRER_RULE_VIOLATED
+      message: "SampleData.RowsDataset/addedCumulative at 'measures.ordersToDate': required by SemanticLayer.CumulativeMeasure — adds up figures that have no sum"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "SampleData.RowsDataset/namedOnce: keeps its answers under the name 'orders', which another dataset on this store already uses"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "SampleData.RowsDataset/namedTwice: keeps its answers under the name 'orders', which another dataset on this store already uses"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "SemanticLayer.RowsDataset/sqlDimension at 'dimensions.region': gives the dimension 'region' a `field` that is no name"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "SemanticLayer.RowsDataset/sqlMeasure at 'measures.revenue': gives the measure 'revenue' a `field` that is no name"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "SemanticLayer.RowsDataset/sqlNamedMeasure at 'measures.figure': gives the measure 'figure' a `field` that is no name"
+---
+kind: Assert.Manifest
+metadata: { name: questions }
+source: ./__fixtures__/refused/questions.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: "SemanticLayer.Query/tooWide: asks for more dimensions or measures"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "SemanticLayer.Evaluate/tooWideSamples: asks for more dimensions"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "SemanticLayer.Query/tooManyMeasures: asks for more dimensions or measures"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "SemanticLayer.Query/sortedByAnother: sorts by a name the question does not ask for"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "SemanticLayer.Query/grainOfAnother: gives a grain to a dimension it does not group by"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "SemanticLayer.Query/grainOfText: gives a grain to a dimension it does not group by, or to one that is no date or time"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "SemanticLayer.Query/comparedByText: compares along 'region', which is no date or time"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "SemanticLayer.Query/comparedInstants: compares along 'orderedAt', which it groups by as single instants"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "SemanticLayer.Evaluate/windowOfNoTime: reads a window of a dataset that has no `timeDimension`"
+    - { code: VALUE_UNKNOWN, message: 'SemanticLayer.Query/misspelt: "regoin" is not one of orderId, orderedAt, region' }
+    - { code: SCHEMA_VIOLATION, message: "SemanticLayer.Query/zoned: / must NOT have additional properties ('timeZone' is not allowed)" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "/ is missing required property 'principal'" }
+    - { code: CEL_UNKNOWN_FIELD, message: '"revenue" is not declared here (declared: region)' }
+---
+# A ratio of two running totals, one of them over a measure of another module's kind, and
+# fields whose names are computed; every type a field can have; and compared times with a grain.
+kind: Assert.Manifest
+metadata: { name: accepted }
+source: ./__fixtures__/refused/accepted.yaml
+expect: {}

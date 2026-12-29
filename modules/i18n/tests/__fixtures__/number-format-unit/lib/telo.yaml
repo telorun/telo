@@ -1,0 +1,19 @@
+# A kind holding a number format where an author writes one.
+kind: Telo.Library
+metadata: { name: Figures, version: 1.0.0 }
+imports: { I18n: ../../../../ }
+exports: { kinds: [Figure] }
+---
+kind: Telo.Definition
+metadata: { name: Figure }
+extends: Telo.Operation
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    format: { $ref: "telo://I18n/NumberFormat", x-telo-eval: compile }
+resources:
+  - kind: Telo.Value
+    metadata: { name: format }
+    value: !cel "self.format"
+invoke: !ref format

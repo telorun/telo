@@ -38,6 +38,12 @@ export interface RawSample {
   f?: number;
   h?: FloatHistogram;
   stale?: boolean;
+  /** When the counter this sample totals started (ms), where the source says it. */
+  start?: number;
+  /** On a delta series, the point's own value: what it added to the running total `f` or `h`. */
+  added?: number | FloatHistogram;
+  /** A sample an evaluation over a window does not count, though it stands before the next. */
+  skipped?: boolean;
 }
 
 export interface RawSeries {

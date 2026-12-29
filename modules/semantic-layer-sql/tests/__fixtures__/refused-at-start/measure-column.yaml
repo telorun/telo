@@ -1,0 +1,28 @@
+# The kind of the table shows its author no `columns`, so only the live table says what it has.
+kind: Telo.Application
+metadata: { name: HiddenMeasureColumn, version: 1.0.0 }
+imports: { SQLite: ../../../../sqlite, SemanticLayer: ../../../../semantic-layer, SemanticLayerSql: ../../.., HiddenColumns: ../hidden-columns }
+targets: []
+---
+kind: SQLite.Connection
+metadata: { name: db }
+---
+kind: HiddenColumns.LedgerTable
+metadata: { name: orders }
+table: ledger
+---
+kind: SQLite.Schema
+metadata: { name: tables }
+connection: !ref db
+tables: [!ref orders]
+---
+kind: SemanticLayerSql.TableDataset
+metadata: { name: entries }
+connection: !ref db
+schema: !ref tables
+table: !ref orders
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { account: { type: string }, settlers: { type: integer } } }
+dimensions: { account: {} }
+measures: { settlers: { kind: SemanticLayer.AggregateMeasure, aggregate: count, field: settled_by } }

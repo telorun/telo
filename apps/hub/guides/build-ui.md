@@ -1,6 +1,6 @@
 # Building a user interface
 
-`ui` is the vocabulary (pages, listings, forms, actions, filters, surfaces);
+`ui` is the vocabulary;
 `ui-react` a renderer serving it as data to a prebuilt React app.
 
 Rules:
@@ -87,9 +87,8 @@ List a `Telo.OpenUrl` after the server in `targets:`, its `url` `!cel
   router (no layout) beside a mount at `/` of the router with the chrome.
   `notFound` names a page, drawn at any unknown path. Layout regions withhold
   `params`/`query`.
-- A `Ui.Pane` (chrome answering one node) stands in a region as any element
-  does. `Ui.Navbar { title?, start?, end?, navigation, placement? }` is the
-  header row (`placement`: `Ui.HeaderNavigation` default, `Ui.OverlayNavigation`,
+- A `Ui.Pane` (chrome answering one node) stands in a region. `Ui.Navbar { title?, start?, end?,
+  navigation, placement? }` is the header row (`placement`: `Ui.HeaderNavigation` default, `Ui.OverlayNavigation`,
   `Ui.TabBarNavigation`). `Ui.NavigationColumn { navigation, state? }` in an
   aside is a column, a rail when folded.
 - A path segment may be a variable: `/reviews/{id}` (a literal wins); the
@@ -111,19 +110,20 @@ List a `Telo.OpenUrl` after the server in `targets:`, its `url` `!cel
 
 ### Nodes
 
-A page's `children` are elements, each written inline or by `!ref`; another
-module's kind stands wherever these do:
+Page `children` are elements, inline or `!ref`; other modules' kinds too:
 
 | Kind | Fields |
 | --- | --- |
 | `Ui.Box`, `Ui.Stack`, `Ui.Columns` | `children`, `press?` |
+| `Ui.Grid` | `cells: [{ content, columns?, compactColumns? }]` |
+| `Ui.Collapsible` | `text`, `children`, `open?` (folded: unread) |
 | `Ui.Text`, `Ui.Badge` | `text` |
 | `Ui.Link` | `text`, `to`, `button` (`Ui.TextButton` / `Ui.IconButton` draws a button) |
 | `Ui.Menu` | `text`, `items: [{ text, to, style?, when?, visible? }]` |
 | `Ui.Tabs` | `tabs: [{ text, children, when? }]`, `address?` (keeps the tab in the address) |
 | `Ui.Image`, `Ui.Svg` | `src` / `markup`, `alt` (required, may be empty) |
 | `Ui.Value` | `value` (`!cel`), `text?`, `to?` — one value, presented as its schema says |
-| `Ui.Time` | `value` (a `!cel` date string), `relative?`, `timeZone?`, `to?` |
+| `Ui.Time` | `value` (`!cel` date string), `relative?`, `timeZone?`, `to?` |
 | `Ui.List` | `rows` (`!cel`), `columns: [{ header?, content, visible?, style? }]` (`content` any element over `row`), `heading?`, `rowStyle?` |
 | `Ui.Markdown` | `value` (a `!cel` string), `annotations?` |
 | `Ui.Button` | `action`, `button?` |
@@ -131,11 +131,11 @@ module's kind stands wherever these do:
 | `Ui.CommandButton` | `command` (a root's command: `!path "chat.stop"`), `text`, `button?` |
 | `Ui.QueryView` | `query` (a `Ui.Query`), `content` (over `data`), `loading?`, `failure?` |
 
-These kinds take `style` (not `Ui.Tabs`; one or a list of `title`,
+They take `style` (not `Ui.Tabs`; one or a list of `title`,
 `heading`, `subheading`, `muted`, `strong`, `accent`, `danger`, `warning`, `success`),
 `when` (a boolean: is the node delivered, decided on the server),
 `visible` (a boolean `!cel` deciding in the browser whether it is drawn) and `fill: true` (reach the page's bottom; the innermost
-filling node scrolls; not on menu items). Any other element takes none: wrap it
+filling node scrolls; not on menu items). Others take none: wrap
 in `{ kind: Ui.Placement, element: !ref x, style: muted }`. An element
 reads every root bound where it is placed (`data`, `row`) undeclared, so a
 library exports a kind, never an instance, where it reads one.
@@ -217,11 +217,10 @@ does; left out, what `edit` does).
 - Layouts: `Ui.TableLayout` (`columns`), `Ui.ListLayout`, `Ui.CardLayout`
   (`content`, `size`), `Ui.BoardLayout` (`groups`), `Ui.CalendarLayout` and
   `Ui.TimelineLayout` (`span: { start, end? }`), `Ui.TreeLayout` (`parent`),
-  each with `content`, `move`; only its own keys.
+  each with `content`, `move`.
 - A table's `columns`: property names (read-only) or `Ui.TableColumn` kinds, `Ui.ValueColumn` (`value`, `to?`), `Ui.ComponentColumn` (`cell`), `Ui.FieldColumn` (`field`: a property or a field kind, no `value`). Other layouts take `fields: [...]`. Inline fields send a merge `PATCH` via `schemas.update` (object and key–value fields from a popover); files are refused.
 - `groups: { property, values: all | present }` reads one list per value;
-  `present` uses facets; `span` and `parent` become range and parent
-  filters. `telo check` refuses a layout the collection cannot serve (unknown property or filter). `Ui.ListLayout` takes `frame` (`framed` | `flush`).
+  `telo check` refuses a layout the collection cannot serve (unknown property or filter).
 - `move` is a `Ui.Move` over `row` and `to`: dragging runs it.
 - A `value`, a style rule's `by` or a `props` entry is a `!cel` over `row`; a
   data-dependent style is `{ by, cases, default? }`.
@@ -289,9 +288,8 @@ content: !ref taskList
 
 **Date ranges.** `Ui.DateRangePresets` is a catalogue a bar and a form share:
 `items: [{ name, label, from?, to? }]`, `default?`, `initialPins?`, `weekStart?`,
-`state?`. A bound is a day or `{ period: day | week | month | quarter | halfYear | year, offset? }`
-(`from` the period's first day, `to` its last; omitted is open). A control holds
-an item by `name`.
+`state?`. A bound is a day or `{ period: minute | hour | day | week | month | quarter | halfYear | year, offset? }`
+(`from` the period's first day, `to` its last; omitted is open).
 
 `Ui.DateRangeFilter` sends `gte`/`lte` over a `date` and `gte`/`lt` over a
 `date-time`: the collection declares both pairs, and no plain `gte` / `lte` of
@@ -299,6 +297,16 @@ that property joins it. A bar
 preset sets it with `{ property, value: thisMonth }`. A form's `Ui.DateRangeField`
 takes `presets`, `default`, `maximumLength: { unit, count }`, `weekNumbers`, as does
 `Ui.DateRangeFilter`.
+
+## Charts and dashboards
+
+`Ui.Chart` draws a page's rows (`title`, `model`, `rows`, `chart`) as any
+`Visualization.Chart`; `to` opens the pressed row's page; a scale's `domain: {
+min: !cel "query.from", max: !cel "query.to" }` keeps the asked period.
+
+For dashboards, use `DashboardUi.DashboardPages`, or
+`DashboardUi.View` on your own page, over a `Dashboards.Catalog` served by
+`DashboardUi.Api`. Never hand-build one.
 
 ## Forms and where they open — `Ui.Form` and surfaces
 
@@ -364,6 +372,11 @@ edit: { to: { kind: Ui.OpenPage, page: !ref taskPage, pathParams: { id: !cel "ro
   reload, `compact` is the overlay below `compactBelow`.
 - **`ui` owns every default.** Leave a key out; never restate a default.
 
+**Page filters**: a `Ui.Form` with `parameters: { region: region, period:
+{ from: from, to: to } }` and no `record` keeps its values in the address; read
+them as `form` in a `Ui.Query`, not as `query`. `Ui.EndpointOptions` offers what
+a route answers (`{ choices, next }`).
+
 ## Writes — `Ui.Mutation` and its calls
 
 `Ui.Mutation` is a write and draws nothing: `inputModel`, `outputModel?`,
@@ -383,7 +396,6 @@ takes the JSON Schema inline (a `!ref` there fails at boot): keep it equal to
 - After a 2xx the url and `invalidates` targets are announced; every reader of
   exactly that path (`Ui.Query`, `Ui.Listing`, `Ui.Chat`) reads again. A
   segment may be `*` (one) or `**` (any).
-- Writes naming a common path (a `PUT`/`PATCH`/`DELETE` url, an `invalidates` entry) go one at a time.
 
 A **call** runs one where placed: `Ui.MutationCall` is `{ mutation,
 inputs, label, confirm?, prompt?, enabled?, onSuccess?, onFailure?, result?, failure? }` —
@@ -429,8 +441,8 @@ drop anywhere on the window reaches it. The write is sent as
 with `Multipart.Decoder`. A file is never kept or autosaved, and sits only at the
 input's top level.
 
-A `Ui.Query` or `Ui.Listing` with `form: !ref f` reads the form's settled valid
-record as `form` (`body: { period: !cel "form.period" }`).
+A `Ui.Query` or `Ui.Listing` with `form: !ref f` reads the settled valid form as
+`form` (`body: { period: !cel "form.period" }`).
 
 ## Reads and conditions — `Ui.Query`
 
@@ -456,14 +468,14 @@ by a `Ui.QueryView`. A sign-in gate is an inline query plus conditions:
 - `input: { method?, model, body }` sends `body`, a map or list of `!cel` leaves
   over `query` / `params` or literals typed by `input.model` (a null drops its member), as `QUERY` (route `method: QUERY`) or `POST`.
 - `visible` on the node (over `query`) holds back drawing and reading.
-- `loading` / `failure` left out, `ui` fills them. `reloadEvery: 30s` (at least
+- `reloadEvery: 30s` (at least
   `5s`; also on `Ui.Listing`) reads on a timer, `reloadOn: [focus]` on focus,
   `[unauthorized]` on a 401 in the node's trees.
 - A condition is CEL over the roots in scope, run in the browser and
   checked before the app runs: pure functions pass; hashes, `now()`, `uuidv4()`, `secrets`, `resources` and
   `request` are refused. A null or missing member is nothing; any other failure
   draws a quiet "Unavailable".
-- Roots: `data` (a query's `content`), `error` (its `failure`), `query`,
+- Roots: `data` (a query's `content`), `error` (its `failure`, where `data` may be null), `query`,
   `params`, `values` (form or action fields), `row` (a `Ui.List` column), plus
   `clock` and `locale`: today is `dateIn(clock.now, locale.timeZone)`,
   never `now()`. A column whose value is not a plain chain needs a `header`.
@@ -492,8 +504,6 @@ it plus `placeholder`, `starters`, `show`, `composer`, `buttons` and `header` (n
   !ref Conversation.ConversationSummary`), `delete: true`, rows linking with
   `queryParams: { conversation: !cel "row.id" }`, rename / archive as `PATCH`
   row actions; the chat is `content`, `fill: true`.
-
-`Ui.SplitView` and `Ui.TimeSeriesChart` are elements: see `get_kinds`.
 
 ## An admin screen over one table — `crud` and `crud-ui`
 
@@ -557,8 +567,7 @@ Change the look in this order; stop at the first that works.
    kind of element with a token or CSS.
 3. **`tokens`**: what a step, colour or corner measures for the brand
    (`control-height.md`, `color.accent`, `radius.md`, `font-size.*`,
-   `width.page`, …). `width.sm|md|lg` (20/26/36rem): what a dialog, drawer,
-   panel or aside of that `size` measures; popovers and toasts read `width.sm`.
+   `width.page`, …). `width.sm|md|lg`: what a `size` of a surface or aside measures.
 4. **A stylesheet**, only for what no key or token expresses, against
    parts and tokens, never literal lengths or colours.
 
@@ -567,9 +576,9 @@ Change the look in this order; stop at the first that works.
   `tokens:` is the brand over it: a `Ui.DesignTokens`, or a list of `{ tokens, when? }`.
 - **Control sets.** A theme's `controls` lists `UiReact.Controls` sets, each
   declared by the library shipping its browser entry; no two implement one
-  control. The seventeen inline controls may be replaced singly, the eleven
-  layer controls (selects, menus, dialogs, …) only as one unit. `ui-react-radix` exports `theme`.
-- **Stylesheets**. Everything drawn carries `data-telo-part`; a stylesheet passes `CheckTheme`: tokens only, a rule per `data-size`.
+  control. Layer controls (selects, menus,
+  dialogs, …) are replaced only as one unit. `ui-react-radix` exports `theme`.
+- **Stylesheets**. Everything drawn carries `data-telo-part`; a stylesheet passes `CheckTheme`.
 - **Custom components.** A library ships a browser entry (`abi: ui_react-1`: a
   React function component export) and publishes it as an
   instance of `Ui.ComponentExport` (`entry`, `export`, `props` as a shape). An
@@ -577,11 +586,9 @@ Change the look in this order; stop at the first that works.
   `props`, `model` when a prop reads `row`), on a page or as a table column
   `cell`. The entry may leave only `react`, `react/jsx-runtime`, `react-dom` and
   `@telorun/ui-react` `external`; `useHost()` from the latter gives `location`,
-  `navigate`, `href`, `fetch`, `notifyChanged(path)` and `onChanged(path, listener)`.
-- **Reusable sections.** `Ui.View` holds one node tree.
-- **Your own listing layout.** A `ui_react_layouts-2` component is drawn by
-  `Ui.ComponentLayout` (`component`, `props`, the `groups` / `span` / `parent`
-  plan), placing each `record.press` first in the element it covers.
+  `navigate`, `href`, `fetch`, `draw(nodes)`, `notifyChanged(path)` and `onChanged(path, listener)`.
+- **Your own listing layout**: a `ui_react_layouts-2` component drawn by
+  `Ui.ComponentLayout`.
 
 ## A desktop app
 

@@ -48,21 +48,34 @@ ABI, or lists a specifier outside this set, with an `error` node:
 
 `@telorun/ui-react` exports exactly `useHost` — a hook callable in any
 component the host renders, a table layout's cells included. It returns the host object
-and re-renders the caller when `location` changes. The object has seven fields:
+and re-renders the caller when `location` changes. The object has nine fields:
 
-| Field | |
-| --- | --- |
-| `location` | `{ path, search, hash }`. `path` is the current page's declared path, with the mount prefix removed. Inside a [page opened in a surface](urls.md#the-page-key) it is that page's location, held in memory. |
-| `navigate` | `navigate(to, { replace? })` — go to an app-relative reference, resolved against the current page: `/done`, `/chat?c=7`, `?c=7`, `#top`. Adds a history entry, or replaces the current one with `replace: true`. A different page renders that page, and another value of the page's path variables draws it afresh; the same page with a new query or fragment fetches nothing and re-renders the callers of `useHost`; a path no page opens renders the not-found page. A reference with a scheme or a host throws `TypeError`. While a form opened with `unsaved: confirm` holds unsaved input and the reference would close it, the navigation waits for the user's answer and does not happen if they stay. Inside a page opened in a surface, a reference to that page's own path moves it in memory, leaving the address alone; any other moves the application, which closes the page. |
-| `href` | `href(to)` — the same resolution, returned as the URL for an anchor, mount prefix included. |
-| `fetch` | `fetch(…)` — the platform `fetch` as the application's own composites call it: same-origin credentials, origin-relative URLs. Returns the platform `Response` untouched, 401 and 403 included. A cross-origin request passes through unchanged. |
-| `notifyChanged` | `notifyChanged(basePath)` — say that the data at this app-relative path changed. Local to the document: every listing and every option picker whose source's `basePath` (written, or taken from its endpoint), every query whose resolved `url` path and every chat whose open conversation path is exactly that path (encoded, its query left out) reloads what it shows, keeping the viewer's place, and every `onChanged` listener for it runs. The renderer's own forms, deletes and actions say the same after a successful write, for the path they wrote. |
-| `onChanged` | `onChanged(basePath, listener)` — call `listener()` after each change announced for exactly that path, whoever said it; returns the function that stops it. |
-| `toast` | `toast({ text, tone?, link? })` — post a [toast](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) into the application's one toaster, the same stack and announcer the page's own toasts use. `text` is a string in the component's own words (read literally, no placeholders); `tone` is `info` (default), `success`, `warning` or `danger`; `link` is `{ to, label }`, `to` an app-relative reference resolved as `navigate` resolves it (a scheme or a host throws `TypeError`), opening a page it names the way a toast's link does. It returns `{ dismiss }`. A toast with a `link`, or of tone `warning` or `danger`, stays until dismissed; any other lasts a few seconds. Timing, the limit of three shown and the key are the renderer's: two posts with the same tone, text and link are one toast, and the one shown restarts its timer. A component that offers Undo draws it in its own output. |
+| Field | Since | |
+| --- | --- | --- |
+| `location` | 0.2.0 | `{ path, search, hash }`. `path` is the current page's declared path, with the mount prefix removed. Inside a [page opened in a surface](urls.md#the-page-key) it is that page's location, held in memory. |
+| `navigate` | 0.2.0 | `navigate(to, { replace? })` — go to an app-relative reference, resolved against the current page: `/done`, `/chat?c=7`, `?c=7`, `#top`. Adds a history entry, or replaces the current one with `replace: true`. A different page renders that page, and another value of the page's path variables draws it afresh; the same page with a new query or fragment fetches nothing and re-renders the callers of `useHost`; a path no page opens renders the not-found page. A reference with a scheme or a host throws `TypeError`. While a form opened with `unsaved: confirm` holds unsaved input and the reference would close it, the navigation waits for the user's answer and does not happen if they stay. Inside a page opened in a surface, a reference to that page's own path moves it in memory, leaving the address alone; any other moves the application, which closes the page. |
+| `href` | 0.2.0 | `href(to)` — the same resolution, returned as the URL for an anchor, mount prefix included. |
+| `fetch` | 0.2.0 | `fetch(…)` — the platform `fetch` as the application's own composites call it: same-origin credentials, origin-relative URLs. Returns the platform `Response` untouched, 401 and 403 included. A cross-origin request passes through unchanged. |
+| `notifyChanged` | 0.2.0 | `notifyChanged(basePath)` — say that the data at this app-relative path changed. Local to the document: every listing and every option picker whose source's `basePath` (written, or taken from its endpoint), every query whose resolved `url` path and every chat whose open conversation path is exactly that path (encoded, its query left out) reloads what it shows, keeping the viewer's place, and every `onChanged` listener for it runs. The renderer's own forms, deletes and actions say the same after a successful write, for the path they wrote. |
+| `onChanged` | 0.2.0 | `onChanged(basePath, listener)` — call `listener()` after each change announced for exactly that path, whoever said it; returns the function that stops it. |
+| `toast` | 0.19.0 | `toast({ text, tone?, link? })` — post a [toast](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) into the application's one toaster, the same stack and announcer the page's own toasts use. `text` is a string in the component's own words (read literally, no placeholders); `tone` is `info` (default), `success`, `warning` or `danger`; `link` is `{ to, label }`, `to` an app-relative reference resolved as `navigate` resolves it (a scheme or a host throws `TypeError`), opening a page it names the way a toast's link does. It returns `{ dismiss }`. A toast with a `link`, or of tone `warning` or `danger`, stays until dismissed; any other lasts a few seconds. Timing, the limit of three shown and the key are the renderer's: two posts with the same tone, text and link are one toast, and the one shown restarts its timer. A component that offers Undo draws it in its own output. |
+| `draw` | 0.28.0 | `draw(nodes)` — nodes a server answered, as a [`fragment`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) is answered them, drawn where the component places the result: a link opens a page, and the clock, the locale and the address parameters are the page's, as in a fragment. It is no hook, so it may be called under a condition. The texts are already in the viewer's language, and the files of charts and components are those the application published. A node equal to one drawn before keeps its place and what it holds, and one that cannot be drawn stands as an `error` node with the rest around it. It gives a component nothing it could not do before: the nodes read and write what the viewer may. |
+| `holdUnsaved` | 0.28.0 | `holdUnsaved(discard?)` — say that the component holds input the user has not saved. While it is held, a move that leaves the page's path, or closes the [surface](urls.md#the-page-key) the component stands in, waits for the user's answer to the question a form with `unsaved: confirm` asks, and leaving the document asks as the browser does. Another query or fragment of the same path never asks. `discard` runs when they choose to leave, and only then. The returned function ends the hold; calling it again does nothing. |
+
+*Since* is the version of `ui-react` that brought the field. The application chooses
+that version, not the component, so a component using a later field asks for it first and
+says what is missing in its own words:
+
+```tsx
+const host = useHost();
+if (typeof host.draw !== "function") return <p>This needs ui-react 0.28.0 or later.</p>;
+```
 
 The declaration, which a library can type-check against:
 
 ```ts
+import type { ReactElement } from "react";
+
 /** Where the page is, in the application's own address space. */
 export interface HostLocation {
   /** The current page's declared path, with the mount prefix removed. */
@@ -103,6 +116,19 @@ export interface Host {
    * text and link are one toast. `dismiss` takes it away.
    */
   toast(options: { text: string; tone?: "info" | "success" | "warning" | "danger"; link?: { to: string; label: string } }): { dismiss(): void };
+  /**
+   * Nodes as a `fragment` is answered them — a server's, in the viewer's
+   * language — drawn where the result is placed. A node equal to one drawn
+   * before keeps its place and what it holds; one that cannot be drawn stands
+   * as an `error` node.
+   */
+  draw(nodes: readonly unknown[]): ReactElement;
+  /**
+   * Hold input the component has not saved until the returned function is
+   * called: leaving the page, or the document, asks the user first. `discard`
+   * runs when they choose to leave.
+   */
+  holdUnsaved(discard?: () => void): () => void;
 }
 
 /**
@@ -170,7 +196,7 @@ For the life of `ui_react-1`:
 
 - the export list of `@telorun/ui-react` is closed at `useHost`;
 - the host object only gains fields, and a field listed above never changes
-  meaning;
+  meaning; a component [asks for a later one](#the-host) before it uses it;
 - the set of supplied specifiers only grows.
 
 Anything else is a new ABI.

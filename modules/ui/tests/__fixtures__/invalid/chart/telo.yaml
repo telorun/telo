@@ -1,0 +1,109 @@
+# Charts reading a member their row lacks, an overlay reading one of the chart's own row, an
+# overlay over a chart with no axes, whatever its mark, and outlines over a plot that is no map; a
+# scale's end reading a row or a parameter its page lacks, and a destination reading a member its row lacks.
+kind: Telo.Application
+metadata: { name: UiInvalidChartApp, version: 1.0.0 }
+imports: { Ui: ../../../../, Visualization: ../../../../../visualization }
+---
+kind: Telo.JsonSchema
+metadata: { name: Sale }
+schema:
+  type: object
+  required: [region, revenue]
+  additionalProperties: false
+  properties: { region: { type: string }, revenue: { type: number } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Target }
+schema: { type: object, required: [goal], additionalProperties: false, properties: { goal: { type: number } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Answer }
+schema:
+  type: object
+  required: [sales, targets]
+  additionalProperties: false
+  properties:
+    sales: { type: array, items: { $ref: "telo://Self/Sale" } }
+    targets: { type: array, items: { $ref: "telo://Self/Target" } }
+---
+kind: Ui.Query
+metadata: { name: answer }
+model: !ref Answer
+url: /api/answer
+---
+kind: Ui.View
+metadata: { name: rowTypo }
+content:
+  kind: Ui.QueryView
+  query: !ref answer
+  content:
+    - kind: Ui.Chart
+      model: !ref Sale
+      rows: !cel "data.sales"
+      chart: { kind: Visualization.Plot, marks: [{ kind: Visualization.BarMark, x: !cel "row.revenu", y: !cel "row.region" }] }
+---
+kind: Ui.View
+metadata: { name: overlayOverChartsRow }
+content:
+  kind: Ui.QueryView
+  query: !ref answer
+  content:
+    - kind: Ui.Chart
+      model: !ref Sale
+      rows: !cel "data.sales"
+      chart: { kind: Visualization.Plot, marks: [{ kind: Visualization.BarMark, x: !cel "row.revenue", y: !cel "row.region" }] }
+      overlays:
+        - model: !ref Target
+          rows: !cel "data.targets"
+          marks: [{ kind: Visualization.RuleMark, x: !cel "row.revenue" }]
+---
+kind: Ui.View
+metadata: { name: overlayOverTable }
+content:
+  kind: Ui.QueryView
+  query: !ref answer
+  content:
+    - kind: Ui.Chart
+      model: !ref Sale
+      rows: !cel "data.sales"
+      chart: { kind: Visualization.Table, columns: [{ value: !cel "row.region" }] }
+      overlays:
+        - model: !ref Target
+          rows: !cel "data.targets"
+          marks: [{ kind: Visualization.ShapeMark, shapes: !ref countries, key: PL }]
+---
+kind: Visualization.GeographicShapes
+metadata: { name: countries }
+data: '{"type":"FeatureCollection","features":[]}'
+key: iso
+---
+kind: Ui.View
+metadata: { name: outlinesOverBars }
+content:
+  kind: Ui.QueryView
+  query: !ref answer
+  content:
+    - kind: Ui.Chart
+      model: !ref Sale
+      rows: !cel "data.sales"
+      chart: { kind: Visualization.Plot, marks: [{ kind: Visualization.BarMark, x: !cel "row.revenue", y: !cel "row.region" }] }
+      overlays:
+        - model: !ref Target
+          rows: !cel "data.targets"
+          marks: [{ kind: Visualization.ShapeMark, shapes: !ref countries, key: PL }]
+---
+kind: Ui.Page
+metadata: { name: sales }
+path: /sales
+title: Sales
+query: { from: { type: string } }
+children:
+  - kind: Ui.Chart
+    model: !ref Sale
+    rows: !cel "[]"
+    chart:
+      kind: Visualization.Plot
+      scales: { x: { kind: Visualization.LinearScale, domain: { min: !cel "row.revenue", max: !cel "query.form" } } }
+      marks: [{ kind: Visualization.BarMark, x: !cel "row.revenue", y: !cel "row.region" }]
+    to: { kind: Ui.Navigate, href: { path: "/regions/{region}", pathParams: { region: !cel "row.regoin" } } }

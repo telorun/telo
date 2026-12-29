@@ -1,0 +1,8 @@
+# The same in Warsaw, where 2026 begins at 23:00 UTC, and where 00:00 UTC is an hour into its first day.
+kind: Telo.Application
+metadata: { name: RestrictionTimeZone, version: 1.0.0 }
+timeZone: Europe/Warsaw
+imports: { Assert: ../../assert, Records: ./__fixtures__/restricted-records }
+targets:
+  - { name: counted, invoke: !ref Records.counted }
+  - { name: verify, invoke: { kind: Assert.Equals }, inputs: { actual: !cel "steps.counted.result", expected: { instants: [2, 2, 2], days: [1, 1, 1] } } }

@@ -1,0 +1,16 @@
+units:
+  kernel: Fixed
+body: >-
+  A part a kind writes inline runs by its own kind's rules, and a diagnostic of
+  `ctx.prepareDeclaration` is one plain sentence.
+
+
+  - A part written inline in a body or `base:`, such as a mark of a chart, is evaluated
+  as its kind says, where an expression over `row` used to fail at start with `no such
+  variable`.
+
+  - A `message` of `ctx.prepareDeclaration` is the sentence true at its `pointer`,
+  without the kind, name or tag `telo check` puts before it.
+
+  - A mapping of thousands of texts, empty ones too, takes a resource or stored document
+  time in step with their number, where 4,000 took ten seconds.
