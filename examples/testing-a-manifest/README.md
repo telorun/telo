@@ -16,14 +16,17 @@ test-suite.yaml
 
 ## Run it
 
+The suite finds its tests beside it, so run it from a copy of the files:
+
 ```sh
+git clone --depth 1 --branch stable https://github.com/telorun/telo && cd telo
 telo run ./examples/testing-a-manifest/test-suite.yaml
 ```
 
 To run the app itself, which opens its `/docs`:
 
 ```sh
-telo run ./examples/testing-a-manifest
+telo run https://raw.githubusercontent.com/telorun/telo/stable/examples/testing-a-manifest/telo.yaml
 ```
 
 Each test manifest runs in its own kernel, a few at a time, so nothing leaks between them: no shared port, no shared database, no ordering to get right.

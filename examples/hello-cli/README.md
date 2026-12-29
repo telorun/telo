@@ -9,14 +9,14 @@ Lines of greeting printed to the terminal, then the prompt `Favourite language? 
 ## Run it
 
 ```sh
-telo run ./examples/hello-cli
+telo run https://raw.githubusercontent.com/telorun/telo/stable/examples/hello-cli/telo.yaml
 ```
 
 Pass arguments after the path, and ask for the usage with `--help`:
 
 ```sh
-telo run ./examples/hello-cli Ada --also Grace -a Linus --greeting Hi --shout
-telo run ./examples/hello-cli --help
+telo run https://raw.githubusercontent.com/telorun/telo/stable/examples/hello-cli/telo.yaml Ada --also Grace -a Linus --greeting Hi --shout
+telo run https://raw.githubusercontent.com/telorun/telo/stable/examples/hello-cli/telo.yaml --help
 ```
 
 ## Try this

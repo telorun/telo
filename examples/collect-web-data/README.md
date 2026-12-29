@@ -17,7 +17,7 @@
 ## Run it
 
 ```sh
-telo run ./examples/collect-web-data
+telo run https://raw.githubusercontent.com/telorun/telo/stable/examples/collect-web-data/telo.yaml
 ```
 
 Nothing else is needed. The app reads `books.toscrape.com`, `quotes.toscrape.com` and `scrapethissite.com`, which are built for practising on, one request a second to each. The first runs take about a minute. The data is kept in SQLite files in the app's durable directory (under `.telo/state` in the workspace). `PORT` changes the port.
@@ -25,12 +25,12 @@ Nothing else is needed. The app reads `books.toscrape.com`, `quotes.toscrape.com
 Only the **Propose** tab needs a key. Start with it to use that tab:
 
 ```sh
-ANTHROPIC_API_KEY=sk-ant-... telo run ./examples/collect-web-data
+ANTHROPIC_API_KEY=sk-ant-... telo run https://raw.githubusercontent.com/telorun/telo/stable/examples/collect-web-data/telo.yaml
 ```
 
 A proposal sends your sentence and a few of the site's pages to Anthropic. It uses Claude Haiku; `MODEL` names another Claude model.
 
-The app starts its crawler, [`worker.yaml`](worker.yaml), in the background. That is an application of its own, which `telo run ./examples/collect-web-data/worker.yaml` also runs alone, with no pages.
+The app starts its crawler, [`worker.yaml`](worker.yaml), in the background. That is an application of its own, which `telo run https://raw.githubusercontent.com/telorun/telo/stable/examples/collect-web-data/worker.yaml` also runs alone, with no pages.
 
 The manager page asks nobody to sign in and the app listens on every network interface, so anyone who can reach the port can make it fetch an address and ask Claude for a proposal. The crawler connects only to the public internet (`CRAWL_EGRESS` lists where else it may go, `public` by default), so an address on your own network or a metadata endpoint is refused. Starting a proposal costs a model call, so the app starts at most `PROPOSAL_LIMIT` per hour across all visitors (10 by default) and caps each reply at 4096 tokens. **Add authentication before exposing it** beyond a machine you trust.
 

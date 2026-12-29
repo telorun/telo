@@ -6,7 +6,8 @@ A notes page. Signed out, it offers a sign-in button; pressing it goes through a
 
 ## Run it
 
-```
+```sh
+git clone --depth 1 --branch stable https://github.com/telorun/telo && cd telo
 telo run ./examples/sign-in
 ```
 

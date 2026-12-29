@@ -9,10 +9,11 @@ The terminal prints the nonce each module found and how long it took, with the R
 ## Run it
 
 ```sh
+git clone --depth 1 --branch stable https://github.com/telorun/telo && cd telo
 telo run ./examples/local-modules
 ```
 
-Run it from a checkout with `cargo` installed: the Rust module is compiled on first load. Nothing else is needed.
+It needs `cargo` installed: the Rust module is compiled on first load. Nothing else is needed.
 
 ## Try this
 

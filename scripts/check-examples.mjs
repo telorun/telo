@@ -10,10 +10,12 @@
 //                    (core entries' codes from `analyzer/migrations/`, libraries' from `migrations:`)
 //   5  test-ports    a test (`tests/**`) of an example or starter names no port: an `App.Instance`
 //                    `ports:` entry other than `0`, or a `url` / `baseUrl` with a loopback host:port
+//   6  run-command   a README runs an example at its `stable` URL, or from a checkout its "Run it"
+//                    clones; the file exists
 //   0  argument      a named argument is not an example directory
 //
 // Usage: node scripts/check-examples.mjs [<example> ...]   (exit 1 on any finding)
-// Names narrow rules 2-4; rule 1 always reads the whole directory.
+// Names narrow rules 2-6; rule 1 always reads the whole directory.
 // Env: TELO_CLI overrides the command running the CLI (see release-imports.mjs).
 
 import { spawnSync } from "node:child_process";
@@ -131,6 +133,27 @@ export function tryThisProblems({ dir, readme }) {
   });
   if (!testFiles(dir).some((file) => !file.startsWith("live/"))) {
     problems.push("no test outside tests/live/ — the normal suite would not cover this example");
+  }
+  return problems;
+}
+
+const STABLE_EXAMPLES = "https://raw.githubusercontent.com/telorun/telo/stable/examples/";
+const CLONES_STABLE = /^git clone\b.*\s--branch stable\s/m;
+
+/** Rule 6: every command a README gives runs with the released telo, on a file that exists. */
+export function runCommandProblems({ examples, readme }) {
+  const cloned = CLONES_STABLE.test(readme);
+  const problems = [];
+  for (const [command, target] of readme.matchAll(/(?<!pnpm run )\btelo (?:run|check|package) ([^-\s`][^\s`]*)/g)) {
+    const local = target.startsWith("./examples/");
+    const prefix = local ? "./examples/" : STABLE_EXAMPLES;
+    if (!target.startsWith(prefix) || (local && !cloned)) {
+      problems.push(`\`${command}\` runs neither a ${STABLE_EXAMPLES}<path> URL nor a file of a checkout "Run it" clones with --branch stable`);
+    } else {
+      const file = join(examples, ...target.slice(prefix.length).split("/"));
+      const runs = existsSync(file) && (local && statSync(file).isDirectory() ? existsSync(join(file, "telo.yaml")) : statSync(file).isFile());
+      if (!runs) problems.push(`\`${command}\` names a file that does not exist`);
+    }
   }
   return problems;
 }
@@ -290,6 +313,7 @@ export function examplesProblems({ examples, only = [], lint = lintWithCli, migr
       const readme = readFileSync(readmeFile, "utf8");
       for (const message of readmeProblems(readme)) add(name, 2, message);
       for (const message of tryThisProblems({ dir, readme })) add(name, 3, message);
+      for (const message of runCommandProblems({ examples, readme })) add(name, 6, message);
     }
     for (const message of deprecationProblems(diagnostics.filter(own(name)), codes)) add(name, 4, message);
     for (const { file, line, message } of testPortProblemsUnder(dir)) add(name, 5, `${file}:${line} ${message}`);

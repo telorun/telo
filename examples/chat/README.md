@@ -9,7 +9,7 @@ A page with your conversations on the left and the chat on the right. Ask a ques
 ## Run it
 
 ```sh
-ANTHROPIC_API_KEY=sk-ant-... telo run ./examples/chat
+ANTHROPIC_API_KEY=sk-ant-... telo run https://raw.githubusercontent.com/telorun/telo/stable/examples/chat/telo.yaml
 ```
 
 The key is the only thing it asks for. The page is open to anyone who can reach it and every message is a paid model call, so the app caps what it spends: `MESSAGE_LIMIT` messages per hour across all visitors (60 by default; approving or refusing a tool call sends one too), 64 KiB per message request and 4096 tokens per reply. The hourly count is of messages, not of model calls: one message starts at most 4 subagents of up to 5 calls of 4096 tokens each, one research report is up to 9 calls of 2048 tokens each, a chat runs at most 2 at once and each for at most 5 minutes, and at most 3 replies in a row start by themselves to deliver reports. **Add authentication before exposing it** beyond your own machine. State lives in `.data/chat`; `HUB_MCP_URL` points the hub tools at another MCP endpoint and `ANTHROPIC_BASE_URL` points the model at a gateway.

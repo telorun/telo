@@ -11,7 +11,7 @@ The first run prints a short code and a URL. Open the URL on your phone or lapto
 Create an OAuth app (Settings → Developer settings → OAuth Apps) with device flow enabled, then give its client id, the one credential it needs:
 
 ```sh
-OAUTH_CLIENT_ID=Ov23li... telo run ./examples/api-integration
+OAUTH_CLIENT_ID=Ov23li... telo run https://raw.githubusercontent.com/telorun/telo/stable/examples/api-integration/telo.yaml
 ```
 
 A device-flow app is a public client, so there is no secret. The grant is stored in `grants.db` in the working directory. A `404 without a device_code` from the start step means GitHub does not know that client id, or the app has device flow switched off: it answers 404 rather than naming either.

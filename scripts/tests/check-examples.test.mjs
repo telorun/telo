@@ -17,7 +17,7 @@ const README = [
   "## What you'll see",
   "A greeting.",
   "## Run it",
-  "`telo run ./examples/greeter`",
+  "`telo run https://raw.githubusercontent.com/telorun/telo/stable/examples/greeter/telo.yaml`",
   "## Try this",
   "1. Say hello. Pinned by [says hello](tests/says-hello.yaml).",
   "## How it works",
@@ -86,6 +86,23 @@ describe("check-examples", () => {
     const dangling = README.replace("tests/says-hello.yaml", "tests/nope.yaml");
     assert.deepEqual(run(tree({ "greeter/README.md": dangling })), [
       ["greeter", 3, '"Try this" step 1 links tests/nope.yaml, which does not exist'],
+    ]);
+  });
+
+  it("refuses a run command no released telo runs, and one naming no file", () => {
+    const stable = "https://raw.githubusercontent.com/telorun/telo/stable/examples/greeter";
+    const rules = (readme) => run(tree({ "greeter/README.md": readme })).map(([, rule, message]) => [rule, message]);
+    const refused = (target) => [
+      [6, `\`telo run ${target}\` runs neither a https://raw.githubusercontent.com/telorun/telo/stable/examples/<path> URL nor a file of a checkout "Run it" clones with --branch stable`],
+    ];
+    const main = `${stable}/telo.yaml`.replace("/stable/", "/main/");
+    assert.deepEqual(rules(README.replace(`${stable}/telo.yaml`, main)), refused(main));
+    const local = README.replace(`${stable}/telo.yaml`, "./examples/greeter");
+    assert.deepEqual(rules(local), refused("./examples/greeter"));
+    const clone = "```sh\ngit clone --depth 1 --branch stable https://github.com/telorun/telo && cd telo\n```\n";
+    assert.deepEqual(rules(local.replace("## Run it\n", `## Run it\n${clone}`)), []);
+    assert.deepEqual(rules(README.replace(`${stable}/telo.yaml`, `${stable}/other.yaml`)), [
+      [6, `\`telo run ${stable}/other.yaml\` names a file that does not exist`],
     ]);
   });
 

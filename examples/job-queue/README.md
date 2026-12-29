@@ -9,7 +9,7 @@ A page with an "Add a job" form: a job type chosen from a list (report, export, 
 ## Run it
 
 ```sh
-telo run ./examples/job-queue
+telo run https://raw.githubusercontent.com/telorun/telo/stable/examples/job-queue/telo.yaml
 ```
 
 Nothing else is needed. The queue is a SQLite file in the app's durable directory (under `.telo/state` in the workspace). `PORT` changes the port.

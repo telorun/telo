@@ -9,6 +9,8 @@ The same pages are served four times: under the built-in look, under a Radix the
 ## Run it
 
 ```sh
+git clone --depth 1 --branch stable https://github.com/telorun/telo && cd telo
+npm install --prefix examples/ui-gallery/components/nodejs
 telo run ./examples/ui-gallery
 ```
 

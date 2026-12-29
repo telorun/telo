@@ -7,7 +7,7 @@ A greeting route, `GET /v1/hello?name=World`, answering `{"greeting":"Hello Worl
 ## Run it
 
 ```
-telo run ./examples/hello-api
+telo run https://raw.githubusercontent.com/telorun/telo/stable/examples/hello-api/telo.yaml
 ```
 
 The server listens on port 8845 (set `PORT` to change it).

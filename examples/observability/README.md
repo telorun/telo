@@ -9,10 +9,10 @@ An API with two routes, browsed through `/docs`: `GET /v1/orders` succeeds and `
 ## Run it
 
 ```sh
-telo run ./examples/observability
+telo run https://raw.githubusercontent.com/telorun/telo/stable/examples/observability/telo.yaml
 ```
 
-Nothing else is needed. `PORT` changes the port. Output is pretty on a terminal and one JSON object per line when piped, for example `telo run ./examples/observability | grep telo.span`.
+Nothing else is needed. `PORT` changes the port. Output is pretty on a terminal and one JSON object per line when piped, for example `telo run https://raw.githubusercontent.com/telorun/telo/stable/examples/observability/telo.yaml | grep telo.span`.
 
 ## Try this
 
@@ -31,6 +31,6 @@ A second trace sink, `Otlp.TraceSink`, is listed with `when: variables.otlpEndpo
 
 ## Change it
 
-- Point `OTLP_ENDPOINT` at a local collector, for example `OTLP_ENDPOINT=http://localhost:4318 telo run ./examples/observability`, call the routes and find the same trace there, with the same trace id.
+- Point `OTLP_ENDPOINT` at a local collector, for example `OTLP_ENDPOINT=http://localhost:4318 telo run https://raw.githubusercontent.com/telorun/telo/stable/examples/observability/telo.yaml`, call the routes and find the same trace there, with the same trace id.
 - Raise the log level with `logging: { level: debug }` and see what else the runtime reports.
 - Mark a value from the call on its span with `x-telo-span-attribute` in a contract, so a trace shows an order id.

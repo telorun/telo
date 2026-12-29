@@ -9,7 +9,7 @@ A todo list in the browser, served from one manifest on one port with no hand-wr
 The SQLite file (`todo.db`) is created in the current working directory, so run from the directory you want it in:
 
 ```sh
-telo run ./examples/todo-app
+telo run https://raw.githubusercontent.com/telorun/telo/stable/examples/todo-app/telo.yaml
 ```
 
 The page opens; set `PORT` to change it.

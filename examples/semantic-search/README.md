@@ -9,7 +9,7 @@ At boot the terminal prints `indexed 4 passages at 512 dimensions`, and the API 
 ## Run it
 
 ```sh
-OPENAI_API_KEY=sk-... telo run ./examples/semantic-search
+OPENAI_API_KEY=sk-... telo run https://raw.githubusercontent.com/telorun/telo/stable/examples/semantic-search/telo.yaml
 ```
 
 The key is the only thing it asks for. `OPENAI_BASE_URL` points both models at another OpenAI-compatible endpoint.
