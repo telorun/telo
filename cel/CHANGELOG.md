@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.151.0 - 2026-12-29
+### Fixed
+* The published JavaScript holds no comment and is ASCII, so Node keeps it in memory at one byte per character; type declarations keep their documentation.
+
 ## 0.148.0 - 2026-12-21
 ### Added
 * CEL gains two-variable comprehensions, a core mergePatch function and a macro catalog.

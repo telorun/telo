@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1 - 2026-12-29
+### Fixed
+* The published JavaScript holds no comment and is ASCII, so Node keeps it in memory at one byte per character; type declarations keep their documentation.
+
 ## 0.5.0 - 2026-12-20
 ### Added
 * The README says a client applies openUrlPort to URLs printed in a run's output, linking a loopback one only at a port the run has an endpoint for.

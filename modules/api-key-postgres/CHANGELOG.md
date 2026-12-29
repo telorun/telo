@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.0 - 2026-12-29
+### Fixed
+* The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.
+
 ## 0.6.0 - 2026-12-13
 ### Added
 * Re-exports the key operations (Issue, List, Revoke, Rotate) and the shapes they read, so an application imports this module alone to write them; the verifier stays api-key's.

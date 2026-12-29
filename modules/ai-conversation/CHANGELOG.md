@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0 - 2026-12-29
+### Added
+* AiConversation.CreateTask, SettleTask, ReadTask and PendingTasks record background tasks; a custom store must add createTask, settleTask, readTask and pendingTasks, and take notifiedTasks.
+### Fixed
+* The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.
+
 ## 0.8.0 - 2026-12-21
 ### Added
 * Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.

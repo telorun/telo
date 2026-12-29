@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0 - 2026-12-29
+### Added
+* `AuthBearer.DeclaredTokens` accepts a fixed set of bearer tokens from the manifest, each naming its caller and scopes, with no authorization server.
+### Fixed
+* The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.
+
 ## 0.9.0 - 2026-12-26
 ### Added
 * Requires the next telo release, because the modules it imports now mark their retryable failures and repeated hazards.

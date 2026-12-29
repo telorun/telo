@@ -1,7 +1,0 @@
-units:
-  modules/ui: Added
-  modules/ui-react: Added
-  modules/ui-react-radix: Added
-body: "A chat shows background tasks: their state on each call, a list with Stop, a line
-  when the model is told, and it follows turns the server starts; texts chatTask*, parts
-  chat-task*."

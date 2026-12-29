@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.2 - 2026-12-29
+### Fixed
+* The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.
+
 ## 0.5.1 - 2026-12-23
 ### Fixed
 * A form over Html.Field names its boxes in plain words (Selector, Read as, Every match, May be missing) and each hint says what to type.

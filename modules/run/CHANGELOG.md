@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.39.0 - 2026-12-29
+### Added
+* The retry guide says a failure of a code marked `retryable: false` ends every `retry:` at once, one around a sequence included.
+### Fixed
+* The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.
+
 ## 0.38.0 - 2026-12-26
 ### Added
 * A plain `retry:` around a mail or SMS send, or an unkeyed `Http.Request`, re-attempts only the failures after which nothing was sent; the retry guide says which.

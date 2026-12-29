@@ -1,6 +1,6 @@
 {
   "name": "@telorun/embedding",
-  "version": "0.13.0",
+  "version": "0.13.1",
   "private": true,
   "description": "Telo embedding module — Embedding.Model abstract plus Query / Passage invocables that turn text into vectors.",
   "keywords": [

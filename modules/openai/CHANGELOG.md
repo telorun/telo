@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.31.0 - 2026-12-29
+### Fixed
+* The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.
+
 ## 0.30.0 - 2026-12-26
 ### Added
 * `ERR_MODEL_UNREACHABLE` also reports a lost connection (`ERR_NETWORK_CONNECTION_LOST`), and model calls state `idempotent: true`, so they stay retryable after any failure.

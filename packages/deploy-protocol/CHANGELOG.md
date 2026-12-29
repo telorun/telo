@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1 - 2026-12-29
+### Fixed
+* The published JavaScript holds no comment and is ASCII, so Node keeps it in memory at one byte per character; type declarations keep their documentation.
+
 ## 0.5.0 - 2026-12-26
 ### Added
 * Breaking: every `Environment` and `Limits` carries the scale-to-zero members, and `Scale.replicas` is optional.

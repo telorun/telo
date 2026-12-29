@@ -1,5 +1,0 @@
-units:
-  modules/ai-conversation: Added
-body: AiConversation.CreateTask, SettleTask, ReadTask and PendingTasks record background
-  tasks; a custom store must add createTask, settleTask, readTask and pendingTasks, and
-  take notifiedTasks.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.0 - 2026-12-29
+### Added
+* The README names `csv-codec` among the codecs that implement `Encoder` and `Decoder`.
+
 ## 0.11.0 - 2026-12-21
 ### Added
 * Its kinds state their role with `extends:` instead of `capability:`.

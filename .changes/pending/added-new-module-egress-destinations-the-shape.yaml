@@ -1,5 +1,0 @@
-units:
-  modules/egress: Added
-body: "New module: `Egress.Destinations`, the shape of a list of destinations an
-  outbound client may connect to — `public`, hosts, `*.suffix`, IP addresses and CIDR
-  ranges."

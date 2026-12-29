@@ -1,4 +1,0 @@
-units:
-  modules/playwright-server: Added
-body: A page led where its host may not connect is answered `403` with
-  `ERR_PLAYWRIGHT_EGRESS_DENIED`.

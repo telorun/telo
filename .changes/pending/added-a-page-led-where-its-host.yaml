@@ -1,5 +1,0 @@
-units:
-  modules/playwright: Added
-body: A page led where its host may not connect fails with the new
-  `ERR_PLAYWRIGHT_EGRESS_DENIED`, which a `retry:` raises at once, as it now does
-  `ERR_PLAYWRIGHT_ORIGIN_REFUSED`.

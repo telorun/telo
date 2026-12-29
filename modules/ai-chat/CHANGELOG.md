@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.17.0 - 2026-12-29
+### Added
+* A chat holds its agent's background tasks after a turn ends: told to the model, answered in a turn of the server's own, stopped by `Chat.CancelTask` or its route, bounded by `tasks`.
+### Fixed
+* Deciding an approval after a reply also called a tool needing none now keeps that tool's result: it is not run again and a request naming no `parent` is no longer refused.
+* The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.
+
 ## 0.14.0 - 2026-12-21
 ### Added
 * Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.

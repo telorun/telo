@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.151.0 - 2026-12-29
+### Added
+* telo takes less memory on Node, and the controllers it publishes and packages hold no comment and are ASCII.
+
+  - telo starts Node with --max-semi-space-size=4 (120-145 MB less resident memory) as the npm command, image and standalone binary; NODE_OPTIONS=--max-semi-space-size=<MiB> overrides the first two.
+
+  - `telo publish`, `telo package` and `telo deploy` ship the license notices of inlined code as `<path>.LEGAL.txt` beside each built controller; a module declaring its own file there is refused.
+
+  - The published JavaScript and the standalone binary's script hold no comment and are ASCII, so Node keeps them at one byte per character.
+### Fixed
+* Links in the package README open the guides they name instead of leading nowhere on npm.
+* `telo` starts faster: the command loads as one file, `dist/telo.cjs`, instead of more than a thousand modules.
+### Security
+* `TELO_EGRESS=public-only` judges the address each module and artifact fetch connects to, so a redirect or a name that resolves again to a private address is refused with no connection to it.
+
+  - It refuses every non-public range, and a private address written as IPv4-mapped, NAT64 or IPv4-compatible IPv6.
+  - Fetches under it connect directly, ignoring `HTTP_PROXY` and `HTTPS_PROXY`.
+  - `telo publish` judges the repository of a `vcs:` revision the same way.
+* The desktop host `telo run` drives no longer stops reading the D-Bus session bus at a message with an unknown header field (`RUSTSEC-2026-0724`).
+
 ## 0.150.0 - 2026-12-26
 ### Added
 * Need offerings and claims from the command line, and `native:` directories in every command that stages, publishes, installs or packages a module.
