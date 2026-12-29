@@ -1,0 +1,12 @@
+{
+  "extends": "../../../../../../tsconfig.base.json",
+  "include": ["src/**/*.ts"],
+  "compilerOptions": {
+    "strict": true,
+    "esModuleInterop": true,
+    "noEmit": true,
+    "paths": {
+      "@telorun/jose": ["../../../../nodejs/src/index.ts"]
+    }
+  }
+}

@@ -1,0 +1,30 @@
+# An issuing route that answers only the throttle code.
+kind: Telo.Application
+metadata: { name: UncoveredOutage }
+imports:
+  Http: ../../../http-server
+  VisitorToken: ../../
+  Jose: ../../../jose
+  RateLimit: ../../../rate-limit
+  CacheMemory: ../../../cache-memory
+---
+kind: Jose.KeySet
+metadata: { name: keys }
+algorithm: HS256
+keys: [{ kty: oct, k: -lSCS0gR0CUkrl3O2TpraZS_Vq2AlkR1GDfp0o_dY64, kid: k1 }]
+---
+kind: Http.Api
+metadata: { name: visitorApi }
+routes:
+  - request: { path: /visitor, method: POST }
+    handler:
+      kind: VisitorToken.Issue
+      verifier: { kind: VisitorToken.Verifier, name: support, keys: !ref keys }
+      expiresIn: 720h
+      budget: { kind: RateLimit.Budget, store: { kind: CacheMemory.Store }, limit: 20, window: 1h }
+    inputs: { budgetKey: !cel "request.ip", token: null }
+    returns:
+      - { status: 200, content: { application/json: { body: !cel "result" } } }
+    catches:
+      - when: !cel "error.code == 'ERR_VISITOR_TOKEN_THROTTLED'"
+        status: 429

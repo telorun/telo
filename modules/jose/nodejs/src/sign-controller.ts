@@ -1,9 +1,10 @@
 import { randomValue } from "@telorun/crypto";
 import { celTimestampFromMillis, InvokeError, timestampMillis, toPlainJson } from "@telorun/sdk";
-import { SignJWT, type JWTPayload } from "jose";
+import type { JWTPayload } from "jose";
 import { durationSetting } from "./duration-setting.js";
 import { ERR_JOSE_KEYSET_UNAVAILABLE, isJoseKeySet, type JoseKeySet } from "./key-set-contract.js";
 import { operationController, type Named } from "./operation-controller.js";
+import { signToken } from "./token-signing.js";
 
 interface SignResource extends Named {
   keys: unknown;
@@ -50,20 +51,21 @@ export const { register, create } = operationController<SignResource, SignInputs
       const expiresAt = nowSeconds + Math.ceil(expiresInMs / 1000);
 
       const jwk = config.embedPublicKey ? await publicKeyOf(keys, signer.kid, describe) : undefined;
-      const jwt = new SignJWT(toPlainJson(inputs.claims ?? {}) as JWTPayload)
-        .setProtectedHeader({ alg: signer.alg, kid: signer.kid, typ: config.type ?? "JWT", ...(jwk ? { jwk } : {}) })
-        .setIssuedAt(nowSeconds)
-        .setExpirationTime(expiresAt);
-      if (notBeforeMs > 0) jwt.setNotBefore(nowSeconds + Math.floor(notBeforeMs / 1000));
-      if (config.issuer !== undefined) jwt.setIssuer(config.issuer);
+      const payload: JWTPayload = {
+        ...(toPlainJson(inputs.claims ?? {}) as JWTPayload),
+        iat: nowSeconds,
+        exp: expiresAt,
+      };
+      if (notBeforeMs > 0) payload.nbf = nowSeconds + Math.floor(notBeforeMs / 1000);
+      if (config.issuer !== undefined) payload.iss = config.issuer;
       const audience = inputs.audience ?? config.audience;
-      if (audience !== undefined) jwt.setAudience(audience);
-      if (inputs.subject !== undefined) jwt.setSubject(inputs.subject);
+      if (audience !== undefined) payload.aud = audience;
+      if (inputs.subject !== undefined) payload.sub = inputs.subject;
       if (inputs.jwtId !== undefined) {
-        jwt.setJti(inputs.jwtId === "auto" ? randomValue(16, "base64url") : inputs.jwtId);
+        payload.jti = inputs.jwtId === "auto" ? randomValue(16, "base64url") : inputs.jwtId;
       }
       return {
-        token: await jwt.sign(signer.key),
+        token: await signToken(signer, payload, { type: config.type, jwk }),
         kid: signer.kid,
         expiresAt: celTimestampFromMillis(expiresAt * 1000),
       };

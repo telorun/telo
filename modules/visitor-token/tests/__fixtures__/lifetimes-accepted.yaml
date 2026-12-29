@@ -1,0 +1,56 @@
+# Every lifetime that holds, written and computed, and a static set, which never
+# retires a key.
+kind: Telo.Application
+metadata: { name: LifetimesAccepted }
+imports:
+  VisitorToken: ../../
+  Jose: ../../../jose
+  RateLimit: ../../../rate-limit
+  CacheMemory: ../../../cache-memory
+  KvStoreMemory: ../../../kv-store-memory
+  Default: { source: ./lifetime-default-ttl, variables: { retireAfter: 720h30s } }
+  Immediate: { source: ./lifetime-no-ttl, variables: { retireAfter: 720h } }
+targets:
+  - { name: defaultTtl, invoke: !ref Default.issue, inputs: { budgetKey: a, token: null } }
+  - { name: noTtl, invoke: !ref Immediate.issue, inputs: { budgetKey: a, token: null } }
+  - { name: written, invoke: !ref writtenDefaultTtl, inputs: { budgetKey: a, token: null } }
+  - { name: writtenImmediate, invoke: !ref writtenNoTtl, inputs: { budgetKey: a, token: null } }
+  - { name: static, invoke: !ref overStatic, inputs: { budgetKey: a, token: null } }
+---
+kind: Jose.KeySet
+metadata: { name: defaultTtlKeys }
+store: { kind: KvStoreMemory.Store }
+name: visitors
+wrapKey: test-wrap-key-0123456789
+rotation: { retireAfter: 720h30s }
+---
+kind: Jose.KeySet
+metadata: { name: noTtlKeys }
+store: { kind: KvStoreMemory.Store }
+name: visitors
+wrapKey: test-wrap-key-0123456789
+rotation: { retireAfter: 720h }
+cacheTtl: 0s
+---
+kind: Jose.KeySet
+metadata: { name: staticKeys }
+algorithm: HS256
+keys: [{ kty: oct, k: -lSCS0gR0CUkrl3O2TpraZS_Vq2AlkR1GDfp0o_dY64, kid: k1 }]
+---
+kind: VisitorToken.Issue
+metadata: { name: writtenDefaultTtl }
+verifier: { kind: VisitorToken.Verifier, name: support, keys: !ref defaultTtlKeys }
+expiresIn: 720h
+budget: { kind: RateLimit.Budget, store: { kind: CacheMemory.Store }, limit: 20, window: 1h }
+---
+kind: VisitorToken.Issue
+metadata: { name: writtenNoTtl }
+verifier: { kind: VisitorToken.Verifier, name: support, keys: !ref noTtlKeys }
+expiresIn: 720h
+budget: { kind: RateLimit.Budget, store: { kind: CacheMemory.Store }, limit: 20, window: 1h }
+---
+kind: VisitorToken.Issue
+metadata: { name: overStatic }
+verifier: { kind: VisitorToken.Verifier, name: support, keys: !ref staticKeys }
+expiresIn: 720h
+budget: { kind: RateLimit.Budget, store: { kind: CacheMemory.Store }, limit: 20, window: 1h }

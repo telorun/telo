@@ -1,0 +1,286 @@
+kind: Telo.Application
+metadata:
+  name: VisitorTokenSupportDeskTest
+  version: 1.0.0
+  description: |
+    The support desk over HTTP: anonymous callers get tokens and their own
+    conversations, a signed-in user claims them, each mount admits whom it
+    lists, the budget answers 429 across origins, and no authorization server is
+    advertised for the visitor verifier. Keys are static here, so a token signed
+    long ago stands for an expired one.
+include: [./__fixtures__/support-desk/static-keys.yaml]
+imports:
+  App: ../../app
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  AuthBearer: ../../auth-bearer
+  VisitorToken: ../
+  Authz: ../../authz
+  Jose: ../../jose
+  Run: ../../run
+  Assert: ../../assert
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  probe: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
+targets:
+  - !ref test
+---
+# The verifiers of the desk, for routes that answer what they read.
+kind: VisitorToken.Verifier
+metadata: { name: visitorVerifier }
+name: support
+keys: !ref visitorKeys
+---
+kind: AuthBearer.Jwt
+metadata: { name: hostTokens }
+keys: !ref hostKeys
+issuer: https://login.acme.test
+algorithms: [ES256]
+audience: https://support.acme.test/
+---
+kind: Jose.Sign
+metadata: { name: hostSign }
+keys: !ref hostKeys
+type: at+jwt
+issuer: https://login.acme.test
+audience: https://support.acme.test/
+---
+kind: Http.Api
+metadata: { name: probeApi }
+routes:
+  - request: { path: /principal, method: GET }
+    returns:
+      - { status: 200, content: { application/json: { body: !cel "request.principal" } } }
+---
+kind: Http.Api
+metadata: { name: openApi }
+routes:
+  - request: { path: /export, method: GET }
+    authorization:
+      policy:
+        kind: Authz.CelPolicy
+        rules:
+          - { when: !cel "principal != null && !VisitorToken.isVisitor(principal)", allow: true }
+          - { when: !cel "true", allow: false, reason: sign in to export a conversation }
+      inputs: { action: export }
+    returns:
+      - { status: 204 }
+---
+kind: HttpClient.Client
+metadata: { name: client }
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
+throwOnHttpError: false
+---
+kind: HttpClient.Request
+metadata: { name: call }
+client: !ref client
+---
+kind: HttpClient.Client
+metadata: { name: probeClient }
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.probe }}"
+throwOnHttpError: false
+---
+kind: HttpClient.Request
+metadata: { name: probeCall }
+client: !ref probeClient
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: desk }
+    source: ./__fixtures__/support-desk/static.yaml
+    ports: { http: !cel "ports.http" }
+  - kind: Http.Server
+    metadata: { name: probeServer }
+    listen: { port: !cel "ports.probe" }
+    mounts:
+      - path: /probe
+        mount: !ref probeApi
+        authentication:
+          verifiers:
+            - { verifier: !ref hostTokens, from: { kind: Http.FromAuthorization, schemes: [Bearer] } }
+            - { verifier: !ref visitorVerifier, from: { kind: Http.FromAuthorization, schemes: [Visitor] } }
+      - path: /open
+        mount: !ref openApi
+        authentication:
+          anonymous: allow
+          verifiers:
+            - { verifier: !ref hostTokens, from: { kind: Http.FromAuthorization, schemes: [Bearer] } }
+            - { verifier: !ref visitorVerifier, from: { kind: Http.FromAuthorization, schemes: [Visitor] } }
+      - path: /protected
+        mount: !ref probeApi
+        authentication:
+          verifiers:
+            - { verifier: !ref visitorVerifier, from: { kind: Http.FromAuthorization, schemes: [Visitor] } }
+        protectedResource: {}
+targets:
+  - !ref desk
+  - !ref probeServer
+steps:
+  - name: first
+    invoke: !ref call
+    inputs: { url: /issue/visitor, method: POST, body: { token: null } }
+  - name: second
+    invoke: !ref call
+    inputs: { url: /issue/visitor, method: POST, body: {} }
+  - name: visitor
+    value:
+      token: !cel "string(steps.first.result.body.token)"
+      subject: !cel "string(steps.first.result.body.subject)"
+      header: !interpolate "Visitor ${{ steps.first.result.body.token }}"
+      tampered: !interpolate "Visitor ${{ steps.first.result.body.token }}x"
+      expired: eyJhbGciOiJFUzI1NiIsImtpZCI6ImsxIiwidHlwIjoiSldUIn0.eyJpc3MiOiJzdXBwb3J0Iiwic3ViIjoiZXhwaXJlZC12aXNpdG9yIiwiaWF0IjoxNjAwMDAwMDAwLCJleHAiOjE2MDAwMDAwNjB9.ri2n_H1y6883c5vPL1ZzxCb6Q-b8U_lqo3cbdReldLODzmh_hY12MUFGmBc8fal9u5ZPByJQRJUPRh8gftB4nA
+  - name: replaced
+    invoke: !ref call
+    inputs: { url: /issue/visitor, method: POST, body: { token: !cel "steps.visitor.result.expired" } }
+  - name: hostZero
+    invoke: !ref hostSign
+    inputs: { subject: ada, claims: { acr: "0" } }
+  - name: hostPlain
+    invoke: !ref hostSign
+    inputs: { subject: grace }
+  - name: hostUser
+    value:
+      zero: !interpolate "Bearer ${{ steps.hostZero.result.token }}"
+      plain: !interpolate "Bearer ${{ steps.hostPlain.result.token }}"
+  - name: hostIssue
+    invoke: !ref call
+    inputs: { url: /issue/visitor, method: POST, headers: { authorization: !cel "steps.hostUser.result.zero" }, body: { token: null } }
+  - name: created
+    invoke: !ref call
+    inputs: { url: /support/conversations, method: POST, headers: { authorization: !cel "steps.visitor.result.header" }, body: { topic: Where is my order? } }
+  - name: listed
+    invoke: !ref call
+    inputs: { url: /support/conversations, headers: { authorization: !cel "steps.visitor.result.header" } }
+  - name: zeroListed
+    invoke: !ref call
+    inputs: { url: /support/conversations, headers: { authorization: !cel "steps.hostUser.result.zero" } }
+  - name: plainListed
+    invoke: !ref call
+    inputs: { url: /support/conversations, headers: { authorization: !cel "steps.hostUser.result.plain" } }
+  - name: tampered
+    invoke: !ref call
+    inputs: { url: /support/conversations, headers: { authorization: !cel "steps.visitor.result.tampered" } }
+  - name: billing
+    invoke: !ref call
+    inputs: { url: /account/billing, headers: { authorization: !cel "steps.visitor.result.header" } }
+  - name: articles
+    invoke: !ref call
+    inputs: { url: /account/articles, headers: { authorization: !cel "steps.visitor.result.header" } }
+  - name: exportVisitor
+    invoke: !ref call
+    inputs: { url: /support/conversations/1/export, headers: { authorization: !cel "steps.visitor.result.header" } }
+  - name: exportZero
+    invoke: !ref call
+    inputs: { url: /support/conversations/1/export, headers: { authorization: !cel "steps.hostUser.result.zero" } }
+  - name: exportPlain
+    invoke: !ref call
+    inputs: { url: /support/conversations/1/export, headers: { authorization: !cel "steps.hostUser.result.plain" } }
+  - name: exportAnonymous
+    invoke: !ref probeCall
+    inputs: { url: /open/export }
+  # A claim the token carries of its own is never read.
+  - name: claiming
+    invoke: { kind: Jose.Sign, keys: !ref visitorKeys, issuer: support, expiresIn: 1h }
+    inputs: { subject: carried, claims: { acr: "0", scope: admin, amr: [pwd] } }
+  - name: principal
+    invoke: !ref probeCall
+    inputs: { url: /probe/principal, headers: { authorization: !interpolate "Visitor ${{ steps.claiming.result.token }}" } }
+  - name: bearer
+    invoke: !ref probeCall
+    inputs: { url: /probe/principal, headers: { authorization: !cel "steps.hostUser.result.plain" } }
+  - name: metadataDocument
+    invoke: !ref probeCall
+    inputs: { url: /.well-known/oauth-protected-resource/protected }
+  - name: claimExpired
+    invoke: !ref call
+    inputs: { url: /account/claim, method: POST, headers: { authorization: !cel "steps.hostUser.result.zero" }, body: { visitorToken: !cel "steps.visitor.result.expired" } }
+  - name: beforeClaim
+    invoke: !ref call
+    inputs: { url: /support/conversations, headers: { authorization: !cel "steps.hostUser.result.zero" } }
+  - name: claim
+    invoke: !ref call
+    inputs: { url: /account/claim, method: POST, headers: { authorization: !cel "steps.hostUser.result.zero" }, body: { visitorToken: !cel "steps.visitor.result.token" } }
+  - name: afterClaim
+    invoke: !ref call
+    inputs: { url: /support/conversations, headers: { authorization: !cel "steps.hostUser.result.zero" } }
+  - name: preflight
+    invoke: !ref call
+    inputs:
+      url: /support/conversations
+      method: OPTIONS
+      headers: { origin: "https://shop.example.org", access-control-request-method: GET, access-control-request-headers: authorization }
+  # Four mints so far charged this address; sixteen more spend its budget.
+  - name: spend
+    invoke:
+      kind: Run.Projection
+      collection: !cel "range(16)"
+      steps:
+        - name: minted
+          invoke: !ref call
+          inputs: { url: /issue/visitor, method: POST, body: { token: null } }
+      outputs: { status: !cel "steps.minted.result.status" }
+  - name: throttled
+    invoke: !ref call
+    inputs: { url: /issue/visitor, method: POST, headers: { origin: "https://shop.example.org" }, body: { token: null } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        newSubjects: !cel "steps.first.result.body.subject != steps.second.result.body.subject"
+        expiredReplaced: !cel "steps.replaced.result.status == 200 && steps.replaced.result.body.subject != 'expired-visitor'"
+        hostIssue: !cel "steps.hostIssue.result.status"
+        created: !cel "steps.created.result.status"
+        listed: !cel "steps.listed.result.body"
+        signedIn: !cel "[steps.zeroListed.result.body.signedIn, steps.plainListed.result.body.signedIn]"
+        refused: !cel "[steps.tampered.result.status, steps.billing.result.status]"
+        reader: !cel "steps.articles.result.body.reader == steps.visitor.result.subject"
+        export: !cel "[steps.exportVisitor.result.status, steps.exportZero.result.status, steps.exportPlain.result.status, steps.exportAnonymous.result.status]"
+        principal: !cel "steps.principal.result.body"
+        bearer: !cel "[steps.bearer.result.body.subject, steps.bearer.result.body.via]"
+        authorizationServers: !cel "['authorization_servers', 'bearer_methods_supported'].filter(k, k in dyn(steps.metadataDocument.result.body))"
+        metadataStatus: !cel "steps.metadataDocument.result.status"
+        claimExpired: !cel "steps.claimExpired.result.body"
+        beforeClaim: !cel "steps.beforeClaim.result.body.conversations"
+        claim: !cel "steps.claim.result.body"
+        afterClaim: !cel "steps.afterClaim.result.body.conversations"
+        preflight: !cel "[steps.preflight.result.headers['access-control-allow-origin'], steps.preflight.result.headers['access-control-allow-headers']]"
+        spent: !cel "steps.spend.result.all(r, r.status == 200)"
+        throttled: !cel "[string(steps.throttled.result.status), steps.throttled.result.headers['retry-after'], steps.throttled.result.headers['access-control-expose-headers']]"
+        throttledBody: !cel "steps.throttled.result.body"
+      expected:
+        newSubjects: true
+        expiredReplaced: true
+        hostIssue: 200
+        created: 201
+        listed: { conversations: [{ id: 1, topic: Where is my order? }], signedIn: false }
+        signedIn: [true, true]
+        refused: [401, 401]
+        reader: true
+        export: [403, 200, 200, 403]
+        principal:
+          subject: carried
+          issuer: support
+          kind: user
+          claims: {}
+          scopes: []
+          roles: []
+          permissions: []
+          org: null
+          amr: []
+          acr: https://telo.run/acr/visitor
+          sessionId: null
+          authenticatedAt: null
+          via: visitorVerifier
+        bearer: [grace, hostTokens]
+        authorizationServers: []
+        metadataStatus: 200
+        claimExpired: { claimed: false }
+        beforeClaim: []
+        claim: { claimed: true }
+        afterClaim: [{ id: 1, topic: Where is my order? }]
+        preflight: ["https://shop.example.org", "authorization, content-type"]
+        spent: true
+        throttled: ["429", "3600", retry-after]
+        throttledBody: { code: ERR_VISITOR_TOKEN_THROTTLED }

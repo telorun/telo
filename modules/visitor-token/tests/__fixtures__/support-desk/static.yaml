@@ -1,0 +1,20 @@
+# The support desk over static keys, for a test to start and call.
+kind: Telo.Application
+metadata: { name: SupportDeskStatic, version: 1.0.0 }
+include: [./desk.yaml, ./static-keys.yaml]
+imports:
+  Http: ../../../../http-server
+  AuthBearer: ../../../../auth-bearer
+  VisitorToken: ../../..
+  Authz: ../../../../authz
+  Jose: ../../../../jose
+  RateLimit: ../../../../rate-limit
+  CacheMemory: ../../../../cache-memory
+  Sql: ../../../../sql
+  SQLite: ../../../../sqlite
+variables:
+  widgetOrigins: { env: WIDGET_ORIGINS, type: array, items: { type: string }, default: ["https://shop.example.org"] }
+ports: { http: { env: PORT, protocol: http, default: 8080 } }
+targets:
+  - !ref migrate
+  - !ref server

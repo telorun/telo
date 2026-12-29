@@ -4059,8 +4059,8 @@ before the body is parsed. A route of an `Http.Api` may override either key.
   refusal: `AuthBearer.Jwt` (keys from `Jose.KeySet` / `Jose.RemoteKeySet`, `algorithms`
   and `audience: !cel "[resource]"` required), `AuthBearer.Introspection`,
   `AuthBearer.DeclaredTokens` (a fixed set, `tokens: [{ token, subject, scopes? }]`, each at least 16 characters and read from `secrets:`),
-  `ApiKey.Verifier`, `Session.Verifier`, `AuthBasic.Verifier`, `Auth.TrustedHeader`,
-  `AuthSignature.Verifier` (the signature sources only: `keys` of `{ id?, subject,
+  `ApiKey.Verifier`, `Session.Verifier`, `VisitorToken.Verifier`, `AuthBasic.Verifier`,
+  `Auth.TrustedHeader`, `AuthSignature.Verifier` (the signature sources only: `keys` of `{ id?, subject,
   algorithm: hmac-sha256 | ed25519, secret | jwk }`, optional `maxSignatureAge`).
   The first credential presented decides: a refused one is a 401 and never falls
   through or becomes anonymous. A source the verifier cannot take is
@@ -4143,6 +4143,11 @@ before the body is parsed. A route of an `Http.Api` may override either key.
   `Session.Verifier`, `Session.EndAll` logs out everywhere. A request authenticated by
   a cookie that changes state is origin-checked by the server (403 otherwise); there are
   no CSRF tokens to write.
+- **Visitors (not signed in).** `VisitorToken.Verifier { name, keys }` accepts
+  `Authorization: Visitor <token>`; an open route runs `VisitorToken.Issue { verifier,
+  budget, expiresIn }` to mint or renew one. A visitor is a principal of `kind: user`,
+  so require sign-in with `!VisitorToken.isVisitor(…)` and list the verifier only on
+  routes that serve visitors.
 - **API keys.** `ApiKey.DeclaredKeys` (digests in the manifest, minted with
   `ApiKey.Generate`) or an `ApiKeySql.Store` through `ApiKeyPostgres` / `ApiKeySqlite`,
   read from `Http.FromHeader` into `ApiKey.Verifier { sources }`; manage with

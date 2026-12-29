@@ -16,4 +16,6 @@
 | `authenticatedAt` | timestamp or null | When the caller last authenticated. |
 | `via` | string | The name of the verifier that accepted the credential. |
 
+`acr` is the assurance the accepting verifier vouches for. A verifier whose credential is weaker than a sign-in states that with an absolute URI it owns, so a principal being present, or its `kind` being `user`, does not by itself mean a signed-in person. "No principal" still means `null`.
+
 A verifier maps its source's claims into these members; anything it does not map stays reachable through `claims`.

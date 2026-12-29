@@ -74,7 +74,7 @@ A token refusal is never an error: `Jose.Verify` and `Jose.Decrypt` return it as
 
 ## Code library
 
-`exports.code` declares `@telorun/jose`: the key-set instance contract (`JoseKeys`, `JoseKeySet`, the `isJoseKeys` / `isJoseKeySet` guards and the error codes) and `verifyToken`, so a sibling module's controller holding a `Jose.Keys` through a reference slot verifies tokens with the same outcome reasons in-process. Import the module and name `@telorun/jose` from the controller.
+`exports.code` declares `@telorun/jose`: the key-set instance contract (`JoseKeys`, `JoseKeySet`, the `isJoseKeys` / `isJoseKeySet` guards and the error codes), `verifyToken` and `signToken`, so a sibling module's controller holding a `Jose.Keys` through a reference slot verifies tokens with the same outcome reasons in-process, and one holding a `Jose.KeySet` signs them. Import the module and name `@telorun/jose` from the controller.
 
 ## Sealed values
 

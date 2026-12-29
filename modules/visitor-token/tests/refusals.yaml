@@ -1,0 +1,116 @@
+# What `telo check` accepts and refuses about visitor credentials, and the same
+# refusals at creation where a value is known only there.
+kind: Telo.Application
+metadata:
+  name: VisitorTokenRefusalsTest
+  version: 1.0.0
+  description: >-
+    Keys that cannot sign and a token outliving its key are refused at check and
+    at creation; the desk, an accept-only application and a kind built on the
+    verifier check clean; an uncovered outage and a misused visitor check are
+    refused.
+imports: { Assert: ../../assert }
+targets:
+  - !ref supportDeskClean
+  - !ref orderTrackingClean
+  - !ref extendedVerifier
+  - !ref extendedKeySet
+  - !ref remoteKeys
+  - !ref borrowedRemoteKeys
+  - !ref lifetimesAccepted
+  - !ref lifetimesRefused
+  - !ref computedMonth
+  - !ref computedDay
+  - !ref borrowedShortKeys
+  - !ref uncoveredOutage
+  - !ref nullableVisitorCheck
+  - !ref misspeltVisitorCheck
+---
+kind: Assert.Manifest
+metadata: { name: supportDeskClean }
+source: ./__fixtures__/support-desk/telo.yaml
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: orderTrackingClean }
+source: ./__fixtures__/order-tracking/telo.yaml
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: extendedVerifier }
+source: ./__fixtures__/extended-verifier.yaml
+expect: { errors: [], runs: true }
+---
+kind: Assert.Manifest
+metadata: { name: extendedKeySet }
+source: ./__fixtures__/extended-key-set.yaml
+expect: { errors: [], runFails: ERR_VISITOR_TOKEN_OUTLIVES_KEY }
+---
+kind: Assert.Manifest
+metadata: { name: remoteKeys }
+source: ./__fixtures__/remote-keys-issue.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "VisitorToken.Issue/issueVisitor: its verifier's 'keys' only verify tokens and cannot sign one. Point the verifier at a Jose.KeySet." }
+---
+kind: Assert.Manifest
+metadata: { name: borrowedRemoteKeys }
+source: ./__fixtures__/mint-one/telo.yaml
+expect:
+  errors: []
+  runFails: "VisitorToken.Issue \"issueVisitor\": the keys of its verifier \"visitorVerifier\", Jose.RemoteKeySet \"publishedKeys\", only verify tokens and cannot sign one. Point the verifier at a Jose.KeySet."
+---
+kind: Assert.Manifest
+metadata: { name: lifetimesAccepted }
+source: ./__fixtures__/lifetimes-accepted.yaml
+expect: { errors: [], runs: true }
+---
+kind: Assert.Manifest
+metadata: { name: lifetimesRefused }
+source: ./__fixtures__/lifetimes-refused.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "VisitorToken.Issue/overMonth: must have an 'expiresIn' that, added to the key set's 'cacheTtl', is at most its 'rotation.retireAfter': a token signed just after a rotation would outlive the key that signed it, and its visitor would become a new one. Raise 'retireAfter' or shorten 'expiresIn'." }
+    - { code: RESOURCE_RULE_VIOLATED, message: "VisitorToken.Issue/overDay: must have an 'expiresIn' that, added to the key set's 'cacheTtl', is at most its 'rotation.retireAfter': a token signed just after a rotation would outlive the key that signed it, and its visitor would become a new one. Raise 'retireAfter' or shorten 'expiresIn'." }
+---
+kind: Assert.Manifest
+metadata: { name: computedMonth }
+source: ./__fixtures__/lifetime-computed-720h.yaml
+expect:
+  errors: []
+  runFails: "VisitorToken.Issue \"issue\": 'expiresIn' (720h) plus the key set's 'cacheTtl' (30s) is longer than its 'retireAfter' (720h): a token signed just after a rotation would outlive the key that signed it, and its visitor would become a new one. Raise 'retireAfter' or shorten 'expiresIn'."
+---
+kind: Assert.Manifest
+metadata: { name: computedDay }
+source: ./__fixtures__/lifetime-computed-24h.yaml
+expect:
+  errors: []
+  runFails: "VisitorToken.Issue \"issue\": 'expiresIn' (720h) plus the key set's 'cacheTtl' (30s) is longer than its 'retireAfter' (24h): a token signed just after a rotation would outlive the key that signed it, and its visitor would become a new one. Raise 'retireAfter' or shorten 'expiresIn'."
+---
+kind: Assert.Manifest
+metadata: { name: borrowedShortKeys }
+source: ./__fixtures__/borrowed-keys/telo.yaml
+expect:
+  errors: []
+  runFails: "VisitorToken.Issue \"issueVisitor\": 'expiresIn' (720h) plus the key set's 'cacheTtl' (30s) is longer than its 'retireAfter' (24h): a token signed just after a rotation would outlive the key that signed it, and its visitor would become a new one. Raise 'retireAfter' or shorten 'expiresIn'."
+---
+kind: Assert.Manifest
+metadata: { name: uncoveredOutage }
+source: ./__fixtures__/uncovered-outage.yaml
+expect:
+  errors:
+    - { code: UNCOVERED_THROW_CODE, message: "'ERR_VISITOR_TOKEN_UNAVAILABLE'" }
+---
+kind: Assert.Manifest
+metadata: { name: nullableVisitorCheck }
+source: ./__fixtures__/nullable-visitor-check.yaml
+expect:
+  errors:
+    - { code: FUNCTION_ARGUMENT_MISMATCH, message: "passing a 'map<string, dyn>|null' for parameter 'principal'" }
+---
+kind: Assert.Manifest
+metadata: { name: misspeltVisitorCheck }
+source: ./__fixtures__/misspelt-visitor-check.yaml
+expect:
+  errors:
+    - { code: FUNCTION_UNRESOLVED, message: "'VisitorToken.isVisiter'" }

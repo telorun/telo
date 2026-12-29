@@ -1,0 +1,6 @@
+kind: Telo.Application
+metadata: { name: LifetimeComputed720h }
+imports:
+  Lifetime: { source: ./lifetime-default-ttl, variables: { retireAfter: 720h } }
+targets:
+  - { name: mint, invoke: !ref Lifetime.issue, inputs: { budgetKey: a, token: null } }

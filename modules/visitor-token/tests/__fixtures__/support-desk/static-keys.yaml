@@ -1,0 +1,8 @@
+# Keys that never rotate, so a test can hold a token signed long ago.
+kind: Jose.KeySet
+metadata: { name: visitorKeys }
+keys: [{ kty: EC, crv: P-256, x: FBvjg4ws1S-mkzbqOsqq3KxRpp37lAG2ocfa_PsbUhc, y: HoRIY4Wvw2wVlXFzsmz1QZa2Dlqhd527SQAIA7JHuxg, d: OhnRKH6WFKz7wuGG-4ypgzWcNg1WJk2RS6iA9me62_I, kid: k1 }]
+---
+kind: Jose.KeySet
+metadata: { name: hostKeys }
+keys: [{ kty: EC, crv: P-256, x: Xlzs2KQETLM2DOUsKHVKFnANHFTKBWDs3GRUS1yZR0I, y: j9fEWKzpNBVb64X1ZhtF9g6cFaSipdtD3-f6HRkUiro, d: wGJ-5jztoqJgrh_973RQGFexBn_HY4IJuQZbpVfqNog, kid: h1 }]

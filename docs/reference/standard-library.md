@@ -293,6 +293,7 @@ one it claims. Kind names below are the suffixes — you write them as
 | [`protection`](https://hub.telo.run/module/oci/ghcr.io/telorun/protection/) | `PasswordThrottle` | Defences against abuse of sign-in. |
 | [`secret-scan`](https://hub.telo.run/module/oci/ghcr.io/telorun/secret-scan/) | `Detector` | Find credentials in text before it is written or sent: API keys, access tokens, private keys and other high-entropy secrets, detected by known token prefixes, literal markers and Shannon entropy. |
 | [`session`](https://hub.telo.run/module/oci/ghcr.io/telorun/session/) | `Sessions`, `Verifier`, `Start`, `Rotate`, `End`, `EndAll`, `List` | Server-side login sessions for browsers and other clients that keep a cookie: start one when someone signs in, recognise it on every request, replace it when privileges change, and log a user out of o… |
+| [`visitor-token`](https://hub.telo.run/module/oci/ghcr.io/telorun/visitor-token/) | `Verifier`, `Issue` | Credentials for anonymous visitors, guests and people who are not signed in, such as users of an embedded chat or support widget: issue a signed token that keeps the same identity across renewals, lim… |
 
 ### Storage
 

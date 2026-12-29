@@ -2666,6 +2666,18 @@ importers:
         specifier: ^5.0.0
         version: 5.9.3
 
+  modules/jose/tests/__fixtures__/key-set-settings/nodejs:
+    devDependencies:
+      '@telorun/sdk':
+        specifier: workspace:*
+        version: link:../../../../../../sdk/nodejs
+      '@types/node':
+        specifier: ^20.0.0
+        version: 20.19.43
+      typescript:
+        specifier: ^5.0.0
+        version: 5.9.3
+
   modules/kubernetes/nodejs:
     devDependencies:
       '@telorun/sdk':
@@ -4472,6 +4484,21 @@ importers:
         version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/vector-store/nodejs:
+    devDependencies:
+      '@telorun/sdk':
+        specifier: workspace:*
+        version: link:../../../sdk/nodejs
+      '@types/node':
+        specifier: ^20.0.0
+        version: 20.19.43
+      esbuild:
+        specifier: ^0.25.12
+        version: 0.25.12
+      typescript:
+        specifier: ^5.0.0
+        version: 5.9.3
+
+  modules/visitor-token/nodejs:
     devDependencies:
       '@telorun/sdk':
         specifier: workspace:*

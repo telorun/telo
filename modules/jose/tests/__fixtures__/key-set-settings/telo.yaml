@@ -1,0 +1,23 @@
+# Answers a key set's configured lifetimes, as a sibling module reads them.
+kind: Telo.Library
+metadata:
+  name: KeySetSettings
+  version: 1.0.0
+  description: "Test fixture: the lifetimes a key set states to a controller holding it."
+imports: { Jose: ../../.. }
+exports: { kinds: [Read] }
+---
+kind: Telo.Definition
+metadata: { name: Read, description: "Answers the lifetimes of the set it names." }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/key-set-settings.mjs&local_path=./nodejs/src/index.ts#Settings]
+outputType:
+  type: object
+  additionalProperties: false
+  required: [retireAfterMs, cacheTtlMs]
+  properties: { retireAfterMs: { type: [integer, "null"] }, cacheTtlMs: { type: integer } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [keys]
+  properties: { keys: { x-telo-ref: { kind: Jose.KeySet, use: dependency } } }

@@ -1,0 +1,188 @@
+kind: Telo.Application
+metadata:
+  name: VisitorTokenIssuingTest
+  version: 1.0.0
+  description: |
+    A first call mints a new subject and charges the budget; renewing a valid
+    token keeps its subject and charges nothing. A token that is expired, forged,
+    signed under another algorithm or issued under another name is a new subject
+    at the issuer and a refusal at the verifier. Parallel mints under one key
+    never pass the budget's limit.
+include: [./__fixtures__/static-keys.yaml]
+imports:
+  VisitorToken: ../
+  AuthBearer: ../../auth-bearer
+  Jose: ../../jose
+  RateLimit: ../../rate-limit
+  CacheMemory: ../../cache-memory
+  Run: ../../run
+  Assert: ../../assert
+targets:
+  - !ref renewal
+  - !ref refusals
+  - !ref race
+---
+kind: CacheMemory.Store
+metadata: { name: counters }
+---
+kind: RateLimit.Budget
+metadata: { name: budget }
+store: !ref counters
+limit: 20
+window: 1h
+---
+kind: VisitorToken.Verifier
+metadata: { name: verifier }
+name: support
+keys: !ref keys
+---
+kind: VisitorToken.Verifier
+metadata: { name: otherVerifier }
+name: sales
+keys: !ref keys
+---
+kind: VisitorToken.Issue
+metadata: { name: issue }
+verifier: !ref verifier
+budget: !ref budget
+expiresIn: 720h
+---
+kind: Telo.Sequence
+metadata: { name: renewal }
+steps:
+  - name: first
+    invoke: !ref issue
+    inputs: { budgetKey: renewal, token: null }
+  - name: second
+    invoke: !ref issue
+    inputs: { budgetKey: renewal, token: null }
+  # A valid token with less life left than the issuer gives.
+  - name: shortLived
+    invoke: { kind: Jose.Sign, keys: !ref keys, issuer: support, expiresIn: 1h }
+    inputs: { subject: returning }
+  - name: before
+    invoke: !ref budget
+    inputs: { op: settle, key: renewal, amount: 0, reserved: 0 }
+  - name: renewed
+    invoke: !ref issue
+    inputs: { budgetKey: renewal, token: !cel "steps.shortLived.result.token" }
+  - name: after
+    invoke: !ref budget
+    inputs: { op: settle, key: renewal, amount: 0, reserved: 0 }
+  - name: renewedAgain
+    invoke: !ref issue
+    inputs: { budgetKey: renewal, token: !cel "steps.first.result.token" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        newSubjects: !cel "steps.first.result.subject != steps.second.result.subject"
+        randomSubject: !cel "steps.first.result.subject.matches('^[0-9a-f]{32}$')"
+        sameSubject: !cel "steps.renewed.result.subject"
+        ownSubject: !cel "steps.renewedAgain.result.subject == steps.first.result.subject"
+        movesExpiry: !cel "steps.renewed.result.expiresAt > steps.shortLived.result.expiresAt"
+        charged: !cel "[steps.before.result.total, steps.after.result.total]"
+      expected:
+        newSubjects: true
+        randomSubject: true
+        sameSubject: returning
+        ownSubject: true
+        movesExpiry: true
+        charged: [2, 2]
+---
+kind: Telo.Sequence
+metadata: { name: refusals }
+steps:
+  - name: valid
+    invoke: !ref issue
+    inputs: { budgetKey: refusals, token: null }
+  - name: otherAlgorithm
+    invoke: { kind: Jose.Sign, keys: !ref hmacKeys, issuer: support, expiresIn: 1h }
+    inputs: { subject: intruder }
+  - name: otherName
+    invoke:
+      kind: VisitorToken.Issue
+      verifier: !ref otherVerifier
+      budget: !ref budget
+      expiresIn: 1h
+    inputs: { budgetKey: refusals, token: null }
+  - name: presented
+    value:
+      # Signed by the set's own key, expired in 2020.
+      expired: eyJhbGciOiJFUzI1NiIsImtpZCI6ImsxIiwidHlwIjoiSldUIn0.eyJpc3MiOiJzdXBwb3J0Iiwic3ViIjoiZXhwaXJlZC12aXNpdG9yIiwiaWF0IjoxNjAwMDAwMDAwLCJleHAiOjE2MDAwMDAwNjB9.ri2n_H1y6883c5vPL1ZzxCb6Q-b8U_lqo3cbdReldLODzmh_hY12MUFGmBc8fal9u5ZPByJQRJUPRh8gftB4nA
+      forged: !cel "steps.valid.result.token + 'x'"
+      otherAlgorithm: !cel "steps.otherAlgorithm.result.token"
+      otherName: !cel "steps.otherName.result.token"
+  - name: reissued
+    invoke:
+      kind: Run.Projection
+      inputType: { kind: Telo.JsonSchema, schema: { type: object, required: [tokens], properties: { tokens: { type: array, items: { type: string } } } } }
+      collection: !cel "inputs.tokens"
+      steps:
+        - name: issued
+          invoke: !ref issue
+          inputs: { budgetKey: refusals, token: !cel "item" }
+      outputs: { subject: !cel "steps.issued.result.subject" }
+    inputs: { tokens: !cel "[steps.presented.result.expired, steps.presented.result.forged, steps.presented.result.otherAlgorithm, steps.presented.result.otherName]" }
+  - name: judged
+    invoke:
+      kind: Run.Projection
+      inputType: { kind: Telo.JsonSchema, schema: { type: object, required: [tokens], properties: { tokens: { type: array, items: { type: string } } } } }
+      collection: !cel "inputs.tokens"
+      steps:
+        - name: verdict
+          invoke: !ref verifier
+          inputs: { presentation: { type: token, token: !cel "item" }, confirmation: {}, resource: null }
+      outputs: { verdict: !cel "steps.verdict.result" }
+    inputs: { tokens: !cel "[steps.presented.result.expired, steps.presented.result.forged, steps.presented.result.otherAlgorithm, steps.presented.result.otherName]" }
+  # A visitor token is no access token of an `https://` issuer over the same keys.
+  - name: asAccessToken
+    invoke:
+      kind: AuthBearer.Jwt
+      keys: !ref keys
+      issuer: https://support.acme.test
+      algorithms: [ES256]
+      audience: https://support.acme.test/
+    inputs: { presentation: { type: token, token: !cel "steps.valid.result.token" }, confirmation: {}, resource: null }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        newSubjects: !cel "steps.reissued.result.all(s, !(s.subject in [steps.valid.result.subject, steps.otherName.result.subject, 'intruder', 'expired-visitor']))"
+        verdicts: !cel "steps.judged.result.map(j, j.verdict)"
+        accessTokenRefused: !cel "has(steps.asAccessToken.result.refused)"
+      expected:
+        newSubjects: true
+        verdicts:
+          - { refused: true, reason: expired, challenge: null }
+          - { refused: true, reason: signature, challenge: null }
+          - { refused: true, reason: unknownKey, challenge: null }
+          - { refused: true, reason: issuer, challenge: null }
+        accessTokenRefused: true
+---
+kind: Telo.Sequence
+metadata: { name: race }
+steps:
+  - name: mints
+    invoke:
+      kind: Run.Projection
+      collection: !cel "range(100)"
+      concurrency: 100
+      steps:
+        - name: attempt
+          try:
+            - name: issued
+              invoke: !ref issue
+              inputs: { budgetKey: race, token: null }
+            - { name: minted, value: minted }
+          catch:
+            - name: refused
+              value: !interpolate "${{ error.code }} ${{ error.data.retryAfter }}"
+      outputs: { outcome: !cel "has(steps.minted) ? steps.minted.result : steps.refused.result" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        minted: !cel "size(steps.mints.result.filter(r, r.outcome == 'minted'))"
+        throttled: !cel "size(steps.mints.result.filter(r, r.outcome == 'ERR_VISITOR_TOKEN_THROTTLED 3600'))"
+      expected: { minted: 20, throttled: 80 }

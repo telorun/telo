@@ -1,0 +1,23 @@
+kind: Telo.Application
+metadata:
+  name: JoseKeySetSettingsTest
+  version: 1.0.0
+  description: A static key set never retires a key, and states no record cache.
+imports:
+  Jose: ../
+  KeySetSettings: ./__fixtures__/key-set-settings
+  Assert: ../../assert
+include: [./__fixtures__/static-key-sets.yaml]
+targets:
+  - !ref test
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: read
+    invoke: { kind: KeySetSettings.Read, keys: !ref esKeys }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.read.result"
+      expected: { retireAfterMs: null, cacheTtlMs: 0 }

@@ -1,0 +1,16 @@
+kind: Telo.Application
+metadata: { name: MisspeltVisitorCheck }
+imports: { Http: ../../../http-server, VisitorToken: ../../, Authz: ../../../authz }
+---
+kind: Http.Api
+metadata: { name: api }
+routes:
+  - request: { path: /whoami, method: GET }
+    authorization:
+      policy:
+        kind: Authz.CelPolicy
+        rules:
+          - { when: !cel "principal != null && !VisitorToken.isVisiter(principal)", allow: true }
+      inputs: { action: read }
+    returns:
+      - { status: 204 }

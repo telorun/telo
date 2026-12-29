@@ -5,6 +5,7 @@ import {
   ERR_JOSE_KEYSET_UNAVAILABLE,
   type JoseKeySet,
   type JsonWebKeySet,
+  type KeySetSettings,
   type KeyHint,
   type KeyMaterial,
   type RotationOutcome,
@@ -72,6 +73,10 @@ export class StaticKeySet implements JoseKeySet {
       keys.push({ kid, jwk, verifying: isSymmetric(algorithm) ? jwk : publicJwk(jwk, kid, algorithm) });
     }
     return new StaticKeySet(describe, algorithm, keys);
+  }
+
+  settings(): KeySetSettings {
+    return { retireAfterMs: null, cacheTtlMs: 0 };
   }
 
   async verificationKeys(hint: KeyHint): Promise<KeyMaterial[]> {
