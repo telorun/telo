@@ -8,8 +8,8 @@
 // tag's line — each `v*` tag whose release commit the tag's
 // release commit holds and main's history does not — read from the `release.dsse.json` and
 // `release-keys.dsse.json` attached to its GitHub release. A release with no signature attached
-// adds no row (one published before signing, or still a draft: Publish dispatches Record
-// release only once the signed release is published). Each row is proven before it is written: the
+// adds no row (one published before signing, or still a draft: Record release is
+// dispatched only once the signed release is published). Each row is proven before it is written: the
 // keys file attached beside it verifies against the embedded roots, and the envelope carries a
 // signature of a key that file lists.
 //

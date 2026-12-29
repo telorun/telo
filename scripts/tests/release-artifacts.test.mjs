@@ -1,4 +1,4 @@
-// Shared pointers move only forward; the site is composed from release assets.
+// Shared pointers move only forward; assets are attached to the release a tag has.
 // Run: node --test scripts/tests/*.test.mjs
 
 import assert from "node:assert/strict";
@@ -13,7 +13,6 @@ import { attachAssets } from "../release-assets.mjs";
 import { imageLatestMoves, imageVersionOf, pointerMoves } from "../release-pointers.mjs";
 import { moveStable, stableMoves } from "../release-stable.mjs";
 import { promotion } from "../release-promote.mjs";
-import { composePlan, siteBuild } from "../release-site.mjs";
 
 describe("pointer moves", () => {
   const tags = ["v0.84.1", "v0.84.2", "v0.85.0-rc.1", "v0.85.0"];
@@ -101,70 +100,6 @@ describe("GitHub Release creation", () => {
   });
 });
 
-describe("site build", () => {
-  it("builds a candidate for /next/ with the release it previews", () => {
-    assert.deepEqual(siteBuild({ tag: "v0.85.0-rc.1" }), {
-      channel: "candidate",
-      version: "0.85.0-rc.1",
-      asset: "site-next.tar.gz",
-      baseUrl: "/next/",
-      preview: "0.85.0",
-    });
-  });
-
-  it("builds a final or patch for /", () => {
-    assert.equal(siteBuild({ tag: "v0.85.1" }).asset, "site-root.tar.gz");
-    assert.equal(siteBuild({ tag: "v0.85.1" }).baseUrl, "/");
-  });
-
-  it("refuses a name that is not a release tag", () => {
-    assert.throws(() => siteBuild({ tag: "0.85.0" }), /not a release tag/);
-    assert.throws(() => siteBuild({ tag: "vscode-v0.9.0" }), /not a release tag/);
-  });
-});
-
-describe("site composition", () => {
-  const release = (tag, assets = ["site-root.tar.gz"], extra = {}) => ({
-    tag_name: tag,
-    draft: false,
-    prerelease: false,
-    assets: assets.map((name) => ({ name })),
-    ...extra,
-  });
-  const releases = [
-    release("v0.85.0-rc.1", ["site-next.tar.gz"], { prerelease: true }),
-    release("v0.84.2"),
-    release("v0.84.1"),
-    release("v0.85.0", ["site-root.tar.gz"], { draft: true }),
-  ];
-
-  it("serves the newest published final at / and an open candidate at /next/", () => {
-    assert.deepEqual(composePlan({ channel: "candidate", version: "0.85.0-rc.2", releases }), { root: { tag: "v0.84.2" }, next: true });
-  });
-
-  it("serves no /next/ for a candidate of a release that already shipped", () => {
-    const shipped = [release("v0.85.0"), ...releases];
-    assert.deepEqual(composePlan({ channel: "candidate", version: "0.85.0-rc.1", releases: shipped }), { root: { tag: "v0.85.0" }, next: false });
-  });
-
-  it("serves this run's root for a final, and drops /next/", () => {
-    assert.deepEqual(composePlan({ channel: "final", version: "0.85.0", releases }), { root: { own: true }, next: false });
-  });
-
-  it("serves the newest final when an older release is re-published", () => {
-    const shipped = [release("v0.85.0"), ...releases];
-    assert.deepEqual(composePlan({ channel: "patch", version: "0.84.2", releases: shipped }), { root: { tag: "v0.85.0" }, next: false });
-  });
-
-  it("refuses to compose when the newest final has no site root", () => {
-    assert.throws(() => composePlan({ channel: "candidate", version: "0.85.0-rc.1", releases: [release("v0.84.2", [])] }), /no site-root\.tar\.gz/);
-  });
-
-  it("refuses a candidate with no published final at all", () => {
-    assert.throws(() => composePlan({ channel: "candidate", version: "0.85.0-rc.1", releases: [] }), /No published final/);
-  });
-});
-
 describe("release assets", () => {
   process.env.GITHUB_REPOSITORY = "o/r";
   const fakeApi = (releases) => {
@@ -178,12 +113,12 @@ describe("release assets", () => {
   };
 
   it("attaches to a draft release and replaces an asset of the same name", async () => {
-    const { api, calls } = fakeApi([{ id: 7, tag_name: "v0.85.0", draft: true, assets: [{ id: 3, name: "site-root.tar.gz" }] }]);
-    await attachAssets({ tag: "v0.85.0", files: [{ name: "site-root.tar.gz", bytes: Buffer.from("x") }], api });
+    const { api, calls } = fakeApi([{ id: 7, tag_name: "v0.85.0", draft: true, assets: [{ id: 3, name: "telo-vscode-0.85.0.vsix" }] }]);
+    await attachAssets({ tag: "v0.85.0", files: [{ name: "telo-vscode-0.85.0.vsix", bytes: Buffer.from("x") }], api });
     assert.deepEqual(calls, [
       "GET /releases?per_page=100&page=1",
       "DELETE /releases/assets/3",
-      "POST /releases/7/assets?name=site-root.tar.gz",
+      "POST /releases/7/assets?name=telo-vscode-0.85.0.vsix",
     ]);
   });
 

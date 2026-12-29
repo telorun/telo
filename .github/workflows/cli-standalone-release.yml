@@ -1,24 +1,24 @@
 name: Release standalone CLI
+run-name: Standalone CLI ${{ inputs.tag }}
 
 # Builds the single-file `telo` executable for every target, wraps each one in a
 # native installer, and publishes the set as a GitHub Release.
 #
-# Called by the branch's Publish workflow on every channel that released a CLI
-# (a candidate included), with the release's `version` and `tag`; it builds the
-# tag's tree — a candidate's names the commit Publish ran on, a final's or patch's
-# its publication commit, which differs only in import lines — so the binaries are
-# the ones the npm CLI was published from.
+# Started by the branch's Publish run on every channel that released a CLI (a candidate
+# included), as a run of its own named `Standalone CLI <tag>` (`scripts/release-runs.mjs`), so
+# its jobs are retried without waiting for anything else. It builds the tag's tree — the
+# release's publication commit, which differs from the commit Publish ran on only in import
+# lines — so the binaries are the ones the npm CLI was published from.
 #
 # THE BINARIES ARE ASSETS OF THE PRODUCT'S RELEASE, NOT A RELEASE OF THEIR OWN.
-# `scripts/github-releases.mjs` creates `v<cli version>` in the Publish run (a
-# candidate's in its `release` job, a final's or patch's in `publication`) and owns
+# `scripts/github-releases.mjs` creates `v<cli version>` in the Publish run and owns
 # its name and body; this workflow attaches files to that
 # tag and sets neither. A second release for the same version of the same product
 # would split one changelog across two pages, and make "which one is the release?"
 # a question with two answers.
 #
 # **NO PUBLISHED RELEASE WITHOUT INSTALLERS.** That release is created as a
-# DRAFT, and the last job here promotes it — after every target has built and
+# DRAFT, and the `promote` job here publishes it — after every target has built and
 # after the packages have been installed in containers that have no Node.js. A
 # published `v<version>` carrying no installers is one nobody can install from,
 # and it is what this repo shipped twice before the promotion gate existed.
@@ -29,8 +29,9 @@ name: Release standalone CLI
 # (`scripts/release-promote.mjs`).
 #
 # A musl executable starts on a bare musl system: its Node runtime is compiled from
-# source with libstdc++ and libgcc linked in (`cli/nodejs/scripts/build-musl-runtime.mjs`),
-# since every runtime nodejs.org publishes for musl needs one of them installed.
+# source with libstdc++ and libgcc linked in, since every runtime nodejs.org publishes for
+# musl needs one of them installed. It is built once per Node version (`musl-node-runtime.yml`)
+# and downloaded here, held to the hash pinned in `cli/nodejs/scripts/musl-node-runtime.json`.
 #
 # THE RELEASE IS SIGNED BEFORE IT IS PUBLISHED. Once every archive is attached, `sign`
 # (environment `release-signing`) writes `release.dsse.json` over the CLI archives and the
@@ -45,66 +46,44 @@ name: Release standalone CLI
 # one asset per target, and listed in the same `checksums.txt`. The CLI does not
 # carry it: `telo run` downloads it on first use and checks it against that file.
 #
-# A build runs on the runner its target needs: macOS signing needs macOS, a
-# Windows installer needs Windows, and a musl target compiles its Node runtime on
-# a runner of its own architecture. Everything else cross-builds: the Node runtime
+# A build runs on the runner its target needs: macOS signing needs macOS (one job builds
+# everything macOS gets), a Windows installer needs Windows, and a musl target is
+# smoke-tested on a runner of its own architecture. Everything else cross-builds: the Node runtime
 # and esbuild's executable are downloaded prebuilt for the target, and the blob
 # injected into the runtime is platform-independent.
 #
-# Run by hand (`workflow_dispatch`, from the release branch) for a release already tagged whose
-# Publish run did not finish here; `admit` refuses a tag that branch did not release.
+# `admit` refuses a run not dispatched from the release branch that made the tag, and one of a
+# release already published: a second run would build other bytes, turn the release back into
+# a draft and sign it again. A failed run is completed by re-running its failed jobs.
 
 on:
   workflow_dispatch:
     inputs:
-      version:
-        description: 'The CLI version released (0.85.0-rc.1, 0.85.0, 0.85.1); its channel follows from it.'
-        type: string
-        required: true
       tag:
-        description: 'The release tag, v<version>.'
+        description: 'The release tag, v<version> (v0.85.0-rc.1, v0.85.0, v0.85.1).'
         type: string
         required: true
-  workflow_call:
-    inputs:
-      channel:
-        description: 'candidate, final or patch (never none: Publish does not call this then).'
-        type: string
-        required: true
-      version:
-        description: 'The CLI version released (0.85.0-rc.1, 0.85.0, 0.85.1).'
-        type: string
-        required: true
-      tag:
-        description: 'The release tag (v<version>), checked out; it exists, with a draft release, before this runs.'
-        type: string
-        required: true
-    secrets:
-      TELO_RELEASE_SIGNING_KEY:
-        description: 'The release key, passed by name; its value comes from the release-signing environment of the `sign` job.'
-        required: true
-      CLOUDFLARE_API_TOKEN:
-        description: 'Cloudflare token that edits the telo.sh redirect rules.'
-        required: false
-      CLOUDFLARE_ZONE_ID:
-        description: 'The Cloudflare zone holding the telo.sh redirect rules.'
-        required: false
+
+concurrency:
+  group: standalone-cli-${{ inputs.tag }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
-  # A run by hand works only on a release this branch made, and every later job checks out the
-  # commit it admitted; called by Publish (a Publish run by hand included) its steps are skipped.
+  # Every later job checks out the commit admitted here, and reads the version and channel.
   admit:
     name: Admit the release
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # zizmor: ignore[excessive-permissions] a draft release is visible only to a token that can write
     outputs:
       commit: ${{ steps.admitted.outputs.commit }}
+      version: ${{ steps.admitted.outputs.version }}
       channel: ${{ steps.admitted.outputs.channel }}
     steps:
       - name: Checkout
-        if: contains(github.workflow_ref, '/.github/workflows/cli-standalone-release.yml@')
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
@@ -113,12 +92,20 @@ jobs:
 
       - name: The tag is a release of this branch
         id: admitted
-        if: contains(github.workflow_ref, '/.github/workflows/cli-standalone-release.yml@')
         env:
           REF: ${{ github.ref }}
           TAG: ${{ inputs.tag }}
-          VERSION: ${{ inputs.version }}
-        run: node scripts/release-dispatch.mjs --ref "$REF" --tag "$TAG" --version "$VERSION"
+        run: node scripts/release-dispatch.mjs --ref "$REF" --tag "$TAG" --version "${TAG#v}"
+
+      - name: The release is still a draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          draft=$(gh release view "$TAG" --json isDraft --jq .isDraft)
+          [ "$draft" = "true" ] || { echo "::error::$TAG is already published. Re-run the failed jobs of the run that published it instead of starting another."; exit 1; }
 
   build:
     name: Build (${{ matrix.target }})
@@ -131,7 +118,7 @@ jobs:
           # the runner is that target, `alpine` for a musl build, which needs
           # a musl userland, and absent for a cross-built target no runner can
           # load — `verify` and the install scripts cover those. `runtime: musl`
-          # compiles the Node runtime the binary is injected into.
+          # injects into Telo's own build of Node.
           - target: linux-amd64-gnu
             os: ubuntu-22.04
             smoke: native
@@ -145,11 +132,6 @@ jobs:
             os: ubuntu-22.04-arm
             smoke: alpine
             runtime: musl
-          - target: darwin-amd64
-            os: macos-latest
-          - target: darwin-arm64
-            os: macos-latest
-            smoke: native
           - target: windows-amd64
             os: windows-latest
             smoke: native
@@ -160,7 +142,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ needs.admit.outputs.commit || inputs.tag }}
+          ref: ${{ needs.admit.outputs.commit }}
           persist-credentials: false
 
       - name: Setup pnpm
@@ -186,11 +168,11 @@ jobs:
           TELO_RELEASE_BUILD: "1"
         run: pnpm --filter "@telorun/cli..." build
 
-      # Node compiled in Alpine for this runner's architecture, naming musl's libc
-      # alone; the script refuses any other result. It takes most of the job.
-      - name: Build the musl Node runtime
+      - name: Fetch the musl Node runtime
         if: matrix.runtime == 'musl'
-        run: node cli/nodejs/scripts/build-musl-runtime.mjs --out "$RUNNER_TEMP/musl-runtime"
+        run: node cli/nodejs/scripts/fetch-musl-runtime.mjs --arch "$ARCH" --out "$RUNNER_TEMP/musl-runtime"
+        env:
+          ARCH: ${{ contains(matrix.target, 'arm64') && 'arm64' || 'amd64' }}
 
       - name: Build standalone binary
         shell: bash
@@ -217,13 +199,7 @@ jobs:
       - name: Build Linux packages
         if: startsWith(matrix.target, 'linux')
         env:
-          VERSION: ${{ inputs.version }}
-        run: node .github/scripts/package-standalone.mjs --target "${{ matrix.target }}" --version "$VERSION" --dir dist-standalone
-
-      - name: Build macOS package
-        if: startsWith(matrix.target, 'darwin')
-        env:
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ needs.admit.outputs.version }}
         run: node .github/scripts/package-standalone.mjs --target "${{ matrix.target }}" --version "$VERSION" --dir dist-standalone
 
       # WiX builds the `.msi`; without it the packaging step fails rather than
@@ -242,7 +218,7 @@ jobs:
         if: startsWith(matrix.target, 'windows')
         shell: bash
         env:
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ needs.admit.outputs.version }}
         run: node .github/scripts/package-standalone.mjs --target "${{ matrix.target }}" --version "$VERSION" --dir dist-standalone
 
       # Proof the artifact runs at all, from a shell that cannot see the runner's
@@ -285,13 +261,12 @@ jobs:
             dist-standalone/*.zip
             dist-standalone/*.deb
             dist-standalone/*.rpm
-            dist-standalone/*.pkg
             dist-standalone/*.msi
           if-no-files-found: error
 
   # The desktop host's webview helper. Unlike the CLI it IS native code against a
   # toolkit (WebKitGTK, WKWebView, WebView2), so each target builds on a runner of
-  # its own OS. Its artifacts are named `telo-desktop-host-*` so the `release`
+  # its own OS; macOS's are in the `macos` job. Its artifacts are named `telo-desktop-host-*` so the `release`
   # job's `telo-*` pattern collects them into the one `checksums.txt`.
   desktop-host:
     name: Desktop host helper (${{ matrix.target }})
@@ -309,13 +284,6 @@ jobs:
             os: ubuntu-22.04-arm
             triple: aarch64-unknown-linux-gnu
             smoke: true
-          - target: darwin-amd64
-            os: macos-latest
-            triple: x86_64-apple-darwin
-          - target: darwin-arm64
-            os: macos-latest
-            triple: aarch64-apple-darwin
-            smoke: true
           - target: windows-amd64
             os: windows-latest
             triple: x86_64-pc-windows-msvc
@@ -325,15 +293,12 @@ jobs:
             triple: aarch64-pc-windows-msvc
     runs-on: ${{ matrix.os }}
     env:
-      # WKWebView's per-application data store, which the helper relies on so that
-      # two apps never share cookies, exists from macOS 14.
-      MACOSX_DEPLOYMENT_TARGET: "14.0"
       CARGO_PROFILE_RELEASE_STRIP: "true"
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ needs.admit.outputs.commit || inputs.tag }}
+          ref: ${{ needs.admit.outputs.commit }}
           persist-credentials: false
 
       - name: Setup Rust
@@ -353,7 +318,7 @@ jobs:
       - name: The crate carries the release's version
         shell: bash
         env:
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ needs.admit.outputs.version }}
         run: |
           set -euo pipefail
           crate=$(awk '/^\[package\]/ { in_package = 1; next } /^\[/ { in_package = 0 } in_package && /^version = / { gsub(/^version = "|"$/, ""); print; exit }' cli/rust/desktop-host/Cargo.toml)
@@ -366,7 +331,7 @@ jobs:
       - name: Stage the asset
         shell: bash
         env:
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ needs.admit.outputs.version }}
         run: |
           set -euo pipefail
           ext=""
@@ -381,7 +346,7 @@ jobs:
         if: matrix.smoke
         shell: bash
         env:
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ needs.admit.outputs.version }}
         run: |
           set -euo pipefail
           bin=$(ls desktop-host-dist/telo-desktop-host-*)
@@ -393,6 +358,91 @@ jobs:
         with:
           name: telo-desktop-host-${{ matrix.target }}
           path: desktop-host-dist/*
+          if-no-files-found: error
+
+  # Both macOS targets, CLI and webview helper, in ONE job: macOS runners are the ones
+  # GitHub runs out of, and a job that never gets a runner holds the release back, so the
+  # release asks for one. `telo` of either architecture is built here, since signing needs
+  # macOS; only the arm64 pair can also be run.
+  macos:
+    name: Build (macOS, CLI and desktop host helper)
+    needs: admit
+    runs-on: macos-latest
+    env:
+      VERSION: ${{ needs.admit.outputs.version }}
+      # WKWebView's per-application data store, which the helper relies on so that
+      # two apps never share cookies, exists from macOS 14.
+      MACOSX_DEPLOYMENT_TARGET: "14.0"
+      CARGO_PROFILE_RELEASE_STRIP: "true"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.admit.outputs.commit }}
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+          targets: x86_64-apple-darwin,aarch64-apple-darwin
+
+      # codeql[actions/cache-poisoning/poisonable-step] a hand run is admitted only from a release/* branch for a tag that branch released, so this runs reviewed release code, and no job here restores or saves a cache.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace
+        env:
+          TELO_RELEASE_BUILD: "1"
+        run: pnpm --filter "@telorun/cli..." build
+
+      # One directory per target, since both name their binary `telo`.
+      - name: Build and package the CLI
+        env:
+          TELO_RELEASE_BUILD: "1"
+        run: |
+          set -euo pipefail
+          mkdir -p macos-dist
+          for target in darwin-amd64 darwin-arm64; do
+            pnpm --filter @telorun/cli exec node scripts/build-standalone.mjs --target "$target" --out "../../dist-standalone/$target"
+            node .github/scripts/package-standalone.mjs --target "$target" --version "$VERSION" --dir "dist-standalone/$target"
+            mv "dist-standalone/$target"/*.tar.gz "dist-standalone/$target"/*.pkg macos-dist/
+          done
+
+      - name: Smoke test the CLI
+        run: PATH=/usr/bin:/bin dist-standalone/darwin-arm64/telo --version
+
+      # The helper is checked against the CLI that downloads it by version, so the
+      # crate must carry the release's: the smoke test below holds the arm64 one to it.
+      - name: Build the desktop host helper
+        run: |
+          set -euo pipefail
+          for pair in darwin-amd64:x86_64-apple-darwin darwin-arm64:aarch64-apple-darwin; do
+            triple="${pair#*:}"
+            cargo build --release --locked -p telo-desktop-host --features gui --target "$triple"
+            cp "target/$triple/release/telo-desktop-host" "macos-dist/telo-desktop-host-$VERSION-${pair%%:*}"
+          done
+
+      - name: Smoke test the desktop host helper
+        run: |
+          set -euo pipefail
+          out=$("macos-dist/telo-desktop-host-$VERSION-darwin-arm64" --version | cat)
+          [ "$out" = "telo-desktop-host $VERSION" ] || { echo "unexpected: $out" >&2; exit 1; }
+
+      # Flat: `sign` reads the files of the merged artifacts, not their directories.
+      - name: Upload artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: telo-macos
+          path: macos-dist/*
           if-no-files-found: error
 
   # The only place "no Node.js installed" is a fact rather than an assumption:
@@ -461,7 +511,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ needs.admit.outputs.commit || inputs.tag }}
+          ref: ${{ needs.admit.outputs.commit }}
           persist-credentials: false
 
       - name: Setup pnpm
@@ -508,7 +558,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ needs.admit.outputs.commit || inputs.tag }}
+          ref: ${{ needs.admit.outputs.commit }}
           persist-credentials: false
 
       - name: Download linux-amd64-gnu
@@ -520,7 +570,7 @@ jobs:
       # codeql[actions/cache-poisoning/poisonable-step] a hand run is admitted only from a release/* branch for a tag that branch released, so this runs reviewed release code, and no job here restores or saves a cache.
       - name: Package an example with the built binary
         env:
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ needs.admit.outputs.version }}
         run: |
           set -euo pipefail
           mkdir -p bin dist
@@ -546,13 +596,11 @@ jobs:
 
   release:
     name: Attach binaries to the draft release
-    needs: [build, desktop-host, verify, verify-sqlite, package-app]
+    needs: [build, desktop-host, macos, verify, verify-sqlite, package-app]
     runs-on: ubuntu-latest
     permissions:
       contents: write # zizmor: ignore[excessive-permissions] attaches the installers to the draft release
     steps:
-      # By pattern: inside the Publish run the Docker jobs' build records are
-      # artifacts too, and they cannot be downloaded.
       - name: Download every binary
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -610,7 +658,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ needs.admit.outputs.commit || inputs.tag }}
+          ref: ${{ needs.admit.outputs.commit }}
           persist-credentials: false
 
       - name: Setup pnpm
@@ -638,7 +686,7 @@ jobs:
       # The kernel ABI a closure is prepared for, read from the runtime image itself.
       - name: Write the payload
         env:
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ needs.admit.outputs.version }}
         run: |
           set -euo pipefail
           image="docker.io/telorun/node:$VERSION-slim"
@@ -688,7 +736,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ needs.admit.outputs.commit || inputs.tag }}
+          ref: ${{ needs.admit.outputs.commit }}
           persist-credentials: false
 
       - name: Setup pnpm
@@ -717,7 +765,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ inputs.tag }}
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ needs.admit.outputs.version }}
           ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
@@ -736,7 +784,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ needs.admit.outputs.commit || inputs.tag }}
+          ref: ${{ needs.admit.outputs.commit }}
           persist-credentials: false
 
       - name: Install the release scripts' dependencies
@@ -765,13 +813,13 @@ jobs:
   redirect:
     name: Point telo.sh at this release's installers
     needs: [promote, admit]
-    if: (inputs.channel || needs.admit.outputs.channel) != 'candidate'
+    if: needs.admit.outputs.channel != 'candidate'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ needs.admit.outputs.commit || inputs.tag }}
+          ref: ${{ needs.admit.outputs.commit }}
           fetch-depth: 0
           fetch-tags: true
           persist-credentials: false
@@ -784,8 +832,8 @@ jobs:
       - name: Does the redirect move forward
         id: pointers
         env:
-          VERSION: ${{ inputs.version }}
-          CHANNEL: ${{ inputs.channel || needs.admit.outputs.channel }}
+          VERSION: ${{ needs.admit.outputs.version }}
+          CHANNEL: ${{ needs.admit.outputs.channel }}
         run: node scripts/release-pointers.mjs --version "$VERSION" --channel "$CHANNEL"
 
       - name: Update the redirect rules
@@ -835,3 +883,22 @@ jobs:
               -d "$body" "$api/$ruleset_id/rules/$rule_id" > /dev/null
             echo "telo.sh/$script -> $url"
           done
+
+  # Main learns what shipped (record-release.yml, main's own copy): the one dispatch of a telo
+  # release, made once the signed release is published, since its signature is part of the
+  # record. After `promote` alone, so a failed telo.sh redirect does not hold it back. Never
+  # for a candidate.
+  record:
+    name: Record the release on main
+    needs: [promote, admit]
+    if: needs.admit.outputs.channel != 'candidate'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write # zizmor: ignore[excessive-permissions] dispatches Record release
+    steps:
+      - name: Dispatch Record release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: gh workflow run record-release.yml --ref main -f tag="$TAG"

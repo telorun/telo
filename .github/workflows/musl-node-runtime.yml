@@ -1,0 +1,138 @@
+name: Build the musl Node runtime
+
+# Telo's own build of Node for a musl `telo` executable, libstdc++ and libgcc linked in
+# (`cli/nodejs/scripts/build-musl-runtime.mjs`): one build per Node version instead of one per
+# release, since it takes one to two hours. The binaries are attached to a release of their own,
+# `musl-node-runtime-v<version>-<revision>` (never a product release), and pinned by hash in
+# `cli/nodejs/scripts/musl-node-runtime.json`, which every release's build is held to.
+#
+# To move Node: set CARRIER_NODE_VERSION (`cli/nodejs/src/carrier-runtime.ts`) and, in
+# `musl-node-runtime.json`, the same `version` with `revision: 1`, and open the pull request into
+# main. This builds and publishes the runtime and prints the hashes to commit there; until they
+# are, `Static & release checks` is red. A change of the build itself takes the next `revision`.
+#
+# Never on a pull request into a release branch: the cherry-pick carries main's pins.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - cli/nodejs/src/carrier-runtime.ts
+      - cli/nodejs/scripts/build-musl-runtime.mjs
+      - cli/nodejs/scripts/musl-node-runtime.json
+      - .github/workflows/musl-node-runtime.yml
+  workflow_dispatch:
+
+concurrency:
+  group: musl-node-runtime
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  wanted:
+    name: Which runtime is wanted
+    # A fork's token cannot publish.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.wanted.outputs.tag }}
+      version: ${{ steps.wanted.outputs.version }}
+      build: ${{ steps.wanted.outputs.build }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      # A published build is never replaced, so one that exists is not built again.
+      - name: Is it published already
+        id: wanted
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          version=$(jq -r .version cli/nodejs/scripts/musl-node-runtime.json)
+          tag="musl-node-runtime-v$version-$(jq -r .revision cli/nodejs/scripts/musl-node-runtime.json)"
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GH_REPO/releases/tags/$tag")
+          case "$code" in
+            200) build=false; echo "$tag is published." ;;
+            404) build=true ;;
+            *) echo "::error::GitHub answered $code for the release $tag."; exit 1 ;;
+          esac
+          { echo "tag=$tag"; echo "version=$version"; echo "build=$build"; } >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build (${{ matrix.arch }})
+    needs: wanted
+    if: needs.wanted.outputs.build == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-22.04 }
+          - { arch: arm64, runner: ubuntu-22.04-arm }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+
+      - name: Compile
+        env:
+          ASSET: node-v${{ needs.wanted.outputs.version }}-linux-${{ matrix.arch }}-musl
+        run: |
+          set -euo pipefail
+          node cli/nodejs/scripts/build-musl-runtime.mjs --out "$RUNNER_TEMP/runtime"
+          mv "$RUNNER_TEMP/runtime/node" "$RUNNER_TEMP/runtime/$ASSET"
+
+      - name: Upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: runtime-${{ matrix.arch }}
+          path: ${{ runner.temp }}/runtime/node-v*
+          if-no-files-found: error
+
+  publish:
+    name: Publish the release
+    needs: [wanted, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # zizmor: ignore[excessive-permissions] attaches the runtimes to their own release
+    steps:
+      - name: Download the runtimes
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: runtime-*
+          path: runtimes
+          merge-multiple: true
+
+      - name: Attach them to the release and print the pins
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.wanted.outputs.tag }}
+          VERSION: ${{ needs.wanted.outputs.version }}
+          TARGET: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          cd runtimes
+          [ "$(ls | wc -l)" -eq 2 ] || { echo "expected two runtimes" >&2; ls >&2; exit 1; }
+          hash() { sha256sum "node-v$VERSION-linux-$1-musl" | cut -d' ' -f1; }
+          pins=$(jq -n --arg amd64 "$(hash amd64)" --arg arm64 "$(hash arm64)" '{ sha256: { $amd64, $arm64 } }')
+          sha256sum node-* > SHA256SUMS
+          gh release create "$TAG" --target "$TARGET" --latest=false \
+            --title "Node $VERSION for musl, ${TAG##*-}" \
+            --notes "Telo's build of Node $VERSION for linux musl, libstdc++ and libgcc linked in: the runtime inside the musl \`telo\` executables. Built by cli/nodejs/scripts/build-musl-runtime.mjs." \
+            *
+          { echo "Commit these to \`cli/nodejs/scripts/musl-node-runtime.json\`:"; echo '```json'; echo "$pins"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"

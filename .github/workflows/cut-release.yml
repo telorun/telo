@@ -63,18 +63,21 @@ jobs:
         id: check
         run: pnpm exec bun scripts/release-branch.mjs cut-check --ref "$GITHUB_REF_NAME"
 
-      # A run still in progress may yet tag a release the check above could not see.
-      - name: Refuse while a Publish run of the live branch is in progress
+      # A run still in progress may yet tag a release the check above could not see, or finish
+      # one; the branch is frozen by the cut.
+      - name: Refuse while a release run of the live branch is in progress
         if: steps.check.outputs.live != ''
         env:
           GH_TOKEN: ${{ github.token }}
           LIVE: ${{ steps.check.outputs.live }}
         run: |
-          n=$(gh run list --workflow publish.yml --branch "$LIVE" --json status --jq '[.[]|select(.status!="completed")]|length')
-          if [ "$n" != "0" ]; then
-            echo "::error::a Publish run of $LIVE is in progress; dispatch Start release candidates after it completes."
-            exit 1
-          fi
+          for workflow in publish.yml cli-standalone-release.yml publish-docker.yml vscode-release.yml; do
+            n=$(gh run list --workflow "$workflow" --branch "$LIVE" --json status --jq '[.[]|select(.status!="completed")]|length')
+            if [ "$n" != "0" ]; then
+              echo "::error::a $workflow run of $LIVE is in progress; dispatch Start release candidates after it completes."
+              exit 1
+            fi
+          done
 
       # TELO_BOT_TOKEN creates the ref and dispatches: both made with the default token
       # would trigger nothing, and the rulesets let only the release workflows create
