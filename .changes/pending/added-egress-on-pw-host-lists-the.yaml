@@ -1,5 +1,0 @@
-units:
-  modules/playwright-local: Added
-body: "`egress` on `Pw.Host` lists the only destinations its browser may connect to,
-  judged on the address of every connection, redirects included; a page led elsewhere is
-  `ERR_PLAYWRIGHT_EGRESS_DENIED`."

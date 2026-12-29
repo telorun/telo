@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 - 2026-12-29
+### Added
+* `egress` on `Pw.Host` lists the only destinations its browser may connect to, judged on the address of every connection, redirects included; a page led elsewhere is `ERR_PLAYWRIGHT_EGRESS_DENIED`.
+### Fixed
+* The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.
+
 ## 0.3.0 - 2026-12-26
 ### Fixed
 * An operation whose click, key press or script sends the page to a refused origin always fails with `ERR_PLAYWRIGHT_ORIGIN_REFUSED`, in every engine, instead of sometimes succeeding.

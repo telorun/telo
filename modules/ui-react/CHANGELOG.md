@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.28.0 - 2026-12-29
+### Added
+* A chat shows background tasks: their state on each call, a list with Stop, a line when the model is told, and it follows turns the server starts; texts chatTask*, parts chat-task*.
+* A list cell draws any element: a badge, a link, a button or a browser component of another library, and a time that leads somewhere.
+
+  - A page varies by the request headers its navigation panes read, not by every header
+  - A navigation entry of another library draws in the header, a column and a tab bar, and a page it names is held by a router of the application
+  - Break: a `list` node's columns are `{ header, content, visible?, style? }`; a component reading a served list reads the value under `content`
+  - A `Ui.Link` in a list cell looks like a link, as anywhere else; a value or a time leading somewhere keeps the look of a record's own link
+### Fixed
+* The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.
+
 ## 0.27.0 - 2026-12-26
 ### Added
 * `UiReact.App` takes one `router` instead of `pages` and `layout`, layouts nest, and the served documents are `specVersion` 2.

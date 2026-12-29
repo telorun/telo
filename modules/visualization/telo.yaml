@@ -10,7 +10,7 @@ metadata:
     heatmaps, pies, maps, box plots and candlesticks, beside treemaps, sankeys,
     funnels, gauges, single figures and pivot tables. Every channel is an expression
     over the drawn row, so a misspelt field is refused before the application runs.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.151.0" }
 imports: { I18n: ../i18n }
 exports:
   kinds: [Chart, Plot, Treemap, Sunburst, Sankey, Network, Funnel, Gauge, Stat, Table, PivotTable, CustomChart, Mark, BarMark, LineMark, AreaMark, PointMark, RuleMark, RectangleMark, SectorMark, TextMark, ShapeMark, BoxPlotMark, CandlestickMark, CustomMark, LinearScale, LogarithmicScale, TimeScale, BandScale, PointScale, OrdinalScale, SequentialScale, DivergingScale, ThresholdScale, Coordinates, PolarCoordinates, GeographicCoordinates, Selection, PointSelection, IntervalSelection, MarkExport, ChartExport, GeographicShapes]

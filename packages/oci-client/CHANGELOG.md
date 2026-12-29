@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.4.0 - 2026-12-29
+### Added
+* `egressFetch(env)` is a `fetch` following `TELO_EGRESS`, and `fetchRequest(fetch)` makes the `request` an `OciClient` sends with.
+
+  - `OciClient` takes no `egress` option: pass a `request` with the policy you want, as `fetchRequest(guardedFetch(list))`.
+  - `egressGuard`, `isPrivateAddress` and `EgressDeniedError` are gone; `@telorun/egress-policy` has the last and `isPublicAddress`.
+  - Rust: `EgressAgent` and `EgressRefusal` replace `assert_public_egress`, `is_private_address` and `EgressError`.
+### Fixed
+* The published JavaScript holds no comment and is ASCII, so Node keeps it in memory at one byte per character; type declarations keep their documentation.
+### Security
+* `TELO_EGRESS=public-only` judges the address each module and artifact fetch connects to, so a redirect or a name that resolves again to a private address is refused with no connection to it.
+
+  - It refuses every non-public range, and a private address written as IPv4-mapped, NAT64 or IPv4-compatible IPv6.
+  - Fetches under it connect directly, ignoring `HTTP_PROXY` and `HTTPS_PROXY`.
+  - `telo publish` judges the repository of a `vcs:` revision the same way.
+
 ## 0.3.0 - 2026-12-13
 ### Added
 * A registry on a loopback address (localhost, a name under .localhost, 127.0.0.0/8, [::1], with or without a port) is reached over plain HTTP, as the Rust crate already did; every other registry stays HTTPS. The client follows redirects itself and refuses one to plain HTTP off this machine. New subpath export @telorun/oci-client/in-memory-registry: an in-memory OCI registry for tests, with its contract suite.

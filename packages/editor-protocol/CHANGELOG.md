@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.1 - 2026-12-29
+### Fixed
+* The published JavaScript holds no comment and is ASCII, so Node keeps it in memory at one byte per character; type declarations keep their documentation.
+
 ## 0.8.0 - 2026-12-21
 ### Added
 * The module graph protocol is generation 3, naming kind roles, and gains inline-declaration, branch, write-site and kind-schema members; telo/knownValues takes a path string.

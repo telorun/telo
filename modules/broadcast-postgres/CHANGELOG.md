@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.2 - 2026-12-29
+### Fixed
+* The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.
+
 ## 0.5.0 - 2026-12-13
 ### Added
 * Re-exports the broadcast operations (Publish, Subscription), so an application imports this module alone and writes them under its alias.

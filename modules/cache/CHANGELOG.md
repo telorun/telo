@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.1 - 2026-12-29
+### Fixed
+* The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.
+
 ## 0.16.0 - 2026-12-21
 ### Added
 * `Cache.View` takes an operation as its source.

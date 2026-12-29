@@ -10,7 +10,7 @@ metadata:
     basket, grouped by month, region or any other dimension, compared with an earlier
     period, limited to what the caller may see. A misspelt name, a time grain on a
     category or a total that cannot be empty is refused before the application runs.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.151.0" }
 imports: { I18n: ../i18n, Auth: ../auth, Cache: ../cache }
 exports:
   kinds: [Dataset, Measure, AggregateMeasure, RatioMeasure, CumulativeMeasure, RowsDataset, Query, Evaluate]

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.1 - 2026-12-29
+### Fixed
+* The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.
+
 ## 0.18.0 - 2026-12-26
 ### Fixed
 * `Lease.Critical` returns the body's result, or raises its own error, when releasing the lease fails; the failure is logged and the next call through the resource acquires it.

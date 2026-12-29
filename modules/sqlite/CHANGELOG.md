@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.20.3 - 2026-12-29
+### Fixed
+* An app using SQLite no longer aborts with `Assertion failed: (env) != nullptr` on Alpine and other musl systems when memory is garbage-collected.
+
+## 0.20.2 - 2026-12-29
+### Fixed
+* The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.
+
 ## 0.20.0 - 2026-12-21
 ### Added
 * Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.

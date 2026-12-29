@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.1 - 2026-12-29
+### Fixed
+* The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.
+
 ## 0.11.0 - 2026-12-26
 ### Added
 * Breaking: `Workflow.steps` counts as repeatable, so a mail send, an unkeyed POST or an id-less enqueue in a workflow step is refused unless it carries a key or sits in `Idempotency.Once`.

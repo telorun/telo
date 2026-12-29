@@ -10,7 +10,7 @@ metadata:
     query can be grouped by and what is counted or added up, then ask for revenue by month
     or orders by region. Grouping, sorting and limits run in the database, and a question
     that takes too long is ended there.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.151.0" }
 imports: { Sql: ../sql, SemanticLayer: ../semantic-layer }
 exports: { kinds: [TableDataset, SelectDataset] }
 ---

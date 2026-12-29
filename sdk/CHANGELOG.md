@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.151.0 - 2026-12-29
+### Added
+* `isRetryable` is false for a failure of a code marked `retryable: false`, so a retry loop using it stops there.
+
+  - `failsAgain(error)` answers that alone, for a loop that repeats every other failure, and `markUnretryable(error)` sets it.
+  - Rust: `ControllerError::with_unretryable()` marks a failure, and a rethrown one keeps its mark.
+### Fixed
+* The published JavaScript holds no comment and is ASCII, so Node keeps it in memory at one byte per character; type declarations keep their documentation.
+
 ## 0.150.0 - 2026-12-26
 ### Added
 * `ctx.declarationHandle(target)` answers an opaque handle for a declaration a lookup returned, or for the declaration a live instance was created from.

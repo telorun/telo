@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0 - 2026-12-29
+### Added
+* Its screens and docs write page nodes as `ui` kinds (`Ui.Value`, `Ui.QueryView`, `Ui.NavigationPage`), so they need the `ui` release that declares them.
+### Fixed
+* The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.
+
 ## 0.5.0 - 2026-12-26
 ### Added
 * Works with `ui` pages held by routers; break: `requires.telo` is raised to the first telo release after 0.149.0.

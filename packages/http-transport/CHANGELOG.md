@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0 - 2026-12-29
+### Fixed
+* Localhost names are matched by the rule `telorun-egress-policy` holds, so every Telo client reads the same names as loopback.
+
 ## 0.3.0 - 2026-12-13
 ### Added
 * `HttpClient::plain(host, port)`: plain HTTP/1.1 over TCP to one host and port, whatever a URL names.

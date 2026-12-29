@@ -1,5 +1,0 @@
-units:
-  modules/conversation: Added
-body: "The contract reports background tasks: Conversation.Task, the task event, the
-  task-notification part, a cancel route and ERR_CONVERSATION_TASK_NOT_FOUND; ignore
-  unknown part types."

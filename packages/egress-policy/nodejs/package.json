@@ -1,6 +1,6 @@
 {
   "name": "@telorun/egress-policy",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Which addresses a program may connect to: what counts as a public address, lists of admitted destinations, and a fetch, a connector and a TCP dial that refuse a connection to any other address at the moment it opens, redirects and DNS rebinding included.",
   "keywords": [
     "telo",

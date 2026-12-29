@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.0 - 2026-12-29
+### Fixed
+* The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.
+
 ## 0.10.0 - 2026-12-26
 ### Added
 * Breaking: `QueueSql.TransactionalEnqueue` and `TransactionalEnqueueMany` with no stable `id` under a retry, a consumer handler or a durable run are refused; write an `id` per message.

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.24.0 - 2026-12-29
+### Added
+* A chat shows background tasks: their state on each call, a list with Stop, a line when the model is told, and it follows turns the server starts; texts chatTask*, parts chat-task*.
+* Its screens and docs write page nodes as `ui` kinds (`Ui.Value`, `Ui.QueryView`, `Ui.NavigationPage`), so they need the `ui` release that declares them.
+
 ## 0.23.0 - 2026-12-26
 ### Fixed
 * The documented application example holds its page in a `Ui.PageRouter`, as `UiReact.App` now requires.
