@@ -1,37 +1,34 @@
 name: Publish Docker Images
+run-name: Docker images (${{ inputs.images }}) ${{ inputs.tag }}
 
 # Release images only: a push to main publishes nothing, and nothing here moves
 # `:latest` on a development commit. Two triggers:
-#  * workflow_call    → called twice by the branch's Publish workflow. `images: kernel`
-#                       after its `release` job, on the run's commit: the kernel tag
-#                       set. `images: apps` once the artifact check passed, with `ref`
-#                       the publication tag the app jobs check out: the image of every
-#                       `docker` row and the chart of every `helm` row among the units
-#                       the release moved (`units`). `channel` / `version` say what
+#  * workflow_call    → by the branch's Publish workflow after its `release` job, on the
+#                       run's commit: the kernel tag set. `channel` / `version` say what
 #                       the line released:
-#                         candidate  kernel images `telorun/node:<v>` (and the slim
-#                                    and rust variants) — no `latest`, no `<major>` /
-#                                    `<major>.<minor>`; app images under their unit's
-#                                    `-rc.<k>` version, moving no pointer.
-#                         final / patch  the kernel tag set and the app images.
+#                         candidate  `telorun/node:<v>` (and the slim and rust variants) —
+#                                    no `latest`, no `<major>` / `<major>.<minor>`.
+#                         final / patch  the whole kernel tag set.
 #                       A kernel pointer (`latest`, `<major>`, `<major>.<minor>`) moves
 #                       only forward: `scripts/release-pointers.mjs` refuses it when a
-#                       final tag names a higher version in its scope. An app image's
-#                       own `latest` moves by its unit's version, only when no
-#                       `<unit key>@<version>` tag holds a higher final
-#                       (`scripts/image-tags.mjs`). A run that released no CLI
-#                       (`none`) builds the app images of the units it moved on the
-#                       branch's last released telo.
-#  * workflow_dispatch → rebuild the release tag set of an already-published CLI
-#                       version by hand, from the ref the dispatch runs at: the
-#                       release tag, whose tree pins the published modules the app
-#                       images boot on. `images` picks the half (default both). The
-#                       recovery path for a Publish run that failed after npm publish.
+#                       final tag names a higher version in its scope.
+#  * workflow_dispatch → at the release branch, for the release `tag` names, whose
+#                       publication commit is admitted (`release-dispatch.mjs`) and built:
+#                       its tree pins the published modules the app images boot on.
+#                       `images: apps` is started by Publish once the artifact check passed
+#                       (`release-runs.mjs`), a run of its own named `Docker images (apps)
+#                       <tag>`: the image of every `docker` row and the chart of every
+#                       `helm` row among the units the release moved, a candidate's under
+#                       its unit's `-rc.<k>` version. An app image's own `latest` moves by
+#                       its unit's version, only when no `<unit key>@<version>` tag holds a
+#                       higher final (`scripts/image-tags.mjs`). A release that moved no CLI
+#                       builds them on the branch's last released telo. `kernel` and `all`
+#                       rebuild the kernel tag set of an already-published CLI by hand.
 #
 # Published images are those of the Publish run that produced the release, built
 # from its commit or its tag: the image build resolves `@telorun/*` from npm, so it
 # follows the `release` job that published them. Which units a release moved is read
-# once, from its release commit, by the calling run (`release-units.mjs`).
+# once, from its release commit (`release-units.mjs`).
 #
 # Every image is built, scanned and only then pushed
 # (`.github/actions/build-scan-push-image`): a Critical or High Trivy finding that has a
@@ -42,41 +39,33 @@ name: Publish Docker Images
 on:
   workflow_dispatch:
     inputs:
-      cli-version:
-        description: 'Published @telorun/cli version to build the release tag set for (e.g. 0.76.0). Empty → the version in this ref''s cli/nodejs/package.json, if it is published.'
+      tag:
+        description: 'The release tag to build the images of (v<version>, packages-<x.y>-[rc.]<n> or modules-<x.y>-[rc.]<n>).'
         type: string
-        default: ''
+        required: true
       images:
         description: 'Which images to build: the kernel tag set, the app images and charts, or both.'
         type: choice
-        options: [all, kernel, apps]
-        default: all
+        options: [apps, kernel, all]
+        default: apps
   workflow_call:
     inputs:
       images:
-        description: 'kernel (the telorun/node tag set), apps (the app images and charts) or all.'
+        description: 'kernel: the telorun/node tag set.'
         type: string
-        default: all
-      ref:
-        description: 'The ref the app images are built from (the publication tag); empty → the calling run''s commit.'
-        type: string
-        default: ''
-      units:
-        description: 'JSON array of {key, name, version, ecosystem}: one row per package of every unit the release commit moved (release-units.mjs).'
-        type: string
-        default: '[]'
+        default: kernel
       channel:
-        description: 'What the calling Publish run released: candidate (0.85.0-rc.N), final (0.85.0), patch (0.85.1) or none. Empty outside a Publish run.'
+        description: 'What the calling Publish run released: candidate (0.85.0-rc.N), final (0.85.0) or patch (0.85.1).'
         type: string
-        default: ''
+        required: true
       version:
-        description: 'The CLI version the run released (0.85.0-rc.1, 0.85.0, 0.85.1); empty when channel is none.'
+        description: 'The CLI version the run released (0.85.0-rc.1, 0.85.0, 0.85.1).'
         type: string
-        default: ''
+        required: true
       tag:
-        description: 'The git tag naming that release (v0.85.0-rc.1); empty when channel is none. A final''s or patch''s may not exist yet when images is kernel.'
+        description: 'The git tag naming that release (v0.85.0-rc.1); it may not exist yet.'
         type: string
-        default: ''
+        required: true
     secrets:
       DOCKERHUB_USERNAME:
         description: 'Docker Hub account the telorun/* images are pushed with.'
@@ -85,9 +74,9 @@ on:
         description: 'Access token of that Docker Hub account.'
         required: false
 
-# A Publish run's two calls share the group, so they run one after the other.
+# Per release and half: in a group of the branch, a third run would cancel a waiting one.
 concurrency:
-  group: publish-docker-${{ github.ref }}
+  group: publish-docker-${{ inputs.images }}-${{ inputs.tag }}
   cancel-in-progress: false
 
 permissions:
@@ -98,20 +87,19 @@ jobs:
     name: Determine build context
     runs-on: ubuntu-latest
     outputs:
-      # The CLI version whose kernel tag set this run builds; empty when none.
+      # The commit every job builds: the admitted release's, or the calling run's.
+      commit: ${{ steps.admitted.outputs.commit || github.sha }}
+      # The CLI version whose kernel tag set this run builds.
       cli-version: ${{ steps.compute.outputs.cli-version }}
-      # The telo the app images are based on: cli-version, else the branch's last
-      # released CLI.
+      # The telo the app images are based on.
       base-version: ${{ steps.compute.outputs.base-version }}
       rust-version: ${{ steps.compute.outputs.rust-version }}
       short-sha: ${{ steps.compute.outputs.short-sha }}
-      release-cli: ${{ steps.compute.outputs.release-cli }}
       # The kernel tag set is built unless `images` is `apps`.
       kernel: ${{ steps.compute.outputs.kernel }}
       # App images build unless `images` is `kernel`.
       apps: ${{ steps.compute.outputs.apps }}
-      # The units the release moved: the caller's, or — dispatched at a release tag —
-      # read from the tag's release commit.
+      # The units the release moved, read from its release commit; empty when called.
       units: ${{ steps.units.outputs.units }}
       # Which shared pointers this release may move (release-pointers.mjs).
       latest: ${{ steps.pointers.outputs.latest }}
@@ -120,19 +108,26 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ inputs.ref || github.sha }}
           # Tags are what the pointers are compared against.
           fetch-depth: 0
           fetch-tags: true
           persist-credentials: false
 
+      # Skipped when Publish calls this: it builds the commit that run is at.
+      - name: The tag is a release of this branch
+        id: admitted
+        if: contains(github.workflow_ref, '/.github/workflows/publish-docker.yml@')
+        env:
+          REF: ${{ github.ref }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          node scripts/release-dispatch.mjs --ref "$REF" --tag "$TAG"
+          git checkout --quiet --detach "refs/tags/$TAG^{commit}"
+
       - id: compute
         env:
-          EVENT_NAME: ${{ github.event_name }}
-          UNITS: ${{ inputs.units }}
           INPUT_VERSION: ${{ inputs.version }}
-          INPUT_CHANNEL: ${{ inputs.channel }}
-          DISPATCH_CLI_VERSION: ${{ inputs.cli-version }}
           IMAGES: ${{ inputs.images }}
         run: |
           case "${IMAGES:-all}" in
@@ -141,32 +136,25 @@ jobs:
             apps) KERNEL=false; APPS=true ;;
             *) echo "::error::images is '$IMAGES'; it must be all, kernel or apps."; exit 1 ;;
           esac
-          UNITS="${UNITS:-[]}"
           RUST_VERSION=$(grep -E '^ARG RUST_VERSION=' cli/nodejs/Dockerfile | head -1 | cut -d= -f2)
           SHORT_SHA=$(git rev-parse --short HEAD)
           WORKSPACE_VERSION=$(jq -r .version cli/nodejs/package.json)
 
-          # The release tag set is built for exactly one CLI version, from the most
-          # specific source available: what the calling Publish run released, then
-          # what it published, then an explicit dispatch input. A dispatch with
-          # none names this ref's own CLI version, which must be live on npm
+          # The release tag set is built for exactly one CLI version: what the calling
+          # Publish run released, else the released tree's own, which must be live on npm
           # (the image build resolves `@telorun/*` from there).
           CLI_VERSION="$INPUT_VERSION"
           if [ -z "$CLI_VERSION" ]; then
-            CLI_VERSION=$(echo "$UNITS" | jq -r '[.[] | select(.ecosystem=="npm" and .name=="@telorun/cli")][0].version // ""')
-          fi
-          if [ -z "$CLI_VERSION" ] && [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            CLI_VERSION="${DISPATCH_CLI_VERSION:-$WORKSPACE_VERSION}"
+            CLI_VERSION="$WORKSPACE_VERSION"
             npm view "@telorun/cli@$CLI_VERSION" version >/dev/null ||
               { echo "::error::@telorun/cli@$CLI_VERSION is not published; there is nothing to build images for."; exit 1; }
           fi
 
-          # A run that released no CLI builds its app images on the branch's last
-          # release, whose kernel image an earlier run published.
-          BASE_VERSION="${CLI_VERSION:-$WORKSPACE_VERSION}"
-
+          # A release that moved no CLI holds the version of the branch's last released
+          # one, whose kernel image an earlier run published: its app images build on that.
           # A candidate's app images carry their unit's `-rc.<k>` and move no pointer
           # (`image-tags.mjs`), so candidates build them too.
+          BASE_VERSION="$CLI_VERSION"
 
           {
             echo "cli-version=$CLI_VERSION"
@@ -175,8 +163,12 @@ jobs:
             echo "short-sha=$SHORT_SHA"
             echo "kernel=$KERNEL"
             echo "apps=$APPS"
-            [ -n "$CLI_VERSION" ] && echo "release-cli=true" || echo "release-cli=false"
           } >> "$GITHUB_OUTPUT"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
 
       - name: Install the release scripts' dependencies
         run: |
@@ -185,14 +177,8 @@ jobs:
 
       - name: Read the units the release moved
         id: units
-        env:
-          GIVEN: ${{ inputs.units }}
-          EVENT_NAME: ${{ github.event_name }}
+        if: steps.admitted.outputs.commit != ''
         run: |
-          if [ -n "$GIVEN" ] && [ "$GIVEN" != "[]" ] || [ "$EVENT_NAME" != "workflow_dispatch" ]; then
-            echo "units=${GIVEN:-[]}" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
           pnpm install --frozen-lockfile
           pnpm -r --if-present build
           node scripts/release-units.mjs
@@ -207,7 +193,7 @@ jobs:
 
   kernel-release:
     name: Build telorun/node release tags
-    if: needs.context.outputs.release-cli == 'true' && needs.context.outputs.kernel == 'true'
+    if: needs.context.outputs.kernel == 'true'
     needs: context
     runs-on: ubuntu-latest
     permissions:
@@ -216,7 +202,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ inputs.ref || github.sha }}
+          ref: ${{ needs.context.outputs.commit }}
           persist-credentials: false
       - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
@@ -329,7 +315,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ inputs.ref || github.sha }}
+          ref: ${{ needs.context.outputs.commit }}
           fetch-depth: 0 # the release commit's parent for the version bump, tags for the forward-only `latest`
           fetch-tags: true
           persist-credentials: false
@@ -386,7 +372,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ inputs.ref || github.sha }}
+          ref: ${{ needs.context.outputs.commit }}
           fetch-depth: 0 # the release commit's parent for the version bump, tags for the forward-only `latest`
           fetch-tags: true
           persist-credentials: false
@@ -446,7 +432,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ inputs.ref || github.sha }}
+          ref: ${{ needs.context.outputs.commit }}
           persist-credentials: false
       - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
 
