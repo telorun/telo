@@ -2,6 +2,7 @@ kind: Telo.Library
 metadata:
   name: Alerts
   version: 1.0.0
+  purpose: starter
   description: |
     A `Telo.Library` that defines two new resource kinds in YAML alone — no
     controller code, no npm package, no publish step. Importers write

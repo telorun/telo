@@ -1,0 +1,10 @@
+# The kind two packs ship instances of.
+kind: Telo.Library
+metadata: { name: GossamerEngineLib, version: 1.0.0, description: Gossamer engine. }
+exports: { kinds: [GossamerEngine] }
+---
+kind: Telo.Definition
+metadata: { name: GossamerEngine, description: Spins gossamer. }
+extends: Telo.Operation
+controllers: [pkg:npm/gossamer-fixture@1.0.0]
+schema: { type: object }

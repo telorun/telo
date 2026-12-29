@@ -8,6 +8,10 @@ Applies to `examples/` and `starters/`.
 - **Showcase an API**: an example serving an HTTP API has a UI, an `Http.Reference` mount at `/docs` on a server declaring `openapi:`, or both (a mount on a guarded server declares `authentication: { anonymous: allow }`).
 - **Open the page**: an example serving a UI or API docs opens it with a `Telo.OpenUrl` boot target after the server starts, and requires `telo: ">=0.133.0"` or later.
 
+## Purpose
+
+Every module an index lists says what it is for in `metadata.purpose`: `example` on the root manifest of each example (and on a blueprint's `example/`), `starter` on each starter. A `starters.json` `category` matches the root kind: `app` for a `Telo.Application`, `library` for a `Telo.Library`.
+
 ## Examples catalog
 
 An example is a runnable **scenario** named after what a person does (`job-queue`, never `queue-demo`) with one headline lesson; one feature in isolation is a guide section or module doc, a skeleton to copy is a starter. A scenario you cannot watch gets a page: a control room for background work (re-reading its store every 5 seconds with `reloadEvery`, correct for any number of app copies), `/docs` for a plain API, terminal output for a one-shot program. It runs standalone on SQLite; another backend is a "Change it" exercise.
@@ -18,7 +22,7 @@ An example is a runnable **scenario** named after what a person does (`job-queue
 - **`tests/live/`** holds a test that needs a real remote service; only `test-suite-live.yaml` runs it (`examples/test-suite.yaml` excludes it). Every example still has a test outside `tests/live/`, pointing a remote API's base URL at a stand-in.
 - **Current surface only**: `telo check` reports no `DEPRECATED_*` diagnostic and applies no migration.
 
-`pnpm run check:examples [<name> …]` enforces all of it (names narrow the README, test and surface rules to those examples; the catalog rule always reads the whole directory) and runs in CI whenever a diff reaches `examples/`. The check also reads the tests of `starters/`. Its unit tests are `scripts/tests/check-examples.test.mjs`.
+`pnpm run check:examples [<name> …]` enforces all of it (names narrow the README, test, surface, port and purpose rules to those examples; the catalog rule always reads the whole directory) and runs in CI whenever a diff reaches `examples/`. The check also reads the tests, the purpose and the catalog category of `starters/`. Its unit tests are `scripts/tests/check-examples.test.mjs`.
 
 ## Tests
 

@@ -2,6 +2,7 @@ kind: Telo.Application
 metadata:
   name: Observability
   version: 1.0.0
+  purpose: example
   categories: [Observability, Transport]
   description: |
     See what an HTTP API does while it serves requests: every request writes structured log lines and a trace of spans that share one trace id, printed in the terminal. One route succeeds and one is declined, so you can read a healthy trace and a failed one. Point a variable at an OpenTelemetry collector to export the same traces there.

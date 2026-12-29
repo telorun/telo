@@ -1,0 +1,8 @@
+# A pack of one instance, declaring no purpose.
+kind: Telo.Library
+metadata: { name: GossamerPackLib, version: 1.0.0, description: Gossamer pack. }
+imports: { Engine: ../gossamer-engine-lib }
+exports: { resources: [gossamerThread] }
+---
+kind: Engine.GossamerEngine
+metadata: { name: gossamerThread, description: A gossamer thread. }

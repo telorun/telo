@@ -22,7 +22,9 @@ export async function readCatalogSeed(
     absent: listing.kind === "absent",
     seed: {
       facets: categories.kind === "found" ? categories.categories : null,
+      facetsPurpose: "",
       publishers: publishers.kind === "found" ? publishers.publishers : null,
+      publishersPurpose: "",
       page: listing.kind === "found" ? { ...listing.page, categoryDropped: false } : null,
     },
   };

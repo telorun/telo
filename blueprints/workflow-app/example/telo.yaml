@@ -2,6 +2,7 @@ kind: Telo.Application
 metadata:
   name: OrderWorkflows
   version: 1.0.0
+  purpose: example
   description: |
     A workflow app built on the WorkflowApp blueprint: two workflows, each
     served as its own endpoint. There is no server, router or route to write —

@@ -6,7 +6,8 @@
 # instance, and an application by what it does and what it asks for. Which of
 # the three a caller sees is the `entry` filter, `[kind, instance]` unless it
 # asks: an application is opt-in, because a caller composing a manifest cannot
-# import one.
+# import one. A module's `purpose` narrows every read beside them: with none,
+# examples and starters are left out (`purpose_admits`).
 #
 # Three arms. The vector arm embeds the query and asks for the nearest entry ids
 # of the requested types — the ANN stays inside the vector-store abstraction. The lexical arm is Postgres
@@ -34,11 +35,16 @@ requires:
   telo: ">=0.128.0"
 imports:
   Sql: ../../modules/sql
+  Postgres: ../../modules/postgres
   Run: ../../modules/run
   Embedding: ../../modules/embedding
   VectorStore: ../../modules/vector-store
+  Schema:
+    source: ./hub-schema.yaml
+    resources:
+      connection: !ref connection
 resources:
-  connection: { kind: Sql.Connection, description: The database holding the indexed rows. }
+  connection: { kind: Postgres.Connection, description: The database holding the indexed rows. }
   embedQuery:
     kind: Embedding.Query
     description: Embeds the search text for the semantic arm.
@@ -94,11 +100,15 @@ metadata: { name: categoryVocabulary }
 throws:
   - code: ERR_UNKNOWN_ENTRY_TYPE
     description: The `entry` argument is empty or names an unknown entry type.
+  - code: ERR_UNKNOWN_PURPOSE
+    description: The `purpose` argument is empty, or names a value Telo does not name and no indexed module declares.
 inputType:
   kind: Telo.JsonSchema
   schema:
     type: object
     properties:
+      # The modules whose categories these are, as search filters them.
+      purpose: { type: [array, "null"], items: { type: string }, default: null }
       # The caller's category, or '' to just read the facet. Slugified here, so
       # either the slug the API hands out (`storage`) or the label an author
       # wrote (`AI`) selects the same group.
@@ -133,6 +143,10 @@ steps:
     invoke: !ref requireKnownEntries
     inputs:
       entry: !cel "inputs.entry"
+  - name: purposeGuard
+    invoke: !ref Schema.requireKnownPurpose
+    inputs:
+      purpose: !cel "inputs.purpose"
   - name: facets
     invoke: !ref query
     inputs:
@@ -150,14 +164,17 @@ steps:
           CROSS JOIN LATERAL unnest(mv.categories, mv.category_labels) AS c(slug, label)
           /* An application votes on a label only when applications are asked
              for: otherwise registering one could rename a library's group. */
-          WHERE mv.root_kind IS DISTINCT FROM 'Application' OR 'application' = ANY($2::text[])
+          WHERE (mv.root_kind IS DISTINCT FROM 'Application' OR 'application' = ANY($2::text[]))
+            AND purpose_admits($3::text[], mv.purpose)
         ),
         kinds AS (
           SELECT c.slug, c.label
           FROM resource_kinds rk
           JOIN modules m ON m.id = rk.module_id AND m.latest_version = rk.version
+          JOIN module_versions mv ON mv.module_id = rk.module_id AND mv.version = rk.version
           CROSS JOIN LATERAL unnest(rk.categories, rk.category_labels) AS c(slug, label)
           WHERE rk.exported AND 'kind' = ANY($2::text[])
+            AND purpose_admits($3::text[], mv.purpose)
         )
         SELECT s.slug AS category,
                COALESCE(
@@ -174,6 +191,7 @@ steps:
       bindings:
         - !cel "inputs.category"
         - !cel "inputs.entry"
+        - !cel "inputs.purpose"
 outputs:
   categories: !cel >-
     steps.facets.result.rows.map(r, {'category': r.category, 'label': r.label,
@@ -191,12 +209,15 @@ throws:
     description: The `category` argument names no slug in the declared vocabulary.
   - code: ERR_UNKNOWN_ENTRY_TYPE
     description: The `entry` argument is empty or names an unknown entry type.
+  - code: ERR_UNKNOWN_PURPOSE
+    description: The `purpose` argument is empty, or names a value Telo does not name and no indexed module declares.
 inputType:
   kind: Telo.JsonSchema
   schema:
     type: object
     properties:
       category: { type: string }
+      purpose: { type: [array, "null"], items: { type: string }, default: null }
       # The vocabulary the category is judged against: that of these entry types.
       entry: { type: array, items: { type: string }, default: [kind, instance] }
 outputType:
@@ -211,6 +232,7 @@ steps:
     inputs:
       category: !cel "inputs.category"
       entry: !cel "inputs.entry"
+      purpose: !cel "inputs.purpose"
   # A category matching no declared slug is a BAD ARGUMENT and is reported as
   # one. Left to the filter it would simply select nothing, and an empty hit
   # list is indistinguishable from "Telo has no such kind" — the same hazard
@@ -294,11 +316,16 @@ metadata: { name: publisherFacet }
 throws:
   - code: ERR_UNKNOWN_ENTRY_TYPE
     description: The `entry` argument is empty or names an unknown entry type.
+  - code: ERR_UNKNOWN_PURPOSE
+    description: The `purpose` argument is empty, or names a value Telo does not name and no indexed module declares.
 inputType:
   kind: Telo.JsonSchema
   schema:
     type: object
-    properties: { entry: { type: array, items: { type: string }, default: [kind, instance] } }
+    properties:
+      entry: { type: array, items: { type: string }, default: [kind, instance] }
+      # The modules whose publishers these are, as search filters them.
+      purpose: { type: [array, "null"], items: { type: string }, default: null }
 outputType:
   kind: Telo.JsonSchema
   schema:
@@ -316,19 +343,26 @@ steps:
     invoke: !ref requireKnownEntries
     inputs:
       entry: !cel "inputs.entry"
+  - name: purposeGuard
+    invoke: !ref Schema.requireKnownPurpose
+    inputs:
+      purpose: !cel "inputs.purpose"
   - name: rows
     invoke: !ref query
     inputs:
       sql: >-
         SELECT module_publisher(m.ref, m.transport) AS publisher, COUNT(*)::int AS modules
         FROM modules m
+        JOIN module_versions mv ON mv.module_id = m.id AND mv.version = m.latest_version
         WHERE EXISTS (SELECT 1 FROM search_entries e
                       WHERE e.module_id = m.id AND e.version = m.latest_version
                         AND e.entry = ANY($1::text[]))
+          AND purpose_admits($2::text[], mv.purpose)
         GROUP BY 1
         ORDER BY modules DESC, publisher
       bindings:
         - !cel "inputs.entry"
+        - !cel "inputs.purpose"
 outputs:
   publishers: !cel "steps.rows.result.rows.map(r, {'publisher': r.publisher, 'modules': r.modules})"
 ---
@@ -341,6 +375,8 @@ throws:
     description: A `runtime` filter was combined with `application` in `entry`.
   - code: ERR_UNKNOWN_ENTRY_TYPE
     description: The `entry` argument is empty or names an unknown entry type.
+  - code: ERR_UNKNOWN_PURPOSE
+    description: The `purpose` argument is empty, or names a value Telo does not name and no indexed module declares.
 inputType:
   kind: Telo.JsonSchema
   schema:
@@ -349,6 +385,8 @@ inputType:
       q: { type: string }
       category: { type: string }
       runtime: { type: string }
+      # The module purposes to select, or NULL for the default.
+      purpose: { type: [array, "null"], items: { type: string }, default: null }
       # Which entry types to rank: `kind`, `instance`, `application`.
       entry: { type: array, items: { type: string }, default: [kind, instance] }
       # A publisher as `module.publisher` reports it, or '' for every publisher.
@@ -365,11 +403,16 @@ steps:
     inputs:
       runtime: !cel "inputs.runtime"
       entry: !cel "inputs.entry"
+  - name: purpose
+    invoke: !ref Schema.requireKnownPurpose
+    inputs:
+      purpose: !cel "inputs.purpose"
   - name: vocabulary
     invoke: !ref requireKnownCategory
     inputs:
       category: !cel "inputs.category"
       entry: !cel "inputs.entry"
+      purpose: !cel "inputs.purpose"
   - name: vector
     if: !cel "inputs.q != ''"
     then:
@@ -377,8 +420,8 @@ steps:
         invoke: !ref embedQuery
         inputs:
           input: !cel "inputs.q"
-      # Filtered by entry type INSIDE the lookup, before its topK: filtered
-      # after, an entry type the caller did not ask for would still take a
+      # Filtered by entry type and purpose INSIDE the lookup, before its topK:
+      # filtered after, an entry the caller did not ask for would still take a
       # neighbour's place and shift the rank of every entry behind it.
       - name: match
         invoke: !ref vectorMatch
@@ -386,6 +429,7 @@ steps:
           vector: !cel "steps.embed.result.embeddings[0]"
           metadataFilter:
             entry: { $in: !cel "inputs.entry" }
+            purpose: !cel "steps.purpose.result.vectorCondition"
   # Hoisted out of the binding list so the query below can be run twice (see
   # `broaden`) off one neighbour set — recomputing it per run would re-filter
   # the same matches, and duplicating the expression would let the two copies
@@ -413,7 +457,9 @@ steps:
   # $5 = the entry types to rank,
   # $6 = how many hits to return,
   # $7 = publisher or '' — applied in every arm, for the reason the facet is,
-  # $8 = whether a matched kind folds into its nearest abstract.
+  # $8 = whether a matched kind folds into its nearest abstract,
+  # $9 = the module purposes to select, NULL for the default — applied in every
+  # arm, for the reason the facet is.
   #
   # The facet is a filter on the SAME query, not a second endpoint: an empty
   # `q` already degrades to an unranked listing, so `?q=&category=storage` is
@@ -454,6 +500,7 @@ steps:
           AND ($3 = '' OR e.categories @> ARRAY[category_slug($3)]::text[])
           AND runtime_admits($4, e.portable, e.runtimes, mv.root_kind)
           AND ($7 = '' OR module_publisher(m.ref, m.transport) = $7)
+          AND purpose_admits($9::text[], mv.purpose)
           AND ((q.orq IS NOT NULL AND v.vec @@ q.orq) OR e.name ILIKE '%' || $1 || '%')
         ORDER BY rank
         LIMIT (CASE WHEN $1 = '' THEN 5000 ELSE 100 END)
@@ -489,6 +536,7 @@ steps:
           AND ($3 = '' OR e.categories @> ARRAY[category_slug($3)]::text[])
           AND runtime_admits($4, e.portable, e.runtimes, mv.root_kind)
           AND ($7 = '' OR module_publisher(m.ref, m.transport) = $7)
+          AND purpose_admits($9::text[], mv.purpose)
           AND q.orq IS NOT NULL AND i.vec @@ q.andq
         ORDER BY rank
         LIMIT 100
@@ -504,7 +552,7 @@ steps:
          judged on the entry's own row. With `fold` a matched kind also says
          which abstract it folds into: the nearest one along its `extends`
          chain, when that is exported by another module and passes the
-         category and publisher filters itself — an abstract has no
+         category, publisher and purpose filters itself — an abstract has no
          controllers, so it passes `runtime`. An abstract never folds, and a
          kind whose abstract fails a filter stays a hit of its own. */
       matched AS (
@@ -524,16 +572,19 @@ steps:
           SELECT a.id AS aid
           FROM resource_kinds a
           JOIN modules am ON am.id = a.module_id AND am.latest_version = a.version
+          JOIN module_versions av ON av.module_id = a.module_id AND av.version = a.version
           WHERE $8::boolean AND e.entry = 'kind' AND NOT ok.abstract
             AND a.id = (SELECT kind_nearest_abstract(ok.id))
             AND a.exported AND a.module_id <> e.module_id
             AND ($3 = '' OR a.categories @> ARRAY[category_slug($3)]::text[])
             AND ($7 = '' OR module_publisher(am.ref, am.transport) = $7)
+            AND purpose_admits($9::text[], av.purpose)
         ) ft ON TRUE
         WHERE e.entry = ANY($5::text[])
           AND ($3 = '' OR e.categories @> ARRAY[category_slug($3)]::text[])
           AND runtime_admits($4, e.portable, e.runtimes, mv.root_kind)
           AND ($7 = '' OR module_publisher(m.ref, m.transport) = $7)
+          AND purpose_admits($9::text[], mv.purpose)
       ),
       /* What is answered: every matched entry that did not fold, and every
          abstract a kind folded into — at the best score of itself and them. */
@@ -637,6 +688,7 @@ steps:
         - !cel "inputs.limit"
         - !cel "inputs.publisher"
         - !cel "inputs.fold"
+        - !cel "inputs.purpose"
   # A KNOWN category that selects nothing for THIS query is a filter that was
   # too narrow, not an absent capability — so the search is repeated without it
   # and the response says which happened (`categoryFilterDropped`). Returning
@@ -659,6 +711,7 @@ steps:
             - !cel "inputs.limit"
             - !cel "inputs.publisher"
             - !cel "inputs.fold"
+            - !cel "inputs.purpose"
   # The rows the response is built from, named once for the two projections.
   - name: rows
     value: !cel "'retry' in steps ? steps.retry.result.rows : steps.query.result.rows"
@@ -771,6 +824,7 @@ inputType:
       category: { type: string }
       runtime: { type: string }
       publisher: { type: string, default: "" }
+      purpose: { type: [array, "null"], items: { type: string }, default: null }
       entry: { type: array, items: { type: string }, default: [kind, instance] }
       limit: { type: integer, minimum: 1, maximum: 50, default: 8 }
     required: [queries]
@@ -783,6 +837,7 @@ steps:
       category: !cel "inputs.category"
       runtime: !cel "inputs.runtime"
       publisher: !cel "inputs.publisher"
+      purpose: !cel "inputs.purpose"
       entry: !cel "inputs.entry"
       limit: !cel "inputs.limit"
       fold: true
@@ -797,6 +852,8 @@ outputs:
 kind: Telo.Sequence
 metadata: { name: searchModules }
 throws:
+  - code: ERR_UNKNOWN_PURPOSE
+    description: The `purpose` argument is empty, or names a value Telo does not name and no indexed module declares.
   - code: ERR_UNKNOWN_CATEGORY
     description: The `category` argument names no slug in the declared vocabulary.
   - code: ERR_RUNTIME_FILTER_UNSUPPORTED
@@ -823,6 +880,8 @@ inputType:
       contractOnly: { type: string, enum: [include, exclude], default: include }
       limit: { type: integer }
       offset: { type: integer }
+      # The module purposes to select, or NULL for the default.
+      purpose: { type: [array, "null"], items: { type: string }, default: null }
       # Which entry types a module is matched by: `kind`, `instance`, `application`.
       entry: { type: array, items: { type: string }, default: [kind, instance] }
 steps:
@@ -834,11 +893,16 @@ steps:
   # Guarded through the SAME vocabulary as /search/resources. Leaving one of the
   # two endpoints unguarded would just move the original defect: an agent that
   # falls back from kinds to modules hits the silent empty set again.
+  - name: purpose
+    invoke: !ref Schema.requireKnownPurpose
+    inputs:
+      purpose: !cel "inputs.purpose"
   - name: vocabulary
     invoke: !ref requireKnownCategory
     inputs:
       category: !cel "inputs.category"
       entry: !cel "inputs.entry"
+      purpose: !cel "inputs.purpose"
   - name: vector
     if: !cel "inputs.q != ''"
     then:
@@ -846,8 +910,8 @@ steps:
         invoke: !ref embedQuery
         inputs:
           input: !cel "inputs.q"
-      # Filtered by entry type INSIDE the lookup, before its topK: filtered
-      # after, an entry type the caller did not ask for would still take a
+      # Filtered by entry type and purpose INSIDE the lookup, before its topK:
+      # filtered after, an entry the caller did not ask for would still take a
       # neighbour's place and shift the rank of every entry behind it.
       - name: match
         invoke: !ref vectorMatch
@@ -855,6 +919,19 @@ steps:
           vector: !cel "steps.embed.result.embeddings[0]"
           metadataFilter:
             entry: { $in: !cel "inputs.entry" }
+            purpose: !cel "steps.purpose.result.vectorCondition"
+      # What the default leaves out has neighbours of its own, only to be
+      # counted: they never take a place in the lookup above.
+      - name: withheld
+        if: !cel "inputs.purpose == null"
+        then:
+          - name: withheldMatch
+            invoke: !ref vectorMatch
+            inputs:
+              vector: !cel "steps.embed.result.embeddings[0]"
+              metadataFilter:
+                entry: { $in: !cel "inputs.entry" }
+                purpose: { $in: !cel "steps.purpose.result.hidden" }
   # Hoisted so `broaden` re-runs off one neighbour set. Filtered here rather
   # than in the CTE so the rejected neighbours are never serialized into the
   # query at all; survivors keep their relative order, which is what the CTE's
@@ -863,6 +940,11 @@ steps:
     value: !cel >-
       'match' in steps
         ? json(steps.match.result.matches.filter(m, m.score >= variables.minScore))
+        : '[]'
+  - name: withheldMatches
+    value: !cel >-
+      'withheldMatch' in steps
+        ? json(steps.withheldMatch.result.matches.filter(m, m.score >= variables.minScore))
         : '[]'
   # A `value:` step rather than a YAML anchor — see the note on the same step in
   # searchResources.
@@ -873,13 +955,24 @@ steps:
              CASE WHEN plainto_tsquery('english', $1)::text = '' THEN NULL
                   ELSE to_tsquery('english', replace(plainto_tsquery('english', $1)::text, '&', '|')) END AS orq
       ),
+      /* The listing's neighbours and, with no `purpose`, those of what the
+         default withholds: the two never share an entry, and each keeps ranks
+         of its own. */
       vec AS (
       SELECT elem->>'id' AS id, ord::int AS rank
       FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS t(elem, ord)
+      UNION ALL
+      SELECT elem->>'id' AS id, ord::int AS rank
+      FROM jsonb_array_elements($13::jsonb) WITH ORDINALITY AS t(elem, ord)
       ),
+      /* With no `purpose` every row is admitted and marked with whether the
+         default withholds it. The marked and unmarked are ranked and capped
+         apart, so a withheld entry never costs a listed one its place. */
       lex AS (
+      SELECT id, rank FROM (
       SELECT e.id,
                ROW_NUMBER() OVER (
+                 PARTITION BY ($12::text[] IS NULL AND NOT purpose_admits(NULL, mv.purpose))
                  ORDER BY (COALESCE(ts_rank(v.vec, q.orq), 0.0)
                            + CASE WHEN v.vec @@ q.andq THEN 0.5 ELSE 0.0 END
                            + CASE WHEN e.name ILIKE '%' || $1 || '%' THEN 1.0 ELSE 0.0 END) DESC, e.name
@@ -898,38 +991,22 @@ steps:
           -- module in the result, since the card shows full-vs-partial.
           AND runtime_admits($6, mv.portable, mv.runtimes, mv.root_kind)
           AND ($8 = '' OR module_publisher(m.ref, m.transport) = $8)
+          AND ($12::text[] IS NULL OR purpose_admits($12::text[], mv.purpose))
           AND ((q.orq IS NOT NULL AND v.vec @@ q.orq) OR e.name ILIKE '%' || $1 || '%')
-        ORDER BY rank
-        LIMIT (CASE WHEN $1 = '' THEN 5000 ELSE 100 END)
+      ) ranked_lex
+      WHERE rank <= (CASE WHEN $1 = '' THEN 5000 ELSE 100 END)
       ),
       fused AS (
         SELECT id, SUM(1.0 / (60 + rank)) AS score
         FROM (SELECT id, rank FROM vec UNION ALL SELECT id, rank FROM lex) s
         GROUP BY id
       ),
-      hits AS (
-        SELECT e.module_id, e.version, e.entry, e.name, e.kind, e.kind_ref,
-               e.role, e.description,
-               e.extends_kind, e.extends_ref,
-               e.runtimes AS kind_runtimes, e.languages AS kind_languages,
-               e.portable AS kind_portable, e.deprecated_reason AS kind_deprecated_reason,
-               e.replaced_by_kind, e.replaced_by_ref,
-               CASE WHEN e.entry = 'kind' THEN kind_instance_count(m.ref, e.name) ELSE 0 END
-                 AS kind_instances,
-               m.ref, COALESCE(mv.module_name, '') AS module_name,
-               COALESCE(mv.description, '') AS module_description,
-               COALESCE(mv.repository, '') AS module_repository,
-               COALESCE(mv.license, '') AS module_license,
-               COALESCE(mv.homepage, '') AS module_homepage,
-               module_publisher(m.ref, m.transport) AS module_publisher,
-               COALESCE(mv.deprecated_reason, '') AS module_deprecated_reason,
-               COALESCE(mv.replaced_by, '') AS module_replaced_by,
-               COALESCE(mv.runtimes, '{}') AS module_runtimes,
-               mv.runtimes_full AS module_runtimes_full,
-               mv.languages AS module_languages, mv.portable AS module_portable,
-               COALESCE(mv.root_kind, '') AS module_root_kind,
-               mv.first_tracked_at AS module_tracked_at,
-               f.score
+      matched AS (
+        SELECT e.module_id, e.version, e.entry, e.name, e.kind, e.kind_ref, e.role, e.description,
+               e.extends_kind, e.extends_ref, e.runtimes, e.languages, e.portable,
+               e.deprecated_reason, e.replaced_by_kind, e.replaced_by_ref,
+               m.ref, m.transport, f.score,
+               ($12::text[] IS NULL AND NOT purpose_admits(NULL, mv.purpose)) AS withheld
         FROM fused f
         JOIN search_entries e ON e.id = f.id
         JOIN modules m ON m.id = e.module_id AND m.latest_version = e.version
@@ -938,6 +1015,48 @@ steps:
           AND ($3 = '' OR mv.categories @> ARRAY[category_slug($3)]::text[])
           AND runtime_admits($6, mv.portable, mv.runtimes, mv.root_kind)
           AND ($8 = '' OR module_publisher(m.ref, m.transport) = $8)
+          AND ($12::text[] IS NULL OR purpose_admits($12::text[], mv.purpose))
+      ),
+      /* The pack a matched module folds into: one whose every match is an
+         instance of ONE kind owned elsewhere or by itself (a language model
+         pack) is a sibling of every other such module of that kind; NULL for
+         anything else. A built-in kind (`kind_ref` '') groups nothing —
+         unrelated functions share it. */
+      packs AS (
+        SELECT module_id, ref, withheld,
+               CASE WHEN bool_and(entry = 'instance' AND kind_ref <> '')
+                         AND MIN(kind_ref || '#' || kind) = MAX(kind_ref || '#' || kind)
+                    THEN MIN(kind_ref || '#' || kind) END AS pack_key
+        FROM matched
+        GROUP BY module_id, ref, withheld
+      ),
+      /* From here to `counts`, only what is listed. */
+      hits AS (
+        SELECT e.module_id, e.version, e.entry, e.name, e.kind, e.kind_ref,
+               e.role, e.description,
+               e.extends_kind, e.extends_ref,
+               e.runtimes AS kind_runtimes, e.languages AS kind_languages,
+               e.portable AS kind_portable, e.deprecated_reason AS kind_deprecated_reason,
+               e.replaced_by_kind, e.replaced_by_ref,
+               e.ref, COALESCE(mv.module_name, '') AS module_name,
+               COALESCE(mv.description, '') AS module_description,
+               COALESCE(mv.repository, '') AS module_repository,
+               COALESCE(mv.license, '') AS module_license,
+               COALESCE(mv.homepage, '') AS module_homepage,
+               module_publisher(e.ref, e.transport) AS module_publisher,
+               COALESCE(mv.deprecated_reason, '') AS module_deprecated_reason,
+               COALESCE(mv.replaced_by, '') AS module_replaced_by,
+               COALESCE(mv.runtimes, '{}') AS module_runtimes,
+               mv.runtimes_full AS module_runtimes_full,
+               mv.languages AS module_languages, mv.portable AS module_portable,
+               COALESCE(mv.root_kind, '') AS module_root_kind,
+               mv.first_tracked_at AS module_tracked_at,
+               p.pack_key,
+               e.score
+        FROM matched e
+        JOIN packs p ON p.module_id = e.module_id AND NOT p.withheld
+        LEFT JOIN module_versions mv ON mv.module_id = e.module_id AND mv.version = e.version
+        WHERE NOT e.withheld
       ),
       mods AS (
       SELECT h.ref, h.version, h.module_name, h.module_description,
@@ -959,14 +1078,7 @@ steps:
               FROM module_versions mv2, unnest(mv2.categories, mv2.category_labels) AS t(s, l)
               WHERE mv2.module_id = h.module_id AND mv2.version = h.version) AS module_categories,
              MAX(h.score)::float8 AS score,
-             /* A module whose every match is an instance of ONE kind owned
-                elsewhere or by itself (a language model pack) is a sibling of
-                every other such module of that kind; NULL for anything else.
-                A built-in kind (`kind_ref` '') groups nothing — unrelated
-                functions share it. */
-             CASE WHEN bool_and(h.entry = 'instance' AND h.kind_ref <> '')
-                       AND MIN(h.kind_ref || '#' || h.kind) = MAX(h.kind_ref || '#' || h.kind)
-                  THEN MIN(h.kind_ref || '#' || h.kind) END AS pack_key,
+             h.pack_key,
              /* Every matched entry, kind or instance: `name` is what an
                 importer writes after its alias, `kind` what it is or
                 instantiates. */
@@ -985,7 +1097,9 @@ steps:
                                           'reason', h.kind_deprecated_reason,
                                           'replacedBy', json_build_object('kind', h.replaced_by_kind,
                                                                           'ref', h.replaced_by_ref)),
-                                        'instances', h.kind_instances)
+                                        'instances',
+                                        CASE WHEN h.entry = 'kind' THEN kind_instance_count(h.ref, h.name)
+                                             ELSE 0 END)
                       ORDER BY h.score DESC) AS matched_kinds,
              /* Full detail for EVERY exported kind, not just the matched
                 ones, so a result card can preview any of them without a
@@ -1025,7 +1139,7 @@ steps:
                h.module_publisher, h.module_deprecated_reason, h.module_replaced_by,
                h.module_runtimes, h.module_runtimes_full,
                h.module_languages, h.module_portable, h.module_root_kind,
-               h.module_tracked_at
+               h.module_tracked_at, h.pack_key
       ),
       /* Siblings collapse into their best-ranked member: every pack still
          matches and is listed, but a broad query returns one row per kind of
@@ -1065,17 +1179,20 @@ steps:
       ),
       /* One row whatever the page holds, so a page with nothing on it — every
          match hidden, or an offset past the end — still says how many matched
-         and how many were left out. A module both deprecated and contract-only
-         is counted as deprecated. */
+         and how many were left out. Each match is counted once: as withheld by
+         the default purpose, else as deprecated, else as contract-only. The
+         withheld are counted after folding among themselves. */
       counts AS (
         SELECT (SELECT COUNT(*) FROM shown)::int AS total,
                (SELECT COUNT(*) FROM listed l
                 WHERE $10 = 'exclude' AND l.is_deprecated)::int AS deprecated_hidden,
                (SELECT COUNT(*) FROM listed l
                 WHERE $11 = 'exclude' AND l.is_contract_only
-                  AND NOT ($10 = 'exclude' AND l.is_deprecated))::int AS contract_only_hidden
+                  AND NOT ($10 = 'exclude' AND l.is_deprecated))::int AS contract_only_hidden,
+               (SELECT COUNT(DISTINCT COALESCE(pack_key, 'module:' || ref)) FROM packs
+                WHERE withheld)::int AS purpose_hidden
       )
-      SELECT c.total, c.deprecated_hidden, c.contract_only_hidden, p.*
+      SELECT c.total, c.deprecated_hidden, c.contract_only_hidden, c.purpose_hidden, p.*
       FROM counts c
       LEFT JOIN LATERAL (
         /* `ref` breaks the tie so paging is stable: with an empty query every
@@ -1131,6 +1248,8 @@ steps:
         - !cel "inputs.sort"
         - !cel "inputs.deprecated"
         - !cel "inputs.contractOnly"
+        - !cel "inputs.purpose"
+        - !cel "steps.withheldMatches.result"
   # Same reduction as /search/resources: a KNOWN category that selects nothing
   # for THIS query is too narrow a filter, not an absent capability. The query
   # always answers one row; a page with no module on it has a null `ref`.
@@ -1153,6 +1272,8 @@ steps:
             - !cel "inputs.sort"
             - !cel "inputs.deprecated"
             - !cel "inputs.contractOnly"
+            - !cel "inputs.purpose"
+            - !cel "steps.withheldMatches.result"
   - name: answered
     value: !cel "'retry' in steps ? steps.retry.result.rows : steps.query.result.rows"
 outputs:
@@ -1169,10 +1290,12 @@ outputs:
   # needs to know what it is not showing, and a browse that silently stopped at
   # 20 would read as "that's all there is".
   total: !cel "steps.answered.result[0].total"
-  # The matches the `deprecated` / `contractOnly` filters left out of `total`.
+  # The matches the `deprecated` / `contractOnly` filters and the default purpose
+  # filter left out of `total`.
   hidden: !cel >-
     {'deprecated': steps.answered.result[0].deprecated_hidden,
-     'contractOnly': steps.answered.result[0].contract_only_hidden}
+     'contractOnly': steps.answered.result[0].contract_only_hidden,
+     'purpose': steps.answered.result[0].purpose_hidden}
   # `runtimes` lists every kernel with at least partial reach and `full` the
   # subset covering every kind, so a caller renders "Rust (partial)" without a
   # second lookup — and a filter still reads one array.

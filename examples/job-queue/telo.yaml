@@ -2,6 +2,7 @@ kind: Telo.Application
 metadata:
   name: JobQueue
   version: 1.0.0
+  purpose: example
   categories: [Reliability, Data, UI]
   description: |
     Post background jobs and watch a durable queue run them: each job waits its time, fails as often as you ask, is retried with backoff, and lands as done or failed. A control room shows live counts and every job's status, attempts and last error, with Cancel for a queued job and Requeue for a failed one.

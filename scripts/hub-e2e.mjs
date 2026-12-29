@@ -114,7 +114,8 @@ function dbAddress() {
 }
 
 /** The loopback address Docker assigned the storage's 9000 — the manifest-caches
- *  test boots a second hub against it. */
+ *  test boots a second hub against it, and the purpose-filter test caches its
+ *  manifests there. */
 function storageAddress() {
   const args = compose("port", "storage", "9000");
   const answer = read("docker", args).trim();
@@ -136,10 +137,12 @@ function storageAddress() {
  * exported resources). Counting kinds at any version, or waiting on
  * `last_tracked_at` (stamped when a ref's pass ends, success or failure, by a
  * different step than the one writing kinds), both passed over a partial index.
- * Plus at least one embedding, for the semantic assertion, and no ingest in
- * flight anywhere (the hub's own `/register/status` reading of "in flight"):
- * the suites also read older versions, which are ingested one at a time after
- * the latest ones, so a gate on latest versions alone raced them. A recorded
+ * Plus no ingest in flight anywhere (the hub's own `/register/status` reading of
+ * "in flight"): the suites also read older versions, which are ingested one at a
+ * time after the latest ones, so a gate on latest versions alone raced them. And
+ * every search entry embedded: a version is completed when its rows are written
+ * and embedded after that, so a large batch still pending would compete with the
+ * suites' own searches for the embedder, and both time out. A recorded
  * `last_error` on a seeded ref is a hard failure, not a ref that finished. The
  * seeded refs come from the hub's own environment, so editing SEED_REFS never
  * leaves this gate behind. A ref the hub tracks without seeding it — the
@@ -190,13 +193,19 @@ async function waitForSeedPass() {
       psql("SELECT count(*) FROM version_ingest WHERE claimed_at IS NOT NULL AND completed_at IS NULL"),
     );
     const settled = Number(psql("SELECT count(*) FROM version_ingest WHERE completed_at IS NOT NULL"));
+    const unembedded = Number(
+      psql(
+        "SELECT count(*) FROM search_entries e JOIN modules m ON m.id = e.module_id AND m.latest_version = e.version " +
+          "WHERE NOT EXISTS (SELECT 1 FROM resource_vectors v WHERE v.id = e.id::text)",
+      ),
+    );
     console.log(
       `modules: ${indexed}/${total} queryable of ${expected} seeded; kinds at latest: ${kinds}; ` +
-        `resource_vectors: ${vectors}; versions settled: ${settled}, in flight: ${inFlight}`,
+        `resource_vectors: ${vectors}, to embed: ${unembedded}; versions settled: ${settled}, in flight: ${inFlight}`,
     );
-    if (total >= expected && indexed >= expected && vectors > 0 && inFlight === 0) return;
+    if (total >= expected && indexed >= expected && vectors > 0 && unembedded === 0 && inFlight === 0) return;
     const now = Date.now();
-    const observed = [total, indexed, vectors, settled, inFlight].join(",");
+    const observed = [total, indexed, vectors, unembedded, settled, inFlight].join(",");
     if (observed !== progress) {
       progress = observed;
       progressAt = now;
@@ -217,7 +226,7 @@ async function waitForSeedPass() {
   );
   throw new E2EFailure(
     Date.now() - progressAt >= SEED_STALL_MS
-      ? `the hub made no ingest progress for ${SEED_STALL_MS / 60_000} minutes before every seeded ref was queryable and no ingest was in flight`
+      ? `the hub made no ingest progress for ${SEED_STALL_MS / 60_000} minutes before every seeded ref was queryable, every search entry was embedded and no ingest was in flight`
       : `the hub had not settled every seeded ref within ${SEED_LIMIT_MS / 60_000} minutes`,
   );
 }

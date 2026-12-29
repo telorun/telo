@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
 
-import { examplesProblems, libraryMigrationCodes, testPortProblems } from "../check-examples.mjs";
+import { examplesProblems, libraryMigrationCodes, starterProblems, testPortProblems } from "../check-examples.mjs";
 
 const made = [];
 after(() => made.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
@@ -30,7 +30,7 @@ const README = [
 function tree(override = {}, catalog = { tracks: [{ id: "start", title: "Start", description: "d", examples: ["greeter"] }] }) {
   const files = {
     "examples.json": JSON.stringify(catalog),
-    "greeter/telo.yaml": "kind: Telo.Application\n",
+    "greeter/telo.yaml": "kind: Telo.Application\nmetadata: { name: Greeter, purpose: example }\n",
     "greeter/README.md": README,
     "greeter/tests/says-hello.yaml": "kind: Telo.Application\n",
     ...override,
@@ -53,6 +53,33 @@ const run = (root, lint = () => [], only = []) =>
 describe("check-examples", () => {
   it("passes a conforming example", () => {
     assert.deepEqual(run(tree()), []);
+  });
+
+  it("refuses a listed example that declares no purpose, or another one", () => {
+    const undeclared = tree({ "greeter/telo.yaml": "kind: Telo.Application\n" });
+    assert.deepEqual(run(undeclared), [["greeter", 7, "telo.yaml must declare `metadata.purpose: example`, found none"]]);
+    const other = tree({ "greeter/telo.yaml": "kind: Telo.Application\nmetadata: { purpose: starter }\n" });
+    assert.deepEqual(run(other), [["greeter", 7, 'telo.yaml must declare `metadata.purpose: example`, found "starter"']]);
+  });
+
+  it("refuses a listed starter without the starter purpose, or whose category disagrees with its root kind", () => {
+    const starters = [
+      { id: "good", category: "library", path: "libs/good/telo.yaml" },
+      { id: "plain", category: "app", path: "apps/plain/telo.yaml" },
+      { id: "misfiled", category: "app", path: "libs/good/telo.yaml" },
+    ];
+    const root = tree({
+      "starters.json": JSON.stringify({ starters }),
+      "libs/good/telo.yaml": "kind: Telo.Library\nmetadata: { purpose: starter }\n",
+      "apps/plain/telo.yaml": "kind: Telo.Application\n",
+    });
+    assert.deepEqual(
+      starterProblems({ starters: root }).map(({ starter, rule, message }) => [starter, rule, message]),
+      [
+        ["plain", 7, "telo.yaml must declare `metadata.purpose: starter`, found none"],
+        ["misfiled", 8, 'starters.json category "app" needs a Telo.Application root, found Telo.Library'],
+      ],
+    );
   });
 
   it("refuses a directory the catalog does not list, and a listed name with no directory", () => {

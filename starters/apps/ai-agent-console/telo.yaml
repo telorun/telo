@@ -2,6 +2,7 @@ kind: Telo.Application
 metadata:
   name: AiAgentConsole
   version: 1.0.0
+  purpose: starter
   categories: [ AI ]
   description: |
     An interactive chat in the terminal, backed by an `OpenAI.Agent` that calls

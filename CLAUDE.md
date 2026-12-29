@@ -288,6 +288,8 @@ Each package guide carries its own fuller list.
 
 `metadata.categories` is a list of display labels (`[AI, Storage]`), never search text; reuse an existing label: `AI`, `Compute`, `Configuration`, `Coordination`, `Data`, `Observability`, `Performance`, `Reliability`, `Scheduling`, `Storage`, `Streaming`, `Testing`, `Transport`, `Visualization`.
 
+`metadata.purpose` (module documents only) says what a module is for: `solution` (deployed as it is), `example` (read to learn), `starter` (copied and grown), or any string a publisher coins; the hub filters by it, and a near-miss of a named value is `METADATA_UNKNOWN_VALUE`.
+
 Module `metadata:` also carries descriptive `version`, `repository`, `homepage`, `documentation`, `license`, `deprecated: { reason, replacedBy? }` — no `authors` / `maintainers`.
 
 ## Benefits ledger — MANDATORY

@@ -3,7 +3,7 @@ import { Link } from "react-router";
 
 import { Checkbox } from "@/components/ui/checkbox";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { catalogPath, type CatalogFilters } from "@/catalog-filters";
+import { catalogPath, PURPOSES, type CatalogFilters } from "@/catalog-filters";
 import { cn } from "@/lib/utils";
 import type { CategoryFacet, ModuleType, PublisherFacet, RuntimeFilter } from "@/api";
 
@@ -22,6 +22,13 @@ const TYPE_OPTIONS: { value: ModuleType; label: string; hint: string }[] = [
   { value: "library", label: "Libraries", hint: "Imported for the kinds and instances they export." },
   { value: "application", label: "Applications", hint: "Run as they are, by pinned ref — never imported." },
 ];
+
+/** The purposes on offer. A URL may carry any other a publisher coined, which
+ *  is listed beside them while it applies. */
+function purposeOptions(chosen: string): { value: string; label: string }[] {
+  const named = [{ value: "", label: "Default" }, ...PURPOSES];
+  return named.some((o) => o.value === chosen) ? named : [...named, { value: chosen, label: chosen }];
+}
 
 /**
  * Every control that narrows the catalogue. Rendered twice from one definition:
@@ -74,6 +81,25 @@ export function CatalogFilterControls({
         <p className="text-xs leading-relaxed text-muted-foreground">
           {TYPE_OPTIONS.find((option) => option.value === filters.type)?.hint}
         </p>
+      </Group>
+
+      <Group title="Purpose">
+        <ul className="flex flex-col">
+          {purposeOptions(filters.purpose).map((option) => (
+            <CategoryLink
+              key={option.value}
+              to={catalogPath(category, { ...filters, purpose: option.value })}
+              active={filters.purpose === option.value}
+              label={option.label}
+              count={null}
+            />
+          ))}
+        </ul>
+        {!filters.purpose && (
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            Examples and starters are left out.
+          </p>
+        )}
       </Group>
 
       <Group title="Category">

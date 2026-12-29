@@ -2,6 +2,7 @@ kind: Telo.Application
 metadata:
   name: AiAgentService
   version: 1.0.0
+  purpose: starter
   categories: [ AI, Transport, Storage ]
   description: |
     An AI assistant behind an HTTP API, built on the AgentApp blueprint: a

@@ -3,6 +3,7 @@ metadata:
   name: DrawShapesAgent
   categories: [ AI, Transport, UI ]
   version: 1.0.0
+  purpose: example
   description: >-
     Describe a layout in words and have an AI vision agent draw it: it renders
     rectangles on a canvas, looks at the picture, has an independent reviewer

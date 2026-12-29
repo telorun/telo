@@ -2,6 +2,7 @@ kind: Telo.Application
 metadata:
   name: UiGallery
   version: 1.0.0
+  purpose: example
   categories: [ UI ]
   description: |
     A gallery of every screen node a declarative UI can draw, with no

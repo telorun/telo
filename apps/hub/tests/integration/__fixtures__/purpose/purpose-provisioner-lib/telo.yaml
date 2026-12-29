@@ -1,0 +1,14 @@
+# A library declaring a purpose Telo does not name.
+kind: Telo.Library
+metadata:
+  name: VellichorProvisioner
+  version: 1.0.0
+  purpose: provisioner
+  description: Provisions vellichor shelves.
+  categories: [VellichorProvisioning]
+---
+kind: Telo.Definition
+metadata: { name: PurposeShelf, description: Sets up a shelf. }
+extends: Telo.Operation
+controllers: [pkg:npm/vellichor-fixture@1.0.0]
+schema: { type: object }

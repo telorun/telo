@@ -38,6 +38,8 @@ targets:
   - !ref searchResources_BroadensWhenCategoryExcludesEverything
   - !ref searchResources_CarriesCategoryFacet
   - !ref searchModules_RejectsUnknownCategory
+  - !ref purposeRoutes_RejectUnknownValue
+  - !ref searchRoutes_EchoPurpose
   - !ref modules_ListsExactlyTheRefsModuleAnswers
   - !ref modules_PagesChainByNext
   - !ref modules_RejectsInvalidLimit
@@ -850,8 +852,76 @@ steps:
       method: GET
   - name: assert
     inputs:
-      actual: !cel "steps.hit.result.status"
-      expected: 400
+      actual:
+        status: !cel "steps.hit.result.status"
+        code: !cel "steps.hit.result.body.code"
+      expected: { status: 400, code: ERR_UNKNOWN_CATEGORY }
+    invoke: { kind: Assert.Equals }
+---
+# Every route taking `purpose` refuses a value nothing declares as the caller's
+# mistake. `blueprint` is declared by no seeded module.
+kind: Telo.Sequence
+metadata: { name: purposeRoutes_RejectUnknownValue }
+steps:
+  - name: resources
+    invoke:
+      kind: HttpClient.Request
+      url: "http://localhost:8040/search/resources?q=delay&purpose=blueprint"
+      method: GET
+  - name: modules
+    invoke:
+      kind: HttpClient.Request
+      url: "http://localhost:8040/search/modules?q=delay&purpose=blueprint"
+      method: GET
+  - name: categories
+    invoke:
+      kind: HttpClient.Request
+      url: "http://localhost:8040/categories?purpose=blueprint"
+      method: GET
+  - name: refs
+    invoke:
+      kind: HttpClient.Request
+      url: "http://localhost:8040/refs?q=timer&purpose=blueprint"
+      method: GET
+  - name: publishers
+    invoke:
+      kind: HttpClient.Request
+      url: "http://localhost:8040/publishers?purpose=blueprint"
+      method: GET
+  - name: assert
+    inputs:
+      actual: !cel >-
+        [steps.resources.result, steps.modules.result, steps.categories.result,
+         steps.refs.result, steps.publishers.result].map(r, [string(r.status), r.body.code])
+      expected:
+        - ["400", ERR_UNKNOWN_PURPOSE]
+        - ["400", ERR_UNKNOWN_PURPOSE]
+        - ["400", ERR_UNKNOWN_PURPOSE]
+        - ["400", ERR_UNKNOWN_PURPOSE]
+        - ["400", ERR_UNKNOWN_PURPOSE]
+    invoke: { kind: Assert.Equals }
+---
+# The search routes echo the purposes applied, null for the default.
+kind: Telo.Sequence
+metadata: { name: searchRoutes_EchoPurpose }
+steps:
+  - name: byDefault
+    invoke:
+      kind: HttpClient.Request
+      url: "http://localhost:8040/search/resources?q=delay"
+      method: GET
+  - name: starters
+    invoke:
+      kind: HttpClient.Request
+      url: "http://localhost:8040/search/modules?q=delay&purpose=starter"
+      method: GET
+  - name: assert
+    inputs:
+      actual:
+        byDefault: !cel "steps.byDefault.result.body.purpose"
+        asked: !cel "steps.starters.result.body.purpose"
+        hidden: !cel "steps.starters.result.body.hidden.purpose"
+      expected: { byDefault: null, asked: [starter], hidden: 0 }
     invoke: { kind: Assert.Equals }
 ---
 # GET /modules lists exactly the refs GET /module answers 200 for — local refs
@@ -1099,7 +1169,7 @@ steps:
         backendKept: true
         someHidden: true
         addsUp: true
-        nothingHiddenByDefault: { deprecated: 0, contractOnly: 0 }
+        nothingHiddenByDefault: { purpose: 0, deprecated: 0, contractOnly: 0 }
     invoke: { kind: Assert.Equals }
 ---
 # A page past the last row has no hits and still reports how many are listed.

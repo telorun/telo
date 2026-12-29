@@ -2,6 +2,7 @@ kind: Telo.Application
 metadata:
   name: ConsoleIo
   version: 1.0.0
+  purpose: starter
   categories: [ Configuration ]
   description: |
     An interactive command-line program written as a manifest: it greets you,

@@ -83,4 +83,14 @@ describe("suggested keys and values", () => {
     const text = ["kind: Http.Api", "metadata:", "  name: api", "returns:", "  - content:", "      application/json:", "        body: "].join("\n");
     expect(await buildCompletions(text, 6, 14, registry())).toEqual([]);
   });
+
+  it("suggests a built-in document's known values through its shared fragment", async () => {
+    const text = ["kind: Telo.Application", "metadata:", "  name: Todo", "  purpose: "].join("\n");
+    const results = await buildCompletions(text, 3, 11, registry());
+    expect(results.map((r) => [r.label, r.detail])).toEqual([
+      ["solution", "known value"],
+      ["example", "known value"],
+      ["starter", "known value"],
+    ]);
+  });
 });

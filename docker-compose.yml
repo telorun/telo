@@ -59,6 +59,9 @@ services:
       # Self-hosted embeddinggemma-300m sidecar, OpenAI-compatible /embeddings.
       # The controller appends `/embeddings`, so point at the `/v1` base.
       EMBEDDER_BASE_URL: http://embedder/v1
+      # The CPU embedder computes at most 8 texts at once: a larger request outlasts
+      # the hub's request timeout on a slow machine, and is retried whole.
+      EMBEDDER_BATCH_SIZE: "8"
       # /register is rate-limited per client IP (production default 5 per 10m).
       # Dev and the e2e suite re-register repeatedly from one address, so lift
       # the ceiling here — otherwise a second test run inside the window 429s.

@@ -87,6 +87,16 @@ keys the loader stamps itself (`module`, `source`, `sourceLine`, `importPath`,
 template body entry too, in every branch of every `!if` / `!switch` whether or
 not any configuration takes it — so never write `metadata.module`.
 
+A module — Library or Application — may declare `metadata.purpose`, one string
+saying what it is for: `solution` (an application deployed as it is, configured
+only through its inputs), `example` (built to teach one thing: run and read) or
+`starter` (copied once into your workspace and grown as your own code). Omit it
+otherwise, companion apps and seeders included. The hub leaves examples and
+starters out of a search that does not ask for them by purpose. Any other string
+is accepted; `telo check` warns `METADATA_UNKNOWN_VALUE` on a near-miss of a
+named one (`starters`, `Starter`). It is declared on the module document only,
+never on a kind.
+
 When something is superseded, declare `metadata.deprecated: { reason,
 replacedBy? }` rather than writing "Deprecated:" into the description — a
 sentence cannot be badged or linked. Legal on a module doc and on any kind

@@ -2,6 +2,7 @@ kind: Telo.Application
 metadata:
   name: CollectWebData
   version: 1.0.0
+  purpose: example
   categories: [Data, Scheduling, UI]
   description: |
     Scrape websites on a schedule and keep what they list: books from a catalogue, quotes with their authors, and tables of team statistics. A manager page adds and edits sites, starts and stops runs, shows run history, failures and linked files, and a records page searches everything collected.

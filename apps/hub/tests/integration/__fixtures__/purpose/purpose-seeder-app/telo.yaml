@@ -1,0 +1,6 @@
+# The product's demo-data seeder: it declares no purpose.
+kind: Telo.Application
+metadata:
+  name: VellichorSeeder
+  version: 1.0.0
+  description: Fills a vellichor console with demo data.

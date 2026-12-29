@@ -38,6 +38,10 @@ targets:
   - !ref listLibraries_ListsAPublishersLibraries
   - !ref searchResources_RefusesRuntimeForApplications
   - !ref searchResources_RefusesUnknownEntryType
+  - !ref searchResources_RefusesUnknownPurpose
+  - !ref listCategories_RefusesUnknownPurpose
+  - !ref suggestModuleRefs_RefusesUnknownPurpose
+  - !ref purposeTools_AcceptNamedValues
   - !ref getModule_ReturnsTrackedModuleFacts
   - !ref listModuleVersions_ReturnsPinnedVersions
   - !ref findImplementations_ListsKvStoreBackends
@@ -571,6 +575,86 @@ steps:
             teloCode: !cel "error.data.data.code"
           expected: { rpcCode: -32602, teloCode: ERR_UNKNOWN_ENTRY_TYPE }
         invoke: { kind: Assert.Equals }
+---
+kind: Telo.Sequence
+metadata: { name: searchResources_RefusesUnknownPurpose }
+steps:
+  - name: refused
+    try:
+      - name: call
+        invoke: !ref mcpToolCall
+        inputs: { name: search_resources, arguments: { query: delay, purpose: [blueprint] } }
+      - name: answered
+        throw:
+          code: ERR_TEST_EXPECTED_REFUSAL
+          message: search_resources answered an unknown purpose
+    catch:
+      - name: assert
+        inputs:
+          actual:
+            rpcCode: !cel "error.data.code"
+            teloCode: !cel "error.data.data.code"
+          expected: { rpcCode: -32602, teloCode: ERR_UNKNOWN_PURPOSE }
+        invoke: { kind: Assert.Equals }
+---
+kind: Telo.Sequence
+metadata: { name: listCategories_RefusesUnknownPurpose }
+steps:
+  - name: refused
+    try:
+      - name: call
+        invoke: !ref mcpToolCall
+        inputs: { name: list_categories, arguments: { purpose: [blueprint] } }
+      - name: answered
+        throw:
+          code: ERR_TEST_EXPECTED_REFUSAL
+          message: list_categories answered an unknown purpose
+    catch:
+      - name: assert
+        inputs:
+          actual:
+            rpcCode: !cel "error.data.code"
+            teloCode: !cel "error.data.data.code"
+          expected: { rpcCode: -32602, teloCode: ERR_UNKNOWN_PURPOSE }
+        invoke: { kind: Assert.Equals }
+---
+kind: Telo.Sequence
+metadata: { name: suggestModuleRefs_RefusesUnknownPurpose }
+steps:
+  - name: refused
+    try:
+      - name: call
+        invoke: !ref mcpToolCall
+        inputs: { name: suggest_module_refs, arguments: { query: timer, purpose: [blueprint] } }
+      - name: answered
+        throw:
+          code: ERR_TEST_EXPECTED_REFUSAL
+          message: suggest_module_refs answered an unknown purpose
+    catch:
+      - name: assert
+        inputs:
+          actual:
+            rpcCode: !cel "error.data.code"
+            teloCode: !cel "error.data.data.code"
+          expected: { rpcCode: -32602, teloCode: ERR_UNKNOWN_PURPOSE }
+        invoke: { kind: Assert.Equals }
+---
+# The values Telo names are accepted whatever the hub holds: a refusal would
+# fail the call.
+kind: Telo.Sequence
+metadata: { name: purposeTools_AcceptNamedValues }
+steps:
+  - name: search
+    invoke: !ref mcpToolCall
+    inputs: { name: search_resources, arguments: { query: delay, purpose: [solution] } }
+  - name: suggest
+    invoke: !ref mcpToolCall
+    inputs: { name: suggest_module_refs, arguments: { query: timer, purpose: [starter] } }
+  - name: assert
+    inputs:
+      actual: !cel "[size(steps.search.result.content), size(steps.suggest.result.content)]"
+      expected: [1, 1]
+    invoke: { kind: Assert.Equals }
 ---
 # get_module mirrors GET /module: keyed facts about the seeded timer module,
 # not ranked hits — the kind list carries its Delay kind either way.

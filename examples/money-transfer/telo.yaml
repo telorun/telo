@@ -2,6 +2,7 @@ kind: Telo.Application
 metadata:
   name: MoneyTransfer
   version: 1.0.0
+  purpose: example
   categories: [Storage, Data, Reliability]
   description: |
     Move money between accounts and watch the balances. The check and both writes are one all-or-nothing database transaction, so an overdraft is refused and nothing moves. A page shows live balances and a transfer form, and the build refuses a write that escapes the transaction.

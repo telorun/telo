@@ -1,5 +1,5 @@
 import {
-  entryQuery,
+  facetQuery,
   hiddenMatches,
   PAGE_SIZE,
   searchQuery,
@@ -69,10 +69,13 @@ export interface HubReader {
    *  and applications alike — of a category, of a publisher, or of everything. No query means the hub embeds
    *  nothing, so a crawler costs it one indexed read. */
   readListing(scope: { category: string; publisher: string }): Promise<ListingRead>;
-  /** `GET /categories`: the facet a category page validates its slug against. */
-  readCategories(): Promise<CategoriesRead>;
-  /** `GET /publishers`: the facet a publisher page validates its path against. */
-  readPublishers(): Promise<PublishersRead>;
+  /** `GET /categories`: the facet a category page validates its slug against —
+   *  of the default listing, or of one purpose's. A purpose the hub refuses has
+   *  no categories. */
+  readCategories(purpose?: string): Promise<CategoriesRead>;
+  /** `GET /publishers`: the facet a publisher page validates its path against —
+   *  of the default listing, or of one purpose's, as `readCategories`. */
+  readPublishers(purpose?: string): Promise<PublishersRead>;
   /** `GET /dependents`: the modules importing a module. */
   readDependents(ref: string): Promise<ListRead<Dependent>>;
   /** `GET /implementations`: the kinds implementing a contract. */
@@ -210,11 +213,16 @@ export function createHubReader(origin: string): HubReader {
     path: string,
     params: Record<string, string> | URLSearchParams,
     member: string,
+    emptyStatuses: number[] = [],
   ): Promise<ListRead<T>> {
     const url = new URL(path, origin);
     url.search = new URLSearchParams(params).toString();
     const fetched = await get(url);
     if (isUnavailable(fetched)) return fetched;
+    if (emptyStatuses.includes(fetched.status)) {
+      await fetched.cancel();
+      return { kind: "found", items: [] };
+    }
     if (fetched.status !== 200) {
       await fetched.cancel();
       return unexpectedStatus(url, fetched.status);
@@ -279,6 +287,7 @@ export function createHubReader(origin: string): HubReader {
         type: "all",
         showDeprecated: false,
         hideContractOnly: false,
+        purpose: "",
         offset: 0,
       };
       url.search = searchQuery(request).toString();
@@ -313,13 +322,24 @@ export function createHubReader(origin: string): HubReader {
       };
     },
 
-    async readCategories() {
-      const read = await readList<CategoryFacet>("/categories", entryQuery("all"), "categories");
+    async readCategories(purpose = "") {
+      const read = await readList<CategoryFacet>(
+        "/categories",
+        facetQuery("all", purpose),
+        "categories",
+        // Only a purpose can be refused here, and a refused one selects nothing.
+        purpose ? [400] : [],
+      );
       return read.kind === "found" ? { kind: "found", categories: read.items } : read;
     },
 
-    async readPublishers() {
-      const read = await readList<PublisherFacet>("/publishers", entryQuery("all"), "publishers");
+    async readPublishers(purpose = "") {
+      const read = await readList<PublisherFacet>(
+        "/publishers",
+        facetQuery("all", purpose),
+        "publishers",
+        purpose ? [400] : [],
+      );
       return read.kind === "found" ? { kind: "found", publishers: read.items } : read;
     },
 

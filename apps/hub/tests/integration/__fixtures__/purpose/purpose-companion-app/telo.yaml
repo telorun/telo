@@ -1,0 +1,6 @@
+# The product's per-machine companion: it declares no purpose.
+kind: Telo.Application
+metadata:
+  name: VellichorCompanion
+  version: 1.0.0
+  description: Runs beside the vellichor console on each machine.

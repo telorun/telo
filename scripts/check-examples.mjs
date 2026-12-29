@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Holds every example under `examples/` to the rules in `examples/CLAUDE.md`:
+// Holds every example under `examples/` to the rules in `examples/CLAUDE.md`, and
+// the starters to the ones named for them:
 //
 //   1  catalog       a directory holding a `telo.yaml` is listed in `examples/examples.json`
 //                    exactly once, and every listed name is such a directory
@@ -12,10 +13,15 @@
 //                    `ports:` entry other than `0`, or a `url` / `baseUrl` with a loopback host:port
 //   6  run-command   a README runs an example at its `stable` URL, or from a checkout its "Run it"
 //                    clones; the file exists
+//   7  purpose       a listed example's root manifest declares `metadata.purpose: example`; a
+//                    starter listed in `starters/starters.json` declares `purpose: starter`
+//   8  category      a `starters.json` `category` agrees with its root kind (`app` for
+//                    `Telo.Application`, `library` for `Telo.Library`)
 //   0  argument      a named argument is not an example directory
 //
 // Usage: node scripts/check-examples.mjs [<example> ...]   (exit 1 on any finding)
-// Names narrow rules 2-6; rule 1 always reads the whole directory.
+// Names narrow rules 2-7 to those examples (starters are then not read); rule 1 always
+// reads the whole directory.
 // Env: TELO_CLI overrides the command running the CLI (see release-imports.mjs).
 
 import { spawnSync } from "node:child_process";
@@ -25,7 +31,7 @@ import { fileURLToPath } from "node:url";
 
 import { LineCounter, isMap, isScalar, parseAllDocuments, visit } from "yaml";
 
-import { catalogProblems, catalogShapeProblems } from "./example-catalog.mjs";
+import { catalogOrder, catalogProblems, catalogShapeProblems } from "./example-catalog.mjs";
 import { resolveCli } from "./release-imports.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -37,6 +43,53 @@ export function exampleDirectories(examples) {
   return readdirSync(examples)
     .sort()
     .filter((name) => statSync(join(examples, name)).isDirectory() && existsSync(join(examples, name, "telo.yaml")));
+}
+
+const CATEGORY_KINDS = { app: "Telo.Application", library: "Telo.Library" };
+
+/** The module document of a manifest, as data; undefined when it holds none. */
+function moduleDocument(file) {
+  for (const doc of parseAllDocuments(readFileSync(file, "utf8"), { logLevel: "silent" })) {
+    const value = doc.toJS();
+    if (Object.values(CATEGORY_KINDS).includes(value?.kind)) return value;
+  }
+  return undefined;
+}
+
+/** Rule 7: what a catalogued module's `metadata.purpose` must say. */
+function purposeProblems(module, purpose) {
+  const declared = module?.metadata?.purpose;
+  if (declared === purpose) return [];
+  const found = declared === undefined ? "none" : JSON.stringify(declared);
+  return [`telo.yaml must declare \`metadata.purpose: ${purpose}\`, found ${found}`];
+}
+
+/** Rules 7 and 8 over `starters/starters.json`: `[{ starter, rule, message }]`. */
+export function starterProblems({ starters }) {
+  const catalogFile = join(starters, "starters.json");
+  if (!existsSync(catalogFile)) return [{ starter: "starters.json", rule: 7, message: "the catalog is missing" }];
+  const listed = JSON.parse(readFileSync(catalogFile, "utf8")).starters;
+  if (!Array.isArray(listed)) {
+    return [{ starter: "starters.json", rule: 7, message: "starters.json must be an object with a `starters` list" }];
+  }
+  const found = [];
+  for (const { id, category, path } of listed) {
+    const add = (rule, message) => found.push({ starter: id, rule, message });
+    const manifest = typeof path === "string" ? join(starters, ...path.split("/")) : undefined;
+    if (manifest === undefined || !existsSync(manifest)) {
+      add(7, `starters.json lists ${path}, which does not exist`);
+      continue;
+    }
+    const module = moduleDocument(manifest);
+    for (const message of purposeProblems(module, "starter")) add(7, message);
+    const kind = Object.hasOwn(CATEGORY_KINDS, category) ? CATEGORY_KINDS[category] : undefined;
+    if (kind === undefined) {
+      add(8, `starters.json category must be "app" or "library", found ${JSON.stringify(category)}`);
+    } else if (module?.kind !== kind) {
+      add(8, `starters.json category "${category}" needs a ${kind} root, found ${module?.kind ?? "no module document"}`);
+    }
+  }
+  return found;
 }
 
 /** Markdown lines outside fenced code, with their 1-based numbers. */
@@ -288,6 +341,7 @@ export function examplesProblems({ examples, only = [], lint = lintWithCli, migr
     add(name, 0, "not an example directory (no examples/" + name + "/telo.yaml)");
   }
   const catalogFile = join(examples, "examples.json");
+  const listed = new Set();
   if (!existsSync(catalogFile)) {
     add("examples.json", 1, "the catalog is missing");
   } else {
@@ -296,6 +350,7 @@ export function examplesProblems({ examples, only = [], lint = lintWithCli, migr
     for (const message of shape.length > 0 ? shape : catalogProblems({ catalog, directories })) {
       add("examples.json", 1, message);
     }
+    if (shape.length === 0) for (const name of catalogOrder(catalog)) listed.add(name);
   }
 
   const selected = directories.filter((n) => only.length === 0 || only.includes(n));
@@ -317,6 +372,9 @@ export function examplesProblems({ examples, only = [], lint = lintWithCli, migr
     }
     for (const message of deprecationProblems(diagnostics.filter(own(name)), codes)) add(name, 4, message);
     for (const { file, line, message } of testPortProblemsUnder(dir)) add(name, 5, `${file}:${line} ${message}`);
+    if (listed.has(name)) {
+      for (const message of purposeProblems(moduleDocument(join(dir, "telo.yaml")), "example")) add(name, 7, message);
+    }
   }
   return found;
 }
@@ -329,6 +387,9 @@ function main() {
   const starters = only.length === 0 ? testPortProblemsUnder(join(ROOT, "starters")) : [];
   for (const { file, line, message } of starters) console.log(`starters/${file}  rule 5  line ${line} ${message}`);
   found.push(...starters);
+  const catalogued = only.length === 0 ? starterProblems({ starters: join(ROOT, "starters") }) : [];
+  for (const { starter, rule, message } of catalogued) console.log(`starters/${starter}  rule ${rule}  ${message}`);
+  found.push(...catalogued);
   if (found.length > 0) {
     console.log(`${found.length} finding${found.length === 1 ? "" : "s"}`);
     process.exit(1);

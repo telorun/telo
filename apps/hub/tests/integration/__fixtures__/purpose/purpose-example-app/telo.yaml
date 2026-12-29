@@ -1,0 +1,7 @@
+# An example application: hidden from a read that asks for no purpose.
+kind: Telo.Application
+metadata:
+  name: VellichorExample
+  version: 1.0.0
+  purpose: example
+  description: Shows vellichor read line by line.

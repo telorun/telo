@@ -2,6 +2,7 @@ kind: Telo.Application
 metadata:
   name: HousekeepingJobs
   version: 1.0.0
+  purpose: example
   description: |
     Two recurring jobs built on the ScheduledJobs blueprint: a report every
     night at 02:00 Warsaw time and a cleanup at the top of every hour. There

@@ -1,5 +1,5 @@
 ---
-status: draft
+status: done
 priority: high
 depends-on: []
 packages: [sdk, analyzer, cli, apps/hub, examples, starters, blueprints, scripts, docs]
@@ -27,8 +27,9 @@ None.
 - `metadata.purpose` — an optional, open string on a module's root document, like `categories`; Telo names three values, `solution`, `example` and `starter`, and any other string is accepted.
 - Analyzer code `METADATA_UNKNOWN_VALUE` at `metadata.purpose` — a warning for a near-miss of a named value (`starters`, `Starter`, `exmaple`); never blocks run or publish.
 - `purpose` member of `telo module manifest --json` — the module's purpose as declared, or null.
-- Hub filter `purpose` on `search_resources`, `list_categories`, the `/search/*`, `/refs` and `/categories` routes and the web UI: a list of purpose strings.
-- Hub error `ERR_UNKNOWN_PURPOSE` — a `purpose` filter value no indexed module declares and that is neither `example` nor `starter`; HTTP `400`, naming the declared purposes.
+- Hub filter `purpose` on `search_resources`, `list_categories`, `suggest_module_refs`, the `/search/*`, `/refs`, `/categories` and `/publishers` routes and the web UI: a list of purpose strings.
+- Hub error `ERR_UNKNOWN_PURPOSE` — a `purpose` filter value that Telo does not name and no indexed module declares, or an empty list; HTTP `400`, JSON-RPC `-32602`, naming the known purposes (the named ones and the declared ones).
+- `code` member on the hub's unknown-purpose and unknown-category `400` bodies — the error code, so a client tells an empty category from a wrong value.
 - `purpose` echo on `/search/modules` and `/search/resources` — the list applied, or `null` when the default applied.
 - `hidden.purpose` on `/search/modules` — how many matching modules the default left out.
 
@@ -58,7 +59,7 @@ None.
 
 ## Impact
 
-**Performance:** None; the hub filters on one more indexed column.
+**Performance:** one more nearest-neighbour lookup on `/search/modules` when it has a query and no `purpose`; none on any other read.
 **Complexity:** one near-miss rule in the analyzer's metadata pass (and its Rust twin where that pass is twinned), one column, filter, default and refusal in the hub, and two rules in `check:examples`.
 
 ## Solution
@@ -83,9 +84,9 @@ The metadata pass knows `purpose` as a `string` key, so a non-string is `METADAT
 
 ### Hub
 
-- **Default.** With no `purpose`, `search_resources`, `/search/modules`, `/search/resources`, `/refs`, `/categories` and `list_categories` leave out every row of a module whose purpose is `example` or `starter`. A module with no purpose, `solution` or any other value is included. The exclusion is applied in the query, before topK and `LIMIT`, as `entry`'s default is, and the two values are stated once, in the hub's query.
+- **Default.** With no `purpose`, `search_resources`, `/search/modules`, `/search/resources`, `/refs`, `/categories`, `/publishers`, `list_categories` and `suggest_module_refs` leave out every row of a module whose purpose is `example` or `starter`. A module with no purpose, `solution` or any other value is included. The exclusion is applied in the query, before topK and `LIMIT`, as `entry`'s default is, and the two values are the ones the hub's single list of named purposes marks hidden.
 - **Explicit filter.** `purpose: [..]` replaces the default and selects exactly the modules whose purpose is one of the listed values. It combines with `entry`, `category`, `publisher` and `runtime` as those combine: every row of a module carries the module's purpose, so `entry: [kind], purpose: [starter]` returns the kinds of starter libraries.
-- **Unknown value.** A value no indexed module declares, other than `example` and `starter`, is refused with `ERR_UNKNOWN_PURPOSE`, naming the declared purposes — as `ERR_UNKNOWN_CATEGORY` refuses a category. `example` and `starter` are always accepted, so a hub holding no starter answers `purpose: [starter]` with an empty list.
+- **Unknown value.** The three values Telo names — `solution`, `example`, `starter` — are always accepted, so a hub holding no solution answers `purpose: [solution]` with an empty list. Any other value no indexed module declares is refused with `ERR_UNKNOWN_PURPOSE`, naming the known purposes — as `ERR_UNKNOWN_CATEGORY` refuses a category. The hub states the named values once, each with whether the default hides it.
 - **Echo.** Both search routes carry `purpose`: the list applied, or `null` when the default applied; a hub without this feature sends no key. `/search/modules` adds `purpose` to `hidden`, beside `deprecated` and `contractOnly`.
 - `entry` keeps exactly `kind`, `instance` and `application`.
 - Ingest stores the purpose from each version's `telo module manifest --json` report as declared.
@@ -107,10 +108,10 @@ The metadata pass knows `purpose` as a `string` key, so a non-string is `METADAT
 ### Verify
 
 - `telo check` warns `METADATA_UNKNOWN_VALUE` at `metadata.purpose` for `starters` and `Starter`, says nothing for `provisioner`; `telo publish` and `telo run` succeed in all three cases.
-- Over a fixture of a starter library, an example app and an ordinary library, a default search returns only the ordinary library's kinds, and `/search/modules` answers `purpose: null` with `hidden.purpose: 2`.
+- Over a fixture of a starter library, an example app and an ordinary library, a default search returns only the ordinary library's kinds, and `/search/modules` answers `purpose: null` with `hidden.purpose: 1`, or `2` when `entry` includes `application`.
 - `purpose: [starter]` returns all 19 starters; `purpose: [example]` returns every module in `examples.json` and every blueprint example.
 - Over a fixture of a product declaring `solution`, its companion app and its seeder app declaring nothing, `entry: [application], purpose: [solution]` returns only the product, and `entry: [application]` returns all three.
-- A module declaring `purpose: provisioner` appears in a default search and under `purpose: [provisioner]`; `purpose: [blueprint]` on a hub where nothing declares it is `ERR_UNKNOWN_PURPOSE` naming the declared purposes; `purpose: [starter]` on an empty hub is an empty list.
+- A module declaring `purpose: provisioner` appears in a default search and under `purpose: [provisioner]`; `purpose: [blueprint]` on a hub where nothing declares it is `ERR_UNKNOWN_PURPOSE` naming the known purposes; on an empty hub `purpose: [solution]`, `[example]` and `[starter]` are each an empty list, and the refusal of `[blueprint]` names all three.
 - `check:examples` fails when a listed example drops its purpose, and when a `starters.json` `category` disagrees with its root kind.
 
 ## Decisions

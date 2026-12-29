@@ -7,6 +7,7 @@ import type { AliasResolver } from "./alias-resolver.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
 import { isKindDocument } from "./kind-declaration.js";
 import { distance } from "./levenshtein.js";
+import { ModuleMetadataSchema } from "./manifest-schemas.js";
 import { DERIVED_METADATA_FIELDS } from "./module-metadata-scope.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { printedKindOf } from "./kind-spelling.js";
@@ -67,7 +68,15 @@ const MODULE_METADATA_TYPES: Record<string, FieldType> = {
   namespace: "string",
   categories: "string[]",
   deprecated: "object",
+  purpose: "string",
 };
+
+/** The `purpose` values Telo names and a hub acts on, read off the built-in
+ *  fragment's `examples`. The vocabulary is open, so only a near-miss of one of
+ *  these is reported. */
+const NAMED_PURPOSES = (
+  ModuleMetadataSchema as { properties: { purpose: { examples: string[] } } }
+).properties.purpose.examples;
 
 /** What a kind doc's `metadata:` may carry.
  *
@@ -153,6 +162,7 @@ function metadataFindings(
       ctx,
       out,
     );
+    if (isModuleDoc) validatePurpose(metadata.purpose, ctx, out);
     validateDeprecation(metadata, isModuleDoc, ctx, registry, aliases, out);
   }
   return out;
@@ -219,6 +229,25 @@ function validateFieldTypes(
       });
     }
   }
+}
+
+/** A near-miss by the rule for keys, ignoring case: whoever filters on a named
+ *  value matches it exactly, so `Starter` is as lost as `starters`. A value that
+ *  is not a string is the type check's finding. */
+function validatePurpose(value: unknown, ctx: DocContext, out: AnalysisDiagnostic[]): void {
+  if (typeof value !== "string" || NAMED_PURPOSES.includes(value)) return;
+  const written = value.toLowerCase();
+  const near = NAMED_PURPOSES.find((p) => distance(written, p) <= typoThreshold(written, p));
+  if (!near) return;
+  out.push({
+    severity: DiagnosticSeverity.Warning,
+    code: "METADATA_UNKNOWN_VALUE",
+    source: SOURCE,
+    message:
+      `${ctx.label}: "${value}" is not a purpose Telo names — did you mean "${near}"? ` +
+      `The hub hides examples and starters from default search only by their exact names.`,
+    data: { resource: ctx.resource, filePath: ctx.filePath, path: "metadata.purpose" },
+  });
 }
 
 function describeType(t: "string" | "string[]" | "object"): string {

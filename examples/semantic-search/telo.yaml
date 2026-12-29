@@ -2,6 +2,7 @@ kind: Telo.Application
 metadata:
   name: SemanticSearch
   version: 1.0.0
+  purpose: example
   categories: [ AI, Storage ]
   description: |
     Answer questions from your own documents: embed the documents at boot, embed
