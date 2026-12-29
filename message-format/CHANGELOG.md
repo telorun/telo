@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.151.0 - 2026-12-29
+### Fixed
+* The published JavaScript holds no comment and is ASCII, so Node keeps it at one byte per character; the CLDR license notice of the built data is `dist/cldr-data.js.LEGAL.txt`.
+
 ## 0.140.0 - 2026-11-24
 ### Fixed
 * Regular expressions that could take polynomial or exponential time on crafted input now run in linear time with the same results.

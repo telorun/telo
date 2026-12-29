@@ -1,5 +1,0 @@
-units:
-  modules/ai-chat: Added
-body: "A chat holds its agent's background tasks after a turn ends: told to the model,
-  answered in a turn of the server's own, stopped by `Chat.CancelTask` or its route,
-  bounded by `tasks`."

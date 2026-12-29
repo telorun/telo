@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 - 2026-12-29
+### Added
+* `ERR_PLAYWRIGHT_EGRESS_DENIED` of a remote host is raised as itself, and a server the client's own `egress` does not admit is `ERR_PLAYWRIGHT_HOST_UNREACHABLE`.
+### Fixed
+* The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.
+
 ## 0.3.0 - 2026-12-26
 ### Added
 * `ERR_NETWORK_CONNECTION_LOST` is read as `ERR_PLAYWRIGHT_OUTCOME_UNKNOWN`, and a call that leaves the page as it is states `idempotent: true`, so the client's retry covers it.

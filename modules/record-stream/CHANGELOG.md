@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.1 - 2026-12-29
+### Fixed
+* The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.
+
 ## 0.24.0 - 2026-12-23
 ### Added
 * Code driving a journal through `@telorun/record-stream` can act on a key only as it last read it, and recover from a lost store reply.

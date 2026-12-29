@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.10.0 - 2026-12-29
+### Added
+* A consumer dead-letters a message on the first failure of a code marked `retryable: false`, instead of spending its retries.
+
+  - An `onDead` handler failing with such a code is not run again: the message is marked dead.
+  - `ERR_QUEUE_GROUP_INVALID`, `ERR_QUEUE_STORE_INCONSISTENT` and `ERR_QUEUE_STORE_ABI_UNSUPPORTED` are so marked: a step's `retry:` raises them at once.
+### Fixed
+* The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.
+
 ## 0.9.0 - 2026-12-26
 ### Added
 * Breaking: a failure after a send that may have gone out dead-letters the message at once under its own code, and an `Enqueue` with no stable `id` under a repeat is refused; write an `id` per message.

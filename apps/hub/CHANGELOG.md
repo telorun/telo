@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.42.0 - 2026-12-29
+### Added
+* The build-ui and design-library guides show every node and navigation entry as a kind and say how a library exports its own element.
+
+  - The design-library guide covers a screen part extending Ui.Element, and exporting a kind where it reads a root its placement binds (x-telo-context-from-referrer "*")
+  - The build-ui guide spells nodes, list columns and navigation entries as kinds, with Ui.Placement for style, when, visible and fill
+* The interface-building guide of the hub says what a chat page shows for an agent's background tasks with no field to write.
+* The library design guide says a blueprint serving HTTP requires `authentication` and forwards it to its mount, typed `telo://Http/Authentication`.
+
 ## 0.41.0 - 2026-12-26
 ### Added
 * The `guide_build_ui` and `guide_design_library` guides teach routers, menus, named inline pages and exporting a `Ui.Router` kind for a feature of several pages.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.19.0 - 2026-12-29
+### Added
+* Its screens and docs write page nodes as `ui` kinds (`Ui.Value`, `Ui.QueryView`, `Ui.NavigationPage`), so they need the `ui` release that declares them.
+
 ## 0.18.0 - 2026-12-26
 ### Fixed
 * The documented application example holds its page in a `Ui.PageRouter`, as `UiReact.App` now requires.

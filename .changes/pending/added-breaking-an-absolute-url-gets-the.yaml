@@ -1,6 +1,0 @@
-units:
-  modules/alerting-http: Added
-  modules/prometheus: Added
-body: "Breaking: an absolute `url` gets the `client`'s credential and headers only on
-  that client's own origins; set its `baseUrl`, or list the server under its
-  `credentialOrigins`."

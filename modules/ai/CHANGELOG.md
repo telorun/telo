@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.43.0 - 2026-12-29
+### Added
+* An agent can hand parts of its task to subagents, ones its model writes itself and named Ai.Subagent specialists.
+  - `subagents` on Ai.Agent and Ai.AgentStream offers the model `run_subagent`; `maxPerRun` and `maxDepth` bound the tree.
+  - `Ai.Subagent`, listed under `subagents.types` by an application or from a library, has its own prompt, model, tools and children.
+  - `usage` counts every subagent of the run; `invoke_agent` spans carry `gen_ai.agent.name` and `ai.agent.depth`.
+  - Breaking: a `catches:` that lists every agent failure code must now also list `ERR_AI_SUBAGENT_TOOL_UNKNOWN`.
+* An agent runs slow tools in the background with `toolProviders[].background`, or `Ai.RunTask` for a caller; an app catching agent failures by code must add `ERR_AI_BACKGROUND_TOOL_UNKNOWN`.
+### Fixed
+* The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.
+
 ## 0.42.0 - 2026-12-26
 ### Added
 * `ERR_MODEL_UNREACHABLE` is documented as also covering a lost connection, as the model endpoints now report it.

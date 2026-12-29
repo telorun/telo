@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.8 - 2026-12-29
+### Fixed
+* The published JavaScript holds no comment and is ASCII, so Node keeps it in memory at one byte per character; type declarations keep their documentation.
+
 ## 0.4.6 - 2026-12-23
 ### Fixed
 * The published README describes all of Telo as MIT; the hosted platform's programs now live in telorun/platform.

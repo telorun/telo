@@ -1,4 +1,0 @@
-units:
-  packages/http-transport: Fixed
-body: Localhost names are matched by the rule `telorun-egress-policy` holds, so every
-  Telo client reads the same names as loopback.

@@ -1,4 +1,0 @@
-units:
-  modules/playwright-client: Added
-body: "`ERR_PLAYWRIGHT_EGRESS_DENIED` of a remote host is raised as itself, and a server
-  the client's own `egress` does not admit is `ERR_PLAYWRIGHT_HOST_UNREACHABLE`."

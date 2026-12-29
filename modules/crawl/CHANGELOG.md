@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.0 - 2026-12-29
+### Added
+* A site's credential goes to its client's origins only, and a destination the client's `egress` refuses fails the page at once.
+
+  - A page, sitemap or robots.txt the client's `egress` refuses is `ERR_CRAWL_FETCH_FAILED` with `reason: egress`, dead-lettered on its first delivery.
+  - Breaking: a site with a `credential` needs a client naming an origin, else it fails to start with `ERR_CRAWL_CREDENTIAL_ORIGINS_MISSING`; give that client `baseUrl` or `credentialOrigins`.
+  - A site with a `credential` and no client at all is `CRAWL_CREDENTIAL_ORIGINS_MISSING` at `telo check`; a saved site naming no origin gets an issue at `/credential`.
+  - A client of any kind counts, one setting its `baseUrl` in a `base:` included; one refusing the send for want of an origin fails the page with `reason: credential`.
+### Fixed
+* The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.
+
 ## 0.6.0 - 2026-12-26
 ### Added
 * Breaking: `ERR_CRAWL_FETCH_FAILED` carries `code: ERR_NETWORK_CONNECTION_LOST` for a lost connection that used to read `ERR_NETWORK_UNREACHABLE`; a handler matching only the latter misses it.
