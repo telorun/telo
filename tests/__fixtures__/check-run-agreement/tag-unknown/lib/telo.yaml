@@ -1,0 +1,11 @@
+kind: Telo.Library
+metadata: { name: AcmeTagged }
+exports: { kinds: [Greeting] }
+---
+kind: Telo.Definition
+metadata: { name: Greeting }
+extends: Telo.Operation
+schema:
+  type: object
+  properties:
+    text: { type: string, default: !celll "'hello'" }

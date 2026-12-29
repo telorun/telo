@@ -1,11 +1,10 @@
 import {
-  expansionTagMisuse,
   expansionTagOf,
   isExpansionSentinel,
   SPLICE_KEY,
   type ExpansionSentinel,
+  type ExpansionTagMisuse,
 } from "@telorun/templating";
-import type { Document } from "yaml";
 import type { ParseError } from "./loaded-types.js";
 import { isModuleKind } from "./module-kinds.js";
 import type { DocumentPosition } from "./position-metadata.js";
@@ -16,7 +15,7 @@ import type { Range } from "./types.js";
  * module graph, so no later pass can judge them:
  *
  * - an expansion tag written on a scalar or a sequence, or a tagged mapping
- *   writing the marker key itself (`expansionTagMisuse`, templating) — the loaded
+ *   writing the marker key itself (`documentTagFindings`, templating) — the loaded
  *   tree cannot show either;
  * - an expansion construct at a value the loader itself reads: the module doc's
  *   `metadata` (and `metadata.name`), `imports:` (the block, an entry) and
@@ -33,7 +32,7 @@ import type { Range } from "./types.js";
  */
 export function loaderExpansionRefusals(
   text: string,
-  documents: readonly Document[],
+  misuses: ReadonlyArray<readonly ExpansionTagMisuse[]>,
   manifests: ReadonlyArray<unknown>,
   positions: readonly DocumentPosition[],
 ): ParseError[] {
@@ -44,8 +43,8 @@ export function loaderExpansionRefusals(
     return { start: positionAt(lineStarts, start), end: positionAt(lineStarts, end) };
   };
 
-  documents.forEach((document, documentIndex) => {
-    for (const misuse of expansionTagMisuse(document)) {
+  misuses.forEach((found, documentIndex) => {
+    for (const misuse of found) {
       errors.push({
         documentIndex,
         code: misuse.code,

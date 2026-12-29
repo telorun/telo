@@ -6,6 +6,8 @@
  *  hashes the fetched bytes and compares against it before the manifest is
  *  parsed or cached. A mismatch is a terminal error — never a cache miss. */
 
+import { manifestTextOf } from "./manifest-text.js";
+
 /** Only a `#<alg>-<base64url>` suffix is treated as integrity; other `#`
  *  fragments (rare in module refs) pass through untouched. `sha256` is the
  *  only algorithm accepted today; the prefix leaves room to migrate. */
@@ -174,7 +176,7 @@ export const globalFetch: typeof fetch = (...request) => fetch(...request);
 
 /** The single verified network read for remote manifests: fetch `fetchUrl`,
  *  verify the raw bytes against `integrity` (when pinned), and return both the
- *  bytes and the decoded text. The one choke point every network `ManifestSource`
+ *  bytes and their text (`manifestTextOf`). The one choke point every network `ManifestSource`
  *  routes through, so verification cannot drift between them — which is also why
  *  the object-storage non-manifest check lives here rather than in each source.
  *  `describe` names the artifact in error messages; `fetchImpl` sends the
@@ -204,10 +206,10 @@ export async function verifiedFetch(
     throw withFetchFailure(new Error(message), { reached: true, status: response.status });
   }
   const bytes = new Uint8Array(await response.arrayBuffer());
-  const text = new TextDecoder().decode(bytes);
   // Before the integrity check: a bucket's error page hashes to something, and
   // reporting a pin mismatch would name the wrong cause just as the loader does.
-  const storageError = objectStorageError(text);
+  // Decoded leniently: the page is only looked at, never handed on.
+  const storageError = objectStorageError(new TextDecoder().decode(bytes));
   if (storageError) {
     throw new Error(
       `The origin returned a non-manifest response for ${describe} ` +
@@ -215,5 +217,5 @@ export async function verifiedFetch(
     );
   }
   if (integrity) await verifyIntegrity(bytes, integrity, describe);
-  return { bytes, text };
+  return { bytes, text: manifestTextOf(bytes, fetchUrl) };
 }

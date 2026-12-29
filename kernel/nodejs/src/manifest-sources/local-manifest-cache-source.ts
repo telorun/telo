@@ -1,6 +1,7 @@
 import {
   DEFAULT_MANIFEST_FILENAME,
   fileSourceFailure,
+  manifestTextOf,
   manifestCacheKey,
   modulesRead,
   nestedModuleOrigin,
@@ -207,8 +208,8 @@ export class LocalManifestCacheSource implements ManifestSource {
     if (integrity) {
       await verifyIntegrity(new Uint8Array(bytes), integrity, splitIntegrity(url).base);
     }
-    const text = bytes.toString("utf-8");
     const source = pathToFileURL(mapped.file).href;
+    const text = manifestTextOf(bytes, source);
     this.served.set(source, {
       request: url,
       file: mapped.file,

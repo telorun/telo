@@ -1,0 +1,5 @@
+# One space before the first key: reported there, not at the line the parser stops at.
+ kind: Telo.Application
+metadata: { name: IndentedFirstEntry }
+variables:
+  label: { type: string, env: PARCEL_LABEL }

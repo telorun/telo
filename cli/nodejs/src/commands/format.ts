@@ -1,6 +1,7 @@
-import { formatManifestText, isManifestText } from "@telorun/analyzer";
+import { formatManifestText, isManifestText, manifestTextOf, sourceFailureOf } from "@telorun/analyzer";
 import * as fs from "fs/promises";
 import * as path from "path";
+import { pathToFileURL } from "url";
 import type { Argv } from "yargs";
 import { selectByPatterns } from "@telorun/glob";
 import { EXIT_REFUSED } from "../exit-status.js";
@@ -81,7 +82,24 @@ export async function format(argv: { paths?: string[]; check?: boolean }): Promi
 
   const files = [...new Set([...selection.named, ...selection.searched])].sort();
   for (const file of files) {
-    const text = await fs.readFile(file, "utf-8");
+    const bytes = await fs.readFile(file);
+    let text: string;
+    try {
+      text = manifestTextOf(bytes, pathToFileURL(file).href);
+    } catch (error) {
+      const failure = sourceFailureOf(error);
+      if (!failure?.textProblem) throw error;
+      // A searched file that is no manifest is skipped whatever its bytes; a
+      // lenient decoding is enough to tell, and is never written.
+      if (!selection.named.has(file) && !isManifestText(bytes.toString("utf-8"))) {
+        skipped++;
+        continue;
+      }
+      const { line = 1, column = 1 } = failure.textProblem;
+      failures.push({ file: rel(file), message: failure.message, line, column });
+      outErrLine(`✗  ${rel(file)}:${line}:${column}: ${failure.message}`);
+      continue;
+    }
     if (!isManifestText(text)) {
       if (selection.named.has(file)) {
         failures.push({ file: rel(file), message: "not a Telo manifest" });

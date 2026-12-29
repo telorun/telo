@@ -300,7 +300,28 @@ pub fn import_target_identity(
     }
     let library = owner.documents().find(|m| kind_of(m) == Some(LIBRARY));
     let application = owner.documents().find(|m| kind_of(m) == Some(APPLICATION));
-    let Some(library) = library else {
+    let name = library
+        .and_then(|library| library.get("metadata"))
+        .and_then(|metadata| metadata.get("name"))
+        .and_then(Value::as_str)
+        .filter(|name| !name.is_empty());
+    // A file that does not parse is not what its author wrote: that it holds no library, or one
+    // without a name, says nothing until it does.
+    // An application that was read and no library is the wrong target whether or not it parses.
+    if name.is_none() && !(application.is_some() && library.is_none()) {
+        if let Some(unparsed) = owner.parse_errors.iter().find(|error| matches!(error.origin, ParseErrorOrigin::Yaml(_))) {
+            let place = unparsed
+                .range
+                .map(|range| format!(", line {}, column {}", range.start.line + 1, range.start.character + 1))
+                .unwrap_or_default();
+            return unusable(format!(
+                "Telo.Import target '{import_source}' names no library until it parses: {}{place}: {}",
+                location_of(&owner.source),
+                unparsed.message()
+            ));
+        }
+    }
+    if library.is_none() {
         if application.is_some() {
             return unusable(format!(
                 "Telo.Import target '{import_source}' is a Telo.Application. Only Telo.Library modules may be imported. Applications are run directly, not imported. Point this import at a library, or drop it and run that application on its own."
@@ -317,8 +338,7 @@ pub fn import_target_identity(
             location_of(&owner.source)
         ));
     };
-    let name = library.get("metadata").and_then(|metadata| metadata.get("name")).and_then(Value::as_str);
-    let Some(name) = name.filter(|name| !name.is_empty()) else {
+    let Some(name) = name else {
         return unusable(format!(
             "Telo.Import target '{import_source}' resolved to a Telo.Library that declares no 'metadata.name'. Fetched from: {}. A library's name is the kind prefix its importers reference, so it cannot be imported until the target declares one.",
             location_of(&owner.source)

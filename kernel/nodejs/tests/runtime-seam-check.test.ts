@@ -7,7 +7,7 @@ import {
   locateDiagnostic,
   type ManifestSource,
 } from "@telorun/analyzer";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -97,6 +97,23 @@ text: "unterminated
     // since parse findings never reach `analyze()`.
     expect(result.diagnostics.map((d) => d.code)).toEqual(["MANIFEST_PARSE_FAILED"]);
     expect(result.diagnostics[0].severity).toBe("error");
+  });
+
+  it("carries why an import is no text to whoever checks it", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "telo-seam-text-"));
+    try {
+      writeFileSync(join(dir, "telo.yaml"), "kind: Telo.Application\nmetadata: { name: App }\nimports: { Lib: ./lib }\n");
+      mkdirSync(join(dir, "lib"));
+      writeFileSync(join(dir, "lib", "telo.yaml"), Buffer.from("# caf\xe9\n", "latin1"));
+
+      const result = await checkOver(isolation, join(dir, "telo.yaml"), new LocalFileSource());
+
+      expect(result.diagnostics.map((d) => d.message)).toEqual([
+        `Cannot resolve import 'Lib' → './lib': ${pathToFileURL(join(dir, "lib", "telo.yaml")).href} exists but cannot be read: the byte 0xE9 at line 1, column 6 is not UTF-8, and a manifest is UTF-8 text; save the file as UTF-8, or name the manifest if this is another file.`,
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("surfaces an incompatible major skew as an error", async () => {

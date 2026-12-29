@@ -316,10 +316,10 @@
     ]
   },
   {
-    "name": "anything else is not valid YAML",
+    "name": "a closing bracket after its list is closed",
     "yaml": "kind: A\nlist: [1, 2]]\n",
     "refusals": [
-      { "documentIndex": 0, "code": "MANIFEST_PARSE_FAILED", "message": "This is not valid YAML; check the indentation, quoting and brackets at this position.", "range": [1, 12, 1, 13] }
+      { "documentIndex": 0, "code": "MANIFEST_PARSE_FAILED", "message": "This closing bracket closes nothing that is open; remove it, or write the '[' or '{' it should close.", "range": [1, 12, 1, 13] }
     ]
   },
   {
@@ -403,7 +403,7 @@
     "name": "a closing bracket with nothing open",
     "yaml": "kind: A\nname: ]\n",
     "refusals": [
-      { "documentIndex": 0, "code": "MANIFEST_PARSE_FAILED", "message": "This is not valid YAML; check the indentation, quoting and brackets at this position.", "range": [1, 6, 1, 7] }
+      { "documentIndex": 0, "code": "MANIFEST_PARSE_FAILED", "message": "This closing bracket closes nothing that is open; remove it, or write the '[' or '{' it should close.", "range": [1, 6, 1, 7] }
     ]
   },
   {
@@ -487,9 +487,7 @@
     "name": "a sequence followed by a key at its column",
     "yaml": "- a\nb: 1\n",
     "refusals": [
-      { "documentIndex": 0, "code": "MANIFEST_PARSE_FAILED", "message": "This is not valid YAML; check the indentation, quoting and brackets at this position.", "range": [1, 0, 1, 1] },
-      { "documentIndex": 0, "code": "MANIFEST_PARSE_FAILED", "message": "This is not valid YAML; check the indentation, quoting and brackets at this position.", "range": [1, 1, 1, 2] },
-      { "documentIndex": 0, "code": "MANIFEST_PARSE_FAILED", "message": "This is not valid YAML; check the indentation, quoting and brackets at this position.", "range": [1, 3, 1, 4] }
+      { "documentIndex": 0, "code": "MANIFEST_PARSE_FAILED", "message": "This is not valid YAML; check the indentation, quoting and brackets at this position.", "range": [1, 0, 1, 1] }
     ]
   },
   {
@@ -586,11 +584,399 @@
   {
     "name": "a block sequence item dedented between its siblings",
     "yaml": "a:\n  - 1\n - 2",
-    "rustTree": { "unsupported": "CollectionKey" },
     "refusals": [
-      { "documentIndex": 0, "code": "MANIFEST_PARSE_FAILED", "message": "This is not valid YAML; check the indentation, quoting and brackets at this position.", "range": [2, 0, 2, 1] },
-      { "documentIndex": 0, "code": "MANIFEST_PARSE_FAILED", "message": "This is not valid YAML; check the indentation, quoting and brackets at this position.", "range": [2, 1, 2, 2] },
-      { "documentIndex": 0, "code": "MANIFEST_PARSE_FAILED", "message": "This is not valid YAML; check the indentation, quoting and brackets at this position.", "range": [2, 1, 2, 4] }
+      { "documentIndex": 0, "code": "MANIFEST_PARSE_FAILED", "message": "This is not valid YAML; check the indentation, quoting and brackets at this position.", "range": [2, 0, 2, 1] }
+    ]
+  },
+  {
+    "name": "an extra space before the first key",
+    "yaml": " kind: A\nmetadata:\n  name: x\n",
+    "refusals": [
+      { "documentIndex": 0, "code": "MANIFEST_PARSE_FAILED", "message": "This document's first entry is indented past a later line at its top level; start every top-level entry of a document at the same column.", "range": [0, 0, 0, 1] }
+    ]
+  },
+  {
+    "name": "an extra space before the first key of the first of two documents",
+    "yaml": " kind: A\nmetadata:\n  name: x\n---\nkind: B\n",
+    "refusals": [
+      { "documentIndex": 0, "code": "MANIFEST_PARSE_FAILED", "message": "This document's first entry is indented past a later line at its top level; start every top-level entry of a document at the same column.", "range": [0, 0, 0, 1] }
+    ]
+  },
+  {
+    "name": "a first entry indented past a later one, behind a byte order mark that is no indentation",
+    "yaml": "\uFEFF - \na: 1\n",
+    "refusals": [
+      { "documentIndex": 0, "code": "MANIFEST_PARSE_FAILED", "message": "This document's first entry is indented past a later line at its top level; start every top-level entry of a document at the same column.", "range": [0, 1, 0, 2] }
+    ]
+  },
+  {
+    "name": "a stray closing brace before two correct documents",
+    "yaml": "kind: A\n}\n---\nkind: B\nn: 1\n---\nkind: C\n",
+    "refusals": [
+      { "documentIndex": 0, "code": "MANIFEST_PARSE_FAILED", "message": "This closing bracket closes nothing that is open; remove it, or write the '[' or '{' it should close.", "range": [1, 0, 1, 1] }
+    ]
+  },
+  {
+    "name": "a closing brace written onto a document marker",
+    "yaml": "kind: A\nmetadata: { name: x }\n}---\nkind: B\nmetadata: { name: y }\nvalue: 1\n---\nkind: C\n",
+    "refusals": [
+      { "documentIndex": 0, "code": "MANIFEST_PARSE_FAILED", "message": "This closing bracket closes nothing that is open; remove it, or write the '[' or '{' it should close.", "range": [2, 0, 2, 1] }
+    ]
+  },
+  {
+    "name": "a block of misaligned lines",
+    "yaml": "a:\n  b: 1\n c: 2\n d: 3\n e: 4\n",
+    "refusals": [
+      { "documentIndex": 0, "code": "MANIFEST_PARSE_FAILED", "message": "This line is not indented to match the entries beside it; align it with its siblings, or indent it under the key it belongs to.", "range": [2, 0, 2, 1] }
+    ]
+  },
+  {
+    "name": "several tab-indented lines",
+    "yaml": "a:\n  b: 1\n\tc: 2\n\td: 3\n\te: 4\n",
+    "refusals": [
+      { "documentIndex": 0, "code": "MANIFEST_PARSE_FAILED", "message": "A tab indents this line; YAML indents with spaces only.", "range": [2, 0, 2, 1] }
+    ]
+  },
+  {
+    "name": "two keys written twice before a structural error, and one after it",
+    "yaml": "a: 1\na: 2\nb: 1\nb: 2\nm:\n  x: 1\n y: 1\nd: 1\nd: 2\n",
+    "refusals": [
+      { "documentIndex": 0, "code": "MANIFEST_PARSE_FAILED", "message": "This key is already written earlier in the same mapping; a mapping holds each key once, so remove or rename one of the two.", "range": [1, 0, 1, 1] },
+      { "documentIndex": 0, "code": "MANIFEST_PARSE_FAILED", "message": "This key is already written earlier in the same mapping; a mapping holds each key once, so remove or rename one of the two.", "range": [3, 0, 3, 1] },
+      { "documentIndex": 0, "code": "MANIFEST_PARSE_FAILED", "message": "This line is not indented to match the entries beside it; align it with its siblings, or indent it under the key it belongs to.", "range": [6, 0, 6, 1] }
+    ]
+  },
+  {
+    "name": "a structural error beside an alias naming no anchor",
+    "yaml": "a: *nope\nb: ]\n",
+    "refusals": [
+      { "documentIndex": 0, "code": "MANIFEST_PARSE_FAILED", "message": "This closing bracket closes nothing that is open; remove it, or write the '[' or '{' it should close.", "range": [1, 3, 1, 4] }
+    ]
+  },
+  {
+    "name": "an unknown tag near one of Telo's",
+    "yaml": "a: !cell x\nb: !Ref y\nc: !!cel z\n",
+    "refusals": [
+      {
+        "documentIndex": 0,
+        "code": "TAG_UNKNOWN",
+        "message": "'!cell' is not a tag Telo reads. Did you mean '!cel'?",
+        "range": [
+          0,
+          9,
+          0,
+          10
+        ]
+      },
+      {
+        "documentIndex": 0,
+        "code": "TAG_UNKNOWN",
+        "message": "'!Ref' is not a tag Telo reads. Did you mean '!ref'?",
+        "range": [
+          1,
+          8,
+          1,
+          9
+        ]
+      },
+      {
+        "documentIndex": 0,
+        "code": "TAG_UNKNOWN",
+        "message": "'!!cel' is not a tag Telo reads. Did you mean '!cel'?",
+        "range": [
+          2,
+          9,
+          2,
+          10
+        ]
+      }
+    ]
+  },
+  {
+    "name": "an unknown tag near none",
+    "yaml": "a: !celll x\n",
+    "refusals": [
+      {
+        "documentIndex": 0,
+        "code": "TAG_UNKNOWN",
+        "message": "'!celll' is not a tag Telo reads. Telo's tags are !cel, !for-each, !if, !include-bytes, !include-text, !interpolate, !literal, !module-path, !native-path, !path, !ref, !sql and !switch, and YAML's are !!bool, !!float, !!int, !!map, !!null, !!seq and !!str; a plain value takes none.",
+        "range": [
+          0,
+          10,
+          0,
+          11
+        ]
+      }
+    ]
+  },
+  {
+    "name": "!!set",
+    "yaml": "a: !!set { b }\n",
+    "refusals": [
+      {
+        "documentIndex": 0,
+        "code": "TAG_UNKNOWN",
+        "message": "'!!set' is not a tag Telo reads. Telo's tags are !cel, !for-each, !if, !include-bytes, !include-text, !interpolate, !literal, !module-path, !native-path, !path, !ref, !sql and !switch, and YAML's are !!bool, !!float, !!int, !!map, !!null, !!seq and !!str; a plain value takes none.",
+        "range": [
+          0,
+          9,
+          0,
+          14
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a !!set holding values",
+    "yaml": "a: !!set { b: 1 }\n",
+    "refusals": [
+      {
+        "documentIndex": 0,
+        "code": "TAG_UNKNOWN",
+        "message": "'!!set' is not a tag Telo reads. Telo's tags are !cel, !for-each, !if, !include-bytes, !include-text, !interpolate, !literal, !module-path, !native-path, !path, !ref, !sql and !switch, and YAML's are !!bool, !!float, !!int, !!map, !!null, !!seq and !!str; a plain value takes none.",
+        "range": [
+          0,
+          9,
+          0,
+          17
+        ]
+      }
+    ]
+  },
+  {
+    "name": "!cel on a list",
+    "yaml": "a: !cel [b]\n",
+    "refusals": [
+      {
+        "documentIndex": 0,
+        "code": "TAG_SHAPE_INVALID",
+        "message": "'!cel' is written on a list; it takes one text value, so quote the whole of what it holds.",
+        "range": [
+          0,
+          8,
+          0,
+          11
+        ]
+      }
+    ]
+  },
+  {
+    "name": "!cel on a mapping",
+    "yaml": "a: !cel { b: 1 }\n",
+    "refusals": [
+      {
+        "documentIndex": 0,
+        "code": "TAG_SHAPE_INVALID",
+        "message": "'!cel' is written on a mapping; it takes one text value, so quote the whole of what it holds.",
+        "range": [
+          0,
+          8,
+          0,
+          16
+        ]
+      }
+    ]
+  },
+  {
+    "name": "!cel on a key",
+    "yaml": "a: { !cel b: 1 }\n",
+    "refusals": [
+      {
+        "documentIndex": 0,
+        "code": "TAG_SHAPE_INVALID",
+        "message": "'!cel' is written on a mapping's key, which is plain text; move the tag to the value, or remove it.",
+        "range": [
+          0,
+          10,
+          0,
+          11
+        ]
+      }
+    ]
+  },
+  {
+    "name": "!!int on text it does not read",
+    "yaml": "a: !!int abc\nb: !!float 1\n",
+    "refusals": [
+      {
+        "documentIndex": 0,
+        "code": "TAG_SHAPE_INVALID",
+        "message": "'!!int' does not fit the value it is written on; write a value of that type, or remove the tag.",
+        "range": [
+          0,
+          9,
+          0,
+          12
+        ]
+      },
+      {
+        "documentIndex": 0,
+        "code": "TAG_SHAPE_INVALID",
+        "message": "'!!float' does not fit the value it is written on; write a value of that type, or remove the tag.",
+        "range": [
+          1,
+          11,
+          1,
+          12
+        ]
+      }
+    ]
+  },
+  {
+    "name": "core tags on the node types they do not fit",
+    "yaml": "a: !!str [b]\nc: !!map d\ne: !!seq { f: 1 }\n",
+    "refusals": [
+      {
+        "documentIndex": 0,
+        "code": "TAG_SHAPE_INVALID",
+        "message": "'!!str' does not fit the value it is written on; write a value of that type, or remove the tag.",
+        "range": [
+          0,
+          9,
+          0,
+          12
+        ]
+      },
+      {
+        "documentIndex": 0,
+        "code": "TAG_SHAPE_INVALID",
+        "message": "'!!map' does not fit the value it is written on; write a value of that type, or remove the tag.",
+        "range": [
+          1,
+          9,
+          1,
+          10
+        ]
+      },
+      {
+        "documentIndex": 0,
+        "code": "TAG_SHAPE_INVALID",
+        "message": "'!!seq' does not fit the value it is written on; write a value of that type, or remove the tag.",
+        "range": [
+          2,
+          9,
+          2,
+          17
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a verbatim tag",
+    "yaml": "a: !<tag:acme.example,2026:x> b\n",
+    "refusals": [
+      {
+        "documentIndex": 0,
+        "code": "TAG_UNKNOWN",
+        "message": "'!<tag:acme.example,2026:x>' is not a tag Telo reads. Telo's tags are !cel, !for-each, !if, !include-bytes, !include-text, !interpolate, !literal, !module-path, !native-path, !path, !ref, !sql and !switch, and YAML's are !!bool, !!float, !!int, !!map, !!null, !!seq and !!str; a plain value takes none.",
+        "range": [
+          0,
+          30,
+          0,
+          31
+        ]
+      }
+    ]
+  },
+  {
+    "name": "tags that are read",
+    "yaml": "a: ! x\nb: !!str 1\nc: !!int \"7\"\nd: !!float .5\ne: !!bool true\nf: !!null ~\ng: !!map {}\nh: !!seq []\ni: !<!literal> j\nk: !<> l\n",
+    "refusals": []
+  },
+  {
+    "name": "a tag in a document that broke",
+    "yaml": "a: !celll x\nb: ]\n---\nc: !celll y\n",
+    "refusals": [
+      {
+        "documentIndex": 0,
+        "code": "MANIFEST_PARSE_FAILED",
+        "message": "This closing bracket closes nothing that is open; remove it, or write the '[' or '{' it should close.",
+        "range": [
+          1,
+          3,
+          1,
+          4
+        ]
+      },
+      {
+        "documentIndex": 1,
+        "code": "TAG_UNKNOWN",
+        "message": "'!celll' is not a tag Telo reads. Telo's tags are !cel, !for-each, !if, !include-bytes, !include-text, !interpolate, !literal, !module-path, !native-path, !path, !ref, !sql and !switch, and YAML's are !!bool, !!float, !!int, !!map, !!null, !!seq and !!str; a plain value takes none.",
+        "range": [
+          3,
+          10,
+          3,
+          11
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a tag whose name cannot be read",
+    "yaml": "a: !e!x b\n",
+    "refusals": [
+      {
+        "documentIndex": 0,
+        "code": "MANIFEST_PARSE_FAILED",
+        "message": "This is not valid YAML; check the indentation, quoting and brackets at this position.",
+        "range": [
+          0,
+          3,
+          0,
+          7
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a verbatim tag that is never closed",
+    "yaml": "a: !<a x\n",
+    "refusals": [
+      {
+        "documentIndex": 0,
+        "code": "MANIFEST_PARSE_FAILED",
+        "message": "This is not valid YAML; check the indentation, quoting and brackets at this position.",
+        "range": [
+          0,
+          3,
+          0,
+          6
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a secondary tag whose escape cannot be decoded",
+    "yaml": "a: !!str%E9 5\n",
+    "refusals": [
+      {
+        "documentIndex": 0,
+        "code": "MANIFEST_PARSE_FAILED",
+        "message": "This is not valid YAML; check the indentation, quoting and brackets at this position.",
+        "range": [
+          0,
+          3,
+          0,
+          11
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a declared tag handle whose escape cannot be decoded",
+    "yaml": "%TAG !e! tag:e:\n---\na: !e!%FF x\n",
+    "refusals": [
+      {
+        "documentIndex": 0,
+        "code": "MANIFEST_PARSE_FAILED",
+        "message": "This is not valid YAML; check the indentation, quoting and brackets at this position.",
+        "range": [
+          2,
+          3,
+          2,
+          9
+        ]
+      }
     ]
   }
 ]

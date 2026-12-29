@@ -42,6 +42,7 @@ import { failureStatus, isTemporaryFailure } from "../temporary-failure.js";
 import { EXIT_TEMPORARY } from "../exit-status.js";
 import { outErrLine, outLine, output } from "../output.js";
 import { fetchManifestHash } from "../manifest-hash.js";
+import { readManifestFile } from "../manifest-file.js";
 import { findModuleDoc } from "./manifest-imports.js";
 import { readLibraryReexports, readsImportClosure, type ReexportEntry } from "../library-reexports.js";
 import { readKindRoles, type KindRoleEntry } from "../kind-roles.js";
@@ -95,7 +96,7 @@ function declaredVersion(text: string): string | null {
 
 function readFileOrExit(filePath: string, log: Logger): string {
   try {
-    return fs.readFileSync(filePath, "utf-8");
+    return readManifestFile(filePath);
   } catch (err) {
     outErrLine(
       `${log.err.error("error")}  cannot read ${path.relative(process.cwd(), filePath)}: ${errMsg(err)}`,

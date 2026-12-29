@@ -1,0 +1,27 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "IMPORT_UNRESOLVED",
+      "source": "telo-analyzer",
+      "message": "Cannot resolve import 'Lib' → './lib': lib/telo.yaml exists but cannot be read: it starts with a UTF-16 byte order mark, and a manifest is UTF-8 text; save the file as UTF-8.",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "imports.Lib",
+        "sourceLine": 2,
+        "sourceFailure": "unreadable"
+      },
+      "range": {
+        "start": {
+          "line": 2,
+          "character": 16
+        },
+        "end": {
+          "line": 2,
+          "character": 21
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_IMPORT_UNRESOLVED] lib/telo.yaml exists but cannot be read: it starts with a UTF-16 byte order mark, and a manifest is UTF-8 text; save the file as UTF-8.\n  [IMPORT_UNRESOLVED] Cannot resolve import 'Lib' → './lib': lib/telo.yaml exists but cannot be read: it starts with a UTF-16 byte order mark, and a manifest is UTF-8 text; save the file as UTF-8."
+}

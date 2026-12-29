@@ -1,0 +1,62 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "TAG_SHAPE_INVALID",
+      "source": "telo-analyzer",
+      "message": "'!!int' does not fit the value it is written on; write a value of that type, or remove the tag.",
+      "data": {
+        "filePath": "telo.yaml"
+      },
+      "range": {
+        "start": {
+          "line": 16,
+          "character": 13
+        },
+        "end": {
+          "line": 16,
+          "character": 16
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "TAG_SHAPE_INVALID",
+      "source": "telo-analyzer",
+      "message": "'!cel' is written on a list; it takes one text value, so quote the whole of what it holds.",
+      "data": {
+        "filePath": "telo.yaml"
+      },
+      "range": {
+        "start": {
+          "line": 15,
+          "character": 13
+        },
+        "end": {
+          "line": 15,
+          "character": 19
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "TAG_SHAPE_INVALID",
+      "source": "telo-analyzer",
+      "message": "'!literal' is written on a mapping's key, which is plain text; move the tag to the value, or remove it.",
+      "data": {
+        "filePath": "telo.yaml"
+      },
+      "range": {
+        "start": {
+          "line": 17,
+          "character": 20
+        },
+        "end": {
+          "line": 17,
+          "character": 26
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] telo.yaml: '!cel' is written on a list; it takes one text value, so quote the whole of what it holds.\ntelo.yaml: '!!int' does not fit the value it is written on; write a value of that type, or remove the tag.\ntelo.yaml: '!literal' is written on a mapping's key, which is plain text; move the tag to the value, or remove it.\n  [TAG_SHAPE_INVALID] '!cel' is written on a list; it takes one text value, so quote the whole of what it holds.\n  [TAG_SHAPE_INVALID] '!!int' does not fit the value it is written on; write a value of that type, or remove the tag.\n  [TAG_SHAPE_INVALID] '!literal' is written on a mapping's key, which is plain text; move the tag to the value, or remove it."
+}

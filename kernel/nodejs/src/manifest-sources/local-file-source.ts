@@ -2,6 +2,7 @@ import {
   DEFAULT_MANIFEST_FILENAME,
   ManifestSourceFailure,
   fileSourceFailure,
+  manifestTextOf,
   type ManifestSource,
 } from "@telorun/analyzer";
 import { selectByPatterns } from "@telorun/glob";
@@ -30,7 +31,8 @@ export class LocalFileSource implements ManifestSource {
 
   /** A failure is the closed `ManifestSourceFailure` set, named by the file URL
    *  asked for: a path that does not exist is `not-found`, a directory holding
-   *  no `telo.yaml` `not-a-module`, anything else the OS refuses `unreadable`. */
+   *  no `telo.yaml` `not-a-module`, anything else the OS refuses, or content
+   *  that is no manifest text, `unreadable`. */
   async read(pathOrUrl: string): Promise<{ text: string; source: string }> {
     const resolvedPath = path.resolve(toFilePath(pathOrUrl));
     let stat: Awaited<ReturnType<typeof fs.stat>>;
@@ -40,9 +42,9 @@ export class LocalFileSource implements ManifestSource {
       throw fileSourceFailure(error, toFileUrl(resolvedPath));
     }
     const filePath = stat.isDirectory() ? path.join(resolvedPath, DEFAULT_MANIFEST_FILENAME) : resolvedPath;
+    let bytes: Buffer;
     try {
-      const text = await fs.readFile(filePath, "utf-8");
-      return { text, source: toFileUrl(filePath) };
+      bytes = await fs.readFile(filePath);
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
       if (stat.isDirectory() && (code === "ENOENT" || code === "ENOTDIR")) {
@@ -50,6 +52,8 @@ export class LocalFileSource implements ManifestSource {
       }
       throw fileSourceFailure(error, toFileUrl(filePath));
     }
+    const source = toFileUrl(filePath);
+    return { text: manifestTextOf(bytes, source), source };
   }
 
   async readAll(pathOrUrl: string): Promise<string[]> {

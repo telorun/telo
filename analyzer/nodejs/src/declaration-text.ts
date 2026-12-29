@@ -12,6 +12,7 @@
 import type { Document } from "yaml";
 import { aliasError, documentErrors, NESTED_TOO_DEEP } from "./parse-loaded-file.js";
 import type { ParseError } from "./loaded-types.js";
+import { lazyLineOffsets } from "./position-metadata.js";
 import { SCHEMA_NESTING_EXCEEDED } from "./schema-validation.js";
 import { parseManifestDocuments } from "./yaml-ast.js";
 import { isStoredTag, STORED_ENGINES, storedValueOf, utf8Length, type StoredBounds, type StoredTag } from "./yaml-document-value.js";
@@ -93,7 +94,8 @@ export function readDeclarationText(text: string): ComposedReading {
   const bytes = utf8Length(text);
   if (bytes > PREPARED_LIMITS.bytes) return { findings: [pastPreparedLimit("bytes", bytes)] };
   const documents = parseManifestDocuments(text);
-  const errors = documents.flatMap((doc, index) => documentErrors(doc, index));
+  const linesOf = lazyLineOffsets(text);
+  const errors = documents.flatMap((doc, index) => documentErrors(doc, index, text, linesOf).errors);
   if (errors.length > 0) return { findings: errors.map(asWholeDocumentFinding) };
   const [composed] = documents;
   if (!composed || documents.length > 1) {

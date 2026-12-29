@@ -3,6 +3,7 @@ import {
   sourceFailureOf,
   type ManifestArtifact,
   type ManifestSource,
+  type ManifestTextProblem,
   type SourceFailureKind,
 } from "@telorun/analyzer";
 import { RuntimeError } from "@telorun/sdk";
@@ -106,6 +107,7 @@ function readFailureAnswer(err: unknown): LinkAnswerError {
       location: failure.location,
       ...(failure.status !== undefined ? { status: failure.status } : {}),
       ...(failure.askedOf !== undefined ? { askedOf: [...failure.askedOf] } : {}),
+      ...(failure.textProblem !== undefined ? { textProblem: { ...failure.textProblem } } : {}),
     });
   }
   if (err instanceof RuntimeError) return new LinkAnswerError(err.code, message, { error: "coded" });
@@ -121,11 +123,13 @@ function rebuiltFailure(err: unknown): unknown {
     location?: string;
     status?: number;
     askedOf?: string[];
+    textProblem?: ManifestTextProblem;
   };
   if (data.error === "source-failure" && data.sourceFailure && data.location !== undefined) {
     return new ManifestSourceFailure(data.sourceFailure, data.location, {
       ...(data.status !== undefined ? { status: data.status } : {}),
       ...(data.askedOf !== undefined ? { askedOf: data.askedOf } : {}),
+      ...(data.textProblem !== undefined ? { textProblem: data.textProblem } : {}),
     });
   }
   if (data.error === "coded") return new RuntimeError(err.code, err.message);

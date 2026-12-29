@@ -6,11 +6,18 @@
 //! Node consumer that opts into `migrate`; fragment expansion and precompile run in the Node
 //! loader only.
 
-use telo_templating::{document_to_json, expansion_tag_misuse, JsonRefusal, LinePos, TagRefusal, YamlError, NESTED_PAST_READING};
+use std::cell::OnceCell;
+use std::collections::{HashMap, HashSet};
+
+use telo_templating::{
+    document_tag_findings, document_to_json, JsonRefusal, LinePos, TagRefusal, YamlDocument, YamlError, YamlNodeKind, YamlStream,
+    NESTED_PAST_READING,
+};
 
 use crate::document_kind_refusal::document_kind_refusals;
 use crate::document_name_refusal::document_name_refusals;
 use crate::document_schema_depth_refusal::document_schema_depth_refusals;
+use crate::document_tag_refusal::document_tag_refusals;
 use crate::loaded_types::{LoadedFile, ParseError, ParseErrorOrigin};
 use crate::loader_expansion_refusals::loader_expansion_refusals;
 use crate::migrations::migrate_manifests;
@@ -33,7 +40,18 @@ pub enum YamlErrorKind {
     BadIndentation,
     InvalidEscape,
     ReservedCharacter,
+    StrayClosingBracket,
+    /// Read off the document too ([`indented_first_entry`]).
+    IndentedFirstEntry,
     Unreadable,
+}
+
+impl YamlErrorKind {
+    /// Whether the text still reads as written after the error; every other kind loses the
+    /// document's structure (`LOCAL_ERROR_KINDS`).
+    fn is_local(self) -> bool {
+        matches!(self, Self::DuplicateKey | Self::PlainValueColon | Self::InvalidEscape | Self::ReservedCharacter)
+    }
 }
 
 /// What each YAML error says — one sentence per kind, the same words in both loaders
@@ -51,6 +69,8 @@ pub fn parse_error_message(kind: YamlErrorKind) -> &'static str {
         YamlErrorKind::BadIndentation => "This line is not indented to match the entries beside it; align it with its siblings, or indent it under the key it belongs to.",
         YamlErrorKind::InvalidEscape => "A double-quoted value holds an escape sequence YAML does not define; write the backslash itself as `\\\\`, or use single quotes, inside which a backslash is literal.",
         YamlErrorKind::ReservedCharacter => "A plain value cannot start with '@' or '`', which YAML reserves; wrap the value in quotes.",
+        YamlErrorKind::StrayClosingBracket => "This closing bracket closes nothing that is open; remove it, or write the '[' or '{' it should close.",
+        YamlErrorKind::IndentedFirstEntry => "This document's first entry is indented past a later line at its top level; start every top-level entry of a document at the same column.",
         YamlErrorKind::Unreadable => "This is not valid YAML; check the indentation, quoting and brackets at this position.",
     }
 }
@@ -74,6 +94,11 @@ pub fn parse_error_kind(code: &str, message: &str) -> YamlErrorKind {
         }
         "BAD_INDENT" if items_prefix(" items must start at the same column") => YamlErrorKind::BadIndentation,
         "BAD_SCALAR_START" if message.contains("reserved character") => YamlErrorKind::ReservedCharacter,
+        "UNEXPECTED_TOKEN"
+            if ["map", "seq"].iter().any(|flow| message.starts_with(&format!("Unexpected flow-{flow}-end token in YAML "))) =>
+        {
+            YamlErrorKind::StrayClosingBracket
+        }
         _ => YamlErrorKind::Unreadable,
     }
 }
@@ -99,6 +124,103 @@ pub fn yaml_parse_error(error: &YamlError) -> ParseError {
     }
 }
 
+/// The extra spaces before the first entry of `document`'s top level, when `error` is the
+/// parser giving up on a later line at a lower column: the mistake is the first entry's
+/// indentation, not the line the parser stopped at. A byte order mark is no indentation
+/// (`indentedFirstEntryRange`).
+fn indented_first_entry<'a>(
+    document: &YamlDocument,
+    error: &YamlError,
+    lines: impl FnOnce() -> &'a [&'a str],
+    line_offsets: &[usize],
+) -> Option<Range> {
+    let at_node_end = error.code == "UNEXPECTED_TOKEN"
+        && error
+            .message
+            .strip_prefix("Unexpected ")
+            .and_then(|rest| rest.split_once(' '))
+            .is_some_and(|(_, tail)| tail.starts_with("at node end"));
+    if !at_node_end {
+        return None;
+    }
+    let root = &document.nodes[document.root?];
+    let block = matches!(root.kind, YamlNodeKind::Mapping { flow: false, .. } | YamlNodeKind::Sequence { flow: false, .. });
+    if !block || error.pos[0] < root.range[1] {
+        return None;
+    }
+    let line = offset_to_position(root.range[0], line_offsets).line;
+    let written = *lines().get(line)?;
+    let (mark, written) = match written.strip_prefix('\u{feff}') {
+        Some(rest) if line == 0 => (1, rest),
+        _ => (0, written),
+    };
+    let spaces = written.len() - written.trim_start_matches(' ').len();
+    if spaces <= error.line_pos[0].col.saturating_sub(1) {
+        return None;
+    }
+    Some(Range { start: Position { line, character: mark }, end: Position { line, character: mark + spaces } })
+}
+
+/// Whether `error` is `yaml`'s complaint about a tag whose name it could read, which the
+/// tag refusals report at the node (`isToldAtTaggedNode`).
+fn is_told_at_tagged_node(error: &YamlError) -> bool {
+    let message = error.message.as_str();
+    let unreadable_name = message.starts_with("Verbatim tags")
+        || message.starts_with("Could not resolve tag")
+        || message.starts_with("URIError")
+        || (message.starts_with("The ") && message.ends_with("tag has no suffix"));
+    error.code == "TAG_RESOLVE_FAILED" && !unreadable_name
+}
+
+/// The parser's errors that are reported, in its order, and the documents one of them loses
+/// the structure of: of each document, every local error written before the first one that
+/// does, then that one (`documentErrors`).
+fn reported_yaml_errors(stream: &YamlStream, text: &str, line_offsets: &[usize]) -> (Vec<ParseError>, HashSet<usize>) {
+    let read: Vec<&YamlError> = stream.errors.iter().filter(|error| !is_told_at_tagged_node(error)).collect();
+    let errors: Vec<ParseError> = read.iter().map(|error| yaml_parse_error(error)).collect();
+    let local = |index: usize| matches!(errors[index].origin, ParseErrorOrigin::Yaml(kind) if kind.is_local());
+    // First by position in the text, the parser's order breaking a tie.
+    let mut lost: HashMap<usize, usize> = HashMap::new();
+    for (index, error) in read.iter().enumerate().filter(|(index, _)| !local(*index)) {
+        let first = lost.entry(error.document_index).or_insert(index);
+        if error.pos[0] < read[*first].pos[0] {
+            *first = index;
+        }
+    }
+    let kept: Vec<bool> = read
+        .iter()
+        .enumerate()
+        .map(|(index, error)| match lost.get(&error.document_index) {
+            None => true,
+            Some(&first) => index == first || (local(index) && error.pos[0] < read[first].pos[0]),
+        })
+        .collect();
+    // The text split once, on the first document that asks for a line of it.
+    let lines: OnceCell<Vec<&str>> = OnceCell::new();
+    let reported = errors
+        .into_iter()
+        .zip(&read)
+        .enumerate()
+        .filter(|(index, _)| kept[*index])
+        .map(|(index, (mut parse_error, error))| {
+            if lost.get(&error.document_index) == Some(&index) {
+                let range = stream
+                    .documents
+                    .get(error.document_index)
+                    .and_then(|document| {
+                        indented_first_entry(document, error, || lines.get_or_init(|| text.split('\n').collect()), line_offsets)
+                    });
+                if let Some(range) = range {
+                    parse_error.origin = ParseErrorOrigin::Yaml(YamlErrorKind::IndentedFirstEntry);
+                    parse_error.range = Some(range);
+                }
+            }
+            parse_error
+        })
+        .collect();
+    (reported, lost.into_keys().collect())
+}
+
 pub fn parse_loaded_file(source: &str, requested_url: &str, text: &str) -> LoadedFile {
     let stream = manifest_documents(text);
     let ast_documents: Vec<AstDocument> = stream.documents.iter().map(document_to_ast).collect();
@@ -110,9 +232,10 @@ pub fn parse_loaded_file(source: &str, requested_url: &str, text: &str) -> Loade
     };
 
     // In the Node loader's order: the parser's errors, then the documents an alias makes
-    // unreadable, then every expansion tag misused, then the loader's own refusals; the
+    // unreadable, then the loader's own refusals, expansion tags misused among them; the
     // constructs this reader cannot hold, which are no diagnostic, last.
-    let mut parse_errors: Vec<ParseError> = stream.errors.iter().map(yaml_parse_error).collect();
+    let (mut parse_errors, broken) = reported_yaml_errors(&stream, text, &line_offsets);
+    let mut findings: Vec<ParseError> = Vec::new();
     let mut unsupported: Vec<ParseError> = Vec::new();
     let mut manifests: Vec<Option<ResourceManifest>> = Vec::with_capacity(stream.documents.len());
     for (document_index, document) in stream.documents.iter().enumerate() {
@@ -120,7 +243,7 @@ pub fn parse_loaded_file(source: &str, requested_url: &str, text: &str) -> Loade
             Ok(manifest) => manifests.push(manifest),
             Err(JsonRefusal::AliasLimit) => {
                 manifests.push(None);
-                parse_errors.push(ParseError {
+                findings.push(ParseError {
                     document_index,
                     origin: ParseErrorOrigin::Yaml(YamlErrorKind::AliasLimit),
                     range: None,
@@ -128,7 +251,7 @@ pub fn parse_loaded_file(source: &str, requested_url: &str, text: &str) -> Loade
             }
             Err(JsonRefusal::SelfContainingAlias { range }) => {
                 manifests.push(None);
-                parse_errors.push(ParseError {
+                findings.push(ParseError {
                     document_index,
                     origin: ParseErrorOrigin::Yaml(YamlErrorKind::SelfContainingAlias),
                     range: Some(range_of(range)),
@@ -136,7 +259,7 @@ pub fn parse_loaded_file(source: &str, requested_url: &str, text: &str) -> Loade
             }
             Err(JsonRefusal::UnresolvedAlias { range }) => {
                 manifests.push(None);
-                parse_errors.push(ParseError {
+                findings.push(ParseError {
                     document_index,
                     origin: ParseErrorOrigin::Yaml(YamlErrorKind::UnresolvedAlias),
                     range: Some(range_of(range)),
@@ -153,12 +276,15 @@ pub fn parse_loaded_file(source: &str, requested_url: &str, text: &str) -> Loade
             }
         }
     }
-    parse_errors.extend(document_kind_refusals(&mut manifests, &positions));
-    parse_errors.extend(document_name_refusals(&mut manifests, &positions));
-    parse_errors.extend(document_schema_depth_refusals(&mut manifests, &positions));
-    for (document_index, document) in stream.documents.iter().enumerate() {
-        for misuse in expansion_tag_misuse(document) {
-            parse_errors.push(ParseError {
+    findings.extend(document_kind_refusals(&mut manifests, &positions));
+    findings.extend(document_name_refusals(&mut manifests, &positions));
+    let (tags, misuses): (Vec<_>, Vec<_>) =
+        stream.documents.iter().map(document_tag_findings).map(|found| (found.refusals, found.expansion)).unzip();
+    findings.extend(document_tag_refusals(&tags, range_of));
+    findings.extend(document_schema_depth_refusals(&mut manifests, &positions));
+    for (document_index, found) in misuses.into_iter().enumerate() {
+        for misuse in found {
+            findings.push(ParseError {
                 document_index,
                 origin: ParseErrorOrigin::Loader { code: misuse.code, message: misuse.message, path: None },
                 range: Some(range_of(misuse.range)),
@@ -173,7 +299,7 @@ pub fn parse_loaded_file(source: &str, requested_url: &str, text: &str) -> Loade
                 .get(document_index)
                 .and_then(|position| position.position_index.get(&refusal.path))
                 .copied();
-            parse_errors.push(ParseError {
+            findings.push(ParseError {
                 document_index,
                 origin: ParseErrorOrigin::Loader { code: refusal.code, message: refusal.message, path: refusal.data_path },
                 range,
@@ -181,7 +307,10 @@ pub fn parse_loaded_file(source: &str, requested_url: &str, text: &str) -> Loade
         }
     }
 
-    parse_errors.append(&mut unsupported);
+    findings.append(&mut unsupported);
+    // The passes above run on a broken document too, each dropping what no later reader can
+    // hold; only what they say of one is left out.
+    parse_errors.extend(findings.into_iter().filter(|finding| !broken.contains(&finding.document_index)));
 
     // The migration phase, immediately after parse and before anything else reads the tree,
     // so a rule only ever matches what the author wrote.

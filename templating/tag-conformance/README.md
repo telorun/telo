@@ -5,8 +5,9 @@ expansion tags (`!if`, `!switch`, `!for-each`), the `...` splice key, and the
 `!ref` and `!native-path` grammars — and for the YAML beneath them: how scalars resolve, where each
 field sits and how a malformed file is worded. Language-neutral rows; the data is
 the artifact, the values are the Node loader's answers, and no generator is
-committed. The Node loader runs them in `templating/nodejs/tests/tag-conformance.test.ts`,
-the Rust loader in `templating/rust/tests/tag_conformance.rs`.
+committed. The Node loader runs them in `templating/nodejs/tests/tag-conformance.test.ts`
+(`sentinels.json` in `analyzer/nodejs/tests/sentinels-conformance.test.ts`, beside the
+loader's conversion), the Rust loader in `templating/rust/tests/tag_conformance.rs`.
 
 ## `ref.json` — the `!ref` grammar
 
@@ -46,6 +47,11 @@ Each row is `{ name, yaml }` (one document) plus exactly one of:
   itself. `BRANCH_SHAPE_INVALID` for `!if` / `!switch`, `REPEAT_SHAPE_INVALID`
   for `!for-each`. The tree still loads, as `yaml` reads it.
 
+A tag no loader reads, or one written where it cannot stand, refuses nothing here (its
+refusal is a `loader-positions.json` row): a scalar loads as its written text, a list or
+a mapping as itself, a `!!set` as its mapping with null values, a `!!omap` or `!!pairs`
+as a list of one-key mappings, and a tagged key as its text.
+
 Rows also pin the YAML the tags sit in, as the `yaml` package reads it: plain
 scalars by YAML 1.2's core schema (`yes` is a string, `0x1F` and `0o17` integers,
 `~` null), an explicit core tag (`!!str`, `!!int`) read by that tag's test, an
@@ -73,7 +79,7 @@ Each row is `{ name, yaml }` (a whole file), `refusals` and optionally `document
 `refusals` is every error the loader reports for the file, in its order, each
 `{ documentIndex, code, message, range? }`; `range` is `[startLine, startCharacter,
 endLine, endCharacter]`, 0-based, characters in UTF-16 code units, absent where the
-loader places none. Two families:
+loader places none. Three families:
 
 - the expansion constructs written at a value the loader itself reads before
   anything is expanded — a module document's `metadata` and `metadata.name`,
@@ -85,6 +91,9 @@ loader places none. Two families:
   a `...` splice `REPEAT_OUTSIDE_TEMPLATE`, each at the range the position index
   gives its path. Every other position is judged by the analysis, not the loader,
   so a row whose tags stand anywhere else expects no refusal;
+- tags: `TAG_UNKNOWN` at each tag no loader reads and `TAG_SHAPE_INVALID` at each read one
+  written where it cannot stand, at the tagged value's or key's range. A document that
+  lost its structure reports none. A tag whose name cannot be read is a YAML error;
 - YAML errors, `MANIFEST_PARSE_FAILED`, worded by Telo rather than by a parser: one
   closed set of kinds — a key written twice, an alias naming no anchor before it in
   its document, an alias inside the value its own anchor names (told before every
@@ -92,12 +101,22 @@ loader places none. Two families:
   a quote never closed,
   a flow collection never closed, a tab as indentation, a plain value holding `: `,
   a line indented to match nothing beside it, an undefined escape, a plain value
-  starting with `@` or `` ` `` — each with one sentence, and every other error as
-  "not valid YAML". Both loaders read with one parser — the Rust one a twin of the
+  starting with `@` or `` ` ``, a closing bracket that closes nothing
+  (`strayClosingBracket`), a document's first entry indented past a later line at
+  its top level (`indentedFirstEntry`) — each with one sentence, and every other
+  error as "not valid YAML". Both loaders read with one parser — the Rust one a twin of the
   `yaml` package's lexer, parser and composer at the version the Node packages pin
   — and place each of its errors in a kind by its code and, where one code covers
-  several causes, its message, so a row holds every error of the file, in the
-  loader's order: several in one document, and errors in later documents. Rows pin
+  several causes, its message. A row holds what is reported of the file, in the
+  loader's order. Of each document that is every duplicated key, plain-value colon,
+  undefined escape and reserved character written before the first error of any
+  other kind, then that error, then nothing more — no alias failure and no loader
+  refusal of the document either. "First" is the smallest start offset, the
+  parser's order breaking a tie. `indentedFirstEntry` replaces that error when it
+  is the parser giving up at a node's end, past the end of a root block mapping or
+  list whose first line has more leading spaces than the error's column (a byte
+  order mark is no indentation); its range is those spaces. Later documents are
+  judged on their own. Rows pin
   an input for each error code the parser raises, each branch of the placement,
   and inputs whose ranges depend on how far the parser reads on (a quote or a
   bracket left open as the document continues, a tab after a value). The alias

@@ -1,0 +1,45 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "INVALID_IMPORT_TARGET",
+      "source": "telo-analyzer",
+      "message": "Cannot use import 'Lib' → './app': Telo.Import target './app' is a Telo.Application. Only Telo.Library modules may be imported. Applications are run directly, not imported. Point this import at a library, or drop it and run that application on its own.",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "imports.Lib",
+        "sourceLine": 3
+      },
+      "range": {
+        "start": {
+          "line": 3,
+          "character": 16
+        },
+        "end": {
+          "line": 3,
+          "character": 21
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "MANIFEST_PARSE_FAILED",
+      "source": "telo-analyzer",
+      "message": "This key is already written earlier in the same mapping; a mapping holds each key once, so remove or rename one of the two.",
+      "data": {
+        "filePath": "app/telo.yaml"
+      },
+      "range": {
+        "start": {
+          "line": 2,
+          "character": 0
+        },
+        "end": {
+          "line": 2,
+          "character": 1
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_INVALID_IMPORT_TARGET] Telo.Import target './app' is a Telo.Application. Only Telo.Library modules may be imported. Applications are run directly, not imported. Point this import at a library, or drop it and run that application on its own.\n  [INVALID_IMPORT_TARGET] Cannot use import 'Lib' → './app': Telo.Import target './app' is a Telo.Application. Only Telo.Library modules may be imported. Applications are run directly, not imported. Point this import at a library, or drop it and run that application on its own."
+}

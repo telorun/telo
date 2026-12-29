@@ -6,7 +6,8 @@
 //! (`yaml_composer.rs`) keeps tags on its nodes instead, so the equivalent configuration is
 //! this conversion of a composed document to the plain-JSON manifest tree: a tag is an
 //! engine when the registry holds it, each recognised one becomes a [`crate::sentinel`]
-//! marker object, an expansion tag's mapping loads with its marker first, and aliases
+//! marker object, an expansion tag's mapping loads with its marker first, any other tagged
+//! value as written, and aliases
 //! expand as `yaml` expands them — an alias inside the value its own anchor names refused
 //! first, then an alias naming no anchor before it and aliases past its `maxAliasCount`
 //! bound, in `toJS`'s order, as `yaml` throws them.
@@ -22,6 +23,7 @@ use telorun_cel_value::es_number;
 use crate::builtins::default_registry;
 use crate::expansion_tags::{is_expansion_tag, EXPANSION_MARKER};
 use crate::sentinel::make_tagged_sentinel;
+use crate::tag_refusals::pair_of;
 use crate::yaml_composer::{NodeId, ScalarValue, YamlDocument, YamlNode, YamlNodeKind, YamlScalar, YamlTag};
 
 /// How far a document's aliases may multiply its data. One bound with the Node loader's
@@ -41,12 +43,8 @@ pub const NESTING_REFUSAL: &str =
 /// refusal of the Rust kernel's load alone. Each variant names the condition that retires it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum UnsupportedConstruct {
-    /// A tag this reader does not read, or a known one on a node it cannot be read on
-    /// (`written_on`: a collection). Retired when the manifest tree holds what `yaml`
-    /// makes of every tag.
-    UnsupportedTag { tag: String, written_on: Option<&'static str> },
-    /// A mapping key that is no scalar: a collection, or a scalar behind a tag (`written`
-    /// says which). Retired when the two loaders agree on a refusal of such a key.
+    /// A mapping key that is a list or a mapping (`written` says which). Retired when the
+    /// two loaders agree on a refusal of such a key.
     CollectionKey { written: String },
     /// `.inf` / `.nan`. Retired when the manifest tree holds a non-finite number.
     NonFiniteNumber { value: f64 },
@@ -58,13 +56,6 @@ impl UnsupportedConstruct {
     /// The one sentence each construct is refused with.
     pub fn message(&self) -> String {
         match self {
-            UnsupportedConstruct::UnsupportedTag { tag, written_on: Some(written) } => {
-                format!("`{tag}` expects a scalar string, got {written}")
-            }
-            UnsupportedConstruct::UnsupportedTag { tag, written_on: None } => format!(
-                "unsupported YAML tag `{tag}`; this kernel recognises: {}",
-                default_registry().list().iter().map(|e| format!("!{}", e.name())).collect::<Vec<_>>().join(", ")
-            ),
             UnsupportedConstruct::CollectionKey { written } => {
                 format!("manifest mapping keys must be scalars, got {written}")
             }
@@ -76,9 +67,9 @@ impl UnsupportedConstruct {
     }
 }
 
-/// Why the tag layer refuses a node: a construct only this reader cannot hold. A misused
-/// expansion tag is no refusal of the tree, which loads it as `yaml` does; the loaders
-/// report it from the document ([`crate::expansion_tags::expansion_tag_misuse`]).
+/// Why the tag layer refuses a node: a construct only this reader cannot hold. A refused
+/// tag is no refusal of the tree, which loads the bare value; the loaders report it from
+/// the document ([`crate::tag_refusals::document_tag_findings`]).
 #[derive(Debug, Clone, PartialEq)]
 pub enum TagRefusal {
     Unsupported(UnsupportedConstruct),
@@ -150,6 +141,7 @@ enum Work {
     Null,
     CloseSequence(NodeId, usize),
     CloseMapping(NodeId, usize, Option<String>),
+    ClosePair,
 }
 
 #[derive(Clone, Copy)]
@@ -202,19 +194,31 @@ impl<'d> Converter<'d> {
                             values.push(self.alias(target));
                             heights.push(height);
                         }
-                        YamlNodeKind::Sequence { items, .. } => {
+                        YamlNodeKind::Sequence { items, pairs, .. } => {
                             if depth > MAX_DEPTH {
                                 return Err(too_deep(node).into());
                             }
-                            collection_tag(node, "a list")?;
                             work.push(Work::CloseSequence(id, items.len()));
-                            work.extend(items.iter().rev().map(|item| Work::Value(*item, depth + 1)));
+                            if !pairs {
+                                work.extend(items.iter().rev().map(|item| Work::Value(*item, depth + 1)));
+                                continue;
+                            }
+                            // A `!!omap` / `!!pairs` list holds one-key mappings.
+                            for item in items.iter().rev() {
+                                let (key, value) = pair_of(self.doc, *item);
+                                work.push(Work::ClosePair);
+                                work.push(value.map_or(Work::Null, |value| Work::Value(value, depth + 2)));
+                                work.push(key.map_or(Work::Null, Work::Key));
+                            }
                         }
                         YamlNodeKind::Mapping { entries, .. } => {
                             if depth > MAX_DEPTH {
                                 return Err(too_deep(node).into());
                             }
-                            let expansion = collection_tag(node, "a mapping")?;
+                            let expansion = match &node.tag {
+                                Some(YamlTag::Local(name)) if is_expansion_tag(name) => Some(name.clone()),
+                                _ => None,
+                            };
                             work.push(Work::CloseMapping(id, entries.len(), expansion));
                             for entry in entries.iter().rev() {
                                 work.push(entry.value.map_or(Work::Null, |value| Work::Value(value, depth + 1)));
@@ -227,6 +231,17 @@ impl<'d> Converter<'d> {
                     let key = self.key(id)?;
                     values.push(Json::String(key));
                     heights.push(0);
+                }
+                Work::ClosePair => {
+                    let value = values.pop().unwrap_or(Json::Null);
+                    // A pair with no key is keyed by the empty string, as a null key is.
+                    let key = match values.pop() {
+                        Some(Json::String(key)) => key,
+                        _ => String::new(),
+                    };
+                    let height = heights.split_off(heights.len() - 2).into_iter().max().unwrap_or(0);
+                    values.push(Json::Object(Map::from_iter([(key, value)])));
+                    heights.push(height + 1);
                 }
                 Work::CloseSequence(id, len) => {
                     let items = values.split_off(values.len() - len);
@@ -290,17 +305,10 @@ impl<'d> Converter<'d> {
         let node = &self.doc.nodes[id];
         let json = match &node.kind {
             YamlNodeKind::Scalar(scalar) => {
-                match &node.tag {
-                    None | Some(YamlTag::Core(_)) => {}
-                    // A scalar behind an expansion tag loads as the bare value.
-                    Some(YamlTag::Local(name)) if is_expansion_tag(name) => {}
-                    Some(tag) => {
-                        return Err(collection_key(node, format!("a `{}`-tagged value", tag.written())).into())
-                    }
-                }
+                // A tagged key is plain text; an alias to it stands for the tagged value.
                 let json = scalar_value_json(node, scalar)?;
                 if node.anchored {
-                    self.built.insert(id, json.clone());
+                    self.built.insert(id, scalar_json(node, scalar)?);
                 }
                 json
             }
@@ -440,43 +448,19 @@ fn alias_count_of(doc: &YamlDocument, anchors: &HashMap<NodeId, AnchorData>, nod
     counts.pop().unwrap_or(0)
 }
 
-/// A collection's tag: an expansion tag's name for a mapping, nothing for no tag or a core
-/// collection tag, and a refusal for anything else — every tag but an expansion tag holds a
-/// scalar.
-fn collection_tag(node: &YamlNode, written: &'static str) -> Result<Option<String>, TagError> {
-    let Some(tag) = &node.tag else { return Ok(None) };
-    match tag {
-        YamlTag::Core(name) if name == "map" || name == "seq" => Ok(None),
-        // A sequence behind an expansion tag loads as the bare list.
-        YamlTag::Local(name) if is_expansion_tag(name) => Ok((written == "a mapping").then(|| name.clone())),
-        YamlTag::Local(name) if default_registry().has(name) => Err(TagError::unsupported(
-            node,
-            UnsupportedConstruct::UnsupportedTag { tag: tag.written(), written_on: Some(written) },
-        )),
-        other => Err(unsupported_tag(node, other)),
-    }
-}
-
-/// A scalar value's JSON: its engine's sentinel, a refusal, or what it resolves to.
+/// A scalar value's JSON: its engine's sentinel, or what it resolves to — the written text
+/// under a tag no manifest reads.
 fn scalar_json(node: &YamlNode, scalar: &YamlScalar) -> Result<Json, TagError> {
     match &node.tag {
-        None | Some(YamlTag::Core(_)) => {}
-        Some(YamlTag::Local(name)) if is_expansion_tag(name) => {}
-        Some(YamlTag::Local(name)) if default_registry().has(name) => return Ok(make_tagged_sentinel(name, &scalar.text)),
-        Some(other) => return Err(unsupported_tag(node, other)),
+        Some(YamlTag::Local(name)) if default_registry().has(name) => Ok(make_tagged_sentinel(name, &scalar.text)),
+        // A plain string holding `${{` is a plain string here, as in `yaml`: the loader's
+        // migration rewrites the legacy spelling, and analysis reports what it leaves.
+        _ => scalar_value_json(node, scalar),
     }
-    // A plain string holding `${{` is a plain string here, as in `yaml`: the loader's
-    // migration rewrites the legacy spelling, and analysis reports what it leaves.
-    scalar_value_json(node, scalar)
 }
 
-/// What an untagged or core-tagged scalar resolves to, as JSON.
+/// What a scalar resolves to, as JSON.
 fn scalar_value_json(node: &YamlNode, scalar: &YamlScalar) -> Result<Json, TagError> {
-    if let Some(YamlTag::Core(name)) = &node.tag {
-        if !matches!(name.as_str(), "str" | "int" | "float" | "bool" | "null") {
-            return Err(unsupported_tag(node, node.tag.as_ref().expect("tagged")));
-        }
-    }
     Ok(match scalar.value {
         ScalarValue::Null => Json::Null,
         ScalarValue::Bool(b) => Json::Bool(b),
@@ -510,10 +494,6 @@ fn collection_key(node: &YamlNode, written: impl Into<String>) -> TagError {
     TagError::unsupported(node, UnsupportedConstruct::CollectionKey { written: written.into() })
 }
 
-fn unsupported_tag(node: &YamlNode, tag: &YamlTag) -> TagError {
-    TagError::unsupported(node, UnsupportedConstruct::UnsupportedTag { tag: tag.written(), written_on: None })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -523,13 +503,6 @@ mod tests {
         let stream = compose_yaml(text);
         assert!(stream.errors.is_empty(), "{:?}", stream.errors);
         document_to_json(&stream.documents[0]).map(|json| json.unwrap_or(Json::Null))
-    }
-
-    fn refusal(text: &str) -> TagError {
-        match parse(text) {
-            Err(JsonRefusal::Tag(error)) => error,
-            other => panic!("expected a tag refusal, got {other:?}"),
-        }
     }
 
     #[test]
@@ -555,12 +528,6 @@ mod tests {
                 format!("{{\"__tagged\":true,\"engine\":\"{engine}\",\"source\":\"port ${{{{ variables.port }}}}\"}}")
             );
         }
-    }
-
-    #[test]
-    fn an_unknown_tag_names_every_tag_the_registry_holds() {
-        let err = refusal("value: !nope x");
-        assert!(err.to_string().contains("!literal"), "{err}");
     }
 
     #[test]

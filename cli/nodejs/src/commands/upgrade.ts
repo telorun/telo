@@ -17,6 +17,7 @@ import semver from "semver";
 import { parseAllDocuments } from "yaml";
 import type { Argv } from "yargs";
 import { createLogger, type Logger } from "../logger.js";
+import { readManifestFile } from "../manifest-file.js";
 import { outEmit, outErrLine, outLine } from "../output.js";
 import type { LocalImportPinner } from "../release/local-import-pins.js";
 import {
@@ -627,7 +628,7 @@ export async function upgradeOne(
 
   let content: string;
   try {
-    content = fs.readFileSync(filePath, "utf-8");
+    content = readManifestFile(filePath);
   } catch (err) {
     outErrLine(
       `${displayPath}  ${log.err.error("error")}  cannot read file: ` +

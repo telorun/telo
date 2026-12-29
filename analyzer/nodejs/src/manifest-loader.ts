@@ -149,6 +149,23 @@ function libraryIdentity(target: LoadedModule, importSource: string): ImportTarg
 
   const library = target.owner.manifests.find((m) => m?.kind === "Telo.Library");
   const application = target.owner.manifests.find((m) => m?.kind === "Telo.Application");
+  const name = library?.metadata?.name;
+  const named = typeof name === "string" && name !== "";
+
+  // A file that does not parse is not what its author wrote: that it holds no
+  // library, or one without a name, says nothing until it does.
+  // An application that was read and no library is the wrong target whether or not it parses.
+  const unparsed =
+    named || (application && !library) ? undefined : target.owner.parseErrors.find((error) => error.code === undefined);
+  if (unparsed) {
+    const at = unparsed.range?.start;
+    const place = at ? `, line ${at.line + 1}, column ${at.character + 1}` : "";
+    return {
+      unusable:
+        `Telo.Import target '${importSource}' names no library until it parses: ` +
+        `${target.owner.source}${place}: ${unparsed.message}`,
+    };
+  }
 
   if (!library && application) {
     return {
@@ -174,8 +191,7 @@ function libraryIdentity(target: LoadedModule, importSource: string): ImportTarg
     };
   }
 
-  const name = library.metadata?.name;
-  if (typeof name !== "string" || name === "") {
+  if (!named) {
     return {
       unusable:
         `Telo.Import target '${importSource}' resolved to a Telo.Library that declares no ` +

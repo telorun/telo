@@ -29,6 +29,45 @@ impl SourceFailureKind {
     }
 }
 
+/// Why the bytes of a manifest are no text (`manifest_text_of`): the byte or character
+/// found, at a 1-based line and column, the column in UTF-16 units and not counting a
+/// leading byte order mark. A UTF-16 file has neither.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ManifestTextProblem {
+    Utf16,
+    InvalidUtf8 { byte: u8, line: usize, column: usize },
+    ControlCharacter { character: u8, line: usize, column: usize },
+}
+
+impl ManifestTextProblem {
+    /// Where the problem is reported, 1-based: a UTF-16 file at its start.
+    pub fn position(self) -> (usize, usize) {
+        match self {
+            ManifestTextProblem::Utf16 => (1, 1),
+            ManifestTextProblem::InvalidUtf8 { line, column, .. }
+            | ManifestTextProblem::ControlCharacter { line, column, .. } => (line, column),
+        }
+    }
+
+    /// The clause an `unreadable` sentence ends with.
+    fn reason(self) -> String {
+        match self {
+            ManifestTextProblem::Utf16 => {
+                "it starts with a UTF-16 byte order mark, and a manifest is UTF-8 text; save the file as UTF-8."
+                    .to_string()
+            }
+            ManifestTextProblem::InvalidUtf8 { byte, line, column } => format!(
+                "the byte 0x{byte:02X} at line {line}, column {column} is not UTF-8, and a manifest is UTF-8 text; \
+                 save the file as UTF-8, or name the manifest if this is another file."
+            ),
+            ManifestTextProblem::ControlCharacter { character, line, column } => format!(
+                "it holds the control character U+{character:04X} at line {line}, column {column}, which no manifest \
+                 may hold; write it as an escape in a double-quoted value, or name the manifest if this is another file."
+            ),
+        }
+    }
+}
+
 /// A source's failure to read what it was asked for: the kind, the canonical URL asked
 /// for (`file://`, `oci://`), for `Refused` the status the host answered, and the addresses
 /// the source asked, in order, where they are not the location's own host. The
@@ -39,11 +78,18 @@ pub struct ManifestSourceFailure {
     pub location: String,
     pub status: Option<u16>,
     pub asked_of: Vec<String>,
+    /// Why the content is no text; only an `Unreadable` failure carries one.
+    pub text_problem: Option<ManifestTextProblem>,
 }
 
 impl ManifestSourceFailure {
     pub fn new(kind: SourceFailureKind, location: impl Into<String>) -> Self {
-        Self { kind, location: location.into(), status: None, asked_of: Vec::new() }
+        Self { kind, location: location.into(), status: None, asked_of: Vec::new(), text_problem: None }
+    }
+
+    /// The `Unreadable` failure of content that is no manifest text.
+    pub fn unreadable_text(location: impl Into<String>, problem: ManifestTextProblem) -> Self {
+        Self { text_problem: Some(problem), ..Self::new(SourceFailureKind::Unreadable, location) }
     }
 
     /// The sentence the failure is reported with, after
@@ -57,7 +103,10 @@ impl ManifestSourceFailure {
         match self.kind {
             SourceFailureKind::NotFound => format!("nothing exists at {loc}."),
             SourceFailureKind::NotAModule => format!("{loc} is not a module: it holds no telo.yaml."),
-            SourceFailureKind::Unreadable => format!("{loc} exists but cannot be read."),
+            SourceFailureKind::Unreadable => match self.text_problem {
+                Some(problem) => format!("{loc} exists but cannot be read: {}", problem.reason()),
+                None => format!("{loc} exists but cannot be read."),
+            },
             SourceFailureKind::Refused => format!(
                 "the host refused the request for {loc} (HTTP {}).",
                 self.status.map_or_else(|| "error".to_string(), |status| status.to_string())

@@ -1,0 +1,43 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "TAG_UNKNOWN",
+      "source": "telo-analyzer",
+      "message": "'!Ref' is not a tag Telo reads. Did you mean '!ref'?",
+      "data": {
+        "filePath": "telo.yaml"
+      },
+      "range": {
+        "start": {
+          "line": 13,
+          "character": 11
+        },
+        "end": {
+          "line": 13,
+          "character": 16
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "TAG_UNKNOWN",
+      "source": "telo-analyzer",
+      "message": "'!celll' is not a tag Telo reads. Telo's tags are !cel, !for-each, !if, !include-bytes, !include-text, !interpolate, !literal, !module-path, !native-path, !path, !ref, !sql and !switch, and YAML's are !!bool, !!float, !!int, !!map, !!null, !!seq and !!str; a plain value takes none.",
+      "data": {
+        "filePath": "telo.yaml"
+      },
+      "range": {
+        "start": {
+          "line": 12,
+          "character": 14
+        },
+        "end": {
+          "line": 12,
+          "character": 21
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] telo.yaml: '!celll' is not a tag Telo reads. Telo's tags are !cel, !for-each, !if, !include-bytes, !include-text, !interpolate, !literal, !module-path, !native-path, !path, !ref, !sql and !switch, and YAML's are !!bool, !!float, !!int, !!map, !!null, !!seq and !!str; a plain value takes none.\ntelo.yaml: '!Ref' is not a tag Telo reads. Did you mean '!ref'?\n  [TAG_UNKNOWN] '!celll' is not a tag Telo reads. Telo's tags are !cel, !for-each, !if, !include-bytes, !include-text, !interpolate, !literal, !module-path, !native-path, !path, !ref, !sql and !switch, and YAML's are !!bool, !!float, !!int, !!map, !!null, !!seq and !!str; a plain value takes none.\n  [TAG_UNKNOWN] '!Ref' is not a tag Telo reads. Did you mean '!ref'?"
+}

@@ -15,6 +15,7 @@ import type { ReleaseWorkspace } from "@telorun/release/node";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { isMap, isScalar, isSeq, parseAllDocuments } from "yaml";
+import { readManifestFile } from "../manifest-file.js";
 import type { FloorFailure } from "./check-requires.js";
 import { discoverModules } from "./workspace.js";
 
@@ -87,7 +88,7 @@ export function rewriteUnreleasedFloors(text: string, version: string): string {
 export function strandedUnreleasedFloors(workspace: ReleaseWorkspace, plan: ReleasePlan): FloorFailure[] {
   if (plannedSurface(workspace, plan)) return [];
   return discoverModules(workspace.root, workspace.units).flatMap((module): FloorFailure[] => {
-    const text = fs.readFileSync(module.manifestPath, "utf8");
+    const text = readManifestFile(module.manifestPath);
     if (!text.includes("unreleased")) return [];
     const kinds = new Set(unreleasedEdits(text, "0.0.0").map((edit) => edit.kind));
     const failures: FloorFailure[] = [];
@@ -121,7 +122,7 @@ export function writeUnreleasedFloors(workspace: ReleaseWorkspace, plan: Release
   if (!surface) return [];
   const written: string[] = [];
   for (const module of discoverModules(workspace.root, workspace.units)) {
-    const before = fs.readFileSync(module.manifestPath, "utf8");
+    const before = readManifestFile(module.manifestPath);
     if (!before.includes("unreleased")) continue;
     const after = rewriteUnreleasedFloors(before, surface);
     if (after === before) continue;

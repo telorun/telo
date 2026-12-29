@@ -7,6 +7,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
+use telo_analyzer::sources::manifest_text::manifest_text_of;
 use telo_analyzer::sources::source_failure::{file_source_failure, file_url, ManifestSourceFailure, SourceFailureKind};
 use telo_analyzer::{
     analyze_loaded_graph, join_relative, load_graph, HostEntryKind, locate_diagnostic, DependencyAnalysisOptions,
@@ -40,13 +41,14 @@ impl ManifestSource for FileSource {
         let path = Path::new(path);
         let metadata = std::fs::metadata(path).map_err(|err| LoadError::Source(file_source_failure(&err, file_url(path))))?;
         let file = if metadata.is_dir() { path.join(DEFAULT_MANIFEST_FILENAME) } else { path.to_path_buf() };
-        let text = std::fs::read_to_string(&file).map_err(|err| {
+        let bytes = std::fs::read(&file).map_err(|err| {
             LoadError::Source(if metadata.is_dir() && err.kind() == std::io::ErrorKind::NotFound {
                 ManifestSourceFailure::new(SourceFailureKind::NotAModule, file_url(path))
             } else {
                 file_source_failure(&err, file_url(&file))
             })
         })?;
+        let text = manifest_text_of(bytes, file_url(&file)).map_err(LoadError::Source)?;
         Ok(ReadManifest { text, source: slashed(&file.display().to_string()) })
     }
 

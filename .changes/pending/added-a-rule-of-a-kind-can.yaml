@@ -27,5 +27,4 @@ body: >-
   it has a value.
 
   - Breaking: a file with `%YAML 1.1` is read as YAML 1.2. Write `true` for `yes`,
-  `0o12` for `012`, and a merged map's keys in place of `<<`, which is an ordinary key,
-  as `!!merge <<` is.
+  `0o12` for `012`, and a merged map's keys in place of `<<`, which is an ordinary key.

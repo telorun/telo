@@ -134,5 +134,9 @@
     "name": "a native path",
     "yaml": "args: [!native-path postgresql/bin/psql, --file=-]",
     "json": { "args": [{ "__tagged": true, "engine": "native-path", "source": "postgresql/bin/psql" }, "--file=-"] }
-  }
+  },
+  {"name": "an unknown tag on a scalar loads the written text", "yaml": "a: !shout \"12\"\nb: !<tag:acme.example,2026:x> true\nc: !!binary aGk=\nd: !!timestamp 2020-01-01\ne: !!merge <<\nf: !!int abc\n", "json": {"a": "12", "b": "true", "c": "aGk=", "d": "2020-01-01", "e": "<<", "f": "abc"}},
+  {"name": "an unknown or misplaced tag on a collection or a key loads the bare value", "yaml": "a: !shout { b: 1 }\nc: !cel [d]\ne: { !cel k: 1, !shout l: 2, !!merge <<: 3 }\n", "json": {"a": {"b": 1}, "c": ["d"], "e": {"k": 1, "l": 2, "<<": 3}}},
+  {"name": "!!set loads as a mapping with null values", "yaml": "a: !!set { b, c }\n", "json": {"a": {"b": null, "c": null}}},
+  {"name": "!!omap and !!pairs load as a list of one-key mappings", "yaml": "a: !!omap [ b: 1, c: 2 ]\nd: !!pairs [ e: 1, e: 2, f ]\n", "json": {"a": [{"b": 1}, {"c": 2}], "d": [{"e": 1}, {"e": 2}, {"f": null}]}}
 ]

@@ -1,0 +1,8 @@
+# A closing brace written onto the `---` marker: the rest of that document is not the author's,
+# so the brace alone is reported.
+kind: Telo.Application
+metadata: { name: StrayBracket }
+}---
+kind: Telo.Definition
+metadata: { name: Thing }
+extends: Telo.Operation

@@ -37,6 +37,7 @@ import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { isMap, isPair, isScalar, parse, parseAllDocuments, type Document, type Pair } from "yaml";
+import { readManifestFile } from "../manifest-file.js";
 import { rootScopeOf } from "../bundle/nested-libraries.js";
 import { crateInputsDigest } from "./crate-inputs.js";
 
@@ -93,7 +94,7 @@ function readModuleDoc(
   failures: StageFailure[],
   pin: boolean,
 ): ModuleDoc | undefined {
-  const text = fs.readFileSync(target.manifestPath, "utf8");
+  const text = readManifestFile(target.manifestPath);
   for (const doc of parseAllDocuments(text, { customTags: defaultCustomTags() })) {
     if (doc.errors.length > 0) {
       failures.push({ module: target.key, message: `${target.manifestPath}: ${doc.errors[0]!.message}` });

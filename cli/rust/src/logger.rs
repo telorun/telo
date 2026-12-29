@@ -201,18 +201,18 @@ pub fn format_analysis_diagnostics(
 pub fn load_failure(
     display_path: &str,
     message: &str,
-    source_line: Option<usize>,
+    position: Option<(usize, usize)>,
     log: &Logger,
 ) -> std::io::Result<Counts> {
-    let location = source_line.map(|line| format!(":{}", line + 1)).unwrap_or_default();
+    let location = position.map(|(line, column)| format!(":{line}:{column}")).unwrap_or_default();
     log.out.err_line(&format!("{display_path}{location}  {}  {message}", log.err().error("error")))?;
     Ok(Counts {
         error_count: 1,
         warn_count: 0,
         diagnostics: vec![JsonDiagnostic {
             file: display_path.to_string(),
-            line: source_line.map_or(1, |line| line + 1),
-            column: 1,
+            line: position.map_or(1, |(line, _)| line),
+            column: position.map_or(1, |(_, column)| column),
             severity: "error",
             code: None,
             rule: None,

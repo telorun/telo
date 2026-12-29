@@ -92,7 +92,10 @@ fn check_one(
     // authoritative.
     let (graph, digests) = match load_fresh_graph(entry_path, session) {
         Ok(loaded) => loaded,
-        Err(GraphFailure::Entry(message)) | Err(GraphFailure::Freshness(message)) => {
+        Err(GraphFailure::Entry(message, position)) => {
+            return Ok(load_failure(&display_path(), &message, position, log)?.into());
+        }
+        Err(GraphFailure::Freshness(message)) => {
             return Ok(load_failure(&display_path(), &message, None, log)?.into());
         }
         Err(GraphFailure::Refused(message)) => {

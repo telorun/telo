@@ -32,6 +32,8 @@ kind: Telo.Application
 metadata: { name: CheckRunAgreementTest, version: 1.0.0 }
 imports: { Assert: ../modules/assert }
 targets:
+  - !ref unknownTag
+  - !ref unknownTagAtRuntime
   - !ref unionTagShape
   - !ref quotedKeyEvalCoversItsKeyAlone
   - !ref unionTagShapeAtRuntime
@@ -11671,3 +11673,20 @@ kind: Assert.Manifest
 metadata: { name: forwardedDeclarationReadsLibraryVariables }
 source: ./__fixtures__/check-run-agreement/forwarded-shape-scope/telo.yaml
 expect: { errors: [], runs: true }
+---
+# A tag no loader reads is refused at the file that writes it…
+kind: Assert.Manifest
+metadata: { name: unknownTag }
+source: ./__fixtures__/check-run-agreement/tag-unknown/lib/telo.yaml
+expect:
+  errors:
+    - { code: TAG_UNKNOWN, message: "'!celll' is not a tag Telo reads. Telo's tags are !cel, !for-each, !if, !include-bytes, !include-text, !interpolate, !literal, !module-path, !native-path, !path, !ref, !sql and !switch, and YAML's are !!bool, !!float, !!int, !!map, !!null, !!seq and !!str; a plain value takes none." }
+---
+# …and by the kernel's load of an application importing that file.
+kind: Assert.Manifest
+metadata: { name: unknownTagAtRuntime }
+source: ./__fixtures__/check-run-agreement/tag-unknown/telo.yaml
+expect:
+  errors:
+    - { code: TAG_UNKNOWN, message: "'!celll' is not a tag Telo reads. Telo's tags are !cel, !for-each, !if, !include-bytes, !include-text, !interpolate, !literal, !module-path, !native-path, !path, !ref, !sql and !switch, and YAML's are !!bool, !!float, !!int, !!map, !!null, !!seq and !!str; a plain value takes none." }
+  runFails: "[TAG_UNKNOWN] '!celll' is not a tag Telo reads."

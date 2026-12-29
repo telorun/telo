@@ -1,0 +1,24 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "TAG_UNKNOWN",
+      "source": "telo-analyzer",
+      "message": "'!cell' is not a tag Telo reads. Did you mean '!cel'?",
+      "data": {
+        "filePath": "lib/telo.yaml"
+      },
+      "range": {
+        "start": {
+          "line": 9,
+          "character": 42
+        },
+        "end": {
+          "line": 9,
+          "character": 47
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] lib/telo.yaml: '!cell' is not a tag Telo reads. Did you mean '!cel'?\n  [TAG_UNKNOWN] '!cell' is not a tag Telo reads. Did you mean '!cel'?"
+}

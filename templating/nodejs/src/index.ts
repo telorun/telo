@@ -95,7 +95,6 @@ export {
   expansionBody,
   expansionShapeCode,
   expansionTagLabel,
-  expansionTagMisuse,
   expansionTagOf,
   isExpansionSentinel,
   isExpansionTag,
@@ -104,6 +103,14 @@ export {
   type ExpansionTag,
   type ExpansionTagMisuse,
 } from "./expansion-tags.js";
+export {
+  documentTagFindings,
+  teloTags,
+  YAML_TAGS,
+  type DocumentTagFindings,
+  type TagFinding,
+  type TagProblem,
+} from "./tag-refusals.js";
 export { sqlEngine, isParameterizedSql, type ParameterizedSql } from "./engines/sql.js";
 
 export { TemplatingEngineRegistry } from "./registry.js";

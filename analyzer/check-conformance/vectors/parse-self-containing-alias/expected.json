@@ -1,0 +1,24 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "MANIFEST_PARSE_FAILED",
+      "source": "telo-analyzer",
+      "message": "This alias stands inside the value its own anchor names, so the value would hold itself; write the value out in place of the alias, or anchor a value that does not hold it.",
+      "data": {
+        "filePath": "telo.yaml"
+      },
+      "range": {
+        "start": {
+          "line": 4,
+          "character": 53
+        },
+        "end": {
+          "line": 4,
+          "character": 60
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] telo.yaml: This alias stands inside the value its own anchor names, so the value would hold itself; write the value out in place of the alias, or anchor a value that does not hold it.\n  [MANIFEST_PARSE_FAILED] This alias stands inside the value its own anchor names, so the value would hold itself; write the value out in place of the alias, or anchor a value that does not hold it."
+}

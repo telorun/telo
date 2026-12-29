@@ -553,3 +553,25 @@ fn keeps_the_entry_refusal_at_a_published_import_without_the_library_warning_it_
         (json!("error"), json!("EXTENDS_NOT_DECLARABLE"), json!("imports.Lib"))
     );
 }
+
+#[test]
+fn an_entry_that_is_not_utf8_is_positioned_in_both_forms_and_exits_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = write(dir.path(), "telo.yaml", b"kind: Telo.Application\n# caf\xe9\n");
+    let message = format!(
+        "{} exists but cannot be read: the byte 0xE9 at line 2, column 6 is not UTF-8, and a manifest is UTF-8 \
+         text; save the file as UTF-8, or name the manifest if this is another file.",
+        telo_analyzer::sources::source_failure::file_url(&path.canonicalize().unwrap())
+    );
+
+    let text = telo(dir.path(), &["check", "telo.yaml"]);
+    assert_eq!(text.status.code(), Some(1));
+    assert_eq!(stderr(&text), format!("telo.yaml:2:6  error  {message}\n"));
+
+    let json_run = telo(dir.path(), &["check", "-o", "json", "telo.yaml"]);
+    assert_eq!(json_run.status.code(), Some(1));
+    assert_eq!(
+        envelope(&json_run)["diagnostics"],
+        json!([{ "file": "telo.yaml", "line": 2, "column": 6, "severity": "error", "message": message }])
+    );
+}

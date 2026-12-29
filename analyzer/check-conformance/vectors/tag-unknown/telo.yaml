@@ -1,0 +1,14 @@
+kind: Telo.Application
+metadata: { name: TagUnknown }
+---
+kind: Telo.Definition
+metadata: { name: Thing }
+extends: Telo.Operation
+schema:
+  type: object
+  properties: { label: { type: string }, note: { type: string } }
+---
+kind: Self.Thing
+metadata: { name: thing }
+label: !celll "1 + 1"
+note: !Ref thing

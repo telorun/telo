@@ -49,13 +49,13 @@ fn a_refusal_prints_the_diagnostics_it_carries() {
 fn a_construct_this_kernel_cannot_read_is_refused_first() {
     let (dir, err) = load(&[(
         "app/telo.yaml",
-        "kind: Telo.Application\nmetadata: { name: App }\nname: 1\nname: 2\n---\nkind: Thing\nvalue: !cel \"1 + 1\"\n---\nkind: Thing\nvalue: !nope x\n",
+        "kind: Telo.Application\nmetadata: { name: App }\nname: 1\nname: 2\n---\nkind: Thing\nvalue: !cel \"1 + 1\"\n---\nkind: Thing\nvalue: .inf\n",
     )]);
     assert_eq!(err.code, "ERR_UNSUPPORTED_MANIFEST_FEATURE", "{err}");
     assert_eq!(
         err.message,
         format!(
-            "'{}', document 3, line 10, column 14: unsupported YAML tag `!nope`; this kernel recognises: !cel, !include-bytes, !include-text, !interpolate, !literal, !module-path, !native-path, !path, !ref, !sql",
+            "'{}', document 3, line 10, column 8: number Infinity has no JSON representation",
             source(dir.path(), "app/telo.yaml")
         )
     );

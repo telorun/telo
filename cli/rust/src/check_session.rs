@@ -78,7 +78,7 @@ pub fn open_session(targets: &[CacheTarget]) -> CheckSession {
 #[derive(Debug)]
 pub enum GraphFailure {
     /// The entry itself could not be read: the load failure Node reports for the path.
-    Entry(String),
+    Entry(String, Option<(usize, usize)>),
     /// The entry names a construct this build cannot read.
     Refused(String),
     /// The freshness pass could not ask the registry.
@@ -107,7 +107,13 @@ pub fn load_fresh_graph(
     let load = || -> Result<LoadedGraph, GraphFailure> {
         load_graph(&session.port, entry_path).map_err(|error| match error {
             LoadError::Unsupported(message) => GraphFailure::Refused(message),
-            other => GraphFailure::Entry(other.to_string()),
+            other => {
+                let position = match &other {
+                    LoadError::Source(failure) => failure.text_problem.map(|problem| problem.position()),
+                    _ => None,
+                };
+                GraphFailure::Entry(other.to_string(), position)
+            }
         })
     };
     let graph = load()?;

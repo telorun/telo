@@ -1,4 +1,9 @@
-import { DiagnosticSeverity, analyzeLoadedGraph, diagnosticIdentity } from "@telorun/analyzer";
+import {
+  DiagnosticSeverity,
+  analyzeLoadedGraph,
+  diagnosticIdentity,
+  sourceFailureOf,
+} from "@telorun/analyzer";
 import { nodeHostVersions, writeManifestCache } from "@telorun/kernel";
 import * as path from "path";
 import type { Argv } from "yargs";
@@ -106,7 +111,12 @@ function loadFailure(
   log: Logger,
   sourceLine?: number,
 ): CheckOutcome {
-  const loc = sourceLine !== undefined ? `:${sourceLine + 1}` : "";
+  // A manifest that is no text is positioned in that file: 1-based, and 1:1
+  // where the problem has no place (a UTF-16 file).
+  const textProblem = sourceLine === undefined ? sourceFailureOf(err)?.textProblem : undefined;
+  const line = textProblem ? (textProblem.line ?? 1) : sourceLine !== undefined ? sourceLine + 1 : 1;
+  const column = textProblem?.column ?? 1;
+  const loc = textProblem ? `:${line}:${column}` : sourceLine !== undefined ? `:${line}` : "";
   const message = err instanceof Error ? err.message : String(err);
   formatDiagnostics([{ message }], log, `${displayPath}${loc}`);
   return {
@@ -116,8 +126,8 @@ function loadFailure(
     diagnostics: [
       {
         file: displayPath,
-        line: sourceLine !== undefined ? sourceLine + 1 : 1,
-        column: 1,
+        line,
+        column,
         severity: "error",
         message,
       },

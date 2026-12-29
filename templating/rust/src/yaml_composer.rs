@@ -823,6 +823,8 @@ impl<'a> Composing<'a> {
         tag_name(&source, self.handles, &mut |message| {
             errors.push(RawError { at, code: "TAG_RESOLVE_FAILED", message });
         })
+        // `yaml` reads an empty name as no tag.
+        .filter(|name| !name.is_empty())
     }
 
     /// `composeCollection` up to `resolveCollection`: the tag's checks, then the resolver's

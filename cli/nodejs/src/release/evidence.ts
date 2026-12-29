@@ -28,6 +28,7 @@ import { owningUnit, type EvidenceAdapter, type EvidenceSession, type ReadBack }
 import { computeFilesIntegrity, computeLayerIntegrity } from "@telorun/kernel";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { readManifestFile } from "../manifest-file.js";
 import { readPublishedDigests } from "../bundle/payload-drift.js";
 import { ModulePayloadBuilder, type AssignedDestinations, type ModulePayload } from "../bundle/module-payload.js";
 import { readImportGraph, resolveTargets, type RegistryRungs } from "./targets.js";
@@ -165,7 +166,7 @@ export function teloEvidence(rungsOf: (argv: Readonly<Record<string, unknown>>) 
             if (path.posix.basename(location.file) !== PACKAGE_JSON) continue;
             const ownPackage = readPackageName(path.join(workspace.root, location.file));
             if (!ownPackage) continue;
-            const before = fs.readFileSync(module.manifestPath, "utf8");
+            const before = readManifestFile(module.manifestPath);
             const after = stampSelfNpmPins(before, ownPackage, version);
             if (after === before) continue;
             fs.writeFileSync(module.manifestPath, after, "utf8");

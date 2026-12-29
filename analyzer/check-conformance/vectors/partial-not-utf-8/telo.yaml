@@ -1,0 +1,3 @@
+kind: Telo.Application
+metadata: { name: PartialNotUtf8App }
+include: [./part.yaml]
