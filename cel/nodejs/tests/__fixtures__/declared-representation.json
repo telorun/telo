@@ -11,6 +11,34 @@
       "expect": { "map": { "n": { "int": "1" }, "m": { "int": "2" } } }
     },
     {
+      "name": "a pattern only RE2 reads",
+      "schema": { "patternProperties": { "(?i)^n": { "type": "integer" } } },
+      "value": { "N1": 5 },
+      "expect": { "map": { "N1": { "int": "5" } } }
+    },
+    {
+      "name": "a declared member and a pattern matching it",
+      "schema": { "properties": { "ab": { "type": "number" } }, "patternProperties": { "^a": { "type": "integer" } } },
+      "value": { "ab": 5 },
+      "expect": { "map": { "ab": { "int": "5" } } }
+    },
+    {
+      "name": "every pattern matching a member",
+      "schema": { "patternProperties": { "^a": { "type": "number" }, "b$": { "type": "integer" } } },
+      "value": { "ab": 5 },
+      "expect": { "map": { "ab": { "int": "5" } } }
+    },
+    {
+      "name": "a pattern RE2 refuses leaves every undeclared member alone",
+      "schema": {
+        "properties": { "a": { "type": "integer" } },
+        "patternProperties": { "(?=a)": { "type": "string" } },
+        "additionalProperties": { "type": "integer" }
+      },
+      "value": { "a": 5, "b": 5 },
+      "expect": { "map": { "a": { "int": "5" }, "b": { "double": 5 } } }
+    },
+    {
       "name": "items and a tuple",
       "schema": { "type": "array", "prefixItems": [{ "type": "string" }], "items": { "type": "integer" } },
       "value": ["a", 1, 2],

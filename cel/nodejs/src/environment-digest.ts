@@ -31,9 +31,19 @@
  * one environment. Normalizing that would mean teaching this file every option's default —
  * a second copy of what the constructor already decides, and the kind of copy that drifts.
  * The cost is one extra emission; the cost of the copy going stale is a wrong key.
+ *
+ * **A second limit:** a type is written once per object and referred back to (`@<n>`) after that,
+ * so two equal types, one holding a part as one object and the other as two, are two texts, and so
+ * are two equal records holding their pattern parts in another order. The cost is again one extra
+ * emission. The other direction cannot happen: types are numbered in an order the written form
+ * fixes (a tuple's rest ahead of its positions, always), so `@<n>` stands for one exact object the
+ * text already says.
+ *
+ * **Depth and cost.** A type or an option value of any depth is written from a list on the
+ * heap, each piece appended once and joined once.
  */
 
-import type { CelType, FieldEnumValue } from "./cel-type.js";
+import type { CelType, FieldEnumValue, PatternPart } from "./cel-type.js";
 import type { CelEnvironmentOptions, Definitions } from "./environment.js";
 import { sha256OfText } from "./sha256.js";
 import { countTypeVisit } from "./type-visits.js";
@@ -44,14 +54,53 @@ export interface DigestedEnvironment {
   readonly options: CelEnvironmentOptions;
 }
 
+/** One container of a value being written, and how far into it the writing is. */
+interface JsonFrame {
+  readonly container: object;
+  /** An object's keys in order; absent for an array. */
+  readonly keys?: readonly string[];
+  at: number;
+}
+
 /** JSON with every object's keys in order, so two equal values are one text. */
-function canonicalJson(value: unknown): string {
-  if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  const entries = Object.keys(value as object)
-    .sort(compareText)
-    .map((key) => `${JSON.stringify(key)}:${canonicalJson((value as Record<string, unknown>)[key])}`);
-  return `{${entries.join(",")}}`;
+function canonicalJson(root: unknown): string {
+  const pieces: string[] = [];
+  const frames: JsonFrame[] = [];
+  const open = new Set<object>();
+  const write = (value: unknown): void => {
+    if (value === null || typeof value !== "object") {
+      pieces.push(JSON.stringify(value) ?? "null");
+      return;
+    }
+    // A value holding itself has no text, and the list would otherwise grow without end.
+    if (open.has(value)) throw new RangeError("canonicalJson: the value holds itself");
+    open.add(value);
+    const keys = Array.isArray(value) ? undefined : Object.keys(value).sort(compareText);
+    pieces.push(keys ? "{" : "[");
+    frames.push({ container: value, keys, at: 0 });
+  };
+  write(root);
+  while (frames.length > 0) {
+    const frame = frames[frames.length - 1]!;
+    const { container, keys, at } = frame;
+    if (at === (keys ?? (container as readonly unknown[])).length) {
+      pieces.push(keys ? "}" : "]");
+      open.delete(container);
+      frames.pop();
+      continue;
+    }
+    frame.at += 1;
+    if (at > 0) pieces.push(",");
+    if (keys) {
+      const key = keys[at]!;
+      pieces.push(`${JSON.stringify(key)}:`);
+      write((container as Record<string, unknown>)[key]);
+    } else if (at in container) {
+      // An array's hole is written as nothing between its separators.
+      write((container as readonly unknown[])[at]);
+    }
+  }
+  return pieces.join("");
 }
 
 function compareText(left: string, right: string): number {
@@ -118,63 +167,140 @@ export function environmentListing(environment: DigestedEnvironment): readonly s
   return lines.sort(compareText);
 }
 
+/** Text in order, a list within it standing where its pieces belong. */
+type Pieces = (string | Pieces)[];
+
+/**
+ * What the writer has still to do, in the order types are numbered: write a type, append a
+ * piece, turn to another list, or place one in this.
+ */
+type Step = string | CelType | { readonly into: Pieces } | { readonly place: Pieces };
+
+function joined(pieces: Pieces): string {
+  const flat: string[] = [];
+  const pending: (string | Pieces)[] = [pieces];
+  while (pending.length > 0) {
+    const next = pending.pop()!;
+    if (typeof next === "string") flat.push(next);
+    else for (let at = next.length - 1; at >= 0; at -= 1) pending.push(next[at]!);
+  }
+  return flat.join("");
+}
+
+/** `write` for each item, a comma before each one but the first of its container. */
+function separated<T>(steps: Step[], items: readonly T[], first: boolean, write: (item: T) => void): boolean {
+  for (const item of items) {
+    if (!first) steps.push(",");
+    first = false;
+    write(item);
+  }
+  return first;
+}
+
+/** One record's `patternProperties` part: its entries in pattern order, then its additional. */
+function patternSteps(steps: Step[], part: PatternPart): void {
+  steps.push("[");
+  const entries = [...part.fields].sort((left, right) => compareText(left.pattern, right.pattern));
+  const empty = separated(steps, entries, true, (entry) => {
+    steps.push(`/${JSON.stringify(entry.pattern)}:`, entry.type ?? "-");
+  });
+  if (part.additionalFields !== undefined) steps.push(empty ? "..." : ",...", part.additionalFields);
+  steps.push("]");
+}
+
+/** What writing one type is made of, `into` being the list its text goes to. */
+function typeSteps(type: CelType, into: Pieces): Step[] {
+  switch (type.kind) {
+    case "dyn":
+      return ["dyn"];
+    case "primitive":
+      return [type.name];
+    case "parameter":
+      return [`'${type.name}`];
+    case "list": {
+      const steps: Step[] = ["list<", type.element];
+      if (!type.prefixElements) {
+        steps.push(">");
+        return steps;
+      }
+      // The rest is numbered before the positions written ahead of it.
+      const rest: Pieces = [];
+      if (type.additionalElements !== undefined) {
+        steps.push({ into: rest }, " ...", type.additionalElements, { into });
+      }
+      steps.push(" [");
+      separated(steps, type.prefixElements, true, (position) => steps.push(position));
+      steps.push("]", { place: rest }, ">");
+      return steps;
+    }
+    case "map":
+      return ["map<", type.key, ",", type.value, ">"];
+    case "optional":
+      return ["optional<", type.value, ">"];
+    case "union": {
+      const steps: Step[] = ["("];
+      type.members.forEach((member, at) => steps.push(...(at > 0 ? ["|", member] : [member])));
+      steps.push(")");
+      return steps;
+    }
+    case "nominal": {
+      const steps: Step[] = [`${JSON.stringify(type.name)}<`];
+      separated(steps, type.args, true, (arg) => steps.push(arg));
+      steps.push(">");
+      return steps;
+    }
+    case "record": {
+      const steps: Step[] = [`${type.name === undefined ? "" : JSON.stringify(type.name)}{`];
+      let first = separated(steps, [...type.fields.keys()].sort(compareText), true, (name) => {
+        steps.push(`${JSON.stringify(name)}:`, type.fields.get(name)!);
+      });
+      first = separated(steps, [...(type.absentFields ?? [])].sort(compareText), first, (name) => {
+        steps.push(`-${JSON.stringify(name)}`);
+      });
+      const enums = [...(type.fieldEnums ?? [])].sort(([left], [right]) => compareText(left, right));
+      first = separated(steps, enums, first, ([name, values]) => {
+        steps.push(`=${JSON.stringify(name)}:[${values.map(enumValueText).join(",")}]`);
+      });
+      // In the order the record holds them, which is the order their types are numbered in.
+      first = separated(steps, type.patternParts ?? [], first, (part) => patternSteps(steps, part));
+      if (type.additionalFields !== undefined) steps.push(first ? "..." : ",...", type.additionalFields);
+      steps.push("}");
+      return steps;
+    }
+  }
+}
+
 /**
  * A type written whole, where its printed name is not: a record's fields in name order with
- * its absent members, its patterns in text order and its undeclared members, a tuple's
+ * its absent members, its pattern parts as held with each part's entries in pattern order, and
+ * its undeclared members, a tuple's
  * positions and rest. A type object met again
  * is written as `@<n>`, its order of first appearance, so a shape shared a hundred times is
  * written once.
  */
 function typeStructure(root: CelType): string {
   const seen = new Map<CelType, number>();
-  const write = (type: CelType): string => {
-    countTypeVisit();
-    const leaf = type.kind === "dyn" || type.kind === "primitive" || type.kind === "parameter";
-    const held = seen.get(type);
-    if (held !== undefined) return `@${held}`;
-    if (!leaf) seen.set(type, seen.size);
-    switch (type.kind) {
-      case "dyn":
-        return "dyn";
-      case "primitive":
-        return type.name;
-      case "parameter":
-        return `'${type.name}`;
-      case "list": {
-        const element = `list<${write(type.element)}`;
-        if (!type.prefixElements) return `${element}>`;
-        const rest = type.additionalElements === undefined ? "" : ` ...${write(type.additionalElements)}`;
-        return `${element} [${type.prefixElements.map(write).join(",")}]${rest}>`;
+  const text: Pieces = [];
+  let into = text;
+  const pending: Step[] = [root];
+  while (pending.length > 0) {
+    const step = pending.pop()!;
+    if (typeof step === "string") into.push(step);
+    else if ("into" in step) into = step.into;
+    else if ("place" in step) into.push(step.place);
+    else {
+      countTypeVisit();
+      const held = seen.get(step);
+      if (held !== undefined) {
+        into.push(`@${held}`);
+        continue;
       }
-      case "map":
-        return `map<${write(type.key)},${write(type.value)}>`;
-      case "optional":
-        return `optional<${write(type.value)}>`;
-      case "union":
-        return `(${type.members.map(write).join("|")})`;
-      case "nominal":
-        return `${JSON.stringify(type.name)}<${type.args.map(write).join(",")}>`;
-      case "record": {
-        const fields = [...type.fields.keys()].sort(compareText).map((name) => `${JSON.stringify(name)}:${write(type.fields.get(name)!)}`);
-        const absent = [...(type.absentFields ?? [])].sort(compareText).map((name) => `-${JSON.stringify(name)}`);
-        const enums = [...(type.fieldEnums ?? [])]
-          .sort(([left], [right]) => compareText(left, right))
-          .map(([name, values]) => `=${JSON.stringify(name)}:[${values.map(enumValueText).join(",")}]`);
-        const patterns = (type.patternParts ?? [])
-          .map((part) => {
-            const entries = [...part.fields]
-              .sort((left, right) => compareText(left.pattern, right.pattern))
-              .map((entry) => `/${JSON.stringify(entry.pattern)}:${entry.type === undefined ? "-" : write(entry.type)}`);
-            const additional = part.additionalFields === undefined ? [] : [`...${write(part.additionalFields)}`];
-            return `[${[...entries, ...additional].join(",")}]`;
-          })
-          .sort(compareText);
-        const additional = type.additionalFields === undefined ? [] : [`...${write(type.additionalFields)}`];
-        return `${type.name === undefined ? "" : JSON.stringify(type.name)}{${[...fields, ...absent, ...enums, ...patterns, ...additional].join(",")}}`;
-      }
+      if (step.kind !== "dyn" && step.kind !== "primitive" && step.kind !== "parameter") seen.set(step, seen.size);
+      const steps = typeSteps(step, into);
+      for (let at = steps.length - 1; at >= 0; at -= 1) pending.push(steps[at]!);
     }
-  };
-  return write(root);
+  }
+  return joined(text);
 }
 
 /** A value of a field's set, its type written beside it: a set is already in canonical order. */

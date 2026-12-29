@@ -35,7 +35,7 @@ use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 use crate::regular_expression::{re2_pattern, Re2Flags};
-use crate::type_visits::count_type_visit;
+use crate::type_visits::{count_type_visit, count_type_visits};
 
 /// The ten primitive types.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -307,6 +307,11 @@ impl RecordType {
         entries.given[at].then_some(&entries.types[at])
     }
 
+    /// This record with other pattern parts.
+    pub(crate) fn with_pattern_parts(&self, parts: Vec<PatternPart>) -> CelType {
+        CelType::Record(RecordType { pattern_fields: (!parts.is_empty()).then(|| pattern_entries(parts)), ..self.clone() })
+    }
+
     /// Every pattern part, as built.
     pub fn pattern_parts(&self) -> Vec<PatternPart> {
         (0..self.pattern_part_count())
@@ -506,12 +511,7 @@ pub fn list_of(element: CelType) -> CelType {
 /// The one tuple constructor: its positions, the type of every element past them (absent:
 /// none), and the element type their join is.
 pub fn tuple_of(prefix_elements: Vec<CelType>, additional_elements: Option<CelType>) -> CelType {
-    let element = union_of(prefix_elements.iter().cloned().chain(additional_elements.iter().cloned()));
-    CelType::List(ListType {
-        element: Arc::new(element),
-        prefix_elements: Some(prefix_elements.into()),
-        additional_elements: additional_elements.map(Arc::new),
-    })
+    Equalities::default().tuple_of(prefix_elements, additional_elements)
 }
 
 /// The one record constructor: an empty `absent_fields`, `pattern_parts` or `field_enums`
@@ -605,32 +605,7 @@ pub fn parameter_of(name: &str) -> CelType {
 /// work grows with the members rather than with their square wherever their hashes
 /// differ — which a member's own level decides.
 pub fn union_of<I: IntoIterator<Item = CelType>>(members: I) -> CelType {
-    let mut flat: Vec<CelType> = Vec::new();
-    let mut buckets: HashMap<u64, Vec<usize>> = HashMap::new();
-    let mut add = |part: CelType, flat: &mut Vec<CelType>| {
-        let bucket = buckets.entry(equality_hash(&part)).or_default();
-        if bucket.iter().any(|at| types_equal(&flat[*at], &part)) {
-            return;
-        }
-        bucket.push(flat.len());
-        flat.push(part);
-    };
-    for member in members {
-        match &member {
-            CelType::Union(union) => {
-                for part in union.members.iter() {
-                    add(part.clone(), &mut flat);
-                }
-            }
-            _ => add(member, &mut flat),
-        }
-    }
-    match flat.len() {
-        0 => DYN,
-        1 => flat.pop().expect("one member is held"),
-        _ if flat.iter().any(is_dyn) => DYN,
-        _ => CelType::Union(UnionType { members: flat.into() }),
-    }
+    Equalities::default().union_of(members)
 }
 
 pub fn is_dyn(ty: &CelType) -> bool {
@@ -652,13 +627,7 @@ pub fn admits_null(ty: &CelType) -> bool {
 
 /// The type with every null taken out of it; `dyn` and a bare null are unchanged.
 pub fn without_null(ty: &CelType) -> CelType {
-    let CelType::Union(union) = ty else { return ty.clone() };
-    let members: Vec<CelType> = union.members.iter().filter(|member| !admits_null(member)).cloned().collect();
-    if members.is_empty() {
-        ty.clone()
-    } else {
-        union_of(members)
-    }
+    Equalities::default().without_null(ty)
 }
 
 // --- the equality the rules use ------------------------------------------------
@@ -667,7 +636,7 @@ pub fn without_null(ty: &CelType) -> CelType {
 /// openness; a union's members in order; a named type by its name and arguments only;
 /// a parameter by its name.
 pub fn types_equal(left: &CelType, right: &CelType) -> bool {
-    TypePairs::default().equal(left, right)
+    Equalities::default().equal(left, right)
 }
 
 /// A container's identity to a walk: its kind and the addresses of what it shares, which no
@@ -691,76 +660,240 @@ fn pair_key(left: &CelType, right: &CelType) -> Option<(WalkKey, WalkKey)> {
     Some((walk_key(left)?, walk_key(right)?))
 }
 
-/// One two-type walk — equality, assignability or the join — for the duration of the call:
-/// types are shared graphs, so each identity pair is answered once, and a type compared with
-/// itself at once. Types hold no cycle, so an answer is a result, never an assumption.
+/// How many types beneath a pair are asked about again rather than its answer remembered. No answer
+/// depends on it: it bounds what asking a pair again costs.
+const ASKED_AGAIN_LIMIT: usize = 8;
+
+/// How many types a walk has asked about so far, and how many of those pairs needed a walk of their
+/// own or an answer remembered.
+#[derive(Clone, Copy, Default)]
+struct Asked {
+    types: usize,
+    walks: usize,
+}
+
+impl Asked {
+    /// Whether asking again a pair entered when the walk stood here would cost more than looking its
+    /// answer up, where it is answered at `now`.
+    fn costs_to_ask_again(self, now: Asked) -> bool {
+        now.walks > self.walks || now.types - self.types > ASKED_AGAIN_LIMIT
+    }
+}
+
+/// The equalities one walk, or one whole conversion, has judged — those it asks and those that drop
+/// the duplicates of every union it builds. Types are shared graphs, so each identity pair is
+/// walked once however often it is asked; types hold no cycle, so an answer is a result, never an
+/// assumption. An answer is remembered where giving it again would cost more than a lookup: a pair
+/// beneath it needed a walk, or more than [`ASKED_AGAIN_LIMIT`] types beneath it were asked about.
+/// So a wide union of small members stores none of their pairs.
 #[derive(Default)]
-struct TypePairs {
-    equal: HashMap<(WalkKey, WalkKey), bool>,
-    assignable: HashMap<(WalkKey, WalkKey), bool>,
-    joins: HashMap<(WalkKey, WalkKey), CelType>,
-    /// Whether the walk outlives the types it is handed, as the join's does: it then holds
-    /// every type a key names, so no address it keys by is reused while it lasts.
-    holds: bool,
+pub(crate) struct Equalities {
+    judged: HashMap<(WalkKey, WalkKey), bool>,
+    /// Both sides of every question that remembered an answer, so no address a key names is reused.
     held: Vec<CelType>,
 }
 
-impl TypePairs {
-    fn hold(&mut self, types: [&CelType; 2]) {
-        if self.holds {
-            self.held.extend(types.into_iter().cloned());
+impl Equalities {
+    /// [`types_equal`]: a pair whose children all agree is equal, and every pair still open
+    /// when one differs is not — but beneath a pattern part being matched, where the next part
+    /// standing for it is tried first.
+    pub(crate) fn equal(&mut self, left: &CelType, right: &CelType) -> bool {
+        let remembered = self.judged.len();
+        let mut asked = Asked::default();
+        let mut pending = vec![EqualVisit::Enter(left, right)];
+        let answer = 'walk: loop {
+            let Some(visit) = pending.pop() else { break true };
+            let agrees = match visit {
+                EqualVisit::Enter(left, right) => self.enter(left, right, &mut asked, &mut pending),
+                EqualVisit::Leave(pair, entered) => {
+                    self.remember(pair, entered.costs_to_ask_again(asked), true);
+                    true
+                }
+                EqualVisit::Parts(parts) => parts.advance(&mut asked, &mut pending),
+                EqualVisit::Matching(parts) => {
+                    pending.push(EqualVisit::Parts(parts.matched()));
+                    true
+                }
+            };
+            if agrees {
+                continue;
+            }
+            loop {
+                match pending.pop() {
+                    None => break 'walk false,
+                    Some(EqualVisit::Leave(pair, entered)) => self.remember(pair, entered.costs_to_ask_again(asked), false),
+                    Some(EqualVisit::Matching(parts)) => {
+                        pending.push(EqualVisit::Parts(parts.next_candidate()));
+                        break;
+                    }
+                    Some(EqualVisit::Enter(..) | EqualVisit::Parts(_)) => {}
+                }
+            }
+        };
+        if self.judged.len() > remembered {
+            self.held.extend([left.clone(), right.clone()]);
+        }
+        answer
+    }
+
+    /// What a pair answers at its own level; one agreeing there leaves what is beneath it to visit.
+    /// One refused there after reaching types beneath it asks about those again each time, so they
+    /// count as asked, and the refusal is remembered as any answer is.
+    fn enter<'t>(&mut self, left: &'t CelType, right: &'t CelType, asked: &mut Asked, pending: &mut Vec<EqualVisit<'t>>) -> bool {
+        count_type_visit();
+        asked.types += 1;
+        // A type is itself: a shape shared at many places is compared once, not once per path to it.
+        if shares_identity(left, right) {
+            return true;
+        }
+        let pair = pair_key(left, right);
+        if let Some(judged) = pair.and_then(|pair| self.judged.get(&pair)) {
+            asked.walks += 1;
+            return *judged;
+        }
+        let at = pending.len();
+        pending.push(EqualVisit::Leave(pair, Asked { walks: asked.walks + 1, ..*asked }));
+        let agrees = equal_at_own_level(left, right, pending);
+        let beneath = pending.len() - at - 1;
+        if agrees && beneath > 0 {
+            asked.walks += 1;
+            return true;
+        }
+        pending.truncate(at);
+        if !agrees {
+            count_type_visits(beneath);
+            asked.types += beneath;
+            self.remember(pair, beneath > ASKED_AGAIN_LIMIT, false);
+        }
+        agrees
+    }
+
+    fn remember(&mut self, pair: Option<(WalkKey, WalkKey)>, costs_to_ask_again: bool, answer: bool) {
+        if let Some(pair) = pair.filter(|_| costs_to_ask_again) {
+            self.judged.insert(pair, answer);
         }
     }
 
-    /// [`types_equal`]: a pair whose children all agree is equal, and every pair still open
-    /// when one differs is not.
-    fn equal(&mut self, left: &CelType, right: &CelType) -> bool {
-        enum Visit<'t> {
-            Enter(&'t CelType, &'t CelType),
-            Leave,
-        }
-        let mut pending = vec![Visit::Enter(left, right)];
-        let mut open: Vec<(WalkKey, WalkKey)> = Vec::new();
-        let answer = loop {
-            let Some(visit) = pending.pop() else { break true };
-            let (at_left, at_right) = match visit {
-                Visit::Enter(left, right) => (left, right),
-                Visit::Leave => {
-                    let pair = open.pop().expect("a pair is open");
-                    self.equal.insert(pair, true);
-                    continue;
-                }
-            };
-            count_type_visit();
-            // A type is itself: a shape shared at many places is compared once, not once per path to it.
-            if shares_identity(at_left, at_right) {
-                continue;
-            }
-            let pair = pair_key(at_left, at_right);
-            match pair.and_then(|pair| self.equal.get(&pair).copied()) {
-                Some(true) => continue,
-                Some(false) => break false,
-                None => {}
-            }
-            let mut beneath = Vec::new();
-            if !equal_at_own_level(at_left, at_right, |a, b| beneath.push(Visit::Enter(a, b))) {
-                if let Some(pair) = pair {
-                    self.equal.insert(pair, false);
-                }
-                break false;
-            }
-            if let Some(pair) = pair {
-                open.push(pair);
-                pending.push(Visit::Leave);
-            }
-            pending.extend(beneath);
-        };
-        if !answer {
-            self.equal.extend(open.into_iter().map(|pair| (pair, false)));
-        }
-        self.hold([left, right]);
-        answer
+    /// [`tuple_of`], its element's duplicates found through these equalities.
+    pub(crate) fn tuple_of(&mut self, prefix_elements: Vec<CelType>, additional_elements: Option<CelType>) -> CelType {
+        let element = self.union_of(prefix_elements.iter().cloned().chain(additional_elements.iter().cloned()));
+        CelType::List(ListType {
+            element: Arc::new(element),
+            prefix_elements: Some(prefix_elements.into()),
+            additional_elements: additional_elements.map(Arc::new),
+        })
     }
+
+    /// [`without_null`], the duplicates of what is left found through these equalities.
+    fn without_null(&mut self, ty: &CelType) -> CelType {
+        let CelType::Union(union) = ty else { return ty.clone() };
+        let members: Vec<CelType> = union.members.iter().filter(|member| !admits_null(member)).cloned().collect();
+        if members.is_empty() {
+            ty.clone()
+        } else {
+            self.union_of(members)
+        }
+    }
+
+    /// [`union_of`], its duplicates found through these equalities.
+    pub(crate) fn union_of<I: IntoIterator<Item = CelType>>(&mut self, members: I) -> CelType {
+        let mut flat: Vec<CelType> = Vec::new();
+        let mut buckets: HashMap<u64, Vec<usize>> = HashMap::new();
+        let mut add = |part: CelType, flat: &mut Vec<CelType>| {
+            let bucket = buckets.entry(equality_hash(&part)).or_default();
+            if bucket.iter().any(|at| self.equal(&flat[*at], &part)) {
+                return;
+            }
+            bucket.push(flat.len());
+            flat.push(part);
+        };
+        for member in members {
+            match &member {
+                CelType::Union(union) => {
+                    for part in union.members.iter() {
+                        add(part.clone(), &mut flat);
+                    }
+                }
+                _ => add(member, &mut flat),
+            }
+        }
+        match flat.len() {
+            0 => DYN,
+            1 => flat.pop().expect("one member is held"),
+            _ if flat.iter().any(is_dyn) => DYN,
+            _ => CelType::Union(UnionType { members: flat.into() }),
+        }
+    }
+}
+
+/// One step of an equality: a pair to compare, or one whose children are visited before it is left,
+/// with what the walk had asked when it entered the pair.
+enum EqualVisit<'t> {
+    Enter(&'t CelType, &'t CelType),
+    Leave(Option<(WalkKey, WalkKey)>, Asked),
+    /// Two records' pattern parts, the next of the first's to be matched with one of the second's.
+    Parts(PartMatching<'t>),
+    /// A part whose types are being compared with its candidate's, just above.
+    Matching(PartMatching<'t>),
+}
+
+/// The pattern parts of two records, matched in any order: a part stands for another where it holds
+/// the same patterns and the types they give are equal. Equality is transitive, so the first part of
+/// `b` standing for one of `a` is as good as any other.
+struct PartMatching<'t> {
+    a: &'t RecordType,
+    b: &'t RecordType,
+    part: usize,
+    /// The parts of `b` no part before this one took, and which of them is asked next.
+    unmatched: Vec<usize>,
+    candidate: usize,
+}
+
+impl<'t> PartMatching<'t> {
+    fn of(a: &'t RecordType, b: &'t RecordType) -> Self {
+        PartMatching { a, b, part: 0, unmatched: (0..b.pattern_part_count()).collect(), candidate: 0 }
+    }
+
+    /// Leaves the next candidate's types to compare, or answers: every part matched, or this one by none.
+    fn advance(mut self, asked: &mut Asked, pending: &mut Vec<EqualVisit<'t>>) -> bool {
+        if self.part == self.a.pattern_part_count() {
+            return true;
+        }
+        while let Some(other) = self.unmatched.get(self.candidate).copied() {
+            if let Some(pairs) = part_pairs(self.a, self.part, self.b, other, asked) {
+                pending.push(EqualVisit::Matching(self));
+                pending.extend(pairs.into_iter().filter_map(|(ty, held)| Some(EqualVisit::Enter(ty?, held?))));
+                return true;
+            }
+            self.candidate += 1;
+        }
+        false
+    }
+
+    fn matched(mut self) -> Self {
+        self.unmatched.remove(self.candidate);
+        PartMatching { part: self.part + 1, candidate: 0, ..self }
+    }
+
+    fn next_candidate(self) -> Self {
+        PartMatching { candidate: self.candidate + 1, ..self }
+    }
+}
+
+/// The assignability and the joins of one walk, or of one whole conversion, with the equalities
+/// either asks: each identity pair is answered once, and a type compared with itself at once. As
+/// among [`Equalities`], an answer is remembered where giving it again would cost more than a lookup.
+#[derive(Default)]
+pub(crate) struct TypePairs {
+    pub(crate) equalities: Equalities,
+    assignable: HashMap<(WalkKey, WalkKey), bool>,
+    joins: HashMap<(WalkKey, WalkKey), CelType>,
+    /// Both sides of every question that remembered an answer, so no address a key names is reused.
+    held: Vec<CelType>,
+    /// A schema conversion's alone, which tells the node a union was read from by the union's
+    /// identity: per union a joined container was built to hold, the union itself — so its address
+    /// is never reused — and the copy the container holds instead.
+    unlocated: Option<HashMap<WalkKey, (CelType, CelType)>>,
 }
 
 /// Whether two types are one value: the same shared contents, which no other type holds.
@@ -775,13 +908,10 @@ fn shares_identity(left: &CelType, right: &CelType) -> bool {
     }
 }
 
-/// [`types_equal`] at one level: whether the two agree there, each pair of children
-/// left to compare handed to `beneath`, in the order the equality pushes them.
-pub(crate) fn equal_at_own_level<'t>(
-    left: &'t CelType,
-    right: &'t CelType,
-    mut beneath: impl FnMut(&'t CelType, &'t CelType),
-) -> bool {
+/// [`types_equal`] at one level: whether the two agree there, what is left to compare beneath
+/// them — each pair of children, and two records' pattern parts — left on `pending`.
+fn equal_at_own_level<'t>(left: &'t CelType, right: &'t CelType, pending: &mut Vec<EqualVisit<'t>>) -> bool {
+    let mut beneath = |a, b| pending.push(EqualVisit::Enter(a, b));
     match (left, right) {
         (CelType::Dyn, CelType::Dyn) => true,
         (CelType::Primitive(a), CelType::Primitive(b)) => a == b,
@@ -826,20 +956,6 @@ pub(crate) fn equal_at_own_level<'t>(
             {
                 return false;
             }
-            // The same parts in any order, each with the same patterns in any order, each
-            // giving the same type, and the same undeclared members.
-            let mut patterns = Vec::with_capacity(a.pattern_count() + a.pattern_part_count());
-            let mut unmatched: Vec<usize> = (0..b.pattern_part_count()).collect();
-            for part in 0..a.pattern_part_count() {
-                let pairs = unmatched.iter().enumerate().find_map(|(index, other)| part_pairs(a, part, b, *other).map(|pairs| (index, pairs)));
-                match pairs {
-                    Some((index, pairs)) => {
-                        unmatched.remove(index);
-                        patterns.extend(pairs);
-                    }
-                    None => return false,
-                }
-            }
             for (name, ty) in a.fields.iter() {
                 match b.fields.get(name) {
                     Some(held) => beneath(ty, held),
@@ -849,10 +965,8 @@ pub(crate) fn equal_at_own_level<'t>(
             if let (Some(a), Some(b)) = (&a.additional_fields, &b.additional_fields) {
                 beneath(a, b);
             }
-            for (ty, held) in patterns {
-                if let (Some(ty), Some(held)) = (ty, held) {
-                    beneath(ty, held);
-                }
+            if a.pattern_part_count() > 0 {
+                pending.push(EqualVisit::Parts(PartMatching::of(a, b)));
             }
             true
         }
@@ -876,13 +990,15 @@ pub(crate) fn equal_at_own_level<'t>(
 }
 
 /// Where a part of one record carries the same patterns, each giving a type or none alike, and
-/// gives undeclared members alike, as a part of another: the pairs of types to compare.
+/// gives undeclared members alike, as a part of another: the pairs of types to compare. Those
+/// reached before a pattern refuses the part count as asked.
 #[allow(clippy::type_complexity)]
 fn part_pairs<'t>(
     a: &'t RecordType,
     part: usize,
     b: &'t RecordType,
     other: usize,
+    asked: &mut Asked,
 ) -> Option<Vec<(Option<&'t CelType>, Option<&'t CelType>)>> {
     let (entries, held) = (a.part_entries(part), b.part_entries(other));
     if entries.len() != held.len() || a.part_additional(part).is_some() != b.part_additional(other).is_some() {
@@ -891,12 +1007,15 @@ fn part_pairs<'t>(
     let mut pairs = Vec::with_capacity(entries.len() + 1);
     for at in entries {
         let (pattern, ty) = a.pattern_at(at);
-        let found = held.clone().find(|at| b.pattern_at(*at).0 == pattern)?;
-        let other_ty = b.pattern_at(found).1;
-        if other_ty.is_some() != ty.is_some() {
-            return None;
+        let other_ty = held.clone().find(|at| b.pattern_at(*at).0 == pattern).map(|at| b.pattern_at(at).1);
+        match other_ty {
+            Some(other_ty) if other_ty.is_some() == ty.is_some() => pairs.push((ty, other_ty)),
+            _ => {
+                count_type_visits(pairs.len());
+                asked.types += pairs.len();
+                return None;
+            }
         }
-        pairs.push((ty, other_ty));
     }
     pairs.push((a.part_additional(part), b.part_additional(other)));
     Some(pairs)
@@ -1107,6 +1226,7 @@ pub fn without_parameters(ty: &CelType) -> CelType {
     // Each result is the rebuilt type and whether anything in it was replaced.
     let mut results: Vec<(CelType, bool)> = Vec::new();
     let mut answered: HashMap<WalkKey, (CelType, bool)> = HashMap::new();
+    let mut equalities = Equalities::default();
     let mut tasks = vec![Task::Visit(ty)];
     while let Some(task) = tasks.pop() {
         match task {
@@ -1159,7 +1279,7 @@ pub fn without_parameters(ty: &CelType) -> CelType {
                         Some(prefix) => {
                             let positions: Vec<CelType> = prefix.iter().map(|_| next()).collect();
                             let rest = list.additional_elements.as_ref().map(|_| next());
-                            tuple_of(positions, rest)
+                            equalities.tuple_of(positions, rest)
                         }
                     },
                     CelType::Map(_) => {
@@ -1167,7 +1287,7 @@ pub fn without_parameters(ty: &CelType) -> CelType {
                         map_of(key, next())
                     }
                     CelType::Optional(_) => optional_of(next()),
-                    CelType::Union(union) => union_of((0..union.members.len()).map(|_| next()).collect::<Vec<_>>()),
+                    CelType::Union(union) => equalities.union_of((0..union.members.len()).map(|_| next()).collect::<Vec<_>>()),
                     CelType::Nominal(nominal) => CelType::Nominal(NominalType {
                         args: (0..nominal.args.len()).map(|_| next()).collect::<Vec<_>>().into(),
                         ..nominal.clone()
@@ -1322,17 +1442,20 @@ pub fn assignable(from: &CelType, to: &CelType) -> bool {
 }
 
 /// One open `All` or `Any` of [`TypePairs::assignable`]: the parts it has not asked yet, and the
-/// pair whose answer it is, kept once it answers.
+/// pair whose answer it is, kept once it answers, with what the walk had asked when it opened.
 struct Frame<'a> {
     any: bool,
     parts: std::vec::IntoIter<Question<'a>>,
     pair: Option<(WalkKey, WalkKey)>,
+    opened: Asked,
 }
 
 impl TypePairs {
-    /// [`assignable`], each pair answered once: a pair's answer is kept when the question it
-    /// opened answers.
-    fn assignable(&mut self, from: &CelType, to: &CelType) -> bool {
+    /// [`assignable`], a pair's answer kept when the question it opened answers, where asking it
+    /// again would cost more than a lookup.
+    pub(crate) fn assignable(&mut self, from: &CelType, to: &CelType) -> bool {
+        let remembered = self.assignable.len();
+        let mut asked = Asked::default();
         let mut frames: Vec<Frame<'_>> = Vec::new();
         let mut next = Question::Assignable(from, to);
         let answer = 'walk: loop {
@@ -1341,6 +1464,7 @@ impl TypePairs {
                 match next {
                     Question::Assignable(from, to) => {
                         count_type_visit();
+                        asked.types += 1;
                         let pair = pair_key(from, to);
                         // Every type stands where it is itself wanted.
                         if let Some((held, wanted)) = pair {
@@ -1348,47 +1472,39 @@ impl TypePairs {
                                 break true;
                             }
                             if let Some(answer) = self.assignable.get(&(held, wanted)) {
+                                asked.walks += 1;
                                 break *answer;
                             }
                         }
                         match assignable_parts(from, to) {
-                            Question::Answer(value) => {
-                                self.keep_assignable(pair, value);
-                                break value;
-                            }
+                            Question::Answer(value) => break value,
                             Question::Equal(left, right) => {
-                                let value = self.equal(left, right);
-                                self.keep_assignable(pair, value);
-                                break value;
+                                asked.walks += usize::from(pair.is_some());
+                                break self.equalities.equal(left, right);
                             }
                             // One part answers for the pair: a frame holding none answers what it does.
                             part @ Question::Assignable(..) => {
-                                frames.push(Frame { any: false, parts: Vec::new().into_iter(), pair });
+                                asked.walks += 1;
+                                frames.push(Frame { any: false, parts: Vec::new().into_iter(), pair, opened: asked });
                                 next = part;
                             }
-                            Question::All(parts) => match open(&mut frames, false, parts, pair) {
+                            Question::All(parts) => match open(&mut frames, false, parts, pair, &mut asked) {
                                 Some(part) => next = part,
-                                None => {
-                                    self.keep_assignable(pair, true);
-                                    break true;
-                                }
+                                None => break true,
                             },
-                            Question::Any(parts) => match open(&mut frames, true, parts, pair) {
+                            Question::Any(parts) => match open(&mut frames, true, parts, pair, &mut asked) {
                                 Some(part) => next = part,
-                                None => {
-                                    self.keep_assignable(pair, false);
-                                    break false;
-                                }
+                                None => break false,
                             },
                         }
                     }
-                    Question::Equal(left, right) => break self.equal(left, right),
+                    Question::Equal(left, right) => break self.equalities.equal(left, right),
                     Question::Answer(value) => break value,
-                    Question::All(parts) => match open(&mut frames, false, parts, None) {
+                    Question::All(parts) => match open(&mut frames, false, parts, None, &mut asked) {
                         Some(part) => next = part,
                         None => break true,
                     },
-                    Question::Any(parts) => match open(&mut frames, true, parts, None) {
+                    Question::Any(parts) => match open(&mut frames, true, parts, None, &mut asked) {
                         Some(part) => next = part,
                         None => break false,
                     },
@@ -1399,8 +1515,7 @@ impl TypePairs {
             loop {
                 let Some(frame) = frames.last_mut() else { break 'walk value };
                 if frame.any == value {
-                    let pair = frames.pop().expect("a frame is open").pair;
-                    self.keep_assignable(pair, value);
+                    self.keep_assignable(frames.pop().expect("a frame is open"), asked, value);
                     continue;
                 }
                 match frame.parts.next() {
@@ -1408,29 +1523,91 @@ impl TypePairs {
                         next = part;
                         break;
                     }
-                    None => {
-                        let pair = frames.pop().expect("a frame is open").pair;
-                        self.keep_assignable(pair, value);
-                    }
+                    None => self.keep_assignable(frames.pop().expect("a frame is open"), asked, value),
                 }
             }
         };
-        self.hold([from, to]);
+        if self.assignable.len() > remembered {
+            self.held.extend([from.clone(), to.clone()]);
+        }
         answer
     }
 
-    fn keep_assignable(&mut self, pair: Option<(WalkKey, WalkKey)>, value: bool) {
-        if let Some(pair) = pair {
+    fn keep_assignable(&mut self, Frame { pair, opened, .. }: Frame<'_>, asked: Asked, value: bool) {
+        if let Some(pair) = pair.filter(|_| opened.costs_to_ask_again(asked)) {
             self.assignable.insert(pair, value);
         }
     }
 }
 
-/// Opens a frame over its parts and answers the first, or nothing for none.
-fn open<'a>(frames: &mut Vec<Frame<'a>>, any: bool, parts: Vec<Question<'a>>, pair: Option<(WalkKey, WalkKey)>) -> Option<Question<'a>> {
+impl TypePairs {
+    /// The answers of one schema conversion, whose joined containers hold no union a node was
+    /// recorded for.
+    pub(crate) fn of_conversion() -> Self {
+        TypePairs { unlocated: Some(HashMap::new()), ..TypePairs::default() }
+    }
+
+    /// A type as a container a join builds holds it: a union, where a conversion asks, as the one
+    /// copy of it no node is recorded for.
+    fn held_by_joined(&mut self, ty: CelType) -> CelType {
+        let (Some(unlocated), CelType::Union(union), Some(key)) = (&mut self.unlocated, &ty, walk_key(&ty)) else { return ty };
+        if let Some((_, copy)) = unlocated.get(&key) {
+            return copy.clone();
+        }
+        let copy = union_copy(union);
+        let copy_key = walk_key(&copy).expect("a union has an identity");
+        unlocated.insert(copy_key, (copy.clone(), copy.clone()));
+        unlocated.insert(key, (ty, copy.clone()));
+        copy
+    }
+
+    /// The one type joining every member of the types, a union's each in turn. A type the join
+    /// built is answered with an identity of its own, and so is each member of a union that is no
+    /// member joined: the walk answers one pair with one type, and a reader tells the places it
+    /// was asked for apart by identity.
+    pub(crate) fn unify_members(&mut self, types: &[CelType]) -> CelType {
+        let members: Vec<&CelType> = types
+            .iter()
+            .flat_map(|ty| match ty {
+                CelType::Union(union) => union.members(),
+                other => std::slice::from_ref(other),
+            })
+            .collect();
+        let (first, rest) = members.split_first().expect("a type joined");
+        let joined = rest.iter().fold((*first).clone(), |joined, member| self.unify(&joined, member));
+        let given: HashSet<WalkKey> = members.iter().filter_map(|member| walk_key(member)).collect();
+        let own = |ty: &CelType| if walk_key(ty).is_some_and(|key| given.contains(&key)) { ty.clone() } else { container_copy(ty) };
+        match &joined {
+            CelType::Union(union) => CelType::Union(UnionType { members: union.members.iter().map(own).collect() }),
+            single => own(single),
+        }
+    }
+}
+
+/// A container a join builds — it builds no record — with an identity of its own over the same
+/// parts; any other type as it is.
+fn container_copy(ty: &CelType) -> CelType {
+    match ty {
+        CelType::List(list) => CelType::List(ListType { element: Arc::new((*list.element).clone()), ..list.clone() }),
+        CelType::Map(map) => CelType::Map(MapType { value: Arc::new((*map.value).clone()), ..map.clone() }),
+        CelType::Optional(optional) => optional_of((*optional.value).clone()),
+        _ => ty.clone(),
+    }
+}
+
+/// Opens a frame over its parts and answers the first, or nothing for none. One opened for a pair is
+/// a walk of the pair's own.
+fn open<'a>(
+    frames: &mut Vec<Frame<'a>>,
+    any: bool,
+    parts: Vec<Question<'a>>,
+    pair: Option<(WalkKey, WalkKey)>,
+    asked: &mut Asked,
+) -> Option<Question<'a>> {
     let mut parts = parts.into_iter();
     let first = parts.next()?;
-    frames.push(Frame { any, parts, pair });
+    asked.walks += usize::from(pair.is_some());
+    frames.push(Frame { any, parts, pair, opened: *asked });
     Some(first)
 }
 
@@ -1448,7 +1625,7 @@ fn open<'a>(frames: &mut Vec<Frame<'a>>, any: bool, parts: Vec<Question<'a>>, pa
 /// of the union is one type is kept as a member of its own, and one with nothing in common
 /// with any makes the join `dyn`; the members stay in written order, the union's all kept.
 pub fn unify(left: &CelType, right: &CelType) -> CelType {
-    TypePairs { holds: true, ..TypePairs::default() }.unify(left, right)
+    TypePairs::default().unify(left, right)
 }
 
 impl TypePairs {
@@ -1531,14 +1708,14 @@ impl TypePairs {
                 Task::Unify(left_side, right_side) => {
                     let (left, right) = (left_side.get(), right_side.get());
                     count_type_visit();
-                    if let Some(pair) = pair_key(left, right) {
-                        if let Some(joined) = self.joins.get(&pair) {
-                            results.push(joined.clone());
-                            continue;
-                        }
-                        tasks.push(Task::Remember(pair, left.clone(), right.clone()));
+                    let pair = pair_key(left, right);
+                    if let Some(joined) = pair.and_then(|pair| self.joins.get(&pair)) {
+                        results.push(joined.clone());
+                        continue;
                     }
-                    if self.equal(left, right) {
+                    let at = tasks.len();
+                    tasks.extend(pair.map(|pair| Task::Remember(pair, left.clone(), right.clone())));
+                    if self.equalities.equal(left, right) {
                         results.push(left.clone());
                     } else if matches!(left, CelType::Parameter(_)) {
                         results.push(right.clone());
@@ -1548,13 +1725,15 @@ impl TypePairs {
                         results.push(DYN);
                     } else if admits_null(left) || admits_null(right) {
                         // Null joins apart: the rest is joined, and null added back.
-                        let held = |ty: &CelType| (!matches!(ty, CelType::Primitive(PrimitiveName::Null))).then(|| without_null(ty));
+                        let mut held = |ty: &CelType| {
+                            (!matches!(ty, CelType::Primitive(PrimitiveName::Null))).then(|| self.equalities.without_null(ty))
+                        };
                         match (held(left), held(right)) {
                             (Some(left), Some(right)) => {
                                 tasks.push(Task::Nullable);
                                 tasks.push(Task::Unify(Side::Shared(Arc::new(left)), Side::Shared(Arc::new(right))));
                             }
-                            (Some(only), None) | (None, Some(only)) => results.push(union_of([only, NULL])),
+                            (Some(only), None) | (None, Some(only)) => results.push(self.equalities.union_of([only, NULL])),
                             (None, None) => results.push(NULL),
                         }
                     } else if self.includes(left, right) {
@@ -1624,6 +1803,10 @@ impl TypePairs {
                             _ => results.push(DYN),
                         }
                     }
+                    // Only an answer that joins what is beneath the pair is remembered.
+                    if pair.is_some() && tasks.len() == at + 1 {
+                        tasks.truncate(at);
+                    }
                 }
                 Task::Known(ty) => results.push(ty),
                 Task::Remember(pair, left, right) => {
@@ -1642,25 +1825,27 @@ impl TypePairs {
                 }
                 Task::List => {
                     let element = results.pop().expect("the element was unified");
-                    results.push(list_of(element));
+                    results.push(list_of(self.held_by_joined(element)));
                 }
                 Task::Tuple { positions, rest } => {
                     let rest = rest.then(|| results.pop().expect("the rest was unified"));
                     let prefix = results.split_off(results.len() - positions);
-                    results.push(tuple_of(prefix, rest));
+                    let prefix = prefix.into_iter().map(|position| self.held_by_joined(position)).collect();
+                    let rest = rest.map(|rest| self.held_by_joined(rest));
+                    results.push(self.equalities.tuple_of(prefix, rest));
                 }
                 Task::Map => {
                     let value = results.pop().expect("the value was unified");
                     let key = results.pop().expect("the key was unified");
-                    results.push(map_of(key, value));
+                    results.push(map_of(key, self.held_by_joined(value)));
                 }
                 Task::Optional => {
                     let value = results.pop().expect("the value was unified");
-                    results.push(optional_of(value));
+                    results.push(optional_of(self.held_by_joined(value)));
                 }
                 Task::Nullable => {
                     let joined = results.pop().expect("the parts besides null were unified");
-                    results.push(if is_dyn(&joined) { DYN } else { union_of([joined, NULL]) });
+                    results.push(if is_dyn(&joined) { DYN } else { self.equalities.union_of([joined, NULL]) });
                 }
                 Task::KinNext(mut kin) => {
                     let Some(member) = kin.other.get(kin.at).cloned() else {
@@ -1669,7 +1854,7 @@ impl TypePairs {
                         } else {
                             kin.kept.into_iter().chain(kin.union).collect()
                         };
-                        results.push(union_of(members));
+                        results.push(self.equalities.union_of(members));
                         continue;
                     };
                     if kin.union.iter().any(|held| self.assignable(&member, held)) {
@@ -1709,7 +1894,7 @@ impl TypePairs {
             CelType::Union(part) => part.members(),
             other => std::slice::from_ref(other),
         };
-        parts.iter().all(|held| union.members().iter().any(|member| self.equal(member, held)))
+        parts.iter().all(|held| union.members().iter().any(|member| self.equalities.equal(member, held)))
     }
 }
 
@@ -2127,5 +2312,116 @@ impl Drop for CelType {
         let mut release = Release::default();
         release.unlink(self);
         release.run();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! The cost of building a union at every level, counted as type visits rather than timed — the
+    //! twin of the cases of that name of `cel/nodejs/tests/deep-types.test.ts`, here because the
+    //! count is the crate's own. A walk finds the duplicates of every union it builds through one
+    //! memo of equalities; compared afresh, each level would be walked to the bottom again.
+
+    use super::*;
+    use crate::type_visits::type_visits;
+
+    /// Each level a union of two lists that differ at the bottom alone, built over the two levels
+    /// below, and null.
+    fn two_chains(depth: usize, bottom: CelType) -> CelType {
+        let pair = |one: &CelType, other: &CelType| {
+            CelType::Union(UnionType { members: [list_of(one.clone()), list_of(other.clone()), NULL].into() })
+        };
+        let (mut left, mut right) = (INT, bottom);
+        for _ in 0..depth {
+            (left, right) = (pair(&left, &right), pair(&right, &left));
+        }
+        left
+    }
+
+    /// `list<…>|<with>` at every level.
+    fn chain(depth: usize, bottom: CelType, with: CelType) -> CelType {
+        (0..depth).fold(bottom, |ty, _| CelType::Union(UnionType { members: [list_of(ty), with.clone()].into() }))
+    }
+
+    /// The types a walk visits grow linearly with the depth of the types it is handed, each
+    /// doubling judged before the next depth runs.
+    fn visits_linear<W: FnOnce()>(walk: impl Fn(usize) -> W) {
+        let visits = |depth: usize| {
+            let run = walk(depth);
+            let before = type_visits();
+            run();
+            (type_visits() - before) as f64
+        };
+        let mut held = visits(250);
+        for depth in [500, 1_000] {
+            let doubled = visits(depth);
+            assert!(doubled <= 2.5 * held, "{doubled} visits at {depth} against {held} at {}", depth / 2);
+            held = doubled;
+        }
+    }
+
+    #[test]
+    fn visits_linear_in_depth_joining_two_unions() {
+        visits_linear(|depth| {
+            let (left, right) = (chain(depth, INT, STRING), chain(depth, BOOL, STRING));
+            move || assert!(matches!(unify(&left, &right), CelType::Union(_)))
+        });
+    }
+
+    #[test]
+    fn visits_linear_in_depth_joining_two_unions_with_null_taken_apart() {
+        visits_linear(|depth| {
+            let (left, right) = (two_chains(depth, STRING), chain(depth, BOOL, NULL));
+            move || assert!(admits_null(&unify(&left, &right)))
+        });
+    }
+
+    #[test]
+    fn visits_linear_in_depth_replacing_a_parameter() {
+        visits_linear(|depth| {
+            let ty = two_chains(depth, parameter_of("T"));
+            move || assert!(matches!(without_parameters(&ty), CelType::Union(_)))
+        });
+    }
+
+    #[test]
+    fn visits_linear_in_depth_comparing_with_null_taken_out_at_every_level() {
+        visits_linear(|depth| {
+            let mut environment = crate::CelEnvironment::new(crate::CelEnvironmentOptions::default());
+            environment.register_variable("lists", two_chains(depth, STRING), None).expect("it registers");
+            environment.register_variable("map", "map<string, int>", None).expect("it registers");
+            move || assert!(!environment.check("lists == map").valid)
+        });
+    }
+
+    /// `x` read beneath `depth` guards, each repeating the proof of those around it: a null test or a
+    /// `has()` keeping both of its shapes, which one name for their one field sends to be compared.
+    #[test]
+    fn visits_linear_in_depth_where_every_guard_repeats_the_proofs_around_it() {
+        for guard in ["x != null", "has(x.a)"] {
+            visits_linear(|depth| {
+                let shape = |ty: CelType| record_of([("a", ty)].into_iter().collect(), None, Vec::new(), None, Vec::new(), Vec::new());
+                let mut environment = crate::CelEnvironment::new(crate::CelEnvironmentOptions {
+                    limits: crate::CelParseLimits { max_nodes: 100_000, max_depth: 100_000, ..Default::default() },
+                    ..Default::default()
+                });
+                environment.register_variable("x", union_of([shape(INT), shape(STRING)]), None).expect("it registers");
+                let source = format!("{}x.a == 1{}", format!("{guard} && (").repeat(depth), ")".repeat(depth));
+                move || assert!(environment.check(&source).valid, "{guard}")
+            });
+        }
+    }
+
+    #[test]
+    fn remembers_no_pair_of_members_where_a_wide_union_of_small_ones_is_built() {
+        const FIELDS: [&str; 4] = ["a", "b", "c", "d"];
+        let member = |at: usize| {
+            let fields: TypeFields = FIELDS.iter().enumerate().map(|(place, name)| (*name, [INT, STRING, BOOL, DOUBLE][(at >> (2 * place)) & 3].clone())).collect();
+            record_of(fields, None, Vec::new(), None, Vec::new(), Vec::new())
+        };
+        let mut equalities = Equalities::default();
+        let built = equalities.union_of((0..200).map(member));
+        assert!(matches!(&built, CelType::Union(union) if union.members.len() == 200));
+        assert_eq!(equalities.judged.len(), 0);
     }
 }

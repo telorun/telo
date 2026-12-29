@@ -146,16 +146,57 @@ function jsonKind(value: unknown): string {
   return typeof value;
 }
 
-/** JSON text with every object's keys sorted, so equal values write alike. */
-function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  if (isObject(value)) {
-    return `{${Object.keys(value)
-      .sort()
-      .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`)
-      .join(",")}}`;
+/** One container of a value being written, and how far into it the writing is. */
+interface JsonFrame {
+  readonly container: object;
+  /** An object's keys in order; absent for an array. */
+  readonly keys?: readonly string[];
+  at: number;
+}
+
+/**
+ * JSON text with every object's keys sorted, so equal values write alike. A value of any
+ * depth is written from a list on the heap. A value JSON has no text for writes as nothing in
+ * an array and as `undefined` under a key.
+ */
+function canonicalJson(root: unknown): string {
+  if (!Array.isArray(root) && !isObject(root)) return JSON.stringify(root);
+  const pieces: string[] = [];
+  const frames: JsonFrame[] = [];
+  const open = new Set<object>();
+  const enter = (container: object): void => {
+    // A value holding itself has no text, and the list would otherwise grow without end.
+    if (open.has(container)) throw new RangeError("canonicalJson: the value holds itself");
+    open.add(container);
+    const keys = Array.isArray(container) ? undefined : Object.keys(container).sort();
+    pieces.push(keys ? "{" : "[");
+    frames.push({ container, keys, at: 0 });
+  };
+  enter(root);
+  while (frames.length > 0) {
+    const frame = frames[frames.length - 1]!;
+    const { container, keys, at } = frame;
+    if (at === (keys ?? (container as readonly unknown[])).length) {
+      pieces.push(keys ? "}" : "]");
+      open.delete(container);
+      frames.pop();
+      continue;
+    }
+    frame.at += 1;
+    if (at > 0) pieces.push(",");
+    let value: unknown;
+    if (keys) {
+      const key = keys[at]!;
+      pieces.push(`${JSON.stringify(key)}:`);
+      value = (container as Record<string, unknown>)[key];
+    } else {
+      if (!(at in container)) continue;
+      value = (container as readonly unknown[])[at];
+    }
+    if (Array.isArray(value) || isObject(value)) enter(value);
+    else pieces.push(JSON.stringify(value) ?? (keys ? "undefined" : ""));
   }
-  return JSON.stringify(value);
+  return pieces.join("");
 }
 
 function answersAgreeByDefault(left: SchemaTypeAnswer, right: SchemaTypeAnswer): boolean {

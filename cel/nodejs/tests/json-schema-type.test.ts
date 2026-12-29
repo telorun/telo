@@ -343,6 +343,115 @@ describe("what a node says about its own type", () => {
   });
 });
 
+/** Reading a list by a member's name is refused without reading its element; by an index it reads it. */
+describe("a list read by a member's name", () => {
+  // Written anew at each place, since one object read twice is located where it was read first.
+  const list = (): JsonSchemaNode => ({ type: "array", items: { type: "string" } });
+  const environment = new CelEnvironment({ enableOptionalTypes: true })
+    .registerVariable("x", { schema: { properties: { l: list(), u: { anyOf: [list(), { properties: { a: { type: "integer" } } }] } } } })
+    .registerVariable("a.b", { schema: list() });
+
+  for (const [form, source, origins, judged] of [
+    ["beside a record in a union", "x.u.a", [undefined, "/properties/u/anyOf/1/properties/a"], ["/properties/u/anyOf/0"]],
+    ["through an optional", "x.?l.a + 1", [undefined], ["/properties/l", undefined]],
+    ["of a dotted declaration", "a.b.c", [undefined], [""]],
+    ["as an index", "x.l['a']", ["/properties/l/items"], [undefined]],
+  ] as const) {
+    it(`names only a node it read, ${form}`, () => {
+      const checked = environment.check(source, { schemaNodes: true });
+      expect(checked.resultOrigins!.map((origin) => origin.schemaNode?.pointer)).toEqual(origins);
+      expect(checked.diagnostics.map((diagnostic) => diagnostic.schemaNode?.pointer)).toEqual(judged);
+    });
+  }
+});
+
+/**
+ * A part of the one normal form stands on every source it was met from, so a member two parts
+ * of the composition type is read from neither's node alone.
+ */
+describe("a member of pattern parts a record met with a map was grouped into", () => {
+  const environment = new CelEnvironment().registerVariable("x", {
+    schema: {
+      allOf: [
+        { patternProperties: { "^a": { type: "integer" } }, additionalProperties: { type: "string" } },
+        { patternProperties: { "^b": { type: "integer" } } },
+        { additionalProperties: { type: "integer" } },
+      ],
+    },
+  });
+
+  for (const [source, judged] of [
+    ["x.b1", []],
+    ["x.b1 + 'a'", [undefined]],
+  ] as const) {
+    it(`names no node for ${source}`, () => {
+      const checked = environment.check(source, { schemaNodes: true });
+      expect(checked.diagnostics.map((diagnostic) => diagnostic.schemaNode?.pointer)).toEqual(judged);
+      if (judged.length === 0) expect(checked.resultOrigins!.map((origin) => origin.schemaNode?.pointer)).toEqual([undefined]);
+    });
+  }
+});
+
+/**
+ * A conversion joins the same types once and hands every place asking the one answer, while a
+ * node is told by the identity of the type read there: each place holds a copy of its own.
+ */
+describe("two nodes meeting the same types past the expansion limit", () => {
+  const wide = (name: string): JsonSchemaNode => ({
+    anyOf: [...Array.from({ length: 9 }, (_, at): JsonSchemaNode => ({ properties: { [`${name}${at}`]: { type: "string" } } })), { type: "null" }],
+  });
+  // The first two pass the limit, so no meet has answered the join of all three.
+  const three: JsonSchemaNode = { allOf: [{ $ref: "#/$defs/w" }, { $ref: "#/$defs/y" }, { $ref: "#/$defs/z" }] };
+  const checked = (source: string, properties: Record<string, JsonSchemaNode>) =>
+    new CelEnvironment()
+      .registerVariable("x", { schema: { properties, $defs: { w: wide("w"), y: wide("y"), z: wide("z") } } })
+      .check(source, { schemaNodes: true, schemaDependencies: true });
+
+  it("each locate a member of the union they are read as at their own node", () => {
+    for (const name of ["a", "b"]) {
+      const { type, resultOrigins } = checked(`x.${name} != null ? x.${name} : {'k': 'v'}`, { a: three, b: { ...three } });
+      expect(type!.kind).toBe("map");
+      expect(resultOrigins!.map((origin) => origin.schemaNode?.pointer)).toEqual([`/properties/${name}`, undefined]);
+    }
+  });
+
+  it("are two branches of a union, the second read whole where it is dropped as equal", () => {
+    const { schemaDependencies } = checked("x.k", { k: { anyOf: [three, { ...three }] } });
+    const pointers = schemaDependencies!.map((node) => node.pointer).filter((pointer) => !/^\/\$defs\/.\/anyOf/.test(pointer));
+    const first = ["/properties/k/anyOf/0", "/properties/k/anyOf/0/allOf/0", "/properties/k/anyOf/0/allOf/1", "/properties/k/anyOf/0/allOf/2"];
+    expect(pointers).toEqual(["", "/properties/k", ...first, "/$defs/w", "/$defs/y", "/$defs/z", "/properties/k/anyOf/1"]);
+  });
+});
+
+/**
+ * Two unions of nine shapes met past the expansion limit stand as the map their eighteen members
+ * join as. A union its value was joined from is one operand of eighteen, so no node gave the
+ * value; a container handed in whole keeps the nodes its members were read from.
+ */
+describe("a union beneath the container a join past the expansion limit built", () => {
+  const either: JsonSchemaNode = { type: ["string", "integer"] };
+  const wider: JsonSchemaNode = { type: ["string", "integer", "boolean"] };
+  const listOf = (items: JsonSchemaNode): JsonSchemaNode => ({ type: "array", items });
+  const nine = (name: string, held: JsonSchemaNode, last = held): JsonSchemaNode => ({
+    anyOf: Array.from({ length: 9 }, (_, at): JsonSchemaNode => ({ properties: { [`${name}${at}`]: structuredClone(at === 8 ? last : held) } })),
+  });
+
+  // The last of the eighteen is the one the join answers where all hold one type.
+  for (const [form, held, last, source, pointer] of [
+    ["is read from no node as a map's value", either, either, "x.l.a + 1", undefined],
+    ["is read from no node as an element of a list the join built", listOf(either), listOf(wider), "x.l.a[0] + 1", undefined],
+    ["keeps its node, listed, in a list handed in whole", listOf(either), listOf(either), "x.l.a[0] + 1", "/properties/l/allOf/1/anyOf/8/properties/b8/items"],
+  ] as const) {
+    it(form, () => {
+      const { diagnostics, schemaDependencies } = new CelEnvironment()
+        .registerVariable("x", { schema: { properties: { l: { allOf: [nine("a", held), nine("b", held, last)] } } } })
+        .check(source, { schemaNodes: true, schemaDependencies: true });
+      expect(diagnostics.map(({ code, schemaNode }) => [code, schemaNode?.pointer])).toEqual([["CEL_TYPE_ERROR", pointer]]);
+      if (pointer !== undefined) expect(schemaDependencies!.map((node) => node.pointer)).toContain(pointer);
+    });
+  }
+});
+
 /**
  * Twice-per-level work on a shape nested `depth` deep is 2^depth: at the depths below a
  * second, a regression to it takes several seconds, so a one-second bound tells the two

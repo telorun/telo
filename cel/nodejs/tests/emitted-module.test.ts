@@ -238,6 +238,45 @@ describe("the cache key", () => {
     expect(variable(onePart).digest()).not.toBe(variable(parts).digest());
   });
 
+  it("tells apart records holding the same pattern parts in another order, a member outside them read from one", () => {
+    const part = (pattern: string, ref: string, other: string): JsonSchemaNode => ({
+      patternProperties: { [pattern]: { $ref: `#/$defs/${ref}` } },
+      additionalProperties: { type: other },
+    });
+    const a = part("^a", "A", "string");
+    const b = part("^b", "B", "boolean");
+    const environment = (parts: readonly JsonSchemaNode[], outside: string) =>
+      base().registerVariable("x", {
+        schema: {
+          $defs: { A: { type: "array", items: { type: "integer" } }, B: { type: "array", items: { type: "string" } } },
+          properties: { p: { allOf: parts }, z: { $ref: `#/$defs/${outside}` } },
+        },
+      });
+    // `z` is numbered as the first part's list in both, which is another list in each.
+    const first = environment([a, b], "A");
+    const second = environment([b, a], "B");
+    expect(first.check("x.z[0] + 1").valid).toBe(true);
+    expect(second.check("x.z[0] + 1").valid).toBe(false);
+    expect(second.digest()).not.toBe(first.digest());
+  });
+
+  it("is the same in any registration order over a schema joining past the expansion limit twice, and tells a part both places share", () => {
+    const nine = (name: string, held: JsonSchemaNode): JsonSchemaNode => ({
+      anyOf: Array.from({ length: 9 }, (_, at) => ({ properties: { [`${name}${at}`]: held } })),
+    });
+    const schema = (leaf: string): JsonSchemaNode => {
+      const shared: JsonSchemaNode = { properties: { deep: { properties: { leaf: { type: leaf } } } } };
+      const past = (): JsonSchemaNode => ({ allOf: [nine("a", shared), nine("b", shared)] });
+      return { properties: { p: past(), q: past() } };
+    };
+    const first = base().registerVariable("x", { schema: schema("string") }).registerVariable("y", "int");
+    const second = base().registerVariable("y", "int").registerVariable("x", { schema: schema("string") });
+    expect(second.digest()).toBe(first.digest());
+    expect(base().registerVariable("x", { schema: schema("integer") }).registerVariable("y", "int").digest()).not.toBe(first.digest());
+    // Both places hold the one join, written once: what the case is about.
+    expect(environmentListing(first).find((line) => line.startsWith("variable x "))).toContain("@");
+  });
+
   it("is the SAME for two environments built by different registration orders", () => {
     // The digest is over the resolved listing, never over the history: two ways of arriving
     // at one environment are one environment, or the cache fragments by nothing.

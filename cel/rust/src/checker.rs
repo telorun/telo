@@ -32,7 +32,7 @@ use crate::function_deprecation::{instantiate_replacement, read_replacement};
 use crate::cel_expression::CelExpression;
 use crate::cel_type::{
     admits_null, assignable, format_type, is_dyn, is_numeric, list_of, map_of, optional_of, parameter_of, types_equal, unify, union_of,
-    walk_key, without_null, without_parameters, CelType, FieldEnumValue, ListType, NominalType, PrimitiveName, RecordType, UnionType,
+    walk_key, without_null, without_parameters, CelType, Equalities, FieldEnumValue, ListType, NominalType, PrimitiveName, RecordType, UnionType,
     WalkKey, BOOL, BYTES, DOUBLE, DYN, INT, NULL, STRING, UINT,
 };
 use crate::cel_value::literal_value;
@@ -396,7 +396,7 @@ impl<'a> Checker<'a, '_> {
         }
     }
 
-    /// The node a member read was read from: a member or element of a type a conversion
+    /// The node a read of a container names: a member or element of a type a conversion
     /// built, through one optional layer — a tuple's position or rest where a literal
     /// `position` names one. Nothing for a union's members read together.
     fn read_node(&self, operand: &CelType, key: Option<&str>, position: Option<usize>) -> Option<SchemaNodeAt> {
@@ -417,6 +417,19 @@ impl<'a> Checker<'a, '_> {
             CelType::Map(map) if assignable(&STRING, &map.key) => nodes.member(held, &EdgeKey::member(ELEMENT_EDGE)),
             _ => None,
         }
+    }
+
+    /// The node a member read by name was read from. A list holds no member of a name, so such
+    /// a read is refused there without its element being read, and is located nowhere.
+    fn named_member_node(&self, operand: &CelType, name: &str) -> Option<SchemaNodeAt> {
+        let held = match operand {
+            CelType::Optional(optional) => &*optional.value,
+            other => other,
+        };
+        if matches!(held, CelType::List(_)) {
+            return None;
+        }
+        self.read_node(operand, Some(name), None)
     }
 
     /// The node a union's branch was read from, else the node the union was.
@@ -453,7 +466,7 @@ impl<'a> Checker<'a, '_> {
             CelNode::Literal(literal) => Step::Return(literal_type(&literal.literal)),
             CelNode::Ident(ident) => {
                 let ty = self.ident_type(ident);
-                Step::Return(self.narrowed(address(ident), || Some(ident.name.clone()), ty))
+                Step::Return(self.narrowed(address(ident), || chain_text(node), ty))
             }
             CelNode::List(list) => match list.elements.first() {
                 None => Step::Return(list_of(parameter_of("T"))),
@@ -848,20 +861,25 @@ impl<'a> Checker<'a, '_> {
     /// A plain chain's type where a guard proved something of it: without null where it is
     /// proven non-null, only the shapes holding a member `has()` proved it holds, only the
     /// members a type test left, and only those an equality or membership test left. A
-    /// narrowing leaving nothing leaves the type as it is. It is located at the remaining
+    /// narrowing leaving nothing leaves the type as it is. A null test or `has()` builds the
+    /// union read anew even where it keeps every member, as Node does: the union built is not
+    /// the one read, so its members are located with the whole. It is located at the remaining
     /// branch's node.
+    ///
+    /// A guard nested in others repeats their proofs, so one taking nothing further out builds
+    /// no union, and none is asked past the point where one shape is left.
     fn narrowed(&mut self, key: usize, chain: impl FnOnce() -> Option<String>, ty: CelType) -> CelType {
         if self.proven.is_empty() || !matches!(ty, CelType::Union(_)) {
             return ty;
         }
         let Some(proofs) = chain().and_then(|chain| self.proven.get(&self.proof_key(&chain))) else { return ty };
+        let read = walk_key(&ty);
         let mut narrowed = ty.clone();
-        let mut changed = false;
         let mut sets: Vec<(Vec<CelType>, String)> = Vec::new();
         for proof in proofs {
+            let CelType::Union(union) = &narrowed else { break };
             match proof {
                 Fact::TypeIs { key: tested, holds } => {
-                    let CelType::Union(union) = &narrowed else { continue };
                     let kept: Vec<CelType> = union
                         .members()
                         .iter()
@@ -870,26 +888,21 @@ impl<'a> Checker<'a, '_> {
                         .collect();
                     if !kept.is_empty() && kept.len() < union.members().len() {
                         narrowed = union_of(kept);
-                        changed = true;
                     }
                 }
                 Fact::NonNull => {
-                    if admits_null(&narrowed) && matches!(narrowed, CelType::Union(_)) {
+                    if admits_null(&narrowed) || walk_key(&narrowed) == read {
                         narrowed = without_null(&narrowed);
-                        changed = true;
                     }
                 }
                 Fact::Member(member) => {
-                    let CelType::Union(union) = &narrowed else { continue };
                     let holding: Vec<CelType> =
                         union.members().iter().filter(|branch| can_hold_member(branch, member, false)).cloned().collect();
-                    if !holding.is_empty() && holding.len() < union.members().len() {
+                    if !holding.is_empty() && (holding.len() < union.members().len() || walk_key(&narrowed) == read) {
                         narrowed = union_of(holding);
-                        changed = true;
                     }
                 }
                 Fact::Equals(equals) => {
-                    let CelType::Union(union) = &narrowed else { continue };
                     if let (Some(field), true) = (&equals.member, compares_values(&equals.values)) {
                         sets.push((union.members().to_vec(), field.clone()));
                     }
@@ -904,7 +917,6 @@ impl<'a> Checker<'a, '_> {
                         .collect();
                     if !kept.is_empty() && kept.len() < union.members().len() {
                         narrowed = union_of(kept);
-                        changed = true;
                     }
                 }
             }
@@ -912,7 +924,7 @@ impl<'a> Checker<'a, '_> {
         for (shapes, field) in sets {
             self.read_sets(&shapes, &field);
         }
-        if changed && self.nodes.is_some() {
+        if self.nodes.is_some() && walk_key(&narrowed) != read {
             let whole = self.nodes.as_ref().and_then(|nodes| nodes.at(key));
             let at = self.narrowed_node(&ty, &narrowed, whole);
             self.locate(key, at);
@@ -1134,7 +1146,7 @@ impl<'a> Checker<'a, '_> {
         let held = self.literally(tested, |this| {
             this.member_type(&guarded, &node.field, node.field_range, presence, subject, branches.as_mut(), Some(&node.operand))
         });
-        let at = self.read_node(&guarded, Some(&node.field), None);
+        let at = self.named_member_node(&guarded, &node.field);
         self.locate(address(node), at);
         // Reading through an optional answers an optional, whichever form the read is
         // written in, and is one value, the optional, whichever branch it read.
@@ -1185,7 +1197,7 @@ impl<'a> Checker<'a, '_> {
         let rest = &segments[segments.len() - split.rest.len()..];
         for (index, (name, range)) in rest.iter().enumerate() {
             let read = self.literally(tested && index == rest.len() - 1, |this| this.member_type(&held, name, *range, false, at, None, None));
-            at = self.read_node(&held, Some(name), None);
+            at = self.named_member_node(&held, name);
             // Reading through an optional answers an optional, as a select does.
             held = if matches!(held, CelType::Optional(_)) { optional_of(read) } else { read };
         }
@@ -1250,7 +1262,7 @@ impl<'a> Checker<'a, '_> {
                     let members = results.split_off(results.len() - count);
                     if let Some(branches) = branches.as_deref_mut() {
                         for (branch, ty) in read.into_iter().zip(&members) {
-                            branches.push(BranchRead { ty: ty.clone(), schema_node: self.read_node(branch, Some(field), None) });
+                            branches.push(BranchRead { ty: ty.clone(), schema_node: self.named_member_node(branch, field) });
                         }
                     }
                     let joined = self.joined(members);
@@ -2384,6 +2396,7 @@ fn without_null_at_depth(ty: &CelType) -> Option<CelType> {
     let mut results: Vec<(CelType, bool)> = Vec::new();
     // Each type object is answered once per call, so a shared part is walked once.
     let mut answered: HashMap<WalkKey, (CelType, bool)> = HashMap::new();
+    let mut equalities = Equalities::default();
     fn remember(answered: &mut HashMap<WalkKey, (CelType, bool)>, whole: &CelType, results: &[(CelType, bool)]) {
         if let Some(key) = walk_key(whole) {
             answered.insert(key, results.last().expect("the type was answered").clone());
@@ -2428,7 +2441,7 @@ fn without_null_at_depth(ty: &CelType) -> Option<CelType> {
                 let members = results.split_off(results.len() - count);
                 let changed = dropped || members.iter().any(|(_, changed)| *changed);
                 results.push(if changed {
-                    (union_of(members.into_iter().map(|(member, _)| member)), true)
+                    (equalities.union_of(members.into_iter().map(|(member, _)| member)), true)
                 } else {
                     (whole.clone(), false)
                 });

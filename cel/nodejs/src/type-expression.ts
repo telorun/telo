@@ -133,10 +133,30 @@ class TypeReader {
     private readonly resolveNominal?: NominalResolver,
   ) {}
 
+  /**
+   * Reads one type. A name whose arguments are still being read waits on a heap list, so a
+   * type nested to any depth is read; each name is resolved once its arguments are.
+   */
   read(): CelType {
-    const name = this.readName();
-    const args = this.readArguments();
-    return this.resolve(name, args);
+    const open: { readonly name: string; readonly args: CelType[] }[] = [];
+    for (;;) {
+      const name = this.readName();
+      this.skipSpace();
+      if (this.text[this.at] === "<") {
+        this.at += 1;
+        open.push({ name, args: [] });
+        continue;
+      }
+      let type = this.resolve(name, []);
+      for (;;) {
+        const holder = open.at(-1);
+        if (holder === undefined) return type;
+        holder.args.push(type);
+        if (this.readsAnotherArgument()) break;
+        open.pop();
+        type = this.resolve(holder.name, holder.args);
+      }
+    }
   }
 
   expectEnd(): void {
@@ -144,11 +164,6 @@ class TypeReader {
     if (this.at !== this.text.length) {
       throw new CelTypeExpressionError(`${JSON.stringify(this.text)} is not one type expression`);
     }
-  }
-
-  /** Reads the next type of a list, stopping at `,` or `>`. */
-  readArgument(): CelType {
-    return this.read();
   }
 
   private skipSpace(): void {
@@ -165,27 +180,15 @@ class TypeReader {
     return this.text.slice(from, this.at);
   }
 
-  private readArguments(): CelType[] {
+  /** Reads what follows a type argument: whether another one does, or the list is closed. */
+  private readsAnotherArgument(): boolean {
     this.skipSpace();
-    if (this.text[this.at] !== "<") return [];
-    this.at += 1;
-    const args: CelType[] = [this.readArgument()];
-    for (;;) {
-      this.skipSpace();
-      const next = this.text[this.at];
-      if (next === ",") {
-        this.at += 1;
-        args.push(this.readArgument());
-        continue;
-      }
-      if (next === ">") {
-        this.at += 1;
-        return args;
-      }
-      throw new CelTypeExpressionError(
-        `${JSON.stringify(this.text)} has no closing '>' for its type arguments`,
-      );
+    const next = this.text[this.at];
+    if (next !== "," && next !== ">") {
+      throw new CelTypeExpressionError(`${JSON.stringify(this.text)} has no closing '>' for its type arguments`);
     }
+    this.at += 1;
+    return next === ",";
   }
 
   private resolve(name: string, args: readonly CelType[]): CelType {

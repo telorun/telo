@@ -1,0 +1,31 @@
+units:
+  cel: Fixed
+body: >-
+  The CEL engine reads and checks schemas and types of any depth without overflowing the
+  stack, and types, converts and locates the cases below correctly.
+
+
+  - A deeply nested schema or type, or a long `$ref` chain, no longer fails a
+  registration, a check or the environment digest with `RangeError`.
+
+  - Comparing, meeting or joining deep shapes no longer takes time growing with the
+  square of their depth.
+
+  - `representBySchema` follows a `$ref` chain of any length and answers a schema
+  looping through `allOf`, `anyOf` or `oneOf` instead of overflowing.
+
+  - `representBySchema` converts a member by its `properties` entry and every matching
+  `patternProperties` entry, as RE2; if RE2 refuses one, only declared members are
+  converted.
+
+  - `allOf: [S, S]` is now typed as `S` where `S` merges a record with a map.
+
+  - A `schemaNode` no longer names a node the check never read: a list read by a member
+  name, or a union joined from several values, has none.
+
+  - Unequal `patternProperties` types no longer share a digest; one past the union
+  expansion limit, or holding those parts out of text order, may change, rebuilding its
+  module once.
+
+  - The Rust engine lists `schemaDependencies` and merges equal `patternProperties`
+  parts as Node does, and a guard on a bound name no longer narrows the absolute name.

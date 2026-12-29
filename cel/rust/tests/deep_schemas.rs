@@ -7,9 +7,8 @@
 //! (`@telorun/cel 0.118.0 at 63c81d00`, and the integer-against-string halves row at the
 //! change reading member meets as absence): every answer on the three-deep instance of each
 //! row — the type written out, every report and the resolver's call count. What is this
-//! crate's own, because Node's reader recurses and throws `RangeError` on these inputs:
-//! that each deep input is handled at all, and every answer on it, which is the
-//! three-deep answer carried to its depth.
+//! crate's own: that each deep input is handled on a stack that small, and every answer
+//! on it, which is the three-deep answer carried to its depth.
 
 mod schema_support;
 mod type_text_support;

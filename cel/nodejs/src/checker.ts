@@ -17,7 +17,7 @@
  */
 
 import type { CelExpression } from "./cel-expression.js";
-import type { CelType, FieldEnumValue, ListType, MapType, NominalType, OptionalType, RecordType, UnionType } from "./cel-type.js";
+import type { CelType, FieldEnumValue, ListType, NominalType, RecordType, TypeRewrite, UnionType } from "./cel-type.js";
 import {
   admitsNull,
   assignable,
@@ -36,6 +36,7 @@ import {
   optionalOf,
   parameterOf,
   recordPatterns,
+  rewriteType,
   STRING,
   TYPE,
   UINT,
@@ -369,7 +370,7 @@ class Checker implements MacroHost {
   }
 
   /**
-   * The node a member read was read from: a member or element of a type a conversion built,
+   * The node a read of a container names: a member or element of a type a conversion built,
    * through one optional layer — a tuple's position or rest where a literal `position` names
    * one. Nothing for a union's members read together.
    */
@@ -384,6 +385,15 @@ class Checker implements MacroHost {
     if (held.kind === "list") return this.nodes.member(held, tupleEdge(held, position) ?? ELEMENT_EDGE);
     if (held.kind === "map") return assignable(STRING, held.key) ? this.nodes.member(held, ELEMENT_EDGE) : undefined;
     return undefined;
+  }
+
+  /**
+   * The node a member read by name was read from. A list holds no member of a name, so such a
+   * read is refused there without its element being read, and is located nowhere.
+   */
+  private namedMemberNode(operand: CelType, name: string): SchemaDependency | undefined {
+    const held = operand.kind === "optional" ? operand.value : operand;
+    return held.kind === "list" ? undefined : this.readNode(operand, name);
   }
 
   typeOfPresence(node: Extract<CelNode, { kind: "select" }>): CelType {
@@ -644,7 +654,7 @@ class Checker implements MacroHost {
     const held = this.literally(node === this.discriminant, () =>
       this.memberType(guarded, node.field, node.fieldRange, presence, false, guarded, subject, subject, branches, node.operand),
     );
-    this.nodes?.locate(node, this.readNode(guarded, node.field));
+    this.nodes?.locate(node, this.namedMemberNode(guarded, node.field));
     // Reading through an optional answers an optional, whichever form the read is
     // written in: that is what makes a chain of reads over a value that may be absent
     // stay one expression instead of needing a guard at every step.
@@ -686,7 +696,7 @@ class Checker implements MacroHost {
     const rest = chain.segments.slice(chain.segments.length - split.rest.length);
     for (const [index, segment] of rest.entries()) {
       const read = this.literally(tested && index === rest.length - 1, () => this.memberType(held, segment.name, segment.range, false, false, held, at));
-      at = this.readNode(held, segment.name);
+      at = this.namedMemberNode(held, segment.name);
       // Reading through an optional answers an optional, as a select does.
       held = held.kind === "optional" ? optionalOf(read) : read;
     }
@@ -740,7 +750,7 @@ class Checker implements MacroHost {
       return this.joined(
         judged.map((member) => {
           const type = this.memberType(member, field, range, presence, layered, whole, this.branchNode(operand, member, subject), wholeSubject, undefined, operandNode);
-          branches?.push({ type, schemaNode: this.readNode(member, field) });
+          branches?.push({ type, schemaNode: this.namedMemberNode(member, field) });
           return type;
         }),
       );
@@ -1752,44 +1762,50 @@ function withoutNullCompared(operator: string, args: readonly CelType[]): readon
 
 /** The type with null taken out of every union in it, through lists, maps and optionals. */
 function withoutNullAtDepth(type: CelType): CelType {
-  return nullTakenOut(type, new Map());
+  return rewriteType(type, WITHOUT_NULL);
 }
 
-/** {@link withoutNullAtDepth}, each type object answered once per call. */
-function nullTakenOut(type: CelType, answered: Map<CelType, CelType>): CelType {
-  countTypeVisit();
-  if (type.kind !== "union" && type.kind !== "list" && type.kind !== "map" && type.kind !== "optional") return type;
-  const held = answered.get(type);
-  if (held !== undefined) return held;
-  const answer = nullTakenOutOnce(type, answered);
-  answered.set(type, answer);
-  return answer;
-}
-
-function nullTakenOutOnce(type: UnionType | ListType | MapType | OptionalType, answered: Map<CelType, CelType>): CelType {
-  const beneath = (held: CelType) => nullTakenOut(held, answered);
-  switch (type.kind) {
-    case "union": {
-      const members = type.members.filter((member) => !(member.kind === "primitive" && member.name === "null"));
-      if (members.length === 0) return type;
-      const held = members.map(beneath);
-      return held.length === type.members.length && held.every((member, at) => member === type.members[at]) ? type : unionOf(held);
+/** {@link withoutNullAtDepth}, one type at a time. */
+const WITHOUT_NULL: TypeRewrite = {
+  once: true,
+  leaf(type) {
+    countTypeVisit();
+    return type.kind === "union" || type.kind === "list" || type.kind === "map" || type.kind === "optional" ? undefined : type;
+  },
+  pushParts(type, parts) {
+    switch (type.kind) {
+      case "union":
+        for (const member of type.members) if (!isNullType(member)) parts.push(member);
+        return;
+      case "list":
+        parts.push(type.element);
+        return;
+      case "map":
+        parts.push(type.key, type.value);
+        return;
+      case "optional":
+        parts.push(type.value);
     }
-    case "list": {
-      const element = beneath(type.element);
-      return element === type.element ? type : listOf(element);
+  },
+  rebuild(type, parts, from, moved, answers) {
+    if (type.kind === "union") {
+      const kept = parts.length - from;
+      // A union of nulls alone keeps them: there is nothing else for it to be.
+      return kept === 0 || (kept === type.members.length && !moved) ? type : answers.unionOf(parts.slice(from));
     }
-    case "map": {
-      const key = beneath(type.key);
-      const value = beneath(type.value);
-      return key === type.key && value === type.value ? type : mapOf(key, value);
+    if (!moved) return type;
+    switch (type.kind) {
+      case "list":
+        return listOf(parts[from]!);
+      case "map":
+        return mapOf(parts[from]!, parts[from + 1]!);
+      case "optional":
+        return optionalOf(parts[from]!);
+      default:
+        return type;
     }
-    case "optional": {
-      const value = beneath(type.value);
-      return value === type.value ? type : optionalOf(value);
-    }
-  }
-}
+  },
+};
 
 /** Whether a type is null itself. */
 function isNullType(type: CelType): boolean {

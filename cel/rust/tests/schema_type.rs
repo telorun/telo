@@ -6,20 +6,22 @@
 //! No Node test file is the twin of this one: `json-schema-type.test.ts` reads every
 //! answer through `check`, and arrives with the checker. Every expected value is the
 //! Node build's answer, executed: `@telorun/cel 0.118.0 at 63c81d00`, and its three member-meet
-//! rows at the change reading member meets as absence. What is this
+//! rows at the change reading member meets as absence; the refusal of a resolver answering
+//! documents without end is worded alike in both engines, and that build has none. What is this
 //! crate's own: pointer identity where Node asserts `===`, and the tests named
 //! `difference_…`, where this crate answers by its own rule and Node's answer is named
 //! in the test.
 
 mod schema_support;
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use schema_support::*;
 use telorun_cel::{
-    field_map_type, format_type, parse_type_expression, schema_type, CelType, CelTypeTextError, FieldDeclaration,
-    JsonSchemaDocument, JsonValue, SchemaConversion, SchemaTypeAnswer, SchemaTypeResolver, UnjudgedReason,
-    UnjudgedSchemaNode, UNJUDGED_REASONS,
+    field_map_type, format_type, parse_type_expression, schema_type, CelEnvironment, CelEnvironmentOptions, CelType,
+    CelTypeTextError, FieldDeclaration, JsonSchemaDocument, JsonValue, SchemaConversion, SchemaTypeAnswer,
+    SchemaTypeResolver, SchemaTypeResult, UnjudgedReason, UnjudgedSchemaNode, UNJUDGED_REASONS,
 };
 use telorun_cel_value::PropertyMap;
 
@@ -184,6 +186,69 @@ fn reads_a_node_that_holds_itself_as_a_recursive_reference() {
     let result = schema_type(&JsonSchemaDocument { node, root: None }, &conversion).expect("reads");
     assert_eq!(described(&result.ty), "{next: dyn}");
     assert_eq!(report_lines(&result), ["recursive pointer= through=/properties/next"]);
+}
+
+/// A schema asking the host for `Node`, with every ask answered by `answered`.
+fn crossing(answered: impl Fn() -> Arc<JsonValue> + Send + Sync + 'static) -> Result<SchemaTypeResult, CelTypeTextError> {
+    let resolve: SchemaTypeResolver = Arc::new(move |document: &JsonSchemaDocument| {
+        let JsonValue::Object(entries) = &*document.node else { return None };
+        entries.get("$ref").map(|_| SchemaTypeAnswer::Document(JsonSchemaDocument { node: answered(), root: None }))
+    });
+    let conversion = SchemaConversion { resolve_schema_type: Some(resolve), lookup_named_type: None };
+    schema_type(&JsonSchemaDocument { node: json(r#"{"$ref":"Node"}"#), root: None }, &conversion)
+}
+
+const LINKED: &str = r#"{"properties":{"next":{"$ref":"Node"}}}"#;
+
+#[test]
+fn refuses_a_recursive_shape_answered_by_a_fresh_document_every_time() {
+    let error = crossing(|| json(LINKED)).expect_err("refused");
+    assert!(matches!(error, CelTypeTextError::Registration(_)));
+    assert_eq!(
+        error.to_string(),
+        "resolveSchemaType: 100000 documents are open inside one another; a recursive schema must be answered by the same node object every time"
+    );
+}
+
+#[test]
+fn ends_a_recursive_shape_answered_by_one_node() {
+    let node = json(LINKED);
+    let result = crossing(move || Arc::clone(&node)).expect("reads");
+    assert_eq!(described(&result.ty), "{next: dyn}");
+    assert_eq!(report_lines(&result), ["recursive pointer= through="]);
+}
+
+#[test]
+fn types_a_finite_chain_of_ten_thousand_documents() {
+    const DOCUMENTS: usize = 10_000;
+    let answered = AtomicUsize::new(0);
+    let result = crossing(move || {
+        json(if answered.fetch_add(1, Ordering::Relaxed) < DOCUMENTS { LINKED } else { r#"{"type":"integer"}"# })
+    })
+    .expect("reads");
+    let mut ty = &result.ty;
+    let mut depth = 0;
+    while let CelType::Record(record) = ty {
+        ty = record.fields.get("next").expect("a link");
+        depth += 1;
+    }
+    assert_eq!((depth, format_type(ty, true).as_str()), (DOCUMENTS, "int"));
+}
+
+#[test]
+fn counts_no_document_it_has_finished_reading() {
+    // Through a registration, which is where a host meets the refusal.
+    let fields: Vec<String> = (0..=100_000).map(|at| format!(r#""p{at}":{{"$ref":"Leaf"}}"#)).collect();
+    let mut environment = CelEnvironment::new(CelEnvironmentOptions {
+        resolve_schema_type: Some(Arc::new(|document: &JsonSchemaDocument| {
+            let JsonValue::Object(entries) = &*document.node else { return None };
+            entries.get("$ref").map(|_| SchemaTypeAnswer::Document(JsonSchemaDocument { node: json(r#"{"type":"integer"}"#), root: None }))
+        })),
+        ..Default::default()
+    });
+    let document = JsonSchemaDocument { node: json(&format!(r#"{{"properties":{{{}}}}}"#, fields.join(","))), root: None };
+    environment.register_variable("x", document, None).expect("it registers");
+    assert_eq!(environment.check("x.p100000").type_name, "int");
 }
 
 #[test]
