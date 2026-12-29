@@ -17,10 +17,11 @@ import {
   type ResolveHost,
 } from "../src/index.js";
 
-// Runs under Node and under Bun, whose own `fetch` and `undici` ignore a custom lookup. Two addresses
-// of 127.0.0.0/8 stand for one admitted and one refused, so nothing here leaves the machine.
+// Runs under Node and under Bun, whose own `fetch` and `undici` ignore a custom lookup. The two
+// loopback addresses stand for one admitted and one refused, so nothing here leaves the machine;
+// macOS has no other address of 127.0.0.0/8.
 
-const ADMITTED = "127.0.0.2";
+const ADMITTED = "::1";
 const LOOPBACK = "127.0.0.1";
 
 const servers: net.Server[] = [];
