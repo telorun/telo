@@ -244,7 +244,8 @@ describe("the last step of a session", () => {
     const second = bench.replica();
     await second.perform(session, "get-content", {});
     expect(second.warnings).toMatchObject([{ attributes: { "playwright.replay.reason": "scriptFailed" } }]);
-    expect(JSON.stringify([second.warnings, second.notices, second.spans])).not.toContain("4111");
+    // With its space, which the session's random hex digest never holds.
+    expect(JSON.stringify([second.warnings, second.notices, second.spans])).not.toContain("4111 1111");
   });
 
   it("may fail when the host stopped while it was acting", async () => {
