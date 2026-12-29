@@ -14,11 +14,15 @@
 // the release tag the order row renders for that version.
 //
 // Usage: node scripts/release-units.mjs        writes `commit` and `units` (JSON) as step outputs
+//        node scripts/release-units.mjs --version-of <key>
+//          writes `version`, the one the release gave that unit, and refuses a unit it did not
+//          move; reads the ledger alone, so it needs no built CLI
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
 import { parse } from "yaml";
 import { setOutput } from "./release-actions-output.mjs";
 import { releaseCommitOfCommit } from "./release-commit.mjs";
@@ -112,6 +116,14 @@ export function releaseOrder({ cwd = ROOT } = {}) {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   try {
     const commit = releaseCommit();
+    const { values } = parseArgs({ options: { "version-of": { type: "string" } } });
+    const key = values["version-of"];
+    if (key !== undefined) {
+      const version = commit && movedVersions({ commit }).find((unit) => unit.key === key)?.version;
+      if (!version) throw new Error(`the release did not move ${key}.`);
+      setOutput("version", version);
+      process.exit(0);
+    }
     const units = commit ? movedUnits({ moved: movedVersions({ commit }), order: releaseOrder() }) : [];
     setOutput("commit", commit ?? "");
     setOutput("units", JSON.stringify(units));

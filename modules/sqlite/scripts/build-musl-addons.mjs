@@ -37,8 +37,10 @@ const SOURCE_INTEGRITY = {
   "12.8.0": "sha512-RxD2Vd96sQDjQr20kdP+F+dK/1OUNiVOl200vKBZY8u0vTwysfolF6Hq+3ZK2+h8My9YvZhHsF+RSGZW2VYrPQ==",
 };
 
-/** The Node whose headers each ABI is built against; any release of the ABI would do. */
-const NODE_FOR_ABI = { 137: "24.21.0", 141: "25.9.0" };
+/** The Node whose headers each ABI is built against. From 24.19 on, `node_object_wrap.h` removes a cleanup
+ *  hook in `~ObjectWrap`, which aborts the process when the garbage collector frees a statement, so ABI 137
+ *  stays on the last headers without it and the build refuses an addon that names the call. */
+const NODE_FOR_ABI = { 137: "24.18.0", 141: "25.9.0" };
 
 /** `--arch` -> [docker platform, node-gyp arch, upstream's name for it]. */
 const ARCHES = {
@@ -147,6 +149,10 @@ case "$needed" in
   "libc.musl-"*".so.1 " | "libc.so ") ;;
   *) echo "the addon names the libraries $needed; it may name musl's libc alone" >&2; exit 1 ;;
 esac
+if readelf -Ws "$addon" | grep -q RemoveEnvironmentCleanupHook; then
+  echo "the addon calls node::RemoveEnvironmentCleanupHook, which aborts during garbage collection; build against headers whose ~ObjectWrap does not" >&2
+  exit 1
+fi
 # Alpine's own Node loads it when it is of this ABI.
 if [ "$(node -p process.versions.modules)" = "$ABI" ]; then
   node -e "const db = new (require('./lib/database.js'))(':memory:', { nativeBinding: '$PWD/$addon' }); if (db.prepare('select 1 as v').get().v !== 1) process.exit(1)"

@@ -1,0 +1,60 @@
+name: Recover release runs
+
+# Retries the runs a release is made of (Publish, the standalone CLI, the app images and charts,
+# the VS Code extension, Record release) and opens one issue per release when a run of it needs a
+# person (`scripts/release-runs.mjs`, which holds the rules).
+#
+# A retry has to live OUTSIDE the workflow it retries: a job no runner acquired ran no step, so no
+# step-level retry could have fired. And it cannot hang on `workflow_run` alone: that pass needs a
+# runner too, and an outage that loses it would lose the retry with it, so a schedule makes the
+# same pass. Each pass reads every release run of the last week and re-runs what is due,
+# so a missed or a repeated pass changes nothing.
+#
+# Safe because every run it retries is written to be re-run: each step gates on what is published,
+# a re-run keeps its commit, a pointer (`latest`, the Marketplace) moves only forward, and the
+# release PR is rebuilt only by the run at the branch's tip.
+#
+# Read from the default branch only, by both triggers.
+
+on:
+  # Safe here: main is checked out, never the run's commit, and no event field is read.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows:
+      - Publish
+      - Release standalone CLI
+      - Publish Docker Images
+      - Release VS Code Extension
+      - Record release
+    types: [completed]
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: release-recovery
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  recover:
+    name: Recover
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: write # zizmor: ignore[excessive-permissions] re-runs the failed jobs
+      checks: read # a job that ran out of time says so in its annotation alone
+      issues: write # zizmor: ignore[excessive-permissions] keeps the issue of an incomplete release
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Re-run what is due and report what is not
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/release-runs.mjs recover

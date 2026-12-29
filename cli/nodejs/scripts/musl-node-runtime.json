@@ -1,0 +1,8 @@
+{
+  "version": "24.21.0",
+  "revision": 1,
+  "sha256": {
+    "amd64": "70f5c8819130b036dbf10444f5ea0ce20dc44ebe9af46ca9145b43eb86b08c79",
+    "arm64": "5336f9a8c49c64dcf56380046542af7446737036d05058d336f9ee87b8a70755"
+  }
+}

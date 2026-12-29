@@ -98,16 +98,16 @@ sources:
         cpe: "cpe:2.3:a:sqlite:sqlite:3.51.3:*:*:*:*:*:*:*"
         # Tag version-3.51.3.
         vcs: { url: "git+https://github.com/sqlite/sqlite", revision: a5333afb9ad1aa473f8963b92caeaa955f47dc74 }
-    url: https://github.com/telorun/telo/releases/download/sqlite-musl-addons-v{version}-1/better-sqlite3-v{version}-{upstream}.tar.gz
+    url: https://github.com/telorun/telo/releases/download/sqlite-musl-addons-v{version}-2/better-sqlite3-v{version}-{upstream}.tar.gz
     archive: tar.gz
     notices: [./notices/better-sqlite3.LICENSE]
     entries:
       ./native/linux-amd64-musl-node-137/better_sqlite3.node:
-        { upstream: node-v137-linuxmusl-x64, member: build/Release/better_sqlite3.node, sha256: 5d15d801a723dc55a408568f64e0e09c5004be11044232a558da90dfe0c54be7, executable: true }
+        { upstream: node-v137-linuxmusl-x64, member: build/Release/better_sqlite3.node, sha256: 9bd51e25c5d6ab45d2d09c7ef969213a81bf9669e7ef3fe3fb2bca664dc332db, executable: true }
       ./native/linux-arm64-musl-node-137/better_sqlite3.node:
-        { upstream: node-v137-linuxmusl-arm64, member: build/Release/better_sqlite3.node, sha256: 2360af357a56b98bda106f57e63d19e23fece814c1556c8871f262153b7e37bc, executable: true }
+        { upstream: node-v137-linuxmusl-arm64, member: build/Release/better_sqlite3.node, sha256: 34c2a7e6fa54649a51e381a6d24e955237eacb8cbdc0b751c3d4a993fd40604d, executable: true }
       ./native/linux-arm-musl-node-137/better_sqlite3.node:
-        { upstream: node-v137-linuxmusl-arm, member: build/Release/better_sqlite3.node, sha256: 41a5b1d84ad777930c2e0eef2358bacced8676393f379e65397ee5c1f31497b8, executable: true }
+        { upstream: node-v137-linuxmusl-arm, member: build/Release/better_sqlite3.node, sha256: 1250fe1ffb15fe527b98437c5aa824cc9951e11049f4c8b69f2f45c92dbe627e, executable: true }
       ./native/linux-amd64-musl-node-141/better_sqlite3.node:
         { upstream: node-v141-linuxmusl-x64, member: build/Release/better_sqlite3.node, sha256: 835273f50a9f458c899a1eae0bd06747e23da2baeb71686f5d807c182ee2aab7, executable: true }
       ./native/linux-arm64-musl-node-141/better_sqlite3.node:

@@ -74,8 +74,7 @@ Settings of `docs-server`:
 - `/build/coding-agents` — names the documentation's MCP server beside the hub's.
 
 **Removed**
-- `pages/`, `.github/workflows/pages.yml` and `scripts/release-site.mjs` in telo.
-- `site-root.tar.gz` and `site-next.tar.gz` on telo's GitHub Releases.
+- `pages/` in telo.
 - The `slug:` line in the pages under `docs/`.
 
 ## Vocabulary
@@ -285,7 +284,7 @@ It has two tools, which reach every page, the platform's included:
 3. **`docs-server` is deployed**, with a DNS record and a certificate for each of its two hosts. If it is late, the Ask panel stays hidden, and the switch does not wait for it.
 4. **The switch**, in one sitting: `docs.telo.run` becomes indexed, `TELO_RUN_LIVE` is set so that `telo.run` moves from GitHub Pages to Cloudflare, and both sitemaps are submitted. Pointing `telo.run` back at GitHub Pages undoes it.
 5. **Links follow**: root and VS Code READMEs, the hub website's header and footer, module docs, the authoring primer and the issue template. The coding agents page names `https://mcp.telo.run` once it serves.
-6. **telo deletes** `pages/`, its workflow, script, tests and publish job, the site parts of `RELEASING.md` and the `slug:` lines, on `main` only. The live release branch keeps its copy until the next cut, and then GitHub Pages is disabled.
+6. **telo deletes** `pages/`, its tests and the `slug:` lines, on `main` only; the live release branch keeps its copy until the next cut. No release builds or deploys the old site any more, so GitHub Pages is disabled once a release has shipped without it.
 7. **The remaining pages of Learn, Build and Release are rewritten** to the common opening, as ordinary telo pull requests. The plan is done when they are written and `docs-server` serves.
 
 The guides that name `pages/` are updated in the same changes: telo's root, examples, CLI and CI guides, and the platform's. `pnpm run docs` is added to both repositories once the docs repository builds.
