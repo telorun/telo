@@ -1,0 +1,5 @@
+units:
+  kernel: Fixed
+body: "Two processes staging one native file of a module at once no longer fail on
+  Windows with `staging it failed: EPERM`: the copy already in place stands when it
+  matches its pin."

@@ -38,7 +38,8 @@ inputType:
 steps:
   - name: process
     invoke: { kind: Shell.Command, host: { kind: Shell.LocalHost } }
-    inputs: { args: [sh, "-c", echo $PPID] }
+    # Not `sh`: on Windows its $PPID is 1, never the native process id.
+    inputs: { args: [node, "-e", console.log(process.ppid)] }
   - name: running
     invoke: { kind: Sql.Command, connection: !ref db }
     inputs: { sql: !sql "INSERT INTO working (key, pid) VALUES (${{ inputs.key }}, ${{ steps.process.result.stdout.trim() }})" }

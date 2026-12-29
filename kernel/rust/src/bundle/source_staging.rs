@@ -403,13 +403,14 @@ fn served_by(mirror: Option<&SourceMirror>) -> String {
 }
 
 /// Write one file entry out of its archive's entries, once its bytes and execute
-/// bit match the pin.
+/// bit match the pin. `matches` says whether what stands there does.
 fn stage_file_entry(
     abs: &Path,
     entries: Vec<ArchiveEntry>,
     member: &str,
     pin: &SourcePin,
     served: &str,
+    matches: impl Fn() -> std::io::Result<bool>,
 ) -> Result<(), StagingError> {
     let (content, executable) = extract_member(entries, member)?;
     let digest = sha256_hex(&content);
@@ -426,10 +427,15 @@ fn stage_file_entry(
             pin.executable
         )));
     }
-    replace_entry(abs, |temp| {
+    let replaced = replace_entry(abs, |temp| {
         fs::write(temp, &content)?;
         set_mode(temp, executable)
-    })
+    });
+    // Windows refuses to replace a library another process has staged and loaded.
+    if replaced.is_err() && matches().map_err(io_failed)? {
+        return Ok(());
+    }
+    replaced
 }
 
 /// Put one directory entry out of its archive's entries in place whole, once its
@@ -531,7 +537,9 @@ fn ensure_staged_entry_through(
         let served = served_by(mirror.as_ref());
         let abs = dir.join(path);
         match staged {
-            SourceEntry::File { member, pin: Some(pin), .. } => stage_file_entry(&abs, entries, member, pin, &served)?,
+            SourceEntry::File { member, pin: Some(pin), .. } => {
+                stage_file_entry(&abs, entries, member, pin, &served, matches)?
+            }
             SourceEntry::Directory { member, execute_bits, pin: Some(pin), .. } => {
                 stage_directory_entry(&abs, &entries, member, *execute_bits, &pin.sha256, &served, matches)?
             }
@@ -766,6 +774,30 @@ mod tests {
             let refused = extract_directory(&runtime_entries(None), member, true).unwrap_err().to_string();
             assert!(refused.contains(reason), "{refused}");
         }
+    }
+
+    /// A read-only directory refuses the replacement, as Windows does for a loaded library.
+    #[cfg(unix)]
+    #[test]
+    fn keeps_a_copy_that_matches_when_it_cannot_replace_it() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let native = dir.path().join("native");
+        fs::create_dir(&native).unwrap();
+        let abs = native.join("libx.so.1");
+        fs::write(&abs, LIB).unwrap();
+        fs::set_permissions(&native, fs::Permissions::from_mode(0o555)).unwrap();
+        let pin = SourcePin { sha256: sha256_hex(LIB), executable: false };
+        let stage = |matches: bool| {
+            let entries = read_archive_entries(&archive(), MAX_EXTRACTED_BYTES).unwrap();
+            stage_file_entry(&abs, entries, "package/lib/libx.so.1", &pin, "", || Ok(matches))
+        };
+        // Root writes into a read-only directory, so nothing is refused there.
+        let refuses = fs::write(native.join("probe"), b"").is_err();
+        let (kept, refused) = (stage(true), stage(false));
+        fs::set_permissions(&native, fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(kept.is_ok(), "{kept:?}");
+        assert_eq!(refused.is_err(), refuses, "{refused:?}");
     }
 
     #[test]
