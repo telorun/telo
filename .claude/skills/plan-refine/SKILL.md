@@ -120,7 +120,8 @@ Apply every decision, fix and removal to the plan yourself:
 - When a decision changes a user-facing surface, update every example in the same round.
 - Apply each chosen name everywhere in the plan — prose, examples, Verify.
 - Bring in only the obligations the repo's rules require as plan steps: analyzer twin,
-  `requires:` floor, migration, docs, primer, benefits ledger. Any other obligation the decider
+  `requires:` floor, migration, docs, benefits ledger, and the primer only when the change affects
+  what an application or library author writes in most sessions. Any other obligation the decider
   lists is held for the final report.
 - Keep the plan's rules: valid frontmatter, no code other than usage examples, no source paths,
   observable artifacts named exactly, Before / After / Verify, short.
@@ -267,6 +268,14 @@ Copy this section verbatim into every reviewer prompt.
 > **Complexity**, estimating the codebase once the plan is implemented. A missing section, or an
 > estimate that understates what the plan visibly adds, is an issue. An impact out of proportion
 > to the Problem is an issue, with the smaller design or not implementing as options.
+>
+> **Then check what AI agents will read.** For everything the plan adds to text an agent loads — the
+> authoring primer, hub guides, `get_kinds` and other tool answers, tool descriptions, built-in
+> vocabulary, `CLAUDE.md` guides — name which agent loads it, how often (every session, every
+> lookup, on request), and what it does differently because of it. Text its reader cannot act on is
+> an issue, with cutting it, or moving it to where the agent that needs it looks it up, as options.
+> Text loaded every session that most sessions do not need is an issue. So is an addition to a guide
+> with a byte limit that has no room for it.
 >
 > **Then list every name** the plan introduces or changes that a user sees — module, kind, key,
 > annotation, tag, diagnostic code, command, flag, env var, file path, event — as a **name

@@ -1,0 +1,90 @@
+# One of the two processes of tests/contention.yaml. The blob holds how many saves each has
+# made, as `<first>,<second>`; this one saves its own count a hundred times, each save a read
+# and a conditional put on the tag read, tried again when refused. A save overwritten by the
+# other process would be missing from the next read, which fails this one.
+kind: Telo.Application
+metadata: { name: BlobContendingWriter, version: 1.0.0 }
+imports:
+  BlobFs: ../../
+  Octet: ../../../octet-codec
+  Run: ../../../run
+  Timer: ../../../timer
+  Assert: ../../../assert
+variables:
+  root: { env: BLOB_CONTENTION_ROOT, type: string, x-telo-type: Telo.HostPath }
+  position: { env: BLOB_CONTENTION_POSITION, type: integer, minimum: 0, maximum: 1 }
+targets: [!ref contend]
+---
+kind: BlobFs.Store
+metadata: { name: store }
+root: !cel "variables.root"
+---
+kind: Telo.Sequence
+metadata: { name: read }
+steps:
+  - { name: found, invoke: { kind: BlobFs.Get, store: !ref store }, inputs: { key: shared } }
+  - { name: drained, invoke: { kind: Octet.Decoder }, inputs: { input: !cel "steps.found.result.output" } }
+outputs:
+  etag: !cel "steps.found.result.etag"
+  counts: !cel "string(steps.drained.result.bytes).split(',').map(n, int(n))"
+---
+# Whether a process has announced itself.
+kind: Telo.Sequence
+metadata: { name: present }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [position], properties: { position: { type: integer } } }
+steps:
+  - name: looked
+    try:
+      - name: head
+        invoke: { kind: BlobFs.Head, store: !ref store }
+        inputs: { key: !interpolate "ready/${{ inputs.position }}" }
+      - { name: found, value: true }
+    catch:
+      - { name: found, value: !cel "error.code != 'ERR_BLOB_NOT_FOUND'" }
+outputs: { found: !cel "steps.found.result" }
+---
+kind: Telo.Sequence
+metadata: { name: contend }
+steps:
+  - name: announce
+    invoke: { kind: BlobFs.Put, store: !ref store }
+    inputs: { key: !interpolate "ready/${{ variables.position }}", content: !cel "bytes('')", contentType: text/plain }
+  - { name: other, invoke: !ref present, inputs: { position: !cel "1 - variables.position" } }
+  - name: untilBothRun
+    while: !cel "!steps.other.result.found"
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 5ms } }
+      - { name: other, invoke: !ref present, inputs: { position: !cel "1 - variables.position" } }
+  - name: saves
+    invoke:
+      kind: Run.Iteration
+      collection: !cel "range(100)"
+      concurrency: 1
+      steps:
+        - { name: outcome, value: "" }
+        - name: untilSaved
+          while: !cel "steps.outcome.result != 'stored'"
+          do:
+            - name: attempt
+              try:
+                - { name: held, invoke: !ref read }
+                - name: save
+                  invoke: { kind: BlobFs.Put, store: !ref store }
+                  inputs:
+                    key: shared
+                    content: !cel >-
+                      bytes(range(2).map(i, string(steps.held.result.counts[i] + (i == variables.position ? 1 : 0))).join(','))
+                    contentType: text/plain
+                    ifMatch: !cel "steps.held.result.etag"
+                - { name: outcome, value: stored }
+              catch:
+                # A blob replaced between its get and the first read of its content fails that read.
+                - name: unexpected
+                  if: !cel "error.code != 'ERR_BLOB_PRECONDITION_FAILED' && !error.message.contains('was replaced before its content was first read')"
+                  then: [{ name: raise, rethrow: {} }]
+                - { name: outcome, value: refused }
+        - name: nothingLost
+          invoke: !ref Assert.equals
+          inputs: { actual: !cel "steps.held.result.counts[variables.position]", expected: !cel "item" }

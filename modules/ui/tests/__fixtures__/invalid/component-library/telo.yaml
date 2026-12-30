@@ -1,0 +1,11 @@
+# A library sharing a component that reads a record it is never placed over: the
+# export is what an importer maps the record to.
+kind: Telo.Library
+metadata: { name: InvalidComponentLibrary }
+imports: { Ui: ../../../../, Desk: ../../acme-desk }
+exports: { resources: [status] }
+---
+kind: Ui.Component
+metadata: { name: status }
+component: !ref Desk.meter
+props: { status: !cel "row.status" }

@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { render, wireText, type Rendered } from "./harness.js";
-import { address, buttonOf, call as mutationCall, navigateTo, queryNode } from "./spec-nodes.js";
+import { loadFixtureComponents, render, wireText, type Rendered } from "./harness.js";
+import { FakeIntersections } from "./intersections.js";
+import { address, buttonOf, call as mutationCall, component, navigateTo, queryNode } from "./spec-nodes.js";
 import { transcriptMarkdown } from "../src/browser/chat/chat-blocks.js";
 import { boundTo, expressionOf } from "./delegated-support.js";
 import { readFileSync } from "node:fs";
@@ -1356,6 +1357,166 @@ describe("the chat follows the page", () => {
     await act(async () => held.resolve(json(conversation("c1", "Two"))));
     await r.settle();
     expect(r.parts("chat-message")).toHaveLength(1);
+  });
+
+  it("reads nothing out of sight, and the shown conversation again as its tab is shown", async () => {
+    const entries = [entry("e1", null, "user", "Hi")];
+    let turn = "t0";
+    const rename = buttonOf(mutationCall("/api/chat/conversations/c1", "Rename", empty, { method: "PATCH" }));
+    const tabs = { type: "tabs", fill: false, tabs: [{ key: "a", text: "Chat", children: [chat({ operations: [] })] }, { key: "b", text: "Beside", children: [rename] }] };
+    const { r, calls } = await show(
+      tabs,
+      (call) => {
+        if (call.method === "PATCH") return new Response(null, { status: 204 });
+        if (call.path === "/conversations/c1") return json(conversation("c1", "One", false, turn));
+        if (call.path === "/conversations/c1/entries") return page(entries);
+        return undefined;
+      },
+      { path: "/?conversation=c1" },
+    );
+    const choose = (tab: string) => r.click(r.parts("tab").find((each) => each.textContent === tab) as HTMLElement);
+    const reads = () => calls.filter((call) => call.method === "GET").length;
+    await eventually(() => expect(r.parts("chat-message")).toHaveLength(1));
+    await choose("Beside");
+    const before = reads();
+    // Another device sends a message; a write in this page announces the conversation.
+    entries.push(entry("e2", "e1", "user", "From elsewhere", { turn: (turn = "t1") }));
+    await r.click(r.part("button"));
+    expect([calls.at(-1)?.method, reads()]).toEqual(["PATCH", before]);
+    await choose("Chat");
+    await eventually(() => expect(r.parts("chat-message").at(-1)?.textContent).toContain("From elsewhere"));
+  });
+
+  it("in a grid cell far from the viewport, reads a written conversation once as the cell comes near", async () => {
+    (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = FakeIntersections;
+    onTestFinished(() => {
+      delete (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver;
+      FakeIntersections.all = [];
+    });
+    const probe = component("HostProbe", { basePath: { value: "/api/chat/conversations/c1" } });
+    const { r, calls } = await show(
+      [probe, { type: "grid", cells: [{ columns: 12, compactColumns: 12, content: chat({ operations: [] }) }] }],
+      (call) => {
+        if (call.path === "/conversations/c1") return json(conversation("c1", "One"));
+        if (call.path === "/conversations/c1/entries") return page([entry("e1", null, "user", "Hi")]);
+        return undefined;
+      },
+      { path: "/?conversation=c1", loadModule: loadFixtureComponents },
+    );
+    const near = (near: boolean) => FakeIntersections.show(r.part("grid-cell"), near, r);
+    let seen = 0;
+    const made = () => {
+      const since = calls.slice(seen).map((call) => call.path);
+      seen = calls.length;
+      return since.sort();
+    };
+    await near(true);
+    await eventually(() => expect(r.parts("chat-message")).toHaveLength(1));
+    made();
+    await near(false);
+    await near(true);
+    expect(made()).toEqual([]);
+    await near(false);
+    await r.click(r.fixture("notify"));
+    expect(made()).toEqual([]);
+    await near(true);
+    await eventually(() => expect(made()).toEqual(["/conversations/c1", "/conversations/c1/entries"]));
+  });
+
+  /** A chat whose first read of its conversation is answered once `open` is called, with the title of when it was asked. */
+  async function slowOpen(node: unknown, options: Record<string, unknown> = {}) {
+    const held = deferred();
+    const server = { title: "Old" };
+    const titled = () => json(conversation("c1", server.title));
+    const header = [{ type: "bar", start: [{ type: "value", value: boundTo("conversation", "title"), present: { type: ["string", "null"] }, labels: [], style: "heading", fill: false }], center: [], end: [], fill: false }];
+    const rename = buttonOf(mutationCall("/api/chat/conversations/c1", "Rename", empty, { method: "PATCH" }));
+    let reads = 0;
+    let first: Response;
+    const shown = await show(
+      node === "grid" ? [rename, { type: "grid", cells: [{ columns: 12, compactColumns: 12, content: chat({ operations: [] }, { header }) }] }] : { type: "tabs", fill: false, tabs: [{ key: "a", text: "Chat", children: [chat({ operations: [] }, { header })] }, { key: "b", text: "Beside", children: [rename] }] },
+      (call) => {
+        if (call.method === "PATCH") return ((server.title = "New"), new Response(null, { status: 204 }));
+        if (call.path === "/conversations/c1") return ++reads === 1 ? ((first = titled()), held.promise) : titled();
+        if (call.path === "/conversations/c1/entries") return page([entry("e1", null, "user", "Hi")]);
+        return undefined;
+      },
+      { path: "/?conversation=c1", ...options },
+    );
+    const open = async () => {
+      await act(async () => held.resolve(first));
+      await shown.r.settle();
+    };
+    return { ...shown, server, open, rename: () => shown.r.click(shown.r.parts("button")[0]!), title: () => shown.r.part("bar-start").textContent };
+  }
+
+  const inCell = () => {
+    (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = FakeIntersections;
+    onTestFinished(() => {
+      delete (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver;
+      FakeIntersections.all = [];
+    });
+  };
+
+  it("in a grid cell, reads what was written while it was far once the read under way as it comes near ends", async () => {
+    inCell();
+    const { r, open, rename, title } = await slowOpen("grid");
+    const near = (near: boolean) => FakeIntersections.show(r.part("grid-cell"), near, r);
+    await near(true);
+    await near(false);
+    await rename();
+    await near(true);
+    await open();
+    await eventually(() => expect(title()).toBe("New"));
+  });
+
+  it("reads a conversation written while it is being read once that read ends, so the older answer does not stand", async () => {
+    const { open, rename, title, r } = await slowOpen("grid");
+    await rename();
+    await r.settle();
+    await open();
+    await eventually(() => expect(title()).toBe("New"));
+  });
+
+  it("reads again a conversation hidden and shown while it was being read, once that read ends", async () => {
+    const { r, server, open, title } = await slowOpen("tabs");
+    const choose = (tab: string) => r.click(r.parts("tab").find((each) => each.textContent === tab) as HTMLElement);
+    await choose("Beside");
+    // Another device renames it: nothing here announces that.
+    server.title = "New";
+    await choose("Chat");
+    await open();
+    await eventually(() => expect(title()).toBe("New"));
+  });
+
+  it("in a grid cell, reads nothing more as it comes near once a turn that ended while it was far has read the conversation", async () => {
+    inCell();
+    const events = tail();
+    const held = deferred();
+    let running = true;
+    const rename = buttonOf(mutationCall("/api/chat/conversations/c1", "Rename", empty, { method: "PATCH" }));
+    const { r, calls } = await show(
+      [rename, { type: "grid", cells: [{ columns: 12, compactColumns: 12, content: chat({ operations: [] }) }] }],
+      (call) => {
+        if (call.method === "PATCH") return new Response(null, { status: 204 });
+        if (call.path === "/conversations/c1") return running ? held.promise : json(conversation("c1", "One", false, "t1"));
+        if (call.path === "/conversations/c1/entries") return page([entry("e1", null, "user", "Hi")]);
+        if (call.path === "/turns/t1/events") return events.response();
+        return undefined;
+      },
+      { path: "/?conversation=c1" },
+    );
+    const near = (near: boolean) => FakeIntersections.show(r.part("grid-cell"), near, r);
+    await near(true);
+    await near(false);
+    await r.click(r.parts("button")[0]!);
+    await act(async () => held.resolve(json(conversation("c1", "One", true, "t1"))));
+    await r.settle();
+    running = false;
+    await act(async () => (events.push("1", "turn-end", { reason: "stop" }), events.close()));
+    await r.settle();
+    const made = calls.length;
+    await near(true);
+    expect(calls.slice(made).map((call) => call.path)).toEqual([]);
   });
 
   it("announces the end of a turn whose conversation was switched away from", async () => {

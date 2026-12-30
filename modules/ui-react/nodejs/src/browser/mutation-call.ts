@@ -1,7 +1,7 @@
 import { chartReads, type ChartNodeSpec } from "./chart/chart-spec.js";
 import { createContext } from "react";
 import type { Size } from "../contract/ui-react-controls.js";
-import { addressReads, resolveRefresh, resolveRequest, type AddressWire, type Refresh } from "./address-wire.js";
+import { addressReads, changeKey, resolveRefresh, resolveRequest, type AddressWire, type Refresh } from "./address-wire.js";
 import { readsRoot, type Binding } from "./delegated.js";
 import { multipartBody } from "./multipart-body.js";
 import { documentRoots, extendRoots, type Roots } from "./scope.js";
@@ -102,16 +102,19 @@ const valued = (value: unknown): boolean => value !== undefined && value !== nul
  * The mutation contract's request: the method to the target, a `DELETE` with no
  * body, any other with the input's valued properties minus the consumed ones
  * as JSON, or as `multipart/form-data` where the mutation's `contentType` says
- * so. Whatever the mutation answered is returned; no answer at all is thrown.
+ * so. An `ifMatch` given is the request's own; without one the host adds the
+ * validator kept for the path. Whatever the mutation answered is returned; no
+ * answer at all is thrown.
  */
-export async function requestMutation(host: Host, url: string, mutation: MutationSpec, input: Record<string, unknown>): Promise<Response> {
-  if (mutation.method === "DELETE") return host.fetch(url, { method: "DELETE" });
+export async function requestMutation(host: Host, url: string, mutation: MutationSpec, input: Record<string, unknown>, ifMatch?: string): Promise<Response> {
+  const condition: Record<string, string> = ifMatch === undefined ? {} : { "if-match": ifMatch };
+  if (mutation.method === "DELETE") return host.fetch(url, { method: "DELETE", headers: condition });
   const body = Object.fromEntries(Object.entries(input).filter(([property, value]) => !mutation.consumed.includes(property) && valued(value)));
   if (mutation.contentType === "multipart/form-data") {
     const multipart = multipartBody(body);
-    return host.fetch(url, { method: mutation.method, headers: { "content-type": multipart.contentType }, body: multipart.body });
+    return host.fetch(url, { method: mutation.method, headers: { "content-type": multipart.contentType, ...condition }, body: multipart.body });
   }
-  return host.fetch(url, { method: mutation.method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  return host.fetch(url, { method: mutation.method, headers: { "content-type": "application/json", ...condition }, body: JSON.stringify(body) });
 }
 
 /** Whether a binding reads `result`. */
@@ -192,6 +195,19 @@ type Answered = Reads & Pick<MutationCallSpec, "onFailure">;
 const readsBody = (call: Reads): boolean =>
   readsResult(call.result) || call.onSuccess.some((effect) => effectReads(effect, "result")) || call.mutation.invalidates.some((each) => addressReads(each, "result"));
 
+/**
+ * What a writer keeps of the record its write is made against, as a form does:
+ * asked for the write's own `If-Match` as the request starts, and told of the
+ * answer before it is announced. `path` is the app-relative path written, its
+ * query left out.
+ */
+export interface WriteBasis {
+  /** The `If-Match` of a write of `record`; none leaves it to the validator kept for the path. */
+  ifMatch(method: string, path: string | undefined, record: Record<string, unknown>): string | undefined;
+  /** `result` is the body where something read it. */
+  answered(method: string, path: string | undefined, record: Record<string, unknown>, answer: { status: number | undefined; etag?: string | null; result?: Record<string, unknown> }): void;
+}
+
 /** What one request of a mutation came to, and the status it was answered with: none when nothing answered. */
 interface RequestAnswer {
   outcome: Outcome;
@@ -208,7 +224,7 @@ interface RequestAnswer {
  * follows reads it — the `result` tree, an effect or an invalidation through
  * it — and is then held to the declared answer.
  */
-async function requestOutcome(host: Host, prefix: string, call: Reads, input: Record<string, unknown>, say: Say, placed?: Roots): Promise<RequestAnswer> {
+async function requestOutcome(host: Host, prefix: string, call: Reads, input: Record<string, unknown>, say: Say, placed?: Roots, basis?: WriteBasis): Promise<RequestAnswer> {
   const { mutation } = call;
   const findings = validate(mutation.schema, input);
   if (findings.length > 0) {
@@ -217,12 +233,24 @@ async function requestOutcome(host: Host, prefix: string, call: Reads, input: Re
   const resolved = resolveRequest(mutation.url, extendRoots(placed ?? documentRoots(undefined, {}), { input }, { input: mutation.schema }), "mutation url");
   if (!resolved.ok) return { outcome: { ok: false, error: { code: resolved.error.code, message: resolved.error.message }, input }, status: undefined, unsent: true };
   const target = resolved.address;
+  const path = changeKey(target);
   let response: Response;
   try {
-    response = await requestMutation(host, underMount(prefix, target), mutation, input);
+    response = await requestMutation(host, underMount(prefix, target), mutation, input, basis?.ifMatch(mutation.method, path, input));
   } catch (error) {
     return { outcome: { ok: false, error: unansweredError(error, say), input }, status: undefined };
   }
+  const told = { status: response.status, etag: response.headers.get("etag") };
+  // A refusal is told before its body is read: a 412 has already started the read the next write is made against.
+  if (!response.ok) basis?.answered(mutation.method, path, input, told);
+  const answer = await readAnswer(response, call, input, target, say);
+  if (response.ok) basis?.answered(mutation.method, path, input, { ...told, result: answer.outcome.ok ? answer.outcome.result : undefined });
+  return answer;
+}
+
+/** What a mutation's answer comes to: its body read only when what follows a success reads it, or for why it did not succeed. */
+async function readAnswer(response: Response, call: Reads, input: Record<string, unknown>, target: string, say: Say): Promise<RequestAnswer> {
+  const { mutation } = call;
   const { status } = response;
   if (!response.ok) {
     let body: unknown;
@@ -295,9 +323,10 @@ export class MutationRunner {
    * neither failure is sent; what the write names is read from `input`, and
    * `take`, where given, supplies the record sent when its turn comes. A write
    * dropped behind one that did not succeed is a failure,
-   * `ERR_UI_REQUEST_NOT_SENT`, and its answer is announced by the order.
+   * `ERR_UI_REQUEST_NOT_SENT`, and its answer is announced by the order. A
+   * writer keeping its own validator gives `basis`, keyed by the record sent.
    */
-  async send(call: Reads, input: Record<string, unknown>, env: CallEnvironment, take?: () => Record<string, unknown>): Promise<Outcome> {
+  async send(call: Reads, input: Record<string, unknown>, env: CallEnvironment, take?: () => Record<string, unknown>, basis?: WriteBasis): Promise<Outcome> {
     const { mutation } = call;
     const findings = validate(mutation.schema, input);
     if (findings.length > 0) return { ok: false, error: { code: "ERR_UI_MUTATION_INPUT_INVALID", message: findingText(findings[0], env.say) }, input };
@@ -308,7 +337,7 @@ export class MutationRunner {
       .filter((each) => !addressReads(each, "result"))
       .flatMap((each) => resolveRefresh(each, extendRoots(placed, { input }, { input: mutation.schema }), "mutation invalidates") ?? []);
     const written = await this.order.submit({ method: mutation.method, target: resolved.address, invalidates, record: env.record, also: env.also }, async () => {
-      const { outcome, status, unsent } = await requestOutcome(env.host, env.prefix, call, take ? take() : input, env.say, env.placed);
+      const { outcome, status, unsent } = await requestOutcome(env.host, env.prefix, call, take ? take() : input, env.say, env.placed, basis);
       if (unsent) return { unsent: true, value: outcome };
       return { status, value: outcome, announces: outcome.ok ? answerInvalidations(mutation, outcome, placed) : [] };
     });
@@ -381,6 +410,12 @@ export class MutationRunner {
     const failure = errorSpec(error, "ERR_UI_EFFECT_FAILED");
     env.destinations.store.toast({ text: `${failure.code}: ${failure.message}`, tone: "danger" });
   }
+}
+
+/** The app-relative path a mutation writes for a record, its query left out; none where its url does not resolve. */
+export function writtenPath(mutation: MutationSpec, input: Record<string, unknown>, placed: Roots): string | undefined {
+  const resolved = resolveRequest(mutation.url, extendRoots(placed, { input }, { input: mutation.schema }), "mutation url");
+  return resolved.ok ? changeKey(resolved.address) : undefined;
 }
 
 /** The `invalidates` entries that read `result`, resolved over a success's answer; one that does not resolve is skipped. */

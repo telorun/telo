@@ -455,7 +455,7 @@
   /* Filling. The page is the room: the application as tall as the viewport,
      the page scrolling under the header when what fills it is taller. A
      filling node takes the room its container leaves, filling siblings sharing
-     it; one holding a filling node passes the room on and never scrolls; the
+     it; one holding a filling node in sight passes the room on and never scrolls; the
      last of a chain scrolls inside itself, but never inside a record, an
      answer, a header of its own or a surface sized by its content, which grow
      with what they hold. */
@@ -465,7 +465,7 @@
   [data-telo-part="main"][data-fill="true"] { min-height: 0; }
   [data-telo-part="page"][data-fill="true"] { height: 100%; overflow-y: auto; }
   [data-fill="true"] { flex-grow: 1; flex-shrink: 1; flex-basis: 0; }
-  :is([data-telo-part="page"][data-fill="true"], [data-surface="drawer"]) [data-fill="true"]:not([data-telo-part="chat"], :has([data-fill="true"]), :is([data-surface="inline"], [data-surface="panel"], [data-telo-part="table-row"], [data-telo-part="list-item"], [data-telo-part="card"], [data-telo-part="board-card"], [data-telo-part="calendar-event"], [data-telo-part="timeline-bar"], [data-telo-part="tree-item"], [data-telo-part="grid-cell"], [data-telo-part="mutation-result"], [data-telo-part="mutation-failure"], [data-telo-part="listing-empty"], [data-telo-part="chat-header"], [data-telo-part="aside-actions"]) [data-fill="true"]) { overflow-y: auto; }
+  :is([data-telo-part="page"][data-fill="true"], [data-surface="drawer"]) [data-fill="true"]:not([data-telo-part="chat"], :has([data-fill="true"]:not([hidden] *)), :is([data-surface="inline"], [data-surface="panel"], [data-telo-part="table-row"], [data-telo-part="list-item"], [data-telo-part="card"], [data-telo-part="board-card"], [data-telo-part="calendar-event"], [data-telo-part="timeline-bar"], [data-telo-part="tree-item"], [data-telo-part="grid-cell"], [data-telo-part="mutation-result"], [data-telo-part="mutation-failure"], [data-telo-part="listing-empty"], [data-telo-part="chat-header"], [data-telo-part="aside-actions"]) [data-fill="true"]) { overflow-y: auto; }
   :is([data-telo-part="box"], [data-telo-part="query"], [data-telo-part="fragment"])[data-fill="true"] { display: flex; flex-direction: column; }
   [data-telo-part="grid-cell"][data-fill="true"] { display: flex; flex-direction: column; }
   [data-telo-part="columns"][data-fill="true"] { align-items: stretch; }
@@ -478,6 +478,6 @@
   /* A filling split stretches both halves to its height; a half holding no
      filling node scrolls, and gives the split no height of its own. */
   [data-telo-part="split"][data-fill="true"] { align-items: stretch; }
-  :is([data-telo-part="aside"], [data-telo-part="split-content"])[data-fill="true"]:not([data-state="compact"], :has([data-fill="true"])) { height: 0; min-height: 100%; overflow-y: auto; }
+  :is([data-telo-part="aside"], [data-telo-part="split-content"])[data-fill="true"]:not([data-state="compact"], :has([data-fill="true"]:not([hidden] *))) { height: 0; min-height: 100%; overflow-y: auto; }
   [data-telo-part="chat"][data-fill="true"] { height: auto; }
 }

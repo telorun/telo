@@ -1,0 +1,78 @@
+# Properties of a placed component a place does not hold, or its export does not take: a
+# misspelled member of every root, a root read where nothing binds it, and a literal that
+# does not fit the export's schema.
+kind: Telo.Application
+metadata: { name: InvalidComponentProps }
+imports: { Ui: ../../../../, Desk: ../../acme-desk, DataModel: ../../../../../data-model }
+---
+kind: Telo.JsonSchema
+metadata: { name: Task }
+schema:
+  type: object
+  required: [id]
+  properties: { id: { type: integer }, title: { type: string }, status: { type: string } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Hits }
+schema: { type: object, properties: { hits: { type: integer } } }
+---
+kind: Ui.CollectionSource
+metadata: { name: tasks }
+basePath: /api/tasks
+collection: { kind: DataModel.Collection, model: !ref Task, query: { filters: [], sort: [] } }
+---
+kind: Ui.Listing
+metadata: { name: cells }
+source: !ref tasks
+model: !ref Task
+query: { project: { type: string } }
+layout:
+  kind: Ui.TableLayout
+  columns:
+    - { kind: Ui.ComponentColumn, cell: { kind: Ui.Component, component: !ref Desk.meter, props: { status: !cel "row.nope" } } }
+    - { kind: Ui.ComponentColumn, cell: { kind: Ui.Component, component: !ref Desk.meter, props: { project: !cel "query.nope" } } }
+    - { kind: Ui.ValueColumn, value: !cel "row.title", to: { kind: Ui.Navigate, href: { path: /tasks, queryParams: { project: !cel "query.nope" } } } }
+---
+kind: Ui.Page
+metadata: { name: placed }
+path: /tasks/{id}
+children:
+  - { kind: Ui.Component, component: !ref Desk.meter, props: { status: !cel "params.nope" } }
+  - { kind: Ui.Component, component: !ref Desk.meter, props: { status: !cel "row.status" } }
+  - { kind: Ui.Component, component: !ref Desk.editor, props: { url: /api/a, licenseKey: wrong } }
+  - { kind: Ui.Component, component: !ref Desk.editor, props: { licenseKey: acme-1 } }
+---
+kind: Ui.Form
+metadata: { name: filterForm }
+model: { kind: Telo.JsonSchema, schema: { type: object, properties: { status: { type: string, title: Status } } } }
+fields: [status]
+---
+kind: Ui.QueryView
+metadata: { name: followed }
+query: { kind: Ui.Query, form: !ref filterForm, model: !ref Hits, url: /api/summary }
+content:
+  - { kind: Ui.Component, component: !ref Desk.meter, props: { priority: !cel "data.nope", status: !cel "form.nope" } }
+---
+kind: Ui.QueryView
+metadata: { name: unfollowed }
+query: { kind: Ui.Query, model: !ref Hits, url: /api/summary }
+content:
+  - { kind: Ui.Component, component: !ref Desk.meter, props: { status: !cel "form.status" } }
+loading:
+  - { kind: Ui.Component, component: !ref Desk.meter, props: { priority: !cel "data.hits" } }
+failure:
+  - { kind: Ui.Component, component: !ref Desk.meter, props: { priority: !cel "data.hits" } }
+---
+kind: Ui.Form
+metadata: { name: triage }
+model: { kind: Telo.JsonSchema, schema: { type: object, properties: { title: { type: string, title: Title } } } }
+fields: [title]
+onSubmit:
+  mutation:
+    kind: Ui.Mutation
+    inputModel: { kind: Telo.JsonSchema, schema: { type: object, properties: { title: { type: string } } } }
+    outputModel: !ref Hits
+    url: /api/triage
+  inputs: { title: !cel "values.title" }
+  result: { kind: Ui.Component, component: !ref Desk.meter, props: { priority: !cel "result.nope", status: !cel "input.nope", project: !cel "values.nope" } }
+  failure: { kind: Ui.Component, component: !ref Desk.meter, props: { priority: !cel "result.hits" } }

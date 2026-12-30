@@ -35,7 +35,6 @@ import {
 import type { DefinitionRegistry } from "./definition-registry.js";
 import { aboutDeclaration } from "./placement.js";
 import { FALSE, TRUE, type Condition } from "./presence-condition.js";
-import type { EntryImport } from "./reaching-import.js";
 import { placeByUnionKeysBy } from "./region-part.js";
 import { consumerTargetProblems, reportLead, type HeldReport, type HeldTargets } from "./template-consumer-expansion.js";
 import type { TemplateConsumers } from "./template-consumers.js";
@@ -52,11 +51,6 @@ const SOURCE = "telo-analyzer";
 export interface NestedConsumer {
   readonly declaration: ConditionedDeclaration;
   readonly unionKeys: Keys;
-}
-
-/** An import of the entry's own modules, and where it is present. */
-export interface HeldEntryImport extends EntryImport {
-  readonly holding: Holding;
 }
 
 /** One library instance's own consumers, expanded over the entry's

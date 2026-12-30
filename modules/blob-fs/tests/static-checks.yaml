@@ -4,12 +4,16 @@ metadata:
   version: 1.0.0
   description: |
     What `telo check` says about a blob operation before anything runs: a
-    literal key or media type outside its grammar is refused against the
-    operation's input contract, and a `store` slot takes only a store.
+    literal key or media type outside its grammar and an empty If-Match value
+    are refused against the operation's input contract, a `store` slot takes
+    only a store, a route owes a catch for a code only where it writes the
+    input that raises it, and an If-Match value is never nullable.
 imports: { Assert: ../../assert }
 targets:
   - !ref malformedLiterals
   - !ref nonStore
+  - !ref conditionalCodes
+  - !ref unwrittenConditions
 ---
 kind: Assert.Manifest
 metadata: { name: malformedLiterals }
@@ -21,6 +25,7 @@ expect:
     - { code: CONTRACT_INPUTS_MISMATCH, message: "steps[2].inputs.key" }
     - { code: CONTRACT_INPUTS_MISMATCH, message: "steps[3].inputs.contentType" }
     - { code: CONTRACT_INPUTS_MISMATCH, message: "steps[4].inputs.contentType" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "steps[5].inputs.ifMatch" }
 ---
 kind: Assert.Manifest
 metadata: { name: nonStore }
@@ -28,3 +33,18 @@ source: ./__fixtures__/non-store.yaml
 expect:
   errors:
     - { code: REFERENCE_KIND_MISMATCH }
+---
+kind: Assert.Manifest
+metadata: { name: conditionalCodes }
+source: ./__fixtures__/conditional-codes.yaml
+expect:
+  errors:
+    - { code: UNCOVERED_THROW_CODE, message: "Put can throw 1 code that no catches: entry handles — at this list or any enclosing scope: 'ERR_BLOB_PRECONDITION_FAILED'" }
+    - { code: UNCOVERED_THROW_CODE, message: "Put can throw 1 code that no catches: entry handles — at this list or any enclosing scope: 'ERR_BLOB_TOO_LARGE'" }
+    - { code: UNCOVERED_THROW_CODE, message: "Get can throw 1 code that no catches: entry handles — at this list or any enclosing scope: 'ERR_BLOB_TOO_LARGE'" }
+    - { code: CEL_TYPE_ERROR, message: "routes[3].inputs.ifMatch" }
+---
+kind: Assert.Manifest
+metadata: { name: unwrittenConditions }
+source: ./__fixtures__/unwritten-conditions.yaml
+expect: { errors: [], runs: true }

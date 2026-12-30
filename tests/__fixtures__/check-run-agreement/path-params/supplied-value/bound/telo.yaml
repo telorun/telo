@@ -1,0 +1,12 @@
+# The same library supplied a widget whose `target` is an address, its panel
+# binding `id`.
+kind: Telo.Library
+metadata: { name: BoundBoards }
+imports: { Kinds: ../../kinds }
+resources: { widget: { kind: Kinds.Widget } }
+exports: { resources: [panel] }
+---
+kind: Kinds.Panel
+metadata: { name: panel }
+widget: !ref widget
+props: { target: { path: "/x/{id}", pathParams: { id: a } } }

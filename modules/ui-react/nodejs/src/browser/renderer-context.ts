@@ -2,7 +2,9 @@ import { createContext } from "react";
 import type { Size } from "../contract/ui-react-controls.js";
 import type { Param } from "./collection.js";
 import type { PageAddresses } from "./page-addresses.js";
+import type { ReadAnswer } from "./query-reads.js";
 import { UiError } from "./ui-error.js";
+import type { JsonSchema } from "./validation.js";
 
 /** What every node of one rendered application shares. */
 export interface RendererEnvironment {
@@ -59,6 +61,9 @@ export const TabBarReportContext = createContext<(bar: object, height: number | 
  *  starts no request until it is shown. */
 export const VisibleContext = createContext(true);
 
+/** Whether what is drawn here is near enough to the viewport to send its reads. Being far hides nothing. */
+export const NearContext = createContext(true);
+
 /** Whether the node drawn next is the direct content of a flush split view, whose frame it then does not draw itself. */
 export const EmbeddedContext = createContext(false);
 
@@ -107,5 +112,18 @@ export interface OpenedPageHandle {
 
 export const OpenedPageContext = createContext<OpenedPageHandle | null>(null);
 
-/** The resolved address of the query drawn in, as its last answer was read: what a form starting from that answer starts again on. */
-export const QueryAddressContext = createContext<string | undefined>(undefined);
+/** The query drawn in, as its last answer was read. */
+export interface DrawnQuery {
+  /** Its resolved address: what a form starting from the answer starts again on. */
+  address: string;
+  /** The app-relative path read, its query left out; none for an address leaving the application. */
+  path?: string;
+  /** The model of what it answers. */
+  schema: JsonSchema;
+  /** The answer drawn. */
+  answer: ReadAnswer;
+  /** The newest answer at that address, drawn or not. */
+  latest(): ReadAnswer;
+}
+
+export const DrawnQueryContext = createContext<DrawnQuery | undefined>(undefined);

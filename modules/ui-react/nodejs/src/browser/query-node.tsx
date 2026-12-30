@@ -6,12 +6,12 @@ import { fillAttribute, styleAttribute } from "./bindings.js";
 import { bodyReads, resolveBody, type BodyTemplate } from "./body-template.js";
 import { FormRecordsContext, useFormRoot } from "./form-records.js";
 import { useHeldRead } from "./held-read.js";
-import { ResponseWatchContext, useHost, type ResponseWatcher } from "./host.js";
+import { ResponseWatchContext, useHost, useHostStore, type ResponseWatcher } from "./host.js";
 import { Nodes, type SpecNode } from "./nodes.js";
 import { queryRoot } from "./query-root.js";
 import { LastRead } from "./last-read.js";
-import { type AskedNow, type QueryRequest, type QueryTerms, type ReadState } from "./query-reads.js";
-import { QueryAddressContext, RendererContext, RootsContext, underMount, VisibleContext } from "./renderer-context.js";
+import { QueryReads, type AskedNow, type QueryRequest, type QueryTerms, type ReadState } from "./query-reads.js";
+import { DrawnQueryContext, RendererContext, RootsContext, underMount, VisibleContext, type DrawnQuery } from "./renderer-context.js";
 import { extendRoots, withoutRoots, type Roots } from "./scope.js";
 import { REQUEST_ERROR_SCHEMA, type RequestError } from "./ui-error.js";
 import type { ChartNodeSpec } from "./chart/chart-spec.js";
@@ -49,8 +49,8 @@ function asked(spec: QuerySpec, scope: Roots, prefix: string): { resolved: Resol
  * the node's first, `failure` when the read does not succeed — laid out as a
  * box lays out its children. Every node naming the same query and resolving to
  * the same request draws from one read; a node whose request changes keeps
- * drawing its last answer until the new one is in. A failed read of the same
- * request keeps the content drawn, the failure and when it was read beneath it,
+ * drawing its last answer until the new one is in, and one coming back into
+ * sight reads again, drawing it meanwhile. A failed read of the same request keeps the content drawn, the failure and when it was read beneath it,
  * unless the failure says the viewer may no longer see it; any other failed
  * read takes the content out of sight until an answer comes. `failure` reads `data`: what `content`
  * stands drawn over, null where it does not. A query naming a form reads its settled, valid record as
@@ -59,6 +59,7 @@ function asked(spec: QuerySpec, scope: Roots, prefix: string): { resolved: Resol
  */
 export function QueryNode({ node }: { node: SpecNode }) {
   const host = useHost();
+  const reads = useHostStore().queries;
   const { prefix } = useContext(RendererContext);
   const outer = useContext(RootsContext);
   const visible = useContext(VisibleContext);
@@ -91,19 +92,27 @@ export function QueryNode({ node }: { node: SpecNode }) {
   const terms: QueryTerms = { id: spec.id, schema: spec.schema, reloadOn: spec.reloadOn, ...(spec.reloadEvery === undefined ? {} : { reloadEvery: spec.reloadEvery }) };
   const { state, drawn, withdrawn, own } = useHeldRead(terms, asking?.request, asking !== undefined && asking.request === undefined, now);
   const last = useRef<ReadState>(undefined);
-  // The address the drawn answer was read at: it moves with the answer, not with the request.
-  const answeredAt = useRef<string>(undefined);
+  // The request the drawn answer was read by: it moves with the answer, not with the request.
+  const answeredAt = useRef<{ key: string; address: string; path?: string }>(undefined);
   // The record of the followed form the drawn answer was read for: one snapshot per answer, never a newer settled record.
   const answeredFor = useRef<{ record: Record<string, unknown> | undefined; schema: unknown }>({ record: undefined, schema: undefined });
   if (state?.outcome !== undefined) {
     if (last.current !== state) answeredFor.current = { record: state.form ?? form, schema: followed?.schema };
     last.current = state;
-    answeredAt.current = asking?.request?.url;
+    const request = asking?.request;
+    const key = request && QueryReads.keyOf(spec.id, request);
+    if (key !== undefined && answeredAt.current?.key !== key) answeredAt.current = { key, address: request!.url, path: request!.changeAt };
   }
 
   const unauthorized = spec.reloadOn.includes("unauthorized");
   const inside = useMemo<readonly ResponseWatcher[]>(() => (unauthorized ? [own, ...watchers] : watchers), [unauthorized, watchers, own]);
-  const data = drawn?.data;
+  const answer = drawn?.answer;
+  const data = answer?.data;
+  const drawnAt = answeredAt.current;
+  const drawnQuery = useMemo<DrawnQuery | undefined>(
+    () => (drawnAt === undefined || answer === undefined ? undefined : { address: drawnAt.address, path: drawnAt.path, schema: spec.schema, answer, latest: () => reads.state(drawnAt.key)?.answer ?? answer }),
+    [reads, drawnAt, spec.schema, answer],
+  );
   const { record: drawnForm, schema: drawnFormSchema } = answeredFor.current;
   const contentRoots = useMemo(
     () =>
@@ -134,9 +143,9 @@ export function QueryNode({ node }: { node: SpecNode }) {
           <div style={{ display: withdrawn ? "none" : "contents" }}>
             <VisibleContext.Provider value={visible && !withdrawn}>
               <RootsContext.Provider value={contentRoots}>
-                <QueryAddressContext.Provider value={answeredAt.current}>
+                <DrawnQueryContext.Provider value={drawnQuery}>
                   <Nodes nodes={node.content} />
-                </QueryAddressContext.Provider>
+                </DrawnQueryContext.Provider>
               </RootsContext.Provider>
             </VisibleContext.Provider>
           </div>
@@ -147,7 +156,7 @@ export function QueryNode({ node }: { node: SpecNode }) {
           </RootsContext.Provider>
         )}
         {failed && (
-          <RootsContext.Provider value={extendRoots(scope, { error: failure, data: stale?.data ?? null }, { error: REQUEST_ERROR_SCHEMA, data: { ...spec.schema, type: ["object", "null"] } })}>
+          <RootsContext.Provider value={extendRoots(scope, { error: failure, data: stale?.answer?.data ?? null }, { error: REQUEST_ERROR_SCHEMA, data: { ...spec.schema, type: ["object", "null"] } })}>
             <Nodes nodes={node.failure} />
           </RootsContext.Provider>
         )}

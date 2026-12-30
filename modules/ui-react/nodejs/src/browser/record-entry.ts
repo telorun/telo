@@ -1,6 +1,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { clockBindings, useClockSite } from "./clock-site.js";
 import { pageMoment } from "./date-range-control.js";
+import type { Entering, Over } from "./edit-record.js";
 import { presetNames, startingPreset } from "./date-range-entry.js";
 import {
   keepable,
@@ -21,6 +22,7 @@ import {
   enteredRecord,
   enteredValues,
   fieldFindings,
+  heldControls,
   heldSchema,
   hiddenFindings,
   keptRecord as keptOf,
@@ -30,6 +32,7 @@ import {
   placeKeys,
   rangeEntry,
   requiredEnds,
+  shownEntering,
   shownFields,
   type EnteredValues,
   type Field,
@@ -122,8 +125,9 @@ const keptText = (value: unknown): string => JSON.stringify(value) ?? "";
  * entries sharing its key and a place to keep it — the address, or one store —
  * hold each kept property as one value: a change one makes is followed by
  * every other mounted, except one editing a record, which starts from that record.
+ * Entered `overOf` a stored record, a field left alone holds that record's value.
  */
-export function useRecordEntry(entry: EntrySpec, initial?: Record<string, unknown>, fresh = false, held?: EnteredValues) {
+export function useRecordEntry(entry: EntrySpec, initial?: Record<string, unknown>, fresh = false, held?: EnteredValues, overOf?: (started: EnteredValues) => Over) {
   const host = useHost();
   const store = useHostStore();
   const { prefix } = useContext(RendererContext);
@@ -135,28 +139,32 @@ export function useRecordEntry(entry: EntrySpec, initial?: Record<string, unknow
   const defaultOf = (field: Field) => viewerDefault(store, prefix, field);
   const { parameters } = entry;
   /** The record it starts from with neither the address nor the store: the one it edits, else a new record. */
-  const starting = (): Record<string, unknown> => (initial ? (fresh ? { ...newRecord(schema, fields, defaultOf), ...initial } : initial) : newRecord(schema, fields, defaultOf));
+  const startingFrom = (record = initial): Record<string, unknown> => (record && !fresh ? record : { ...newRecord(schema, fields, defaultOf), ...record });
+  const starting = () => startingFrom();
   /** A record with each property the address holds in the form's parameters read from it. */
   const addressed = (record: Record<string, unknown>) => (parameters ? readParameters({ schema, fields, parameters }, store.snapshot().location.search, record).record : record);
   const started = useMemo(() => {
     if (held) {
       const inAddress = parameters ? fields.filter((field) => Object.hasOwn(parameters, field.property)) : [];
-      return { values: inAddress.length > 0 ? { ...held, ...enteredValues(schema, inAddress, addressed(starting())) } : held, stale: false };
+      return { stored: held, values: inAddress.length > 0 ? { ...held, ...enteredValues(schema, inAddress, addressed(starting())) } : held, stale: false };
     }
     const start = startRecord(entry, initial, host.location.search, storedAt, fresh, defaultOf);
-    return { values: enteredValues(schema, fields, addressed(start.record)), stale: start.stale };
+    const stored = enteredValues(schema, fields, start.record);
+    // What the address says is a change of the record it starts from.
+    return { stored, values: parameters ? enteredValues(schema, fields, addressed(start.record)) : stored, stale: start.stale };
   }, []);
   const [values, setValues] = useState<EnteredValues>(started.values);
   const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
   const [served, setServed] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string>();
 
-  const shown = shownFields(schema, fields, values, roots, groups);
+  const over = overOf?.(started.stored);
+  const shown = shownFields(schema, fields, values, roots, groups, over);
   // Which fields are drawn is this place's: each field's and group's `visible`, over `values`.
   const visibleReads = useMemo(() => clockBindings([fields.map((field) => field.visible), groups.map((group) => group.visible)]), [fields, groups]);
-  useClockSite(visibleReads.length > 0, () => shownFields(schema, fields, values, roots, groups).map((field) => field.property).join("\u0000"));
-  const record = enteredRecord(schema, shown, values, {}, roots);
-  const live = fieldFindings(schema, shown, record, values, say, roots);
+  useClockSite(visibleReads.length > 0, () => shownFields(schema, fields, values, roots, groups, over).map((field) => field.property).join("\u0000"));
+  const record = enteredRecord(schema, shown, values, {}, roots, over);
+  const live = fieldFindings(schema, shown, record, values, say, roots, over);
   const errors: Record<string, string> = {};
   for (const place of placeKeys(shown, [], values)) {
     const message = served[place] ?? (touched.has(place) ? live[place] : undefined);
@@ -218,12 +226,24 @@ export function useRecordEntry(entry: EntrySpec, initial?: Record<string, unknow
     });
   }, [state.key]);
 
+  /** Nothing is touched, and a server's word on it is gone; the values stay. */
+  const clearFindings = () => {
+    setTouched(new Set());
+    setServed({});
+    setFormError(undefined);
+  };
+
   return {
     schema,
     groups,
     values,
     shown,
     record,
+    over,
+    /** What the controls hold by themselves, every field's, a hidden one included. */
+    controls: heldControls(schema, fields, values, roots),
+    /** What the fields drawn now enter. */
+    entering: (): Entering => shownEntering(schema, shown, values, roots, over),
     errors,
     /** What is wrong with the record now, by place, touched or not. */
     findings: live,
@@ -231,7 +251,7 @@ export function useRecordEntry(entry: EntrySpec, initial?: Record<string, unknow
     formError,
     roots: extendRoots(roots, { values: record }, { values: schema }),
     /** The record as it is sent at this moment: a period held by a preset's name is resolved again. */
-    recordNow: (): Record<string, unknown> => recordNow(schema, shown, values, roots) ?? record,
+    recordNow: (): Record<string, unknown> => recordNow(schema, shown, values, roots, over) ?? record,
     /** Change one field's value — `within` names the nested field an object field changed at; `how` is the field's own, read by the form, not here —: it is touched, and a server's word on it is gone. */
     change(property: string, next: unknown, how?: ChangeKind, within: string[] = []) {
       const places = [placeKey([property, ...within]), placeKey([property])];
@@ -245,21 +265,22 @@ export function useRecordEntry(entry: EntrySpec, initial?: Record<string, unknow
       });
     },
     /** Hold the record to the model before it is sent: every field counts as
-     *  touched, and a hidden required property blocks it under the form. */
-    check(held: Record<string, unknown> = {}): { ok: true; record: Record<string, unknown> } | { ok: false } {
+     *  touched, and a hidden required property blocks it under the form.
+     *  `controls` is what the controls hold as they are sent now. */
+    check(held: Record<string, unknown> = {}): { ok: true; record: Record<string, unknown>; controls: Record<string, unknown> } | { ok: false } {
       setTouched(new Set(placeKeys(fields, [], values)));
       const hidden = fields.filter((field) => !shown.includes(field));
       const now = valuesNow(schema, shown, values);
-      const sent = enteredRecord(schema, shown, now, held, roots);
-      const invalid = fieldFindings(schema, shown, sent, now, say, roots);
-      const unshown = [...hiddenFindings(schema, hidden, sent, say, (label) => text(label)), ...nestedHiddenFindings(shown, sent, values, say, (label) => text(label), roots)];
+      const sent = enteredRecord(schema, shown, now, held, roots, over);
+      const invalid = fieldFindings(schema, shown, sent, now, say, roots, over);
+      const unshown = [...hiddenFindings(schema, hidden, sent, say, (label) => text(label)), ...nestedHiddenFindings(shown, sent, values, say, (label) => text(label), roots, over)];
       if (Object.keys(invalid).length > 0 || unshown.length > 0) {
         setFormError(unshown.length > 0 ? unshown.join(" ") : undefined);
         return { ok: false };
       }
       setFormError(undefined);
       setServed({});
-      return { ok: true, record: sent };
+      return { ok: true, record: sent, controls: heldControls(schema, fields, now, roots) };
     },
     /** A refusal: the issues naming a field land on it, the rest under the form. */
     refuse(byField: Record<string, string>, other: string[]) {
@@ -277,7 +298,11 @@ export function useRecordEntry(entry: EntrySpec, initial?: Record<string, unknow
     /** The values the form starts again from: the record given, else the one it
      *  edits, else a new record, under what the address holds of its parameters. */
     restarted(record?: Record<string, unknown>): EnteredValues {
-      return enteredValues(schema, fields, addressed(record ?? starting()));
+      return enteredValues(schema, fields, addressed(startingFrom(record)));
+    },
+    /** What the fields show of a record as it is stored, the address left out: what it says is a change of the record. */
+    asStored(record?: Record<string, unknown>): EnteredValues {
+      return enteredValues(schema, fields, startingFrom(record));
     },
     /** Take these values from the page's address: what it says is not the viewer's entry, so nothing counts as touched. */
     follow(next: EnteredValues) {
@@ -296,10 +321,9 @@ export function useRecordEntry(entry: EntrySpec, initial?: Record<string, unknow
     /** Start again from these values, nothing touched. */
     reset(next: EnteredValues) {
       setValues(next);
-      setTouched(new Set());
-      setServed({});
-      setFormError(undefined);
+      clearFindings();
     },
+    clearFindings,
   };
 }
 

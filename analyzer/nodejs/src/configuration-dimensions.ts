@@ -301,8 +301,9 @@ export function describeDimensionValues(dimension: Dimension, values: readonly u
   return `${dimension.key} is ${named.join(" or ")}${absent ? ` (or ${dimension.input}.${dimension.name} is absent)` : ""}`;
 }
 
-/** The label of a cover ({@link ConditionSpace.cover}) over `dimensions`. */
-export function describeBlocks(blocks: readonly ConditionBlock[], dimensions: readonly Dimension[]): string {
+/** Each block of a cover ({@link ConditionSpace.cover}) over `dimensions`, as a
+ *  label clause names it. */
+export function describeClauses(blocks: readonly ConditionBlock[], dimensions: readonly Dimension[]): string[] {
   const clauses: string[] = [];
   for (const block of blocks) {
     const parts: string[] = [];
@@ -312,6 +313,12 @@ export function describeBlocks(blocks: readonly ConditionBlock[], dimensions: re
     }
     if (parts.length > 0) clauses.push(parts.join(" and "));
   }
+  return clauses;
+}
+
+/** The label of a cover over `dimensions`. */
+export function describeBlocks(blocks: readonly ConditionBlock[], dimensions: readonly Dimension[]): string {
+  const clauses = describeClauses(blocks, dimensions);
   return clauses.length === 0 ? "" : `(when ${clauses.join("; or when ")})`;
 }
 

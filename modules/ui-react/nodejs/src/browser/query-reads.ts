@@ -1,6 +1,6 @@
 import { liveMilliseconds } from "./ambient-roots.js";
 import type { ResponseWatcher } from "./host.js";
-import { NO_READER, type Reader, type Validators } from "./validators.js";
+import { NO_READER, strongEtag, type Reader, type Validators } from "./validators.js";
 import { findingText, type Say } from "./texts.js";
 import { ReloadTimer } from "./timed-reload.js";
 import { requestErrorOf, unansweredError, withdraws, type RequestError } from "./ui-error.js";
@@ -31,12 +31,18 @@ export interface QueryRequest {
   mount?: string;
 }
 
-export type Outcome = { ok: true; data: Record<string, unknown> } | { ok: false; error: RequestError };
+/** One answer that succeeded: the record read, and the strong `ETag` a `GET` was answered with; none when it had none. */
+export interface ReadAnswer {
+  readonly data: Record<string, unknown>;
+  readonly etag?: string;
+}
+
+export type Outcome = { ok: true; answer: ReadAnswer } | { ok: false; error: RequestError };
 
 /** What one read holds: its last outcome, and the last answer that succeeded with the page's time it arrived at, in milliseconds. */
 export interface ReadState {
   outcome?: Outcome;
-  data?: Record<string, unknown>;
+  answer?: ReadAnswer;
   readAt?: number;
   /** The record of the form the query follows, as that answer was asked for it. */
   form?: Record<string, unknown>;
@@ -48,8 +54,8 @@ export interface ReadState {
 const MOUNT_PATH_HEADER = "Telo-Mount-Path";
 
 /** Whether a failed read leaves its last answer on show: it answered the same request before, and nothing withdrew it since. */
-export const keepsAnswer = (state: ReadState | undefined): state is ReadState & { data: Record<string, unknown>; readAt: number } =>
-  state?.outcome?.ok === false && state.data !== undefined && !state.withdrawn;
+export const keepsAnswer = (state: ReadState | undefined): state is ReadState & { answer: ReadAnswer; readAt: number } =>
+  state?.outcome?.ok === false && state.answer !== undefined && !state.withdrawn;
 
 /** A request as it is asked at one moment, over the record of the form it follows: a period held by its name is another one a minute later, and the same question. */
 export interface AskedNow {
@@ -61,6 +67,8 @@ export interface AskedNow {
 export interface Holder {
   /** Whether the node is shown. */
   visible: boolean;
+  /** Whether the node is far from the viewport, where it sends nothing and is still shown. */
+  far?: boolean;
   /** What the node is drawn inside: told each response its read gets. */
   watchers: readonly ResponseWatcher[];
   /** The node's own watcher, given to what it draws; never told of its own read. */
@@ -84,10 +92,10 @@ class Read {
   controller?: AbortController;
   /** A trigger arrived while a read was in flight: read once more after it. */
   again = false;
-  /** A trigger arrived while no holder was shown — the first read included. */
+  /** To be read once a holder is in view: never read yet, every holder was hidden since, or a trigger arrived while all were far. */
   wanted = true;
   timer?: ReloadTimer;
-  /** The read's hold on its path's validator, told whether a holder is shown. */
+  /** The read's hold on its path's validator, told whether a holder is in view. */
   reader: Reader = NO_READER;
   readonly stops: (() => void)[] = [];
 
@@ -102,6 +110,12 @@ class Read {
     return false;
   }
 
+  /** A holder the read may send for: shown, and not far. */
+  get inView(): Holder | undefined {
+    for (const holder of this.holders) if (holder.visible && !holder.far) return holder;
+    return undefined;
+  }
+
   /** The texts of a shown holder, else of any. */
   get say(): Say {
     const holders = [...this.holders];
@@ -112,8 +126,10 @@ class Read {
 /**
  * Every query read of one application: one read per query and resolved
  * request, shared by every node drawing it. A read is held while a mounted node
- * resolves to it, reads only while one of them is shown, and is dropped — its
- * request in flight aborted — when the last lets go. At most one request is in
+ * resolves to it, sends only while one of them is in view — again each time one
+ * is shown after all were hidden, and as one comes near after a trigger that
+ * arrived while all were far — and is dropped, its request in flight aborted, when the
+ * last lets go. At most one request is in
  * flight per read; any number of triggers during it cause exactly one more.
  */
 export class QueryReads {
@@ -166,7 +182,7 @@ export class QueryReads {
     return () => this.release(held, holder);
   }
 
-  /** Say that a holder was shown or hidden. */
+  /** Say that a holder was shown or hidden, or went far or came near. */
   shown(holder: Holder): void {
     const read = this.holding.get(holder);
     if (read) this.follow(read);
@@ -182,7 +198,7 @@ export class QueryReads {
   private arm(read: Read): void {
     const { terms, request } = read;
     if (request.changeAt !== undefined) {
-      // The validator of the path is kept as long as the read is, and sent while a holder is shown.
+      // The validator of the path is kept as long as the read is, and sent while a holder is in view.
       read.reader = this.validators.hold(request.changeAt);
       read.stops.push(() => read.reader.release());
       read.stops.push(this.onChanged(request.changeAt, () => this.run(read)));
@@ -194,20 +210,22 @@ export class QueryReads {
       read.timer = new ReloadTimer(
         terms.reloadEvery,
         () => read.controller !== undefined,
-        () => this.run(read),
+        // A tick while far is only remembered: nothing announced a change, so the validator stays.
+        () => (read.inView ? this.run(read) : void (read.wanted = true)),
       );
     }
   }
 
-  /** Bring a read up to its holders: its timer runs while one is shown, and a trigger that waited is read. */
+  /** Bring a read up to its holders: its timer runs while one is shown, and what is wanted is read once one is in view. */
   private follow(read: Read): void {
-    read.reader.show(read.shown);
+    read.reader.show(read.inView !== undefined);
     if (!read.shown) {
       read.timer?.stop();
+      read.wanted = true;
       return;
     }
     read.timer?.start();
-    if (read.wanted) this.run(read);
+    if (read.wanted && read.inView) this.run(read);
   }
 
   private release(read: Read, holder: Holder): void {
@@ -222,9 +240,9 @@ export class QueryReads {
 
   private run(read: Read): void {
     if (this.reads.get(read.key) !== read) return;
-    if (!read.shown) {
+    if (!read.inView) {
       read.wanted = true;
-      // Read again only once shown: until then what it kept does not describe the record, unless a reader of the path is shown.
+      // Read again only once in view: until then what it kept does not describe the record, unless a reader of the path is.
       if (read.request.changeAt !== undefined) this.validators.forget(read.request.changeAt);
       return;
     }
@@ -236,7 +254,7 @@ export class QueryReads {
     const controller = new AbortController();
     read.controller = controller;
     const answered = read.request.changeAt === undefined ? () => {} : this.validators.started(read.request.changeAt);
-    const asked = [...read.holders].find((holder) => holder.visible)?.now?.();
+    const asked = read.inView.now?.();
     const settled = this.answer(read, asked?.request ?? read.request, controller.signal, read.say).catch(
       (error): Outcome => ({
         ok: false,
@@ -247,7 +265,7 @@ export class QueryReads {
       try {
         if (controller.signal.aborted || this.reads.get(read.key) !== read) return;
         read.controller = undefined;
-        read.state = outcome.ok ? { outcome, data: outcome.data, readAt: liveMilliseconds(), ...(asked ? { form: asked.form } : {}) } : { ...read.state, outcome, ...(withdraws(outcome.error.status) ? { withdrawn: true } : {}) };
+        read.state = outcome.ok ? { outcome, answer: outcome.answer, readAt: liveMilliseconds(), ...(asked ? { form: asked.form } : {}) } : { ...read.state, outcome, ...(withdraws(outcome.error.status) ? { withdrawn: true } : {}) };
         for (const listener of [...(this.listeners.get(read.key) ?? [])]) listener();
         if (read.again) {
           read.again = false;
@@ -292,7 +310,7 @@ export class QueryReads {
     if (answer === null || typeof answer !== "object" || Array.isArray(answer)) return invalid(say("answerNotObject"));
     const findings = validate(read.terms.schema, answer, [], { formats: false });
     if (findings.length > 0) return invalid(say("answerNotModel", { detail: findingText(findings[0], say) }));
-    return { ok: true, data: answer as Record<string, unknown> };
+    return { ok: true, answer: { data: answer as Record<string, unknown>, etag: method === "GET" ? strongEtag(response.headers.get("etag")) : undefined } };
   }
 
   /** Tell what the read's nodes are drawn inside of its response, once each — never a node drawing this read. */

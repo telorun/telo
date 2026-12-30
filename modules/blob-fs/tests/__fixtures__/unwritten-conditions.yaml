@@ -1,0 +1,35 @@
+kind: Telo.Application
+metadata:
+  name: BlobUnwrittenConditionsFixture
+  version: 1.0.0
+  description: |
+    Fixture of tests/static-checks.yaml: routes whose blob call writes no input
+    that raises a code, with and without catches naming them.
+imports: { BlobFs: ../../, Http: ../../../http-server }
+variables:
+  root:
+    env: BLOB_FS_FIXTURE_ROOT
+    type: string
+    x-telo-type: Telo.HostPath
+    default: modules/blob-fs/tests/__fixtures__/scratch-static
+---
+kind: BlobFs.Store
+metadata: { name: store }
+root: !cel "variables.root"
+---
+kind: Http.Api
+metadata: { name: documents }
+routes:
+  # Neither optional input is written, so no code can arise and none is owed.
+  - request: { path: /plain, method: PUT }
+    inputs: { key: a, content: !cel "bytes('x')", contentType: text/plain }
+    handler: { kind: BlobFs.Put, store: !ref store }
+    returns: [{ status: 204 }]
+  # A catch may name a code the call as written cannot raise.
+  - request: { path: /caught, method: PUT }
+    inputs: { key: a, content: !cel "bytes('x')", contentType: text/plain }
+    handler: { kind: BlobFs.Put, store: !ref store }
+    returns: [{ status: 204 }]
+    catches:
+      - { when: !cel "error.code == 'ERR_BLOB_TOO_LARGE'", status: 413, content: { application/problem+json: {} } }
+      - { when: !cel "error.code == 'ERR_BLOB_PRECONDITION_FAILED'", status: 412, content: { application/problem+json: {} } }

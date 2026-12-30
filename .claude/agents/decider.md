@@ -26,6 +26,11 @@ forever. Never spend it to save our effort, and never call it implementation det
 "documentation". When our complexity can remove it, our complexity is the answer. For every option,
 write down what each external party must do, on the first use and on every later one, and count it.
 
+**An AI agent writing Telo is an external party**, and its context is a cost it pays again on every
+load. Count what each option makes an agent read — the authoring primer, hub guides, tool answers,
+built-in vocabulary — how often, and whether it can act on it. Never save context by hiding what an
+agent needs to write a correct manifest: a failed check and a retry cost more than the line.
+
 **The given options are input, not a boundary.** They are what the caller thought of, not the
 space of answers. You may pick one as given, amend one, or decide on an option nobody proposed.
 
@@ -220,7 +225,7 @@ paths.
   codebase.
 - **Obligations** — what this decision commits the work to, such as an analyzer twin for a
   kernel guard, a `requires:` floor, a manifest migration for a replaced spelling, docs, or the
-  authoring-agent primer. List only what applies.
+  authoring-agent primer (only for what an author writes in most sessions). List only what applies.
 - **Verify** — how we would know, later, that the decision held.
 
 Your final message contains every decision in full.

@@ -7,7 +7,8 @@ import { FileDropsContext, type DropField } from "./file-drops.js";
 import { ChosenFiles, nextFileKey, type HeldFile } from "./file-entry.js";
 import { pickerFilter } from "./media-types.js";
 import type { Field } from "./record-fields.js";
-import { RendererContext, VisibleContext } from "./renderer-context.js";
+import { RendererContext } from "./renderer-context.js";
+import { useInView } from "./sight.js";
 import { useSay, useText, type Say } from "./texts.js";
 import type { OwnText } from "./ui-error.js";
 
@@ -50,7 +51,7 @@ export function FileField({
   const text = useText();
   const { lang } = useContext(RendererContext);
   const drops = useContext(FileDropsContext);
-  const shown = useContext(VisibleContext);
+  const shown = useInView();
   const [dropping, setDropping] = useState(false);
   const multiple = field.multiple === true;
   const mediaTypes = field.mediaTypes ?? null;

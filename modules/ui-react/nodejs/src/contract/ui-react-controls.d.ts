@@ -434,7 +434,7 @@ export interface TabsProps {
   /** Whether the tabs fill the room they are in: the root and the shown panel then carry `data-fill="true"`. */
   fill: boolean;
   onChange(value: string): void;
-  /** The chosen tab's content, drawn in its panel. */
+  /** The chosen tab's content, and out of sight that of every tab chosen before: drawn in the one panel, which stays mounted as the choice changes. */
   children: ReactNode;
 }
 

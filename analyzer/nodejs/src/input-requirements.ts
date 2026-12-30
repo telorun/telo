@@ -459,22 +459,7 @@ function importRequirements(
         }
         return dimension.projection === "presence" ? { fact: PRESENT } : undefined;
       }
-      const block = (importDoc as Record<string, any>)[dimension.input];
-      const written = block && typeof block === "object" ? block[dimension.name] : undefined;
-      const value = written === undefined ? dimension.declaration.default : written;
-      if (!isTaggedSentinel(value)) {
-        if (dimension.projection === "presence") return { fact: value === null || value === undefined ? ABSENT : PRESENT };
-        if (dimension.projection === "member") {
-          const member = memberOfValue(dimension.declaration, value, dimension.member!);
-          return member === undefined ? undefined : { fact: member };
-        }
-        return { fact: value ?? null };
-      }
-      const source = (value as { engine?: string; source?: string }).source?.trim();
-      const chain = /^(variables|secrets)\.([A-Za-z_][A-Za-z0-9_]*)$/.exec(source ?? "");
-      if (!chain || (value as { engine?: string }).engine !== "cel") return undefined;
-      const key = dimension.projection === "member" ? `${chain[0]}.${dimension.member}` : chain[0]!;
-      return keys.has(key) ? { key } : undefined;
+      return suppliedInputMeaning(dimension, (importDoc as Record<string, any>)[dimension.input], keys);
     };
     const byKey = new Map(library.dimensions.map((d) => [d.key, d]));
     const carry = (condition: Condition) =>
@@ -497,6 +482,33 @@ function importRequirements(
     }
   }
   return out;
+}
+
+/** What an import says of the library's `variables:` / `secrets:` dimension
+ *  `dimension`, `block` being what it writes of that block and `keys` the
+ *  importer's dimensions: a literal, or the entry's default where it writes
+ *  none, is a fact; a bare chain to one of the importer's dimensions is that
+ *  dimension; anything else decides nothing. */
+export function suppliedInputMeaning(
+  dimension: Dimension,
+  block: unknown,
+  keys: ReadonlySet<string>,
+): { key: string } | { fact: unknown } | undefined {
+  const written = block && typeof block === "object" ? (block as Record<string, unknown>)[dimension.name] : undefined;
+  const value = written === undefined ? dimension.declaration.default : written;
+  if (!isTaggedSentinel(value)) {
+    if (dimension.projection === "presence") return { fact: value === null || value === undefined ? ABSENT : PRESENT };
+    if (dimension.projection === "member") {
+      const member = memberOfValue(dimension.declaration, value, dimension.member!);
+      return member === undefined ? undefined : { fact: member };
+    }
+    return { fact: value ?? null };
+  }
+  const source = (value as { engine?: string; source?: string }).source?.trim();
+  const chain = /^(variables|secrets)\.([A-Za-z_][A-Za-z0-9_]*)$/.exec(source ?? "");
+  if (!chain || (value as { engine?: string }).engine !== "cel") return undefined;
+  const key = dimension.projection === "member" ? `${chain[0]}.${dimension.member}` : chain[0]!;
+  return keys.has(key) ? { key } : undefined;
 }
 
 /** What one library requires of its needs, as conditions over its own

@@ -1,0 +1,12 @@
+# The widget of `supplied-value/`, supplied to a library whose panel binds `id`.
+kind: Telo.Application
+metadata: { name: SuppliedValueCleanApp }
+imports:
+  Kinds: ./kinds
+  Boards: { source: ./supplied-value/bound, resources: { widget: !ref meter } }
+---
+kind: Kinds.Widget
+metadata: { name: meter }
+props:
+  kind: Telo.JsonSchema
+  schema: { type: object, properties: { target: { $ref: "telo://Kinds/Address" } } }

@@ -1,5 +1,5 @@
 {
-  "description": "When a form's entered values settle, what its `form` root holds, and when its `autosave` sends a write: the settle rule, the settled valid record, and the send, hold, coalesce, baseline and reread rules. Each row is a sequence of steps; a step names what happened and what is expected right after it.",
+  "description": "When a form's entered values settle, what its `form` root holds, and when its `autosave` sends a write: the settle rule, the settled valid record, and the send, hold, coalesce, baseline, reread, refusal and flush rules. Each row is a sequence of steps; a step names what happened and what is expected right after it. An `autosave` row's `start` is the record the form holds as it starts, and its `stored` the record saved where that differs. A `reread` step's `addressed` says what the form holds differs from the record read by the page's address alone.",
   "rows": [
     {
       "name": "a choice settles at once",
@@ -369,6 +369,250 @@
         { "reread": { "title": "A", "body": "y" }, "state": "submitting" },
         { "change": { "title": "B", "body": "y" }, "how": "choice", "state": "submitting" },
         { "answer": "acknowledged", "sent": [{ "title": "B", "body": "y" }] },
+        { "answer": "acknowledged", "state": "idle", "unsaved": false }
+      ]
+    },
+    {
+      "name": "a change held behind a refused write is not sent",
+      "kind": "autosave",
+      "schema": { "type": "object", "properties": { "title": { "type": "string" }, "body": { "type": "string" } } },
+      "start": { "title": "A", "body": "x" },
+      "debounce": 0,
+      "steps": [
+        { "change": { "title": "B", "body": "x" }, "how": "choice", "sent": [{ "title": "B", "body": "x" }] },
+        { "change": { "title": "C", "body": "x" }, "how": "choice" },
+        { "answer": "refused", "state": "error", "unsaved": true },
+        { "elapse": 60000, "state": "error", "unsaved": true }
+      ]
+    },
+    {
+      "name": "while a save would overwrite the change it was refused for, nothing goes but by the retry, which sends the newest record; the next change saves as usual",
+      "kind": "autosave",
+      "schema": { "type": "object", "properties": { "title": { "type": "string" }, "body": { "type": "string" } } },
+      "start": { "title": "A", "body": "x" },
+      "debounce": 1000,
+      "steps": [
+        { "change": { "title": "B", "body": "x" }, "how": "choice", "sent": [{ "title": "B", "body": "x" }] },
+        { "answer": "refused", "state": "error" },
+        { "reread": { "title": "Z", "body": "x" }, "holds": { "title": "B", "body": "x" }, "overwrites": true, "state": "error", "unsaved": true },
+        { "change": { "title": "BC", "body": "x" }, "how": "typed", "state": "error" },
+        { "elapse": 60000 },
+        { "change": { "title": "BC", "body": "y" }, "how": "choice", "state": "error", "unsaved": true },
+        { "commit": true },
+        { "hide": true, "state": "error" },
+        { "retry": true, "sent": [{ "title": "BC", "body": "y" }], "state": "submitting" },
+        { "change": { "title": "BCD", "body": "y" }, "how": "typed" },
+        { "answer": "acknowledged", "sent": [{ "title": "BCD", "body": "y" }] },
+        { "answer": "acknowledged", "state": "idle", "unsaved": false },
+        { "change": { "title": "E", "body": "y" }, "how": "choice", "overwrites": false, "sent": [{ "title": "E", "body": "y" }] }
+      ]
+    },
+    {
+      "name": "a read after which a refused save would overwrite nothing sends the merged record once, by itself",
+      "kind": "autosave",
+      "schema": { "type": "object", "properties": { "title": { "type": "string" }, "body": { "type": "string" } } },
+      "start": { "title": "A", "body": "x" },
+      "debounce": 0,
+      "steps": [
+        { "change": { "title": "B", "body": "x" }, "how": "choice", "sent": [{ "title": "B", "body": "x" }] },
+        { "answer": "refused", "state": "error" },
+        { "reread": { "title": "A", "body": "z" }, "holds": { "title": "B", "body": "z" }, "overwrites": false, "sent": [{ "title": "B", "body": "z" }], "state": "submitting" },
+        { "answer": "acknowledged", "state": "idle", "unsaved": false },
+        { "elapse": 60000 }
+      ]
+    },
+    {
+      "name": "the write sent by itself after a refusal, refused too, is not repeated by the next read; the next change is sent",
+      "kind": "autosave",
+      "schema": { "type": "object", "properties": { "title": { "type": "string" }, "body": { "type": "string" } } },
+      "start": { "title": "A", "body": "x" },
+      "debounce": 0,
+      "steps": [
+        { "change": { "title": "B", "body": "x" }, "how": "choice", "sent": [{ "title": "B", "body": "x" }] },
+        { "answer": "refused" },
+        { "reread": { "title": "A", "body": "z" }, "holds": { "title": "B", "body": "z" }, "overwrites": false, "sent": [{ "title": "B", "body": "z" }] },
+        { "answer": "refused", "state": "error", "unsaved": true },
+        { "reread": { "title": "A", "body": "w" }, "holds": { "title": "B", "body": "w" }, "overwrites": false, "state": "error", "unsaved": true },
+        { "elapse": 60000, "state": "error" },
+        { "change": { "title": "C", "body": "w" }, "how": "choice", "overwrites": false, "sent": [{ "title": "C", "body": "w" }] },
+        { "answer": "acknowledged", "state": "idle", "unsaved": false }
+      ]
+    },
+    {
+      "name": "changing back to the value the server holds ends a refusal with nothing sent",
+      "kind": "autosave",
+      "schema": { "type": "object", "properties": { "title": { "type": "string" }, "body": { "type": "string" } } },
+      "start": { "title": "A", "body": "x" },
+      "debounce": 0,
+      "steps": [
+        { "change": { "title": "B", "body": "x" }, "how": "choice", "sent": [{ "title": "B", "body": "x" }] },
+        { "answer": "refused" },
+        { "reread": { "title": "Z", "body": "x" }, "holds": { "title": "B", "body": "x" }, "overwrites": true, "state": "error" },
+        { "change": { "title": "Z", "body": "x" }, "how": "choice", "overwrites": false, "state": "idle", "unsaved": false },
+        { "elapse": 60000 }
+      ]
+    },
+    {
+      "name": "a flush while refused sends the newest record, and is done once it is acknowledged",
+      "kind": "autosave",
+      "schema": { "type": "object", "properties": { "title": { "type": "string" }, "body": { "type": "string" } } },
+      "start": { "title": "A", "body": "x" },
+      "debounce": 0,
+      "steps": [
+        { "change": { "title": "B", "body": "x" }, "how": "choice", "sent": [{ "title": "B", "body": "x" }] },
+        { "answer": "refused" },
+        { "reread": { "title": "Z", "body": "x" }, "holds": { "title": "B", "body": "x" }, "overwrites": true },
+        { "change": { "title": "C", "body": "x" }, "how": "choice" },
+        { "flush": true, "sent": [{ "title": "C", "body": "x" }], "flushed": null, "state": "submitting" },
+        { "answer": "acknowledged", "flushed": true, "state": "idle", "unsaved": false }
+      ]
+    },
+    {
+      "name": "a flush waiting on a write that is refused fails: a read leaving nothing to overwrite sends nothing, and the next flush does",
+      "kind": "autosave",
+      "schema": { "type": "object", "properties": { "title": { "type": "string" }, "body": { "type": "string" } } },
+      "start": { "title": "A", "body": "x" },
+      "debounce": 0,
+      "steps": [
+        { "change": { "title": "B", "body": "x" }, "how": "choice", "sent": [{ "title": "B", "body": "x" }] },
+        { "flush": true, "flushed": null },
+        { "answer": "refused", "flushed": false, "state": "error", "unsaved": true },
+        { "reread": { "title": "A", "body": "z" }, "holds": { "title": "B", "body": "z" }, "overwrites": false, "state": "error", "unsaved": true },
+        { "elapse": 60000, "state": "error" },
+        { "flush": true, "sent": [{ "title": "B", "body": "z" }], "flushed": null },
+        { "answer": "acknowledged", "flushed": true, "state": "idle", "unsaved": false }
+      ]
+    },
+    {
+      "name": "a flush while refused whose write is refused again fails",
+      "kind": "autosave",
+      "schema": { "type": "object", "properties": { "title": { "type": "string" }, "body": { "type": "string" } } },
+      "start": { "title": "A", "body": "x" },
+      "debounce": 0,
+      "steps": [
+        { "change": { "title": "B", "body": "x" }, "how": "choice", "sent": [{ "title": "B", "body": "x" }] },
+        { "answer": "refused" },
+        { "reread": { "title": "Z", "body": "x" }, "holds": { "title": "B", "body": "x" }, "overwrites": true },
+        { "flush": true, "sent": [{ "title": "B", "body": "x" }], "flushed": null },
+        { "answer": "refused", "flushed": false, "state": "error", "unsaved": true }
+      ]
+    },
+    {
+      "name": "a discard while refused sends nothing",
+      "kind": "autosave",
+      "schema": { "type": "object", "properties": { "title": { "type": "string" }, "body": { "type": "string" } } },
+      "start": { "title": "A", "body": "x" },
+      "debounce": 0,
+      "steps": [
+        { "change": { "title": "B", "body": "x" }, "how": "choice", "sent": [{ "title": "B", "body": "x" }] },
+        { "change": { "title": "C", "body": "x" }, "how": "choice" },
+        { "answer": "refused" },
+        { "discard": true, "state": "error" },
+        { "elapse": 60000 }
+      ]
+    },
+    {
+      "name": "a flush sends a record a failed write left unsaved, though the record was read since",
+      "kind": "autosave",
+      "schema": { "type": "object", "properties": { "title": { "type": "string" }, "body": { "type": "string" } } },
+      "start": { "title": "A", "body": "x" },
+      "debounce": 0,
+      "steps": [
+        { "change": { "title": "B", "body": "x" }, "how": "choice", "sent": [{ "title": "B", "body": "x" }] },
+        { "answer": "failed", "state": "error" },
+        { "reread": { "title": "A", "body": "z" }, "holds": { "title": "B", "body": "z" } },
+        { "flush": true, "sent": [{ "title": "B", "body": "z" }], "flushed": null },
+        { "answer": "acknowledged", "flushed": true, "state": "idle", "unsaved": false }
+      ]
+    },
+    {
+      "name": "a record moved by a read alone after a failure other than a refusal is not sent",
+      "kind": "autosave",
+      "schema": { "type": "object", "properties": { "title": { "type": "string" }, "body": { "type": "string" } } },
+      "start": { "title": "A", "body": "x" },
+      "debounce": 0,
+      "steps": [
+        { "change": { "title": "B", "body": "x" }, "how": "choice", "sent": [{ "title": "B", "body": "x" }] },
+        { "answer": "failed", "state": "error" },
+        { "reread": { "title": "A", "body": "z" }, "holds": { "title": "B", "body": "z" }, "state": "error", "unsaved": true },
+        { "elapse": 60000, "state": "error" }
+      ]
+    },
+    {
+      "name": "a record moved by a read alone while a write is in flight is sent once that write is acknowledged, and dropped where it fails",
+      "kind": "autosave",
+      "schema": { "type": "object", "properties": { "title": { "type": "string" }, "body": { "type": "string" } } },
+      "start": { "title": "A", "body": "x" },
+      "debounce": 0,
+      "steps": [
+        { "change": { "title": "B", "body": "x" }, "how": "choice", "sent": [{ "title": "B", "body": "x" }] },
+        { "reread": { "title": "A", "body": "z" }, "holds": { "title": "B", "body": "z" }, "state": "submitting" },
+        { "answer": "acknowledged", "sent": [{ "title": "B", "body": "z" }] },
+        { "reread": { "title": "B", "body": "w" }, "holds": { "title": "B", "body": "w" } },
+        { "answer": "failed", "state": "error", "unsaved": true },
+        { "elapse": 60000 }
+      ]
+    },
+    {
+      "name": "a form opened over a record other than the stored one sends nothing",
+      "kind": "autosave",
+      "schema": { "type": "object", "properties": { "region": { "type": "string" }, "title": { "type": "string" } } },
+      "stored": { "region": "south", "title": "First" },
+      "start": { "region": "north", "title": "First" },
+      "debounce": 0,
+      "steps": [
+        { "elapse": 60000, "state": "idle", "unsaved": true },
+        { "commit": true },
+        { "hide": true, "unsaved": true }
+      ]
+    },
+    {
+      "name": "a flush sends a record that differs from the stored one by what the form started with",
+      "kind": "autosave",
+      "schema": { "type": "object", "properties": { "region": { "type": "string" }, "title": { "type": "string" } } },
+      "stored": { "region": "south", "title": "First" },
+      "start": { "region": "north", "title": "First" },
+      "debounce": 0,
+      "steps": [
+        { "flush": true, "sent": [{ "region": "north", "title": "First" }], "flushed": null, "state": "submitting" },
+        { "answer": "acknowledged", "flushed": true, "state": "idle", "unsaved": false }
+      ]
+    },
+    {
+      "name": "a read again that differs from what is held by the page's address alone sends nothing",
+      "kind": "autosave",
+      "schema": { "type": "object", "properties": { "region": { "type": "string" }, "title": { "type": "string" } } },
+      "stored": { "region": "south", "title": "First" },
+      "start": { "region": "north", "title": "First" },
+      "debounce": 0,
+      "steps": [
+        { "reread": { "region": "south", "title": "Theirs" }, "holds": { "region": "north", "title": "Theirs" }, "addressed": true, "state": "idle", "unsaved": true },
+        { "elapse": 60000 }
+      ]
+    },
+    {
+      "name": "a change that could not be sent goes with the read again that makes the record valid, though only the page's address tells them apart",
+      "kind": "autosave",
+      "schema": { "type": "object", "properties": { "region": { "type": "string" }, "title": { "type": "string", "minLength": 6 } } },
+      "start": { "region": "south", "title": "First" },
+      "debounce": 0,
+      "steps": [
+        { "change": { "region": "west", "title": "First" }, "how": "choice", "state": "idle", "unsaved": true },
+        { "reread": { "region": "south", "title": "Longer title" }, "holds": { "region": "west", "title": "Longer title" }, "addressed": true, "sent": [{ "region": "west", "title": "Longer title" }], "state": "submitting" },
+        { "answer": "acknowledged", "state": "idle", "unsaved": false }
+      ]
+    },
+    {
+      "name": "a change still waiting when a read again makes the record invalid goes once another makes it valid",
+      "kind": "autosave",
+      "schema": { "type": "object", "properties": { "region": { "type": "string" }, "title": { "type": "string", "minLength": 6 } } },
+      "start": { "region": "south", "title": "Stored title" },
+      "debounce": 1000,
+      "steps": [
+        { "change": { "region": "west", "title": "Stored title" }, "how": "typed" },
+        { "reread": { "region": "south", "title": "Short" }, "holds": { "region": "west", "title": "Short" }, "addressed": true },
+        { "elapse": 60000 },
+        { "reread": { "region": "south", "title": "Longer title" }, "holds": { "region": "west", "title": "Longer title" }, "addressed": true, "sent": [{ "region": "west", "title": "Longer title" }] },
         { "answer": "acknowledged", "state": "idle", "unsaved": false }
       ]
     }

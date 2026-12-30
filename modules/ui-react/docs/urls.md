@@ -513,10 +513,13 @@ order with null and empty lists left out and a list repeating its key, and
 the result must be an address under the mount or an `https:`, `http:` or
 `mailto:` one. An app-relative address is requested and linked under the mount.
 
+A property a component's export declares as `Ui.RequestTarget` is expanded the
+same way and handed to the component as that app-relative text.
+
 - **Unresolved.** A link or cell is drawn as plain text, a menu item is left
   out, a query sends nothing and draws its `failure` nodes, a call sends
-  nothing and draws its `failure` tree, an invalidation is skipped and a navigation
-  goes nowhere; each is reported once in the console as
+  nothing and draws its `failure` tree, an invalidation is skipped, a component is
+  not given the property and a navigation goes nowhere; each is reported once in the console as
   `ERR_UI_ADDRESS_UNRESOLVED`, naming the parameter.
 - **Following one.** An address a declared page [opens](app.md#routing) moves
   within the application; any other is an ordinary load. A cell link to
@@ -553,9 +556,9 @@ is admitted and when a turn ends.
 **The kept validator.** While a `query` node reading a path is drawn, the
 renderer keeps, per that same key, the `ETag` of the latest `GET`, `PATCH` or
 `PUT` answer at the path — the query's read, a write's answer — and sends it as
-`If-Match` with every `PATCH`, `PUT` and `DELETE` to the path, whoever makes the
-request (a form, a call, a row action, a listing's delete, a component's
-`useHost().fetch`). It is dropped with the last such node, so a record page
+`If-Match` with every `PATCH`, `PUT` and `DELETE` to the path that carries none
+of its own, whoever makes the request (a call, a row action, a listing's delete,
+an inline field, a component's `useHost().fetch`). It is dropped with the last such node, so a record page
 closed earlier never refuses a later write, and a change announced while every
 such node is hidden drops it until the read made when one is shown. A write's
 answer replaces it, an answer with no `ETag` (or a weak one, `W/…`, which
@@ -566,7 +569,27 @@ and carries its `ETag`. A server that sends none is sent no
 `If-Match`. A `412` announces the path like a success does, so every reader of it
 reads again and takes the new validator, and the write's own failure is drawn
 with the problem's `code` (`ERR_UI_PRECONDITION_FAILED` when it names none); a
-form keeps its entered values and reads its record again at once. The rules are
+form keeps its entered values and reads its record again at once.
+
+**A form's own validator.** A form whose `initialValues` read a `query` node's
+`data` sends an `If-Match` of its own with a `PATCH`, `PUT` or `DELETE` to that
+node's path, shown or hidden: the strong `ETag` of the read its values are based
+on. All placements of the form share it.
+
+| Event | The form's validator |
+| --- | --- |
+| the form starts | that read's `ETag` |
+| a read with the same `ETag`, or with none, or while the form holds none | that read's |
+| any other read | that read's, unless the server's value of a changed field is neither the one the input was made against nor the one held: then it stays |
+| its own `PATCH` or `PUT` to the path succeeds | the answer's `ETag`, unless a merge patch's answer brings a change to a field typed in since that the patch did not name: then it stays |
+| another of its writes succeeds | unchanged |
+| a write of it to the path answers `412` | unchanged, and accepted for the fields the viewer changed: the next read's is taken whatever it changed of them, while a write sending a field left alone that differs in the newest read still carries the old one |
+
+A write is judged as its request starts, after the reads it waited for, by the
+values it sends: a record save by its patch, a mutation by every property of the
+form its inputs read, and by what they read of `data`, which refuses it when the
+newest read holds another value. A form holding no validator, or writing to another path,
+sends the kept one like any other write. Both rules are
 pinned by `modules/ui/conformance/merge-patch.json`.
 
 ## Queries
@@ -582,8 +605,12 @@ children.
   each node drawing it with its own lists. Two queries with different ids stay
   two reads, whatever they resolve to.
 - **Hold, read, drop.** A read is held while a mounted node resolves to it,
-  shown or hidden by `visible`; it reads only while one of them is shown, and a
-  trigger arriving while all are hidden reads once when one is shown. When the
+  shown or hidden — by `visible`, or in a tab that is not chosen; it reads only
+  while one of them is shown, and once more when one is shown after all were
+  hidden, whatever triggered it meanwhile. A node in a grid cell far from the
+  viewport is not hidden: the read sends nothing while every node shown is far,
+  and reads once as one comes near only if it was never read, or a change,
+  focus or `reloadEvery` tick came meanwhile, or its request changed. When the
   last node unmounts or resolves to another request, the read is dropped and
   its request in flight aborted, so a node holds at most one read however
   often its body changes.
@@ -610,10 +637,11 @@ children.
 - **Answers.** A 2xx JSON object valid against `schema` is a success; anything
   else, or no answer, is a failure (`ERR_UI_RESPONSE_INVALID` for a 2xx that
   is not one).
-- **Reading again.** When the resolved request changes; on `focus` (and a
-  restore from the back/forward cache); every `reloadEvery`, skipped while a
-  read is in flight or the document is hidden, and once when a node drawing it is
-  shown again after an interval has passed; when its path is announced
+- **Reading again.** When the resolved request changes; when a node drawing it is
+  shown after all were hidden — by `visible`, in a tab that was not chosen, or in
+  folded content; on `focus` (and a restore from the back/forward cache); every
+  `reloadEvery`, skipped while a read is in flight or the document is hidden; when
+  its path is announced
   ([invalidation](#invalidation)), once however many nodes draw it; and, under
   `reloadOn: [unauthorized]`, when a request made by anything drawn in any of
   its nodes' lists answers 401 — its own read never counts. Any number of

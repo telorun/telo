@@ -13,6 +13,13 @@ publishes each component with a
 - It receives **exactly its declared properties**, resolved — a row-bound one
   against the row it is drawn for. They are ordinary React props and may
   change between renders.
+- A property its export declares as `Ui.RequestTarget` arrives as **one string**:
+  the address resolved, its path parameters percent-encoded, relative to the
+  application (`/api/documents/a%20b`). While the address does not resolve the
+  property is absent — `undefined`, never an empty string or a template. It is in
+  the application's [address space](#two-address-spaces), so request it as
+  `host.fetch(host.href(url))`. An address inside an object, a list or a union is
+  not resolved: it arrives as the author wrote it.
 
 ```tsx
 import { useHost } from "@telorun/ui-react";
@@ -59,16 +66,17 @@ and re-renders the caller when `location` changes. The object has nine fields:
 | `notifyChanged` | 0.2.0 | `notifyChanged(basePath)` — say that the data at this app-relative path changed. Local to the document: every listing and every option picker whose source's `basePath` (written, or taken from its endpoint), every query whose resolved `url` path and every chat whose open conversation path is exactly that path (encoded, its query left out) reloads what it shows, keeping the viewer's place, and every `onChanged` listener for it runs. The renderer's own forms, deletes and actions say the same after a successful write, for the path they wrote. |
 | `onChanged` | 0.2.0 | `onChanged(basePath, listener)` — call `listener()` after each change announced for exactly that path, whoever said it; returns the function that stops it. |
 | `toast` | 0.19.0 | `toast({ text, tone?, link? })` — post a [toast](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) into the application's one toaster, the same stack and announcer the page's own toasts use. `text` is a string in the component's own words (read literally, no placeholders); `tone` is `info` (default), `success`, `warning` or `danger`; `link` is `{ to, label }`, `to` an app-relative reference resolved as `navigate` resolves it (a scheme or a host throws `TypeError`), opening a page it names the way a toast's link does. It returns `{ dismiss }`. A toast with a `link`, or of tone `warning` or `danger`, stays until dismissed; any other lasts a few seconds. Timing, the limit of three shown and the key are the renderer's: two posts with the same tone, text and link are one toast, and the one shown restarts its timer. A component that offers Undo draws it in its own output. |
-| `draw` | 0.28.0 | `draw(nodes)` — nodes a server answered, as a [`fragment`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) is answered them, drawn where the component places the result: a link opens a page, and the clock, the locale and the address parameters are the page's, as in a fragment. It is no hook, so it may be called under a condition. The texts are already in the viewer's language, and the files of charts and components are those the application published. A node equal to one drawn before keeps its place and what it holds, and one that cannot be drawn stands as an `error` node with the rest around it. It gives a component nothing it could not do before: the nodes read and write what the viewer may. |
-| `holdUnsaved` | 0.28.0 | `holdUnsaved(discard?)` — say that the component holds input the user has not saved. While it is held, a move that leaves the page's path, or closes the [surface](urls.md#the-page-key) the component stands in, waits for the user's answer to the question a form with `unsaved: confirm` asks, and leaving the document asks as the browser does. Another query or fragment of the same path never asks. `discard` runs when they choose to leave, and only then. The returned function ends the hold; calling it again does nothing. |
+| `draw` | 0.29.0 | `draw(nodes)` — nodes a server answered, as a [`fragment`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) is answered them, drawn where the component places the result: a link opens a page, and the clock, the locale and the address parameters are the page's, as in a fragment. It is no hook, so it may be called under a condition. The texts are already in the viewer's language, and the files of charts and components are those the application published. A node equal to one drawn before keeps its place and what it holds, and one that cannot be drawn stands as an `error` node with the rest around it. It gives a component nothing it could not do before: the nodes read and write what the viewer may. |
+| `holdUnsaved` | 0.29.0 | `holdUnsaved(discard?)` — say that the component holds input leaving would lose; returns the function that ends the hold. While one is held the component counts as a form with `unsaved: confirm` holding unsaved input: a move to another page or to another value of the page's path variables, closing the [surface](urls.md#the-page-key) the component is drawn in (its close button, Escape, a press outside it) and opening another record there wait for the viewer's answer, and leaving the document arms the browser's own prompt. A move that keeps the component mounted — a new query or fragment, another [tab](styling.md#tabs) — asks nothing, and the hold stays while the component is out of sight. The path is the application's at the moment of the move. A hold ends when the function is called, when the component unmounts or when the viewer chooses to leave, whichever is first; ending it again does nothing. `discard` runs once, when they choose to leave, before the move and after the hold has ended — never when they stay, nor for a hold ended while the question was open. A component that outlives the move, in a layout, drops its input there. Each call is a hold of its own, several make one question, and a call after the component has unmounted holds nothing. |
 
-*Since* is the version of `ui-react` that brought the field. The application chooses
-that version, not the component, so a component using a later field asks for it first and
-says what is missing in its own words:
+*Since* is the version of `ui-react` that brought the field. A library that uses a
+later one either imports `ui-react` at that release beside `ui`, so an application on an
+older one runs it at that release, or leaves the version to the application, asks for the
+field first and says what is missing in the component's own words:
 
 ```tsx
 const host = useHost();
-if (typeof host.draw !== "function") return <p>This needs ui-react 0.28.0 or later.</p>;
+if (typeof host.draw !== "function") return <p>This needs ui-react 0.29.0 or later.</p>;
 ```
 
 The declaration, which a library can type-check against:
@@ -124,9 +132,13 @@ export interface Host {
    */
   draw(nodes: readonly unknown[]): ReactElement;
   /**
-   * Hold input the component has not saved until the returned function is
-   * called: leaving the page, or the document, asks the user first. `discard`
-   * runs when they choose to leave.
+   * Say that the component holds input leaving would lose, until the returned
+   * function is called, the component unmounts or the user chooses to leave.
+   * Meanwhile it counts as a form holding unsaved input: what would close it —
+   * another page, another value of the page's path variables, closing the
+   * surface it is drawn in, another record opened there — asks first, and a
+   * move that keeps it mounted does not. `discard` runs once, when they choose
+   * to leave.
    */
   holdUnsaved(discard?: () => void): () => void;
 }
@@ -169,7 +181,14 @@ ordinary browser load of `/admin/files/report.pdf`.
    mounted, state and all, while its node's position, entry and export are
    unchanged. It unmounts on a navigation to another page or to another value
    of the page's path variables, or when its
-   `when:` turns false.
+   `when:` turns false. Its properties change while it stays mounted — a
+   declared address among them, when it reads the page's query — so key what it
+   loaded and what it holds unsaved to the address they belong to.
+   Hiding never unmounts it: in a tab that is not chosen, or under a `visible`
+   that does not hold, it keeps its state and its box has no size. What the page
+   itself reads is read again when it is shown; a component reading through
+   `host.fetch` decides for itself, and an `IntersectionObserver` on its root
+   tells it when it is back in sight.
 3. **Boundaries.** Each component has its own error boundary and its own
    suspense boundary. A throw replaces that component with an `error` node;
    while it loads or suspends, the `loading` part is shown.
@@ -196,8 +215,14 @@ For the life of `ui_react-1`:
 
 - the export list of `@telorun/ui-react` is closed at `useHost`;
 - the host object only gains fields, and a field listed above never changes
-  meaning; a component [asks for a later one](#the-host) before it uses it;
+  meaning;
+- how a declared property is delivered only gains cases, and one described above
+  never changes;
 - the set of supplied specifiers only grows.
+
+A component using a delivery newer than the first `ui_react-1` release says so by an
+import: its library imports `ui-react` at the earliest release having it. For a host
+field it may do that or [ask for the field](#the-host).
 
 Anything else is a new ABI.
 

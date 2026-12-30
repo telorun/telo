@@ -321,6 +321,19 @@ describe("an inline object field and key-value field", () => {
     expect((await stored(1)).address).toEqual({ city: "Bergen", zip: "0150" });
   });
 
+  it("writes nothing for a member changed and put back, and names a changed one alone, never a member no nested field enters", async () => {
+    rendered = await showNested(address_, [{ ...nestedRows[0], address: { city: "Oslo", zip: "0150", region: "East" } }]);
+    const city = () => rendered!.part("surface").querySelector("input") as HTMLInputElement;
+    await rendered.click(trigger());
+    for (const typed of ["Bergen", "Oslo"]) await rendered.enter(city(), typed);
+    await rendered.click(trigger());
+    expect(patches(rendered)).toEqual([]);
+    await rendered.click(trigger());
+    await rendered.enter(city(), "Bergen");
+    await rendered.click(trigger());
+    expect(edited(rendered)).toEqual([["application/merge-patch+json", { address: { city: "Bergen" } }]]);
+  });
+
   it("draws each member's title and value in the order declared, and names the button by the label then its text", async () => {
     const withStreet = { ...address_, fields: [field("street", "Street"), ...address_.fields], present: { ...address_.present, members: [member("street", "Street"), member("city", "City")] } };
     rendered = await showNested(withStreet, [{ ...nestedRows[0], address: { city: "Oslo", street: "Main 1" } }]);

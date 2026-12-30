@@ -7,31 +7,24 @@ metadata:
   categories: [Storage]
   description: >-
     Object storage on a local or mounted directory: uploads, attachments and
-    generated files kept as plain files under one root, each with its media type.
-    Several processes or replicas sharing the directory read each other's writes,
-    and a write is committed by a single rename, so a crash or a failed upload
-    never leaves a half-written object behind.
-requires: { telo: ">=0.148.0" }
+    generated files kept as plain files under one root, each with its media type
+    and ETag. Several processes sharing the directory read each other's writes, a
+    conditional write (If-Match) refuses to overwrite a change another one saved,
+    and a crash or a failed upload never leaves a half-written object behind.
+requires: { telo: ">=unreleased" }
 imports: { Blob: { source: ../blob, reexport: true } }
 exports: { kinds: [Store] }
 ---
-# BlobFs.Store — a Blob.Store over a directory. Layout and file format are
-# specified in docs/store.md:
-#
-#   <root>/<h[0..2]>/<h[2..4]>/<h[4..64]>   one file per blob, h = sha256(key) in hex
-#   <root>/.tmp/<random>                    a blob being written
-#
-# A file is one JSON header line (`{"v":1,"key":…,"contentType":…}`) and then the
-# content. The rename out of `.tmp/` is the only commit.
+# Layout, file format and the commit protocol are specified in docs/store.md.
 kind: Telo.Definition
 metadata:
   name: Store
   description: >-
     Keeps binary objects as files beneath one root directory, each holding its
-    key and media type beside the content. A write is staged, flushed to disk
-    and renamed into place, so readers in any process sharing the directory see
-    whole objects only, concurrent writes of one key leave exactly one, and
-    abandoned partial uploads are cleaned up after a day.
+    key and media type beside the content. A write is flushed to disk and
+    committed by one rename, so readers in any process sharing the directory see
+    whole objects only, of concurrent conditional writes exactly one succeeds,
+    and abandoned partial uploads are cleaned up after a day.
 extends: Blob.Store
 controllers: [pkg:telo/local/js?path=./nodejs/blob-fs.mjs&local_path=./nodejs/src/index.ts#Store]
 schema:
@@ -43,9 +36,10 @@ schema:
       title: Root
       description: >-
         Absolute directory the blobs are kept under, created on the first write.
-        Every process given the same directory shares one store. It comes from
-        a variable declared `x-telo-type: Telo.HostPath`; nothing else should
-        write inside it. A file at this path is refused.
+        Every process given the same directory shares one store; upgrade them
+        together. It comes from a variable declared
+        `x-telo-type: Telo.HostPath`; nothing else should write inside it. A file
+        at this path is refused.
       type: string
       x-telo-type: { name: Telo.HostPath, entry: directory }
       x-telo-eval: compile

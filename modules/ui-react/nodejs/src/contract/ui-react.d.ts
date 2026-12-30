@@ -48,9 +48,13 @@ export interface Host {
    */
   draw(nodes: readonly unknown[]): ReactElement;
   /**
-   * Hold input the component has not saved until the returned function is
-   * called: leaving the page, or the document, asks the user first. `discard`
-   * runs when they choose to leave.
+   * Say that the component holds input leaving would lose, until the returned
+   * function is called, the component unmounts or the user chooses to leave.
+   * Meanwhile it counts as a form holding unsaved input: what would close it —
+   * another page, another value of the page's path variables, closing the
+   * surface it is drawn in, another record opened there — asks first, and a
+   * move that keeps it mounted does not. `discard` runs once, when they choose
+   * to leave.
    */
   holdUnsaved(discard?: () => void): () => void;
 }

@@ -515,7 +515,7 @@ function checkRetriedDispatches(
       const nonRetryable = policy.nonRetryable;
       if (Array.isArray(nonRetryable)) {
         nonRetryable.forEach((code: unknown, i: number) => {
-          if (typeof code !== "string" || codes.has(code) || isAmbientContractErrorCode(code)) return;
+          if (typeof code !== "string" || codes.has(code) || union.unraised?.has(code) || isAmbientContractErrorCode(code)) return;
           diagnostics.push(
             nonRetryableNotThrownDiagnostic(code, [...codes.keys()], { resource: routing, filePath, path: `${at}.nonRetryable[${i}]` }),
           );

@@ -5,7 +5,7 @@ import { setClockSource } from "../src/browser/ambient-roots.js";
 import { forgetServerClock } from "../src/browser/server-clock.js";
 import { boundTo } from "./delegated-support.js";
 import { render, type Rendered } from "./harness.js";
-import { address, buttonOf, call, defaultFailure, formNode, listingNode, memoryState, mutationSpec, navigateTo, queryNode, rangeField, rangePresets } from "./spec-nodes.js";
+import { address, buttonOf, call, defaultFailure, formNode, listingNode, memoryState, mutationSpec, navigateTo, queryNode, rangeField, rangePresets, recordQuery } from "./spec-nodes.js";
 
 let rendered: Rendered | undefined;
 afterEach(() => {
@@ -30,7 +30,7 @@ const schema = {
   },
 };
 const last60Minutes = { name: "last60Minutes", label: "Last 60 minutes", from: { period: "minute", offset: -59 }, to: { period: "minute", offset: 0 } };
-const presets = rangePresets({ items: [last60Minutes, ...rangePresets().items], default: "last60Minutes" });
+const presets = rangePresets({ items: [last60Minutes, ...rangePresets().items], default: "last60Minutes", initialPins: ["last60Minutes"] });
 const note = { type: "input", property: "note", label: "Note", description: null, labels: [], control: "auto" };
 const watch = (overrides: Record<string, unknown> = {}) =>
   formNode("/unused", { id: "Test/watch", schema, record: null, afterSubmit: "keep", state: memoryState([]), fields: [rangeField("period", { presets }), note], ...overrides });
@@ -104,5 +104,72 @@ describe("a period a form holds by its name", () => {
     await rendered.commit(entry, "enter");
     await rendered.settle();
     expect(sent()[1]).toEqual(["PUT /api/drafts", { from: "2026-12-02T09:31:00Z", to: "2026-12-02T10:31:00Z", note: "north" }]);
+  });
+
+  describe("of a stored record", () => {
+    const stored = { type: "object", properties: { id: { type: "string" }, ...schema.properties, seenAt: { type: "string", format: "date-time" } } };
+    /** To the second, which its control does not show. */
+    const SEEN = "2026-12-01T08:15:42Z";
+    const FIRST = { from: "2026-12-01T00:00:00Z", to: "2026-12-02T00:00:00Z" };
+    const seenAt = { ...note, property: "seenAt", label: "Seen" };
+    const open = async (query: string, form: Record<string, unknown>) => {
+      const record = recordQuery([watch({ schema: stored, initialValues: boundTo("data"), fields: [rangeField("period", { presets }), note, seenAt], ...form })], "/api/watches", stored);
+      rendered = await render({
+        path: `/watches/1${query}`,
+        timeZoneChoice: "UTC",
+        collections: { "/api/watches": [{ id: "1", period: FIRST, note: "north", seenAt: SEEN }] },
+        pages: { "/watches/{id}": { title: "Watch", children: [{ ...record, query: { ...(record.query as object), reloadOn: ["focus"] } }] } },
+      } as never);
+      const page = rendered;
+      return {
+        period: () => page.part("range-trigger").textContent,
+        type: async (text: string) => {
+          await page.enter(page.parts("input")[0]!, text);
+          await page.commit(page.parts("input")[0]!, "blur");
+        },
+        choose: async (label: string) => {
+          await page.click(page.part("range-trigger"));
+          await page.click(page.parts("range-preset").find((each) => each.textContent === label)!);
+        },
+        save: () => page.click(page.part("submit")),
+        bodies: () => page.sent.map(({ body }) => body),
+      };
+    };
+    const last = (from: string, to: string) => ({ from: `2026-12-02T${from}:00Z`, to: `2026-12-02T${to}:00Z` });
+
+    it("is sent as it is at each save, a field left alone as it is stored or not at all", async () => {
+      at("2026-12-02T10:00:30Z");
+      const query = "?from=last60Minutes&to=last60Minutes";
+      const parameters = { period: { from: "from", to: "to" } };
+      const editor = await open(query, { parameters, record: { basePath: "/api/watches", key: boundTo("params", "id"), answer: stored } });
+      at("2026-12-02T10:20:30Z");
+      await editor.save();
+      at("2026-12-02T10:40:30Z");
+      await editor.save();
+      expect([editor.period(), editor.bodies()]).toEqual(["Last 60 minutes", [{ period: last("09:21", "10:21") }, { period: last("09:41", "10:41") }]]);
+      rendered!.unmount();
+
+      at("2026-12-02T10:00:30Z");
+      const whole = { mutation: mutationSpec("/api/watches/1", stored, { method: "PUT" }), inputs: { ...Object.fromEntries(["period", "note", "seenAt"].map((name) => [name, boundTo("values", name)])) }, failure: defaultFailure };
+      const mutation = await open(query, { parameters, onSubmit: { ...whole, label: "Send" } });
+      at("2026-12-02T10:20:30Z");
+      await mutation.save();
+      expect(mutation.bodies()).toEqual([{ period: last("09:21", "10:21"), note: "north", seenAt: SEEN }]);
+    });
+
+    it("keeps its name through the read after an autosave that stored it as it was then, and is not sent again by a read", async () => {
+      at("2026-12-02T10:00:30Z");
+      const save = { mutation: mutationSpec("/api/watches/1", stored, { method: "PUT" }), inputs: Object.fromEntries(["period", "note", "seenAt"].map((name) => [name, boundTo("values", name)])), failure: defaultFailure, debounce: 0 };
+      const page = await open("", { autosave: save });
+      await page.choose("Last 60 minutes");
+      at("2026-12-02T10:20:30Z");
+      await page.type("south");
+      expect([page.period(), page.bodies().map((body) => (body as { period: unknown }).period)]).toEqual(["Last 60 minutes", [last("09:01", "10:01"), last("09:21", "10:21")]]);
+      at("2026-12-02T10:40:30Z");
+      await fetch("/api/watches/1", { method: "PATCH", body: JSON.stringify({ seenAt: "2026-12-02T10:30:00Z" }) });
+      const sentBefore = page.bodies().length;
+      await focus();
+      expect([page.period(), page.bodies().length]).toEqual(["Last 60 minutes", sentBefore]);
+    });
   });
 });

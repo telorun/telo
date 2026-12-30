@@ -26,7 +26,8 @@
  * authority for an absolute URL. An expression at the template field is a whole
  * address read from data and never expanded, so every entry of the map is
  * unused. An omitted map binds nothing: it is read as empty, so every
- * variable of a template is unbound.
+ * variable of a template is unbound. A value a kind types from elsewhere
+ * (`x-telo-value-schema-from`) is read through the type it is held to.
  *
  * `PATH_TEMPLATE_INVALID`, `PATH_PARAMETER_UNBOUND` and `PATH_PARAMETER_UNUSED`
  * at a resource; `PATH_PARAMS_FOR_INVALID` at the kind writing a malformed or
@@ -36,7 +37,7 @@
  * Browser-safe: no Node built-ins.
  */
 import { resolveSchemaReference } from "./schema-reference.js";
-import { isCompiledValue, parseCanonicalTypeSchemaId } from "@telorun/sdk";
+import { isCompiledValue, parseCanonicalTypeSchemaId, parseConcretePath } from "@telorun/sdk";
 import { isRefSentinel, isTaggedSentinel } from "@telorun/templating";
 import { enclosingKeys, placeAt, type ReadPlace, type ReadReporter } from "./read-place.js";
 import { resolveRefIn, type ExternalSchemaResolver } from "./schema-compat.js";
@@ -240,6 +241,32 @@ export interface PathParamsHost {
    *  instance a reference was injected as — read in the scope of the declaration
    *  `holder` holding it; undefined when it names none the host can read. */
   declarationOf(value: unknown, holder: Record<string, any>): Record<string, any> | undefined;
+  /** The values the resource holds to a type declared elsewhere, each with its
+   *  concrete path. */
+  typedValues?(): readonly { readonly path: string; readonly value: unknown; readonly schema: Schema }[];
+}
+
+/** {@link pathParamsSites} of a resource — its kind's own, with `schema` — and
+ *  of each value it holds to a type declared elsewhere, a map both find read
+ *  once. */
+function sitesOf(schema: Schema | undefined, resource: Record<string, any>, host: PathParamsHost): PathParamsSite[] {
+  const out = new Map<string, PathParamsSite>();
+  const add = (site: PathParamsSite, at: ValuePath): void => {
+    const placed = at.length === 0 ? site : {
+      ...site,
+      path: [...at, ...site.path],
+      holderPath: [...at, ...site.holderPath],
+      templatePath: [...at, ...site.templatePath],
+    };
+    const key = renderValuePath(placed.path);
+    if (!out.has(key)) out.set(key, placed);
+  };
+  if (schema) for (const site of pathParamsSites(schema, resource, host.external)) add(site, []);
+  for (const { path, value, schema: type } of host.typedValues?.() ?? []) {
+    const at = parseConcretePath(path);
+    if (at) for (const site of pathParamsSites(type, value, host.external)) add(site, at);
+  }
+  return [...out.values()];
 }
 
 const quoted = (names: readonly string[]) => names.map((name) => `'${name}'`).join(", ");
@@ -281,8 +308,18 @@ export function pathParamsProblems(
   resource: Record<string, any>,
   host: PathParamsHost,
 ): PathParamsProblem[] {
+  return problemsAt(sitesOf(schema, resource, host), resource, host);
+}
+
+/** {@link pathParamsProblems} of the values `resource` holds to a type declared
+ *  elsewhere (`host.typedValues`) alone. */
+export function typedPathParamsProblems(resource: Record<string, any>, host: PathParamsHost): PathParamsProblem[] {
+  return problemsAt(sitesOf(undefined, resource, host), resource, host);
+}
+
+function problemsAt(sites: readonly PathParamsSite[], resource: Record<string, any>, host: PathParamsHost): PathParamsProblem[] {
   const out: PathParamsProblem[] = [];
-  for (const site of pathParamsSites(schema, resource, host.external)) {
+  for (const site of sites) {
     const params = site.params;
     if (!isPlainObject(params)) continue;
     const source = templateSource(site, resource, host);

@@ -1,7 +1,7 @@
 import { useCallback, useContext, useEffect, useRef, useSyncExternalStore } from "react";
 import { ResponseWatchContext, useHostStore, type ResponseWatcher } from "./host.js";
 import { keepsAnswer, QueryReads, type AskedNow, type Holder, type QueryRequest, type QueryTerms, type ReadState } from "./query-reads.js";
-import { VisibleContext } from "./renderer-context.js";
+import { NearContext, VisibleContext } from "./renderer-context.js";
 import { useSay } from "./texts.js";
 
 /** One mounted node's share of a read, as it stands at this draw. */
@@ -26,6 +26,7 @@ export function useHeldRead(terms: QueryTerms, request: QueryRequest | undefined
   const reads = useHostStore().queries;
   const say = useSay();
   const visible = useContext(VisibleContext);
+  const far = !useContext(NearContext);
   const watchers = useContext(ResponseWatchContext);
   const key = request === undefined ? undefined : QueryReads.keyOf(terms.id, request);
 
@@ -34,6 +35,7 @@ export function useHeldRead(terms: QueryTerms, request: QueryRequest | undefined
   const holder = useRef<Holder>(undefined as unknown as Holder);
   holder.current ??= {
     visible,
+    far,
     watchers,
     say,
     now,
@@ -41,10 +43,10 @@ export function useHeldRead(terms: QueryTerms, request: QueryRequest | undefined
       if (response.status === 401 && current.current !== undefined) reads.trigger(current.current);
     },
   };
-  Object.assign(holder.current, { visible, watchers, say, now });
+  Object.assign(holder.current, { visible, far, watchers, say, now });
 
   useEffect(() => (key === undefined || request === undefined ? undefined : reads.hold(key, terms, request, holder.current)), [key]);
-  useEffect(() => reads.shown(holder.current), [visible]);
+  useEffect(() => reads.shown(holder.current), [visible, far]);
 
   const subscribe = useCallback((listener: () => void) => (key === undefined ? () => {} : reads.subscribe(key, listener)), [key]);
   const state = useSyncExternalStore(subscribe, () => (key === undefined ? undefined : reads.state(key)));

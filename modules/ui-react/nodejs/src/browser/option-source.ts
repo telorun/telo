@@ -1,5 +1,6 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { changeKey, resolveRequest, type AddressWire } from "./address-wire.js";
+import { AskedOnce } from "./asked-once.js";
 import { resolveBasePath, unresolvedFailure, type BasePath } from "./base-path.js";
 import { boundFilters, fetchPage, filterFailure, filterParam, send, type Operator, type Param } from "./collection.js";
 import { clockBindings, outcomeKey, useClockSite } from "./clock-site.js";
@@ -10,8 +11,9 @@ import { resolveDestination, type DestinationWire, type ResolvedDestination } fr
 import { useHost, type Host } from "./host.js";
 import { queryRoot } from "./query-root.js";
 import { RendererContext, underMount } from "./renderer-context.js";
+import { useChangesInSight, useSight } from "./sight.js";
 import { findingText, useSay } from "./texts.js";
-import { errorSpec, UiError, type ErrorSpec, type OwnText } from "./ui-error.js";
+import { errorSpec, standsBeside, UiError, withdraws, type ErrorSpec, type OwnText } from "./ui-error.js";
 import { validate, type JsonSchema } from "./validation.js";
 
 /** What every source says of the options it offers. */
@@ -54,6 +56,8 @@ export interface ChoiceOption {
   hint?: string;
   /** Where the option leads, over its record. */
   to?: ResolvedDestination;
+  /** The record offering it; none for a value shown by itself. */
+  row?: OptionRow;
 }
 
 /** A value as the key options and chosen values are matched by. */
@@ -74,7 +78,7 @@ export function optionOf(spec: OptionSourceSpec, row: Record<string, unknown>, s
   if (value === undefined) return undefined;
   const hint = text(spec.hint, scope, say);
   const to = resolveDestination(spec.to, scope, "option source to");
-  return { value, label: text(spec.label, scope, say) ?? String(value), ...(hint ? { hint } : {}), ...(to ? { to } : {}) };
+  return { value, label: text(spec.label, scope, say) ?? String(value), ...(hint ? { hint } : {}), ...(to ? { to } : {}), row };
 }
 
 /** A record of a source's collection, as its answer holds it. */
@@ -187,7 +191,7 @@ function useSourceReads(spec: OptionSourceSpec, roots: Roots, search = ""): Sour
 function useChanges(path: string | undefined): number {
   const host = useHost();
   const [changes, setChanges] = useState(0);
-  useEffect(() => (path === undefined ? undefined : host.onChanged(path, () => setChanges((count) => count + 1))), [path]);
+  useChangesInSight(path === undefined ? undefined : (listener) => host.onChanged(path, listener), () => setChanges((count) => count + 1), [path]);
   return changes;
 }
 
@@ -195,6 +199,8 @@ export interface OptionPages {
   options: ChoiceOption[];
   loading: boolean;
   failure?: ErrorSpec;
+  /** A read failed saying the viewer may no longer see the options, and none answered since. */
+  withdrawn: boolean;
   /** Whether a further page exists. */
   more: boolean;
   /** Whether the pages read on by themselves ended with no option and a further page: it is read when asked for. */
@@ -205,24 +211,42 @@ export interface OptionPages {
   reading: boolean;
 }
 
+/** The pages read of a source, and what for. */
+interface PagesState {
+  /** The question asked last, and the trigger it was asked at. */
+  question?: string;
+  trigger?: string;
+  /** The question `rows` answered: they are drawn until another is answered or fails. */
+  answered?: string;
+  rows: OptionRow[];
+  cursor: string | null;
+  loading: boolean;
+  paused?: boolean;
+  failure?: ErrorSpec;
+  withdrawn?: boolean;
+}
+
+const NO_PAGES: PagesState = { rows: [], cursor: null, loading: false, paused: false };
+
 /**
  * The options a source offers over the roots in scope, read page by page.
  * Nothing is read, and nothing offered, while a filter the source reads holds
  * nothing, or while its path does not resolve — that is its failure; a change
  * of filters, search or path starts again from the first page, and an answer
- * to an older one is discarded.
+ * to an older one is discarded. A write under the path, and coming back into
+ * sight, read the first page again; out of sight nothing is read. The options
+ * drawn stay until the answer, and beside a failure of the same question,
+ * unless it says the viewer may no longer see them.
  */
 export function useOptionPages(spec: OptionSourceSpec, roots: Roots, search = "", active = true): OptionPages {
   // What the source requests is the caller's place: an address or filter reading `clock` is requested again only when it changes.
   const requests = useMemo(() => clockBindings(spec.type === "endpoint" ? [spec.url] : [spec.basePath, spec.filters]), [spec]);
   const source = useSourceReads(spec, roots, search);
   const changes = useChanges(source.changePath);
-  const key = source.key === undefined ? undefined : JSON.stringify([source.key, changes]);
-  const [state, setState] = useState<{ key?: string; rows: OptionRow[]; cursor: string | null; loading: boolean; paused?: boolean; failure?: ErrorSpec }>({
-    rows: [],
-    cursor: null,
-    loading: false,
-  });
+  const sight = useSight();
+  const question = source.key;
+  const trigger = JSON.stringify([question ?? null, changes, sight.returns]);
+  const [state, setState] = useState<PagesState>(NO_PAGES);
   const latest = useRef(0);
   const inFlight = useRef(false);
 
@@ -236,125 +260,182 @@ export function useOptionPages(spec: OptionSourceSpec, roots: Roots, search = ""
     }
   };
   const read = (cursor: string | undefined, append: boolean) => {
-    if (key === undefined) return;
+    if (question === undefined) return;
     const request = ++latest.current;
     inFlight.current = true;
-    setState((held) => ({ ...held, key, loading: true }));
+    setState((held) => ({ ...held, question, trigger, loading: true }));
     readOn(cursor).then(
       (page) => {
         if (request !== latest.current) return;
         inFlight.current = false;
         const paused = spec.type === "endpoint" && page.rows.length === 0 && page.next !== null;
-        setState((held) => ({ key, rows: append ? [...held.rows, ...page.rows] : page.rows, cursor: page.next, loading: false, paused }));
+        setState((held) => ({ question, trigger, answered: question, rows: append ? [...held.rows, ...page.rows] : page.rows, cursor: page.next, loading: false, paused }));
       },
       (error) => {
         if (request !== latest.current) return;
         inFlight.current = false;
-        setState((held) => ({ ...held, key, loading: false, failure: errorSpec(error, "ERR_UI_REQUEST_FAILED") }));
+        const failure = errorSpec(error, "ERR_UI_REQUEST_FAILED");
+        setState((held) => ({
+          ...held,
+          ...(standsBeside(failure, held.answered === question) ? {} : NO_PAGES),
+          loading: false,
+          failure,
+          withdrawn: held.withdrawn === true || withdraws(failure.status),
+        }));
       },
     );
   };
 
+  /** Whether this was in use when last looked at, so that coming near is not taken for being opened. */
+  const wasActive = useRef(false);
   useEffect(() => {
-    if (!active) return;
-    if (key === undefined) {
+    if (!active) wasActive.current = false;
+    if (!active || !sight.inView) return;
+    const opened = !wasActive.current;
+    wasActive.current = true;
+    if (question === undefined) {
       latest.current++;
       inFlight.current = false;
-      setState({ rows: [], cursor: null, loading: false });
+      setState(NO_PAGES);
       return;
     }
-    if (state.key === key && (state.loading || state.rows.length > 0 || state.cursor !== null)) return;
+    // Opened again, a source that holds nothing is asked again.
+    if (state.trigger === trigger && (!opened || state.loading || state.rows.length > 0 || state.cursor !== null)) return;
     read(undefined, false);
-  }, [key, active]);
+  }, [trigger, active, sight.inView]);
 
-  const current = state.key === key && key !== undefined;
+  // Options read before the last trigger are offered only by a list that reads them again.
+  const current = question !== undefined && state.question === question && (active || state.trigger === trigger);
   const options = useOptionsOf(spec, current ? state.rows : NO_ROWS, roots, requests);
   return {
     options,
     loading: current && state.loading,
     ...(source.failure ? { failure: source.failure } : current && state.failure ? { failure: state.failure } : {}),
+    withdrawn: state.withdrawn === true,
     more: current && state.cursor !== null,
     paused: current && state.paused === true,
     next: () => {
       if (!current || inFlight.current || state.cursor === null) return;
       read(state.cursor, true);
     },
-    reading: key !== undefined,
+    reading: question !== undefined,
   };
 }
 
+/** The records labelling the chosen values, by value, and the question they answer. */
+interface Labelling {
+  question?: string;
+  rows: ReadonlyMap<string, OptionRow>;
+}
+
+const NO_LABELS: ReadonlyMap<string, OptionRow> = new Map();
+
+/** What a field reading no pages of its own offers. */
+export const NOTHING_OFFERED: Pick<OptionPages, "options" | "withdrawn"> = { options: [], withdrawn: false };
+
 /**
- * The options of the chosen values, labelled: those the read pages hold, and
- * the rest looked up by `value` under `in` — in batches of a collection's page
- * size, under its current filters; a route is asked for none, so its chosen values stay. A chosen value no lookup returns is dropped
- * through `onDropped`; so is every value while the source can read nothing.
- * Labels are never kept beyond what the source answers.
+ * The options of the chosen values, labelled: by the read pages, and the rest
+ * looked up by `value` under `in` — in batches of a collection's page
+ * size, under its current filters; a route is asked for none, so its chosen
+ * values stay. A chosen value a lookup does not return is dropped through
+ * `onDropped`; so is every value while the source can read nothing. A change of
+ * filters, a write under the path and coming back into sight look every chosen
+ * value up again; out of sight nothing is looked up. The labels drawn stay until
+ * the answer, and through a failure of the same question, unless it says the
+ * viewer may no longer see them; a lookup that failed is made again at the next
+ * of those, and drops no value.
  */
 export function useChosenOptions(
   spec: OptionSourceSpec,
   roots: Roots,
   chosen: unknown[],
-  offered: ChoiceOption[],
+  pages: Pick<OptionPages, "options" | "withdrawn">,
   onDropped: (kept: unknown[]) => void,
 ): ChoiceOption[] {
-  const say = useSay();
   const source = useSourceReads(spec, roots);
   // A write under the source's path looks every chosen value up again, though the picker is closed.
   const changes = useChanges(source.changePath);
-  const filtersKey = source.key === undefined ? undefined : JSON.stringify([source.key, changes]);
-  const [known, setKnown] = useState<{ filters?: string; options: Map<string, OptionRow> }>({ options: new Map() });
-  const latest = useRef(0);
-  const dropped = useRef(onDropped);
-  dropped.current = onDropped;
-  const fresh = known.filters === filtersKey;
-  const keptRows = useMemo(() => [...(fresh ? known.options : new Map<string, OptionRow>()).values()], [known, fresh]);
-  const kept = useOptionsOf(spec, keptRows, roots);
-  const labelled = useMemo(() => {
-    const map = new Map<string, ChoiceOption>();
-    for (const option of kept) map.set(optionKey(option.value), option);
-    for (const option of offered) map.set(optionKey(option.value), option);
-    return map;
-  }, [kept, offered]);
-  const missing = chosen.filter((value) => !labelled.has(optionKey(value)));
-  const missingKey = JSON.stringify(missing);
+  const sight = useSight();
+  const looksUp = spec.type !== "endpoint";
+  // A route is asked for no label: the one its pages gave is kept while the field stands.
+  const question = looksUp ? source.key : "";
+  const trigger = JSON.stringify([question ?? null, changes, sight.returns]);
+  const [known, setKnown] = useState<Labelling>({ rows: NO_LABELS });
+  const asked = useRef(new AskedOnce()).current;
+  // The records of the pages already taken as labels, each once: what was withdrawn since is not taken again.
+  const taken = useRef(new WeakSet<OptionRow>()).current;
+  const keys = chosen.map(optionKey);
+  const chosenKey = JSON.stringify(keys);
+  const now = useRef({ chosen, question, onDropped });
+  now.current = { chosen, question, onDropped };
+
+  const rows = known.question === question ? known.rows : NO_LABELS;
+  const offered = useMemo(() => new Map(pages.options.flatMap(({ value, row }) => (row === undefined ? [] : [[optionKey(value), row] as const]))), [pages.options]);
+  const rowOf = (key: string): OptionRow | undefined => {
+    const page = offered.get(key);
+    return page !== undefined && !taken.has(page) ? page : rows.get(key);
+  };
+  const labelRows = keys.map(rowOf).filter((row) => row !== undefined);
+  const labelRowsAt = useRef(labelRows);
+  // One list while the records are the same, so the options are derived again only when they are not.
+  if (labelRows.length !== labelRowsAt.current.length || labelRows.some((row, at) => row !== labelRowsAt.current[at])) labelRowsAt.current = labelRows;
+  const labelled = new Map(useOptionsOf(spec, labelRowsAt.current, roots).map((option) => [optionKey(option.value), option]));
+  const missing = keys.filter((key) => rowOf(key) === undefined);
 
   useEffect(() => {
-    if (chosen.length === 0) return;
-    const { lookup } = source;
-    if (!lookup) return;
-    if (filtersKey === undefined) {
-      dropped.current([]);
+    if (!sight.inView || chosen.length === 0 || !source.lookup) return;
+    if (question === undefined) {
+      now.current.onDropped([]);
       return;
     }
-    // A change of filters holds every chosen value to them again.
-    const asked = fresh ? missing : chosen;
+    const { lookup } = source;
     const property = valueProperty(spec);
-    if (asked.length === 0 || property === undefined) return;
-    const request = ++latest.current;
+    if (property === undefined) return;
+    const due = new Set(asked.next(trigger, keys, (key) => rowOf(key) !== undefined));
+    if (due.size === 0) return;
+    const wanted = chosen.filter((value) => due.has(optionKey(value)));
     const batches: unknown[][] = [];
-    for (let at = 0; at < asked.length; at += spec.pageSize) batches.push(asked.slice(at, at + spec.pageSize));
+    for (let at = 0; at < wanted.length; at += spec.pageSize) batches.push(wanted.slice(at, at + spec.pageSize));
+    const counts = () => asked.standsAt(trigger) && now.current.question === question;
     Promise.all(batches.map((batch) => lookup(property, batch))).then(
-      (pages) => {
-        if (request !== latest.current) return;
-        const found = new Map(fresh ? known.options : []);
-        for (const row of pages.flatMap((page) => page.rows)) {
+      (answers) => {
+        if (!counts()) return;
+        const found = new Map<string, OptionRow>();
+        for (const row of answers.flatMap((page) => page.rows)) {
           const value = optionValue(spec, row, roots);
           if (value !== undefined) found.set(optionKey(value), row);
         }
-        setKnown({ filters: filtersKey, options: found });
-        const kept = chosen.filter((value) => found.has(optionKey(value)) || (fresh && labelled.has(optionKey(value))));
-        if (kept.length !== chosen.length) dropped.current(kept);
+        setKnown((held) => ({ question, rows: new Map([...(held.question === question ? held.rows : []), ...found].filter(([key]) => found.has(key) || !due.has(key))) }));
+        const kept = now.current.chosen.filter((value) => found.has(optionKey(value)) || !due.has(optionKey(value)));
+        if (kept.length === now.current.chosen.length) return;
+        now.current.chosen = kept;
+        now.current.onDropped(kept);
       },
-      // A lookup that fails labels nothing and drops nothing: the values are
-      // shown as they are until a lookup answers.
-      () => undefined,
+      (error) => {
+        // The values stay whatever failed, shown by themselves where their labels go.
+        if (!counts() || !withdraws(errorSpec(error, "ERR_UI_REQUEST_FAILED").status)) return;
+        asked.settle(now.current.chosen.map(optionKey));
+        setKnown({ question, rows: NO_LABELS });
+      },
     );
-  }, [filtersKey, missingKey]);
+  }, [trigger, JSON.stringify(missing), sight.inView]);
 
-  // A route is asked for no label: the one its pages gave is kept while the field stands, else the label is read over the value alone.
-  const seen = useRef(new Map<string, ChoiceOption>());
-  if (spec.type === "endpoint") for (const option of labelled.values()) seen.current.set(optionKey(option.value), option);
-  return chosen.map((value) => labelled.get(optionKey(value)) ?? seen.current.get(optionKey(value)) ?? { value, label: labelOver(spec, value, roots) });
+  // The labels of the pages are kept past them: a collection's while the value is chosen, a route's while the field stands.
+  useEffect(() => {
+    const standing = new Set(keys);
+    if (looksUp) asked.keep(standing);
+    const fresh = [...offered].filter(([key, row]) => (!looksUp || standing.has(key)) && !taken.has(row));
+    for (const [, row] of fresh) taken.add(row);
+    for (const [key, row] of offered) if (looksUp && !standing.has(key)) taken.delete(row);
+    const stays = (key: string) => !looksUp || standing.has(key);
+    if (question === undefined || (fresh.length === 0 && [...rows.keys()].every(stays))) return;
+    setKnown((held) => ({ question, rows: new Map([...[...(held.question === question ? held.rows : [])].filter(([key]) => stays(key)), ...fresh]) }));
+  }, [offered, chosenKey, question]);
+  useEffect(() => {
+    if (pages.withdrawn) setKnown({ question, rows: NO_LABELS });
+  }, [pages.withdrawn]);
+
+  return chosen.map((value) => labelled.get(optionKey(value)) ?? { value, label: labelOver(spec, value, roots) });
 }
 
 /** The label of a value no record was read for: over a record holding the value alone where a route offers it, else its text. */

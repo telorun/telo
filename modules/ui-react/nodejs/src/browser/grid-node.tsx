@@ -3,9 +3,9 @@ import { fillAttribute, styleAttribute } from "./bindings.js";
 import type { Binding } from "./delegated.js";
 import { Node, Shown, type SpecNode } from "./nodes.js";
 import { useKeptNodes } from "./placed-nodes.js";
-import { RendererContext, VisibleContext } from "./renderer-context.js";
+import { NearContext, RendererContext } from "./renderer-context.js";
 
-/** How far beyond the viewport a cell's content still reads. */
+/** How far beyond the viewport a cell's content still sends its reads. */
 const MARGIN = "100% 0px";
 
 interface GridCell {
@@ -24,10 +24,11 @@ function hidingConditions(node: SpecNode): Binding[] {
 }
 
 /** One cell. Its content is drawn wherever it stands and reads only while the
- *  cell is near the viewport, so a tall grid costs what is looked at. Where the
+ *  cell is near the viewport, so a tall grid costs what is looked at. Far is not
+ *  hidden: coming near reads only what was not read or is due. Where the
  *  browser has no intersection observer, every cell reads. */
 function Cell({ content, columns }: { content: SpecNode; columns: number }): ReactNode {
-  const visible = useContext(VisibleContext);
+  const outer = useContext(NearContext);
   const [near, setNear] = useState(typeof IntersectionObserver === "undefined");
   const observer = useRef<IntersectionObserver | undefined>(undefined);
   const ref = useCallback((element: Element | null) => {
@@ -46,9 +47,9 @@ function Cell({ content, columns }: { content: SpecNode; columns: number }): Rea
   useEffect(() => () => observer.current?.disconnect(), []);
   return (
     <div ref={ref} data-telo-part="grid-cell" data-columns={columns} data-fill={fillAttribute(content)}>
-      <VisibleContext.Provider value={visible && near}>
+      <NearContext.Provider value={outer && near}>
         <Node node={content} />
-      </VisibleContext.Provider>
+      </NearContext.Provider>
     </div>
   );
 }

@@ -1,5 +1,4 @@
 import * as fs from "node:fs/promises";
-import { createServer, type AddressInfo } from "node:net";
 import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,17 +20,6 @@ const undo: (() => Promise<unknown> | unknown)[] = [];
 afterEach(async () => {
   for (const each of undo.splice(0).reverse()) await each();
 });
-
-async function freePort(): Promise<number> {
-  const server = createServer();
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const { port } = server.address() as AddressInfo;
-  await new Promise((resolve) => server.close(resolve));
-  return port;
-}
-
-const asked = async (port: number) =>
-  (await (await fetch(`http://127.0.0.1:${port}/`)).json()) as { text: string; id: string; generation?: string };
 
 /** `files` written beside the fixture's kinds, `telo.yaml` of them run. `{log}`,
  *  `{dir}` and `{isolation}` are filled in every one. */
@@ -66,6 +54,11 @@ async function running(isolation: RuntimeIsolation, files: Record<string, string
     dir,
     lines,
     edit,
+    /** What the server of the application {@link served} as `name` answers. */
+    asked: async (name: string) => {
+      const port = await fs.readFile(path.join(dir, `${name}.port`), "utf-8");
+      return (await (await fetch(`http://127.0.0.1:${port}/`)).json()) as { text: string; id: string; generation?: string };
+    },
     /** What was recorded since the last call. */
     recorded: async () => {
       const all = await lines();
@@ -86,15 +79,16 @@ const parent = (resources: string, targets: string) =>
   `kind: Telo.Application\nmetadata: { name: App }\nimports: { Acme: ./acme }\ntargets: [${targets}]\n---\n${resources}`;
 const runner = (name: string, rest = "") =>
   `kind: Acme.Runner\nmetadata: { name: ${name} }\nsource: ./${name}\nlog: "{log}"\nisolation: {isolation}\n${rest}`;
-/** An application answering `Hello` on `port`, a second greeter beside it. */
-const served = (port: number, more = "", targets = "!ref server") => `kind: Telo.Application
+/** An application answering `Hello`, a second greeter beside it. The port its
+ *  server is given is left in `<name>.port`. */
+const served = (name: string, more = "", targets = "!ref server") => `kind: Telo.Application
 metadata: { name: Web }
 imports: { Acme: ../acme }
 targets: [${targets}]
 ---
 kind: Acme.Server
 metadata: { name: server }
-port: ${port}
+portFile: "{dir}/${name}.port"
 handler: !ref greet
 ---
 kind: Acme.Greeter
@@ -121,9 +115,8 @@ const two = `${runner("web")}---\n${runner("shop")}`;
 
 describe.each(ISOLATIONS)("a child application under isolation: %s", (isolation) => {
   it("replaces the handler edited in it, and nothing else of it or its parent", async () => {
-    const port = await freePort();
-    const app = await running(isolation, { "telo.yaml": parent(runner("web"), "!ref web"), "web/telo.yaml": served(port) });
-    const before = await asked(port);
+    const app = await running(isolation, { "telo.yaml": parent(runner("web"), "!ref web"), "web/telo.yaml": served("web") });
+    const before = await app.asked("web");
     expect(before).toMatchObject({ text: "Hello", generation: "g1" });
     await app.recorded();
 
@@ -132,34 +125,32 @@ describe.each(ISOLATIONS)("a child application under isolation: %s", (isolation)
       removed: [],
     });
     // The generation is a notification, so under a process of its own it lands after the outcome.
-    await expect.poll(() => asked(port)).toEqual({ text: "Hi", id: before.id, generation: "g2" });
+    await expect.poll(() => app.asked("web")).toEqual({ text: "Hi", id: before.id, generation: "g2" });
     await app.seen("-Hello");
     expect(await app.recorded()).toEqual(["+Hi", "-Hello"]);
   }, 120_000);
 
   it("keeps everything, the generation included, on an edit that changes nothing", async () => {
-    const port = await freePort();
-    const app = await running(isolation, { "telo.yaml": parent(runner("web"), "!ref web"), "web/telo.yaml": served(port) });
-    const before = await asked(port);
+    const app = await running(isolation, { "telo.yaml": parent(runner("web"), "!ref web"), "web/telo.yaml": served("web") });
+    const before = await app.asked("web");
     await app.recorded();
     expect(await app.reconcile(["web/telo.yaml", "text: Hello", "# said first\ntext: Hello"])).toEqual({ reinitialized: [], removed: [] });
-    expect(await asked(port)).toEqual(before);
+    expect(await app.asked("web")).toEqual(before);
     expect(await app.recorded()).toEqual([]);
   }, 120_000);
 
   it("names what an application it runs in turn replaced, one level further in", async () => {
-    const [port, inner] = [await freePort(), await freePort()];
     const app = await running(isolation, {
       "telo.yaml": parent(runner("web"), "!ref web"),
-      "web/telo.yaml": served(port, `---\n${runner("inner").replace("./inner", "../inner")}`, "!ref server, !ref inner"),
-      "inner/telo.yaml": served(inner),
+      "web/telo.yaml": served("web", `---\n${runner("inner").replace("./inner", "../inner")}`, "!ref server, !ref inner"),
+      "inner/telo.yaml": served("inner"),
     });
-    const before = [await asked(port), await asked(inner)];
+    const before = [await app.asked("web"), await app.asked("inner")];
     expect(await app.reconcile(["inner/telo.yaml", "text: Hello", "text: Hi"])).toEqual({
       reinitialized: ["Acme.Greeter/web/inner/greet"],
       removed: [],
     });
-    await expect.poll(async () => [await asked(port), await asked(inner)]).toEqual([
+    await expect.poll(async () => [await app.asked("web"), await app.asked("inner")]).toEqual([
       { ...before[0], generation: "g2" },
       { text: "Hi", id: before[1]!.id, generation: "g2" },
     ]);
@@ -169,13 +160,12 @@ describe.each(ISOLATIONS)("a child application under isolation: %s", (isolation)
     { when: "a sibling's build fails", refused: ["shop/telo.yaml", "text: Hello", "text: Hi\nfails: true"], code: "ERR_RESOURCE_INITIALIZATION_FAILED" },
     { when: "a sibling is refused by its analysis", refused: ["shop/telo.yaml", "text: Hello", "texts: Hi"], code: "ERR_MANIFEST_VALIDATION_FAILED" },
   ] as const)("changes in no kernel when $when, which says where", async ({ refused, code }) => {
-    const [port, shop] = [await freePort(), await freePort()];
     const app = await running(isolation, {
       "telo.yaml": parent(two, "!ref web, !ref shop"),
-      "web/telo.yaml": served(port),
-      "shop/telo.yaml": served(shop),
+      "web/telo.yaml": served("web"),
+      "shop/telo.yaml": served("shop"),
     });
-    const before = [await asked(port), await asked(shop)];
+    const before = [await app.asked("web"), await app.asked("shop")];
     await app.recorded();
     const error = await app.reconcile(["web/telo.yaml", "text: Hello", "text: Hi"], [...refused]).then(
       () => undefined,
@@ -188,7 +178,7 @@ describe.each(ISOLATIONS)("a child application under isolation: %s", (isolation)
     for (const { origin } of placed) {
       expect([origin?.filePath?.endsWith("/shop/telo.yaml"), origin?.range?.start.line]).toEqual([true, 10]);
     }
-    expect([await asked(port), await asked(shop)]).toEqual(before);
+    expect([await app.asked("web"), await app.asked("shop")]).toEqual(before);
     // Whatever the valid one prepared is undone again.
     const recorded = await app.recorded();
     expect(recorded.filter((each) => each === "+Hi")).toHaveLength(recorded.filter((each) => each === "-Hi").length);
@@ -199,52 +189,52 @@ describe.each(ISOLATIONS)("a child application under isolation: %s", (isolation)
       reinitialized: expect.arrayContaining(["Acme.Greeter/web/greet", "Acme.Greeter/shop/greet"]),
       removed: [],
     });
-    expect([(await asked(port)).text, (await asked(shop)).text]).toEqual(["Hi", "Hey"]);
+    expect([(await app.asked("web")).text, (await app.asked("shop")).text]).toEqual(["Hi", "Hey"]);
   }, 120_000);
 
   it("drops what it prepared when its parent's own build fails", async () => {
-    const port = await freePort();
     const app = await running(isolation, {
       "telo.yaml": parent(`${runner("web")}---\nkind: Acme.Greeter\nmetadata: { name: own }\ntext: own\nlog: "{log}"\n`, "!ref web"),
-      "web/telo.yaml": served(port),
+      "web/telo.yaml": served("web"),
     });
-    const before = await asked(port);
+    const before = await app.asked("web");
     await app.recorded();
     await expect(
       app.reconcile(["web/telo.yaml", "text: Hello", "text: Hi"], ["telo.yaml", "text: own", "text: own\nfails: true"]),
     ).rejects.toMatchObject({ code: "ERR_RESOURCE_INITIALIZATION_FAILED" });
-    expect(await asked(port)).toEqual(before);
+    expect(await app.asked("web")).toEqual(before);
     expect(await app.recorded()).toEqual(["+Hi", "-Hi"]);
   }, 120_000);
 
   it("is started anew by its holder alone when its document changes, its sibling hearing the generation", async () => {
-    const [port, shop] = [await freePort(), await freePort()];
     const app = await running(isolation, {
       "telo.yaml": parent(two, "!ref web, !ref shop"),
-      "web/telo.yaml": served(port),
-      "shop/telo.yaml": served(shop),
+      "web/telo.yaml": served("web"),
+      "shop/telo.yaml": served("shop"),
     });
-    const [web, sibling] = [await asked(port), await asked(shop)];
+    const [web, sibling] = [await app.asked("web"), await app.asked("shop")];
+    await app.recorded();
     const outcome = await app.reconcile(["web/telo.yaml", "metadata: { name: Web }", "metadata: { name: Web }\nvariables: { a: { env: A, type: string, default: x } }"]);
     expect(outcome).toEqual({ reinitialized: ["Acme.Runner/web"], removed: [] });
-    await expect.poll(() => asked(port)).toEqual({ text: "Hello", id: expect.not.stringMatching(web.id), generation: "g2" });
-    await expect.poll(() => asked(shop)).toEqual({ ...sibling, generation: "g2" });
+    // The one before ends, its port let go of, before anything of the next one opens.
+    expect((await app.recorded()).filter((line) => ["exit web 0", "+Hello"].includes(line))).toEqual(["exit web 0", "+Hello"]);
+    await expect.poll(() => app.asked("web")).toEqual({ text: "Hello", id: expect.not.stringMatching(web.id), generation: "g2" });
+    await expect.poll(() => app.asked("shop")).toEqual({ ...sibling, generation: "g2" });
   }, 120_000);
 
   it("is started anew by its holder alone when it cannot apply what it prepared", async () => {
-    const [port, shop] = [await freePort(), await freePort()];
     const store = `---\nkind: Acme.Store\nmetadata: { name: db }\nname: first\nlog: "{log}"\n`;
     const app = await running(isolation, {
       "telo.yaml": parent(two, "!ref web, !ref shop"),
-      "web/telo.yaml": served(port, store).replace("text: Hello\n", "text: Hello\nstore: !ref db\n"),
-      "shop/telo.yaml": served(shop),
+      "web/telo.yaml": served("web", store).replace("text: Hello\n", "text: Hello\nstore: !ref db\n"),
+      "shop/telo.yaml": served("shop"),
     });
-    const [web, sibling] = [await asked(port), await asked(shop)];
+    const [web, sibling] = [await app.asked("web"), await app.asked("shop")];
     // The store acquires, so it is restarted where it stands, once nothing can be undone.
     const outcome = await app.reconcile(["web/telo.yaml", "name: first", `name: second\nfailsFirstAt: "{dir}/failed"`]);
     expect(outcome).toEqual({ reinitialized: ["Acme.Runner/web"], removed: [] });
-    await expect.poll(() => asked(port)).toEqual({ text: "Hello from second", id: expect.not.stringMatching(web.id), generation: "g2" });
-    await expect.poll(() => asked(shop)).toEqual({ ...sibling, generation: "g2" });
+    await expect.poll(() => app.asked("web")).toEqual({ text: "Hello from second", id: expect.not.stringMatching(web.id), generation: "g2" });
+    await expect.poll(() => app.asked("shop")).toEqual({ ...sibling, generation: "g2" });
   }, 120_000);
 
   it("that ended runs again when a file it was made of changed, and not otherwise", async () => {
@@ -331,7 +321,7 @@ log: "{log}"
   }, 120_000);
 
   it("asked to prepare when its parent stops ends with it, undoing what it had built", async () => {
-    const app = await running(isolation, { "telo.yaml": parent(runner("web"), "!ref web"), "web/telo.yaml": served(await freePort()) });
+    const app = await running(isolation, { "telo.yaml": parent(runner("web"), "!ref web"), "web/telo.yaml": served("web") });
     await app.recorded();
     const outcome = app.reconcile(["web/telo.yaml", "text: Hello", `text: Hi\nopensAt: "{dir}/built"`]).catch((error: unknown) => error);
     await app.seen("?Hi");
@@ -345,7 +335,6 @@ log: "{log}"
   }, 120_000);
 
   it("is reached through a kind extending the one that runs it, and through an imported library", async () => {
-    const [port, shop] = [await freePort(), await freePort()];
     const app = await running(isolation, {
       "telo.yaml": `kind: Telo.Application
 metadata: { name: App }
@@ -364,13 +353,13 @@ imports: { Acme: ../acme }
 exports: { resources: [shop] }
 ---
 ${runner("shop").replace("./shop", "../shop")}`,
-      "web/telo.yaml": served(port),
-      "shop/telo.yaml": served(shop),
+      "web/telo.yaml": served("web"),
+      "shop/telo.yaml": served("shop"),
     });
-    const before = [await asked(port), await asked(shop)];
+    const before = [await app.asked("web"), await app.asked("shop")];
     const outcome = await app.reconcile(["web/telo.yaml", "text: Hello", "text: Hi"], ["shop/telo.yaml", "text: Hello", "text: Hey"]);
     expect([...outcome.reinitialized].sort()).toEqual(["Acme.Greeter/Lib.shop/greet", "Acme.Greeter/web/greet"]);
-    expect([await asked(port), await asked(shop)].map(({ text, id }) => [text, id])).toEqual([
+    expect([await app.asked("web"), await app.asked("shop")].map(({ text, id }) => [text, id])).toEqual([
       ["Hi", before[0]!.id],
       ["Hey", before[1]!.id],
     ]);
@@ -379,7 +368,7 @@ ${runner("shop").replace("./shop", "../shop")}`,
   it("holds the kernel that started it to the order of the messages", async () => {
     const app = await running(isolation, {
       "telo.yaml": parent(`kind: Acme.Latch\nmetadata: { name: on }\nuntil: "{dir}/stop"\n`, "!ref on"),
-      "web/telo.yaml": served(await freePort()),
+      "web/telo.yaml": served("web"),
     });
     const { run, port } = await app.kernel.childRuntimes.get(isolation)!.run(path.join(app.dir, "web"), undefined, {});
     await run.started;

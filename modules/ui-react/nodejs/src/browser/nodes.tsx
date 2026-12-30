@@ -29,9 +29,10 @@ import { anchorRef } from "./node-anchors.js";
 import { Press, type PressSpec } from "./press.js";
 import { QueryNode } from "./query-node.js";
 import { RelatedContext, RelatedValue } from "./related-labels.js";
-import { EmbeddedContext, RecordLinkContext, RendererContext, RootsContext, underMount, VisibleContext } from "./renderer-context.js";
+import { EmbeddedContext, RecordLinkContext, RendererContext, RootsContext, underMount } from "./renderer-context.js";
 import { NavbarNode, NavigationColumnNode, type NavbarNodeSpec, type NavigationColumnNodeSpec } from "./site-navigation.js";
 import { SplitNode, type SplitNodeSpec } from "./split-view.js";
+import { InSight } from "./sight.js";
 import { TabsNode } from "./tabs-node.js";
 import { TimeValue } from "./time-value.js";
 import { usePresentValue } from "./presented-text.js";
@@ -141,19 +142,15 @@ export function Node({ node }: { node: SpecNode }): ReactNode {
 
 /**
  * Content a condition decides is drawn. While it does not hold the content
- * stays mounted, out of sight — keeping what it holds — and starts no request.
+ * stays mounted, out of sight — keeping what it holds — and starts no request;
+ * what it read is read again once it is drawn.
  */
 export function Shown({ condition, children }: { condition: Binding; children: ReactNode }) {
   const roots = useContext(RootsContext);
-  const visible = useContext(VisibleContext);
   useClockSite(readsRoot(condition, "clock"), () => String(holds(condition, roots)));
   // Only an expression that answers `true` draws the content: nothing and a failure do not.
   const drawn = holds(condition, roots);
-  return (
-    <div style={{ display: drawn ? "contents" : "none" }}>
-      <VisibleContext.Provider value={visible && drawn}>{children}</VisibleContext.Provider>
-    </div>
-  );
+  return <InSight shown={drawn}>{children}</InSight>;
 }
 
 /** The nodes that draw one thing from their own values. */

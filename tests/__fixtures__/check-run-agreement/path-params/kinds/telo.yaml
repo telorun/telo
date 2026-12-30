@@ -1,9 +1,10 @@
 # Kinds whose schemas carry `x-telo-path-params-for`: a link whose address is a
-# named shape holding a literal template or an expression, and a link whose
-# address may name a page holding the template.
+# named shape holding a literal template or an expression, a link whose address
+# may name a page holding the template, and a panel handing a widget the values
+# the widget declares, an address among them.
 kind: Telo.Library
 metadata: { name: PathParamsKinds }
-exports: { kinds: [Page, Link, PageLink], resources: [Address] }
+exports: { kinds: [Page, Link, PageLink, Widget, Panel], resources: [Address] }
 ---
 kind: Telo.JsonSchema
 metadata: { name: Address }
@@ -53,3 +54,23 @@ schema:
           additionalProperties: { type: string }
           x-telo-path-params-for: { template: /path, through: path }
 base: { value: link }
+---
+kind: Telo.Definition
+metadata: { name: Widget, description: A widget and the shape of the values it is drawn with. }
+extends: Telo.Value
+schema: { type: object, required: [props], properties: { props: { x-telo-ref: { kind: Telo.Type, use: schema } } } }
+base: { value: widget }
+---
+kind: Telo.Definition
+metadata: { name: Panel, description: Draws a widget with the values given for it. }
+extends: Telo.Value
+schema:
+  type: object
+  required: [widget, props]
+  properties:
+    widget: { x-telo-ref: { kind: Self.Widget, use: dependency } }
+    props:
+      type: object
+      x-telo-value-schema-from: /widget/props
+      additionalProperties: { x-telo-eval: compile }
+base: { value: panel }

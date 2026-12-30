@@ -82,7 +82,7 @@ texts:
   - { text: "You may not change this dashboard.", translation: "Você não pode alterar este painel." }
   - { text: "You may not create dashboards here.", translation: "Você não pode criar painéis aqui." }
   - { text: "The application declares this dashboard. Copy it to change it.", translation: "O aplicativo declara este painel. Copie-o para alterá-lo." }
-  - { text: "Dashboards cannot be edited here yet: the application needs ui-react 0.28.0 or later.", translation: "Ainda não é possível editar painéis aqui: o aplicativo precisa do ui-react 0.28.0 ou posterior." }
+  - { text: "Dashboards cannot be edited here yet: the application needs ui-react 0.29.0 or later.", translation: "Ainda não é possível editar painéis aqui: o aplicativo precisa do ui-react 0.29.0 ou posterior." }
   - { text: "Not saved yet", translation: "Ainda não salvo" }
   - { text: "Unsaved changes", translation: "Alterações não salvas" }
   - { text: "Saved as version {$version}.", translation: "Salvo como versão {$version}." }

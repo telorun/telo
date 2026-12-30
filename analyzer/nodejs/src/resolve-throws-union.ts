@@ -2,12 +2,17 @@ import { appendConcreteKey } from "@telorun/sdk";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { isTaggedSentinel } from "@telorun/templating";
 import { scopeResolverForModule, type AliasResolver } from "./alias-resolver.js";
+import { enclosingObject, slotArguments, STEP_ARGUMENTS, writtenInputs } from "./call-arguments.js";
 import { resolveSlotUseAt } from "./call-graph.js";
+import { BOOLEAN_LOGIC } from "./dependency-graph.js";
 import type { ScopeSite } from "./scope-address.js";
-import { addressOf, importPathThrough, manifestNames, scopeReadAt } from "./scoped-name-resolver.js";
+import { addressOf, importPathOf, importPathThrough, manifestNames, scopeReadAt } from "./scoped-name-resolver.js";
 import { refSentinelTarget, type RefSentinelTarget } from "./ref-sentinel-target.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
-import type { DefResolver } from "./extends-resolution.js";
+import { effectiveContractField, type DefResolver } from "./extends-resolution.js";
+import { contractInputs, raisingInputs } from "./raises-slot.js";
+import { contractOfItsOwn } from "./repeat-clearing.js";
+import type { DrivenSlot } from "./schema-walk.js";
 import { isInjectedDeclaration } from "./resource-input.js";
 import { dispatchesThrows, kindThrowsDeclarer, type ThrowsBlock } from "./throws-ceiling.js";
 import { controllerConfiguration, type ControllerConfiguration } from "./controller-configuration.js";
@@ -19,11 +24,18 @@ import {
   type RefUse,
 } from "./ref-slot.js";
 import { retryForSites, retryForTargetField } from "./retry-for-slot.js";
+import type { NamedShapeLookup } from "./schema-reference.js";
 import type { StepSlot } from "./step-slot.js";
-import { ThrowsSites } from "./throws-sites.js";
+import { isTargetStandIn } from "./target-stand-in.js";
+import { navigateConcretePath } from "./validate-cel-context.js";
+import { ThrowsSites, valueAt } from "./throws-sites.js";
 
 export interface ThrowsCodeMeta {
   data?: Record<string, any>;
+  /** The inputs whose presence in a call raises it (`x-telo-raises` on an
+   *  input). Only on a target's own union, before a call of it is read
+   *  ({@link raisedAtCall}); absent, every call may raise it. */
+  inputs?: readonly string[];
 }
 
 /** Code a non-`InvokeError` failure surfaces as inside a `catch` block. Mirrors
@@ -34,6 +46,10 @@ export const PLAIN_ERROR_CODE = "INTERNAL_ERROR";
 export interface ThrowsUnion {
   /** Code → per-code metadata (data schema, etc). Keys are the declared codes. */
   codes: Map<string, ThrowsCodeMeta>;
+  /** The codes a dispatched kind declares that this dispatch raises nowhere: each
+   *  is raised by an input no call here writes. A list may name them and owes
+   *  them no coverage. A code in `codes` too is raised. */
+  unraised?: Map<string, ThrowsCodeMeta>;
   /** True when the union cannot be fully resolved statically — e.g. a
    *  `passthrough` call site uses a CEL expression the analyzer can't narrow,
    *  an unknown kind was encountered, or a cycle short-circuited resolution.
@@ -77,6 +93,13 @@ export interface ResolveCtx {
    *  libraries each declaring a `query` are two different unions. */
   memo: Map<string, ThrowsUnion>;
   inProgress: Set<string>;
+  /** How a contract's named shapes are read; absent, as the registry holds them. */
+  shapes?: NamedShapeLookup;
+  /** How the contract of the kind `caller` names is read, where the instance of
+   *  its module decides it. */
+  shapesFor?: (caller: ResourceManifest) => NamedShapeLookup;
+  /** Per definition, the codes its input contract raises, by input. */
+  raising: Map<ResourceDefinition, ReadonlyMap<string, readonly string[]>>;
   /** The one reading of every declaration's throws sites. */
   sites: ThrowsSites;
 }
@@ -100,6 +123,7 @@ export function createResolveCtx(
     moduleManifests,
     memo: new Map(),
     inProgress: new Set(),
+    raising: new Map(),
     sites,
   };
 }
@@ -233,7 +257,13 @@ function scopeResolverFor(ctx: ResolveCtx, ownModule: string | undefined): Alias
 
 function unionInto(target: ThrowsUnion, src: ThrowsUnion): void {
   for (const [code, meta] of src.codes) {
-    if (!target.codes.has(code)) target.codes.set(code, meta);
+    const known = target.codes.get(code);
+    if (!known) target.codes.set(code, meta);
+    // Raised by an input alone on one side and unconditionally on the other.
+    else if (known.inputs && !meta.inputs) target.codes.set(code, { data: known.data });
+  }
+  for (const [code, meta] of src.unraised ?? []) {
+    if (!target.unraised?.has(code)) (target.unraised ??= new Map()).set(code, meta);
   }
   if (src.unbounded) target.unbounded = true;
   if (src.canThrowPlain) target.canThrowPlain = true;
@@ -276,14 +306,138 @@ function governingThrows(definition: ResourceDefinition, ctx: ResolveCtx): Throw
 
 /** The codes a definition contributes to a union: none for a kind no caller
  *  dispatches and catches, whose `throws.codes` only name what it answers with. */
-export function codesFromDefinition(definition: ResourceDefinition, ctx: ResolveCtx): Map<string, ThrowsCodeMeta> {
+export function codesFromDefinition(
+  definition: ResourceDefinition,
+  ctx: ResolveCtx,
+  /** The kind whose input contract the calls are written against, when it is
+   *  not the one declaring the codes. */
+  called: ResourceDefinition = definition,
+): Map<string, ThrowsCodeMeta> {
+  return dispatchesThrows(definition, defResolverFor(ctx)) ? declaredCodes(definition, ctx, called) : new Map();
+}
+
+/** Every code the `throws:` block governing `definition` lists, each with the
+ *  inputs its contract says raise it. */
+export function declaredCodes(
+  definition: ResourceDefinition,
+  ctx: ResolveCtx,
+  called: ResourceDefinition = definition,
+): Map<string, ThrowsCodeMeta> {
   const out = new Map<string, ThrowsCodeMeta>();
-  if (!dispatchesThrows(definition, defResolverFor(ctx))) return out;
-  const raw = governingThrows(definition, ctx)?.codes ?? {};
-  for (const [code, meta] of Object.entries(raw)) {
-    out.set(code, { data: (meta as { data?: Record<string, any> }).data });
+  const raising = raisingInputsOf(called, ctx);
+  for (const [code, meta] of Object.entries(governingThrows(definition, ctx)?.codes ?? {})) {
+    const inputs = raising.get(code);
+    out.set(code, { data: (meta as { data?: Record<string, any> }).data, ...(inputs ? { inputs } : {}) });
   }
   return out;
+}
+
+function raisingInputsOf(definition: ResourceDefinition, ctx: ResolveCtx): ReadonlyMap<string, readonly string[]> {
+  let known = ctx.raising.get(definition);
+  if (!known) {
+    known = raisingInputs(
+      effectiveContractField(definition, defResolverFor(ctx), "inputType"),
+      ctx.defs.effectiveSchemaOf(definition),
+      contractShapes(ctx),
+    );
+    ctx.raising.set(definition, known);
+  }
+  return known;
+}
+
+/** The inputs a call of the kind `definition` declares may write. */
+export function kindInputs(definition: ResourceDefinition, ctx: ResolveCtx): ReadonlySet<string> {
+  return contractInputs(effectiveContractField(definition, defResolverFor(ctx), "inputType"), contractShapes(ctx));
+}
+
+const contractShapes = (ctx: ResolveCtx): NamedShapeLookup => ctx.shapes ?? ctx.defs.shapeLookup;
+
+/** `ctx` reading each contract's named shapes through `shapes`: nothing it
+ *  resolved otherwise is kept. */
+export function readingShapes(ctx: ResolveCtx, shapes: NamedShapeLookup): ResolveCtx {
+  return { ...ctx, shapes, memo: new Map(), inProgress: new Set(), raising: new Map() };
+}
+
+/** `ctx` reading the contract of `caller`'s kind as `caller` names it. */
+export function contractsNamedBy(ctx: ResolveCtx, caller: ResourceManifest): ResolveCtx {
+  return ctx.shapesFor ? readingShapes(ctx, ctx.shapesFor(caller)) : ctx;
+}
+
+/** `codes` of a resource writing an input contract of its own, which replaces the
+ *  one the marks are on: every call may raise each. */
+export function codesUnderOwnContract(codes: Map<string, ThrowsCodeMeta>, resource: unknown): Map<string, ThrowsCodeMeta> {
+  if (!contractOfItsOwn(resource)) return codes;
+  return new Map([...codes].map(([code, { data }]) => [code, { data }]));
+}
+
+/** What a call of a target whose union is `union` raises, `written` saying which
+ *  inputs the call writes. */
+export function raisedAtCall(union: ThrowsUnion, written: () => (input: string) => boolean): ThrowsUnion {
+  if (![...union.codes.values()].some((meta) => meta.inputs)) return union;
+  const isWritten = written();
+  const out: ThrowsUnion = { ...union, codes: new Map(), unraised: new Map(union.unraised) };
+  for (const [code, { data, inputs }] of union.codes) {
+    (!inputs || inputs.some(isWritten) ? out.codes : out.unraised!).set(code, { data });
+  }
+  return out;
+}
+
+/** The inputs written at a reference slot of a configuration: those its place
+ *  says, read beneath the object enclosing it. */
+function slotWritten(configuration: unknown, driven: Extract<DrivenSlot, { kind: "ref" }>): (input: string) => boolean {
+  const enclosing = enclosingObject(driven.keys);
+  return writtenInputs(slotArguments(driven.slots.map((slot) => slot.ref)), BOOLEAN_LOGIC, (keys) => [
+    { value: valueAt(configuration, [...enclosing, ...keys]), held: true },
+  ]);
+}
+
+/**
+ * The inputs written at the call through the reference held at `path` of
+ * `manifest`: read off the reference slots its controller's configuration
+ * holds it at. Every input, where no slot holds it.
+ */
+export function writtenAt(
+  manifest: ResourceManifest,
+  definition: ResourceDefinition,
+  path: string,
+  ctx: ResolveCtx,
+): (input: string) => boolean {
+  const sites = ctx.sites.of(manifest, definition);
+  const value = sites.data === manifest ? undefined : navigateConcretePath(manifest, path);
+  const readings = sites.driven.flatMap((driven) => {
+    if (driven.kind !== "ref") return [];
+    const here = sites.data === manifest ? driven.path === path : driven.data === value;
+    return here ? [slotWritten(sites.data, driven)] : [];
+  });
+  return (input) => readings.length === 0 || readings.some((written) => written(input));
+}
+
+const stepWritten = (step: Record<string, any>) => (): ((input: string) => boolean) =>
+  writtenInputs(STEP_ARGUMENTS, BOOLEAN_LOGIC, (keys) => [{ value: valueAt(step, keys), held: true }]);
+
+/**
+ * What a declaration supplied from outside may throw, known by its kind: the
+ * ceiling of `definition`, or anything where no list bounds it. A target
+ * stand-in holds the contract its calls are written against, so which input
+ * raises a code is read off that one — the target's own where it writes one.
+ */
+export function injectedUnion(manifest: ResourceManifest, definition: ResourceDefinition, ctx: ResolveCtx): ThrowsUnion {
+  const declarer = kindThrowsDeclarer(definition, defResolverFor(ctx));
+  if (!declarer) return { codes: new Map(), unbounded: true };
+  const contracts = contractsNamedBy(ctx, manifest);
+  const codes = codesFromDefinition(declarer, contracts, definition);
+  if (!isTargetStandIn(manifest)) return { codes, unbounded: false };
+  const raising = raisingInputs(
+    (manifest as { inputType?: unknown }).inputType,
+    ctx.defs.effectiveSchemaOf(definition),
+    contractShapes(contracts),
+  );
+  const held = new Map<string, ThrowsCodeMeta>();
+  for (const [code, { data }] of codes) {
+    const inputs = raising.get(code);
+    held.set(code, { data, ...(inputs ? { inputs } : {}) });
+  }
+  return { codes: held, unbounded: false };
 }
 
 /** Resolve the effective throw union for a named manifest. The result combines
@@ -316,17 +470,7 @@ export function resolveThrowsUnion(
   // satisfying this one, so its union is the kind's ceiling, and a kind with no
   // declared list may throw anything.
   if (isInjectedDeclaration(manifest)) {
-    const resolveDef: DefResolver = (kind, from) =>
-      definitionFor(
-        kind,
-        ctx.defs,
-        ctx.aliases,
-        scopeResolverFor(ctx, (from?.metadata as { module?: string } | undefined)?.module),
-      );
-    const declarer = kindThrowsDeclarer(definition, resolveDef);
-    const u: ThrowsUnion = declarer
-      ? { codes: codesFromDefinition(declarer, ctx), unbounded: false }
-      : { codes: new Map(), unbounded: true };
+    const u = injectedUnion(manifest, definition, ctx);
     if (name) ctx.memo.set(name, u);
     return u;
   }
@@ -342,7 +486,7 @@ export function resolveThrowsUnion(
   try {
     const result: ThrowsUnion = { codes: new Map(), unbounded: false };
 
-    for (const [code, meta] of codesFromDefinition(definition, ctx)) {
+    for (const [code, meta] of codesUnderOwnContract(codesFromDefinition(definition, contractsNamedBy(ctx, manifest)), manifest)) {
       result.codes.set(code, meta);
     }
 
@@ -425,7 +569,9 @@ function resolveInherited(
         handsFailureBack,
       ),
     );
-    if (handsBack) unionInto(result, resolveRefTargetThrows(driven.data, ctx, origin));
+    if (handsBack) {
+      unionInto(result, raisedAtCall(resolveRefTargetThrows(driven.data, ctx, origin), () => slotWritten(sites.data, driven)));
+    }
   }
 
   return result;
@@ -470,7 +616,7 @@ export function resolveScopeUnion(
     if (
       driven.slots.some(({ slot }) => !slot.throwsThrough && throwsUses(slot).some(transfersControl))
     ) {
-      unionInto(result, resolveRefTargetThrows(driven.data, ctx, origin));
+      unionInto(result, raisedAtCall(resolveRefTargetThrows(driven.data, ctx, origin), () => slotWritten(sites.data, driven)));
     }
     if (driven.slots.some(({ slot }) => slot.throwsThrough)) {
       const target = resolveRefManifest(driven.data, ctx, origin);
@@ -600,7 +746,11 @@ export function forEachRetriedDispatch(
     const policy = fields[field];
     if (!policy || typeof policy !== "object" || Array.isArray(policy)) continue;
     const target = retryForTargetField(retryFor);
-    const union = cloneUnion(resolveRefTargetThrows(fields[target], ctx, refOrigin(manifest, target)));
+    const union = cloneUnion(
+      raisedAtCall(resolveRefTargetThrows(fields[target], ctx, refOrigin(manifest, target)), () =>
+        writtenAt(manifest, definition, target, ctx),
+      ),
+    );
     for (const [code, meta] of retryFor.codes) union.codes.set(code, meta);
     visit({ policy: policy as Record<string, any>, path: field, union });
   }
@@ -624,7 +774,7 @@ function stepSiteThrows(
 function collectStepArrayThrows(
   steps: unknown[],
   invokeField: string,
-  enclosingTryCodes: Set<string> | undefined,
+  enclosingTryCodes: CaughtCodes | undefined,
   ctx: ResolveCtx,
   origin: RefOrigin,
 ): ThrowsUnion {
@@ -647,7 +797,7 @@ function collectStepArrayThrows(
 function collectStepThrows(
   step: Record<string, any>,
   invokeField: string,
-  enclosingTryCodes: Set<string> | undefined,
+  enclosingTryCodes: CaughtCodes | undefined,
   ctx: ResolveCtx,
   origin: RefOrigin,
 ): ThrowsUnion {
@@ -678,11 +828,11 @@ function collectStepThrows(
       // Catch absorbs the try block's codes; the catch's own throws propagate
       // out instead. Sequence-specific subtraction — the plan explicitly
       // anchors this to Telo.Sequence's try/catch schema shape.
-      const tryCodes = new Set(tryUnion.codes.keys());
+      const tryCodes: CaughtCodes = { codes: new Set(tryUnion.codes.keys()), unraised: new Set(tryUnion.unraised?.keys()) };
       // A plain (non-InvokeError) failure in the try block reaches the catch as
       // `error.code === PLAIN_ERROR_CODE`, so a `throw: { code: error.code }`
       // rethrow can propagate it — seed the set the catch resolves against.
-      if (tryUnion.canThrowPlain) tryCodes.add(PLAIN_ERROR_CODE);
+      if (tryUnion.canThrowPlain) tryCodes.codes.add(PLAIN_ERROR_CODE);
       propagated = collectStepArrayThrows(step.catch, invokeField, tryCodes, ctx, origin);
       // Unbounded in the try block still signals the caller to expect
       // arbitrary codes to flow through the catch (e.g. via passthrough).
@@ -741,6 +891,7 @@ function collectStepThrows(
 function cloneUnion(u: ThrowsUnion): ThrowsUnion {
   const out = emptyUnion();
   for (const [c, m] of u.codes) out.codes.set(c, m);
+  if (u.unraised) out.unraised = new Map(u.unraised);
   out.unbounded = u.unbounded;
   if (u.canThrowPlain) out.canThrowPlain = true;
   return out;
@@ -749,13 +900,14 @@ function cloneUnion(u: ThrowsUnion): ThrowsUnion {
 function resolveStepInvokeThrows(
   step: Record<string, any>,
   invokeField: string,
-  enclosingTryCodes: Set<string> | undefined,
+  enclosingTryCodes: CaughtCodes | undefined,
   ctx: ResolveCtx,
   origin: RefOrigin,
 ): ThrowsUnion {
-  return resolveRefTargetThrows(step[invokeField], ctx, origin, () =>
+  const union = resolveRefTargetThrows(step[invokeField], ctx, origin, () =>
     resolvePassthroughAtCallSite(step, enclosingTryCodes),
   );
+  return raisedAtCall(union, stepWritten(step));
 }
 
 /**
@@ -814,9 +966,14 @@ function resolveRefTargetThrows(
   // Fall back to the definition's own explicit codes. Mark unbounded when the
   // definition depends on call-site or transitive resolution we couldn't
   // perform (no specific target manifest to recurse into).
-  const codes = codesFromDefinition(definition, ctx);
+  const codes = codesFromDefinition(definition, contractsNamedBy(ctx, namedKind(invokedKind, origin)));
   const unbounded = block?.inherit === true || block?.passthrough === true;
   return { codes, unbounded };
+}
+
+/** A target named by its kind alone, written in `origin`'s module. */
+export function namedKind(kind: string, origin: RefOrigin): ResourceManifest {
+  return { kind, metadata: { module: origin.module, importPath: importPathOf(origin.writer) } } as unknown as ResourceManifest;
 }
 
 /**
@@ -863,7 +1020,7 @@ export function resolveRefManifest(
  *  Anything else is unbounded; the analyzer flags it downstream. */
 function resolvePassthroughAtCallSite(
   step: Record<string, any>,
-  enclosingTryCodes: Set<string> | undefined,
+  enclosingTryCodes: CaughtCodes | undefined,
 ): ThrowsUnion {
   return resolveCodeExpression(step.inputs?.code, enclosingTryCodes);
 }
@@ -872,14 +1029,14 @@ function resolvePassthroughAtCallSite(
  *  recognised forms as passthrough call sites. */
 function resolveThrowStepCode(
   throwSpec: Record<string, any>,
-  enclosingTryCodes: Set<string> | undefined,
+  enclosingTryCodes: CaughtCodes | undefined,
 ): ThrowsUnion {
   return resolveCodeExpression(throwSpec.code, enclosingTryCodes);
 }
 
 function resolveCodeExpression(
   codeInput: unknown,
-  enclosingTryCodes: Set<string> | undefined,
+  enclosingTryCodes: CaughtCodes | undefined,
 ): ThrowsUnion {
   const reading = readCodeExpression(codeInput);
   if (reading.form === "code") return { codes: new Map([[reading.code, {}]]), unbounded: false };
@@ -913,9 +1070,14 @@ export function readCodeExpression(
 
 /** The codes a caught failure may carry: the enclosing try's, or unbounded
  *  outside any catch. */
-function caughtCodesUnion(enclosingTryCodes: Set<string> | undefined): ThrowsUnion {
+function caughtCodesUnion(enclosingTryCodes: CaughtCodes | undefined): ThrowsUnion {
   if (!enclosingTryCodes) return { codes: new Map(), unbounded: true };
-  const codes = new Map<string, ThrowsCodeMeta>();
-  for (const c of enclosingTryCodes) codes.set(c, {});
-  return { codes, unbounded: false };
+  const named = (codes: ReadonlySet<string>) => new Map<string, ThrowsCodeMeta>([...codes].map((code) => [code, {}]));
+  return { codes: named(enclosingTryCodes.codes), unraised: named(enclosingTryCodes.unraised), unbounded: false };
+}
+
+/** The codes of a `try` block's union a `catch:` of it may hand on. */
+interface CaughtCodes {
+  readonly codes: Set<string>;
+  readonly unraised: ReadonlySet<string>;
 }

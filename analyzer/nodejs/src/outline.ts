@@ -582,7 +582,7 @@ function entryPointOf(
   const union: ThrowsUnion = site
     ? ladder.unionOf(site)
     : target
-      ? resolveThrowsUnion(target, ladder.resolveCtx)
+      ? ladder.callUnion(manifest, edge.path, target)
       : { codes: new Map(), unbounded: false };
   const throws = summarize(union);
   const idOf = (m: ResourceManifest) => nodeIdOf.get(m) ?? nodeIdFor(m);

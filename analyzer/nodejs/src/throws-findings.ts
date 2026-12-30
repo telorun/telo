@@ -53,10 +53,15 @@ import {
 import type { DefinitionRegistry } from "./definition-registry.js";
 import { TRUE, type Condition } from "./presence-condition.js";
 import { transfersControl, type RefSlot } from "./ref-slot.js";
+import { enclosingObject, slotArguments, STEP_ARGUMENTS, writtenInputs } from "./call-arguments.js";
 import {
   codesFromDefinition,
+  codesUnderOwnContract,
   createResolveCtx,
+  declaredCodes,
   handsFailureBack,
+  injectedUnion,
+  readingShapes,
   PLAIN_ERROR_CODE,
   readCodeExpression,
   resolveThrowsUnion,
@@ -74,7 +79,6 @@ import type { StepSlot } from "./step-slot.js";
 import { parseKeys } from "./template-expansion.js";
 import type { ThrowsSites } from "./throws-sites.js";
 import { aboutDeclaration } from "./placement.js";
-import { kindThrowsDeclarer } from "./throws-ceiling.js";
 import { messageLead } from "./declaration-label.js";
 import type { AnalysisDiagnostic } from "./types.js";
 import { readDeadBranches, type DeadFinding, type PassTable, type ReadFinding } from "./union-passes.js";
@@ -92,7 +96,8 @@ import {
   kindDocumentRoleReader,
   type ThrowsPlacement,
 } from "./validate-throws-coverage.js";
-import type { DeadBranchRun, WorldReader } from "./world-reader.js";
+import { shapesReadIn, type VaryingShapes } from "./varying-shapes.js";
+import { splitByReads, type DeadBranchRun, type WorldReader } from "./world-reader.js";
 
 type Key = string | number;
 type Keys = readonly Key[];
@@ -116,6 +121,15 @@ export interface ThrowsInputs {
    *  catch list of a declaration holding no choice is judged off its unions,
    *  rungs and entry readings, the work the plain driver judges it by. */
   readonly ladder?: () => CatchLadder;
+  /** The named shapes some configuration varies; absent, none. */
+  readonly varying?: VaryingShapes;
+}
+
+/** A union read off a kind, and where the named shapes its contract names make
+ *  it that. */
+interface ShapedUnion {
+  readonly condition: Condition;
+  readonly value: ThrowsUnion;
 }
 
 /** The graph and the options of the union, in the connectives `T` computes in. */
@@ -138,6 +152,9 @@ interface Code<T> {
 
 interface Union<T> {
   readonly codes: Map<string, Code<T>>;
+  /** `ThrowsUnion.unraised`: the codes a list may name where no call raises
+   *  them. */
+  readonly unraised: Map<string, Code<T>>;
   unbounded: T;
   plain: T;
 }
@@ -161,7 +178,12 @@ interface DrivenSite<T> {
   handsBack(): boolean;
   /** For a mapping-built step list: the list as the mapping builds it. */
   readonly built?: unknown[];
+  /** Where the call through a reference slot writes each input. */
+  readonly written?: () => Written<T>;
 }
+
+/** Where a call writes an input. */
+type Written<T> = (input: string) => T;
 
 /** What one entry proves, and whether rule 7 reads it as a catch-all — which
  *  it does for an entry holding nothing too. */
@@ -238,11 +260,27 @@ const NO_CHOICES: readonly Alternatives[] = [];
 
 const STEP_BRANCHES = ["try", "catch", "finally", "then", "else", "do", "default"] as const;
 
-export function throwsFindings(inputs: ThrowsInputs): PassTable {
+/** The throws pass, and the unions it read, for a pass asking what a call of
+ *  one declaration may raise. */
+export interface ThrowsReading {
+  readonly table: PassTable;
+  /** The codes a call of node `id` may raise within `held`: each — unless every
+   *  call may raise it — with the inputs raising it, and where. */
+  codesOf(id: string, held: Condition): { readonly code: string; readonly inputs?: readonly string[]; readonly condition: Condition }[];
+}
+
+export function throwsReading(inputs: ThrowsInputs): ThrowsReading {
   const { graph, union, defs, aliases, aliasesByModule, rootModules, env, libraries, sites: throwsSites } = inputs;
   const { space } = union;
   const ctx: ResolveCtx = createResolveCtx([], defs, aliases, aliasesByModule, new Set(rootModules), libraries, throwsSites);
-  const plainUnions = new Map<ResourceManifest, ThrowsUnion>();
+  const { varying } = inputs;
+  /** What `read` answers of a kind `within` names, as each way the named shapes
+   *  of its contract are decided reads it, and where. */
+  const overShapes = (within: ResourceManifest, read: (ctx: ResolveCtx) => ThrowsUnion): readonly ShapedUnion[] =>
+    varying
+      ? splitByReads(space, TRUE, (at) => read(readingShapes(ctx, shapesReadIn(varying, defs, within, at))))
+      : [{ condition: TRUE, value: read(ctx) }];
+  const plainUnions = new Map<ResourceManifest, readonly ShapedUnion[]>();
 
   // What every run reports first: the declarations of the kinds, which never vary.
   const declarations = validateThrowsDeclarations(
@@ -445,7 +483,7 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
     return known;
   };
 
-  function project<T>(world: ThrowsWorld<T>, ladder?: () => CatchLadder): { found: Found<T>[] } {
+  function project<T>(world: ThrowsWorld<T>, ladder?: () => CatchLadder): { found: Found<T>[]; unionOf(id: string, held: T): Union<T> } {
     const L = world.logic;
     const orOf = (items: readonly { held: T }[]): T => items.reduce((all, i) => L.or(all, i.held), L.FALSE);
 
@@ -499,28 +537,41 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
     };
 
     // --- Unions ---------------------------------------------------------------
-    const empty = (): Union<T> => ({ codes: new Map(), unbounded: L.FALSE, plain: L.FALSE });
-    const unbounded = (held: T): Union<T> => ({ codes: new Map(), unbounded: held, plain: L.FALSE });
-    const addCode = (u: Union<T>, code: string, meta: ThrowsCodeMeta, held: T): void => {
+    const empty = (): Union<T> => ({ codes: new Map(), unraised: new Map(), unbounded: L.FALSE, plain: L.FALSE });
+    const unbounded = (held: T): Union<T> => ({ ...empty(), unbounded: held });
+    const addTo = (codes: Map<string, Code<T>>, code: string, meta: ThrowsCodeMeta, held: T): void => {
       if (L.isFalse(held)) return;
-      let entry = u.codes.get(code);
-      if (!entry) u.codes.set(code, (entry = { held: L.FALSE, metas: [] }));
-      const fresh = L.and(held, L.not(entry.held));
-      if (!L.isFalse(fresh)) {
-        const same = entry.metas.find((m) => m.meta.data === meta.data);
-        if (same) same.held = L.or(same.held, fresh);
-        else entry.metas.push({ meta, held: fresh });
+      let entry = codes.get(code);
+      if (!entry) codes.set(code, (entry = { held: L.FALSE, metas: [] }));
+      const { metas } = entry;
+      const put = (each: ThrowsCodeMeta, at: T): void => {
+        if (L.isFalse(at)) return;
+        const same = metas.find((m) => m.meta.data === each.data && m.meta.inputs === each.inputs);
+        if (same) same.held = L.or(same.held, at);
+        else metas.push({ meta: each, held: at });
+      };
+      put(meta, L.and(held, L.not(entry.held)));
+      // Raised by an input alone on one side and unconditionally on the other.
+      if (!meta.inputs) {
+        for (const known of metas.filter((m) => m.meta.inputs)) {
+          const both = L.and(known.held, held);
+          known.held = L.and(known.held, L.not(held));
+          put({ data: known.meta.data }, both);
+        }
       }
       entry.held = L.or(entry.held, held);
     };
+    const addCode = (u: Union<T>, code: string, meta: ThrowsCodeMeta, held: T): void => addTo(u.codes, code, meta, held);
     const into = (target: Union<T>, src: Union<T>): void => {
       for (const [code, entry] of src.codes) for (const m of entry.metas) addCode(target, code, m.meta, m.held);
+      for (const [code, entry] of src.unraised) for (const m of entry.metas) addTo(target.unraised, code, m.meta, m.held);
       target.unbounded = L.or(target.unbounded, src.unbounded);
       target.plain = L.or(target.plain, src.plain);
     };
     /** `src` where `held` holds, added to `target`. */
     const restrictInto = (target: Union<T>, src: Union<T>, held: T): void => {
       for (const [code, entry] of src.codes) for (const m of entry.metas) addCode(target, code, m.meta, L.and(m.held, held));
+      for (const [code, entry] of src.unraised) for (const m of entry.metas) addTo(target.unraised, code, m.meta, L.and(m.held, held));
       target.unbounded = L.or(target.unbounded, L.and(src.unbounded, held));
       target.plain = L.or(target.plain, L.and(src.plain, held));
     };
@@ -532,11 +583,35 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
     const fromPlain = (plain: ThrowsUnion, held: T): Union<T> => {
       const out = empty();
       for (const [code, meta] of plain.codes) addCode(out, code, meta, held);
+      for (const [code, meta] of plain.unraised ?? []) addTo(out.unraised, code, meta, held);
       if (plain.unbounded) out.unbounded = held;
       if (plain.canThrowPlain) out.plain = held;
       return out;
     };
-    const has = (u: Union<T>, code: string): T => u.codes.get(code)?.held ?? L.FALSE;
+    const fromShaped = (shaped: readonly ShapedUnion[], held: T): Union<T> => {
+      const out = empty();
+      for (const { condition, value } of shaped) {
+        into(out, fromPlain(value, condition === TRUE ? held : L.and(held, world.at({ condition, holdings: [{ condition, path: [] }] }))));
+      }
+      return out;
+    };
+    /** Where a list may name `code`. */
+    const names = (u: Union<T>, code: string): T => L.or(u.codes.get(code)?.held ?? L.FALSE, u.unraised.get(code)?.held ?? L.FALSE);
+    /** What a call of targets whose union is `u` raises (`raisedAtCall`). */
+    const atCall = (u: Union<T>, written: () => Written<T>): Union<T> => {
+      if (![...u.codes.values()].some((entry) => entry.metas.some((m) => m.meta.inputs))) return u;
+      const isWritten = written();
+      const out: Union<T> = { ...u, codes: new Map(), unraised: new Map() };
+      into(out, { ...empty(), unraised: u.unraised });
+      for (const [code, { metas }] of u.codes) {
+        for (const { meta, held } of metas) {
+          const at = meta.inputs ? meta.inputs.reduce((all, input) => L.or(all, isWritten(input)), L.FALSE) : L.TRUE;
+          addCode(out, code, { data: meta.data }, L.and(held, at));
+          addTo(out.unraised, code, { data: meta.data }, L.and(held, L.not(at)));
+        }
+      }
+      return out;
+    };
 
     const report = (id: string): void => {
       if (observingKeyCosts()) reportKeyCost({ kind: "pass-reading", pass: "throwsCoverage", declaration: graph.node(id)!.declaration });
@@ -633,7 +708,16 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
           const data = found.data as ResourceManifest;
           const handsBack = (): boolean =>
             (handsFailure ??= driven.slots.some(({ slot, ref }) => throwsUses(slot, resolveSlotUseAt(slot, data, ref, driven.path).use).some(handsFailureBack)));
-          sites.push({ kind: "ref", keys: absolute(own), held: chain.held, stepSlots: [], refSlots: driven.slots.map((s) => s.slot), handsBack });
+          // Read where the slot is written: on the declaration, or — through a
+          // mapping — on the configuration it builds.
+          const written = (): Written<T> => {
+            const mapped = found.data !== view;
+            const enclosing = enclosingObject(mapped ? driven.keys : absolute(own));
+            return writtenInputs(slotArguments(driven.slots.map((s) => s.ref)), L, (at) =>
+              readAt(mapped ? found.data : rootOf(id), [...enclosing, ...at], chain.held),
+            );
+          };
+          sites.push({ kind: "ref", keys: absolute(own), held: chain.held, stepSlots: [], refSlots: driven.slots.map((s) => s.slot), handsBack, written });
         }
         if (found.returns.length === 0 && found.catches.length === 0) continue;
         const declared = blockOf(definition)?.codes as Record<string, { data?: Record<string, any> } | undefined> | undefined;
@@ -731,8 +815,8 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
     };
     const plainUnion = (manifest: ResourceManifest, held: T): Union<T> => {
       let known = plainUnions.get(manifest);
-      if (!known) plainUnions.set(manifest, (known = resolveThrowsUnion(manifest, ctx)));
-      return fromPlain(known, held);
+      if (!known) plainUnions.set(manifest, (known = overShapes(manifest, (at) => resolveThrowsUnion(manifest, at))));
+      return fromShaped(known, held);
     };
 
     /** What a dispatch through the reference at `keys` of `owner` can throw. */
@@ -760,6 +844,15 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
         unionOf(to, at0, out);
       }
       return out;
+    };
+
+    /** Where the call through the reference at `keys` of `owner` writes each
+     *  input: every input, where no slot holds it. */
+    const writtenThrough = (owner: string, keys: Keys) => (): Written<T> => {
+      const place = placeKey(keys);
+      const holding = (drivenOf.get(owner) ?? []).filter((site) => site.written && placeKey(site.keys) === place).map((site) => ({ held: site.held, written: site.written!() }));
+      const nowhere = L.not(orOf(holding));
+      return (input) => holding.reduce((all, { held, written }) => L.or(all, L.and(held, written(input))), nowhere);
     };
 
     // --- A declaration's own union ----------------------------------------------
@@ -791,12 +884,12 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
       if (!definition) return unbounded(held);
       const manifest = resourceOf(id).manifest;
       if (isInjectedDeclaration(manifest)) {
-        const declarer = kindThrowsDeclarer(definition, (kind, from) => definitionFor(kind, moduleOf(from as ResourceManifest | undefined)));
-        return declarer ? fromPlain({ codes: codesFromDefinition(declarer, ctx), unbounded: false }, held) : unbounded(held);
+        return fromShaped(overShapes(manifest, (at) => injectedUnion(manifest, definition, at)), held);
       }
       const throws = blockOf(definition);
       if (!throws) return empty();
-      const out = fromPlain({ codes: codesFromDefinition(definition, ctx), unbounded: false }, held);
+      const own = overShapes(manifest, (at) => ({ codes: codesUnderOwnContract(codesFromDefinition(definition, at), manifest), unbounded: false }));
+      const out = fromShaped(own, held);
       if (throws.passthrough) out.unbounded = held;
       if (throws.inherit) {
         for (const site of drivenOf.get(id) ?? []) {
@@ -804,7 +897,7 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
           if (L.isFalse(at)) continue;
           if (site.kind === "step") into(out, stepSiteThrows(id, site, at));
           else if (site.built) out.unbounded = L.or(out.unbounded, at);
-          else if (site.handsBack()) into(out, refTargetThrows(id, site.keys, at));
+          else if (site.handsBack()) into(out, atCall(refTargetThrows(id, site.keys, at), site.written!));
         }
       }
       return out;
@@ -829,7 +922,7 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
           continue;
         }
         if (site.refSlots.some((slot) => !slot.throwsThrough && throwsUses(slot).some(transfersControl))) {
-          into(out, refTargetThrows(id, site.keys, at));
+          into(out, atCall(refTargetThrows(id, site.keys, at), site.written!));
         }
         if (site.refSlots.some((slot) => slot.throwsThrough)) {
           for (const target of throughTargets(id, site, at)) {
@@ -851,7 +944,12 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
     };
 
     // --- Step bodies ------------------------------------------------------------
-    type TryCodes = Map<string, T> | undefined;
+    interface CaughtFrom {
+      readonly codes: ReadonlyMap<string, T>;
+      readonly unraised: ReadonlyMap<string, T>;
+    }
+    type TryCodes = CaughtFrom | undefined;
+    const stepWritten = (step: Record<string, unknown>, held: T) => (): Written<T> => writtenInputs(STEP_ARGUMENTS, L, (keys) => readAt(step, keys, held));
 
     function stepSiteThrows(owner: string, site: DrivenSite<T>, held: T): Union<T> {
       const out = empty();
@@ -880,7 +978,8 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
     const caughtCodes = (tryCodes: TryCodes, held: T): Union<T> => {
       if (!tryCodes) return unbounded(held);
       const out = empty();
-      for (const [code, at] of tryCodes) addCode(out, code, {}, L.and(held, at));
+      for (const [code, at] of tryCodes.codes) addCode(out, code, {}, L.and(held, at));
+      for (const [code, at] of tryCodes.unraised) addTo(out.unraised, code, {}, L.and(held, at));
       return out;
     };
     const codeExpression = (value: unknown, tryCodes: TryCodes, held: T): Union<T> => {
@@ -917,15 +1016,18 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
       const invoked = orOf(shape(step[invoke], (v) => !!v));
       if (!L.isFalse(invoked)) {
         const u = keys
-          ? refTargetThrows(owner, [...keys, invoke], invoked, (at) => {
-              const inputs = flat(step.inputs, at);
-              const outInputs = empty();
-              for (const option of inputs) {
-                if (isObject(option.value)) into(outInputs, codeExpression(option.value.code, tryCodes, option.held));
-                else outInputs.unbounded = L.or(outInputs.unbounded, option.held);
-              }
-              return outInputs;
-            })
+          ? atCall(
+              refTargetThrows(owner, [...keys, invoke], invoked, (at) => {
+                const inputs = flat(step.inputs, at);
+                const outInputs = empty();
+                for (const option of inputs) {
+                  if (isObject(option.value)) into(outInputs, codeExpression(option.value.code, tryCodes, option.held));
+                  else outInputs.unbounded = L.or(outInputs.unbounded, option.held);
+                }
+                return outInputs;
+              }),
+              stepWritten(step, invoked),
+            )
           : unbounded(invoked);
         u.plain = L.or(u.plain, invoked);
         into(out, u);
@@ -942,7 +1044,8 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
           const codes = new Map<string, T>();
           for (const [code, entry] of tryU.codes) codes.set(code, entry.held);
           codes.set(PLAIN_ERROR_CODE, L.or(codes.get(PLAIN_ERROR_CODE) ?? L.FALSE, tryU.plain));
-          const fromCatch = stepArrayThrows(owner, list.value, under(keys, "catch"), invoke, codes, list.held);
+          const unraised = new Map([...tryU.unraised].map(([code, entry]) => [code, entry.held]));
+          const fromCatch = stepArrayThrows(owner, list.value, under(keys, "catch"), invoke, { codes, unraised }, list.held);
           fromCatch.unbounded = L.or(fromCatch.unbounded, L.and(tryU.unbounded, list.held));
           into(propagated, fromCatch);
         }
@@ -1107,9 +1210,9 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
           const definition = definitionFor(value.value, nodeModule(owner));
           const block = definition ? blockOf(definition) : undefined;
           if (!block) continue;
-          const codes = new Map<string, ThrowsCodeMeta>();
-          for (const [code, meta] of Object.entries(block.codes ?? {})) codes.set(code, { data: (meta as { data?: Record<string, any> }).data });
-          into(out, fromPlain({ codes, unbounded: block.passthrough === true || block.inherit === true }, value.held));
+          const unbounded = block.passthrough === true || block.inherit === true;
+          const caller = { kind: value.value, metadata: resourceOf(owner).manifest.metadata } as ResourceManifest;
+          into(out, fromShaped(overShapes(caller, (at) => ({ codes: declaredCodes(definition!, at), unbounded })), value.held));
           continue;
         }
         if (value.value === null || typeof value.value !== "object") continue;
@@ -1121,7 +1224,7 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
           }
         }
       }
-      return out;
+      return atCall(out, writtenThrough(owner, list.handlerKeys));
     }
 
     // --- Findings -----------------------------------------------------------------
@@ -1217,7 +1320,7 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
                 if (r.value.catchAll || !r.value.proven) continue;
                 for (const code of r.value.codes) {
                   if (isAmbientContractErrorCode(code)) continue;
-                  const held = L.and(r.held, L.not(has(denominator, code)));
+                  const held = L.and(r.held, L.not(names(denominator, code)));
                   if (L.isFalse(held)) continue;
                   found.push({
                     held,
@@ -1227,7 +1330,7 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
                         undeclaredCodeDiagnostic(
                           indexAt(entries, entry.index, read.holds),
                           code,
-                          [...denominator.codes].filter(([, c]) => read.holds(c.held)).map(([name]) => name),
+                          [...new Set([...denominator.codes, ...denominator.unraised].filter(([, c]) => read.holds(c.held)).map(([name]) => name))],
                           read.holds(denominator.unbounded),
                           denominatorText(list.isScope),
                           placed(id, [...list.keys, entry.index], read, ".when"),
@@ -1355,7 +1458,7 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
           for (const code of flat(item, list.held)) {
             if (typeof code.value !== "string" || isAmbientContractErrorCode(code.value)) continue;
             const name = code.value;
-            const held = L.and(code.held, L.not(has(u, name)));
+            const held = L.and(code.held, L.not(names(u, name)));
             if (L.isFalse(held)) continue;
             found.push({
               held,
@@ -1432,7 +1535,7 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
             if (!L.isFalse(invoked)) {
               for (const policy of flat(value.retry, invoked)) {
                 if (!isObject(policy.value)) continue;
-                const u = refTargetThrows(id, [...at, invoke], policy.held, (h) => {
+                const dispatched = refTargetThrows(id, [...at, invoke], policy.held, (h) => {
                   const out = empty();
                   for (const inputs of flat(value.inputs, h)) {
                     if (isObject(inputs.value)) into(out, codeExpression(inputs.value.code, undefined, inputs.held));
@@ -1440,6 +1543,7 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
                   }
                   return out;
                 });
+                const u = atCall(dispatched, stepWritten(value, policy.held));
                 const timed = orOf(flat(value.timeout, policy.held).filter((v) => v.value !== undefined));
                 addCode(u, "ERR_STEP_TIMEOUT", {}, timed);
                 retried(id, [...at, "retry"], policy, u, [2, order.get(id)!, counter++]);
@@ -1474,7 +1578,8 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
         for (const { field, retryFor } of retrySites) {
           for (const policy of flat((content as Record<string, unknown>)[field], present)) {
             if (!isObject(policy.value)) continue;
-            const u = refTargetThrows(id, [...node.keys, retryForTargetField(retryFor)], policy.held);
+            const target = [...node.keys, retryForTargetField(retryFor)];
+            const u = atCall(refTargetThrows(id, target, policy.held), writtenThrough(id, target));
             for (const [code, meta] of retryFor.codes) addCode(u, code, meta, policy.held);
             retried(id, [...node.keys, field], policy, u, [2, order.get(id)!, counter++]);
           }
@@ -1483,7 +1588,7 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
     }
 
     found.sort((a, b) => compareRanks(a.rank, b.rank));
-    return { found };
+    return { found, unionOf: (id, held) => unionOf(id, held) };
   }
 
   const conditions = project<Condition>({ ...graph.conditionWorld(), option: (option) => option.condition }, inputs.ladder);
@@ -1503,6 +1608,12 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
       ...project(world).found.filter((entry) => entry.held).map((entry) => ({ branch, render: (read: WorldReader<boolean>) => entry.render(read) })),
     ];
   });
-  return { found, dead };
+  return {
+    table: { found, dead },
+    codesOf: (id, held) =>
+      [...conditions.unionOf(id, held).codes].flatMap(([code, { metas }]) =>
+        metas.map(({ meta, held: condition }) => ({ code, ...(meta.inputs ? { inputs: meta.inputs } : {}), condition })),
+      ),
+  };
 }
 

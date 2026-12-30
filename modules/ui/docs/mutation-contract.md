@@ -90,10 +90,10 @@ and sent while one is shown. The renderer keeps the `ETag` of the latest `GET`,
 `PATCH` or `PUT` answer at that path, replaced by each answer and dropped with
 the last node reading the path. A `PATCH`, `PUT` or `DELETE` to the path
 carries it as `If-Match` only while at least one such node is shown: a node
-hidden by a false `visible` keeps its record and its validator, which agree
-again when it is shown, but is not what the viewer is acting on, so nothing is
-sent for it. A change announced at the path while every such node is hidden
-drops the validator, and the read runs again once one is shown. A server
+out of sight keeps its record and its validator, but is not what the viewer is
+acting on, so nothing is sent for it. Once one is shown again the record is
+read again, and a write waits for that read and carries its `ETag`; a change
+announced at the path while every such node is hidden drops the validator. A server
 sending no `ETag` is sent no `If-Match` and behaves as it always did. Nothing is
 declared in the manifest: a mutation whose url is a record's path is guarded
 while that record is shown, and one whose target no node reads is not. A
@@ -101,6 +101,17 @@ while that record is shown, and one whose target no node reads is not. A
 read, and so does one held behind a write that announced its path, and carries
 its `ETag`. A listing's read keeps none: its answer is a page of a collection,
 not the record at any path.
+
+**A form guards its own record.** A form started from a query
+(`initialValues` over `data`) sends its `PATCH`, `PUT` or `DELETE` to the path
+that query reads with the `ETag` of the read its values are based on, not the
+latest one at the path, whether it is shown or hidden. A record read again moves
+that `ETag` forward unless the server changed a field the viewer changed too;
+the write is then refused, and so is one sending a change the form has not read
+yet ([what a save is made against](form.md#what-it-starts-from)).
+A button, a row action, a listing's delete, an inline field and a component keep
+the rule above, and so does a form whose read had no `ETag` or that writes to
+another path.
 
 A refused precondition answers `412`. It draws the call's `failure` tree with the
 problem's own `code` (`ERR_UI_PRECONDITION_FAILED` when it names none), the

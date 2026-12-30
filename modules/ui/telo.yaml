@@ -155,6 +155,12 @@ migrations:
     rules:
       - { rewrite: Self.ColumnEntry, match: { type: object, required: [cell], properties: { kind: false } }, set: { kind: Self.ComponentColumn } }
       - { rewrite: Self.ColumnEntry, match: { type: object, required: [value], properties: { kind: false } }, set: { kind: Self.ValueColumn } }
+  UI_COMPONENT_MODEL_REMOVED:
+    reason: >-
+      Ui.Component's `model` is removed: `row` is typed by the record layout the component is drawn in;
+      run `telo migrate`
+    rules:
+      - { rewrite: Self.Component, match: { type: object, required: [model] }, remove: [/model] }
   UI_MUTATION_CONCURRENCY_REMOVED:
     reason: >-
       Ui.Mutation's `concurrency` is removed: writes naming a common path are
@@ -910,9 +916,7 @@ schema:
         abi: { type: string }
         external: { type: array, items: { type: string } }
         stylesheets: { type: array, items: { $ref: "telo:Ui/SpecNode#/$defs/AssetRef" } }
-        props:
-          type: object
-          additionalProperties: { $ref: "telo:Ui/SpecNode#/$defs/Binding" }
+        props: { $ref: "telo:Ui/SpecNode#/$defs/ComponentProps" }
         move: { $ref: "telo:Ui/SpecNode#/$defs/Move" }
         reads: { $ref: "#/$defs/Reads" }
   $defs:
@@ -1831,7 +1835,7 @@ schema:
         abi: { type: string }
         external: { type: array, items: { type: string } }
         stylesheets: { type: array, items: { $ref: "#/$defs/AssetRef" } }
-        props: { type: object, additionalProperties: { $ref: "#/$defs/Binding" } }
+        props: { $ref: "#/$defs/ComponentProps" }
         style: { $ref: "#/$defs/Style" }
         visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
@@ -2185,6 +2189,13 @@ schema:
             - { $ref: "#/$defs/PageLink" }
         pathParams: { type: object, additionalProperties: { $ref: "#/$defs/Binding" } }
         queryParams: { type: object, additionalProperties: { $ref: "#/$defs/Binding" } }
+    # What a component is given, by name: a value, or an address where its export declares a request target.
+    ComponentProps:
+      type: object
+      additionalProperties:
+        anyOf:
+          - { $ref: "#/$defs/Binding" }
+          - { $ref: "#/$defs/Address" }
     # A text as the renderer receives it from `ui`: the record a controller
     # was handed (its renderer translates it), or a library's keyed text.
     Text:
@@ -7449,6 +7460,7 @@ schema:
         type: object
         properties:
           row: { x-telo-context-from-referrer: row, x-telo-context-eval: delegated }
+          query: { x-telo-context-from-referrer: query, x-telo-context-eval: delegated }
           params: { x-telo-context-from-referrer: params, x-telo-context-eval: delegated, type: object, additionalProperties: { type: string } }
       items: { $ref: "telo://Self/ColumnEntry" }
   x-telo-referrer-rules:
@@ -7512,7 +7524,7 @@ schema:
     header: { title: Header, $ref: "telo://manifest#/$defs/Text", x-telo-text-values: {} }
     style:
       title: Style rule
-      description: Styles chosen by a value of the record.
+      description: Styles chosen by a value of the record or the page.
       type: object
       additionalProperties: false
       required: [by, cases]
@@ -7522,7 +7534,10 @@ schema:
           x-telo-eval: { mode: delegated, environment: Self.Renderer }
           x-telo-context:
             type: object
-            properties: { row: { x-telo-context-from-referrer: row, x-telo-context-eval: delegated } }
+            properties:
+              row: { x-telo-context-from-referrer: row, x-telo-context-eval: delegated }
+              query: { x-telo-context-from-referrer: query, x-telo-context-eval: delegated }
+              params: { x-telo-context-from-referrer: params, x-telo-context-eval: delegated, type: object, additionalProperties: { type: string } }
         cases:
           title: Cases
           description: Styles keyed by the plain text of the value.
@@ -7554,22 +7569,24 @@ schema:
     value:
       title: Value
       description: >-
-        The value shown, as an expression over the record or a fixed value. A
-        property with a relation shows its related record's label.
+        The value shown, as an expression over `row`, `query` and `params`, or a
+        fixed value. A property with a relation shows its related record's label.
       x-telo-eval: { mode: delegated, environment: Self.Renderer }
       x-telo-context:
         type: object
         properties:
           row: { x-telo-context-from-referrer: row, x-telo-context-eval: delegated }
+          query: { x-telo-context-from-referrer: query, x-telo-context-eval: delegated }
           params: { x-telo-context-from-referrer: params, x-telo-context-eval: delegated, type: object, additionalProperties: { type: string } }
     to:
       title: To
-      description: Draws the value as the text of a link to a destination over `row` and `params`.
+      description: Draws the value as the text of a link to a destination over `row`, `query` and `params`.
       x-telo-ref: { kind: Self.Destination, use: dependency }
       x-telo-context:
         type: object
         properties:
           row: { x-telo-context-from-referrer: row, x-telo-context-eval: delegated }
+          query: { x-telo-context-from-referrer: query, x-telo-context-eval: delegated }
           params: { x-telo-context-from-referrer: params, x-telo-context-eval: delegated, type: object, additionalProperties: { type: string } }
 ---
 kind: Telo.Definition
@@ -7585,8 +7602,14 @@ schema:
   properties:
     cell:
       title: Cell
-      description: The component drawn for each record.
+      description: The component drawn for each record, its properties read from the record, the listing's query parameters and the page's path variables.
       x-telo-ref: { kind: Self.Component, use: [call, dependency] }
+      x-telo-context:
+        type: object
+        properties:
+          row: { x-telo-context-from-referrer: row, x-telo-context-eval: delegated }
+          query: { x-telo-context-from-referrer: query, x-telo-context-eval: delegated }
+          params: { x-telo-context-from-referrer: params, x-telo-context-eval: delegated, type: object, additionalProperties: { type: string } }
 ---
 kind: Telo.Definition
 metadata:
@@ -8521,8 +8544,9 @@ schema:
     props:
       title: Properties
       description: >-
-        What the component receives, by name: a fixed value, given once, or a
-        expression over `row`, given per record.
+        What the component receives, by name: a fixed value or an expression over
+        `query` and `params`, given once, or one over `row`, given per record. A
+        property declared as a request target is an address, received resolved.
       type: object
       x-telo-value-schema-from: "/component/props"
       x-telo-context:
@@ -10965,10 +10989,11 @@ kind: Telo.Definition
 metadata:
   name: Component
   description: >-
-    Places a custom browser component on a page or in a data grid cell, with the
-    properties it is given: fixed values, or values read from the row it is
-    drawn for. The properties are checked against what the component declares,
-    so a missing or mistyped one is caught before the page is ever loaded.
+    Places a custom browser component on a page, in a data grid cell or in what
+    a query or a form answers, with fixed properties or ones read from the row,
+    the answer or the page's address. They are checked against what the
+    component declares, so a missing or mistyped one is caught before the page
+    is loaded.
 extends: Self.Composite
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#ComponentController]
 schema:
@@ -10980,18 +11005,65 @@ schema:
       title: Component
       description: The component to draw.
       x-telo-ref: { kind: Self.ComponentExport, use: dependency }
-    model:
-      title: Model
-      description: The shape of the row, for properties read from one.
-      x-telo-ref: { kind: Telo.Type, use: schema }
     props:
       title: Properties
-      description: What the component receives, by name.
+      description: >-
+        What the component receives, by name: a fixed value, or an expression over the values bound where
+        it is placed. A property declared as a request target is an address, received resolved.
       type: object
       x-telo-value-schema-from: "/component/props"
+      # The roots a placement binds, declared here once: each typed by the placement, and refused where it binds none.
       x-telo-context:
         type: object
-        properties: { row: { x-telo-context-from-root: "model", x-telo-context-eval: delegated } }
+        properties:
+          params:
+            x-telo-context-from-referrer: params
+            x-telo-context-eval: delegated
+            x-telo-context-withheld: >-
+              a component reads `params` only on a page. Place it on a page whose `path` holds the variable;
+              to share one, export its Ui.ComponentExport and pass the variable where it is placed.
+          query:
+            x-telo-context-from-referrer: query
+            x-telo-context-eval: delegated
+            x-telo-context-withheld: >-
+              a component reads `query` only on a page, in a query node or in a listing. Place it there;
+              to share one, export its Ui.ComponentExport and pass the parameter where it is placed.
+          data:
+            x-telo-context-from-referrer: data
+            x-telo-context-eval: delegated
+            x-telo-context-withheld: >-
+              a component reads `data` only where a query's answer is drawn: the `content` of a query node,
+              or its `failure`, where it may be null. Its `loading` has no answer to read. Place the component in the `content`.
+          values:
+            x-telo-context-from-referrer: values
+            x-telo-context-eval: delegated
+            x-telo-context-withheld: >-
+              a component reads `values` only in what a form draws of its write: `result` or `failure` under
+              its `onSubmit` or `autosave`. Place it there, or name the form in a query's `form` and read `form`.
+          result:
+            x-telo-context-from-referrer: result
+            x-telo-context-eval: delegated
+            x-telo-context-withheld: >-
+              a component reads `result` only where a write's success is drawn: the `result` of a call or of
+              a form's write. A failure has no result: draw its `error` with a Ui.Value.
+          input:
+            x-telo-context-from-referrer: input
+            x-telo-context-eval: delegated
+            x-telo-context-withheld: >-
+              a component reads `input`, the record a write sent, only in the `result` or `failure` of a call
+              or of a form's write. Place it there.
+          form:
+            x-telo-context-from-referrer: form
+            x-telo-context-eval: delegated
+            x-telo-context-withheld: >-
+              a component reads `form` only in a query node whose query names a form in `form`. Name the form
+              there, and place the component in the query node.
+          row:
+            x-telo-context-from-referrer: row
+            x-telo-context-eval: delegated
+            x-telo-context-withheld: >-
+              a component reads `row` only where a record is drawn: a table cell, a list's cell or a record
+              layout's item content. To share one, export its Ui.ComponentExport and map the row where it is placed.
       additionalProperties: { x-telo-eval: { mode: delegated, environment: Self.Renderer } }
 ---
 kind: Telo.Definition
@@ -11020,7 +11092,10 @@ schema:
       x-telo-browser-export: { entry: /entry }
     props:
       title: Properties
-      description: The properties the component accepts.
+      description: >-
+        The properties the component accepts. One that is a `$ref` to
+        `telo://Ui/RequestTarget` is an address of the application: written as a path
+        with its parameters, received as the resolved text.
       x-telo-ref: { kind: Telo.Type, use: schema }
 ---
 kind: Telo.Definition

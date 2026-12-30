@@ -1,0 +1,179 @@
+kind: Telo.Application
+metadata:
+  name: UiComponentPlacementsTest
+  version: 1.0.0
+  description: |
+    Components of a module published apart from the UI, placed directly in every
+    place that holds one: their properties read what that place holds, typed, and
+    a property declared as `Ui.RequestTarget` is delivered as an address.
+imports:
+  Ui: ../
+  Desk: ./__fixtures__/acme-desk
+  DataModel: ../../data-model
+  Probe: ./__fixtures__/probe
+  Assert: ../../assert
+targets: [!ref main]
+---
+kind: Telo.JsonSchema
+metadata: { name: Task }
+schema:
+  type: object
+  required: [id, title]
+  properties:
+    id: { type: integer }
+    title: { type: string }
+    priority: { type: integer }
+    status: { type: string }
+---
+kind: Ui.CollectionSource
+metadata: { name: tasks }
+basePath: /api/tasks
+collection: { kind: DataModel.Collection, model: !ref Task, query: { filters: [], sort: [] } }
+---
+kind: Ui.Page
+metadata: { name: documentPage }
+path: /documents/{id}
+query: { project: { type: string } }
+children:
+  - kind: Ui.Placement
+    fill: true
+    element:
+      kind: Ui.Component
+      component: !ref Desk.editor
+      props:
+        url:
+          path: /api/documents/{id}
+          pathParams: { id: !cel "params.id" }
+          queryParams: { project: !cel "has(query.project) ? query.project : null" }
+        licenseKey: acme-7
+  - { kind: Ui.Component, component: !ref Desk.editor, props: { url: /api/drafts, related: [/api/a, { path: "/api/{b}", pathParams: { b: 1 } }] } }
+---
+kind: Ui.Form
+metadata: { name: filterForm }
+model: { kind: Telo.JsonSchema, schema: { type: object, properties: { status: { type: string, title: Status } } } }
+fields: [status]
+---
+kind: Ui.QueryView
+metadata: { name: summary }
+query:
+  kind: Ui.Query
+  form: !ref filterForm
+  model: { kind: Telo.JsonSchema, schema: { type: object, properties: { hits: { type: integer } } } }
+  url: /api/summary
+content:
+  - { kind: Ui.Component, component: !ref Desk.meter, props: { priority: !cel "data.hits", status: !cel "form.status" } }
+---
+kind: Ui.Form
+metadata: { name: triage }
+model: { kind: Telo.JsonSchema, schema: { type: object, properties: { title: { type: string, title: Title } } } }
+fields: [title]
+onSubmit:
+  mutation:
+    kind: Ui.Mutation
+    inputModel: { kind: Telo.JsonSchema, schema: { type: object, properties: { title: { type: string } } } }
+    outputModel: { kind: Telo.JsonSchema, schema: { type: object, properties: { priority: { type: integer } } } }
+    url: /api/triage
+  inputs: { title: !cel "values.title" }
+  result:
+    kind: Ui.Component
+    component: !ref Desk.meter
+    props: { priority: !cel "result.priority", status: !cel "input.title", project: !cel "values.title" }
+---
+kind: Ui.Listing
+metadata: { name: table }
+source: !ref tasks
+model: !ref Task
+query: { project: { type: string } }
+layout:
+  kind: Ui.TableLayout
+  columns:
+    - kind: Ui.ValueColumn
+      value: !cel "row.title"
+      style: { by: !cel "has(query.project) ? query.project : ''", cases: { archive: muted } }
+      to: { kind: Ui.Navigate, href: { path: "/tasks/{id}", pathParams: { id: !cel "row.id" }, queryParams: { project: !cel "query.project" } } }
+    - kind: Ui.ComponentColumn
+      cell:
+        kind: Ui.Component
+        component: !ref Desk.meter
+        props: { priority: !cel "row.priority", status: !cel "row.status", project: !cel "query.project" }
+---
+kind: Ui.Listing
+metadata: { name: cards }
+source: !ref tasks
+model: !ref Task
+layout: { kind: Ui.CardLayout, content: { kind: Ui.Component, component: !ref Desk.meter, props: { status: !cel "row.title" } } }
+---
+kind: Ui.Listing
+metadata: { name: wall }
+source: !ref tasks
+model: !ref Task
+layout:
+  kind: Ui.ComponentLayout
+  component: !ref Desk.tileWall
+  props: { list: /api/tiles, tiles: { path: "/api/tiles/{id}", pathParams: { id: !cel "row.id" } } }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: page
+    invoke: { kind: Probe.Invoke, target: !ref documentPage }
+    inputs: { request: { headers: {} } }
+  - name: placed
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.page.result.children.map(c, {'type': c.type, 'export': c.export, 'fill': c.fill, 'props': c.props})"
+      expected:
+        - type: component
+          export: Editor
+          fill: true
+          props:
+            url:
+              path: { value: "/api/documents/{id}" }
+              pathParams: { id: { expression: params.id, chain: { root: params, path: [id] } } }
+              queryParams: { project: { expression: "has(query.project) ? query.project : null" } }
+            licenseKey: { value: acme-7 }
+        - type: component
+          export: Editor
+          fill: false
+          props:
+            url: { path: { value: /api/drafts }, pathParams: {}, queryParams: {} }
+            related: { value: [/api/a, { path: "/api/{b}", pathParams: { b: 1 } }] }
+  - name: summary
+    invoke: { kind: Probe.Read, source: !ref summary }
+  - name: triage
+    invoke: { kind: Probe.Read, source: !ref triage }
+  - name: table
+    invoke: { kind: Probe.Read, source: !ref table }
+  - name: cards
+    invoke: { kind: Probe.Read, source: !ref cards }
+  - name: wall
+    invoke: { kind: Probe.Read, source: !ref wall }
+  - name: reads
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        answer: !cel "steps.summary.result.node.content[0].props"
+        result: !cel "steps.triage.result.node.onSubmit.result.props"
+        cell: !cel "steps.table.result.node.layout.columns[1].cell.props"
+        style: !cel "steps.table.result.node.layout.columns[0].style.by"
+        link: !cel "steps.table.result.node.layout.columns[0].to.href.queryParams"
+        card: !cel "steps.cards.result.node.layout.content.props"
+        layout: !cel "steps.wall.result.node.layout.props"
+      expected:
+        answer:
+          priority: { expression: data.hits, chain: { root: data, path: [hits] } }
+          status: { expression: form.status, chain: { root: form, path: [status] } }
+        result:
+          priority: { expression: result.priority, chain: { root: result, path: [priority] } }
+          status: { expression: input.title, chain: { root: input, path: [title] } }
+          project: { expression: values.title, chain: { root: values, path: [title] } }
+        cell:
+          priority: { expression: row.priority, chain: { root: row, path: [priority] } }
+          status: { expression: row.status, chain: { root: row, path: [status] } }
+          project: { expression: query.project, chain: { root: query, path: [project] } }
+        style: { expression: 'has(query.project) ? query.project : ""' }
+        link: { project: { expression: query.project, chain: { root: query, path: [project] } } }
+        card: { status: { expression: row.title, chain: { root: row, path: [title] } } }
+        layout:
+          list: { path: { value: /api/tiles }, pathParams: {}, queryParams: {} }
+          tiles: { path: { value: "/api/tiles/{id}" }, pathParams: { id: { expression: row.id, chain: { root: row, path: [id] } } }, queryParams: {} }

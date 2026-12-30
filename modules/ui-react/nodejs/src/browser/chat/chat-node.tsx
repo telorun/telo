@@ -21,6 +21,7 @@ import { EntryOwnerContext, EntryStateContext } from "./chat-entry-state.js";
 import { BasePathContext, Thumbnail, ViewerContext, entryPictures, livePictures, sentPictures, sentSource, sentPictureId, useMediaSource, type Picture } from "./chat-pictures.js";
 import { ChatApi, type ChatSpec, type Entry, type TurnEndReason } from "./chat-protocol.js";
 import { useChatSession } from "./chat-session.js";
+import { useChangesInSight, useReturned, useSight } from "../sight.js";
 import { TASK_NOTIFICATION_TEXTS } from "./chat-tasks.js";
 import { RunningTasks, TaskNotifications } from "./chat-tasks-view.js";
 import { useTranscriptWindow, type RowKey } from "./chat-transcript-window.js";
@@ -225,18 +226,26 @@ export function ChatNode({ node, embedded = false }: { node: ChatNodeSpec; embed
   const running = phase !== "idle";
   // The address names the conversation: one the chat did not itself just open is opened, a running turn left to run on.
   const named = parameter === undefined ? undefined : new URLSearchParams(host.location.search).get(parameter) || undefined;
-  useEffect(() => {
-    if (parameter !== undefined && named !== session.shown()) session.open(named);
-  }, [parameter, named]);
   // A write to the open conversation's own address (a rename, a delete) reads it again in place, unless a turn is under way.
-  const latest = useRef({ running, refresh: session.refresh });
-  latest.current = { running, refresh: session.refresh };
+  const latest = useRef({ running, written: session.written });
+  latest.current = { running, written: session.written };
+  // Hidden or far it reads nothing. Shown again, the conversation is read again where it is drawn; coming near, only what is owed.
+  const sight = useSight();
+  const returned = useReturned(sight);
+  useEffect(() => {
+    if (!sight.inView) return;
+    if (parameter !== undefined && named !== session.shown()) {
+      returned();
+      session.open(named);
+      return;
+    }
+    // Under way, a turn or a read keeps what is owed, and this runs again as it ends.
+    if (running || session.loading) return;
+    session.settle(returned());
+  }, [parameter, named, sight.inView, sight.returns, running, session.loading]);
   const openId = session.conversation;
   const openAt = openId === undefined ? undefined : `${node.basePath}/conversations/${segment(openId)}`;
-  useEffect(
-    () => (openAt === undefined ? undefined : host.onChanged(openAt, () => latest.current.running || void latest.current.refresh())),
-    [openAt],
-  );
+  useChangesInSight(openAt === undefined ? undefined : (listener) => host.onChanged(openAt, listener), () => void (latest.current.running || latest.current.written()), [openAt]);
   const waiting = live !== undefined && live.blocks.some((block) => block.kind === "approval" && !block.decision);
 
   useEffect(() => {

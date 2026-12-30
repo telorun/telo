@@ -5,7 +5,7 @@ answers. Each is one JSON object, `{ description, rows }`, every row carrying a
 `name` and the case's inputs and expected outcome. All twenty-nine ship with the
 module through `files:`. `clock.json` has `scenarios` and `offsets` instead of `rows`;
 `date-ranges.json` has `presets` beside its `rows`, and `listing-reads.json`
-`bars`. `form-parameters.json` has `now`, `timeZone` and `forms` beside its `rows`. `file-extensions.json` is a table, not rows: `{ description, source,
+`bars`; `addresses.json` has `props`. `form-parameters.json` has `now`, `timeZone` and `forms` beside its `rows`. `file-extensions.json` is a table, not rows: `{ description, source,
 extensions }`.
 
 | File | Pins |
@@ -15,14 +15,14 @@ extensions }`.
 | `file-cardinality.json` | how many files a property holds, read as declared, the rule `Ui.fileCardinality` states |
 | `never-kept.json` | which properties an address or a state store never keeps, the rule `Ui.neverKept` states |
 | `listing-reads.json` | the exact requests a listing's read plan sends, and the parameters a filter bar's held values send |
-| `addresses.json` | the text an address or request target resolves to, or the parameter it is unresolved for |
+| `addresses.json` | the text an address or request target resolves to, or the parameter it is unresolved for; and what a component receives for each of its properties, a declared address included |
 | `current-location.json` | whether a link to an address is marked as the current location |
 | `invalidations.json` | which readers an invalidation entry, with its `*` / `**` segments, reads again |
 | `filter-tokens.json` | how text typed into a search-box filter bar becomes the bar's values |
 | `template-bindings.json` | the body a query's `input.body` template resolves to from the roots it reads |
-| `merge-patch.json` | the merge patch an edit form sends, what it holds once its record is read again, and the `If-Match` a write carries while a node reading its path is shown |
+| `merge-patch.json` | the merge patch an edit form sends, what it holds once its record is read again, the `If-Match` its own save carries, and the one any other write carries while a node reading its path is shown |
 | `write-order.json` | the paths a write names, when two writes conflict, and the order writes are sent, dropped and announced in for each way a write ends |
-| `form-writes.json` | when entered values settle, what a form's `form` root holds, and when its `autosave` sends, a write dropped and a read again included |
+| `form-writes.json` | when entered values settle, what a form's `form` root holds, and when its `autosave` sends, a write dropped, refused or flushed and a read again included; an `autosave` row's `stored` is the record saved where its `start` differs, and a `reread` step's `addressed` says only the page's address tells what is held from what was read |
 | `form-parameters.json` | how a form with `parameters` reads the page's address and writes it: values and lists as text and back, presets, two instants in a zone, what is cleared and what is ignored |
 | `form-placement.json` | what `form` and `data` read in a content tree under a query that follows a form: the record the drawn answer was read for, not a newer settled one, and in `failure` the answer still drawn, or null |
 | `toasts.json` | how long a toast stays, how many show at once, which toasts are one, and what a toast's call does when pressed, dismissed or dropped while pending, its inputs failing or holding nothing included |
@@ -133,7 +133,9 @@ path read from data, is unusable). The rules the rows pin:
   An integer is its decimal; an empty, null, absent or non-text value is
   unresolved.
 - A `path` read from data — an expression of any kind — is used as it is, never
-  expanded as a template and never a wildcard.
+  expanded as a template and never a wildcard. One yielding a whole address (a
+  map of `path`, `pathParams` and `queryParams`) is expanded as that address
+  written out.
 - A member holding nothing (null, or a plain chain with a missing step) leaves a
   path parameter unresolved and a query parameter out; a member whose expression
   fails leaves the whole address unresolved, for that parameter.
@@ -143,6 +145,15 @@ path read from data, is unusable). The rules the rows pin:
   and before its fragment.
 - The result is held to the address rule: under the mount, or an `https:`,
   `http:` or `mailto:` address.
+
+A row of `props` is one component's properties: the `schema` its export declares
+them with, the values as `written` at the placement, what `ui` hands a renderer
+(`carried`: an address for each property whose own schema is a `$ref` to
+`Ui.RequestTarget`, the written value for every other), the `roots`, and what
+the component receives (`delivered`). A declared address is received as the text
+above, and is absent when it does not resolve; an address inside another shape
+is received as written. A row with `records` is a layout's: `delivered` is
+`{ once, records }`, a property reading `row` being received per record.
 
 ## `current-location.json`
 
@@ -232,13 +243,25 @@ so these rows bind the renderer, whose tests read them.
 
 ## `merge-patch.json`
 
-Three kinds of row, told apart by `kind`.
+Four kinds of row, told apart by `kind`.
 
 A `patch` row is one edit form: the `properties` it shows, the record it
-`start`ed from, the record `entered` (what its shown fields hold, a field with
-no value absent) and the `patch` sent. The rules the rows pin:
+`start`ed from, the record `entered` (what its shown controls hold, a control with
+no value absent) and the `patch` sent. It may carry `model`, the form's model
+(absent: nothing is refused or required), `controls`, what the controls held over
+the starting record (absent: the record itself), and `record`, what `values`
+then holds. An object whose members `model` declares is an object field, its
+declared members the nested fields; any other value is one field's. The rules the rows pin:
 
-- A shown property whose entered value differs from the starting one is
+- A field is unchanged while its control holds what it held over the starting
+  record. It then holds the stored value exactly as read where the control makes
+  something of it and the model accepts it, else what the control holds; a
+  changed one holds what its control does.
+- An unchanged field is not named, unless the model refuses its stored value, a
+  required one missing included: it is sent as its control holds it, `null` for
+  nothing. Within an object field each member follows the same two rules, and a
+  member no nested field enters is never named.
+- A changed property whose entered value differs from the stored one is
   sent with the entered value; equal values are compared by content — a list
   item by item in order, an object member by member in any key order.
 - A shown property with no entered value that the record held is sent as
@@ -251,12 +274,52 @@ no value absent) and the `patch` sent. The rules the rows pin:
 A `reread` row is one edit form whose record is read again: the `properties` it
 shows, the record it `start`ed from, what was `entered`, the record `read`, what
 the form `holds` then and the `patch` a save sends. A shown property whose
-entered value differs from the starting one, by the patch rule above, keeps what
+changed, by the patch rule above, keeps what
 was entered (an emptied one stays empty); every other takes the value read. The
 patch is then measured against the record read, so a save never sends back a
 change the form did not make.
 
-A `precondition` row is a sequence of `steps`: a node reading a path is
+An `edit` row is one edit form over the record at one path, showing `properties`,
+as a sequence of `steps`: the record is `read` (`record`, and `etag` where the
+answer carried one), the first read starting the form and each later one leaving
+the fields as `holds` where given; the viewer `enter`s values (`null` empties a
+field); a `save` sends `patch` where given and carries `ifMatch` (absent: none);
+the save is `stored`, answered with `etag` and, where given, the stored
+`record`; or it is `refused` with a 412. A save marked `whole` sends every
+property, as a mutation bound from all of them does, and one that `awaits` a read
+is made before that read and sent after it. The row may carry `model`, and a read
+its `controls`, as a `patch` row does; `holds` and `enter` are then what the
+controls hold, and a step's `record` what `values` does. `overwrites` on a
+`refused`, `read` or `enter` step lists the properties a save would overwrite a
+change with. The rules the rows pin:
+
+- The form holds, per property, the server's value the input was made against,
+  and the strong `ETag` of the read they came from: its validator.
+- A read moves both. A property conflicts when the value read is neither the one
+  the input was made against nor the one held; with a conflict that property and
+  the validator stay, and every other property still moves. A field left alone
+  always moves, so it never conflicts.
+- A read with the form's own `ETag`, or with no strong one, or while the form
+  holds none, is taken as it is.
+- A stored save makes the stored record, or without one the values sent, what
+  the input is made against, and its `ETag` the validator; only a field edited
+  since counts as typed. A field the save left alone, or one a read has moved
+  since, stays as it was read while the save was in flight. A property the
+  save's patch did not name, edited since and changed by the answer, conflicts as
+  it would in a read: it and the validator stay.
+- A refused save keeps the validator and accepts the change to every field the
+  viewer changed: reads after it are taken as they are, and the same save then
+  carries the newest one's `ETag`. A field left alone is not accepted: a `whole`
+  save made before a read that changes one, and sent after it, carries the
+  `ETag` it was refused with.
+- After a refusal a save would overwrite a property when the server's value is no
+  longer the one the input was made against before it and is not what the form
+  holds now; until a read follows, that is every property the viewer changed.
+- A save is judged as it is sent, by the values it sends, from what the form held
+  when it was made to the newest read.
+
+A `precondition` row is any other write, one with no validator of its own, as a
+sequence of `steps`: a node reading a path is
 `shown`, then `hidden`, `revealed` or `closed`; a read of a path starts
 (`reading`); a change announced at the path makes its validator `stale`; an `answered` response
 (`method`, `path`, `status`, and `etag` where it carried one) ends a read of
@@ -354,8 +417,13 @@ A step is a `change` of the bound record (`how`: `choice` or `typed`), an
 `elapse`, a `commit`, a `hide` (the page became hidden), a `retry` (the retry
 button), a `discard` (the unsaved question answered by leaving), a `reread`
 (the record the form starts from was read again, the bound record of what was
-read) or an `answer` to the oldest write in flight (`acknowledged`, `failed`, or
-`dropped`: held behind a write that did not succeed and never sent). In a row
+read, `holds` the record the form binds since, where the read changed it), a
+`flush` (a submit waiting for what is not saved) or an `answer` to the oldest
+write in flight (`acknowledged`, `failed`, `refused` — a 412 at the path the form
+reads — or `dropped`: held behind a write that did not succeed and never sent).
+`overwrites` on a `reread` or a `change` says whether saving would overwrite the
+change the form was refused for: `true` from a refusal until a step says
+otherwise. `flushed` is what the last `flush` came to, `null` while it waits. In a row
 marked `queued` a write is held behind another write until a `begin` step
 starts it — that write succeeding — and takes its record then; elsewhere a
 write starts as it is sent. `sent` lists the records sent during the step (none
@@ -377,12 +445,27 @@ checked where given. The rules the rows pin:
   not succeed is a failure: the form stays unsaved, and nothing is sent until a
   value changes or `retry`.
 - A change made while a write is in flight is held, the newest replacing older,
-  and sent when the write answers, whether it succeeded or failed; a change to
+  and sent when the write answers, whether it succeeded or failed, unless it was
+  `refused`; a change to
   a record that cannot be sent drops what was held. No write is aborted or
-  reordered, and nothing is sent again but by a change or `retry`.
+  reordered, and nothing is sent again but by a change or `retry`. A change a
+  read again alone made is not the viewer's: it is not sent after a failure, and
+  one held behind a write is dropped where that write fails.
+- A refused write drops what was held. While saving would overwrite the change
+  it was refused for, nothing is sent but by `retry` or a `flush`, which send the
+  newest record; the next change then saves as usual. Once a `reread` or a
+  `change` leaves nothing to overwrite, the newest record is sent by itself, or
+  nothing where it equals the baseline. A write sent by itself and refused too,
+  or refused while a `flush` waits for it, is not repeated: once nothing would be
+  overwritten the next change, `retry` or `flush` sends.
+- A `flush` sends the record where it differs from the baseline, whatever failed
+  before and whatever was read since, and comes to `true` once the last write is
+  acknowledged, or at once where none is needed, else `false`.
 - `state` is `submitting` while a write is in flight or held, `error` after a
-  failure until the next change or retry, else `idle`. `unsaved` holds while
-  the record differs from the baseline, a write waits, is in flight or held, or
+  failure until the next change or retry — after a refusal, for as long as saving
+  would overwrite a change — else `idle`. `unsaved` holds while
+  the record differs from the baseline, a write waits, is in flight or held, a
+  refusal stands, or
   the last write failed with none acknowledged since.
 
 A renderer applies the rows with its own timers; the requests a write makes are

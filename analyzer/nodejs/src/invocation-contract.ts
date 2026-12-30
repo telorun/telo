@@ -1059,7 +1059,7 @@ export function contractReads(
       return;
     }
     const node = value as Record<string, any>;
-    const annotated = { node, at: [], item: [], delegate: () => [], definition, projectionDeclarer };
+    const annotated = { node, at: [], item: [], delegate: () => [], definition, schema: undefined, projectionDeclarer };
     if (node["x-telo-schema-projection-from"] !== undefined) {
       out.push(...projectionFromReads({ ...annotated, value: node["x-telo-schema-projection-from"] }));
     }

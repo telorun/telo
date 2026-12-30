@@ -59,7 +59,7 @@ export function Picker({ id, label, source, surface, many, roots, chosen, invali
   const anchor = useRef<HTMLButtonElement | null>(null);
   useEffect(() => () => clearTimeout(pause.current), []);
   const pages = useOptionPages(source, roots, search, open);
-  const shown = useChosenOptions(source, roots, chosen, pages.options, onChange);
+  const shown = useChosenOptions(source, roots, chosen, pages, onChange);
   // The list reports keys; each is an option it offers or a value already chosen.
   const valueOf = (key: string) => {
     const offered = pages.options.find((option) => optionKey(option.value) === key);

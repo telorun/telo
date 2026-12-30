@@ -37,6 +37,9 @@ const WITHDRAWING: readonly number[] = [401, 403, 404, 410];
 /** Whether a read that failed with `status` takes what it read before off the page, until an answer comes. */
 export const withdraws = (status: number | undefined): boolean => status !== undefined && WITHDRAWING.includes(status);
 
+/** Whether what a source answered before stays on show beside a read of it that failed: it answered the same question, and the failure does not take it off the page. */
+export const standsBeside = (failure: { status?: number }, sameQuestion: boolean): boolean => sameQuestion && !withdraws(failure.status);
+
 export function errorSpec(error: unknown, fallbackCode: string): ErrorSpec {
   if (error instanceof UiError) {
     return { type: "error", code: error.code, message: error.message, ...(error.text ? { text: error.text } : {}), ...(error.status === undefined ? {} : { status: error.status }) };

@@ -1,4 +1,5 @@
-# A link naming a page and binding exactly its variables: checked and created.
+# A link naming a page, and an address a widget is given, binding exactly their
+# variables: checked and created.
 kind: Telo.Application
 metadata: { name: PathParamThroughCleanApp }
 imports: { Kinds: ./kinds }
@@ -14,3 +15,14 @@ href: { path: !ref item, pathParams: { id: a } }
 kind: Kinds.Link
 metadata: { name: plain }
 href: { path: "/x/{id}", pathParams: { id: a } }
+---
+kind: Kinds.Widget
+metadata: { name: chart }
+props:
+  kind: Telo.JsonSchema
+  schema: { type: object, properties: { target: { $ref: "telo://Kinds/Address" } } }
+---
+kind: Kinds.Panel
+metadata: { name: panel }
+widget: !ref chart
+props: { target: { path: "/x/{id}", pathParams: { id: !cel "'a' + 'b'" } } }

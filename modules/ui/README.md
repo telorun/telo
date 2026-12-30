@@ -203,7 +203,7 @@ turns what it produces into a web application.
 | [`Ui.FilterPlacement`, `Ui.FoldingFilterPlacement`](docs/filter-placement.md) | The contracts every placement, and every one that folds — what a narrow viewport uses — provides through. |
 | [`Ui.LocalStore`, `Ui.SessionStore`](docs/state-store.md#stores) | Where a filter bar's or a form's values, a navigation column's open groups and an aside's fold are kept between visits. |
 | [`Ui.StateStore`](docs/state-store.md#stores) | The contract every store provides through. |
-| [`Ui.Component`](docs/component.md) | A custom browser component, with its properties. |
+| [`Ui.Component`](docs/component.md) | A custom browser component, its properties typed from the place it is drawn in, an address among them checked and received resolved. |
 | [`Ui.ComponentExport`](docs/component-export.md) | Publishes a component a module ships. |
 | [`Ui.DesignTokens`](docs/design-tokens.md) | The brand: colours, radii, spacing, shadows, type sizes, control heights, typefaces and a page's measure and inset by name, read by any renderer's theme. |
 | [`Ui.Size`](docs/sizes.md) | The five steps, `xs` to `xl`, a control is drawn at, written as `size` on the elements that draw controls. |

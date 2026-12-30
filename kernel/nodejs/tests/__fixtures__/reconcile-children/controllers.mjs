@@ -56,7 +56,8 @@ export const Server = {
               const { text } = await ctx.invokeResolved(kind, name, resource.handler, {});
               response.end(JSON.stringify({ text, id, generation: ctx.watchGeneration }));
             });
-            await new Promise((resolve, reject) => server.once("error", reject).listen(Number(resource.port), "127.0.0.1", resolve));
+            await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
+            writeFileSync(resource.portFile, String(server.address().port));
             return {
               result: undefined,
               inverse: async () => {

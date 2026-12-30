@@ -1,0 +1,29 @@
+kind: Telo.Application
+metadata:
+  name: BlobFsConformance
+  version: 1.0.0
+  description: |
+    The behaviour every blob store promises, run unchanged against a directory
+    store; what is this store's own is tested beside it.
+imports:
+  BlobFs: ../
+  BlobConformance: { source: ../../blob-conformance, resources: { store: !ref store } }
+  Fs: ../../fs
+variables:
+  scratch:
+    env: BLOB_FS_CONFORMANCE_ROOT
+    type: string
+    x-telo-type: Telo.HostPath
+    default: modules/blob-fs/tests/__fixtures__/scratch-conformance
+targets: [!ref BlobConformance.suite, !ref cleanup]
+---
+kind: BlobFs.Store
+metadata: { name: store }
+root: !cel "variables.scratch"
+---
+kind: Telo.Sequence
+metadata: { name: cleanup }
+steps:
+  - name: removed
+    inputs: { path: !cel "string(variables.scratch)", recursive: true }
+    invoke: { kind: Fs.FileRemoval }

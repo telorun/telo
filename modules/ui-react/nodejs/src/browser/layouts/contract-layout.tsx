@@ -2,7 +2,7 @@ import { useStep } from "../control-size.js";
 import { useContext, useMemo, type ComponentType, type ReactNode } from "react";
 import type { LayoutGroup, LayoutLevel, LayoutProps, LayoutRecord } from "../../contract/ui-react-layouts.js";
 import { clockBindings, outcomeKey, useClockSite } from "../clock-site.js";
-import { evaluate, readsRoot, type Binding } from "../delegated.js";
+import { deliveredProps, propsByReading, type ComponentProps } from "../component-props.js";
 import { ValueError } from "../value-error.js";
 import { LoadedComponent } from "../component.js";
 import { InlineField, inlineShown } from "../inline-field.js";
@@ -47,7 +47,7 @@ function RecordContent({ node, scope }: { node: SpecNode; scope: Roots }) {
   );
 }
 
-const rowBound = (binding: Binding) => readsRoot(binding, "row");
+const NO_PROPS: ComponentProps = {};
 
 /**
  * A listing's state as the layout contract hands it to a layout — built-in or
@@ -71,7 +71,7 @@ export function ContractLayout({ spec, node, drawing }: DrawnLayout): ReactNode 
   const press = (node.press ?? null) as PressSpec | null;
   /** The record press over a record: where it leads, when its address resolves. */
   const pressed = (row: Record<string, unknown>) => (press === null ? undefined : resolveDestination(press.to, drawing.scopeOf(row), "'press' to"));
-  const bindings = component ? (spec.props as Record<string, Binding>) : {};
+  const own = useMemo(() => propsByReading(component ? (spec.props as ComponentProps) : NO_PROPS), [component, spec.props]);
   /** Whether the record leads where the viewer is: its press, and the links its content draws, which a component layout draws itself. */
   const selectedOf = (listed: ListedRecord): boolean => {
     const destination = pressed(listed.row);
@@ -79,12 +79,7 @@ export function ContractLayout({ spec, node, drawing }: DrawnLayout): ReactNode 
     return anyLeadsHere(component ? leads : [...leads, ...drawnLeads(spec.content, drawing.scopeOf(listed.row), relations)], viewer);
   };
   // This layout is one place: its props, and what it draws of each record from the values reading `clock`.
-  const propReads = useMemo(() => {
-    const fixed: Binding[] = [];
-    const perRecord: Binding[] = [];
-    for (const binding of Object.values(bindings)) (rowBound(binding) ? perRecord : fixed).push(...clockBindings(binding));
-    return { fixed, perRecord };
-  }, [spec.props]);
+  const propReads = useMemo(() => ({ fixed: clockBindings(own.once), perRecord: clockBindings(own.perRecord) }), [own]);
   const styled = useMemo(() => clockBindings(node.rowStyle).length > 0, [node.rowStyle]);
   const pressReads = useMemo(() => clockBindings(press?.to).length > 0, [press]);
   const moves = useMemo(() => clockBindings((spec.move as { enabled?: unknown } | undefined)?.enabled).length > 0, [spec.move]);
@@ -109,17 +104,9 @@ export function ContractLayout({ spec, node, drawing }: DrawnLayout): ReactNode 
   });
 
   // The props a built-in layout is given: its own keys once, its content per record.
-  let propsFailed = false;
+  const { props: once, failed: propsFailed } = deliveredProps(own.once, roots, spec.export);
   const fixed: Record<string, unknown> = component
-    ? Object.fromEntries(
-        Object.entries(bindings)
-          .filter(([, binding]) => !rowBound(binding))
-          .flatMap(([name, binding]) => {
-            const read = evaluate(binding, roots);
-            if (read.kind === "failure") propsFailed = true;
-            return read.kind === "value" ? [[name, read.value]] : [];
-          }),
-      )
+    ? once
     : {
         windowed: drawing.windowed,
         embedded: drawing.embedded,
@@ -138,14 +125,8 @@ export function ContractLayout({ spec, node, drawing }: DrawnLayout): ReactNode 
       const title = plan.parent !== undefined && relations[plan.parent] ? optionOf(relations[plan.parent], row, say, roots)?.label : undefined;
       return { content: <RecordContent node={spec.content as SpecNode} scope={drawing.scopeOf(row)} />, ...(title !== undefined ? { title } : {}) };
     }
-    const props: Record<string, unknown> = {};
-    for (const [name, binding] of Object.entries(bindings)) {
-      if (!rowBound(binding)) continue;
-      const read = evaluate(binding, drawing.scopeOf(row));
-      // A prop that fails is absent for that record.
-      if (read.kind === "value") props[name] = read.value;
-    }
-    return props;
+    // A prop that fails is absent for that record.
+    return deliveredProps(own.perRecord, drawing.scopeOf(row), spec.export).props;
   };
 
   /** The inline fields drawn for a record: those whose condition holds over it. */
@@ -284,8 +265,8 @@ export function ContractLayout({ spec, node, drawing }: DrawnLayout): ReactNode 
       if (held) drawing.move(held, { ...held.row, ...to });
     },
     onCreate: (values) => {
-      const own = [plan.groups?.property, plan.span?.start, plan.span?.end, plan.parent].filter((name) => name !== undefined);
-      drawing.create?.(Object.fromEntries(Object.entries(values).filter(([name]) => own.includes(name))));
+      const proposed = [plan.groups?.property, plan.span?.start, plan.span?.end, plan.parent].filter((name) => name !== undefined);
+      drawing.create?.(Object.fromEntries(Object.entries(values).filter(([name]) => proposed.includes(name))));
     },
   };
 

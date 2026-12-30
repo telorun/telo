@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
+import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, type Rendered } from "./harness.js";
-import { defaultFailure, formNode, mutationSpec } from "./spec-nodes.js";
+import { defaultFailure, formNode, mutationSpec, recordQuery } from "./spec-nodes.js";
 import { boundTo } from "./delegated-support.js";
 
 let rendered: Rendered | undefined;
@@ -101,5 +102,26 @@ describe("an object field", () => {
     await rendered.enter(window, "5m");
     await rendered.click(rendered.part("submit"));
     expect(errorsOf(rendered)).toEqual([undefined, undefined, undefined, undefined, "Must be integer"]);
+  });
+
+  it("names the nested member changed alone, over a change another session made to the one beside it, and never one no field enters", async () => {
+    const query = recordQuery([ruleForm({ onSubmit: null, record: { basePath: "/api/rules", key: boundTo("params", "id"), answer: ruleSchema }, initialValues: boundTo("data") })], "/api/rules", ruleSchema);
+    const inputs = { window: "5m", extra: { depth: 1, unit: "rows" }, owner: "ops" };
+    rendered = await render({
+      path: "/rules/1",
+      collections: { "/api/rules": [{ id: 1, name: "slow", inputs }] },
+      pages: { "/rules/{id}": { title: "Rule", children: [{ ...query, query: { ...(query.query as object), reloadOn: ["focus"] } }] } },
+    } as never);
+    const field = (at: number) => rendered!.parts("input")[at] as HTMLInputElement;
+    await rendered.enter(field(1), "10m");
+    await fetch("/api/rules/1", { method: "PATCH", body: JSON.stringify({ inputs: { extra: { depth: 2 } } }) });
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    await rendered.settle();
+    expect([field(1).value, field(2).value]).toEqual(["10m", "2"]);
+    await rendered.click(rendered.part("submit"));
+    expect([rendered.sent.at(-1)?.body, (await (await fetch("/api/rules/1")).json()).inputs]).toEqual([
+      { inputs: { window: "10m" } },
+      { window: "10m", extra: { depth: 2, unit: "rows" }, owner: "ops" },
+    ]);
   });
 });

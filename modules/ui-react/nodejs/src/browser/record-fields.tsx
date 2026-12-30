@@ -5,6 +5,8 @@ import { ChosenFiles } from "./file-entry.js";
 import { clockBindings, useClockPlace, useClockSite } from "./clock-site.js";
 import type { Option, Semantics } from "../contract/ui-react-controls.js";
 import { holds, type Binding } from "./delegated.js";
+import { overInside, overRead, storedInside, unchangedFrom, UnreadInput, type Entering, type Over, type StoredRecord } from "./edit-record.js";
+import { differs, setMember } from "./merge-patch.js";
 import { extendRoots, type Roots } from "./scope.js";
 import { MultiSelectList, SelectList } from "./choice-lists.js";
 import { ErrorNode } from "./nodes.js";
@@ -445,8 +447,14 @@ function storedItem(text: string, items: JsonSchema): unknown {
   return stored(text, { type: "input", property: "", label: { message: [], lang: "und" }, control: "auto" }, items, {});
 }
 
+/** How the record of a set of controls is read: with `every` field in it, a hidden one included, or judging what is hidden over the record an object field's nested one is held `over`. */
+interface Reading {
+  every?: true;
+  over?: Over;
+}
+
 /** The value sent for what a control holds; `undefined` leaves the property out. */
-function stored(value: unknown, field: Field, schema: JsonSchema, roots: Roots): unknown {
+function stored(value: unknown, field: Field, schema: JsonSchema, roots: Roots, { every, over }: Reading = {}): unknown {
   if (value instanceof HeldValue) return value.value;
   if (field.type === "keyValue") {
     const member = memberOf(field);
@@ -464,13 +472,14 @@ function stored(value: unknown, field: Field, schema: JsonSchema, roots: Roots):
   }
   if (field.type === "object") {
     const nested = value as EnteredValues;
-    return enteredRecord(field.model!, shownFields(field.model!, field.fields!, nested, roots, field.groups), nested, {}, roots);
+    const inside = over && overInside(over, field.property);
+    return controlRecord(field.model!, every ? field.fields! : shownFields(field.model!, field.fields!, nested, roots, field.groups, inside), nested, roots, { every, over: inside });
   }
   if (field.type === "repeater") {
     const rows = value as RepeatRow[];
-    if (!field.keyed) return rows.length > 0 ? rows.map((row) => rowRecord(field, row, roots)) : undefined;
+    if (!field.keyed) return rows.length > 0 ? rows.map((row) => rowRecord(field, row, roots, every)) : undefined;
     const map: Record<string, unknown> = {};
-    for (const row of rows) if (row.key !== "") map[row.key] = rowRecord(field, row, roots);
+    for (const row of rows) if (row.key !== "") map[row.key] = rowRecord(field, row, roots, every);
     return Object.keys(map).length > 0 ? map : undefined;
   }
   if (field.type === "choice" || field.type === "picker") {
@@ -548,16 +557,16 @@ export function valuesNow(schema: JsonSchema, fields: Field[], values: EnteredVa
 }
 
 /** The record of values holding a period by a preset's name, as it is now; nothing where they hold none, or where the model refuses what it came to. */
-export function recordNow(schema: JsonSchema, shown: Field[], values: EnteredValues, roots: Roots): Record<string, unknown> | undefined {
+export function recordNow(schema: JsonSchema, shown: Field[], values: EnteredValues, roots: Roots, over?: Over): Record<string, unknown> | undefined {
   const now = valuesNow(schema, shown, values);
   if (now === values) return undefined;
-  const record = enteredRecord(schema, shown, now, {}, roots);
+  const record = enteredRecord(schema, shown, now, {}, roots, over);
   return validate(schema, record).length === 0 ? record : undefined;
 }
 
 /** The record a repeater's row sends: its nested fields' values over the members none enters, kept as read. */
-export function rowRecord(field: Field, row: RepeatRow, roots: Roots): Record<string, unknown> {
-  return enteredRecord(field.model!, shownFields(field.model!, field.fields!, row.values, roots, field.groups), row.values, row.held, roots);
+export function rowRecord(field: Field, row: RepeatRow, roots: Roots, every?: true): Record<string, unknown> {
+  return { ...row.held, ...controlRecord(field.model!, every ? field.fields! : shownFields(field.model!, field.fields!, row.values, roots, field.groups), row.values, roots, { every }) };
 }
 
 /** The values a form keeps — in the address or a store — for what the fields
@@ -598,10 +607,73 @@ function sameRows(field: Field, a: RepeatRow[], b: RepeatRow[]): boolean {
   return a.length === b.length && a.every((row, at) => row.key === b[at].key && JSON.stringify(row.held) === JSON.stringify(b[at].held) && sameValues(field.fields!, row.values, b[at].values));
 }
 
+/** The record the controls make by themselves: each field that has a value, in the type the model declares. */
+export function controlRecord(schema: JsonSchema, fields: Field[], values: EnteredValues, roots: Roots = {}, reading: Reading = {}): Record<string, unknown> {
+  const record: Record<string, unknown> = {};
+  for (const field of fields) {
+    const value = stored(values[field.property], field, propertyOf(schema, field), roots, reading);
+    if (value !== undefined) record[field.property] = value;
+  }
+  return record;
+}
+
+/** Whether a control holds input that makes no value: typed text not read or refused, or a row whose key is empty or taken. */
+function holdsUnreadInput(field: Field, value: unknown): boolean {
+  if (field.type === "parsedText") return ["typing", "refused"].includes((value as ParsedEntry).phase);
+  const unkeyed = (rows: { key: string }[]) => new Set(rows.map((row) => row.key)).size < rows.length || rows.some((row) => row.key === "");
+  if (field.type === "keyValue") return unkeyed(value as EntryRow[]);
+  const within = (values: EnteredValues) => field.fields!.some((each) => holdsUnreadInput(each, values[each.property]));
+  if (field.type === "object") return within(value as EnteredValues);
+  if (field.type !== "repeater") return false;
+  const rows = value as RepeatRow[];
+  return (field.keyed === true && unkeyed(rows)) || rows.some((row) => within(row.values));
+}
+
+/** What the controls hold by themselves, as a change is told by it: every field's value, a hidden one's included, and input that makes none. */
+export function heldControls(schema: JsonSchema, fields: Field[], values: EnteredValues, roots: Roots): Record<string, unknown> {
+  const marked = (fields: Field[], values: EnteredValues, made: Record<string, unknown>): Record<string, unknown> => {
+    const held = { ...made };
+    for (const field of fields) {
+      const { property } = field;
+      const value = values[property];
+      if (!holdsUnreadInput(field, value)) continue;
+      const own = field.type === "object" ? marked(field.fields!, value as EnteredValues, made[property] as Record<string, unknown>) : new UnreadInput(made[property], JSON.stringify(value));
+      setMember(held, property, own);
+    }
+    return held;
+  };
+  return marked(fields, values, controlRecord(schema, fields, values, roots, { every: true }));
+}
+
+/** What a set of fields enters, `nestedOf` naming the fields taken of an object field; every one where it is not given. */
+export function enteringOf(schemas: readonly JsonSchema[], fields: Field[], nestedOf: (field: Field, at: readonly string[]) => Field[] = (field) => field.fields!, at: readonly string[] = []): Entering {
+  const nested = (field: Field): Entering => {
+    const path = [...at, field.property];
+    const declared = schemas.flatMap((schema) => (schema.properties?.[field.property] === undefined ? [] : [schema.properties[field.property] as JsonSchema]));
+    return enteringOf([...declared, field.model!], nestedOf(field, path), nestedOf, path);
+  };
+  return { schemas, fields: new Map(fields.map((field) => [field.property, field.type === "object" ? nested(field) : null])) };
+}
+
+/** What the fields drawn now enter: `shown`, and of each object field the nested ones shown. */
+export function shownEntering(schema: JsonSchema, shown: Field[], values: EnteredValues, roots: Roots, over?: Over): Entering {
+  return enteringOf([schema], shown, (field, at) => {
+    const nested = at.reduce<EnteredValues>((held, name) => held[name] as EnteredValues, values);
+    const inside = at.reduce<Over | undefined>((held, name) => held && overInside(held, name), over);
+    return shownFields(field.model!, field.fields!, nested, roots, field.groups, inside);
+  });
+}
+
+/** A stored record as the fields hold it, `values` being what their controls hold over it. */
+export function storedOver(schema: JsonSchema, fields: Field[], record: Record<string, unknown>, roots: Roots, values: EnteredValues = enteredValues(schema, fields, record)): StoredRecord {
+  return overRead(enteringOf([schema], fields), record, heldControls(schema, fields, values, roots));
+}
+
 /**
  * The record sent for what the fields hold: each field that has a value, in
  * the type the model declares, over `held`. A field with no value — an empty
- * control, a list with nothing in it — is left out.
+ * control, a list with nothing in it — is left out. Entered `over` a stored
+ * record, an unchanged field holds that record's value.
  */
 export function enteredRecord(
   schema: JsonSchema,
@@ -609,14 +681,69 @@ export function enteredRecord(
   values: EnteredValues,
   held: Record<string, unknown> = {},
   roots: Roots = {},
+  over?: Over,
 ): Record<string, unknown> {
+  const own = controlRecord(schema, fields, values, roots, { over });
   const record = { ...held };
+  for (const field of fields) delete record[field.property];
+  if (over === undefined) return Object.assign(record, own);
+  return Object.assign(record, unchangedFrom(shownEntering(schema, fields, values, roots, over), over.controls, heldControls(schema, fields, values, roots), over.entered, own));
+}
+
+/**
+ * What the controls hold, and what was last saved, once the record is read
+ * again: each field left alone takes the value read, in an object field each
+ * nested one, and a changed one keeps what was entered. A changed field the
+ * server changed since `start` is unsaved until it holds what was read.
+ * `read` is the record read as the controls show it, and `taken` what a field
+ * left alone takes: the same, but for what the page's address says instead. A
+ * period left alone keeps its preset's name where the server holds what was last
+ * saved: a save stores the period as it was then, which the name now stands for.
+ */
+export function rereadValues(
+  fields: Field[],
+  at: { before: Record<string, unknown>; now: Record<string, unknown>; start: Record<string, unknown>; read: StoredRecord },
+  values: EnteredValues,
+  saved: EnteredValues,
+  read: EnteredValues,
+  taken: EnteredValues = read,
+): { values: EnteredValues; saved: EnteredValues } {
+  const next = { ...values };
+  const kept = { ...saved };
+  const inside = (record: Record<string, unknown>, name: string): Record<string, unknown> => (isRecord(record[name]) ? record[name] : {});
   for (const field of fields) {
-    const value = stored(values[field.property], field, propertyOf(schema, field), roots);
-    if (value === undefined) delete record[field.property];
-    else record[field.property] = value;
+    const { property } = field;
+    if (field.type === "object") {
+      const nested = { before: inside(at.before, property), now: inside(at.now, property), start: inside(at.start, property), read: storedInside(at.read, property) };
+      const reread = rereadValues(field.fields!, nested, values[property] as EnteredValues, saved[property] as EnteredValues, read[property] as EnteredValues, taken[property] as EnteredValues);
+      next[property] = reread.values;
+      kept[property] = reread.saved;
+      continue;
+    }
+    const same = !differs(at.now[property], at.read.controls[property]);
+    if (!differs(at.before[property], at.now[property])) {
+      const held = field.type === "dateRange" ? (values[property] as RangeValue).held : undefined;
+      const named = typeof held === "string" && !differs(at.start[property], at.read.record[property]);
+      if (!same) next[property] = named ? { ...(read[property] as RangeValue), held, timed: undefined } : taken[property];
+      kept[property] = next[property];
+    } else if (same) kept[property] = values[property];
+    else if (differs(at.start[property], at.read.record[property])) kept[property] = read[property];
   }
-  return record;
+  return { values: next, saved: kept };
+}
+
+/** What was last saved once a write of `sent` succeeded: what it sent of each field changed since `base`, in an object field each nested one, and what a field left alone holds. */
+export function savedValues(fields: Field[], at: { base: Record<string, unknown>; now: Record<string, unknown> }, values: EnteredValues, sent: EnteredValues): EnteredValues {
+  const inside = (record: Record<string, unknown>, name: string): Record<string, unknown> => (isRecord(record[name]) ? record[name] : {});
+  return Object.fromEntries(
+    fields.map(({ type, property, fields: nested }) => {
+      if (type === "object") {
+        const within = { base: inside(at.base, property), now: inside(at.now, property) };
+        return [property, savedValues(nested!, within, values[property] as EnteredValues, sent[property] as EnteredValues)];
+      }
+      return [property, (differs(at.base[property], at.now[property]) ? sent : values)[property]];
+    }),
+  );
 }
 
 /**
@@ -630,8 +757,9 @@ export function shownFields(
   values: EnteredValues,
   roots: Roots = {},
   groups: Group[] = [],
+  over?: Over,
 ): Field[] {
-  const scope = extendRoots(roots, { values: enteredRecord(schema, fields, values, {}, roots) }, { values: schema });
+  const scope = extendRoots(roots, { values: enteredRecord(schema, fields, values, {}, roots, over) }, { values: schema });
   const hiddenGroups = new Set(groups.filter((group) => !holds(group.visible, scope)).map((group) => group.name));
   return fields.filter((field) => holds(field.visible, scope) && (field.group === undefined || !hiddenGroups.has(field.group)));
 }
@@ -660,6 +788,7 @@ export function nestedHiddenFindings(
   say: Say,
   text: (label: WireText) => string,
   roots: Roots,
+  over?: Over,
 ): string[] {
   return shown.flatMap((field) => {
     if (field.type === "repeater") {
@@ -674,11 +803,12 @@ export function nestedHiddenFindings(
     }
     if (field.type !== "object") return [];
     const nested = values[field.property] as EnteredValues;
-    const inner = shownFields(field.model!, field.fields!, nested, roots, field.groups);
+    const inside = over && overInside(over, field.property);
+    const inner = shownFields(field.model!, field.fields!, nested, roots, field.groups, inside);
     const held = isRecord(record[field.property]) ? (record[field.property] as Record<string, unknown>) : {};
     return [
       ...hiddenFindings(field.model!, field.fields!.filter((each) => !inner.includes(each)), held, say, text),
-      ...nestedHiddenFindings(inner, held, nested, say, text, roots),
+      ...nestedHiddenFindings(inner, held, nested, say, text, roots, inside),
     ];
   });
 }
@@ -696,6 +826,7 @@ export function fieldFindings(
   values: EnteredValues,
   say: Say,
   roots: Roots = {},
+  over?: Over,
   prefix: readonly string[] = [],
 ): Record<string, string> {
   const invalid: Record<string, string> = {};
@@ -726,14 +857,15 @@ export function fieldFindings(
           seen.add(row.key);
         }
         const inner = shownFields(field.model!, field.fields!, row.values, roots, field.groups);
-        for (const [place, message] of Object.entries(fieldFindings(field.model!, inner, rowRecord(field, row, roots), row.values, say, roots, [...prefix, field.property, rowPlace(field, row, at)]))) invalid[place] ??= message;
+        for (const [place, message] of Object.entries(fieldFindings(field.model!, inner, rowRecord(field, row, roots), row.values, say, roots, undefined, [...prefix, field.property, rowPlace(field, row, at)]))) invalid[place] ??= message;
       });
     }
     if (field.type === "object") {
       const nested = values[field.property] as EnteredValues;
-      const inner = shownFields(field.model!, field.fields!, nested, roots, field.groups);
+      const inside = over && overInside(over, field.property);
+      const inner = shownFields(field.model!, field.fields!, nested, roots, field.groups, inside);
       const held = isRecord(record[field.property]) ? (record[field.property] as Record<string, unknown>) : {};
-      for (const [place, message] of Object.entries(fieldFindings(field.model!, inner, held, nested, say, roots, [...prefix, field.property]))) invalid[place] ??= message;
+      for (const [place, message] of Object.entries(fieldFindings(field.model!, inner, held, nested, say, roots, inside, [...prefix, field.property]))) invalid[place] ??= message;
     }
   }
   for (const finding of validate(schema, record)) {
@@ -779,6 +911,8 @@ interface FieldsProps {
   values: EnteredValues;
   /** The roots in scope, `values` among them: what option sources read. */
   roots: Roots;
+  /** The stored record the values are entered over; none where they are entered over none. */
+  over?: Over;
   /** What is wrong with a field, by place: its property, `inputs/expr` for the field `expr` nested in the object field `inputs`. */
   errors: Record<string, string>;
   /** The text of the address a field does not take, by place. */
@@ -812,7 +946,7 @@ function Choice({ semantics, field, schema, roots, value, onChange }: ControlPro
   const many = isList(schema);
   const pages = useOptionPages(source, roots);
   const chosen = value as unknown[];
-  const shown = useChosenOptions(source, roots, chosen, pages.options, onChange);
+  const shown = useChosenOptions(source, roots, chosen, pages, onChange);
   // The chosen ones stay listed, labelled, while their page is not read.
   const all = [...pages.options, ...shown.filter((option) => !pages.options.some((offered) => optionKey(offered.value) === optionKey(option.value)))];
   const options: Option[] = all.map((option) => ({ key: optionKey(option.value), label: option.label }));
@@ -1159,12 +1293,13 @@ function KeyValueInput({ id, field, schema, roots, rows, invalid, onChange, onCo
 /** An object field's nested fields, drawn in a fieldset of their own: they read
  *  and write the nested record, which is `values` for their conditions and
  *  option sources. */
-function ObjectInput({ id, field, value, roots, errors, ignored, prefix, onChange, onCommit }: Pick<FieldsProps, "id" | "roots" | "errors" | "ignored" | "onChange" | "onCommit"> & { field: Field; value: EnteredValues; prefix: readonly string[] }) {
+function ObjectInput({ id, field, value, roots, over, errors, ignored, prefix, onChange, onCommit }: Pick<FieldsProps, "id" | "roots" | "over" | "errors" | "ignored" | "onChange" | "onCommit"> & { field: Field; value: EnteredValues; prefix: readonly string[] }) {
   const { model, fields, groups = [] } = field;
+  const inside = over && overInside(over, field.property);
   const reads = useMemo(() => clockBindings([fields!.map((each) => each.visible), groups.map((group) => group.visible)]), [fields, groups]);
-  useClockSite(reads.length > 0, () => shownFields(model!, fields!, value, roots, groups).map((each) => each.property).join("\u0000"));
-  const shown = shownFields(model!, fields!, value, roots, groups);
-  const nested = extendRoots(roots, { values: enteredRecord(model!, shown, value, {}, roots) }, { values: model });
+  useClockSite(reads.length > 0, () => shownFields(model!, fields!, value, roots, groups, inside).map((each) => each.property).join("\u0000"));
+  const shown = shownFields(model!, fields!, value, roots, groups, inside);
+  const nested = extendRoots(roots, { values: enteredRecord(model!, shown, value, {}, roots, inside) }, { values: model });
   return (
     <Fields
       id={id}
@@ -1173,6 +1308,7 @@ function ObjectInput({ id, field, value, roots, errors, ignored, prefix, onChang
       groups={groups}
       values={value}
       roots={nested}
+      over={inside}
       errors={errors}
       ignored={ignored}
       prefix={[...prefix, field.property]}
@@ -1322,7 +1458,7 @@ export function ValueControl({ field, declared, props, controlId, label, invalid
 }
 
 /** One labelled field. */
-function FieldControl({ id, schema, field, values, roots, errors, ignored = {}, prefix = [], onChange, onCommit }: Omit<FieldsProps, "fields" | "groups"> & { field: Field }) {
+function FieldControl({ id, schema, field, values, roots, over, errors, ignored = {}, prefix = [], onChange, onCommit }: Omit<FieldsProps, "fields" | "groups"> & { field: Field }) {
   useClockPlace([field.label, field.description]);
   const text = useText();
   const say = useSay();
@@ -1368,7 +1504,7 @@ function FieldControl({ id, schema, field, values, roots, errors, ignored = {}, 
       {field.type === "object" ? (
         <fieldset data-telo-part="field-group" id={controlId} aria-describedby={semantics.describedBy}>
           <legend data-telo-part="field-group-label">{name}</legend>
-          <ObjectInput id={controlId} field={field} value={value as EnteredValues} roots={roots} errors={errors} ignored={ignored} prefix={prefix} onChange={onChange} onCommit={onCommit} />
+          <ObjectInput id={controlId} field={field} value={value as EnteredValues} roots={roots} over={over} errors={errors} ignored={ignored} prefix={prefix} onChange={onChange} onCommit={onCommit} />
         </fieldset>
       ) : field.type === "repeater" ? (
         <fieldset data-telo-part="field-group" id={controlId} aria-describedby={semantics.describedBy}>

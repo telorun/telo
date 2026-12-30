@@ -1,5 +1,5 @@
 {
-  "description": "How an address or request target resolves to the text a renderer follows or requests, one row per case. `address` is the wire form `ui` produces; `roots` is what a chain reads from; a row has `url` for the text it resolves to, or `unresolved` for the parameter named by the error (`ERR_UI_ADDRESS_UNRESOLVED`, `data.parameter`). Held by every renderer's expansion.",
+  "description": "How an address or request target resolves to the text a renderer follows or requests, one row per case. `address` is the wire form `ui` produces; `roots` is what a chain reads from; a row has `url` for the text it resolves to, or `unresolved` for the parameter named by the error (`ERR_UI_ADDRESS_UNRESOLVED`, `data.parameter`). Held by every renderer's expansion. A row of `props` gives a component's properties as `written`, their `schema` as its export declares them, what `ui` hands a renderer (`carried`), and what the component then receives (`delivered`): once over `roots`, or for a layout once plus one entry per record of `records`.",
   "rows": [
     {
       "name": "a literal path is used as written",
@@ -106,7 +106,7 @@
         },
         "pathParams": {
           "id": {
-            "value": "a b~c-d_e.f!*'()?#\u00e9"
+            "value": "a b~c-d_e.f!*'()?#é"
           }
         },
         "queryParams": {}
@@ -309,7 +309,7 @@
         "pathParams": {},
         "queryParams": {
           "q": {
-            "value": "a b&c=d/\u00e9"
+            "value": "a b&c=d/é"
           }
         }
       },
@@ -1075,6 +1075,397 @@
         "data": {}
       },
       "unresolved": "path"
+    },
+    {
+      "name": "an expression yielding a whole address is expanded as that address written out",
+      "address": {
+        "path": {
+          "expression": "{'path': '/items/{id}', 'pathParams': {'id': row.id}, 'queryParams': {'tab': 'files'}}"
+        },
+        "pathParams": {},
+        "queryParams": {}
+      },
+      "roots": {
+        "row": {
+          "id": "a b/c"
+        }
+      },
+      "url": "/items/a%20b%2Fc?tab=files"
+    }
+  ],
+  "props": [
+    {
+      "name": "a component's address is received as its text, each parameter percent-encoded",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "$ref": "telo:Ui/RequestTarget"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "written": {
+        "url": {
+          "map": {
+            "path": {
+              "value": "/api/documents/{id}"
+            },
+            "pathParams": {
+              "map": {
+                "id": {
+                  "expression": "params.id",
+                  "chain": {
+                    "root": "params",
+                    "path": [
+                      "id"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "title": {
+          "value": "Contract"
+        }
+      },
+      "carried": {
+        "url": {
+          "path": {
+            "value": "/api/documents/{id}"
+          },
+          "pathParams": {
+            "id": {
+              "expression": "params.id",
+              "chain": {
+                "root": "params",
+                "path": [
+                  "id"
+                ]
+              }
+            }
+          },
+          "queryParams": {}
+        },
+        "title": {
+          "value": "Contract"
+        }
+      },
+      "roots": {
+        "params": {
+          "id": "a b/c"
+        }
+      },
+      "delivered": {
+        "url": "/api/documents/a%20b%2Fc",
+        "title": "Contract"
+      }
+    },
+    {
+      "name": "a component's address written as text is received as that text",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "$ref": "telo:Ui/RequestTarget"
+          }
+        }
+      },
+      "written": {
+        "url": {
+          "value": "/api/drafts"
+        }
+      },
+      "carried": {
+        "url": {
+          "path": {
+            "value": "/api/drafts"
+          },
+          "pathParams": {},
+          "queryParams": {}
+        }
+      },
+      "roots": {},
+      "delivered": {
+        "url": "/api/drafts"
+      }
+    },
+    {
+      "name": "a component's address that does not resolve is not received",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "$ref": "telo:Ui/RequestTarget"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "written": {
+        "url": {
+          "map": {
+            "path": {
+              "value": "/api/documents/{id}"
+            },
+            "pathParams": {
+              "map": {
+                "id": {
+                  "expression": "params.id",
+                  "chain": {
+                    "root": "params",
+                    "path": [
+                      "id"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "title": {
+          "value": "Contract"
+        }
+      },
+      "carried": {
+        "url": {
+          "path": {
+            "value": "/api/documents/{id}"
+          },
+          "pathParams": {
+            "id": {
+              "expression": "params.id",
+              "chain": {
+                "root": "params",
+                "path": [
+                  "id"
+                ]
+              }
+            }
+          },
+          "queryParams": {}
+        },
+        "title": {
+          "value": "Contract"
+        }
+      },
+      "roots": {
+        "params": {}
+      },
+      "delivered": {
+        "title": "Contract"
+      }
+    },
+    {
+      "name": "a component's address whose parameters are computed keeps them",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "$ref": "telo:Ui/RequestTarget"
+          }
+        }
+      },
+      "written": {
+        "url": {
+          "map": {
+            "path": {
+              "value": "/api/documents/{id}"
+            },
+            "pathParams": {
+              "expression": "{'id': params.id}"
+            }
+          }
+        }
+      },
+      "carried": {
+        "url": {
+          "path": {
+            "expression": "{\"path\": \"/api/documents/{id}\", \"pathParams\": ({'id': params.id})}"
+          },
+          "pathParams": {},
+          "queryParams": {}
+        }
+      },
+      "roots": {
+        "params": {
+          "id": "a b/c"
+        }
+      },
+      "delivered": {
+        "url": "/api/documents/a%20b%2Fc"
+      }
+    },
+    {
+      "name": "an address inside another shape is received as written",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "$ref": "telo:Ui/RequestTarget"
+              }
+            }
+          }
+        }
+      },
+      "written": {
+        "source": {
+          "value": {
+            "url": {
+              "path": "/api/documents/{id}",
+              "pathParams": {
+                "id": "7"
+              }
+            }
+          }
+        }
+      },
+      "carried": {
+        "source": {
+          "value": {
+            "url": {
+              "path": "/api/documents/{id}",
+              "pathParams": {
+                "id": "7"
+              }
+            }
+          }
+        }
+      },
+      "roots": {},
+      "delivered": {
+        "source": {
+          "url": {
+            "path": "/api/documents/{id}",
+            "pathParams": {
+              "id": "7"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "a layout's address reading no record is received once, and one reading the record per record",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "list": {
+            "$ref": "telo:Ui/RequestTarget"
+          },
+          "tiles": {
+            "$ref": "telo:Ui/RequestTarget"
+          }
+        }
+      },
+      "written": {
+        "list": {
+          "value": "/api/documents"
+        },
+        "tiles": {
+          "map": {
+            "path": {
+              "value": "/api/tiles/{id}"
+            },
+            "pathParams": {
+              "map": {
+                "id": {
+                  "expression": "row.id",
+                  "chain": {
+                    "root": "row",
+                    "path": [
+                      "id"
+                    ]
+                  }
+                }
+              }
+            },
+            "queryParams": {
+              "map": {
+                "project": {
+                  "expression": "query.project",
+                  "chain": {
+                    "root": "query",
+                    "path": [
+                      "project"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "carried": {
+        "list": {
+          "path": {
+            "value": "/api/documents"
+          },
+          "pathParams": {},
+          "queryParams": {}
+        },
+        "tiles": {
+          "path": {
+            "value": "/api/tiles/{id}"
+          },
+          "pathParams": {
+            "id": {
+              "expression": "row.id",
+              "chain": {
+                "root": "row",
+                "path": [
+                  "id"
+                ]
+              }
+            }
+          },
+          "queryParams": {
+            "project": {
+              "expression": "query.project",
+              "chain": {
+                "root": "query",
+                "path": [
+                  "project"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "roots": {
+        "query": {
+          "project": "north & south"
+        }
+      },
+      "records": [
+        {
+          "id": "a b/c"
+        },
+        {
+          "id": "7"
+        },
+        {}
+      ],
+      "delivered": {
+        "once": {
+          "list": "/api/documents"
+        },
+        "records": [
+          {
+            "tiles": "/api/tiles/a%20b%2Fc?project=north+%26+south"
+          },
+          {
+            "tiles": "/api/tiles/7?project=north+%26+south"
+          },
+          {}
+        ]
+      }
     }
   ]
 }

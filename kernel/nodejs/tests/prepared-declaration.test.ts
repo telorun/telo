@@ -565,6 +565,7 @@ describe("a stored declaration judged against stand-ins", () => {
       .sort();
   const page = (name: string) =>
     `kind: Acme.Page\nmetadata: { name: ${name} }\nname: ${name}\nextract: { kind: Acme.Extraction }\n`;
+  const watch = "kind: Acme.Watch\nmetadata: { name: watch }\nargs: { key: a }\ncatches: []\n";
   const timedGroup = (name: string, span: string) =>
     `kind: Acme.Group\nmetadata: { name: ${name} }\nname: ${name}\nitems:\n` +
     `  - { kind: Acme.Item, name: a, timerArgs: { window: { span: "${span}" } } }\n`;
@@ -584,6 +585,10 @@ describe("a stored declaration judged against stand-ins", () => {
     ]],
     ["a fed member the target does not declare", "router", page("unfed"), { "/handler": "/handlers/closed" }, [
       "error CONTRACT_SLOT_INPUTS_UNDECLARED /handler",
+    ]],
+    ["a code the target's contract ties to an input the call leaves out", "router", watch, { "/put": "/handlers/put" }, []],
+    ["the code of a target whose own contract ties it to nothing", "router", watch, { "/put": "/handlers/ownPut" }, [
+      "error UNCOVERED_THROW_CODE /catches",
     ]],
     ["an output that fits the member it is fed", "router", page("fed"), { "/handler": "/handlers/fits" }, []],
   ];

@@ -398,6 +398,7 @@ gives them exactly the answer below; `modules/ui/conformance/` pins the rows.
 | relation / option `hint` | none | the text `valueUnavailable` |
 | style rule `by` | `default` | `default` |
 | `Ui.Component.props` | prop absent | `value-error` in place of the component |
+| a prop declared `Ui.RequestTarget` | prop absent | prop absent, `ERR_UI_ADDRESS_UNRESOLVED` in the console |
 | `Ui.ComponentLayout.props`, fixed | prop absent | `value-error` in place of the layout |
 | `Ui.ComponentLayout.props`, per record | prop absent | that prop absent for that record |
 | address `path` / `pathParams` | unresolved, goes nowhere | the same, `ERR_UI_ADDRESS_UNRESOLVED` |
@@ -636,9 +637,10 @@ but the drawing is the listing's, whatever the layout:
   presents shows the related record's label, linked where the relation gives
   `to`. The keys of every page answered in one turn are looked up together
   with `in`, in batches of the relation's `pageSize`, each key once; a change
-  announced for the relation's source `basePath` looks them up again. A lookup
-  that fails is drawn as an `error` node under the records, which keep their
-  keys.
+  announced for the relation's source `basePath`, and the listing shown again
+  after being hidden, look them up again. A lookup that fails is drawn as an
+  `error` node under the records, which keep the labels they had — their keys
+  where they had none, or where it was refused with 401, 403, 404 or 410.
 - **Moving.** A layout's `move` runs when a record is dragged to another
   board column, calendar day, timeline column or lane, or tree record — or
   moved there through its "Move to" menu (`moveTo`), the keyboard path of every
@@ -1012,7 +1014,9 @@ Every place that runs a [`Ui.Mutation`](https://hub.telo.run/module/oci/ghcr.io/
   nor unknown, so the writes held behind it go on and nothing is announced.
   A `PATCH`, `PUT` or `DELETE` carries `If-Match` only
   while a query node reading its path is shown — the `ETag` of the latest
-  answer there, kept while such a node is mounted and dropped with the last — and
+  answer there, kept while such a node is mounted and dropped with the last — but
+  a form's, to the record it starts from, always carries
+  [its own](urls.md#invalidation); and
   one waits for a read of its path in flight, held behind another write or not. The rows are `ui`'s
   `conformance/write-order.json` and `conformance/merge-patch.json`.
 - A success draws the call's `result` tree (`mutation-result`) over `result`, the
@@ -1060,16 +1064,25 @@ A form without a `record` runs its writes through the same calls.
   typed text after the typing pause or `debounce`, the page becoming hidden
   sending a waiting write — when the record is valid, differs from the newest
   acknowledged one and is not the one in flight. A change made meanwhile is held,
-  the newest replacing older, and sent when the pending write answers; no write
+  the newest replacing older, and sent when the pending write answers, unless
+  that is a `412`; no write
   is aborted or reordered, and a write held in the order takes every change
   made while it waits and goes once. A read again of the draft with no write
-  pending moves the baseline to the draft read. A write dropped behind one that
+  pending moves the baseline to the draft read, and never sends again a write
+  that failed. Each write to the draft carries the
+  [form's own validator](urls.md#invalidation). A write dropped behind one that
   did not succeed is a failure: the form stays unsaved and sends nothing until a
   value changes. The form is `data-state="submitting"`
   while a write is in flight or held, its answer region carries `aria-busy` and
   the `saving` part is drawn beside it. A failure draws the `failure` tree and a
   `retry` button, lasting until the next change or that button; nothing is
-  retried automatically. The pinned rows are `ui`'s `conformance/form-writes.json`.
+  retried automatically. A `412` to a write of the form at the path its query
+  reads is a refusal, `onSubmit`'s included: what was held is dropped, and while
+  a save would overwrite a change to a field typed in, nothing is sent but by the
+  button or a submit, the failure drawn throughout. Once nothing would be
+  overwritten the newest record is sent by itself, once, or nothing where it
+  equals the draft read. A submit whose own flush is refused sends nothing more
+  until pressed again. The pinned rows are `ui`'s `conformance/form-writes.json`.
 - **Findings.** A finding of a write's input model lands on the field a bound
   input names as exactly `values.<property>`, shown after the form's own, each
   wording once; any other is drawn in that write's answer region.
@@ -1217,11 +1230,14 @@ roots the list is drawn under.
   from — a fresh record on a create page, the saved one on an edit page. A
   form starting from `initialValues` starts again, the question asked first,
   when the resolved address of the query those values come from changes; a
-  read again at the same address keeps it and what was typed and moves its
-  baseline to the record read, every field the viewer has not changed taking
-  the new value. The write is a `POST` to the record's `basePath`, or with a
-  `record.key` a merge `PATCH` of what changed from that baseline under
-  `<basePath>/<key>`, carrying the validator of the shown read of that path.
+  read again at the same address keeps it and what was typed, every field the
+  viewer has not changed taking the new value. The write is a `POST` to the record's `basePath`, or with a
+  `record.key` a merge `PATCH` of what the viewer changed under
+  `<basePath>/<key>`, carrying the
+  [form's own validator](urls.md#invalidation): the `ETag` of the read its values
+  are based on, so a save over a change to a field typed in, or one the form has
+  not read yet, is a `412`. A field left alone keeps the value read exactly and
+  is not named, unless the model refuses that value.
 - **Unsaved input.** Under `unsaved: confirm`, a form that holds unsaved input
   — wherever it is placed — asks before anything closes it: its own close button, Escape, a click
   outside or Cancel; the navigation, a link, or a component's `navigate` to
@@ -1231,10 +1247,11 @@ roots the list is drawn under.
   delete confirmation is.
 - **After a submit.** `close` closes the surface, `again` returns the form to
   the values it starts from — the record it edits, else the model's defaults
-  and each date range's default preset, never the address or the store, which
-  hold the record just saved — for another record, `keep` leaves it open with
-  its values; the list reloads in
-  each, and a create returns it to its first page.
+  and each date range's default preset, never what its `state` keeps, which is
+  the record just saved; a property under `parameters` is what the page's address
+  says — for another record, `keep` leaves it open with
+  its values, what was typed or read while the submit was in flight included; the
+  list reloads in each, and a create returns it to its first page.
 - A popover is anchored to the button that opened it. `start` and `end` follow
   the document's direction.
 

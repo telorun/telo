@@ -23,7 +23,6 @@ export function Counter({ step, fail }: { step: number; fail?: boolean }) {
   );
 }
 
-/** Uses everything the host offers, one control per capability. */
 /** Draws the nodes it is given, and holds unsaved input once asked to. */
 export function NodeCanvas({ nodes }: { nodes: unknown[] }) {
   const host = useHost();
@@ -43,6 +42,7 @@ export function NodeCanvas({ nodes }: { nodes: unknown[] }) {
   );
 }
 
+/** Uses everything the host offers, one control per capability. */
 export function HostProbe({ basePath }: { basePath: string }) {
   const host = useHost();
   const [chunks, setChunks] = useState<string[]>([]);
@@ -112,6 +112,27 @@ export function HostProbe({ basePath }: { basePath: string }) {
       <span data-fixture="text" ref={measured}>{text}</span>
       <span data-fixture="flushed">{flushed}</span>
       {createPortal(<div data-fixture="portal">in a portal</div>, document.body)}
+    </div>
+  );
+}
+
+/** Holds a note of its own, unsaved from the first letter until it is saved, beside the address and the project it is given. */
+export function Notepad({ url, project }: { url?: string; project?: string }) {
+  const host = useHost();
+  const [note, setNote] = useState("");
+  const clear = useRef<() => void>(undefined);
+  const write = (text: string) => {
+    clear.current ??= host.holdUnsaved();
+    setNote(text);
+  };
+  const save = () => {
+    clear.current?.();
+    clear.current = undefined;
+  };
+  return (
+    <div data-fixture="notepad" data-url={url ?? "none"} data-project={project ?? "none"} data-query={host.location.search}>
+      <input data-fixture="note" value={note} onChange={(event) => write(event.target.value)} />
+      <button type="button" data-fixture="save" onClick={save}>save</button>
     </div>
   );
 }

@@ -1,0 +1,22 @@
+kind: Telo.Application
+metadata:
+  name: UiComponentSuppliedTest
+  version: 1.0.0
+  description: |
+    A library page drawing a component its importer supplies: an address among
+    the properties is judged at the import that says which component it is.
+imports: { Assert: ../../assert }
+targets: [!ref alone, !ref supplied]
+---
+kind: Assert.Manifest
+metadata: { name: alone }
+source: ./__fixtures__/invalid/component-supplied/viewer/telo.yaml
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: supplied }
+source: ./__fixtures__/invalid/component-supplied/telo.yaml
+expect:
+  errors:
+    - code: PATH_PARAMETER_UNBOUND
+      message: "Imported library 'Viewer', reached through import 'Viewer': with 'Desk.editor' supplied as resource input 'editor', Ui.Component at 'children[0]' of Ui.Page/documentPage: 'props.url.path: /api/documents/{id}' reads '{id}'"

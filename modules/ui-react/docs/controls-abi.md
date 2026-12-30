@@ -374,8 +374,11 @@ may replace `RangeCalendar` alone, like any control drawing no layer.
 `Tabs` draws content under tabs in the WAI-ARIA tabs pattern with manual
 activation: a `tab-list` (`role="tablist"`, named by `label`) of `tab`
 buttons (`role="tab"`, `aria-selected` on the chosen one), then one
-`tab-panel` (`role="tabpanel"`, reached by Tab) holding `children`, the chosen
-tab's content. The arrow keys, Home and End move the focus among the tabs and
+`tab-panel` (`role="tabpanel"`, reached by Tab) holding `children`: the chosen
+tab's content, and out of sight that of every tab chosen before, which keeps its
+state there. The panel is one element for every tab and stays mounted as the
+choice changes: a control that draws it anew per tab loses what a form in one
+holds. The arrow keys, Home and End move the focus among the tabs and
 the chosen one is the one Tab reaches; Enter, Space or a press on a tab other
 than the chosen one is reported as `onChange` with its key. With `fill` true
 the root and the shown `tab-panel` carry `data-fill="true"`, and the panel
@@ -1067,7 +1070,7 @@ export interface TabsProps {
   /** Whether the tabs fill the room they are in: the root and the shown panel then carry `data-fill="true"`. */
   fill: boolean;
   onChange(value: string): void;
-  /** The chosen tab's content, drawn in its panel. */
+  /** The chosen tab's content, and out of sight that of every tab chosen before: drawn in the one panel, which stays mounted as the choice changes. */
   children: ReactNode;
 }
 

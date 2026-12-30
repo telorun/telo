@@ -59,6 +59,8 @@ import {
   valueSchemaSlots,
   valueSchemaTypes,
   type ValueSchemaHost,
+  type ValueSchemaReach,
+  type ValueSchemaSlot,
 } from "./value-schema-slot.js";
 import { isResolvedReference, resolvedReference } from "./resolved-reference.js";
 
@@ -524,37 +526,44 @@ export function valueSchemaSites(
 ): ValueSchemaSite[] {
   if (!defSchema) return [];
   const host = ctx.valueSchemaHost ?? resourceLocalHost(ctx.types);
+  return valueSchemaSlots(defSchema).flatMap((slot) => slotValueSites(manifest, slot, valueSchemaTypes(manifest, slot.from, host)));
+}
+
+/** The values `manifest` holds at `slot`, each held to each of `types`. */
+export function slotValueSites(
+  manifest: Record<string, any>,
+  slot: ValueSchemaSlot,
+  types: readonly ValueSchemaReach[],
+): ValueSchemaSite[] {
   const out: ValueSchemaSite[] = [];
-  for (const slot of valueSchemaSlots(defSchema)) {
-    const { scope, from } = slot;
-    const label = describeValueSchemaLocation(from);
-    for (const { schema: type, member, memberName } of valueSchemaTypes(manifest, from, host)) {
-      const keyedMaps = new Set<string>();
-      // An absolute member names one property per reached type, read off its holder.
-      const absolute = member && "absolute" in member ? memberTypeOf(type, memberName!) : undefined;
-      for (const { path, value } of resolveScopeValues(manifest, scope)) {
-        if (!member) {
-          out.push({ path, value, schema: type, from: label });
-          continue;
-        }
-        if ("absolute" in member) {
-          if (absolute) out.push({ path, value, schema: absolute, from: label });
-          continue;
-        }
-        // A map keyed by the type's properties refuses a key naming none.
-        const keyed = keyedMapAt(slot, path, member);
-        if (keyed && !keyedMaps.has(keyed.path)) {
-          keyedMaps.add(keyed.path);
-          const map = navigateConcretePath(manifest, keyed.path);
-          const keys = keyedMapSchema(type, keyed.map.node, keyed.map.pattern, () => ({}));
-          if (keys && isWrittenMap(map)) out.push({ path: keyed.path, value: map, schema: keys, from: label });
-        }
-        // A key the kind's schema fixes, and the type does not declare,
-        // contributes nothing.
-        const name = memberNameAt(manifest, path, member);
-        const schema = name === undefined ? undefined : memberTypeOf(type, name);
-        if (schema) out.push({ path, value, schema, from: label });
+  const { scope } = slot;
+  const label = describeValueSchemaLocation(slot.from);
+  for (const { schema: type, member, memberName } of types) {
+    const keyedMaps = new Set<string>();
+    // An absolute member names one property per reached type, read off its holder.
+    const absolute = member && "absolute" in member ? memberTypeOf(type, memberName!) : undefined;
+    for (const { path, value } of resolveScopeValues(manifest, scope)) {
+      if (!member) {
+        out.push({ path, value, schema: type, from: label });
+        continue;
       }
+      if ("absolute" in member) {
+        if (absolute) out.push({ path, value, schema: absolute, from: label });
+        continue;
+      }
+      // A map keyed by the type's properties refuses a key naming none.
+      const keyed = keyedMapAt(slot, path, member);
+      if (keyed && !keyedMaps.has(keyed.path)) {
+        keyedMaps.add(keyed.path);
+        const map = navigateConcretePath(manifest, keyed.path);
+        const keys = keyedMapSchema(type, keyed.map.node, keyed.map.pattern, () => ({}));
+        if (keys && isWrittenMap(map)) out.push({ path: keyed.path, value: map, schema: keys, from: label });
+      }
+      // A key the kind's schema fixes, and the type does not declare,
+      // contributes nothing.
+      const name = memberNameAt(manifest, path, member);
+      const schema = name === undefined ? undefined : memberTypeOf(type, name);
+      if (schema) out.push({ path, value, schema, from: label });
     }
   }
   return out;

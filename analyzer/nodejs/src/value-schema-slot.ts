@@ -31,6 +31,7 @@ import {
   declarationAtReference,
   declarationContractOf,
   declarationValuesAt,
+  type DeclarationValue,
   type ProjectionScope,
 } from "./schema-projection.js";
 import { schemaSynthesisFor, type SchemaSynthesis, type SynthesisHost } from "./synthesized-schema.js";
@@ -226,36 +227,56 @@ export function valueSchemaTypes(
   const reaches: ValueSchemaReach[] = [];
   for (const location of readValueSchemaLocations(from) ?? []) {
     if ("invalid" in location) continue;
-    const { member } = location;
-    for (const found of declarationValuesAt(declaration, location.segments, host.scope)) {
-      // A value at a node carrying `x-telo-synthesized-schema` — a reference
-      // included, read whole — stands for the schema its expression computes;
-      // any other value names its type.
-      const synthesized =
-        !found.typeTail?.length && found.at !== undefined
-          ? synthesisOf(host).schemaAt(found.holder, concreteSegments(found.at))
-          : undefined;
-      const typed = synthesized ?? host.typeSchemaOf(found.value, found.holder);
-      const schema =
-        typed && typeof typed === "object" && found.typeTail?.length
-          ? schemaAtTypePath(typed, found.typeTail, host.shapes ?? shapeLookupOf(host, found.holder))
-          : typed;
-      if (!schema || typeof schema !== "object") continue;
-      const memberName =
-        member && "absolute" in member
-          ? absoluteMemberName(found.declaration ?? found.holder, member.absolute, host.scope)
-          : undefined;
-      if (member && "absolute" in member && memberName === undefined) continue;
-      if (reaches.some((r) => r.schema === schema && r.member === member && r.memberName === memberName)) continue;
-      reaches.push({
-        schema,
-        member,
-        ...(memberName !== undefined ? { memberName } : {}),
-        ...(synthesized !== undefined && schema === synthesized ? { synthesized: true } : {}),
-      });
-    }
+    addReachedTypes(reaches, declarationValuesAt(declaration, location.segments, host.scope), location.member, host);
   }
   return reaches;
+}
+
+/** The types the values one location reached name, each with that location's
+ *  `member` — {@link valueSchemaTypes} for a reader that walked it itself. */
+export function reachedTypesOf(
+  values: readonly DeclarationValue[],
+  member: ValueSchemaMember | undefined,
+  host: ValueSchemaHost,
+): ValueSchemaReach[] {
+  const reaches: ValueSchemaReach[] = [];
+  addReachedTypes(reaches, values, member, host);
+  return reaches;
+}
+
+function addReachedTypes(
+  reaches: ValueSchemaReach[],
+  values: readonly DeclarationValue[],
+  member: ValueSchemaMember | undefined,
+  host: ValueSchemaHost,
+): void {
+  for (const found of values) {
+    // A value at a node carrying `x-telo-synthesized-schema` — a reference
+    // included, read whole — stands for the schema its expression computes;
+    // any other value names its type.
+    const synthesized =
+      !found.typeTail?.length && found.at !== undefined
+        ? synthesisOf(host).schemaAt(found.holder, concreteSegments(found.at))
+        : undefined;
+    const typed = synthesized ?? host.typeSchemaOf(found.value, found.holder);
+    const schema =
+      typed && typeof typed === "object" && found.typeTail?.length
+        ? schemaAtTypePath(typed, found.typeTail, host.shapes ?? shapeLookupOf(host, found.holder))
+        : typed;
+    if (!schema || typeof schema !== "object") continue;
+    const memberName =
+      member && "absolute" in member
+        ? absoluteMemberName(found.declaration ?? found.holder, member.absolute, host.scope)
+        : undefined;
+    if (member && "absolute" in member && memberName === undefined) continue;
+    if (reaches.some((r) => r.schema === schema && r.member === member && r.memberName === memberName)) continue;
+    reaches.push({
+      schema,
+      member,
+      ...(memberName !== undefined ? { memberName } : {}),
+      ...(synthesized !== undefined && schema === synthesized ? { synthesized: true } : {}),
+    });
+  }
 }
 
 /**
@@ -859,6 +880,20 @@ export interface ValueSchemaSlot {
 export interface ValueSchemaMap {
   readonly node: Record<string, any>;
   readonly pattern?: string;
+}
+
+/** The top-level fields of a declaration a reading of `slot` starts in: the
+ *  value's, each location's and each member's. */
+export function valueSchemaSlotFields(slot: ValueSchemaSlot): { readonly value: string; readonly read: ReadonlySet<string> } | undefined {
+  const [first] = scopeTokens(slot.scope) ?? [];
+  if (first === undefined || typeof first === "object") return undefined;
+  const read = new Set([String(first)]);
+  for (const location of readValueSchemaLocations(slot.from) ?? []) {
+    if ("invalid" in location) continue;
+    read.add(location.segments[0]!);
+    if (location.member && "pointer" in location.member) read.add(location.member.pointer[0]!);
+  }
+  return { value: String(first), read };
 }
 
 const frozenValueSchemaSlots = new WeakMap<object, readonly ValueSchemaSlot[]>();

@@ -82,7 +82,7 @@ texts:
   - { text: "You may not change this dashboard.", translation: "आप यह डैशबोर्ड नहीं बदल सकते।" }
   - { text: "You may not create dashboards here.", translation: "आप यहाँ डैशबोर्ड नहीं बना सकते।" }
   - { text: "The application declares this dashboard. Copy it to change it.", translation: "यह डैशबोर्ड एप्लिकेशन घोषित करता है। बदलने के लिए इसकी प्रति बनाएँ।" }
-  - { text: "Dashboards cannot be edited here yet: the application needs ui-react 0.28.0 or later.", translation: "यहाँ अभी डैशबोर्ड संपादित नहीं किए जा सकते: एप्लिकेशन को ui-react 0.28.0 या बाद का संस्करण चाहिए।" }
+  - { text: "Dashboards cannot be edited here yet: the application needs ui-react 0.29.0 or later.", translation: "यहाँ अभी डैशबोर्ड संपादित नहीं किए जा सकते: एप्लिकेशन को ui-react 0.29.0 या बाद का संस्करण चाहिए।" }
   - { text: "Not saved yet", translation: "अभी तक सहेजा नहीं गया" }
   - { text: "Unsaved changes", translation: "बिना सहेजे बदलाव" }
   - { text: "Saved as version {$version}.", translation: "संस्करण {$version} के रूप में सहेजा गया।" }

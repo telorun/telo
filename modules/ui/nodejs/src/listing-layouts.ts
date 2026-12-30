@@ -1,5 +1,6 @@
 import type { ResourceContext, ResourceInstance, RuntimeResource } from "@telorun/sdk";
 import { isComponentExport } from "./component-export-controller.js";
+import { componentProps } from "./component-props.js";
 import { mergeAssets, type AssetFile, type SpecNode } from "./composite.js";
 import { layoutProblems, type GroupingConfig, type ReadKeys, type SpanConfig } from "./layout-fit.js";
 import type { LayoutInputs, LayoutInstance } from "./listing-layout.js";
@@ -117,12 +118,11 @@ export const ComponentLayoutController = layoutController<ComponentLayoutResourc
   "ComponentLayout",
   (resource) => ({ groups: resource.groups, span: resource.span, parent: resource.parent }),
   async (resource, inputs, ctx, owner) => {
-    const { assets, ...exported } = await ctx
-      .resolveRef(resource.component, isComponentExport, () => `'component' of ${owner}`, "Ui.ComponentExport")
-      .provide();
+    const component = ctx.resolveRef(resource.component, isComponentExport, () => `'component' of ${owner}`, "Ui.ComponentExport");
+    const { assets, ...exported } = await component.provide();
     const moved = await recordMove(resource.move, inputs, ctx, owner);
     return {
-      spec: { type: "component", ...exported, props: resource.props ?? {}, ...(moved.move ? { move: moved.move } : {}) },
+      spec: { type: "component", ...exported, props: componentProps(resource.props, component.addresses()), ...(moved.move ? { move: moved.move } : {}) },
       assets: [assets, ...moved.assets],
     };
   },

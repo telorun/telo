@@ -1,0 +1,69 @@
+# Stands in for a component module published apart from the UI: components with declared
+# properties, some of them addresses, exported as instances for a page to place directly.
+kind: Telo.Library
+metadata:
+  name: AcmeDesk
+  version: 1.0.0
+  description: >-
+    Test fixture: a component module published apart from the UI — a document
+    editor taking the address it reads and saves, a task meter drawn in a table
+    cell, and a listing layout taking an address once and one per record.
+imports: { Kit: ../../../ }
+exports:
+  resources: [editor, meter, tileWall]
+  browser:
+    - specifier: "@acme/desk"
+      path: ./browser/desk.js
+      source: ./src/desk.js
+      abi: ui_react-1
+      external: [react]
+      exports: [Editor, Meter]
+    - specifier: "@acme/wall"
+      path: ./browser/wall.js
+      source: ./src/wall.js
+      abi: ui_react_layouts-2
+      external: [react]
+      exports: [TileWall]
+---
+kind: Kit.ComponentExport
+metadata: { name: editor }
+entry: "@acme/desk"
+export: Editor
+props:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [url]
+    properties:
+      url: { $ref: "telo://Kit/RequestTarget" }
+      licenseKey: { type: string, pattern: "^acme-[0-9]+$" }
+      # An address inside another shape is no address property: it is received as written.
+      related: { type: array, items: { $ref: "telo://Kit/RequestTarget" } }
+---
+kind: Kit.ComponentExport
+metadata: { name: meter }
+entry: "@acme/desk"
+export: Meter
+props:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      priority: { type: integer }
+      status: { type: string }
+      project: { type: string }
+---
+kind: Kit.ComponentExport
+metadata: { name: tileWall }
+entry: "@acme/wall"
+export: TileWall
+props:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      list: { $ref: "telo://Kit/RequestTarget" }
+      tiles: { $ref: "telo://Kit/RequestTarget" }

@@ -206,7 +206,7 @@ The annotation anywhere else, or with any value but `true` or `multipart/form-da
 
 #### `x-telo-path-params-for`
 
-On a map of path variables (a named property declared `type: object`), `x-telo-path-params-for: { template, through? }` says the map fills the `{name}` placeholders of a path template held in a sibling field: `template` is a JSON Pointer to that field, `through` names the field holding it on a declaration a `!ref` there names. An unbound placeholder or unused entry is refused by `telo check` (`PATH_PARAMETER_UNBOUND`, `PATH_PARAMETER_UNUSED`) and when the kernel creates the resource (`ERR_PATH_PARAMETER_UNBOUND`, `ERR_PATH_PARAMETER_UNUSED`). See the [path templates guide](../../docs/extend/path-templates.md).
+On a map of path variables (a named property declared `type: object`), `x-telo-path-params-for: { template, through? }` says the map fills the `{name}` placeholders of a path template held in a sibling field: `template` is a JSON Pointer to that field, `through` names the field holding it on a declaration a `!ref` there names. An unbound placeholder or unused entry is refused by `telo check` (`PATH_PARAMETER_UNBOUND`, `PATH_PARAMETER_UNUSED`) and when the kernel creates the resource (`ERR_PATH_PARAMETER_UNBOUND`, `ERR_PATH_PARAMETER_UNUSED`), in a value typed through `x-telo-value-schema-from` too. See the [path templates guide](../../docs/extend/path-templates.md).
 
 ---
 

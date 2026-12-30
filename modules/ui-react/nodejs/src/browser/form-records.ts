@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from "react";
-import type { AutosaveWrites } from "./autosave-writes.js";
+import type { AutosaveWrites, ReadAgain } from "./autosave-writes.js";
+import type { FormPrecondition } from "./form-basis.js";
 import type { Outcome } from "./mutation-call.js";
 import { equal, validate, type JsonSchema } from "./validation.js";
 
@@ -25,7 +26,8 @@ export interface SettledEntry {
 
 /**
  * One form on one page, shared by every placement of it: what the placements
- * hold, the record `form` reads, and its writes and their last answers.
+ * hold, the record `form` reads, what its input is made against, and its
+ * writes and their last answers.
  */
 export class FormSession {
   placements = 0;
@@ -37,6 +39,12 @@ export class FormSession {
   /** Which start the record belongs to: a start at another address discards it. */
   start?: string;
   autosave?: AutosaveWrites;
+  /** What the last read again of the record said to `autosave`. */
+  readAgain?: ReadAgain;
+  /** What the form's input is made against, and the validator its writes carry. */
+  precondition?: FormPrecondition;
+  /** What the form held when it was last saved, or opened. */
+  saved?: unknown;
   /** Each write's last answer, drawn beneath the fields until it is cleared. */
   answers: Partial<Record<FormWriteName, Outcome>> = {};
   /** A submit press is being judged, flushed or sent. */
@@ -117,6 +125,9 @@ export class FormRecords {
     session.answers = {};
     session.autosave?.dispose();
     session.autosave = undefined;
+    session.readAgain = undefined;
+    session.precondition = undefined;
+    session.saved = undefined;
     this.publish(id, { placed: session.root.placed });
   }
 

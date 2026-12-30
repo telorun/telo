@@ -1,4 +1,4 @@
-import { chainOf, type Binding } from "./delegated.js";
+import { chainOf, membersRead, type Binding } from "./delegated.js";
 import { issuePlace, issueText, problemOf } from "./problem-details.js";
 import { landing, placeKey, type Field } from "./record-fields.js";
 import { findingText, type Say } from "./texts.js";
@@ -18,6 +18,18 @@ function fieldOf(inputs: Record<string, Binding>, input: string | undefined, sho
   const chain = chainOf(inputs[input]);
   if (chain === undefined || chain.root !== "values" || chain.path.length !== 1) return undefined;
   return shown.has(chain.path[0]) ? chain.path[0] : undefined;
+}
+
+/** The form's properties the inputs of a write read of `values`: every one where an input reads the record as a whole. */
+export function boundProperties(inputs: Record<string, Binding>, properties: readonly string[]): string[] {
+  const read = membersRead({ map: inputs }, "values");
+  return read === "all" ? [...properties] : properties.filter((property) => read.has(property));
+}
+
+/** The members the inputs of a write read of the query's answer, `data`: `all` where an input reads it as a whole, none where no input does. */
+export function answerReads(inputs: Record<string, Binding>): ReadonlySet<string> | "all" | undefined {
+  const read = membersRead({ map: inputs }, "data");
+  return read === "all" || read.size > 0 ? read : undefined;
 }
 
 function place(found: { input: string | undefined; rest: string[]; field: string; whole: string }[], inputs: Record<string, Binding>, fields: Field[]): PlacedFindings {

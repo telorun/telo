@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { act } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { controlFor } from "../src/browser/record-fields.js";
 import { render, type Rendered } from "./harness.js";
@@ -187,6 +188,30 @@ describe("a form", () => {
     expect(bodies).toEqual([{ text: "Rewrite the plan" }]);
   });
 
+  it("names neither a date-time left alone, though its control drops the seconds, nor an optional checkbox the record lacks, and names a required one", async () => {
+    const schema = {
+      type: "object",
+      required: ["confirmed"],
+      properties: { id: { type: "integer" }, title: { type: "string" }, at: { type: "string", format: "date-time" }, pinned: { type: "boolean" }, confirmed: { type: "boolean" } },
+    };
+    const fields = ["title", "at", "pinned", "confirmed"];
+    const form = formNode("/api/notes", {
+      schema,
+      fields: fields.map((property) => ({ type: "input", property, label: property, control: "auto" })),
+      state: memoryState(fields),
+      record: { basePath: "/api/notes", key: boundTo("params", "id"), answer: schema },
+      initialValues: boundTo("data"),
+    });
+    rendered = await render({
+      path: "/notes/7",
+      collections: { "/api/notes": [{ id: 7, title: "Ship it", at: "2026-10-01T09:30:15Z" }] },
+      pages: { "/notes/{id}": { title: "Note", children: [recordQuery([form], "/api/notes", { ...schema, required: [] })] } },
+    });
+    await rendered.enter(rendered.part("input"), "Ship it today");
+    await rendered.click(rendered.part("submit"));
+    expect(rendered.sent.map((each) => each.body)).toEqual([{ title: "Ship it today", confirmed: false }]);
+  });
+
   it("sends an empty patch from a form that changed nothing", async () => {
     const { opened, bodies } = await edit({ id: 7, text: "Write the plan", isDone: false });
     rendered = opened;
@@ -240,6 +265,57 @@ describe("a form", () => {
     const reread = record.slice(0, save).findLast((each) => each.request.startsWith("GET"));
     expect([record[save].ifMatch, rendered.sent.at(-1)]).toEqual([reread?.etag, { request: "PATCH /api/todos/2", contentType: "application/merge-patch+json", body: { text: "Review the plan twice" } }]);
     expect(await (await fetch("/api/todos/2")).json()).toMatchObject({ text: "Review the plan twice", isDone: true });
+  });
+
+  describe("with a field typed in that is changed elsewhere", () => {
+    /** Task 2's page, its record read again when the window is focused, and a button writing its text from outside the form. */
+    const taskPage = async () => {
+      const retitle = buttonOf(call("/api/todos/2", "Retitle", { type: "object", properties: { text: { type: "string" } } }, { method: "PATCH", inputs: literals({ text: "The button's plan" }) }));
+      const record = recordQuery([editFormNode()]);
+      const query = { ...(record.query as Record<string, unknown>), reloadOn: ["focus"] };
+      const opened = await render({ path: "/todos/2", required: ["text"], collections: { "/api/todos": todos }, pages: { "/todos/{id}": { title: "Task", children: [{ ...record, query }, retitle] } } });
+      const exchanged = () => opened.exchanges.filter((each) => each.request.endsWith(" /api/todos/2"));
+      return { opened, first: exchanged()[0].etag, save: () => exchanged().findLast((each) => each.request.startsWith("PATCH")) };
+    };
+    const refusal = (opened: Rendered) => [opened.part("error-code").textContent, (opened.part("input") as HTMLInputElement).value];
+    const text = async () => (await (await fetch("/api/todos/2")).json()).text;
+    const elsewhere = () => fetch("/api/todos/2", { method: "PATCH", body: JSON.stringify({ text: "Someone else's plan" }) });
+
+    it("sends the ETag it was typed against once the record is read again on focus, and is refused", async () => {
+      const { opened, first, save } = await taskPage();
+      rendered = opened;
+      await opened.enter(opened.part("input"), "My plan");
+      await elsewhere();
+      await act(async () => window.dispatchEvent(new Event("focus")));
+      await opened.settle();
+      await opened.click(opened.part("submit"));
+      expect([save()?.ifMatch, ...refusal(opened), await text()]).toEqual([first, "ERR_CRUD_PRECONDITION_FAILED", "My plan", "Someone else's plan"]);
+    });
+
+    it("sends the ETag it was typed against once a button's write is announced, and is refused", async () => {
+      const { opened, first, save } = await taskPage();
+      rendered = opened;
+      await opened.enter(opened.part("input"), "My plan");
+      await opened.click(opened.part("button"));
+      await opened.click(opened.part("submit"));
+      expect([save()?.ifMatch, ...refusal(opened), await text()]).toEqual([first, "ERR_CRUD_PRECONDITION_FAILED", "My plan", "The button's plan"]);
+    });
+
+    it("is refused where the save was pressed while the read bringing the change was in flight", async () => {
+      const { opened, first, save } = await taskPage();
+      rendered = opened;
+      await opened.enter(opened.part("input"), "My plan");
+      await elsewhere();
+      // The read the focus starts has not answered when the save is pressed: both happen before the page takes an answer.
+      await act(async () => {
+        window.dispatchEvent(new Event("focus"));
+        opened.part("submit").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
+      });
+      await opened.settle();
+      const [, , read, write] = opened.exchanges.filter((each) => each.request.endsWith(" /api/todos/2")).map((each) => each.request);
+      expect([read, write]).toEqual(["GET /api/todos/2", "PATCH /api/todos/2"]);
+      expect([save()?.ifMatch, ...refusal(opened), await text()]).toEqual([first, "ERR_CRUD_PRECONDITION_FAILED", "My plan", "Someone else's plan"]);
+    });
   });
 
   it("refuses in the page an edit that empties a required field", async () => {

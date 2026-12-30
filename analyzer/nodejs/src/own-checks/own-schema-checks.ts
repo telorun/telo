@@ -12,6 +12,7 @@ import { messageLead } from "../declaration-label.js";
 import { quoteKindFor } from "../kind-spelling.js";
 import { importerDefResolver, inheritedRequiredFields, kindRole } from "../extends-resolution.js";
 import { writtenShapeSchema } from "../derived-shape.js";
+import { valueSchemaSites } from "../derived-slots.js";
 import { refusing } from "../placement.js";
 import { moduleReadThroughRefusal } from "../requires-gate.js";
 import { pointerToPath } from "../resource-rule.js";
@@ -257,6 +258,7 @@ export function ownSchemaChecks(world: OwnCheckWorld, m: ResourceManifest, decla
         const found = world.projectionScope.resolveManifest(value, holder);
         return found && "manifest" in found ? found.manifest : undefined;
       },
+      typedValues: () => valueSchemaSites(m as Record<string, any>, schema, world),
     })) {
       push(
         {

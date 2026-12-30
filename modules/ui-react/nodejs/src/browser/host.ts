@@ -1,4 +1,4 @@
-import { createContext, createElement, useContext, useMemo, useSyncExternalStore, type ComponentType, type ReactElement } from "react";
+import { createContext, createElement, useContext, useEffect, useMemo, useRef, useSyncExternalStore, type ComponentType, type ReactElement } from "react";
 import type { Host, HostLocation } from "../contract/ui-react.js";
 import { Validators } from "./validators.js";
 import { WriteOrder } from "./write-order.js";
@@ -60,7 +60,7 @@ interface Opening {
   page: boolean;
 }
 
-/** A form holding unsaved input, as the store asks about it. */
+/** A form or a component holding unsaved input, as the store asks about it. */
 export interface UnsavedGuard {
   /** Whether the form is still shown at a location. */
   shows(target: HostLocation): boolean;
@@ -220,10 +220,23 @@ export class HostStore {
     };
   };
 
-  /** A component's unsaved input, held while the application stays on the path it is drawn on. */
-  readonly holdUnsaved = (discard: () => void = () => {}): (() => void) => {
-    const { path } = this.host.location;
-    return this.guard({ shows: (to) => to.path === path, discard });
+  /** A component's unsaved input, held as a form's is: shown while the application stays on the path it is on when it moves. `discard` runs when the viewer chooses to leave, the hold ended before it. */
+  readonly holdUnsaved = (discard?: () => void): (() => void) => {
+    let held = true;
+    const guard: UnsavedGuard = {
+      shows: (to) => to.path === this.host.location.path,
+      discard: () => {
+        if (!held) return;
+        end();
+        discard?.();
+      },
+    };
+    const release = this.guard(guard);
+    const end = () => {
+      held = false;
+      release();
+    };
+    return end;
   };
 
   /** What follows a form starting or ending to hold unsaved input. */
@@ -615,7 +628,8 @@ function Drawn({ nodes }: { nodes: readonly unknown[] }): ReactElement {
 const drawn = (nodes: readonly unknown[]): ReactElement => createElement(Drawn, { nodes });
 
 /** The host object; the caller re-renders when `location` changes. Its `fetch`
- *  reports each response to the readers the caller is drawn inside. */
+ *  reports each response to the readers the caller is drawn inside, and what it
+ *  holds unsaved is held no more once the caller unmounts. */
 export function useHost(): Host {
   const store = useContext(HostContext);
   if (!store) {
@@ -623,13 +637,33 @@ export function useHost(): Host {
   }
   const host = useSyncExternalStore(store.subscribe, store.snapshot);
   const watchers = useContext(ResponseWatchContext);
+  const holds = useRef(new Set<() => void>()).current;
+  const unmounted = useRef(false);
+  useEffect(() => {
+    unmounted.current = false;
+    return () => {
+      unmounted.current = true;
+      holds.forEach((end) => end());
+    };
+  }, []);
   return useMemo(() => {
-    if (watchers.length === 0) return host;
+    const holdUnsaved: Host["holdUnsaved"] = (discard) => {
+      // Nothing would end a hold taken once the caller is gone.
+      if (unmounted.current) return () => {};
+      const release = host.holdUnsaved(discard);
+      const end = () => {
+        holds.delete(end);
+        release();
+      };
+      holds.add(end);
+      return end;
+    };
+    if (watchers.length === 0) return { ...host, holdUnsaved };
     const fetch: Host["fetch"] = async (input, init) => {
       const response = await host.fetch(input, init);
       for (const watcher of watchers) watcher(response);
       return response;
     };
-    return { ...host, fetch };
+    return { ...host, fetch, holdUnsaved };
   }, [host, watchers]);
 }

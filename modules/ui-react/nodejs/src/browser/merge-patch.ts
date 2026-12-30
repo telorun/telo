@@ -1,6 +1,7 @@
-const isRecord = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
+/** Whether a value is an object of members; a picked file is one value. */
+export const isRecord = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value) && !(value instanceof Blob);
 
-const present = (value: unknown): boolean => value !== undefined && value !== null;
+export const present = (value: unknown): boolean => value !== undefined && value !== null;
 
 function sameValue(a: unknown, b: unknown): boolean {
   if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((item, index) => sameValue(item, b[index]));
@@ -11,18 +12,31 @@ function sameValue(a: unknown, b: unknown): boolean {
   return a === b;
 }
 
-function setMember(target: Record<string, unknown>, name: string, value: unknown): void {
+export function setMember(target: Record<string, unknown>, name: string, value: unknown): void {
   Object.defineProperty(target, name, { value, enumerable: true, writable: true, configurable: true });
 }
 
 /** What turns `before` into `after` as one merge-patch member, or `undefined` when nothing does. */
-function memberPatch(before: unknown, after: unknown): unknown {
+export function memberPatch(before: unknown, after: unknown): unknown {
   if (!present(after)) return present(before) ? null : undefined;
   if (isRecord(after)) {
     const diff = objectPatch(isRecord(before) ? before : {}, after);
     return isRecord(before) && Object.keys(diff).length === 0 ? undefined : diff;
   }
   return sameValue(before, after) ? undefined : after;
+}
+
+/** Whether a property's two values differ as a merge patch tells them apart: a null is nothing, an object is compared by its members. */
+export const differs = (before: unknown, after: unknown): boolean => memberPatch(before, after) !== undefined;
+
+/** `target` with the named members as `from` holds them, one it does not hold left out. */
+export function withMembers(target: Record<string, unknown>, names: readonly string[], from: Record<string, unknown>): Record<string, unknown> {
+  const taken = { ...target };
+  for (const name of names) {
+    if (present(from[name])) setMember(taken, name, from[name]);
+    else delete taken[name];
+  }
+  return taken;
 }
 
 /** The patch of an object's members: a changed one sent (an object recursively), a removed one as `null`. */
@@ -35,35 +49,12 @@ function objectPatch(before: Record<string, unknown>, after: Record<string, unkn
   return patch;
 }
 
-/**
- * The merge patch (RFC 7396) of what a form changed: of the `properties` it
- * shows, each whose entered value differs from the record it started from — the
- * value entered, `null` for one emptied, and for an object only its members that
- * changed (a removed one as `null`); a list is sent whole. Nothing outside
- * `properties` is named. Held to `conformance/merge-patch.json`.
- */
-export function mergePatchOf(properties: readonly string[], start: Record<string, unknown>, entered: Record<string, unknown>): Record<string, unknown> {
-  const patch: Record<string, unknown> = {};
-  for (const property of properties) {
-    const change = memberPatch(start[property], entered[property]);
-    if (change !== undefined) setMember(patch, property, change);
+/** The record a merge patch leaves: a `null` removes its member, an object is applied member by member. */
+export function patched(record: Record<string, unknown>, patch: Record<string, unknown>): Record<string, unknown> {
+  const next = { ...record };
+  for (const [name, change] of Object.entries(patch)) {
+    if (!present(change)) delete next[name];
+    else setMember(next, name, isRecord(change) ? patched(isRecord(record[name]) ? record[name] : {}, change) : change);
   }
-  return patch;
-}
-
-/**
- * What an edit form holds once its record is read again: of the `properties`
- * it shows, each the viewer changed from `start` keeps what was entered, an
- * emptied one staying empty, and every other takes the record `read`. A save
- * then sends the merge patch against `read`, so it never sends back a change
- * it did not make. Held to `conformance/merge-patch.json`.
- */
-export function rereadRecord(properties: readonly string[], start: Record<string, unknown>, entered: Record<string, unknown>, read: Record<string, unknown>): Record<string, unknown> {
-  const changed = mergePatchOf(properties, start, entered);
-  const held: Record<string, unknown> = {};
-  for (const property of properties) {
-    const value = Object.hasOwn(changed, property) ? entered[property] : read[property];
-    if (present(value)) setMember(held, property, value);
-  }
-  return held;
+  return next;
 }

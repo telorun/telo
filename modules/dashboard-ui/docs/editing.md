@@ -81,7 +81,7 @@ children:
   - { kind: DashboardUi.Editor, catalog: !ref catalog, basePath: /api/analytics }
 ```
 
-The application needs `ui-react` 0.28.0 or later; on an older one the page says so in place of the editor. The editor is one browser file of 343 kB, 199 kB of it the YAML reader that keeps a document's comments. A browser keeps it until the module changes.
+The application needs `ui-react` 0.29.0 or later; on an older one the page says so in place of the editor. The editor is one browser file of 343 kB, 199 kB of it the YAML reader that keeps a document's comments. A browser keeps it until the module changes.
 
 `dashboard` names the one to change, or is an expression over the page's `params`; without it a new one is made. With `copy: true` the one it names is saved as a new dashboard instead:
 

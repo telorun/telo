@@ -261,7 +261,8 @@ form's page is open in, and on a page of its own the form stays, saved.
 **What `unsaved: confirm` asks about.** A form holds unsaved input from the
 first change until it is saved. A form with an [`autosave`](form.md#unsaved)
 is also unsaved while its record differs from the one last acknowledged, or a
-write is waiting, in flight or failed. While it does, anything that would **close the
+write is waiting, in flight or failed, or a field holds
+[input that makes no value yet](form.md#what-it-starts-from). While it does, anything that would **close the
 form** asks first, and happens only if the user chooses to leave:
 
 - closing the surface the page is open in — its close button, Escape, a click

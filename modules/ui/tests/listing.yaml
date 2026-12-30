@@ -153,7 +153,6 @@ layout:
       cell:
         kind: Ui.Component
         component: !ref Widgets.statusPill
-        model: !ref Todo
         props:
           done: !cel "row.isDone"
           label: Done

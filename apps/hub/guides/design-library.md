@@ -68,8 +68,7 @@ the router's name), never a literal `href`, which takes no mount prefix.
 
 **A screen part** is a kind `extends: Ui.Element` (a templated one `invoke:`s a
 `Ui.Stack`; a `base:` kind sits over a built-in element). It stands in any node
-slot, beside the built-in nodes, with no wrapper; `invoke` alone is its whole
-contract, in any language. Export a kind, never an instance, where it reads a
+slot with no wrapper; `invoke` alone is its whole contract. Export a kind, never an instance, where it reads a
 root its placement binds (`data`, `row`): each placement is typed on its own.
 
 **Singletons.** Inside the library, your own kinds, exported or not, are `Self.<Kind>`. Declare the
@@ -101,12 +100,12 @@ value:
 
 Both lists also take `<Alias>.<name>` to re-export what an import of yours owns,
 keeping its identity. A name is exported
-once per list (`EXPORT_KIND_DUPLICATE` / `EXPORT_RESOURCE_DUPLICATE`).
+once a list (`EXPORT_KIND_DUPLICATE` / `EXPORT_RESOURCE_DUPLICATE`).
 Without `exports` nothing is gated: write one.
 
 ## Announcing events
 
-A library tells importers something happened with a business event. Import
+A library tells importers something happened with an event. Import
 `domain-events` as `Domain`, declare a `Domain.Event` (a named shape: the
 payload's schema), export it in `exports.resources`, emit it with the payload
 as `inputs`.
@@ -370,8 +369,7 @@ throws:
 ```
 
 - An implementation `extends: <Alias>.Notifier` (`Self.Notifier` in the same
-  library) and is a templated kind, a specialization of a concrete kind, or a
-  controller-backed kind in another module.
+  library): templated, a specialization, or controller-backed in another module.
 - `throws.codes` is a **ceiling**: a descendant that declares a
   `throws:` list of its own may name only codes within it
   (`THROWS_NOT_SUBSTITUTABLE`), so a caller's `catches:` / `try:` written
@@ -380,20 +378,17 @@ throws:
 - Give a code the words a person is shown with `displayMessage:` beside its
   `description:` — a text in the library's `lang:` whose placeholders name
   only REQUIRED string or number properties of the code's `data` schema
-  (`displayMessage: "The channel refused {$to}."` with `data: { type: object,
-  required: [to], properties: { to: { type: string } } }`). Every failure
-  under that code leaving the kind carries it as `error.displayMessage`.
+  (`displayMessage: "The channel refused {$to}."`). Every failure under that
+  code leaving the kind carries it as `error.displayMessage`.
 - A kind that renders failures through a catch list (`x-telo-outcome-list:
   catches`) marks, in that list's `x-telo-context`, which members carry the
   caught code and data: `code: { type: string, x-telo-caught-member: code }`
   and `data: { type: object, x-telo-caught-member: data }`. A `when:` comparing a marked code chain with code
   literals proves coverage, and every marked data member is typed inside each
   entry from the codes it matches; a list marking no code proves nothing.
-- A feature that must reach every running instance (a cache to drop, a
-  configuration to reload) is not a transport of your own: publish on
-  a `Broadcast.Channel` and subscribe with `Broadcast.Subscription`. A backend
-  is its own module implementing the `@telorun/broadcast` interface (`settings`,
-  `publish`, `subscribe`).
+- To reach every running instance, publish on a `Broadcast.Channel` and
+  subscribe with `Broadcast.Subscription`. A backend is its own module
+  implementing the `@telorun/broadcast` interface (`settings`, `publish`, `subscribe`).
 - Use an abstract only for several implementations or an importer-chosen
   backend. For a friendlier schema, specialize the concrete kind.
 - A store in the app's SQL database splits three ways: a generic
@@ -417,6 +412,10 @@ throws:
   `x-telo-raises: [<CODE>…]` on the field raising them, `x-telo-catches-for:
   { slot, raises: [<CODE>…] }` on each catch list rendering them, each in
   `throws.codes`. A catch-all there is typed by them; no handler owes coverage.
+- A code only one input raises: `x-telo-raises: [<CODE>…]` on that property of
+  `inputType`. Only a call writing the input owes it. A child kind
+  setting the input always owes it, so no library input of your kind
+  takes one (`RESOURCE_INPUT_NOT_SUBSTITUTABLE`).
 - A referenced kind types a binding or member from each referrer:
   `x-telo-context-from-referrer: <binding>[/<member>]`, with
   `x-telo-context-withheld: <reason>` beside it to refuse a read no referrer

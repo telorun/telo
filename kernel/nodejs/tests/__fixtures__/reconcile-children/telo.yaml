@@ -32,7 +32,7 @@ schema:
 base: { source: !cel "self.at", log: !cel "self.log", isolation: !cel "self.isolation" }
 ---
 # Answers every request with what its handler says, the instance it is and the
-# watch generation it reads.
+# watch generation it reads, on a port the system gives it, left in `portFile`.
 kind: Telo.Definition
 metadata: { name: Server }
 extends: Telo.Service
@@ -40,9 +40,9 @@ controllers: [pkg:telo/local/js?path=./controllers.mjs#Server]
 schema:
   type: object
   additionalProperties: false
-  required: [port, handler]
+  required: [portFile, handler]
   properties:
-    port: { type: integer }
+    portFile: { type: string }
     handler: { x-telo-ref: { kind: Telo.Operation, use: call } }
 ---
 # `opensAt` is a file its initialization waits for, once it recorded `?<text>`.

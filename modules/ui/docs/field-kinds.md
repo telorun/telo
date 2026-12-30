@@ -615,11 +615,19 @@ record holding only that value, and stays chosen.
 - A chosen value of a collection with no label in hand — an edit's record, a model default, a
   kept value — is labelled by one request filtering `value` with `in`, in
   batches of `pageSize`; a value the request does not return is dropped.
-  Labels are never kept.
+  A write under the collection's path, and the field shown again after being
+  hidden, look every chosen value up again.
 - While a filter it reads holds nothing, a collection's source reads nothing and offers
   nothing. When one changes, it reads again from its first page, and the chosen
   values are held to it by the same `in` lookup: values still offered are kept,
   the rest dropped.
+- Where a read of the same options fails, those drawn stay, and so do the labels of
+  the chosen values. After a 401, 403, 404 or 410 both go until an answer comes,
+  whatever fails in between; so do the options where a search or a filter had
+  changed, since they answered another question. A chosen value is never dropped by
+  a failure: with no label it is shown as itself. A lookup that failed is made again
+  when the filters change, at the next write under the path, or when the field is
+  shown again.
 - Entries reading each other's values in a cycle — a source filtered by the
   property its own field enters, or two reading each other — are
   `CONTEXT_FILL_CYCLE`.

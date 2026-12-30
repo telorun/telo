@@ -929,7 +929,7 @@ export type {
   NamedContractShape,
   ValueSchemaFromProblem,
 } from "./validate-value-schema-location.js";
-export { resolveContractValueSchemas, synthesisOf } from "./value-schema-slot.js";
+export { resolveContractValueSchemas, synthesisOf, valueSchemaSlots } from "./value-schema-slot.js";
 export type { ValueSchemaHost } from "./value-schema-slot.js";
 export {
   PROPERTY_NAME_OF,
@@ -1553,6 +1553,7 @@ export {
   formatSlotPath,
   type CompiledResultSlot,
 } from "./compiled-result-slots.js";
+export { valueSchemaSites } from "./derived-slots.js";
 export type { DerivedSlot, DerivedSlotContext } from "./derived-slots.js";
 export {
     buildDocumentPositions,
@@ -1666,6 +1667,7 @@ export {
 export {
   pathParamsAnnotationProblems,
   pathParamsProblems,
+  typedPathParamsProblems,
   type PathParamsAnnotationProblem,
   type PathParamsHost,
   type PathParamsProblem,

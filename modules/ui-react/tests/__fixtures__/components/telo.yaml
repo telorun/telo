@@ -4,22 +4,23 @@ metadata:
   version: 1.0.0
   description: >-
     Test fixture: browser components written against the UI host — one using
-    every host capability, one holding state, a status pill, one built for a
-    newer host and one importing something the host does not supply — a listing
-    layout drawing records as chips, and one built for the component ABI rather
-    than the layout one — and two control sets over one entry that both
-    implement the box control.
+    every host capability, one holding state, a status pill, a notepad holding
+    unsaved text and reading an address, one built for a newer host and one
+    importing something the host does not supply — a listing layout drawing
+    records as chips, and one built for the component ABI rather than the
+    layout one — and two control sets over one entry that both implement the
+    box control.
 imports: { Ui: ../../../../ui, UiReact: ../../../ }
 exports:
   kinds: [RecordStrip]
-  resources: [hostProbe, counter, statusPill, future, unsupplied, recordStrip, misbuiltStrip, controls, checkboxes]
+  resources: [hostProbe, counter, statusPill, notepad, future, unsupplied, recordStrip, misbuiltStrip, controls, checkboxes]
   browser:
     - specifier: "@fixture/components"
       path: ./browser/components.js
       source: ./nodejs/src/components.tsx
       abi: ui_react-1
       external: [react, react/jsx-runtime, react-dom, "@telorun/ui-react"]
-      exports: [HostProbe, Counter, NodeCanvas, StatusPill]
+      exports: [HostProbe, Counter, NodeCanvas, StatusPill, Notepad]
     - specifier: "@fixture/future"
       path: ./browser/future.js
       source: ./nodejs/src/future.tsx
@@ -87,6 +88,17 @@ props:
     properties: { done: { type: boolean }, label: { type: string } }
 ---
 kind: Ui.ComponentExport
+metadata: { name: notepad }
+entry: "@fixture/components"
+export: Notepad
+props:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties: { url: { $ref: "telo://Ui/RequestTarget" }, project: { type: string } }
+---
+kind: Ui.ComponentExport
 metadata: { name: future }
 entry: "@fixture/future"
 export: Future
@@ -108,7 +120,7 @@ props:
     type: object
     additionalProperties: false
     required: [title]
-    properties: { title: { type: string }, text: { type: string } }
+    properties: { title: { type: string }, text: { type: string }, tiles: { $ref: "telo://Ui/RequestTarget" } }
 ---
 kind: Ui.ComponentExport
 metadata: { name: misbuiltStrip }

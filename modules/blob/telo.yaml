@@ -8,56 +8,38 @@ metadata:
   description: >-
     Object storage behind one contract: save, read, inspect and delete binary
     content — uploads, attachments, generated files — addressed by path-like keys
-    and carrying a media type. Content streams in and out under byte limits and
-    is replaced atomically, with its size and SHA-256 digest reported on save, so
-    an application stays independent of where its files are kept.
+    and carrying a media type. Content streams in and out under byte limits and is
+    replaced atomically; a conditional write (If-Match over an ETag) refuses to
+    overwrite a change someone else saved first, so no edit is lost.
 requires: { telo: ">=0.148.0" }
 restrictions:
   - requires: { telo: ">=0.114.0" }
     reason: "Declared by hand: 0.114.0 is the release this module was first checked against, and measurement cannot confirm an older one runs it."
+  - requires: { telo: ">=unreleased" }
+    reason: An older checker reads no x-telo-raises on an input, so it asks every plain put for catches of codes the put cannot raise.
 exports:
   kinds: [Store, Put, Get, Head, Delete]
   resources: [Key]
-  # The entry point a backend's controller bundle resolves `@telorun/blob` to:
-  # the store contract the operations call. Optional for a backend — a store is
-  # recognised by its methods, never by having imported this.
+  # What a backend's bundle resolves `@telorun/blob` to: the store contract. Optional
+  # for one — a store is recognised by its methods, never by having imported this.
   code:
     - specifier: "@telorun/blob"
       format: js
       path: ./nodejs/blob.mjs
       source: ./nodejs/src/index.ts
 ---
-# Blob.Store — where blobs are kept. A Telo.Provider: a configured store, named
-# by the four operations through `store:`. Normative contract:
-# docs/store-contract.md.
-#
-#   put(key, content, { contentType }, ctx)  → resolves once stored; a source
-#                                              failure is rethrown, nothing stored
-#   get(key, ctx)                             → found { size, contentType, content } | absent
-#   head(key, ctx)                            → found { size, contentType } | absent
-#   delete(key, ctx)                          → resolves; a missing key is not a failure
-#
-# A store stores: it knows no byte bound and computes nothing. The operation
-# kinds below count, hash, bound and raise every code, once for every backend,
-# and release a put's source — a store never does. A `get` leaves nothing open:
-# its content opens the read at its first pull.
-# The abstract declares no schema — what a store needs to be configured with is
-# each backend's own.
+# Normative contract: docs/store-contract.md. No schema: what a store is configured
+# with is each backend's own.
 kind: Telo.Abstract
 metadata:
   name: Store
   description: >-
     A configured place where binary objects are kept under path-like keys, each
-    with its media type and size. It holds any valid key, replaces an object in
-    one atomic step so a reader sees the old content or the new and never a
-    mixture, stores nothing from a write that fails or exceeds its limit, and
-    removes an object idempotently.
+    with its media type, size and entity-tag. It holds any valid key, replaces an
+    object in one atomic step — conditionally on its entity-tag when asked, across
+    every process sharing the store — and stores nothing from a write that fails.
 extends: Telo.Provider
 ---
-# Blob.Key — the name a blob is stored under. `/`-separated segments, each
-# starting with a letter or digit and continuing with letters, digits, `.`, `_`
-# or `-`. Case-sensitive: `A` and `a` are two keys. A segment can therefore
-# never be empty, `.` or `..`, and a key never starts or ends with `/`.
 kind: Telo.JsonSchema
 metadata: { name: Key }
 schema:
@@ -76,10 +58,10 @@ metadata:
   name: Put
   description: >-
     Saves binary content under a key, replacing whatever was there in one atomic
-    step. Takes bytes or a byte stream, the content's media type and an optional
-    size limit; returns the key, the stored size, its SHA-256 digest and the
-    media type. Content over the limit is refused with nothing stored and the
-    previous object still readable.
+    step, optionally only while the object there still matches an If-Match value.
+    Takes bytes or a byte stream, its media type and an optional size limit;
+    returns the size, SHA-256 digest and new entity-tag. A refused write stores
+    nothing and leaves the previous object readable.
 extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/blob.mjs&local_path=./nodejs/src/index.ts#Put]
 throws:
@@ -96,6 +78,16 @@ throws:
         properties:
           key: { type: string, description: The key that was to be written. }
           maxBytes: { type: integer, description: The call's bound. }
+    ERR_BLOB_PRECONDITION_FAILED:
+      description: >-
+        No blob is stored under the key, or the one there neither satisfies the
+        call's `ifMatch` nor already holds exactly the content and media type
+        sent. Nothing was stored.
+      data:
+        type: object
+        additionalProperties: false
+        required: [key]
+        properties: { key: { type: string, description: The key that was to be written. } }
 inputType:
   kind: Telo.JsonSchema
   schema:
@@ -107,6 +99,7 @@ inputType:
         content: !cel "request.body"
         contentType: application/pdf
         maxBytes: 10485760
+        ifMatch: '"4f1c09a2b7e35d68c0a9e1f2b3d4c5a6"'
     properties:
       key:
         title: Key
@@ -138,12 +131,22 @@ inputType:
           `ERR_BLOB_TOO_LARGE` and nothing is stored. Omitted: no limit.
         type: integer
         minimum: 0
+        x-telo-raises: [ERR_BLOB_TOO_LARGE]
+      ifMatch:
+        title: If-Match
+        description: >-
+          Store only while the blob under the key satisfies this `If-Match` field
+          value: `*` for any blob, or one or more entity-tags separated by commas,
+          of which a weak one never matches. Omitted: the put is unconditional.
+        type: string
+        minLength: 1
+        x-telo-raises: [ERR_BLOB_PRECONDITION_FAILED]
 outputType:
   kind: Telo.JsonSchema
   schema:
     type: object
     additionalProperties: false
-    required: [key, size, sha256, contentType]
+    required: [key, size, sha256, contentType, etag]
     properties:
       key:
         title: Key
@@ -160,6 +163,11 @@ outputType:
         description: The media type the blob was stored with.
         type: string
         pattern: "^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$"
+      etag:
+        title: Entity-tag
+        description: The stored blob's strong, quoted entity-tag; other content has another.
+        type: string
+        pattern: '^"[!#-~]*"$'
 schema:
   type: object
   additionalProperties: false
@@ -176,10 +184,10 @@ kind: Telo.Definition
 metadata:
   name: Get
   description: >-
-    Reads the object stored under a key as a byte stream, together with its size
-    and media type. A missing key is reported as not found. An optional size
-    limit refuses a larger object before any of its content is read, so a caller
-    with a memory or response budget never starts a download it cannot finish.
+    Reads the object stored under a key as a byte stream, together with its size,
+    media type and entity-tag. A missing key is reported as not found. An optional
+    size limit refuses a larger object before any of its content is read, so a
+    caller with a memory or response budget never starts a download it cannot finish.
 extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/blob.mjs&local_path=./nodejs/src/index.ts#Get]
 throws:
@@ -220,12 +228,13 @@ inputType:
           `ERR_BLOB_TOO_LARGE` before its content is read. Omitted: no limit.
         type: integer
         minimum: 0
+        x-telo-raises: [ERR_BLOB_TOO_LARGE]
 outputType:
   kind: Telo.JsonSchema
   schema:
     type: object
     additionalProperties: false
-    required: [output, size, contentType]
+    required: [output, size, contentType, etag]
     properties:
       output:
         title: Output
@@ -237,6 +246,11 @@ outputType:
         description: The media type the blob was stored with.
         type: string
         pattern: "^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$"
+      etag:
+        title: Entity-tag
+        description: The blob's strong, quoted entity-tag; other content has another.
+        type: string
+        pattern: '^"[!#-~]*"$'
 schema:
   type: object
   additionalProperties: false
@@ -253,10 +267,10 @@ kind: Telo.Definition
 metadata:
   name: Head
   description: >-
-    Reports the size and media type of the object stored under a key without
-    reading its content — for checking that it exists, enforcing a quota, or
-    setting response headers before streaming it. A missing key is reported as
-    not found, so existence is one call with no download behind it.
+    Reports the size, media type and entity-tag of the object stored under a key
+    without reading its content — for checking that it exists, enforcing a quota,
+    or setting response headers. A missing key is reported as not found, so
+    existence is one call with no download behind it.
 extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/blob.mjs&local_path=./nodejs/src/index.ts#Head]
 throws:
@@ -283,7 +297,7 @@ outputType:
   schema:
     type: object
     additionalProperties: false
-    required: [size, contentType]
+    required: [size, contentType, etag]
     properties:
       size: { title: Size, description: The blob's size in bytes., type: integer }
       contentType:
@@ -291,6 +305,11 @@ outputType:
         description: The media type the blob was stored with.
         type: string
         pattern: "^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$"
+      etag:
+        title: Entity-tag
+        description: The blob's strong, quoted entity-tag; other content has another.
+        type: string
+        pattern: '^"[!#-~]*"$'
 schema:
   type: object
   additionalProperties: false

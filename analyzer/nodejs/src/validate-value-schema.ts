@@ -1,6 +1,6 @@
 import { appendConcreteKey, joinConcretePath, parseConcretePath, type ResourceManifest } from "@telorun/sdk";
 import { valueTypeRefusalCode } from "./schema-error-report.js";
-import { valueSchemaSites } from "./derived-slots.js";
+import { valueSchemaSites, type ValueSchemaSite } from "./derived-slots.js";
 import { type ExternalSchemaResolver, type SchemaIssue } from "./schema-compat.js";
 import type { SchemaValidationOutcome, ValidationUnfinished } from "./schema-validation.js";
 import type { StandIns } from "./stand-in-findings.js";
@@ -67,7 +67,14 @@ export function valueSchemaJudgement(
    *  module scope, where a location is read off the resource alone. */
   valueSchemaHost?: ValueSchemaHost,
 ): DeclaredJudgement<ValueSchemaFindings> {
-  const sites = valueSchemaSites(manifest, defSchema, { types, valueSchemaHost });
+  return valueSitesJudgement(manifest, valueSchemaSites(manifest, defSchema, { types, valueSchemaHost }));
+}
+
+/** {@link valueSchemaJudgement} of `sites` alone, values `manifest` holds. */
+export function valueSitesJudgement(
+  manifest: Record<string, any>,
+  sites: readonly ValueSchemaSite[],
+): DeclaredJudgement<ValueSchemaFindings> {
   for (const { path, schema } of sites) {
     readingFor(manifest as ResourceManifest, path, () => recordRead(undefined, "schema", schema));
   }

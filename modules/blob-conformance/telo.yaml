@@ -1,0 +1,425 @@
+kind: Telo.Library
+metadata:
+  name: BlobConformance
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Storage, Testing]
+  description: >-
+    Conformance tests for object storage backends: runs the promises of a blob store
+    that one process can show — whole reads, atomic replace, size limits that store
+    nothing, confusable keys, idempotent delete, entity-tags and conditional writes
+    that refuse a lost update — against the store you hand it, and fails naming the
+    broken promise. Run from a storage module's own tests.
+requires: { telo: ">=unreleased" }
+imports: { Blob: ../blob, Assert: ../assert }
+resources:
+  store:
+    kind: Blob.Store
+    description: The store under test. It may hold other blobs; the suite writes and deletes only beneath key prefixes it mints.
+exports: { resources: [suite] }
+---
+kind: Telo.Target
+metadata:
+  name: suite
+  description: >-
+    Every case of the suite, one after another, each beneath a key prefix of its own.
+    The first promise the store breaks stops the run with the expected and actual
+    values.
+targets: [!ref roundTrip, !ref replacedBeforeRead, !ref keysApart, !ref bounds, !ref absence, !ref preconditions, !ref repeatedPut]
+---
+kind: Blob.Put
+metadata: { name: put }
+store: !ref store
+---
+kind: Blob.Get
+metadata: { name: get }
+store: !ref store
+---
+kind: Blob.Head
+metadata: { name: head }
+store: !ref store
+---
+kind: Blob.Delete
+metadata: { name: delete }
+store: !ref store
+---
+# Reads a blob whole: its stream is stored under a second key, whose put counts and hashes it.
+kind: Telo.Sequence
+metadata: { name: load }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [key], properties: { key: { type: string } } }
+steps:
+  - { name: copy, value: !interpolate "conformance/${{ uuidv4() }}/copy" }
+  - { name: found, invoke: !ref get, inputs: { key: !cel "inputs.key" } }
+  - name: drain
+    try:
+      - name: copied
+        invoke: !ref put
+        inputs: { key: !cel "steps.copy.result", content: !cel "steps.found.result.output", contentType: application/octet-stream }
+    finally:
+      - { name: removeCopy, invoke: !ref delete, inputs: { key: !cel "steps.copy.result" } }
+outputs:
+  sha256: !cel "steps.copied.result.sha256"
+  size: !cel "steps.found.result.size"
+  contentType: !cel "steps.found.result.contentType"
+  etag: !cel "steps.found.result.etag"
+---
+# A conditional put as an answer: the entity-tag stored, or the code it was refused with.
+kind: Telo.Sequence
+metadata: { name: putWhile }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [key, text, ifMatch]
+    properties:
+      key: { type: string }
+      text: { type: string }
+      contentType: { type: string, default: text/plain }
+      ifMatch: { type: string, minLength: 1 }
+steps:
+  - name: attempted
+    try:
+      - name: stored
+        invoke: !ref put
+        inputs:
+          key: !cel "inputs.key"
+          content: !cel "bytes(inputs.text)"
+          contentType: !cel "inputs.contentType"
+          ifMatch: !cel "inputs.ifMatch"
+    catch:
+      - { name: refused, value: !cel "error.code" }
+outputs:
+  etag: !cel "steps.?stored.?result.?etag.orValue('')"
+  refused: !cel "steps.?refused.?result.orValue('')"
+---
+# What is put is what is read, whichever call asks; other content has another entity-tag.
+kind: Telo.Sequence
+metadata: { name: roundTrip }
+steps:
+  - { name: key, value: !interpolate "conformance/${{ uuidv4() }}/hello.txt" }
+  - name: case
+    try:
+      - name: stored
+        invoke: !ref put
+        inputs: { key: !cel "steps.key.result", content: !cel "bytes('hello world')", contentType: text/plain }
+      - { name: loaded, invoke: !ref load, inputs: { key: !cel "steps.key.result" } }
+      - { name: inspected, invoke: !ref head, inputs: { key: !cel "steps.key.result" } }
+      - name: replaced
+        invoke: !ref put
+        inputs: { key: !cel "steps.key.result", content: !cel "bytes('second')", contentType: image/png }
+      - { name: reloaded, invoke: !ref load, inputs: { key: !cel "steps.key.result" } }
+      - name: emptied
+        invoke: !ref put
+        inputs: { key: !cel "steps.key.result", content: !cel "bytes('')", contentType: text/plain }
+      - { name: loadedEmpty, invoke: !ref load, inputs: { key: !cel "steps.key.result" } }
+      - name: check
+        invoke: !ref Assert.equals
+        inputs:
+          actual:
+            stored: !cel "steps.stored.result"
+            loaded: !cel "steps.loaded.result"
+            inspected: !cel "steps.inspected.result"
+            reloaded: !cel "steps.reloaded.result"
+            loadedEmpty: !cel "steps.loadedEmpty.result"
+            entityTags: !cel "distinct([steps.stored.result.etag, steps.replaced.result.etag, steps.emptied.result.etag]).size()"
+          expected:
+            stored:
+              key: !cel "steps.key.result"
+              size: 11
+              sha256: !cel "sha256('hello world')"
+              contentType: text/plain
+              etag: !cel "steps.stored.result.etag"
+            loaded: { sha256: !cel "sha256('hello world')", size: 11, contentType: text/plain, etag: !cel "steps.stored.result.etag" }
+            inspected: { size: 11, contentType: text/plain, etag: !cel "steps.stored.result.etag" }
+            reloaded: { sha256: !cel "sha256('second')", size: 6, contentType: image/png, etag: !cel "steps.replaced.result.etag" }
+            loadedEmpty: { sha256: !cel "sha256('')", size: 0, contentType: text/plain, etag: !cel "steps.emptied.result.etag" }
+            entityTags: 3
+    finally:
+      - { name: cleanup, invoke: !ref delete, inputs: { key: !cel "steps.key.result" } }
+---
+# Content is read at its first pull: when the blob was replaced since the get, that pull fails
+# or delivers the blob whose entity-tag the get answered, never the new one under the old tag.
+kind: Telo.Sequence
+metadata: { name: replacedBeforeRead }
+steps:
+  - { name: prefix, value: !interpolate "conformance/${{ uuidv4() }}/" }
+  - name: keys
+    value: { blob: !cel "steps.prefix.result + 'blob'", copy: !cel "steps.prefix.result + 'copy'" }
+  - name: case
+    try:
+      - name: first
+        invoke: !ref put
+        inputs: { key: !cel "steps.keys.result.blob", content: !cel "bytes('before')", contentType: text/plain }
+      - { name: found, invoke: !ref get, inputs: { key: !cel "steps.keys.result.blob" } }
+      - name: replaced
+        invoke: !ref put
+        inputs: { key: !cel "steps.keys.result.blob", content: !cel "bytes('behind')", contentType: text/plain }
+      - name: read
+        try:
+          - name: copied
+            invoke: !ref put
+            inputs: { key: !cel "steps.keys.result.copy", content: !cel "steps.found.result.output", contentType: text/plain }
+        catch:
+          - { name: failed, value: true }
+      - name: check
+        invoke: !ref Assert.equals
+        inputs:
+          actual:
+            etag: !cel "steps.found.result.etag"
+            delivered: !cel "steps.?copied.?result.?sha256.orValue(sha256('before'))"
+          expected: { etag: !cel "steps.first.result.etag", delivered: !cel "sha256('before')" }
+    finally:
+      - { name: removeBlob, invoke: !ref delete, inputs: { key: !cel "steps.keys.result.blob" } }
+      - { name: removeCopy, invoke: !ref delete, inputs: { key: !cel "steps.keys.result.copy" } }
+---
+# Four keys a medium could confuse — a key and a longer one beneath it, two that differ by
+# case, one of the full 512 characters — all written before any is read.
+kind: Telo.Sequence
+metadata: { name: keysApart }
+steps:
+  - { name: prefix, value: !interpolate "conformance/${{ uuidv4() }}/" }
+  - name: keys
+    value:
+      short: !cel "steps.prefix.result + 'a'"
+      beneath: !cel "steps.prefix.result + 'a/b'"
+      upper: !cel "steps.prefix.result + 'A'"
+      longest: !cel "steps.prefix.result + range(512 - size(steps.prefix.result)).map(i, 'k').join('')"
+  - name: case
+    try:
+      - name: putShort
+        invoke: !ref put
+        inputs: { key: !cel "steps.keys.result.short", content: !cel "bytes('in a')", contentType: text/plain }
+      - name: putBeneath
+        invoke: !ref put
+        inputs: { key: !cel "steps.keys.result.beneath", content: !cel "bytes('in a/b')", contentType: text/plain }
+      - name: putUpper
+        invoke: !ref put
+        inputs: { key: !cel "steps.keys.result.upper", content: !cel "bytes('in A')", contentType: text/plain }
+      - name: putLongest
+        invoke: !ref put
+        inputs: { key: !cel "steps.keys.result.longest", content: !cel "bytes('in the longest')", contentType: text/plain }
+      - { name: loadShort, invoke: !ref load, inputs: { key: !cel "steps.keys.result.short" } }
+      - { name: loadBeneath, invoke: !ref load, inputs: { key: !cel "steps.keys.result.beneath" } }
+      - { name: loadUpper, invoke: !ref load, inputs: { key: !cel "steps.keys.result.upper" } }
+      - { name: loadLongest, invoke: !ref load, inputs: { key: !cel "steps.keys.result.longest" } }
+      - name: check
+        invoke: !ref Assert.equals
+        inputs:
+          actual:
+            short: !cel "steps.loadShort.result.sha256"
+            beneath: !cel "steps.loadBeneath.result.sha256"
+            upper: !cel "steps.loadUpper.result.sha256"
+            longest: !cel "steps.loadLongest.result.sha256"
+          expected:
+            short: !cel "sha256('in a')"
+            beneath: !cel "sha256('in a/b')"
+            upper: !cel "sha256('in A')"
+            longest: !cel "sha256('in the longest')"
+    finally:
+      - { name: removeShort, invoke: !ref delete, inputs: { key: !cel "steps.keys.result.short" } }
+      - { name: removeBeneath, invoke: !ref delete, inputs: { key: !cel "steps.keys.result.beneath" } }
+      - { name: removeUpper, invoke: !ref delete, inputs: { key: !cel "steps.keys.result.upper" } }
+      - { name: removeLongest, invoke: !ref delete, inputs: { key: !cel "steps.keys.result.longest" } }
+---
+# A put whose stream fails on its way — here on the chunk that crosses `maxBytes` — stores
+# nothing and leaves the blob under the key as it was; a get is refused from the size.
+kind: Telo.Sequence
+metadata: { name: bounds }
+steps:
+  - { name: prefix, value: !interpolate "conformance/${{ uuidv4() }}/" }
+  - name: keys
+    value: { kept: !cel "steps.prefix.result + 'kept'", large: !cel "steps.prefix.result + 'large'" }
+  - name: case
+    try:
+      - name: kept
+        invoke: !ref put
+        inputs: { key: !cel "steps.keys.result.kept", content: !cel "bytes('previous')", contentType: text/plain }
+      - name: large
+        invoke: !ref put
+        inputs: { key: !cel "steps.keys.result.large", content: !cel "bytes(range(30).map(i, 'x').join(''))", contentType: text/plain }
+      - { name: source, invoke: !ref get, inputs: { key: !cel "steps.keys.result.large" } }
+      - name: putOver
+        try:
+          - name: over
+            invoke: !ref put
+            inputs:
+              key: !cel "steps.keys.result.kept"
+              content: !cel "steps.source.result.output"
+              contentType: text/plain
+              maxBytes: 25
+        catch:
+          - { name: putRefused, value: { code: !cel "error.code", data: !cel "error.data" } }
+      - name: getOver
+        try:
+          - { name: overLarge, invoke: !ref get, inputs: { key: !cel "steps.keys.result.large", maxBytes: 29 } }
+        catch:
+          - { name: getRefused, value: { code: !cel "error.code", data: !cel "error.data" } }
+      - { name: loaded, invoke: !ref load, inputs: { key: !cel "steps.keys.result.kept" } }
+      - name: check
+        invoke: !ref Assert.equals
+        inputs:
+          actual:
+            putRefused: !cel "steps.?putRefused.?result.orValue(null)"
+            getRefused: !cel "steps.?getRefused.?result.orValue(null)"
+            loaded: !cel "steps.loaded.result"
+          expected:
+            putRefused:
+              code: ERR_BLOB_TOO_LARGE
+              data: { key: !cel "steps.keys.result.kept", maxBytes: 25 }
+            getRefused:
+              code: ERR_BLOB_TOO_LARGE
+              data: { key: !cel "steps.keys.result.large", size: 30, maxBytes: 29 }
+            loaded: { sha256: !cel "sha256('previous')", size: 8, contentType: text/plain, etag: !cel "steps.kept.result.etag" }
+    finally:
+      - { name: removeKept, invoke: !ref delete, inputs: { key: !cel "steps.keys.result.kept" } }
+      - { name: removeLarge, invoke: !ref delete, inputs: { key: !cel "steps.keys.result.large" } }
+---
+# A key holding nothing is not found by a get or a head and is deleted without failure,
+# before its first put and after its delete alike.
+kind: Telo.Sequence
+metadata: { name: absence }
+steps:
+  - { name: key, value: !interpolate "conformance/${{ uuidv4() }}/gone" }
+  - { name: deletedUnborn, invoke: !ref delete, inputs: { key: !cel "steps.key.result" } }
+  - name: stored
+    invoke: !ref put
+    inputs: { key: !cel "steps.key.result", content: !cel "bytes('here')", contentType: text/plain }
+  - { name: deleted, invoke: !ref delete, inputs: { key: !cel "steps.key.result" } }
+  - { name: deletedAgain, invoke: !ref delete, inputs: { key: !cel "steps.key.result" } }
+  - name: getGone
+    try:
+      - { name: got, invoke: !ref get, inputs: { key: !cel "steps.key.result" } }
+    catch:
+      - { name: getRefused, value: { code: !cel "error.code", data: !cel "error.data" } }
+  - name: headGone
+    try:
+      - { name: headed, invoke: !ref head, inputs: { key: !cel "steps.key.result" } }
+    catch:
+      - { name: headRefused, value: { code: !cel "error.code", data: !cel "error.data" } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual: [!cel "steps.?getRefused.?result.orValue(null)", !cel "steps.?headRefused.?result.orValue(null)"]
+      expected:
+        - { code: ERR_BLOB_NOT_FOUND, data: { key: !cel "steps.key.result" } }
+        - { code: ERR_BLOB_NOT_FOUND, data: { key: !cel "steps.key.result" } }
+---
+# A put carrying `ifMatch` replaces only the blob it names: the current tag, a list holding it
+# and `*` do; a stale tag, a list of them, a weak spelling and an absent blob store nothing.
+kind: Telo.Sequence
+metadata: { name: preconditions }
+steps:
+  - { name: prefix, value: !interpolate "conformance/${{ uuidv4() }}/" }
+  - name: keys
+    value: { present: !cel "steps.prefix.result + 'present'", absent: !cel "steps.prefix.result + 'absent'" }
+  - name: case
+    try:
+      - name: first
+        invoke: !ref put
+        inputs: { key: !cel "steps.keys.result.present", content: !cel "bytes('one')", contentType: text/plain }
+      - name: current
+        invoke: !ref putWhile
+        inputs: { key: !cel "steps.keys.result.present", text: two, ifMatch: !cel "steps.first.result.etag" }
+      - name: stale
+        invoke: !ref putWhile
+        inputs: { key: !cel "steps.keys.result.present", text: stale, ifMatch: !cel "steps.first.result.etag" }
+      - name: any
+        invoke: !ref putWhile
+        inputs: { key: !cel "steps.keys.result.present", text: three, ifMatch: "*" }
+      - name: listed
+        invoke: !ref putWhile
+        inputs:
+          key: !cel "steps.keys.result.present"
+          text: four
+          ifMatch: !interpolate "${{ steps.first.result.etag }}, ${{ steps.any.result.etag }}"
+      - name: staleList
+        invoke: !ref putWhile
+        inputs:
+          key: !cel "steps.keys.result.present"
+          text: stale
+          ifMatch: !interpolate "${{ steps.first.result.etag }}, ${{ steps.any.result.etag }}"
+      - name: weak
+        invoke: !ref putWhile
+        inputs: { key: !cel "steps.keys.result.present", text: weak, ifMatch: !interpolate "W/${{ steps.listed.result.etag }}" }
+      - name: anyAbsent
+        invoke: !ref putWhile
+        inputs: { key: !cel "steps.keys.result.absent", text: nothing, ifMatch: "*" }
+      - name: taggedAbsent
+        invoke: !ref putWhile
+        inputs: { key: !cel "steps.keys.result.absent", text: nothing, ifMatch: !cel "steps.first.result.etag" }
+      - { name: loaded, invoke: !ref load, inputs: { key: !cel "steps.keys.result.present" } }
+      - name: absentStill
+        try:
+          - { name: headed, invoke: !ref head, inputs: { key: !cel "steps.keys.result.absent" } }
+        catch:
+          - { name: headRefused, value: !cel "error.code" }
+      - name: check
+        invoke: !ref Assert.equals
+        inputs:
+          actual:
+            replaced: !cel "[steps.current.result.refused, steps.any.result.refused, steps.listed.result.refused]"
+            refused:
+              stale: !cel "steps.stale.result.refused"
+              staleList: !cel "steps.staleList.result.refused"
+              weak: !cel "steps.weak.result.refused"
+              anyAbsent: !cel "steps.anyAbsent.result.refused"
+              taggedAbsent: !cel "steps.taggedAbsent.result.refused"
+            loaded: !cel "steps.loaded.result"
+            absent: !cel "steps.?headRefused.?result.orValue('')"
+          expected:
+            replaced: ["", "", ""]
+            refused:
+              stale: ERR_BLOB_PRECONDITION_FAILED
+              staleList: ERR_BLOB_PRECONDITION_FAILED
+              weak: ERR_BLOB_PRECONDITION_FAILED
+              anyAbsent: ERR_BLOB_PRECONDITION_FAILED
+              taggedAbsent: ERR_BLOB_PRECONDITION_FAILED
+            loaded: { sha256: !cel "sha256('four')", size: 4, contentType: text/plain, etag: !cel "steps.listed.result.etag" }
+            absent: ERR_BLOB_NOT_FOUND
+    finally:
+      - { name: removePresent, invoke: !ref delete, inputs: { key: !cel "steps.keys.result.present" } }
+      - { name: removeAbsent, invoke: !ref delete, inputs: { key: !cel "steps.keys.result.absent" } }
+---
+# A put repeated after its answer was lost is answered as the put it repeats, and writes
+# nothing; other bytes of the same size, or another media type, under that tag is a conflict.
+kind: Telo.Sequence
+metadata: { name: repeatedPut }
+steps:
+  - { name: key, value: !interpolate "conformance/${{ uuidv4() }}/saved" }
+  - name: case
+    try:
+      - name: first
+        invoke: !ref put
+        inputs: { key: !cel "steps.key.result", content: !cel "bytes('draft')", contentType: text/plain }
+      - name: saved
+        invoke: !ref putWhile
+        inputs: { key: !cel "steps.key.result", text: final, ifMatch: !cel "steps.first.result.etag" }
+      - name: repeated
+        invoke: !ref putWhile
+        inputs: { key: !cel "steps.key.result", text: final, ifMatch: !cel "steps.first.result.etag" }
+      - name: otherBytes
+        invoke: !ref putWhile
+        inputs: { key: !cel "steps.key.result", text: finam, ifMatch: !cel "steps.first.result.etag" }
+      - name: otherType
+        invoke: !ref putWhile
+        inputs: { key: !cel "steps.key.result", text: final, contentType: text/html, ifMatch: !cel "steps.first.result.etag" }
+      - { name: loaded, invoke: !ref load, inputs: { key: !cel "steps.key.result" } }
+      - name: check
+        invoke: !ref Assert.equals
+        inputs:
+          actual:
+            repeated: !cel "steps.repeated.result"
+            otherBytes: !cel "steps.otherBytes.result.refused"
+            otherType: !cel "steps.otherType.result.refused"
+            loaded: !cel "steps.loaded.result"
+          expected:
+            repeated: { etag: !cel "steps.saved.result.etag", refused: "" }
+            otherBytes: ERR_BLOB_PRECONDITION_FAILED
+            otherType: ERR_BLOB_PRECONDITION_FAILED
+            loaded: { sha256: !cel "sha256('final')", size: 5, contentType: text/plain, etag: !cel "steps.saved.result.etag" }
+    finally:
+      - { name: cleanup, invoke: !ref delete, inputs: { key: !cel "steps.key.result" } }

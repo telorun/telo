@@ -490,7 +490,7 @@ steps:
         noFile:
           status: !cel "steps.noFile.result.status"
           issues: !cel "steps.noFile.result.body.data.issues.map(i, i.pointer + ' ' + i.keyword)"
-        storedNothing: !cel "steps.storedAfter.result.entries == steps.stored.result.entries"
+        storedNothing: !cel "steps.storedAfter.result.entries.filter(e, e.type == 'file') == steps.stored.result.entries.filter(e, e.type == 'file')"
       expected:
         large: { status: 400, code: ERR_INPUT_INVALID, pointers: [/body/file] }
         note: { status: 400, code: ERR_INPUT_INVALID, pointers: [/body/file] }

@@ -908,6 +908,14 @@ whose role is dispatched by `invoke` or `run` feeds a throw union or a ceiling.
 - A descendant's own list replaces and never merges, as §2.2 requires of every
   contract part. The per-dispatch undeclared-code check against the
   implementation's own list makes the ceiling hold transitively.
+- Which input raises a code (`x-telo-raises`) is no part of the ceiling: a
+  descendant replacing `inputType`, or a resource writing its own, may raise a
+  code of the list at every call. A checker judging a library against the kind of
+  a `resources:` entry MUST therefore report a supplied resource that raises such
+  a code at every call, or on another input that kind declares
+  (`RESOURCE_INPUT_NOT_SUBSTITUTABLE`, at the import). An input the kind's contract
+  does not declare does not count. A runtime refuses nothing here: the code is
+  within the ceiling.
 - An ancestor whose block is `inherit` or `passthrough` bounds nothing of its
   own and is looked past, so a literal list above it still bounds everything
   below it. A definition whose own block is one of them is not judged at
