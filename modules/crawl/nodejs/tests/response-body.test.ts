@@ -1,6 +1,6 @@
 import { PassThrough } from "node:stream";
 import { describe, expect, it } from "vitest";
-import { abandonBody, fileNameOf, readLeading } from "../src/response-body.js";
+import { abandonBody, fileNameOf, ResponseBody } from "../src/response-body.js";
 
 /** A streamed body of `chunks` chunks of `size` bytes, counting how many were pulled and whether it was ended. */
 function streamed(chunks: number, size: number) {
@@ -26,7 +26,9 @@ function streamed(chunks: number, size: number) {
 describe("a file's leading bytes", () => {
   it("are read no further than the window, and the rest of the body is abandoned unread", async () => {
     const { body, seen } = streamed(100, 1000);
-    const leading = await readLeading(body, 4096);
+    const response = new ResponseBody(body);
+    const leading = await response.leading();
+    response.abandon();
     expect(leading.bytes.byteLength).toBe(4096);
     expect(leading.ended).toBe(false);
     expect(seen).toEqual({ pulled: 5, ended: true });
@@ -34,8 +36,24 @@ describe("a file's leading bytes", () => {
 
   it("are the whole body when it ends within the window", async () => {
     const { body, seen } = streamed(3, 1000);
-    const leading = await readLeading(body, 4096);
+    const leading = await new ResponseBody(body).leading();
     expect([leading.bytes.byteLength, leading.ended, seen.ended]).toEqual([3000, true, false]);
+  });
+});
+
+describe("a body read whole", () => {
+  it("goes on from its leading bytes, up to its bound to the byte", async () => {
+    const { body, seen } = streamed(6, 1000);
+    const response = new ResponseBody(body);
+    await response.leading();
+    const read = await response.upTo(6000);
+    expect([read.whole, read.bytes.byteLength, read.bytes[0], read.bytes[5999], seen.pulled]).toEqual([true, 6000, 1, 6, 6]);
+  });
+
+  it("is no whole body one byte past its bound, and is abandoned there", async () => {
+    const { body, seen } = streamed(100, 1000);
+    const read = await new ResponseBody(body).upTo(5999);
+    expect([read.whole, read.bytes.byteLength, seen.ended]).toEqual([false, 5999, true]);
   });
 });
 

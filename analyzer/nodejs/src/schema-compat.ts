@@ -1184,6 +1184,21 @@ function foldedConstraints(
     if (out.enum === undefined && folded.enum !== undefined) out.enum = folded.enum;
     if (out.format === undefined && folded.format !== undefined) out.format = folded.format;
     if (out.default === undefined && folded.default !== undefined) out.default = folded.default;
+    if (!("const" in out) && "const" in folded) out.const = folded.const;
+    // A list's items and a union's alternatives keep the document they were
+    // declared in, as a member does.
+    const from = (node: unknown) => {
+      if (node && typeof node === "object" && !build.foreign.has(node)) build.foreign.set(node, entered.root);
+    };
+    if (out.items === undefined && folded.items !== undefined) {
+      from(folded.items);
+      out.items = folded.items;
+    }
+    if (!unionBranches(out)) {
+      const branches = unionBranches(folded);
+      branches?.forEach(from);
+      if (branches) out[folded.anyOf ? "anyOf" : "oneOf"] = branches;
+    }
     if (folded.required) {
       out.required = [...new Set([...(out.required ?? []), ...folded.required])];
     }
@@ -1908,6 +1923,35 @@ export function undeclaredKeySchema(
   return addl && typeof addl === "object" ? (addl as Record<string, any>) : undefined;
 }
 
+/**
+ * What `childOf` reads of the node `schema` for a child of `data`, with the
+ * document its references resolve against: the node's own answer, else that of
+ * an `allOf` branch reached through a reference or a further `allOf` — a
+ * contract typed by `x-telo-value-schema-from` declares every member there.
+ * Undescribed where no part answers.
+ */
+function conjoinedChild(
+  schema: Record<string, any>,
+  root: Record<string, any>,
+  data: unknown,
+  external: ExternalSchemaResolver | undefined,
+  childOf: (part: Record<string, any>) => unknown,
+  met: ReadonlySet<object> = new Set(),
+): { schema: Record<string, any>; root: Record<string, any> } {
+  const own = childOf(schema);
+  if (own && typeof own === "object") return { schema: own as Record<string, any>, root };
+  const seen = new Set(met).add(schema);
+  for (const branch of Array.isArray(schema.allOf) ? schema.allOf : []) {
+    if (!branch || typeof branch !== "object") continue;
+    const entered = resolveRefIn(branch as Record<string, any>, root, external);
+    const part = selectUnionBranch(entered.schema, data, entered.root, external);
+    if (seen.has(entered.schema) || seen.has(part)) continue;
+    const reached = conjoinedChild(part, entered.root, data, external, childOf, seen);
+    if (Object.keys(reached.schema).length > 0) return reached;
+  }
+  return { schema: {}, root };
+}
+
 /** Everything {@link substituteCelFields} does beyond walking the value.
  *
  *  One object rather than trailing positionals: the resolver is the parameter a
@@ -1977,7 +2021,8 @@ export function substituteCelFields(
       : celPlaceholderForSchema(resolved, { root, external });
   }
   if (Array.isArray(data)) {
-    const item = resolveRefIn((resolved.items ?? {}) as Record<string, any>, root, external);
+    const items = conjoinedChild(resolved, root, data, external, (part) => part.items);
+    const item = resolveRefIn(items.schema, items.root, external);
     return data.map((element, i) =>
       substituteCelFields(element, item.schema, item.root, {
         standIns,
@@ -1998,10 +2043,13 @@ export function substituteCelFields(
     // standing in as its member — a literal member that cannot stand is then still
     // the slot's refusal, and one an argument constrains is held to it.
     const members = membersSlotOf(resolved);
-    const props = members ? memberSlotSchemas(members) : collectProperties(resolved);
+    const props = members ? memberSlotSchemas(members) : undefined;
     const result: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(data as Record<string, unknown>)) {
-      result[k] = substituteCelFields(v, (props[k] ?? undeclaredKeySchema(resolved, k) ?? {}) as Record<string, any>, members ? undefined : root, {
+      const child = props
+        ? { schema: (props[k] ?? undeclaredKeySchema(resolved, k) ?? {}) as Record<string, any>, root: undefined }
+        : conjoinedChild(resolved, root, data, external, (part) => collectProperties(part)[k] ?? undeclaredKeySchema(part, k));
+      result[k] = substituteCelFields(v, child.schema, child.root, {
         standIns,
         pointer: `${pointer}/${k.replace(/~/g, "~0").replace(/\//g, "~1")}`,
         external,

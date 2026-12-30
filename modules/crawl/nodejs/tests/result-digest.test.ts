@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { RESULT_KEYS, resultDigest } from "../src/result-digest.js";
+import { createHtmlExtraction } from "@telorun/html";
+import { extractionParts, RESULT_KEYS, resultDigest } from "../src/result-digest.js";
 
 // The digest decides whether a stored page record is reused; which keys it
 // covers is the contract a recrawl rests on, so the list is pinned here.
@@ -33,5 +34,11 @@ describe("the result digest", () => {
     expect(resultDigest({ pageTypes: site.pageTypes, links: { follow: site.links.follow, selector: site.links.selector }, scope: site.scope })).toBe(
       resultDigest(site),
     );
+  });
+
+  it("reads an HTML extraction as its fields alone, so a site from before the other formats keeps its digest", () => {
+    const fields = { title: { selector: "h1", type: "text" as const } };
+    const extraction = createHtmlExtraction({ fields });
+    expect(extractionParts(extraction, extraction.settings())).toEqual({ extract: { fields } });
   });
 });

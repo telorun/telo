@@ -47,6 +47,7 @@ import {
   crossingPlace,
   placeAt,
   READS_WHOLE,
+  READS_WHOLE_THROUGH_SHAPES,
   type ReadKeys,
   type ReferentPlace,
   type ReferentReads,
@@ -292,7 +293,7 @@ export function referrerSideReads(readings: readonly ReferrerRuleReading[]): {
     // the way.
     if (rule.resolveInputs !== undefined) {
       read([]);
-      targets.push({ at: [], reads: READS_WHOLE, transitive: true });
+      targets.push({ at: [], reads: READS_WHOLE_THROUGH_SHAPES, transitive: true });
     }
   }
   const all = [...places.values()];

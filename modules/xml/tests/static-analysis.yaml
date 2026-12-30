@@ -2,13 +2,14 @@ kind: Telo.Application
 metadata:
   name: XmlStaticAnalysisTest
   version: 1.0.0
-  description: What `telo check` refuses in a manifest using Xml.Records.
+  description: What `telo check` refuses in a manifest using Xml.Records and Xml.Extraction.
 imports: { Assert: ../../assert }
 targets:
   - !ref undeclaredPrefix
   - !ref nonStreamableMatch
   - !ref recordItemsMisread
   - !ref recordItemsTyped
+  - !ref extractionMisread
 ---
 kind: Assert.Manifest
 metadata: { name: undeclaredPrefix }
@@ -38,3 +39,12 @@ kind: Assert.Manifest
 metadata: { name: recordItemsTyped }
 source: ./__fixtures__/record-items-typed.yaml
 expect: {}
+---
+kind: Assert.Manifest
+metadata: { name: extractionMisread }
+source: ./__fixtures__/extraction-misread.yaml
+expect:
+  errors:
+    - { code: XPATH_PREFIX_UNDECLARED, message: "'s'" }
+    - { code: SCHEMA_VIOLATION, message: "/fields/both/type is not allowed here" }
+    - { code: CEL_UNKNOWN_FIELD, message: "nmae" }

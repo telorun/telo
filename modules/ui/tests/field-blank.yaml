@@ -1,0 +1,52 @@
+kind: Telo.Application
+metadata:
+  name: UiFieldBlankTest
+  version: 1.0.0
+  description: |
+    A field whose empty control is the empty text: what its wire spec carries,
+    and the properties it is refused over, statically and at creation.
+imports: { Ui: .., Assert: ../../assert, Probe: ./__fixtures__/probe }
+targets: [!ref main, !ref refusals]
+---
+kind: Telo.JsonSchema
+metadata: { name: Selection }
+schema:
+  type: object
+  required: [pointer]
+  properties:
+    pointer: { type: string, format: json-pointer }
+    link: { type: [string, "null"], format: uri-reference, minLength: 0 }
+    path: { type: string, pattern: "^(/.*)?$" }
+    target: { anyOf: [{ type: string }, { type: object }] }
+    note: { type: string }
+---
+kind: Ui.Form
+metadata: { name: selection }
+model: !ref Selection
+fields:
+  - { kind: Ui.InputField, property: pointer, allowBlank: true }
+  - { kind: Ui.InputField, property: link, allowBlank: true }
+  - { kind: Ui.InputField, property: path, allowBlank: true }
+  - { kind: Ui.InputField, property: target, allowBlank: true }
+  - note
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: read
+    invoke: { kind: Probe.Read, source: !ref selection }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.read.result.node.fields.map(f, [f.property, f.allowBlank])"
+      expected: [[pointer, true], [link, true], [path, true], [target, true], [note, false]]
+---
+kind: Assert.Manifest
+metadata: { name: refusals }
+source: ./__fixtures__/invalid/field-blank-at-runtime/telo.yaml
+expect:
+  errors:
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Form/tooShort at 'fields[0]': required by Ui.InputField — sets `allowBlank` over a property the empty text cannot be entered in" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Form/listed at 'fields[0]': required by Ui.InputField — sets `allowBlank`" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Form/numbered at 'fields[0]': required by Ui.InputField — sets `allowBlank`" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Form/dated at 'fields[0]': required by Ui.InputField — sets `allowBlank`" }

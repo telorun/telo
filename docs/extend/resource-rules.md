@@ -293,6 +293,27 @@ declarations by identity and its other members by value. Read whole any other wa
 — handed to a function, `size(l)`, `string(l)` — a declaration is read with
 everything it holds, and an expression in it skips the rule.
 
+### A schema is read through the shapes it names
+
+A property of a model may be written in place or name a shape
+(`site: { $ref: "telo://Self/Site" }`). A condition reads both alike: a node
+written as a reference keeps its `$ref`, and the keywords of the shape it names
+stand beside it. A keyword written beside the reference wins.
+
+```yaml
+    - resolve: [/model]
+      condition: !cel "self.model.schema.properties[self.property].?type.orValue('') == 'string'"
+      code: PROPERTY_NOT_TEXT
+      message: The property holds no text.
+```
+
+The same holds at every depth, for a reference into a shape
+(`telo://Self/Site#/$defs/Address`), one to the schema's own `$defs`, and a
+shape naming another. A shape that leads back to itself is read as deep as the
+condition goes, so compare nodes rather than walking a schema to its end. Two
+nodes are equal when they are written alike: `a == b` over two references asks
+whether they name one shape. A reference that names nothing adds no keyword.
+
 ### Others claiming the same target: `coReferrers:`
 
 Some conflicts exist only between two resources of one kind that share what they

@@ -55,7 +55,7 @@ For how modules are defined, imported, and composed, see the [Module Specificati
 
 | Module | Description |
 | --- | --- |
-| [codec](./codec/README.md) | `Codec.Encoder` and `Codec.Decoder` abstracts. |
+| [codec](./codec/README.md) | `Codec.Encoder`, `Codec.Decoder` and `Codec.Extraction` abstracts. |
 | [plain-text-codec](./plain-text-codec/README.md) | UTF-8 plain-text encoder and decoder. |
 | [ndjson-codec](./ndjson-codec/README.md) | Newline-delimited JSON encoder. |
 | [csv-codec](./csv-codec/README.md) | CSV encoder and decoder that neutralize spreadsheet formulas. |
@@ -63,6 +63,7 @@ For how modules are defined, imported, and composed, see the [Module Specificati
 | [octet-codec](./octet-codec/README.md) | Raw byte encoder and decoder. |
 | [record-stream](./record-stream/README.md) | Record stream primitives. |
 | [record-stream-sql](./record-stream-sql/README.md) | Durable SQL store for the record-stream replay journal. |
+| [json](./json/README.md) | Typed fields read out of JSON documents by JSON Pointer. |
 
 ### Runtime Targets
 

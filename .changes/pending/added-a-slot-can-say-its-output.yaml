@@ -1,0 +1,15 @@
+units:
+  analyzer: Added
+body: >-
+  A slot can say its output has a second reader, and kind rules read a schema through
+  the shapes it names.
+
+
+  - `outputTo` takes `alsoReadBy`: where that sibling field holds a value, a target not
+  declaring the member is no `CONTRACT_SLOT_INPUTS_UNDECLARED`.
+
+  - An `alsoReadBy` naming no field that reads the output is
+  `X_TELO_REF_INVALID_OUTPUT_TO`.
+
+  - A schema bound by `resolve:`, `resolveSelf:` or `resolveInputs:` carries a named
+  shape's keywords beside its `$ref`.

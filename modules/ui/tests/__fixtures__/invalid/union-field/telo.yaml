@@ -1,0 +1,107 @@
+kind: Telo.Library
+metadata: { name: UiInvalidUnionField, version: 1.0.0 }
+imports: { Ui: ../../../.. }
+exports: { resources: [mismatch] }
+---
+kind: Telo.JsonSchema
+metadata: { name: EmailChannel }
+schema: { type: object, additionalProperties: false, required: [type, to], properties: { type: { const: email }, to: { type: string } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: WebhookChannel }
+schema: { type: object, additionalProperties: false, required: [type, url], properties: { type: { const: webhook }, url: { type: string }, headers: { type: object } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Route }
+schema:
+  type: object
+  properties:
+    channel:
+      anyOf: [{ $ref: "telo://Self/EmailChannel" }, { $ref: "telo://Self/WebhookChannel" }]
+---
+# A variant keyed by another value than its model fixes.
+kind: Ui.Form
+metadata: { name: mismatch }
+model: !ref Route
+fields:
+  - kind: Ui.UnionField
+    property: channel
+    discriminator: type
+    variants:
+      sms: { model: !ref WebhookChannel }
+---
+# A variant field's condition reading a member its variant's model lacks.
+kind: Ui.Form
+metadata: { name: condition }
+model: !ref Route
+fields:
+  - kind: Ui.UnionField
+    property: channel
+    discriminator: type
+    variants:
+      email: { model: !ref EmailChannel }
+      webhook:
+        model: !ref WebhookChannel
+        fields:
+          - { kind: Ui.InputField, property: url, visible: !cel "values.to != ''" }
+---
+# A variant listing the discriminator, which the chooser writes.
+kind: Ui.Form
+metadata: { name: listedDiscriminator }
+model: !ref Route
+fields:
+  - kind: Ui.UnionField
+    property: channel
+    discriminator: type
+    variants:
+      email: { model: !ref EmailChannel, fields: [type, to] }
+      webhook: { model: !ref WebhookChannel }
+---
+# A variant with no field for the address its model requires.
+kind: Ui.Form
+metadata: { name: requiredMissing }
+model: !ref Route
+fields:
+  - kind: Ui.UnionField
+    property: channel
+    discriminator: type
+    variants:
+      email: { model: !ref EmailChannel }
+      webhook: { model: !ref WebhookChannel, fields: [headers] }
+---
+# A variant field with a control its variant's model does not take.
+kind: Ui.Form
+metadata: { name: control }
+model: !ref Route
+fields:
+  - kind: Ui.UnionField
+    property: channel
+    discriminator: type
+    variants:
+      email: { model: !ref EmailChannel, fields: [{ kind: Ui.InputField, property: to, control: toggle }] }
+      webhook: { model: !ref WebhookChannel }
+---
+kind: Telo.JsonSchema
+metadata: { name: AllOfChannel }
+schema:
+  allOf:
+    - { $ref: "telo://Self/EmailChannel" }
+    - { type: object, required: [type], properties: { type: { const: email } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: AllOfRoute }
+schema:
+  type: object
+  required: [channel]
+  properties: { channel: { $ref: "telo://Self/AllOfChannel" } }
+---
+# A variant whose model is composed with allOf, which fixes nothing the variant check reads.
+kind: Ui.Form
+metadata: { name: allOf }
+model: !ref AllOfRoute
+fields:
+  - kind: Ui.UnionField
+    property: channel
+    discriminator: type
+    variants:
+      email: { model: !ref AllOfChannel }

@@ -1,0 +1,208 @@
+kind: Telo.Application
+metadata:
+  name: CrawlPageReadFailures
+  version: 1.0.0
+  description: >-
+    A page whose body is cut short, one lacking its list and one a kind of
+    another module cannot read fail their extraction at the field that is
+    missing, skip the handler and are not retried; a page whose links fail is
+    dead-lettered at once with its handler's write in place; and an item of
+    links naming no http address is dropped while the others are followed,
+    their text naming them in a later failure. Links asking for a body the
+    frontier cannot hold, or a form holding a nested value, are their page's
+    failure too, and nothing is sent — nor is any of a thousand links listed
+    before the body that is too large.
+imports:
+  Crawl: ../
+  Stack:
+    source: ./__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  Json: ../../json
+  Lines: ./__fixtures__/line-extraction
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Server: ../../http-server
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref Stack.stack
+  - !ref appSchema
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+# Each request the server got, and each page the handler took.
+kind: SQLite.Table
+metadata: { name: events }
+table: events
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  kind: { type: text, nullable: false }
+  what: { type: text, nullable: false }
+  detail: { type: text, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref events]
+---
+kind: Telo.Sequence
+metadata: { name: record }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [kind, what, detail]
+    properties: { kind: { type: string }, what: { type: string }, detail: { type: string } }
+steps:
+  - name: insert
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs:
+      sql: !sql "INSERT INTO events (kind, what, detail) VALUES (${{ inputs.kind }}, ${{ inputs.what }}, ${{ inputs.detail }})"
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: TestBot
+politeness: { delay: 0s }
+timeout: 10s
+# None of these failures is retried, whatever the crawler allows.
+retry: { attempts: 2, initialDelay: 10ms }
+maxLinksPerPage: 1001
+---
+kind: Crawl.Site
+metadata: { name: records }
+crawler: !ref crawler
+name: records
+seeds:
+  urls:
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/lists/cut"
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/lists/renamed"
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/lists/zero"
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/lists/mixed"
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/reading"
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/big"
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/form"
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/many"
+pageTypes:
+  - name: list
+    match: { urls: ["/lists/"] }
+    extract:
+      kind: Json.Extraction
+      fields:
+        size: { pointer: /size, type: integer }
+        items: { pointer: /items, many: true, fields: { id: { pointer: /id, type: text } } }
+    links: !cel "record.items.map(i, {'url': i.id, 'text': 'Item ' + string(size(record.items) / record.size)})"
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema: { type: object, required: [page], properties: { page: { $ref: "telo:Crawl/Page" } } }
+      steps:
+        - { name: save, invoke: !ref record, inputs: { kind: handled, what: !cel "inputs.page.url.path", detail: "" } }
+  - name: reading
+    match: { urls: ["/reading$"] }
+    extract: { kind: Lines.Extraction, fields: { next: { line: next, type: integer } } }
+    links: !cel "[string(record.next)]"
+  # 600 copies of a body of 2,000 characters pass the frontier's 1 MiB.
+  - name: big
+    match: { urls: ["/big$"] }
+    links: !cel "[{'url': '/search', 'body': range(600).map(i, string(page.body))}]"
+  # More links than one enqueue takes, only the last one's body too large.
+  - name: many
+    match: { urls: ["/many$"] }
+    links: !cel "range(1001).map(i, {'url': '/search?n=' + string(i), 'body': i < 1000 ? 'x' : string(page.body)})"
+  - name: form
+    match: { urls: ["/form$"] }
+    links: !cel "[{'url': '/search', 'contentType': 'application/x-www-form-urlencoded', 'body': {'a': {'b': '1'}}}]"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: site }
+    routes:
+      - request: { path: /lists/cut, method: GET }
+        handler: !ref record
+        inputs: { kind: requested, what: /lists/cut, detail: "" }
+        returns: [{ status: 200, content: { application/json: { body: "{\"size\":1,\"items\":[{\"id\":\"/a\"}" } } }]
+      - request: { path: /lists/renamed, method: GET }
+        handler: !ref record
+        inputs: { kind: requested, what: /lists/renamed, detail: "" }
+        returns: [{ status: 200, content: { application/json: { body: "{\"size\":1,\"entries\":[]}" } } }]
+      - request: { path: /lists/zero, method: GET }
+        handler: !ref record
+        inputs: { kind: requested, what: /lists/zero, detail: "" }
+        returns: [{ status: 200, content: { application/json: { body: "{\"size\":0,\"items\":[{\"id\":\"/a\"}]}" } } }]
+      - request: { path: /lists/mixed, method: GET }
+        handler: !ref record
+        inputs: { kind: requested, what: /lists/mixed, detail: "" }
+        returns: [{ status: 200, content: { application/json: { body: "{\"size\":3,\"items\":[{\"id\":\"mailto:ada@acme.example\"},{\"id\":\"http://[\"},{\"id\":\"/missing\"}]}" } } }]
+      - request: { path: /big, method: GET }
+        handler: !ref record
+        inputs: { kind: requested, what: /big, detail: "" }
+        returns: [{ status: 200, content: { text/html: { body: !cel "range(2000).map(i, 'n').join('')" } } }]
+      - request: { path: /form, method: GET }
+        handler: !ref record
+        inputs: { kind: requested, what: /form, detail: "" }
+        returns: [{ status: 200, content: { text/html: { body: "<html></html>" } } }]
+      - request: { path: /many, method: GET }
+        handler: !ref record
+        inputs: { kind: requested, what: /many, detail: "" }
+        returns: [{ status: 200, content: { text/html: { body: !cel "range(1100000).map(i, 'n').join('')" } } }]
+      - request: { path: /search, method: POST }
+        handler: !ref record
+        inputs: { kind: requested, what: /search, detail: "" }
+        returns: [{ status: 200 }]
+      - request: { path: /reading, method: GET }
+        handler: !ref record
+        inputs: { kind: requested, what: /reading, detail: "" }
+        returns: [{ status: 200, content: { application/x-acme-lines: { body: "meter: North\n" } } }]
+  - kind: Server.Server
+    metadata: { name: siteServer }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref site }]
+targets:
+  - !ref siteServer
+steps:
+  - { name: run, invoke: { kind: Crawl.CrawlSite, crawler: !ref crawler }, inputs: { name: records } }
+  - name: stored
+    invoke: { kind: Crawl.GetRun, crawler: !ref crawler }
+    inputs: { name: records, run: !cel "steps.run.result.run" }
+  - name: events
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT kind, what FROM events ORDER BY kind, what" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        failures: !cel >-
+          sort(steps.stored.result.failures.map(f, [f.code, f.pageType == null ? '' : f.pageType, f.field == null ? '' : f.field,
+            f.causeCode == null ? '' : f.causeCode, f.examples.map(e, e.url.split(string(ports.http))[1] + ' ' + (e.linkText == null ? '' : e.linkText)).join(',')].join('|')))
+        selector: !cel "steps.stored.result.failures.filter(f, f.pageType == 'reading')[0].data.selector"
+        counts: !cel "[steps.run.result.handled, steps.run.result.extractionFailed, steps.run.result.failed, steps.run.result.linksFollowed]"
+        events: !cel "steps.events.result.rows.map(r, r.kind + ' ' + r.what)"
+      expected:
+        failures: ["ERR_CRAWL_EXTRACTION_FAILED|list|items||/lists/renamed ", "ERR_CRAWL_EXTRACTION_FAILED|reading|next||/reading ", "ERR_CRAWL_LINKS_FAILED|big||ERR_QUEUE_MESSAGE_TOO_LARGE|/big ", "ERR_CRAWL_LINKS_FAILED|form||ERR_OUTPUT_INVALID|/form ", "ERR_CRAWL_LINKS_FAILED|list||ERR_EVALUATION_FAILED|/lists/zero ", "ERR_CRAWL_LINKS_FAILED|many||ERR_QUEUE_MESSAGE_TOO_LARGE|/many ", "ERR_CRAWL_PAGE_MALFORMED|list|||/lists/cut ", "ERR_CRAWL_PAGE_NOT_FOUND||||/missing Item 1"]
+        selector: next
+        counts: [1, 3, 4, 1]
+        # Each page once, and the handler's write kept for the page whose links failed.
+        events: [handled /lists/mixed, handled /lists/zero, requested /big, requested /form, requested /lists/cut, requested /lists/mixed, requested /lists/renamed, requested /lists/zero, requested /many, requested /reading]
+---
+# A directory of its own per execution, for the SQLite stack's ready store.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

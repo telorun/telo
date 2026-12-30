@@ -7,6 +7,8 @@
  */
 import type { Stream } from "@telorun/sdk";
 
+export { isExtraction, type Extraction, type ExtractionDocument, type ExtractionOutcome } from "./extraction.js";
+
 export type EncoderInputs<TIn = unknown> = { input: Stream<TIn> };
 export type EncoderOutputs = { output: Stream<Uint8Array> };
 

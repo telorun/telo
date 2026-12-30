@@ -3,7 +3,7 @@ import { enteredFields, type GroupConfig } from "./entered-fields.js";
 import { baseSpec, type FieldAnswer, type FieldProblem, type FieldResource } from "./field-answer.js";
 import { isMap } from "./field-controllers.js";
 import { closeSchema, declaredModel, fragmentSchema, modelSchema, plainTypes, propertyPresentation, type JsonSchema } from "./model-schema.js";
-import { modelMismatch } from "./object-field-controller.js";
+import { followed, recordFits } from "./record-fit.js";
 
 type RepeaterFieldResource = FieldResource & {
   model: unknown;
@@ -15,21 +15,6 @@ const isNode = (value: unknown): value is JsonSchema => value !== null && typeof
 
 /** Whether a schema is the shape of one record. */
 const isRecordShape = (schema: JsonSchema): boolean => (plainTypes(schema).length === 0 ? isNode(schema.properties) : plainTypes(schema).join() === "object");
-
-/** `node` of the closed schema `root`, each local reference — a `$defs` entry, or `#` for the
- *  root, which a shape leading back to itself is closed with — followed to what it names.
- *  `undefined` for a reference naming nothing, or one leading only back to itself. */
-function followed(node: JsonSchema, root: JsonSchema): JsonSchema | undefined {
-  const seen = new Set<string>();
-  let at: unknown = node;
-  while (isNode(at) && typeof at.$ref === "string") {
-    const reference = at.$ref;
-    if (seen.has(reference)) return undefined;
-    seen.add(reference);
-    at = reference === "#" ? root : reference.startsWith("#/$defs/") ? (root.$defs as Record<string, unknown> | undefined)?.[reference.slice("#/$defs/".length)] : undefined;
-  }
-  return isNode(at) ? at : undefined;
-}
 
 /** A row of the closed `property`, as a schema that needs nothing else to be read; `undefined`
  *  when it is not the shape of a record. */
@@ -57,7 +42,7 @@ const propertyProblem = (name: string): FieldProblem => ({
 
 const mismatchProblem = (name: string): FieldProblem => ({
   code: "UI_FIELD_MODEL_MISMATCH",
-  message: `enters a property whose records its 'model' does not fit ('${name}'): each record must be an object, and 'model' must declare a type for each member the record types alike, require every member the record requires and add none a closed record refuses. Give the records the shape of 'model', or 'model' a shape the records admit.`,
+  message: `enters a property whose records its 'model' does not fit ('${name}'): each record must be an object, and 'model' must declare a type for each member the record types alike, fix none to a value the record excludes, require every member the record requires and add none a closed record refuses. Give the records the shape of 'model', or 'model' a shape the records admit.`,
 });
 
 export async function create(resource: RepeaterFieldResource, ctx: ResourceContext): Promise<ResourceInstance> {
@@ -71,7 +56,7 @@ export async function create(resource: RepeaterFieldResource, ctx: ResourceConte
       const rows = repeatedRows(property);
       if (rows === undefined) return { property: resource.property, problems: [propertyProblem(resource.property)] };
       const schema = modelSchema(resource.model, ctx, owner);
-      if (modelMismatch(rows.row, schema)) return { property: resource.property, problems: [mismatchProblem(resource.property)] };
+      if (!recordFits(rows.row, schema)) return { property: resource.property, problems: [mismatchProblem(resource.property)] };
       const { fields, groups } = await enteredFields(
         schema,
         declaredModel(resource.model, ctx, owner),

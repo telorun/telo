@@ -1,0 +1,44 @@
+kind: Telo.Application
+metadata: { name: ProjectedApp }
+imports: { PageKinds: ./kinds, Readers: ./readers }
+---
+kind: Readers.Reader
+metadata: { name: article }
+fields: { title: { type: text } }
+---
+# Held inline, in a list item: each entry's type, repetition and nullability.
+kind: PageKinds.Pager
+metadata: { name: inline }
+pageTypes:
+  - extract:
+      kind: Readers.Reader
+      fields:
+        next: { type: integer }
+        urls: { type: text, many: true }
+        note: { type: text, nullable: true }
+        author: { fields: { name: { type: text } } }
+    links: !cel "record.next + 1 > 0 && record.author.name != '' ? record.urls : []"
+  - extract: { kind: Readers.Reader, fields: { next: { type: integer } } }
+    links: !cel "[record.nxt]"
+  - extract: { kind: Readers.Reader, fields: { next: { type: integer } } }
+    links: !cel "[record.next + 'a']"
+  - extract: { kind: Readers.Reader, fields: { urls: { type: text, many: true } } }
+    links: !cel "[record.urls + 'a']"
+  - extract: { kind: Readers.Reader, fields: { note: { type: text, nullable: true } } }
+    links: !cel "[record.note.upperAscii()]"
+  - extract: { kind: Readers.Reader, fields: { author: { fields: { name: { type: text } } } } }
+    links: !cel "[record.author.nmae]"
+---
+# Named: in this module, then the instance a library exports.
+kind: PageKinds.Pager
+metadata: { name: named }
+pageTypes:
+  - { extract: !ref article, links: !cel "[record.title]" }
+  - { extract: !ref article, links: !cel "[record.titel]" }
+  - { extract: !ref Readers.catalog, links: !cel "[record.sku]" }
+  - { extract: !ref Readers.catalog, links: !cel "[record.skew]" }
+---
+kind: PageKinds.Pager
+metadata: { name: absent }
+pageTypes:
+  - { links: !cel "[record.title]" }

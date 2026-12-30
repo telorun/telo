@@ -114,6 +114,7 @@ import {
   type RuleShapeLookup,
 } from "./validate-resource-rules.js";
 import { isInlineDeclaration, isResolvedReference } from "./resolved-reference.js";
+import { declaredAt } from "./reference-reach.js";
 import { carryKindTest, markKindTest } from "./rule-kinds.js";
 import {
   carryDeclarationMarks,
@@ -419,17 +420,16 @@ export function navigatePath(value: unknown, path: string): unknown {
  * Chosen by the collection's RUNTIME type rather than by whichever shape the map
  * lists first: the two spell an entry's concrete path differently (`tables[2]`
  * versus `tables.orders`), so taking the wrong one leaves every entry unable to
- * recognise itself.
+ * recognise itself. The collection may itself sit in a map or a list, whose key
+ * or index its path spells and a declared pattern does not.
  */
 function entryShapeOf(
   shapes: readonly string[],
   collectionPath: string,
   isArray: boolean,
 ): string | undefined {
-  const wanted = fieldPathOf([...(parseFieldPath(collectionPath) ?? []), { wildcard: isArray ? "[]" : "{}" }]);
-  return shapes.some((shape) => shape === wanted || concretePathBelow(shape, wanted) !== undefined)
-    ? wanted
-    : undefined;
+  const wanted = [...(parseFieldPath(collectionPath) ?? []), { wildcard: isArray ? "[]" : "{}" } as const];
+  return declaredAt(shapes, parseFieldPath, wanted, true).length > 0 ? fieldPathOf(wanted) : undefined;
 }
 
 /** A `!module-path` or `!native-path` names a file by what its author wrote, which is
@@ -774,7 +774,7 @@ export class PeerBinder {
     const raw = resolvePointer(this.view(holder), pointer);
     if (!raw || typeof raw !== "object") return false;
     const entry = entryShapeOf(shapes, path, Array.isArray(raw));
-    return entry !== undefined && (!continues || shapes.includes(entry));
+    return entry !== undefined && (!continues || declaredAt(shapes, parseFieldPath, parseFieldPath(entry)!).length > 0);
   }
 
   /**
@@ -1234,15 +1234,8 @@ export function analyzerPeersTarget(
       sawCollection = true;
       const declared = registry.declaredReachOf({ kind });
       if (!declared) continue;
-      for (const { path: fieldPath } of declared.references) {
-        if (
-          [fieldPathOf([...(parseFieldPath(path) ?? []), { wildcard: "[]" }]), fieldPathOf([...(parseFieldPath(path) ?? []), { wildcard: "{}" }])].some(
-            (entry) => fieldPath === entry || concretePathBelow(fieldPath, entry) !== undefined,
-          )
-        ) {
-          return "ok";
-        }
-      }
+      const paths = declared.references.map((reference) => reference.path);
+      if (entryShapeOf(paths, path, true) !== undefined || entryShapeOf(paths, path, false) !== undefined) return "ok";
     }
     if (!sawSchema) return "unknown";
     // An ABSTRACT filter with no implementations in this analysis says nothing:

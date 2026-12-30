@@ -163,7 +163,7 @@ kind is called with that shape as its `model` — its label, control and fit com
 from what the write accepts — and a property the update shape omits, types
 differently or types as a file (a merge patch cannot carry one) is refused.
 Every other field kind is drawn inline: one whose spec a single control draws
-sits in the cell, and an object or key-value field is a button showing the
+sits in the cell, and an object, union or key-value field is a button showing the
 property's value as [every value is drawn as text](listing.md#nested-values-in-a-cell)
 (`Street: Main 1, City: Oslo`; its accessible name is the field's label then
 that text, and an empty value shows the label alone) that opens the field in a

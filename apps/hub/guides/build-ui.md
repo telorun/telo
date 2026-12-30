@@ -316,7 +316,7 @@ record's key; `fields` left out is one field per enterable property. An entry is
 (the rest), a property name (control from the model) or a **field kind**: `Ui.InputField` (`control: select | options |
 toggle | slider | tags`), `Ui.ChoiceField` / `Ui.PickerField` over an option
 source, `Ui.DateRangeField`, `Ui.ParsedTextField` (a `valueModel` as text via
-`parse` / `format`), `Ui.ObjectField` / `Ui.RepeaterField` (a record, or a list or map of records), `Ui.KeyValueField` (a key–value map). `telo check` refuses a misfit control. A value type is entered as its JSON (a duration as `5m`).
+`parse` / `format`), `Ui.ObjectField` / `Ui.RepeaterField` (a record, or a list or map of records), `Ui.UnionField` (one of several record shapes), `Ui.KeyValueField` (a key–value map). `telo check` refuses a misfit control. A value type is entered as its JSON (a duration as `5m`).
 
 ```yaml
 fields: [title, { kind: Ui.PickerField, property: ownerId, options: !ref people, group: who }, { kind: Ui.DateRangeField, property: period }]
@@ -506,8 +506,6 @@ it plus `placeholder`, `starters`, `show`, `composer`, `buttons` and `header` (n
   row actions; the chat is `content`, `fill: true`.
 
 ## An admin screen over one table — `crud` and `crud-ui`
-
-`crud` and `crud-ui` give both halves over one SQL table.
 
 - `Crud.Collection` is a `DataModel.Collection` (with `relations` and
   `query.facets`) over a `table`, an `Sql.Table` whose primary key is `id`,

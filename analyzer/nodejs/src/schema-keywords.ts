@@ -36,7 +36,7 @@ const REF_SLOT_OBJECT: Record<string, unknown> = {
     },
     outputType: { description: "JSON Schema the target's output must satisfy.", type: "object" },
     outputTo: {
-      description: "Where the target's output goes: `{ slot, member, from? }`, a sibling slot and member, `from` a pointer into the output.",
+      description: "Where the target's output goes: `{ slot, member, from?, alsoReadBy? }`, a sibling slot and member, `from` a pointer into the output, `alsoReadBy` a pointer to the sibling field that reads the same output, so a target need not declare the member while that field is written.",
       type: "object",
     },
     throwsThrough: {

@@ -1,0 +1,25 @@
+kind: Telo.Application
+metadata: { name: PlainApp }
+imports: { PageKinds: ../../kinds, Derived: ../../derived }
+---
+kind: Derived.Reread
+metadata: { name: reread }
+---
+kind: Derived.Loose
+metadata: { name: loose }
+---
+kind: PageKinds.Pager
+metadata: { name: pager }
+pageTypes:
+  - { extract: !ref reread, links: !cel "[record.title, record.titel]" }
+  - { extract: !ref loose, links: !cel "[record.digest, record.digets]" }
+---
+# The same reads of the same targets, called as steps.
+kind: Telo.Sequence
+metadata: { name: calling }
+steps:
+  - { name: reread, invoke: !ref reread }
+  - { name: loose, invoke: !ref loose }
+outputs:
+  title: !cel "steps.reread.result.fields.titel"
+  digest: !cel "steps.loose.result.fields.digets"

@@ -17,6 +17,7 @@ interface PreviewerManifest {
   kind: string;
   metadata: { name: string };
   crawler: unknown;
+  detect: unknown;
   tree: unknown;
   allows: unknown;
   crawlDelay: unknown;
@@ -28,18 +29,20 @@ interface PreviewInputs {
   site: unknown;
   samples?: unknown;
   urls?: unknown[];
-  maxMarkupLength?: unknown;
+  requests?: unknown[];
+  maxExcerptLength?: unknown;
 }
 
 /** A preview's input as plain JSON: the definition as stored, URLs as their text. */
 export function previewInputOf(inputs: PreviewInputs): PreviewInput {
   const samples = integerInput(inputs.samples);
-  const maxMarkupLength = integerInput(inputs.maxMarkupLength);
+  const maxExcerptLength = integerInput(inputs.maxExcerptLength);
   return {
     site: definitionOf(inputs.site),
     ...(samples !== undefined ? { samples } : {}),
     ...(inputs.urls !== undefined ? { urls: toPlainJson(inputs.urls) as string[] } : {}),
-    ...(maxMarkupLength !== undefined ? { maxMarkupLength } : {}),
+    ...(inputs.requests !== undefined ? { requests: toPlainJson(inputs.requests) as PreviewInput["requests"] } : {}),
+    ...(maxExcerptLength !== undefined ? { maxExcerptLength } : {}),
   };
 }
 
@@ -75,6 +78,7 @@ export class Previewer implements ResourceInstance<PreviewInputs, PreviewResult>
     const slot = (name: string) => () => `${this.describe}: '${name}'`;
     const written = resource.normalize !== undefined && resource.normalize !== null;
     this.engine = new SitePreview(this.describe, ctx, this.crawler, {
+      detect: resolveInvocableDispatcher(resource.detect, ctx, slot("detect")),
       tree: resolveInvocableDispatcher(resource.tree, ctx, slot("tree")),
       allows: ctx.resolveRef(resource.allows, isCallable, slot("allows"), "Robots.Allows"),
       crawlDelay: ctx.resolveRef(resource.crawlDelay, isCallable, slot("crawlDelay"), "Robots.CrawlDelay"),

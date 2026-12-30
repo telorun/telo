@@ -1,5 +1,5 @@
 ---
-status: draft
+status: done
 priority: high
 depends-on: []
 packages: [analyzer, modules/codec, modules/json, modules/html, modules/xml, modules/crawl, modules/crawl-ai, modules/crawl-ui, modules/ui, modules/ui-react, docs, apps/hub]
@@ -91,6 +91,7 @@ None.
 - `Crawl.Page.fileName`, `.link`, `.requestBody` — the name its `Content-Disposition` gives, the link it was reached by, the body it was requested with; each null when there is none.
 - `Crawl.FrontierEntry.body`, `.contentType` — optional: the request body an entry is sent with.
 - `Crawl.HtmlExtractionDefinition`, `Crawl.JsonExtractionDefinition`, `Crawl.XmlExtractionDefinition` — the three saved forms of `extract`, told apart by `kind`.
+- `unreadableDefinition` of `Crawl.GetSite` and `CrawlUi.SiteAnswer` — a stored definition this crawl cannot read as `Crawl.SiteDefinition`, members that fit typed and the rest as stored; `definition` is null then.
 - `Crawl.PreviewSample.mediaType`, `.request` — the sample's media type, and the request with a body it answers, else null.
 - `Crawl.PreviewInput.requests` — requests with a body a preview fetches first, beside `urls`.
 - `CRAWL_REQUEST_BODY_NOT_ALLOWED` — issue on a saved site or a preview with a request body while `savedRequestBodies` is off.
@@ -100,9 +101,15 @@ None.
 - `Ui.UnionField` — form field entering one of several record shapes: `discriminator`, and `variants`, a map from the discriminator's value to `{ model, label?, fields?, groups? }`.
 - `type: union` — page document field a renderer draws for it.
 - `UI_UNION_VARIANT_MISMATCH`, `ERR_UI_UNION_VARIANT_MISMATCH` — a variant whose `model` does not fix the discriminator to the variant's key.
+- `Ui.InputField.allowBlank` — an empty control is the empty text instead of no value.
+- `UI_FIELD_BLANK_UNSUPPORTED`, `ERR_UI_FIELD_BLANK_UNSUPPORTED` — `allowBlank` on a property that takes no empty text.
+- `alsoReadBy` — key of `x-telo-ref`'s `outputTo`: the sibling field that reads the same output.
 
 **Changed**
 
+- `CONTRACT_SLOT_INPUTS_UNDECLARED` — not reported for a fed member the target does not declare while the field `alsoReadBy` names is written.
+- `UI_FIELD_MODEL_MISMATCH`, `ERR_UI_FIELD_MODEL_MISMATCH` — also cover a `Ui.UnionField` whose property cannot hold a variant's `model`.
+- `x-telo-referrer-rules`, `x-telo-resource-rules` — a condition reads through a named shape to its keywords.
 - `extract` — page type key: takes any `Codec.Extraction`, and needs `handler` or `links` beside it, not `handler` alone. In a saved site it requires `kind`.
 - `Html.Extraction` — extends `Codec.Extraction`; written and called as before.
 - `page.mediaType` — the type the first bytes prove, else the declared one.
@@ -115,6 +122,7 @@ None.
 - `ERR_CRAWL_EXTRACTION_FAILED` — its `selector` value may be a JSON Pointer or an XPath.
 - `CrawlAi.SiteProposer` — proposes JSON and XML page types and their `links`.
 - `samples` given to a proposer — after the first call, also hold pages the verifications reached.
+- `previous.site` and the answered `site` of a crawler's `proposers` — plain objects, since a candidate may not fit `Crawl.SiteDefinition`.
 - `repairs` of a proposal — defaults to 4 instead of 2.
 - `markup` of `Crawl.PreviewSample` — renamed `excerpt`, answered for every text format.
 - `maxMarkupLength` of previews and proposals — renamed `maxExcerptLength`.
@@ -126,12 +134,22 @@ None.
 
 ## Vocabulary
 
-None.
+`+1 −0`
+
+**`alsoReadBy`** on `x-telo-ref`'s `outputTo`: a JSON Pointer to the sibling field that reads the same output.
+
+- **Need:** page type `article` of the archive example extracts `attachments` for its `links`, and its handler, shared with other page types, only stores the page. Without the key, `telo check` refuses that handler for declaring no `record`.
+- **Existing vocabulary:** `inputType`, `passes` and `outputTo` members all have to be declared by the target. An `inputs:` map at every handler would make each page type, saved ones included, spell out `page` and `record`.
+- **A module:** cannot change what the analyzer refuses at a slot.
+- **Widening:** relaxing the rule for every slot would accept a target ignoring a member it must honour, such as a bound.
+- **Replacing:** no term becomes unneeded.
+- **Future uses:** a poller whose fetch feeds a handler's `items` while its `next` expression reads the cursor; a mount whose credential source feeds a verifier while its throttle key reads the same presentation.
+- **Editor:** a kind author sees it in the existing annotation completion and hover; site authors see nothing new.
 
 ## Impact
 
 **Performance:** a page type that extracts HTML parses the page twice; a page is held in memory whole beside what is parsed from it, so memory grows with `concurrency` × `maxBodyBytes` and is several times that for JSON and XML.
-**Complexity:** one extraction contract with three implementations, a request identity that includes a body, a proposal loop that shows new pages, one form field and one analyzer reader, spread over ten packages.
+**Complexity:** one extraction contract with three implementations, a request identity that includes a body, a proposal loop that shows new pages, one form field, one annotation key and two analyzer readers, spread over ten packages.
 
 ## Solution
 
@@ -160,6 +178,8 @@ So a JSON page type states nothing about media types.
 - **`many: true` in JSON needs a list at its pointer.** An absent list is a missing field, unless `nullable: true` allows it. An API that renames its list therefore fails visibly instead of ending the crawl at its first page.
 - **`Xml.Extraction`** reads by XPath with declared namespaces. Entities are refused, as everywhere in `xml`.
 - **Any other format** is a kind extending `Codec.Extraction`, from any module, on a declared site, with no change to `crawl`. Where a CEL function reads the format, `links` can call it on `page.body`, as the CSV page type below does. A saved site reads records from HTML, JSON and XML; for other formats its handler gets the whole body.
+
+**A handler that takes no `record`** is given none when `links` reads the record, and is refused otherwise, since the extraction would then be read by nobody.
 
 **The contract.** An extraction is recognised by three members, as blob and queue stores are:
 
@@ -247,9 +267,11 @@ The site form has no control for a value whose members depend on its `kind`. `Ui
 - An optional property can be left empty, which leaves it out: a page type may have no `extract`.
 - A stored variant the form does not offer is shown read-only and saved unchanged, as any held value is.
 
-### Analyzer fix
+**An empty text can be a value.** A JSON Pointer of `""` names the document itself, which an API answering a bare list needs. `allowBlank` on `Ui.InputField` sends an emptied control as `""`; the site form sets it on `pointer`, which stays required, so a forgotten one is still refused by `telo check`.
 
-`x-telo-context-ref-from` does not follow a contract typed by a schema projection, so `record` inside `links` would be untyped and a misspelled field would pass `telo check`. The annotation's reader resolves projections as the contract resolver already does. No new shape is accepted.
+### Analyzer changes
+
+`x-telo-context-ref-from` does not follow a contract typed by a schema projection, so `record` inside `links` would be untyped and a misspelled field would pass `telo check`. The annotation reads a contract as the contract resolver answers it: projections resolved, and a kind without a contract of its own taking the nearest along `extends`. That annotation accepts no new shape. `outputTo` gains `alsoReadBy`, and rules read through named shapes, so a union field over a property that cannot hold a variant is refused by `telo check` and not only at creation.
 
 ## Decisions
 
@@ -910,7 +932,7 @@ router:
               onSubmit:
                 label: Save
                 mutation: { kind: Ui.Mutation, inputModel: !ref AlertRoute, url: { path: /api/route } }
-                inputs: !cel "values"
+                inputs: { name: !cel "values.name", channel: !cel "values.channel" }
 ---
 kind: Http.Api
 metadata: { name: api }
@@ -920,9 +942,9 @@ routes:
       - status: 200
         content:
           application/json:
-            schema: { $ref: "telo://Self/AlertRoute" }
+            schema: { type: object, additionalProperties: true }
             body: { name: On call, channel: { type: pager, code: "42" } }
-  - request: { path: /route, method: POST, schema: { body: { $ref: "telo://Self/AlertRoute" } } }
+  - request: { path: /route, method: POST, schema: { body: { type: object, additionalProperties: true } } }
     handler: { kind: Console.WriteLine }
     inputs: { output: !cel "json(request.body)" }
     returns: [{ status: 204 }]
@@ -941,17 +963,18 @@ The field as a renderer receives it in the page document, each variant's `model`
 {
   "type": "union",
   "property": "channel",
-  "label": {"text": "Send to", "context": null, "lang": "en", "computed": false},
+  "label": {"text": "Send to", "context": null, "lang": "und", "computed": false},
   "description": null,
   "labels": [],
+  "present": {},
   "discriminator": "type",
   "variants": [
     {
       "value": "email",
-      "label": {"text": "E-mail", "context": null, "lang": "en", "computed": false},
+      "label": {"text": "E-mail", "context": null, "lang": "und", "computed": false},
       "model": {"type": "object", "title": "E-mail", "additionalProperties": false, "required": ["type", "to"], "properties": {"type": {"const": "email"}, "to": {"type": "string", "title": "Address"}}},
       "fields": [
-        {"type": "input", "property": "to", "label": {"text": "Address", "context": null, "lang": "en", "computed": false}, "description": null, "labels": [], "control": "text"}
+        {"type": "input", "property": "to", "label": {"text": "Address", "context": null, "lang": "und", "computed": false}, "description": null, "labels": [], "control": "auto", "allowBlank": false}
       ],
       "groups": []
     },
@@ -960,8 +983,8 @@ The field as a renderer receives it in the page document, each variant's `model`
       "label": {"text": "Web address", "context": null, "lang": "en", "computed": false},
       "model": {"type": "object", "title": "Webhook", "additionalProperties": false, "required": ["type", "url"], "properties": {"type": {"const": "webhook"}, "url": {"type": "string", "format": "uri", "title": "URL"}, "headers": {"type": "object", "title": "Headers", "additionalProperties": {"type": "string"}}}},
       "fields": [
-        {"type": "input", "property": "url", "group": "request", "label": {"text": "URL", "context": null, "lang": "en", "computed": false}, "description": null, "labels": [], "control": "text"},
-        {"type": "keyValue", "property": "headers", "group": "request", "label": {"text": "Headers", "context": null, "lang": "en", "computed": false}, "description": null, "control": "text"}
+        {"type": "input", "property": "url", "group": "request", "label": {"text": "URL", "context": null, "lang": "und", "computed": false}, "description": null, "labels": [], "control": "auto", "allowBlank": false},
+        {"type": "keyValue", "property": "headers", "group": "request", "label": {"text": "Headers", "context": null, "lang": "und", "computed": false}, "description": null, "control": "text"}
       ],
       "groups": [{"name": "request", "label": {"text": "Request", "context": null, "lang": "en", "computed": false}, "description": null}]
     }
@@ -1003,6 +1026,8 @@ telo.yaml  Ui.UnionField  variants.sms
 - With `savedRequestBodies` off, a saved seed body is refused at `/site/seeds/requests/0/body`, by the crawler's application and by one managing it remotely, and a preview naming a body sends nothing.
 - With it on, a saved site's `links` posting to an address no seed request names is `ERR_CRAWL_LINKS_FAILED`, and the server receives no request. The same holds while a proposal is verified.
 - A computed body over the frontier's `maxMessageBytes` is `ERR_CRAWL_LINKS_FAILED`, with no retry.
+- A kind extending an extraction kind without an `outputType` of its own types `record` the same way.
+- A handler declaring no `record` is accepted beside `links` and gets none; without `links` it is `CONTRACT_SLOT_INPUTS_UNDECLARED`, on a declared and on a saved site.
 - An extraction whose record the handler does not take is `CONTRACT_INPUTS_MISMATCH`; a kind that is no extraction is `REFERENCE_KIND_MISMATCH`.
 
 **Proposing an API** — manifest tests in `crawl-ai` over a local JSON API (one seed: a list of ids; articles, one without `attachments`; one PDF). The model is a fixture `Ai.Model` owned by `ai`, beside its echo model, that answers only from what its prompt holds; the live test below is its counterpart
@@ -1024,7 +1049,11 @@ telo.yaml  Ui.UnionField  variants.sms
 
 - A saved HTML definition stored with no `kind` opens in the form, and an unchanged save writes no revision.
 - A page type with no `extract` opens empty and stays without one; clearing one removes it.
-- Switching HTML to JSON and back restores the HTML fields; saved as JSON, no HTML member remains. An unknown stored `kind` survives a save.
+- Switching HTML to JSON and back restores the HTML fields; saved as JSON, no HTML member remains.
+- A stored definition this crawl cannot read (an unknown `extract.kind`, an unknown key) is answered whole in `unreadableDefinition`, opens in the form with the unknown extraction read-only, and leaves other sites listed and crawled. When it is the active revision, its site is `invalid`. A save still holding what cannot be read is refused at that place and stores nothing; one replacing it succeeds.
+- A site reading a top-level JSON list is declared, proposed, saved, reopened and saved again with `pointer: ""` intact.
+- A literal unknown `extract.kind` passed to `Crawl.SaveSite` or a preview is `CONTRACT_INPUTS_MISMATCH` in `telo check`.
+- A union field over a string property, or with a variant the property's `anyOf` does not admit, is `UI_FIELD_MODEL_MISMATCH` at the variant, in both; `anyOf` and `oneOf` of named shapes, a single shape and an open object are accepted.
 - `UI_UNION_VARIANT_MISMATCH` fails `telo check`, with its twin at creation.
 
 **End to end**

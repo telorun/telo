@@ -239,8 +239,9 @@ steps:
     inputs:
       actual: !cel "steps.note.result.node.fields"
       expected:
-        - { type: input, property: title, label: { text: title, context: null, lang: und, computed: false }, description: null, labels: [], control: auto }
+        - { type: input, allowBlank: false, property: title, label: { text: title, context: null, lang: und, computed: false }, description: null, labels: [], control: auto }
         - type: input
+          allowBlank: false
           property: detail
           label: { text: detail, context: null, lang: und, computed: false }
           description: null

@@ -18,8 +18,11 @@ import {
 import type { Crawler } from "./crawler-controller.js";
 import type { PreparedRender, PreparedSite } from "./declared-site.js";
 import { causeCodeOf, cut, ERR_CRAWL_FETCH_FAILED, ERR_CRAWL_RENDER_FAILED, FOREIGN_TEXT_MAX, recordedUrl } from "./failure-records.js";
-import { abandonBody, charsetOf, FILE_WINDOW, mediaTypeOf, readLeading } from "./response-body.js";
-import { fetchThrough, HTML_TYPES, REDIRECTS, statusAccepted, type FetchedResponse, type Route, type Validators } from "./site-fetch.js";
+import { isHtml, isText } from "./media-types.js";
+import { acceptFor, readsPage } from "./page-reading.js";
+import type { RequestContent } from "./request-body.js";
+import { abandonBody, charsetOf, mediaTypeOf, ResponseBody } from "./response-body.js";
+import { fetchThrough, REDIRECTS, statusAccepted, type FetchedResponse, type Route, type Validators } from "./site-fetch.js";
 
 /**
  * How a site's page is got — through its client, or from its renderer when the
@@ -32,28 +35,40 @@ import { fetchThrough, HTML_TYPES, REDIRECTS, statusAccepted, type FetchedRespon
  * A response with how its body reads; a rendered one is the document as UTF-8
  * HTML, its `url` the one asked for unless the render ended elsewhere.
  */
-export interface PageResponse extends FetchedResponse {
+export interface PageResponse extends Omit<FetchedResponse, "body"> {
+  readonly body: ResponseBody;
   /** What the document's relative links resolve against. */
   readonly baseUrl: UrlValue;
   /** Where a render that ended elsewhere ended, normalized: a redirect, its document dropped. */
   readonly redirectedTo?: UrlValue;
+  /** What a worked page's first bytes prove it to be, else the declared type. */
   readonly mediaType: string;
+  /** The body is read whole: it is HTML, or a page type of the address reads its type. */
+  readonly isRead: boolean;
   readonly charset: string | undefined;
   readonly rendered: boolean;
 }
 
+type Dispatch = (inputs: Record<string, unknown>, invokeCtx?: InvokeContext) => Promise<unknown>;
+
 export interface PageRequest {
   readonly describe: string;
+  /** The `MediaType.Detector` a page's first bytes are read with. */
+  readonly detect: Dispatch;
   readonly crawler: Crawler;
   readonly ctx: ResourceContext;
   readonly site: PreparedSite;
   readonly route: Route;
   readonly url: UrlValue;
+  /** The body the request is sent with; such a request is never rendered. */
+  readonly content?: RequestContent;
   /** The crawler's URL normalization. */
   readonly normalize: (url: UrlValue) => UrlValue;
   /** Validators of a conditional request; never sent to a renderer. */
   readonly stored: Validators | undefined;
   readonly isPage: boolean;
+  /** A text no page type reads is read too, to be shown. */
+  readonly showsText: boolean;
   /** The URL was identified as a file before, so the client is asked first. */
   readonly knownFile: boolean;
   /** The monotonic instant the work this page belongs to has to end by. */
@@ -62,14 +77,14 @@ export interface PageRequest {
 
 export async function requestPage(request: PageRequest, invokeCtx?: InvokeContext): Promise<PageResponse> {
   const { site, url, isPage, crawler } = request;
-  const render = isPage && site.render?.matchesUrl(writeUrlText(url)) ? site.render : undefined;
-  if (!render) return fetchPage(request, request.stored, invokeCtx);
+  const render = isPage && !request.content && site.render?.matchesUrl(writeUrlText(url)) ? site.render : undefined;
+  if (!render) return fetchPage(request, request.stored, true, invokeCtx);
   const worked = (status: number) => statusAccepted(status, crawler.settings.statuses);
   if (request.knownFile) {
-    const response = await fetchPage(request, request.stored, invokeCtx);
+    const response = await fetchPage(request, request.stored, false, invokeCtx);
     // A file that now answers a page is rendered as any other.
-    if (!worked(response.status) || !HTML_TYPES.has(response.mediaType)) return response;
-    abandonBody(response.body);
+    if (!worked(response.status) || !isHtml(response.mediaType)) return response;
+    response.body.abandon();
     return judged(request, await renderPage(request, render, invokeCtx));
   }
   let rendered: PageResponse;
@@ -82,30 +97,50 @@ export async function requestPage(request: PageRequest, invokeCtx?: InvokeContex
   const response = judged(request, rendered);
   if (response.redirectedTo) return response;
   const declared = response.headers["content-type"];
-  // What the server says is no HTML is a file, which the client identifies.
-  if (worked(response.status) && declared !== undefined && !HTML_TYPES.has(mediaTypeOf(declared))) {
+  // What the server says is no HTML is asked of the client, which gets it as sent.
+  if (worked(response.status) && declared !== undefined && !isHtml(mediaTypeOf(declared))) {
     return fetchAgain(request, invokeCtx);
   }
   return response;
 }
 
-/** The URL asked of the site's client. */
-async function fetchPage(request: PageRequest, stored: Validators | undefined, invokeCtx?: InvokeContext): Promise<PageResponse> {
-  const { describe, crawler, url, route, isPage } = request;
-  const response = await fetchThrough(describe, crawler, url, route, stored, isPage, invokeCtx);
-  const contentType = response.headers["content-type"];
-  return { ...response, baseUrl: response.url, mediaType: mediaTypeOf(contentType), charset: charsetOf(contentType), rendered: false };
+/** The URL asked of the site's client, a worked page's type resolved from its first bytes; `readsHtml` says whether an HTML page is read further. */
+async function fetchPage(request: PageRequest, stored: Validators | undefined, readsHtml: boolean, invokeCtx?: InvokeContext): Promise<PageResponse> {
+  const { describe, crawler, site, url, route, isPage } = request;
+  const accept = isPage ? acceptFor(site, writeUrlText(url)) : undefined;
+  const fetched = await fetchThrough(describe, crawler, url, route, stored, accept, request.content, invokeCtx);
+  const declared = fetched.headers["content-type"];
+  const response: PageResponse = {
+    ...fetched,
+    body: new ResponseBody(fetched.body),
+    baseUrl: fetched.url,
+    mediaType: mediaTypeOf(declared),
+    isRead: false,
+    charset: charsetOf(declared),
+    rendered: false,
+  };
+  if (!isPage || isRedirect(response) || !statusAccepted(response.status, crawler.settings.statuses)) return response;
+  const typeOf = async (bytes: Uint8Array): Promise<string> => {
+    const detected = (await request.detect({ input: bytes, ...(declared ? { declared } : {}) }, invokeCtx)) as { mediaType: string; output?: unknown };
+    // The detector hands back the bytes it read; nothing reads them further.
+    abandonBody(detected.output);
+    return detected.mediaType;
+  };
+  // An HTML page nobody reads is waited for no longer than its first bytes take.
+  let mediaType = !readsHtml && isHtml(response.mediaType) ? await typeOf(await response.body.first()) : undefined;
+  if (mediaType === undefined || !isHtml(mediaType)) mediaType = await typeOf((await response.body.leading()).bytes);
+  return { ...response, mediaType, isRead: readsPage(site, writeUrlText(url), mediaType) };
 }
 
 /**
  * The client's answer with its body already read as far as anything reads it, so
- * that `ms` and the caller bound the body and not only the headers. `readsPages`
+ * that `ms` and the caller bound the body and not only the headers. `readsHtml`
  * says whether an HTML page is one of the things read.
  */
 function fetchWhole(
   request: PageRequest,
   stored: Validators | undefined,
-  readsPages: boolean,
+  readsHtml: boolean,
   ms: number,
   overrun: () => Error,
   invokeCtx?: InvokeContext,
@@ -114,33 +149,22 @@ function fetchWhole(
     request.ctx,
     ms,
     async (context) => {
-      const response = await fetchPage(request, stored, context);
-      return { ...response, body: await readAhead(request.crawler, response, readsPages) };
+      const response = await fetchPage(request, stored, readsHtml, context);
+      const { isRead, mediaType } = response;
+      const shown = request.showsText && isText(mediaType) && !isRedirect(response) && statusAccepted(response.status, request.crawler.settings.statuses);
+      if (isHtml(mediaType) ? isRead && readsHtml : isRead || shown) {
+        await response.body.upTo(request.crawler.settings.maxBodyBytes);
+      }
+      response.body.abandon();
+      return response;
     },
     overrun,
     invokeCtx,
   );
 }
 
-function isRedirect({ status, headers, url }: PageResponse): boolean {
+export function isRedirect({ status, headers, url }: Pick<PageResponse, "status" | "headers" | "url">): boolean {
   return REDIRECTS.has(status) && headers.location !== undefined && resolveUrl(url, headers.location) !== undefined;
-}
-
-async function readAhead(crawler: Crawler, response: PageResponse, readsPages: boolean): Promise<unknown> {
-  const isPage = HTML_TYPES.has(response.mediaType);
-  if (isRedirect(response) || !statusAccepted(response.status, crawler.settings.statuses) || (isPage && !readsPages)) {
-    abandonBody(response.body);
-    return new Uint8Array();
-  }
-  // One byte past the bound is what says the page is too large.
-  if (isPage) return (await readLeading(response.body, crawler.settings.maxBodyBytes + 1)).bytes;
-  const { bytes } = await readLeading(response.body, FILE_WINDOW);
-  // A stream still, so its reader sees a body cut at the window as unended.
-  return {
-    async *[Symbol.asyncIterator]() {
-      if (bytes.byteLength > 0) yield bytes;
-    },
-  };
 }
 
 /** A page whose rendered answer declares no HTML, fetched again within the time the work has left. */
@@ -213,7 +237,7 @@ async function askClient(request: PageRequest, failure: InvokeError, invokeCtx?:
   }
   const { status, mediaType } = response;
   if (isRedirect(response)) return response;
-  if (statusAccepted(status, crawler.settings.statuses) && !HTML_TYPES.has(mediaType)) return response;
+  if (statusAccepted(status, crawler.settings.statuses) && !isHtml(mediaType)) return response;
   throw because(`the site's client got HTTP ${status}${mediaType ? ` ${mediaType}` : ""}`);
 }
 
@@ -323,8 +347,9 @@ function renderedResponse(answer: unknown): PageResponse | string {
     baseUrl: base,
     status: code,
     headers: Object.fromEntries(Object.entries(headers as Record<string, string>).map(([name, value]) => [name.toLowerCase(), value])),
-    body: new TextEncoder().encode(html),
+    body: new ResponseBody(html),
     mediaType: "text/html",
+    isRead: true,
     charset: "utf-8",
     rendered: true,
   };

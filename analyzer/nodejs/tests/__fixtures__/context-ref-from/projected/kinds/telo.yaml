@@ -1,0 +1,82 @@
+# A pager holds page types; each reads its page with the extraction it holds
+# and computes links from what that extraction reads, `record`.
+kind: Telo.Library
+metadata: { name: PageKinds }
+exports: { kinds: [Extraction, Pager, Shelf, Digest] }
+---
+kind: Telo.Abstract
+metadata: { name: Extraction }
+extends: Telo.Operation
+inputType: { type: object, additionalProperties: false, properties: { content: { type: string } } }
+outputType: { type: object, additionalProperties: false, required: [fields], properties: { fields: { type: object } } }
+---
+kind: Telo.Definition
+metadata: { name: Pager }
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    pageTypes:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        properties:
+          extract: { x-telo-ref: { kind: Self.Extraction, use: call } }
+          label:
+            type: string
+            x-telo-eval: runtime
+            x-telo-context:
+              type: object
+              properties: { answer: { x-telo-context-ref-from: extract/outputType } }
+          links:
+            type: array
+            items: { type: string }
+            x-telo-eval: runtime
+            x-telo-context:
+              type: object
+              properties:
+                record:
+                  x-telo-context-ref-from: extract/outputType/fields
+                  x-telo-context-withheld: "the page type names no extraction in `extract`."
+---
+# Holds an extraction, so a digest crosses two references to its contract.
+kind: Telo.Definition
+metadata: { name: Shelf }
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  additionalProperties: false
+  properties: { extraction: { x-telo-ref: { kind: Self.Extraction, use: dependency } } }
+---
+kind: Telo.Definition
+metadata: { name: Digest }
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    shelf: { x-telo-ref: { kind: Self.Shelf, use: dependency } }
+    line:
+      type: string
+      x-telo-eval: runtime
+      x-telo-context:
+        type: object
+        properties: { answer: { x-telo-context-ref-from: shelf/extraction/outputType } }
+    source: { x-telo-ref: { kind: Telo.Operation, use: call } }
+    note:
+      type: string
+      x-telo-eval: runtime
+      x-telo-context:
+        type: object
+        properties: { result: { x-telo-context-ref-from: source/outputType } }
+    captions:
+      type: object
+      x-telo-context:
+        type: object
+        properties: { answer: { x-telo-context-ref-from: source/outputType/fields, x-telo-context-eval: runtime } }
+      additionalProperties: { $ref: "telo://manifest#/$defs/Text", x-telo-text-values-from: [answer] }

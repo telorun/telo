@@ -1,0 +1,18 @@
+# The extractions are supplied by whoever imports the library: known by kind
+# alone, a fixed answer is known and one its own declaration decides is not.
+kind: Telo.Library
+metadata: { name: Lent }
+imports: { PageKinds: ../../kinds, Derived: ../../derived }
+resources: { fixed: { kind: Derived.Reread }, projecting: { kind: Derived.Article }, modelled: { kind: Derived.Modelled } }
+exports: { resources: [pager] }
+---
+kind: PageKinds.Pager
+metadata: { name: pager }
+pageTypes:
+  - { extract: !ref fixed, links: !cel "[record.titel]" }
+  - { extract: !ref projecting, links: !cel "[record.titel]" }
+---
+kind: PageKinds.Digest
+metadata: { name: captioned }
+source: !ref modelled
+captions: { heading: "About {$title}" }

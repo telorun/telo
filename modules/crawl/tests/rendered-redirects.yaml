@@ -239,7 +239,7 @@ steps:
         previewed: !cel >-
           steps.previewed.result.samples.map(s, [replace(s.url, 'http://127.0.0.1:' + string(ports.http), ''),
             s.followed.map(f, replace(f, 'http://127.0.0.1:' + string(ports.http), '')).join(' '), string(s.dropped),
-            string(s.markup == null)])
+            string(s.excerpt == null)])
         modest: !cel "steps.modest.result.handled"
       expected:
         counts: { handled: 6, redirected: 4, disallowed: 1, skipped: 0, failed: 0, identified: 0 }

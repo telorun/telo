@@ -17,10 +17,11 @@ import type { RobotsUnreachable } from "./crawl-state.js";
 import type { Crawler } from "./crawler-controller.js";
 import type { PreparedSite } from "./declared-site.js";
 import { ERR_CRAWL_FETCH_FAILED, ERR_CRAWL_ROBOTS_UNREACHABLE, fetchReason } from "./failure-records.js";
+import type { RequestContent } from "./request-body.js";
 
 /**
  * How a site's requests go out — the client and credential it picked, robots.txt
- * read through them, and one GET — shared by a crawl's visit and a preview.
+ * read through them, and one request — shared by a crawl's visit and a preview.
  */
 
 type Dispatch = (inputs: Record<string, unknown>, invokeCtx?: InvokeContext) => Promise<unknown>;
@@ -33,9 +34,6 @@ const FETCH_FAILURES = new Set([
   ERR_HTTP_PROXY_FAILED,
 ]);
 export const REDIRECTS = new Set([301, 302, 303, 307, 308]);
-export const HTML_TYPES = new Set(["text/html", "application/xhtml+xml"]);
-/** HTML is parsed; every other type is identified as a file. */
-const PAGE_ACCEPT = "text/html, application/xhtml+xml, */*;q=0.8";
 
 /** The way one site's requests go out: the client, its name and route as records give them, and the credential. */
 export interface Route {
@@ -126,6 +124,8 @@ function clientRefusal(describe: string, urlText: string, client: string, err: u
 
 /**
  * Requests `url` through `route`, its body a stream; redirects are not followed.
+ * `accept` is the header a page is asked for with; a sitemap sends none. With
+ * `content` it is a POST, repeated as a read is.
  * A network, timeout or proxy failure after the client's own retries is
  * `ERR_CRAWL_FETCH_FAILED`, and so is what the client's settings refuse: a
  * destination (`reason: egress`), or the site's credential (`reason: credential`).
@@ -136,19 +136,20 @@ export async function fetchThrough(
   url: UrlValue,
   route: Route,
   stored: Validators | undefined,
-  isPage: boolean,
+  accept: string | undefined,
+  content?: RequestContent,
   invokeCtx?: InvokeContext,
 ): Promise<FetchedResponse> {
   const headers: Record<string, string> = { "user-agent": crawler.settings.userAgent };
-  if (isPage) {
-    headers.accept = PAGE_ACCEPT;
-    if (stored?.etag) headers["if-none-match"] = stored.etag;
-    if (stored?.lastModified) headers["if-modified-since"] = stored.lastModified;
-  }
+  if (accept !== undefined) headers.accept = accept;
+  if (stored?.etag) headers["if-none-match"] = stored.etag;
+  if (stored?.lastModified) headers["if-modified-since"] = stored.lastModified;
+  if (content) headers["content-type"] = content.contentType;
   const urlText = writeUrlText(url);
+  const sent = content ? { method: "POST", body: content.body, idempotent: true } : { method: "GET" };
   try {
     const result = await route.client.send(
-      { url: urlText, method: "GET", headers, responseType: "stream" },
+      { url: urlText, ...sent, headers, responseType: "stream" },
       { ...sendOptions(crawler, route), maxRedirects: 0, throwOnHttpError: false },
       invokeCtx,
     );

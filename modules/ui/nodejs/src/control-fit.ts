@@ -25,6 +25,23 @@ export function controlFits(control: Control, property: JsonSchema, operator: Op
   return unionBranches(plainSchemaOf(property)).filter((branch) => branchFits(control, branch, operator)).length === 1;
 }
 
+/** The formats whose grammar admits the empty text. */
+const BLANK_FORMATS = new Set(["json-pointer", "uri-reference", "iri-reference", "uri-template", "regex"]);
+
+/** Whether the empty text can be entered in a form field's property — the twin of the `Ui.takesBlank` function. */
+export function takesBlank(property: JsonSchema): boolean {
+  const plain = plainSchemaOf(property);
+  const branches = unionBranches(plain).filter((branch) => controlFits("auto", branch, null));
+  if (branches.length !== 1 || plainTypes(branches[0]).join() !== "string") return false;
+  return [plain, branches[0]].every(
+    (node) =>
+      node.enum === undefined &&
+      !(node.minLength > 0) &&
+      (node.pattern === undefined || new RegExp(node.pattern, "u").test("")) &&
+      (node.format === undefined || BLANK_FORMATS.has(node.format)),
+  );
+}
+
 function branchFits(control: Control, property: JsonSchema, operator: Operator | null): boolean {
   const listed = operator === null && plainTypes(property).join() === "array";
   const element = !listed ? property : isNode(property.items) ? property.items : {};

@@ -6,13 +6,15 @@ metadata:
     A site whose condition reads a field the page does not hold is refused with
     nothing stored; saved revisions are created, replaced only while the
     expected revision is the latest, read back, listed (all, or only the
-    numbers asked for) and deleted; the catalog
+    numbers asked for) and deleted; one stored before an extraction named its
+    kind reads as HTML's, and saving it unchanged stores nothing; the catalog
     answers the crawler's keys with each handler's record.
 imports:
   Crawl: ../
   Stack:
     source: ./__fixtures__/memory-stack
     needs: { store: !ref stateDir }
+  Sql: ../../sql
   Assert: ../../assert
 variables:
   stateRoot:
@@ -77,6 +79,16 @@ steps:
       - { name: getMissing, invoke: !ref get, inputs: { name: blog } }
     catch:
       - { name: missingError, value: !cel "error.code" }
+  # A saved site may not send a body unless the crawler says so.
+  - name: barred
+    try:
+      - name: saveBody
+        invoke: !ref save
+        inputs:
+          actor: { kind: user, id: ada }
+          site: { name: blog, seeds: { requests: [{ url: "https://blog.acme.example/search", body: { q: x } }] } }
+    catch:
+      - { name: barredError, value: !cel "[error.code, error.data.issues.map(i, [i.pointer, i.code])]" }
   - name: created
     invoke: !ref save
     inputs:
@@ -85,7 +97,7 @@ steps:
         name: blog
         seeds: { urls: ["https://blog.acme.example/"] }
         pageTypes:
-          - { name: post, extract: { fields: { title: { selector: h1, type: text } } }, handler: article }
+          - { name: post, extract: { kind: Html.Extraction, fields: { title: { selector: h1, type: text } } }, handler: article }
   - name: createdAgain
     try:
       - name: saveAgain
@@ -95,6 +107,10 @@ steps:
           site: { name: blog, seeds: { urls: ["https://blog.acme.example/"] } }
     catch:
       - { name: createdAgainError, value: !cel "[error.code, error.data.expected, error.data.latest]" }
+  # The revision as it was stored before an extraction named its kind.
+  - name: withoutKind
+    invoke: { kind: Sql.Command, connection: !ref Stack.db }
+    inputs: { sql: !sql "UPDATE crawl_sites SET doc = json_remove(doc, '$.pageTypes[0].extract.kind') WHERE row_kind = 'revision'" }
   - name: unchanged
     invoke: !ref save
     inputs:
@@ -104,7 +120,7 @@ steps:
         name: blog
         seeds: { urls: ["https://blog.acme.example/"] }
         pageTypes:
-          - { name: post, extract: { fields: { title: { selector: h1, type: text } } }, handler: article }
+          - { name: post, extract: { kind: Html.Extraction, fields: { title: { selector: h1, type: text } } }, handler: article }
   - name: edited
     invoke: !ref save
     inputs:
@@ -183,6 +199,7 @@ steps:
     inputs:
       actual:
         misspelt: !cel "steps.misspeltError.result"
+        barred: !cel "steps.barredError.result"
         nothingStored: !cel "steps.missingError.result"
         created: !cel "[steps.created.result.site.startsWith('sit_'), steps.created.result.revision, steps.created.result.changed]"
         createdAgain: !cel "steps.createdAgainError.result"
@@ -216,6 +233,7 @@ steps:
         gone: !cel "steps.goneError.result"
       expected:
         misspelt: [ERR_CRAWL_SITE_INVALID, [[/site/links/follow, CEL_UNKNOWN_FIELD]]]
+        barred: [ERR_CRAWL_SITE_INVALID, [[/site/seeds/requests/0/body, CRAWL_REQUEST_BODY_NOT_ALLOWED]]]
         nothingStored: ERR_CRAWL_SITE_NOT_FOUND
         created: [true, 1, true]
         createdAgain: [ERR_CRAWL_REVISION_CONFLICT, null, 1]
@@ -232,7 +250,7 @@ steps:
           - false
           - null
         # A field's defaults are filled when the site is saved.
-        first: [1, [{ name: post, extract: { fields: { title: { selector: h1, type: text, many: false, nullable: false } } }, handler: article }]]
+        first: [1, [{ name: post, extract: { kind: Html.Extraction, fields: { title: { selector: h1, type: text, many: false, nullable: false } } }, handler: article }]]
         noRevision: [ERR_CRAWL_REVISION_NOT_FOUND, 9]
         revisions: [[[2, grace]], [[1, ada]], [2, false], [[[1, ada]], 1, false]]
         listed: [[[blog, 2, [draft]]], [[news, 1, [draft]]], [2, false]]

@@ -1,4 +1,4 @@
-import { RuntimeError, toPlainJson, type DeclarationStandIn, type ResourceContext } from "@telorun/sdk";
+import { RuntimeError, schemaPattern, toPlainJson, type DeclarationStandIn, type ResourceContext } from "@telorun/sdk";
 import { canonicalDigest } from "./canonical-json.js";
 import { keySlots, type Issue, type KeyMap, type SiteDefinition } from "./site-definition.js";
 import type { JsonValue, StoredCatalog } from "./site-store-contract.js";
@@ -34,6 +34,8 @@ export interface CatalogDocument {
   originClients?: string[];
   /** Whether the client a site that picks none goes through names an origin; absent as `originClients` is. */
   fetchOrigins?: boolean;
+  /** Whether saved sites may send request bodies; absent from a catalog of a build that sends none. */
+  savedRequestBodies?: boolean;
   proposers: string[];
 }
 
@@ -58,6 +60,7 @@ interface CrawlerMaps {
   clients?: Record<string, unknown>;
   renderers?: Record<string, unknown>;
   proposers?: Record<string, unknown>;
+  savedRequestBodies?: boolean;
 }
 
 function escape(segment: string): string {
@@ -106,6 +109,7 @@ export function crawlerCatalog(ctx: ResourceContext, crawler: string, maps: Craw
     originClients: credentialClients.keys,
     fetchOrigins: credentialClients.fetch,
     proposers: Object.keys(maps.proposers ?? {}),
+    savedRequestBodies: maps.savedRequestBodies === true,
   });
 }
 
@@ -132,6 +136,7 @@ export function readCatalog(stored: StoredCatalog): Catalog | undefined {
   if (renderers !== undefined && !isKeyList(renderers)) return undefined;
   if (document.originClients !== undefined && !isKeyList(document.originClients)) return undefined;
   if (document.fetchOrigins !== undefined && typeof document.fetchOrigins !== "boolean") return undefined;
+  if (document.savedRequestBodies !== undefined && typeof document.savedRequestBodies !== "boolean") return undefined;
   return { digest: stored.digest, document: document as unknown as CatalogDocument };
 }
 
@@ -229,7 +234,25 @@ export function standInsOf(
         break;
     }
   }
+  const requests = isRecord(definition.seeds) && Array.isArray(definition.seeds.requests) ? definition.seeds.requests : [];
+  issues.push(...requestBodyIssues(requests, "/seeds/requests", catalog));
   return { standIns, issues };
+}
+
+/** The issues of the bodies `requests` write, at `pointer`, against a crawler that lets saved sites send none. */
+export function requestBodyIssues(requests: readonly unknown[], pointer: string, catalog: Catalog): Issue[] {
+  if (catalog.document.savedRequestBodies === true) return [];
+  return requests.flatMap((request, index) =>
+    isRecord(request) && request.body !== undefined
+      ? [
+          {
+            pointer: `${pointer}/${index}/body`,
+            code: "CRAWL_REQUEST_BODY_NOT_ALLOWED",
+            message: "this crawler does not let saved sites send request bodies; set its savedRequestBodies to true",
+          },
+        ]
+      : [],
+  );
 }
 
 /** The rule a declared `Crawl.Site` states too; a saved site's issue at `/credential` carries the same code. */
@@ -248,12 +271,49 @@ function credentialHasOrigin(definition: SiteDefinition, catalog: Catalog): bool
   return fetchOrigins === undefined || fetchOrigins;
 }
 
-/** The schema of the `record` member a handler's input contract takes, or null when it takes none. */
+/**
+ * The schemas `node` declares `record` with: its own property, a
+ * `patternProperties` entry matching the name, and those of the
+ * reference it names and of its `allOf` / `anyOf` / `oneOf` branches. A contract
+ * is self-contained, so every reference is a pointer into `document`.
+ */
+function recordSchemas(node: unknown, document: Record<string, unknown>, seen: Set<unknown>): Record<string, unknown>[] {
+  if (!isRecord(node) || seen.has(node)) return [];
+  seen.add(node);
+  const found: Record<string, unknown>[] = [];
+  const own = isRecord(node.properties) ? node.properties.record : undefined;
+  if (isRecord(own)) found.push(own);
+  if (isRecord(node.patternProperties)) {
+    // A match declares the member whatever its value is, as the analyzer reads it.
+    for (const [pattern, schema] of Object.entries(node.patternProperties)) {
+      if (schemaPattern(pattern, "u").test("record")) found.push(isRecord(schema) ? schema : {});
+    }
+  }
+  if (typeof node.$ref === "string" && node.$ref.startsWith("#/")) {
+    let target: unknown = document;
+    for (const segment of node.$ref.slice(2).split("/")) {
+      target = isRecord(target) ? target[segment.replace(/~1/g, "/").replace(/~0/g, "~")] : undefined;
+    }
+    found.push(...recordSchemas(target, document, seen));
+  }
+  for (const key of ["allOf", "anyOf", "oneOf"] as const) {
+    const branches = node[key];
+    if (Array.isArray(branches)) for (const branch of branches) found.push(...recordSchemas(branch, document, seen));
+  }
+  return found;
+}
+
+/**
+ * The schema of the `record` member a handler's input contract takes, or null when
+ * it declares none, so that it is given none. The one reader of that, for a
+ * declared site's handler and a saved site's.
+ */
 export function handlerRecord(contract: CatalogContract | undefined): Record<string, unknown> | null {
   const input = contract?.inputType;
-  const properties = isRecord(input?.properties) ? input.properties : undefined;
-  const record = properties?.record;
-  if (!isRecord(record)) return null;
+  if (!input) return null;
+  const [first, ...others] = recordSchemas(input, input, new Set());
+  if (!first) return null;
+  const record = others.length === 0 ? first : { anyOf: [first, ...others] };
   // A record schema that names shapes of the contract carries them along.
-  return isRecord(input?.$defs) && JSON.stringify(record).includes("#/$defs/") ? { ...record, $defs: input.$defs } : record;
+  return isRecord(input.$defs) && JSON.stringify(record).includes("#/$defs/") ? { ...record, $defs: input.$defs } : record;
 }

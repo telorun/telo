@@ -37,6 +37,8 @@ import { markMintedSchemaRef } from "./authored-schema-refs.js";
 import { RESOURCE_RULES_ANNOTATION, declaredResourceRules, readResourceRules, type ResourceRule } from "./resource-rule.js";
 import type { RelationDoor, RelationFinding, DeclarationIdentity } from "./relation-sites.js";
 import type { DeclarationTyping } from "./rule-failing-read.js";
+import { writtenValueOf } from "./rule-shape-view.js";
+import { isTypeKind } from "./type-field-schema.js";
 import type { Ask } from "./schema-comparison.js";
 import { ownKeywordSchema } from "./schema-judge.js";
 import { shapeId } from "./definition-schema-store.js";
@@ -221,9 +223,11 @@ export function declarationTypingOf(door: RuleDoor, ask: Ask): DeclarationTyping
       const schema = id === undefined ? undefined : ask.announcedShape(id);
       return schema && { schema, module: parseCanonicalTypeSchemaId(id!)!.moduleName };
     },
-    refusedByOwnKeywords: (node, value) =>
-      ownKeywordSchema(node, value) !== undefined &&
-      ask.compare({ kind: "value", value, schema: node, keywords: "own" }).verdict === "refuses",
+    refusedByOwnKeywords: (node, held) => {
+      const value = writtenValueOf(held);
+      return ownKeywordSchema(node, value) !== undefined && ask.compare({ kind: "value", value, schema: node, keywords: "own" }).verdict === "refuses";
+    },
+    isType: (kind) => isTypeKind(kind, door.requests),
   };
 }
 

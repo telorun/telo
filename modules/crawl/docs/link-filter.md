@@ -4,7 +4,9 @@ A site's `links.filter` is the last tier of the link chain: an operation that ju
 
 ## Where it sits
 
-For each HTML page the chain runs: `scope` → `scope.include` / `exclude` → `links.follow` → `maxDepth` → the crawler's `maxLinksPerPage` → `links.filter` → enqueue. The filter sees at most `maxLinksPerPage` links of a page, and only those every earlier tier kept.
+For each page the chain runs over the links its page type's [`links`](crawler.md#links-a-page-type-builds) builds, then those `links.selector` finds: `scope` → `scope.include` / `exclude` → `links.follow` → `maxDepth` → the crawler's `maxLinksPerPage` → `links.filter` → enqueue. The filter sees at most `maxLinksPerPage` links of a page, and only those every earlier tier kept.
+
+The filter judges addresses: it answers URLs, so [requests with different bodies](crawler.md#requests-with-a-body) to one address are kept or dropped together.
 
 ## Its contract
 

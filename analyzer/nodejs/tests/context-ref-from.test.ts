@@ -4,7 +4,7 @@ import { AnalysisRegistry } from "../src/analysis-registry.js";
 import { StaticAnalyzer } from "../src/analyzer.js";
 import { analyzeLoadedGraph } from "../src/graph-analysis.js";
 import { Loader } from "../src/manifest-loader.js";
-import type { AnalysisDiagnostic } from "../src/types.js";
+import type { AnalysisDiagnostic, ManifestSource } from "../src/types.js";
 import { fileSource, loadFile, ROOT } from "./configuration-corpus.js";
 
 /**
@@ -63,6 +63,101 @@ describe("x-telo-context-ref-from", () => {
 
   it("leaves the binding open where the slot is a library's kind-only input", async () => {
     expect(findings(await analysis("lib/telo.yaml"))).toEqual([]);
+  }, 120_000);
+
+  it("types a binding from a contract projected from the declaration the slot holds, inline or named", async () => {
+    expect(findings(await analysis("projected/telo.yaml"))).toEqual([
+      "CEL_TYPE_ERROR inline pageTypes[2].links: PageKinds.Pager/inline: !cel: no \"+\" is declared over int, string",
+      "CEL_TYPE_ERROR inline pageTypes[3].links: PageKinds.Pager/inline: !cel: no \"+\" is declared over list<string>, string",
+      "CEL_TYPE_ERROR inline pageTypes[4].links: PageKinds.Pager/inline: !cel: no overload of \"upperAscii\" takes string|null.upperAscii(): string.upperAscii(): string; null.upperAscii() is taken by none",
+      "CEL_UNKNOWN_FIELD inline pageTypes[1].links: PageKinds.Pager/inline: !cel: 'record.nxt' is not defined (available: next)",
+      "CEL_UNKNOWN_FIELD inline pageTypes[5].links: PageKinds.Pager/inline: !cel: 'record.author.nmae' is not defined (available: name)",
+      "CEL_UNKNOWN_FIELD named pageTypes[1].links: PageKinds.Pager/named: !cel: 'record.titel' is not defined (available: title)",
+      // The instance a library exports, projected in that library's scope.
+      "CEL_UNKNOWN_FIELD named pageTypes[3].links: PageKinds.Pager/named: !cel: 'record.skew' is not defined (available: sku)",
+      "CEL_UNKNOWN_IDENTIFIER absent pageTypes[0].links: PageKinds.Pager/absent: !cel: 'record' is not available here: the page type names no extraction in `extract`.",
+    ]);
+  }, 120_000);
+
+  it("types a binding by the projection each configuration of the declaration holds", async () => {
+    expect(findings(await analysis("projected/choice/telo.yaml"))).toEqual([
+      "CEL_UNKNOWN_FIELD digest line: PageKinds.Digest/digest: !cel: 'answer.fields.title' is not defined (available: summary) (when variables.short is false)",
+      "CEL_UNKNOWN_FIELD pager pageTypes[0].label: PageKinds.Pager/pager: !cel: 'answer.fields.title' is not defined (available: summary) (when variables.short is false)",
+      "CEL_UNKNOWN_FIELD pager pageTypes[0].links: PageKinds.Pager/pager: !cel: 'record.title' is not defined (available: summary) (when variables.short is false)",
+      "CEL_UNKNOWN_FIELD pager pageTypes[1].label: PageKinds.Pager/pager: !cel: 'answer.fields.summary' is not defined (available: title) (when variables.short is true)",
+      "CEL_UNKNOWN_FIELD pager pageTypes[1].links: PageKinds.Pager/pager: !cel: 'record.summary' is not defined (available: title) (when variables.short is true)",
+      // The extraction's kind inherits the contract.
+      "CEL_UNKNOWN_FIELD pager pageTypes[2].label: PageKinds.Pager/pager: !cel: 'answer.fields.title' is not defined (available: summary) (when variables.short is false)",
+      "CEL_UNKNOWN_FIELD pager pageTypes[2].links: PageKinds.Pager/pager: !cel: 'record.title' is not defined (available: summary) (when variables.short is false)",
+      "CEL_UNKNOWN_FIELD pager pageTypes[3].label: PageKinds.Pager/pager: !cel: 'answer.fields.summary' is not defined (available: title) (when variables.short is true)",
+      "CEL_UNKNOWN_FIELD pager pageTypes[3].links: PageKinds.Pager/pager: !cel: 'record.summary' is not defined (available: title) (when variables.short is true)",
+    ]);
+  }, 120_000);
+
+  it("types a binding from the nearest contract along extends, projected from the declaration reached", async () => {
+    expect(findings(await analysis("projected/inherited/merged/telo.yaml"))).toEqual([
+      // A path crossing two references.
+      "CEL_UNKNOWN_FIELD digest line: PageKinds.Digest/digest: !cel: 'answer.fields.titel' is not defined (available: title)",
+      "CEL_UNKNOWN_FIELD pager pageTypes[0].links: PageKinds.Pager/pager: !cel: 'record.titel' is not defined (available: title)",
+      "CEL_UNKNOWN_FIELD pager pageTypes[1].links: PageKinds.Pager/pager: !cel: 'record.titel' is not defined (available: title)",
+      "CEL_UNKNOWN_FIELD pager pageTypes[2].links: PageKinds.Pager/pager: !cel: 'record.bylin' is not defined (available: byline)",
+      "CEL_UNKNOWN_FIELD pager pageTypes[3].links: PageKinds.Pager/pager: !cel: 'record.titel' is not defined (available: title)",
+      "CEL_UNKNOWN_FIELD pager pageTypes[4].links: PageKinds.Pager/pager: !cel: 'record.title' is not defined (available: count)",
+    ]);
+  }, 120_000);
+
+  it("types a base: child by its own entries, and refuses one projecting none at its declaration alone", async () => {
+    const found = (await analysis("projected/inherited/based/telo.yaml")).filter((d) => d.severity === 1);
+    expect(
+      found.map((d) => [d.code, (d.data as { resource?: { name?: string } }).resource?.name, (d.data as { path?: string }).path]).sort(),
+    ).toEqual([
+      ["CEL_UNKNOWN_FIELD", "projecting", "pageTypes[0].links"],
+      ["CEL_UNKNOWN_FIELD", "projecting", "pageTypes[1].links"],
+      ["SCHEMA_PROJECTION_FROM_UNRESOLVED", "bare", ""],
+      ["SCHEMA_PROJECTION_FROM_UNRESOLVED", "bareInline", "pageTypes[0].extract"],
+    ]);
+    expect(found.filter((d) => d.code === "CEL_UNKNOWN_FIELD").map((d) => d.message)).toEqual([
+      "PageKinds.Pager/projecting: !cel: 'record.mapped' is not defined (available: price)",
+      "PageKinds.Pager/projecting: !cel: 'record.mapped' is not defined (available: price)",
+    ]);
+  }, 120_000);
+
+  it("reads a plain inherited answer as a step's result reads it, from a concrete kind and from an abstract", async () => {
+    expect(findings(await analysis("projected/inherited/plain/telo.yaml"))).toEqual([
+      "CEL_UNKNOWN_FIELD calling outputs.digest: Telo.Sequence/calling: !cel: 'steps.loose.result.fields.digets' is not defined (available: digest)",
+      "CEL_UNKNOWN_FIELD calling outputs.title: Telo.Sequence/calling: !cel: 'steps.reread.result.fields.titel' is not defined (available: title)",
+      "CEL_UNKNOWN_FIELD pager pageTypes[0].links: PageKinds.Pager/pager: !cel: 'record.titel' is not defined (available: title)",
+      "CEL_UNKNOWN_FIELD pager pageTypes[1].links: PageKinds.Pager/pager: !cel: 'record.digets' is not defined (available: digest)",
+    ]);
+  }, 120_000);
+
+  it("types a library's kind-only input by its kind's contract, a part its own declaration decides open", async () => {
+    const found = findings(await analysis("projected/inherited/lib/telo.yaml"));
+    expect(found.filter((line) => !line.startsWith("SCHEMA_PROJECTION_FROM_UNRESOLVED projecting"))).toEqual([
+      "CEL_UNKNOWN_FIELD pager pageTypes[0].links: PageKinds.Pager/pager: !cel: 'record.titel' is not defined (available: title)",
+    ]);
+  }, 120_000);
+
+  it("types a binding by the entries an edited declaration holds, analysed again", async () => {
+    const analyzer = new StaticAnalyzer();
+    const main = join(FIXTURES, "projected/inherited/merged/telo.yaml");
+    const named = async (field: string) => {
+      const source: ManifestSource = {
+        ...fileSource,
+        read: async (url) => {
+          const { text, source: at } = await fileSource.read(url);
+          return { source: at, text: at === main ? text.replace(/(name: article \}\nfields: \{ )title/, `$1${field}`) : text };
+        },
+      };
+      const graph = await new Loader([source]).loadGraph(main, { desugarImports: true });
+      return findings((await analyzeLoadedGraph(graph, { analyzer })).diagnostics).filter((line) => line.includes("pageTypes[1]"));
+    };
+    expect(await named("titel")).toEqual([
+      "CEL_UNKNOWN_FIELD pager pageTypes[1].links: PageKinds.Pager/pager: !cel: 'record.title' is not defined (available: titel)",
+    ]);
+    expect(await named("title")).toEqual([
+      "CEL_UNKNOWN_FIELD pager pageTypes[1].links: PageKinds.Pager/pager: !cel: 'record.titel' is not defined (available: title)",
+    ]);
   }, 120_000);
 
   it("refuses at the kind a path the holder cannot follow, a malformed value, and the mark beside both typings", async () => {

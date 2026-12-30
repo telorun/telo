@@ -725,12 +725,12 @@ impl<'s: 'a, 'a, 'e> StandInWalk<'a, 's, 'e> {
         if let Some(first) = folded.get("enum").and_then(Value::as_array).and_then(|values| values.first()) {
             return Some(StoodIn::Value(plain(first)));
         }
-        if let Some(constant) = node.get("const") {
+        if let Some(constant) = folded.get("const") {
             return Some(StoodIn::Value(plain(constant)));
         }
         // A union with no type of its own: the first branch that yields a placeholder.
         let Some(written_type) = written_type else {
-            let branches: Vec<Place<'a>> = union_branches(node).unwrap_or_default().into_iter().map(|branch| (branch, root)).collect();
+            let branches: Vec<Place<'a>> = folded.union.iter().flat_map(|(branches, root)| branches.iter().map(|branch| (*branch, *root))).collect();
             return Some(StoodIn::First(branches.into_iter()));
         };
         Some(StoodIn::Value(match written_type.as_str() {
@@ -741,7 +741,7 @@ impl<'s: 'a, 'a, 'e> StandInWalk<'a, 's, 'e> {
             }
             Some("boolean") => CelValue::Bool(false),
             Some("array") => {
-                let item = (node.get("items").filter(|items| !items.is_null()).unwrap_or(&UNDESCRIBED), root);
+                let item = folded.items.unwrap_or((&UNDESCRIBED, root));
                 let length = folded.number("minItems").unwrap_or(0.0) as usize;
                 return self.spend(length).then(|| StoodIn::List { item, length, held: Vec::new() });
             }
@@ -876,9 +876,8 @@ struct AskedFit {
 /// What is left to ask of a value at a folded node.
 struct Fitting<'a> {
     value: &'a Value,
-    root: &'a Value,
-    /// The union branches one of which must admit the value, until one does.
-    branches: Option<std::vec::IntoIter<&'a Value>>,
+    /// The union branches one of which must admit the value, until one does, and their document.
+    branches: Option<(std::vec::IntoIter<&'a Value>, &'a Value)>,
     /// Whether the node itself admits it.
     admitted: bool,
     /// Its items or members, each with the node describing it.
@@ -887,7 +886,6 @@ struct Fitting<'a> {
 
 impl<'a> Fitting<'a> {
     fn of(value: &'a Value, folded: &FoldedConstraints<'a>) -> Self {
-        let (node, root) = (folded.own, folded.root);
         let types: &[Value] = match folded.get("type") {
             None => &[],
             Some(Value::Array(types)) => types,
@@ -896,12 +894,12 @@ impl<'a> Fitting<'a> {
         let allowed = folded.get("enum").and_then(Value::as_array);
         let refused = (!types.is_empty() && !types.iter().any(|written| is_of_json_type(value, written)))
             || allowed.is_some_and(|allowed| !allowed.iter().any(|member| deep_equals(member, value)))
-            || node.get("const").is_some_and(|constant| !deep_equals(constant, value));
-        let mut fitting = Fitting { value, root, branches: None, admitted: !refused, members: Vec::new().into_iter() };
+            || folded.get("const").is_some_and(|constant| !deep_equals(constant, value));
+        let mut fitting = Fitting { value, branches: None, admitted: !refused, members: Vec::new().into_iter() };
         if refused {
             return fitting;
         }
-        fitting.branches = types.is_empty().then(|| union_branches(node)).flatten().map(Vec::into_iter);
+        fitting.branches = folded.union.as_ref().filter(|_| types.is_empty()).map(|(branches, root)| (branches.clone().into_iter(), *root));
         let (admitted, members) = match value {
             Value::Number(number) => {
                 let held = number.as_f64().unwrap_or(f64::NAN);
@@ -914,8 +912,8 @@ impl<'a> Fitting<'a> {
             }
             Value::String(text) => (folded.number("minLength").is_none_or(|length| text.chars().count() as f64 >= length), Vec::new()),
             Value::Array(items) => {
-                let item = node.get("items").filter(|item| item.is_object());
-                let members = item.map(|item| items.iter().map(|held| (held, (item, root))).collect());
+                let item = folded.items.filter(|(item, _)| item.is_object());
+                let members = item.map(|item| items.iter().map(|held| (held, item)).collect());
                 (folded.number("minItems").is_none_or(|length| items.len() as f64 >= length), members.unwrap_or_default())
             }
             Value::Object(held) => {
@@ -933,9 +931,9 @@ impl<'a> Fitting<'a> {
     /// The next value to ask a node about, `answer` being the last one's, or the verdict where
     /// nothing is left.
     fn next(&mut self, answer: Option<bool>) -> Result<(&'a Value, Place<'a>), bool> {
-        if let Some(branches) = &mut self.branches {
+        if let Some((branches, root)) = &mut self.branches {
             if answer != Some(true) {
-                return branches.next().map(|branch| (self.value, (branch, self.root))).ok_or(false);
+                return branches.next().map(|branch| (self.value, (branch, *root))).ok_or(false);
             }
             self.branches = None;
         } else if answer == Some(false) {
@@ -955,6 +953,9 @@ struct FoldedConstraints<'a> {
     root: &'a Value,
     /// Keywords a branch adds or tightens.
     folded: Vec<(&'static str, &'a Value)>,
+    /// The first items and the first union declared, each with its document.
+    items: Option<Place<'a>>,
+    union: Option<(Vec<&'a Value>, &'a Value)>,
     required: Vec<&'a str>,
     /// What `required` names, once a branch adds to it.
     required_names: HashSet<&'a str>,
@@ -975,6 +976,10 @@ fn required_of(node: &Value) -> impl Iterator<Item = &str> {
     node.get("required").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str)
 }
 
+fn items_of(node: &Value) -> Option<&Value> {
+    node.get("items").filter(|items| !items.is_null())
+}
+
 fn members_of(node: &Value) -> Option<&Value> {
     node.get("properties").filter(|properties| properties.is_object())
 }
@@ -986,6 +991,8 @@ impl<'a> FoldedConstraints<'a> {
             own,
             root,
             folded: Vec::new(),
+            items: items_of(own).map(|items| (items, root)),
+            union: union_branches(own).map(|branches| (branches, root)),
             required: required_of(own).collect(),
             required_names: HashSet::new(),
             conjoined: Vec::new(),
@@ -1002,10 +1009,17 @@ impl<'a> FoldedConstraints<'a> {
                 }
             }
         }
-        for key in ["type", "enum", "format", "default"] {
+        for key in ["type", "enum", "format", "default", "const"] {
             if let (None, Some(value)) = (self.get(key), branch.get(key)) {
                 self.set(key, value);
             }
+        }
+        // A list's items and a union's alternatives keep the document they were declared in.
+        if self.items.is_none() {
+            self.items = items_of(branch).map(|items| (items, root));
+        }
+        if self.union.is_none() {
+            self.union = union_branches(branch).map(|branches| (branches, root));
         }
         for key in required_of(branch) {
             if self.required_names.is_empty() {
@@ -1201,6 +1215,55 @@ pub fn substitute_cel_fields<'s: 'a, 'a>(
     substituted(data, schema, root.unwrap_or(schema), external, "", stand_ins)
 }
 
+/// The schema `part` holds a member `key` to: its declared property, else what it says of any other key.
+fn declared_child<'a>(part: &'a Value, key: &str) -> Option<Cow<'a, Value>> {
+    let declared = collected_property(part, key).filter(|child| !child.is_null());
+    declared.or_else(|| undeclared_key_schema(part, key).map(Cow::Borrowed))
+}
+
+/// `conjoinedChild`: what `child_of` reads of the node `schema` for a child of `data`, with the
+/// document its references resolve against: the node's own answer, else that of an `allOf` member
+/// reached through a reference or a further `allOf`. `None` where no part answers.
+fn conjoined_child<'s: 'a, 'a>(
+    schema: &'a Value,
+    root: &'a Value,
+    data: &CelValue,
+    external: Option<&ExternalSchemaResolver<'s>>,
+    child_of: &dyn for<'b> Fn(&'b Value) -> Option<Cow<'b, Value>>,
+) -> Option<(Cow<'a, Value>, &'a Value)> {
+    let mut met: HashSet<*const Value> = HashSet::new();
+    // The members still to read, the next one last.
+    let mut left: Vec<Place<'a>> = Vec::new();
+    let (mut part, mut root) = (schema, root);
+    loop {
+        if let Some(own) = child_of(part) {
+            return Some((own, root));
+        }
+        met.insert(part);
+        let first = left.len();
+        left.extend(conjoined_members(part).filter(|member| member.is_object()).map(|member| (member, root)));
+        left[first..].reverse();
+        (part, root) = loop {
+            let (member, root) = left.pop()?;
+            let (entered, root) = resolve_ref_in(member, root, external);
+            if !met.insert(entered) {
+                continue;
+            }
+            if union_branches(entered).is_none() {
+                break (entered, root);
+            }
+            match select_union_branch(entered, &union_view(data), root, external) {
+                Cow::Borrowed(branch) => break (branch, root),
+                Cow::Owned(branch) => {
+                    if let Some(child) = child_of(&branch) {
+                        return Some((Cow::Owned(child.into_owned()), root));
+                    }
+                }
+            }
+        };
+    }
+}
+
 fn substituted<'s: 'a, 'a>(
     data: &CelValue,
     schema: &'a Value,
@@ -1236,7 +1299,8 @@ fn substituted<'s: 'a, 'a>(
     }
     match data {
         CelValue::List(items) => {
-            let (item, item_root) = resolve_ref_in(resolved.get("items").unwrap_or(&UNDESCRIBED), root, external);
+            let items_at = conjoined_child(resolved, root, data, external, &|part| items_of(part).map(Cow::Borrowed));
+            let (item, item_root) = items_at.as_ref().map_or((&UNDESCRIBED, root), |(item, root)| resolve_ref_in(item, root, external));
             let each = items.iter().enumerate();
             CelValue::List(each.map(|(i, element)| substituted(element, item, item_root, external, &format!("{pointer}/{i}"), stand_ins)).collect::<CelList>())
         }
@@ -1246,12 +1310,15 @@ fn substituted<'s: 'a, 'a>(
             let mut out = CelRecord::new();
             for (key, value) in record.iter() {
                 let declared = match &member_schemas {
-                    Some(schemas) => schemas.get(key).map(Cow::Borrowed),
-                    None => collected_property(resolved, key),
+                    Some(schemas) => {
+                        let member = schemas.get(key).filter(|child| !child.is_null()).or_else(|| undeclared_key_schema(resolved, key));
+                        member.map(|member| (Cow::Borrowed(member), member))
+                    }
+                    None => {
+                        conjoined_child(resolved, root, data, external, &|part| declared_child(part, key))
+                    }
                 };
-                let declared = declared.filter(|child| !child.is_null());
-                let child = declared.as_deref().or_else(|| undeclared_key_schema(resolved, key)).unwrap_or(&UNDESCRIBED);
-                let child_root = if members.is_some() { child } else { root };
+                let (child, child_root) = declared.as_ref().map_or((&UNDESCRIBED, root), |(child, root)| (child.as_ref(), *root));
                 let at = format!("{pointer}/{}", key.replace('~', "~0").replace('/', "~1"));
                 out.insert(key, substituted(value, child, child_root, external, &at, stand_ins));
             }
@@ -1743,6 +1810,32 @@ mod tests {
         let reference = tag("ref", "thing");
         let mut stand_ins = StandIns::new();
         assert!(substitute_cel_fields(&reference, &json!({ "type": "string" }), None, None, &mut stand_ins) == reference && stand_ins.is_empty());
+    }
+
+    /// Members a contract declares through a conjoined reference: a union of named shapes, a list
+    /// of them, and a literal beside an expression.
+    #[test]
+    fn substitutes_an_expression_at_a_member_a_conjoined_reference_declares() {
+        let schema = json!({
+            "allOf": [{ "$ref": "#/$defs/Route" }],
+            "$defs": {
+                "Letter": { "type": "object", "required": ["type", "to"], "properties": { "type": { "const": "letter" }, "to": { "type": "string" } } },
+                "Hook": { "type": "object", "required": ["type"], "properties": { "type": { "const": "hook" } } },
+                "Channel": { "anyOf": [{ "$ref": "#/$defs/Letter" }, { "$ref": "#/$defs/Hook" }] },
+                "Route": { "properties": { "channel": { "$ref": "#/$defs/Channel" }, "copies": { "allOf": [{ "minItems": 1, "items": { "$ref": "#/$defs/Channel" } }] } } }
+            }
+        });
+        let copies = CelValue::List([tag("cel", "x")].into_iter().collect());
+        let (value, _) = substituted_as(&record(vec![("channel", tag("cel", "x")), ("copies", copies)]), schema);
+        let letter = json!({ "type": "letter", "to": "" });
+        assert_eq!(value, json!({ "channel": letter, "copies": [letter] }));
+    }
+
+    #[test]
+    fn stands_in_by_what_a_conjoined_branch_alone_says() {
+        assert_eq!(shown(&cel_placeholder_for_schema(&json!({ "allOf": [{ "const": "a" }] }), None, None)), json!("a"));
+        assert_eq!(shown(&cel_placeholder_for_schema(&json!({ "allOf": [{ "type": "array", "minItems": 1, "items": { "type": "string" } }] }), None, None)), json!([""]));
+        assert_eq!(shown(&cel_placeholder_for_schema(&json!({ "allOf": [{ "anyOf": [{ "type": "boolean" }] }] }), None, None)), json!(false));
     }
 
     #[test]

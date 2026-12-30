@@ -118,21 +118,39 @@ address.
 | Runs | the runs, and the counts and failures of the run chosen under them, every 5 s |
 | Revisions | the revisions with who saved them and when, each with **Activate**, and the definition of the revision chosen under them (the latest when none is) |
 | Files | the files the site links to, gone ones included, filtered by top-level type, media type and whether they still answer |
-| Preview | a form trying the latest revision on a number of pages or the pages given first, and the newest preview's problems and pages, every 5 s; a declared site with no saved revision has nothing to try and says so |
+| Preview | a form trying the latest revision on a number of pages, or the addresses and requests given first, and the newest preview's problems and pages, every 5 s: each page with the request it answers, its status, format, page type, record or error, links kept and an excerpt folded under **Show**; a declared site with no saved revision has nothing to try and says so |
 | Propose | a form of two boxes — a proposer of the crawler's and, in words, what to collect — proposing for the site being shown, the site's proposals, and the pages the chosen proposal was verified on, every 5 s. The draft keeps the site's start addresses, hosts, page limit, pacing, schedule, sign-in, client, `render`, link filter and review threshold, and may use every handler of the crawler; a site with no saved revision has nothing to propose for and says so |
 
 ## Managing a site
 
-The **Manage** tab holds the site's seeds, scope, depth and page limits,
+A latest revision the crawler cannot read — one saved by another version or
+application — opens with its stored values, so what does not fit can be changed
+before saving; a page type's extraction of an unknown kind is shown read-only.
+The Overview tab lists the problem.
+
+The **Manage** tab holds the site's seeds (start addresses, requests with a
+body, sitemaps), scope, depth and page limits,
 politeness, link rules (the link selector, the follow condition, the link filter
 chosen from the crawler's keys and the filter calls a run may make), credential
 and client chosen from the crawler's keys, schedule, page types and review
-threshold. A site's `render` has no field and is kept as saved. Page types are rows added, removed and reordered, each with its name,
-what it matches, its extraction and the handler chosen from the crawler's
-handlers. An extraction's fields are named rows too — each with its selector,
-what it reads, the attribute (shown when it reads `attr` or `url`), whether it
-repeats or may be missing — and a field's own nested fields one level further;
-deeper nesting is kept as read.
+threshold. A site's `render` has no field and is kept as saved.
+
+A start request is a row of its address, body and content type. The body is
+written as JSON: an object or list as it is, plain text in quotes
+(`"phrase=budget"`). A crawler whose `savedRequestBodies` is off refuses it, at
+the body.
+
+Page types are rows added, removed and reordered, each with its name, what it
+matches (address patterns, formats, an element, a condition), **What to read**,
+its page links (a CEL list of further requests) and the handler chosen from the
+crawler's handlers. **What to read** is chosen as **HTML**, **JSON**, **XML** or
+**None**; switching keeps what was typed in each until the form is reset, and
+only the chosen one is saved. An extraction's fields are named rows — each with
+its CSS selector, JSON Pointer or XPath expression, what it reads, whether it
+repeats or may be missing, and for HTML the attribute (shown when it reads
+`attr` or `url`); XML also takes its namespace prefixes. An empty JSON Pointer
+reads the document, or the item a field is nested under, itself. A field's own nested
+fields are drawn one level further; deeper nesting is kept as read.
 
 **Save** sends a merge patch under the revision read, so a save after another is
 refused, and posts a notice. It makes a new draft revision; **Activate latest**

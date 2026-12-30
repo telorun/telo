@@ -67,7 +67,8 @@ schema:
         - type: object
           required: [site, issues]
           properties:
-            site: { $ref: "telo:Crawl/SiteDefinition" }
+            # As the model wrote it: the crawl's definition check judges it, not this contract.
+            site: { type: object, additionalProperties: true }
             issues: { type: array, items: { $ref: "telo:Crawl/Issue" } }
         - { type: "null" }
 ---
@@ -77,7 +78,9 @@ schema:
   type: object
   required: [site, issues]
   properties:
-    site: { $ref: "telo:Crawl/SiteDefinition" }
+    # Not a `Crawl.SiteDefinition`: what the model got wrong is a finding of the
+    # crawl's definition check, fed back to it, never a failure of this call.
+    site: { type: object, additionalProperties: true }
     issues: { type: array, items: { $ref: "telo:Crawl/Issue" } }
 ---
 # What the model answers for a site: page types and their fields as flat lists of
@@ -113,15 +116,34 @@ schema:
       items:
         type: object
         additionalProperties: false
-        required: [name, urls, selector, handler]
+        required: [name, urls, mediaTypes, selector, extraction, namespaces, links, handler]
         properties:
           name: { type: string, description: "A short name for the kind of page, unique among the page types." }
           urls:
-            description: RE2 patterns over the page's URL, one of which must match; empty to match by selector alone.
+            description: RE2 patterns over the page's URL, one of which must match; empty to match any address.
+            type: array
+            items: { type: string }
+          mediaTypes:
+            description: The media types the page type reads, such as application/pdf; empty for those of its extraction, or HTML when it reads no field.
             type: array
             items: { type: string }
           selector:
-            description: A CSS selector that must match an element of the page; null for none.
+            description: A CSS selector that must match an element of an HTML page; null for none.
+            type: [string, "null"]
+          extraction:
+            description: "The format its fields are read from: html by CSS selector, json by JSON Pointer, xml by XPath."
+            type: string
+            enum: [html, json, xml]
+          namespaces:
+            description: The namespace each prefix of an xml field's XPath stands for; empty otherwise.
+            type: array
+            items:
+              type: object
+              additionalProperties: false
+              required: [prefix, uri]
+              properties: { prefix: { type: string }, uri: { type: string } }
+          links:
+            description: A CEL list of further requests to make from each page, over page and record; null for none.
             type: [string, "null"]
           handler:
             description: The handler key the page is given to; null to only classify the page.
@@ -139,35 +161,35 @@ schema:
           parent:
             description: The name of a field of the same page type that holds this one as a record read from each of its matches, one level deep; null for a top-level field.
             type: [string, "null"]
-          selector: { type: string, description: "The CSS selector locating the value, relative to each match of the parent." }
+          selector: { type: string, description: "The CSS selector (html), JSON Pointer (json) or XPath (xml) locating the value, relative to each match of the parent; empty in json for the document or item itself." }
           type:
-            description: What to read - text, html, attr (an attribute as written), url (an attribute as an absolute address), number or integer.
+            description: "What to read, among those of the page type's format - html: text, html, attr (an attribute as written), url (an attribute as an absolute address), number, integer; json: text, number, integer, boolean, timestamp, url, any; xml: text, number, integer, boolean, timestamp, url, xml."
             type: string
-            enum: [text, html, attr, url, number, integer]
+            enum: [text, html, attr, url, number, integer, boolean, timestamp, xml, any]
           attr:
-            description: The attribute to read for attr and url; null otherwise.
+            description: The attribute an html field reads for attr and url; null otherwise.
             type: [string, "null"]
           many: { type: boolean, description: Whether to read every match as a list. }
           nullable: { type: boolean, description: "Whether the value may be missing, read as null." }
 ---
-# One field, as the answer wrote it, as the definition's Html field: a url or
-# attr read needs its attribute, every other type has none; a repeating field
-# is never nullable.
+# One field, as the answer wrote it, as a field of its page type's format: the
+# selector under the name that format gives it, an attribute only on an html url
+# or attr read, and `nullable` beside `many` for json alone.
 kind: Telo.Function
 metadata:
   name: fieldOf
-  description: Builds a definition's field from an answer's record, leaving out what the field leaves unset.
+  description: Builds a definition's field from an answer's record, leaving out what its format does not take.
 params:
   - { name: row, schema: { type: object, additionalProperties: true } }
+  - { name: format, schema: { type: string } }
 returns: { schema: { type: object, additionalProperties: true } }
 body: !cel >-
-  compact({
-    'selector': row.selector,
+  merge({format == 'html' ? 'selector' : format == 'json' ? 'pointer' : 'select': row.selector}, compact({
     'type': row.type,
-    'attr': row.type == 'attr' || row.type == 'url' ? row.attr : null,
-    'many': row.many ? true : null,
-    'nullable': row.nullable && !row.many ? true : null
-  })
+    'attr': format == 'html' && (row.type == 'attr' || row.type == 'url') ? row.attr : null,
+    'many': row.many,
+    'nullable': row.nullable && (format == 'json' || !row.many)
+  }))
 ---
 # A field with fields beneath it is a record read from each of its matches, so it
 # has no type of its own.
@@ -177,15 +199,15 @@ metadata:
   description: Builds a definition's record field from an answer's record and the records placed under it.
 params:
   - { name: row, schema: { type: object, additionalProperties: true } }
+  - { name: format, schema: { type: string } }
   - { name: children, schema: { type: array, items: { type: object, additionalProperties: true } } }
 returns: { schema: { type: object, additionalProperties: true } }
 body: !cel >-
-  compact({
-    'selector': row.selector,
-    'many': row.many ? true : null,
-    'nullable': row.nullable && !row.many ? true : null,
-    'fields': children.transformMapEntry(i, c, {c.name: Self.fieldOf(c)})
-  })
+  merge({format == 'html' ? 'selector' : format == 'json' ? 'pointer' : 'select': row.selector}, compact({
+    'many': row.many,
+    'nullable': row.nullable && (format == 'json' || !row.many),
+    'fields': children.transformMapEntry(i, c, {c.name: Self.fieldOf(c, format)})
+  }))
 ---
 kind: Telo.Definition
 metadata:
@@ -316,9 +338,10 @@ kind: Telo.Definition
 metadata:
   name: SiteProposer
   description: >-
-    Proposes how to crawl a website by asking a language model, given the
-    instructions, the handlers on offer and sample pages with their markup: the
-    page types, the fields each reads, the link rules and the scope. Answers a
+    Proposes how to crawl a website or an API, whether it answers HTML, JSON or
+    XML, by asking a language model, given the instructions, the handlers on offer
+    and sample pages with an excerpt of each: the page types, the fields each reads,
+    the further requests and link rules, and the scope. Answers a
     candidate definition and the problems found in what the model wrote; given the
     problems of an earlier candidate it repairs it. Fails with the model's own
     error code, naming what to fix.
@@ -333,7 +356,7 @@ throws:
       displayMessage: The AI model's account is out of quota. Check the account's credit or plan, then try again.
     ERR_MODEL_CONTEXT_TOO_LONG:
       description: The instructions, handlers and sample pages do not fit the model's context window.
-      displayMessage: The sample pages are more than the AI model can read at once. Lower samples or maxMarkupLength of the proposal, or shorten the instructions.
+      displayMessage: The sample pages are more than the AI model can read at once. Lower samples or maxExcerptLength of the proposal, or shorten the instructions.
     ERR_MODEL_CONTENT_REFUSED:
       description: The provider's content policy refused the sample pages or the instructions.
       displayMessage: The AI provider refused to read the sample pages on its content policy. Change the instructions or the sample pages, or choose a model with a different policy.
@@ -363,7 +386,7 @@ throws:
       displayMessage: The AI endpoint answered with something that is not a model response. Check the model's base URL points at the provider's API.
     ERR_AI_STRUCTURED_OUTPUT_INVALID:
       description: Every answer of the model, in each attempt, was not the requested shape.
-      displayMessage: The AI model's answer was never in the requested shape. Raise the model's maxTokens, lower samples or maxMarkupLength of the proposal, or choose a more capable model.
+      displayMessage: The AI model's answer was never in the requested shape. Raise the model's maxTokens, lower samples or maxExcerptLength of the proposal, or choose a more capable model.
 inputType: !ref SiteProposerInput
 outputType: !ref SiteProposerOutput
 schema:
@@ -393,16 +416,19 @@ resources:
         value: !cel >-
           'Instructions:\n' + inputs.instructions +
           '\n\nThe site, as its owner fixed it (keep its name and seeds):\n' + json(inputs.site) +
-          '\n\nHandlers a page type may name, each with the JSON Schema of the record it is given (null when it takes none):\n' + json(inputs.handlers) +
+          '\n\nHandlers a page type may name, each with the JSON Schema of the record it is given (null when it is given none):\n' + json(inputs.handlers) +
           '\n\nSample pages:\n\n' +
           inputs.samples.transformList(i, s,
-            '### Page ' + string(i + 1) + ': ' + s.url + '\nStatus: ' + string(s.status) +
+            '### Page ' + string(i + 1) + ': ' + s.url +
+            (s.request == null ? '' : '\nRequested with a ' + s.request.contentType + ' body: ' + json(s.request.body)) +
+            '\nStatus: ' + string(s.status) +
+            '\nMedia type: ' + (s.mediaType == null ? 'none' : s.mediaType) +
             '\nPage type matched: ' + (s.pageType == null ? 'none' : s.pageType) +
             '\nLinks kept: ' + string(size(s.followed)) + ', dropped: ' + string(s.dropped) +
-            (size(s.followed) > 0 ? '\nKept: ' + s.followed.join(' ') : '') +
+            (size(s.followed) > 0 ? '\nKept: ' + s.followed.transformList(j, u, j < 50, u).join(' ') : '') +
             (has(s.record) ? '\nRecord read: ' + json(s.record) : '') +
             (has(s.error) ? '\nCould not be read: ' + s.error.code + ' ' + s.error.message : '') +
-            '\nMarkup:\n' + (s.markup == null ? '(a file)' : s.markup)).join('\n\n') +
+            '\nContent:\n' + (s.excerpt == null ? '(a file)' : s.excerpt)).join('\n\n') +
           (inputs.previous == null ? '' :
             '\n\nYour previous answer became this definition:\n' + json(inputs.previous.site) +
             '\n\nIt failed with these problems; correct them:\n' +
@@ -416,35 +442,73 @@ resources:
               schema: !ref SiteAnswer
             inputs:
               system: >-
-                You set up a web crawler for one website. A site definition says where
-                the crawl starts, which URLs it may fetch, how links are followed and
-                what to read from each kind of page. You are given the instructions of
-                the person who runs the crawler, the site as they fixed it, the handlers
-                you may name with the JSON Schema of the record each takes, and pages
-                sampled from the site: each with its address, its status, the page type
-                the current rules matched, the links they kept and dropped, the record
-                read from it and its markup reduced to the elements, text and
-                attributes a selector can read. When an earlier attempt is given, its
-                problems come with it; fix every one without losing what already works.
+                You set up a web crawler for one website or API. A site definition says
+                where the crawl starts, which addresses it may fetch, how further pages
+                are reached and what to read from each kind of page. You are given the
+                instructions of the person who runs the crawler, the site as they fixed
+                it, the handlers you may name with the JSON Schema of the record each
+                takes, and pages sampled from the site: each with its address, its
+                status, its media type, the page type the current rules matched, the
+                links they kept and dropped (at most 50 kept ones are listed), the
+                record read from it and its content - HTML reduced to the elements,
+                text and attributes a selector can read, JSON with long lists and texts
+                cut short. When an earlier attempt is given, its problems come with it;
+                fix every one without losing what already works.
 
 
                 Answer one definition in the shape requested. Write each page type for
                 a kind of page the instructions ask for: its urls are RE2 patterns over
                 the page address (anchor them to what tells the pages apart, not the
-                whole site), its selector a CSS selector present on those pages and
-                absent from the others, and its handler one of the handler keys given,
-                never another; null when the pages are only to be recognised. List page
-                types most specific first, because the first that matches a page wins.
-                Give each page type's fields so that the record they read satisfies the
-                record schema of its handler: every property it requires, named alike,
-                of the type it declares. A field's selector must match elements in the
-                markup shown; a field nested under a parent runs relative to each match
-                of the parent, so write a selector for a descendant, and nest one level
-                at most. Use many for a repeated value and nullable only for a value
-                some pages lack. Set maxDepth, include and exclude to keep the crawl on
-                the pages the instructions want, and linkSelector and linkFollow only
-                when the default of every anchor needs narrowing. Never invent a
-                selector that the sample markup does not support.
+                whole site), its selector a CSS selector present on those HTML pages and
+                absent from the others, or null, and its handler one of the handler keys
+                given, never another; null when the pages are only to be recognised or
+                read for their links. List page types most specific first, because the
+                first that matches a page wins.
+
+
+                A page type's extraction says what its fields are read from: html with a
+                CSS selector, json with a JSON Pointer such as /order/total, xml with an
+                XPath 1.0 expression whose prefixes are listed in its namespaces. In the
+                definition a json field's selector is its pointer and an xml field's its
+                select. A field nested under a parent is read relative to each match of
+                the parent - in JSON its pointer starts from that item, not from the
+                document - and fields nest one level at most. Use many for a repeated
+                value; in JSON the pointer then names the list itself. A JSON pointer is the
+                empty text when the document, or the item a field is nested under, is
+                itself the value: an API that answers a bare list is read by a field with
+                an empty selector and many. Use nullable only
+                for a value some pages lack; a JSON list some pages leave out is both
+                many and nullable. A page type whose pages are not HTML and that reads no
+                field must list their mediaTypes.
+
+
+                links is a CEL expression answering a list of further requests, over page
+                and record (the fields the page type reads): each item is an address as
+                text, relative ones resolving against the page, or a map such as
+                {'url': '/files/' + f.id, 'text': f.name}. An API states ids, not links,
+                so build the addresses, for example record.items.map(i, '/items/' + i.id).
+                When a listing states its total, name every further page from the first
+                one with range(), and in that case only when record.offset == 0 or the
+                like. A page type may read fields for its links whatever its handler
+                takes; a handler listed with record null is not given them. Give the
+                fields of a page type with a handler that takes a record so that they
+                satisfy its record schema: every property it requires, named alike, of
+                the type it declares.
+
+
+                Write only what a sample shows. Leave a page you have not seen yet
+                without fields and handler: once your links reach it, it is shown to you
+                next. When an address is an API but its sample is HTML, write its page
+                type with urls and a JSON media type: the next sample is then its JSON.
+                Write a body in a link, as {'url': u, 'body': {...}}, only for a read -
+                never for anything that changes data - and only to an address the seed
+                requests of the site name.
+
+
+                Set maxDepth, include and exclude to keep the crawl on the pages the
+                instructions want, and linkSelector and linkFollow only when the default
+                of every HTML anchor needs narrowing. Never invent a selector or pointer
+                that the sample content does not support.
               prompt: !cel "steps.prompt.result"
             retry:
               attempts: !cel "self.?retry.attempts.orValue(2)"
@@ -511,15 +575,22 @@ resources:
               }),
               'pageTypes': a.pageTypes.map(p, compact({
                 'name': p.name,
-                'match': size(p.urls) == 0 && p.selector == null ? null : compact({
+                'match': size(p.urls) == 0 && size(p.mediaTypes) == 0 && p.selector == null ? null : compact({
                   'urls': size(p.urls) > 0 ? p.urls : null,
+                  'mediaTypes': size(p.mediaTypes) > 0 ? p.mediaTypes : null,
                   'selector': p.selector
                 }),
-                'extract': !steps.tops.result.exists(f, f.pageType == p.name) ? null : {
+                'extract': !steps.tops.result.exists(f, f.pageType == p.name) ? null : compact({
+                  'kind': {'html': 'Html.Extraction', 'json': 'Json.Extraction', 'xml': 'Xml.Extraction'}[p.extraction],
+                  'namespaces': p.extraction == 'xml' && size(p.namespaces) > 0
+                    ? p.namespaces.transformList(i, n, p.namespaces.transformList(j, m, m.prefix == n.prefix, j)[0] == i, n)
+                        .transformMapEntry(i, n, {n.prefix: n.uri})
+                    : null,
                   'fields': steps.tops.result.filter(f, f.pageType == p.name).transformMapEntry(i, f,
                     cel.bind(kids, steps.placed.result.filter(c, c.pageType == p.name && c.parent == f.name),
-                      {f.name: size(kids) > 0 ? Self.recordOf(f, kids) : Self.fieldOf(f)}))
-                },
+                      {f.name: size(kids) > 0 ? Self.recordOf(f, p.extraction, kids) : Self.fieldOf(f, p.extraction)}))
+                }),
+                'links': p.links,
                 'handler': p.handler
               }))
             }))

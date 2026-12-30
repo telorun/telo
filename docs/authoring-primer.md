@@ -3417,7 +3417,7 @@ list `!ref CrawlStore.stack` in `targets:`), `userAgent` (required),
 `statuses`, `maxBodyBytes`, `maxLinksPerPage`, `concurrency`, `timeout`,
 `retry`, `onDead`, `runHistoryLimit`. Each website is a `Crawl.Site` naming it
 (`crawler: !ref crawler`, `name` unique per crawler): `seeds`
-`{ urls, sitemaps, sitemapsFromRobots }`, `scope`, `maxDepth`, `maxPages`,
+`{ urls, sitemaps, sitemapsFromRobots, requests }`, `scope`, `maxDepth`, `maxPages`,
 `politeness` (only tightens the crawler's), `links` `{ selector, follow,
 filter, inputs, maxFilterCalls }` (`follow` CEL over `link`, a `Telo.Url`,
 `page` and `pageType`; `filter` a `Telo.Operation` given `links`
@@ -3428,12 +3428,14 @@ most `maxFilterCalls` times a run; a failing filter dead-letters the page as
 fetched through, with its proxy; else the crawler's `fetch.client`),
 `credential` (an `Http.Credential` replacing the client's own),
 `schedule.every` and `pageTypes` — an ordered list, first match wins, each
-`{ name, match: { urls, selector, when }, extract?, handler? }`: `handler` is a
+`{ name, match: { urls, mediaTypes, selector, when }, extract?, links?, handler? }`: `handler` is a
 `Telo.Operation` whose `inputType` takes `page` (`$ref: "telo:Crawl/Page"`:
-`id`, `site`, `pageType`, `url`, `document`, `depth`, …; delivery is at least
+`id`, `url`, `mediaType`, `body`, `document`, …; delivery is at least
 once, so write by `page.id`), and `record` too when `extract` (an inline
-`Html.Extraction`) is given — `telo check` holds the extraction's fields to that
-`record`. Only HTML is a page; another response is a file, identified from
+`Html.Extraction`, `Json.Extraction` or `Xml.Extraction`) is given, its fields
+held to that `record`. `links` is a CEL list over `page` and `record` of further
+addresses. HTML is a page; another response is one when a page type reads its
+media type, and each is also a file, identified from
 its first 4 KiB and kept per site — `Crawl.ListFiles` (`crawler:`; `{ name,
 mediaTypes?, gone?, cursor?, limit? }` → `{ files, total, next? }`, `mediaTypes`
 taking ranges like `image/*`) lists them as `Crawl.File`. Run a
@@ -3469,8 +3471,8 @@ SAVED SITES: the same site is also data, a `Crawl.SiteDefinition`, saved while
 the app runs. `Crawl.Crawler` then lists the keys a saved site may name —
 `handlers`, `linkFilters`, `credentials`, `clients`, `renderers`, `proposers` — and a
 definition writes the key where a declared site writes a `!ref` (`handler:
-article`, `links.filter: noise`, `client: residential`), `extract: { fields }`
-for an extraction and its CEL (`links.follow`, `match.when`) as a string.
+article`, `links.filter: noise`, `client: residential`), `extract: { kind: Html.Extraction, fields }`
+for an extraction and its CEL (`links`, `links.follow`, `match.when`) as a string.
 `Crawl.SaveSite` (`{ actor, site, expectedRevision? }` → `{ site, revision,
 changed }`; without `expectedRevision` it only creates) stores an immutable
 revision, judged as `telo check` judges a declared site and refused as

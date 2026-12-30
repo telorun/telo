@@ -284,8 +284,8 @@ steps:
           unsaved: confirm
           afterSubmit: close
           fields:
-            - { type: input, property: text, label: { text: Task, context: null, lang: und, computed: false }, description: null, labels: [], control: auto }
-            - { type: input, property: dueOn, label: { text: dueOn, context: null, lang: und, computed: false }, description: null, labels: [], control: auto }
+            - { type: input, allowBlank: false, property: text, label: { text: Task, context: null, lang: und, computed: false }, description: null, labels: [], control: auto }
+            - { type: input, allowBlank: false, property: dueOn, label: { text: dueOn, context: null, lang: und, computed: false }, description: null, labels: [], control: auto }
           picker: input
         edit:
           record:

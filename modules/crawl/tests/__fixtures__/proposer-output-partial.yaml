@@ -1,0 +1,34 @@
+# A proposer declaring only part of the candidate it answers.
+kind: Telo.Application
+metadata: { name: CrawlProposerOutputPartial, version: 1.0.0 }
+imports: { Crawl: ../../, Stack: ./memory-stack }
+targets:
+  - !ref Stack.stack
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: shop
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: AcmeBot/1.0
+timeout: 10s
+retry: { attempts: 0 }
+proposers:
+  rules:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        properties: { site: { type: object }, instructions: { type: string }, handlers: { type: object }, samples: { type: array }, previous: {} }
+    outputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        required: [site, issues]
+        properties:
+          site: { type: object, properties: { pageTypes: { type: array } } }
+          issues: { type: array, items: { $ref: "telo:Crawl/Issue" } }
+    steps: []
+    outputs: { site: { pageTypes: [] }, issues: [] }

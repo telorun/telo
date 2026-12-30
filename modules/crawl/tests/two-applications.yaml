@@ -9,7 +9,8 @@ metadata:
     live a save naming it is refused naming that build and the saved site is
     flagged invalid, and once that build's catalog lapses the save is accepted;
     a site the crawler application declares is read-only here until its claim
-    lapses after that application stops. The files the crawler application
+    lapses after that application stops. A request body is refused here as by
+    the crawler application, which lets saved sites send none. The files the crawler application
     found are listed here by media type.
 imports:
   Crawl: ../
@@ -125,7 +126,7 @@ steps:
               urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"]
             maxPages: 50
             pageTypes:
-              - { name: post, extract: { fields: { title: { selector: h1, type: text } } }, handler: article }
+              - { name: post, extract: { kind: Html.Extraction, fields: { title: { selector: h1, type: text } } }, handler: article }
     catch:
       - name: refusedError
         value: !cel >-
@@ -159,6 +160,15 @@ steps:
   - name: published
     retry: { attempts: 120, initialDelay: 250, factor: 1, jitter: none }
     invoke: !ref fullPublished
+  - name: barred
+    try:
+      - name: saveBody
+        invoke: !ref save
+        inputs:
+          actor: { kind: user, id: ada }
+          site: { name: search, seeds: { requests: [{ url: !interpolate "http://127.0.0.1:${{ ports.http }}/search", body: { q: x } }] } }
+    catch:
+      - { name: barredError, value: !cel "[error.code, error.data.issues.map(i, [i.pointer, i.code])]" }
   - name: saved
     invoke: !ref save
     inputs:
@@ -168,7 +178,7 @@ steps:
         seeds:
           urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"]
         pageTypes:
-          - { name: post, extract: { fields: { title: { selector: h1, type: text } } }, handler: article }
+          - { name: post, extract: { kind: Html.Extraction, fields: { title: { selector: h1, type: text } } }, handler: article }
   - name: activated
     invoke: !ref activate
     inputs: { actor: { kind: user, id: ada }, name: blog, revision: 1 }
@@ -218,18 +228,20 @@ steps:
           urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"]
         maxPages: 50
         pageTypes:
-          - { name: post, extract: { fields: { title: { selector: h1, type: text } } }, handler: article }
+          - { name: post, extract: { kind: Html.Extraction, fields: { title: { selector: h1, type: text } } }, handler: article }
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:
       actual:
         pdfs: !cel "[steps.pdfs.result.total, steps.pdfs.result.files.map(f, [f.url.endsWith('/report.pdf'), f.mediaType])]"
+        barred: !cel "steps.barredError.result"
         readOnly: !cel "steps.readOnlyError.result"
         savedShop: !cel "[steps.savedShop.result.revision, steps.savedShop.result.changed]"
         elsewhere: !cel "steps.elsewhereError.result"
         accepted: !cel "[steps.accepted.result.revision, steps.accepted.result.changed]"
       expected:
         pdfs: [1, [[true, application/pdf]]]
+        barred: [ERR_CRAWL_SITE_INVALID, [[/site/seeds/requests/0/body, CRAWL_REQUEST_BODY_NOT_ALLOWED]]]
         readOnly: ERR_CRAWL_SITE_READ_ONLY
         savedShop: [1, true]
         elsewhere: [ERR_CRAWL_SITE_NOT_ACTIVE, declaredElsewhere]

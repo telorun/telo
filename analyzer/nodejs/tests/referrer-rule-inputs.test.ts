@@ -251,6 +251,59 @@ ${panel("panel", `
     expect(found.find(({ resource }) => resource === "panel")!.message).toContain("called through App.Panel/panel");
   });
 
+  it("judges a knob in a list held by an entry of a map, by what that entry's slot passes, and binds the list's entries resolved", async () => {
+    const found = await findings(`---
+kind: Telo.Definition
+metadata: { name: Rack }
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    bays:
+      type: object
+      properties:
+        fixed: { type: object, properties: { shape: { x-telo-ref: { kind: Telo.Type, use: schema } }, knobs: { type: array, items: { x-telo-ref: { kind: Self.Knob, use: call, passes: { shape: 4/spare } } } } } }
+      additionalProperties:
+        type: object
+        additionalProperties: false
+        properties:
+          shape: { x-telo-ref: { kind: Telo.Type, use: schema } }
+          knobs: { type: array, items: { x-telo-ref: { kind: Self.Knob, use: call, passes: { shape: 2/shape } } } }
+    spare: { x-telo-ref: { kind: Telo.Type, use: schema } }
+  x-telo-resource-rules:
+    - resolve: [/bays, /bays/*/knobs]
+      in: /bays/*/knobs
+      condition: !cel "this.property != 'title'"
+      code: RACK_TITLED
+      message: enters the title.
+---
+kind: App.Knob
+metadata: { name: titled }
+property: title
+---
+kind: App.Rack
+metadata: { name: rack }
+spare: !ref Item
+bays:
+  "a.b":
+    shape: !ref ItemDraft
+    knobs:
+      - !ref titled
+      - { kind: App.Knob, property: blocked }
+  # A key the map declares is that property, never a map value.
+  fixed:
+    shape: !ref ItemDraft
+    knobs: [{ kind: App.Knob, property: blocked }]
+`, {}, "", [1, 2, 3]);
+    const placed = found.filter(({ resource }) => resource === "rack").map(({ code, rule, path }) => ({ code, rule, path }));
+    expect(placed.sort((a, b) => String(a.path).localeCompare(String(b.path)))).toEqual([
+      { code: "RESOURCE_RULE_VIOLATED", rule: "RACK_TITLED", path: 'bays["a.b"].knobs[0]' },
+      { code: "REFERRER_RULE_VIOLATED", rule: "KNOB_UNKNOWN", path: 'bays["a.b"].knobs[1]' },
+    ]);
+  });
+
   it.each([
     ["inputs.shpae", { knobCondition: "has(inputs.shpae)" }],
     ["inputs.bin.shapes.edi", { dialRule: `in: /dials\n      resolveInputs: [/bin]\n      condition: !cel "has(inputs.bin.shapes.edi)"` }],

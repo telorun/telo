@@ -1,0 +1,251 @@
+kind: Telo.Application
+metadata:
+  name: CrawlReadsAnyFormat
+  version: 1.0.0
+  description: >-
+    One handler takes the same typed record from an HTML page, JSON sent as
+    application/json or under a vendor's type, and XML; a CSV price list links
+    to a page per row and reaches its handler whole; and a kind of another
+    module reads a format crawl knows nothing of, its integers fit for
+    arithmetic in links. Only an HTML page has nodes, and a JSON
+    response its page type's condition turns away is a file. A request asks for the
+    types of the page types matching its address by a written pattern, so an
+    endpoint that negotiates answers its JSON, and for HTML otherwise.
+imports:
+  Crawl: ../
+  Stack:
+    source: ./__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  Html: ../../html
+  Json: ../../json
+  Xml: ../../xml
+  Csv: ../../csv-codec
+  Lines: ./__fixtures__/line-extraction
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Server: ../../http-server
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref Stack.stack
+  - !ref appSchema
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+# What a request asked for, and what a handler was given.
+kind: SQLite.Table
+metadata: { name: events }
+table: events
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  kind: { type: text, nullable: false }
+  what: { type: text, nullable: false }
+  detail: { type: text, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref events]
+---
+kind: Telo.Sequence
+metadata: { name: record }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [kind, what, detail]
+    properties: { kind: { type: string }, what: { type: string }, detail: { type: string } }
+steps:
+  - name: insert
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs:
+      sql: !sql "INSERT INTO events (kind, what, detail) VALUES (${{ inputs.kind }}, ${{ inputs.what }}, ${{ inputs.detail }})"
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: TestBot
+politeness: { delay: 0s }
+timeout: 10s
+retry: { attempts: 0 }
+---
+kind: Telo.Sequence
+metadata: { name: take }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [record, page]
+    properties:
+      record:
+        type: object
+        required: [title, count]
+        properties: { title: { type: string }, count: { type: integer } }
+      page: { $ref: "telo:Crawl/Page" }
+steps:
+  - name: save
+    invoke: !ref record
+    inputs:
+      kind: record
+      what: !cel "inputs.page.url.path"
+      detail: !cel "[inputs.record.title, string(inputs.record.count + 1), inputs.page.mediaType, string(size(inputs.page.document.nodes) > 0)].join('|')"
+---
+kind: Telo.Sequence
+metadata: { name: keep }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [page], properties: { page: { $ref: "telo:Crawl/Page" } } }
+steps:
+  - name: save
+    invoke: !ref record
+    inputs:
+      kind: body
+      what: !cel "inputs.page.url.path"
+      detail: !cel "string(inputs.page.body) + '|' + string(size(inputs.page.document.nodes) > 0)"
+---
+kind: Crawl.Site
+metadata: { name: formats }
+crawler: !ref crawler
+name: formats
+seeds:
+  urls:
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/item.html"
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/item.json"
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/item.v2"
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/item.xml"
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/prices.csv"
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/readings/1"
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/negotiated"
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/empty"
+pageTypes:
+  # Without `urls` it takes a CSV that arrives and never asks for one.
+  - name: prices
+    match: { mediaTypes: [text/csv] }
+    links: !cel "Csv.parse(string(page.body)).map(r, '/products/' + r.sku)"
+    handler: !ref keep
+  - name: product
+    match: { urls: ["/products/"], mediaTypes: [application/json], when: !cel "page.url.path != '/products/9'" }
+    handler: !ref keep
+  - name: jsonItem
+    match: { urls: ["/item\\.(json|v2)$", "/negotiated$"] }
+    extract:
+      kind: Json.Extraction
+      fields: { title: { pointer: /item/title, type: text }, count: { pointer: /item/count, type: integer } }
+    handler: !ref take
+  - name: xmlItem
+    match: { urls: ["/item\\.xml$"] }
+    extract:
+      kind: Xml.Extraction
+      namespaces: { a: "urn:acme:items" }
+      fields: { title: { select: "/a:item/a:title", type: text }, count: { select: "/a:item/@count", type: integer } }
+    handler: !ref take
+  - name: htmlItem
+    match: { urls: ["/item\\.html$"] }
+    extract:
+      kind: Html.Extraction
+      fields: { title: { selector: h1, type: text }, count: { selector: ".count", type: integer } }
+    handler: !ref take
+  - name: reading
+    match: { urls: ["/readings/[0-9]+$"] }
+    extract: { kind: Lines.Extraction, fields: { title: { line: meter, type: text }, count: { line: next, type: integer } } }
+    links: !cel "record.count > 0 ? ['/readings/' + string(record.count + 1)] : []"
+    handler: !ref take
+  - { name: empty, match: { urls: ["/empty$"] }, handler: !ref keep }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: site }
+    routes:
+      - request:
+          path: /item.html
+          method: GET
+          schema: { headers: &accept { type: object, required: [accept], properties: { accept: { type: string } }, additionalProperties: true } }
+        handler: !ref record
+        inputs: { kind: accept, what: /item.html, detail: !cel "request.headers.accept" }
+        returns:
+          - { status: 200, content: { text/html: { body: "<html><body><h1>Lamp</h1><p class=\"count\">3</p></body></html>" } } }
+      - request: { path: /item.json, method: GET, schema: { headers: *accept } }
+        handler: !ref record
+        inputs: { kind: accept, what: /item.json, detail: !cel "request.headers.accept" }
+        returns: [{ status: 200, content: { application/json: { body: { item: { title: Lamp, count: 3 } } } } }]
+      - request: { path: /item.v2, method: GET }
+        returns: [{ status: 200, content: { application/vnd.acme.v2+json: { body: "{\"item\":{\"title\":\"Lamp\",\"count\":3}}" } } }]
+      - request: { path: /item.xml, method: GET }
+        returns:
+          - { status: 200, content: { application/xml: { body: "<i:item xmlns:i=\"urn:acme:items\" count=\"3\"><i:title>Lamp</i:title></i:item>" } } }
+      - request: { path: /prices.csv, method: GET }
+        returns: [{ status: 200, content: { text/csv: { body: "sku,price\n7,1.50\n9,2.50\n" } } }]
+      - request: { path: "/products/{sku}", method: GET, schema: { params: { type: object, required: [sku], properties: { sku: { type: string } } } } }
+        returns: [{ status: 200, content: { application/json: { body: !cel "'{\"sku\":\"' + request.params.sku + '\"}'" } } }]
+      - request: { path: "/readings/{id}", method: GET, schema: { params: { type: object, required: [id], properties: { id: { type: integer } } } } }
+        returns:
+          - status: 200
+            content:
+              application/x-acme-lines:
+                body: !cel "'meter: North\\nnext: ' + (request.params.id < 2 ? string(request.params.id) : '0') + '\\n'"
+      # HTML for a browser, JSON for a client asking for it.
+      - request: { path: /negotiated, method: GET, schema: { headers: *accept } }
+        returns:
+          - status: 200
+            when: !cel "request.headers.accept.contains('application/json')"
+            content: { application/json: { body: "{\"item\":{\"title\":\"Desk\",\"count\":1}}" } }
+          - { status: 200, content: { text/html: { body: "<html><body>Desk</body></html>" } } }
+      - request: { path: /empty, method: GET }
+        returns: [{ status: 200, content: { text/html: { body: "" } } }]
+  - kind: Server.Server
+    metadata: { name: siteServer }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref site }]
+targets:
+  - !ref siteServer
+steps:
+  - { name: run, invoke: { kind: Crawl.CrawlSite, crawler: !ref crawler }, inputs: { name: formats } }
+  - name: events
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT kind, what, detail FROM events ORDER BY kind, what" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        accept: !cel "steps.events.result.rows.filter(r, r.kind == 'accept').map(r, [r.what, r.detail])"
+        records: !cel "steps.events.result.rows.filter(r, r.kind == 'record').map(r, [r.what, r.detail])"
+        bodies: !cel "steps.events.result.rows.filter(r, r.kind == 'body').map(r, [r.what, r.detail])"
+        counts: !cel "[steps.run.result.handled, steps.run.result.extracted, steps.run.result.identified, steps.run.result.failed]"
+      expected:
+        accept:
+          - [/item.html, "text/html, application/xhtml+xml, */*;q=0.8"]
+          - [/item.json, "application/json, */*;q=0.1"]
+        records:
+          - [/item.html, "Lamp|4|text/html|true"]
+          - [/item.json, "Lamp|4|application/json|false"]
+          - [/item.v2, "Lamp|4|application/vnd.acme.v2+json|false"]
+          - [/item.xml, "Lamp|4|application/xml|false"]
+          - [/negotiated, "Desk|2|application/json|false"]
+          - [/readings/1, "North|2|application/x-acme-lines|false"]
+          - [/readings/2, "North|1|application/x-acme-lines|false"]
+        bodies:
+          - [/empty, "|true"]
+          - [/prices.csv, "sku,price\n7,1.50\n9,2.50\n|false"]
+          - [/products/7, "{\"sku\":\"7\"}|false"]
+        counts: [10, 7, 1, 0]
+---
+# A directory of its own per execution, for the SQLite stack's ready store.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

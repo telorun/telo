@@ -143,6 +143,7 @@ describe("what the elements of two alternating groups cost", () => {
       shapeOf: () => undefined,
       // Reads the cell it judges, and refuses none.
       refusedByOwnKeywords: (_node, value) => Object.values(value as object).includes("refused"),
+      isType: () => false,
     };
     const condition = "group.all(g, g.flag == 1)";
     expect(reads(800, condition, typing)).toBeLessThanOrEqual(2.2 * reads(400, condition, typing));

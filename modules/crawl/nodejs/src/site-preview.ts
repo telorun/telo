@@ -11,21 +11,47 @@ import {
   type ResourceContext,
   type UrlValue,
 } from "@telorun/sdk";
-import { extractFields, type Parsed } from "@telorun/html";
+import type { Parsed } from "@telorun/html";
 import { hostOf } from "./crawl-scope.js";
 import type { PacingBase } from "./crawl-state.js";
-import { urlKeyOf } from "./crawl-identity.js";
+import { requestKeyOf, type CrawlRequest } from "./crawl-identity.js";
 import type { Crawler } from "./crawler-controller.js";
-import type { PreparedSite } from "./declared-site.js";
-import { ERR_CRAWL_EXTRACTION_FAILED, ERR_CRAWL_FETCH_FAILED, ERR_CRAWL_PAGE_DISALLOWED, ERR_CRAWL_PAGE_TOO_LARGE, ERR_CRAWL_RENDER_FAILED, ERR_CRAWL_ROBOTS_UNREACHABLE, recordedUrl, selectorOf, statusFailure } from "./failure-records.js";
+import type { PreparedSite, SeedRequest } from "./declared-site.js";
+import {
+  cut,
+  ERR_CRAWL_EXTRACTION_FAILED,
+  ERR_CRAWL_FETCH_FAILED,
+  ERR_CRAWL_LINKS_FAILED,
+  ERR_CRAWL_PAGE_DISALLOWED,
+  ERR_CRAWL_PAGE_MALFORMED,
+  ERR_CRAWL_PAGE_TOO_LARGE,
+  ERR_CRAWL_RENDER_FAILED,
+  ERR_CRAWL_ROBOTS_UNREACHABLE,
+  FOREIGN_TEXT_MAX,
+  recordedUrl,
+  statusFailure,
+} from "./failure-records.js";
+import { isHtml, isText } from "./media-types.js";
 import { PageCost } from "./page-cost.js";
-import { offeredLinks, pageTypeOf } from "./page-reading.js";
-import { reducedMarkup } from "./preview-markup.js";
-import { abandonBody, readBody } from "./response-body.js";
-import { handlerRecord } from "./site-catalog.js";
+import { excerptOf, shortened } from "./page-excerpt.js";
+import {
+  builtLinks,
+  linkBase,
+  LinksFailure,
+  noDocument,
+  offeredLinks,
+  pageTypeOf,
+  readRecord,
+  type BuiltLinks,
+  type Link,
+  type OfferedLink,
+} from "./page-reading.js";
+import { fileNameOf, type ReadBytes } from "./response-body.js";
+import { handlerRecord, requestBodyIssues, type Catalog } from "./site-catalog.js";
+import { requestContent } from "./request-body.js";
 import type { Issue, SiteDefinition } from "./site-definition.js";
-import { HTML_TYPES, REDIRECTS, RobotsReader, routeOf, statusAccepted, type Route } from "./site-fetch.js";
-import { clientAnswerOf, requestPage, type PageResponse } from "./site-render.js";
+import { RobotsReader, routeOf, statusAccepted, type Route } from "./site-fetch.js";
+import { clientAnswerOf, isRedirect, requestPage, type PageResponse } from "./site-render.js";
 import { inputIssues } from "./save-site-controller.js";
 
 type Dispatch = (inputs: Record<string, unknown>, invokeCtx?: InvokeContext) => Promise<unknown>;
@@ -35,9 +61,8 @@ interface Callable {
 
 /** Pages one preview fetches at most. */
 export const PREVIEW_SAMPLE_LIMIT = 20;
-/** The markup a sample answers is cut at this many code points unless asked otherwise. */
-export const DEFAULT_MARKUP_LENGTH = 20_000;
-const EXTRACTION_FAILURES = new Set(["ERR_HTML_FIELD_MISSING", "ERR_HTML_FIELD_CONVERSION", "ERR_HTML_NOT_SERIALIZABLE"]);
+/** The excerpt a sample answers is cut at this many code points unless asked otherwise. */
+export const DEFAULT_EXCERPT_LENGTH = 20_000;
 
 /** What a preview is asked, as plain JSON. */
 export interface PreviewInput {
@@ -46,19 +71,32 @@ export interface PreviewInput {
   samples?: number;
   /** Pages sampled first; omitted, the site's seed pages. */
   urls?: string[];
-  maxMarkupLength?: number;
+  /** Requests with a body sampled first, after `urls`. */
+  requests?: PreviewRequestInput[];
+  maxExcerptLength?: number;
+}
+
+/** A request with a body as a preview is given one, as `Crawl.SeedRequest`. */
+export interface PreviewRequestInput {
+  url: string;
+  body: unknown;
+  contentType?: string;
 }
 
 /** One page a preview fetched, as `Crawl.PreviewSample`. */
 export interface PreviewSample {
   url: string;
+  /** The request with a body the sample answers, as it was written; null for a GET. */
+  request: { url: string; body: unknown; contentType: string } | null;
   status: number;
+  /** What the page's first bytes prove it to be, else as declared; null for a page that was not read. */
+  mediaType: string | null;
   pageType: string | null;
   record?: Record<string, unknown>;
   error?: Issue;
   followed: string[];
   dropped: number;
-  markup: string | null;
+  excerpt: string | null;
 }
 
 export interface PreviewResult {
@@ -71,6 +109,7 @@ export interface PreviewResult {
 
 /** The collaborators a preview dispatches to. */
 export interface PreviewCollaborators {
+  detect: Dispatch;
   tree: Dispatch;
   allows: Callable;
   crawlDelay: Callable;
@@ -78,9 +117,73 @@ export interface PreviewCollaborators {
 }
 
 interface Pending {
-  url: UrlValue;
+  request: CrawlRequest;
+  /** The request's body as it was written, which its sample shows. */
+  written?: unknown;
   depth: number;
   referrer: UrlValue | null;
+  link: Link | null;
+}
+
+/** The pages one sampled page leads to, and how many of them were fetched. */
+interface Source {
+  readonly pages: readonly Pending[];
+  next: number;
+  taken: number;
+}
+
+/**
+ * The pages still to sample, one of each page before the second of any, so a list
+ * of many pages of one kind does not hide what the pages it leads to link to.
+ */
+class SampleQueue {
+  private readonly sources: Source[] = [];
+  private readonly seen = new Set<string>();
+
+  constructor(private readonly start: Pending[]) {}
+
+  add(pages: readonly Pending[]): void {
+    this.sources.push({ pages, next: 0, taken: 0 });
+  }
+
+  /** The pages asked for, then the first unseen page of the source that gave the fewest, the earliest of them first. */
+  take(): Pending | undefined {
+    for (let asked = this.start.shift(); asked; asked = this.start.shift()) {
+      if (this.unseen(asked)) return asked;
+    }
+    for (const source of [...this.sources].sort((a, b) => a.taken - b.taken)) {
+      while (source.next < source.pages.length) {
+        const pending = source.pages[source.next++]!;
+        if (!this.unseen(pending)) continue;
+        source.taken++;
+        return pending;
+      }
+    }
+    return undefined;
+  }
+
+  private unseen({ request }: Pending): boolean {
+    const key = requestKeyOf(request);
+    if (this.seen.has(key)) return false;
+    this.seen.add(key);
+    return true;
+  }
+}
+
+/** The request a sample names: the one with a body it answers, else null. */
+function sampledRequest({ request, written }: Pending): PreviewSample["request"] {
+  return request.body === undefined
+    ? null
+    : { url: recordedUrl(writeUrlText(request.url)), body: written, contentType: request.contentType! };
+}
+
+/** The issues of the bodies a preview's `requests` write, by the first of `catalogs` that lets none through. */
+export function requestIssues(requests: readonly PreviewRequestInput[], catalogs: readonly Catalog[]): Issue[] {
+  for (const catalog of catalogs) {
+    const issues = requestBodyIssues(requests, "/requests", catalog);
+    if (issues.length > 0) return issues;
+  }
+  return [];
 }
 
 /** One sampled page and the pages it leads to. */
@@ -92,8 +195,9 @@ interface Sampled {
 /**
  * Tries a site definition on real pages through a crawler, writing nothing: it
  * judges the definition as a save would, then fetches pages as a run would —
- * robots.txt, host pacing, the definition's client and credential — breadth
- * first from the URLs asked for or the seeds, classifies and extracts each page,
+ * robots.txt, host pacing, the definition's client and credential — from the
+ * URLs asked for or the seeds, then one link of each page before the second of
+ * any, classifies and extracts each page,
  * and answers the links the cheap tiers keep. The link filter and handlers are
  * never called.
  */
@@ -113,12 +217,14 @@ export class SitePreview {
     const definition = input.site;
     const crawler = this.crawler;
     const catalogs = (await crawler.judge.catalogs(invokeCtx)) ?? [];
-    const findings = inputIssues(await crawler.judge.verdict(definition, catalogs));
+    const barred = requestIssues(input.requests ?? [], catalogs);
+    const findings = [...inputIssues(await crawler.judge.verdict(definition, catalogs)), ...barred];
     const own = crawler.ownCatalog()!;
     const handlers = Object.fromEntries(
       Object.keys(own.document.handlers).map((key) => [key, { record: handlerRecord(own.document.handlers[key]) }]),
     );
-    const prepared = await crawler.previewSite(definition);
+    // A preview naming a body the crawler does not let through sends nothing.
+    const prepared = barred.length > 0 ? undefined : await crawler.previewSite(definition);
     if (!prepared) return { findings, handlers, samples: [] };
     try {
       const samples = await this.sample(prepared.site, input, invokeCtx);
@@ -132,38 +238,55 @@ export class SitePreview {
     return this.collaborators.normalize.call({ url }) as UrlValue;
   }
 
-  /** Fetches the asked pages, then the pages they follow, breadth first, up to the sample count. */
+  /** Fetches the asked pages, then the pages they lead to, up to the sample count. */
   private async sample(site: PreparedSite, input: PreviewInput, invokeCtx?: InvokeContext): Promise<PreviewSample[]> {
-    const start = (input.urls ?? null)?.map((text) => {
+    const urlOf = (text: string): UrlValue => {
       const reading = readUrlText(text);
       if (!("value" in reading)) throw new RuntimeError("ERR_INVALID_VALUE", `${this.describe}: '${text}' is not a URL: ${reading.refusal}.`);
       return reading.value;
-    }) ?? [...site.seeds];
+    };
+    const got = (url: UrlValue): Pending => ({ request: { url: this.normalized(url) }, depth: 0, referrer: null, link: null });
+    const posted = ({ url, content, written }: SeedRequest): Pending => ({
+      request: { url: this.normalized(url), ...content },
+      written,
+      depth: 0,
+      referrer: null,
+      link: null,
+    });
+    const asked = input.urls !== undefined || input.requests !== undefined;
+    const start = asked
+      ? [
+          ...(input.urls ?? []).map((text) => got(urlOf(text))),
+          ...(input.requests ?? []).map(({ url, body, contentType }) => {
+            const content = requestContent(body, contentType);
+            if ("refusal" in content) throw new RuntimeError("ERR_INVALID_VALUE", `${this.describe}: a request cannot be sent: ${content.refusal}.`);
+            return posted({ url: urlOf(url), content, written: body });
+          }),
+        ]
+      : [...site.seeds.map(got), ...site.requests.map(posted)];
     const total = Math.min(PREVIEW_SAMPLE_LIMIT, Math.max(input.samples ?? 1, start.length));
-    const maxMarkup = input.maxMarkupLength ?? DEFAULT_MARKUP_LENGTH;
+    const maxExcerpt = input.maxExcerptLength ?? DEFAULT_EXCERPT_LENGTH;
     const route = routeOf(this.crawler, site, `preview:${site.name}`);
-    const queue: Pending[] = start.map((url) => ({ url: this.normalized(url), depth: 0, referrer: null }));
-    const seen = new Set<string>();
+    const queue = new SampleQueue(start);
     const samples: PreviewSample[] = [];
-    while (queue.length > 0 && samples.length < total) {
-      const pending = queue.shift()!;
-      const text = writeUrlText(pending.url);
-      if (seen.has(text)) continue;
-      seen.add(text);
-      const { sample, next } = await this.samplePage(site, route, pending, maxMarkup, invokeCtx);
+    while (samples.length < total) {
+      const pending = queue.take();
+      if (!pending) break;
+      const { sample, next } = await this.samplePage(site, route, pending, maxExcerpt, invokeCtx);
       samples.push(sample);
-      queue.push(...next);
+      queue.add(next);
     }
     return samples;
   }
 
-  private async samplePage(site: PreparedSite, route: Route, pending: Pending, maxMarkup: number, invokeCtx?: InvokeContext): Promise<Sampled> {
-    const { url } = pending;
+  private async samplePage(site: PreparedSite, route: Route, pending: Pending, maxExcerpt: number, invokeCtx?: InvokeContext): Promise<Sampled> {
+    const { url } = pending.request;
     const urlText = writeUrlText(url);
     const shown = recordedUrl(urlText);
     const settings = this.crawler.settings;
+    const request = sampledRequest(pending);
     const failed = (status: number, code: string, message: string, pointer = ""): Sampled => ({
-      sample: { url: shown, status, pageType: null, error: { pointer, code, message }, followed: [], dropped: 0, markup: null },
+      sample: { url: shown, request, status, mediaType: null, pageType: null, error: { pointer, code, message }, followed: [], dropped: 0, excerpt: null },
       next: [],
     });
 
@@ -196,26 +319,31 @@ export class SitePreview {
         concurrency: site.politeness.concurrency ?? settings.floorConcurrency,
       },
     };
-    const entry = `preview/${crypto.randomUUID()}/${urlKeyOf(urlText)}`;
+    const entry = `preview/${crypto.randomUUID()}/${requestKeyOf(pending.request)}`;
     const holder = `${entry}/${this.now()}`;
     await this.takeLane(host, entry, holder, base, invokeCtx);
 
     let response!: PageResponse;
-    let body: Uint8Array | undefined;
+    let read: ReadBytes | undefined;
     let kind!: "redirect" | "refused" | "file" | "tooLarge" | "page";
     try {
       try {
         response = await requestPage(
           {
             describe: this.describe,
+            detect: this.collaborators.detect,
             crawler: this.crawler,
             ctx: this.ctx,
             site,
             route,
             url,
+            ...(pending.request.body === undefined
+              ? {}
+              : { content: { body: pending.request.body, contentType: pending.request.contentType! } }),
             normalize: (target) => this.normalized(target),
             stored: undefined,
             isPage: true,
+            showsText: true,
             knownFile: false,
             deadline: this.ctx.clock.monotonicNow() + settings.leaseMs,
           },
@@ -235,16 +363,13 @@ export class SitePreview {
         }
         throw err;
       }
-      const status = response.status;
-      const location = response.headers.location;
-      if (response.redirectedTo || (REDIRECTS.has(status) && location !== undefined && resolveUrl(response.url, location))) kind = "redirect";
-      else if (!statusAccepted(status, settings.statuses)) kind = "refused";
-      else if (!HTML_TYPES.has(response.mediaType)) kind = "file";
-      else {
-        body = await readBody(response.body, settings.maxBodyBytes);
-        kind = body ? "page" : "tooLarge";
-      }
-      if (kind !== "page" && kind !== "tooLarge") abandonBody(response.body);
+      if (response.redirectedTo || isRedirect(response)) kind = "redirect";
+      else if (!statusAccepted(response.status, settings.statuses)) kind = "refused";
+      else if (response.isRead || isText(response.mediaType)) {
+        read = await response.body.upTo(settings.maxBodyBytes);
+        kind = !response.isRead ? "file" : read.whole ? "page" : "tooLarge";
+      } else kind = "file";
+      response.body.abandon();
     } finally {
       await this.crawler.state.releaseLane(host, holder, this.now(), base);
     }
@@ -254,9 +379,29 @@ export class SitePreview {
       case "redirect": {
         const target = response.redirectedTo ?? this.normalized(resolveUrl(response.url, response.headers.location!)!);
         const inScope = site.scope.refusal(target) === undefined;
+        // A 307 or 308 repeats the request; any other redirect is followed with a GET.
+        const repeats = !response.redirectedTo && (status === 307 || status === 308);
         return {
-          sample: { url: shown, status, pageType: null, followed: inScope ? [writeUrlText(target)] : [], dropped: inScope ? 0 : 1, markup: null },
-          next: inScope ? [{ url: target, depth: pending.depth, referrer: url }] : [],
+          sample: {
+            url: shown,
+            request,
+            status,
+            mediaType: null,
+            pageType: null,
+            followed: inScope ? [writeUrlText(target)] : [],
+            dropped: inScope ? 0 : 1,
+            excerpt: null,
+          },
+          next: inScope
+            ? [
+                {
+                  ...(repeats ? { request: { ...pending.request, url: target }, written: pending.written } : { request: { url: target } }),
+                  depth: pending.depth,
+                  referrer: url,
+                  link: pending.link,
+                },
+              ]
+            : [],
         };
       }
       case "refused": {
@@ -264,30 +409,39 @@ export class SitePreview {
         return failed(status, code, `${shown} answered ${status}`);
       }
       case "file":
-        return { sample: { url: shown, status, pageType: null, followed: [], dropped: 0, markup: null }, next: [] };
+        return this.unread(shown, request, response, read?.bytes, undefined, maxExcerpt);
       case "tooLarge":
         return failed(status, ERR_CRAWL_PAGE_TOO_LARGE, `${shown} is larger than the crawler's maxBodyBytes of ${settings.maxBodyBytes} bytes`);
       case "page":
-        return this.readPage(site, pending, response, body!, maxMarkup, invokeCtx);
+        return this.readPage(site, pending, response, read!.bytes, maxExcerpt, invokeCtx);
     }
   }
 
-  /** Classifies and extracts a fetched HTML page and reads the links the site's rules keep, as a run would. */
+  /** The sample of a response no page type of the site reads. */
+  private unread(url: string, request: PreviewSample["request"], response: PageResponse, body: Uint8Array | undefined, document: Parsed | undefined, maxExcerpt: number): Sampled {
+    const { status, mediaType } = response;
+    const excerpt = body === undefined ? null : excerptOf(response, body, document, maxExcerpt);
+    return { sample: { url, request, status, mediaType, pageType: null, followed: [], dropped: 0, excerpt }, next: [] };
+  }
+
+  /** Classifies and extracts a fetched page and reads the links the site's rules keep, as a run would. */
   private async readPage(
     site: PreparedSite,
     pending: Pending,
     response: PageResponse,
     body: Uint8Array,
-    maxMarkup: number,
+    maxExcerpt: number,
     invokeCtx?: InvokeContext,
   ): Promise<Sampled> {
-    const urlText = writeUrlText(pending.url);
+    const urlText = writeUrlText(pending.request.url);
     const shown = recordedUrl(urlText);
-    const { charset } = response;
-    const document = (await this.collaborators.tree(
-      { html: { bytes: body, ...(charset ? { charset } : {}) }, baseUrl: response.baseUrl },
-      invokeCtx,
-    )) as Parsed;
+    const { charset, status, mediaType } = response;
+    const document = isHtml(mediaType)
+      ? ((await this.collaborators.tree(
+          { html: { bytes: body, ...(charset ? { charset } : {}) }, baseUrl: response.baseUrl },
+          invokeCtx,
+        )) as Parsed)
+      : noDocument(response.baseUrl);
     // A preview's page belongs to no stored site, run or frontier entry.
     const page: Record<string, unknown> = {
       id: "",
@@ -295,51 +449,73 @@ export class SitePreview {
       pageType: null,
       run: "",
       url: response.url,
-      status: BigInt(response.status),
+      status: BigInt(status),
       headers: response.headers,
-      mediaType: response.mediaType,
+      mediaType,
+      fileName: fileNameOf(response.headers["content-disposition"]),
       body,
       document,
       depth: BigInt(pending.depth),
       referrer: pending.referrer,
+      link: pending.link,
+      requestBody: pending.request.body ?? null,
       fetchedAt: this.ctx.now(),
     };
     const cost = new PageCost();
     const pageType = pageTypeOf(site, urlText, document, page, cost);
+    if (!pageType && !isHtml(mediaType)) return this.unread(shown, sampledRequest(pending), response, body, document, maxExcerpt);
     page.pageType = pageType?.name ?? null;
+    const at = pageType ? `/site/pageTypes/${site.pageTypes.indexOf(pageType)}` : "";
 
-    let record: Record<string, unknown> | undefined;
+    let record: Readonly<Record<string, unknown>> | undefined;
     let error: Issue | undefined;
-    if (pageType?.fields) {
-      try {
-        record = extractFields(pageType.fields, document, `${this.describe}: page type '${pageType.name}'`);
-      } catch (err) {
-        if (!(isInvokeError(err) && EXTRACTION_FAILURES.has(err.code))) throw err;
-        const field = String((err.data as { field?: unknown } | undefined)?.field ?? "");
-        const index = site.pageTypes.indexOf(pageType);
-        error = {
-          pointer: `/site/pageTypes/${index}/extract/fields/${field.split(".").join("/fields/")}`,
-          code: ERR_CRAWL_EXTRACTION_FAILED,
-          message: `${shown} has no value for field '${field}' of page type '${pageType.name}' (selector ${selectorOf(pageType.fields, field) ?? ""})`,
-        };
-      }
+    const read = await readRecord(pageType, response, body, invokeCtx);
+    if (read?.outcome === "extracted") record = read.fields;
+    else if (read?.outcome === "malformed") {
+      error = {
+        pointer: `${at}/extract`,
+        code: ERR_CRAWL_PAGE_MALFORMED,
+        message: `${shown} is not a document page type '${pageType!.name}' can read: ${cut(read.message, FOREIGN_TEXT_MAX)}`,
+      };
+    } else if (read) {
+      error = {
+        pointer: `${at}/extract/fields/${read.field.split(".").join("/fields/")}`,
+        code: ERR_CRAWL_EXTRACTION_FAILED,
+        message: `${shown} has no value for field '${read.field}' of page type '${pageType!.name}' (selector ${read.selector || '""'})`,
+      };
     }
 
-    const { offered, dropped } = offeredLinks(site, document, page, (url) => this.normalized(url), this.crawler.settings.maxLinks, cost);
+    const normalize = (url: UrlValue) => this.normalized(url);
+    let built: BuiltLinks | undefined;
+    const links = builtLinks(site, error ? undefined : pageType, page, record, linkBase(document, page), normalize, cost);
+    if (links instanceof LinksFailure) {
+      error = {
+        pointer: `${at}/links`,
+        code: ERR_CRAWL_LINKS_FAILED,
+        message: `the links of page type '${pageType!.name}' failed on ${shown} with ${links.causeCode}: ${links.reason}`,
+      };
+    } else built = links;
+
+    // A page whose links failed follows none of them, as in a run.
+    const { offered, dropped } = built
+      ? offeredLinks(site, document, page, built, normalize, this.crawler.settings.maxLinks, cost)
+      : { offered: [], dropped: 0 };
     const beyondDepth = site.maxDepth !== undefined && pending.depth + 1 > site.maxDepth;
-    const followed = beyondDepth ? [] : offered;
+    const followed: OfferedLink[] = beyondDepth ? [] : offered;
     return {
       sample: {
         url: shown,
-        status: response.status,
+        request: sampledRequest(pending),
+        status,
+        mediaType,
         pageType: pageType?.name ?? null,
-        ...(record ? { record } : {}),
+        ...(record ? { record: shortened(record) as Record<string, unknown> } : {}),
         ...(error ? { error } : {}),
-        followed: followed.map((link) => writeUrlText(link.url)),
+        followed: followed.map(({ link }) => writeUrlText(link.url)),
         dropped: dropped + (offered.length - followed.length),
-        markup: reducedMarkup(document, maxMarkup),
+        excerpt: excerptOf(response, body, document, maxExcerpt),
       },
-      next: followed.map((link) => ({ url: link.url, depth: pending.depth + 1, referrer: response.url })),
+      next: followed.map(({ link, request, written }) => ({ request, written, depth: pending.depth + 1, referrer: response.url, link })),
     };
   }
 

@@ -80,7 +80,7 @@ import { delegatedEnvironmentOf, evalAnnotationOf } from "./eval-paths.js";
 import { resolveSchemaReference, schemaReferenceParts } from "./schema-reference.js";
 import { childNodes, type CelNode, type CelType } from "@telorun/cel";
 import type { ResourceManifest } from "@telorun/sdk";
-import { canonicalTypeSchemaId, schemaPattern } from "@telorun/sdk";
+import { canonicalTypeSchemaId, parseCanonicalTypeSchemaId, schemaPattern } from "@telorun/sdk";
 import {
     expansionTagLabel,
   extractAccessChains,
@@ -166,7 +166,7 @@ import {
 } from "./comparison-boundaries.js";
 import { mergedFill, placeSegments, projectedFill, readsNothing, relocatedFill, relocatedReading, type FillReading } from "./fill-reading.js";
 import type { CompatJudgement, DeferredPair, PairSide } from "./schema-compat.js";
-import { READS_IDENTITY, type ReadKeys, type ReadPlace, type Referent, type ReferentPlace, type ReferentReads, type ReferrerReads } from "./read-place.js";
+import { READS_IDENTITY, readsThroughShapes, type ReadKeys, type ReadPlace, type Referent, type ReferentPlace, type ReferentReads, type ReferrerReads } from "./read-place.js";
 import type { ScopeSite } from "./scope-address.js";
 import { FactIdentities, producerFact, type StepFact } from "./step-result-inference.js";
 import { parseKeys, pathText, TEMPLATE_BODY_FIELDS } from "./template-expansion.js";
@@ -1445,7 +1445,8 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
   /** The declaration whose key is being read, while one is: every named shape
    *  the key reads is held as its own class in the instance it reads it in,
    *  never with the shapes its content names — those are boundaries, answered
-   *  beneath the key by sub-verdict. */
+   *  beneath the key by sub-verdict — but where a read follows a schema
+   *  through them ({@link shapesThrough}). */
   let keyWithin: ResourceManifest | undefined;
 
   /** Whether the key being read is a CEL site's: a named shape a callable's
@@ -1488,6 +1489,24 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
   /** Whether the named shape at `id` differs between configurations. */
   const shapeVaries = (id: string): boolean => input.namedShapes?.varies(id) ?? false;
 
+  /** What tells the class of a named shape `wit` holds: its condition alone. */
+  const witnessClassReader = (wit: World): WorldReader<Condition> => ({
+    holds: (held) => space.holds(held, wit.assignment),
+    taken: () => {
+      throw new Error("internal: a named shape's class is read by its condition alone.");
+    },
+  });
+
+  /** The id of each named shape some declaration of `name` declares, in order. */
+  const shapeIdsNamed = (name: string): string[] => {
+    const ids = new Set<string>();
+    for (const declaration of nameIndex.declarationsNamed(name)) {
+      const module = (declaration.manifest.metadata as { module?: unknown } | undefined)?.module;
+      if (typeof module === "string") ids.add(canonicalTypeSchemaId(module, name));
+    }
+    return [...ids].sort();
+  };
+
   /** The named shapes `names` name directly, each held as its own class
    *  through the named-shape reader, read in the instance `within` reads it
    *  in — never the shapes their content names; a name some declaration of
@@ -1502,21 +1521,11 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
     const out: ReadClass[] = [];
     if (shapes.length > 0) {
       const reader = input.namedShapes;
-      const read: WorldReader<Condition> = {
-        holds: (held) => space.holds(held, wit.assignment),
-        taken: () => {
-          throw new Error("internal: a named shape's class is read by its condition alone.");
-        },
-      };
+      const read = witnessClassReader(wit);
       const parts: unknown[] = [];
       let condition = TRUE;
       for (const name of shapes) {
-        const ids = new Set<string>();
-        for (const declaration of nameIndex.declarationsNamed(name)) {
-          const module = (declaration.manifest.metadata as { module?: unknown } | undefined)?.module;
-          if (typeof module === "string") ids.add(canonicalTypeSchemaId(module, name));
-        }
-        for (const id of [...ids].sort()) {
+        for (const id of shapeIdsNamed(name)) {
           if (!reader || !shapeVaries(id)) {
             parts.push([id, 0]);
             continue;
@@ -1539,6 +1548,22 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
       });
     }
     if (others.size > 0) out.push(...nameReadClasses(others, wit, () => [], false).classes);
+    return out;
+  };
+
+  /** `names`, named shapes, and those the content each holds at `wit` names,
+   *  onward: a cycle ends at a name already met. */
+  const shapesThrough = (names: Iterable<string>, wit: World): ReadonlySet<string> => {
+    const out = new Set(names);
+    const reader = input.namedShapes;
+    if (out.size === 0 || !reader) return out;
+    const read = witnessClassReader(wit);
+    for (const name of out) {
+      for (const id of shapeIdsNamed(name)) {
+        const held = reader.classIn(input.shapeInstanceOf(id, keyWithin!), id, read);
+        for (const { target } of held ? reader.edges(held.schema) : []) out.add(parseCanonicalTypeSchemaId(target)!.typeName);
+      }
+    }
     return out;
   };
 
@@ -2403,6 +2428,8 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
   ): ReadClass[] => {
     const sink = readSink(ownReads);
     const { classes, queue, shapes, calls } = sink;
+    // The shapes read with every shape their content names.
+    const followed = new Set<string>();
     queue.push(...start);
     const read = new Set<ReferrersRead>();
     while (queue.length > 0) {
@@ -2433,7 +2460,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
         const target = next.resolved;
         const name = target.manifest.metadata?.name;
         if (input.isNamedShape(target.manifest)) {
-          if (typeof name === "string") shapes.add(name);
+          if (typeof name === "string") (readsThroughShapes(next.reads) ? followed : shapes).add(name);
           continue;
         }
         if (!once(sink, target, next.reads)) continue;
@@ -2515,7 +2542,8 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
       for (const name of names) {
         for (const target of identify(sink, name, wit)) {
           if (input.isNamedShape(target.manifest)) {
-            if (!result) shapes.add(name);
+            if (readsThroughShapes(next.reads)) followed.add(name);
+            else if (!result) shapes.add(name);
             continue;
           }
           if (!once(sink, target, next.reads)) continue;
@@ -2530,6 +2558,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
       classes.push(...found.classes);
       ownReads?.reads.push(...found.reads);
     }
+    for (const name of shapesThrough(followed, wit)) shapes.add(name);
     classes.push(...shapeClasses(shapes, wit));
     return classes;
   };
@@ -8252,20 +8281,24 @@ function valueAt(root: unknown, keys: ReadKeys): unknown {
   return node;
 }
 
-/** A referent's kind, as a read reporter reads it: the definition and the
- *  document declaring its projection. */
+/** A referent's kind, as a read reporter reads it: the definition, the document
+ *  declaring its projection, and the contracts it declares. */
 function kindOfReferent(
-  input: Pick<CelSiteSolveInput, "definitionOf" | "projectionDeclarerOf">,
+  input: Pick<CelSiteSolveInput, "definitionOf" | "projectionDeclarerOf" | "kindContractOf">,
   declaration: Record<string, any>,
   within: ResourceManifest,
-): { definition: Record<string, any> | undefined; projectionDeclarer: Record<string, any> | undefined } {
+): Pick<Referent, "definition" | "projectionDeclarer" | "kindContractOf"> {
   const definition = input.definitionOf(declaration, within);
-  return { definition, projectionDeclarer: input.projectionDeclarerOf(definition) };
+  return {
+    definition,
+    projectionDeclarer: input.projectionDeclarerOf(definition),
+    kindContractOf: (direction) => input.kindContractOf(declaration, within, direction),
+  };
 }
 
 /** {@link kindOfReferent} as `contractReads`' trailing arguments. */
 function contractKindArgs(
-  input: Pick<CelSiteSolveInput, "definitionOf" | "projectionDeclarerOf">,
+  input: Pick<CelSiteSolveInput, "definitionOf" | "projectionDeclarerOf" | "kindContractOf">,
   declaration: Record<string, any>,
   within: ResourceManifest,
 ): [Record<string, any> | undefined, Record<string, any> | undefined] {

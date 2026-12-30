@@ -1,0 +1,135 @@
+# An API read as JSON, a feed as XML, a price list as CSV, a form search and a
+# GraphQL catalogue, every document archived as sent.
+kind: Telo.Application
+metadata: { name: RecordsArchive, version: 1.0.0 }
+imports:
+  Crawl: ../../../../crawl
+  CrawlStore: { source: ../../../../crawl-sqlite, needs: { store: !ref store } }
+  Json: ../../../../json
+  Xml: ../../../../xml
+  Csv: ../../../../csv-codec
+  BlobFs: ../../../../blob-fs
+needs: { store: { kind: Telo.DurableDirectory } }
+variables: { archive: { env: ARCHIVE_DIR, type: string, x-telo-type: Telo.HostPath } }
+targets: [!ref CrawlStore.stack, !ref worker]
+---
+kind: BlobFs.Store
+metadata: { name: archive }
+root: !cel "variables.archive"
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: records
+frontier: !ref CrawlStore.frontier
+state: !ref CrawlStore.state
+sites: !ref CrawlStore.sites
+userAgent: AcmeArchive/1.0 (+https://acme.example/bot)
+maxBodyBytes: 52428800
+timeout: 2m
+retry: { attempts: 3 }
+---
+kind: Crawl.Site
+metadata: { name: records }
+crawler: !ref crawler
+name: records
+seeds:
+  urls: [https://records.acme.example/api/menu/1/articles?limit=20&offset=0, https://records.acme.example/notices.xml, https://records.acme.example/prices.csv]
+  requests:
+    - url: https://records.acme.example/graphql
+      body: { query: "query($after: String) { products(after: $after) { nodes { id name } pageInfo { hasNextPage endCursor } } }" }
+    - url: https://records.acme.example/api/search
+      contentType: application/x-www-form-urlencoded
+      body: { phrase: budget, archived: "true" }
+maxPages: 20000
+schedule: { every: 24h }
+pageTypes:
+  - name: articleList
+    match: { urls: ["/api/menu/[0-9]+/articles"] }
+    extract:
+      kind: Json.Extraction
+      fields:
+        limit: { pointer: /limit, type: integer }
+        offset: { pointer: /offset, type: integer }
+        total: { pointer: /total, type: integer }
+        articles: { pointer: /articles, many: true, fields: { id: { pointer: /id, type: text } } }
+    # The first page names every other one, so a listing costs one level of depth.
+    links: !cel >-
+      record.articles.map(a, '/api/articles/' + a.id)
+      + (record.offset == 0
+        ? range((record.total - 1) / record.limit).map(i, '?limit=' + string(record.limit) + '&offset=' + string((i + 1) * record.limit))
+        : [])
+  - name: article
+    match: { urls: ["/api/articles/[0-9]+$"] }
+    extract:
+      kind: Json.Extraction
+      fields:
+        attachments:
+          pointer: /attachments
+          many: true
+          nullable: true
+          fields: { id: { pointer: /id, type: text }, name: { pointer: /name, type: text } }
+    links: !cel >-
+      record.attachments == null ? []
+        : record.attachments.map(f, {'url': '/api/attachments/' + f.id, 'text': f.name})
+    handler: !ref saveContent
+  - { name: attachment, match: { urls: ["/api/attachments/"], mediaTypes: ["*/*"] }, handler: !ref saveContent }
+  - name: notices
+    match: { urls: ["/notices\\.xml$"] }
+    extract:
+      kind: Xml.Extraction
+      namespaces: { n: "urn:acme:notices" }
+      fields: { articles: { select: "/n:notices/n:notice/@article", type: text, many: true } }
+    links: !cel "record.articles.map(id, '/api/articles/' + id)"
+  - name: prices
+    match: { mediaTypes: [text/csv] }
+    links: !cel "Csv.parse(string(page.body)).map(r, '/api/products/' + r.sku)"
+  - { name: product, match: { urls: ["/api/products/"], mediaTypes: [application/json] }, handler: !ref saveContent }
+  - name: search
+    match: { urls: ["/api/search$"] }
+    extract:
+      kind: Json.Extraction
+      fields: { articles: { pointer: /results, many: true, fields: { id: { pointer: /id, type: text } } } }
+    links: !cel "record.articles.map(a, '/api/articles/' + a.id)"
+  - name: catalogue
+    match: { urls: ["/graphql$"] }
+    extract:
+      kind: Json.Extraction
+      fields:
+        hasNext: { pointer: /data/products/pageInfo/hasNextPage, type: boolean }
+        cursor: { pointer: /data/products/pageInfo/endCursor, type: text, nullable: true }
+    links: !cel >-
+      record.hasNext && record.cursor != null
+        ? [{'url': '/graphql', 'body': {
+            'query': 'query($after: String) { products(after: $after) { nodes { id name } pageInfo { hasNextPage endCursor } } }',
+            'variables': {'after': record.cursor}}}]
+        : []
+    # Every page of the catalogue has one address, so its body tells them apart.
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema: { type: object, required: [page], properties: { page: { $ref: "telo:Crawl/Page" } } }
+      steps:
+        - name: save
+          invoke: { kind: BlobFs.Put, store: !ref archive }
+          inputs:
+            key: !cel "'catalogue/' + sha256(inputs.page.requestBody == null ? '' : inputs.page.requestBody) + '.json'"
+            content: !cel "inputs.page.body"
+            contentType: application/json
+---
+kind: Telo.Sequence
+metadata: { name: saveContent }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [page], properties: { page: { $ref: "telo:Crawl/Page" } } }
+steps:
+  - name: save
+    invoke: { kind: BlobFs.Put, store: !ref archive }
+    inputs:
+      key: !cel "'records' + inputs.page.url.path"
+      content: !cel "inputs.page.body"
+      contentType: !cel "inputs.page.mediaType"
+---
+kind: Crawl.Worker
+metadata: { name: worker }
+crawler: !ref crawler

@@ -6,18 +6,19 @@ metadata:
   license: MIT
   categories: [Data]
   description: >-
-    Reads any XML: parse a document into a tree of elements, attributes, text and
-    namespaces, or stream typed records out of feeds, sitemaps and exports of any
-    size with XPath selectors and declared namespace prefixes. Converts values to
-    numbers, booleans, timestamps and absolute links, and refuses entity
-    expansion, so untrusted input cannot exhaust memory or read files.
-requires: { telo: ">=0.148.0" }
+    Reads any XML: parse a document into a tree of elements and attributes, read
+    typed fields from a whole document, or stream typed records out of feeds,
+    sitemaps and exports of any size, with XPath and namespace prefixes. Converts
+    to numbers, booleans, timestamps and absolute links, and refuses entity
+    expansion in untrusted input.
+requires: { telo: ">=0.151.0" }
 restrictions:
   - requires: { telo: ">=0.144.0" }
     reason: "Its controllers import the SDK's `resolveUrl` and `readUrlText`, which an older runtime lacks, so the controller fails to load."
+imports: { Codec: ../codec }
 exports:
-  kinds: [Parse, Records]
-  resources: [Node, Document]
+  kinds: [Parse, Records, Extraction]
+  resources: [Node, Document, Field]
   code:
     - specifier: "@telorun/xml"
       format: js
@@ -117,6 +118,71 @@ schema:
       description: Comments and processing instructions after the root element.
       type: array
       items: { $ref: "telo:Xml/Node" }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: Field
+  description: >-
+    One value to read out of XML: the XPath expression that finds it, what to
+    convert it to (text, number, integer, boolean, timestamp, link or markup),
+    whether it repeats or may be missing, or a record of nested fields read from
+    each match.
+schema:
+  title: Field
+  type: object
+  additionalProperties: false
+  required: [select]
+  properties:
+    select:
+      title: Select
+      description: >-
+        An XPath 1.0 expression naming the value, evaluated from the record
+        element — the document element where a whole document is read, and inside
+        a nested field each match of the enclosing field. An unprefixed name
+        matches an element in no namespace.
+      type: string
+      format: xpath
+      x-telo-namespaces-from: /namespaces
+    type:
+      title: Read as
+      description: >-
+        What to read: `text` (the string value), `number` or `integer` (the text
+        parsed), `boolean` (`true`, `false`, `1` or `0`), `timestamp` (an XML
+        Schema dateTime or W3C-DTF; a date alone is midnight UTC, a missing zone
+        is UTC), `url` (resolved against `xml:base`, then the input `baseUrl`) or
+        `xml` (the selected element as markup text).
+      type: string
+      enum: [text, number, integer, boolean, timestamp, url, xml]
+      x-telo-schema-map:
+        text: { type: string }
+        number: { type: number }
+        integer: { type: integer }
+        boolean: { type: boolean }
+        timestamp: { x-telo-type: Telo.Timestamp }
+        url: { x-telo-type: Telo.Url }
+        xml: { type: string }
+    many:
+      title: List
+      description: Read every match as a list (empty when nothing matches) instead of the first.
+      type: boolean
+      default: false
+    nullable:
+      title: May be missing
+      description: Yield `null` when nothing matches, instead of failing.
+      type: boolean
+      default: false
+    fields:
+      title: Nested fields
+      description: A record read from each matched element, in place of `type`.
+      type: object
+      minProperties: 1
+      additionalProperties: { $ref: "#" }
+  allOf:
+    - if: { required: [fields] }
+      then: { properties: { type: false } }
+      else: { required: [type] }
+    - if: { required: [many], properties: { many: { const: true } } }
+      then: { properties: { nullable: { const: false } } }
 ---
 kind: Telo.Definition
 metadata:
@@ -233,57 +299,6 @@ schema:
   type: object
   additionalProperties: false
   required: [match, fields]
-  $defs:
-    Field:
-      title: Field
-      type: object
-      additionalProperties: false
-      required: [select]
-      properties:
-        select:
-          description: >-
-            An XPath 1.0 expression naming the value, evaluated from the record
-            element — inside a nested field, from each match of the enclosing field.
-            An unprefixed name matches an element in no namespace.
-          type: string
-          format: xpath
-          x-telo-namespaces-from: /namespaces
-        type:
-          description: >-
-            What to read: `text` (the string value), `number` or `integer` (the text
-            parsed), `boolean` (`true`, `false`, `1` or `0`), `timestamp` (an XML
-            Schema dateTime or W3C-DTF; a date alone is midnight UTC, a missing zone
-            is UTC), `url` (resolved against `xml:base`, then the input `baseUrl`) or
-            `xml` (the selected element as markup text).
-          type: string
-          enum: [text, number, integer, boolean, timestamp, url, xml]
-          x-telo-schema-map:
-            text: { type: string }
-            number: { type: number }
-            integer: { type: integer }
-            boolean: { type: boolean }
-            timestamp: { x-telo-type: Telo.Timestamp }
-            url: { x-telo-type: Telo.Url }
-            xml: { type: string }
-        many:
-          description: Read every match as a list (empty when nothing matches) instead of the first.
-          type: boolean
-          default: false
-        nullable:
-          description: Yield `null` when nothing matches, instead of failing.
-          type: boolean
-          default: false
-        fields:
-          description: A record read from each matched element, in place of `type`.
-          type: object
-          minProperties: 1
-          additionalProperties: { $ref: "#/$defs/Field" }
-      allOf:
-        - if: { required: [fields] }
-          then: { properties: { type: false } }
-          else: { required: [type] }
-        - if: { required: [many], properties: { many: { const: true } } }
-          then: { properties: { nullable: { const: false } } }
   properties:
     namespaces:
       title: Namespaces
@@ -307,7 +322,7 @@ schema:
       description: The values to read from each record, by name.
       type: object
       minProperties: 1
-      additionalProperties: { $ref: "#/$defs/Field" }
+      additionalProperties: { $ref: "telo://Self/Field" }
     maxBytes:
       title: Max bytes
       description: The most input bytes read before the stream fails. Unbounded when omitted.
@@ -325,3 +340,86 @@ schema:
       fields:
         loc: { select: "sm:loc", type: url }
         lastmod: { select: "sm:lastmod", type: timestamp, nullable: true }
+---
+kind: Telo.Definition
+metadata:
+  name: Extraction
+  description: >-
+    Reads typed values out of a whole XML document with XPath and namespace
+    prefixes: text, numbers, booleans, timestamps, absolute links or markup,
+    single or repeated, with nested records. The result is typed from the declared
+    fields. Fails on a document that is not well-formed or declares entities, and
+    on a missing or unconvertible field.
+extends: Codec.Extraction
+controllers: [pkg:telo/local/js?path=./nodejs/xml.mjs&local_path=./nodejs/src/index.ts#Extraction]
+throws:
+  codes:
+    ERR_XML_MALFORMED:
+      description: The input is not well-formed XML, or declares a character encoding that is not supported.
+      retryable: false
+    ERR_XML_ENTITY_REFUSED:
+      description: The DOCTYPE declares an entity, or the document refers to one an external DTD would define. Entities are never expanded and nothing external is loaded.
+      retryable: false
+    ERR_XML_FIELD_MISSING:
+      description: A field that is neither `many` nor `nullable` selected nothing. The message names the field path.
+      retryable: false
+    ERR_XML_FIELD_CONVERSION:
+      description: A field selected text that is not a valid value of its `type`, or a `url` field has no base to resolve a relative reference against. The message names the field path and the text.
+      retryable: false
+    ERR_XML_SELECTOR_INVALID:
+      description: A `select` expression cannot be read, raised when the resource is created.
+      retryable: false
+    ERR_XML_PREFIX_UNDECLARED:
+      description: A `select` expression uses a prefix `namespaces` does not declare, raised when the resource is created.
+      retryable: false
+x-telo-schema-projection:
+  entries: /fields
+  key: type
+  array: many
+  nullable: nullable
+  nested: fields
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [content]
+    properties:
+      content:
+        description: The document, as text or bytes.
+        anyOf:
+          - { type: string }
+          - { x-telo-type: Telo.Bytes }
+      baseUrl:
+        description: Where relative `url` fields resolve when no `xml:base` applies, usually the document's own address.
+        anyOf:
+          - { x-telo-type: Telo.Url }
+          - { type: "null" }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [fields]
+    properties: { fields: { x-telo-schema-projection-from: "" } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [fields]
+  properties:
+    namespaces:
+      title: Namespaces
+      description: >-
+        The namespace URI each prefix stands for in `select`. `xml` is always
+        bound. An unprefixed name tests for no namespace, as in XPath 1.0.
+      type: object
+      additionalProperties: { type: string, minLength: 1 }
+    fields:
+      title: Fields
+      description: The values to read from the document, by name.
+      type: object
+      minProperties: 1
+      additionalProperties: { $ref: "telo://Self/Field" }
+  examples:
+    - namespaces: { n: "urn:acme:notices" }
+      fields: { articles: { select: "/n:notices/n:notice/@article", type: text, many: true } }

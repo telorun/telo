@@ -822,7 +822,7 @@ near the viewport; a page out of view stands in at its height, with no part.
 | `form-actions` | the row of buttons under a form or in a confirmation |
 | `submit` | the button that commits: `Save` on a form writing its record, the `onSubmit` label on a form running a mutation, a confirmation's answer; absent from a form with neither |
 | `cancel` | the button that backs out |
-| `field-group` | a labelled section of a form, around the fields that name it |
+| `field-group` | a labelled section of a form, around the fields that name it; also the fieldset of an object, repeater, union or key-value field |
 | `field-group-label` | the section's heading |
 | `field-group-description` | the text under it; absent when the group declares none |
 | `field-description` | a field's hint: its model property's `description` |
@@ -841,7 +841,7 @@ near the viewport; a page out of view stands in at its height, with no part.
 | `entry-move-up` | the button moving a repeater field's row one place earlier; disabled on the first |
 | `entry-move-down` | the button moving a repeater field's row one place later; disabled on the last |
 | `entry-record` | a repeater field's row's nested fields, drawn under the row's key and buttons |
-| `held-value` | a value a field holds that its control cannot enter, one of another branch of a union, drawn read-only as its JSON with an `entry-remove` button |
+| `held-value` | a value a field holds that its control cannot enter, one of another branch of a union or a variant a union field does not offer, drawn read-only as its JSON with an `entry-remove` button |
 
 ### File input
 

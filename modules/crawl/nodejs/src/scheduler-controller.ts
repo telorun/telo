@@ -15,6 +15,7 @@ import { isPreviewer, type Previewer } from "./previewer-controller.js";
 import { isSiteProposal, type SiteProposal } from "./site-proposal-controller.js";
 import type { ProposalInput } from "./site-proposal.js";
 import type { PreviewInput } from "./site-preview.js";
+import { storedDefinition } from "./site-definition.js";
 import { REQUEST_LEASE_MS, REQUEST_RENEW_MS, requestFailure } from "./site-requests.js";
 import { inTransaction } from "./site-store-guard.js";
 import type { JsonValue, RequestKind, StoredRequest, StoredSite } from "./site-store-contract.js";
@@ -309,10 +310,10 @@ class Scheduler implements ResourceInstance {
     let settled: boolean;
     try {
       if (request.kind === "preview") {
-        const result = await this.previewer.preview(request.input as unknown as PreviewInput, context);
+        const result = await this.previewer.preview(storedInput<PreviewInput>(request), context);
         settled = await finish("completed", toPlainJson(result) as JsonValue, null);
       } else {
-        const outcome = await this.proposal.propose(request.input as unknown as ProposalInput, context, (tx, saved) =>
+        const outcome = await this.proposal.propose(storedInput<ProposalInput>(request), context, (tx, saved) =>
           tx.finishRequest({
             crawler: registry.registryName,
             kind: "proposal",
@@ -366,6 +367,12 @@ class Scheduler implements ResourceInstance {
       disarm?.();
     };
   }
+}
+
+/** What a request was asked, its site read as a stored definition. */
+function storedInput<T extends PreviewInput | ProposalInput>(request: StoredRequest): T {
+  const input = request.input as unknown as T;
+  return { ...input, site: storedDefinition(input.site) };
 }
 
 /** Crawl.Scheduler. */

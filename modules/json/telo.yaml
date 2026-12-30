@@ -1,0 +1,162 @@
+kind: Telo.Library
+metadata:
+  name: Json
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Data]
+  description: >-
+    Reads typed values out of JSON documents, such as API responses, webhook
+    payloads and exports: name each value with a JSON Pointer and get text,
+    numbers, integers, booleans, timestamps, links or nested records. Large
+    integer ids keep every digit, and a missing or wrongly typed value fails
+    naming the field.
+requires: { telo: ">=0.151.0" }
+imports: { Codec: ../codec }
+exports:
+  kinds: [Extraction]
+  resources: [Field]
+  # `createJsonExtraction` builds the same extraction from evaluated `fields`.
+  code:
+    - specifier: "@telorun/json"
+      format: js
+      path: ./nodejs/json.mjs
+      source: ./nodejs/src/index.ts
+---
+kind: Telo.JsonSchema
+metadata:
+  name: Field
+  description: >-
+    One value to read out of JSON: the pointer that finds it, what type it must
+    be, whether it is a list or may be missing, or a record of nested fields read
+    from the object it names.
+schema:
+  title: Field
+  type: object
+  additionalProperties: false
+  required: [pointer]
+  properties:
+    pointer:
+      title: Pointer
+      description: >-
+        An RFC 6901 JSON Pointer such as /order/total, read from the document —
+        inside a nested field, from each match of the enclosing field. Empty
+        names the document, or that match, itself.
+      type: string
+      format: json-pointer
+    type:
+      title: Read as
+      description: >-
+        The JSON type the value must have: text a string, number and integer a
+        number (integer a whole one), boolean true or false, timestamp an RFC 3339
+        string, url a string resolved against baseUrl, any whatever is there.
+      type: string
+      enum: [text, number, integer, boolean, timestamp, url, any]
+      x-telo-schema-map:
+        text: { type: string }
+        number: { type: number }
+        integer: { type: integer }
+        boolean: { type: boolean }
+        timestamp: { x-telo-type: Telo.Timestamp }
+        url: { x-telo-type: Telo.Url }
+        any: {}
+    many:
+      title: List
+      description: The pointer names a list, and every item of it is read.
+      type: boolean
+      default: false
+    nullable:
+      title: May be missing
+      description: Yield `null` when the value is absent or JSON null, instead of failing.
+      type: boolean
+      default: false
+    fields:
+      title: Nested fields
+      description: Read several values from the value named; used in place of Read as.
+      type: object
+      minProperties: 1
+      additionalProperties: { $ref: "#" }
+  allOf:
+    - if: { required: [fields] }
+      then: { properties: { type: false } }
+      else: { required: [type] }
+---
+kind: Telo.Definition
+metadata:
+  name: Extraction
+  description: >-
+    Reads typed values out of a JSON document by JSON Pointer: text, numbers,
+    integers, booleans, timestamps, links, lists and nested records. The result is
+    typed from the declared fields. Fails on a document that is not JSON, and on a
+    missing or wrongly typed field, naming it.
+extends: Codec.Extraction
+controllers: [pkg:telo/local/js?path=./nodejs/json.mjs&local_path=./nodejs/src/index.ts#Extraction]
+throws:
+  codes:
+    ERR_JSON_MALFORMED:
+      description: The input is not a JSON document, or holds bytes its encoding does not allow.
+      retryable: false
+    ERR_JSON_FIELD_MISSING:
+      description: A field that is not `nullable` found nothing, or JSON null, at its pointer.
+      retryable: false
+      data:
+        type: object
+        additionalProperties: false
+        required: [field]
+        properties:
+          field: { type: string, description: "The field's dotted path, `page.title` for a nested field." }
+    ERR_JSON_FIELD_CONVERSION:
+      description: A field found a value that is not of its `type`, something other than a list for `many`, or a `url` that does not resolve.
+      retryable: false
+      data:
+        type: object
+        additionalProperties: false
+        required: [field, text]
+        properties:
+          field: { type: string, description: "The field's dotted path, `page.title` for a nested field." }
+          text: { type: string, description: The value that did not convert. }
+x-telo-schema-projection:
+  entries: /fields
+  key: type
+  array: many
+  nullable: nullable
+  nested: fields
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [content]
+    properties:
+      content:
+        description: The document, as text or bytes.
+        anyOf:
+          - { type: string }
+          - { x-telo-type: Telo.Bytes }
+      baseUrl:
+        description: Where relative `url` fields resolve, usually the document's own address.
+        anyOf:
+          - { x-telo-type: Telo.Url }
+          - { type: "null" }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [fields]
+    properties: { fields: { x-telo-schema-projection-from: "" } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [fields]
+  properties:
+    fields:
+      title: Fields
+      description: The values to read, by name.
+      type: object
+      minProperties: 1
+      additionalProperties: { $ref: "telo://Self/Field" }
+  examples:
+    - fields:
+        total: { pointer: /total, type: integer }
+        articles: { pointer: /articles, many: true, fields: { id: { pointer: /id, type: text } } }

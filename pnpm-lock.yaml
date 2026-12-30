@@ -1411,12 +1411,18 @@ importers:
 
   modules/crawl/nodejs:
     dependencies:
+      '@telorun/codec':
+        specifier: workspace:*
+        version: link:../../codec/nodejs
       '@telorun/html':
         specifier: workspace:*
         version: link:../../html/nodejs
       '@telorun/http-client':
         specifier: workspace:*
         version: link:../../http-client/nodejs
+      '@telorun/json':
+        specifier: workspace:*
+        version: link:../../json/nodejs
       '@telorun/kv-store':
         specifier: workspace:*
         version: link:../../kv-store/nodejs
@@ -1426,6 +1432,9 @@ importers:
       '@telorun/robots':
         specifier: workspace:*
         version: link:../../robots/nodejs
+      '@telorun/xml':
+        specifier: workspace:*
+        version: link:../../xml/nodejs
       re2js:
         specifier: 2.8.7
         version: 2.8.7
@@ -1448,6 +1457,22 @@ importers:
       yaml:
         specifier: 2.8.3
         version: 2.8.3
+
+  modules/crawl/tests/__fixtures__/line-extraction/nodejs:
+    dependencies:
+      '@telorun/codec':
+        specifier: workspace:*
+        version: link:../../../../../codec/nodejs
+    devDependencies:
+      '@telorun/sdk':
+        specifier: workspace:*
+        version: link:../../../../../../sdk/nodejs
+      '@types/node':
+        specifier: ^20.0.0
+        version: 20.19.43
+      typescript:
+        specifier: ^5.0.0
+        version: 5.9.3
 
   modules/crawl/tests/__fixtures__/site-store-suite/nodejs:
     dependencies:
@@ -2253,6 +2278,9 @@ importers:
         specifier: ^8.0.1
         version: 8.1.1
     devDependencies:
+      '@telorun/codec':
+        specifier: workspace:*
+        version: link:../../codec/nodejs
       '@telorun/sdk':
         specifier: workspace:*
         version: link:../../../sdk/nodejs
@@ -2677,6 +2705,27 @@ importers:
       typescript:
         specifier: ^5.0.0
         version: 5.9.3
+
+  modules/json/nodejs:
+    devDependencies:
+      '@telorun/codec':
+        specifier: workspace:*
+        version: link:../../codec/nodejs
+      '@telorun/sdk':
+        specifier: workspace:*
+        version: link:../../../sdk/nodejs
+      '@types/node':
+        specifier: ^20.0.0
+        version: 20.19.43
+      esbuild:
+        specifier: ^0.25.12
+        version: 0.25.12
+      typescript:
+        specifier: ^5.0.0
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/kubernetes/nodejs:
     devDependencies:
@@ -4592,6 +4641,9 @@ importers:
         specifier: 0.1.0
         version: 0.1.0
     devDependencies:
+      '@telorun/codec':
+        specifier: workspace:*
+        version: link:../../codec/nodejs
       '@telorun/sdk':
         specifier: workspace:*
         version: link:../../../sdk/nodejs
@@ -21713,7 +21765,7 @@ snapshots:
 
   history@4.10.1:
     dependencies:
-      '@babel/runtime': 7.29.17
+      '@babel/runtime': 7.29.20
       loose-envify: 1.4.0
       resolve-pathname: 3.0.0
       tiny-invariant: 1.3.3

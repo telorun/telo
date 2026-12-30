@@ -51,7 +51,7 @@ Every kind but `JsonTree` takes `{ document: <Parsed> }` — write
 
 ## Code
 
-The code specifier `@telorun/html` gives another module's controller the extraction `Html.Extraction` runs: `extractFields(fields, document)`, `isExtraction(instance)` and the `Field` type. See [Extraction](./docs/extraction.md#extracting-from-another-modules-code).
+`Html.Extraction` is a [`Codec.Extraction`](https://hub.telo.run/module/oci/ghcr.io/telorun/codec/), so it goes wherever one is taken. The code specifier `@telorun/html` gives another module's controller the same extraction: `createHtmlExtraction({ fields })`, `extractFields(fields, document)` and the `Field` type. See [Extraction](./docs/extraction.md#extracting-from-another-modules-code).
 
 ## Example
 

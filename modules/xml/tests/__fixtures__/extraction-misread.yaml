@@ -1,0 +1,17 @@
+kind: Telo.Application
+metadata: { name: XmlExtractionMisread, version: 1.0.0 }
+imports: { Xml: ../../, Console: ../../../console }
+targets:
+  - name: extract
+    invoke: { kind: Xml.Extraction, fields: { title: { select: "s:title", type: text } } }
+    inputs: { content: <a/> }
+  - name: entries
+    invoke:
+      kind: Xml.Extraction
+      fields:
+        entries: { select: entry, many: true, fields: { name: { select: name, type: text } } }
+        both: { select: a, type: text, fields: { b: { select: b, type: text } } }
+    inputs: { content: <a/> }
+  - name: show
+    invoke: { kind: Console.WriteLine }
+    inputs: { output: !cel "steps.entries.result.fields.entries[0].nmae" }

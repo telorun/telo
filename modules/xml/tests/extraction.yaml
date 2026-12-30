@@ -1,0 +1,89 @@
+kind: Telo.Application
+metadata:
+  name: XmlExtractionTest
+  version: 1.0.0
+  description: One typed record read from a whole document, and its failure codes.
+imports: { Xml: ../, Assert: ../../assert }
+targets:
+  - !ref wholeDocument
+  - !ref missingField
+  - !ref malformed
+  - !ref entityRefused
+---
+kind: Telo.Sequence
+metadata: { name: wholeDocument }
+steps:
+  - name: extract
+    invoke:
+      kind: Xml.Extraction
+      namespaces: { n: "urn:acme:notices" }
+      fields:
+        articles: { select: "/n:notices/n:notice/@article", type: integer, many: true }
+        first: { select: "n:notice/n:document", type: url }
+        notices:
+          select: "n:notice"
+          many: true
+          fields: { article: { select: "@article", type: text } }
+        note: { select: "n:missing", type: text, nullable: true }
+    inputs:
+      baseUrl: https://acme.example/notices.xml
+      content: !cel |-
+        bytes('<?xml version="1.0"?><notices xmlns="urn:acme:notices"><notice article="7"><document>/d/7.pdf</document></notice><notice article="9"/></notices>')
+  - name: assertFields
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        articles: !cel "steps.extract.result.fields.articles.map(a, a + 1)"
+        first: !cel "string(steps.extract.result.fields.first)"
+        notices: !cel "steps.extract.result.fields.notices"
+        note: !cel "steps.extract.result.fields.note"
+      expected:
+        articles: [8, 10]
+        first: https://acme.example/d/7.pdf
+        notices: [{ article: "7" }, { article: "9" }]
+        note: null
+---
+kind: Telo.Sequence
+metadata: { name: missingField }
+steps:
+  - name: extract
+    try:
+      - name: run
+        invoke: { kind: Xml.Extraction, fields: { title: { select: "/feed/title", type: text } } }
+        inputs: { content: <feed/> }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_XML_FIELD_MISSING. }
+    catch:
+      - name: assertCode
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_XML_FIELD_MISSING }
+---
+kind: Telo.Sequence
+metadata: { name: malformed }
+steps:
+  - name: extract
+    try:
+      - name: run
+        invoke: { kind: Xml.Extraction, fields: { title: { select: title, type: text } } }
+        inputs: { content: <feed><title>Tea</title> }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_XML_MALFORMED. }
+    catch:
+      - name: assertCode
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_XML_MALFORMED }
+---
+kind: Telo.Sequence
+metadata: { name: entityRefused }
+steps:
+  - name: extract
+    try:
+      - name: run
+        invoke: { kind: Xml.Extraction, fields: { title: { select: ".", type: text } } }
+        inputs: { content: '<!DOCTYPE a [<!ENTITY b "c">]><a>&b;</a>' }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_XML_ENTITY_REFUSED. }
+    catch:
+      - name: assertCode
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_XML_ENTITY_REFUSED }

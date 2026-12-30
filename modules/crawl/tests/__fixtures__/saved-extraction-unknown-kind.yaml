@@ -1,0 +1,46 @@
+# A literal extraction of a kind no saved site may name, saved and previewed.
+kind: Telo.Application
+metadata: { name: CrawlSavedExtractionUnknownKind, version: 1.0.0 }
+imports: { Crawl: ../../, Stack: ./memory-stack }
+targets:
+  - !ref Stack.stack
+  - invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      site:
+        name: journal
+        seeds: { urls: ["https://journal.acme.example/"] }
+        pageTypes:
+          - { name: post, handler: article, extract: { kind: Htm.Extraction, fields: { title: { selector: h1, type: text } } } }
+  - invoke: !ref preview
+    inputs:
+      site:
+        name: journal
+        seeds: { urls: ["https://journal.acme.example/"] }
+        pageTypes:
+          - { name: post, handler: article, extract: { kind: Htm.Extraction, fields: { title: { selector: h1, type: text } } } }
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: shop
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: AcmeBot/1.0
+timeout: 10s
+retry: { attempts: 0 }
+handlers:
+  article:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, required: [page], properties: { page: { $ref: "telo:Crawl/Page" } } }
+    steps: []
+---
+kind: Crawl.SaveSite
+metadata: { name: save }
+crawler: !ref crawler
+---
+kind: Crawl.StartPreview
+metadata: { name: preview }
+crawler: !ref crawler

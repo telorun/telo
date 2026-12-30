@@ -1,0 +1,374 @@
+kind: Telo.Application
+metadata:
+  name: CrawlAiProposesAnApi
+  version: 1.0.0
+  description: >-
+    A site is proposed from a JSON API's one seed: the model is shown the pages
+    its links reach, one kind at a time, and the draft holds the list, the article
+    and the attachment, which a run hands to their handlers once each. A
+    candidate reaching a kind of page the model was not shown is asked about it
+    and saved when no better one follows, a failing later call included; pages
+    shown stay shown, and a page type that stops matching is reported.
+imports:
+  Crawl: ../../crawl
+  CrawlAi: ../
+  AiEcho: ../../ai/tests/__fixtures__/ai-echo.yaml
+  Stack:
+    source: ../../crawl/tests/__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  Server: ../../http-server
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref Stack.stack
+  - !ref appSchema
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: SQLite.Table
+metadata: { name: handledRows }
+table: handled
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  what: { type: text, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref handledRows]
+---
+# What it answers depends on which pages its prompt holds: an article's `headline`
+# is only in an article's excerpt, a PDF's media type only once a PDF is sampled.
+kind: AiEcho.PromptModel
+metadata: { name: model }
+answers:
+  # `story` renames the article page type once it has been seen.
+  - contains: ["Instructions:\nrenames\n", "Media type: application/pdf", "\"headline\":"]
+    text: &story >-
+      {"maxDepth":null,"linkSelector":null,"linkFollow":null,"include":[],"exclude":[],"pageTypes":[
+      {"name":"list","urls":["/api/list$"],"mediaTypes":[],"selector":null,"extraction":"json","namespaces":[],"links":"record.articles.map(a, '/api/articles/' + a.id)","handler":null},
+      {"name":"story","urls":["/api/articles/[0-9]+$"],"mediaTypes":[],"selector":null,"extraction":"json","namespaces":[],"links":"record.attachments == null ? [] : record.attachments.map(f, '/api/files/' + f.id)","handler":"article"},
+      {"name":"attachment","urls":["/api/files/"],"mediaTypes":["application/pdf"],"selector":null,"extraction":"html","namespaces":[],"links":null,"handler":"content"}],
+      "fields":[
+      {"pageType":"list","name":"articles","parent":null,"selector":"/articles","type":"text","attr":null,"many":true,"nullable":false},
+      {"pageType":"list","name":"id","parent":"articles","selector":"/id","type":"text","attr":null,"many":false,"nullable":false},
+      {"pageType":"story","name":"title","parent":null,"selector":"/headline","type":"text","attr":null,"many":false,"nullable":false},
+      {"pageType":"story","name":"attachments","parent":null,"selector":"/attachments","type":"text","attr":null,"many":true,"nullable":true},
+      {"pageType":"story","name":"id","parent":"attachments","selector":"/id","type":"text","attr":null,"many":false,"nullable":false}]}
+  # Once the model has seen a broken answer's links, it must still be shown both kinds.
+  - contains: ["Instructions:\nwanders\n", "/api/nothing/", "Media type: application/pdf", "\"headline\":"]
+    text: &whole >-
+      {"maxDepth":null,"linkSelector":null,"linkFollow":null,"include":[],"exclude":[],"pageTypes":[
+      {"name":"list","urls":["/api/list$"],"mediaTypes":[],"selector":null,"extraction":"json","namespaces":[],"links":"record.articles.map(a, '/api/articles/' + a.id)","handler":null},
+      {"name":"article","urls":["/api/articles/[0-9]+$"],"mediaTypes":[],"selector":null,"extraction":"json","namespaces":[],"links":"record.attachments == null ? [] : record.attachments.map(f, '/api/files/' + f.id)","handler":"article"},
+      {"name":"attachment","urls":["/api/files/"],"mediaTypes":["application/pdf"],"selector":null,"extraction":"html","namespaces":[],"links":null,"handler":"content"}],
+      "fields":[
+      {"pageType":"list","name":"articles","parent":null,"selector":"/articles","type":"text","attr":null,"many":true,"nullable":false},
+      {"pageType":"list","name":"id","parent":"articles","selector":"/id","type":"text","attr":null,"many":false,"nullable":false},
+      {"pageType":"article","name":"title","parent":null,"selector":"/headline","type":"text","attr":null,"many":false,"nullable":false},
+      {"pageType":"article","name":"attachments","parent":null,"selector":"/attachments","type":"text","attr":null,"many":true,"nullable":true},
+      {"pageType":"article","name":"id","parent":"attachments","selector":"/id","type":"text","attr":null,"many":false,"nullable":false}]}
+  - contains: ["Instructions:\nwanders\n", "Media type: application/pdf", "\"headline\":"]
+    text: >-
+      {"maxDepth":null,"linkSelector":null,"linkFollow":null,"include":[],"exclude":[],"pageTypes":[
+      {"name":"list","urls":["/api/list$"],"mediaTypes":[],"selector":null,"extraction":"json","namespaces":[],"links":"record.articles.map(a, '/api/nothing/' + a.id)","handler":null},
+      {"name":"article","urls":["/api/articles/[0-9]+$"],"mediaTypes":["application/json"],"selector":null,"extraction":"json","namespaces":[],"links":null,"handler":"article"}],
+      "fields":[
+      {"pageType":"list","name":"articles","parent":null,"selector":"/articles","type":"text","attr":null,"many":true,"nullable":false},
+      {"pageType":"list","name":"id","parent":"articles","selector":"/id","type":"text","attr":null,"many":false,"nullable":false}]}
+  # Excluding the articles the model has in front of it.
+  - contains: ["Instructions:\nexcludes\n", "\"headline\":"]
+    text: >-
+      {"maxDepth":null,"linkSelector":null,"linkFollow":null,"include":[],"exclude":["/api/articles/"],"pageTypes":[
+      {"name":"list","urls":["/api/list$"],"mediaTypes":[],"selector":null,"extraction":"json","namespaces":[],"links":"record.articles.map(a, '/api/articles/' + a.id)","handler":null},
+      {"name":"article","urls":["/api/articles/[0-9]+$"],"mediaTypes":["application/json"],"selector":null,"extraction":"json","namespaces":[],"links":null,"handler":"article"}],
+      "fields":[
+      {"pageType":"list","name":"articles","parent":null,"selector":"/articles","type":"text","attr":null,"many":true,"nullable":false},
+      {"pageType":"list","name":"id","parent":"articles","selector":"/id","type":"text","attr":null,"many":false,"nullable":false},
+      {"pageType":"article","name":"title","parent":null,"selector":"/headline","type":"text","attr":null,"many":false,"nullable":false}]}
+  # The call after a broken answer is answered with no JSON at all, so it fails.
+  - contains: ["Instructions:\nbreaks\n", "no page type names a handler"]
+    text: Sorry.
+  # Once a PDF has been sampled, the answer is broken.
+  - contains: ["Instructions:\nbreaks\n", "Media type: application/pdf"]
+    text: '{"maxDepth":null,"linkSelector":null,"linkFollow":null,"include":[],"exclude":[],"pageTypes":[],"fields":[]}'
+  - contains: ["Instructions:\nat-once\n", "Media type: application/pdf"]
+    text: *whole
+  - contains: ["Instructions:\nwhole\n", "Media type: application/pdf", "\"headline\":"]
+    text: *whole
+  # The list and its articles, written right at once: the attachments are not yet seen.
+  - contains: ["Instructions:\nat-once\n"]
+    text: &articles >-
+      {"maxDepth":null,"linkSelector":null,"linkFollow":null,"include":[],"exclude":[],"pageTypes":[
+      {"name":"list","urls":["/api/list$"],"mediaTypes":[],"selector":null,"extraction":"json","namespaces":[],"links":"record.articles.map(a, '/api/articles/' + a.id)","handler":null},
+      {"name":"article","urls":["/api/articles/[0-9]+$"],"mediaTypes":[],"selector":null,"extraction":"json","namespaces":[],"links":"record.attachments == null ? [] : record.attachments.map(f, '/api/files/' + f.id)","handler":"article"}],
+      "fields":[
+      {"pageType":"list","name":"articles","parent":null,"selector":"/articles","type":"text","attr":null,"many":true,"nullable":false},
+      {"pageType":"list","name":"id","parent":"articles","selector":"/id","type":"text","attr":null,"many":false,"nullable":false},
+      {"pageType":"article","name":"title","parent":null,"selector":"/headline","type":"text","attr":null,"many":false,"nullable":false},
+      {"pageType":"article","name":"attachments","parent":null,"selector":"/attachments","type":"text","attr":null,"many":true,"nullable":true},
+      {"pageType":"article","name":"id","parent":"attachments","selector":"/id","type":"text","attr":null,"many":false,"nullable":false}]}
+  - contains: ["Instructions:\nrepairless\n"]
+    text: *articles
+  - contains: ["Instructions:\nbreaks\n"]
+    text: *articles
+  - contains: ["\"headline\":"]
+    text: *articles
+  # An API whose list is the document itself: an empty pointer.
+  - contains: ["Instructions:\nbare\n"]
+    text: >-
+      {"maxDepth":null,"linkSelector":null,"linkFollow":null,"include":[],"exclude":[],"pageTypes":[
+      {"name":"list","urls":["/api/bare$"],"mediaTypes":[],"selector":null,"extraction":"json","namespaces":[],"links":"record.articles.map(a, '/api/articles/' + a.id)","handler":null},
+      {"name":"article","urls":["/api/articles/[0-9]+$"],"mediaTypes":[],"selector":null,"extraction":"json","namespaces":[],"links":null,"handler":"article"}],
+      "fields":[
+      {"pageType":"list","name":"articles","parent":null,"selector":"","type":"text","attr":null,"many":true,"nullable":false},
+      {"pageType":"list","name":"id","parent":"articles","selector":"/id","type":"text","attr":null,"many":false,"nullable":false},
+      {"pageType":"article","name":"title","parent":null,"selector":"/headline","type":"text","attr":null,"many":false,"nullable":false}]}
+  # Before an article has been seen, only the list is written.
+  - text: >-
+      {"maxDepth":null,"linkSelector":null,"linkFollow":null,"include":[],"exclude":[],"pageTypes":[
+      {"name":"list","urls":["/api/list$"],"mediaTypes":[],"selector":null,"extraction":"json","namespaces":[],"links":"record.articles.map(a, '/api/articles/' + a.id)","handler":null}],
+      "fields":[
+      {"pageType":"list","name":"articles","parent":null,"selector":"/articles","type":"text","attr":null,"many":true,"nullable":false},
+      {"pageType":"list","name":"id","parent":"articles","selector":"/id","type":"text","attr":null,"many":false,"nullable":false}]}
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: TestBot
+politeness: { delay: 0s }
+timeout: 10s
+retry: { attempts: 0 }
+handlers:
+  article:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        required: [record, page]
+        properties:
+          record: { type: object, required: [title], properties: { title: { type: string } } }
+          page: { $ref: "telo:Crawl/Page" }
+    steps:
+      - name: keep
+        invoke: { kind: Sql.Command, connection: !ref db }
+        inputs: { sql: !sql "INSERT INTO handled (what) VALUES (${{ inputs.record.title }})" }
+  content:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, required: [page], properties: { page: { $ref: "telo:Crawl/Page" } } }
+    steps:
+      - name: keep
+        invoke: { kind: Sql.Command, connection: !ref db }
+        inputs: { sql: !sql "INSERT INTO handled (what) VALUES (${{ inputs.page.mediaType + ' ' + inputs.page.url.path }})" }
+proposers:
+  ai: { kind: CrawlAi.SiteProposer, model: !ref model, retry: { attempts: 0 } }
+---
+kind: Crawl.ProposeSite
+metadata: { name: propose }
+crawler: !ref crawler
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: api }
+    routes:
+      - request: { path: /list, method: GET }
+        returns:
+          - status: 200
+            content: { application/json: { body: { articles: [{ id: "1" }, { id: "2" }, { id: "3" }] } } }
+      - request: { path: /bare, method: GET }
+        returns:
+          - status: 200
+            content: { application/json: { body: [{ id: "1" }, { id: "2" }] } }
+      - request: { path: /articles/1, method: GET }
+        returns:
+          - status: 200
+            content: { application/json: { body: { headline: Rain in Oslo, attachments: [{ id: "1" }] } } }
+      - request: { path: /articles/2, method: GET }
+        returns:
+          - status: 200
+            content: { application/json: { body: { headline: Snow in Bergen } } }
+      - request: { path: /articles/3, method: GET }
+        returns:
+          - status: 200
+            content: { application/json: { body: { headline: Sun in Tromso, attachments: [] } } }
+      - request: { path: /files/1, method: GET }
+        returns:
+          - status: 200
+            content: { application/pdf: { body: "%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n" } }
+  - kind: Server.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /api, mount: !ref api }]
+targets:
+  - !ref server
+steps:
+  - name: seeds
+    value: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/api/list"] }
+  - name: whole
+    invoke: !ref propose
+    inputs:
+      actor: { kind: user, id: ada }
+      proposer: ai
+      site: { name: whole, seeds: !cel "steps.seeds.result" }
+      instructions: whole
+      handlers: [article, content]
+  - name: draft
+    invoke: { kind: Crawl.GetSite, crawler: !ref crawler }
+    inputs: { name: whole }
+  - name: activated
+    invoke: { kind: Crawl.ActivateSite, crawler: !ref crawler }
+    inputs: { actor: { kind: user, id: ada }, name: whole, revision: 1 }
+  - name: run
+    invoke: { kind: Crawl.CrawlSite, crawler: !ref crawler }
+    inputs: { name: whole }
+  - name: handled
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT what FROM handled ORDER BY what" }
+  - name: atOnce
+    invoke: !ref propose
+    inputs:
+      actor: { kind: user, id: ada }
+      proposer: ai
+      site: { name: at-once, seeds: !cel "steps.seeds.result" }
+      instructions: at-once
+      handlers: [article, content]
+  - name: repairless
+    invoke: !ref propose
+    inputs:
+      actor: { kind: user, id: ada }
+      proposer: ai
+      repairs: 0
+      site: { name: repairless, seeds: !cel "steps.seeds.result" }
+      instructions: repairless
+      handlers: [article, content]
+  - name: repairlessDraft
+    invoke: { kind: Crawl.GetSite, crawler: !ref crawler }
+    inputs: { name: repairless }
+  - name: breaks
+    invoke: !ref propose
+    inputs:
+      actor: { kind: user, id: ada }
+      proposer: ai
+      repairs: 2
+      site: { name: breaks, seeds: !cel "steps.seeds.result" }
+      instructions: breaks
+      handlers: [article, content]
+  - name: breaksDraft
+    invoke: { kind: Crawl.GetSite, crawler: !ref crawler }
+    inputs: { name: breaks }
+  - name: renames
+    invoke: !ref propose
+    inputs:
+      actor: { kind: user, id: ada }
+      proposer: ai
+      site: { name: renames, seeds: !cel "steps.seeds.result" }
+      instructions: renames
+      handlers: [article, content]
+  - name: renamesDraft
+    invoke: { kind: Crawl.GetSite, crawler: !ref crawler }
+    inputs: { name: renames }
+  - name: wanders
+    invoke: !ref propose
+    inputs:
+      actor: { kind: user, id: ada }
+      proposer: ai
+      site: { name: wanders, seeds: !cel "steps.seeds.result" }
+      instructions: wanders
+      handlers: [article, content]
+  - name: excludes
+    try:
+      - name: proposeExcluding
+        invoke: !ref propose
+        inputs:
+          actor: { kind: user, id: ada }
+          proposer: ai
+          repairs: 1
+          site: { name: excludes, seeds: !cel "steps.seeds.result" }
+          instructions: excludes
+          handlers: [article]
+    catch:
+      - name: excludesError
+        value: !cel "error.data.issues.map(i, [i.pointer, i.code])"
+  - name: bare
+    invoke: !ref propose
+    inputs:
+      actor: { kind: user, id: ada }
+      proposer: ai
+      site: { name: bare, seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/api/bare"] } }
+      instructions: bare
+      handlers: [article]
+  - name: bareDraft
+    invoke: { kind: Crawl.GetSite, crawler: !ref crawler }
+    inputs: { name: bare }
+  - name: asked
+    invoke: { kind: AiEcho.EchoRequests, model: !ref model }
+    inputs: {}
+  - name: calls
+    value: !cel >-
+      ['whole', 'at-once', 'repairless', 'breaks', 'renames', 'wanders', 'excludes'].map(n,
+        [n, size(steps.asked.result.requests.filter(r, r.prompt.startsWith('Instructions:\n' + n + '\n')))])
+  - name: unseen
+    value: !cel >-
+      steps.asked.result.requests.filter(r, r.prompt.startsWith('Instructions:\nat-once\n'))[1].prompt.split('problems; correct them:\n')[1]
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        calls: !cel "steps.calls.result"
+        draft: !cel "steps.draft.result.definition == null ? [] : steps.draft.result.definition.pageTypes.map(p, p.name)"
+        handled: !cel "steps.handled.result.rows.map(r, r.what)"
+        unseen: !cel >-
+          steps.unseen.result.split('\n').map(line, replace(line, 'http://127.0.0.1:' + string(ports.http), ''))
+        repairless: !cel "steps.repairlessDraft.result.definition == null ? [] : steps.repairlessDraft.result.definition.pageTypes.map(p, p.name)"
+        breaks: !cel "[steps.breaks.result.revision, steps.breaksDraft.result.definition == null ? [] : steps.breaksDraft.result.definition.pageTypes.map(p, p.name)]"
+        renames: !cel "steps.renamesDraft.result.definition == null ? [] : steps.renamesDraft.result.definition.pageTypes.map(p, p.name)"
+        excludes: !cel "steps.excludesError.result"
+        bare: !cel >-
+          [steps.bare.result.revision, steps.bareDraft.result.issues,
+            steps.bareDraft.result.definition == null ? null : steps.bareDraft.result.definition.pageTypes[0].extract,
+            steps.bare.result.verification.exists(s, s.pageType == 'article' && (!has(s.error) || s.error == null))]
+      expected:
+        calls: [[whole, 3], [at-once, 2], [repairless, 1], [breaks, 4], [renames, 3], [wanders, 4], [excludes, 2]]
+        draft: [list, article, attachment]
+        handled: [Rain in Oslo, Snow in Bergen, Sun in Tromso, "application/pdf /api/files/1"]
+        unseen: ["- /pageTypes/1 CRAWL_PAGE_TYPE_UNSEEN: the links reach pages of page type 'article', such as /api/articles/1, and you had not seen one. It is among the samples now: check what you wrote for it against that page", "- /pageTypes CRAWL_PAGE_TYPE_UNSEEN: the links reach application/pdf pages no page type matches, such as /api/files/1, and you had not seen one. It is among the samples now: add a page type for it if the instructions ask for it"]
+        repairless: [list, article]
+        breaks: [1, [list, article]]
+        renames: [list, story, attachment]
+        excludes: [[/pageTypes/1, CRAWL_PAGE_TYPE_UNMATCHED]]
+        bare:
+          - 1
+          - []
+          - kind: Json.Extraction
+            fields:
+              articles:
+                pointer: ""
+                many: true
+                nullable: false
+                fields: { id: { pointer: /id, type: text, many: false, nullable: false } }
+          - true
+---
+# A directory of its own per execution, for the SQLite stack's ready store.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

@@ -6,11 +6,19 @@ metadata:
   license: MIT
   categories: [Data]
   description: |
-    The shared contract for stream codecs: encoding turns a stream of records into a
-    stream of bytes ready for transport, decoding turns bytes back into values or
-    records. Transport-neutral and format-agnostic — each wire format supplies its
-    own implementation, and consumers pipe streams through whichever one they hold.
-exports: { kinds: [Encoder, Decoder] }
+    The shared contracts for wire formats: encoding turns a stream of records into
+    bytes ready for transport, decoding turns bytes back into values or records,
+    and extraction reads typed fields out of a document's bytes. Format-agnostic:
+    each format supplies its own implementation, and a consumer uses whichever one
+    it holds.
+exports:
+  kinds: [Encoder, Decoder, Extraction]
+  # `isExtraction` and the types a holder and an implementation compile against.
+  code:
+    - specifier: "@telorun/codec"
+      format: js
+      path: ./nodejs/codec.mjs
+      source: ./nodejs/src/index.ts
 ---
 # Encoder abstract — record/byte iterables to byte iterables.
 #
@@ -71,3 +79,25 @@ inputType:
         description: Async iterable of Uint8Array chunks to decode.
     required: [input]
     additionalProperties: false
+---
+# Extraction abstract — typed fields read from one document.
+#
+# No `inputType`: each format states how its document arrives. A holder that
+# reads documents itself calls the instance's `extract` method instead
+# (`docs/extraction-contract.md`).
+kind: Telo.Abstract
+metadata:
+  name: Extraction
+  description: >-
+    Reads typed fields out of a document, one format per implementation, and
+    answers them by name. Each implementation says how the document is passed in,
+    types the fields from its own settings, and fails when the document cannot be
+    read or a field is missing.
+extends: Telo.Operation
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [fields]
+    properties: { fields: { type: object } }

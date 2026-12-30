@@ -189,27 +189,35 @@ pub struct RefOutputTo {
     pub member: String,
     /// A JSON Pointer into the output; absent for the whole output (`""` is read as absent).
     pub from: Option<String>,
+    /// A JSON Pointer to the sibling field that reads the same output.
+    pub also_read_by: Option<String>,
 }
 
 /// Whether `value` is one or more `/`-led segments, each non-empty, every `~` escaped.
-fn is_slot_pointer(value: &str) -> bool {
+pub fn is_sibling_pointer(value: &str) -> bool {
     !value.is_empty() && value.starts_with('/') && value[1..].split('/').all(|segment| !segment.is_empty()) && is_json_pointer(value)
 }
 
 /// The `outputTo` an annotation declares, or `None` for anything else.
 pub fn read_output_to(value: &Value) -> Option<RefOutputTo> {
     let object = value.as_object()?;
-    let slot = object.get("slot").and_then(Value::as_str).filter(|slot| is_slot_pointer(slot))?;
+    let slot = object.get("slot").and_then(Value::as_str).filter(|slot| is_sibling_pointer(slot))?;
     let member = object.get("member").and_then(Value::as_str).filter(|member| !member.is_empty())?;
     let from = match object.get("from") {
         None => None,
         Some(Value::String(from)) if is_json_pointer(from) => Some(from.as_str()),
         Some(_) => return None,
     };
+    let also_read_by = match object.get("alsoReadBy") {
+        None => None,
+        Some(Value::String(pointer)) if is_sibling_pointer(pointer) => Some(pointer.clone()),
+        Some(_) => return None,
+    };
     Some(RefOutputTo {
         slot: slot.to_string(),
         member: member.to_string(),
         from: from.filter(|from| !from.is_empty()).map(str::to_string),
+        also_read_by,
     })
 }
 

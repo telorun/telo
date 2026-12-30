@@ -1,0 +1,171 @@
+kind: Telo.Application
+metadata:
+  name: CrawlArchivesFiles
+  version: 1.0.0
+  description: >-
+    A page type reading PDF is handed each file whole: one sent as generic
+    binary arrives byte for byte, is listed among the site's files under its
+    proven type with the text of the link it was built from, and is marked gone
+    once it answers 404. A file of exactly the byte limit is read; one byte
+    more fails the page and still leaves the file listed.
+imports:
+  Crawl: ../
+  Stack:
+    source: ./__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  Json: ../../json
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Server: ../../http-server
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref Stack.stack
+  - !ref appSchema
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+# Each file the handler was given, and `gone` once the report is withdrawn.
+kind: SQLite.Table
+metadata: { name: events }
+table: events
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  kind: { type: text, nullable: false }
+  what: { type: text, nullable: false }
+  detail: { type: text, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref events]
+---
+kind: Telo.Sequence
+metadata: { name: record }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [kind, what, detail]
+    properties: { kind: { type: string }, what: { type: string }, detail: { type: string } }
+steps:
+  - name: insert
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs:
+      sql: !sql "INSERT INTO events (kind, what, detail) VALUES (${{ inputs.kind }}, ${{ inputs.what }}, ${{ inputs.detail }})"
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: TestBot
+politeness: { delay: 0s }
+timeout: 10s
+maxBodyBytes: 40
+retry: { attempts: 0 }
+---
+kind: Crawl.Site
+metadata: { name: archive }
+crawler: !ref crawler
+name: archive
+seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/index"] }
+pageTypes:
+  - name: index
+    match: { urls: ["/index$"] }
+    extract: { kind: Json.Extraction, fields: { files: { pointer: "", many: true, type: text } } }
+    links: !cel "record.files.map(f, {'url': '/files/' + f, 'text': 'File ' + f})"
+  - name: file
+    match: { mediaTypes: [application/pdf] }
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema: { type: object, required: [page], properties: { page: { $ref: "telo:Crawl/Page" } } }
+      steps:
+        - name: save
+          invoke: !ref record
+          inputs: { kind: file, what: !cel "inputs.page.url.path", detail: !cel "bytesToBase64(inputs.page.body)" }
+---
+kind: Crawl.CrawlSite
+metadata: { name: crawl }
+crawler: !ref crawler
+---
+kind: Crawl.ListFiles
+metadata: { name: files }
+crawler: !ref crawler
+---
+kind: Sql.Query
+metadata: { name: read }
+connection: !ref db
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: site }
+    routes:
+      - request: { path: /index, method: GET }
+        returns: [{ status: 200, content: { application/json: { body: "[\"report\",\"exact\",\"large\"]" } } }]
+      - request: { path: /files/report, method: GET }
+        handler: !ref read
+        inputs: { sql: !sql "SELECT id FROM events WHERE kind = 'gone'" }
+        returns:
+          - { status: 404, when: !cel "size(result.rows) > 0" }
+          # `%PDF-1.7`, then bytes no text holds.
+          - { status: 200, content: { application/octet-stream: { body: !cel "bytesFromBase64('JVBERi0xLjcKAP/+gMMo')" } } }
+      - request: { path: /files/exact, method: GET }
+        returns: [{ status: 200, content: { application/pdf: { body: !cel "'%PDF-1.7' + range(32).map(i, 'x').join('')" } } }]
+      - request: { path: /files/large, method: GET }
+        returns: [{ status: 200, content: { application/pdf: { body: !cel "'%PDF-1.7' + range(33).map(i, 'x').join('')" } } }]
+  - kind: Server.Server
+    metadata: { name: siteServer }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref site }]
+targets:
+  - !ref siteServer
+steps:
+  - { name: first, invoke: !ref crawl, inputs: { name: archive } }
+  - name: stored
+    invoke: { kind: Crawl.GetRun, crawler: !ref crawler }
+    inputs: { name: archive, run: !cel "steps.first.result.run" }
+  - { name: listed, invoke: !ref files, inputs: { name: archive } }
+  - { name: withdraw, invoke: !ref record, inputs: { kind: gone, what: "", detail: "" } }
+  - { name: second, invoke: !ref crawl, inputs: { name: archive } }
+  - { name: gone, invoke: !ref files, inputs: { name: archive, gone: true } }
+  - name: kept
+    invoke: !ref read
+    inputs: { sql: !sql "SELECT what, detail FROM events WHERE kind = 'file' AND what = '/files/report'" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        kept: !cel "steps.kept.result.rows.map(r, r.detail)"
+        first: !cel "[steps.first.result.handled, steps.first.result.skipped, steps.first.result.identified, steps.first.result.newFiles]"
+        listed: !cel >-
+          sort(steps.listed.result.files.map(f, [f.url.split(string(ports.http))[1], f.mediaType, f.link == null ? '' : f.link.text].join('|')))
+        failures: !cel "steps.stored.result.failures.map(f, [f.code, f.examples.map(e, e.url.split(string(ports.http))[1])])"
+        gone: !cel "steps.gone.result.files.map(f, f.url.split(string(ports.http))[1])"
+      expected:
+        kept: [JVBERi0xLjcKAP/+gMMo]
+        first: [3, 1, 0, 4]
+        listed: [/files/exact|application/pdf|File exact, /files/large|application/pdf|File large, /files/report|application/pdf|File report, /index|application/json|]
+        failures: [[ERR_CRAWL_PAGE_TOO_LARGE, [/files/large]]]
+        gone: [/files/report]
+---
+# A directory of its own per execution, for the SQLite stack's ready store.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

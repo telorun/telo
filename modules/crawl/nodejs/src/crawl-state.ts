@@ -27,6 +27,9 @@ export interface StoredLink {
   readonly text: string;
   readonly rel: readonly string[];
   readonly nofollow: boolean;
+  /** What following the link sends, when `links` gave it a body. */
+  readonly body?: string;
+  readonly contentType?: string;
 }
 
 /** What a URL that answered with a file last said about it, so a 304 or a 404 can be recorded against its row. */

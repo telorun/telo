@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
+import type { Extraction } from "@telorun/codec";
 import { canonicalJson } from "./canonical-json.js";
+import { isHtmlDefault } from "./media-types.js";
 
 /**
  * What a page's result depends on, as paths into a site's definition: a page
@@ -16,6 +18,16 @@ export const RESULT_KEYS = [
   "pageTypes",
   "render",
 ] as const;
+
+/**
+ * What a page type's extraction adds to its digest: its settings as plain JSON,
+ * and the media types it reads by default. HTML's own types are left out, so a
+ * site reading HTML keeps the digest it had before a page type could read another.
+ */
+export function extractionParts(extraction: Extraction, settings: unknown): Record<string, unknown> {
+  const mediaTypes = extraction.mediaTypes();
+  return { extract: settings, ...(isHtmlDefault(mediaTypes) ? {} : { extractMediaTypes: [...mediaTypes] }) };
+}
 
 /** The digest of `definition`'s result keys, over plain JSON: unpadded base64url SHA-256 of its canonical text. */
 export function resultDigest(definition: Readonly<Record<string, unknown>>): string {

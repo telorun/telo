@@ -1,0 +1,323 @@
+kind: Telo.Application
+metadata:
+  name: CrawlAiProposesAnApiFromWhatItReads
+  version: 1.0.0
+  description: >-
+    What a proposer's repairs are told of an API: one answering HTML to browsers
+    is asked for JSON and shown it before its fields are written, a wrong pointer
+    and a type JSON has not are reported at the field, a long list of links is
+    cut to 50 beside its total, and a page that once answered 500 stays as it was
+    last read beside the failing one.
+imports:
+  Crawl: ../../crawl
+  CrawlAi: ../
+  AiEcho: ../../ai/tests/__fixtures__/ai-echo.yaml
+  Stack:
+    source: ../../crawl/tests/__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  Server: ../../http-server
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref Stack.stack
+  - !ref appSchema
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: SQLite.Table
+metadata: { name: hitRows }
+table: hits
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  path: { type: text, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref hitRows]
+---
+kind: AiEcho.PromptModel
+metadata: { name: model }
+answers:
+  # The API answers HTML to a browser: its JSON is written once it is in the prompt.
+  - contains: ["Instructions:\nview\n", "\"headline\":"]
+    text: >-
+      {"maxDepth":null,"linkSelector":null,"linkFollow":null,"include":[],"exclude":[],"pageTypes":[
+      {"name":"list","urls":["/view/list$"],"mediaTypes":[],"selector":null,"extraction":"json","namespaces":[],"links":"record.articles.map(a, '/view/articles/' + a.id)","handler":null},
+      {"name":"article","urls":["/view/articles/[0-9]+$"],"mediaTypes":[],"selector":null,"extraction":"json","namespaces":[],"links":null,"handler":"article"}],
+      "fields":[
+      {"pageType":"list","name":"articles","parent":null,"selector":"/articles","type":"text","attr":null,"many":true,"nullable":false},
+      {"pageType":"list","name":"id","parent":"articles","selector":"/id","type":"text","attr":null,"many":false,"nullable":false},
+      {"pageType":"article","name":"title","parent":null,"selector":"/headline","type":"text","attr":null,"many":false,"nullable":false}]}
+  - contains: ["Instructions:\nview\n", "Media type: application/json"]
+    text: >-
+      {"maxDepth":null,"linkSelector":null,"linkFollow":null,"include":[],"exclude":[],"pageTypes":[
+      {"name":"list","urls":["/view/list$"],"mediaTypes":[],"selector":null,"extraction":"json","namespaces":[],"links":"record.articles.map(a, '/view/articles/' + a.id)","handler":null},
+      {"name":"article","urls":["/view/articles/[0-9]+$"],"mediaTypes":["application/json"],"selector":null,"extraction":"json","namespaces":[],"links":null,"handler":null}],
+      "fields":[
+      {"pageType":"list","name":"articles","parent":null,"selector":"/articles","type":"text","attr":null,"many":true,"nullable":false},
+      {"pageType":"list","name":"id","parent":"articles","selector":"/id","type":"text","attr":null,"many":false,"nullable":false}]}
+  - contains: ["Instructions:\nview\n"]
+    text: >-
+      {"maxDepth":null,"linkSelector":null,"linkFollow":null,"include":[],"exclude":[],"pageTypes":[
+      {"name":"list","urls":["/view/list$"],"mediaTypes":["application/json"],"selector":null,"extraction":"json","namespaces":[],"links":null,"handler":null}],
+      "fields":[]}
+  # A pointer no page holds, and a type only XML has.
+  - contains: ["Instructions:\npointer\n"]
+    text: >-
+      {"maxDepth":null,"linkSelector":null,"linkFollow":null,"include":[],"exclude":[],"pageTypes":[
+      {"name":"list","urls":["/api/list$"],"mediaTypes":[],"selector":null,"extraction":"json","namespaces":[],"links":"record.articles.map(a, '/api/articles/' + a)","handler":null}],
+      "fields":[{"pageType":"list","name":"articles","parent":null,"selector":"/items","type":"text","attr":null,"many":true,"nullable":false}]}
+  - contains: ["Instructions:\ntype\n"]
+    text: >-
+      {"maxDepth":null,"linkSelector":null,"linkFollow":null,"include":[],"exclude":[],"pageTypes":[
+      {"name":"article","urls":["/api/articles/[0-9]+$"],"mediaTypes":[],"selector":null,"extraction":"json","namespaces":[],"links":null,"handler":"article"}],
+      "fields":[{"pageType":"article","name":"title","parent":null,"selector":"/headline","type":"xml","attr":null,"many":false,"nullable":false}]}
+  # A list naming sixty further addresses.
+  - contains: ["Instructions:\nlong\n"]
+    text: >-
+      {"maxDepth":null,"linkSelector":null,"linkFollow":null,"include":[],"exclude":[],"pageTypes":[
+      {"name":"list","urls":["/api/long$"],"mediaTypes":[],"selector":null,"extraction":"json","namespaces":[],"links":"record.ids.map(i, '/api/item/' + i)","handler":null}],
+      "fields":[{"pageType":"list","name":"ids","parent":null,"selector":"/ids","type":"text","attr":null,"many":true,"nullable":false}]}
+  # `flaky`: right once both the article answering 500 later and the one without
+  # attachments are in the prompt.
+  - contains: ["Instructions:\nflaky\n", "\"headline\":\"Rain in Oslo\"", "\"headline\":\"Snow in Bergen\""]
+    text: >-
+      {"maxDepth":null,"linkSelector":null,"linkFollow":null,"include":[],"exclude":[],"pageTypes":[
+      {"name":"list","urls":["/flaky/list$"],"mediaTypes":[],"selector":null,"extraction":"json","namespaces":[],"links":"record.articles.map(a, '/flaky/articles/' + a.id)","handler":null},
+      {"name":"article","urls":["/flaky/articles/[0-9]+$"],"mediaTypes":[],"selector":null,"extraction":"json","namespaces":[],"links":"record.attachments == null ? [] : record.attachments.map(f, '/flaky/files/' + f.id)","handler":"article"},
+      {"name":"attachment","urls":["/flaky/files/"],"mediaTypes":["application/pdf"],"selector":null,"extraction":"html","namespaces":[],"links":null,"handler":"article"}],
+      "fields":[
+      {"pageType":"list","name":"articles","parent":null,"selector":"/articles","type":"text","attr":null,"many":true,"nullable":false},
+      {"pageType":"list","name":"id","parent":"articles","selector":"/id","type":"text","attr":null,"many":false,"nullable":false},
+      {"pageType":"article","name":"title","parent":null,"selector":"/headline","type":"text","attr":null,"many":false,"nullable":false},
+      {"pageType":"article","name":"attachments","parent":null,"selector":"/attachments","type":"text","attr":null,"many":true,"nullable":true},
+      {"pageType":"article","name":"id","parent":"attachments","selector":"/id","type":"text","attr":null,"many":false,"nullable":false},
+      {"pageType":"attachment","name":"title","parent":null,"selector":"title","type":"text","attr":null,"many":false,"nullable":true}]}
+  - contains: ["Instructions:\nflaky\n", "\"headline\":\"Rain in Oslo\""]
+    text: >-
+      {"maxDepth":null,"linkSelector":null,"linkFollow":null,"include":[],"exclude":[],"pageTypes":[
+      {"name":"list","urls":["/flaky/list$"],"mediaTypes":[],"selector":null,"extraction":"json","namespaces":[],"links":"record.articles.map(a, '/flaky/articles/' + a.id)","handler":null},
+      {"name":"article","urls":["/flaky/articles/[0-9]+$"],"mediaTypes":[],"selector":null,"extraction":"json","namespaces":[],"links":null,"handler":"article"}],
+      "fields":[
+      {"pageType":"list","name":"articles","parent":null,"selector":"/articles","type":"text","attr":null,"many":true,"nullable":false},
+      {"pageType":"list","name":"id","parent":"articles","selector":"/id","type":"text","attr":null,"many":false,"nullable":false},
+      {"pageType":"article","name":"title","parent":null,"selector":"/headline","type":"text","attr":null,"many":false,"nullable":false},
+      {"pageType":"article","name":"attachments","parent":null,"selector":"/attachments","type":"text","attr":null,"many":true,"nullable":false},
+      {"pageType":"article","name":"id","parent":"attachments","selector":"/id","type":"text","attr":null,"many":false,"nullable":false}]}
+  - contains: ["Instructions:\nflaky\n"]
+    text: >-
+      {"maxDepth":null,"linkSelector":null,"linkFollow":null,"include":[],"exclude":[],"pageTypes":[
+      {"name":"list","urls":["/flaky/list$"],"mediaTypes":[],"selector":null,"extraction":"json","namespaces":[],"links":"record.articles.map(a, '/flaky/articles/' + a.id)","handler":null}],
+      "fields":[
+      {"pageType":"list","name":"articles","parent":null,"selector":"/articles","type":"text","attr":null,"many":true,"nullable":false},
+      {"pageType":"list","name":"id","parent":"articles","selector":"/id","type":"text","attr":null,"many":false,"nullable":false}]}
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: TestBot
+politeness: { delay: 0s }
+timeout: 10s
+retry: { attempts: 0 }
+handlers:
+  article:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        required: [record, page]
+        properties: { record: { type: object }, page: { $ref: "telo:Crawl/Page" } }
+    steps: []
+proposers:
+  ai: { kind: CrawlAi.SiteProposer, model: !ref model }
+---
+kind: Crawl.ProposeSite
+metadata: { name: propose }
+crawler: !ref crawler
+---
+# The first article answers 500 the second time it is asked for.
+kind: Telo.Sequence
+metadata: { name: flakyArticle }
+steps:
+  - name: hit
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: !sql "INSERT INTO hits (path) VALUES ('rain')" }
+  - name: count
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT count(*) AS n FROM hits" }
+outputs:
+  n: !cel "steps.count.result.rows[0].n"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: api }
+    routes:
+      - request: { path: /api/list, method: GET }
+        returns: [{ status: 200, content: { application/json: { body: { articles: ["1"] } } } }]
+      - request: { path: /api/articles/1, method: GET }
+        returns: [{ status: 200, content: { application/json: { body: { headline: Rain in Oslo } } } }]
+      - request: { path: /api/long, method: GET }
+        returns:
+          - status: 200
+            content: { application/json: { body: { ids: !cel "range(60).map(i, string(i + 101))" } } }
+      - request: { path: /view/list, method: GET, schema: { headers: { type: object, properties: { accept: { type: string } } } } }
+        returns:
+          - status: 200
+            when: !cel "request.headers.?accept.orValue('').contains('application/json')"
+            content: { application/json: { body: { articles: [{ id: "1" }] } } }
+          - status: 200
+            content: { text/html: { body: "<html><body><div id=\"app\"></div></body></html>" } }
+      - request: { path: /view/articles/1, method: GET, schema: { headers: { type: object, properties: { accept: { type: string } } } } }
+        returns:
+          - status: 200
+            when: !cel "request.headers.?accept.orValue('').contains('application/json')"
+            content: { application/json: { body: { headline: Rain in Oslo } } }
+          - status: 200
+            content: { text/html: { body: "<html><body><div id=\"app\"></div></body></html>" } }
+      - request: { path: /flaky/list, method: GET }
+        returns:
+          - status: 200
+            content: { application/json: { body: { articles: [{ id: "1" }, { id: "2" }, { id: "3" }] } } }
+      - request: { path: /flaky/articles/1, method: GET }
+        handler: !ref flakyArticle
+        returns:
+          - status: 500
+            when: !cel "result.n == 2"
+          - status: 200
+            content: { application/json: { body: { headline: Rain in Oslo, attachments: [{ id: "1" }] } } }
+      - request: { path: /flaky/articles/2, method: GET }
+        returns: [{ status: 200, content: { application/json: { body: { headline: Snow in Bergen } } } }]
+      - request: { path: /flaky/articles/3, method: GET }
+        returns: [{ status: 200, content: { application/json: { body: { headline: Sun in Tromso, attachments: [] } } } }]
+      - request: { path: /flaky/files/1, method: GET }
+        returns:
+          - status: 200
+            content: { application/pdf: { body: "%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n" } }
+  - kind: Server.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref api }]
+targets:
+  - !ref server
+steps:
+  - name: base
+    value: !interpolate "http://127.0.0.1:${{ ports.http }}"
+  - name: view
+    invoke: !ref propose
+    inputs:
+      actor: { kind: user, id: ada }
+      proposer: ai
+      site: { name: view, seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/view/list"] } }
+      instructions: view
+      handlers: [article]
+  - name: pointer
+    try:
+      - name: proposePointer
+        invoke: !ref propose
+        inputs:
+          actor: { kind: user, id: ada }
+          proposer: ai
+          repairs: 0
+          site: { name: pointer, seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/api/list"] } }
+          instructions: pointer
+          handlers: [article]
+    catch:
+      - name: pointerError
+        value: !cel "error.data.issues.map(i, i.code + ' ' + i.pointer)"
+  - name: type
+    try:
+      - name: proposeType
+        invoke: !ref propose
+        inputs:
+          actor: { kind: user, id: ada }
+          proposer: ai
+          repairs: 1
+          site: { name: type, seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/api/articles/1"] } }
+          instructions: type
+          handlers: [article]
+    catch:
+      - name: typeError
+        value: !cel "error.data.issues.map(i, i.code + ' ' + i.pointer)"
+  - name: long
+    try:
+      - name: proposeLong
+        invoke: !ref propose
+        inputs:
+          actor: { kind: user, id: ada }
+          proposer: ai
+          repairs: 1
+          site: { name: long, seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/api/long"] } }
+          instructions: long
+          handlers: [article]
+    catch:
+      - { name: longError, value: !cel "error.code" }
+  - name: flaky
+    invoke: !ref propose
+    inputs:
+      actor: { kind: user, id: ada }
+      proposer: ai
+      site: { name: flaky, seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/flaky/list"] } }
+      instructions: flaky
+      handlers: [article]
+  - name: asked
+    invoke: { kind: AiEcho.EchoRequests, model: !ref model }
+    inputs: {}
+  - name: prompts
+    value: !cel >-
+      {'view': steps.asked.result.requests.filter(r, r.prompt.startsWith('Instructions:\nview\n')).map(r, r.prompt),
+       'type': steps.asked.result.requests.filter(r, r.prompt.startsWith('Instructions:\ntype\n')).map(r, r.prompt),
+       'long': steps.asked.result.requests.filter(r, r.prompt.startsWith('Instructions:\nlong\n')).map(r, r.prompt),
+       'flaky': steps.asked.result.requests.filter(r, r.prompt.startsWith('Instructions:\nflaky\n')).map(r, r.prompt)}
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        view: !cel "steps.prompts.result.view.map(p, p.contains('\"headline\":'))"
+        viewRevision: !cel "steps.view.result.revision"
+        pointer: !cel "steps.pointerError.result.exists(i, i == 'ERR_CRAWL_EXTRACTION_FAILED /pageTypes/0/extract/fields/articles')"
+        type: !cel "steps.typeError.result.exists(i, i == 'SCHEMA_VIOLATION /pageTypes/0/extract/fields/title/type')"
+        typeFedBack: !cel "steps.prompts.result.type[1].contains('- /pageTypes/0/extract/fields/title/type SCHEMA_VIOLATION')"
+        long: !cel >-
+          [steps.prompts.result.long[1].contains('Links kept: 60'),
+           steps.prompts.result.long[1].contains('/api/item/150'),
+           steps.prompts.result.long[1].contains('/api/item/151')]
+        flaky: !cel >-
+          steps.prompts.result.flaky.map(p, [p.contains('"headline":"Rain in Oslo"'), p.contains('"headline":"Snow in Bergen"'), p.contains('Media type: application/pdf')])
+        # Of the articles, only the one without attachments fails to be read.
+        failedToRead: !cel >-
+          steps.prompts.result.flaky[2].split('problems; correct them:\n')[1].split('\n')
+            .filter(line, line.contains('ERR_CRAWL_EXTRACTION_FAILED'))
+            .map(line, replace(line.split(' has no value')[0], steps.base.result, ''))
+      expected:
+        view: [false, false, true]
+        viewRevision: 1
+        pointer: true
+        type: true
+        typeFedBack: true
+        long: [true, true, false]
+        flaky: [[false, false, false], [true, false, false], [true, true, false], [true, true, true]]
+        failedToRead: ["- /pageTypes/1/extract/fields/attachments ERR_CRAWL_EXTRACTION_FAILED: /flaky/articles/2"]
+---
+# A directory of its own per execution, for the SQLite stack's ready store.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

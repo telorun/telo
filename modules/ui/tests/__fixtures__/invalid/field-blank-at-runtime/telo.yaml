@@ -1,0 +1,49 @@
+# Reads each form of the library, which its reading refuses: a run that ends well read none of them.
+kind: Telo.Application
+metadata: { name: UiInvalidFieldBlankApp, version: 1.0.0 }
+imports: { Unfit: ../field-blank, Probe: ../../probe, Assert: ../../../../../assert }
+targets: [!ref refusals]
+---
+kind: Telo.Sequence
+metadata: { name: refusals }
+steps:
+  - name: tooShort
+    try:
+      - name: read
+        invoke: { kind: Probe.Read, source: !ref Unfit.tooShort }
+      - name: admitted
+        throw: { code: ERR_FORM_ADMITTED, message: The form was read. }
+    catch:
+      - name: refused
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_UI_FIELD_BLANK_UNSUPPORTED }
+  - name: listed
+    try:
+      - name: read
+        invoke: { kind: Probe.Read, source: !ref Unfit.listed }
+      - name: admitted
+        throw: { code: ERR_FORM_ADMITTED, message: The form was read. }
+    catch:
+      - name: refused
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_UI_FIELD_BLANK_UNSUPPORTED }
+  - name: numbered
+    try:
+      - name: read
+        invoke: { kind: Probe.Read, source: !ref Unfit.numbered }
+      - name: admitted
+        throw: { code: ERR_FORM_ADMITTED, message: The form was read. }
+    catch:
+      - name: refused
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_UI_FIELD_BLANK_UNSUPPORTED }
+  - name: dated
+    try:
+      - name: read
+        invoke: { kind: Probe.Read, source: !ref Unfit.dated }
+      - name: admitted
+        throw: { code: ERR_FORM_ADMITTED, message: The form was read. }
+    catch:
+      - name: refused
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_UI_FIELD_BLANK_UNSUPPORTED }

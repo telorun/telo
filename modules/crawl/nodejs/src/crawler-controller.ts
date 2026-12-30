@@ -9,20 +9,20 @@ import {
   type ResourceInstance,
   type TextRecord,
 } from "@telorun/sdk";
-import { isExtraction } from "@telorun/html";
 import { defaultClient, isHttpClient, type HttpClient, type RetryPolicy } from "@telorun/http-client";
 import type { KvStore } from "@telorun/kv-store";
 import { resolveQueueStore, type AddressableQueueStore } from "@telorun/queue";
 import { BoundedCache } from "./bounded-cache.js";
 import { CrawlState } from "./crawl-state.js";
-import type { PreparedSite } from "./declared-site.js";
+import type { PreparedPageType, PreparedSite } from "./declared-site.js";
 import { claimFrontier } from "./frontier-claims.js";
 import { msOf } from "./manifest-durations.js";
-import { resultDigest } from "./result-digest.js";
+import { extractionParts, resultDigest } from "./result-digest.js";
+import { savedExtraction, type ExtractionDefinition } from "./saved-extraction.js";
 import { takesCredential } from "./client-origins.js";
-import { CATALOG_LEASE_MS, CATALOG_RENEW_BELOW_MS, catalogJson, crawlerCatalog, type Catalog } from "./site-catalog.js";
+import { CATALOG_LEASE_MS, CATALOG_RENEW_BELOW_MS, catalogJson, crawlerCatalog, handlerRecord, type Catalog } from "./site-catalog.js";
 import { SiteConfiguration, type Expand, type SiteManifest } from "./site-configuration.js";
-import type { SiteDefinition } from "./site-definition.js";
+import { storedDefinition, type SiteDefinition } from "./site-definition.js";
 import { SiteJudge } from "./site-judge.js";
 import { claimRegistryName, declaredDisplayMessage, SITE_REGISTRY, type SiteRegistry } from "./site-registry.js";
 import { inTransaction } from "./site-store-guard.js";
@@ -65,6 +65,7 @@ interface CrawlerManifest {
   clients?: Record<string, unknown>;
   renderers?: Record<string, unknown>;
   proposers?: Record<string, unknown>;
+  savedRequestBodies?: boolean;
 }
 
 /** What every site of one crawler shares when its entries are worked. */
@@ -316,7 +317,7 @@ export class Crawler implements ResourceInstance, SiteRegistry {
       tx.revisions({ crawler: this.registryName, site: siteId, revisions: [revision], limit: 1 }),
     );
     if (!stored) return {};
-    const definition = stored.document as SiteDefinition;
+    const definition = storedDefinition(stored.document);
     const { declaration, issues } = await this.judge.prepare(definition, this.catalog!);
     if (!declaration) {
       this.ctx.log.warn(`${this.describe}: revision ${revision} of site '${definition.name}' cannot be prepared by this build`, {
@@ -337,7 +338,7 @@ export class Crawler implements ResourceInstance, SiteRegistry {
   private savedConfiguration(definition: SiteDefinition, declaration: PreparedDeclaration): PreparedSite {
     const describe = `${this.describe}: saved site '${definition.name}'`;
     const expand: Expand = (value, bindings, cost) => declaration.expandValue(value, bindings, cost.budget);
-    const written = (definition.pageTypes ?? []) as Array<{ handler?: string }>;
+    const written = definition.pageTypes as Array<{ extract?: ExtractionDefinition; handler?: string }> | undefined;
     const links = (definition.links ?? {}) as { filter?: string };
     const clientKey = typeof definition.client === "string" ? definition.client : undefined;
     const credentialKey = typeof definition.credential === "string" ? definition.credential : undefined;
@@ -352,19 +353,15 @@ export class Crawler implements ResourceInstance, SiteRegistry {
         },
         links.filter === undefined ? undefined : { id: `key:${links.filter}`, call: this.dispatchFor("linkFilters", links.filter) },
       )
+      .withPostsToSeedsOnly()
       .withRendering(rendererKey === undefined ? undefined : this.dispatchFor("renderers", rendererKey))
       .withPageTypes((index, pageType) => {
-      let fields;
-      if (pageType.extract !== undefined && pageType.extract !== null) {
-        const extraction = pageType.extract;
-        if (!isExtraction(extraction)) {
-          throw new RuntimeError("ERR_FATAL", `${describe}: page type ${index}'s prepared extraction holds no fields.`);
-        }
-        fields = extraction.fields;
-      }
-      const key = written[index]?.handler;
-      return key === undefined ? { fields } : { fields, handlerName: key, handle: this.handlerFor(key) };
-    }, resultDigest(definition));
+        const { extract, handler: key } = written![index]!;
+        const target = extract ? savedExtraction(extract, pageType.extract as Record<string, unknown>) : {};
+        return key === undefined
+          ? target
+          : { ...target, handlerName: key, handle: this.handlerFor(key), takesRecord: handlerRecord(this.ownCatalog()!.document.handlers[key]) !== null };
+      }, (pageTypes) => resultDigest({ ...definition, pageTypes: written?.map((pageType, index) => digestedPageType(pageType, pageTypes[index]!)) }));
   }
 
   /** The client the crawler's `fetch.client` names, else the default one. */
@@ -432,6 +429,13 @@ export class Crawler implements ResourceInstance, SiteRegistry {
     const inputs = this.ctx.expandValue(onDead.inputs ?? {}, { message, delivery, error });
     await this.onDeadDispatch((inputs ?? {}) as Record<string, unknown>, invokeCtx);
   }
+}
+
+/** A saved page type as the result digest reads it: its extraction as what it reads, never by its kind. */
+function digestedPageType(written: { extract?: ExtractionDefinition }, prepared: PreparedPageType): Record<string, unknown> {
+  if (!written.extract) return written;
+  const { kind: _kind, ...settings } = written.extract;
+  return { ...written, ...extractionParts(prepared.extraction!, settings) };
 }
 
 export function isCrawler(value: unknown): value is Crawler {

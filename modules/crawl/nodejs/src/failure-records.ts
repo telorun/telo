@@ -20,8 +20,10 @@ export const ERR_CRAWL_PAGE_RATE_LIMITED = "ERR_CRAWL_PAGE_RATE_LIMITED";
 export const ERR_CRAWL_PAGE_SERVER_ERROR = "ERR_CRAWL_PAGE_SERVER_ERROR";
 export const ERR_CRAWL_PAGE_STATUS_REFUSED = "ERR_CRAWL_PAGE_STATUS_REFUSED";
 export const ERR_CRAWL_PAGE_TOO_LARGE = "ERR_CRAWL_PAGE_TOO_LARGE";
+export const ERR_CRAWL_PAGE_MALFORMED = "ERR_CRAWL_PAGE_MALFORMED";
 export const ERR_CRAWL_EXTRACTION_FAILED = "ERR_CRAWL_EXTRACTION_FAILED";
 export const ERR_CRAWL_HANDLER_FAILED = "ERR_CRAWL_HANDLER_FAILED";
+export const ERR_CRAWL_LINKS_FAILED = "ERR_CRAWL_LINKS_FAILED";
 export const ERR_CRAWL_LINK_FILTER_FAILED = "ERR_CRAWL_LINK_FILTER_FAILED";
 export const ERR_CRAWL_FETCH_FAILED = "ERR_CRAWL_FETCH_FAILED";
 export const ERR_CRAWL_RENDER_FAILED = "ERR_CRAWL_RENDER_FAILED";
@@ -121,19 +123,6 @@ export function ownDisplayMessage(err: unknown): { text: string; lang: string } 
 /** Text already formatted, as a record no catalog translates. */
 export function formattedRecord(text: string, lang: string): TextRecord {
   return { text: serializePattern([text]), context: null, lang, computed: true };
-}
-
-/** The dotted path of a field inside `fields`, resolved to the selector that reads it. */
-export function selectorOf(fields: Readonly<Record<string, { selector: string; fields?: Readonly<Record<string, unknown>> }>>, path: string): string | undefined {
-  let level: Readonly<Record<string, unknown>> | undefined = fields;
-  let selector: string | undefined;
-  for (const name of path.split(".")) {
-    const field = level?.[name] as { selector: string; fields?: Readonly<Record<string, unknown>> } | undefined;
-    if (!field) return undefined;
-    selector = field.selector;
-    level = field.fields;
-  }
-  return selector;
 }
 
 /** How a display message is read for a code and its values. */

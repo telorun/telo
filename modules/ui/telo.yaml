@@ -35,7 +35,7 @@ restrictions:
       the earlier spellings.
 lang: en
 # The conformance rows a renderer's tests read.
-files: [conformance/match.json, conformance/control-fits.json, conformance/file-cardinality.json, conformance/never-kept.json, conformance/listing-reads.json, conformance/addresses.json, conformance/current-location.json, conformance/invalidations.json, conformance/filter-tokens.json, conformance/template-bindings.json, conformance/merge-patch.json, conformance/write-order.json, conformance/form-writes.json, conformance/form-parameters.json, conformance/form-placement.json, conformance/toasts.json, conformance/enablement.json, conformance/delegated-outcomes.json, conformance/integer-binding.json, conformance/clock.json, conformance/date-ranges.json, conformance/defaults.json, conformance/parsed-text.json, conformance/issue-landing.json, conformance/held-values.json, conformance/repeater.json, conformance/file-admission.json, conformance/file-extensions.json, conformance/presentation.json]
+files: [conformance/match.json, conformance/control-fits.json, conformance/file-cardinality.json, conformance/never-kept.json, conformance/listing-reads.json, conformance/addresses.json, conformance/current-location.json, conformance/invalidations.json, conformance/filter-tokens.json, conformance/template-bindings.json, conformance/merge-patch.json, conformance/write-order.json, conformance/form-writes.json, conformance/form-parameters.json, conformance/form-placement.json, conformance/toasts.json, conformance/enablement.json, conformance/delegated-outcomes.json, conformance/integer-binding.json, conformance/clock.json, conformance/date-ranges.json, conformance/defaults.json, conformance/parsed-text.json, conformance/issue-landing.json, conformance/held-values.json, conformance/repeater.json, conformance/union.json, conformance/variant-refusals.json, conformance/file-admission.json, conformance/file-extensions.json, conformance/presentation.json]
 # ui's own texts translated, one `Self.Translations` per language.
 include: [./translations/de.yaml, ./translations/es.yaml, ./translations/fr.yaml, ./translations/hi.yaml, ./translations/it.yaml, ./translations/ja.yaml, ./translations/ko.yaml, ./translations/nl.yaml, ./translations/pl.yaml, ./translations/pt.yaml, ./translations/ru.yaml, ./translations/tr.yaml, ./translations/uk.yaml, ./translations/zh.yaml]
 imports: { Font: ../font, DataModel: ../data-model, Conversation: ../conversation, Visualization: ../visualization }
@@ -188,7 +188,7 @@ migrations:
       - { rewrite: Self.CardLayout, match: { type: object, required: [size], properties: { size: { const: medium } } }, set: { size: md } }
       - { rewrite: Self.CardLayout, match: { type: object, required: [size], properties: { size: { const: large } } }, set: { size: lg } }
 exports:
-  kinds: [Translations, Element, Box, Stack, Columns, Grid, Bar, Text, Badge, Link, Menu, Tabs, Collapsible, Image, Svg, Value, Time, Markdown, List, Button, CommandButton, QueryView, Placement, Composite, Surface, Overlay, ViewportOverlay, Dialog, Drawer, Popover, InlineSurface, Panel, Effect, Destination, Navigate, OpenPage, Toast, Close, FilterPlacement, FoldingFilterPlacement, AbovePlacement, AsidePlacement, CollapsiblePlacement, OverlayPlacement, SearchBoxPlacement, StateStore, LocalStore, SessionStore, NavigationEntry, NavigationPage, NavigationLink, NavigationGroup, NavigationMenu, NavigationPlacement, CompactNavigationPlacement, HeaderNavigation, OverlayNavigation, TabBarNavigation, Icon, FileIcon, ButtonDisplay, TextButton, IconButton, Page, PageLayout, Router, PageRouter, Pane, NavigationPane, Navbar, NavigationColumn, View, CollectionEndpoint, CollectionSource, ConversationSource, Chat, SplitView, Listing, ListingLayout, TableLayout, TableColumn, ValueColumn, ComponentColumn, FieldColumn, ListLayout, CardLayout, BoardLayout, CalendarLayout, TimelineLayout, TreeLayout, ComponentLayout, Form, Prompt, Filters, Filter, DateRangeFilter, Component, ComponentExport, DesignTokens, Query, Mutation, Field, InputField, ChoiceField, PickerField, DateRangePresets, DateRangeField, OptionSource, CollectionOptions, EndpointOptions, Chart, ParsedTextField, ObjectField, RepeaterField, KeyValueField, FileField]
+  kinds: [Translations, Element, Box, Stack, Columns, Grid, Bar, Text, Badge, Link, Menu, Tabs, Collapsible, Image, Svg, Value, Time, Markdown, List, Button, CommandButton, QueryView, Placement, Composite, Surface, Overlay, ViewportOverlay, Dialog, Drawer, Popover, InlineSurface, Panel, Effect, Destination, Navigate, OpenPage, Toast, Close, FilterPlacement, FoldingFilterPlacement, AbovePlacement, AsidePlacement, CollapsiblePlacement, OverlayPlacement, SearchBoxPlacement, StateStore, LocalStore, SessionStore, NavigationEntry, NavigationPage, NavigationLink, NavigationGroup, NavigationMenu, NavigationPlacement, CompactNavigationPlacement, HeaderNavigation, OverlayNavigation, TabBarNavigation, Icon, FileIcon, ButtonDisplay, TextButton, IconButton, Page, PageLayout, Router, PageRouter, Pane, NavigationPane, Navbar, NavigationColumn, View, CollectionEndpoint, CollectionSource, ConversationSource, Chat, SplitView, Listing, ListingLayout, TableLayout, TableColumn, ValueColumn, ComponentColumn, FieldColumn, ListLayout, CardLayout, BoardLayout, CalendarLayout, TimelineLayout, TreeLayout, ComponentLayout, Form, Prompt, Filters, Filter, DateRangeFilter, Component, ComponentExport, DesignTokens, Query, Mutation, Field, InputField, ChoiceField, PickerField, DateRangePresets, DateRangeField, OptionSource, CollectionOptions, EndpointOptions, Chart, ParsedTextField, ObjectField, RepeaterField, UnionField, KeyValueField, FileField]
   resources: [chineseTranslations, dutchTranslations, frenchTranslations, germanTranslations, hindiTranslations, italianTranslations, japaneseTranslations, koreanTranslations, polishTranslations, portugueseTranslations, russianTranslations, spanishTranslations, turkishTranslations, ukrainianTranslations, Renderer, BoundText, Match, Condition, EnablementRule, Enablement, RequestError, AppRelativeReference, QueryParameters, Address, RequestTarget, InvalidationTarget, Control, FieldGroup, StateRecord, FieldAnswer, FilterAnswer, OptionSourceSpec, Relation, ListingLayoutSpec, ListingLayoutAnswer, controlFits, fileCardinality, neverKept, MutationPress, MutationCall, Move, Command, Press, Grouping, Span, InlineEdit, ColumnEntry, TableColumnAnswer, Node, GridCell, ListColumn, MenuItem, AsideAction, SpecNode, OverlaySpec, SurfaceSpec, DestinationSpec, EffectSpec, ToastSpec, ToastDraft, CloseSpec, MutationPressSpec, PromptSpec, MutationSpec, QuerySpec, PressSpec, ButtonDisplaySpec, AfterSubmit, UnsavedInput, FilterPolicy, FilterBar, FilterDisplay, FilterPlacementSpec, StateStoreSpec, DateRangeEntry, DateRangePresetsSpec, Navigation, NavigationItem, NavigationEntryAnswer, NavigationPlacementSpec, PageWidth, Frame, RowActionsDisplay, Size, Defaults, Aside]
   # The entry point a renderer's controller bundle resolves `@telorun/ui` to:
   # how a built browser entry becomes the files a page loads, so a renderer
@@ -1086,6 +1086,109 @@ body: !cel >-
           && 'minimum' in element && 'maximum' in element && single
       : control == 'tags' ? (operator == null ? listed : operator == 'in')
       : control == 'none' && operator != null)))))))).size() == 1))
+---
+kind: Telo.Function
+metadata:
+  name: takesBlank
+  description: >-
+    Whether the empty text can be entered in a form field's property: one plain
+    text with no `enum` whose length, pattern and format admit it.
+params:
+  - { name: property, schema: { type: object } }
+returns: { schema: { type: boolean } }
+body: !cel >-
+  cel.bind(plain, plainSchema(property),
+  cel.bind(branches, (!('type' in plain) && 'anyOf' in plain && type(plain.anyOf) == type([])
+      ? plain.anyOf.filter(b, type(b) == type({})) : [plain]).filter(b, Self.controlFits('auto', b, null)),
+    branches.size() == 1 && Self.jsonTypes(branches[0]) == ['string']
+    && [plain, branches[0]].all(node,
+      !('enum' in node)
+      && (!('minLength' in node) || node.minLength <= 0)
+      && (!('pattern' in node) || ''.matches(node.pattern))
+      && (!('format' in node) || node.format in ['json-pointer', 'uri-reference', 'iri-reference', 'uri-template', 'regex']))))
+---
+kind: Telo.Function
+metadata:
+  name: jsonTypes
+  description: >-
+    The JSON types a schema node declares, `null` aside: its `type`, or the
+    number type an untyped `const` or `enum` of numbers stands for. Empty for a
+    node declaring neither.
+params:
+  - { name: node, schema: { type: object } }
+returns: { schema: { type: array, items: { type: string } } }
+body: !cel >-
+  'type' in node ? (type(node.type) == list ? node.type : [node.type]).filter(t, t != 'null') :
+  cel.bind(numbers, ('enum' in node && type(node.enum) == list ? node.enum : 'const' in node ? [node.const] : []).filter(v, v != null),
+    numbers.size() == 0 || !numbers.all(v, type(v) == int || type(v) == double) ? []
+    : [numbers.all(v, type(v) == int) ? 'integer' : 'number'])
+---
+kind: Telo.Function
+metadata:
+  name: holdsObjects
+  description: >-
+    Whether a schema node's own keywords leave room for an object: false for a
+    `type` without `object`, a `const` or `enum` listing none, and `false`.
+params:
+  - { name: node, schema: { type: [object, boolean] } }
+returns: { schema: { type: boolean } }
+body: !cel >-
+  type(node) != map ? node == true :
+  (!('type' in node) || 'object' in (type(node.type) == list ? node.type : [node.type]))
+  && (!('const' in node) || type(node.const) == map)
+  && (!('enum' in node) || type(node.enum) != list || node.enum.exists(v, type(v) == map))
+---
+# Judges a definite misfit alone: what neither side declares is admitted.
+kind: Telo.Function
+metadata:
+  name: recordFits
+  description: >-
+    Whether records of one model may be held where a schema node stands: false
+    for a member the two type differently, one the model fixes to a value the
+    node excludes, one the node requires and the model does not, and one a
+    closed node refuses. The discriminator, where one is named, need not be
+    required by the model.
+params:
+  - { name: node, schema: { type: [object, boolean] } }
+  - { name: model, schema: { type: object } }
+  - { name: discriminator, schema: { type: [string, "null"] } }
+returns: { schema: { type: boolean } }
+body: !cel >-
+  type(node) != map ? node == true :
+  cel.bind(p, plainSchema(node), cel.bind(o, plainSchema(model),
+  cel.bind(held, 'properties' in p && type(p.properties) == map ? p.properties : {},
+  cel.bind(own, 'properties' in o && type(o.properties) == map ? o.properties : {},
+    (!('required' in p) || p.required.all(r, r == discriminator || ('required' in o && r in o.required)))
+    && (!('additionalProperties' in p && p.additionalProperties == false) || 'patternProperties' in p || own.all(n, n in held))
+    && own.all(n, !(n in held) || type(own[n]) != map || type(held[n]) != map
+      || cel.bind(have, Self.jsonTypes(own[n]), cel.bind(want, Self.jsonTypes(held[n]),
+           have.size() == 0 || want.size() == 0 || have.all(t, t in want || (t == 'integer' && 'number' in want))))
+      && cel.bind(fixed, 'const' in own[n] ? [own[n].const]
+             : 'enum' in own[n] && type(own[n].enum) == list && own[n].enum.size() == 1 ? own[n].enum : [],
+           fixed.all(v, (!('const' in held[n]) || held[n].const == v)
+             && (!('enum' in held[n]) || type(held[n].enum) != list || v in held[n].enum))))))))
+---
+# A union nested inside an alternative is not read: the alternative is judged by its own keywords.
+kind: Telo.Function
+metadata:
+  name: variantRefusal
+  description: >-
+    Why a property cannot hold the records of one variant's model: `noObject`
+    where it holds no object at all, `noShape` where no shape it allows fits the
+    model, null where one may. Each alternative of a union is read as a shape.
+params:
+  - { name: property, schema: { type: [object, boolean] } }
+  - { name: model, schema: { type: object } }
+  - { name: discriminator, schema: { type: string } }
+returns: { schema: { anyOf: [{ type: string, enum: [noObject, noShape] }, { type: "null" }] } }
+body: !cel >-
+  type(property) != map ? (property == true ? null : 'noObject') :
+  cel.bind(p, plainSchema(property),
+  cel.bind(unions, ['anyOf', 'oneOf'].filter(k, k in p && type(p[k]) == list).map(k, p[k]),
+    !Self.holdsObjects(p) || !unions.all(u, u.exists(each, Self.holdsObjects(each))) ? 'noObject'
+    : !Self.recordFits(p, model, discriminator)
+      || !unions.all(u, u.exists(each, Self.holdsObjects(each) && Self.recordFits(each, model, discriminator))) ? 'noShape'
+    : null))
 ---
 # How many files a property holds, read as declared: a plain form erases the value type a file is
 # written as. `one` for a byte stream, `many` for an `array` (null allowed) of them, else null.
@@ -2398,6 +2501,7 @@ schema:
         - { $ref: "#/$defs/ParsedTextField" }
         - { $ref: "#/$defs/ObjectField" }
         - { $ref: "#/$defs/RepeaterField" }
+        - { $ref: "#/$defs/UnionField" }
         - { $ref: "#/$defs/KeyValueField" }
         - { $ref: "#/$defs/FileField" }
     # A field drawn in a record's cell or beside its row actions: any field of a form but a file,
@@ -2412,6 +2516,7 @@ schema:
         - { $ref: "#/$defs/ParsedTextField" }
         - { $ref: "#/$defs/ObjectField" }
         - { $ref: "#/$defs/RepeaterField" }
+        - { $ref: "#/$defs/UnionField" }
         - { $ref: "#/$defs/KeyValueField" }
     # Entered with a control: derived from the property (`auto`) or the one named.
     InputField:
@@ -2425,6 +2530,7 @@ schema:
         description: { $ref: "#/$defs/Description" }
         labels: { $ref: "#/$defs/Labels" }
         control: { $ref: "telo:Ui/Control" }
+        allowBlank: { type: boolean }
         group: { type: string }
         visible: { $ref: "#/$defs/Visible" }
     # One or several of the options a source offers, in a list (`auto` or
@@ -2533,6 +2639,35 @@ schema:
         model: { type: object }
         fields: { type: array, items: { $ref: "#/$defs/Field" } }
         groups: { type: array, items: { $ref: "#/$defs/Group" } }
+        group: { type: string }
+        visible: { $ref: "#/$defs/Visible" }
+    # One property holding one of several record shapes, told apart by the member
+    # `discriminator`: a chooser of the variants, then the chosen one's fields.
+    UnionField:
+      type: object
+      additionalProperties: false
+      required: [type, property, label, description, labels, discriminator, variants, present]
+      properties:
+        type: { const: union }
+        property: { type: string }
+        label: { $ref: "#/$defs/Text" }
+        description: { $ref: "#/$defs/Description" }
+        labels: { $ref: "#/$defs/Labels" }
+        discriminator: { type: string }
+        variants:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [value, label, model, fields, groups]
+            properties:
+              value: { type: string }
+              label: { $ref: "#/$defs/Text" }
+              model: { type: object }
+              fields: { type: array, items: { $ref: "#/$defs/Field" } }
+              groups: { type: array, items: { $ref: "#/$defs/Group" } }
+        # How the property's value is drawn on the button of an inline field.
+        present: { $ref: "#/$defs/Presentation" }
         group: { type: string }
         visible: { $ref: "#/$defs/Visible" }
     # A map property entered as rows of a typed key and a value, each value drawn
@@ -9914,6 +10049,11 @@ schema:
         typed `tags`.
       $ref: "telo://Self/Control"
       default: auto
+    allowBlank:
+      title: Allow blank
+      description: An empty control is the empty text, sent as entered, instead of no value.
+      type: boolean
+      default: false
   x-telo-referrer-rules:
     - resolveInputs: [/model]
       condition: !cel >-
@@ -9926,6 +10066,20 @@ schema:
         needs one plain value or a list of them; `select` and `options` need an
         `enum` or a boolean, `toggle` a boolean, `slider` a number declaring
         `minimum` and `maximum`, and `tags` a list.
+    - resolveInputs: [/model]
+      condition: !cel >-
+        cel.bind(m, inputs.model,
+          !has(self.allowBlank) || !self.allowBlank
+          || !has(m.properties) || !(self.property in m.properties)
+          || ((!has(self.control) || self.control == 'auto') && Self.takesBlank(m.properties[self.property])))
+      code: UI_FIELD_BLANK_UNSUPPORTED
+      message: >-
+        sets `allowBlank` over a property the empty text cannot be entered in.
+        It needs one plain text (or a union whose one enterable branch is), with
+        no `enum`, entered with `control: auto`, with no `minLength` above 0,
+        any `pattern` matching the empty text and any `format` one of
+        `json-pointer`, `uri-reference`, `iri-reference`, `uri-template` or
+        `regex`. Remove `allowBlank`, or change the property.
 ---
 kind: Telo.Definition
 metadata:
@@ -10407,27 +10561,18 @@ schema:
       resolveSelf: [/model]
       condition: !cel >-
         cel.bind(m, inputs.model,
-        cel.bind(o, (has(self.model.schema) ? self.model.schema : self.model),
           !has(m.properties) || !(self.property in m.properties) || type(m.properties[self.property]) != map
-          || cel.bind(p, m.properties[self.property],
-             cel.bind(pt, !('type' in p) ? [] : (type(p.type) == list ? p.type : [p.type]).filter(t, t != 'null'),
-             cel.bind(pp, ('properties' in p && type(p.properties) == map) ? p.properties : {},
-             cel.bind(op, ('properties' in o && type(o.properties) == map) ? o.properties : {},
-               (pt.size() == 0 || pt == ['object'])
-               && (!('required' in p) || p.required.all(r, 'required' in o && r in o.required))
-               && (!('additionalProperties' in p && type(p.additionalProperties) == bool && !p.additionalProperties) || op.all(n, n in pp))
-               && op.all(n, !(n in pp) || type(op[n]) != map || type(pp[n]) != map
-                    || !('type' in op[n]) || !('type' in pp[n])
-                    || cel.bind(have, (type(op[n].type) == list ? op[n].type : [op[n].type]).filter(t, t != 'null'),
-                       cel.bind(want, (type(pp[n].type) == list ? pp[n].type : [pp[n].type]).filter(t, t != 'null'),
-                         have.all(t, t in want || (t == 'integer' && 'number' in want)))))))))))
+          || cel.bind(p, plainSchema(m.properties[self.property]),
+               Self.jsonTypes(p) in [[], ['object']]
+               && Self.recordFits(p, has(self.model.schema) ? self.model.schema : self.model, null)))
       code: UI_FIELD_MODEL_MISMATCH
       message: >-
         enters a property its `model` does not fit: the property must be an
         object, and `model` must declare a type for each member the property
-        types alike, require every member the property requires and add none
-        a closed property refuses. Give the property the shape of `model`, or
-        `model` a shape the property admits.
+        types alike, fix none to a value the property excludes, require every
+        member the property requires and add none a closed property refuses.
+        Give the property the shape of `model`, or `model` a shape the property
+        admits.
 ---
 kind: Telo.Definition
 metadata:
@@ -10561,12 +10706,12 @@ schema:
       condition: !cel >-
         cel.bind(m, inputs.model,
           !has(m.properties) || !(self.property in m.properties) || type(m.properties[self.property]) != map
-          || cel.bind(p, m.properties[self.property],
-             cel.bind(pt, !('type' in p) ? [] : (type(p.type) == list ? p.type : [p.type]).filter(t, t != 'null'),
-               pt.size() == 0
-               || (pt == ['array'] && 'items' in p && (type(p.items) == map && (!('type' in p.items) ? ('$ref' in p.items || 'properties' in p.items) : (type(p.items.type) == list ? p.items.type : [p.items.type]).filter(t, t != 'null') == ['object'])))
-               || (pt == ['object'] && (!('properties' in p) || size(p.properties) == 0)
-                   && 'additionalProperties' in p && (type(p.additionalProperties) == map && (!('type' in p.additionalProperties) ? ('$ref' in p.additionalProperties || 'properties' in p.additionalProperties) : (type(p.additionalProperties.type) == list ? p.additionalProperties.type : [p.additionalProperties.type]).filter(t, t != 'null') == ['object']))))))
+          || cel.bind(p, plainSchema(m.properties[self.property]),
+             cel.bind(row, Self.jsonTypes(p) == ['array'] ? ('items' in p ? p.items : false)
+                 : Self.jsonTypes(p) == ['object'] && (!('properties' in p) || size(p.properties) == 0) && 'additionalProperties' in p
+                   ? p.additionalProperties : false,
+               type(row) == map
+               && (Self.jsonTypes(row).size() == 0 ? 'properties' in row : Self.jsonTypes(row) == ['object']))))
       code: UI_REPEATER_PROPERTY_INVALID
       message: >-
         enters a property that is neither a list of records nor a map of them:
@@ -10576,29 +10721,204 @@ schema:
       resolveSelf: [/model]
       condition: !cel >-
         cel.bind(m, inputs.model,
-        cel.bind(o, (has(self.model.schema) ? self.model.schema : self.model),
           !has(m.properties) || !(self.property in m.properties) || type(m.properties[self.property]) != map
-          || cel.bind(q, m.properties[self.property],
-             cel.bind(qt, !('type' in q) ? [] : (type(q.type) == list ? q.type : [q.type]).filter(t, t != 'null'),
-             cel.bind(p, qt == ['array'] ? ('items' in q && type(q.items) == map ? q.items : {})
-                         : (qt == ['object'] && 'additionalProperties' in q && type(q.additionalProperties) == map ? q.additionalProperties : {}),
-             cel.bind(pt, !('type' in p) ? [] : (type(p.type) == list ? p.type : [p.type]).filter(t, t != 'null'),
-             cel.bind(pp, ('properties' in p && type(p.properties) == map) ? p.properties : {},
-             cel.bind(op, ('properties' in o && type(o.properties) == map) ? o.properties : {},
-               (!('required' in p) || p.required.all(r, 'required' in o && r in o.required))
-               && (!('additionalProperties' in p && type(p.additionalProperties) == bool && !p.additionalProperties) || op.all(n, n in pp))
-               && op.all(n, !(n in pp) || type(op[n]) != map || type(pp[n]) != map
-                    || !('type' in op[n]) || !('type' in pp[n])
-                    || cel.bind(have, (type(op[n].type) == list ? op[n].type : [op[n].type]).filter(t, t != 'null'),
-                       cel.bind(want, (type(pp[n].type) == list ? pp[n].type : [pp[n].type]).filter(t, t != 'null'),
-                         have.all(t, t in want || (t == 'integer' && 'number' in want)))))))))))))
+          || cel.bind(p, plainSchema(m.properties[self.property]),
+             cel.bind(row, Self.jsonTypes(p) == ['array'] && 'items' in p ? p.items
+                 : Self.jsonTypes(p) == ['object'] && 'additionalProperties' in p ? p.additionalProperties : {},
+               type(row) != map || Self.recordFits(row, has(self.model.schema) ? self.model.schema : self.model, null))))
       code: UI_FIELD_MODEL_MISMATCH
       message: >-
         enters a property whose records its `model` does not fit: each record
         must be an object, and `model` must declare a type for each member the
-        records type alike, require every member the records require and add
-        none a closed record refuses. Give the records the shape of `model`, or
-        `model` a shape the records admit.
+        records type alike, fix none to a value the records exclude, require
+        every member the records require and add none a closed record refuses.
+        Give the records the shape of `model`, or `model` a shape the records
+        admit.
+---
+kind: Telo.Definition
+metadata:
+  name: UnionField
+  description: >-
+    A form field entering one of several record shapes: a chooser of the shape,
+    then its fields. The chosen shape alone is validated and sent, what was typed
+    in the others is kept while switching. Suits a value whose members depend on
+    its type, such as a notification channel.
+extends: Self.Field
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#UnionFieldController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [discriminator, variants]
+  properties:
+    discriminator:
+      title: Discriminator
+      description: The member of the record naming its shape, which the chooser writes.
+      type: string
+      minLength: 1
+    variants:
+      title: Variants
+      description: >-
+        The shapes offered, by the value the discriminator holds, in the order
+        the chooser lists them.
+      type: object
+      minProperties: 1
+      additionalProperties:
+        type: object
+        additionalProperties: false
+        required: [model]
+        properties:
+          model:
+            title: Model
+            description: The shape of this variant, which fixes the discriminator to the variant's key; it holds no file, since a file is sent only at the top of the record.
+            x-telo-ref: { kind: Telo.Type, use: schema }
+            x-telo-serializable: true
+          label:
+            title: Label
+            description: What the chooser names it; the model's title, then the key, when omitted.
+            $ref: "telo://manifest#/$defs/Text"
+            x-telo-text-values: {}
+          fields:
+            title: Fields
+            description: >-
+              The fields of this shape, top to bottom: a property name or a field
+              kind, `*` entering every property no other entry enters. Omitted,
+              every property of `model` a control can enter but the
+              discriminator.
+            type: array
+            x-telo-context:
+              type: object
+              properties:
+                values:
+                  x-telo-context-from: "model"
+                  x-telo-context-eval: delegated
+                  x-telo-context-item-fills: ["", "/property"]
+            items:
+              anyOf:
+                - title: Property
+                  description: A property, entered with the control its schema calls for.
+                  type: string
+                - title: Field
+                  description: A field kind entering one property.
+                  x-telo-ref: { kind: Self.Field, use: call, passes: { model: 2/model } }
+          groups:
+            title: Groups
+            description: Labelled sections of the variant's fields, named by `group`, listed one after another.
+            type: array
+            x-telo-context:
+              type: object
+              properties: { values: { x-telo-context-from: "model", x-telo-context-eval: delegated } }
+            items: { $ref: "telo://Self/FieldGroup" }
+  x-telo-resource-rules:
+    - resolve: [/variants]
+      in: /variants
+      condition: !cel >-
+        cel.bind(m, has(this.model.schema) ? this.model.schema : this.model,
+          !has(m.properties) ? ('$ref' in m && size(m) == 1)
+          : (self.discriminator in m.properties && type(m.properties[self.discriminator]) == map
+             && cel.bind(p, m.properties[self.discriminator],
+                  ('$ref' in p && size(p) == 1) || ('const' in p ? p.const == key : ('enum' in p && size(p.enum) == 1 && p.enum[0] == key)))))
+      code: UI_UNION_VARIANT_MISMATCH
+      message: !interpolate >-
+        has a model ${{ cel.bind(m, has(this.model.schema) ? this.model.schema : this.model,
+          cel.bind(p, has(m.properties) && self.discriminator in m.properties && type(m.properties[self.discriminator]) == map ? m.properties[self.discriminator] : {},
+          'const' in p && type(p.const) == string
+            ? "whose '" + self.discriminator + "' is '" + p.const + "', not '" + key + "'"
+            : "that does not fix '" + self.discriminator + "' to '" + key + "'")) }}. Name the variant by the value its model fixes
+    - resolve: [/variants, /variants/*/fields]
+      in: /variants/*/fields
+      condition: !cel >-
+        cel.bind(v, ancestors[size(ancestors) - 1],
+        cel.bind(m, has(v.model.schema) ? v.model.schema : v.model,
+          (type(this) == string && this == '*')
+          || (has(m.properties) && cel.bind(n, type(this) == string ? this : this.property,
+                n != self.discriminator && n in m.properties))))
+      code: UI_FIELD_UNKNOWN_PROPERTY
+      message: >-
+        lists a field for a property the variant's model does not declare, or
+        for the discriminator, which the chooser writes. Use another property of
+        `model`, or add this one to it.
+    - resolve: [/variants, /variants/*/fields]
+      in: /variants/*/fields
+      condition: !cel >-
+        cel.bind(v, ancestors[size(ancestors) - 1],
+        cel.bind(m, has(v.model.schema) ? v.model.schema : v.model,
+          type(this) != string || !has(m.properties)
+          || (this == '*'
+              ? m.properties.all(p, p == self.discriminator
+                  || v.fields.exists(e, !(type(e) == string && e == '*') && (type(e) == string ? e : e.property) == p)
+                  || Self.controlFits('auto', m.properties[p], null))
+              : (!(this in m.properties) || Self.controlFits('auto', m.properties[this], null)))))
+      code: UI_FIELD_UNSUPPORTED
+      message: >-
+        lists a property no control can enter. A property name enters a
+        string, a number, a boolean, one of an `enum`, or a list of those, a value type as the JSON it is written in; a value with no plain JSON form (a stream) cannot be entered:
+        remove it, give `model` a property of such a type, or name a field
+        kind that enters it.
+    - resolve: [/variants, /variants/*/fields]
+      in: /variants
+      condition: !cel >-
+        cel.bind(m, has(this.model.schema) ? this.model.schema : this.model,
+          !has(m.required) || m.required.all(r, r == self.discriminator
+            || (has(this.fields)
+                ? this.fields.exists(e, (type(e) == string ? e : e.property) == r)
+                  || (has(m.properties) && r in m.properties && this.fields.exists(e, type(e) == string && e == '*'))
+                : has(m.properties) && r in m.properties && Self.controlFits('auto', m.properties[r], null))))
+      code: UI_FIELD_REQUIRED_NOT_ENTERED
+      message: >-
+        leaves a property its model requires with no field, so a valid record
+        could never be sent. List a field for every required property, or leave
+        `fields` out where each one is a scalar or a list of scalars.
+    - resolve: [/variants, /variants/*/fields]
+      in: /variants/*/fields
+      condition: !cel >-
+        cel.bind(v, ancestors[size(ancestors) - 1],
+        cel.bind(p, type(this) == string ? (this == '*' ? [] : [this]) : [this.property],
+          v.fields.filter(e, (type(e) == string ? (e == '*' ? [] : [e]) : [e.property]) == p).size() == 1))
+      code: UI_FIELD_DUPLICATE
+      message: >-
+        enters a property another field enters too. Each property is entered by
+        one field: remove one of the two.
+    - resolve: [/variants, /variants/*/fields]
+      in: /variants/*/fields
+      condition: !cel >-
+        type(this) == string || !('group' in this)
+        || cel.bind(v, ancestors[size(ancestors) - 1], 'groups' in v && v.groups.exists(g, g.name == this.group))
+      code: UI_FIELD_GROUP_UNKNOWN
+      message: >-
+        names a group `groups` does not declare. Declare it under `groups`, or
+        correct the name.
+    - in: /variants/*/groups
+      condition: !cel >-
+        cel.bind(v, ancestors[size(ancestors) - 1], v.groups.exists_one(g, g.name == this.name))
+      code: UI_FIELD_GROUP_DUPLICATE
+      message: >-
+        has the name of another group. A field names its group: give each its
+        own.
+    - resolve: [/variants, /variants/*/fields]
+      in: /variants/*/groups
+      condition: !cel >-
+        cel.bind(v, ancestors[size(ancestors) - 1],
+          !('fields' in v) || cel.bind(gs, v.fields.map(e, type(e) != string && 'group' in e ? e.group : ''),
+            enumerate(gs).filter(p, p.value == this.name && (p.index == 0 || gs[p.index - 1] != this.name)).size() <= 1))
+      code: UI_FIELD_GROUP_SPLIT
+      message: >-
+        is named by fields that are not listed one after another. A group is
+        drawn where its fields are: list them together.
+  x-telo-referrer-rules:
+    - resolveInputs: [/model]
+      resolveSelf: [/variants]
+      in: /variants
+      condition: !cel >-
+        !has(inputs.model.properties) || !(self.property in inputs.model.properties)
+        || Self.variantRefusal(inputs.model.properties[self.property],
+             has(this.model.schema) ? this.model.schema : this.model, self.discriminator) == null
+      code: UI_FIELD_MODEL_MISMATCH
+      message: !interpolate >-
+        ${{ Self.variantRefusal(inputs.model.properties[self.property],
+          has(this.model.schema) ? this.model.schema : this.model, self.discriminator) == 'noObject'
+          ? "enters '" + self.property + "', which holds no object. Give the property the shapes of the variants, or use a field for its type"
+          : "has a model '" + self.property + "' does not admit: no shape the property allows has its members, their types and its '"
+            + self.discriminator + "'. Add the shape to the property, or remove the variant" }}
 ---
 kind: Telo.Definition
 metadata:

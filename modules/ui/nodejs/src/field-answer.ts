@@ -75,6 +75,11 @@ export const controlProblem = (control: Control, name: string): FieldProblem => 
   message: `asks for a control its property cannot be entered with ('${control}' for '${name}'). Every control needs one plain value or a list of them; 'select' and 'options' need an 'enum' or a boolean, 'toggle' a boolean, 'slider' a number declaring 'minimum' and 'maximum', and 'tags' a list.`,
 });
 
+export const blankProblem = (name: string): FieldProblem => ({
+  code: "UI_FIELD_BLANK_UNSUPPORTED",
+  message: `sets 'allowBlank' over a property the empty text cannot be entered in ('${name}'). It needs one plain text (or a union whose one enterable branch is), with no 'enum', entered with 'control: auto', with no 'minLength' above 0, any 'pattern' matching the empty text and any 'format' one of 'json-pointer', 'uri-reference', 'iri-reference', 'uri-template' or 'regex'. Remove 'allowBlank', or change the property.`,
+});
+
 export const choiceControlProblem = (control: string, name: string): FieldProblem => ({
   code: "UI_FIELD_CONTROL_UNSUPPORTED",
   message: `asks for a control a choice cannot be drawn with, or for a property no choice can enter ('${control}' for '${name}'). A choice is a 'select' list or 'options' side by side, over a string, a number, a boolean, or a list of those.`,

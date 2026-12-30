@@ -31,7 +31,7 @@ describe("a page whose connection is dropped", () => {
     const crawler = { settings: { userAgent: "AcmeBot" } } as unknown as Crawler;
     const route = { client: defaultClient(ctx as never), name: "client", key: "default", credential: undefined };
 
-    await expect(fetchThrough("Crawl", crawler, url(page), route, undefined, true)).rejects.toMatchObject({
+    await expect(fetchThrough("Crawl", crawler, url(page), route, undefined, "text/html")).rejects.toMatchObject({
       code: "ERR_CRAWL_FETCH_FAILED",
       data: { url: page, code: "ERR_NETWORK_CONNECTION_LOST", reason: "connection-reset", client: "client" },
     });
@@ -56,7 +56,7 @@ describe("a credential the client refuses to send", () => {
 
   it("fails the page, saying the client names no origin", async () => {
     await expect(
-      fetchThrough("Crawl", { settings } as unknown as Crawler, url("http://127.0.0.1:9/page"), route, undefined, true),
+      fetchThrough("Crawl", { settings } as unknown as Crawler, url("http://127.0.0.1:9/page"), route, undefined, "text/html"),
     ).rejects.toMatchObject(refused("http://127.0.0.1:9/page"));
   });
 

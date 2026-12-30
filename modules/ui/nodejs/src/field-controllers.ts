@@ -1,8 +1,9 @@
 import { RuntimeError, type ResourceContext } from "@telorun/sdk";
 import { addressSpec, type AddressConfig } from "./address-spec.js";
-import { controlFits, type Control } from "./control-fit.js";
+import { controlFits, takesBlank, type Control } from "./control-fit.js";
 import {
   baseSpec,
+  blankProblem,
   choiceControlProblem,
   choiceFits,
   controlProblem,
@@ -24,10 +25,14 @@ const options = (value: unknown, resource: FieldResource, ctx: ResourceContext):
     .resolveRef(value, isOptionSource, () => `'options' of Ui field '${resource.metadata.name}'`, "Ui.OptionSource")
     .provide();
 
-export const InputFieldController = fieldController<FieldResource & { control?: Control | null }>(async (resource, property) => {
+type InputResource = FieldResource & { control?: Control | null; allowBlank?: boolean | null };
+
+export const InputFieldController = fieldController<InputResource>(async (resource, property) => {
   const control = resource.control ?? "auto";
+  const allowBlank = resource.allowBlank === true;
   const problems = controlFits(control, property, null) ? [] : [controlProblem(control, resource.property)];
-  return { problems, spec: { ...baseSpec("input", resource, property), control } };
+  if (allowBlank && (control !== "auto" || !takesBlank(property))) problems.push(blankProblem(resource.property));
+  return { problems, spec: { ...baseSpec("input", resource, property), control, allowBlank } };
 });
 
 export const ChoiceFieldController = fieldController<FieldResource & { options: unknown; control?: Control | null }>(

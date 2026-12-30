@@ -3,15 +3,18 @@ metadata:
   name: CrawlStaticChecks
   version: 1.0.0
   description: >-
-    telo check refuses a site with no seeds, a site's credential through the
+    telo check refuses a site with no seeds, a seed request whose form holds a
+    nested value, a site's credential through the
     crawler's default client, two sites of one crawler or two
     crawlers on one site store under one name, a user agent with no robots.txt
     token, a frontier that is not an addressable queue of Crawl.FrontierEntry or
     that another crawler shares, a normalize that is not a URL normalization, a
     crawler as a target, a handler or a credential that parks, a link filter
     requiring the page, a renderer of another contract or one that parks, a
-    renderer key the crawler lacks, an extraction with no handler, a
-    literal saved site of the wrong shape or naming a key the crawler declared
+    renderer key the crawler lacks, an extraction with neither a handler nor links,
+    links reading what their page's record does not hold or yielding what is no
+    request, a kind that extracts nothing where an extraction stands, a
+    literal saved site of the wrong shape, saved or previewed, or naming a key the crawler declared
     here lacks, and a crawler another application runs handed to what crawls,
     previews or proposes;
     the run refuses each too, and a name or user agent computed past the check,
@@ -21,6 +24,7 @@ metadata:
 imports: { Assert: ../../assert }
 targets:
   - !ref seedsEmpty
+  - !ref seedFormNested
   - !ref credentialOriginsMissing
   - !ref credentialOriginsComputed
   - !ref siteNameDuplicate
@@ -43,20 +47,32 @@ targets:
   - !ref rendererUnknownKey
   - !ref rendererWithoutBaseUrl
   - !ref extractionClean
+  - !ref proposerOutputString
+  - !ref proposerOutputPartial
   - !ref extractWithoutHandler
+  - !ref linksTypingErrors
+  - !ref extractionOfAnotherModule
   - !ref savedSiteShape
   - !ref savedSiteUnknownKey
+  - !ref savedExtractionUnknownKind
   - !ref remoteSavedSite
   - !ref remoteCrawlerRunsNothing
   - !ref remoteCrawlerNameDuplicate
+---
+kind: Assert.Manifest
+metadata: { name: seedFormNested }
+source: ./__fixtures__/seed-form-nested.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION }
 ---
 kind: Assert.Manifest
 metadata: { name: seedsEmpty }
 source: ./__fixtures__/seeds-empty.yaml
 expect:
   errors:
-    - { code: RESOURCE_RULE_VIOLATED, message: The site names no seed URL or sitemap }
-  runFails: The site names no seed URL or sitemap
+    - { code: RESOURCE_RULE_VIOLATED, message: The site names no seed URL, request or sitemap }
+  runFails: The site names no seed URL, request or sitemap
 ---
 kind: Assert.Manifest
 metadata: { name: credentialOriginsMissing }
@@ -225,12 +241,43 @@ source: ./__fixtures__/extraction-clean.yaml
 expect: {}
 ---
 kind: Assert.Manifest
+metadata: { name: proposerOutputString }
+source: ./__fixtures__/proposer-output-string.yaml
+expect:
+  errors:
+    - { code: REFERENCE_OUTPUT_MISMATCH, message: proposers.rules }
+---
+kind: Assert.Manifest
+metadata: { name: proposerOutputPartial }
+source: ./__fixtures__/proposer-output-partial.yaml
+expect: {}
+---
+kind: Assert.Manifest
 metadata: { name: extractWithoutHandler }
 source: ./__fixtures__/extract-without-handler.yaml
 expect:
   errors:
-    - { code: SCHEMA_VIOLATION, message: "must have property handler when property extract is present" }
-  runFails: "must have property handler when property extract is present"
+    - { code: SCHEMA_VIOLATION, message: "matches no alternative — expected one with 'handler', or one with 'links'" }
+  runFails: "matches no alternative — expected one with 'handler', or one with 'links'"
+---
+kind: Assert.Manifest
+metadata: { name: linksTypingErrors }
+source: ./__fixtures__/links-typing-errors.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_FIELD, message: "'record.articels' is not defined" }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "'record' is not available here: the page type names no extraction in `extract`." }
+    - { code: CEL_TYPE_ERROR, message: "CEL at 'pageTypes[2].links' returns 'list<int>'" }
+  runFails: "'record.articels' is not defined"
+---
+kind: Assert.Manifest
+metadata: { name: extractionOfAnotherModule }
+source: ./__fixtures__/extraction-of-another-module.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_FIELD, message: "'record.nxt' is not defined (available: next)" }
+    - { code: REFERENCE_KIND_MISMATCH, message: "does not implement 'Codec.Extraction'" }
+  runFails: "'record.nxt' is not defined"
 ---
 kind: Assert.Manifest
 metadata: { name: savedSiteShape }
@@ -248,6 +295,15 @@ expect:
     - { code: VALUE_UNKNOWN, message: '"post" is not one of article.' }
     - { code: VALUE_UNKNOWN, message: '"vpn" is not a known value: the map it is checked against declares no names.' }
   runFails: VALUE_UNKNOWN
+---
+kind: Assert.Manifest
+metadata: { name: savedExtractionUnknownKind }
+source: ./__fixtures__/saved-extraction-unknown-kind.yaml
+expect:
+  errors:
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "save's declared inputType: /site/pageTypes/0/extract/kind must be equal to one of the allowed values" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "preview's declared inputType: /site/pageTypes/0/extract/kind must be equal to one of the allowed values" }
+  runFails: /site/pageTypes/0/extract/kind
 ---
 kind: Assert.Manifest
 metadata: { name: remoteSavedSite }

@@ -12,7 +12,9 @@
  * too: the target would receive a member it never says it reads. A target
  * whose contract the analysis cannot read — an unresolved kind or target, a
  * reference it cannot follow, a library's kind-only stand-in whose concrete
- * resource the importer supplies — gives no verdict.
+ * resource the importer supplies — gives no verdict. Neither does a member fed
+ * by an `outputTo` whose `alsoReadBy` sibling holds a value: that field reads
+ * the output, so a target may ignore it.
  *
  * The member's TYPE is judged elsewhere: an `inputType` member by the call-site
  * check (`CONTRACT_INPUTS_MISMATCH`), a fed one by the `outputTo` comparison at
@@ -35,6 +37,7 @@ import { isResolvedReference } from "./resolved-reference.js";
 import { followSchemaReferences, resolveSchemaReference, type NamedShapeLookup } from "./schema-reference.js";
 import { asking, type ConditionJudge, type Judgement } from "./schema-comparison.js";
 import { targetLabel, type ReferenceOutputIssue } from "./validate-reference-output.js";
+import { pointerSegments } from "./text-slot.js";
 import type { CallScopes } from "./validate-step-inputs.js";
 import { safeRegExp } from "./value-schema-walk.js";
 
@@ -113,16 +116,31 @@ export function closedContractLacks(written: unknown, member: string, lookup?: N
   );
 }
 
-/** One member the holder passes, and the sibling whose output fills it. */
+/** One member the holder passes, the sibling whose output fills it, and the
+ *  field that would read that output too, were it written. */
 interface PassedMember {
   readonly member: string;
   readonly from?: string;
+  readonly alsoReadBy?: string;
 }
 
-function passedMembers(holder: SlotHolderInputs): PassedMember[] {
+/** The members the target of `holder`'s slot must declare, `enclosing` being
+ *  the object holding the slot. */
+function passedMembers(holder: SlotHolderInputs, enclosing: unknown): PassedMember[] {
   const out: PassedMember[] = holderInputNames(holder).map((member) => ({ member }));
-  for (const { member, from } of holder.fed) if (!out.some((known) => known.member === member)) out.push({ member, from });
+  for (const { member, from, alsoReadBy } of holder.fed) {
+    if (out.some((known) => known.member === member)) continue;
+    if (alsoReadBy !== undefined && holdsValueAt(enclosing, alsoReadBy)) continue;
+    out.push({ member, from, ...(alsoReadBy !== undefined ? { alsoReadBy } : {}) });
+  }
   return out;
+}
+
+/** Whether `enclosing` holds a value other than null at `pointer`. */
+function holdsValueAt(enclosing: unknown, pointer: string): boolean {
+  let at = enclosing;
+  for (const segment of pointerSegments(pointer) ?? []) at = isSchema(at) ? at[segment] : undefined;
+  return at !== undefined && at !== null;
 }
 
 /**
@@ -172,7 +190,7 @@ export function undeclaredHolderMemberIssuesAt(
     );
   return asking((ask) => {
     const out: ReferenceOutputIssue[] = [];
-    for (const { member, from } of passedMembers(holder)) {
+    for (const { member, from, alsoReadBy } of passedMembers(holder, site.holder)) {
       if (from === undefined && refusedAtKind(member, ask.shape)) continue;
       if (contract && contractDeclaresMember(contract, member, ask.shape) !== false) continue;
       const how = from === undefined ? "itself" : `from the output of '${from}'`;
@@ -183,7 +201,11 @@ export function undeclaredHolderMemberIssuesAt(
           (contract
             ? `its input contract declares no member '${member}'`
             : `it declares no input contract, so it declares no member '${member}'`) +
-          `. Declare '${member}' in the input contract of ${label}, or reference a resource whose input contract declares it.`,
+          `. Declare '${member}' in the input contract of ${label}` +
+          (alsoReadBy === undefined
+            ? `, or reference a resource whose input contract declares it.`
+            : `, reference a resource whose input contract declares it, or leave '${from}' out: with nothing written at ` +
+              `'${alsoReadBy}', nothing else reads its output.`),
       });
     }
     return out;

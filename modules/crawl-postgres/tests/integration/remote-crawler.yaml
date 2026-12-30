@@ -113,7 +113,7 @@ steps:
         seeds:
           urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"]
         pageTypes:
-          - { name: post, extract: { fields: { title: { selector: h1, type: text } } }, handler: article }
+          - { name: post, extract: { kind: Html.Extraction, fields: { title: { selector: h1, type: text } } }, handler: article }
   - name: activated
     invoke: { kind: Crawl.ActivateSite, crawler: !ref crawler }
     inputs: { actor: { kind: user, id: ada }, name: blog, revision: 1 }

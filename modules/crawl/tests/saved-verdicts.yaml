@@ -5,7 +5,7 @@ metadata:
   description: >-
     A saved site judged against the crawler's catalog finds what `telo check`
     finds at the same site declared in a manifest — an extraction its handler
-    cannot take, a handler requiring a record its page type does not extract,
+    cannot take, one whose settings cannot be read, a handler requiring a record its page type does not extract,
     conditions reading what a link or page does not hold — each at its pointer
     under `/site`; a key the crawler lacks is named with the keys it holds, and a credential
     through a client naming no origin, a computed base URL that is empty included, is
@@ -110,7 +110,7 @@ steps:
             seeds: { urls: ["https://acme.example/"] }
             pageTypes:
               - name: product
-                extract: { fields: { name: { selector: h1, type: text }, price: { selector: ".price", type: text } } }
+                extract: { kind: Html.Extraction, fields: { name: { selector: h1, type: text }, price: { selector: ".price", type: text } } }
                 handler: product
     catch:
       - { name: mismatchError, value: !cel "error.data.issues.map(i, [i.pointer, i.code, i.message.contains('/price: type mismatch')])" }
@@ -141,6 +141,21 @@ steps:
               - { name: page, match: { when: "page.pageTyp == 'x'" }, handler: page }
     catch:
       - { name: typingError, value: !cel "error.data.issues.map(i, [i.pointer, i.code])" }
+  - name: unreadable
+    try:
+      - name: saveUnreadable
+        invoke: !ref save
+        inputs:
+          actor: { kind: user, id: ada }
+          site:
+            name: shop
+            seeds: { urls: ["https://acme.example/"] }
+            pageTypes:
+              - name: notices
+                extract: { kind: Xml.Extraction, namespaces: { a: "urn:acme:notices" }, fields: { ids: { select: "/n:notices/@id", type: text } } }
+                links: "[record.ids]"
+    catch:
+      - { name: unreadableError, value: !cel "[error.code, error.data.issues.map(i, [i.pointer, i.code])]" }
   - name: unknownKey
     try:
       - name: saveUnknownKey
@@ -199,7 +214,7 @@ steps:
         seeds: { urls: ["https://acme.example/"] }
         pageTypes:
           - name: product
-            extract: { fields: { name: { selector: h1, type: text }, price: { selector: ".price", type: number } } }
+            extract: { kind: Html.Extraction, fields: { name: { selector: h1, type: text }, price: { selector: ".price", type: number } } }
             handler: product
           - { name: page, match: { when: "page.depth > 0" }, handler: page }
   - name: credentialWithOrigin
@@ -227,6 +242,7 @@ steps:
         mismatch: !cel "steps.mismatchError.result"
         requiresRecord: !cel "steps.requiresRecordError.result"
         typing: !cel "steps.typingError.result"
+        unreadable: !cel "steps.unreadableError.result"
         unknownKey: !cel "steps.unknownKeyError.result"
         credentialWithoutOrigin: !cel "steps.credentialWithoutOriginError.result"
         credentialThroughEmpty: !cel "steps.credentialThroughEmptyError.result"
@@ -241,6 +257,7 @@ steps:
           - [/site/links/follow, CEL_UNKNOWN_FIELD]
           - [/site/links/follow, CEL_UNKNOWN_FIELD]
           - [/site/pageTypes/0/match/when, CEL_UNKNOWN_FIELD]
+        unreadable: [ERR_CRAWL_SITE_INVALID, [[/site/pageTypes/0/extract/fields/ids/select, XPATH_PREFIX_UNDECLARED]]]
         unknownKey: [ERR_CRAWL_SITE_INVALID, [[/site/pageTypes/0/handler, UNRESOLVED_REFERENCE]], true]
         credentialWithoutOrigin: [ERR_CRAWL_SITE_INVALID, [[/site/credential, CRAWL_CREDENTIAL_ORIGINS_MISSING]]]
         credentialThroughEmpty: [ERR_CRAWL_SITE_INVALID, [[/site/credential, CRAWL_CREDENTIAL_ORIGINS_MISSING]]]

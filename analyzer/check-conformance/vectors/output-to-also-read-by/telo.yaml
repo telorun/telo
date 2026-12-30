@@ -1,0 +1,27 @@
+kind: Telo.Application
+metadata: { name: OutputToAlsoReadBy }
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+extends: Telo.Type
+schema:
+  type: object
+  properties:
+    fine: { x-telo-ref: { kind: Telo.Operation, use: call, outputTo: { slot: /handler, member: record, from: /fields, alsoReadBy: /links } } }
+    alternative: { x-telo-ref: { kind: Telo.Operation, use: call, outputTo: { slot: /handler, member: record, alsoReadBy: /links } } }
+    noPointer: { x-telo-ref: { kind: Telo.Operation, use: call, outputTo: { slot: /handler, member: record, alsoReadBy: links } } }
+    nothing: { x-telo-ref: { kind: Telo.Operation, use: call, outputTo: { slot: /handler, member: record, alsoReadBy: /linsk } } }
+    itself: { x-telo-ref: { kind: Telo.Operation, use: call, outputTo: { slot: /handler, member: record, alsoReadBy: /itself } } }
+    target: { x-telo-ref: { kind: Telo.Operation, use: call, outputTo: { slot: /handler, member: record, alsoReadBy: /handler } } }
+    noContext: { x-telo-ref: { kind: Telo.Operation, use: call, outputTo: { slot: /handler, member: record, alsoReadBy: /label } } }
+    otherSlot: { x-telo-ref: { kind: Telo.Operation, use: call, outputTo: { slot: /handler, member: record, alsoReadBy: /links } } }
+    links:
+      type: array
+      x-telo-eval: runtime
+      x-telo-context:
+        type: object
+        properties:
+          record: { x-telo-context-ref-from: fine/outputType/fields }
+          other: { x-telo-context-ref-from: [fine/outputType, alternative/outputType] }
+    label: { type: string }
+    handler: { x-telo-ref: { kind: Telo.Operation, use: call } }

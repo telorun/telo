@@ -1,7 +1,6 @@
 import { sitesByPlace } from "./declaration-readings.js";
 import { effectiveContractField, importerDefResolver } from "./extends-resolution.js";
 import { unwrapInputContract } from "./holder-members.js";
-import { isTypeKind } from "./type-field-schema.js";
 import { inputBindings, type InputsBindingEnv } from "./inputs-binding.js";
 /**
  * REFERRER RULES AS A RELATION GROUP: a kind's `x-telo-referrer-rules` judged
@@ -21,11 +20,12 @@ import { inputBindings, type InputsBindingEnv } from "./inputs-binding.js";
  * Browser-safe.
  */
 import type { Ask } from "./schema-comparison.js";
-import { fieldPathOf, type ResourceDefinition, type ResourceManifest } from "@telorun/sdk";
+import { parseFieldPath, type ResourceDefinition, type ResourceManifest } from "@telorun/sdk";
 import { reportRuleEvaluation } from "./cel-site-judgements.js";
+import { declaredAt } from "./reference-reach.js";
 import { judgedWithheld, judgementRuleCost, onlyRulesJudged } from "./judged-declaration.js";
 import type { DefResolver } from "./extends-resolution.js";
-import { READS_WHOLE, type ReadKeys, type Referent, type ReferentReads, type ReferrerReads } from "./read-place.js";
+import { READS_WHOLE_THROUGH_SHAPES, type ReadKeys, type Referent, type ReferentReads, type ReferrerReads } from "./read-place.js";
 import {
   declaredReferrerRules,
   referrerRuleSubjectReads,
@@ -38,6 +38,7 @@ import type { DeclarationIdentity, RelationDoor, RelationFinding, RelationReader
 import { isResolvedReference } from "./resolved-reference.js";
 import { binderOf, declarationTypingOf, RULE_CLAIM, ruleCarrier, type ReferrerVerdict, type RuleDoor } from "./resource-rule-relation.js";
 import { compileRuleCondition, ruleCostBudget } from "./rule-condition.js";
+import { RuleShapeViews } from "./rule-shape-view.js";
 import { withQuotedPath } from "./quoted-place.js";
 import { DeclarationLabels } from "./declaration-label.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
@@ -237,7 +238,7 @@ const exercisedInputs = (bound: ReturnType<typeof inputBindings>): boolean => bo
  *  references reach, and its own callers. */
 const CALLER_READS: ReferrerReads = () => [
   { kind: "value", keys: [] },
-  { kind: "reference", keys: [], transitive: true, reads: READS_WHOLE },
+  { kind: "reference", keys: [], transitive: true, reads: READS_WHOLE_THROUGH_SHAPES },
   { kind: "referrers", reads: CALLER_READS },
 ];
 
@@ -302,19 +303,26 @@ export function referrerRuleFindings(
   const sitesOf = (declaration: ResourceManifest) =>
     sitesByPlace(door.readings, declaration, () => door.defs.referenceSites(declaration, door.aliases, door.aliasesByModule)).sites;
   // A shape the binder read (`extends` folded) stands for the JSON Schema it declares, wherever its module is.
-  const schemaOf = (declaration: Record<string, unknown>): Record<string, unknown> | undefined => {
-    if (!isTypeKind(declaration.kind, door.requests)) return undefined;
+  const typing = declarationTypingOf(door, ask);
+  const shapes = new RuleShapeViews(typing);
+  const moduleOf = (declaration: Record<string, unknown>, holder: string | undefined) => {
+    const module = (declaration.metadata as { module?: unknown } | undefined)?.module;
+    return typeof module === "string" ? module : holder;
+  };
+  const schemaOf = (declaration: Record<string, unknown>, holder: string | undefined): Record<string, unknown> | undefined => {
+    if (typeof declaration.kind !== "string" || !typing.isType(declaration.kind)) return undefined;
     const schema = declaration.schema;
-    return schema && typeof schema === "object" && !Array.isArray(schema) ? (schema as Record<string, unknown>) : undefined;
+    return schema && typeof schema === "object" && !Array.isArray(schema)
+      ? shapes.document(schema as Record<string, unknown>, moduleOf(declaration, holder))
+      : undefined;
   };
   const toPointer = (keys: readonly (string | number)[]) => keys.map((key) => `/${String(key).replace(/~/g, "~0").replace(/\//g, "~1")}`).join("");
   const bindingEnv: InputsBindingEnv = {
     // Read off the kind's declared patterns, so a declaration read in any
     // configuration answers alike.
     slotsAt: (holder, keys) => {
-      const pattern = fieldPathOf(keys.map((key) => (typeof key === "number" ? { wildcard: "[]" as const } : key)));
       const reach = door.defs.declaredReachOf(holder, door.aliases, door.aliasesByModule);
-      return (reach?.references ?? []).filter((reference) => reference.path === pattern).flatMap((reference) => reference.entries);
+      return declaredAt(reach?.references ?? [], (reference) => parseFieldPath(reference.path), keys).flatMap((reference) => reference.entries);
     },
     // Its referrers: the declaration an inline one is written in, and the
     // forward views carrying a reference to it.
@@ -327,7 +335,7 @@ export function referrerRuleFindings(
         if (site.refs.length === 0) continue;
         const resolved = binder.resolveReferences(declaration as unknown as ResourceManifest, declaration.kind as string, toPointer(site.keys));
         if (!resolved.ok || !resolved.value || typeof resolved.value !== "object" || Array.isArray(resolved.value)) continue;
-        const schema = schemaOf(resolved.value as Record<string, unknown>);
+        const schema = schemaOf(resolved.value as Record<string, unknown>, moduleOf(declaration, undefined));
         if (schema) out.push({ keys: site.keys, schema });
       }
       return out;
@@ -368,7 +376,7 @@ export function referrerRuleFindings(
       peerBinder: binder,
       moduleNames,
       functions: door.functions(declarerAtInstance(declarerManifest, subject, door.rootModules, door.aliases, door.aliasesByModule)),
-      typing: declarationTypingOf(door, ask),
+      typing,
       ...(inputType && typeof inputType === "object" && !Array.isArray(inputType) ? { inputType: inputType as Record<string, any> } : {}),
       inputs: (rule: ReferrerRule) => {
         let bound = boundInputs.get(rule);

@@ -47,7 +47,7 @@ crawler: !ref shop
 | `userAgent` | required | The `User-Agent` header. Its first product name (`AcmeBot` in `AcmeBot/1.0 (+https://…)`) is the robots.txt token. |
 | `politeness.delay` / `.concurrency` | 1s / 1 | The floor every host gets: a site or robots.txt can only make it stricter. |
 | `concurrency` | 1 | Entries this process works on at once. |
-| `maxBodyBytes` | 10 MiB | The largest HTML body read; a file is never read past its first 4 KiB. |
+| `maxBodyBytes` | 10 MiB | The largest page read, whatever its format; a file no page type reads is never read past its first 4 KiB. A page is held in memory whole beside what is parsed from it, so memory grows with `concurrency` × `maxBodyBytes`. |
 | `maxLinksPerPage` | 1000 | The most links a page offers its link filter and follows: applied after `scope` and `links.follow`, before `links.filter`. |
 | `statuses` | `[2xx]` | The statuses whose pages are worked, codes or classes. |
 | `normalize` | `Url.normalize` | A `Url.Normalize` deciding when two URLs are one page. |
@@ -59,7 +59,8 @@ crawler: !ref shop
 | `credentials` | `{}` | `Http.Credential`s a saved site names by key at `credential`. |
 | `clients` | `{}` | `Http.Client`s a saved site names by key at `client`. |
 | `renderers` | `{}` | Operations a saved site names by key at `render.renderer`, each with the renderer contract of [`render`](#render). |
-| `proposers` | `{}` | Operations answering a candidate definition, named by key by a site proposal: input `site`, `instructions`, `handlers` (`Crawl.HandlerRecords`), `samples` (`Crawl.PreviewSample[]`), `previous`; output `{ site, issues }`. |
+| `savedRequestBodies` | `false` | Whether saved sites, previews and proposals may send [request bodies](#requests-with-a-body). A saved site can name a stored credential, so with `true` whoever edits sites can write to that API. |
+| `proposers` | `{}` | Operations answering a candidate definition, named by key by a site proposal: input `site`, `instructions`, `handlers` (`Crawl.HandlerRecords`), `samples` (`Crawl.PreviewSample[]`), `previous` (`{ site, issues }` or null); output `{ site, issues }`. `previous.site` and the output's `site` are plain objects, judged by the definition check. |
 | `timeout` | required | How long one attempt at an entry may run. |
 | `retry` | required | How a failed entry is re-attempted (`attempts` required). |
 | `onDead` | — | `{ invoke, inputs }` run before an entry is dead-lettered, `inputs` evaluated for each such entry over `message`, `delivery` and `error`. |
@@ -73,14 +74,15 @@ Each crawler needs a frontier of its own; two crawlers on one queue are refused 
 | --- | --- | --- |
 | `crawler` | required | The crawler the site is crawled through. |
 | `name` | required | The site's identity in the store. Two sites of one crawler naming one `name` are `CRAWL_SITE_NAME_DUPLICATE`. |
-| `seeds.urls` / `.sitemaps` | `[]` | Pages and sitemaps enqueued at depth 0 on every run; at least one of them (`CRAWL_SEEDS_EMPTY`). |
+| `seeds.urls` / `.sitemaps` | `[]` | Pages and sitemaps enqueued at depth 0 on every run. |
+| `seeds.requests` | `[]` | [Requests with a body](#requests-with-a-body) enqueued at depth 0 on every run, each `{ url, body, contentType? }`. A site names at least one URL, request or sitemap (`CRAWL_SEEDS_EMPTY`). |
 | `seeds.sitemapsFromRobots` | `false` | Also read the sitemaps the seed hosts' robots.txt lists. |
 | `scope.hosts` | the seeds' hosts | `host` (any port), `host:port`, or `*.acme.example` (every subdomain). |
 | `scope.include` / `.exclude` | — | RE2 patterns searched in the URL's text. With `include`, a URL must match one; one matching an `exclude` is out. |
-| `maxDepth` | no limit | Links followed from a seed. Seeds and sitemap entries are depth 0. |
+| `maxDepth` | no limit | Links followed from a seed. Seeds and sitemap entries are depth 0; the next page of a listing costs a level ([paging](#paging-through-an-api)). |
 | `maxPages` | no limit | Fetches in one run, across every replica; an entry past it is `limited`. |
 | `politeness.delay` / `.concurrency` | the crawler's | What the site asks of every host it crawls; only a stricter value has an effect. |
-| `links.selector` | `a[href], area[href]` | The elements whose `href` is a link. |
+| `links.selector` | `a[href], area[href]` | The elements of an HTML page whose `href` is a link; a page type's [`links`](#links-a-page-type-builds) adds others. |
 | `links.follow` | every link | A `!cel` boolean over `link` (the normalized `Telo.Url`), `page` and `pageType`, evaluated for each link. |
 | `links.filter` / `.inputs` / `.maxFilterCalls` | — | An operation judging, per link, the links the other rules keep, given `links` and `inputs`; at most `maxFilterCalls` calls a run. See [The link filter](link-filter.md). |
 | `credential` | the client's | An `Http.Credential` the site's requests carry, in place of its client's own, to the origins of the site's client only; the client must name one (`baseUrl` or `credentialOrigins`), else the site fails to start with `ERR_CRAWL_CREDENTIAL_ORIGINS_MISSING` ([where it goes](routes.md#where-a-route-connects-and-what-it-carries)). |
@@ -92,13 +94,14 @@ Each crawler needs a frontier of its own; two crawlers on one queue are refused 
 
 ## Page types
 
-`pageTypes` is an ordered list; the first page type a page matches is its type, given as `page.pageType`. A page type is `{ name, match, extract?, handler? }`:
+`pageTypes` is an ordered list; the first page type a page matches is its type, given as `page.pageType`. A page type is `{ name, match, extract?, links?, handler? }`:
 
-- `match.urls` (RE2 patterns; one must match), `match.selector` (a CSS selector an element must match) and `match.when` (a `!cel` boolean over `page`, evaluated for each page) are ANDed; an empty `match` matches every page.
+- `match.urls` (RE2 patterns; one must match), `match.mediaTypes` ([the types it reads](#what-is-a-page)), `match.selector` (a CSS selector an element must match, so an HTML page only) and `match.when` (a `!cel` boolean over `page`, evaluated for each page) are ANDed; an empty `match` matches every page of the format its `extract` reads, HTML without one.
 - `handler` is a `Telo.Operation` given `{ page }`, a `Crawl.Page`. Its input contract must take `page`.
-- `extract` is an inline `Html.Extraction`; the record it reads is given to the handler as `record` beside `page`. `telo check` holds the extraction's fields to the handler's `record` (`CONTRACT_INPUTS_MISMATCH`), refuses a handler requiring `record` on a page type that extracts none (`CONTRACT_SLOT_INPUTS_UNSATISFIABLE`) and `extract` without `handler` (`SCHEMA_VIOLATION`).
+- `extract` is any `Codec.Extraction`; the record it reads is given to the handler, and to `links`, as `record` beside `page`. See [Reading values](#reading-values).
+- `links` is a `!cel` list of further pages. See [Links a page type builds](#links-a-page-type-builds).
 
-A page matching no page type, or one with neither key, is still worked and its links followed. Per page the order is: extract, `handler`, `scope`, `scope.include` / `exclude`, `links.follow`, `maxDepth`, `maxLinksPerPage`, `links.filter`, enqueue. A page whose extraction finds a required field missing or unconvertible is `extractionFailed`: its handler is skipped, its links are still followed, and it is not retried.
+An HTML page matching no page type, or one with none of the three keys, is still worked and its links followed. Per page the order is: extract, `handler`, the page type's `links`, then for each link `scope`, `scope.include` / `exclude`, `links.follow`, `maxDepth`, `maxLinksPerPage`, `links.filter`, enqueue. A page whose body is no document of its format, or whose extraction finds a required field missing or unconvertible, is `extractionFailed`: its handler and its page type's `links` are skipped, an HTML page's anchors are still followed, and it is not retried.
 
 ```yaml
 pageTypes:
@@ -111,7 +114,247 @@ pageTypes:
   - { name: other, match: {} }
 ```
 
-`page.id` is the entry's id, the same on every delivery of the page in one run: delivery is at least once, so key a write by it. `page.site` is `{ id, name, revision }`, `revision` null for a site declared in a manifest. `page.document` is the parsed page; only an HTML response is a page.
+`page.id` is the entry's id, the same on every delivery of the page in one run: delivery is at least once, so key a write by it. `page.site` is `{ id, name, revision }`, `revision` null for a site declared in a manifest. `page.mediaType` is the type the first bytes prove, else the declared one; `page.body` the whole body as bytes, whatever the format; `page.document` the parsed page, holding no nodes when the page is not HTML. `page.fileName` is the name `Content-Disposition` gives, `page.link` the `Crawl.Link` the page was reached by and `page.requestBody` the body it was requested with, as sent, each null when there is none. One address holds as many pages as there are bodies sent to it, so a handler that stores by address keys its write by `page.requestBody` too.
+
+### What is a page
+
+HTML is always a page. Any other response is a page when a page type reads its media type and its address: both `match.urls` and the types must fit. The types a page type reads are the first of these it has:
+
+1. `match.mediaTypes` — exact types (`application/pdf`), ranges (`image/*`, `*/*`) and suffix ranges (`application/*+json`);
+2. the types its `extract` reads: JSON (`application/json`, `application/*+json`), XML (`application/xml`, `text/xml`, `application/*+xml`), HTML, or what another module's kind says;
+3. HTML.
+
+So a page type extracting JSON writes no media type. A page is then read whole; `match.selector` and `match.when` decide afterwards, and a response that is not HTML and that they turn away is a [file](files.md), like every response no page type reads.
+
+- **One type is judged everywhere**: what the first 4 KiB prove, else what the server declares. A PDF sent as `application/octet-stream` is read by `application/pdf`.
+- **A text format is never guessed.** For JSON served as `text/plain` write `mediaTypes: [text/plain]`, and tell it apart by `urls`; without it the response is a file, and a [preview](preview.md) shows its media type and no page type.
+- **`match.urls` also asks for the format.** Where page types with written `urls` match the address and read something other than HTML, the request's `Accept` header names their types, then `*/*;q=0.1`; every other request sends `text/html, application/xhtml+xml, */*;q=0.8`. An API that answers HTML unless asked for JSON therefore needs `urls` on its page type. A page type without `urls` takes what arrives and never asks. A suffix range is not something a request can name, so a vendor's type is asked for by listing it: `mediaTypes: [application/vnd.acme.v2+json]`.
+
+### Reading values
+
+`extract` takes any kind extending `Codec.Extraction`, and its fields type `record`:
+
+| Kind | Reads | A field's place |
+| --- | --- | --- |
+| `Html.Extraction` | HTML | `selector`, CSS |
+| `Json.Extraction` | JSON | `pointer`, a JSON Pointer |
+| `Xml.Extraction` | XML | `select`, an XPath over the declared `namespaces` |
+| a kind of another module | what it says | its own |
+
+One handler can take the same `record` from an HTML site and an API. `telo check` holds the extraction's fields to the handler's `record` (`CONTRACT_INPUTS_MISMATCH`), gives a handler that declares no `record` none when the page type's `links` reads it, and refuses one on a page type without `links` (`CONTRACT_SLOT_INPUTS_UNDECLARED`), a handler requiring `record` on a page type that extracts none (`CONTRACT_SLOT_INPUTS_UNSATISFIABLE`), `extract` with neither `handler` nor `links` (`SCHEMA_VIOLATION`) and a kind that is no extraction (`REFERENCE_KIND_MISMATCH`). A format no kind reads needs no extraction: a handler has the bytes in `page.body`, and `links` can call a function on them.
+
+A body that is no document of the format — cut short, or another format — is `ERR_CRAWL_PAGE_MALFORMED`; a missing or unconvertible field is `ERR_CRAWL_EXTRACTION_FAILED` naming the field and its place. A JSON field with `many: true` needs its list to be there, so an API that renames it fails instead of ending the crawl at its first page.
+
+### Links a page type builds
+
+An API answers ids and offsets, not anchors. `links` turns them into requests: a list over `page` and, with `extract`, `record`, each item an address as text, a `Telo.Url`, or a `Crawl.Request` (`{ url, text?, body?, contentType? }`; with a `body` it is a [POST](#requests-with-a-body)).
+
+```yaml
+pageTypes:
+  - name: articleList
+    match: { urls: ["/api/menu/[0-9]+/articles"] }
+    extract:
+      kind: Json.Extraction
+      fields: { articles: { pointer: /articles, many: true, fields: { id: { pointer: /id, type: text }, title: { pointer: /title, type: text } } } }
+    links: !cel "record.articles.map(a, {'url': '/api/articles/' + a.id, 'text': a.title})"
+  # A CSV read by a function.
+  - name: prices
+    match: { mediaTypes: [text/csv] }
+    links: !cel "Csv.parse(string(page.body)).map(r, '/api/products/' + r.sku)"
+```
+
+- An address resolves against the page as an `href` does. An item naming no http(s) address is dropped, counted among the dropped links and logged at `warn`, once per page.
+- `text` becomes the link's text, which the [link filter](link-filter.md), the [file listing](files.md) and failure examples show.
+- On an HTML page they come before the elements `links.selector` finds; all then pass the same rules, `maxLinksPerPage` included.
+- `record.articels` is `CEL_UNKNOWN_FIELD`, `record` without `extract` `CEL_UNKNOWN_IDENTIFIER`, and an item of another type `CEL_TYPE_ERROR`.
+- An expression that fails, an item of another shape or a body that [cannot be sent](#requests-with-a-body) is `ERR_CRAWL_LINKS_FAILED`: the page is dead-lettered at once, nothing of it is followed, and its handler's write stays.
+- The links a page kept are stored with its record, so an API list answering 304 follows its articles again.
+
+### Paging through an API
+
+Following "the next page" costs a level of `maxDepth` for each page. Either leave `maxDepth` out and bound the run with `scope` and `maxPages`, or, when the API states a total, name every page from the first:
+
+```yaml
+links: !cel >-
+  record.articles.map(a, '/api/articles/' + a.id)
+  + (record.offset == 0
+    ? range((record.total - 1) / record.limit).map(i, '?limit=' + string(record.limit) + '&offset=' + string((i + 1) * record.limit))
+    : [])
+```
+
+The whole listing is then one level deep. All those links count against the first page's `maxLinksPerPage`, so raise it for a listing of more than about a thousand pages.
+
+### Requests with a body
+
+A request with a `body` is a POST; there is no `method` key. A run starts from them at `seeds.requests`, and `links` builds more:
+
+```yaml
+seeds:
+  requests:
+    - url: https://records.acme.example/graphql
+      body: { query: "{ products { id name } }" }
+    - url: https://records.acme.example/api/search
+      contentType: application/x-www-form-urlencoded
+      body: { phrase: budget, archived: "true" }
+```
+
+| `body` | `contentType` | Sent as |
+| --- | --- | --- |
+| text | omitted: `text/plain;charset=UTF-8` | the text as written |
+| object or list | omitted: `application/json` | JSON, object keys sorted |
+| object | `application/x-www-form-urlencoded` | a form, names sorted |
+
+`contentType` is a lower-case media type. A form holds texts, numbers and booleans only: an object or list inside one, or a list as the whole form, is refused (`SCHEMA_VIOLATION` in `seeds.requests`, `ERR_CRAWL_LINKS_FAILED` from `links`). Write a repeated name as text, `body: "tag=a&tag=b"`.
+
+- **Identity** is the address, the content type and the body as sent, so one object written in two key orders is one page, and two bodies sent to one address are two.
+- **It must only read.** Delivery is at least once and the request is re-attempted like a GET, so never give a crawl a body that writes.
+- **Redirects**: 301, 302 and 303 continue as a GET; 307 and 308 repeat the body.
+- **It is never conditional, never rendered and never listed as a file**, so it is fetched whole on every run. A list answering 304 still follows the requests its links built.
+- **Link filters judge addresses**, so requests to one address are kept or dropped together.
+- **Its size** is bounded by the frontier's `maxMessageBytes`, since it travels in the queue: a computed body over it is `ERR_CRAWL_LINKS_FAILED`, not retried, and a seed's is the queue's `ERR_QUEUE_MESSAGE_TOO_LARGE` when the run starts. A 307 or 308 that repeats a body to an address long enough to take the message over it fails the redirecting page as `ERR_CRAWL_HANDLER_FAILED` with that code as `causeCode`, not retried. A page whose kept links no longer fit a lowered limit is fetched whole again, and fails as a computed body over it does.
+- A [saved site](saved-sites.md#request-bodies) sends one only where its crawler allows it.
+
+**Upgrade every worker of a crawler before adding a site that uses bodies**: an older worker cannot read such a frontier entry.
+
+### An archive of an API
+
+Lists, articles and their attachments from an API, an XML feed, a CSV price list, a form-encoded search and a GraphQL catalogue read page by page, each document stored as it was sent:
+
+```yaml
+kind: Telo.Application
+metadata: { name: RecordsArchive, version: 1.0.0 }
+imports:
+  Crawl: oci://ghcr.io/telorun/crawl@<version>
+  CrawlStore: { source: "oci://ghcr.io/telorun/crawl-sqlite@<version>", needs: { store: !ref store } }
+  Json: oci://ghcr.io/telorun/json@<version>
+  Xml: oci://ghcr.io/telorun/xml@<version>
+  Csv: oci://ghcr.io/telorun/csv-codec@<version>
+  BlobFs: oci://ghcr.io/telorun/blob-fs@<version>
+needs: { store: { kind: Telo.DurableDirectory } }
+variables: { archive: { env: ARCHIVE_DIR, type: string, x-telo-type: Telo.HostPath } }
+targets: [!ref CrawlStore.stack, !ref worker]
+---
+kind: BlobFs.Store
+metadata: { name: archive }
+root: !cel "variables.archive"
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: records
+frontier: !ref CrawlStore.frontier
+state: !ref CrawlStore.state
+sites: !ref CrawlStore.sites
+userAgent: AcmeArchive/1.0 (+https://acme.example/bot)
+maxBodyBytes: 52428800
+timeout: 2m
+retry: { attempts: 3 }
+---
+kind: Crawl.Site
+metadata: { name: records }
+crawler: !ref crawler
+name: records
+seeds:
+  urls: [https://records.acme.example/api/menu/1/articles?limit=20&offset=0, https://records.acme.example/notices.xml, https://records.acme.example/prices.csv]
+  requests:
+    - url: https://records.acme.example/graphql
+      body: { query: "query($after: String) { products(after: $after) { nodes { id name } pageInfo { hasNextPage endCursor } } }" }
+    - url: https://records.acme.example/api/search
+      contentType: application/x-www-form-urlencoded
+      body: { phrase: budget, archived: "true" }
+maxPages: 20000
+schedule: { every: 24h }
+pageTypes:
+  - name: articleList
+    match: { urls: ["/api/menu/[0-9]+/articles"] }
+    extract:
+      kind: Json.Extraction
+      fields:
+        limit: { pointer: /limit, type: integer }
+        offset: { pointer: /offset, type: integer }
+        total: { pointer: /total, type: integer }
+        articles: { pointer: /articles, many: true, fields: { id: { pointer: /id, type: text } } }
+    # The first page names every other one, so a listing costs one level of depth.
+    links: !cel >-
+      record.articles.map(a, '/api/articles/' + a.id)
+      + (record.offset == 0
+        ? range((record.total - 1) / record.limit).map(i, '?limit=' + string(record.limit) + '&offset=' + string((i + 1) * record.limit))
+        : [])
+  - name: article
+    match: { urls: ["/api/articles/[0-9]+$"] }
+    extract:
+      kind: Json.Extraction
+      fields:
+        attachments:
+          pointer: /attachments
+          many: true
+          nullable: true
+          fields: { id: { pointer: /id, type: text }, name: { pointer: /name, type: text } }
+    links: !cel >-
+      record.attachments == null ? []
+        : record.attachments.map(f, {'url': '/api/attachments/' + f.id, 'text': f.name})
+    handler: !ref saveContent
+  - { name: attachment, match: { urls: ["/api/attachments/"], mediaTypes: ["*/*"] }, handler: !ref saveContent }
+  - name: notices
+    match: { urls: ["/notices\\.xml$"] }
+    extract:
+      kind: Xml.Extraction
+      namespaces: { n: "urn:acme:notices" }
+      fields: { articles: { select: "/n:notices/n:notice/@article", type: text, many: true } }
+    links: !cel "record.articles.map(id, '/api/articles/' + id)"
+  - name: prices
+    match: { mediaTypes: [text/csv] }
+    links: !cel "Csv.parse(string(page.body)).map(r, '/api/products/' + r.sku)"
+  - { name: product, match: { urls: ["/api/products/"], mediaTypes: [application/json] }, handler: !ref saveContent }
+  - name: search
+    match: { urls: ["/api/search$"] }
+    extract:
+      kind: Json.Extraction
+      fields: { articles: { pointer: /results, many: true, fields: { id: { pointer: /id, type: text } } } }
+    links: !cel "record.articles.map(a, '/api/articles/' + a.id)"
+  - name: catalogue
+    match: { urls: ["/graphql$"] }
+    extract:
+      kind: Json.Extraction
+      fields:
+        hasNext: { pointer: /data/products/pageInfo/hasNextPage, type: boolean }
+        cursor: { pointer: /data/products/pageInfo/endCursor, type: text, nullable: true }
+    links: !cel >-
+      record.hasNext && record.cursor != null
+        ? [{'url': '/graphql', 'body': {
+            'query': 'query($after: String) { products(after: $after) { nodes { id name } pageInfo { hasNextPage endCursor } } }',
+            'variables': {'after': record.cursor}}}]
+        : []
+    # Every page of the catalogue has one address, so its body tells them apart.
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema: { type: object, required: [page], properties: { page: { $ref: "telo:Crawl/Page" } } }
+      steps:
+        - name: save
+          invoke: { kind: BlobFs.Put, store: !ref archive }
+          inputs:
+            key: !cel "'catalogue/' + sha256(inputs.page.requestBody == null ? '' : inputs.page.requestBody) + '.json'"
+            content: !cel "inputs.page.body"
+            contentType: application/json
+---
+kind: Telo.Sequence
+metadata: { name: saveContent }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [page], properties: { page: { $ref: "telo:Crawl/Page" } } }
+steps:
+  - name: save
+    invoke: { kind: BlobFs.Put, store: !ref archive }
+    inputs:
+      key: !cel "'records' + inputs.page.url.path"
+      content: !cel "inputs.page.body"
+      contentType: !cel "inputs.page.mediaType"
+---
+kind: Crawl.Worker
+metadata: { name: worker }
+crawler: !ref crawler
+```
 
 ## `render`
 
@@ -151,14 +394,14 @@ renderers:
 
 What a rendered page keeps and changes:
 
-- **Only pages are rendered.** robots.txt and sitemaps go through the site's client, and so does a file: a URL the renderer's response declares as something other than HTML is requested again through the client and recorded as a [file](files.md), and a URL recorded as a file is asked of the client first. A download a renderer cannot load is a failed render, so the client is asked for it (below) and it is recorded as a file.
+- **Only HTML is rendered.** robots.txt and sitemaps go through the site's client, and so does every other response: a URL the renderer's response declares as something other than HTML is requested again through the client, whole, and is a page or a [file](files.md) by [the same rule](#what-is-a-page) as anywhere else; a URL recorded as a file is asked of the client first. A download a renderer cannot load is a failed render, so the client is asked for it (below) with the same result. **Keep an API's addresses out of `render.urls`**: each would cost a wasted render.
 - **Robots and pacing hold.** robots.txt is checked and the host's turn taken before the render. **The requests a page's own scripts, styles and images make are not paced by the crawl**; where that matters, have the renderer block them.
 - **No conditional requests.** A renderer is sent no validator, so a rendered page is loaded on every run unless a sitemap's `lastmod` says it did not change.
 - **A render that ends elsewhere is a redirect.** The answer's `url` and the entry's URL are normalized and compared without their fragments. When they differ, the document is dropped, the entry is `redirected` whatever the status or type, and the target is queued as a fetched redirect's is: in scope only, at the same depth, and robots.txt, pacing, `maxPages`, deduplication and `render.urls` apply to it at its own visit. A renderer that answers a 3xx with a `Location` itself is followed as a fetched one is. The browser has already requested a redirect target once before the crawl learns of it, so robots.txt keeps that target's content from the handler but cannot prevent that request.
 - **An address a script changed is no redirect.** When the answer's `url` is the entry's, the page is handled under the entry's URL (`page.url`, `match.urls`), and its relative links resolve against `baseUrl`.
 - **The page is UTF-8 HTML.** `page.body` is the rendered document, `page.mediaType` `text/html`, `page.status` and `page.headers` what the renderer answered. A 404, 429 or 5xx fails as a fetched one does.
 - **Time.** `timeout` is what is left of the attempt's `timeout`, or `fetch.timeout` when that is shorter; the call is cancelled when it passes. The client's requests after a render — a declared file requested again, and the ask after a failure — end with the attempt's time as a whole, the body as far as it is read included, not only the response headers; a file requested again that runs out of it is `ERR_CRAWL_FETCH_FAILED` (`code` `ERR_NETWORK_TIMEOUT`).
-- **Failure.** When a renderer fails, answers another shape or does not answer in time, the site's client is asked once for the URL, with its `credential`, `fetch.timeout` and `fetch.retry`, no validators, within the time the attempt has left and in the host turn already taken. A status in `statuses` with a type other than HTML is recorded as a file; a redirect is followed. Anything else — an HTML page, another status, a failed request — fails the page with `ERR_CRAWL_RENDER_FAILED` (the renderer's `causeCode`, its message saying what the client answered), re-attempted under `retry`. The client is not asked when the crawl is cancelled, no time is left, or this attempt already asked it. A download served as `text/html` therefore still fails. A preview does the same. The client's `credential`, `client` and `fetch.retry` do not reach the renderer.
+- **Failure.** When a renderer fails, answers another shape or does not answer in time, the site's client is asked once for the URL, with its `credential`, `fetch.timeout` and `fetch.retry`, no validators, within the time the attempt has left and in the host turn already taken. A status in `statuses` with a type other than HTML is worked as a page or recorded as a file; a redirect is followed. Anything else — an HTML page, another status, a failed request — fails the page with `ERR_CRAWL_RENDER_FAILED` (the renderer's `causeCode`, its message saying what the client answered), re-attempted under `retry`. The client is not asked when the crawl is cancelled, no time is left, or this attempt already asked it. A type is judged from the first bytes, so a PDF served as `text/html` is still found. A preview does the same. The client's `credential`, `client` and `fetch.retry` do not reach the renderer.
 
 Changing `render` fetches every page in full on the next run.
 
@@ -182,7 +425,7 @@ Runs of one site never overlap, and missed instants are skipped. A replica that 
 
 ## Scope, politeness and robots.txt
 
-Every URL is normalized before it is enqueued — seeds, links, sitemap entries and redirect targets alike — and its text is the dedupe key: an entry's id is `<site id>/<run id>/<url digest>`. The scope is applied to every link, redirect target and sitemap entry, and every entry is held to it again before any request; one out of scope is `skipped`. Only `http` and `https` URLs are fetched.
+Every URL is normalized before it is enqueued — seeds, links, sitemap entries and redirect targets alike — and its text, with the content type and body of a [request that has one](#requests-with-a-body), is the dedupe key: an entry's id is `<site id>/<run id>/<request digest>`. The scope is applied to every link, redirect target and sitemap entry, and every entry is held to it again before any request; one out of scope is `skipped`. Only `http` and `https` URLs are fetched.
 
 Before any request, an entry is worked only while its site's row holds the entry's run; otherwise it settles `skipped`.
 
@@ -192,18 +435,18 @@ robots.txt is per origin, fetched through the client and credential of the site 
 
 ## Fetching and recrawling
 
-Every page, sitemap and robots.txt request but a [rendered page](#render) goes through the site's route: its client, its credential, the crawler's `userAgent`, `fetch.timeout` and `fetch.retry` ([Routes and proxies](routes.md)). Requests follow no redirects: a 301, 302, 303, 307 or 308 with a resolvable `Location` is `redirected`, and the target is enqueued as an entry of the same type, depth and link. A page's response is then classified: a status outside `statuses` is `httpError`; a response that is not HTML is `identified` as a file from its first 4 KiB and recorded ([Files](files.md)); an HTML `Content-Length` over `maxBodyBytes`, or an HTML body growing past it, is `skipped`. The `Accept` header is `text/html, application/xhtml+xml, */*;q=0.8`.
+Every page, sitemap and robots.txt request but a [rendered page](#render) goes through the site's route: its client, its credential, the crawler's `userAgent`, `fetch.timeout` and `fetch.retry` ([Routes and proxies](routes.md)). Requests follow no redirects: a 301, 302, 303, 307 or 308 with a resolvable `Location` is `redirected`, and the target is enqueued as an entry of the same type, depth and link, with the same body after a 307 or 308. A page's response is then classified: a status outside `statuses` is `httpError`; a response that is not HTML is recorded as a file from its first 4 KiB ([Files](files.md)), and `identified` when it is [no page](#what-is-a-page); a page whose `Content-Length` is over `maxBodyBytes`, or whose body grows past it, is `skipped`. The [`Accept` header](#what-is-a-page) asks for what the address's page types read.
 
-**Page records.** A worked page's validators and the links its chain kept are stored per site and URL, with the **result digest** they were decided under: a digest over `scope`, `links.selector`, `links.follow`, `links.filter`, `links.inputs`, `credential`, `pageTypes` and `render` — not `client`, `schedule`, `politeness` or the budgets, so changing a site's route refetches nothing. A record is used only while its digest equals the site's, so after a selector edit every page is fetched without validators and its handler runs; and only when it holds the links the entry's depth needs. With `conditionalRequests`, a later run sends the stored `If-None-Match` / `If-Modified-Since` and a 304 is `unchanged`; a sitemap entry whose `lastmod` is not after the last fetch is `unchanged` without a request; either way the stored links are enqueued again. No record is written for a page that failed extraction or whose filter failed; a link set cut by `maxDepth` or a spent filter budget is kept as absent, so the next run fetches the page in full. A record lives at least 30 days and at least two of the site's `schedule.every`.
+**Page records.** A worked page's validators and the links its chain kept are stored per site and URL, with the **result digest** they were decided under: a digest over `scope`, `links.selector`, `links.follow`, `links.filter`, `links.inputs`, `credential`, `pageTypes` (with the settings and media types of each extraction) and `render` — not `client`, `schedule`, `politeness` or the budgets, so changing a site's route refetches nothing. A record is used only while its digest equals the site's, so after an edit of a selector, a pointer or a namespace every page is fetched without validators and its handler runs; and only when it holds the links the entry's depth needs. With `conditionalRequests`, a later run sends the stored `If-None-Match` / `If-Modified-Since` and a 304 is `unchanged`; a sitemap entry whose `lastmod` is not after the last fetch is `unchanged` without a request; either way the stored links are enqueued again. No record is written for a page that failed extraction or whose links or filter failed, so the next run fetches it in full; a link set cut by `maxDepth` or a spent filter budget is kept as absent, so the next run fetches the page in full. A record lives at least 30 days and at least two of the site's `schedule.every`.
 
 ## Outcomes and counts
 
 | Outcome | When |
 | --- | --- |
-| `handled` | An HTML page worked through its page type. |
+| `handled` | A page of any format worked through its page type, or an HTML page matching none. |
 | `unchanged` | A 304 to the stored validators, or a sitemap `lastmod` not after the last fetch; a file so answered is seen again. |
-| `extractionFailed` | The page type's extraction found a required field missing or unconvertible. |
-| `identified` | A response that is not HTML: a file, recorded. |
+| `extractionFailed` | The page's body is no document of the format its page type's extraction reads, or a required field is missing or unconvertible. |
+| `identified` | A response that is not HTML and that no page type matched: a file, recorded. |
 | `redirected` | Answered with a redirect, or [rendered](#render) at another URL. |
 | `httpError` | A status outside `statuses`. |
 | `failed` | Its attempt failed; dead-lettered once its attempts are spent. |
@@ -223,6 +466,7 @@ What an entry's failure does to the entry; what a run records about it, and the 
 | `ERR_CRAWL_FETCH_FAILED` | A request failed with `ERR_NETWORK_UNREACHABLE`, `ERR_NETWORK_CONNECTION_LOST`, `ERR_NETWORK_TIMEOUT` or `ERR_HTTP_PROXY_FAILED` after the fetch's retries, or the client's `egress` refused the destination of a page, sitemap or robots.txt (`ERR_HTTP_EGRESS_DENIED`), or had no origin to send the site's `credential` to (`ERR_HTTP_CREDENTIAL_ORIGINS_MISSING`). `data`: `url`, `code`, `reason` (`proxy` for the proxy, `egress` for a refused destination, `credential` for a client naming no origin), `client`, and `proxy` / `proxyStatus` for the proxy. | Dead-lettered at once, with no second retry layer; a refused destination was never asked. |
 | `ERR_CRAWL_ROBOTS_UNREACHABLE` | The host's robots.txt answered a 5xx or could not be fetched, the proxy included. `data`: `origin`, `url`, `reason`, `client`, and `proxy` / `proxyStatus` for the proxy. | Re-attempted under `retry`, then dead-lettered. |
 | `ERR_CRAWL_RENDER_FAILED` | The site's renderer failed, answered no rendered page or did not answer in time, and the client got neither a file nor a redirect. `data`: `url`, `causeCode`. | Re-attempted under `retry`, then dead-lettered. |
+| `ERR_CRAWL_LINKS_FAILED` | The page type's `links` failed to evaluate, held an item that is no request, or asked for a body that cannot or may not be sent. `data`: `url`, `pageType`, `causeCode`. | Dead-lettered at once; the handler's write stays, nothing is followed, and the next run works the page again. |
 | `ERR_CRAWL_LINK_FILTER_FAILED` | The site's link filter failed. `data`: `url`, `causeCode`. | Dead-lettered at once; the handler's write stays, the links are not followed, and the next run works the page again. |
 | `ERR_CRAWL_STATE_UNAVAILABLE` | The state store failed, or lost 64 conditional writes in a row on one key. | Re-attempted under `retry`. |
 | `ERR_CRAWL_STORE_UNAVAILABLE` | The site store failed (`reason: unreachable`), or its table does not exist yet (`reason: tableMissing`). | Re-attempted under `retry`; a site operation fails with it. |
@@ -243,7 +487,7 @@ A dead entry belongs to its run: the next run of the site cancels the site's dea
 | `CRAWL_FRONTIER_SHARED` | `ERR_CRAWL_FRONTIER_SHARED` | Another crawler uses the same frontier. |
 | `CRAWL_USER_AGENT_TOKEN_INVALID` | `ERR_CRAWL_USER_AGENT_TOKEN_INVALID` | The user agent's first product name is not letters, `-` and `_`. |
 
-The `CRAWL_*` codes are reported as `RESOURCE_RULE_VIOLATED` naming the rule (`CRAWL_CREDENTIAL_ORIGINS_MISSING`: a site with a `credential` fetched through the crawler's default client, which names no origin; a client you name is judged at the start, as `ERR_CRAWL_CREDENTIAL_ORIGINS_MISSING`); a name or user agent computed past the check is refused by the run alone. `links.follow` and `match.when` are type-checked over `link`, `page` and `pageType` (`CEL_UNKNOWN_FIELD` for `page.titel`), a page type's extraction and handler as above, `normalize` as a `Url.Normalize`, a link filter against what it is given — `links` and `links.inputs`, never the page (`CONTRACT_SLOT_INPUTS_UNSATISFIABLE`) — and a `credential` or `client` by its kind.
+The `CRAWL_*` codes are reported as `RESOURCE_RULE_VIOLATED` naming the rule (`CRAWL_CREDENTIAL_ORIGINS_MISSING`: a site with a `credential` fetched through the crawler's default client, which names no origin; a client you name is judged at the start, as `ERR_CRAWL_CREDENTIAL_ORIGINS_MISSING`); a name or user agent computed past the check is refused by the run alone. `links.follow` and `match.when` are type-checked over `link`, `page` and `pageType` (`CEL_UNKNOWN_FIELD` for `page.titel`), a page type's `links` over `page` and the `record` its extraction reads, its extraction and handler as above, `normalize` as a `Url.Normalize`, a link filter against what it is given — `links` and `links.inputs`, never the page (`CONTRACT_SLOT_INPUTS_UNSATISFIABLE`) — and a `credential` or `client` by its kind.
 
 A frontier whose backend implements another generation of the queue store contract than the `queue` module the crawler is built against is refused when the crawler is created, with `ERR_QUEUE_STORE_ABI_UNSUPPORTED` (the `queue` module's store contract, "Recognition").
 

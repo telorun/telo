@@ -20,13 +20,15 @@ import {
   type ResourceInstance,
   type UrlValue,
 } from "@telorun/sdk";
-import { extractFields, type Parsed } from "@telorun/html";
+import type { ExtractionOutcome } from "@telorun/codec";
+import type { Parsed } from "@telorun/html";
+import { bodyBytes, encodeMessageBody } from "@telorun/queue";
 import { canonicalJson } from "./canonical-json.js";
 import { hostOf, originOf } from "./crawl-scope.js";
 import { PAGE_RECORD_TTL_MS, type FileFacts, type PacingBase, type PageRecord, type StoredLink } from "./crawl-state.js";
-import { entryId, urlKeyOf } from "./crawl-identity.js";
+import { entryId, requestKeyOf, type CrawlRequest } from "./crawl-identity.js";
 import { isCrawler, type Crawler } from "./crawler-controller.js";
-import type { PreparedLinkFilter, PreparedSite } from "./declared-site.js";
+import type { PreparedLinkFilter, PreparedPageType, PreparedSite } from "./declared-site.js";
 import {
   causeCodeOf,
   cut,
@@ -34,7 +36,9 @@ import {
   ERR_CRAWL_FETCH_FAILED,
   ERR_CRAWL_HANDLER_FAILED,
   ERR_CRAWL_LINK_FILTER_FAILED,
+  ERR_CRAWL_LINKS_FAILED,
   ERR_CRAWL_PAGE_DISALLOWED,
+  ERR_CRAWL_PAGE_MALFORMED,
   ERR_CRAWL_PAGE_TOO_LARGE,
   ERR_CRAWL_RENDER_FAILED,
   ERR_CRAWL_ROBOTS_UNREACHABLE,
@@ -43,25 +47,39 @@ import {
   ownDisplayMessage,
   pageFailure,
   recordedUrl,
-  selectorOf,
   statusFailure,
   type FailingPage,
 } from "./failure-records.js";
+import { isHtml } from "./media-types.js";
 import { PageCost } from "./page-cost.js";
-import { LINK_TEXT_MAX, offeredLinks, pageTypeOf, type Link } from "./page-reading.js";
-import { abandonBody, fileNameOf, FILE_WINDOW, readBody, readLeading, type LeadingBytes } from "./response-body.js";
-import { HTML_TYPES, REDIRECTS, RobotsReader, routeOf, statusAccepted, type Route } from "./site-fetch.js";
-import { requestPage, type PageResponse as Response } from "./site-render.js";
+import {
+  builtLinks,
+  LINK_TEXT_MAX,
+  linkBase,
+  LinksFailure,
+  noDocument,
+  offeredLinks,
+  pageTypeOf,
+  readRecord,
+  refusedLinksNote,
+  type BuiltLinks,
+  type Link,
+  type OfferedLink,
+} from "./page-reading.js";
+import { fileNameOf } from "./response-body.js";
+import { RobotsReader, routeOf, statusAccepted, type Validators } from "./site-fetch.js";
+import { isRedirect, requestPage, type PageResponse as Response } from "./site-render.js";
 import { ERR_CRAWL_STORE_UNAVAILABLE, inTransaction } from "./site-store-guard.js";
-import type { EntryCounts, EntryFailure, EntryOutcome, FileResponse, FileUpsert, StoredSite } from "./site-store-contract.js";
+import type { EntryCounts, EntryFailure, EntryOutcome, FileResponse, StoredSite } from "./site-store-contract.js";
 
 /** Failures raised around a visit rather than inside it — the attempt's time ran out, its
  *  worker died, or the site store could not take the visit's own record — so only a
  *  dead-letter can record them. */
 const RAISED_AROUND_A_VISIT = new Set(["ERR_QUEUE_TIMEOUT", "ERR_QUEUE_LEASE_EXPIRED", ERR_CRAWL_STORE_UNAVAILABLE]);
-const EXTRACTION_FAILURES = new Set(["ERR_HTML_FIELD_MISSING", "ERR_HTML_FIELD_CONVERSION", "ERR_HTML_NOT_SERIALIZABLE"]);
 /** The protocol's own bound on a sitemap; its own parser enforces it uncompressed. */
 const SITEMAP_MAX_BYTES = 50 * 1024 * 1024;
+/** The queue's refusal of a message over its `maxMessageBytes`. */
+const ERR_QUEUE_MESSAGE_TOO_LARGE = "ERR_QUEUE_MESSAGE_TOO_LARGE";
 /** The most messages one enqueue takes. */
 const ENQUEUE_BATCH = 1000;
 /** How long an entry whose configuration this replica cannot prepare is set aside. */
@@ -82,6 +100,9 @@ interface FrontierEntry {
   referrer: UrlValue | null;
   lastmod: CelTimestamp | null;
   link: Link | null;
+  /** Present on a request with a body, which is a POST. */
+  body?: string;
+  contentType?: string;
 }
 
 interface Queued {
@@ -125,10 +146,13 @@ interface Delivery {
   row: StoredSite;
   message: FrontierEntry;
   urlText: string;
-  urlKey: string;
+  /** The entry's request, as its page record, its settlement and its file row are keyed. */
+  requestKey: string;
   attempt: number;
   /** The monotonic instant the attempt's `timeout` passes. */
   deadline: number;
+  /** 1 once this visit listed a file its run saw first, which it counts however it ends. */
+  newFiles: number;
 }
 
 /** A header's instant (`Last-Modified`), or null when it is absent or not an HTTP date. */
@@ -151,9 +175,28 @@ export function isCallable(value: unknown): value is Callable {
   return value !== null && typeof value === "object" && typeof (value as Callable).call === "function";
 }
 
-function linkOf(stored: StoredLink): Link | undefined {
+/** A followed link as a page record keeps it, and as an unchanged page follows it again. */
+function storedLinkOf({ link, request }: OfferedLink): StoredLink {
+  return { url: writeUrlText(link.url), text: link.text, rel: link.rel, nofollow: link.nofollow, ...contentOf(request) };
+}
+
+function offeredLinkOf(stored: StoredLink): OfferedLink | undefined {
   const reading = readUrlText(stored.url);
-  return "value" in reading ? { url: reading.value, text: stored.text, rel: [...stored.rel], nofollow: stored.nofollow } : undefined;
+  if (!("value" in reading)) return undefined;
+  const url = reading.value;
+  const link = { url, text: stored.text, rel: [...stored.rel], nofollow: stored.nofollow };
+  return { link, request: { url, ...contentOf(stored) } };
+}
+
+/** The body and content type a request with a body is sent with; nothing for one without. */
+function contentOf({ body, contentType }: { readonly body?: string; readonly contentType?: string }): { body: string; contentType: string } | Record<string, never> {
+  return body === undefined ? {} : { body, contentType: contentType! };
+}
+
+/** The failure of a page not worked to its end, grouped by the code that stopped it. */
+function unfinishedFailure(page: FailingPage, cause: string): EntryFailure {
+  const causeCode = cut(cause, FOREIGN_TEXT_MAX);
+  return pageFailure(page, ERR_CRAWL_HANDLER_FAILED, { pageType: "", handler: "", causeCode, unfinished: 1 }, { causeCode });
 }
 
 /**
@@ -227,13 +270,14 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
     site: string,
     run: string,
     type: "page" | "sitemap",
-    url: UrlValue,
+    request: CrawlRequest,
     depth: number,
     referrer: UrlValue | null,
     lastmod: CelTimestamp | null,
     link: Link | null,
   ): Queued {
-    return { id: entryId(site, run, urlKeyOf(writeUrlText(url))), message: { site, run, type, url, depth, referrer, lastmod, link } };
+    const message = { site, run, type, url: request.url, depth, referrer, lastmod, link, ...contentOf(request) };
+    return { id: entryId(site, run, requestKeyOf(request)), message };
   }
 
   /** Adds entries to the frontier. An id already holding another body is a URL
@@ -272,11 +316,12 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
       return { outcome: "parked", deferUntil: null };
     }
     const entries = [
-      ...site.seeds.map((url) => this.queued(siteId, run, "page", this.normalized(url), 0, null, null, null)),
-      ...site.sitemaps.map((url) => this.queued(siteId, run, "sitemap", this.normalized(url), 0, null, null, null)),
+      ...site.seeds.map((url) => this.queued(siteId, run, "page", { url: this.normalized(url) }, 0, null, null, null)),
+      ...site.requests.map(({ url, content }) => this.queued(siteId, run, "page", { url: this.normalized(url), ...content }, 0, null, null, null)),
+      ...site.sitemaps.map((url) => this.queued(siteId, run, "sitemap", { url: this.normalized(url) }, 0, null, null, null)),
     ];
     if (site.sitemapsFromRobots) {
-      const origins = new Map(site.seeds.map((url) => [originOf(url), url]));
+      const origins = new Map([...site.seeds, ...site.requests.map((request) => request.url)].map((url) => [originOf(url), url]));
       const route = routeOf(this.crawler, site, `site:${row!.id}`);
       for (const url of origins.values()) {
         const rules = (await this.robots.rules(url, route, false, invokeCtx)) as { sitemaps?: unknown[] };
@@ -290,7 +335,7 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
             this.ctx.log.info(`Not reading a sitemap robots.txt lists: ${refused}`, { "url.full": writeUrlText(sitemap) });
             continue;
           }
-          entries.push(this.queued(siteId, run, "sitemap", sitemap, 0, robotsUrl, null, null));
+          entries.push(this.queued(siteId, run, "sitemap", { url: sitemap }, 0, robotsUrl, null, null));
         }
       }
     }
@@ -332,14 +377,13 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
       referrer: message.referrer === null ? null : writeUrlText(message.referrer),
       linkText: message.link?.text ?? null,
     };
-    const causeCode = cut(cause, FOREIGN_TEXT_MAX);
-    const failure = pageFailure(page, ERR_CRAWL_HANDLER_FAILED, { pageType: "", handler: "", causeCode, unfinished: 1 }, { causeCode });
-    await this.settle(message, urlKeyOf(urlText), urlText, attempt, "failed", ZERO_COUNTS, failure, invokeCtx);
+    const failure = unfinishedFailure(page, cause);
+    await this.settle(message, requestKeyOf(message), urlText, attempt, "failed", ZERO_COUNTS, failure, invokeCtx);
   }
 
   private async settle(
     message: FrontierEntry,
-    urlKey: string,
+    requestKey: string,
     url: string,
     attempt: number,
     outcome: EntryOutcome,
@@ -357,7 +401,7 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
           crawler: this.crawler.registryName,
           site: message.site,
           run: message.run,
-          urlKey,
+          urlKey: requestKey,
           attempt,
           url: recordedUrl(url),
           outcome,
@@ -378,7 +422,7 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
     const site = await this.prepared(row);
     if (!site) return this.park(row, invokeCtx);
     const urlText = writeUrlText(message.url);
-    const visit: Delivery = { site, row, message, urlText, urlKey: urlKeyOf(urlText), attempt: Number(inputs.delivery?.attempt ?? 1), deadline };
+    const visit: Delivery = { site, row, message, urlText, requestKey: requestKeyOf(message), attempt: Number(inputs.delivery?.attempt ?? 1), deadline, newFiles: 0 };
     try {
       return await this.work(visit, inputs, invokeCtx);
     } catch (err) {
@@ -416,8 +460,16 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
       failure = pageFailure(page, code, { causeCode }, { causeCode });
     } else if (code === ERR_CRAWL_STATE_UNAVAILABLE) {
       failure = pageFailure(page, code, {});
+    } else if (code === ERR_QUEUE_MESSAGE_TOO_LARGE) {
+      failure = unfinishedFailure(page, code);
     }
-    await this.settle(visit.message, visit.urlKey, visit.urlText, visit.attempt, "failed", ZERO_COUNTS, failure, invokeCtx);
+    await this.settleFailed(visit, {}, failure, invokeCtx);
+  }
+
+  /** Settles an entry as `failed`, keeping what it counted before it failed. */
+  private settleFailed(visit: Delivery, counts: Partial<EntryCounts>, failure: EntryFailure | null, invokeCtx?: InvokeContext): Promise<void> {
+    const kept = { ...ZERO_COUNTS, newFiles: visit.newFiles, ...counts };
+    return this.settle(visit.message, visit.requestKey, visit.urlText, visit.attempt, "failed", kept, failure, invokeCtx);
   }
 
   /** The failing page's place in its run, as a failure names it. */
@@ -459,7 +511,7 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
     const { state, settings } = this.crawler;
     const isPage = message.type === "page";
     const finish: Finish = async (outcome, reason, counts = {}, failure) => {
-      await this.settle(message, visit.urlKey, urlText, visit.attempt, outcome, { ...ZERO_COUNTS, ...counts }, failure ?? null, invokeCtx);
+      await this.settle(message, visit.requestKey, urlText, visit.attempt, outcome, { ...ZERO_COUNTS, newFiles: visit.newFiles, ...counts }, failure ?? null, invokeCtx);
       this.ctx.log.info(`Crawled ${message.type} ${outcome}${reason ? `: ${reason}` : ""}`, {
         "url.full": urlText,
         "telo.crawl.outcome": outcome,
@@ -473,20 +525,22 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
 
     const depth = Number(message.depth);
     // Read whether or not requests are conditional: it is also what says a URL answered with a file.
-    const stored = isPage ? await state.page(message.site, visit.urlKey) : undefined;
+    // A request with a body keeps no record: it is never conditional and never listed as a file.
+    const stored = isPage && message.body === undefined ? await state.page(message.site, visit.requestKey) : undefined;
     // A record answers the page only under the same result digest and with the links this depth needs.
+    // A kept body the frontier no longer takes is rebuilt by the page's links, which report it.
     const usable =
-      settings.conditional && stored && stored.digest === site.digest && (stored.links !== null || this.beyondDepth(site, depth + 1))
+      settings.conditional &&
+      stored &&
+      stored.digest === site.digest &&
+      (stored.links !== null || this.beyondDepth(site, depth + 1)) &&
+      // The seed requests are no part of the digest, and a kept body goes only where one still names.
+      this.maySendKept(site, stored.links ?? []) &&
+      !this.oversizedBody(this.keptEntries(site, (stored.links ?? []).filter((kept) => kept.body !== undefined), message))
         ? stored
         : undefined;
     if (usable && message.lastmod && usable.fetchedAt >= timestampMillis(message.lastmod)) {
-      const reason = "the sitemap's lastmod is not after the last fetch";
-      if (usable.file) {
-        const seen = await this.sightFile(visit, usable.file, usable, "notModified", invokeCtx);
-        return finish("unchanged", reason, { newFiles: seen?.newInRun ? 1 : 0 });
-      }
-      const followed = await this.followStored(site, usable, message, invokeCtx);
-      return finish("unchanged", reason, { linksFollowed: followed });
+      return this.unchanged(visit, usable, "the sitemap's lastmod is not after the last fetch", finish, invokeCtx);
     }
 
     const route = routeOf(this.crawler, site, `site:${visit.row.id}`);
@@ -506,7 +560,7 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
             crawler: this.crawler.registryName,
             site: message.site,
             run: message.run,
-            urlKey: visit.urlKey,
+            urlKey: visit.requestKey,
             attempt: visit.attempt,
             max: site.maxPages!,
           }),
@@ -529,7 +583,7 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
         concurrency: site.politeness.concurrency ?? settings.floorConcurrency,
       },
     };
-    const entry = entryId(message.site, message.run, visit.urlKey);
+    const entry = entryId(message.site, message.run, visit.requestKey);
     const holder = `${entry}/${this.now()}`;
     const lane = await state.acquireLane(host, entry, holder, this.now(), base);
     if (!lane.acquired) return { deferUntil: timestamp(lane.notBefore) };
@@ -537,20 +591,23 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
     let response!: Response;
     let fetchedAt = 0;
     let body: Uint8Array | undefined;
-    let leading: LeadingBytes | undefined;
+    let file: PageRecord | undefined;
     let refusal: Refusal | undefined;
     try {
       response = await requestPage(
         {
           describe: this.describe,
+          detect: this.wired().detect,
           crawler: this.crawler,
           ctx: this.ctx,
           site,
           route,
           url: message.url,
+          ...(message.body === undefined ? {} : { content: { body: message.body, contentType: message.contentType! } }),
           normalize: (url) => this.normalized(url),
           stored: usable,
           isPage,
+          showsText: false,
           knownFile: stored?.file !== undefined,
           deadline: visit.deadline,
         },
@@ -562,15 +619,20 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
       refusal = response.redirectedTo
         ? { outcome: "redirected", reason: "its render ended elsewhere" }
         : this.refusal(response, isPage, response.rendered ? undefined : usable);
-      if (refusal?.outcome === "identified") {
-        // A file is identified from its first bytes and never downloaded.
-        leading = await readLeading(response.body, FILE_WINDOW);
-      } else if (refusal) {
-        abandonBody(response.body);
-      } else {
-        body = await readBody(response.body, isPage ? settings.maxBodyBytes : SITEMAP_MAX_BYTES);
-        if (!body) refusal = { outcome: "skipped", reason: "its body is larger than maxBodyBytes", tooLarge: true };
+      if (!refusal && isPage && !isHtml(response.mediaType)) {
+        // Listed before its body is read, so a file is in the inventory whatever becomes of its reading.
+        if (message.body === undefined) file = await this.listFile(visit, response, fetchedAt, invokeCtx);
+        if (!response.isRead) refusal = notAPage(response);
       }
+      if (!refusal) {
+        const maxBytes = isPage ? settings.maxBodyBytes : SITEMAP_MAX_BYTES;
+        // A rendered document is not the body its Content-Length measures.
+        const length = !isPage || response.rendered ? NaN : Number(response.headers["content-length"]);
+        const read = length > maxBytes ? undefined : await response.body.upTo(maxBytes);
+        if (read?.whole) body = read.bytes;
+        else refusal = { outcome: "skipped", reason: "its body is larger than maxBodyBytes", tooLarge: true };
+      }
+      if (refusal) response.body.abandon();
     } finally {
       await state.releaseLane(host, holder, this.now(), base);
     }
@@ -579,87 +641,81 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
       await this.redirect(site, response.redirectedTo, message, invokeCtx);
       return finish("redirected", refusal!.reason);
     }
-    if (REDIRECTS.has(response.status) && refusal?.outcome === "redirected") {
-      await this.redirect(site, this.normalized(resolveUrl(response.url, response.headers.location!)!), message, invokeCtx);
+    if (refusal?.outcome === "redirected") {
+      const target = this.normalized(resolveUrl(response.url, response.headers.location!)!);
+      // A 307 or 308 repeats the request; any other redirect is followed with a GET.
+      await this.redirect(site, target, message, invokeCtx, response.status === 307 || response.status === 308);
       return finish("redirected");
     }
-    if (response.status === 304 && refusal?.outcome === "unchanged" && usable) {
-      await state.putPage(message.site, visit.urlKey, { ...usable, fetchedAt: this.now() }, this.pageTtl(site));
-      if (usable.file) {
-        const seen = await this.sightFile(visit, usable.file, usable, "notModified", invokeCtx);
-        return finish("unchanged", "the server answered 304", { newFiles: seen?.newInRun ? 1 : 0 });
-      }
-      const followed = await this.followStored(site, usable, message, invokeCtx);
-      return finish("unchanged", "the server answered 304", { linksFollowed: followed });
+    if (refusal?.outcome === "unchanged") {
+      await state.putPage(message.site, visit.requestKey, { ...usable!, fetchedAt: this.now() }, this.pageTtl(site));
+      return this.unchanged(visit, usable!, refusal.reason, finish, invokeCtx);
     }
-    if (refusal?.outcome === "identified") return this.identify(visit, response, leading!, fetchedAt, finish, invokeCtx);
+    if (refusal?.outcome === "identified") return this.identify(visit, file, refusal, finish, invokeCtx);
     // A file that answers 404 or 410 has gone; its row says so until it answers again.
     if (refusal?.outcome === "httpError" && (response.status === 404 || response.status === 410) && stored?.file) {
       await this.sightFile(visit, stored.file, stored, "gone", invokeCtx);
     }
     if (refusal) return finish(refusal.outcome, refusal.reason, {}, this.refusalFailure(visit, refusal, response.status));
     if (!isPage) return this.readSitemap(site, response, body!, message, finish, invokeCtx);
-    return this.handle(visit, response, body!, fetchedAt, inputs, finish, invokeCtx);
+    return this.handle(visit, response, body!, file, fetchedAt, inputs, finish, invokeCtx);
+  }
+
+  /** Ends an entry the server or a sitemap reports unchanged: its file is seen again, and the links kept of it are followed again. */
+  private async unchanged(visit: Delivery, stored: PageRecord, reason: string, finish: Finish, invokeCtx?: InvokeContext): Promise<VisitResult> {
+    if (stored.file) await this.sightFile(visit, stored.file, stored, "notModified", invokeCtx);
+    const followed = await this.followStored(visit.site, stored, visit.message, invokeCtx);
+    return finish("unchanged", reason, { linksFollowed: followed });
   }
 
   /**
-   * Records a response that is not HTML as a file of the site: its type is what
-   * its first bytes prove against the declared `Content-Type`, and its validators
-   * are kept so the next run asks for it conditionally.
+   * Lists a response that is not HTML as a file of the site, whoever reads it, and
+   * answers its page record: its validators, so the next run asks for it
+   * conditionally, and what the file is. What is stored meanwhile keeps only what
+   * the file is, so a page that fails from here on is fetched in full again and
+   * still known as a file once it is gone.
    */
-  private async identify(
-    visit: Delivery,
-    response: Response,
-    leading: LeadingBytes,
-    fetchedAt: number,
-    finish: Finish,
-    invokeCtx?: InvokeContext,
-  ): Promise<VisitResult> {
+  private async listFile(visit: Delivery, response: Response, fetchedAt: number, invokeCtx?: InvokeContext): Promise<PageRecord> {
     const { headers } = response;
-    const declared = headers["content-type"];
-    const detected = (await this.wired().detect({ input: leading.bytes, ...(declared ? { declared } : {}) }, invokeCtx)) as {
-      mediaType: string;
-      output?: unknown;
-    };
-    // The detector hands back the bytes it read; nothing reads them further.
-    abandonBody(detected.output);
+    const leading = await response.body.leading();
     const length = headers["content-length"] === undefined ? NaN : Number(headers["content-length"]);
-    const facts: FileFacts = {
-      mediaType: detected.mediaType,
+    const file: FileFacts = {
+      mediaType: response.mediaType,
       size: Number.isSafeInteger(length) && length >= 0 ? length : leading.ended ? leading.bytes.byteLength : null,
       fileName: fileNameOf(headers["content-disposition"]),
     };
-    const record: PageRecord = {
-      digest: visit.site.digest,
-      ...(headers.etag ? { etag: headers.etag } : {}),
-      ...(headers["last-modified"] ? { lastModified: headers["last-modified"] } : {}),
-      fetchedAt,
-      links: [],
-      file: facts,
-    };
-    const seen = await this.sightFile(visit, facts, record, "fetched", invokeCtx);
-    await this.crawler.state.putPage(visit.message.site, visit.urlKey, record, this.pageTtl(visit.site));
-    return finish("identified", `it is a file of type ${facts.mediaType}`, { newFiles: seen?.newInRun ? 1 : 0 });
+    const record: PageRecord = { digest: visit.site.digest, ...validatorsOf(response), fetchedAt, links: [], file };
+    await this.sightFile(visit, file, record, "fetched", invokeCtx);
+    if (response.isRead) {
+      await this.crawler.state.putPage(visit.message.site, visit.requestKey, { digest: "", fetchedAt, links: null, file }, this.pageTtl(visit.site));
+    }
+    return record;
+  }
+
+  /** Ends a file no page type reads. */
+  private async identify(visit: Delivery, record: PageRecord | undefined, { reason }: Refusal, finish: Finish, invokeCtx?: InvokeContext): Promise<VisitResult> {
+    if (record) await this.crawler.state.putPage(visit.message.site, visit.requestKey, record, this.pageTtl(visit.site));
+    return finish("identified", reason);
   }
 
   /** Records one sighting of a file in the site store. */
-  private sightFile(
+  private async sightFile(
     visit: Delivery,
     facts: FileFacts,
     validators: Pick<PageRecord, "etag" | "lastModified">,
     response: FileResponse,
     invokeCtx?: InvokeContext,
-  ): Promise<FileUpsert | undefined> {
+  ): Promise<void> {
     const { message } = visit;
     const link = message.link;
-    return inTransaction(
+    const seen = await inTransaction(
       this.crawler.sites,
       (tx) =>
         tx.upsertFile({
           crawler: this.crawler.registryName,
           site: message.site,
           run: message.run,
-          urlKey: visit.urlKey,
+          urlKey: visit.requestKey,
           url: recordedUrl(visit.urlText),
           mediaType: facts.mediaType,
           size: facts.size,
@@ -674,10 +730,19 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
         }),
       invokeCtx,
     );
+    if (seen?.newInRun && response !== "gone") visit.newFiles = 1;
   }
 
   private beyondDepth(site: PreparedSite, depth: number): boolean {
     return site.maxDepth !== undefined && depth > site.maxDepth;
+  }
+
+  private maySendKept(site: PreparedSite, links: readonly StoredLink[]): boolean {
+    return links.every((kept) => {
+      if (kept.body === undefined) return true;
+      const offered = offeredLinkOf(kept);
+      return offered !== undefined && site.mayPost(offered.request.url, (url) => this.normalized(url));
+    });
   }
 
   /** A page record, and a filter decision, lives at least a month, and two of the site's runs. */
@@ -694,58 +759,66 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
     return undefined;
   }
 
-  /** Why a response is not handled as a page or sitemap, or undefined when it is. */
+  /** Why a response is not read as a page or sitemap, or undefined when it is. */
   private refusal(response: Response, isPage: boolean, stored: PageRecord | undefined): Refusal | undefined {
     const status = response.status;
-    if (REDIRECTS.has(status) && response.headers.location !== undefined && resolveUrl(response.url, response.headers.location)) {
-      return { outcome: "redirected", reason: `it redirects (${status})` };
-    }
+    if (isRedirect(response)) return { outcome: "redirected", reason: `it redirects (${status})` };
     if (status === 304 && stored) return { outcome: "unchanged", reason: "the server answered 304" };
     if (isPage ? !statusAccepted(status, this.crawler.settings.statuses) : status < 200 || status > 299) {
       return { outcome: "httpError", reason: `the server answered ${status}` };
-    }
-    if (!isPage) return undefined;
-    const { mediaType } = response;
-    if (!HTML_TYPES.has(mediaType)) return { outcome: "identified", reason: `it is not HTML (${mediaType})` };
-    // Only an HTML body is bounded by maxBodyBytes: a file is never read past its first bytes.
-    // A rendered document is not the body its Content-Length measures.
-    const length = response.rendered ? NaN : Number(response.headers["content-length"]);
-    if (Number.isFinite(length) && length > this.crawler.settings.maxBodyBytes) {
-      return { outcome: "skipped", reason: "its body is larger than maxBodyBytes", tooLarge: true };
     }
     return undefined;
   }
 
   /** A redirect target is a frontier entry of the same type, depth and link, when in scope. */
-  private async redirect(site: PreparedSite, target: UrlValue, message: FrontierEntry, invokeCtx?: InvokeContext): Promise<void> {
+  private async redirect(site: PreparedSite, target: UrlValue, message: FrontierEntry, invokeCtx?: InvokeContext, keepsBody = false): Promise<void> {
     const refused = site.scope.refusal(target);
     if (refused) {
       this.ctx.log.info(`Not following a redirect: ${refused}`, { "url.full": writeUrlText(target) });
       return;
     }
     await this.enqueue(
-      [this.queued(message.site, message.run, message.type, target, Number(message.depth), message.url, message.lastmod, message.link)],
+      [
+        this.queued(
+          message.site,
+          message.run,
+          message.type,
+          { url: target, ...(keepsBody ? contentOf(message) : {}) },
+          Number(message.depth),
+          message.url,
+          message.lastmod,
+          message.link,
+        ),
+      ],
       invokeCtx,
     );
   }
 
   /** Re-enqueues an unchanged page's stored links, so a recrawl covers the same graph; answers how many. */
   private async followStored(site: PreparedSite, stored: PageRecord, message: FrontierEntry, invokeCtx?: InvokeContext): Promise<number> {
-    const depth = Number(message.depth) + 1;
-    if (this.beyondDepth(site, depth)) return 0;
-    const entries: Queued[] = [];
-    for (const kept of stored.links ?? []) {
-      const link = linkOf(kept);
-      if (link) entries.push(this.queued(message.site, message.run, "page", link.url, depth, message.url, null, link));
-    }
+    const entries = this.keptEntries(site, stored.links ?? [], message);
     await this.enqueue(entries, invokeCtx);
     return entries.length;
   }
 
+  /** The entries a page's kept links make one level deeper; none beyond the site's depth. */
+  private keptEntries(site: PreparedSite, links: readonly StoredLink[], message: FrontierEntry): Queued[] {
+    const depth = Number(message.depth) + 1;
+    if (this.beyondDepth(site, depth)) return [];
+    const entries: Queued[] = [];
+    for (const kept of links) {
+      const offered = offeredLinkOf(kept);
+      if (offered) entries.push(this.queued(message.site, message.run, "page", offered.request, depth, message.url, null, offered.link));
+    }
+    return entries;
+  }
+
+  /** Works a page read whole: its page type, extraction, handler and links. */
   private async handle(
     visit: Delivery,
     response: Response,
     body: Uint8Array,
+    file: PageRecord | undefined,
     fetchedAt: number,
     inputs: VisitInputs,
     finish: Finish,
@@ -753,12 +826,11 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
   ): Promise<VisitResult> {
     const { site, row, message, urlText } = visit;
     const { charset } = response;
-    const document = (await this.wired().tree(
-      { html: { bytes: body, ...(charset ? { charset } : {}) }, baseUrl: response.baseUrl },
-      invokeCtx,
-    )) as Parsed;
+    const document = isHtml(response.mediaType)
+      ? ((await this.wired().tree({ html: { bytes: body, ...(charset ? { charset } : {}) }, baseUrl: response.baseUrl }, invokeCtx)) as Parsed)
+      : noDocument(response.baseUrl);
     const page: Record<string, unknown> = {
-      id: inputs.delivery?.messageId ?? entryId(message.site, message.run, visit.urlKey),
+      id: inputs.delivery?.messageId ?? entryId(message.site, message.run, visit.requestKey),
       site: { id: row.id, name: row.name, revision: row.run?.revision ?? null },
       pageType: null,
       run: message.run,
@@ -766,37 +838,33 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
       status: BigInt(response.status),
       headers: response.headers,
       mediaType: response.mediaType,
+      fileName: fileNameOf(response.headers["content-disposition"]),
       body,
       document,
       depth: BigInt(message.depth),
       referrer: message.referrer,
+      link: message.link,
+      requestBody: message.body ?? null,
       fetchedAt: timestamp(fetchedAt),
     };
     const cost = new PageCost();
     const pageType = pageTypeOf(site, urlText, document, page, cost);
+    // Its selector or condition refused what its address and type let in: a file like any other.
+    if (!pageType && !isHtml(response.mediaType)) return this.identify(visit, file, notAPage(response), finish, invokeCtx);
     page.pageType = pageType?.name ?? null;
 
-    let record: Record<string, unknown> | undefined;
+    let record: Readonly<Record<string, unknown>> | undefined;
     let extractionFailure: EntryFailure | undefined;
-    if (pageType?.fields) {
-      try {
-        record = extractFields(pageType.fields, document, `${this.describe}: page type '${pageType.name}'`);
-      } catch (err) {
-        if (!(isInvokeError(err) && EXTRACTION_FAILURES.has(err.code))) throw err;
-        const field = String((err.data as { field?: unknown } | undefined)?.field ?? "");
-        extractionFailure = pageFailure(
-          this.failingPage(visit),
-          ERR_CRAWL_EXTRACTION_FAILED,
-          { pageType: pageType.name, field, selector: selectorOf(pageType.fields, field) ?? "" },
-          { pageType: pageType.name, field },
-        );
-        this.ctx.log.warn(`A page failed its page type's extraction: ${err.message}`, {
-          "url.full": recordedUrl(urlText),
-          "error.type": err.code,
-        });
-      }
+    const read = await readRecord(pageType, response, body, invokeCtx);
+    if (read?.outcome === "extracted") record = read.fields;
+    else if (read) {
+      extractionFailure = this.extractionFailure(visit, pageType!.name, read);
+      this.ctx.log.warn(`A page failed its page type's extraction: ${read.message}`, {
+        "url.full": recordedUrl(urlText),
+        "error.type": extractionFailure.code,
+      });
     }
-    // A missing field skips the handler, keeps the links and is not retried.
+    // A page that did not read skips the handler, keeps the links its elements give and is not retried.
     if (pageType?.handle && !extractionFailure) {
       try {
         await pageType.handle(record ? { record, page } : { page }, invokeCtx);
@@ -809,20 +877,14 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
 
     const chain = this.beyondDepth(site, Number(message.depth) + 1)
       ? { kept: [], whole: false, counts: {} }
-      : await this.links(visit, document, page, record, cost, invokeCtx);
+      : await this.links(visit, extractionFailure ? undefined : pageType, document, page, record, cost, invokeCtx);
     // A link set cut by maxDepth or a spent filter budget cannot answer the page whole.
-    const links = chain.whole ? chain.kept : null;
-    if (this.crawler.settings.conditional && !extractionFailure) {
+    const links = chain.whole ? chain.kept.map(storedLinkOf) : null;
+    if (this.crawler.settings.conditional && !extractionFailure && message.body === undefined) {
       await this.crawler.state.putPage(
         message.site,
-        visit.urlKey,
-        {
-          digest: site.digest,
-          ...(!response.rendered && response.headers.etag ? { etag: response.headers.etag } : {}),
-          ...(!response.rendered && response.headers["last-modified"] ? { lastModified: response.headers["last-modified"] } : {}),
-          fetchedAt,
-          links: links && links.map((link) => ({ url: writeUrlText(link.url), text: link.text, rel: link.rel, nofollow: link.nofollow })),
-        },
+        visit.requestKey,
+        { digest: site.digest, ...(response.rendered ? {} : validatorsOf(response)), fetchedAt, links, ...(file?.file ? { file: file.file } : {}) },
         this.pageTtl(site),
       );
     }
@@ -832,6 +894,14 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
       { ...chain.counts, extracted: record ? 1 : 0, linksFollowed: chain.kept.length },
       extractionFailure,
     );
+  }
+
+  /** What a page records whose body its page type's extraction could not read: a document of another format, or a field it lacks. */
+  private extractionFailure(visit: Delivery, pageType: string, read: Exclude<ExtractionOutcome, { outcome: "extracted" }>): EntryFailure {
+    const page = this.failingPage(visit);
+    if (read.outcome === "malformed") return pageFailure(page, ERR_CRAWL_PAGE_MALFORMED, { pageType }, { pageType });
+    const { field, selector } = read;
+    return pageFailure(page, ERR_CRAWL_EXTRACTION_FAILED, { pageType, field, selector }, { pageType, field });
   }
 
   /** Settles a page whose handler failed as `failed`, naming the page type, the handler and its code, with its own message when it gave one. */
@@ -846,36 +916,82 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
       own?.text ?? null,
     );
     if (typeof err === "object" && err !== null) this.recorded.add(err);
-    await this.settle(visit.message, visit.urlKey, visit.urlText, visit.attempt, "failed", ZERO_COUNTS, failure, invokeCtx);
+    await this.settleFailed(visit, {}, failure, invokeCtx);
   }
 
   /**
-   * The page's links that are followed, enqueued one level deeper: those in scope
-   * that `links.follow` keeps, at most `maxLinksPerPage`, then judged by the site's
-   * link filter. Answers them, whether the set is whole, and what the chain counts.
+   * The page's links that are followed, enqueued one level deeper: those its page
+   * type builds, then those in scope that `links.follow` keeps, at most
+   * `maxLinksPerPage`, then judged by the site's link filter. Answers them,
+   * whether the set is whole, and what the chain counts.
    */
   private async links(
     visit: Delivery,
+    pageType: PreparedPageType | undefined,
     document: Parsed,
     page: Record<string, unknown>,
-    record: Record<string, unknown> | undefined,
+    record: Readonly<Record<string, unknown>> | undefined,
     cost: PageCost,
     invokeCtx?: InvokeContext,
-  ): Promise<{ kept: Link[]; whole: boolean; counts: Partial<EntryCounts> }> {
+  ): Promise<{ kept: OfferedLink[]; whole: boolean; counts: Partial<EntryCounts> }> {
     const { site, message } = visit;
     const depth = Number(message.depth) + 1;
-    const { offered } = offeredLinks(site, document, page, (url) => this.normalized(url), this.crawler.settings.maxLinks, cost);
+    const normalize = (url: UrlValue) => this.normalized(url);
+    const built = builtLinks(site, pageType, page, record, linkBase(document, page), normalize, cost);
+    if (built instanceof LinksFailure) return this.failLinks(visit, pageType!.name, built, record !== undefined, invokeCtx);
+    this.warnRefused(visit, built);
+    const { offered } = offeredLinks(site, document, page, built, normalize, this.crawler.settings.maxLinks, cost);
     let kept = offered;
     let whole = true;
     let counts: Partial<EntryCounts> = {};
     if (site.filter && kept.length > 0) {
       ({ kept, whole, counts } = await this.judge(visit, site.filter, kept, record, invokeCtx));
     }
-    await this.enqueue(
-      kept.map((link) => this.queued(message.site, message.run, "page", link.url, depth, message.url, null, link)),
-      invokeCtx,
-    );
+    const entries = kept.map(({ link, request }) => this.queued(message.site, message.run, "page", request, depth, message.url, null, link));
+    // Every body is measured before the first batch is sent, so a page's links are followed whole or not at all.
+    const oversized = this.oversizedBody(entries);
+    if (oversized) return this.failLinks(visit, pageType!.name, new LinksFailure(oversized), record !== undefined, invokeCtx);
+    await this.enqueue(entries, invokeCtx);
     return { kept, whole, counts };
+  }
+
+  /** The refusal the frontier's queue would give the first entry whose request body makes it too large. */
+  private oversizedBody(entries: readonly Queued[]): InvokeError | undefined {
+    const { maxMessageBytes } = this.crawler.frontier.settings();
+    for (const { message } of entries) {
+      if (message.body === undefined) continue;
+      const bytes = bodyBytes(encodeMessageBody(message));
+      if (bytes <= maxMessageBytes) continue;
+      return new InvokeError(
+        ERR_QUEUE_MESSAGE_TOO_LARGE,
+        `A link's request body makes its message ${bytes} bytes, over the frontier's maxMessageBytes of ${maxMessageBytes}.`,
+        { bytes, maxBytes: maxMessageBytes },
+      );
+    }
+    return undefined;
+  }
+
+  private warnRefused(visit: Delivery, { refused }: BuiltLinks): void {
+    if (refused.length === 0) return;
+    this.ctx.log.warn(`Not following every link of a page: ${refusedLinksNote(refused)}`, {
+      "url.full": recordedUrl(visit.urlText),
+      "telo.crawl.site": visit.message.site,
+    });
+  }
+
+  /** Fails a page for good whose page type's `links` failed: its handler's write stays, and nothing of it is followed. */
+  private async failLinks(visit: Delivery, pageType: string, { cause, causeCode, reason }: LinksFailure, extracted: boolean, invokeCtx?: InvokeContext): Promise<never> {
+    const failure = pageFailure(this.failingPage(visit), ERR_CRAWL_LINKS_FAILED, { pageType, causeCode }, { pageType, causeCode });
+    await this.settleFailed(visit, { extracted: extracted ? 1 : 0 }, failure, invokeCtx);
+    const url = recordedUrl(visit.urlText);
+    const failed = new InvokeError(
+      ERR_CRAWL_LINKS_FAILED,
+      `${this.describe}: the links of page type '${pageType}' failed on ${url}: ${reason}`,
+      { url, pageType, causeCode },
+      { cause },
+    );
+    this.recorded.add(failed);
+    throw failed;
   }
 
   /**
@@ -887,22 +1003,23 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
   private async judge(
     visit: Delivery,
     filter: PreparedLinkFilter,
-    offered: Link[],
-    record: Record<string, unknown> | undefined,
+    offered: OfferedLink[],
+    record: Readonly<Record<string, unknown>> | undefined,
     invokeCtx?: InvokeContext,
-  ): Promise<{ kept: Link[]; whole: boolean; counts: Partial<EntryCounts> }> {
+  ): Promise<{ kept: OfferedLink[]; whole: boolean; counts: Partial<EntryCounts> }> {
     const { message } = visit;
     const { state } = this.crawler;
     const ttl = this.pageTtl(visit.site);
     const now = this.now();
     const follows = new Map<Link, boolean>();
-    const undecided: Array<{ link: Link; key: string }> = [];
+    // Requests with different bodies may offer one link, which is asked about once.
+    const undecided = new Map<string, Link[]>();
     let hits = 0;
-    for (const link of offered) {
+    for (const { link } of offered) {
       const key = decisionKey(filter, link);
       const saved = await state.decision(message.site, key);
       if (!saved) {
-        undecided.push({ link, key });
+        undecided.set(key, [...(undecided.get(key) ?? []), link]);
         continue;
       }
       hits++;
@@ -911,7 +1028,7 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
     }
     let calls = 0;
     let limited = false;
-    if (undecided.length > 0) {
+    if (undecided.size > 0) {
       const taken =
         filter.maxCalls === undefined
           ? true
@@ -924,17 +1041,18 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
         limited = true;
       } else {
         calls = 1;
-        const answered = await this.callFilter(visit, filter, undecided.map((item) => item.link), hits, record, invokeCtx);
+        const asked = [...undecided.values()].map((links) => links[0]!);
+        const answered = await this.callFilter(visit, filter, asked, hits, record, invokeCtx);
         const decidedAt = this.now();
-        for (const { link, key } of undecided) {
-          const follow = answered.has(writeUrlText(link.url));
-          follows.set(link, follow);
+        for (const [key, links] of undecided) {
+          const follow = answered.has(writeUrlText(links[0]!.url));
+          for (const link of links) follows.set(link, follow);
           await state.putDecision(message.site, key, { follow, renewedAt: decidedAt }, ttl);
         }
       }
     }
     return {
-      kept: offered.filter((link) => follows.get(link) === true),
+      kept: offered.filter(({ link }) => follows.get(link) === true),
       whole: !limited,
       counts: { filterCalls: calls, filterCacheHits: hits, filterLimited: limited ? 1 : 0 },
     };
@@ -946,7 +1064,7 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
     filter: PreparedLinkFilter,
     links: Link[],
     hits: number,
-    record: Record<string, unknown> | undefined,
+    record: Readonly<Record<string, unknown>> | undefined,
     invokeCtx?: InvokeContext,
   ): Promise<Set<string>> {
     try {
@@ -972,8 +1090,7 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
         { causeCode },
         own?.text ?? null,
       );
-      const counts = { ...ZERO_COUNTS, extracted: record ? 1 : 0, filterCalls: 1, filterCacheHits: hits };
-      await this.settle(visit.message, visit.urlKey, visit.urlText, visit.attempt, "failed", counts, failure, invokeCtx);
+      await this.settleFailed(visit, { extracted: record ? 1 : 0, filterCalls: 1, filterCacheHits: hits }, failure, invokeCtx);
       const failed = new InvokeError(
         ERR_CRAWL_LINK_FILTER_FAILED,
         `${this.describe}: the link filter failed on the links of ${recordedUrl(visit.urlText)}: ${
@@ -1016,7 +1133,7 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
         const loc = this.normalized(item.loc as UrlValue);
         if (site.scope.refusal(loc)) continue;
         const lastmod = isCelTimestamp(item.lastmod) ? item.lastmod : null;
-        batch.push(this.queued(message.site, message.run, type, loc, 0, response.url, type === "page" ? lastmod : null, null));
+        batch.push(this.queued(message.site, message.run, type, { url: loc }, 0, response.url, type === "page" ? lastmod : null, null));
         listed++;
         if (batch.length === ENQUEUE_BATCH) {
           await this.enqueue(batch, invokeCtx);
@@ -1043,6 +1160,19 @@ interface Refusal {
   outcome: EntryOutcome;
   reason: string;
   tooLarge?: true;
+}
+
+/** A response that is no page of the site: not HTML, and read by none of its page types. */
+function notAPage({ mediaType }: Response): Refusal {
+  return { outcome: "identified", reason: `it is a file of type ${mediaType}` };
+}
+
+/** The validators a response gives a later conditional request. */
+function validatorsOf({ headers }: Response): Validators {
+  return {
+    ...(headers.etag ? { etag: headers.etag } : {}),
+    ...(headers["last-modified"] ? { lastModified: headers["last-modified"] } : {}),
+  };
 }
 
 interface Bound {

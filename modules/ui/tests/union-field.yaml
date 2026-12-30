@@ -1,0 +1,171 @@
+kind: Telo.Application
+metadata:
+  name: UiUnionFieldTest
+  version: 1.0.0
+  description: |
+    A form entering one of several record shapes: the wire spec of a union
+    field, and what its declaration is refused for, statically and at creation.
+imports: { Ui: .., Assert: ../../assert, Probe: ./__fixtures__/probe }
+targets: [!ref main, !ref admitted, !ref refusals, !ref unfitProperties]
+---
+kind: Telo.JsonSchema
+metadata: { name: EmailChannel }
+schema:
+  type: object
+  title: E-mail
+  additionalProperties: false
+  required: [type, to]
+  properties: { type: { const: email }, to: { type: string, title: Address } }
+---
+kind: Telo.JsonSchema
+metadata: { name: WebhookChannel }
+schema:
+  type: object
+  additionalProperties: false
+  required: [type, url]
+  properties:
+    type: { const: webhook }
+    url: { type: string }
+    headers: { type: object, additionalProperties: { type: string } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Route }
+schema:
+  type: object
+  required: [channel]
+  properties:
+    channel:
+      title: Send to
+      anyOf: [{ $ref: "telo://Self/EmailChannel" }, { $ref: "telo://Self/WebhookChannel" }]
+---
+kind: Ui.Form
+metadata: { name: route }
+model: !ref Route
+fields:
+  - kind: Ui.UnionField
+    property: channel
+    discriminator: type
+    variants:
+      email: { model: !ref EmailChannel }
+      webhook:
+        model: !ref WebhookChannel
+        label: Web address
+        groups: [{ name: request, label: Request }]
+        fields:
+          - { kind: Ui.InputField, property: url, group: request, visible: !cel "!('headers' in values)" }
+          - { kind: Ui.KeyValueField, property: headers, group: request }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: read
+    invoke: { kind: Probe.Read, source: !ref route }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel >-
+        cel.bind(f, steps.read.result.node.fields[0],
+          {'field': [f.type, f.property, f.label.text, f.discriminator],
+           'variants': f.variants.map(v, [v.value, v.label.text]),
+           'models': f.variants.map(v, v.model.properties.type),
+           'fields': f.variants.map(v, v.fields.map(e, [e.type, e.property])),
+           'groups': f.variants.map(v, v.groups.map(g, g.name))})
+      expected:
+        field: [union, channel, Send to, type]
+        variants: [[email, E-mail], [webhook, Web address]]
+        models: [{ const: email }, { const: webhook }]
+        fields: [[[input, to]], [[input, url], [keyValue, headers]]]
+        groups: [[], [request]]
+---
+kind: Assert.Manifest
+metadata: { name: refusals }
+source: ./__fixtures__/invalid/union-field-mismatch-at-runtime/telo.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: "has a model whose 'type' is 'webhook', not 'sms'. Name the variant by the value its model fixes"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.Form/allOf at 'fields[0].variants.email': has a model that does not fix 'type' to 'email'. Name the variant by the value its model fixes"
+    - { code: CEL_UNKNOWN_FIELD, message: "'values.to' is not defined" }
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.Form/listedDiscriminator at 'fields[0].variants.email.fields[0]': lists a field for a property the variant's model does not declare, or for the discriminator"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.Form/requiredMissing at 'fields[0].variants.webhook': leaves a property its model requires with no field"
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Form/control at 'fields[0].variants.email.fields[0]': required by Ui.InputField — asks for a control its property cannot be entered with"
+  runFails: "'variants.sms' has a model whose 'type' is 'webhook', not 'sms'"
+---
+kind: Telo.JsonSchema
+metadata: { name: NestedChannel }
+schema:
+  type: object
+  additionalProperties: false
+  required: [type]
+  properties: { type: { const: nested }, to: { type: string }, fallback: { $ref: "telo://Self/NestedChannel" } }
+---
+kind: Telo.JsonSchema
+metadata: { name: LooseChannel }
+schema: { type: object, properties: { type: { const: loose }, to: { type: string } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Admitting }
+schema:
+  type: object
+  properties:
+    oneShape: { oneOf: [{ $ref: "telo://Self/EmailChannel" }, { $ref: "telo://Self/WebhookChannel" }] }
+    inlineShapes:
+      anyOf:
+        - { type: object, additionalProperties: false, required: [type, to], properties: { type: { const: email }, to: { type: string } } }
+        - { type: object, required: [type], properties: { type: { enum: [webhook] } } }
+    emailOnly: { $ref: "telo://Self/EmailChannel" }
+    anyObject: { type: object }
+    typedObject: { type: object, required: [type] }
+    optional: { anyOf: [{ $ref: "telo://Self/EmailChannel" }, { type: "null" }] }
+    patterned: { type: object, additionalProperties: false, patternProperties: { "^t": {} } }
+    nested: { $ref: "telo://Self/NestedChannel" }
+---
+# Every property that admits its variants: judged as this file loads, and again as the form is read.
+kind: Ui.Form
+metadata: { name: admitting }
+model: !ref Admitting
+fields:
+  - { kind: Ui.UnionField, property: oneShape, discriminator: type, variants: { email: { model: !ref EmailChannel }, webhook: { model: !ref WebhookChannel } } }
+  - { kind: Ui.UnionField, property: inlineShapes, discriminator: type, variants: { email: { model: !ref EmailChannel }, webhook: { model: !ref WebhookChannel } } }
+  - { kind: Ui.UnionField, property: emailOnly, discriminator: type, variants: { email: { model: !ref EmailChannel } } }
+  - { kind: Ui.UnionField, property: anyObject, discriminator: type, variants: { email: { model: !ref EmailChannel }, webhook: { model: !ref WebhookChannel } } }
+  - { kind: Ui.UnionField, property: typedObject, discriminator: type, variants: { loose: { model: !ref LooseChannel } } }
+  - { kind: Ui.UnionField, property: optional, discriminator: type, variants: { email: { model: !ref EmailChannel } } }
+  - { kind: Ui.UnionField, property: patterned, discriminator: type, variants: { email: { model: !ref EmailChannel } } }
+  - { kind: Ui.UnionField, property: nested, discriminator: type, variants: { nested: { model: !ref NestedChannel, fields: [to] } } }
+---
+kind: Telo.Sequence
+metadata: { name: admitted }
+steps:
+  - name: read
+    invoke: { kind: Probe.Read, source: !ref admitting }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.read.result.node.fields.map(f, f.property)"
+      expected: [oneShape, inlineShapes, emailOnly, anyObject, typedObject, optional, patterned, nested]
+---
+kind: Assert.Manifest
+metadata: { name: unfitProperties }
+source: ./__fixtures__/invalid/union-field-property-at-runtime/telo.yaml
+expect:
+  errors:
+    - code: REFERRER_RULE_VIOLATED
+      message: "the inline Ui.UnionField at 'fields[0].variants.email': required by Ui.UnionField where Ui.Form/text references it at 'fields[0]' — enters 'text', which holds no object. Give the property the shapes of the variants, or use a field for its type"
+    - code: REFERRER_RULE_VIOLATED
+      message: "the inline Ui.UnionField at 'fields[0].variants.email': required by Ui.UnionField where Ui.Form/optionalText references it at 'fields[0]' — enters 'optionalText', which holds no object. Give the property the shapes of the variants, or use a field for its type"
+    - code: REFERRER_RULE_VIOLATED
+      message: "the inline Ui.UnionField at 'fields[0].variants.email': required by Ui.UnionField where Ui.Form/textShape references it at 'fields[0]' — enters 'textShape', which holds no object. Give the property the shapes of the variants, or use a field for its type"
+    - code: REFERRER_RULE_VIOLATED
+      message: "the inline Ui.UnionField at 'fields[0].variants.pager': required by Ui.UnionField where Ui.Form/pager references it at 'fields[0]' — has a model 'channel' does not admit: no shape the property allows has its members, their types and its 'type'. Add the shape to the property, or remove the variant"
+    - code: REFERRER_RULE_VIOLATED
+      message: "the inline Ui.UnionField at 'fields[0].variants.pager': required by Ui.UnionField where Ui.Form/pagerOpen references it at 'fields[0]' — has a model 'openChannel' does not admit: no shape the property allows has its members, their types and its 'type'. Add the shape to the property, or remove the variant"
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Form/objectShape at 'fields[0]': required by Ui.ObjectField — enters a property its `model` does not fit"
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Form/repeaterShape at 'fields[0]': required by Ui.RepeaterField — enters a property whose records its `model` does not fit"
+  runs: true

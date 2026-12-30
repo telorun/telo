@@ -56,6 +56,8 @@
         "notes": null
       }
     },
+    { "name": "a field emptied to the empty text is sent as that text, never null", "kind": "patch", "properties": ["pointer"], "start": { "id": 7, "pointer": "/a" }, "entered": { "pointer": "" }, "patch": { "pointer": "" } },
+    { "name": "a control holding the empty text over a property the record never held is not named", "kind": "patch", "properties": ["pointer"], "start": { "id": 7 }, "controls": { "pointer": "" }, "entered": { "pointer": "" }, "patch": {} },
     {
       "name": "an empty field the record never held is left out",
       "kind": "patch",
@@ -2849,6 +2851,48 @@
         { "stored": { "etag": "\"bbb\"", "record": { "id": 7, "title": "Ship it today", "body": "Draft" } } },
         { "save": { "patch": { "title": "Ship it tomorrow" } }, "ifMatch": "\"bbb\"" }
       ]
+    },
+    {
+      "name": "switching a union's variant removes the members of the one stored",
+      "kind": "patch",
+      "properties": [
+        "channel"
+      ],
+      "model": {
+        "properties": {
+          "channel": {
+            "anyOf": [
+              {
+                "type": "object"
+              }
+            ]
+          }
+        }
+      },
+      "start": {
+        "id": 7,
+        "channel": {
+          "type": "webhook",
+          "url": "https://a.example",
+          "headers": {
+            "x": "1"
+          }
+        }
+      },
+      "entered": {
+        "channel": {
+          "type": "email",
+          "to": "ops@acme.example"
+        }
+      },
+      "patch": {
+        "channel": {
+          "type": "email",
+          "to": "ops@acme.example",
+          "url": null,
+          "headers": null
+        }
+      }
     }
   ]
 }

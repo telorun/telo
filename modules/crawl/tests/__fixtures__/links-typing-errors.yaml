@@ -1,0 +1,42 @@
+# Page types building links from what their page or record does not hold.
+kind: Telo.Application
+metadata: { name: CrawlLinksTypingErrors, version: 1.0.0 }
+imports: { Crawl: ../../, Stack: ./memory-stack, Json: ../../../json }
+targets:
+  - !ref Stack.stack
+  - invoke: !ref crawl
+    inputs: { name: records }
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: records
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: AcmeBot/1.0
+timeout: 10s
+retry: { attempts: 0 }
+---
+kind: Crawl.Site
+metadata: { name: records }
+crawler: !ref crawler
+name: records
+seeds: { urls: ["https://records.acme.example/api/articles"] }
+pageTypes:
+  - name: list
+    match: { urls: ["/api/articles$"] }
+    extract:
+      kind: Json.Extraction
+      fields: { articles: { pointer: /articles, many: true, fields: { id: { pointer: /id, type: text } } } }
+    links: !cel "record.articels.map(a, '/api/articles/' + a.id)"
+  - name: withoutExtract
+    match: { urls: ["/api/menu$"], mediaTypes: [application/json] }
+    links: !cel "record.articles.map(a, a.id)"
+  - name: numbers
+    match: { urls: ["/api/numbers$"] }
+    extract: { kind: Json.Extraction, fields: { total: { pointer: /total, type: integer } } }
+    links: !cel "[record.total]"
+---
+kind: Crawl.CrawlSite
+metadata: { name: crawl }
+crawler: !ref crawler

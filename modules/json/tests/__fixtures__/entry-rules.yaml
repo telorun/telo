@@ -1,0 +1,13 @@
+kind: Telo.Application
+metadata: { name: JsonEntryRules, version: 1.0.0 }
+imports: { Json: ../../ }
+targets:
+  - name: extract
+    invoke:
+      kind: Json.Extraction
+      fields:
+        both: { pointer: /a, type: text, fields: { b: { pointer: /b, type: text } } }
+        neither: { pointer: /c }
+        dotted: { pointer: d.e, type: text }
+        unpointed: { type: text }
+    inputs: { content: "{}" }

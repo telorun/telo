@@ -61,6 +61,8 @@ A run's failing pages are grouped by code and subject:
 | Code | Subject |
 | --- | --- |
 | `ERR_CRAWL_EXTRACTION_FAILED` | `pageType`, `field` |
+| `ERR_CRAWL_PAGE_MALFORMED` | `pageType` |
+| `ERR_CRAWL_LINKS_FAILED` | `pageType`, `causeCode` |
 | `ERR_CRAWL_HANDLER_FAILED` | `pageType`, `handler`, `causeCode` (the handler's error code) |
 | `ERR_CRAWL_LINK_FILTER_FAILED`, `ERR_CRAWL_RENDER_FAILED` | `causeCode` |
 | `ERR_CRAWL_PAGE_STATUS_REFUSED` | `status` |
@@ -93,8 +95,10 @@ A handler or link filter that fails with a display message of its own has it as 
 | `ERR_CRAWL_FETCH_FAILED` with `reason: credential` | the site has a `credential` and its client names no origin to send it to; nothing was sent, and the entry is dead-lettered on its first delivery | give the client a `baseUrl` or `credentialOrigins` |
 | `ERR_CRAWL_RENDER_FAILED` | the site's [renderer](crawler.md#render) failed or did not answer in time, and its client got neither a file nor a redirect (`causeCode`) | act on the renderer's message in the error log; the next run retries, or call `Crawl.StartRun` |
 | `ERR_CRAWL_PAGE_TOO_LARGE` | the body is larger than `maxBodyBytes` | raise `maxBodyBytes`, or add the URL to `scope.exclude` |
-| `ERR_CRAWL_EXTRACTION_FAILED` | a required field matched nothing, or nothing of its type | fix the field's selector (check it with `Crawl.Preview`), or make it `nullable` |
-| `ERR_CRAWL_HANDLER_FAILED` | the handler failed and its retries ran out; or the attempt ran past the crawler's `timeout`, its worker stopped or the site store was unavailable (`data.unfinished` is 1, `causeCode` is `ERR_QUEUE_TIMEOUT`, `ERR_QUEUE_LEASE_EXPIRED` or `ERR_CRAWL_STORE_UNAVAILABLE`, `pageType` and `handler` empty) | act on the handler's own message or code; for an unfinished attempt raise the crawler's `timeout` or check the workers and the store; the next run retries, or call `Crawl.StartRun` |
+| `ERR_CRAWL_PAGE_MALFORMED` | the body is no document of the format the page type's extraction reads: cut short, or another format | check with `Crawl.Preview` what the address answers |
+| `ERR_CRAWL_EXTRACTION_FAILED` | a required field matched nothing, or nothing of its type | fix the field's selector, JSON Pointer or XPath (check it with `Crawl.Preview`), or make it `nullable` |
+| `ERR_CRAWL_LINKS_FAILED` | the page type's `links` failed to evaluate (`causeCode`), held an item that is no request or a body that cannot be sent (`ERR_OUTPUT_INVALID`), built a body over the frontier's `maxMessageBytes` (`ERR_QUEUE_MESSAGE_TOO_LARGE`), or, in a saved site, sent a body to an address no seed request names (`ERR_OUTPUT_INVALID`) | fix the page type's `links`, checking them with `Crawl.Preview` |
+| `ERR_CRAWL_HANDLER_FAILED` | the handler failed and its retries ran out; or the attempt ran past the crawler's `timeout`, its worker stopped, the site store was unavailable, or a redirect repeating a request's body made a message over the frontier's `maxMessageBytes` (`data.unfinished` is 1, `causeCode` is `ERR_QUEUE_TIMEOUT`, `ERR_QUEUE_LEASE_EXPIRED`, `ERR_CRAWL_STORE_UNAVAILABLE` or `ERR_QUEUE_MESSAGE_TOO_LARGE`, `pageType` and `handler` empty) | act on the handler's own message or code; for an unfinished attempt raise the crawler's `timeout` or the frontier's `maxMessageBytes`, or check the workers and the store; the next run retries, or call `Crawl.StartRun` |
 | `ERR_CRAWL_LINK_FILTER_FAILED` | the link filter failed | act on the filter's message; the next run retries, or call `Crawl.StartRun` |
 | `ERR_CRAWL_STATE_UNAVAILABLE` | the state store failed | check the state store's database |
 | `ERR_CRAWL_RUN_ABANDONED` | the run was stopped (`reason`: `disabled`, `replaced`, `unprepared`) | enable the site, or deploy a build that can prepare it |

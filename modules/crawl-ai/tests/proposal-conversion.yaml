@@ -7,7 +7,8 @@ metadata:
     extraction fields: a name a page type uses twice, a parent that is not a
     top-level field and a page type the answer never defines are dropped and
     reported at their place in the definition, and fields under a parent become
-    its nested fields, an attribute kept only for the types that read one.
+    its nested fields, an attribute kept only for the types that read one and an empty JSON pointer
+    kept.
 imports:
   CrawlAi: ../
   OpenAI: ../../openai
@@ -51,6 +52,15 @@ kind: CrawlAi.SiteProposer
 metadata: { name: nestedProposer }
 model: !ref nested
 ---
+kind: OpenAI.ChatModel
+metadata: { name: bare }
+model: gpt-bare
+request: !ref request
+---
+kind: CrawlAi.SiteProposer
+metadata: { name: bareProposer }
+model: !ref bare
+---
 kind: Telo.Sequence
 metadata: { name: test }
 with:
@@ -68,7 +78,7 @@ with:
               application/json:
                 schema: { type: object, additionalProperties: true }
                 body:
-                  choices: [{ message: { content: '{"maxDepth":null,"linkSelector":null,"linkFollow":null,"include":[],"exclude":[],"pageTypes":[{"name":"article","urls":["/a/"],"selector":null,"handler":"store"}],"fields":[{"pageType":"article","name":"title","parent":null,"selector":"h1","type":"text","attr":null,"many":false,"nullable":false},{"pageType":"article","name":"title","parent":null,"selector":"h2","type":"text","attr":null,"many":false,"nullable":false},{"pageType":"article","name":"body","parent":null,"selector":"p","type":"html","attr":null,"many":true,"nullable":false}]}' }, finish_reason: stop }]
+                  choices: [{ message: { content: '{"maxDepth":null,"linkSelector":null,"linkFollow":null,"include":[],"exclude":[],"pageTypes":[{"name":"article","urls":["/a/"],"selector":null,"mediaTypes":[],"extraction":"html","namespaces":[],"links":null,"handler":"store"}],"fields":[{"pageType":"article","name":"title","parent":null,"selector":"h1","type":"text","attr":null,"many":false,"nullable":false},{"pageType":"article","name":"title","parent":null,"selector":"h2","type":"text","attr":null,"many":false,"nullable":false},{"pageType":"article","name":"body","parent":null,"selector":"p","type":"html","attr":null,"many":true,"nullable":false}]}' }, finish_reason: stop }]
                   usage: { prompt_tokens: 7, completion_tokens: 3, total_tokens: 10 }
           - status: 200
             when: !cel "request.body.model == 'gpt-unplaced'"
@@ -76,7 +86,7 @@ with:
               application/json:
                 schema: { type: object, additionalProperties: true }
                 body:
-                  choices: [{ message: { content: '{"maxDepth":null,"linkSelector":null,"linkFollow":null,"include":[],"exclude":[],"pageTypes":[{"name":"article","urls":["/a/"],"selector":null,"handler":"store"}],"fields":[{"pageType":"article","name":"title","parent":null,"selector":"h1","type":"text","attr":null,"many":false,"nullable":false},{"pageType":"article","name":"price","parent":"card","selector":".price","type":"number","attr":null,"many":false,"nullable":false},{"pageType":"video","name":"length","parent":null,"selector":".len","type":"integer","attr":null,"many":false,"nullable":false}]}' }, finish_reason: stop }]
+                  choices: [{ message: { content: '{"maxDepth":null,"linkSelector":null,"linkFollow":null,"include":[],"exclude":[],"pageTypes":[{"name":"article","urls":["/a/"],"selector":null,"mediaTypes":[],"extraction":"html","namespaces":[],"links":null,"handler":"store"}],"fields":[{"pageType":"article","name":"title","parent":null,"selector":"h1","type":"text","attr":null,"many":false,"nullable":false},{"pageType":"article","name":"price","parent":"card","selector":".price","type":"number","attr":null,"many":false,"nullable":false},{"pageType":"video","name":"length","parent":null,"selector":".len","type":"integer","attr":null,"many":false,"nullable":false}]}' }, finish_reason: stop }]
                   usage: { prompt_tokens: 7, completion_tokens: 3, total_tokens: 10 }
           - status: 200
             when: !cel "request.body.model == 'gpt-nested'"
@@ -84,7 +94,15 @@ with:
               application/json:
                 schema: { type: object, additionalProperties: true }
                 body:
-                  choices: [{ message: { content: '{"maxDepth":null,"linkSelector":null,"linkFollow":null,"include":[],"exclude":[],"pageTypes":[{"name":"article","urls":["/a/"],"selector":null,"handler":"store"}],"fields":[{"pageType":"article","name":"card","parent":null,"selector":".card","type":"text","attr":null,"many":true,"nullable":false},{"pageType":"article","name":"name","parent":"card","selector":"h2","type":"text","attr":"ignored","many":false,"nullable":false},{"pageType":"article","name":"link","parent":"card","selector":"a","type":"url","attr":"href","many":false,"nullable":false}]}' }, finish_reason: stop }]
+                  choices: [{ message: { content: '{"maxDepth":null,"linkSelector":null,"linkFollow":null,"include":[],"exclude":[],"pageTypes":[{"name":"article","urls":["/a/"],"selector":null,"mediaTypes":[],"extraction":"html","namespaces":[],"links":null,"handler":"store"}],"fields":[{"pageType":"article","name":"card","parent":null,"selector":".card","type":"text","attr":null,"many":true,"nullable":false},{"pageType":"article","name":"name","parent":"card","selector":"h2","type":"text","attr":"ignored","many":false,"nullable":false},{"pageType":"article","name":"link","parent":"card","selector":"a","type":"url","attr":"href","many":false,"nullable":false}]}' }, finish_reason: stop }]
+                  usage: { prompt_tokens: 7, completion_tokens: 3, total_tokens: 10 }
+          - status: 200
+            when: !cel "request.body.model == 'gpt-bare'"
+            content:
+              application/json:
+                schema: { type: object, additionalProperties: true }
+                body:
+                  choices: [{ message: { content: '{"maxDepth":null,"linkSelector":null,"linkFollow":null,"include":[],"exclude":[],"pageTypes":[{"name":"list","urls":["/api/"],"selector":null,"mediaTypes":[],"extraction":"json","namespaces":[],"links":null,"handler":"store"}],"fields":[{"pageType":"list","name":"entries","parent":null,"selector":"","type":"text","attr":null,"many":true,"nullable":false},{"pageType":"list","name":"value","parent":"entries","selector":"","type":"text","attr":null,"many":false,"nullable":false}]}' }, finish_reason: stop }]
                   usage: { prompt_tokens: 7, completion_tokens: 3, total_tokens: 10 }
   - kind: Server.Server
     metadata: { name: server }
@@ -109,6 +127,9 @@ steps:
   - name: nested
     invoke: !ref nestedProposer
     inputs: !cel "steps.input.result"
+  - name: bare
+    invoke: !ref bareProposer
+    inputs: !cel "steps.input.result"
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:
@@ -116,9 +137,11 @@ steps:
         duplicate: !cel "[steps.duplicate.result.site.pageTypes[0].extract, steps.duplicate.result.issues]"
         unplaced: !cel "[steps.unplaced.result.site.pageTypes[0].extract, steps.unplaced.result.issues]"
         nested: !cel "[steps.nested.result.site.pageTypes[0].extract, steps.nested.result.issues]"
+        bare: !cel "[steps.bare.result.site.pageTypes[0].extract, steps.bare.result.issues]"
       expected:
         duplicate:
-          - fields: { body: { selector: p, type: html, many: true, nullable: false } }
+          - kind: Html.Extraction
+            fields: { body: { selector: p, type: html, many: true, nullable: false } }
           - - pointer: /pageTypes/0/extract/fields/title
               code: CRAWL_AI_FIELD_NAME_DUPLICATE
               message: The field name 'title' is used more than once for the page type 'article'; every field of that name was dropped.
@@ -126,7 +149,8 @@ steps:
               code: CRAWL_AI_FIELD_NAME_DUPLICATE
               message: The field name 'title' is used more than once for the page type 'article'; every field of that name was dropped.
         unplaced:
-          - fields: { title: { selector: h1, type: text, many: false, nullable: false } }
+          - kind: Html.Extraction
+            fields: { title: { selector: h1, type: text, many: false, nullable: false } }
           - - pointer: /pageTypes
               code: CRAWL_AI_FIELD_PAGE_TYPE_UNKNOWN
               message: The field 'length' names the page type 'video', which the answer does not define; it was dropped.
@@ -134,7 +158,8 @@ steps:
               code: CRAWL_AI_FIELD_PARENT_UNKNOWN
               message: The field 'price' names the parent 'card', which is not a top-level field of the page type 'article'; it was dropped.
         nested:
-          - fields:
+          - kind: Html.Extraction
+            fields:
               card:
                 selector: .card
                 many: true
@@ -142,4 +167,14 @@ steps:
                 fields:
                   name: { selector: h2, type: text, many: false, nullable: false }
                   link: { selector: a, type: url, attr: href, many: false, nullable: false }
+          - []
+        bare:
+          - kind: Json.Extraction
+            fields:
+              entries:
+                pointer: ""
+                many: true
+                nullable: false
+                fields:
+                  value: { pointer: "", type: text, many: false, nullable: false }
           - []

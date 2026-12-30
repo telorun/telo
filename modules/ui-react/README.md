@@ -127,6 +127,10 @@ by a React renderer this module ships prebuilt.
   for a map, a key box that is checked and never empty or repeated; a member no
   field enters is sent back as it was read, and a refusal naming a row's field
   is drawn on it. In a record's cell it opens in a popover like any other nested field.
+- **One of several shapes is chosen, then entered.** A union field draws a
+  chooser and the chosen variant's fields; what was typed in each variant is kept
+  while switching, only the chosen one is checked and sent, and a stored variant
+  the form does not offer is shown read-only and saved unchanged.
 - **Served in the viewer's language.** Every text — page titles, labels, a
   model's titles and enumeration labels, the renderer's own texts — is
   translated on the server through the application's `translations:` block, in

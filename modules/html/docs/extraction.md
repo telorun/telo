@@ -99,22 +99,27 @@ and `data.field` holds that path, so a `catch` can say which field failed:
 
 ## Extracting from another module's code
 
-A module whose controller holds an extraction — a slot of kind `Html.Extraction`
-it reads rather than invokes — runs the same extraction through the module's code
-specifier `@telorun/html`:
+`Html.Extraction` is a [`Codec.Extraction`](https://hub.telo.run/module/oci/ghcr.io/telorun/codec/):
+a module taking one at a slot reads documents through it without naming HTML.
+`extract({ content, charset, baseUrl })` decodes and parses the bytes as
+`Html.JsonTree` does and answers the fields or a failed field with its selector;
+a page is never `malformed`. `mediaTypes()` is `text/html` and
+`application/xhtml+xml`, and `settings()` is `{ fields }`.
+
+A module building an extraction from stored settings, or reading a page it has
+parsed itself, uses the module's code specifier `@telorun/html`:
 
 ```ts
-import { extractFields, isExtraction } from "@telorun/html";
+import { createHtmlExtraction, extractFields } from "@telorun/html";
 
-const extraction = ctx.resolveRef(resource.extract, isExtraction, () => `${label}: 'extract'`, "Html.Extraction");
-const record = extractFields(extraction.fields, document);
+const extraction = createHtmlExtraction({ fields });
+const record = extractFields(fields, document);
 ```
 
-`isExtraction` is the guard: it recognises an extraction instance by its
-evaluated `fields` — every expression in them already computed. `extractFields(fields,
-document)` returns the values by field name, exactly what the extraction answers
-as `fields`, and throws the failures above. The `Field` type describes one entry;
-an optional third argument names the extractor at the start of each message.
+`extractFields(fields, document)` returns the values by field name, exactly what
+the extraction answers as `fields`, and throws the failures above. The `Field`
+type describes one entry, every expression in it already computed; an optional
+third argument names the extractor at the start of each message.
 
 Nullability is part of the type: a `nullable: true` field is typed as admitting
 `null`, so guard it before reading into it (`fields.logo != null ? … : …`).

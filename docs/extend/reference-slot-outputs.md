@@ -93,6 +93,38 @@ const { items } = await ctx.invoke(source.kind, source.name, {}, { ctx: invokeCt
 await ctx.invoke(record.kind, record.name, {}, { holderInputs: { samples: items }, ctx: invokeCtx });
 ```
 
+## When another field reads the output too
+
+A holder may read the source's output itself, whatever the target does with it:
+a kind that picks links out of the fields it read uses them with a handler that
+takes none. `alsoReadBy` names that sibling field:
+
+```yaml
+fields:
+  x-telo-ref:
+    kind: Telo.Operation
+    use: call
+    outputTo: { slot: /handler, member: record, from: /fields, alsoReadBy: /links }
+links:
+  type: array
+  x-telo-eval: runtime
+  x-telo-context:
+    type: object
+    properties: { record: { x-telo-context-ref-from: fields/outputType/fields } }
+handler:
+  x-telo-ref: { kind: Telo.Operation, use: call }
+```
+
+Where the object holding the slot has a value at `alsoReadBy`, a target that
+does not declare the member is accepted, and the controller hands it nothing
+extra. With nothing written there — left out, or `null` — the source's output
+has no reader but the target, so a target that does not declare the member is
+refused as below, and the message offers leaving the source out. A target that
+does declare it is held to the same rules either way.
+
+The field must read the output: a binding of its `x-telo-context` has an
+`x-telo-context-ref-from` starting at the slot that declares `outputTo`.
+
 ## What `telo check` judges
 
 **At each resource**, the analyzer takes the source's declared output, resolved
@@ -112,16 +144,21 @@ accepts. A source that declares no output contract gives no verdict.
 The target's input contract must declare the member, whether it is closed, open
 or absent: a target the holder hands a member it never says it reads is
 `CONTRACT_SLOT_INPUTS_UNDECLARED` at the target's slot, naming the target, the
-member and the source slot. The load refuses it too. A target whose contract
+member and the source slot, unless another field reads the output too
+(`alsoReadBy`, above). The load refuses it too. A target whose contract
 cannot be read (a shape that does not resolve, a library's resource input whose
 concrete resource the importer supplies) gives no verdict.
 
 **At the kind**, `X_TELO_REF_INVALID_OUTPUT_TO` is reported in these cases:
 
-- `outputTo` is not `{ slot, member, from? }` with a pointer and a member name,
-  carries another key, or holds a `from` that is no JSON Pointer;
+- `outputTo` is not `{ slot, member, from?, alsoReadBy? }` with a pointer and a
+  member name, carries another key, or holds a `from` or an `alsoReadBy` that is
+  no JSON Pointer;
 - the pointer names nothing in the enclosing object, names the slot itself, or
-  names a field that is not a reference slot.
+  names a field that is not a reference slot;
+- `alsoReadBy` names nothing in the enclosing object, the slot itself or the
+  slot the output is handed to, or a field with no `x-telo-context` binding
+  whose `x-telo-context-ref-from` starts at the slot.
 
 The pointer is followed through named shapes. A kind or named shape in an
 imported library is reported at the `imports:` entry that reaches it.
@@ -271,10 +308,14 @@ argument does not need the key.
 ## A binding typed from what the target answers
 
 A binding can be typed from the slot target's resolved output with
-`x-telo-context-ref-from`. Once its path reaches a type field — the target's
-`inputType` / `outputType`, or a reference to a named shape — every later segment
-is read through that type: a name is a member, and `*` is the element of a list
-or the item of a stream:
+`x-telo-context-ref-from`. A path reaching the target's `inputType` /
+`outputType` reads the target's contract, nearest along `extends`, as a call's
+result is typed: the target's own field, else the one its kind declares or
+inherits, with every part a [schema projection](./schema-projections.md) derives
+taken from the target's own entries. It is read so past every reference the path
+crosses. Once a path reaches such a contract, or a reference to a named shape,
+every later segment is read through that type: a name is a member, and `*` is
+the element of a list or the item of a stream:
 
 ```yaml
 condition:
@@ -287,8 +328,9 @@ condition:
 ```
 
 Here `sample` is one item of the stream the rule's `source` answers, so
-`sample.value > 0.5` is type-checked against the target's own declaration. A
-tail naming nothing keeps the binding's own keywords; a `*` before the path
+`sample.value > 0.5` is type-checked against the target's contract, and a
+misspelled member is `CEL_UNKNOWN_FIELD`. A target whose chain of kinds declares
+no contract, or a tail naming nothing, keeps the binding's own keywords; a `*` before the path
 reaches a reference slot is `CONTEXT_REF_FROM_INVALID`. `x-telo-value-schema-from`
 reads the same tail (`/source/outputType/*/labels`). A text beside such a binding
 can take its values from it — see

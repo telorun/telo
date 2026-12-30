@@ -243,7 +243,7 @@ function ownSchemaMap(node: unknown): SchemaMap | undefined {
   return Object.fromEntries(entries) as SchemaMap;
 }
 
-const PROJECTION_FROM = "x-telo-schema-projection-from";
+export const PROJECTION_FROM = "x-telo-schema-projection-from";
 
 /**
  * What a slot (or, on a kind document, every declaration of the kind) is typed

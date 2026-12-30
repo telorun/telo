@@ -265,6 +265,10 @@ class Unanswered {
   constructor(readonly comparison: Comparison | undefined, readonly read: ShapeRead | undefined) {}
 }
 
+/** Whether `error` is a question a stage has yet to answer, which whatever
+ *  catches what a check's own evaluation throws passes on. */
+export const isUnanswered = (error: unknown): boolean => error instanceof Unanswered;
+
 const readKey = (read: ShapeRead): string => (read.announced ? `announced\0${read.id}` : read.id);
 
 interface AskState {

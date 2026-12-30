@@ -163,7 +163,9 @@ describe("the held-values rows", () => {
       const property = "remove" in step ? step.remove : step.enter;
       const schema = row.schema.properties[property];
       const place = step.row === undefined ? undefined : (values[property] as EntryRow[])[step.row];
-      const next = "remove" in step ? emptyEntry(member(property), place ? schema.additionalProperties : schema) : step.value;
+      // A union's removed variant leaves its chooser, which is the field's own to make.
+      const union = fields.find((field) => field.property === property && field.type === "union");
+      const next = "remove" in step ? emptyEntry(union ?? member(property), place ? schema.additionalProperties : schema) : step.value;
       if (place) place.value = next;
       else values[property] = next;
     }

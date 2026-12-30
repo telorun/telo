@@ -1,5 +1,5 @@
 ---
-description: "Crawl a changing list of websites: a crawler as wiring, sites declared or saved at run time, typed extraction, link filtering and AI site setup, proxies, files, run history and admin screens."
+description: "Crawl a changing list of websites and APIs: a crawler as wiring, sites declared or saved at run time, typed extraction from HTML, JSON and XML, link filtering and AI site setup, proxies, files, run history and admin screens."
 ---
 
 # Crawling websites
@@ -91,15 +91,16 @@ Three things to notice.
   `sites` the crawler wires together, and its `stack` creates their tables.
 - A site lists **page types**, an ordered list where the first match wins. A
   page type's `match` takes `urls` patterns, a CSS `selector` and a `when`
-  condition; an empty `match` matches every page.
-- Only HTML is a page. A PDF or a spreadsheet the site links to is not
-  fetched as a page: it is identified and recorded as a file (see
-  [Files](#files-a-site-links-to)).
+  condition; an empty `match` matches every page of the format its `extract` reads, HTML without one.
+- HTML is always a page. Any other response (JSON, XML, a PDF, a spreadsheet)
+  is a page when a page type reads its media type (see
+  [Crawling an API](#crawling-an-api)); otherwise it is identified and recorded
+  as a file (see [Files](#files-a-site-links-to)).
 
 ### Typed extraction
 
-A page type with an `Html.Extraction` hands its handler a typed `record` beside
-the `page`. The handler's `inputType` says which record it takes, and
+A page type with an `extract` (here an `Html.Extraction`) hands its handler a
+typed `record` beside the `page`. The handler's `inputType` says which record it takes, and
 `telo check` holds the extraction's fields to it: a handler requiring a `price`
 number that the extraction does not extract, or extracts as text, is refused
 before the app runs, with the field's position. A page type with a handler and
@@ -107,6 +108,161 @@ no extraction needs only `page`.
 
 A delivery is at least once, so a handler writes by `page.id` rather than
 appending.
+
+## Crawling an API
+
+Many sites serve an empty HTML shell and publish their content through an API.
+The same crawler reads it. `extract` takes `Json.Extraction` (fields named by
+JSON Pointer) or `Xml.Extraction` (by XPath) as well as `Html.Extraction`, so a
+page type over JSON needs no media type of its own: the extraction says what it
+reads. A handler takes the same typed `record` whichever format it came from.
+
+An API answers ids and offsets, not anchors. A page type's `links` is a CEL list
+over `page` and `record` building the next requests: an address, or
+`{ url, text, body }`. A request with a `body` is a POST, which is how a GraphQL
+API is read.
+
+```yaml
+kind: Telo.Application
+metadata: { name: RecordsArchive, version: 1.0.0 }
+imports:
+  Crawl: oci://ghcr.io/telorun/crawl@<version>
+  CrawlSqlite:
+    source: oci://ghcr.io/telorun/crawl-sqlite@<version>
+    needs: { store: !ref store }
+  Json: oci://ghcr.io/telorun/json@<version>
+  Xml: oci://ghcr.io/telorun/xml@<version>
+  BlobFs: oci://ghcr.io/telorun/blob-fs@<version>
+needs: { store: { kind: Telo.DurableDirectory } }
+variables: { archive: { env: ARCHIVE_DIR, type: string, x-telo-type: Telo.HostPath } }
+targets: [!ref CrawlSqlite.stack, !ref worker]
+---
+kind: BlobFs.Store
+metadata: { name: archive }
+root: !cel "variables.archive"
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: records
+frontier: !ref CrawlSqlite.frontier
+state: !ref CrawlSqlite.state
+sites: !ref CrawlSqlite.sites
+userAgent: AcmeArchive/1.0 (+https://acme.example/bot)
+maxBodyBytes: 52428800
+timeout: 2m
+retry: { attempts: 3 }
+---
+kind: Crawl.Site
+metadata: { name: records }
+crawler: !ref crawler
+name: records
+seeds:
+  urls:
+    - https://records.acme.example/api/menu/1/articles?limit=20&offset=0
+    - https://records.acme.example/notices.xml
+  requests:
+    - url: https://records.acme.example/graphql
+      body: { query: "{ products { id } }" }
+schedule: { every: 24h }
+pageTypes:
+  - name: articleList
+    match: { urls: ["/api/menu/[0-9]+/articles"] }
+    extract:
+      kind: Json.Extraction
+      fields:
+        limit: { pointer: /limit, type: integer }
+        offset: { pointer: /offset, type: integer }
+        total: { pointer: /total, type: integer }
+        articles: { pointer: /articles, many: true, fields: { id: { pointer: /id, type: text } } }
+    # The first page names every other one, so a listing costs one level of depth.
+    links: !cel >-
+      record.articles.map(a, '/api/articles/' + a.id)
+      + (record.offset == 0
+        ? range((record.total - 1) / record.limit).map(i, '?limit=' + string(record.limit) + '&offset=' + string((i + 1) * record.limit))
+        : [])
+  - name: article
+    match: { urls: ["/api/articles/[0-9]+$"] }
+    extract:
+      kind: Json.Extraction
+      fields:
+        attachments:
+          pointer: /attachments
+          many: true
+          nullable: true
+          fields: { id: { pointer: /id, type: text }, name: { pointer: /name, type: text } }
+    links: !cel >-
+      record.attachments == null ? []
+        : record.attachments.map(f, {'url': '/api/attachments/' + f.id, 'text': f.name})
+    handler: !ref saveContent
+  - { name: attachment, match: { urls: ["/api/attachments/"], mediaTypes: ["*/*"] }, handler: !ref saveContent }
+  - name: notices
+    match: { urls: ["/notices\\.xml$"] }
+    extract:
+      kind: Xml.Extraction
+      namespaces: { n: "urn:acme:notices" }
+      fields: { articles: { select: "/n:notices/n:notice/@article", type: text, many: true } }
+    links: !cel "record.articles.map(id, '/api/articles/' + id)"
+  - name: catalogue
+    match: { urls: ["/graphql$"] }
+    extract:
+      kind: Json.Extraction
+      fields: { products: { pointer: /data/products, many: true, fields: { id: { pointer: /id, type: text } } } }
+    links: !cel "record.products.map(p, '/api/products/' + p.id)"
+  - { name: product, match: { urls: ["/api/products/"], mediaTypes: [application/json] }, handler: !ref saveContent }
+---
+kind: Telo.Sequence
+metadata: { name: saveContent }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [page], properties: { page: { $ref: "telo:Crawl/Page" } } }
+steps:
+  - name: save
+    invoke: { kind: BlobFs.Put, store: !ref archive }
+    inputs:
+      key: !cel "'records' + inputs.page.url.path"
+      content: !cel "inputs.page.body"
+      contentType: !cel "inputs.page.mediaType"
+---
+kind: Crawl.Worker
+metadata: { name: worker }
+crawler: !ref crawler
+```
+
+- **Lists.** A `many: true` field needs its list to be there, so an API that
+  renames it fails visibly instead of ending the crawl at its first page. Each
+  next page costs a level of `maxDepth`; name them all from the first, as above,
+  or leave `maxDepth` out and bound the run with `scope` and `maxPages`.
+- **Attachments and other files.** A page type reading a file's media type hands
+  its handler the whole content as `page.body`, with `page.mediaType`,
+  `page.fileName` and the `page.link` it was reached by. There is no separate
+  download step, and the file stays in the [inventory](#files-a-site-links-to).
+  `maxBodyBytes` bounds it.
+- **Request bodies.** `seeds.requests` names the requests with a body a run
+  starts from. An object or list is sent as JSON, or as a form when
+  `contentType` says so; text is sent as written. A body is part of the page's
+  identity, so two bodies at one address are two pages; `page.requestBody` tells
+  a handler which it got. Send a body only to read: delivery is at least once,
+  so a request may be repeated.
+- **Asking for the format.** A page type with `match.urls` that reads something
+  other than HTML also asks for it in `Accept`, which is what an API that
+  answers HTML to browsers needs. JSON served as `text/plain` is read when the
+  page type says `mediaTypes: [text/plain]`.
+
+### Saved and proposed API sites
+
+A [saved site](#sites-saved-while-the-app-runs) writes all of this as data:
+`extract` with its `kind` (`Html.Extraction`, `Json.Extraction` or
+`Xml.Extraction`), and `links` as CEL text. It sends no request body unless the
+crawler sets `savedRequestBodies: true`, and its `links` then post only to the
+addresses its `seeds.requests` name. A saved site can carry a stored credential,
+so [give it a read-only one](./untrusted-input.md#request-bodies-of-saved-sites).
+
+`Crawl.ProposeSite` takes an API's address as its seed and proposes JSON and XML
+page types with their `links`. An API that answers bare ids does not say what
+address an id has, so put it in the instructions: "every article's title and
+attachments; an article is at /api/articles/<id>". Test a draft with
+`Crawl.Preview`, whose `excerpt` shows a JSON answer with its keys and nesting,
+long lists cut short.
 
 ## Sites saved while the app runs
 
@@ -148,8 +304,9 @@ saves drafts only.
 
 `Crawl.Preview` runs a draft on a few real pages and writes nothing: for each
 sample it answers the page type that matched, the extracted `record` or the
-error, the links followed and dropped, and the page's markup. `samples: 3`
-samples pages from the seeds; `urls` previews pages you name.
+error, the links followed and dropped, and an `excerpt` of the response: reduced
+markup for HTML, shortened JSON, other text as sent. `samples: 3` samples pages
+from the seeds; `urls` previews pages you name.
 
 ## Two applications
 
@@ -422,7 +579,7 @@ again on the next recrawl. A filter that fails dead-letters the page as
 `Crawl.StartProposal` (or `Crawl.ProposeSite`, in the crawler's own application)
 asks a proposer for a candidate definition from the site's sample pages. The
 caller fixes what an operator decides (the name, seeds, hosts, schedule, filter,
-client); the proposer answers page types, selectors and scope. The candidate is
+client); the proposer answers page types, selectors, links and scope. The candidate is
 **verified on real pages** before it is kept: its selectors must extract what
 the handler's `record` needs, every seed must stay in scope, and every page type
 must match a page. Problems go back to the proposer for up to `repairs` tries,
@@ -464,14 +621,14 @@ steps:
     invoke: { kind: Crawl.StartPreview, crawler: !ref crawler }
     inputs:
       samples: 3
-      maxMarkupLength: 4000
+      maxExcerptLength: 4000
       site:
         name: blog
         seeds: { urls: ["https://blog.acme.example/"] }
         pageTypes:
           - name: article
             match: { urls: ["/20[0-9][0-9]/"] }
-            extract: { fields: { title: { selector: h1, type: text } } }
+            extract: { kind: Html.Extraction, fields: { title: { selector: h1, type: text } } }
             handler: article
   - name: save
     invoke: { kind: Crawl.SaveSite, crawler: !ref crawler }
@@ -494,7 +651,7 @@ steps:
         pageTypes:
           - name: article
             match: { urls: ["/20[0-9][0-9]/"], when: "page.depth > 0" }
-            extract: { fields: { title: { selector: h1, type: text } } }
+            extract: { kind: Html.Extraction, fields: { title: { selector: h1, type: text } } }
             handler: article
   - name: activate
     invoke: { kind: Crawl.ActivateSite, crawler: !ref crawler }
@@ -547,9 +704,10 @@ its first delivery, since fetching it again is refused the same way.
 
 ## Files a site links to
 
-Documents of any format are recorded, never downloaded: each linked file is
-identified from its first bytes (a DOCX is a DOCX, not a ZIP), with its size,
-name, the page that linked it and when it was first and last seen.
+Every file a site links to is recorded, of any format: it is identified from its
+first bytes (a DOCX is a DOCX, not a ZIP), with its size, name, the page that
+linked it and when it was first and last seen. Only the first 4 KiB are read,
+unless a page type reads its media type, which hands the content to its handler.
 `Crawl.ListFiles` lists them newest first, filtered by `mediaTypes`
 (`application/pdf`, or a range such as `image/*`), and marks the ones that
 stopped answering as gone.
@@ -611,5 +769,5 @@ Now the crawler is wiring and the site is its own resource. Add `name:` and
 turn the handler into a page type's `handler` (which receives `{ page }`, and
 `record` with an extraction, instead of `inputs:`), and replace the crawler in
 `targets:` with an invoke of `Crawl.CrawlSite` or a `Crawl.Worker`, as in the
-first manifest above. `mediaTypes` is gone: HTML is parsed and every other type
-is recorded as a file.
+first manifest above. The crawler's `mediaTypes` is gone: a page type says what
+it reads with `match.mediaTypes` or its `extract`.

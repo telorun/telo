@@ -120,7 +120,7 @@ steps:
       body:
         name: blog
         seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"] }
-        pageTypes: [{ name: post, extract: { fields: { title: { selector: h1, type: text } } }, handler: article }]
+        pageTypes: [{ name: post, extract: { kind: Html.Extraction, fields: { title: { selector: h1, type: text } } }, handler: article }]
   - { name: noPreview, invoke: !ref call, inputs: { url: /sites/blog/previews/latest } }
   - { name: activated, invoke: !ref call, inputs: { url: /sites/blog/activate, method: POST, headers: { content-type: application/json }, body: { revision: 1 } } }
   - name: crawled

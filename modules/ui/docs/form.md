@@ -311,11 +311,13 @@ The listing reloads after every submit. `afterSubmit` applies after the write's
 ## What it sends
 
 - **Creating** (no `record.key`), the record holds each field that has a value. A field left
-  empty is left out of it.
+  empty is left out of it, unless `allowBlank`
+  ([`Ui.InputField`](field-kinds.md#uiinputfield)): it is then `""`.
 - **Editing** (`record.key`), the form starts from `initialValues`. What it sends is the merge
   patch (RFC 7396) of the shown properties the viewer changed and whose value
   differs from the record they were entered against — that one, or the one last saved or read again: the
-  entered value for one that changed, `null` for one emptied, and
+  entered value for one that changed, `null` for one emptied (unless
+  `allowBlank`: then `""`), and
   for an object only the members that changed (a removed one as `null`); a list
   is sent whole. A field left alone is not named, unless the model refuses what
   the record holds there, a required value it lacks included: it is then sent as
@@ -353,7 +355,7 @@ The listing reloads after every submit. `afterSubmit` applies after the write's
   ([the mutation contract](mutation-contract.md#files)); `values.<property>`
   carries the files into `inputs` unchanged.
 - A required field left empty is refused in the page, on the field, and
-  nothing is sent.
+  nothing is sent, unless `allowBlank`: its empty text is sent.
 
 ## `onSubmit`
 
@@ -748,7 +750,7 @@ form as its path and that text; a 400 with no issues shows its `detail`.
 | `UI_FIELD_UNKNOWN_PROPERTY` | a field names a property the model does not declare |
 | `UI_FIELD_UNSUPPORTED` | a property name names a property no control can enter: an object, a union of more than one scalar branch, a list of anything but scalars, or a value with no plain JSON form (a stream); `*` is judged for each property it covers |
 | `UI_KEY_VALUE_PROPERTY_INVALID` | a [key–value field](field-kinds.md#keyvalue-fields)'s property is not a map: an object with no `properties` and an `additionalProperties` schema |
-| `UI_FIELD_MODEL_MISMATCH` | an [object field](field-kinds.md#uiobjectfield)'s property is not an object, or its `model` does not fit it |
+| `UI_FIELD_MODEL_MISMATCH` | an [object field](field-kinds.md#uiobjectfield)'s property is not an object, or its `model` does not fit it; a [repeater field](field-kinds.md#repeater-fields)'s rows do not fit its `model`; no shape a [union field](field-kinds.md#uiunionfield)'s property allows fits a variant's |
 | `UI_FIELD_REQUIRED_NOT_ENTERED` | a property the model requires has no field |
 | `UI_FIELD_DUPLICATE` | two fields enter one property, or `*` is written twice |
 | `UI_FIELD_GROUP_UNKNOWN` | a field names a group `groups` does not declare |

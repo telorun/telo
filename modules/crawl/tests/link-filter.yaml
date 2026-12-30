@@ -8,7 +8,8 @@ metadata:
     enqueued, a recrawl of a server sending no validators calls it for nothing
     even when the page text changed, a page gaining a link sends only that link,
     a revision changing only its page types judges nothing again and one
-    changing its inputs judges every link again. A filter that fails leaves its
+    changing its inputs judges every link again. The links a page type builds are
+    offered first, with the text it gives them. A filter that fails leaves its
     page dead after one call with the handler's write in place.
 imports:
   Crawl: ../
@@ -108,6 +109,19 @@ linkFilters:
           sql: !sql "INSERT INTO calls (instructions, links) VALUES (${{ inputs.instructions }}, ${{ inputs.links.map(l, l.url.path).join(' ') }})"
     outputs:
       follow: !cel "inputs.links.filter(l, !l.url.path.startsWith('/tag/')).map(l, string(l.url)) + ['http://elsewhere.example/x']"
+  labelled:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        required: [links]
+        properties: { links: { type: array, items: { $ref: "telo:Crawl/Link" } } }
+    steps:
+      - name: record
+        invoke: !ref write
+        inputs: { sql: !sql "INSERT INTO calls (instructions, links) VALUES ('labelled', ${{ inputs.links.map(l, l.text + ':' + l.url.path).join(' ') }})" }
+    outputs: { follow: [] }
   failing:
     kind: Telo.Sequence
     inputType:
@@ -251,6 +265,19 @@ steps:
   - name: brokenRecord
     invoke: { kind: Crawl.GetRun, crawler: !ref crawler }
     inputs: { name: broken, run: !cel "steps.brokenRun.result.run" }
+  - name: builtSaved
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      site:
+        name: built
+        seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"] }
+        links: { filter: labelled }
+        pageTypes: [{ name: home, links: "[{'url': '/own', 'text': 'Own'}, '/a']" }]
+  - name: builtActivated
+    invoke: !ref activate
+    inputs: { actor: { kind: user, id: ada }, name: built, revision: 1 }
+  - { name: builtRun, invoke: !ref crawl, inputs: { name: built } }
   - name: callsMade
     invoke: { kind: Sql.Query, connection: !ref db }
     inputs: { sql: !sql "SELECT instructions, links FROM calls ORDER BY id" }
@@ -275,6 +302,7 @@ steps:
           - { instructions: v1, links: /c }
           - { instructions: v2, links: /a /tag/x /c }
           - { instructions: failing, links: /a /tag/x /c }
+          - { instructions: labelled, links: "Own:/own :/a x:/tag/x C:/c" }
         # handled, filterCalls, filterCacheHits, linksFollowed
         runs:
           - [2, 1, 0, 1]

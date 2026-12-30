@@ -308,7 +308,7 @@ steps:
           ACME_PLAIN:
             plural: unfinished
             cases:
-              "=1": "{$url} of site {$name} was not worked to its end ({$causeCode}): the attempt ran past the crawler's timeout, its worker stopped, or the site store was unavailable. Raise the crawler's timeout, check the workers and the site store's database; the next run of the site retries the page, or call Crawl.StartRun to retry now."
+              "=1": "{$url} of site {$name} was not worked to its end ({$causeCode}): the attempt ran past the crawler's timeout, its worker stopped, the site store was unavailable, or a request it leads to is larger than the frontier takes. Raise the crawler's timeout or the frontier's maxMessageBytes, or check the workers and the site store's database; the next run of the site retries the page, or call Crawl.StartRun to retry now."
               other: "The handler {$handler} of page type '{$pageType}' failed on {$url} with {$causeCode}. Act on that error; the crawl's error log record for the page in run {$run} holds its message. The next run of site {$name} retries the page, or call Crawl.StartRun to retry now."
         ownMessage:
           text: The warehouse refused key K-1. Rotate the warehouse key.

@@ -475,7 +475,7 @@ resources:
         returns:
           - status: 200
             when: !cel "result.version != null"
-            headers: { Vary: Telo-Mount-Path, Cache-Control: no-store, ETag: !cel "'\"' + string(result.version) + '\"'" }
+            headers: { Vary: Telo-Mount-Path, Cache-Control: no-store, ETag: !cel "result.version != null ? '\"' + string(result.version) + '\"' : ''" }
             content: { application/json: { body: { children: !cel "result.children" } } }
           - { status: 200, headers: { Vary: Telo-Mount-Path, Cache-Control: no-store }, content: { application/json: { body: { children: !cel "result.children" } } } }
       - request:

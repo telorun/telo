@@ -1,7 +1,7 @@
 import type { InvokeContext } from "@telorun/sdk";
 import { runView } from "./run-view.js";
 import type { Catalog } from "./site-catalog.js";
-import type { Issue, SiteDefinition } from "./site-definition.js";
+import { storedDefinition, type Issue } from "./site-definition.js";
 import type { SiteRegistry } from "./site-registry.js";
 import type { RunCounts, SiteStoreTransaction, StoredRevision, StoredSite } from "./site-store-contract.js";
 
@@ -26,7 +26,7 @@ export async function readReview(tx: SiteStoreTransaction, registry: SiteRegistr
   return { row, running, lastCompleted: last?.counts ?? undefined };
 }
 
-/** Whether more than `ratio` of a run's worked HTML pages failed extraction. */
+/** Whether more than `ratio` of a run's worked pages failed extraction. */
 function extractionFailing(counts: RunCounts | undefined, ratio: number | undefined): boolean {
   if (!counts || ratio === undefined) return false;
   const pages = counts.handled + counts.extractionFailed;
@@ -36,32 +36,37 @@ function extractionFailing(counts: RunCounts | undefined, ratio: number | undefi
 /**
  * Why a site needs review, and the issues of each saved revision it runs or is
  * to run that a live build of its crawler cannot prepare. `catalogs` undefined —
- * no crawler ever published one — judges no revision.
+ * no crawler ever published one — judges no revision. `refused` holds the revisions
+ * a build cannot prepare.
  */
 export async function deriveReview(
   registry: SiteRegistry,
   reading: ReviewReading,
   catalogs: readonly Catalog[] | undefined,
-): Promise<{ review: ReviewReason[]; issues: Issue[] }> {
+): Promise<{ review: ReviewReason[]; issues: Issue[]; refused: ReadonlySet<number> }> {
   const { row, running, lastCompleted } = reading;
   const review: ReviewReason[] = [];
   const active = row.activeRevision ?? 0;
   if (row.latestRevision > active || (!row.declared && row.activeRevision === null)) review.push("draft");
   const issues: Issue[] = [];
+  const refused = new Set<number>();
   if (catalogs) {
     for (const revision of running) {
-      for (const issue of await registry.judge.verdict(revision.document as SiteDefinition, catalogs)) {
+      const verdict = await registry.judge.verdict(storedDefinition(revision.document), catalogs);
+      if (verdict.length > 0) refused.add(revision.revision);
+      for (const issue of verdict) {
         if (!issues.some((known) => known.pointer === issue.pointer && known.code === issue.code)) issues.push(issue);
       }
     }
   }
   if (issues.length > 0) review.push("invalid");
-  const activeDefinition = running.find((revision) => revision.revision === row.activeRevision)?.document as SiteDefinition | undefined;
+  const activeRevision = running.find((revision) => revision.revision === row.activeRevision);
+  const activeDefinition = activeRevision && storedDefinition(activeRevision.document);
   const ratio = row.declared
     ? registry.declaredSite(row.name)?.maxExtractionFailureRatio
     : ((activeDefinition?.review as { maxExtractionFailureRatio?: number } | undefined)?.maxExtractionFailureRatio ?? undefined);
   if (extractionFailing(lastCompleted, ratio)) review.push("extractionFailing");
-  return { review, issues };
+  return { review, issues, refused };
 }
 
 /** The run in progress on `row` as a summary names it. */

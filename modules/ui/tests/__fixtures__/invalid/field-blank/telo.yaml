@@ -1,0 +1,35 @@
+# Forms asking `allowBlank` of a property the empty text cannot be entered in.
+kind: Telo.Library
+metadata: { name: UiInvalidFieldBlank, version: 1.0.0 }
+imports: { Ui: ../../../.. }
+exports: { resources: [tooShort, listed, numbered, dated] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Entry }
+schema:
+  type: object
+  properties:
+    named: { type: string, minLength: 1 }
+    mode: { type: string, enum: [fast, slow] }
+    count: { type: integer }
+    day: { type: string, format: date }
+---
+kind: Ui.Form
+metadata: { name: tooShort }
+model: !ref Entry
+fields: [{ kind: Ui.InputField, property: named, allowBlank: true }]
+---
+kind: Ui.Form
+metadata: { name: listed }
+model: !ref Entry
+fields: [{ kind: Ui.InputField, property: mode, allowBlank: true }]
+---
+kind: Ui.Form
+metadata: { name: numbered }
+model: !ref Entry
+fields: [{ kind: Ui.InputField, property: count, allowBlank: true }]
+---
+kind: Ui.Form
+metadata: { name: dated }
+model: !ref Entry
+fields: [{ kind: Ui.InputField, property: day, allowBlank: true }]

@@ -771,6 +771,8 @@ targets:
   - !ref outputToFromAbsentMember
   - !ref outputToFromMalformed
   - !ref outputToFromMalformedAtRuntime
+  - !ref outputToAlsoReadByUnread
+  - !ref outputToAlsoReadByUnreadAtRuntime
   - !ref textValuesScopeSourceInvalid
   - !ref textValuesScopeSourceInvalidAtRuntime
   - !ref textKeysInvalid
@@ -8133,6 +8135,24 @@ expect:
   errors:
     - { code: X_TELO_REF_INVALID_OUTPUT_TO, message: "Telo.Definition 'Relay': x-telo-ref at 'schema.properties.source' declares 'outputTo: {\"slot\":\"/target\",\"member\":\"body\",\"from\":\"items\"}', but its 'from' \"items\" is no JSON Pointer into the source's output: write one as '/items', or leave 'from' out to hand over the whole output." }
   runFails: "[X_TELO_REF_INVALID_OUTPUT_TO] Imported library 'OutputToFromMalformedLib', reached through import 'Lib': Telo.Definition 'Relay': x-telo-ref at 'schema.properties.source' declares 'outputTo:"
+---
+# An `alsoReadBy` naming a field that reads nothing of the output — refused at the
+# kind, a dependency's at the import reaching it, and when the kernel registers it.
+kind: Assert.Manifest
+metadata: { name: outputToAlsoReadByUnread }
+source: ./__fixtures__/check-run-agreement/output-to-member/also-read-by-unread-lib/telo.yaml
+expect:
+  errors:
+    - code: X_TELO_REF_INVALID_OUTPUT_TO
+      message: "Telo.Definition 'Relay': x-telo-ref at 'schema.properties.source' declares 'outputTo: { slot: /target, member: body, alsoReadBy: /note }', but its 'alsoReadBy' '/note' reads nothing of the output: no binding of its 'x-telo-context' has an 'x-telo-context-ref-from' starting at 'source'."
+---
+kind: Assert.Manifest
+metadata: { name: outputToAlsoReadByUnreadAtRuntime }
+source: ./__fixtures__/check-run-agreement/output-to-member/also-read-by-unread.yaml
+expect:
+  errors:
+    - { code: X_TELO_REF_INVALID_OUTPUT_TO, message: "Telo.Definition 'Relay': x-telo-ref at 'schema.properties.source' declares 'outputTo: { slot: /target, member: body, alsoReadBy: /note }', but its 'alsoReadBy' '/note' reads nothing of the output: no binding of its 'x-telo-context' has an 'x-telo-context-ref-from' starting at 'source'." }
+  runFails: "[X_TELO_REF_INVALID_OUTPUT_TO] Imported library 'OutputToAlsoReadByLib', reached through import 'Lib': Telo.Definition 'Relay': x-telo-ref at 'schema.properties.source' declares 'outputTo:"
 ---
 # A text naming its values by a scope path whose binding no region covering the
 # text declares: refused at the kind, and at a consumer's `imports:` entry.

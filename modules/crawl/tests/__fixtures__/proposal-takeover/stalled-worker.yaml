@@ -31,7 +31,7 @@ inputType:
           - type: object
             required: [site, issues]
             properties:
-              site: { $ref: "telo:Crawl/SiteDefinition" }
+              site: { type: object, additionalProperties: true }
               issues: { type: array, items: { $ref: "telo:Crawl/Issue" } }
           - { type: "null" }
 outputType:

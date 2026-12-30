@@ -1,0 +1,652 @@
+{
+  "description": "Which variant's model a property may hold the records of: what a union field refuses, null where nothing is refused. The discriminator is `type`. Held by the module's rule and its controller.",
+  "rows": [
+    {
+      "name": "an empty schema admits any model",
+      "property": {},
+      "model": {
+        "type": "object",
+        "required": [
+          "type",
+          "to"
+        ],
+        "properties": {
+          "type": {
+            "const": "email"
+          },
+          "to": {
+            "type": "string"
+          }
+        }
+      },
+      "refusal": null
+    },
+    {
+      "name": "a true schema admits any model",
+      "property": true,
+      "model": {
+        "type": "object",
+        "required": [
+          "type",
+          "to"
+        ],
+        "properties": {
+          "type": {
+            "const": "email"
+          },
+          "to": {
+            "type": "string"
+          }
+        }
+      },
+      "refusal": null
+    },
+    {
+      "name": "a false schema holds no object",
+      "property": false,
+      "model": {
+        "type": "object",
+        "required": [
+          "type",
+          "to"
+        ],
+        "properties": {
+          "type": {
+            "const": "email"
+          },
+          "to": {
+            "type": "string"
+          }
+        }
+      },
+      "refusal": "noObject"
+    },
+    {
+      "name": "a constant that is no object holds none",
+      "property": {
+        "const": "email"
+      },
+      "model": {
+        "type": "object",
+        "required": [
+          "type",
+          "to"
+        ],
+        "properties": {
+          "type": {
+            "const": "email"
+          },
+          "to": {
+            "type": "string"
+          }
+        }
+      },
+      "refusal": "noObject"
+    },
+    {
+      "name": "an enumeration of text holds no object",
+      "property": {
+        "enum": [
+          "email",
+          null
+        ]
+      },
+      "model": {
+        "type": "object",
+        "required": [
+          "type",
+          "to"
+        ],
+        "properties": {
+          "type": {
+            "const": "email"
+          },
+          "to": {
+            "type": "string"
+          }
+        }
+      },
+      "refusal": "noObject"
+    },
+    {
+      "name": "an enumeration with an object among its values may hold one",
+      "property": {
+        "enum": [
+          "email",
+          {
+            "type": "email",
+            "to": "a"
+          }
+        ]
+      },
+      "model": {
+        "type": "object",
+        "required": [
+          "type",
+          "to"
+        ],
+        "properties": {
+          "type": {
+            "const": "email"
+          },
+          "to": {
+            "type": "string"
+          }
+        }
+      },
+      "refusal": null
+    },
+    {
+      "name": "a nullable object holds one",
+      "property": {
+        "type": [
+          "object",
+          "null"
+        ]
+      },
+      "model": {
+        "type": "object",
+        "required": [
+          "type",
+          "to"
+        ],
+        "properties": {
+          "type": {
+            "const": "email"
+          },
+          "to": {
+            "type": "string"
+          }
+        }
+      },
+      "refusal": null
+    },
+    {
+      "name": "a union whose alternatives hold no object",
+      "property": {
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "type",
+                "to"
+              ],
+              "properties": {
+                "type": {
+                  "const": "email"
+                },
+                "to": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "model": {
+        "type": "object",
+        "required": [
+          "type",
+          "to"
+        ],
+        "properties": {
+          "type": {
+            "const": "email"
+          },
+          "to": {
+            "type": "string"
+          }
+        }
+      },
+      "refusal": "noObject"
+    },
+    {
+      "name": "a member of another type",
+      "property": {
+        "type": "object",
+        "properties": {
+          "to": {
+            "type": "integer"
+          }
+        }
+      },
+      "model": {
+        "type": "object",
+        "required": [
+          "type",
+          "to"
+        ],
+        "properties": {
+          "type": {
+            "const": "email"
+          },
+          "to": {
+            "type": "string"
+          }
+        }
+      },
+      "refusal": "noShape"
+    },
+    {
+      "name": "an integer member under a number",
+      "property": {
+        "type": "object",
+        "properties": {
+          "level": {
+            "type": "number"
+          }
+        }
+      },
+      "model": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "const": "email"
+          },
+          "level": {
+            "type": "integer"
+          }
+        }
+      },
+      "refusal": null
+    },
+    {
+      "name": "a number member under an integer",
+      "property": {
+        "type": "object",
+        "properties": {
+          "level": {
+            "type": "integer"
+          }
+        }
+      },
+      "model": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "const": "email"
+          },
+          "level": {
+            "type": "number"
+          }
+        }
+      },
+      "refusal": "noShape"
+    },
+    {
+      "name": "an untyped number constant under text",
+      "property": {
+        "type": "object",
+        "properties": {
+          "level": {
+            "type": "string"
+          }
+        }
+      },
+      "model": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "const": "email"
+          },
+          "level": {
+            "const": 3
+          }
+        }
+      },
+      "refusal": "noShape"
+    },
+    {
+      "name": "a value type under the JSON it is written as",
+      "property": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string"
+          }
+        }
+      },
+      "model": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "const": "email"
+          },
+          "at": {
+            "x-telo-type": "Telo.Url"
+          }
+        }
+      },
+      "refusal": null
+    },
+    {
+      "name": "a member one side leaves untyped",
+      "property": {
+        "type": "object",
+        "properties": {
+          "to": {}
+        }
+      },
+      "model": {
+        "type": "object",
+        "required": [
+          "type",
+          "to"
+        ],
+        "properties": {
+          "type": {
+            "const": "email"
+          },
+          "to": {
+            "type": "string"
+          }
+        }
+      },
+      "refusal": null
+    },
+    {
+      "name": "a fixed value the property enumerates",
+      "property": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "email",
+              "webhook"
+            ]
+          }
+        }
+      },
+      "model": {
+        "type": "object",
+        "required": [
+          "type",
+          "to"
+        ],
+        "properties": {
+          "type": {
+            "const": "email"
+          },
+          "to": {
+            "type": "string"
+          }
+        }
+      },
+      "refusal": null
+    },
+    {
+      "name": "a fixed value the property's enumeration leaves out",
+      "property": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "webhook"
+            ]
+          }
+        }
+      },
+      "model": {
+        "type": "object",
+        "required": [
+          "type",
+          "to"
+        ],
+        "properties": {
+          "type": {
+            "const": "email"
+          },
+          "to": {
+            "type": "string"
+          }
+        }
+      },
+      "refusal": "noShape"
+    },
+    {
+      "name": "a required member the model does not require",
+      "property": {
+        "type": "object",
+        "required": [
+          "cc"
+        ],
+        "properties": {}
+      },
+      "model": {
+        "type": "object",
+        "required": [
+          "type",
+          "to"
+        ],
+        "properties": {
+          "type": {
+            "const": "email"
+          },
+          "to": {
+            "type": "string"
+          }
+        }
+      },
+      "refusal": "noShape"
+    },
+    {
+      "name": "a required discriminator the model does not require",
+      "property": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {}
+      },
+      "model": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "email"
+          }
+        }
+      },
+      "refusal": null
+    },
+    {
+      "name": "a member a closed object does not name",
+      "property": {
+        "type": "object",
+        "properties": {
+          "type": {}
+        },
+        "additionalProperties": false
+      },
+      "model": {
+        "type": "object",
+        "required": [
+          "type",
+          "to"
+        ],
+        "properties": {
+          "type": {
+            "const": "email"
+          },
+          "to": {
+            "type": "string"
+          }
+        }
+      },
+      "refusal": "noShape"
+    },
+    {
+      "name": "own keywords refusing what an alternative admits",
+      "property": {
+        "type": "object",
+        "required": [
+          "cc"
+        ],
+        "properties": {},
+        "anyOf": [
+          {
+            "type": "object",
+            "required": [
+              "type",
+              "to"
+            ],
+            "properties": {
+              "type": {
+                "const": "email"
+              },
+              "to": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "model": {
+        "type": "object",
+        "required": [
+          "type",
+          "to"
+        ],
+        "properties": {
+          "type": {
+            "const": "email"
+          },
+          "to": {
+            "type": "string"
+          }
+        }
+      },
+      "refusal": "noShape"
+    },
+    {
+      "name": "two unions, one of them refusing",
+      "property": {
+        "anyOf": [
+          {
+            "type": "object",
+            "required": [
+              "type",
+              "to"
+            ],
+            "properties": {
+              "type": {
+                "const": "email"
+              },
+              "to": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "webhook"
+              }
+            }
+          }
+        ]
+      },
+      "model": {
+        "type": "object",
+        "required": [
+          "type",
+          "to"
+        ],
+        "properties": {
+          "type": {
+            "const": "email"
+          },
+          "to": {
+            "type": "string"
+          }
+        }
+      },
+      "refusal": "noShape"
+    },
+    {
+      "name": "a union nested inside an alternative is not read",
+      "property": {
+        "anyOf": [
+          {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "const": "webhook"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "model": {
+        "type": "object",
+        "required": [
+          "type",
+          "to"
+        ],
+        "properties": {
+          "type": {
+            "const": "email"
+          },
+          "to": {
+            "type": "string"
+          }
+        }
+      },
+      "refusal": null
+    },
+    {
+      "name": "a composition is not read",
+      "property": {
+        "allOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "webhook"
+              }
+            }
+          }
+        ]
+      },
+      "model": {
+        "type": "object",
+        "required": [
+          "type",
+          "to"
+        ],
+        "properties": {
+          "type": {
+            "const": "email"
+          },
+          "to": {
+            "type": "string"
+          }
+        }
+      },
+      "refusal": null
+    }
+  ]
+}

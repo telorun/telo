@@ -1,0 +1,16 @@
+# A slot whose outputTo says a sibling reads the same output, and the sibling's
+# context types nothing from the slot.
+kind: Telo.Library
+metadata: { name: OutputToAlsoReadByLib }
+exports: { kinds: [Relay] }
+---
+kind: Telo.Definition
+metadata: { name: Relay, description: A relay handing its source's answer to its target. }
+extends: Telo.Value
+schema:
+  type: object
+  properties:
+    source: { x-telo-ref: { kind: Telo.Operation, use: call, outputTo: { slot: /target, member: body, alsoReadBy: /note } } }
+    target: { x-telo-ref: { kind: Telo.Operation, use: call } }
+    note: { type: string }
+base: { value: relay }

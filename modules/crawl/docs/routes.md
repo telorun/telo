@@ -8,7 +8,7 @@ Every request a crawl makes goes out through an `Http.Client`. The client a site
 | saved, with `client: residential` | the crawler's `clients.residential` |
 | naming no client | the crawler's `fetch.client`, else a client with no settings |
 
-Whatever the client, the crawler's `userAgent`, the `Accept` header, `fetch.timeout` and `fetch.retry` still apply, and the crawl follows redirects itself, as frontier entries. A site's `credential` — a declared `Http.Credential`, or a key of the crawler's `credentials` — replaces the client's own: only the site's is applied, and a `401` asks it once more with `forceRefresh: true`, as every send through a client does. A site that names no credential sends with its client's.
+Whatever the client, the crawler's `userAgent`, the [`Accept` header](crawler.md#what-is-a-page), `fetch.timeout` and `fetch.retry` still apply, and the crawl follows redirects itself, as frontier entries. A site's `credential` — a declared `Http.Credential`, or a key of the crawler's `credentials` — replaces the client's own: only the site's is applied, and a `401` asks it once more with `forceRefresh: true`, as every send through a client does. A site that names no credential sends with its client's.
 
 ```yaml
 kind: Http.Client

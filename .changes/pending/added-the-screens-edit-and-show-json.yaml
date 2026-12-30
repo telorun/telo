@@ -1,0 +1,14 @@
+units:
+  modules/crawl-ui: Added
+body: >-
+  The screens edit and show JSON and XML APIs: request bodies, formats and page links,
+  and a preview takes requests.
+
+  - The site form reads a page type as HTML, JSON or XML, and takes `mediaTypes`,
+  `links` and `seeds.requests` with the body typed as JSON.
+
+  - Previews take `requests`, show each page's request, format and excerpt, and
+  `maxMarkupLength` is renamed `maxExcerptLength` in the API.
+
+  - The site routes and screens open a stored definition they cannot read, answered as
+  `unreadableDefinition`, so it can be corrected.

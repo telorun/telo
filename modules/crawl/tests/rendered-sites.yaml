@@ -6,6 +6,7 @@ metadata:
     A site's `render` loads the pages it matches with a renderer, here a plain
     operation, after robots.txt and the host's turn: the handler gets the
     rendered document, sitemaps and files still go through the client, a
+    JSON of 100 KiB the renderer declares arrives whole from the client, a
     rendered 404, 429 or 503 fails as a fetched one does, a renderer that
     fails, answers another shape or does not answer is
     `ERR_CRAWL_RENDER_FAILED` once the client answers no file for it, and a page
@@ -108,7 +109,8 @@ outputs:
   url: !cel "inputs.url.path == '/app/moved' ? 'https://elsewhere.example/' : string(inputs.url)"
   status: !cel "steps.status.result"
   headers: !cel >-
-    inputs.url.path == '/app/manual.pdf' ? {'Content-Type': 'application/pdf'} : {'X-Rendered': 'yes', 'content-type': 'text/html; charset=latin1'}
+    inputs.url.path == '/app/manual.pdf' ? {'Content-Type': 'application/pdf'}
+    : inputs.url.path == '/app/data' ? {'content-type': 'application/json'} : {'X-Rendered': 'yes', 'content-type': 'text/html; charset=latin1'}
   html: !cel >-
     inputs.url.path == '/app/odd' ? null
     : '<html><body><h1 class="title">Zażółć ' + inputs.url.path + '</h1>'
@@ -136,7 +138,7 @@ state: !ref Stack.state
 sites: !ref Stack.sites
 userAgent: TestBot
 politeness: { delay: 0s }
-maxBodyBytes: 100000
+maxBodyBytes: 200000
 fetch: { timeout: 4000 }
 timeout: 30s
 retry: { attempts: 0 }
@@ -176,6 +178,7 @@ render:
   renderer: !ref renderer
   urls: ["/app/"]
 pageTypes:
+  - { name: data, match: { urls: ["/app/data$"], mediaTypes: [application/json] }, handler: !ref keep }
   - name: page
     handler: !ref keep
 ---
@@ -208,7 +211,7 @@ with:
                   <html><body><a href="/app/one">One</a> <a href="/app/gone">Gone</a> <a href="/app/busy">Busy</a>
                   <a href="/app/broken">Broken</a> <a href="/app/crash">Crash</a> <a href="/app/odd">Odd</a>
                   <a href="/app/slow">Slow</a> <a href="/app/moved">Moved</a> <a href="/app/manual.pdf">Manual</a>
-                  <a href="/app/private">Private</a></body></html>
+                  <a href="/app/private">Private</a> <a href="/app/data">Data</a></body></html>
       - request: { path: /app/sitemap.xml, method: GET }
         handler: !ref hit
         inputs: { what: get /app/sitemap.xml }
@@ -228,6 +231,10 @@ with:
         handler: !ref hit
         inputs: { what: get /app/slow }
         returns: [{ status: 404 }]
+      - request: { path: /app/data, method: GET }
+        handler: !ref hit
+        inputs: { what: get /app/data }
+        returns: [{ status: 200, content: { application/json: { body: !cel "'{\"items\":\"' + range(102388).map(i, 'x').join('') + '\"}'" } } }]
       - request: { path: /app/manual.pdf, method: GET }
         handler: !ref hit
         inputs: { what: get /app/manual.pdf }
@@ -320,26 +327,29 @@ steps:
         failures: !cel >-
           sort(steps.run.result.failures.map(f, f.code + ' ' + (f.causeCode == null ? '-' : f.causeCode) + ' '
             + string(f.pages) + ' ' + f.examples[0].url.split('/app')[1] + (f.displayMessage.text == '' ? ' silent' : '')))
-        files: !cel "steps.files.result.files.map(f, f.mediaType)"
-        handled: !cel "steps.handled.result.rows.map(r, r.path + ' ' + r.seen).filter(r, !r.startsWith('/ '))"
+        files: !cel "sort(steps.files.result.files.map(f, f.mediaType))"
+        handled: !cel "steps.handled.result.rows.map(r, r.path + ' ' + r.seen).filter(r, !r.startsWith('/ ') && !r.startsWith('/app/data '))"
+        data: !cel "steps.handled.result.rows.filter(r, r.path == '/app/data').map(r, [size(r.seen), r.seen.endsWith('xx\"}'), r.seen.startsWith('200 application/json fetched {')])"
         asked: !cel "sort(distinct(steps.asked.result.rows.map(r, r.what)))"
         paced: !cel >-
           cel.bind(t, steps.asked.result.rows.filter(r, r.what == 'get /' || r.what == 'get /app/sitemap.xml' || r.what.startsWith('render ')).map(r, timestamp(r.at)),
             size(t) > 3 && range(size(t) - 1).all(i, t[i + 1] - t[i] >= duration('200ms')))
         previewed: !cel >-
           steps.previewed.result.samples.map(s, [replace(s.url, 'http://127.0.0.1:' + string(ports.http), ''), string(s.status),
-            s.markup == null ? '' : s.markup, s.?error.?code.orValue('')])
+            s.excerpt == null ? '' : s.excerpt, s.?error.?code.orValue('')])
         unknown: !cel "[steps.unknown.result.findings.map(f, [f.pointer, f.code]), size(steps.unknown.result.samples)]"
         renderers: !cel "steps.catalog.result.renderers"
         saved: !cel "steps.savedRun.result.handled"
         draft: !cel "steps.draft.result.definition == null ? null : steps.draft.result.definition.render"
-        sampled: !cel "steps.proposed.result.verification[0].markup"
+        sampled: !cel "steps.proposed.result.verification[0].excerpt"
       expected:
-        counts: { handled: 3, identified: 1, httpError: 3, failed: 3, disallowed: 1, skipped: 0, redirected: 1 }
+        counts: { handled: 4, identified: 1, httpError: 3, failed: 3, disallowed: 1, skipped: 0, redirected: 1 }
         failures: [ERR_CRAWL_PAGE_DISALLOWED - 1 /private, ERR_CRAWL_PAGE_NOT_FOUND - 1 /gone, ERR_CRAWL_PAGE_RATE_LIMITED - 1 /busy, ERR_CRAWL_PAGE_SERVER_ERROR - 1 /broken, ERR_CRAWL_RENDER_FAILED ACME_RENDERER_CRASHED 1 /crash, ERR_CRAWL_RENDER_FAILED ERR_INVOKE_CANCELLED 1 /slow, ERR_CRAWL_RENDER_FAILED ERR_OUTPUT_INVALID 1 /odd]
-        files: [application/pdf]
+        files: [application/json, application/pdf]
         handled: [/app/one 200 text/html yes <html><body><h1 class="title">Zażółć /app/one</h1><a href="/app/two">Two</a></body></html>, /app/two 200 text/html yes <html><body><h1 class="title">Zażółć /app/two</h1></body></html>]
-        asked: [get /, get /app/crash, get /app/manual.pdf, get /app/odd, get /app/sitemap.xml, get /app/slow, get /robots.txt, render /app/broken TestBot 100000 timed, render /app/busy TestBot 100000 timed, render /app/crash TestBot 100000 timed, render /app/gone TestBot 100000 timed, render /app/manual.pdf TestBot 100000 timed, render /app/moved TestBot 100000 timed, render /app/odd TestBot 100000 timed, render /app/one TestBot 100000 timed, render /app/slow TestBot 100000 timed, render /app/two TestBot 100000 timed]
+        # The status, type and header before 102400 bytes of body.
+        data: [[102429, true, true]]
+        asked: [get /, get /app/crash, get /app/data, get /app/manual.pdf, get /app/odd, get /app/sitemap.xml, get /app/slow, get /robots.txt, render /app/broken TestBot 200000 timed, render /app/busy TestBot 200000 timed, render /app/crash TestBot 200000 timed, render /app/data TestBot 200000 timed, render /app/gone TestBot 200000 timed, render /app/manual.pdf TestBot 200000 timed, render /app/moved TestBot 200000 timed, render /app/odd TestBot 200000 timed, render /app/one TestBot 200000 timed, render /app/slow TestBot 200000 timed, render /app/two TestBot 200000 timed]
         paced: true
         previewed:
           - [/app/one, "200", "<html><body><h1 class=\"title\">Zażółć /app/one</h1><a href=\"/app/two\">Two</a></body></html>", ""]

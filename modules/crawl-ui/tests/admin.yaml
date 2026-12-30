@@ -6,8 +6,11 @@ metadata:
     The three crawl screens: the site list reloading every 30 s with its start,
     enable, disable and delete actions and its create button opening a drawer,
     the form adding a site from its name, start addresses and schedule, and one
-    site's tabs, whose Manage tab edits every setting with its page types as
-    rows and each page type's extraction fields two levels deep.
+    site's tabs, whose Manage tab edits every setting, its seed requests with
+    their bodies as JSON and its page types as rows: the formats each reads, its
+    links and the fields of an HTML, JSON or XML extraction two levels deep. The
+    preview form takes requests too, and each sampled page shows its format,
+    request and excerpt.
 imports:
   CrawlUi: ../
   Crawl: ../../crawl
@@ -101,9 +104,24 @@ steps:
             [f.type, f.fields.map(x, [x.property, x.type])])
         extraction: !cel >-
           cel.bind(e, steps.detail.result.node.children[1].tabs[1].children[0].content[2].fields.filter(x, x.property == 'pageTypes')[0].fields.filter(x, x.property == 'extract')[0],
-            cel.bind(r, e.fields[0],
-              [e.fields.map(x, [x.property, x.type]), r.fields.map(x, [x.property, x.type]), r.fields[2].visible != null,
+            cel.bind(r, e.variants[0].fields[0],
+              [e.variants.map(v, [v.value, v.label.text, v.fields.map(x, [x.property, x.type])]), r.fields.map(x, [x.property, x.type]), r.fields[2].visible != null,
                r.fields[5].fields.map(x, [x.property, x.type])]))
+        otherFormats: !cel >-
+          cel.bind(e, steps.detail.result.node.children[1].tabs[1].children[0].content[2].fields.filter(x, x.property == 'pageTypes')[0].fields.filter(x, x.property == 'extract')[0],
+            e.variants.filter(v, v.value != 'Html.Extraction').map(v,
+              cel.bind(r, v.fields.filter(x, x.property == 'fields')[0],
+                [r.fields.map(x, [x.property, x.type]), r.fields[size(r.fields) - 1].fields.map(x, x.property)])))
+        match: !cel >-
+          cel.bind(p, steps.detail.result.node.children[1].tabs[1].children[0].content[2].fields.filter(x, x.property == 'pageTypes')[0],
+            p.fields[1].fields.map(x, x.property))
+        requests: !cel >-
+          cel.bind(edit, steps.detail.result.node.children[1].tabs[1].children[0].content[2].fields[0],
+            cel.bind(preview, steps.detail.result.node.children[1].tabs[5].children[0].content[2].fields,
+              [edit.fields.map(x, [x.property, x.type]), edit.fields[1].fields.map(x, [x.property, x.type]),
+               preview.map(x, [x.property, x.type]), preview[2].fields.map(x, [x.property, x.type])]))
+        samples: !cel >-
+          steps.detail.result.node.children[1].tabs[5].children[1].content[5].columns.map(c, c.header.text)
       expected:
         sites:
           - /api/crawl/sites
@@ -125,11 +143,25 @@ steps:
           - form
           - keep
           - [[seeds, object], [scope, object], [maxDepth, input], [maxPages, input], [politeness, object], [links, object], [credential, choice], [client, choice], [schedule, object], [pageTypes, repeater], [review, object]]
-          - [[name, input], [match, object], [extract, object], [handler, choice]]
+          - [[name, input], [match, object], [extract, union], [links, input], [handler, choice]]
           - [[selector, input], [follow, input], [filter, choice], [inputs, parsedText], [maxFilterCalls, input]]
         propose: [form, [[proposer, choice], [instructions, input]]]
         extraction:
-          - [[fields, repeater]]
+          - - [Html.Extraction, HTML, [[fields, repeater]]]
+            - [Json.Extraction, JSON, [[fields, repeater]]]
+            - [Xml.Extraction, XML, [[namespaces, keyValue], [fields, repeater]]]
           - [[selector, input], [type, input], [attr, input], [many, input], [nullable, input], [fields, repeater]]
           - true
           - [[selector, input], [type, input], [attr, input], [many, input], [nullable, input]]
+        otherFormats:
+          - - [[pointer, input], [type, input], [many, input], [nullable, input], [fields, repeater]]
+            - [pointer, type, many, nullable]
+          - - [[select, input], [type, input], [many, input], [nullable, input], [fields, repeater]]
+            - [select, type, many, nullable]
+        match: [urls, mediaTypes, selector, when]
+        requests:
+          - [[urls, input], [requests, repeater], [sitemaps, input], [sitemapsFromRobots, input]]
+          - &requestFields [[url, input], [body, parsedText], [contentType, input]]
+          - [[samples, input], [urls, input], [requests, repeater]]
+          - *requestFields
+        samples: [Page, Request, Status, Format, Page type, Record, Error, Links kept, Excerpt]

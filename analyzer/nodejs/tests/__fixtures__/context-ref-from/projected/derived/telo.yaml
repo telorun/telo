@@ -1,0 +1,97 @@
+# Kinds of a third library over the reader: one that adds nothing and one a
+# further level down; two mapping their own configuration onto it, of which one
+# projects its own entries; and one replacing its answer. `Titled` answers a
+# fixed record and `Reread` inherits it; `Loose` answers what the abstract does;
+# `Silent` declares no answer anywhere in its chain; `Modelled` answers the shape
+# its `model` names.
+kind: Telo.Library
+metadata: { name: Derived }
+imports: { PageKinds: ../kinds, Readers: ../readers }
+exports:
+  kinds: [Article, News, Mapped, Bare, Counted, Titled, Reread, Loose, Silent, Modelled]
+  resources: [column]
+---
+kind: Telo.Definition
+metadata: { name: Article }
+extends: Readers.Reader
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: News }
+extends: Self.Article
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: Mapped }
+extends: Readers.Reader
+x-telo-schema-projection: { entries: /columns, key: as }
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    columns:
+      type: object
+      additionalProperties:
+        type: object
+        additionalProperties: false
+        properties: { as: { type: string, enum: [text], x-telo-schema-map: { text: { type: string } } } }
+base: { fields: { mapped: { type: text } } }
+---
+kind: Telo.Definition
+metadata: { name: Bare }
+extends: Readers.Reader
+schema: { type: object, additionalProperties: false, properties: { heading: { type: string } } }
+base: { fields: { title: { type: text } } }
+---
+kind: Telo.Definition
+metadata: { name: Counted }
+extends: Readers.Reader
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+outputType:
+  type: object
+  properties: { fields: { type: object, additionalProperties: false, properties: { count: { type: integer } } } }
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: Titled }
+extends: PageKinds.Extraction
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+outputType:
+  type: object
+  properties: { fields: { type: object, additionalProperties: false, properties: { title: { type: string } } } }
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: Reread }
+extends: Self.Titled
+schema: { type: object }
+---
+kind: Telo.Abstract
+metadata: { name: Summary }
+extends: PageKinds.Extraction
+outputType:
+  type: object
+  properties: { fields: { type: object, additionalProperties: false, properties: { digest: { type: string } } } }
+---
+kind: Telo.Definition
+metadata: { name: Loose }
+extends: Self.Summary
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: Silent }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: Modelled }
+extends: PageKinds.Extraction
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+outputType: { type: object, properties: { fields: { type: object, x-telo-value-schema-from: model } } }
+schema: { type: object, additionalProperties: false, properties: { model: { x-telo-ref: { kind: Telo.Type, use: schema } } } }
+---
+kind: Self.Article
+metadata: { name: column }
+fields: { byline: { type: text } }

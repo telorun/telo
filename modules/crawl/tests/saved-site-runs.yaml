@@ -6,7 +6,13 @@ metadata:
     A saved site runs only once a revision is active, each run pinned to the
     revision active when it started: a revision saved mid-run leaves the run on
     its own, activating another stops it as replaced, and a run whose pages fail
-    extraction past the site's review ratio flags it for review.
+    extraction past the site's review ratio flags it for review. A revision
+    editing only an extraction's namespaces reads again a page the server would
+    answer as unchanged. Where the crawler lets saved sites send bodies, a saved
+    site's links send one only to the addresses its seed requests name, the
+    query aside: another is its page's failure and is never requested, in a run
+    and in a preview, a link kept for an unchanged page included once its seed
+    request is removed.
 imports:
   Crawl: ../
   Stack:
@@ -57,6 +63,7 @@ frontier: !ref Stack.frontier
 state: !ref Stack.state
 sites: !ref Stack.sites
 userAgent: TestBot
+savedRequestBodies: true
 politeness: { delay: 0s }
 timeout: 10s
 retry: { attempts: 0 }
@@ -103,6 +110,10 @@ kind: Crawl.CrawlSite
 metadata: { name: crawl }
 crawler: !ref crawler
 ---
+kind: Crawl.Preview
+metadata: { name: preview }
+crawler: !ref crawler
+---
 kind: Crawl.ListRuns
 metadata: { name: runs }
 crawler: !ref crawler
@@ -117,6 +128,41 @@ with:
         returns:
           - status: 200
             content: { text/html: { body: "<html><body><h1>Home</h1><a href=\"/a\">A</a></body></html>" } }
+      - request:
+          path: /notice.xml
+          method: GET
+          schema: { headers: { type: object, additionalProperties: true } }
+        returns:
+          - { status: 304, when: !cel "'if-none-match' in request.headers" }
+          - status: 200
+            headers: { ETag: "\"n1\"" }
+            content: { application/xml: { body: "<notice page=\"1\" xmlns:o=\"urn:old\" xmlns:n=\"urn:new\"><o:next>/old</o:next><n:next>/new</n:next></notice>" } }
+      - request: { path: /old, method: GET }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body>old</body></html>" } } }]
+      - request: { path: /new, method: GET }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body>new</body></html>" } } }]
+      - request: { path: /search, method: POST, schema: { body: { type: object, additionalProperties: true } } }
+        handler: !ref record
+        inputs:
+          sql: !sql "INSERT INTO seen (site, page_type) VALUES ('search', ${{ json(request.body) }})"
+        returns: [{ status: 200, content: { application/json: { body: { more: "2" } } } }]
+      - request:
+          path: /list
+          method: GET
+          schema: { headers: { type: object, additionalProperties: true } }
+        returns:
+          - { status: 304, when: !cel "'if-none-match' in request.headers" }
+          - { status: 200, headers: { ETag: "\"l1\"" }, content: { application/json: { body: {} } } }
+      - request: { path: /kept, method: POST, schema: { body: { type: object, additionalProperties: true } } }
+        handler: !ref record
+        inputs:
+          sql: !sql "INSERT INTO seen (site, page_type) VALUES ('kept', ${{ json(request.body) }})"
+        returns: [{ status: 200, content: { application/json: { body: {} } } }]
+      - request: { path: /admin, method: POST }
+        handler: !ref record
+        inputs:
+          sql: !sql "INSERT INTO seen (site) VALUES ('admin')"
+        returns: [{ status: 200, content: { application/json: { body: {} } } }]
       - request: { path: /a, method: GET }
         returns:
           - { status: 200, content: { text/html: { body: "<html><body><h1>A</h1></body></html>" } } }
@@ -136,7 +182,7 @@ steps:
         seeds:
           urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"]
         pageTypes:
-          - { name: v1, extract: { fields: { title: { selector: h1, type: text } } }, handler: article }
+          - { name: v1, extract: { kind: Html.Extraction, fields: { title: { selector: h1, type: text } } }, handler: article }
   - name: draft
     try:
       - { name: startDraft, invoke: !ref start, inputs: { name: blog } }
@@ -190,7 +236,7 @@ steps:
           urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"]
         review: { maxExtractionFailureRatio: 0.5 }
         pageTypes:
-          - { name: product, extract: { fields: { title: { selector: ".none", type: text } } }, handler: article }
+          - { name: product, extract: { kind: Html.Extraction, fields: { title: { selector: ".none", type: text } } }, handler: article }
   - name: activateFailing
     invoke: !ref activate
     inputs: { actor: { kind: user, id: ada }, name: shop, revision: 1 }
@@ -198,6 +244,94 @@ steps:
   - name: flagged
     invoke: { kind: Crawl.GetSite, crawler: !ref crawler }
     inputs: { name: shop }
+  - name: notices
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      site:
+        name: notices
+        seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/notice.xml"] }
+        pageTypes:
+          - { name: notice, extract: { kind: Xml.Extraction, namespaces: { a: "urn:old" }, fields: { next: { select: "/notice/a:next", type: text }, page: { select: "/notice/@page", type: integer } } }, links: "[record.next + '?page=' + string(record.page + 1)]" }
+          - { name: page, handler: page }
+  - { name: activateNotices, invoke: !ref activate, inputs: { actor: { kind: user, id: ada }, name: notices, revision: 1 } }
+  - { name: noticesFirst, invoke: !ref crawl, inputs: { name: notices } }
+  - { name: noticesAgain, invoke: !ref crawl, inputs: { name: notices } }
+  - name: noticesEdited
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      expectedRevision: 1
+      site:
+        name: notices
+        seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/notice.xml"] }
+        pageTypes:
+          - { name: notice, extract: { kind: Xml.Extraction, namespaces: { a: "urn:new" }, fields: { next: { select: "/notice/a:next", type: text }, page: { select: "/notice/@page", type: integer } } }, links: "[record.next + '?page=' + string(record.page + 1)]" }
+          - { name: page, handler: page }
+  - { name: activateEdited, invoke: !ref activate, inputs: { actor: { kind: user, id: ada }, name: notices, revision: 2 } }
+  - { name: noticesAfterEdit, invoke: !ref crawl, inputs: { name: notices } }
+  # The first page's links post to the seeded address with another query, the second's elsewhere.
+  - name: searching
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      site: &search
+        name: search
+        seeds: { requests: [{ url: !interpolate "http://127.0.0.1:${{ ports.http }}/search", body: { page: 1 } }] }
+        pageTypes:
+          - name: first
+            match: { urls: ["/search$"] }
+            extract: { kind: Json.Extraction, fields: { more: { pointer: /more, type: text } } }
+            links: "[{'url': '/search?page=' + record.more, 'body': {'page': int(record.more)}}]"
+          - name: second
+            match: { urls: ["/search[?]page=2$"] }
+            extract: { kind: Json.Extraction, fields: { more: { pointer: /more, type: text } } }
+            links: "[{'url': '/admin', 'body': {'page': int(record.more)}}]"
+  - { name: activateSearch, invoke: !ref activate, inputs: { actor: { kind: user, id: ada }, name: search, revision: 1 } }
+  - { name: searched, invoke: !ref crawl, inputs: { name: search } }
+  - name: searchRun
+    invoke: { kind: Crawl.GetRun, crawler: !ref crawler }
+    inputs: { name: search, run: !cel "steps.searched.result.run" }
+  - name: tried
+    invoke: !ref preview
+    inputs: { samples: 3, site: *search }
+  # The list's kept link posts to a seeded address, which the next revision no longer seeds.
+  - name: keeping
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      site:
+        name: keeping
+        seeds:
+          urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/list"]
+          requests: [{ url: !interpolate "http://127.0.0.1:${{ ports.http }}/kept", body: { from: seed } }]
+        pageTypes: &keptList
+          - name: list
+            match: { urls: ["/list$"] }
+            extract: { kind: Json.Extraction, fields: { none: { pointer: /none, type: text, nullable: true } } }
+            links: "[{'url': '/kept', 'body': {'from': 'link'}}]"
+  - { name: activateKeeping, invoke: !ref activate, inputs: { actor: { kind: user, id: ada }, name: keeping, revision: 1 } }
+  - { name: keptFirst, invoke: !ref crawl, inputs: { name: keeping } }
+  - name: unseeded
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      expectedRevision: 1
+      site:
+        name: keeping
+        seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/list"] }
+        pageTypes: *keptList
+  - { name: activateUnseeded, invoke: !ref activate, inputs: { actor: { kind: user, id: ada }, name: keeping, revision: 2 } }
+  - { name: keptAgain, invoke: !ref crawl, inputs: { name: keeping } }
+  - name: keptRun
+    invoke: { kind: Crawl.GetRun, crawler: !ref crawler }
+    inputs: { name: keeping, run: !cel "steps.keptAgain.result.run" }
+  - name: keptPosts
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT page_type FROM seen WHERE site = 'kept' ORDER BY page_type" }
+  - name: posts
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT site, page_type FROM seen WHERE site IN ('search', 'admin') ORDER BY id" }
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:
@@ -212,7 +346,15 @@ steps:
           [steps.replaced.result.runs[0].run == steps.replacedRun.result.run, steps.replaced.result.runs[0].revision,
            steps.replaced.result.runs[0].outcome, steps.replaced.result.runs[0].failures.map(f, [f.code, f.reason])]
         rolledBack: !cel "[steps.rolledBack.result.revision, steps.rolledBack.result.changed]"
+        notices: !cel "[steps.noticesFirst.result, steps.noticesAgain.result, steps.noticesAfterEdit.result].map(r, [r.extracted, r.unchanged, r.failed])"
         failing: !cel "[steps.crawledFailing.result.handled, steps.crawledFailing.result.extractionFailed]"
+        kept: !cel "steps.keptPosts.result.rows.map(r, r.page_type)"
+        keptAgain: !cel "steps.keptRun.result.failures.map(f, [f.code, f.pageType, f.causeCode])"
+        searched: !cel "steps.searchRun.result.failures.map(f, [f.code, f.pageType, f.causeCode])"
+        posts: !cel "steps.posts.result.rows.map(r, r.site + ' ' + r.page_type)"
+        tried: !cel >-
+          steps.tried.result.samples.map(s, [s.request == null ? "" : json(s.request.body), s.request == null ? "" : s.request.contentType,
+            s.?error.orValue({'pointer': '', 'code': '', 'message': ''}).pointer, s.?error.orValue({'pointer': '', 'code': '', 'message': ''}).code])
         flagged: !cel "[steps.flagged.result.review, steps.flagged.result.activeRevision, steps.flagged.result.lastRun == null ? null : steps.flagged.result.lastRun.outcome]"
       expected:
         draft: [ERR_CRAWL_SITE_NOT_ACTIVE, draft]
@@ -223,8 +365,17 @@ steps:
         completed: [[1, completed]]
         replaced: [true, 2, abandoned, [[ERR_CRAWL_RUN_ABANDONED, replaced]]]
         rolledBack: [1, true]
+        # extracted, unchanged, failed
+        notices: [[1, 0, 0], [0, 1, 0], [1, 0, 0]]
         failing: [0, 2]
         flagged: [[extractionFailing], 1, completed]
+        # The first run's two requests; the second sends neither.
+        kept: ['{"from":"link"}', '{"from":"seed"}']
+        keptAgain: [[ERR_CRAWL_LINKS_FAILED, list, ERR_OUTPUT_INVALID]]
+        searched: [[ERR_CRAWL_LINKS_FAILED, second, ERR_OUTPUT_INVALID]]
+        # Two requests of the run, then the preview's two; nothing ever reaches /admin.
+        posts: ['search {"page":1}', 'search {"page":2}', 'search {"page":1}', 'search {"page":2}']
+        tried: [['{"page":1}', application/json, "", ""], ['{"page":2}', application/json, /site/pageTypes/1/links, ERR_CRAWL_LINKS_FAILED]]
 ---
 # A directory of its own per execution, for the SQLite stack's ready store.
 kind: Telo.DurableDirectory

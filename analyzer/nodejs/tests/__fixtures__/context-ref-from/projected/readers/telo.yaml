@@ -1,0 +1,39 @@
+# An extraction of a library of its own, answering the fields it declares, and
+# one instance of it.
+kind: Telo.Library
+metadata: { name: Readers }
+imports: { PageKinds: ../kinds }
+exports: { kinds: [Reader], resources: [catalog] }
+---
+kind: Telo.Definition
+metadata: { name: Reader }
+extends: PageKinds.Extraction
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+x-telo-schema-projection: { entries: /fields, key: type, nested: fields, array: many, nullable: nullable }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [fields]
+    properties: { fields: { x-telo-schema-projection-from: "" } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [fields]
+  properties: { fields: { $ref: "#/$defs/Fields" } }
+  $defs:
+    Fields:
+      type: object
+      additionalProperties:
+        type: object
+        additionalProperties: false
+        properties:
+          type: { type: string, enum: [text, integer], x-telo-schema-map: { text: { type: string }, integer: { type: integer } } }
+          many: { type: boolean, default: false }
+          nullable: { type: boolean, default: false }
+          fields: { $ref: "#/$defs/Fields" }
+---
+kind: Self.Reader
+metadata: { name: catalog }
+fields: { sku: { type: text } }

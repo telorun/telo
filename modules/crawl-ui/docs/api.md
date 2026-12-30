@@ -9,7 +9,7 @@ crawl's message for it, in the request's language.
 | Route | Answers |
 | --- | --- |
 | `GET /sites?limit&cursor&name.in` | `200 { rows, total, next }`: the sites by name, each with whether it is enabled or declared, its revisions, why it needs review, the run in progress, the last finished run with its failure messages, and that run's figures flattened (`crawled`, `linksFollowed`, `filterCalls`, `filterCacheHits`, `failurePages`) |
-| `GET /sites/{name}?revision` | `200` the site: its state, a revision's `definition` (the latest without `revision`), the run in progress and the last run with their counts and failures, `review` and `issues`; `ETag: "<latest revision>"` |
+| `GET /sites/{name}?revision` | `200` the site: its state, a revision's `definition`, else `unreadableDefinition` (the latest without `revision`), the run in progress and the last run with their counts and failures, `review` and `issues`; `ETag: "<latest revision>"` |
 | `POST /sites` | `201` the site as read, with its `ETag`; the body is the site's definition |
 | `PATCH /sites/{name}` | `200` the site as read, with its new `ETag`; the body is a JSON Merge Patch (`application/merge-patch+json`) of the definition, typed `CrawlUi.SitePatchEntry` |
 | `DELETE /sites/{name}` | `204` |
@@ -22,6 +22,14 @@ A paged answer is `{ rows, total, next }`: `limit` is 1–100 (25 when omitted),
 `total` counts every row, and `next` — `null` on the last page — is passed back
 as `cursor`. A cursor of another list, or of the same list under other filters,
 is a 400.
+
+**A definition that cannot be read.** A stored revision that does not fit
+`Crawl.SiteDefinition` — saved by another version or application — is answered
+with `definition: null` and the stored members in `unreadableDefinition`, with
+`issues` saying why. A patch merges over that value: while the unfitting member
+is still there it is a 400 `ERR_INPUT_INVALID` at it and nothing is stored, and
+a patch replacing it (for a page type's `extract`, the whole `pageTypes`) saves.
+A preview of such a revision is the same 400, its pointers under `/site`.
 
 **Writing under the ETag.** `PATCH` and `DELETE` take `If-Match: "<revision>"`,
 the latest revision as last read. A patch applies to that revision's
@@ -67,14 +75,20 @@ Both are queued for the crawler's workers and read back when done.
 
 | Route | Answers |
 | --- | --- |
-| `POST /previews` `{ site, samples?, urls?, maxMarkupLength? }` | `202 { preview }` — a definition tried as written |
-| `POST /sites/{name}/previews` `{ revision?, samples?, urls?, maxMarkupLength? }` | `202 { preview }` — a saved revision tried, the latest without `revision` |
+| `POST /previews` `{ site, samples?, urls?, requests?, maxExcerptLength? }` | `202 { preview }` — a definition tried as written |
+| `POST /sites/{name}/previews` `{ revision?, samples?, urls?, requests?, maxExcerptLength? }` | `202 { preview }` — a saved revision tried, the latest without `revision` |
 | `GET /previews/{preview}` | `200` the preview: `state`, its times, `result` once completed, `failure` with its message |
 | `GET /sites/{name}/previews/latest` | `200` the site's newest preview; `404 ERR_CRAWL_PREVIEW_NOT_FOUND` before the first |
-| `POST /proposals` `{ proposer, site, instructions, handlers, samples?, maxMarkupLength?, repairs? }` | `202 { proposal }`; the body is a `Crawl.ProposalInput` without `actor` — who asks is the request's principal |
+| `POST /proposals` `{ proposer, site, instructions, handlers, samples?, maxExcerptLength?, repairs? }` | `202 { proposal }`; the body is a `Crawl.ProposalInput` without `actor` — who asks is the request's principal |
 | `POST /sites/{name}/proposals` `{ proposer, instructions }` | `202 { proposal }` — a proposal for a saved site: its latest revision gives the start addresses, hosts, page limit, pacing, schedule, sign-in, client, `render`, link filter and review threshold, and every handler of the crawler is allowed; `404 ERR_CRAWL_REVISION_NOT_FOUND` for a site with no saved revision |
 | `GET /proposals?site&proposal.in&limit&cursor` | the proposals, newest first, `site` optional |
 | `GET /proposals/{proposal}` | `200` the proposal: `state`, the draft `revision` it saved, `review`, the pages it was verified on, `failure` with its message |
+
+`requests` are requests with a body fetched first, each `{ url, body,
+contentType? }`. A crawler whose `savedRequestBodies` is off refuses a body,
+here and in a definition, with `CRAWL_REQUEST_BODY_NOT_ALLOWED` at the body
+(`/body/requests/0/body` for a preview's, `/body/seeds/requests/0/body` for a
+definition's).
 
 ## The crawler's keys
 

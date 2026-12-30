@@ -320,6 +320,46 @@ value: { text: Other }
   });
 });
 
+describe("an edge typed by a contract its target's kind inherits", () => {
+  const text = app(`---
+kind: Telo.Definition
+metadata: { name: Fetch }
+extends: Telo.Operation
+controllers: ["pkg:npm/@acme/kinds@1.0.0#fetch"]
+x-telo-schema-projection: { entries: /fields, key: type }
+outputType: { type: object, properties: { row: { x-telo-schema-projection-from: "" } } }
+schema:
+  type: object
+  properties:
+    note: { type: string }
+    fields:
+      type: object
+      additionalProperties:
+        type: object
+        properties:
+          type: { type: string, x-telo-schema-map: { text: { type: string }, number: { type: number } } }
+---
+kind: Telo.Definition
+metadata: { name: FetchOne }
+extends: Self.Fetch
+schema: { type: object }
+---
+kind: Self.FetchOne
+metadata: { name: fetch }
+note: first
+fields: { id: { type: text } }
+---
+kind: Self.Router
+metadata: { name: api }
+routes: [{ handler: !ref fetch, reply: !cel "result.row.id" }]
+`);
+
+  it("is early-bound once an entry the contract projects changes, and not for another field", async () => {
+    expect(await changedBy(text, "{ id: { type: text } }", "{ id: { type: number } }")).toContain("api -> *: change scope");
+    expect(await changedBy(text, "note: first", "note: second")).toEqual([]);
+  });
+});
+
 describe("an edge that holds its target", () => {
   it("is early-bound whatever changes", async () => {
     const text = app(`---

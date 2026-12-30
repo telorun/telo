@@ -17,11 +17,14 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@telorun/codec": "workspace:*",
     "@telorun/html": "workspace:*",
     "@telorun/http-client": "workspace:*",
+    "@telorun/json": "workspace:*",
     "@telorun/kv-store": "workspace:*",
     "@telorun/queue": "workspace:*",
     "@telorun/robots": "workspace:*",
+    "@telorun/xml": "workspace:*",
     "re2js": "2.8.7"
   },
   "devDependencies": {

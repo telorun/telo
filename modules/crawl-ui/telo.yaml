@@ -14,7 +14,7 @@ metadata:
     crawler's secrets.
 requires: { telo: ">=unreleased" }
 lang: en
-imports: { Crawl: ../crawl, Ui: ../ui, Http: ../http-server, DataModel: ../data-model, Html: ../html, I18n: ../i18n }
+imports: { Crawl: ../crawl, Ui: ../ui, Http: ../http-server, DataModel: ../data-model, Html: ../html, Json: ../json, Xml: ../xml, I18n: ../i18n }
 exports: { kinds: [Api, SiteList, SiteCreate, SiteDetail, SiteManager], resources: [SitePatchEntry] }
 ---
 kind: Telo.JsonSchema
@@ -186,7 +186,7 @@ metadata:
 schema:
   type: object
   additionalProperties: false
-  required: [site, name, enabled, declared, activeRevision, latestRevision, revision, definition, currentRun, lastRun, review, issues]
+  required: [site, name, enabled, declared, activeRevision, latestRevision, revision, definition, unreadableDefinition, currentRun, lastRun, review, issues]
   properties:
     site: { type: string, title: Id }
     name: { type: string, title: Name }
@@ -200,6 +200,7 @@ schema:
       anyOf:
         - { $ref: "telo:Crawl/SiteDefinition" }
         - { type: "null" }
+    unreadableDefinition: { type: [object, "null"], additionalProperties: true, title: Unreadable definition }
     currentRun:
       title: Current run
       anyOf:
@@ -224,7 +225,7 @@ returns: { schema: { $ref: "telo:CrawlUi/SiteAnswer" } }
 body: !cel >-
   {'site': site.site, 'name': site.name, 'enabled': site.enabled, 'declared': site.declared,
    'activeRevision': site.activeRevision, 'latestRevision': site.latestRevision, 'revision': site.revision,
-   'definition': site.definition, 'review': site.review, 'issues': site.issues,
+   'definition': site.definition, 'unreadableDefinition': site.unreadableDefinition, 'review': site.review, 'issues': site.issues,
    'currentRun': site.currentRun != null ? Self.shownRun(site.currentRun, lang) : null,
    'lastRun': site.lastRun != null ? Self.shownRun(site.lastRun, lang) : null}
 ---
@@ -501,8 +502,8 @@ resources:
         inputs: !cel "{'name': inputs.name, ?'revision': inputs.ifMatch != null ? optional.of(inputs.ifMatch) : optional.none()}"
       - name: merged
         value: !cel >-
-          merge(mergePatch(steps.current.result.definition != null ? steps.current.result.definition : {'name': inputs.name}, inputs.patch),
-            {'name': inputs.name})
+          cel.bind(held, steps.current.result.definition != null ? steps.current.result.definition : steps.current.result.unreadableDefinition,
+            merge(mergePatch(held != null ? held : {'name': inputs.name}, inputs.patch), {'name': inputs.name}))
       - name: saved
         invoke: !ref saveSite
         inputs:
@@ -526,7 +527,7 @@ resources:
         invoke: !ref getSite
         inputs: !cel "{'name': inputs.name, ?'revision': has(inputs.options.revision) ? optional.of(inputs.options.revision) : optional.none()}"
       - name: saved
-        if: !cel "steps.current.result.definition == null"
+        if: !cel "steps.current.result.revision == null"
         then:
           - name: refused
             throw:
@@ -536,10 +537,11 @@ resources:
       - name: started
         invoke: !ref startPreview
         inputs: !cel >-
-          {'site': steps.current.result.definition,
+          {'site': steps.current.result.definition != null ? steps.current.result.definition : steps.current.result.unreadableDefinition,
            ?'samples': has(inputs.options.samples) ? optional.of(inputs.options.samples) : optional.none(),
            ?'urls': has(inputs.options.urls) ? optional.of(inputs.options.urls) : optional.none(),
-           ?'maxMarkupLength': has(inputs.options.maxMarkupLength) ? optional.of(inputs.options.maxMarkupLength) : optional.none()}
+           ?'requests': has(inputs.options.requests) ? optional.of(inputs.options.requests) : optional.none(),
+           ?'maxExcerptLength': has(inputs.options.maxExcerptLength) ? optional.of(inputs.options.maxExcerptLength) : optional.none()}
     outputs: { preview: !cel "steps.started.result.preview" }
   # A proposal for a saved site keeps what its owner decided, and may use every
   # handler the crawler has.
@@ -557,7 +559,7 @@ resources:
         invoke: !ref getSite
         inputs: { name: !cel "inputs.name" }
       - name: saved
-        if: !cel "steps.current.result.definition == null"
+        if: !cel "steps.current.result.revision == null"
         then:
           - name: refused
             throw:
@@ -574,7 +576,7 @@ resources:
           instructions: !cel "inputs.options.instructions"
           handlers: !cel "steps.catalog.result.handlers.map(key, key)"
           site: !cel >-
-            cel.bind(d, steps.current.result.definition,
+            cel.bind(d, steps.current.result.definition != null ? steps.current.result.definition : steps.current.result.unreadableDefinition,
               {'name': inputs.name, 'seeds': d.seeds,
                ?'maxPages': d.?maxPages, ?'politeness': d.?politeness, ?'credential': d.?credential,
                ?'client': d.?client, ?'render': d.?render, ?'schedule': d.?schedule, ?'review': d.?review,
@@ -1019,13 +1021,15 @@ resources:
                 revision: { type: integer, minimum: 1, description: "The revision tried; omitted, the latest." }
                 samples: { type: integer, minimum: 1, maximum: 20 }
                 urls: { type: array, maxItems: 20, items: { type: string, format: uri } }
-                maxMarkupLength: { type: integer, minimum: 0 }
+                requests: { type: array, maxItems: 20, items: { $ref: "telo:Crawl/SeedRequest" } }
+                maxExcerptLength: { type: integer, minimum: 0 }
         handler: !ref previewSiteRoute
         inputs: { name: !cel "request.params.name", options: !cel "request.body" }
         returns:
           - status: 202
             content: { application/json: { body: { preview: !cel "result.preview" } } }
-        # The problems are in the stored definition, so their pointers stay its own.
+        # A problem of the stored definition keeps its own pointer; one of a
+        # request asked here lands on its field of the body.
         catches:
           - when: !cel "error.code == 'ERR_CRAWL_SITE_INVALID'"
             status: 400
@@ -1038,7 +1042,25 @@ resources:
                   detail: !cel "problem.detail"
                   code: !cel "problem.code"
                   data:
-                    issues: !cel "error.data.issues.map(i, {'pointer': i.pointer, 'keyword': 'invalid', 'params': {'code': i.code, 'message': i.message}})"
+                    issues: !cel >-
+                      error.data.issues.map(i, {'pointer': i.pointer.startsWith('/requests') ? '/body' + i.pointer : i.pointer,
+                        'keyword': 'invalid', 'params': {'code': i.code, 'message': i.message}})
+          - when: !cel "error.code == 'ERR_INPUT_INVALID'"
+            status: 400
+            content:
+              application/problem+json:
+                body:
+                  type: about:blank
+                  title: Bad Request
+                  status: 400
+                  detail: !cel "problem.detail"
+                  code: !cel "problem.code"
+                  data:
+                    issues: !cel >-
+                      error.data != null
+                        ? error.data.issues.map(i, {'pointer': i.pointer.startsWith('/requests') ? '/body' + i.pointer : i.pointer,
+                            'keyword': i.keyword, 'params': i.params})
+                        : []
       - request: { method: GET, path: "/sites/{name}/previews/latest" }
         handler: !ref latestPreviewRoute
         inputs: { name: !cel "request.params.name" }
@@ -1235,8 +1257,14 @@ schema:
       type: array
       maxItems: 20
       title: Addresses to try first
-      description: "Full addresses, such as https://acme.example/products/2, pressing Enter after each. Empty tries the site's start addresses."
+      description: "Full addresses, such as https://acme.example/products/2, pressing Enter after each. Empty, with no requests below, tries the site's start addresses and requests."
       items: { type: string, format: uri }
+    requests:
+      type: array
+      maxItems: 20
+      title: Requests to try first
+      description: "Requests with a body, such as a GraphQL query, tried after the addresses above."
+      items: { $ref: "telo:Crawl/SeedRequest" }
 ---
 kind: Telo.JsonSchema
 metadata: { name: PreviewStart, description: A preview of a saved site asked for. }
@@ -1248,6 +1276,7 @@ schema:
     name: { type: string, minLength: 1 }
     samples: { type: integer, minimum: 1, maximum: 20 }
     urls: { type: array, maxItems: 20, items: { type: string, format: uri } }
+    requests: { type: array, maxItems: 20, items: { $ref: "telo:Crawl/SeedRequest" } }
 ---
 kind: Telo.JsonSchema
 metadata: { name: ProposalOptions, description: What a proposal for a saved site is asked beside the site's own settings. }
@@ -1592,6 +1621,21 @@ resources:
     metadata: { name: previewSite }
     model: !ref PreviewOptions
     afterSubmit: keep
+    fields:
+      - samples
+      - urls
+      - kind: Ui.RepeaterField
+        property: requests
+        model: !ref Crawl.SeedRequest
+        fields: &seedRequestFields
+          - url
+          # The body as JSON, so that text and an object are both said exactly.
+          - kind: Ui.ParsedTextField
+            property: body
+            valueModel: !ref Crawl.RequestBody
+            parse: !cel "self.basePath + '/json/parse'"
+            format: !cel "self.basePath + '/json/format'"
+          - contentType
     onSubmit:
       mutation:
         kind: Ui.Mutation
@@ -1599,7 +1643,7 @@ resources:
         outputModel: !ref RequestQueued
         url: { path: !cel "self.basePath + '/sites/{name}/previews'", pathParams: { name: !cel "input.name" } }
         invalidates: [!cel "self.basePath + '/sites/*/previews/latest'"]
-      inputs: { name: !cel "data.name", samples: !cel "values.samples", urls: !cel "values.urls" }
+      inputs: { name: !cel "data.name", samples: !cel "values.samples", urls: !cel "values.urls", requests: !cel "values.requests" }
       label: Start preview
   - kind: Ui.Form
     metadata: { name: proposeSite }
@@ -1622,12 +1666,19 @@ resources:
     metadata: { name: editSite }
     model: !ref SiteEntry
     record: { source: !ref sites, key: !cel "data.name" }
-    initialValues: !cel "data.definition"
+    initialValues: !cel "data.definition != null ? data.definition : data.unreadableDefinition"
     afterSubmit: keep
     onSuccess:
       - { kind: Ui.Toast, text: "Saved as a draft. Press Activate latest on the Overview tab to put it to use." }
     fields:
-      - { kind: Ui.ObjectField, property: seeds, model: !ref Crawl.Seeds }
+      - kind: Ui.ObjectField
+        property: seeds
+        model: !ref Crawl.Seeds
+        fields:
+          - urls
+          - { kind: Ui.RepeaterField, property: requests, model: !ref Crawl.SeedRequest, fields: *seedRequestFields }
+          - sitemaps
+          - sitemapsFromRobots
       - { kind: Ui.ObjectField, property: scope, model: !ref Crawl.Scope }
       - maxDepth
       - maxPages
@@ -1654,24 +1705,59 @@ resources:
         fields:
           - name
           - { kind: Ui.ObjectField, property: match, model: !ref Crawl.PageTypeMatch }
-          - kind: Ui.ObjectField
+          - kind: Ui.UnionField
             property: extract
-            model: !ref Crawl.ExtractionDefinition
-            fields:
-              # Two levels of fields are drawn; a deeper record is kept as read.
-              - kind: Ui.RepeaterField
-                property: fields
-                model: !ref Html.Field
+            discriminator: kind
+            variants:
+              Html.Extraction:
+                model: !ref Crawl.HtmlExtractionDefinition
                 fields:
-                  - selector
-                  - type
-                  - &fieldAttr { kind: Ui.InputField, property: attr, visible: !cel "has(values.type) && values.type in ['attr', 'url']" }
-                  - many
-                  - nullable
+                  # Two levels of fields are drawn; a deeper record is kept as read.
                   - kind: Ui.RepeaterField
                     property: fields
                     model: !ref Html.Field
-                    fields: [selector, type, *fieldAttr, many, nullable]
+                    fields:
+                      - selector
+                      - type
+                      - &fieldAttr { kind: Ui.InputField, property: attr, visible: !cel "has(values.type) && values.type in ['attr', 'url']" }
+                      - many
+                      - nullable
+                      - kind: Ui.RepeaterField
+                        property: fields
+                        model: !ref Html.Field
+                        fields: [selector, type, *fieldAttr, many, nullable]
+              Json.Extraction:
+                model: !ref Crawl.JsonExtractionDefinition
+                fields:
+                  - kind: Ui.RepeaterField
+                    property: fields
+                    model: !ref Json.Field
+                    fields:
+                      - &fieldPointer { kind: Ui.InputField, property: pointer, allowBlank: true }
+                      - type
+                      - many
+                      - nullable
+                      - kind: Ui.RepeaterField
+                        property: fields
+                        model: !ref Json.Field
+                        fields: [*fieldPointer, type, many, nullable]
+              Xml.Extraction:
+                model: !ref Crawl.XmlExtractionDefinition
+                fields:
+                  - { kind: Ui.KeyValueField, property: namespaces }
+                  - kind: Ui.RepeaterField
+                    property: fields
+                    model: !ref Xml.Field
+                    fields:
+                      - select
+                      - type
+                      - many
+                      - nullable
+                      - kind: Ui.RepeaterField
+                        property: fields
+                        model: !ref Xml.Field
+                        fields: [select, type, many, nullable]
+          - links
           - { kind: Ui.ChoiceField, property: handler, options: !ref handlerOptions }
       - { kind: Ui.ObjectField, property: review, model: !ref Crawl.Review }
   - kind: Ui.View
@@ -1767,7 +1853,7 @@ resources:
                     url: { path: !cel "self.basePath + '/sites/{site}'", pathParams: { site: !cel "params.site" } }
                   content:
                     - { kind: Ui.Text, text: Declared in a manifest; change it there., visible: !cel "data.declared" }
-                    - { kind: Ui.Text, text: "Change how this site is crawled and what is read from its pages. Saving stores a new draft, and runs keep the settings in use until you press Activate latest on the Overview tab. In a box taking several values, press Enter after each.", style: muted, visible: !cel "!data.declared" }
+                    - { kind: Ui.Text, text: "Change how this site is crawled and what is read from its pages. Saving stores a new draft, and runs keep the settings in use until you press Activate latest on the Overview tab. In a box taking several values, press Enter after each. A request body is written as JSON, so plain text goes in quotes.", style: muted, visible: !cel "!data.declared" }
                     - { kind: Ui.Placement, element: !ref editSite, visible: !cel "!data.declared" }
             - text: Runs
               children:
@@ -1831,7 +1917,7 @@ resources:
                     - { kind: Ui.Text, text: Revision, style: muted }
                     - { kind: Ui.Value, value: !cel "data.revision" }
                     - { kind: Ui.Text, text: Definition, style: muted }
-                    - { kind: Ui.Value, value: !cel "data.definition" }
+                    - { kind: Ui.Value, value: !cel "data.definition != null ? data.definition : data.unreadableDefinition" }
             - text: Files
               children:
                 - { kind: Ui.Text, text: "Files the crawled pages link to, such as PDFs and images, including ones that have since disappeared. Use the filters to narrow the list; the Gone since switch keeps only the files that are still there.", style: muted }
@@ -1853,9 +1939,9 @@ resources:
                 - kind: Ui.QueryView
                   query: *siteQuery
                   content:
-                    - { kind: Ui.Text, text: "This site is declared in code and has no saved settings, so it cannot be previewed here.", visible: !cel "data.definition == null" }
-                    - { kind: Ui.Text, text: "Try the latest saved settings on a few real pages without starting a run: nothing is saved or collected. It shows which page type each page matches, what is read from it and which links would be followed. Both boxes may stay empty. Press Start preview; the result appears below in a few seconds.", style: muted, visible: !cel "data.definition != null" }
-                    - { kind: Ui.Placement, element: !ref previewSite, visible: !cel "data.definition != null" }
+                    - { kind: Ui.Text, text: "This site is declared in code and has no saved settings, so it cannot be previewed here.", visible: !cel "data.revision == null" }
+                    - { kind: Ui.Text, text: "Try the latest saved settings on a few real pages without starting a run: nothing is saved or collected. It shows each page's format, which page type it matches, what is read from it and which links would be followed. Everything may stay empty; a request body is written as JSON. Press Start preview; the result appears below in a few seconds.", style: muted, visible: !cel "data.revision != null" }
+                    - { kind: Ui.Placement, element: !ref previewSite, visible: !cel "data.revision != null" }
                 - kind: Ui.QueryView
                   query:
                     kind: Ui.Query
@@ -1878,11 +1964,20 @@ resources:
                       rows: !cel "data.result == null ? [] : data.result.samples"
                       columns: &sampleColumns
                         - { header: Page, content: { kind: Ui.Value, value: !cel "row.url" } }
+                        - { header: Request, content: { kind: Ui.Value, value: !cel "row.request" } }
                         - { header: Status, content: { kind: Ui.Value, value: !cel "row.status" } }
+                        - { header: Format, content: { kind: Ui.Value, value: !cel "row.mediaType" } }
                         - { header: Page type, content: { kind: Ui.Value, value: !cel "row.pageType" } }
                         - { header: Record, content: { kind: Ui.Value, value: !cel "row.record" } }
                         - { header: Error, content: { kind: Ui.Value, value: !cel "row.error.message" } }
                         - { header: Links kept, content: { kind: Ui.Value, value: !cel "row.followed" } }
+                        - header: Excerpt
+                          content:
+                            kind: Ui.Collapsible
+                            text: Show
+                            visible: !cel "row.excerpt != null"
+                            children:
+                              - { kind: Ui.Value, value: !cel "row.excerpt" }
                   failure:
                     - { kind: Ui.Text, text: No preview yet. }
             - text: Propose
@@ -1890,9 +1985,9 @@ resources:
                 - kind: Ui.QueryView
                   query: *siteQuery
                   content:
-                    - { kind: Ui.Text, text: "This site is declared in code and has no saved settings, so nothing can be proposed for it here.", visible: !cel "data.definition == null" }
-                    - { kind: Ui.Text, text: "Say what you want collected. The proposer, such as an AI model, studies a few pages of this site and works out which pages to read, what to take from them and which links to follow. A result that passes a check on real pages is saved as a draft: look at it on the Manage tab, then press Activate latest on Overview. Follow progress in the list below.", style: muted, visible: !cel "data.definition != null" }
-                    - { kind: Ui.Placement, element: !ref proposeSite, visible: !cel "data.definition != null" }
+                    - { kind: Ui.Text, text: "This site is declared in code and has no saved settings, so nothing can be proposed for it here.", visible: !cel "data.revision == null" }
+                    - { kind: Ui.Text, text: "Say what you want collected. The proposer, such as an AI model, studies a few pages of this site and works out which pages to read, what to take from them and which links to follow. A result that passes a check on real pages is saved as a draft: look at it on the Manage tab, then press Activate latest on Overview. Follow progress in the list below.", style: muted, visible: !cel "data.revision != null" }
+                    - { kind: Ui.Placement, element: !ref proposeSite, visible: !cel "data.revision != null" }
                 - kind: Ui.Listing
                   source: !ref proposals
                   model: !ref ProposalListEntry

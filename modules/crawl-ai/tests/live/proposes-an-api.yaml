@@ -1,0 +1,137 @@
+# A real model proposes a local JSON API from its one seed: the draft holds the
+# list, the article and the attachment page types.
+# Live: it calls OpenAI and needs `OPENAI_API_KEY`.
+#     telo ./modules/crawl-ai/tests/live/proposes-an-api.yaml
+kind: Telo.Application
+metadata:
+  name: CrawlAiLiveProposesAnApi
+  version: 1.0.0
+  description: A site proposal over a real model reads a local API's list, articles and PDF attachment.
+imports:
+  Crawl: ../../../crawl
+  CrawlAi: ../../
+  Stack:
+    source: ../../../crawl/tests/__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  OpenAI: ../../../openai
+  Http: ../../../http-client
+  Server: ../../../http-server
+  Assert: ../../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+secrets: { openaiApiKey: { env: OPENAI_API_KEY, type: string } }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref Stack.stack
+  - !ref test
+---
+kind: OpenAI.ChatModel
+metadata: { name: model }
+model: gpt-4o-mini
+request:
+  kind: Http.Request
+  client:
+    kind: Http.Client
+    baseUrl: https://api.openai.com/v1
+    credential: { kind: Http.BearerToken, token: !cel "secrets.openaiApiKey" }
+options: { temperature: 0 }
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: TestBot
+politeness: { delay: 0s }
+timeout: 10s
+retry: { attempts: 0 }
+handlers:
+  article:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        required: [record, page]
+        properties:
+          record: { type: object, required: [title], properties: { title: { type: string } } }
+          page: { $ref: "telo:Crawl/Page" }
+    steps: []
+  content:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, required: [page], properties: { page: { $ref: "telo:Crawl/Page" } } }
+    steps: []
+proposers:
+  ai: { kind: CrawlAi.SiteProposer, model: !ref model }
+---
+kind: Crawl.ProposeSite
+metadata: { name: propose }
+crawler: !ref crawler
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: api }
+    routes:
+      - request: { path: /menu/1/articles, method: GET }
+        returns:
+          - status: 200
+            content: { application/json: { body: { total: 3, articles: [{ id: "7" }, { id: "9" }, { id: "12" }] } } }
+      - request: { path: /articles/7, method: GET }
+        returns:
+          - status: 200
+            content: { application/json: { body: { title: Rain in Oslo, attachments: [{ id: "3", name: map.pdf }] } } }
+      - request: { path: /articles/9, method: GET }
+        returns: [{ status: 200, content: { application/json: { body: { title: Snow in Bergen } } } }]
+      - request: { path: /articles/12, method: GET }
+        returns: [{ status: 200, content: { application/json: { body: { title: Sun in Tromso, attachments: [] } } } }]
+      - request: { path: /attachments/3, method: GET }
+        returns:
+          - status: 200
+            content: { application/pdf: { body: "%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n" } }
+  - kind: Server.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /api, mount: !ref api }]
+targets:
+  - !ref server
+steps:
+  - name: proposed
+    invoke: !ref propose
+    inputs:
+      actor: { kind: user, id: ada }
+      proposer: ai
+      site: { name: records, seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/api/menu/1/articles"] } }
+      instructions: >-
+        Every article's title, and every attachment as a file. An article is at
+        /api/articles/<id>, an attachment at /api/attachments/<id>.
+      handlers: [article, content]
+  - name: draft
+    invoke: { kind: Crawl.GetSite, crawler: !ref crawler }
+    inputs: { name: records }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        pageTypes: !cel "steps.draft.result.definition == null ? 0 : size(steps.draft.result.definition.pageTypes)"
+        matched: !cel >-
+          ['application/json', 'application/pdf'].map(t,
+            steps.proposed.result.verification.exists(s, s.mediaType == t && s.pageType != null))
+        titles: !cel >-
+          ['Rain in Oslo', 'Snow in Bergen', 'Sun in Tromso'].map(t,
+            steps.proposed.result.verification.exists(s, has(s.record) && has(s.record.title) && s.record.title == t))
+      expected: { pageTypes: 3, matched: [true, true], titles: [true, true, true] }
+---
+# A directory of its own per execution, for the SQLite stack's ready store.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

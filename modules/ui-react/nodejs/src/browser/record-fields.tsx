@@ -42,20 +42,22 @@ export const LONGER_THAN: Record<LengthUnit, string> = {
 /** One field of a record being entered, as the page document says: tagged by
  *  `type`, drawn while `visible` holds, in the group it names. */
 export interface Field {
-  type: "input" | "choice" | "picker" | "dateRange" | "parsedText" | "object" | "repeater" | "keyValue" | "file";
+  type: "input" | "choice" | "picker" | "dateRange" | "parsedText" | "object" | "repeater" | "union" | "keyValue" | "file";
   property: string;
   label: WireText;
   /** Drawn under the control as its hint. */
   description?: WireText | null;
   /** What each value the model labels is shown as. */
   labels?: ValueLabel[];
-  /** An object, repeater or key-value field's: how its property's value is drawn as text. */
+  /** An object, repeater, union or key-value field's: how its property's value is drawn as text. */
   present?: Presentation;
   group?: string;
   visible?: Binding;
   control?: "auto" | "select" | "options" | "toggle" | "slider" | "tags";
   options?: OptionSourceSpec;
   surface?: SurfaceSpec;
+  /** An input field's: its empty control is the empty text, not no value. */
+  allowBlank?: boolean;
   /** A date range's presets, or null where it names none. */
   presets?: PresetsSpec | null;
   /** The preset a date range starts at, written by its author; null where none is. */
@@ -77,6 +79,11 @@ export interface Field {
   keyed?: boolean;
   fields?: Field[];
   groups?: Group[];
+  /** A union field's: the member naming the record's shape, and the shapes offered, in order. */
+  discriminator?: string;
+  variants?: Variant[];
+  /** Members every record of these nested fields holds, which none enters: a variant's discriminator. Set by the renderer. */
+  fixed?: Record<string, unknown>;
   /** A file field's look, whether it holds a list of files, and what it refuses before the model does. */
   display?: "button" | "dropzone";
   multiple?: boolean;
@@ -102,6 +109,44 @@ export interface RepeatRow {
   key: string;
   values: EnteredValues;
   held: Record<string, unknown>;
+}
+
+/** One shape of a union field: the value its discriminator holds, and the nested fields entering it. */
+export interface Variant {
+  value: string;
+  label: WireText;
+  model: JsonSchema;
+  fields: Field[];
+  groups: Group[];
+}
+
+/** What a union field holds: the chosen variant, `""` for none, and each variant's record, kept while another is chosen. */
+export interface UnionValue {
+  chosen: string;
+  records: Record<string, RepeatRow>;
+}
+
+/** A variant as the nested record it is entered as. */
+const variantRecord = (field: Field, variant: Variant): Field => ({
+  type: "object",
+  property: field.property,
+  label: variant.label,
+  model: variant.model,
+  fields: variant.fields,
+  groups: variant.groups,
+  fixed: { [field.discriminator!]: variant.value },
+});
+
+/** The variant a stored record is one of, by its discriminator alone. */
+const variantOf = (field: Field, record: unknown): Variant | undefined =>
+  isRecord(record) ? field.variants!.find((variant) => variant.value === record[field.discriminator!]) : undefined;
+
+/** The chosen variant of what a union field holds, with what its controls hold; none where nothing is chosen or a stored variant is not offered. */
+function chosenOfUnion(field: Field, value: unknown): { record: Field; row: RepeatRow } | undefined {
+  if (value === undefined || value instanceof HeldValue) return undefined;
+  const { chosen, records } = value as UnionValue;
+  const variant = field.variants!.find((each) => each.value === chosen);
+  return variant && { record: variantRecord(field, variant), row: records[chosen] };
 }
 
 /** The place a row is keyed by within its field: a map's key, a list's index. */
@@ -149,6 +194,10 @@ export function placeKeys(fields: readonly Field[], prefix: readonly string[] = 
     const own = [...prefix, field.property];
     const held = values?.[field.property];
     if (field.type === "object") return [placeKey(own), ...placeKeys(field.fields ?? [], own, held as EnteredValues | undefined)];
+    if (field.type === "union") {
+      const chosen = chosenOfUnion(field, held);
+      return [placeKey(own), ...(chosen ? placeKeys(chosen.record.fields!, own, chosen.row.values) : [])];
+    }
     if (field.type !== "repeater") return [placeKey(own)];
     // A repeater's rows are drawn where the values hold them: each a place, its nested fields below.
     const rows = Array.isArray(held) ? (held as RepeatRow[]) : [];
@@ -167,21 +216,30 @@ export function landing(fields: readonly Field[], path: readonly string[]): stri
     const within = path.length > 2 ? landing(field.fields ?? [], path.slice(2)) : undefined;
     return [field.property, path[1], ...(within ?? [])];
   }
+  if (field.type === "union" && path.length > 1) {
+    // Every variant's fields, the deepest landing: only the chosen one's places are drawn.
+    const found = field.variants!.map((variant) => landing(variant.fields, path.slice(1)) ?? []);
+    return [field.property, ...found.reduce((deepest, each) => (each.length > deepest.length ? each : deepest), [])];
+  }
   const inner = field.type === "object" && path.length > 1 ? landing(field.fields ?? [], path.slice(1)) : undefined;
   return [field.property, ...(inner ?? [])];
 }
 
 /** The parsed-text entries a set of fields holds, nested ones included. */
 export function parsedEntriesOf(fields: readonly Field[], values: EnteredValues): ParsedEntry[] {
-  return fields.flatMap((field) =>
-    field.type === "parsedText"
+  return fields.flatMap((field) => {
+    if (field.type === "union") {
+      const chosen = chosenOfUnion(field, values[field.property]);
+      return chosen ? parsedEntriesOf(chosen.record.fields!, chosen.row.values) : [];
+    }
+    return field.type === "parsedText"
       ? [values[field.property] as ParsedEntry]
       : field.type === "object"
         ? parsedEntriesOf(field.fields ?? [], values[field.property] as EnteredValues)
         : field.type === "repeater"
           ? (values[field.property] as RepeatRow[]).flatMap((row) => parsedEntriesOf(field.fields ?? [], row.values))
-          : [],
-  );
+          : [];
+  });
 }
 
 /** The schema a kept value is read back against: an object field's property held to its model too, and a repeater's records. */
@@ -405,6 +463,15 @@ function entered(value: unknown, field: Field, schema: JsonSchema): unknown {
     return isRecord(value) ? Object.entries(value).map(([key, each]): EntryRow => ({ key, value: entered(each, member, element) })) : [];
   }
   if (field.type === "object") return enteredValues(field.model!, field.fields!, isRecord(value) ? value : undefined);
+  if (field.type === "union") {
+    const stored = variantOf(field, value);
+    if (stored === undefined && value !== undefined && value !== null) return new HeldValue(value);
+    const records = field.variants!.map((variant) => {
+      const record = variantRecord(field, variant);
+      return [variant.value, variant === stored ? enteredRow(record, "", value) : newRow(record)];
+    });
+    return { chosen: stored?.value ?? "", records: Object.fromEntries(records) } satisfies UnionValue;
+  }
   if (field.type === "repeater") {
     if (field.keyed) return isRecord(value) ? Object.entries(value).map(([key, each]) => enteredRow(field, key, each)) : [];
     return Array.isArray(value) ? value.map((each) => enteredRow(field, "", each)) : [];
@@ -475,6 +542,10 @@ function stored(value: unknown, field: Field, schema: JsonSchema, roots: Roots, 
     const inside = over && overInside(over, field.property);
     return controlRecord(field.model!, every ? field.fields! : shownFields(field.model!, field.fields!, nested, roots, field.groups, inside), nested, roots, { every, over: inside });
   }
+  if (field.type === "union") {
+    const chosen = chosenOfUnion(field, value);
+    return chosen && rowRecord(chosen.record, chosen.row, roots, every);
+  }
   if (field.type === "repeater") {
     const rows = value as RepeatRow[];
     if (!field.keyed) return rows.length > 0 ? rows.map((row) => rowRecord(field, row, roots, every)) : undefined;
@@ -513,7 +584,7 @@ function stored(value: unknown, field: Field, schema: JsonSchema, roots: Roots, 
     return list.length > 0 ? list : undefined;
   }
   if (widget === "checkbox" || widget === "switch") return value === true;
-  if (value === "") return undefined;
+  if (value === "") return field.allowBlank ? value : undefined;
   if (widget === "number" || widget === "slider") return Number(value);
   if (widget === "datetime-local") return new Date(String(value)).toISOString();
   if (widget === "select" || widget === "single-options") return listedOptions(schema).find(({ option }) => option.key === value)?.value;
@@ -536,6 +607,14 @@ export function valuesNow(schema: JsonSchema, fields: Field[], values: EnteredVa
     let now: unknown = value;
     if (value === undefined) continue;
     if (field.type === "object") now = valuesNow(field.model!, field.fields!, value as EnteredValues);
+    else if (field.type === "union") {
+      const chosen = chosenOfUnion(field, value);
+      const held = chosen && valuesNow(chosen.record.model!, chosen.record.fields!, chosen.row.values);
+      if (chosen && held !== chosen.row.values) {
+        const union = value as UnionValue;
+        now = { ...union, records: { ...union.records, [union.chosen]: { ...chosen.row, values: held! } } };
+      }
+    }
     else if (field.type === "repeater") {
       const rows = (value as RepeatRow[]).map((row) => {
         const held = valuesNow(field.model!, field.fields!, row.values);
@@ -566,7 +645,8 @@ export function recordNow(schema: JsonSchema, shown: Field[], values: EnteredVal
 
 /** The record a repeater's row sends: its nested fields' values over the members none enters, kept as read. */
 export function rowRecord(field: Field, row: RepeatRow, roots: Roots, every?: true): Record<string, unknown> {
-  return { ...row.held, ...controlRecord(field.model!, every ? field.fields! : shownFields(field.model!, field.fields!, row.values, roots, field.groups), row.values, roots, { every }) };
+  const shown = every ? field.fields! : shownFields(field.model!, field.fields!, row.values, roots, field.groups, undefined, field.fixed);
+  return { ...row.held, ...controlRecord(field.model!, shown, row.values, roots, { every }), ...field.fixed };
 }
 
 /** The values a form keeps — in the address or a store — for what the fields
@@ -591,6 +671,8 @@ export function sameValues(fields: Field[], a: EnteredValues, b: EnteredValues):
         ? sameValues(field.fields!, a[field.property] as EnteredValues, b[field.property] as EnteredValues)
         : field.type === "repeater"
           ? sameRows(field, a[field.property] as RepeatRow[], b[field.property] as RepeatRow[])
+          : field.type === "union"
+            ? sameChoice(field, a[field.property], b[field.property])
           : field.type === "dateRange"
             ? sameRange(a[field.property] as RangeValue, b[field.property] as RangeValue)
             : JSON.stringify(a[field.property]) === JSON.stringify(b[field.property]),
@@ -602,6 +684,14 @@ const sameRange = (a: RangeValue | undefined, b: RangeValue | undefined): boolea
   const text = (range: RangeValue | undefined) => JSON.stringify(range && [range.held, range.from, range.to, range.timed ? range.instants : null]);
   return text(a) === text(b);
 };
+
+/** Whether two unions hold the same: the same variant and the same in it, what another variant holds aside. */
+function sameChoice(field: Field, a: unknown, b: unknown): boolean {
+  if (a instanceof HeldValue || b instanceof HeldValue) return JSON.stringify(a) === JSON.stringify(b);
+  if ((a as UnionValue).chosen !== (b as UnionValue).chosen) return false;
+  const [first, second] = [chosenOfUnion(field, a), chosenOfUnion(field, b)];
+  return first === undefined || sameRows(first.record, [first.row], [second!.row]);
+}
 
 function sameRows(field: Field, a: RepeatRow[], b: RepeatRow[]): boolean {
   return a.length === b.length && a.every((row, at) => row.key === b[at].key && JSON.stringify(row.held) === JSON.stringify(b[at].held) && sameValues(field.fields!, row.values, b[at].values));
@@ -624,6 +714,10 @@ function holdsUnreadInput(field: Field, value: unknown): boolean {
   if (field.type === "keyValue") return unkeyed(value as EntryRow[]);
   const within = (values: EnteredValues) => field.fields!.some((each) => holdsUnreadInput(each, values[each.property]));
   if (field.type === "object") return within(value as EnteredValues);
+  if (field.type === "union") {
+    const chosen = chosenOfUnion(field, value);
+    return chosen !== undefined && chosen.record.fields!.some((each) => holdsUnreadInput(each, chosen.row.values[each.property]));
+  }
   if (field.type !== "repeater") return false;
   const rows = value as RepeatRow[];
   return (field.keyed === true && unkeyed(rows)) || rows.some((row) => within(row.values));
@@ -724,12 +818,20 @@ export function rereadValues(
     if (!differs(at.before[property], at.now[property])) {
       const held = field.type === "dateRange" ? (values[property] as RangeValue).held : undefined;
       const named = typeof held === "string" && !differs(at.start[property], at.read.record[property]);
-      if (!same) next[property] = named ? { ...(read[property] as RangeValue), held, timed: undefined } : taken[property];
+      if (!same) next[property] = named ? { ...(read[property] as RangeValue), held, timed: undefined } : field.type === "union" ? takenUnion(values[property], taken[property]) : taken[property];
       kept[property] = next[property];
     } else if (same) kept[property] = values[property];
     else if (differs(at.start[property], at.read.record[property])) kept[property] = read[property];
   }
   return { values: next, saved: kept };
+}
+
+/** A union taking what was read: the read variant's record, what the other variants hold kept. */
+function takenUnion(held: unknown, taken: unknown): unknown {
+  if (held instanceof HeldValue || taken instanceof HeldValue) return taken;
+  const { chosen, records } = taken as UnionValue;
+  const kept = (held as UnionValue).records;
+  return { chosen, records: chosen === "" ? kept : { ...kept, [chosen]: records[chosen] } };
 }
 
 /** What was last saved once a write of `sent` succeeded: what it sent of each field changed since `base`, in an object field each nested one, and what a field left alone holds. */
@@ -758,8 +860,9 @@ export function shownFields(
   roots: Roots = {},
   groups: Group[] = [],
   over?: Over,
+  fixed?: Record<string, unknown>,
 ): Field[] {
-  const scope = extendRoots(roots, { values: enteredRecord(schema, fields, values, {}, roots, over) }, { values: schema });
+  const scope = extendRoots(roots, { values: enteredRecord(schema, fields, values, fixed, roots, over) }, { values: schema });
   const hiddenGroups = new Set(groups.filter((group) => !holds(group.visible, scope)).map((group) => group.name));
   return fields.filter((field) => holds(field.visible, scope) && (field.group === undefined || !hiddenGroups.has(field.group)));
 }
@@ -800,6 +903,17 @@ export function nestedHiddenFindings(
           ...nestedHiddenFindings(inner, held, row.values, say, text, roots),
         ];
       });
+    }
+    if (field.type === "union") {
+      const chosen = chosenOfUnion(field, values[field.property]);
+      if (!chosen) return [];
+      const { record: variant, row } = chosen;
+      const inner = shownFields(variant.model!, variant.fields!, row.values, roots, variant.groups, undefined, variant.fixed);
+      const held = rowRecord(variant, row, roots);
+      return [
+        ...hiddenFindings(variant.model!, variant.fields!.filter((each) => !inner.includes(each)), held, say, text),
+        ...nestedHiddenFindings(inner, held, row.values, say, text, roots),
+      ];
     }
     if (field.type !== "object") return [];
     const nested = values[field.property] as EnteredValues;
@@ -860,6 +974,12 @@ export function fieldFindings(
         for (const [place, message] of Object.entries(fieldFindings(field.model!, inner, rowRecord(field, row, roots), row.values, say, roots, undefined, [...prefix, field.property, rowPlace(field, row, at)]))) invalid[place] ??= message;
       });
     }
+    const chosen = field.type === "union" ? chosenOfUnion(field, values[field.property]) : undefined;
+    if (chosen) {
+      const { record: variant, row } = chosen;
+      const inner = shownFields(variant.model!, variant.fields!, row.values, roots, variant.groups, undefined, variant.fixed);
+      for (const [place, message] of Object.entries(fieldFindings(variant.model!, inner, rowRecord(variant, row, roots), row.values, say, roots, undefined, [...prefix, field.property]))) invalid[place] ??= message;
+    }
     if (field.type === "object") {
       const nested = values[field.property] as EnteredValues;
       const inside = over && overInside(over, field.property);
@@ -870,7 +990,11 @@ export function fieldFindings(
   }
   for (const finding of validate(schema, record)) {
     const at = landing(fields, finding.path);
-    if (at) invalid[placeKey([...prefix, ...at])] ??= say(finding.text.key, finding.text.values);
+    if (!at) continue;
+    const place = placeKey([...prefix, ...at]);
+    // A union's `anyOf` says nothing its chosen variant's nested findings have not.
+    if (finding.text.key === "anyOf" && Object.keys(invalid).some((each) => each.startsWith(`${place}/`))) continue;
+    invalid[place] ??= say(finding.text.key, finding.text.values);
   }
   return invalid;
 }
@@ -1297,9 +1421,10 @@ function ObjectInput({ id, field, value, roots, over, errors, ignored, prefix, o
   const { model, fields, groups = [] } = field;
   const inside = over && overInside(over, field.property);
   const reads = useMemo(() => clockBindings([fields!.map((each) => each.visible), groups.map((group) => group.visible)]), [fields, groups]);
-  useClockSite(reads.length > 0, () => shownFields(model!, fields!, value, roots, groups, inside).map((each) => each.property).join("\u0000"));
-  const shown = shownFields(model!, fields!, value, roots, groups, inside);
-  const nested = extendRoots(roots, { values: enteredRecord(model!, shown, value, {}, roots, inside) }, { values: model });
+  const drawn = () => shownFields(model!, fields!, value, roots, groups, inside, field.fixed);
+  useClockSite(reads.length > 0, () => drawn().map((each) => each.property).join("\u0000"));
+  const shown = drawn();
+  const nested = extendRoots(roots, { values: enteredRecord(model!, shown, value, field.fixed, roots, inside) }, { values: model });
   return (
     <Fields
       id={id}
@@ -1315,6 +1440,53 @@ function ObjectInput({ id, field, value, roots, over, errors, ignored, prefix, o
       onChange={(property, next, how, within = []) => onChange(field.property, { ...value, [property]: next }, how, [property, ...within])}
       onCommit={onCommit}
     />
+  );
+}
+
+/** A union field's chooser and the chosen variant's nested fields; a stored variant it does not offer is drawn held. `onChange` takes the union whole, `within` naming the nested field changed at. */
+function UnionInput({ semantics, field, value, declared, roots, errors, ignored, prefix, onChange, onCommit }: Pick<FieldsProps, "roots" | "errors" | "ignored" | "onCommit"> & {
+  semantics: Semantics;
+  field: Field;
+  value: unknown;
+  /** The property as the record declares it. */
+  declared: JsonSchema;
+  prefix: readonly string[];
+  onChange: (next: unknown, how: ChangeKind, within?: string[]) => void;
+}) {
+  useClockPlace([field.label, ...field.variants!.map((variant) => variant.label)]);
+  const text = useText();
+  const say = useSay();
+  if (value instanceof HeldValue) return <HeldValueView id={`${semantics.id}-variant`} value={value} onRemove={() => onChange(emptyEntry(field, declared), "choice")} />;
+  const union = value as UnionValue;
+  const chosen = chosenOfUnion(field, union);
+  return (
+    <>
+      <SelectList
+        {...semantics}
+        id={`${semantics.id}-variant`}
+        label={text(field.label)}
+        part="select"
+        options={field.variants!.map((variant) => ({ key: variant.value, label: text(variant.label) }))}
+        value={union.chosen}
+        placeholder={say("select")}
+        noneLabel={say("none")}
+        onChange={(next) => onChange({ ...union, chosen: next }, "choice")}
+      />
+      {chosen && (
+        <ObjectInput
+          key={union.chosen}
+          id={semantics.id}
+          field={chosen.record}
+          value={chosen.row.values}
+          roots={roots}
+          errors={errors}
+          ignored={ignored}
+          prefix={prefix}
+          onChange={(_property, values, how, within) => onChange({ ...union, records: { ...union.records, [union.chosen]: { ...chosen.row, values: values as EnteredValues } } }, how, within)}
+          onCommit={onCommit}
+        />
+      )}
+    </>
   );
 }
 
@@ -1490,7 +1662,7 @@ function FieldControl({ id, schema, field, values, roots, over, errors, ignored 
     disabled: false,
   };
   const props: ControlProps = { semantics, field, schema: property, roots, value, onChange: set, onType: type, onCommit: commit };
-  const nestedRecord = field.type === "object" || field.type === "repeater" || field.type === "keyValue";
+  const nestedRecord = field.type === "object" || field.type === "repeater" || field.type === "union" || field.type === "keyValue";
   const ownLabel = field.type === "input" && ["checkbox", "switch"].includes(widgetOf(field, property));
   const label = (
     <label data-telo-part="label" id={`${controlId}-label`} htmlFor={controlId}>
@@ -1520,6 +1692,11 @@ function FieldControl({ id, schema, field, values, roots, over, errors, ignored 
             onChange={(rows, how, within) => onChange(field.property, rows, how, within)}
             onCommit={onCommit}
           />
+        </fieldset>
+      ) : field.type === "union" ? (
+        <fieldset data-telo-part="field-group" id={controlId} aria-describedby={semantics.describedBy}>
+          <legend data-telo-part="field-group-label">{name}</legend>
+          <UnionInput semantics={semantics} field={field} value={value} declared={declared} roots={roots} errors={errors} ignored={ignored} prefix={prefix} onChange={(next, how, within) => onChange(field.property, next, how, within)} onCommit={onCommit} />
         </fieldset>
       ) : field.type === "keyValue" ? (
         <fieldset data-telo-part="field-group" aria-describedby={semantics.describedBy}>

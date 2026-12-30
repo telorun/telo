@@ -101,7 +101,7 @@ with:
                     - message:
                         content: >-
                           {"maxDepth":null,"linkSelector":"main a[href]","linkFollow":null,"include":[],"exclude":[],
-                          "pageTypes":[{"name":"article","urls":["/20[0-9][0-9]/"],"selector":null,"handler":"article"}],
+                          "pageTypes":[{"name":"article","urls":["/20[0-9][0-9]/"],"selector":null,"mediaTypes":[],"extraction":"html","namespaces":[],"links":null,"handler":"article"}],
                           "fields":[{"pageType":"article","name":"title","parent":null,"selector":"h1","type":"text","attr":null,"many":false,"nullable":false}]}
                       finish_reason: stop
                   usage: { prompt_tokens: 7, completion_tokens: 3, total_tokens: 10 }

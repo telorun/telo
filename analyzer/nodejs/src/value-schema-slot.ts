@@ -31,6 +31,7 @@ import {
   declarationAtReference,
   declarationContractOf,
   declarationValuesAt,
+  PROJECTION_FROM,
   type DeclarationValue,
   type ProjectionScope,
 } from "./schema-projection.js";
@@ -517,6 +518,17 @@ export function resolveContractValueSchemas(
   const defs: Record<string, any> = { ...(isSchemaNode(root.$defs) ? root.$defs : {}) };
   for (const [type, key] of reached) defs[key] = rebasedType(type as Record<string, any>, key);
   return { ...root, $defs: defs };
+}
+
+/**
+ * A contract as read where the declaration it binds to is known by its kind
+ * alone: each node it derives from that declaration — a projection, or a type a
+ * location of it names — is open, since what it holds is not known here.
+ * Returned by identity where nothing derives.
+ */
+export function withDerivedPartsOpen(schema: Record<string, any>): Record<string, any> {
+  if (schema[PROJECTION_FROM] !== undefined || schema[VALUE_SCHEMA_ANNOTATION] !== undefined) return {};
+  return withSchemaChildren(schema, withDerivedPartsOpen);
 }
 
 const pointerSegment = (key: string): string => key.replace(/~/g, "~0").replace(/\//g, "~1");

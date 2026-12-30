@@ -17,11 +17,12 @@ restrictions:
     reason: "Its controllers import the SDK's `resolveUrl`, `readUrlText` and `writeUrlText`, which an older runtime lacks, so the controller fails to load."
   - requires: { telo: ">=0.101.0" }
     reason: "0.101.0 reads the extraction projection through its `$defs` entry schema and `nested:`, evaluates the `x-telo-eval` inside it and checks `format: css-selector`; 0.100.0 was verified to differ."
+imports: { Codec: ../codec }
 exports:
   kinds: [JsonTree, Selection, Extraction, SafeTree, Markup, PlainText, Markdown, Metadata, MainContent]
   resources: [Node, Parsed, Field, escape, unescape, stripAll, basicFormatting, richContent]
-  # The extraction another module's controller runs over an extraction's
-  # evaluated `fields` (`extractFields`, `isExtraction`, `Field`).
+  # The extraction another module's controller runs over evaluated `fields`
+  # (`createHtmlExtraction`, `extractFields`, `Field`).
   code:
     - specifier: "@telorun/html"
       format: js
@@ -396,7 +397,7 @@ metadata:
     single or repeated, optional or required, and nested records for lists of
     cards or rows. The result is typed from the declared fields, so a misspelled
     field is caught before running.
-extends: Telo.Operation
+extends: Codec.Extraction
 controllers: [pkg:telo/local/js?path=./nodejs/html.mjs&local_path=./nodejs/src/index.ts#Extraction]
 throws:
   codes:

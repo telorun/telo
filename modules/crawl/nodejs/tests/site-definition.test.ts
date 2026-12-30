@@ -24,7 +24,8 @@ const definition: SiteDefinition = {
     {
       name: "article",
       match: { urls: ["/20[0-9][0-9]/"], when: "page.depth > 0" },
-      extract: { fields: { title: { selector: "h1", type: "text" } } },
+      extract: { kind: "Html.Extraction", fields: { title: { selector: "h1", type: "text" } } },
+      links: "record.title == '' ? [] : ['/next']",
       handler: "article",
     },
     { name: "other" },
@@ -50,7 +51,7 @@ describe("a saved site's document", () => {
 
   it("holds every value of the definition at the definition's own pointer", () => {
     const stood = new Set(["/links/filter", "/credential", "/client", "/pageTypes/0/handler"]);
-    const conditions = new Set(["/links/follow", "/pageTypes/0/match/when"]);
+    const conditions = new Set(["/links/follow", "/pageTypes/0/match/when", "/pageTypes/0/links"]);
     for (const [pointer, value] of leaves(definition)) {
       if (stood.has(pointer)) expect(written.has(pointer), pointer).toBe(false);
       else if (conditions.has(pointer)) expect(written.get(pointer), pointer).toEqual({ tag: "!cel", value });
@@ -59,9 +60,9 @@ describe("a saved site's document", () => {
     }
   });
 
-  it("adds only the site's kind and each extraction's kind", () => {
+  it("adds only the site's kind", () => {
     const added = [...written.keys()].filter((pointer) => !leaves(definition).has(pointer));
-    expect(added).toEqual(["/kind", "/pageTypes/0/extract/kind"]);
-    expect([document.kind, (document.pageTypes as any[])[0].extract.kind]).toEqual(["Self.Site", "Html.Extraction"]);
+    expect(added).toEqual(["/kind"]);
+    expect(document.kind).toBe("Self.Site");
   });
 });

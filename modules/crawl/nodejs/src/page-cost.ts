@@ -4,7 +4,7 @@ import { CelCostBudget } from "@telorun/sdk";
 const PAGE_COST = 1_000_000;
 const LINK_COST = 1_000;
 
-/** What `match.when` and `links.follow` of a saved site may cost over one page, together. */
+/** What `match.when`, a page type's `links` and `links.follow` of a saved site may cost over one page, together. */
 export class PageCost {
   private shared = new CelCostBudget(PAGE_COST);
 

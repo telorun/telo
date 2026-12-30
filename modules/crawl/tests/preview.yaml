@@ -3,13 +3,17 @@ metadata:
   name: CrawlPreview
   version: 1.0.0
   description: >-
-    A preview fetches a definition's seed and the pages it keeps, breadth first,
-    paced by the definition's politeness: each page answers its page type, the
-    record read or why not, the links the rules keep and drop, and markup reduced
-    to what selectors read, a file answering none; asked pages are fetched first,
+    A preview fetches a definition's seed and the pages it keeps, one link of
+    each page before the second of any, paced by the definition's politeness:
+    each page answers its media and page type, the record read or why not, the
+    links the rules keep and drop, and an excerpt — the markup selectors read, a
+    JSON answer with its lists and texts shortened and its ids exact, another
+    text as it is, none for a binary file. Asked pages are fetched first,
     robots.txt is honoured, the link filter is never called, every handler's
-    record schema is answered, and a definition naming an unknown key answers its
-    findings and fetches nothing.
+    record schema is answered, a document of another format and failing links are
+    their page's error, and a definition naming an unknown key answers its
+    findings and fetches nothing, as does one naming a request body the crawler
+    does not let through.
 imports:
   Crawl: ../
   Stack:
@@ -154,6 +158,28 @@ with:
         inputs: { path: /manual.pdf }
         returns:
           - { status: 200, content: { application/pdf: { body: "%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n" } } }
+      # A list whose ids are past 2^53, and a text longer than an excerpt shows.
+      - request: { path: /api/articles, method: GET }
+        returns:
+          - status: 200
+            content:
+              application/json:
+                body: !cel >-
+                  bytes('{"total": 5, "articles": [' + range(5).map(i, '{"id": 900719925474099' + string(i) + '}').join(', ') + '], "note": "'
+                    + range(600).map(i, 'n').join('') + '"}')
+      - request: { path: /api/cut, method: GET }
+        returns:
+          - { status: 200, content: { application/json: { body: !cel "bytes('{\"total\": 5, \"arti')" } } }
+      - request: { path: /prices.csv, method: GET }
+        returns:
+          - { status: 200, content: { text/csv: { body: "sku,price\nA1,2\n" } } }
+      # A feed naming its encoding in its prolog alone, and JSON marked UTF-16 by its first bytes alone.
+      - request: { path: /feed.xml, method: GET }
+        returns:
+          - { status: 200, content: { application/xml: { body: !cel "b'<?xml version=\"1.0\" encoding=\"ISO-8859-2\"?><town>\\xa3\\xf3d\\xbc</town>'" } } }
+      - request: { path: /utf16.json, method: GET }
+        returns:
+          - { status: 200, content: { application/json: { body: !cel "b'\\xff\\xfe{\\x00\"\\x00a\\x00\"\\x00:\\x00\"\\x00B\\x01\"\\x00}\\x00'" } } }
       - request: { path: /private, method: GET }
         returns:
           - { status: 200, content: { text/html: { body: "<html><body>private</body></html>" } } }
@@ -167,8 +193,8 @@ steps:
   - name: sampled
     invoke: !ref preview
     inputs:
-      samples: 4
-      maxMarkupLength: 2000
+      samples: 5
+      maxExcerptLength: 2000
       site:
         name: blog
         seeds:
@@ -178,7 +204,7 @@ steps:
         pageTypes:
           - name: article
             match: { urls: ["/20[0-9][0-9]/"] }
-            extract: { fields: { title: { selector: h1, type: text } } }
+            extract: { kind: Html.Extraction, fields: { title: { selector: h1, type: text } } }
             handler: article
   - name: asked
     invoke: !ref preview
@@ -193,17 +219,47 @@ steps:
         pageTypes:
           - name: article
             match: { urls: ["/20[0-9][0-9]/"] }
-            extract: { fields: { title: { selector: h1, type: text } } }
+            extract: { kind: Html.Extraction, fields: { title: { selector: h1, type: text } } }
             handler: article
-  - name: shortMarkup
+  - name: shortExcerpt
     invoke: !ref preview
     inputs:
-      maxMarkupLength: 12
+      maxExcerptLength: 12
       urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/about"]
       site:
         name: blog
         seeds:
           urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"]
+  # An API sampled before any page type exists.
+  - name: api
+    invoke: !ref preview
+    inputs:
+      urls:
+        - !interpolate "http://127.0.0.1:${{ ports.http }}/api/articles"
+        - !interpolate "http://127.0.0.1:${{ ports.http }}/prices.csv"
+        - !interpolate "http://127.0.0.1:${{ ports.http }}/feed.xml"
+        - !interpolate "http://127.0.0.1:${{ ports.http }}/utf16.json"
+      site:
+        name: records
+        seeds:
+          urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/api/articles"]
+  - name: read
+    invoke: !ref preview
+    inputs:
+      urls:
+        - !interpolate "http://127.0.0.1:${{ ports.http }}/api/articles"
+        - !interpolate "http://127.0.0.1:${{ ports.http }}/api/cut"
+        - !interpolate "http://127.0.0.1:${{ ports.http }}/prices.csv"
+      site:
+        name: records
+        seeds:
+          urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/api/articles"]
+        pageTypes:
+          - name: list
+            match: { urls: ["/api/"] }
+            extract: { kind: Json.Extraction, fields: { articles: { pointer: /articles, many: true, fields: { id: { pointer: /id, type: integer } } } } }
+            links: "record.articles.map(a, {'url': '/api/articles/' + string(a.id), 'text': 'one'}) + [{'url': 'mailto:a@acme.example'}]"
+          - { name: prices, match: { mediaTypes: [text/csv] }, links: "['/page/' + string(1 / (page.depth - page.depth))]" }
   - name: unknownKey
     invoke: !ref preview
     inputs:
@@ -212,6 +268,15 @@ steps:
         seeds:
           urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"]
         pageTypes: [{ name: home, handler: page }, { name: other, handler: !cel "'prod' + 'uct'" }]
+  - name: barred
+    invoke: !ref preview
+    inputs:
+      urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/about"]
+      requests: [{ url: !interpolate "http://127.0.0.1:${{ ports.http }}/search", body: { q: x } }]
+      site:
+        name: blog
+        seeds:
+          urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"]
   - name: base
     value: !interpolate "http://127.0.0.1:${{ ports.http }}"
   - name: pages
@@ -226,20 +291,26 @@ steps:
         handlers: !cel "steps.sampled.result.handlers"
         sampled: !cel >-
           steps.sampled.result.samples.map(s, {
-            'url': replace(s.url, steps.base.result, ''), 'status': s.status, 'pageType': s.pageType,
+            'url': replace(s.url, steps.base.result, ''), 'status': s.status, 'mediaType': s.mediaType, 'pageType': s.pageType,
             'record': s.?record.orValue(null), 'error': s.?error.orValue(null),
             'followed': s.followed.map(f, replace(f, steps.base.result, '')), 'dropped': s.dropped,
-            'markup': s.markup})
+            'excerpt': s.excerpt})
         asked: !cel >-
           steps.asked.result.samples.map(s, [replace(s.url, steps.base.result, ''), s.status, s.pageType,
             s.?error.orValue({'pointer': '', 'code': '', 'message': ''}).pointer, s.?error.orValue({'pointer': '', 'code': '', 'message': ''}).code])
-        shortMarkup: !cel "steps.shortMarkup.result.samples.map(s, s.markup)"
+        shortExcerpt: !cel "steps.shortExcerpt.result.samples.map(s, s.excerpt)"
+        api: !cel "steps.api.result.samples.map(s, [s.mediaType, s.pageType, s.excerpt])"
+        read: !cel >-
+          steps.read.result.samples.map(s, [s.mediaType, s.pageType, s.?record.orValue(null), s.followed.map(f, replace(f, steps.base.result, '')), s.dropped,
+            s.?error.orValue({'pointer': '', 'code': '', 'message': ''}).pointer, s.?error.orValue({'pointer': '', 'code': '', 'message': ''}).code])
+        linksCause: !cel "steps.read.result.samples[2].error.message.split(' with ')[1].split(':')[0]"
+        barred: !cel "[steps.barred.result.findings.map(f, [f.pointer, f.code]), size(steps.barred.result.samples)]"
         unknownKey: !cel "[steps.unknownKey.result.findings.map(f, [f.pointer, f.code]), size(steps.unknownKey.result.samples)]"
         fetched: !cel "steps.pages.result.rows.map(r, r.path)"
-        # The first preview's four pages of one host each wait the definition's delay after the one before.
+        # The first preview's five pages of one host each wait the definition's delay after the one before.
         paced: !cel >-
           cel.bind(s, steps.pages.result.rows.map(r, timestamp(r.at)),
-            [0, 1, 2].all(i, s[i + 1] - s[i] >= duration('500ms')))
+            [0, 1, 2, 3].all(i, s[i + 1] - s[i] >= duration('500ms')))
       expected:
         findings: []
         handlers:
@@ -248,28 +319,64 @@ steps:
         sampled:
           - url: /
             status: 200
+            mediaType: text/html
             pageType: null
             record: null
             error: null
             followed: [/2026/launch, /about, /manual.pdf]
             dropped: 2
-            markup: <html><head><title>Blog</title></head><body><main><h1 class="title">Blog</h1><a href="/2026/launch">Launch</a><a href="/about" rel="Author">About</a><a href="/tag/x">Tag</a><a href="https://elsewhere.example/">Out</a><a href="/manual.pdf">Manual</a></main></body></html>
+            excerpt: <html><head><title>Blog</title></head><body><main><h1 class="title">Blog</h1><a href="/2026/launch">Launch</a><a href="/about" rel="Author">About</a><a href="/tag/x">Tag</a><a href="https://elsewhere.example/">Out</a><a href="/manual.pdf">Manual</a></main></body></html>
           - url: /2026/launch
             status: 200
+            mediaType: text/html
             pageType: article
             record: { title: Launch day }
             error: null
             followed: [/2026/roadmap]
             dropped: 0
-            markup: <html><body><main><h1 class="title">Launch day</h1><a href="/2026/roadmap">Roadmap</a></main></body></html>
-          - { url: /about, status: 200, pageType: null, record: null, error: null, followed: [], dropped: 0, markup: <html><body><p id="who">Us</p></body></html> }
-          - { url: /manual.pdf, status: 200, pageType: null, record: null, error: null, followed: [], dropped: 0, markup: null }
+            excerpt: <html><body><main><h1 class="title">Launch day</h1><a href="/2026/roadmap">Roadmap</a></main></body></html>
+          # The one link of the launch comes before the second of the home page.
+          - url: /2026/roadmap
+            status: 200
+            mediaType: text/html
+            pageType: article
+            record: null
+            error:
+              pointer: /site/pageTypes/0/extract/fields/title
+              code: ERR_CRAWL_EXTRACTION_FAILED
+              message: !interpolate "http://127.0.0.1:${{ ports.http }}/2026/roadmap has no value for field 'title' of page type 'article' (selector h1)"
+            followed: []
+            dropped: 0
+            excerpt: <html><body><main><p>Soon</p></main></body></html>
+          - { url: /about, status: 200, mediaType: text/html, pageType: null, record: null, error: null, followed: [], dropped: 0, excerpt: <html><body><p id="who">Us</p></body></html> }
+          - { url: /manual.pdf, status: 200, mediaType: application/pdf, pageType: null, record: null, error: null, followed: [], dropped: 0, excerpt: null }
         asked:
           - [/2026/roadmap, 200, article, /site/pageTypes/0/extract/fields/title, ERR_CRAWL_EXTRACTION_FAILED]
           - [/private, 0, null, "", ERR_CRAWL_PAGE_DISALLOWED]
-        shortMarkup: [<html><body>]
+        shortExcerpt: [<html><body>]
+        api:
+          - - application/json
+            - null
+            - !cel >-
+              '{"total":5,"articles":[{"id":9007199254740990},{"id":9007199254740991},{"id":9007199254740992},"… 2 more"],"note":"'
+                + range(500).map(i, 'n').join('') + '…"}'
+          - [text/csv, null, "sku,price\nA1,2\n"]
+          - [application/xml, null, '<?xml version="1.0" encoding="ISO-8859-2"?><town>Łódź</town>']
+          - [application/json, null, '{"a":"ł"}']
+        read:
+          - - application/json
+            - list
+            - articles: [{ id: 9007199254740990 }, { id: 9007199254740991 }, { id: !cel "9007199254740992" }, … 2 more]
+            - [/api/articles/9007199254740990, /api/articles/9007199254740991, /api/articles/9007199254740992, /api/articles/9007199254740993, /api/articles/9007199254740994]
+            - 1
+            - ""
+            - ""
+          - [application/json, list, null, [], 0, /site/pageTypes/0/extract, ERR_CRAWL_PAGE_MALFORMED]
+          - [text/csv, prices, null, [], 0, /site/pageTypes/1/links, ERR_CRAWL_LINKS_FAILED]
+        linksCause: ERR_EVALUATION_FAILED
+        barred: [[[/requests/0/body, CRAWL_REQUEST_BODY_NOT_ALLOWED]], 0]
         unknownKey: [[[/site/pageTypes/1/handler, UNRESOLVED_REFERENCE]], 0]
-        fetched: [/, /2026/launch, /about, /manual.pdf, /2026/roadmap, /about]
+        fetched: [/, /2026/launch, /2026/roadmap, /about, /manual.pdf, /2026/roadmap, /about]
         paced: true
 ---
 # A directory of its own per execution, for the SQLite stack's ready store.

@@ -1,6 +1,6 @@
 import { InvokeError, integerInput, type InvokeContext, type ResourceContext, type ResourceInstance } from "@telorun/sdk";
 import { newPublicId } from "./crawl-identity.js";
-import { definitionDigest, definitionOf, type Issue, type SiteDefinition } from "./site-definition.js";
+import { definitionDigest, definitionOf, storedDefinition, type Issue, type SiteDefinition } from "./site-definition.js";
 import { ERR_CRAWL_SITE_INVALID } from "./site-judge.js";
 import { isSiteRegistry, type SiteRegistry } from "./site-registry.js";
 import { refusalError, type Refusal } from "./site-runs.js";
@@ -93,7 +93,7 @@ export async function storeRevision(
         }
         if (expected > 0) {
           const [latest] = await tx.revisions({ crawler, site: row.id, revisions: [expected], limit: 1 });
-          if (latest?.digest === digest) return settled(tx, { site: row.id, revision: expected, changed: false });
+          if (latest && definitionDigest(storedDefinition(latest.document)) === digest) return settled(tx, { site: row.id, revision: expected, changed: false });
         }
         await writeRevision(tx, registry, row.id, expected, digest, document, actor);
         return settled(tx, { site: row.id, revision: expected + 1, changed: true });

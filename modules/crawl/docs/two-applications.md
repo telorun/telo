@@ -93,7 +93,7 @@ steps:
         name: blog
         seeds: { urls: ["https://blog.acme.example/"] }
         pageTypes:
-          - { name: post, extract: { fields: { title: { selector: h1, type: text } } }, handler: article }
+          - { name: post, extract: { kind: Html.Extraction, fields: { title: { selector: h1, type: text } } }, handler: article }
   - name: activate
     invoke: { kind: Crawl.ActivateSite, crawler: !ref crawler }
     inputs: { actor: { kind: system, id: onboarding }, name: blog, revision: !cel "steps.save.result.revision" }
@@ -109,7 +109,7 @@ The managing application's `telo check` needs none of the crawler's secrets and 
 
 ## The catalog
 
-Each build of the crawler publishes what it offers saved sites into the site store — its **catalog**: the keys of `handlers`, `linkFilters`, `credentials`, `clients`, `renderers` and `proposers`, each handler's and filter's input and output contract, the digest of the `Crawl.SiteDefinition` schema and the `crawl` version it runs. Its digest names the build. A `Crawl.Worker` publishes it at every pass and `Crawl.CrawlSite` while it drains; it is a lease lapsing 30 s after its last renewal, renewed only once less than half is left, so the writes do not grow with the replicas.
+Each build of the crawler publishes what it offers saved sites into the site store — its **catalog**: the keys of `handlers`, `linkFilters`, `credentials`, `clients`, `renderers` and `proposers`, each handler's and filter's input and output contract, `savedRequestBodies`, the digest of the `Crawl.SiteDefinition` schema and the `crawl` version it runs. Its digest names the build. A `Crawl.Worker` publishes it at every pass and `Crawl.CrawlSite` while it drains; it is a lease lapsing 30 s after its last renewal, renewed only once less than half is left, so the writes do not grow with the replicas.
 
 A saved site is judged against **every live catalog, plus this process's own crawler's** when it runs one; with none live, against the latest published. The first build that refuses it names itself in each issue's message, `(build 3f9a1c2b7d40, crawl 0.3.0) 'article' is not a key of the crawler's handlers (page)`. So during a rollout a key one live build lacks is refused until that build's catalog lapses, and an already saved site naming it reads `invalid` with the issue at its pointer. Verdicts are remembered per definition and catalog.
 

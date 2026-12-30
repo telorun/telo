@@ -117,6 +117,16 @@ function startRecord(
 /** Each kept property's value as compared between entries: its JSON, `""` for none. */
 const keptText = (value: unknown): string => JSON.stringify(value) ?? "";
 
+/** Whether a change's path names a union field, in any variant that has one there. */
+function namesUnion(fields: readonly Field[], [property, ...rest]: readonly string[]): boolean {
+  return fields.some((field) => {
+    if (field.property !== property) return false;
+    if (rest.length === 0) return field.type === "union";
+    const nested = field.type === "union" ? field.variants!.flatMap((variant) => variant.fields) : (field.fields ?? []);
+    return namesUnion(nested, field.type === "repeater" ? rest.slice(1) : rest);
+  });
+}
+
 /**
  * What a form or an action holds while values are entered: the values, the
  * fields drawn now, the record they make, and what is wrong with it — a field's
@@ -252,15 +262,19 @@ export function useRecordEntry(entry: EntrySpec, initial?: Record<string, unknow
     roots: extendRoots(roots, { values: record }, { values: schema }),
     /** The record as it is sent at this moment: a period held by a preset's name is resolved again. */
     recordNow: (): Record<string, unknown> => recordNow(schema, shown, values, roots, over) ?? record,
-    /** Change one field's value — `within` names the nested field an object field changed at; `how` is the field's own, read by the form, not here —: it is touched, and a server's word on it is gone. */
+    /** Change one field's value — `within` names the nested field an object field changed at; `how` is the field's own, read by the form, not here —: it is touched, and a server's word on it is gone. Choosing a union's variant also forgets what was touched or said beneath the union, whose places the other variant's fields take. */
     change(property: string, next: unknown, how?: ChangeKind, within: string[] = []) {
-      const places = [placeKey([property, ...within]), placeKey([property])];
+      const path = [property, ...within];
+      const places = [placeKey(path), placeKey([property])];
+      const chosen = namesUnion(fields, path) ? `${placeKey(path)}/` : undefined;
+      const beneath = (place: string) => chosen !== undefined && place.startsWith(chosen);
       setValues((held) => ({ ...held, [property]: next }));
-      setTouched((held) => (places.every((place) => held.has(place)) ? held : new Set([...held, ...places])));
+      setTouched((held) => (places.every((place) => held.has(place)) && ![...held].some(beneath) ? held : new Set([...[...held].filter((place) => !beneath(place)), ...places])));
       setServed((held) => {
-        if (!places.some((place) => place in held)) return held;
+        const gone = Object.keys(held).filter((place) => places.includes(place) || beneath(place));
+        if (gone.length === 0) return held;
         const rest = { ...held };
-        for (const place of places) delete rest[place];
+        for (const place of gone) delete rest[place];
         return rest;
       });
     },

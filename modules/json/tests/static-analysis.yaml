@@ -1,0 +1,27 @@
+kind: Telo.Application
+metadata:
+  name: JsonStaticAnalysisTest
+  version: 1.0.0
+  description: What `telo check` refuses in a manifest using Json.Extraction.
+imports: { Assert: ../../assert }
+targets:
+  - !ref misspelledField
+  - !ref entryRules
+---
+kind: Assert.Manifest
+metadata: { name: misspelledField }
+source: ./__fixtures__/misspelled-field.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_FIELD, message: "nmae" }
+---
+# A pointer is written and is one, and exactly one of `type` / `fields`.
+kind: Assert.Manifest
+metadata: { name: entryRules }
+source: ./__fixtures__/entry-rules.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: "/fields/both/type is not allowed here" }
+    - { code: SCHEMA_VIOLATION, message: "/fields/neither is missing required property 'type'" }
+    - { code: SCHEMA_VIOLATION, message: "json-pointer" }
+    - { code: SCHEMA_VIOLATION, message: "/fields/unpointed is missing required property 'pointer'" }

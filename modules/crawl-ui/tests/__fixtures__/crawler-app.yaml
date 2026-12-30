@@ -33,7 +33,7 @@ inputType:
           - type: object
             required: [site, issues]
             properties:
-              site: { $ref: "telo:Crawl/SiteDefinition" }
+              site: { type: object, additionalProperties: true }
               issues: { type: array, items: { $ref: "telo:Crawl/Issue" } }
           - { type: "null" }
 outputType:
@@ -52,7 +52,7 @@ outputs:
     pageTypes:
       - name: post
         match: { selector: h1 }
-        extract: { fields: { title: { selector: h1, type: text } } }
+        extract: { kind: Html.Extraction, fields: { title: { selector: h1, type: text } } }
         handler: article
   issues: []
 ---

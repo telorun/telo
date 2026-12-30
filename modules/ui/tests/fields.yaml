@@ -147,7 +147,7 @@ steps:
       actual: !cel "{'fields': steps.full.result.node.fields, 'groups': steps.full.result.node.groups, 'state': steps.full.result.node.state}"
       expected:
         fields:
-          - { type: input, property: title, label: { text: Title, context: null, lang: und, computed: false }, control: auto, description: null, labels: [] }
+          - { type: input, allowBlank: false, property: title, label: { text: Title, context: null, lang: und, computed: false }, control: auto, description: null, labels: [] }
           - type: choice
             property: owner
             label: { text: owner, context: null, lang: und, computed: false }
@@ -202,7 +202,7 @@ steps:
             surface: { type: dialog, size: sm, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
             description: null
             labels: []
-          - { type: input, property: secret, label: { text: secret, context: null, lang: und, computed: false }, control: auto, description: null, labels: [] }
+          - { type: input, allowBlank: false, property: secret, label: { text: secret, context: null, lang: und, computed: false }, control: auto, description: null, labels: [] }
           - { type: input, property: stars, label: { text: stars, context: null, lang: und, computed: false }, control: slider, description: null, labels: [] }
         groups:
           - { name: who, label: { text: Who, context: null, lang: und, computed: false }, description: { text: The people on it., context: null, lang: und, computed: false } }
