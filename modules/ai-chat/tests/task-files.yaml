@@ -180,7 +180,7 @@ steps:
   - { name: table, invoke: !ref recording }
   - name: asked
     invoke: { kind: Chat.StartTurn, conversation: !ref quietChat }
-    inputs: { message: idle, attachments: [] }
+    inputs: { owner: null, message: idle, attachments: [] }
   - name: askedEvents
     invoke: !ref Bench.finished
     inputs: { turn: !cel "steps.asked.result.turn" }
@@ -194,13 +194,13 @@ steps:
     inputs: { conversation: !cel "steps.asked.result.conversation", count: 2 }
   - name: telling
     invoke: { kind: Chat.StartTurn, conversation: !ref quietChat }
-    inputs: { conversation: !cel "steps.asked.result.conversation", message: and, attachments: [] }
+    inputs: { owner: null, conversation: !cel "steps.asked.result.conversation", message: and, attachments: [] }
   - name: told
     invoke: !ref Bench.finished
     inputs: { turn: !cel "steps.telling.result.turn" }
   - name: next
     invoke: { kind: Chat.StartTurn, conversation: !ref quietChat }
-    inputs: { conversation: !cel "steps.asked.result.conversation", message: once more, attachments: [] }
+    inputs: { owner: null, conversation: !cel "steps.asked.result.conversation", message: once more, attachments: [] }
   - name: nextEvents
     invoke: !ref Bench.finished
     inputs: { turn: !cel "steps.next.result.turn" }
@@ -248,13 +248,13 @@ steps:
   - { name: table, invoke: !ref recording }
   - name: asked
     invoke: { kind: Chat.StartTurn, conversation: !ref patientChat }
-    inputs: { message: running, attachments: [] }
+    inputs: { owner: null, message: running, attachments: [] }
   - name: askedEvents
     invoke: !ref Bench.finished
     inputs: { turn: !cel "steps.asked.result.turn" }
   - name: telling
     invoke: { kind: Chat.StartTurn, conversation: !ref patientChat }
-    inputs: { conversation: !cel "steps.asked.result.conversation", message: and, attachments: [] }
+    inputs: { owner: null, conversation: !cel "steps.asked.result.conversation", message: and, attachments: [] }
   - { name: released1, invoke: !ref Bench.release, inputs: { key: running-one, payload: go } }
   - name: ended1
     invoke: !ref Bench.ended
@@ -268,7 +268,7 @@ steps:
     inputs: { turn: !cel "steps.telling.result.turn" }
   - name: next
     invoke: { kind: Chat.StartTurn, conversation: !ref patientChat }
-    inputs: { conversation: !cel "steps.asked.result.conversation", message: once more, attachments: [] }
+    inputs: { owner: null, conversation: !cel "steps.asked.result.conversation", message: once more, attachments: [] }
   - name: nextEvents
     invoke: !ref Bench.finished
     inputs: { turn: !cel "steps.next.result.turn" }

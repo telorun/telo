@@ -58,7 +58,7 @@ metadata: { name: retried }
 steps:
   - name: asked
     invoke: { kind: Chat.StartTurn, conversation: !ref chat }
-    inputs: { message: go, attachments: [] }
+    inputs: { owner: null, message: go, attachments: [] }
   - name: events
     invoke: { kind: Chat.TurnEvents, conversation: !ref chat }
     inputs: { turn: !cel "steps.asked.result.turn" }
@@ -73,7 +73,7 @@ steps:
     try:
       - name: first
         invoke: { kind: Chat.DeleteConversation, conversation: !ref chat }
-        inputs: { id: !cel "steps.asked.result.conversation" }
+        inputs: { owner: null, id: !cel "steps.asked.result.conversation" }
       - name: unexpected
         invoke: { kind: Assert.Equals }
         inputs: { actual: deleted, expected: refused }
@@ -89,7 +89,7 @@ steps:
     inputs: { key: !interpolate "conversation-deletion/${{ steps.asked.result.conversation }}", limit: 0 }
   - name: second
     invoke: { kind: Chat.DeleteConversation, conversation: !ref chat }
-    inputs: { id: !cel "steps.asked.result.conversation" }
+    inputs: { owner: null, id: !cel "steps.asked.result.conversation" }
   - name: left
     invoke: { kind: Sql.Query, connection: !ref db }
     inputs: { sql: !sql "SELECT count(*) AS n FROM ai_conversation_conversations WHERE id = ${{ steps.asked.result.conversation }}" }

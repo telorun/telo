@@ -1,0 +1,17 @@
+kind: Telo.Application
+metadata: { name: ApprovalsWithContext, version: 1.0.0 }
+imports: { Conversation: ../../.. }
+targets:
+  - !ref refused
+---
+kind: Telo.Value
+metadata: { name: checkTurn }
+inputType: !ref Conversation.TurnRequest
+value: true
+---
+kind: Telo.Sequence
+metadata: { name: refused }
+steps:
+  - name: turn
+    invoke: !ref checkTurn
+    inputs: { message: "", attachments: [], messageContext: { product: kettle }, approvals: [{ id: apr_1, approved: true }] }

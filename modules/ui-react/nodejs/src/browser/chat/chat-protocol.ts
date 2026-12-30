@@ -1,6 +1,6 @@
 import { appRelative } from "../address-wire.js";
 import type { Host } from "../host.js";
-import { issuePlace, issueText, problemOf } from "../problem-details.js";
+import { issuePlace, issueText, problemOf, type Issue } from "../problem-details.js";
 import { underMount } from "../renderer-context.js";
 import { findingText, type Say } from "../texts.js";
 import { requestErrorOf, unansweredError } from "../ui-error.js";
@@ -114,6 +114,8 @@ export interface TurnRequest {
   message: string;
   attachments: string[];
   approvals?: { id: string; approved: boolean; reason?: string }[];
+  /** Never beside `approvals`: a resumed turn has no message to attach it to. */
+  messageContext?: Record<string, unknown>;
 }
 
 /** A failed request: the problem's `code` and `detail`, or what the failure stands for. */
@@ -123,6 +125,8 @@ export class ChatFailure extends Error {
     message: string,
     /** Absent when nothing answered. */
     readonly status?: number,
+    /** The findings of a refused request. */
+    readonly issues: readonly Issue[] = [],
   ) {
     super(message);
   }
@@ -144,7 +148,7 @@ export function problemFailure(status: number, body: unknown, say: Say): ChatFai
         return where ? `${where}: ${why}` : why;
       })
       .join("; ");
-    return new ChatFailure(problem.code ?? "ERR_INPUT_INVALID", message, status);
+    return new ChatFailure(problem.code ?? "ERR_INPUT_INVALID", message, status, problem.issues);
   }
   const error = requestErrorOf(status, body, say);
   return new ChatFailure(error.code as string, error.message as string, status);
@@ -190,6 +194,7 @@ const SCHEMAS: Record<string, JsonSchema> = {
       parts: { type: "array", items: { type: "object", required: ["type"], properties: { type: text } } },
     },
   }),
+  latest: page({ type: "object", required: ["id"], properties: { id: text } }),
   attachment: { type: "object", required: ["id", "mediaType", "size"], properties: { id: text, mediaType: text, size: { type: "integer" } } },
   event: { type: "object", required: ["type"], properties: { type: text } },
 };
@@ -281,6 +286,12 @@ export class ChatApi {
   /** One conversation's summary: its latest turn and whether that turn is open. */
   conversation(conversation: string, signal?: AbortSignal): Promise<ConversationSummary> {
     return this.answer(`/conversations/${encodeURIComponent(conversation)}`, "summary", { signal });
+  }
+
+  /** The caller's most recent unarchived conversation; none when they have none. */
+  async latestConversation(signal: AbortSignal): Promise<string | undefined> {
+    const { rows } = await this.answer<Page<{ id: string }>>("/conversations?archived=false&sort=-updatedAt&limit=1", "latest", { signal });
+    return rows[0]?.id;
   }
 
   /** One page of a branch's transcript, newest first. `through` chooses the branch; absent, the latest. */

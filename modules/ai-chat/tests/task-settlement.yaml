@@ -132,7 +132,7 @@ steps:
     inputs: { path: /tmp/telo-ai-chat-task-settlement.jsonl, content: "" }
   - name: asked
     invoke: { kind: Chat.StartTurn, conversation: !ref chat }
-    inputs: { message: go, attachments: [] }
+    inputs: { owner: null, message: go, attachments: [] }
   - name: askedEvents
     invoke: !ref Bench.finished
     inputs: { turn: !cel "steps.asked.result.turn" }
@@ -154,7 +154,7 @@ metadata: { name: givesUp }
 steps:
   - name: asked
     invoke: { kind: Chat.StartTurn, conversation: !ref chat }
-    inputs: { message: go, attachments: [] }
+    inputs: { owner: null, message: go, attachments: [] }
   - name: askedEvents
     invoke: !ref Bench.finished
     inputs: { turn: !cel "steps.asked.result.turn" }

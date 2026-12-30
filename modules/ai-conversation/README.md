@@ -1,9 +1,10 @@
 # AI Conversation
 
-Persists branching chat transcripts for any AI agent consumer. A conversation is a header (title, archived flag, latest turn, version) and a forest of `Ai.Message` entries, each naming its parent, with the background tasks their tool calls started. Editing or regenerating a message appends a sibling and keeps the old branch. This module is the backend-neutral half: the `AiConversation.Store` abstract, seventeen operations over it and the store contract a backend implements. Keep the data with [`ai-conversation-sql`](https://hub.telo.run/module/oci/ghcr.io/telorun/ai-conversation-sql/).
+Persists branching chat transcripts for any AI agent consumer. A conversation is a header (owner, title, archived flag, latest turn, version) and a forest of `Ai.Message` entries, each naming its parent, with the background tasks their tool calls started. Editing or regenerating a message appends a sibling and keeps the old branch. This module is the backend-neutral half: the `AiConversation.Store` abstract, eighteen operations over it and the store contract a backend implements. Keep the data with [`ai-conversation-sql`](https://hub.telo.run/module/oci/ghcr.io/telorun/ai-conversation-sql/).
 
 ## Why use this
 
+- **Conversations have owners** — each belongs to the issuer and subject that started it, or to nobody; `List` answers one owner's, the unowned ones or `all`, and `Transfer` moves everything one owner has to another, as when a visitor signs in.
 - **Branches are kept** — a regenerated reply or an edited first message is a sibling; every row carries `siblings: { position, count, previous, next }`, the same whichever branch it is read through.
 - **A superseded run cannot write** — `turn` is a fencing token. `Append` and `RecordApproval` are refused with `ERR_CONVERSATION_CONFLICT` unless they name the header's current turn; a rename mid-turn does not break it because appends are not conditional on the header version.
 - **Approvals are recorded once** — a gated tool call's decision can be set once, nothing can be appended beneath an undecided approval, and decisions read back with the transcript.
@@ -16,9 +17,10 @@ Persists branching chat transcripts for any AI agent consumer. A conversation is
 | Kind | Role | Purpose |
 | --- | --- | --- |
 | `AiConversation.Store` | Provider (abstract) | Where conversations live. Implemented by a backend. |
-| `AiConversation.Create` | Operation | New conversation, optionally titled. |
+| `AiConversation.Create` | Operation | New conversation of an owner or of none, optionally titled. |
+| `AiConversation.Transfer` | Operation | Move every conversation of one owner to another. |
 | `AiConversation.Read` | Operation | One conversation's header. |
-| `AiConversation.List` | Operation | Headers, most recently active first; filter by title text and archived. |
+| `AiConversation.List` | Operation | One owner's headers, the unowned ones or all, most recently active first; filter by title text and archived. |
 | `AiConversation.Entries` | Operation | One branch, leaf toward root, a page at a time. |
 | `AiConversation.Append` | Operation | Add a message under a parent (or as a root) for a turn. |
 | `AiConversation.Update` | Operation | Title, archived; conditional on the version. |
@@ -49,5 +51,10 @@ connection: !ref db
 ---
 kind: AiConversation.Append
 metadata: { name: append }
+store: !ref store
+---
+# Which conversations a caller means is always written: an owner, null or `all`.
+kind: AiConversation.List
+metadata: { name: everyone }
 store: !ref store
 ```

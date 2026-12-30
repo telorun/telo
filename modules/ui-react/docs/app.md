@@ -14,6 +14,9 @@ An application served from one router of pages. A `Telo.Mount`: list it under an
 | `toaster` | `{ side: bottom, align: end }` | where the application's one [toaster](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) sits: `side` `top` or `bottom` of the viewport and `align` `start`, `center` or `end` along it; below the breakpoint it spans the width at its edge |
 | `router` | required | the [`Ui.Router`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) holding the pages: a `Ui.PageRouter`, written in place or `!ref`, or a library's feature kind — see [Pages](#pages) |
 | `notFound` | | a [`Ui.Page`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) standing in one of the routers, drawn with its layouts for an address no page serves — see [Not found](#not-found) |
+| `frameAncestors` | own origin | the sites besides its own allowed to frame the application: a list of exact origins, or `"*"` — see [Embedding](embedding.md#who-may-frame-the-application) |
+| `visitor` | | `{ issue, claim? }`, the application's routes giving a person who is not signed in a token and claiming what they held — see [Visitors](embedding.md#visitors) |
+| `launcher` | | `{ page, label, icon? }`, a corner button other sites add with one script tag — see [The launcher](embedding.md#the-launcher) |
 
 ## Pages
 
@@ -1322,7 +1325,8 @@ the [layout contract](layouts-abi.md) is replaced the same way, as a whole.
 
 The application adds none. The renderer sends the page's same-origin
 credentials with every request; put a guard on the mount or on the API to
-require them. A 401 or 403 is shown as an `error` node where it happened —
+require them. A framed page's host token, and a visitor's token, travel as
+`Authorization` — see [Embedding](embedding.md#which-requests-carry-the-credential). A 401 or 403 is shown as an `error` node where it happened —
 `ERR_UI_UNAUTHORIZED` / `ERR_UI_FORBIDDEN` — for the page when a document was
 refused, for the one listing, form or call when a collection or an operation
 was. Any other failed request is `ERR_UI_REQUEST_FAILED`, with the HTTP status

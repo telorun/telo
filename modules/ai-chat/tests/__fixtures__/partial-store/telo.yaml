@@ -1,0 +1,31 @@
+# A conversation store written against the contract before `transfer`.
+kind: Telo.Application
+metadata: { name: PartialStoreApp }
+imports:
+  Chat: ../../../
+  Ai: ../../../../ai
+  AiEcho: ../../../../ai/tests/__fixtures__/ai-echo.yaml
+  AiConversation: ../../../../ai-conversation
+  RecordStream: ../../../../record-stream
+  RecordStreamSql: ../../../../record-stream-sql
+  BlobFs: ../../../../blob-fs
+  MediaType: ../../../../media-type
+  SQLite: ../../../../sqlite
+---
+kind: Telo.Definition
+metadata: { name: Store }
+extends: AiConversation.Store
+controllers: [pkg:telo/local/js?path=./partial-store.mjs&local_path=./partial-store.ts#store]
+schema: { type: object, additionalProperties: false }
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Chat.Conversation
+metadata: { name: conversation }
+agent: { kind: Ai.AgentStream, model: { kind: AiEcho.EchoModelStream, accepts: [] } }
+store: { kind: Self.Store, metadata: { name: conversations } }
+journal: { kind: RecordStream.Journal, store: { kind: RecordStreamSql.JournalStore, connection: !ref db }, markerRetention: 1h }
+blobs: { kind: BlobFs.Store, root: /tmp/telo-partial-store }
+detector: { kind: MediaType.Detector }

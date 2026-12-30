@@ -39,7 +39,7 @@ admitted) and ends, and on the timer of [background tasks](#background-tasks); a
 | `chat.exportTranscript` | downloads the transcript as `conversation.md` | always | once the transcript holds a message |
 | `chat.copyTranscript` | writes the transcript's Markdown to the clipboard, announcing `chatCopied` | always | once the transcript holds a message |
 | `chat.stop` | cancels the reply being written | where the spec offers `cancel` | while a reply is written |
-| `chat.newConversation` | removes the conversation parameter from the address with `host.navigate` (a new history entry), or shows a new conversation where the choice lives in memory; with none open, discards the draft | always | while a conversation is open or a message is drafted |
+| `chat.newConversation` | removes the conversation parameter from the address with `host.navigate` (a new history entry), or shows a new conversation where the choice lives in memory; with none open, discards the draft | always | while a conversation is open, a message is drafted, or [the latest one](#the-latest-conversation) is not chosen yet |
 
 A command that is not offered is not drawn; one that cannot run is a disabled
 `command` part. Its `data-command` names it and, for a `Ui.IconButton` given no
@@ -80,7 +80,8 @@ that fits it:
 - **Text** through the [`markdown` renderer](markdown.md). Raw HTML is text, a
   link follows the address rule, and an image is drawn only from an
   app-relative address — an attachment under `basePath` is one; an image at any
-  other origin is drawn as its alt text, because the text is a model's.
+  other origin is drawn as its alt text, because the text is a model's. Under a
+  token, only an attachment is [fetched with it](#attachments-under-a-token).
 - **Reasoning** in a collapsible panel, open while it streams.
 - **Tool calls** as cards with the tool's name and, when `toolDetail` holds, a
   details button showing the arguments and the result. Arguments that form an
@@ -189,6 +190,31 @@ with the addresses its entry gives them. An upload is the
 one request not made with `fetch`, which cannot report the progress of a
 request: it is an `XMLHttpRequest` to the same address.
 
+## Message context
+
+The node's `messageContext` maps each property of the context to a value over
+the page's `query` and `params`, or is `null`. It is read at each send, so an
+edited or regenerated message carries the page's context of that moment, not the
+one it was first sent with. `POST /turns` carries the result as
+`messageContext`:
+
+- a property whose value holds nothing (or fails to evaluate) is left out, and
+  with none left no context is sent;
+- a request carrying `approvals` never has one.
+
+The renderer does not judge the values: the endpoint holds them to the
+conversation's type. A `400` whose every issue points at `/body/messageContext`
+or beneath it is not shown to the person typing, who cannot fix it. The refused
+properties are reported in the browser console and the message is sent once more
+without the context, under a new `idempotency-key`; Try again repeats that second
+request. While the application is loaded, a context equal to the one the
+endpoint last refused is not sent, so one bad value costs one refused request
+and a changed one is sent again. A `400` with any other issue is shown, and
+nothing is resent.
+
+To keep the good properties beside a value the endpoint would refuse, declare the
+same limits on the page's `query`: a value outside them reads as absent.
+
 ## Versions of a message
 
 With `branch`, a message you wrote can be edited and sent again, and a reply
@@ -291,6 +317,52 @@ the conversation's id when its first message is sent. An upload continues after
 the viewer switches away and lands in the draft of the conversation it was
 chosen in.
 
+## The latest conversation
+
+With `conversation: "latest"` the chat reads
+`GET <basePath>/conversations?archived=false&sort=-updatedAt&limit=1` once, as it
+comes into view, and opens the conversation it answers, or stays on a new one
+when there is none. The read goes through `host.fetch`, so it waits for the
+embedding page's token and for a visitor claim under way. Where the application
+declares `visitor` and nobody has been issued a token yet, nothing is read: the
+chat starts new, and viewing it issues nothing.
+
+Until the read answers, the message box takes text and sends nothing, and what
+was typed or attached goes with the conversation that opens. A read that fails is
+shown with Try again, never replaced by a new conversation on its own.
+`chat.newConversation` chooses a new one instead, during the read or after its
+failure; the choice is held in memory until the first message, and the next
+load reads the latest again, which is then that one.
+
+## Attachments under a token
+
+A browser loads media by address and cannot send `Authorization`. While the page
+holds a token (the embedding page's, or a visitor's, see
+[embedding](embedding.md)), the renderer fetches attachments itself:
+
+- images, audio and video are fetched as they come within a viewport of the
+  screen, drawn from object URLs, and released when nothing draws them any more.
+  Each is drawn by the media type its part declares: a type of another kind than
+  the one drawn becomes `application/octet-stream`, and an SVG is drawn from a
+  `data:` URL, whose origin is its own;
+- a file is fetched when it is followed and saved to disk under its name, never
+  opened as a page; the viewer's download saves the picture the same way;
+- a fetch that fails is drawn in place as an error node.
+
+Uploads carry the credential too. A page holding no token, one signed in by
+cookie included, uses plain addresses.
+
+An image a message's Markdown names is fetched the same way only when its
+address, resolved as the browser resolves it, is an attachment of this endpoint:
+`<basePath>/conversations/<id>/attachments/<id>` on this origin. One request
+serves the picture however often it is drawn. While it is read the image shows
+its alt text; where the read fails, the alt text stands in its place and the
+address and the error code are reported in the browser console. Every other
+address a message names is loaded by address, without the credential, because a
+model may have chosen it. So an image served by another protected route is not
+drawn from Markdown: have the tool return it as media, and the endpoint stores
+it as an attachment the chat draws.
+
 ## Following the page
 
 A node whose `conversation` names a parameter shows the conversation its
@@ -308,8 +380,13 @@ address holds in that parameter (`host.location`'s query):
   failure) is drawn in place as an error node with its code and detail and Try
   again, the message box takes nothing, and the parameter is left as it is.
 
-Without `conversation` the choice lives in memory, and a reload starts a new
-conversation. The list of past conversations is not the chat's: a page draws
+With `conversation: "latest"` the chat opens the caller's most recent
+conversation (see [the latest conversation](#the-latest-conversation)).
+
+With `conversation: null` the choice lives in memory, and a reload starts a new
+conversation. `chat.newConversation` shows an empty chat, and its first message
+creates the conversation; the header `ui` draws when none is written offers that
+command, since no address does. The list of past conversations is not the chat's: a page draws
 it as a listing beside the chat, and the transcript is exported or copied as
 Markdown by the header's commands.
 
@@ -321,6 +398,9 @@ conversations, or a query of one, at an invalidated path reads again.
 
 ## When something goes wrong
 
+- A send refused with `401`, or failing with `ERR_UI_HOST_TOKEN_UNAVAILABLE`,
+  puts the message and its files back into the draft, with the error and Try
+  again. A regenerated reply has nothing to put back.
 - A refused request (`data.issues`) is worded with the same validation texts a
   form's findings are; any other problem is shown as an error node with its
   `code` and `detail`, and a problem without a `code` falls back to
@@ -328,7 +408,8 @@ conversations, or a query of one, at an invalidated path reads again.
   `2xx` body the contract refuses is `ERR_UI_RESPONSE_INVALID`. A failed send
   offers Try again, which repeats the send under the same `idempotency-key`, so
   the endpoint starts one turn; a key the endpoint refused as spent (a `409`, or
-  `ERR_IDEMPOTENCY_KEY_CONFLICT`) is replaced by a new one.
+  `ERR_IDEMPOTENCY_KEY_CONFLICT`) is replaced by a new one. A refusal of the
+  [message context](#message-context) alone is not shown.
 - An `error` event is shown in place with its code.
 - A dropped event stream is reopened with `Last-Event-ID` set to the last
   frame's `id`, after a growing pause, and again while frames keep arriving; if

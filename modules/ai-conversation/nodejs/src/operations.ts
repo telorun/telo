@@ -3,6 +3,7 @@ import { mintAttachmentId, mintConversationId, mintEntryId } from "./conversatio
 import {
   ERR_CONVERSATION_MESSAGE_NOT_STORABLE,
 } from "./conversation-errors.js";
+import { sameOwner } from "./conversation-store-contract.js";
 import { holdsBytes, notifiedTasks } from "./message-storable.js";
 import { operation } from "./operation.js";
 
@@ -37,6 +38,7 @@ export const Create = operation("AiConversation.Create", (store, inputs, ctx) =>
   store.create(
     {
       id: inputs.id ?? mintConversationId(),
+      owner: inputs.owner,
       ...(inputs.title === undefined ? {} : { title: inputs.title }),
     },
     ctx,
@@ -50,6 +52,7 @@ export const Read = operation("AiConversation.Read", (store, inputs, ctx) =>
 export const List = operation("AiConversation.List", (store, inputs, ctx) =>
   store.list(
     {
+      owner: inputs.owner,
       ...(inputs.query === undefined ? {} : { query: inputs.query }),
       ...(inputs.archived === undefined ? {} : { archived: inputs.archived === true }),
       direction: inputs.direction === "asc" ? "asc" : "desc",
@@ -58,6 +61,11 @@ export const List = operation("AiConversation.List", (store, inputs, ctx) =>
     },
     ctx,
   ),
+);
+
+/** An owner moved to itself moves nothing, so a repeat answers 0 here too. */
+export const Transfer = operation("AiConversation.Transfer", async (store, inputs, ctx) =>
+  sameOwner(inputs.from, inputs.to) ? { count: 0 } : store.transfer({ from: inputs.from, to: inputs.to }, ctx),
 );
 
 export const Entries = operation("AiConversation.Entries", (store, inputs, ctx) =>

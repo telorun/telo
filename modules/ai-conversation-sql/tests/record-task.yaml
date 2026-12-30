@@ -12,7 +12,7 @@ imports:
 targets:
   - name: conversation
     invoke: { kind: AiConversationSql.Create, store: !ref store }
-    inputs: { title: Bicycles }
+    inputs: { owner: null, title: Bicycles }
   - name: admit
     invoke: { kind: AiConversationSql.Admit, store: !ref store }
     inputs: { conversation: !cel "steps.conversation.result.id", version: !cel "steps.conversation.result.version", turn: trn_1, attachments: [], expiredBefore: !cel "clock.now" }

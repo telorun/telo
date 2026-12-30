@@ -89,7 +89,7 @@ steps:
       - { name: refusedTypeOutcome, value: !cel "error.code + ' ' + error.data.issues.map(i, i.pointer).join(',')" }
   - name: turn
     invoke: { kind: Chat.StartTurn, conversation: !ref chat }
-    inputs: { message: look, attachments: [!cel "steps.stored.result.id"] }
+    inputs: { owner: null, message: look, attachments: [!cel "steps.stored.result.id"] }
   - name: events
     invoke: { kind: Chat.TurnEvents, conversation: !ref chat }
     inputs: { turn: !cel "steps.turn.result.turn" }
@@ -98,17 +98,17 @@ steps:
     inputs: { input: !cel "steps.events.result.output" }
   - name: entries
     invoke: { kind: Chat.ConversationEntries, conversation: !ref chat }
-    inputs: { id: !cel "steps.turn.result.conversation" }
+    inputs: { owner: null, id: !cel "steps.turn.result.conversation" }
   - name: readBack
     invoke: { kind: Chat.GetAttachment, conversation: !ref chat }
-    inputs: { conversation: !cel "steps.turn.result.conversation", id: !cel "steps.stored.result.id" }
+    inputs: { owner: null, conversation: !cel "steps.turn.result.conversation", id: !cel "steps.stored.result.id" }
 
   # Bound to the first conversation: a new one may not send it, and it is not read under another.
   - name: elsewhereAttempt
     try:
       - name: elsewhereTry
         invoke: { kind: Chat.StartTurn, conversation: !ref chat }
-        inputs: { message: mine now, attachments: [!cel "steps.stored.result.id"] }
+        inputs: { owner: null, message: mine now, attachments: [!cel "steps.stored.result.id"] }
       - { name: elsewhereOutcome, value: admitted }
     catch:
       - { name: elsewhereOutcome, value: !cel "error.code + ' ' + error.data.issues.map(i, i.pointer).join(',')" }
@@ -117,7 +117,7 @@ steps:
     inputs: { content: !include-bytes __fixtures__/dot.png, declaredMediaType: image/png }
   - name: theirTurn
     invoke: { kind: Chat.StartTurn, conversation: !ref chat }
-    inputs: { message: mine, attachments: [!cel "steps.theirs.result.id"] }
+    inputs: { owner: null, message: mine, attachments: [!cel "steps.theirs.result.id"] }
   - name: theirEvents
     invoke: { kind: Chat.TurnEvents, conversation: !ref chat }
     inputs: { turn: !cel "steps.theirTurn.result.turn" }
@@ -128,7 +128,7 @@ steps:
     try:
       - name: wrongReadTry
         invoke: { kind: Chat.GetAttachment, conversation: !ref chat }
-        inputs: { conversation: !cel "steps.theirTurn.result.conversation", id: !cel "steps.stored.result.id" }
+        inputs: { owner: null, conversation: !cel "steps.theirTurn.result.conversation", id: !cel "steps.stored.result.id" }
       - { name: wrongReadOutcome, value: read }
     catch:
       - { name: wrongReadOutcome, value: !cel "error.code" }
@@ -136,7 +136,7 @@ steps:
   # Named again by its own conversation, as a resend does.
   - name: resend
     invoke: { kind: Chat.StartTurn, conversation: !ref chat }
-    inputs: { conversation: !cel "steps.turn.result.conversation", message: again, attachments: [!cel "steps.stored.result.id"] }
+    inputs: { owner: null, conversation: !cel "steps.turn.result.conversation", message: again, attachments: [!cel "steps.stored.result.id"] }
   - name: resendEvents
     invoke: { kind: Chat.TurnEvents, conversation: !ref chat }
     inputs: { turn: !cel "steps.resend.result.turn" }
@@ -151,12 +151,12 @@ steps:
     inputs: { path: scratch-attachments, recursive: true }
   - name: deleted
     invoke: { kind: Chat.DeleteConversation, conversation: !ref chat }
-    inputs: { id: !cel "steps.turn.result.conversation" }
+    inputs: { owner: null, id: !cel "steps.turn.result.conversation" }
   - name: goneAttempt
     try:
       - name: goneTry
         invoke: { kind: Chat.GetAttachment, conversation: !ref chat }
-        inputs: { conversation: !cel "steps.turn.result.conversation", id: !cel "steps.stored.result.id" }
+        inputs: { owner: null, conversation: !cel "steps.turn.result.conversation", id: !cel "steps.stored.result.id" }
       - { name: goneOutcome, value: still stored }
     catch:
       - { name: goneOutcome, value: !cel "error.code" }
@@ -167,7 +167,7 @@ steps:
     inputs: { path: scratch-attachments, recursive: true }
   - name: theirsKept
     invoke: { kind: Chat.GetAttachment, conversation: !ref chat }
-    inputs: { conversation: !cel "steps.theirTurn.result.conversation", id: !cel "steps.theirs.result.id" }
+    inputs: { owner: null, conversation: !cel "steps.theirTurn.result.conversation", id: !cel "steps.theirs.result.id" }
   - name: check
     invoke: { kind: Assert.Equals }
     inputs:
@@ -235,7 +235,7 @@ steps:
     try:
       - name: lateTry
         invoke: { kind: Chat.StartTurn, conversation: !ref briefChat }
-        inputs: { message: too late, attachments: [!cel "steps.unsent.result.id"] }
+        inputs: { owner: null, message: too late, attachments: [!cel "steps.unsent.result.id"] }
       - { name: lateOutcome, value: admitted }
     catch:
       - { name: lateOutcome, value: !cel "error.code + ' ' + error.data.issues.map(i, i.pointer).join(',')" }

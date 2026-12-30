@@ -152,6 +152,7 @@ messages:
   chatBranchNext: "Sonraki sürüm"
   chatBranchPosition: "{$position} / {$total}"
   chatExport: "Markdown olarak dışa aktar"
+  chatNewConversation: "Yeni sohbet"
   chatReasoning: "Akıl yürütme"
   chatThinking: "Düşünüyor…"
   chatShowDetails: "Ayrıntıları göster"

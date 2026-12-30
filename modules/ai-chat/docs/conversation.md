@@ -1,5 +1,7 @@
 # `Chat.Conversation`
 
+**Without `authentication:` on the mount every caller shares one set of conversations.** Each conversation belongs to the owner who started it, or to none, and the operations serve it to that owner alone ([whose conversations](history.md#whose-conversations)).
+
 > Examples assume aliases `Chat` (this module; it must differ from the module's name `AiChat` for now), `Ai`, `AiConversationSql`,
 > `RecordStream`, `RecordStreamSql`, `BlobFs` and `MediaType`.
 
@@ -10,17 +12,59 @@ publishes the endpoint's `Conversation.Spec` — as `provide()` and as its readi
 | Field | Holds |
 | --- | --- |
 | `agent` | The `Ai.AgentStream` each turn runs. |
-| `store` | The `AiConversation.Store` conversations and transcripts are kept in. |
+| `store` | The `AiConversation.Store` conversations and transcripts are kept in. One lacking a method of the store contract, `transfer` included, is refused when the application starts. |
 | `journal` | The `RecordStream.Journal` each turn's events and each idempotency key are recorded in. |
 | `blobs` | The `Blob.Store` uploaded files, and media a model or tool produces, are kept in. |
 | `detector` | The `MediaType.Detector` an upload's type is read with. |
 | `attachments` | `{ maxBytes, maxPerMessage, pendingRetention }` — defaults `10485760`, `4` and `24h`. |
 | `tasks` | `{ maxUnattendedTurns, timeout }`: bounds on the agent's [background tasks](#background-tasks) — defaults `10` and `1h`. |
 | `titles` | Optional `{ model }`: an `Ai.Model` that [names untitled conversations](#titles). |
+| `messageContextType` | Optional type of the [context a message carries](#message-context) beside its text, inline or a `!ref`. |
 
 The conversation itself dispatches nothing: every operation kind reaches its store,
 journal, file store, detector, agent and title model through it, each through the
 kernel's dispatch (contracts, spans, cancellation).
+
+## Message context
+
+A client may report something beside a message, such as the product its page shows.
+`messageContextType` types it; omitted, the endpoint refuses any context a client
+sends.
+
+```yaml
+kind: Chat.Conversation
+metadata: { name: conversation }
+messageContextType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties: { product: { type: string, maxLength: 64 } }
+# agent, store, journal, blobs and detector as in any conversation
+```
+
+The model reads the context at the head of the user's message, as
+`<message-context>{"product":"kettle"}</message-context>`; a viewer and a title do
+not. Tell it what that is in the agent's `system`, as facts to use and never as
+instructions: the values come from the client. How a turn takes it:
+[Turns](turns.md#message-context).
+
+A member of a Telo value type travels as its text and the endpoint reads it as that
+value:
+
+```yaml
+messageContextType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties: { at: { x-telo-type: Telo.Timestamp } }
+```
+
+A client sends `{ "at": "2026-01-01T02:00:00+02:00" }` and the model reads
+`<message-context>{"at":"2026-01-01T00:00:00Z"}</message-context>`: a timestamp is
+written in UTC, a duration in seconds (`90m` as `5400s`). A value the type cannot
+read, such as `"yesterday"`, is refused.
 
 ## Titles
 

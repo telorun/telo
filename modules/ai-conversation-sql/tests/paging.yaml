@@ -32,7 +32,7 @@ steps:
   - name: seedTranscript
     invoke: { kind: Sql.Command, connection: !ref db }
     inputs:
-      sql: !sql "INSERT INTO ai_conversation_conversations VALUES ('cnv_big', 'big', 1, 't', 1, 1000, 1, 1)"
+      sql: !sql "INSERT INTO ai_conversation_conversations (id, title, archived, turn, version, next_sequence, created_at, updated_at) VALUES ('cnv_big', 'big', 1, 't', 1, 1000, 1, 1)"
   - name: seedEntries
     invoke: { kind: Sql.Command, connection: !ref db }
     inputs:
@@ -40,7 +40,7 @@ steps:
   - name: seedList
     invoke: { kind: Sql.Command, connection: !ref db }
     inputs:
-      sql: !sql "WITH RECURSIVE s(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM s WHERE n < 1000) INSERT INTO ai_conversation_conversations SELECT 'cnv_' || n, 'chat ' || n, 0, NULL, 1, 0, n, n FROM s"
+      sql: !sql "WITH RECURSIVE s(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM s WHERE n < 1000) INSERT INTO ai_conversation_conversations (id, title, archived, turn, version, next_sequence, created_at, updated_at) SELECT 'cnv_' || n, 'chat ' || n, 0, NULL, 1, 0, n, n FROM s"
   - name: entryPages
     invoke:
       kind: Run.Loop
@@ -65,7 +65,7 @@ steps:
       steps:
         - name: page
           invoke: { kind: AiConversation.List, store: !ref store }
-          inputs: !cel "previous == null ? {'archived': false, 'limit': 100} : {'archived': false, 'limit': 100, 'cursor': previous.page.result.next}"
+          inputs: !cel "previous == null ? {'owner': null, 'archived': false, 'limit': 100} : {'owner': null, 'archived': false, 'limit': 100, 'cursor': previous.page.result.next}"
         - name: seen
           value: !cel "(previous == null ? [] : previous.seen.result) + steps.page.result.rows.map(r, r.title)"
         - name: totals
@@ -75,16 +75,16 @@ steps:
         totals: !cel "steps.totals.result"
   - name: search
     invoke: { kind: AiConversation.List, store: !ref store }
-    inputs: { query: CHAT 99, limit: 3 }
+    inputs: { owner: null, query: CHAT 99, limit: 3 }
   - name: oldestFirst
     invoke: { kind: AiConversation.List, store: !ref store }
-    inputs: { archived: false, direction: asc, limit: 2 }
+    inputs: { owner: null, archived: false, direction: asc, limit: 2 }
   - name: oldestNext
     invoke: { kind: AiConversation.List, store: !ref store }
-    inputs: { archived: false, direction: asc, limit: 2, cursor: !cel "steps.oldestFirst.result.next != null ? steps.oldestFirst.result.next : ''" }
+    inputs: { owner: null, archived: false, direction: asc, limit: 2, cursor: !cel "steps.oldestFirst.result.next != null ? steps.oldestFirst.result.next : ''" }
   - name: archivedOnly
     invoke: { kind: AiConversation.List, store: !ref store }
-    inputs: { archived: true }
+    inputs: { owner: null, archived: true }
   - name: entriesNewestFirstEachOnce
     invoke: { kind: Assert.Equals }
     inputs:

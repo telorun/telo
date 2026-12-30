@@ -1,0 +1,76 @@
+kind: Telo.Application
+metadata:
+  name: ChatWidgetOnTheShopPageTest
+  version: 1.0.0
+  description: >-
+    Runs `examples/chat-widget`: the shop's product page loads the chat's
+    launcher with the product and a token function, the launcher script is
+    served, and the chat's pages may be framed by their own origin and the shop
+    alone.
+imports:
+  App: ../../../modules/app
+  HttpClient: ../../../modules/http-client
+  Assert: ../../../modules/assert
+variables:
+  # The DIRECTORY each run's state goes in, anchored at the working directory;
+  # a run keeps its own subdirectory, since a database outlives the test.
+  stateRoot:
+    env: CHAT_WIDGET_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports:
+  chat: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  shop: { env: TELO_TEST_SHOP_PORT, protocol: http, default: 0 }
+targets: [!ref test]
+---
+kind: HttpClient.Client
+metadata: { name: browser }
+throwOnHttpError: false
+maxRedirects: 0
+---
+kind: HttpClient.Request
+metadata: { name: visit }
+client: !ref browser
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ../telo.yaml
+    variables:
+      stateDir: !cel "variables.stateRoot.joinPath('chat-widget-' + uuidv4())"
+    secrets: { anthropicApiKey: test-key }
+    needs:
+      visitorKeyWrap: { key: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA }
+      shopKeyWrap: { key: EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE }
+    ports: { http: !cel "ports.chat", shop: !cel "ports.shop" }
+targets: [!ref app]
+steps:
+  - name: product
+    invoke: !ref visit
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.shop }}/"
+      responseType: text
+  - name: launcher
+    invoke: !ref visit
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.chat }}/_telo/ui/launcher.js?product=kettle"
+      responseType: text
+  - name: framed
+    invoke: !ref visit
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.chat }}/?product=kettle"
+      responseType: text
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        launcherTag: !cel "steps.product.result.body.contains('src=\"http://127.0.0.1:' + string(ports.chat) + '/_telo/ui/launcher.js?product=kettle\"') && steps.product.result.body.contains('data-token-provider=\"getChatToken\"')"
+        launcher: !cel "[steps.launcher.result.status, steps.launcher.result.body.contains('Chat with us')]"
+        frameAncestors: !cel "steps.framed.result.headers['content-security-policy']"
+      expected:
+        launcherTag: true
+        launcher: [200, true]
+        frameAncestors: !interpolate "frame-ancestors 'self' http://127.0.0.1:${{ ports.shop }} http://localhost:${{ ports.shop }}"

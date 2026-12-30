@@ -1,0 +1,16 @@
+units:
+  modules/ai-conversation: Added
+body: >-
+  Every conversation has an `owner`, and `AiConversation.Transfer` moves all of one
+  owner's conversations to another, answering `{ count }`.
+
+
+  - Breaking: `Create` and `List` require `owner`; write `{ issuer, subject }`, `null`
+  for none, or `all` on `List` for every conversation
+
+  - Breaking: a store must implement `transfer({ from, to })` and take the owner in
+  `create` and `list`; one without `transfer` is refused at boot with
+  `ERR_REF_UNRESOLVED`
+
+  - `AiConversation.Header` names its `owner`, and `AiConversation.Owner` is the shape
+  to type one with

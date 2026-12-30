@@ -10,7 +10,8 @@ screen that draws one agree on it without depending on each other.
 - **`Conversation.Conversation`** — abstract `Telo.Provider`: a conversation
   endpoint. A kind extending it publishes a `Conversation.Spec` as its reading
   (`operations` — `branch`, `cancel` — and `attachments` when it takes any), so a
-  client draws only the controls the endpoint offers.
+  client draws only the controls the endpoint offers. Its `messageContextType`,
+  optional, types the context a message carries beside its text.
 - **`Conversation.conversations`** — the `DataModel.Collection` over
   `ConversationSummary` that `GET /conversations` speaks: filters `title`
   `contains` and `archived` `eq`, sort `updatedAt`. A page lists conversations

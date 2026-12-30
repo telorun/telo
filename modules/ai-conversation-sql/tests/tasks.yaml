@@ -26,6 +26,7 @@ inputType:
 steps:
   - name: created
     invoke: { kind: AiConversationSql.Create, store: !ref store }
+    inputs: { owner: null }
   - name: admitted
     invoke: { kind: AiConversationSql.Admit, store: !ref store }
     inputs: { conversation: !cel "steps.created.result.id", version: 1, turn: trn_1, attachments: [], expiredBefore: !cel "timestamp('1970-01-01T00:00:00Z')" }

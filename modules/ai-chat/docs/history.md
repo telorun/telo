@@ -1,16 +1,24 @@
 # Conversations and attachments
 
+**Without `authentication:` on the mount every caller shares one set of conversations.** Each operation below serves the conversations of the `owner` it is given.
+
 > Examples assume this module is imported as `Chat` (the module is named `AiChat`, and the alias must differ from that for now).
+
+## Whose conversations
+
+A conversation belongs to an owner, `{ issuer, subject }` (`AiConversation.Owner`), or to none. `StartTurn`, `CancelTask`, `ListConversations`, `ReadConversation`, `ConversationEntries`, `UpdateConversation`, `DeleteConversation` and `GetAttachment` require `owner` — an owner, or `null` for the conversations without one — and judge it once, on the conversation's header. Someone else's answers the not-found code each has for an absent one. Work with no caller takes none: a turn's own writes, background tasks, the turns the server starts, titles and expiry.
+
+An application that serves everyone's, such as a support team behind its own staff check, lists them through the store with `AiConversation.List` (`owner: all`), where each header names its owner, and hands that owner to these operations. `ListConversations` takes no `all`. `AiConversation.Transfer` moves one owner's conversations to another, as when a visitor signs in: their files go with them, a reply being written goes on, and a repeat moves nothing.
 
 ## Reading and changing conversations
 
 | Kind | Input | Output | Codes |
 | --- | --- | --- | --- |
-| `ListConversations` | `titleContains?`, `archived?` (absent lists both), `sort?` (`updatedAt` or `-updatedAt`, the default), `limit?` (1–100, 25), `cursor?` | `ConversationPage` | `ERR_CONVERSATION_CURSOR_INVALID` (store) |
-| `ReadConversation` | `id` | `ConversationSummary` with `tasks` | `ERR_CONVERSATION_NOT_FOUND` |
-| `ConversationEntries` | `id`, `through?`, `limit?`, `cursor?` | `EntryPage` | `ERR_CONVERSATION_NOT_FOUND`, `ERR_CONVERSATION_ENTRY_NOT_FOUND` (store) |
-| `UpdateConversation` | `id`, `title?` / `archived?` | `ConversationSummary` | `ERR_CONVERSATION_NOT_FOUND`, `ERR_CONVERSATION_CONFLICT` |
-| `DeleteConversation` | `id` | `{}` | `ERR_CONVERSATION_NOT_FOUND` |
+| `ListConversations` | `owner`, `titleContains?`, `archived?` (absent lists both), `sort?` (`updatedAt` or `-updatedAt`, the default), `limit?` (1–100, 25), `cursor?` | `ConversationPage` | `ERR_CONVERSATION_CURSOR_INVALID` (store) |
+| `ReadConversation` | `id`, `owner` | `ConversationSummary` with `tasks` | `ERR_CONVERSATION_NOT_FOUND` |
+| `ConversationEntries` | `id`, `owner`, `through?`, `limit?`, `cursor?` | `EntryPage` | `ERR_CONVERSATION_NOT_FOUND`, `ERR_CONVERSATION_ENTRY_NOT_FOUND` (store) |
+| `UpdateConversation` | `id`, `owner`, `title?` / `archived?` | `ConversationSummary` | `ERR_CONVERSATION_NOT_FOUND`, `ERR_CONVERSATION_CONFLICT` |
+| `DeleteConversation` | `id`, `owner` | `{}` | `ERR_CONVERSATION_NOT_FOUND` |
 
 - A summary's `running` is judged by the journal: true only while a read of the
   latest turn's key, after its stale-writer rule, finds it open.
@@ -19,7 +27,8 @@
   a turn. Reading settles a task whose replica died and lists it no more.
 - An entry maps from the stored row: `id`, `parent`, `turn`, `siblings` as stored;
   `role`, `parts` and `toolCalls` from the message, each tool call carrying
-  `approval: { id, decision }` when it needed one. A tool message is an assistant
+  `approval: { id, decision }` when it needed one. A user message's
+  [context](turns.md#message-context) is no part of its entry. A tool message is an assistant
   entry with `parts: []` and `toolResults: [{ id, result }]`, `result` what the model
   was told. A call that started a background task carries
   `task: { id, toolCallId, name, state, startedAt, endedAt }`, with `result` — media
@@ -63,9 +72,10 @@ too large — is `ERR_INPUT_INVALID` at `/content`, naming the type or the bound
 
 ### `Chat.GetAttachment`
 
-Input `{ conversation, id }` (an `att_…` id); output `{ content, mediaType, size }`,
+Input `{ conversation, id, owner }` (an `att_…` id); output `{ content, mediaType, size }`,
 `content` the stored bytes as a stream. A file the conversation does not hold —
-unknown, pending, deleted, or another conversation's — is
+unknown, pending, deleted, or another conversation's, and every file of another
+owner's conversation — is
 `ERR_CONVERSATION_ATTACHMENT_NOT_FOUND` with `data: { attachment }`. So is a file
 whose record was read but whose bytes were not there when they were read: a delete
 and an expiry pass landed in between, or the file is one a turn produced whose bytes

@@ -27,7 +27,11 @@ metadata:
     refused where it is written, whatever alias `ui` is imported under: an
     entry module's own reference fails the load's analysis (`telo run` exits
     1), and no check at run time repeats it, so only a dependency's reference
-    reaches a running application, where its link is answered at delivery.
+    reaches a running application, where its link is answered at delivery. A
+    launcher naming a page with a variable in its path, and a `frameAncestors`
+    entry that is no exact origin, are refused too, the first at the start
+    where the page's kind writes its path through `base:`, a computed entry when
+    the application is created.
 imports: { Probe: ./__fixtures__/probe, Run: ../../run, Assert: ../../assert }
 targets:
   - !ref computedChildren
@@ -68,6 +72,10 @@ targets:
   - !ref unroutedPageCount
   - !ref unroutedPageAlias
   - !ref unroutedPageAliasCount
+  - !ref launcherParameterized
+  - !ref launcherParameterizedAtStart
+  - !ref frameAncestorEntry
+  - !ref frameAncestorComputed
 ---
 kind: Assert.Manifest
 metadata: { name: computedChildren }
@@ -402,3 +410,33 @@ steps:
     inputs:
       actual: !cel "steps.check.result.codes"
       expected: [RESOURCE_RULE_VIOLATED, RESOURCE_RULE_VIOLATED, RESOURCE_RULE_VIOLATED]
+---
+kind: Assert.Manifest
+metadata: { name: launcherParameterized }
+source: ./__fixtures__/invalid/launcher-parameterized/telo.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: "UiReact.App/support: opens a page whose path has the variable `topic`, which the launcher cannot fill. Name a page with a fixed path."
+---
+# A path the page's kind writes through `base:` is seen only when the server starts.
+kind: Assert.Manifest
+metadata: { name: launcherParameterizedAtStart }
+source: ./__fixtures__/invalid/launcher-parameterized-base/telo.yaml
+expect: { errors: [], runFails: "[ERR_UI_LAUNCHER_PAGE_HAS_PARAMETERS]" }
+---
+kind: Assert.Manifest
+metadata: { name: frameAncestorEntry }
+source: ./__fixtures__/invalid/frame-ancestor-entry/telo.yaml
+expect:
+  errors:
+    - code: SCHEMA_VIOLATION
+      message: 'UiReact.App/support: /frameAncestors/0 must match pattern "^https?://[a-z0-9.-]+(:[0-9]+)?$"'
+---
+# A computed entry is refused when the application is created.
+kind: Assert.Manifest
+metadata: { name: frameAncestorComputed }
+source: ./__fixtures__/invalid/frame-ancestor-computed/telo.yaml
+expect:
+  errors: []
+  runFails: 'frameAncestors /0 must match pattern "^https?://[a-z0-9.-]+(:[0-9]+)?$"'

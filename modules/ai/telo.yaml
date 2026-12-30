@@ -222,12 +222,14 @@ schema:
         image, audio, video or file.
     kind:
       description: >-
-        Marks a text part an agent wrote, so history is not read as a person's
-        words: `text-tool-result` is the result of a text call it ran,
-        `task-notification` the end of a background task. Requires `toolCallId`,
-        and a notification `taskId`.
+        Marks a text part that is not a person's words, so history is not read as
+        theirs: `text-tool-result` is the result of a text call an agent ran,
+        `task-notification` the end of a background task, `message-context` what
+        a client reported beside the message, stored ahead of the person's text.
+        The first two require `toolCallId`, a notification also `taskId`;
+        `message-context` carries neither.
       type: string
-      enum: [text-tool-result, task-notification]
+      enum: [text-tool-result, task-notification, message-context]
     toolCallId:
       type: string
       minLength: 1
@@ -240,15 +242,16 @@ schema:
   # its types and requires `type`, so a part is judged by the branch it plainly is.
   # A part a model produces forbids `cacheBreakpoint` with a `false` property, so
   # the finding names the key.
-  # `kind`, `toolCallId` and `taskId` mark a text part only; a mark names its
-  # call, and a notification — nothing else — its task.
+  # `kind`, `toolCallId` and `taskId` mark a text part only; an agent's mark
+  # names its call, a notification — nothing else — its task, and a message
+  # context neither.
   dependencies:
     kind:
-      required: [toolCallId]
       properties: { type: { const: text } }
       anyOf:
-        - { required: [kind, taskId], properties: { kind: { const: task-notification } } }
-        - { required: [kind], properties: { kind: { const: text-tool-result }, taskId: false } }
+        - { required: [kind, toolCallId, taskId], properties: { kind: { const: task-notification } } }
+        - { required: [kind, toolCallId], properties: { kind: { const: text-tool-result }, taskId: false } }
+        - { required: [kind], properties: { kind: { const: message-context }, toolCallId: false, taskId: false } }
     toolCallId: { properties: { type: { const: text } } }
     taskId: { required: [kind], properties: { type: { const: text } } }
   anyOf:

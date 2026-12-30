@@ -13,12 +13,16 @@ import {
   type Size,
   type View,
 } from "./media-viewer-zoom.js";
+import { ErrorNode, Loading } from "./nodes.js";
 import { useSay } from "./texts.js";
+import type { ErrorSpec } from "./ui-error.js";
 
 /** One picture the viewer steps through. */
 export interface MediaItem {
-  /** Where the picture is read from, and the link to its original. */
-  src: string;
+  /** Where the picture is read from, and the link to its original; absent while it is on its way. */
+  src?: string;
+  /** Why the picture could not be read. */
+  failure?: ErrorSpec;
   /** The file's name, which names the picture. */
   name: string;
 }
@@ -194,17 +198,23 @@ export function MediaViewer({ items, index, onIndex, onClose }: { items: readonl
           onPointerCancel={up}
           onDoubleClick={doubleClick}
         >
-          <img
-            key={item.src}
-            data-telo-part="media-viewer-image"
-            ref={picture}
-            src={item.src}
-            alt={item.name}
-            draggable={false}
-            decoding="async"
-            referrerPolicy="no-referrer"
-            style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}
-          />
+          {item.src !== undefined ? (
+            <img
+              key={item.src}
+              data-telo-part="media-viewer-image"
+              ref={picture}
+              src={item.src}
+              alt={item.name}
+              draggable={false}
+              decoding="async"
+              referrerPolicy="no-referrer"
+              style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}
+            />
+          ) : item.failure ? (
+            <ErrorNode error={item.failure} />
+          ) : (
+            <Loading />
+          )}
         </div>
         <div data-telo-part="media-viewer-toolbar">
           {total > 1 && (
@@ -229,10 +239,12 @@ export function MediaViewer({ items, index, onIndex, onClose }: { items: readonl
           <button data-telo-part="media-viewer-zoom-in" data-size={buttonStep} type="button" aria-label={say("mediaZoomIn")} onClick={() => zoomTo(view.scale * ZOOM_STEP)}>
             +
           </button>
-          <a data-telo-part="media-viewer-download" href={item.src} download={item.name} target="_blank" rel="noopener noreferrer">
-            <Icon name="export" />
-            {say("mediaDownload", { name: item.name })}
-          </a>
+          {item.src !== undefined && (
+            <a data-telo-part="media-viewer-download" href={item.src} download={item.name} target="_blank" rel="noopener noreferrer">
+              <Icon name="export" />
+              {say("mediaDownload", { name: item.name })}
+            </a>
+          )}
         </div>
       </div>
       <button data-telo-part="surface-close" data-size={buttonStep} type="button" aria-label={say("close")} onClick={onClose}>

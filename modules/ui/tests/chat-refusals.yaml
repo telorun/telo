@@ -12,13 +12,17 @@ metadata:
     replaced, `fill` on a menu item, its roots read outside it, an unknown command
     or summary field, a command chain to a non-command — are each found before
     anything runs and refused again when an importer runs; a command node
-    holding a fixed value is refused when the chat resolves its header.
+    holding a fixed value is refused when the chat resolves its header. A
+    message context with a misspelt key or a wrongly typed value, or over a
+    conversation declaring no type for one, is refused before anything runs.
 imports: { Assert: ../../assert }
 targets:
   - !ref buttons
   - !ref iconFormat
   - !ref retired
   - !ref parameterName
+  - !ref messageContext
+  - !ref timestampContext
   - !ref starter
   - !ref headerKeys
   - !ref headerKeysTitleAtRuntime
@@ -146,3 +150,22 @@ kind: Assert.Manifest
 metadata: { name: parameterName }
 source: ./__fixtures__/chat-parameter-name/telo.yaml
 expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: timestampContext }
+source: ./__fixtures__/chat-timestamp-context/telo.yaml
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: messageContext }
+source: ./__fixtures__/invalid/chat-message-context/telo.yaml
+expect:
+  errors:
+    - code: SCHEMA_VIOLATION
+      message: "`children[0].source.conversation.messageContextType`: / must NOT have additional properties ('prodcut' is not allowed)"
+    - code: SCHEMA_VIOLATION
+      message: "`children[1].source.conversation.messageContextType`: /product must be string"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "sends a message context, but the conversation it talks to declares no type for one. Add `messageContextType:` to the conversation, or remove this one."
+    - code: CEL_TYPE_ERROR
+      message: "'query.at' is a string with no format; the field takes a string of format date-time."

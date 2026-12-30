@@ -76,8 +76,11 @@ component takes a per-use choice of which images it draws: by default any that
 passes the address rule above, and for the [chat's transcript](chat.md) only
 those at an app-relative address — an attachment under the endpoint's
 `basePath` is one — while an image at any other origin is drawn as its alt
-text, since the text is a model's and not the author's. The component ABI
-exposes no Markdown to custom components.
+text, since the text is a model's and not the author's. Its holder may also
+decide how one of those images is read, as the chat does for an
+[attachment under a token](chat.md#attachments-under-a-token); any other use of
+Markdown loads every image by address. The component ABI exposes no Markdown to
+custom components.
 
 ## Styling
 

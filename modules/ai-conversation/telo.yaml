@@ -6,17 +6,17 @@ metadata:
   license: MIT
   categories: [AI, Storage]
   description: >-
-    Persists branching chat transcripts for any AI agent: create, list, search
-    and archive conversations, append messages to a branch, and read a branch
-    back a page at a time. Editing or regenerating a message keeps the old
+    Persists branching chat transcripts for any AI agent, private to the user
+    who owns each: create, list, search, transfer and archive conversations,
+    append messages to a branch, and read a branch back a page at a time. Editing or regenerating a message keeps the old
     branch as a sibling, a turn-id fence stops a superseded run from writing,
     uploaded files belong to the conversation that first sends them, and
     background tool runs are recorded with their outcome.
 requires: { telo: ">=0.148.0" }
 imports: { Ai: ../ai }
 exports:
-  kinds: [Store, Create, Read, List, Entries, Append, Update, Admit, Delete, RecordApproval, RegisterAttachment, ReadAttachment, ExpireAttachments, ForgetAttachments, CreateTask, SettleTask, ReadTask, PendingTasks]
-  resources: [Header, Approval, Siblings, EntryRow, Attachment, Task]
+  kinds: [Store, Create, Transfer, Read, List, Entries, Append, Update, Admit, Delete, RecordApproval, RegisterAttachment, ReadAttachment, ExpireAttachments, ForgetAttachments, CreateTask, SettleTask, ReadTask, PendingTasks]
+  resources: [Owner, Header, Approval, Siblings, EntryRow, Attachment, Task]
   # The store contract a backend implements, its coded errors and the id minting.
   # Optional for a backend: a store is recognised by its methods.
   code:
@@ -32,8 +32,8 @@ kind: Telo.Abstract
 metadata:
   name: Store
   description: >-
-    A durable store of conversations: each has a header (title, archived flag,
-    latest turn, version), a branching transcript of messages, the files it holds
+    A durable store of conversations: each has a header (owner, title, archived
+    flag, latest turn, version), a branching transcript of messages, the files it holds
     and its background tasks. Writes are guarded: a rename or an admission is
     conditional on the header version, an append on the turn that is current, a
     tool-call approval is decided once, a task ends once, and a file is bound to
@@ -41,17 +41,32 @@ metadata:
 extends: Telo.Provider
 ---
 kind: Telo.JsonSchema
+metadata: { name: Owner }
+schema:
+  type: object
+  additionalProperties: false
+  required: [issuer, subject]
+  properties:
+    issuer: { type: [string, "null"], description: "Who vouches for the subject; null for one the application identifies itself." }
+    subject: { type: string, description: The person or service within that issuer. }
+---
+kind: Telo.JsonSchema
 metadata: { name: Header }
 schema:
   type: object
   additionalProperties: false
-  required: [id, title, archived, turn, version, createdAt, updatedAt]
+  required: [id, owner, title, archived, turn, version, createdAt, updatedAt]
   properties:
     id: { type: string, description: "The conversation id: cnv_ and 22 base-62 characters." }
+    owner:
+      description: Whose conversation it is; null when it has no owner.
+      anyOf:
+        - { type: "null" }
+        - { $ref: "telo:AiConversation/Owner" }
     title: { type: [string, "null"] }
     archived: { type: boolean }
     turn: { type: [string, "null"], description: The latest admitted turn id; null before the first. }
-    version: { type: integer, minimum: 1, description: Changes with every Update; the guard of the next one. }
+    version: { type: integer, minimum: 1, description: Changes with every Update and every change of owner; the guard of the next Update. }
     createdAt: { x-telo-type: Telo.Timestamp }
     updatedAt: { x-telo-type: Telo.Timestamp, description: Moves with every Update and every Append. }
 ---
@@ -162,7 +177,7 @@ kind: Telo.Definition
 metadata:
   name: Create
   description: >-
-    Starts a conversation with an optional title and returns its header: version 1, not archived, no turn admitted yet. The id is minted unless the caller supplies one, and a supplied id that already exists answers that conversation's header unchanged, so a retried create makes one conversation.
+    Starts a conversation of an owner, or of none, with an optional title and returns its header: version 1, not archived, no turn admitted yet. The id is minted unless the caller supplies one, and a supplied id that already exists answers that conversation's header unchanged, so a retried create makes one conversation.
 extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai-conversation.mjs&local_path=./nodejs/src/index.ts#Create]
 throws:
@@ -175,7 +190,13 @@ inputType:
   schema:
     type: object
     additionalProperties: false
+    required: [owner]
     properties:
+      owner:
+        description: Whose conversation it is; null for one without an owner.
+        anyOf:
+          - { type: "null" }
+          - { $ref: "telo:AiConversation/Owner" }
       title: { type: string }
       id:
         type: string
@@ -190,6 +211,44 @@ schema:
     store:
       title: Store
       description: The store the conversation is created in.
+      x-telo-ref: { kind: Self.Store, use: dependency }
+---
+kind: Telo.Definition
+metadata:
+  name: Transfer
+  description: >-
+    Moves every conversation of one owner to another, with its files, in one write, and returns how many moved. Repeating it moves none, and a reply being written goes on. Used when someone who chatted anonymously signs in.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/ai-conversation.mjs&local_path=./nodejs/src/index.ts#Transfer]
+throws:
+  codes:
+    ERR_CONVERSATION_UNAVAILABLE:
+      description: >-
+        The storage could not be reached or failed. Retryable.
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [from, to]
+    properties:
+      from: { $ref: "telo:AiConversation/Owner" }
+      to: { $ref: "telo:AiConversation/Owner" }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [count]
+    properties: { count: { type: integer, minimum: 0, description: How many conversations moved. } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [store]
+  properties:
+    store:
+      title: Store
+      description: The store whose conversations are moved.
       x-telo-ref: { kind: Self.Store, use: dependency }
 ---
 kind: Telo.Definition
@@ -229,7 +288,7 @@ kind: Telo.Definition
 metadata:
   name: List
   description: >-
-    Pages through conversations ordered by last activity, newest first unless ascending is asked for, optionally filtered by a text found in the title (case-insensitive) and by whether they are archived. Without an archived filter both are listed. Returns the rows, the number of matches and the cursor of the next page.
+    Pages through the conversations of one owner, those without an owner, or all of them, ordered by last activity, newest first unless ascending is asked for, optionally filtered by a text found in the title (case-insensitive) and by whether they are archived. Without an archived filter both are listed. Returns the rows, the number of matches and the cursor of the next page.
 extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai-conversation.mjs&local_path=./nodejs/src/index.ts#List]
 throws:
@@ -245,7 +304,14 @@ inputType:
   schema:
     type: object
     additionalProperties: false
+    required: [owner]
     properties:
+      owner:
+        description: "Whose conversations are listed: an owner, null for those without one, or `all` for every conversation."
+        anyOf:
+          - { type: "null" }
+          - { $ref: "telo:AiConversation/Owner" }
+          - { type: string, const: all }
       query: { type: string, description: "Lists only conversations whose title contains this text, ignoring case." }
       archived: { type: boolean, description: True lists only archived conversations and false only active ones; absent lists both. }
       direction: { enum: [asc, desc], default: desc, description: The order of last activity; a cursor is valid only for the direction it was read in. }

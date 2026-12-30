@@ -70,7 +70,7 @@ metadata: { name: turn }
 steps:
   - name: start
     invoke: { kind: Chat.StartTurn, conversation: !ref chat }
-    inputs: { message: hi, attachments: [] }
+    inputs: { owner: null, message: hi, attachments: [] }
   - name: events
     invoke: { kind: Chat.TurnEvents, conversation: !ref chat }
     inputs: { turn: !cel "steps.start.result.turn" }
@@ -89,7 +89,7 @@ steps:
           event: { type: turn-end, reason: stop, usage: { inputTokens: 3, outputTokens: 2, totalTokens: 5 } }
   - name: entries
     invoke: { kind: Chat.ConversationEntries, conversation: !ref chat }
-    inputs: { id: !cel "steps.start.result.conversation" }
+    inputs: { owner: null, id: !cel "steps.start.result.conversation" }
   - name: checkEntries
     invoke: { kind: Assert.Equals }
     inputs:
@@ -119,7 +119,7 @@ steps:
         root: null
   - name: summary
     invoke: { kind: Chat.ReadConversation, conversation: !ref chat }
-    inputs: { id: !cel "steps.start.result.conversation" }
+    inputs: { owner: null, id: !cel "steps.start.result.conversation" }
   - name: checkSummary
     invoke: { kind: Assert.Equals }
     inputs:

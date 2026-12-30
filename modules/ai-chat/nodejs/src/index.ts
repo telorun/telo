@@ -2,6 +2,7 @@
 export * as ConversationController from "./conversation-controller.js";
 export * as CapabilitiesController from "./capabilities-controller.js";
 export * as TurnRunnerController from "./turn-runner-controller.js";
+export * as TurnRequestDecoderController from "./turn-request-decoder-controller.js";
 export * as EventReaderController from "./event-reader-controller.js";
 export * as ConversationListerController from "./conversation-lister-controller.js";
 export * as EntryReaderController from "./entry-reader-controller.js";

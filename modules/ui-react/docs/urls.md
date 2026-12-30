@@ -293,7 +293,8 @@ browser refuses is reported in the console and the choice stays in memory.
 
 ## The shell
 
-One HTML document, the same for every page: the cascade layer order, an
+Answered with `Content-Security-Policy: frame-ancestors …`, `'self'` and each
+entry of `frameAncestors`, or `*` — see [Embedding](embedding.md). One HTML document, the same for every page: the cascade layer order, an
 import map, and the renderer's script. It holds no content: it shows a spinner
 for as long as its root is empty, and the renderer draws nothing until the
 application's stylesheets have loaded — or, after five seconds, without them —
@@ -303,6 +304,16 @@ gives `react`, `react/jsx-runtime`, `react-dom`, `react-dom/client`,
 `@telorun/ui-react` and `@telorun/cel` — the running telo's own CEL engine, the
 one that checked the application's expressions — each one content-addressed URL, and maps a file two
 entries share onto a single address, so the page holds one React and one host.
+
+## The launcher script
+
+`<mount>/_telo/ui/launcher.js`, served where the application declares
+`launcher:` and 404 without. One script holding the label in the request's
+negotiated language, the sites `frameAncestors` lists, the page's address, the
+glyph and the custom properties of the theme, the request's token set and the
+application's stylesheets, in that order. It is sent `private, no-cache` with a
+strong `ETag`, so it is revalidated on every load. See
+[The launcher](embedding.md#the-launcher).
 
 ## The application document
 
@@ -326,9 +337,13 @@ entries share onto a single address, so the page holds one React and one host.
   },
   "compactBelow": "40rem",
   "fallbackSurface": { "type": "dialog", "size": "md", "modal": true, "dismiss": { "escape": true, "outside": true, "closeButton": true } },
-  "buttonSize": "md"
+  "buttonSize": "md",
+  "visitor": { "issue": "/api/visitor", "claim": "/api/account/claim" }
 }
 ```
+
+`visitor` is present where the application declares it — see
+[Visitors](embedding.md#visitors).
 
 `lang` is present unless the negotiated language is `und` (the application declares none and serves no other). `timeZone` is the zone
 the server resolved for the request, always present: the zone every time is drawn in, and the

@@ -4,6 +4,8 @@ import { ViewerContext, type Viewer } from "./current-location.js";
 import { PageHostContext } from "./destination.js";
 import { BUILT_IN, ControlsContext, loadControls, type ControlsField, type EffectiveControls } from "./effective-controls.js";
 import { HostContext, NodeDrawingContext, HostStore } from "./host.js";
+import { openInNewTab } from "./framed-links.js";
+import { HOST_TOKEN_UNAVAILABLE, readEmbedding, type Embedding, type VisitorAddresses } from "./identity.js";
 import { DrawnNodes } from "./placed-nodes.js";
 import { anchorMove } from "./link-address.js";
 import { matchPage } from "./page-route.js";
@@ -54,6 +56,8 @@ interface AppDocument {
   buttonSize: "xs" | "sm" | "md" | "lg" | "xl";
   /** Where the application's toaster sits; bottom and end when not given. */
   toaster?: ToasterPlacement;
+  /** The application's visitor routes; absent when it declares none. */
+  visitor?: VisitorAddresses;
 }
 
 export interface AppProps {
@@ -64,6 +68,10 @@ export interface AppProps {
   /** What a renderer newer than this one calls for. */
   reload?: () => void;
   loadModule?: RendererEnvironment["loadModule"];
+  /** What frames the page; the window's own surroundings when not given. */
+  embedding?: Embedding;
+  /** Where the page reports what its reader cannot fix — a refused message context, an unreadable image of a reply, a failed claim or renewal; the console when not given. */
+  report?: (message: string) => void;
 }
 
 /** How long a stylesheet may hold the first drawing back before the page is
@@ -121,8 +129,8 @@ export function App(props: AppProps) {
  * fetches the application document once and a page document per page, follows
  * the address bar, and re-fetches when the server says it may have changed.
  */
-function Application({ prefix, bundle, reload = () => window.location.reload(), loadModule }: AppProps) {
-  const store = useMemo(() => new HostStore(prefix), [prefix]);
+function Application({ prefix, bundle, reload = () => window.location.reload(), loadModule, embedding, report }: AppProps) {
+  const store = useMemo(() => new HostStore(prefix, undefined, embedding ?? readEmbedding(), report && { report }), [prefix]);
   // The one window-drop of this application, listening only while a file field is drawn.
   const fileDrops = useMemo(() => new FileDrops(), []);
   const host = useSyncExternalStore(store.subscribe, store.snapshot);
@@ -232,6 +240,8 @@ function Application({ prefix, bundle, reload = () => window.location.reload(), 
         const accepted = accept(fetched);
         if (!current || !accepted) return;
         held.current.app = accepted;
+        // Before anything it holds is drawn, so no request goes ahead of the claim.
+        store.identity.configure(accepted.visitor);
         setApp(accepted);
       },
       (error) => current && setFailure(errorSpec(error, "ERR_UI_REQUEST_FAILED")),
@@ -321,6 +331,15 @@ function Application({ prefix, bundle, reload = () => window.location.reload(), 
     };
   }, [app, declared]);
 
+  // Framed, a link this application does not serve opens in a new tab. On the
+  // document, so it sees what no handler nearer the link took.
+  useEffect(() => {
+    if (!store.framed) return;
+    const listen = (event: globalThis.MouseEvent) => openInNewTab(event, prefix, base.pages, (href) => store.leave(href));
+    document.addEventListener("click", listen);
+    return () => document.removeEventListener("click", listen);
+  }, [store, prefix, base.pages]);
+
   /** A plain click on an anchor to a page this application declares moves the
    *  page without leaving it. Anything else is the browser's. */
   const followAnchor = (event: MouseEvent) => {
@@ -389,7 +408,23 @@ function Application({ prefix, bundle, reload = () => window.location.reload(), 
           <main data-telo-part="main" data-fill={fill}>
             <div data-telo-part="page" data-state={state} data-width={width} data-fill={fill}>
               {failure ? (
-                <ErrorNode error={failure} />
+                <>
+                  <ErrorNode error={failure} />
+                  {/* Before the application's texts, so in English like the failure itself. */}
+                  {!app && failure.code === HOST_TOKEN_UNAVAILABLE && (
+                    <button
+                      data-telo-part="retry"
+                      type="button"
+                      onClick={() => {
+                        store.identity.retryLoad();
+                        setFailure(undefined);
+                        setRefreshes((count) => count + 1);
+                      }}
+                    >
+                      Try again
+                    </button>
+                  )}
+                </>
               ) : !app || !arranged ? (
                 <Loading />
               ) : !declared ? (

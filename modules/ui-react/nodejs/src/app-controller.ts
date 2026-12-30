@@ -29,16 +29,20 @@ import {
   type PageInstance,
   type RouterInstance,
   type ApplicationDefaults,
+  iconAsset,
+  isIcon,
 } from "@telorun/ui";
 import abi from "./contract/abi.json" with { type: "json" };
 import layoutsContract from "./contract/layouts.json" with { type: "json" };
-import { AssetStore, entryAssets, type AssetRef } from "./asset-store.js";
+import { AssetStore, entryAssets, sha256Hex, type AssetRef } from "./asset-store.js";
 import { CONTROL_MECHANICS, mechanicsFileName } from "./browser/controls/mechanics.js";
 import { matchPage } from "./browser/page-route.js";
 import { HostedNodes, type SpecNode } from "./component-abi.js";
 import { holdsCurrent, servedDocument, SPEC_VERSION } from "./documents.js";
 import { EventStreams } from "./event-streams.js";
 import { headerReads, unionReads, varyHeader, type HeaderReads } from "./header-reads.js";
+import { launcherScript, type LauncherConfig } from "./launcher-script.js";
+import { customProperties } from "./launcher-styles.js";
 import { RouteTable, type RoutedPage } from "./route-table.js";
 import { shellHtml } from "./shell.js";
 import type { ProvidedTheme } from "./theme-controller.js";
@@ -71,6 +75,12 @@ export type AppResource = RuntimeResource & {
   router: unknown;
   /** The page drawn for an address no page serves, one a router holds. */
   notFound?: unknown;
+  /** The sites besides the application's own allowed to frame it. */
+  frameAncestors?: "*" | string[] | null;
+  /** The application's visitor routes, app-relative. */
+  visitor?: { issue: string; claim?: string | null } | null;
+  /** A corner button for other sites, opening `page` in a window. */
+  launcher?: { page: unknown; label: TextRecord; icon?: unknown } | null;
 };
 
 interface Providing<T> {
@@ -124,6 +134,8 @@ interface InLanguage {
   /** Each page's title in the language; none for a page without one. */
   pageTitles: (Translated | undefined)[];
   texts: KeyedTexts;
+  /** The launcher's label in the language; none without a launcher. */
+  launcherLabel?: string;
   /** Translates a text the application document carries. */
   translate(record: TextRecord): Translated;
 }
@@ -146,12 +158,26 @@ interface Started {
   hosted: HostedNodes<InvokeContext>;
   /** The stylesheet of each of the application's token sets, by instance. */
   tokens: Map<unknown, string>;
+  /** What the launcher script is served from; none without a launcher. */
+  launcher?: Launcher;
   /** Stylesheets every request gets, before and after its token set's. */
   leading: string[];
   trailing: string[];
   /** What the application document says of the controls: each built-in's
    *  mechanics stylesheet by control, and the sets replacing built-ins. */
   controls: { stylesheets: Record<string, string>; sets: { module: string; exports: string[] }[] };
+}
+
+/** What every launcher script of the application holds, whatever the request. */
+interface Launcher {
+  /** The page the window shows, under the mount. */
+  page: string;
+  icon?: string;
+  ancestors: LauncherConfig["ancestors"];
+  /** The custom properties of the theme, of each token set and of the application's stylesheets. */
+  theme: string;
+  tokens: Map<unknown, string>;
+  trailing: string;
 }
 
 /** A page's title as a document member: absent for a page that has none. */
@@ -212,6 +238,9 @@ export class UiReactApp {
             reply.raw.destroy();
           }
         });
+        if (started.launcher) {
+          scope.get("/_telo/ui/launcher.js", (request, reply) => this.serveLauncher(started, requestScope, request, reply));
+        }
         scope.get("/_telo/ui/assets/:digest/*", (request, reply) => this.serveAsset(started, request, reply));
         scope.setNotFoundHandler((request, reply) => this.serveShell(started, mount, requestScope, request, reply));
       },
@@ -261,8 +290,13 @@ export class UiReactApp {
 
     const serveFont = (name: string, format: { mediaType: string }, bytes: Uint8Array) =>
       urlOf(store.addBytes(name, format.mediaType, Buffer.from(bytes)));
-    const tokensSheet = (tokens: ProvidedTokens, name: string, owner: string) =>
-      urlOf(store.addBytes(name, "text/css", Buffer.from(tokensStylesheet(tokens, owner, serveFont))));
+    // What the launcher takes its colours from: the same sheets, in the same order.
+    const launched = { theme: "", tokens: new Map<unknown, string>(), trailing: "" };
+    const tokensSheet = (tokens: ProvidedTokens, name: string, owner: string, collect: (css: string) => void) => {
+      const css = tokensStylesheet(tokens, owner, serveFont);
+      collect(customProperties(css));
+      return urlOf(store.addBytes(name, "text/css", Buffer.from(css)));
+    };
     /** A stylesheet placed in a layer: served as it is, and named in the
      *  document by a stylesheet importing it into the layer. */
     const layered = (layer: string, ref: AssetRef) =>
@@ -284,9 +318,11 @@ export class UiReactApp {
       for (const control of set.implements) replaced.add(control);
     }
     const themeSheets: string[] = [];
-    if (theme.tokens !== undefined) themeSheets.push(tokensSheet(theme.tokens, "theme-tokens.css", theme.owner));
+    if (theme.tokens !== undefined) themeSheets.push(tokensSheet(theme.tokens, "theme-tokens.css", theme.owner, (css) => (launched.theme += css)));
     for (const file of theme.stylesheets) {
-      themeSheets.push(layered("telo.theme", store.addBytes(basename(file), "text/css", await store.bytesOf(file))));
+      const bytes = await store.bytesOf(file);
+      launched.theme += customProperties(bytes.toString("utf8"));
+      themeSheets.push(layered("telo.theme", store.addBytes(basename(file), "text/css", bytes)));
     }
 
     const tokens = new Map<unknown, string>();
@@ -295,13 +331,15 @@ export class UiReactApp {
       const provided = await this.ctx
         .resolveRef(instance, provides<ProvidedTokens>, () => `'tokens' of ${this.owner}`, "Ui.DesignTokens")
         .provide();
-      tokens.set(instance, tokensSheet(provided, "tokens.css", this.owner));
+      tokens.set(instance, tokensSheet(provided, "tokens.css", this.owner, (css) => launched.tokens.set(instance, css)));
     }
 
     const leading = [...stylesheets[RENDERER].map(urlOf), ...setSheets, ...themeSheets];
     const trailing: string[] = [];
     for (const file of this.resource.stylesheets ?? []) {
-      trailing.push(urlOf(store.addBytes(basename(file), "text/css", await store.bytesOf(file))));
+      const bytes = await store.bytesOf(file);
+      launched.trailing += customProperties(bytes.toString("utf8"));
+      trailing.push(urlOf(store.addBytes(basename(file), "text/css", bytes)));
     }
     // Each built-in control's mechanics, served on its own and named per
     // control — except a control the theme's sets replace.
@@ -310,6 +348,8 @@ export class UiReactApp {
       if (replaced.has(control)) continue;
       controlStylesheets[control] = urlOf(store.addBytes(mechanicsFileName(control), "text/css", Buffer.from(css as string)));
     }
+
+    const launcher = await this.launcher(store, launched);
 
     const bundle = modules[RENDERER].digest;
     const importMap: Record<string, string> = {};
@@ -334,10 +374,79 @@ export class UiReactApp {
       ...(notFound === undefined ? {} : { notFound }),
       hosted,
       tokens,
+      ...(launcher === undefined ? {} : { launcher }),
       leading,
       trailing,
       controls: { stylesheets: controlStylesheets, sets },
     };
+  }
+
+  /** The launcher's page, glyph and sites, resolved once. */
+  private async launcher(store: AssetStore, styles: Pick<Launcher, "theme" | "tokens" | "trailing">): Promise<Launcher | undefined> {
+    const declared = this.resource.launcher;
+    if (declared == null) return undefined;
+    const instance = this.ctx.resolveRef(declared.page, isPage, () => `'launcher.page' of ${this.owner}`, "Ui.Page");
+    const page = this.routes.routed(instance);
+    if (page === undefined) {
+      throw new RuntimeError(
+        "ERR_UI_PAGE_UNROUTED",
+        `${this.owner}: 'launcher.page' names a page no router of the application holds. Add the page to a router the application reaches.`,
+      );
+    }
+    if (page.address.includes("{")) {
+      throw new RuntimeError(
+        "ERR_UI_LAUNCHER_PAGE_HAS_PARAMETERS",
+        `${this.owner}: 'launcher.page' opens a page at '${page.address}', whose variables the launcher cannot fill. Name a page with a fixed path.`,
+      );
+    }
+    let icon: string | undefined;
+    if (declared.icon != null) {
+      const where = `'launcher.icon' of ${this.owner}`;
+      const file = await this.ctx.resolveRef(declared.icon, isIcon, () => where, "Ui.Icon").provide();
+      const { asset } = await iconAsset(file, this.owner, "launcher.icon");
+      // Carried in the script: a mask loaded from another origin needs CORS the files are not served with.
+      icon = `data:${asset.mediaType};base64,${(await store.bytesOf(file.file)).toString("base64")}`;
+    }
+    const allowed = this.resource.frameAncestors ?? [];
+    return {
+      page: page.address,
+      ...(icon === undefined ? {} : { icon }),
+      ancestors: allowed === "*" ? "*" : allowed.map((origin) => new URL(origin).origin),
+      ...styles,
+    };
+  }
+
+  /** The script other sites load, in the request's language and token set. */
+  private serveLauncher(started: Started, requestScope: RequestScope<FastifyRequest> | undefined, request: FastifyRequest, reply: FastifyReply) {
+    const launcher = started.launcher!;
+    const tag = this.languageOf(request, requestScope);
+    const language = this.inLanguage(started, tag);
+    const chosen = this.chosenTokens(request, requestScope);
+    const script = launcherScript({
+      label: language.launcherLabel!,
+      ...(tag === "und" ? {} : { lang: tag }),
+      ancestors: launcher.ancestors,
+      page: launcher.page,
+      ...(launcher.icon === undefined ? {} : { icon: launcher.icon }),
+      styles: launcher.theme + (chosen === undefined ? "" : launcher.tokens.get(chosen.tokens)) + launcher.trailing,
+      compactBelow: this.resource.compactBelow ?? "40rem",
+    });
+    const digest = sha256Hex(script);
+    this.addVary(reply, started.vary.app);
+    reply.header("cache-control", "private, no-cache").header("etag", `"${digest}"`);
+    if (holdsCurrent(request.headers["if-none-match"], digest)) return reply.code(304).send();
+    return reply.type("text/javascript; charset=utf-8").send(script);
+  }
+
+  /** The `frame-ancestors` directive of the shell, the application's own origin always included. */
+  private framing(): string {
+    const allowed = this.resource.frameAncestors;
+    return `frame-ancestors ${allowed === "*" ? "*" : ["'self'", ...(allowed ?? [])].join(" ")}`;
+  }
+
+  private chosenTokens(request: FastifyRequest, requestScope: RequestScope<FastifyRequest> | undefined): TokensEntry | undefined {
+    const scope = { request: this.requestOf(request, requestScope) };
+    return this.tokenEntries().find((entry) => entry.when === undefined || this.ctx.expandValue(entry.when, scope) === true);
   }
 
   private tokenEntries(): TokensEntry[] {
@@ -412,6 +521,10 @@ export class UiReactApp {
       }),
       translate,
     };
+    if (this.resource.launcher != null) {
+      const label = translate(this.resource.launcher.label);
+      made.launcherLabel = formatMessage(label.message, label.lang, {});
+    }
     started.languages.set(tag, made);
     return made;
   }
@@ -469,10 +582,8 @@ export class UiReactApp {
   }
 
   private serveApp(started: Started, requestScope: RequestScope<FastifyRequest> | undefined, request: FastifyRequest, reply: FastifyReply) {
-    const scope = { request: this.requestOf(request, requestScope) };
-    const chosen = this.tokenEntries().find(
-      (entry) => entry.when === undefined || this.ctx.expandValue(entry.when, scope) === true,
-    );
+    const chosen = this.chosenTokens(request, requestScope);
+    const visitor = this.resource.visitor;
     const tokens = chosen === undefined ? [] : [started.tokens.get(chosen.tokens) as string];
     const tag = this.languageOf(request, requestScope);
     const language = this.inLanguage(started, tag);
@@ -497,6 +608,7 @@ export class UiReactApp {
         toaster: { side: this.resource.toaster?.side ?? "bottom", align: this.resource.toaster?.align ?? "end" },
         fallbackSurface: fallbackSurface(this.resource.defaults),
         buttonSize: resolvedSize(null, null, "button", this.resource.defaults),
+        ...(visitor == null ? {} : { visitor: { issue: visitor.issue, ...(visitor.claim == null ? {} : { claim: visitor.claim }) } }),
       },
     });
   }
@@ -751,6 +863,7 @@ export class UiReactApp {
     return reply
       .code(declared ? 200 : 404)
       .header("cache-control", "no-cache")
+      .header("content-security-policy", this.framing())
       .type("text/html; charset=utf-8")
       .send(language.shell);
   }

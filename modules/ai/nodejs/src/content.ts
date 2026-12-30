@@ -21,13 +21,15 @@
  *  caller sends (text and media), never on the ones a model produces. */
 export type CacheMarker = { cacheBreakpoint?: boolean };
 
-/** A text part. `kind` with `toolCallId` marks text an agent wrote, so history is
- *  not read as a person's words: `text-tool-result` the result of a text call it
- *  ran, `task-notification` — with `taskId` — the end of a background task. */
+/** A text part. `kind` marks text that is not a person's words, so history is not
+ *  read as theirs: `text-tool-result` the result of a text call an agent ran and
+ *  `task-notification` — with `taskId` — the end of a background task, both naming
+ *  their call in `toolCallId`; `message-context`, what a client reported beside
+ *  the message, which names none. */
 export type TextPart = {
   type: "text";
   text: string;
-  kind?: "text-tool-result" | "task-notification";
+  kind?: "text-tool-result" | "task-notification" | "message-context";
   toolCallId?: string;
   taskId?: string;
 } & CacheMarker;
@@ -107,7 +109,7 @@ export const DECLARED_KEYS: Record<string, (v: unknown) => boolean> = {
     isRecord(v.arguments),
   citation: isRecord,
   cacheBreakpoint: (v) => typeof v === "boolean",
-  kind: (v) => v === "text-tool-result" || v === "task-notification",
+  kind: (v) => v === "text-tool-result" || v === "task-notification" || v === "message-context",
   toolCallId: (v) => typeof v === "string" && v.length > 0,
   taskId: (v) => typeof v === "string" && v.length > 0,
 };
@@ -145,9 +147,12 @@ export function isImagePart(v: unknown): v is ImagePart {
  */
 export function isContentPart(v: unknown): v is ContentPart {
   if (!isRecord(v) || !holdsDeclaredKeys(v)) return false;
-  // Only a text part is marked, a mark names its call, and a notification its task.
+  // Only a text part is marked, an agent's mark names its call, a notification
+  // its task, and a message context neither.
   if (v.type !== "text" && isMarked(v)) return false;
-  if (v.kind !== undefined && v.toolCallId === undefined) return false;
+  if (v.kind === "message-context") {
+    if (v.toolCallId !== undefined) return false;
+  } else if (v.kind !== undefined && v.toolCallId === undefined) return false;
   if ((v.kind === "task-notification") !== (v.taskId !== undefined)) return false;
   switch (v.type) {
     case "text":

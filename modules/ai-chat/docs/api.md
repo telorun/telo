@@ -1,5 +1,7 @@
 # `Chat.Api`
 
+**Without `authentication:` on the mount every caller shares one set of conversations.** With it, each caller is served only their own ([whose conversations](#whose-conversations)).
+
 > Examples assume this module is imported as `Chat` (the module is named `AiChat`, and the alias must differ from that for now), `http-server` as `Http`.
 
 `Chat.Api` mounts the conversation contract (`conversation/docs/conversation-contract.md`) over HTTP for one `Chat.Conversation`. It names the conversation and never the page: a `Ui.ConversationSource` whose `basePath` is the mount's path, over the same conversation, is what draws it.
@@ -15,12 +17,27 @@ mounts:
 
 Every route only translates: the request becomes the input of one operation kind, its result becomes the response, and its failures become problems. The operations are the module's own invocables, so a queue worker or a test calls the same ones.
 
+## Whose conversations
+
+The owner of every request is its principal's `issuer` and `subject`, or none where the request has no principal. The API passes it itself: no body, query or header carries an owner, none asks for everyone's, and no response names one. Someone else's conversation answers as an absent one, so each of the seven operations naming a conversation is a 404 with its own code (`ERR_CONVERSATION_NOT_FOUND`, `ERR_CONVERSATION_TASK_NOT_FOUND`, `ERR_CONVERSATION_ATTACHMENT_NOT_FOUND`) and changes nothing. `GET /conversations` lists the caller's own.
+
+```yaml
+mounts:
+  - path: /api/chat
+    mount: { kind: Chat.Api, conversation: !ref conversation }
+    authentication:
+      verifiers:
+        - { verifier: !ref tokens, from: { kind: Http.FromAuthorization, schemes: [Bearer] } }
+```
+
+Following a turn's events and stopping it are addressed by the turn's id alone, which only someone who may read its conversation is told. An upload no message has sent has no address to read it by, so uploading takes no owner either.
+
 ## Routes
 
 | Route | Operation | Success |
 | --- | --- | --- |
 | `GET /capabilities` | `Chat.Capabilities` | 200 `Conversation.Spec` |
-| `POST /turns` | `Chat.StartTurn` | 200 `{ conversation, turn }` |
+| `POST /turns` | `Chat.DecodeTurnRequest`, then `Chat.StartTurn` | 200 `{ conversation, turn }` |
 | `GET /turns/{id}/events` | `Chat.TurnEvents` | 200 `text/event-stream` |
 | `POST /turns/{id}/cancel` | `Chat.CancelTurn` | 200 `{ outcome }` — `requested` or `ended` |
 | `POST /conversations/{id}/tasks/{taskId}/cancel` | `Chat.CancelTask` | 200 `{ outcome }` — `requested` or `ended` |
@@ -38,7 +55,17 @@ Every route is served whether or not the spec lists an operation: the spec lists
 
 ## Sending a turn
 
-`POST /turns` takes the `TurnRequest`. An `idempotency-key` header (1–255 characters) is passed as `idempotencyKey`; a malformed one is a 400 with its issue at `/headers/idempotency-key`. How long a key is remembered is the journal's `retention`, applied only while `RecordStream.JournalExpiry` runs over the journal on a schedule.
+`POST /turns` takes the `TurnRequest`. Its `messageContext`, an object held to the conversation's [`messageContextType`](conversation.md#message-context), reaches the model and is shown to no viewer:
+
+```json
+{ "message": "Does it switch off by itself?", "attachments": [], "messageContext": { "product": "kettle" } }
+```
+
+The route runs `Chat.DecodeTurnRequest` and then `Chat.StartTurn`, so a member of a Telo value type is sent as its text: `{ "at": "2026-01-01T00:00:00Z" }` for a `Telo.Timestamp` one.
+
+A value the type refuses is a 400 at `/body/messageContext` or beneath it, such as `/body/messageContext/product`; so is any context sent to a conversation declaring no type, or beside `approvals`. Each creates no conversation. A key reused with another context is a 422, as with another message; the same members in another order are the same context.
+
+An `idempotency-key` header (1–255 characters) is passed as `idempotencyKey`, each caller's keys their own; a malformed one is a 400 with its issue at `/headers/idempotency-key`. How long a key is remembered is the journal's `retention`, applied only while `RecordStream.JournalExpiry` runs over the journal on a schedule.
 
 ## The event stream
 

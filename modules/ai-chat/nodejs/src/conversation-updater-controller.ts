@@ -1,5 +1,7 @@
+import type { ConversationOwner } from "@telorun/ai-conversation";
 import { isInvokeError, type InvokeContext, type ResourceContext, type ResourceInstance } from "@telorun/sdk";
 import { ERR_CONVERSATION_CONFLICT, conflictAfterRetries } from "./chat-refusals.js";
+import { ownedHeader } from "./conversation-ownership.js";
 import { isRunning } from "./conversation-lister-controller.js";
 import { operationsOf, type OperationCall } from "./operation-call.js";
 import { versionOf } from "./turn-plan.js";
@@ -22,9 +24,13 @@ class ConversationUpdater implements ResourceInstance {
     this.ops = operationsOf(ctx, resource, "AiChat.UpdateConversation", SLOTS);
   }
 
-  async invoke(inputs: { id: string; title?: string; archived?: boolean }, ctx?: InvokeContext) {
+  async invoke(
+    inputs: { id: string; owner: ConversationOwner | null; title?: string; archived?: boolean },
+    ctx?: InvokeContext,
+  ) {
     for (let round = 0; round < ROUNDS; round++) {
-      const header = await this.ops.read.invoke({ conversation: inputs.id }, ctx);
+      // Judged each round: a move between two rounds is what made the last one conflict.
+      const header = await ownedHeader(this.ops.read, inputs.id, inputs.owner, ctx);
       let updated: Record<string, any>;
       try {
         updated = await this.ops.update.invoke(

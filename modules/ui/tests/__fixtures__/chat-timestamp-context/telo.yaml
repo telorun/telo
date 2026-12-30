@@ -1,0 +1,20 @@
+# A `Telo.Timestamp` member bound to a query parameter declared to hold one.
+kind: Telo.Application
+metadata: { name: UiChatTimestampContextApp, version: 1.0.0 }
+imports: { Ui: ../../../, Fixture: ../conversation }
+---
+kind: Fixture.Endpoint
+metadata: { name: timed }
+operations: []
+messageContextType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { at: { x-telo-type: Telo.Timestamp } } }
+---
+kind: Ui.Page
+metadata: { name: page }
+path: /
+query: { at: { type: string, format: date-time } }
+children:
+  - kind: Ui.Chat
+    source: { kind: Ui.ConversationSource, conversation: !ref timed, basePath: /api/chat }
+    messageContext: { at: !cel "query.at" }

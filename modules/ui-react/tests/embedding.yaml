@@ -1,0 +1,97 @@
+kind: Telo.Application
+metadata:
+  name: UiReactEmbeddingTest
+  version: 1.0.0
+  description: |
+    The shell says which sites may frame the application, its own origin always
+    among them; the application document carries the visitor routes; and the
+    launcher script is served in the request's language with the listed sites
+    (none where `frameAncestors` is omitted), the page, the glyph and the brand
+    colour, revalidated by its entity tag, and answers 404 where the application declares no launcher.
+imports: { App: ../../app, HttpClient: ../../http-client, Assert: ../../assert }
+targets:
+  - !ref test
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: fixture }
+    source: ./__fixtures__/embedding/telo.yaml
+    ports: { http: 0 }
+targets:
+  - !ref fixture
+steps:
+  - name: listedShell
+    invoke: { kind: HttpClient.Request, responseType: text }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/support" }
+  - name: anywhereShell
+    invoke: { kind: HttpClient.Request, responseType: text }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/anywhere/" }
+  - name: ownShell
+    invoke: { kind: HttpClient.Request, responseType: text }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/own/nowhere" }
+  - name: listedApp
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/_telo/ui/app" }
+  - name: ownApp
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/own/_telo/ui/app" }
+  - name: script
+    invoke: { kind: HttpClient.Request, responseType: text }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/_telo/ui/launcher.js?product=kettle" }
+  - name: polishScript
+    invoke: { kind: HttpClient.Request, responseType: text, headers: { accept-language: pl } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/_telo/ui/launcher.js" }
+  - name: revalidated
+    invoke: { kind: HttpClient.Request, responseType: text }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/_telo/ui/launcher.js"
+      headers: { if-none-match: !cel "steps.script.result.headers['etag']" }
+  - name: unlisted
+    invoke: { kind: HttpClient.Request, responseType: text }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/launched/_telo/ui/launcher.js" }
+  - name: withoutLauncher
+    invoke: { kind: HttpClient.Request, responseType: text, throwOnHttpError: false }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/own/_telo/ui/launcher.js" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        framing:
+          listed: !cel "steps.listedShell.result.headers['content-security-policy']"
+          anywhere: !cel "steps.anywhereShell.result.headers['content-security-policy']"
+          own: !cel "[string(steps.ownShell.result.status), steps.ownShell.result.headers['content-security-policy']]"
+        visitor: !cel "[steps.listedApp.result.body.visitor, has(steps.ownApp.result.body.visitor)]"
+        script:
+          type: !cel "steps.script.result.headers['content-type']"
+          cache: !cel "steps.script.result.headers['cache-control']"
+          label: !cel "steps.script.result.body.contains('\"label\":\"Chat with us\"')"
+          polishLabel: !cel "steps.polishScript.result.body.contains('\"label\":\"Napisz do nas\"')"
+          page: !cel "steps.script.result.body.contains('\"page\":\"/support\"')"
+          sites: !cel "steps.script.result.body.contains('\"ancestors\":[\"https://shop.example.com\",\"http://localhost:4000\"]')"
+          icon: !cel "steps.script.result.body.contains('\"icon\":\"data:image/svg+xml;base64,')"
+          brand: !cel "steps.script.result.body.contains('--telo-color-accent: #1d4ed8')"
+          themeColour: !cel "steps.script.result.body.contains('--telo-color-accent-text: oklch(0.985 0 0)')"
+          revalidated: !cel "steps.revalidated.result.status"
+        noSiteListed: !cel "steps.unlisted.result.body.contains('\"ancestors\":[]')"
+        withoutLauncher: !cel "steps.withoutLauncher.result.status"
+      expected:
+        framing:
+          listed: "frame-ancestors 'self' https://shop.example.com http://localhost:4000"
+          anywhere: "frame-ancestors *"
+          own: ["404", "frame-ancestors 'self'"]
+        visitor: [{ issue: /api/visitor, claim: /api/account/claim }, false]
+        script:
+          type: text/javascript; charset=utf-8
+          cache: private, no-cache
+          label: true
+          polishLabel: true
+          page: true
+          sites: true
+          icon: true
+          brand: true
+          themeColour: true
+          revalidated: 304
+        noSiteListed: true
+        withoutLauncher: 404

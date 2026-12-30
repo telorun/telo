@@ -1,4 +1,6 @@
+import type { ConversationOwner } from "@telorun/ai-conversation";
 import type { InvokeContext, ResourceContext, ResourceInstance } from "@telorun/sdk";
+import { ownedHeader } from "./conversation-ownership.js";
 import { isRunning } from "./conversation-lister-controller.js";
 import { operationsOf, type OperationCall } from "./operation-call.js";
 import { pendingRows, reconciled } from "./pending-tasks.js";
@@ -23,7 +25,9 @@ class ConversationReader implements ResourceInstance {
     this.ops = operationsOf(ctx, resource, "AiChat.ReadConversation", SLOTS);
   }
 
-  async invoke(inputs: { id: string }, ctx?: InvokeContext) {
+  async invoke(inputs: { id: string; owner: ConversationOwner | null }, ctx?: InvokeContext) {
+    // Judged before the tasks, one of which this read may settle.
+    await ownedHeader(this.ops.read, inputs.id, inputs.owner, ctx);
     const rows = await pendingRows(this.ops, inputs.id, ctx);
     const read = await Promise.all(rows.map((row) => reconciled(this.ops, row, ctx)));
     const tasks = read.flatMap(({ record, open }) => (record && open ? [wireTask(record)] : []));

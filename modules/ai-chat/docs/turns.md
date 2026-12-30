@@ -1,11 +1,38 @@
 # Turns
 
+**Without `authentication:` on the mount every caller shares one set of conversations.** A turn runs on the caller's own conversation: `StartTurn` and `CancelTask` take an `owner`.
+
 > Examples assume this module is imported as `Chat` (the module is named `AiChat`, and the alias must differ from that for now).
+
+## `Chat.DecodeTurnRequest`
+
+`{ kind: Chat.DecodeTurnRequest, conversation }` reads a turn request as a client
+sends it. Input: the conversation contract's `TurnRequest`. Output: the same
+request, its `messageContext` holding the values the conversation's
+`messageContextType` names: text becomes a timestamp or a duration, and a member
+left out takes the type's `default:`. A context the type refuses is
+`ERR_INPUT_INVALID` with its issues at `/messageContext` or beneath it, and any
+context over a conversation declaring no type is `ERR_INPUT_INVALID` at
+`/messageContext`. Nothing of the conversation store is read or written.
+
+`Chat.Api` runs it before `StartTurn`. A transport of your own that takes a turn
+request as JSON, such as a socket or a queue worker, does the same:
+
+```yaml
+steps:
+  - name: decoded
+    invoke: { kind: Chat.DecodeTurnRequest, conversation: !ref conversation }
+    inputs: !cel "inputs.request"
+  - name: started
+    invoke: { kind: Chat.StartTurn, conversation: !ref conversation }
+    inputs: !cel "merge(steps.decoded.result, {'owner': null})"
+```
 
 ## `Chat.StartTurn`
 
 Input: the conversation contract's `TurnRequest` — `{ conversation?, parent?, message,
-attachments, approvals? }` — plus `idempotencyKey?` (1–255 characters). Output:
+attachments, approvals?, messageContext? }` — plus `owner` (required: `{ issuer, subject }` or `null`)
+and `idempotencyKey?` (1–255 characters). Output:
 `TurnStarted`, `{ conversation, turn }`, answered once the turn is admitted; the agent
 runs in the background.
 
@@ -13,7 +40,9 @@ runs in the background.
 
 One round, retried at most three times:
 
-1. The conversation is created (no `conversation`) or its header read. A first
+1. The conversation is created for `owner` (no `conversation`) or its header read.
+   One of another owner is `ERR_CONVERSATION_NOT_FOUND`, before anything of it is
+   told. A first
    message is held to the request rules below before the conversation is created, so
    a refusal leaves no conversation behind.
 2. The header's `turn` is read from the journal (`RecordStream.JournalRead`, whose
@@ -44,12 +73,13 @@ Each refusal is `ERR_INPUT_INVALID`, its issue pointer relative to the input:
 | An `approvals` entry naming no undecided approval of the waiting entry | `/approvals/<i>` |
 | More attachments than `maxPerMessage` | `/attachments` |
 | An attachment that is unknown, expired, deleted or held by another conversation — one message for all four — or of a type no longer offered, or over its type's bound | `/attachments/<i>` |
+| A `messageContext` holding a value with no JSON form, such as a stream | `/messageContext` or the member beneath it |
+| A `messageContext` its `messageContextType` refuses | the input contract, at `/messageContext` or beneath it |
 | An attachment named twice | the input contract |
-| A non-empty `message`, or attachments, beside `approvals`; an empty `approvals` | the input contract |
+| A non-empty `message`, attachments or `messageContext` beside `approvals`; an empty `approvals` | the input contract |
 
-The last row is the input contract's own (`Conversation.TurnRequest`); a contract
-refusal carries no issue list today, so a transport validating its body against the
-shape first reports the issues itself. An unknown `conversation` is
+A refusal by the input contract carries its issues in `data.issues`, their pointers
+relative to the input too. An unknown `conversation` is
 `ERR_CONVERSATION_NOT_FOUND`.
 
 `parent` absent follows the conversation's latest-appended entry; `null` starts a new
@@ -59,7 +89,7 @@ A reply calling several tools may store the results of some before asking about
 another. The **asking entry** is the assistant entry holding the calls, with an
 approval undecided; the **settling entries** beneath it are what the agent stored to
 settle them — `tool` messages, and `user` messages holding a part with a `kind`,
-which a person's message never has. An approval is waiting when the entry the request
+which a person's message has only for its [context](#message-context). An approval is waiting when the entry the request
 follows is the asking entry or one of those settling entries. A request may then name
 any of them, or none, with the same result: its `approvals` decide the asking entry's
 calls, and the turn follows the last settling entry, so no stored result is lost and
@@ -67,6 +97,36 @@ no tool runs twice. Only a decision is admitted there; a message that follows an
 earlier entry, such as an edit, is not affected. A conversation that already holds a
 later message beneath those results still takes the decision when `parent` names the
 asking entry: the turn follows the last result, beside that message.
+
+### Message context
+
+`messageContext` is what a client reports beside the message, typed by the
+conversation's [`messageContextType`](conversation.md#message-context). A literal
+written in a manifest is checked against that type by `telo check`, as
+`CONTRACT_INPUTS_MISMATCH`. Over a conversation declaring no type `StartTurn` takes
+any object with a JSON form and checks nothing else; declare a type, so that a wrong
+value is refused rather than shown to the model. A value with no JSON form, such as
+a stream, is `ERR_INPUT_INVALID` at its member, before a conversation is created.
+As for every kind, `ERR_INPUT_INVALID` is not among `StartTurn`'s `throws:`: a route
+that admits a context the type refuses names the code in `catches` to answer 400,
+and answers 500 otherwise.
+
+`StartTurn` takes values: a `Telo.Timestamp` member is a timestamp
+(`!cel "clock.now"`), not its text. A transport handing on a client's JSON calls
+`Chat.DecodeTurnRequest` first.
+
+The user message is stored with the context as its first part:
+
+```json
+{ "type": "text", "kind": "message-context", "text": "<message-context>{\"product\":\"kettle\"}</message-context>" }
+```
+
+The JSON is compact, its members in name order at every depth, and `<` is written
+`\u003c` so no value can close the tag. It is written once, as the message is
+admitted, so every later turn sends the model the same bytes. The entry a viewer
+reads omits it, a title is not written from it, and the message still counts as a
+person's. Editing or regenerating a message sends whatever context the new request
+carries.
 
 ### The run
 
@@ -81,8 +141,8 @@ turn, and an output the turn leaves unread is released when it ends:
 2. A background start the turn before ended without storing its answer is given it:
    `{"task_id":"tsk_…","state":"running"}`, stored once, whatever became of the task.
    So a started call is never run again.
-3. Without approvals, the user message is appended: its text, then each attachment by
-   reference (`attachment:<id>`, with its type, media type and file name).
+3. Without approvals, the user message is appended: its context, its text, then each
+   attachment by reference (`attachment:<id>`, with its type, media type and file name).
    An attachment may be named while it is pending (uploaded within
    `attachments.pendingRetention`, sent by no turn) or once this conversation holds
    it; its record is read from the store and its type and size from the file store.
@@ -187,7 +247,7 @@ A task that ends while no turn runs has nobody to tell the model, so the replica
 ran it starts a turn: no message, the tasks not yet told, the reply. While a turn runs
 it waits, checking every 2 seconds, and starts one only if that turn ended without
 telling of the task; several tasks waiting start one turn, telling of all. Admission is
-that of any turn, so a message sent at the same moment and the server's turn never both
+that of any turn, on whoever owns the conversation by then, so a message sent at the same moment and the server's turn never both
 run: the other is `ERR_CONVERSATION_TURN_RUNNING`, or tells of the task itself.
 
 No turn starts:
@@ -203,10 +263,10 @@ The task is then told by the next turn on its branch.
 
 ### `Chat.CancelTask`
 
-Input `{ conversation, id }`; output `{ outcome }` — `requested` for a running task,
+Input `{ conversation, id, owner }`; output `{ outcome }` — `requested` for a running task,
 `ended` for one already over, a task waiting to be told included: its turn still
-starts. An unknown id, or a task of another conversation, is
-`ERR_CONVERSATION_TASK_NOT_FOUND`. It may be sent to any replica.
+starts. An unknown id, a task of another conversation, or a conversation of another
+owner, is `ERR_CONVERSATION_TASK_NOT_FOUND`. It may be sent to any replica.
 
 ## `Chat.TurnEvents`
 
@@ -246,7 +306,10 @@ task it is running is settled `failed`, as interrupted, and told by the next tur
 ## Idempotent sends
 
 With `idempotencyKey`, admission is recorded on the journal key
-`idempotency/<hex SHA-256 of the key>`: before any effect, an intent
+`idempotency/<hex SHA-256 of the key>`, and for an owner
+`idempotency/<hex SHA-256 of the owner>/<hex SHA-256 of the key>`, so each owner's
+keys are its own and one sent by another answers nothing of theirs (callers without
+an owner share one set): before any effect, an intent
 `{ fingerprint, conversation, turn }` (the fingerprint a SHA-256 of the request's
 canonical encoding; an absent and a `null` parent differ), one per admission round.
 

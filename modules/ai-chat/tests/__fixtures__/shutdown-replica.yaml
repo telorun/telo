@@ -83,7 +83,7 @@ metadata: { name: run }
 steps:
   - name: asked
     invoke: { kind: Chat.StartTurn, conversation: !ref tasked }
-    inputs: { message: go, attachments: [] }
+    inputs: { owner: null, message: go, attachments: [] }
   - name: events
     invoke: { kind: Chat.TurnEvents, conversation: !ref tasked }
     inputs: { turn: !cel "steps.asked.result.turn" }
@@ -95,7 +95,7 @@ steps:
     inputs: { output: !cel "steps.collected.result.items.filter(f, f.event.type == 'task')[0].event.task.id" }
   - name: started
     invoke: { kind: Chat.StartTurn, conversation: !ref replica }
-    inputs: { message: go, attachments: [] }
+    inputs: { owner: null, message: go, attachments: [] }
   - name: report
     invoke: { kind: Console.WriteLine }
     inputs: { output: !cel "steps.started.result.turn" }

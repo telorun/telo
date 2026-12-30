@@ -1,0 +1,228 @@
+kind: Telo.Application
+metadata:
+  name: ChatWidgetKeepsVisitorsApartTest
+  version: 1.0.0
+  description: >-
+    Runs `examples/chat-widget` against a stand-in for Anthropic's API, which is
+    offered the product the shop's page reports. Two visitors each list only their
+    own conversations and a caller with no token is answered 401. Once the
+    allowance of one message is spent, the next is a 429 with `Retry-After`. A
+    visitor who signs in as Alice claims the conversation: Alice reads it, the
+    visitor no longer does, and claiming again moves nothing.
+imports:
+  App: ../../../modules/app
+  Server: ../../../modules/http-server
+  HttpClient: ../../../modules/http-client
+  Assert: ../../../modules/assert
+variables:
+  # The DIRECTORY each run's state goes in, anchored at the working directory;
+  # a run keeps its own subdirectory, since a database outlives the test.
+  stateRoot:
+    env: CHAT_WIDGET_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports:
+  chat: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  shop: { env: TELO_TEST_SHOP_PORT, protocol: http, default: 0 }
+  anthropic: { env: TELO_TEST_ANTHROPIC_PORT, protocol: http, default: 0 }
+targets: [!ref test]
+---
+kind: HttpClient.Client
+metadata: { name: browser }
+throwOnHttpError: false
+maxRedirects: 0
+---
+kind: HttpClient.Request
+metadata: { name: visit }
+client: !ref browser
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: anthropicApi }
+    routes:
+      - request:
+          method: POST
+          path: /messages
+          schema:
+            # The product reaches the model inside the customer's message.
+            body:
+              type: object
+              required: [messages]
+              properties:
+                messages:
+                  type: array
+                  contains:
+                    type: object
+                    properties:
+                      content:
+                        type: array
+                        contains:
+                          type: object
+                          required: [text]
+                          properties: { text: { pattern: '<message-context>\{"product":"kettle"\}</message-context>' } }
+        handler: { kind: Telo.Sequence, steps: [] }
+        returns:
+          - status: 200
+            content:
+              text/event-stream:
+                schema: { type: string }
+                body: |
+                  event: message_start
+                  data: {"type":"message_start","message":{"type":"message","role":"assistant","content":[],"usage":{"input_tokens":7,"output_tokens":1}}}
+
+                  event: content_block_start
+                  data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}
+
+                  event: content_block_delta
+                  data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"yes"}}
+
+                  event: content_block_stop
+                  data: {"type":"content_block_stop","index":0}
+
+                  event: message_delta
+                  data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":3}}
+
+                  event: message_stop
+                  data: {"type":"message_stop"}
+  - kind: Server.Server
+    metadata: { name: anthropic }
+    listen: { port: !cel "ports.anthropic" }
+    mounts:
+      - { path: /v1, mount: !ref anthropicApi }
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ../telo.yaml
+    variables:
+      stateDir: !cel "variables.stateRoot.joinPath('chat-widget-' + uuidv4())"
+      anthropicUrl: !interpolate "http://127.0.0.1:${{ ports.anthropic }}/v1"
+      messageLimit: 1
+    secrets: { anthropicApiKey: test-key }
+    needs:
+      visitorKeyWrap: { key: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA }
+      shopKeyWrap: { key: EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE }
+    ports: { http: !cel "ports.chat", shop: !cel "ports.shop" }
+targets: [!ref anthropic, !ref app]
+steps:
+  - name: ada
+    invoke: !ref visit
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.chat }}/api/visitor"
+      method: POST
+      headers: { content-type: application/json }
+      body: { token: null }
+  - name: ben
+    invoke: !ref visit
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.chat }}/api/visitor"
+      method: POST
+      headers: { content-type: application/json }
+      body: { token: null }
+  - name: sent
+    invoke: !ref visit
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.chat }}/api/chat/turns"
+      method: POST
+      headers: { content-type: application/json, authorization: !cel "'Visitor ' + steps.ada.result.body.token" }
+      body: { message: Does it switch off by itself?, attachments: [], messageContext: { product: kettle } }
+  - name: events
+    invoke: !ref visit
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.chat }}/api/chat/turns/${{ steps.sent.result.body.turn }}/events"
+      headers: { authorization: !cel "'Visitor ' + steps.ada.result.body.token" }
+      responseType: text
+  - name: spent
+    invoke: !ref visit
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.chat }}/api/chat/turns"
+      method: POST
+      headers: { content-type: application/json, authorization: !cel "'Visitor ' + steps.ada.result.body.token" }
+      body: { message: Does it switch off by itself?, attachments: [], messageContext: { product: kettle } }
+  - name: adasList
+    invoke: !ref visit
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.chat }}/api/chat/conversations"
+      headers: { authorization: !cel "'Visitor ' + steps.ada.result.body.token" }
+  - name: bensList
+    invoke: !ref visit
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.chat }}/api/chat/conversations"
+      headers: { authorization: !cel "'Visitor ' + steps.ben.result.body.token" }
+  - name: benReads
+    invoke: !ref visit
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.chat }}/api/chat/conversations/${{ steps.sent.result.body.conversation }}"
+      headers: { authorization: !cel "'Visitor ' + steps.ben.result.body.token" }
+  - name: anonymous
+    invoke: !ref visit
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.chat }}/api/chat/conversations"
+  - name: signedIn
+    invoke: !ref visit
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.shop }}/sign-in/alice"
+      method: POST
+  - name: token
+    invoke: !ref visit
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.shop }}/chat-token"
+      headers: { cookie: !cel "steps.signedIn.result.headers['set-cookie'].split(';')[0]" }
+  - name: claimed
+    invoke: !ref visit
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.chat }}/api/account/claim"
+      method: POST
+      headers: { content-type: application/json, authorization: !cel "'Bearer ' + steps.token.result.body.token" }
+      body: { visitorToken: !cel "steps.ada.result.body.token" }
+  - name: aliceReads
+    invoke: !ref visit
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.chat }}/api/chat/conversations/${{ steps.sent.result.body.conversation }}"
+      headers: { authorization: !cel "'Bearer ' + steps.token.result.body.token" }
+  - name: adaReads
+    invoke: !ref visit
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.chat }}/api/chat/conversations/${{ steps.sent.result.body.conversation }}"
+      headers: { authorization: !cel "'Visitor ' + steps.ada.result.body.token" }
+  - name: claimedAgain
+    invoke: !ref visit
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.chat }}/api/account/claim"
+      method: POST
+      headers: { content-type: application/json, authorization: !cel "'Bearer ' + steps.token.result.body.token" }
+      body: { visitorToken: !cel "steps.ada.result.body.token" }
+  - name: alicesList
+    invoke: !ref visit
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.chat }}/api/chat/conversations"
+      headers: { authorization: !cel "'Bearer ' + steps.token.result.body.token" }
+  - name: adasListAfter
+    invoke: !ref visit
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.chat }}/api/chat/conversations"
+      headers: { authorization: !cel "'Visitor ' + steps.ada.result.body.token" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        answered: !cel "steps.events.result.body.contains('\"text\":\"yes\"') && steps.events.result.body.contains('\"reason\":\"stop\"')"
+        spent: !cel "[steps.spent.result.status, int(steps.spent.result.headers['retry-after']) > 0]"
+        lists: !cel "[steps.adasList.result.body.total, steps.bensList.result.body.total]"
+        benReads: !cel "steps.benReads.result.status"
+        anonymous: !cel "steps.anonymous.result.status"
+        claimed: !cel "[steps.claimed.result.status, steps.claimed.result.body.claimed]"
+        reads: !cel "[steps.aliceReads.result.status, steps.adaReads.result.status]"
+        claimedAgain: !cel "steps.claimedAgain.result.status"
+        listsAfter: !cel "[steps.alicesList.result.body.rows.filter(r, r.id == steps.sent.result.body.conversation).size(), steps.adasListAfter.result.body.total]"
+      expected:
+        answered: true
+        spent: [429, true]
+        lists: [1, 0]
+        benReads: 404
+        anonymous: 401
+        claimed: [200, true]
+        reads: [200, 404]
+        claimedAgain: 200
+        listsAfter: [1, 0]

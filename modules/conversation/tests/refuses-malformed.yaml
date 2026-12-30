@@ -1,6 +1,6 @@
 # A value outside a shape is refused where it is written: an operation the
 # contract does not list, an event of a type the union does not hold, a message
-# sent beside approvals, and a task's result where it is not read or missing where it is.
+# or a message context sent beside approvals, and a task's result where it is not read or missing where it is.
 kind: Telo.Application
 metadata: { name: ConversationRefusesMalformedTest, version: 1.0.0 }
 imports: { Run: ../../run, Assert: ../../assert }
@@ -10,6 +10,7 @@ targets:
   - !ref entryWithoutSiblings
   - !ref emptyParent
   - !ref approvalsWithMessage
+  - !ref approvalsWithContext
   - !ref eventTaskWithResult
   - !ref entryEndedTaskWithoutResult
 ---
@@ -47,6 +48,13 @@ source: ./__fixtures__/approvals-with-message/telo.yaml
 expect:
   errors:
     - { code: CONTRACT_INPUTS_MISMATCH }
+---
+kind: Assert.Manifest
+metadata: { name: approvalsWithContext }
+source: ./__fixtures__/approvals-with-context/telo.yaml
+expect:
+  errors:
+    - { code: CONTRACT_INPUTS_MISMATCH, message: messageContext }
 ---
 kind: Assert.Manifest
 metadata: { name: eventTaskWithResult }

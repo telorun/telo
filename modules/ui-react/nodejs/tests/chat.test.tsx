@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { loadFixtureComponents, render, wireText, type Rendered } from "./harness.js";
+import { BUNDLE, loadFixtureComponents, render, uiTexts, wireText, type Rendered } from "./harness.js";
 import { FakeIntersections } from "./intersections.js";
 import { address, buttonOf, call as mutationCall, component, navigateTo, queryNode } from "./spec-nodes.js";
+import { visitorStorageKey } from "../src/browser/identity.js";
 import { transcriptMarkdown } from "../src/browser/chat/chat-blocks.js";
 import { boundTo, expressionOf } from "./delegated-support.js";
 import { readFileSync } from "node:fs";
@@ -53,6 +54,7 @@ const chat = (spec: Record<string, unknown>, extra: Record<string, unknown> = {}
   },
   composer: { actions: "inside" },
   conversation: { parameter: "conversation" },
+  messageContext: null,
   invalidates: [],
   ...extra,
 });
@@ -119,11 +121,13 @@ async function show(node: unknown, handler: (call: Call) => Response | Promise<R
   rendered = await render({
     path: "/",
     pages: { "/": { title: "Chat", children: [...LINKS, ...(Array.isArray(node) ? node : [node])] as never } },
+    ...options,
     answers: {
-      "/api/chat": ({ method, url, init }) => {
+      ...(options.answers as Record<string, never> | undefined),
+      [`${(options.prefix as string | undefined) ?? ""}/api/chat`]: ({ method, url, init }) => {
         const call: Call = {
           method,
-          path: url.pathname.slice("/api/chat".length),
+          path: url.pathname.slice(url.pathname.indexOf("/api/chat") + "/api/chat".length),
           search: url.search,
           headers: new Headers(init?.headers),
           body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
@@ -132,7 +136,6 @@ async function show(node: unknown, handler: (call: Call) => Response | Promise<R
         return handler(call) ?? json({ status: 404, code: "ERR_NOT_FOUND", detail: `${call.method} ${call.path}` }, 404);
       },
     },
-    ...options,
   });
   return { r: rendered, calls };
 }
@@ -382,7 +385,8 @@ describe("a turn", () => {
       entry("e1", null, "user", "Hello"),
       entry("e2", "e1", "assistant", "Hello there Done"),
     ];
-    const { r, calls } = await show(chat({ operations: ["cancel"] }), (call) => {
+    const messageContext = { product: { value: "kettle" } };
+    const { r, calls } = await show(chat({ operations: ["cancel"] }, { messageContext }), (call) => {
       if (call.method === "POST" && call.path === "/turns") return json({ conversation: "c1", turn: `t${calls.filter((each) => each.method === "POST").length}` });
       if (call.path.endsWith("/events")) {
         events += 1;
@@ -402,7 +406,7 @@ describe("a turn", () => {
     });
     await say(r, "Hello");
     const sent = calls.find((call) => call.method === "POST") as Call;
-    expect(sent.body).toEqual({ message: "Hello", attachments: [] });
+    expect(sent.body).toEqual({ message: "Hello", attachments: [], messageContext: { product: "kettle" } });
     expect(sent.headers.get("idempotency-key")).toBeTruthy();
 
     await eventually(() => expect(r.parts("chat-approval")).toHaveLength(1));
@@ -679,6 +683,163 @@ describe("a turn", () => {
   });
 });
 
+describe("the message context", () => {
+  const messageContext = { product: boundTo("query", "product"), color: boundTo("query", "color"), shop: boundTo("params", "shop") };
+  const to = (text: string, path: string, query: Record<string, string> = {}) => ({
+    type: "link",
+    text,
+    to: navigateTo(address(path, {}, Object.fromEntries(Object.entries(query).map(([name, value]) => [name, { value }])))),
+  });
+  const links = [
+    to("bare", "/shop/north"),
+    to("mug", "/shop/north", { product: "mug", color: "red" }),
+    to("c2", "/shop/north", { conversation: "c2" }),
+    to("elsewhere", "/elsewhere"),
+  ];
+  const follow = (r: Rendered, text: string) => r.click(r.parts("link").find((each) => each.textContent === text) as Element);
+
+  /** A shop's page holding the chat, a send to its endpoint answered by `post`, which defaults to admitting it. */
+  async function shop(extra: Record<string, unknown>, post: (number: number) => Response | Promise<Response> | undefined = () => undefined) {
+    const posts: { key: string; body: any }[] = [];
+    const reports: string[] = [];
+    const { r } = await show(
+      [],
+      (call) => {
+        if (call.method === "POST") {
+          posts.push({ key: call.headers.get("idempotency-key") as string, body: call.body });
+          return post(posts.length) ?? json({ conversation: "c1", turn: `t${posts.length}` });
+        }
+        if (call.path.endsWith("/events")) return stream(["1", "turn-end", { reason: "stop" }]);
+        if (/^\/conversations\/c[12]$/.test(call.path)) return json({ id: call.path.slice(-2), title: null, archived: false, turn: null, running: false });
+        if (call.path === "/conversations/c1/entries") return page([entry("e1", null, "user", "Hi"), entry("e2", "e1", "assistant", "Hello")]);
+        if (call.path === "/conversations/c2/entries") return page([]);
+        return undefined;
+      },
+      {
+        path: "/shop/north?product=kettle",
+        report: (message: string) => void reports.push(message),
+        pages: {
+          "/shop/{shop}": {
+            title: "Shop",
+            query: { product: { type: "string" }, color: { type: "string" }, conversation: { type: "string" } },
+            children: [...links, chat({ operations: ["branch"] }, { messageContext, ...extra })],
+          },
+          "/elsewhere": { title: "Elsewhere", children: [to("back", "/shop/north", { product: "kettle" })] },
+        },
+      },
+    );
+    return { r, posts, reports };
+  }
+
+  /** A refusal of the request, one finding at each pointer. */
+  const refused = (...pointers: string[]) =>
+    json({ status: 400, code: "ERR_INPUT_INVALID", detail: "Refused.", data: { issues: pointers.map((pointer) => ({ pointer, keyword: "maxLength", params: { limit: 3 } })) } }, 400);
+
+  /** The send is over once its turn has ended and the stored branch is drawn. */
+  const answered = (r: Rendered) => eventually(() => expect(r.part("chat").getAttribute("data-state")).toBe("idle"));
+
+  it("is what the page's bindings hold at each send, a resent message included, and is absent when they hold nothing", async () => {
+    const { r, posts } = await shop({ conversation: null });
+    await say(r, "Hi");
+    await answered(r);
+    expect(posts[0].body.messageContext).toEqual({ product: "kettle", shop: "north" });
+    await follow(r, "mug");
+    await r.click(r.part("chat-regenerate"));
+    await answered(r);
+    expect(posts[1].body.messageContext).toEqual({ product: "mug", color: "red", shop: "north" });
+    r.unmount();
+
+    const none = await shop({ conversation: null, messageContext: { product: boundTo("query", "color") } });
+    await say(none.r, "Hi");
+    expect(none.posts[0].body).toEqual({ message: "Hi", attachments: [] });
+  });
+
+  it("goes without the context after a refusal of it alone, and leaves the refused one out until it changes", async () => {
+    const answers = [() => refused("/body/messageContext/product"), () => new Response(null, { status: 502 })];
+    const { r, posts, reports } = await shop({ conversation: null }, (number) => answers[number - 1]?.());
+    await say(r, "Hi");
+    await eventually(() => expect(r.part("error-code").textContent).toBe("ERR_UI_REQUEST_FAILED"));
+    expect(posts.map((post) => post.body)).toEqual([
+      { message: "Hi", attachments: [], messageContext: { product: "kettle", shop: "north" } },
+      { message: "Hi", attachments: [] },
+    ]);
+    expect(posts[1].key).not.toBe(posts[0].key);
+
+    await follow(r, "mug");
+    await r.click(r.part("chat-retry"));
+    await answered(r);
+    expect(posts[2]).toEqual(posts[1]);
+
+    await follow(r, "elsewhere");
+    await eventually(() => expect(r.parts("chat")).toEqual([]));
+    await follow(r, "back");
+    await eventually(() => expect(r.parts("chat")).toHaveLength(1));
+    await say(r, "Again");
+    await answered(r);
+    expect(posts[3].body).toEqual({ message: "Again", attachments: [] });
+    await follow(r, "mug");
+    await say(r, "More");
+    await answered(r);
+    expect(posts[4].body.messageContext).toEqual({ product: "mug", color: "red", shop: "north" });
+    expect(posts).toHaveLength(5);
+    expect(reports).toEqual(["The endpoint at '/api/chat' refused this page's message context, so the message is sent without it: product (maxLength)."]);
+  });
+
+  it("reports a missing property once, by the name its pointer holds", async () => {
+    const missing = { pointer: "/body/messageContext/size", keyword: "required", params: { missingProperty: "size" } };
+    const { r, reports } = await shop({ conversation: null }, (number) =>
+      number === 1 ? json({ status: 400, code: "ERR_INPUT_INVALID", detail: "Refused.", data: { issues: [missing] } }, 400) : undefined,
+    );
+    await say(r, "Hi");
+    await answered(r);
+    expect(reports).toEqual(["The endpoint at '/api/chat' refused this page's message context, so the message is sent without it: size (required)."]);
+  });
+
+  it("shows a refusal holding any other finding, and sends nothing again", async () => {
+    const { r, posts } = await shop({ conversation: null }, () => refused("/body/messageContext/product", "/body/message"));
+    await say(r, "Hi");
+    await eventually(() => expect(r.part("error-code").textContent).toBe("ERR_INPUT_INVALID"));
+    expect(posts).toHaveLength(1);
+  });
+
+  it("is the one a message was first sent with when Try again repeats it from the draft", async () => {
+    let fail = (): void => {};
+    const held = new Promise<Response>((resolve) => (fail = () => resolve(new Response(null, { status: 502 }))));
+    const { r, posts } = await shop({}, (number) => (number === 1 ? held : undefined));
+    await say(r, "Hi");
+    await follow(r, "c2");
+    await act(async () => fail());
+    await follow(r, "mug");
+    await eventually(() => expect(r.parts("chat-retry")).toHaveLength(1));
+    await r.click(r.part("chat-retry"));
+    await eventually(() => expect(posts).toHaveLength(2));
+    expect(posts[1]).toEqual(posts[0]);
+  });
+});
+
+describe("a new conversation where no parameter names one", () => {
+  it("is an empty chat until its first message creates a conversation", async () => {
+    const header = [{ type: "bar", start: [], center: [], end: [command("newConversation", "New conversation")], fill: false }];
+    const posts: unknown[] = [];
+    const { r, calls } = await show(chat({ operations: [] }, { conversation: null, header }), (call) => {
+      if (call.method === "POST") return (posts.push(call.body), json({ conversation: `c${posts.length}`, turn: `t${posts.length}` }));
+      if (call.path.endsWith("/events")) return stream(["1", "turn-end", { reason: "stop" }]);
+      if (/^\/conversations\/c\d$/.test(call.path)) return json({ id: call.path.slice(-2), title: null, archived: false, turn: null, running: false });
+      if (call.path.endsWith("/entries")) return page([entry("e1", null, "user", "Hi")]);
+      return undefined;
+    });
+    await say(r, "Hi");
+    await eventually(() => expect(r.part("chat").getAttribute("data-state")).toBe("idle"));
+    const asked = calls.length;
+    await r.click(r.container.querySelector('[data-command="chat.newConversation"]') as Element);
+    expect(r.parts("chat-message")).toEqual([]);
+    expect(calls).toHaveLength(asked);
+    await say(r, "Another");
+    await eventually(() => expect(posts).toHaveLength(2));
+    expect(posts[1]).toEqual({ message: "Another", attachments: [] });
+  });
+});
+
 /** An upload, as the page makes one. */
 class FakeUpload {
   static all: FakeUpload[] = [];
@@ -700,12 +861,17 @@ class FakeUpload {
     this.method = method;
     this.url = url;
   }
-  setRequestHeader() {}
+  readonly headers: Record<string, string> = {};
+  aborted = false;
+  setRequestHeader(name: string, value: string) {
+    this.headers[name] = value;
+  }
   send(body: FormData) {
     this.body = body;
     this.upload.onprogress?.({ lengthComputable: true, loaded: 1, total: 4 });
   }
   abort() {
+    this.aborted = true;
     this.onabort?.();
   }
   answer(status: number, body: unknown) {
@@ -2347,5 +2513,404 @@ describe("a message the server has not taken", () => {
     await go(r, "c1");
     await eventually(() => expect(r.container.textContent).toContain("Big wheel."));
     expect(written(r)).toBe(1);
+  });
+});
+
+/** An embedding page answering each ask for its token with the next of `answers`, the last one from then on. */
+function signedIn(...answers: unknown[]) {
+  return {
+    tokens: {
+      postMessage(_message: unknown, _origin: string, transfer: Transferable[]) {
+        (transfer[0] as MessagePort).postMessage(answers.length > 1 ? answers.shift() : answers[0]);
+      },
+    },
+  };
+}
+
+/** The application document of an application declaring visitors. */
+const visitorApplication = () =>
+  json({
+    specVersion: 2,
+    bundle: BUNDLE,
+    digest: "app",
+    title: wireText("Test App"),
+    lang: "en",
+    pages: [{ path: "/", title: wireText("Chat"), layouts: [] }],
+    pageAddresses: {},
+    texts: uiTexts(),
+    stylesheets: [],
+    controls: { stylesheets: {}, sets: [] },
+    compactBelow: "40rem",
+    fallbackSurface: { type: "dialog", size: "md", modal: true, dismiss: { escape: true, outside: true, closeButton: true } },
+    buttonSize: "md",
+    visitor: { issue: "/api/visitor", claim: "/api/claim" },
+  });
+
+describe("the latest conversation", () => {
+  const header = [{ type: "bar", start: [], center: [], end: [command("newConversation", "New conversation")], fill: false }];
+  const latestChat = (extra: Record<string, unknown> = {}) => chat({ operations: [] }, { conversation: "latest", header, ...extra });
+  const listed = (...ids: string[]) => json({ rows: ids.map((id) => ({ id })), total: ids.length, next: null });
+  const newButton = (r: Rendered) => r.container.querySelector<HTMLButtonElement>('[data-command="chat.newConversation"]') as HTMLButtonElement;
+
+  /** The endpoint, whose listing `list` answers. */
+  const endpoint = (list: () => Response | Promise<Response>) => {
+    const posts: any[] = [];
+    const handler = (call: Call) => {
+      if (call.method === "POST") return (posts.push(call.body), json({ conversation: (call.body.conversation as string | undefined) ?? "c2", turn: `t${posts.length}` }));
+      if (call.path === "/conversations") return list();
+      if (call.path.endsWith("/events")) return stream(["1", "turn-end", { reason: "stop" }]);
+      if (/^\/conversations\/c\d$/.test(call.path)) return json({ id: call.path.slice(-2), title: null, archived: false, turn: null, running: false });
+      if (call.path.endsWith("/entries")) return page([entry("e1", null, "user", "Earlier")]);
+      return undefined;
+    };
+    return { handler, posts };
+  };
+  const idle = (r: Rendered) => eventually(() => expect(r.part("chat").getAttribute("data-state")).toBe("idle"));
+
+  it("opens the most recent unarchived one, sends nothing before it is known and keeps what was typed; New conversation then stays new", async () => {
+    let answer = (): void => {};
+    const held = new Promise<Response>((resolve) => (answer = () => resolve(listed("c1"))));
+    const { handler, posts } = endpoint(() => held);
+    const { r, calls } = await show(latestChat(), handler);
+    await say(r, "Typed early");
+    expect(posts).toEqual([]);
+    await act(async () => answer());
+    await eventually(() => expect(r.container.textContent).toContain("Earlier"));
+    expect(calls.filter((call) => call.path === "/conversations").map((call) => call.search)).toEqual(["?archived=false&sort=-updatedAt&limit=1"]);
+    expect(textarea(r).value).toBe("Typed early");
+    await r.commit(textarea(r), "enter");
+    await idle(r);
+    expect(posts[0]).toMatchObject({ conversation: "c1", message: "Typed early" });
+    await r.click(newButton(r));
+    expect(r.parts("chat-message")).toEqual([]);
+    await say(r, "Fresh");
+    await eventually(() => expect(posts).toHaveLength(2));
+    expect(posts[1]).toEqual({ message: "Fresh", attachments: [] });
+    expect(calls.filter((call) => call.path === "/conversations")).toHaveLength(1);
+  });
+
+  it("shows a failed read with Try again, sending nothing meanwhile, and starts a new one when there is none", async () => {
+    let reads = 0;
+    const { handler, posts } = endpoint(() => (++reads === 1 ? new Response(null, { status: 502 }) : listed()));
+    const { r } = await show(latestChat(), handler);
+    await eventually(() => expect(r.part("error-code").textContent).toBe("ERR_UI_REQUEST_FAILED"));
+    await say(r, "Hi");
+    expect(posts).toEqual([]);
+    await r.click(r.part("chat-retry"));
+    await eventually(() => expect(r.parts("error")).toEqual([]));
+    await r.commit(textarea(r), "enter");
+    await eventually(() => expect(posts).toEqual([{ message: "Hi", attachments: [] }]));
+  });
+
+  describe("where the application declares visitors", () => {
+    afterEach(() => window.localStorage.clear());
+
+    it("asks nothing for a visitor nobody has been issued yet", async () => {
+      const { r, calls } = await show(latestChat(), undefined, { answers: { "/_telo/ui/app": visitorApplication } });
+      await eventually(() => expect(r.part("chat").getAttribute("data-state")).toBe("empty"));
+      expect(calls).toEqual([]);
+      expect(r.requests.filter((request) => request.startsWith("POST"))).toEqual([]);
+    });
+
+    it("reads it only once the visitor's conversations are claimed for the signed-in user", async () => {
+      window.localStorage.setItem(visitorStorageKey(""), JSON.stringify({ token: "v1", expiresAt: Date.now() + 3_600_000, issuedAt: Date.now() }));
+      let claimed = (): void => {};
+      const claim = new Promise<Response>((resolve) => (claimed = () => resolve(json({ claimed: true }))));
+      const { handler } = endpoint(() => listed("c1"));
+      const { r, calls } = await show(latestChat(), handler, { embedding: signedIn({ token: "h1" }), answers: { "/_telo/ui/app": visitorApplication, "/api/claim": () => claim } });
+      await eventually(() => expect(r.requests).toContain("POST /api/claim"));
+      await r.settle();
+      expect(calls).toEqual([]);
+      await act(async () => claimed());
+      await eventually(() => expect(r.container.textContent).toContain("Earlier"));
+      expect(calls[0].headers.get("authorization")).toBe("Bearer h1");
+    });
+  });
+});
+
+/** Object URLs as a browser keeps them, which jsdom lacks: the answer holds those not yet released. */
+function objectUrls(): Map<string, Blob> {
+  const live = new Map<string, Blob>();
+  let made = 0;
+  Object.assign(URL, {
+    createObjectURL: (blob: Blob) => {
+      const url = `blob:${++made}`;
+      live.set(url, blob);
+      return url;
+    },
+    revokeObjectURL: (url: string) => void live.delete(url),
+  });
+  onTestFinished(() => void nameObjectUrls());
+  return live;
+}
+
+/** The text of a blob, or of the `data:` URL holding it. */
+const textOf = (blob: Blob) =>
+  new Promise<string>((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.readAsText(blob);
+  });
+const dataText = (url: string) => window.atob(url.slice(url.indexOf(",") + 1));
+
+/** An attachment as `Chat.Api` serves one: bytes, whatever it holds. */
+const bytes = (content: string) => new Response(content, { headers: { "content-type": "application/octet-stream" } });
+
+/** An observer of nearness the test drives, for one test. */
+function watchNearness() {
+  FakeIntersections.all = [];
+  (globalThis as any).IntersectionObserver = FakeIntersections;
+  onTestFinished(() => void delete (globalThis as any).IntersectionObserver);
+}
+
+describe("attachments where the page holds a token", () => {
+  const media = (type: string, id: string, mediaType: string, name: string) => ({ type, url: `conversations/c1/attachments/${id}`, mediaType, name });
+  const SVG = '<svg xmlns="http://www.w3.org/2000/svg"/>';
+  const HTML = "<script>parent.run()</script>";
+  const served: Record<string, string> = { att_1: "PNG bytes", att_2: SVG, att_3: HTML, att_4: HTML, att_5: "sound", att_6: HTML, att_7: HTML };
+  const pictures = [
+    media("image", "att_1", "image/png", "a.png"),
+    media("image", "att_2", "image/svg+xml", "b.svg"),
+    // Claims to be a picture and is not; the next two claim to be what would run.
+    media("image", "att_3", "image/png", "c.png"),
+    media("image", "att_6", "text/html", "d.png"),
+    media("image", "att_7", "image/\u00e9", "e.png"),
+  ];
+  const others = [media("file", "att_4", "text/html", "page.html"), media("audio", "att_5", "audio/mpeg", "d.mp3")];
+
+  /** A conversation holding `parts`, each attachment answered by `answer` or with its bytes. */
+  async function opened(answer: (id: string) => Response | Promise<Response> | undefined = () => undefined, held: unknown[] = pictures) {
+    const shown = await show(
+      chat({ operations: [] }),
+      (call) => {
+        const id = call.path.split("/attachments/")[1];
+        if (id !== undefined) return answer(id) ?? bytes(served[id]);
+        if (call.path === "/conversations/c1") return json({ id: "c1", title: null, archived: false, turn: "t0", running: false });
+        if (call.path.endsWith("/entries")) return page([entry("e1", null, "user", "Look", { parts: held })]);
+        return undefined;
+      },
+      { embedding: signedIn({ token: "h1" }) },
+    );
+    await go(shown.r, "c1");
+    return shown;
+  }
+  const reads = (calls: Call[]) => calls.filter((call) => call.path.includes("/attachments/"));
+  const sources = (r: Rendered) => r.parts("chat-image").map((each) => each.getAttribute("src"));
+
+  it("are fetched with it near the viewport, drawn by the type each part declares, shared with the viewer and released as they leave the page", async () => {
+    const live = objectUrls();
+    watchNearness();
+    const { r, calls } = await opened();
+    await eventually(() => expect(r.parts("chat-image")).toHaveLength(5));
+    expect([reads(calls), sources(r)]).toEqual([[], [null, null, null, null, null]]);
+    for (const picture of r.parts("chat-image")) await FakeIntersections.show(picture, true, r);
+    await eventually(() => expect(sources(r).every((src) => src !== null)).toBe(true));
+    const [png, svg, claimed, html, unreadable] = sources(r) as string[];
+    expect(reads(calls).map((call) => call.headers.get("authorization"))).toEqual(Array(5).fill("Bearer h1"));
+    // Nothing that could run as the application is an object URL of a type a browser opens as a page.
+    expect(svg.startsWith("data:image/svg+xml;base64,")).toBe(true);
+    expect(dataText(svg)).toBe(SVG);
+    expect([png, claimed, html, unreadable].map((src) => live.get(src)?.type)).toEqual(["image/png", "image/png", "application/octet-stream", "application/octet-stream"]);
+    expect(await textOf(live.get(claimed) as Blob)).toBe(HTML);
+    await r.click(r.parts("chat-image")[0]);
+    expect(r.part("media-viewer-image").getAttribute("src")).toBe(png);
+    expect(r.part("media-viewer-download").getAttribute("href")).toBe(png);
+    expect(reads(calls)).toHaveLength(5);
+    await r.escape();
+    r.unmount();
+    expect([...live.keys()]).toEqual([]);
+  });
+
+  it("keep nothing of an answer arriving after the page let go", async () => {
+    const live = objectUrls();
+    let answer = (): void => {};
+    const late = new Promise<Response>((resolve) => (answer = () => resolve(bytes("PNG bytes"))));
+    const { r, calls } = await opened(() => late, pictures.slice(0, 1));
+    await eventually(() => expect(reads(calls)).toHaveLength(1));
+    r.unmount();
+    await act(async () => answer());
+    await r.settle();
+    expect([...live.keys()]).toEqual([]);
+  });
+
+  it("save a file under its name as bytes, never as a page, and draw a fetch that fails", async () => {
+    const live = objectUrls();
+    const saved: [string, string | undefined][] = [];
+    const record = (event: Event) => {
+      const link = event.target as HTMLAnchorElement;
+      if (!link.href.startsWith("blob:")) return;
+      event.preventDefault();
+      saved.push([link.download, live.get(link.href)?.type]);
+    };
+    document.addEventListener("click", record, true);
+    onTestFinished(() => document.removeEventListener("click", record, true));
+    const { r } = await opened((id) => (id === "att_5" ? json({ status: 404, code: "ERR_ATTACHMENT_NOT_FOUND", detail: "Gone." }, 404) : undefined), others);
+    await eventually(() => expect(r.part("error-code").textContent).toBe("ERR_ATTACHMENT_NOT_FOUND"));
+    await r.click(r.part("chat-attachment"));
+    await eventually(() => expect(saved).toEqual([["page.html", "application/octet-stream"]]));
+  });
+
+  it("are uploaded with it, and an upload removed while under way is aborted", async () => {
+    FakeUpload.all = [];
+    (globalThis as any).XMLHttpRequest = FakeUpload;
+    const { r } = await show(chat({ attachments: ATTACHMENTS, operations: [] }), undefined, { embedding: signedIn({ token: "h1" }, { token: "h2" }) });
+    await drop(r, [file("a.png", "image/png", 10)]);
+    await act(async () => FakeUpload.all[0].answer(401, { status: 401 }));
+    await eventually(() => expect(FakeUpload.all).toHaveLength(2));
+    expect(FakeUpload.all.map((upload) => upload.headers.authorization)).toEqual(["Bearer h1", "Bearer h2"]);
+    expect(r.parts("chat-attachment-progress").map((each) => each.getAttribute("aria-valuenow"))).toEqual(["25"]);
+    await r.click(r.part("chat-attachment-remove"));
+    expect(FakeUpload.all[1].aborted).toBe(true);
+    expect(r.parts("chat-attachment-item")).toEqual([]);
+  });
+});
+
+describe("a reply's image where the page holds a token", () => {
+  const AT = "/api/chat/conversations/c1/attachments";
+  const SVG = '<svg xmlns="http://www.w3.org/2000/svg"/>';
+  /** Addresses a reply could name to spend the credential on something else. */
+  const ELSEWHERE = [
+    "/api/account/x",
+    "/api/chat/conversations",
+    `${AT}/../../../../account/x`,
+    `${AT}/%2e%2e/%2E%2E/%2e%2e/%2e%2e/account/x`,
+    "/api/other/conversations/c1/attachments/att_1",
+    "/api/chat/conversations/c1%2F..%2F..%2Faccount/attachments/att_1",
+    `${AT}/att_1/more`,
+  ];
+
+  /** A stored reply saying `text`, over a message holding `parts`. */
+  const stored = (text: string, parts: unknown[] = [], answer: () => Response = () => bytes("PNG bytes")) => (call: Call) => {
+    if (call.path.includes("/attachments/")) return call.path.endsWith("att_2") ? bytes(SVG) : answer();
+    if (call.path === "/conversations/c1") return json({ id: "c1", title: null, archived: false, turn: "t0", running: false });
+    if (call.path.endsWith("/entries")) return page([entry("e1", null, "user", "Look", { parts }), entry("e2", "e1", "assistant", text)]);
+    return undefined;
+  };
+  const images = (r: Rendered) => r.parts("markdown-image").map((each) => each.getAttribute("src"));
+  const attachmentReads = (calls: Call[]) => calls.filter((call) => call.path.includes("/attachments/")).map((call) => [call.path, call.headers.get("authorization")]);
+
+  it.each(["", "/admin"])("is read with it only where it names an attachment of this endpoint, once however often it is drawn (mounted at '%s')", async (prefix) => {
+    const live = objectUrls();
+    watchNearness();
+    const part = (id: string, mediaType: string) => ({ type: "image", url: `conversations/c1/attachments/${id}`, mediaType, name: id });
+    const text = [`![a](${AT}/att_1)`, `![b](${AT}/att_2)`, ...ELSEWHERE.map((address) => `![x](${address})`)].join("\n\n");
+    const { r, calls } = await show(chat({ operations: [] }), stored(text, [part("att_1", "image/png"), part("att_2", "image/svg+xml")]), {
+      prefix,
+      path: "/?conversation=c1",
+      embedding: signedIn({ token: "h1" }),
+    });
+    await eventually(() => expect(r.parts("markdown-image")).toHaveLength(2 + ELSEWHERE.length));
+    expect([attachmentReads(calls), images(r).slice(0, 2)]).toEqual([[], [null, null]]);
+    for (const each of [...r.parts("chat-image"), ...r.parts("markdown-image")]) await FakeIntersections.show(each, true, r);
+    await eventually(() => expect([...r.parts("chat-image"), ...r.parts("markdown-image")].every((each) => each.hasAttribute("src"))).toBe(true));
+    const [png, svg, ...plain] = images(r) as string[];
+    expect([live.get(png)?.type, dataText(svg)]).toEqual(["application/octet-stream", SVG]);
+    // Loaded by address, as written once resolved, and by nothing that sends a credential.
+    expect(plain).toEqual(ELSEWHERE.map((address) => new URL(prefix + address, window.location.href).pathname));
+    expect(attachmentReads(calls)).toEqual([
+      ["/conversations/c1/attachments/att_1", "Bearer h1"],
+      ["/conversations/c1/attachments/att_2", "Bearer h1"],
+    ]);
+    expect(r.requests.filter((request) => /account|\/api\/other|\/api\/chat\/conversations($|\?)/.test(request))).toEqual([]);
+    r.unmount();
+    expect([...live.keys()]).toEqual([]);
+  });
+
+  it("draws its alt text and reports the address and the code where the read fails", async () => {
+    const reports: string[] = [];
+    const { r } = await show(chat({ operations: [] }), stored(`See ![the chart](${AT}/att_9) here`, [], () => json({ status: 404, code: "ERR_ATTACHMENT_NOT_FOUND", detail: "Gone." }, 404)), {
+      path: "/?conversation=c1",
+      embedding: signedIn({ token: "h1" }),
+      report: (message: string) => void reports.push(message),
+    });
+    await eventually(() => expect(r.container.textContent).toContain("See the chart here"));
+    expect([r.parts("markdown-image"), r.parts("error"), reports]).toEqual([[], [], [`The image at '${AT}/att_9' could not be read: ERR_ATTACHMENT_NOT_FOUND.`]]);
+  });
+
+  it("is never fetched by a markdown node outside a chat", async () => {
+    const { r, calls } = await show({ type: "markdown", value: { value: `![a](${AT}/att_1)` } }, stored(""), { embedding: signedIn({ token: "h1" }) });
+    await eventually(() => expect(r.parts("markdown-image")).toHaveLength(1));
+    expect([images(r), calls]).toEqual([[`${AT}/att_1`], []]);
+  });
+
+  describe("of a visitor", () => {
+    afterEach(() => window.localStorage.clear());
+    const issued = () => json({ token: "v1", subject: "visitor-1", expiresAt: new Date(Date.now() + 3_600_000).toISOString() });
+    const answers = (issue: () => Response | Promise<Response>) => ({ "/_telo/ui/app": visitorApplication, "/api/visitor": issue });
+
+    it("is read with the visitor's token", async () => {
+      objectUrls();
+      window.localStorage.setItem(visitorStorageKey(""), JSON.stringify({ token: "v1", expiresAt: Date.now() + 3_600_000, issuedAt: Date.now() }));
+      const { r, calls } = await show(chat({ operations: [] }), stored(`![a](${AT}/att_1)`), { path: "/?conversation=c1", answers: answers(issued) });
+      await eventually(() => expect(images(r)[0]).toMatch(/^blob:/));
+      expect(attachmentReads(calls)).toEqual([["/conversations/c1/attachments/att_1", "Visitor v1"]]);
+    });
+
+    it("is loaded by address while nobody has been issued a token, which drawing it does not ask for", async () => {
+      const { r, calls } = await show(chat({ operations: [] }), undefined, { answers: answers(() => new Promise<Response>(() => {})) });
+      await say(r, `![a](${AT}/att_1)`);
+      await eventually(() => expect(r.parts("markdown-image")).toHaveLength(1));
+      await r.settle();
+      expect([images(r), calls, r.requests.filter((request) => request.startsWith("POST"))]).toEqual([[`${AT}/att_1`], [], ["POST /api/visitor"]]);
+    });
+  });
+});
+
+describe("a regenerated reply that fails after another conversation is opened", () => {
+  it("puts nothing into the message box, and keeps Try again", async () => {
+    let fail = (): void => {};
+    const held = new Promise<Response>((resolve) => (fail = () => resolve(new Response(null, { status: 502 }))));
+    const { r } = await show(chat({ operations: ["branch"] }), (call) => {
+      if (call.method === "POST") return held;
+      if (/^\/conversations\/c[12]$/.test(call.path)) return json({ id: call.path.slice(-2), title: null, archived: false, turn: null, running: false });
+      if (call.path === "/conversations/c1/entries") return page([entry("e1", null, "user", "Sent already"), entry("e2", "e1", "assistant", "Hello")]);
+      if (call.path === "/conversations/c2/entries") return page([]);
+      return undefined;
+    });
+    await go(r, "c1");
+    await eventually(() => expect(r.parts("chat-regenerate")).toHaveLength(1));
+    await r.click(r.part("chat-regenerate"));
+    await go(r, "c2");
+    await act(async () => fail());
+    await go(r, "c1");
+    await eventually(() => expect(r.parts("chat-retry")).toHaveLength(1));
+    expect(textarea(r).value).toBe("");
+  });
+});
+
+describe("an application serving Polish whose embedding page stops answering", () => {
+  it("says so in English at load, and in Polish after a 401, the draft staying", async () => {
+    const { r } = await show(chat({ operations: [] }), (call) => (call.method === "POST" ? json({ status: 401, code: "ERR_HTTP_UNAUTHENTICATED", detail: "Sign in." }, 401) : undefined), {
+      embedding: signedIn({}, { token: "h1" }, {}),
+      lang: "pl",
+      messages: { requestUnauthorized: wireText("Zaloguj si\u0119 ponownie.", "pl") },
+    });
+    await eventually(() => expect(r.parts("error-message")).toHaveLength(1));
+    expect([r.part("error-code").textContent, r.part("error-message").textContent]).toEqual(["ERR_UI_HOST_TOKEN_UNAVAILABLE", "The site showing this page did not say who is signed in."]);
+    await r.click(r.part("retry"));
+    await eventually(() => expect(r.parts("chat")).toHaveLength(1));
+    await say(r, "Cze\u015b\u0107");
+    await eventually(() => expect(r.part("error-code").textContent).toBe("ERR_UI_HOST_TOKEN_UNAVAILABLE"));
+    expect([r.part("error-message").textContent, textarea(r).value]).toEqual(["Zaloguj si\u0119 ponownie.", "Cze\u015b\u0107"]);
+  });
+});
+
+describe("a send nobody can be named for", () => {
+  it.each([
+    ["is still refused with 401", [{ token: "h1" }], "ERR_HTTP_UNAUTHENTICATED"],
+    ["cannot get a new token after a 401", [{ token: "h1" }, {}, { token: "h1" }], "ERR_UI_HOST_TOKEN_UNAVAILABLE"],
+  ])("keeps the draft when it %s", async (_, answers, code) => {
+    let posts = 0;
+    const { r } = await show(chat({ operations: [] }), (call) => (call.method === "POST" ? (posts++, json({ status: 401, code: "ERR_HTTP_UNAUTHENTICATED", detail: "Sign in." }, 401)) : undefined), {
+      embedding: signedIn(...answers),
+    });
+    await say(r, "Hi");
+    await eventually(() => expect(r.part("error-code").textContent).toBe(code));
+    expect(textarea(r).value).toBe("Hi");
+    expect(r.parts("chat-message")).toEqual([]);
+    const sent = posts;
+    await r.click(r.part("chat-retry"));
+    await eventually(() => expect(posts).toBeGreaterThan(sent));
+    await eventually(() => expect(textarea(r).value).toBe("Hi"));
   });
 });

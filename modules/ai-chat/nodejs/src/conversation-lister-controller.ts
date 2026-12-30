@@ -29,9 +29,10 @@ class ConversationLister implements ResourceInstance {
   }
 
   async invoke(inputs: Record<string, unknown>, ctx?: InvokeContext) {
-    const { titleContains, archived, sort, limit, cursor } = inputs;
+    const { owner, titleContains, archived, sort, limit, cursor } = inputs;
     const page = await this.ops.list.invoke(
       {
+        owner,
         ...(titleContains === undefined ? {} : { query: titleContains }),
         ...(archived === undefined ? {} : { archived }),
         direction: sort === "updatedAt" ? "asc" : "desc",

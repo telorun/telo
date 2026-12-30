@@ -1027,7 +1027,17 @@ background), `TurnEvents` (`{ turn, after? }` → a stream of `{ id, event }`),
 `ListConversations`, `ReadConversation` (answers `tasks`), `ConversationEntries`,
 `UpdateConversation`, `DeleteConversation`, `PutAttachment`, `GetAttachment`
 (`{ conversation, id }`), `AttachmentExpiry`, `Capabilities` — never re-implement a
-turn with a hand-written sequence. An upload is pending (it answers
+turn with a hand-written sequence. Every conversation has an owner,
+`{ issuer: string | null, subject }` or null: `StartTurn`, `CancelTask`,
+`ListConversations`, `ReadConversation`, `ConversationEntries`,
+`UpdateConversation`, `DeleteConversation` and `GetAttachment` require an `owner`
+input, and `AiConversation.Create` and `List` do too (`List` also takes `all`).
+`Chat.Api` passes the request's principal itself, so each caller reads only their
+own, and on a mount without `authentication:` everyone shares one set.
+`AiConversation.Transfer` (`from`, `to`) moves a visitor's to their user at
+sign-in. `messageContextType:` on the conversation types what a page says beside a
+message (`Ui.Chat.messageContext`, `StartTurn`'s `messageContext`), which reaches
+the model inside that user message. An upload is pending (it answers
 `{ id, mediaType, size }`, with no address) until the first admitted turn naming it
 binds it to that turn's conversation; after that only that conversation may send or
 read it, and deleting the conversation makes its files unreadable at once. Files
@@ -1049,7 +1059,8 @@ the model accepts media. `Ui.Chat` draws NO conversation list: it takes `show`
 `header` (nodes above the transcript over two roots: `conversation`, the
 open `Conversation.ConversationSummary` or null for a new one, and `chat`, the
 commands `exportTranscript`, `copyTranscript`, `stop`, `newConversation` run by
-`Ui.CommandButton`s; omitted, a `Ui.Bar` holding the export command; `[]`, none),
+`Ui.CommandButton`s; omitted, a `Ui.Bar` holding the export command, after a new conversation
+command unless `conversation` names a parameter; `[]`, none),
 `composer: { actions: inside | outside }` (default `inside`, the attach and send
 buttons in the message box's frame) and `buttons` (copy, edit, regenerate,
 attach, send, stop), each a `Ui.TextButton` or a
@@ -1059,7 +1070,9 @@ the others are text). `conversation: { parameter: <name> }` makes it
 follow that page query parameter (absent is a new conversation, an id opens it,
 a conversation it creates is written back by replacing the history entry, a
 link or back switches without cancelling a running turn; omitted, the choice
-lives in memory), and `invalidates: [<request target>]` over `conversation.id`
+lives in memory; `latest` opens the caller's most recent),
+`messageContext: { <property>: !cel "query.<name>" }` sends the page's values with
+each message, and `invalidates: [<request target>]` over `conversation.id`
 re-reads readers of a path when a send is admitted and a turn ends. The list of
 conversations is COMPOSED: a `Ui.SplitView` whose `aside` is `{ label, size, collapse, actions, content }`: `actions` holds, under the toggle's bar, a
 button `Ui.AsideAction` to the page (New conversation) and `content` a `Ui.Listing` over a `Ui.CollectionSource` for
@@ -6487,6 +6500,12 @@ Where to start:
     share it. The
     `UiReact.App` is listed under the same `Http.Server`'s `mounts` as the API
     it calls.
+  - **On another site.** Only the app's own origin may frame it unless
+    `frameAncestors:` lists exact origins (or `"*"`). `launcher: { page, label,
+    icon? }` serves `<mount>/_telo/ui/launcher.js`, a corner chat button for other
+    sites, and `visitor: { issue, claim? }` names the app's routes giving people
+    who are not signed in an identity (`visitor-token`). The `ui-react` module's
+    `docs/embedding.md` covers the host page's token and cookie sign-in.
   - **Sizes and defaults — change the look in this order and stop at the
     first that does the job.** (1) The element's own key: `size` (`xs` | `sm` |
     `md` | `lg` | `xl`, a `Ui.Size`) on a button display (`Ui.TextButton`,

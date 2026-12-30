@@ -9,14 +9,15 @@ the list of past conversations is an ordinary [listing](listing.md) beside it
 | Field | | |
 | --- | --- | --- |
 | `source` | required | the [`Ui.ConversationSource`](conversation-source.md) the chat talks to |
-| `header` | optional | the [nodes drawn above the transcript](#the-header), over the open conversation and the chat's commands; omitted, a bar holding the export command; `[]`, no header |
+| `header` | optional | the [nodes drawn above the transcript](#the-header), over the open conversation and the chat's commands; omitted, a bar holding the export command, [after a new conversation command](#the-header) unless `conversation` names a parameter; `[]`, no header |
 | `placeholder` | optional | a text shown in the empty message box; omitted, none is drawn |
 | `starters` | optional | prompts offered on an empty conversation, each a text or `{ prompt, onChoose }`; `onChoose` is `send` (default: choosing sends the prompt) or `fill` (puts the prompt in the message box and sends nothing, so a file can be attached first). Default none |
 | `show` | optional | `{ reasoning, toolDetail, usage, copy }`, each a boolean, `true` when left out |
 | `size` | optional | the control step of everything the chat draws, its button displays included unless they write their own: a [`Ui.Size`](sizes.md); omitted, the application's [defaults](defaults.md) decide |
 | `buttons` | optional | how each button is drawn: `{ copy, edit, regenerate, attach, send, stop }`, each a [`Ui.TextButton` or `Ui.IconButton`](#buttons-as-icons) |
 | `composer` | optional | `{ actions }`: `inside` (default) puts the attach and send (or stop) buttons inside the message box's frame, after the text; `outside` puts them in a row under the box |
-| `conversation` | optional | `{ parameter }`: the page query parameter holding the id of the conversation shown, a name like a page query parameter's. Omitted, the choice lives in memory and a reload starts a new conversation |
+| `conversation` | optional | `{ parameter }`: the page query parameter holding the id of the conversation shown, a name like a page query parameter's; or [`latest`](#the-latest-conversation), the caller's most recent one. Omitted, the choice lives in memory and a reload starts a new conversation |
+| `messageContext` | optional | [values sent with every message](#message-context), each fixed or an expression over `query` and `params`, typed by the conversation's `messageContextType` |
 | `invalidates` | optional | requests read again, as a mutation's [`invalidates`](mutation.md#invalidation) (a `*` / `**` segment covers several paths), over `conversation.id`, the id of the conversation the send or the turn belongs to |
 
 `placeholder` and each starter's `prompt` are [texts](texts.md) with no values,
@@ -100,8 +101,10 @@ header:
         button: { kind: Ui.IconButton, icon: { kind: UiLucide.Icon, name: download } }
 ```
 
-Omitted, the header is one `bar` whose `end` holds `exportTranscript`, drawn by
-`ui`'s keyed text `chatExport`. `header: []` draws no header at all. A link and
+Omitted, the header is one `bar` whose `end` holds `newConversation`, drawn by
+`ui`'s keyed text `chatNewConversation`, then `exportTranscript`, drawn by
+`chatExport`. With `conversation: { parameter }` it holds the export command
+alone, since the address starts a new conversation there. `header: []` draws no header at all. A link and
 a [`button`](nodes.md#buttons) running a [call](mutation.md#calls) work there as anywhere: a link's address may read
 `conversation.id`, and a link to the page itself with no query parameter opens a
 new conversation when the chat follows the address.
@@ -160,7 +163,8 @@ each default:
 | `show` | `{ reasoning, toolDetail, usage, copy }`, all booleans |
 | `buttons` | all six keys, each `{ type: text }` or `{ type: icon, icon, label }`: `icon` an `{ digest, name }` file address or `null` (the look's glyph), `label` `shown` or `hidden`. A `copy`, `edit` or `regenerate` left out is `{ type: icon, icon: null, label: hidden }`, any other `{ type: text }` |
 | `composer` | `{ actions }`, `inside` or `outside` |
-| `conversation` | `{ parameter }`, or `null` when the choice lives in memory |
+| `conversation` | `{ parameter }`, `"latest"`, or `null` when the choice lives in memory |
+| `messageContext` | each member of `messageContext` as a binding over `query` and `params`, unevaluated, or `null` when not written. The type is not part of the node |
 | `invalidates` | the [address](nodes.md#addresses) wires of `invalidates`, `[]` when none; read over the root `conversation` (`{ id }`) |
 | `style`, `visible`, `fill` | as every [node](nodes.md) |
 
@@ -176,8 +180,9 @@ attach, approve, reject, copy, regenerate, edit, usage, how a turn ended — are
 [`Ui.Translations`](texts.md#uis-own-texts), all beginning `chat`, translated
 into every language `ui` ships. An application writes nothing to show them, and
 overrides one by listing a `Ui.Translations` of its own after the shipped one.
-The one keyed text `Ui.Chat` fills itself is `chatExport`, the default header's
-command, so its schema names `[Self.Translations]` in `x-telo-text-keys`.
+The keyed texts `Ui.Chat` fills itself are `chatNewConversation` and `chatExport`,
+the default header's commands, so its schema names `[Self.Translations]` in
+`x-telo-text-keys`.
 
 ## Background tasks
 
@@ -263,6 +268,46 @@ With `fill: true` on the content the chat reaches the bottom of the viewport:
 the split view and the page fill too, the message box sits at the bottom and the
 transcript scrolls, while the aside scrolls on its own. `examples/chat` is this
 page whole, with its header and its rename and archive row actions.
+
+## The latest conversation
+
+`conversation: latest` opens the caller's most recent unarchived conversation, or
+starts a new one when there is none. The address names no conversation, so the
+default header offers `newConversation`.
+
+## Message context
+
+`messageContext` sends what the page knows with each message. The conversation
+declares the shape, the chat binds it:
+
+```yaml
+kind: Ui.Page
+metadata: { name: support }
+path: /
+query: { product: { type: string, maxLength: 64 } }
+children:
+  - kind: Ui.Chat
+    source: { kind: Ui.ConversationSource, conversation: !ref assistant, basePath: /api/chat }
+    conversation: latest
+    messageContext: { product: !cel "query.product" }
+```
+
+A binding that holds nothing leaves its member out. A member the conversation's
+`messageContextType` does not declare, in a closed type, and a value of another
+type are `SCHEMA_VIOLATION`; `messageContext` over a conversation declaring no
+type is `UI_CHAT_MESSAGE_CONTEXT_UNDECLARED` (a `RESOURCE_RULE_VIOLATED` rule).
+
+A member of a Telo value type is sent as its text, which the endpoint reads as that
+value. Bind a `Telo.Timestamp` member to a query parameter declared to hold one; a
+plain string there is `CEL_TYPE_ERROR`:
+
+```yaml
+query: { at: { type: string, format: date-time } }
+children:
+  - kind: Ui.Chat
+    source: { kind: Ui.ConversationSource, conversation: !ref assistant, basePath: /api/chat }
+    messageContext: { at: !cel "query.at" }
+```
 
 ## Following the page
 

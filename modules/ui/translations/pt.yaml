@@ -186,6 +186,7 @@ messages:
   chatBranchNext: "Próxima versão"
   chatBranchPosition: "{$position} de {$total}"
   chatExport: "Exportar como Markdown"
+  chatNewConversation: "Nova conversa"
   chatReasoning: "Raciocínio"
   chatThinking: "Pensando…"
   chatShowDetails: "Mostrar detalhes"

@@ -1,7 +1,9 @@
+import type { ConversationOwner } from "@telorun/ai-conversation";
 import { InvokeError, integerInput, isInvokeError, timestampNanos, type CelTimestamp, type InvokeContext } from "@telorun/sdk";
 import { isSettling, unattendedTurns } from "./branch-tasks.js";
 import { attachmentKey, ATTACHMENT_SCHEME } from "./chat-ids.js";
 import { inputInvalid } from "./chat-refusals.js";
+import { messageContextPart, refuseUnwritable } from "./message-context.js";
 import { offeredEntry, type ConversationSpec } from "./conversation-spec.js";
 import type { OperationCall } from "./operation-call.js";
 
@@ -35,12 +37,17 @@ export type TurnOperations = Record<(typeof TURN_OPERATIONS)[number], OperationC
 
 /** A `Conversation.TurnRequest` as `AiChat.StartTurn` takes it. */
 export interface TurnRequest {
+  /** The caller's own, not part of the request a retry key remembers. */
+  owner: ConversationOwner | null;
   conversation?: string;
   /** Absent, `null` or an entry id — three different requests. */
   parent?: string | null;
   message: string;
   attachments: string[];
   approvals?: Array<{ id: string; approved: boolean; reason?: string }>;
+  /** Held to the conversation's `messageContextType` by the input contract; any
+   *  object where it declares none. */
+  messageContext?: Record<string, unknown>;
 }
 
 /** A human decision on a pending call, recorded before the agent runs. */
@@ -64,6 +71,8 @@ export interface TurnPlan {
   media: Array<Record<string, unknown>>;
   /** The attachment ids the user message carries, in order. */
   attachments: string[];
+  /** The part the turn's user message carries its context in, when it has one. */
+  context?: Record<string, unknown>;
 }
 
 const ENTRY_PAGE = 500;
@@ -260,6 +269,7 @@ export async function planTurn(
   spec: ConversationSpec,
   ctx: InvokeContext,
 ): Promise<TurnPlan> {
+  if (request.messageContext !== undefined) refuseUnwritable(request.messageContext);
   const media = await mediaOf(ops, request, conversation, isNew, expiredBefore, spec, ctx);
   const { branch, at } = await readBranch(ops, request, conversation, isNew, ctx);
   const waiting = waitingRun(branch, at);
@@ -273,6 +283,7 @@ export async function planTurn(
     decisions,
     media,
     attachments: [...request.attachments],
+    ...(request.messageContext === undefined ? {} : { context: messageContextPart(request.messageContext) }),
   };
 }
 
@@ -280,11 +291,13 @@ export async function planTurn(
  *  conversation is refused before anything is read. */
 export function turnRequestOf(inputs: Record<string, any>): TurnRequest {
   const request: TurnRequest = {
+    owner: inputs.owner,
     ...(inputs.conversation === undefined ? {} : { conversation: inputs.conversation }),
     ...(Object.hasOwn(inputs, "parent") && inputs.parent !== undefined ? { parent: inputs.parent } : {}),
     message: inputs.message,
     attachments: inputs.attachments ?? [],
     ...(inputs.approvals === undefined ? {} : { approvals: inputs.approvals }),
+    ...(inputs.messageContext === undefined ? {} : { messageContext: inputs.messageContext }),
   };
   if (typeof request.parent === "string" && request.conversation === undefined) {
     throw inputInvalid("A parent entry belongs to a conversation; name the conversation too.", [

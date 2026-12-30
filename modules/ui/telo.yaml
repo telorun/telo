@@ -2073,7 +2073,7 @@ schema:
     # served, and how the page presents it. Every member is present;
     # `placeholder` is null when not drawn, `header` empty when none is.
     - additionalProperties: false
-      required: [type, spec, basePath, header, placeholder, starters, show, buttons, composer, conversation, invalidates, size, fill]
+      required: [type, spec, basePath, header, placeholder, starters, show, buttons, composer, conversation, messageContext, invalidates, size, fill]
       properties:
         type: { const: chat }
         spec: { $ref: "telo:Conversations/Spec" }
@@ -2116,14 +2116,21 @@ schema:
           additionalProperties: false
           required: [actions]
           properties: { actions: { enum: [inside, outside] } }
-        # The page query parameter naming the conversation shown; null keeps the choice in memory.
+        # The page query parameter naming the conversation shown, `latest` for the
+        # caller's most recent one; null keeps the choice in memory.
         conversation:
           anyOf:
             - { type: "null" }
+            - { const: latest }
             - type: object
               additionalProperties: false
               required: [parameter]
               properties: { parameter: { type: string } }
+        # What every message is sent with, over `query` and `params`; null sends none.
+        messageContext:
+          anyOf:
+            - { type: "null" }
+            - { type: object, additionalProperties: { $ref: "#/$defs/Binding" } }
         # Requests read again when a send is admitted and when a turn ends, over `conversation.id`.
         invalidates: { type: array, items: { $ref: "#/$defs/Address" } }
         size: { $ref: "#/$defs/Step" }
@@ -6822,16 +6829,23 @@ metadata:
   name: Chat
   description: >-
     A full AI chat on a page: streamed replies with formatted text, reasoning,
-    tool calls and approvals, attachments and edit-and-resend branches. The
-    conversation shown follows a query parameter of the page, so a link opens
-    one. Takes a header, starter prompts, export, copy, stop and new commands,
-    and switches for what is shown.
+    tool calls and approvals, attachments and edit-and-resend branches. Shows the
+    conversation a page query parameter names, or the caller's latest one.
+    Takes a header, starter prompts, values sent with every message, export,
+    copy, stop and new commands, and switches for what is shown.
 extends: Self.Composite
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#ChatController]
 schema:
   type: object
   x-telo-text-keys: [Self.Translations]
   additionalProperties: false
+  x-telo-resource-rules:
+    - resolve: [/source/conversation]
+      condition: !cel "!has(self.messageContext) || !has(self.source.conversation) || has(self.source.conversation.messageContextType)"
+      code: UI_CHAT_MESSAGE_CONTEXT_UNDECLARED
+      message: >-
+        sends a message context, but the conversation it talks to declares no type
+        for one. Add `messageContextType:` to the conversation, or remove this one.
   required: [source]
   properties:
     source:
@@ -6847,7 +6861,9 @@ schema:
       description: >-
         Nodes drawn top to bottom above the transcript, over `conversation`
         (the open conversation's summary, null for a new one) and `chat` (its
-        commands). Omitted, a bar holding the export command; `[]` draws no header.
+        commands). Omitted, a bar holding the export command, after a new
+        conversation command unless `conversation` names a parameter; `[]` draws
+        no header.
       type: array
       items: { $ref: "telo://Self/Node" }
       x-telo-context:
@@ -6940,23 +6956,42 @@ schema:
     conversation:
       title: Conversation
       description: >-
-        Ties the conversation shown to a query parameter of the page: absent or
-        empty is a new conversation, an id opens that conversation, and the one
-        the chat creates is written back by replacing the current history entry.
-        Omitted, the selection lives in memory and a reload starts a new one.
+        Which conversation is shown. `{ parameter }` ties it to a query parameter
+        of the page: absent or empty is a new conversation, an id opens that one,
+        and the one the chat creates is written back by replacing the current
+        history entry. `latest` opens the caller's most recent unarchived
+        conversation, or a new one when there is none. Omitted, the selection
+        lives in memory and a reload starts a new one.
+      anyOf:
+        - { title: Latest, const: latest }
+        - title: Query parameter
+          type: object
+          additionalProperties: false
+          required: [parameter]
+          properties:
+            parameter:
+              title: Parameter
+              description: The query parameter holding the conversation id.
+              type: string
+              pattern: "^[A-Za-z_][A-Za-z0-9_]*$"
+              not:
+                anyOf:
+                  - { pattern: "^_telo" }
+                  - { enum: [as, break, const, continue, else, "false", for, function, if, import, in, let, loop, namespace, "null", package, return, "true", var, void, while] }
+    messageContext:
+      title: Message context
+      description: >-
+        Values sent with every message, each a fixed value or an expression over
+        the page's `query` and `params`, typed by the conversation's
+        `messageContextType`. One that holds nothing is left out.
       type: object
-      additionalProperties: false
-      required: [parameter]
-      properties:
-        parameter:
-          title: Parameter
-          description: The query parameter holding the conversation id.
-          type: string
-          pattern: "^[A-Za-z_][A-Za-z0-9_]*$"
-          not:
-            anyOf:
-              - { pattern: "^_telo" }
-              - { enum: [as, break, const, continue, else, "false", for, function, if, import, in, let, loop, namespace, "null", package, return, "true", var, void, while] }
+      x-telo-value-schema-from: /source/conversation/messageContextType
+      x-telo-context:
+        type: object
+        properties:
+          query: { x-telo-context-from-referrer: query, x-telo-context-eval: delegated }
+          params: { x-telo-context-from-referrer: params, x-telo-context-eval: delegated, type: object, additionalProperties: { type: string } }
+      additionalProperties: { x-telo-eval: { mode: delegated, environment: Self.Renderer } }
     invalidates:
       title: Invalidates
       description: >-
@@ -11960,6 +11995,7 @@ keys:
   chatExport:
     message: "Export as Markdown"
     description: "Downloads the conversation as a Markdown file."
+  chatNewConversation: { message: "New conversation", description: "Starts an empty conversation." }
   chatReasoning:
     message: "Reasoning"
     description: "Titles the panel holding the model's reasoning."

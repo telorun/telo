@@ -89,13 +89,14 @@ metadata: { name: refusals }
 steps:
   - name: base
     invoke: !ref startTurn
-    inputs: { message: base, attachments: [] }
+    inputs: { owner: null, message: base, attachments: [] }
   - name: messageBesideApprovals
     try:
       - name: messageBesideApprovalsTry
         invoke: !ref startTurn
         # Computed, so the refusal is the call's rather than telo check's.
         inputs:
+          owner: null
           conversation: !cel "steps.base.result.conversation"
           message: !cel "steps.base.result.conversation.substring(0, 2)"
           attachments: []
@@ -108,6 +109,7 @@ steps:
       - name: emptyApprovalsTry
         invoke: !ref startTurn
         inputs:
+          owner: null
           conversation: !cel "steps.base.result.conversation"
           message: ""
           attachments: []
@@ -119,7 +121,7 @@ steps:
     try:
       - name: parentAloneTry
         invoke: !ref startTurn
-        inputs: { parent: ent_1, message: hi, attachments: [] }
+        inputs: { owner: null, parent: ent_1, message: hi, attachments: [] }
       - { name: parentAloneOutcome, value: admitted }
     catch:
       - { name: parentAloneOutcome, value: !cel "error.code + ' ' + error.data.issues.map(i, i.pointer).join(',')" }
@@ -134,7 +136,7 @@ steps:
     try:
       - name: unknownParentTry
         invoke: !ref startTurn
-        inputs: { conversation: !cel "steps.base.result.conversation", parent: ent_nowhere, message: hi, attachments: [] }
+        inputs: { owner: null, conversation: !cel "steps.base.result.conversation", parent: ent_nowhere, message: hi, attachments: [] }
       - { name: unknownParentOutcome, value: admitted }
     catch:
       - { name: unknownParentOutcome, value: !cel "error.code + ' ' + error.data.issues.map(i, i.pointer).join(',')" }
@@ -142,7 +144,7 @@ steps:
     try:
       - name: nothingWaitingTry
         invoke: !ref startTurn
-        inputs: { conversation: !cel "steps.base.result.conversation", message: "", attachments: [], approvals: [{ id: apr_1, approved: true }] }
+        inputs: { owner: null, conversation: !cel "steps.base.result.conversation", message: "", attachments: [], approvals: [{ id: apr_1, approved: true }] }
       - { name: nothingWaitingOutcome, value: admitted }
     catch:
       - { name: nothingWaitingOutcome, value: !cel "error.code + ' ' + error.data.issues.map(i, i.pointer).join(',')" }
@@ -150,24 +152,24 @@ steps:
     try:
       - name: unknownConversationTry
         invoke: !ref startTurn
-        inputs: { conversation: cnv_nowhere, message: hi, attachments: [] }
+        inputs: { owner: null, conversation: cnv_nowhere, message: hi, attachments: [] }
       - { name: unknownConversationOutcome, value: admitted }
     catch:
       - { name: unknownConversationOutcome, value: !cel "error.code" }
   - name: listBefore
     invoke: { kind: Chat.ListConversations, conversation: !ref chat }
-    inputs: {}
+    inputs: { owner: null }
   - name: refusedFirst
     try:
       - name: refusedFirstTry
         invoke: !ref startTurn
-        inputs: { message: hi, attachments: [att_0000000000000000000000] }
+        inputs: { owner: null, message: hi, attachments: [att_0000000000000000000000] }
       - { name: refusedFirstOutcome, value: admitted }
     catch:
       - { name: refusedFirstOutcome, value: !cel "error.code" }
   - name: listAfter
     invoke: { kind: Chat.ListConversations, conversation: !ref chat }
-    inputs: {}
+    inputs: { owner: null }
   - name: check
     invoke: { kind: Assert.Equals }
     inputs:
@@ -196,10 +198,10 @@ metadata: { name: idempotent }
 steps:
   - name: first
     invoke: !ref startTurn
-    inputs: { message: once, attachments: [], idempotencyKey: send-1 }
+    inputs: { owner: null, message: once, attachments: [], idempotencyKey: send-1 }
   - name: retried
     invoke: !ref startTurn
-    inputs: { message: once, attachments: [], idempotencyKey: send-1 }
+    inputs: { owner: null, message: once, attachments: [], idempotencyKey: send-1 }
   - name: events
     invoke: { kind: Chat.TurnEvents, conversation: !ref chat }
     inputs: { turn: !cel "steps.first.result.turn" }
@@ -210,13 +212,13 @@ steps:
     try:
       - name: reusedTry
         invoke: !ref startTurn
-        inputs: { message: other, attachments: [], idempotencyKey: send-1 }
+        inputs: { owner: null, message: other, attachments: [], idempotencyKey: send-1 }
       - { name: reusedOutcome, value: admitted }
     catch:
       - { name: reusedOutcome, value: !cel "error.code" }
   - name: entries
     invoke: { kind: Chat.ConversationEntries, conversation: !ref chat }
-    inputs: { id: !cel "steps.first.result.conversation" }
+    inputs: { owner: null, id: !cel "steps.first.result.conversation" }
   - name: check
     invoke: { kind: Assert.Equals }
     inputs:
@@ -231,12 +233,12 @@ metadata: { name: retryAfterRunning }
 steps:
   - name: running
     invoke: !ref startSlow
-    inputs: { message: go, attachments: [] }
+    inputs: { owner: null, message: go, attachments: [] }
   - name: refusedAttempt
     try:
       - name: refusedTry
         invoke: !ref startSlow
-        inputs: { conversation: !cel "steps.running.result.conversation", message: next, attachments: [], idempotencyKey: send-2 }
+        inputs: { owner: null, conversation: !cel "steps.running.result.conversation", message: next, attachments: [], idempotencyKey: send-2 }
       - { name: refusedOutcome, value: admitted }
     catch:
       - { name: refusedOutcome, value: !cel "error.code" }
@@ -251,10 +253,10 @@ steps:
     inputs: { input: !cel "steps.cancelledEvents.result.output" }
   - name: resent
     invoke: !ref startSlow
-    inputs: { conversation: !cel "steps.running.result.conversation", message: next, attachments: [], idempotencyKey: send-2 }
+    inputs: { owner: null, conversation: !cel "steps.running.result.conversation", message: next, attachments: [], idempotencyKey: send-2 }
   - name: summary
     invoke: { kind: Chat.ReadConversation, conversation: !ref slowChat }
-    inputs: { id: !cel "steps.running.result.conversation" }
+    inputs: { owner: null, id: !cel "steps.running.result.conversation" }
   - name: stopResent
     invoke: { kind: Chat.CancelTurn, conversation: !ref slowChat }
     inputs: { turn: !cel "steps.resent.result.turn" }

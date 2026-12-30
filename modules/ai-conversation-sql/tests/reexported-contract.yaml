@@ -17,9 +17,10 @@ metadata: { name: test }
 steps:
   - name: created
     invoke: { kind: AiConversationSql.Create, store: !ref store }
-    inputs: { id: cnv_0000000000000000000001, title: First }
+    inputs: { owner: null, id: cnv_0000000000000000000001, title: First }
   - name: listed
     invoke: { kind: AiConversationSql.List, store: !ref store }
+    inputs: { owner: null }
   - name: check
     invoke: { kind: Assert.Equals }
     inputs:

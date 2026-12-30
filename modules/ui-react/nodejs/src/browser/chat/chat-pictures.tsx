@@ -1,7 +1,9 @@
-import { createContext, useContext, useMemo, type KeyboardEvent, type MouseEvent } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, type KeyboardEvent, type MouseEvent } from "react";
 import { useHostStore } from "../host.js";
-import type { MediaItem } from "../media-viewer.js";
+import type { DrawImage, ImageToDraw } from "../markdown/markdown-node.js";
+import { ErrorNode } from "../nodes.js";
 import { attachmentAddress, partName, type Block, type SentFile } from "./chat-blocks.js";
+import { useCameNear, useCredentialed, useMediaContent } from "./chat-media.js";
 import type { Entry } from "./chat-protocol.js";
 
 /** The `basePath` of the endpoint whose transcript is drawn, which a relative attachment reference resolves under. */
@@ -11,8 +13,14 @@ export const BasePathContext = createContext("");
 export const ViewerContext = createContext<(id: string) => void>(() => undefined);
 
 /** A picture of the conversation, in the order the transcript draws it. */
-export interface Picture extends MediaItem {
+export interface Picture {
   id: string;
+  /** The attachment's address, or a local preview of it. */
+  src: string;
+  /** The file's name, which names the picture. */
+  name: string;
+  /** The type its part declares. */
+  mediaType?: string;
 }
 
 /** Where an attachment's address is read from: the host's address for an app-relative one, else nowhere. */
@@ -42,9 +50,9 @@ export const sentPictureId = (index: number) => `u:${index}`;
 export function entryPictures(entry: Entry, source: MediaSource): Picture[] {
   return entry.parts.flatMap((part, index) => {
     if (part.type !== "image") return [];
-    const media = part as { url: string; name?: string };
+    const media = part as { url: string; name?: string; mediaType?: string };
     const src = source(media.url);
-    return src === undefined ? [] : [{ id: entryPictureId(entry.id, index), src, name: partName(media) }];
+    return src === undefined ? [] : [{ id: entryPictureId(entry.id, index), src, name: partName(media), mediaType: media.mediaType }];
   });
 }
 
@@ -52,9 +60,9 @@ export function entryPictures(entry: Entry, source: MediaSource): Picture[] {
 export function livePictures(blocks: readonly Block[], source: MediaSource): Picture[] {
   return blocks.flatMap((block, index) => {
     if (block.kind !== "part" || block.part.type !== "image") return [];
-    const media = block.part as { url: string; name?: string };
+    const media = block.part as { url: string; name?: string; mediaType?: string };
     const src = source(media.url);
-    return src === undefined ? [] : [{ id: livePictureId(index), src, name: partName(media) }];
+    return src === undefined ? [] : [{ id: livePictureId(index), src, name: partName(media), mediaType: media.mediaType }];
   });
 }
 
@@ -65,20 +73,24 @@ export const sentSource = (file: SentFile, source: MediaSource): string | undefi
 export function sentPictures(files: readonly SentFile[], source: MediaSource): Picture[] {
   return files.flatMap((file, index) => {
     const src = file.image ? sentSource(file, source) : undefined;
-    return src === undefined ? [] : [{ id: sentPictureId(index), src, name: file.name }];
+    return src === undefined ? [] : [{ id: sentPictureId(index), src, name: file.name, mediaType: file.mediaType }];
   });
 }
 
 /** A picture drawn as a fixed-size thumbnail that opens the viewer; it takes the focus when pressed, so the viewer returns it. */
-export function Thumbnail({ part, src, name, onOpen }: { part: "chat-image" | "chat-attachment-thumbnail"; src: string; name: string; onOpen: () => void }) {
+export function Thumbnail({ part, src, name, mediaType, onOpen }: { part: "chat-image" | "chat-attachment-thumbnail"; src: string; name: string; mediaType?: string; onOpen: () => void }) {
   const open = (element: HTMLElement) => {
     element.focus();
     onOpen();
   };
+  const element = useRef<HTMLImageElement>(null);
+  const content = useMediaContent(src, "image", useCameNear(element), mediaType);
+  if (content.failure) return <ErrorNode error={content.failure} />;
   return (
     <img
+      ref={element}
       data-telo-part={part}
-      src={src}
+      src={content.src}
       alt={name}
       loading="lazy"
       decoding="async"
@@ -93,4 +105,49 @@ export function Thumbnail({ part, src, name, onOpen }: { part: "chat-image" | "c
       }}
     />
   );
+}
+
+/**
+ * The attachment of the endpoint at `endpoint` that `src` names, resolved as the browser resolves it: this origin, and
+ * a path that is exactly one conversation's one attachment. Its query and fragment are no part of it.
+ */
+function attachmentNamed(endpoint: string, src: string): string | undefined {
+  const url = new URL(src, window.location.href);
+  if (url.origin !== window.location.origin) return undefined;
+  const base = new URL(endpoint, window.location.href).pathname.replace(/\/+$/, "");
+  if (!url.pathname.startsWith(`${base}/`)) return undefined;
+  const named = /^\/conversations\/([^/]+)\/attachments\/([^/]+)$/.exec(url.pathname.slice(base.length));
+  // An encoded separator is one segment here and need not be to whatever reads the path next.
+  return named && !named.slice(1).some((segment) => /%2f|%5c/i.test(segment)) ? url.pathname : undefined;
+}
+
+/**
+ * A reply's image naming an attachment, read as an attachment is. Its address may be the model's invention, so a read
+ * that fails leaves the alt text and is only reported.
+ */
+function ReplyImage({ address, src, alt, title }: ImageToDraw & { address: string }) {
+  const store = useHostStore();
+  const element = useRef<HTMLImageElement>(null);
+  const credentialed = useCredentialed(address);
+  const content = useMediaContent(address, "image", useCameNear(element));
+  const failed = content.failure?.code;
+  useEffect(() => {
+    if (failed !== undefined) store.report(`The image at '${address}' could not be read: ${failed}.`);
+  }, [address, failed]);
+  if (failed !== undefined) return <>{alt}</>;
+  return <img ref={element} data-telo-part="markdown-image" src={credentialed ? content.src : src} alt={alt} title={title} loading="lazy" referrerPolicy="no-referrer" />;
+}
+
+/**
+ * How a chat draws the images of its Markdown. Only one naming an attachment of this endpoint is ever read with the
+ * page's token: any other address was chosen by whoever wrote the text, and is loaded by address as Markdown loads it.
+ */
+export function useReplyImage(): DrawImage {
+  const store = useHostStore();
+  const basePath = useContext(BasePathContext);
+  return (image) => {
+    const endpoint = store.localHref(basePath.replace(/\/+$/, "") || "/");
+    const address = endpoint === undefined ? undefined : attachmentNamed(endpoint, image.src);
+    return address === undefined ? undefined : <ReplyImage {...image} address={address} />;
+  };
 }

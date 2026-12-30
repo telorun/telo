@@ -20,7 +20,7 @@ metadata:
   name: Store
   description: >-
     Stores conversations in six tables on an existing database connection:
-    headers, transcript entries, tool-call approvals, the files each holds,
+    headers with their owners, transcript entries, tool-call approvals, the files each holds,
     background tasks and a schema-version record. Creates the tables on start and upgrades an older
     layout in place; refuses to start over a layout newer than it understands.
 extends: AiConversation.Store

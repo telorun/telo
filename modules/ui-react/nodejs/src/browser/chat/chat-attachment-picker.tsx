@@ -1,11 +1,12 @@
 import { useStep } from "../control-size.js";
 import { useContext, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent } from "react";
 import { useControl } from "../effective-controls.js";
-import { MediaViewer } from "../media-viewer.js";
+import { useHostStore } from "../host.js";
 import { RendererContext } from "../renderer-context.js";
 import { formatOwn, TextsContext, useSay } from "../texts.js";
 import type { OwnText } from "../ui-error.js";
 import { discard, type Drafts, type Pending } from "./chat-drafts.js";
+import { ChatMediaViewer } from "./chat-media.js";
 import { Thumbnail, useChatMediaSource } from "./chat-pictures.js";
 import { refusalOf, uploadFile } from "./chat-files.js";
 import { ChatFailure, type ChatApi, type ChatSpec } from "./chat-protocol.js";
@@ -30,14 +31,11 @@ const hasFiles = (event: DragEvent) => [...(event.dataTransfer?.types ?? [])].in
 export function useAttachmentPicker({ api, drafts, owner, offer }: { api: ChatApi; drafts: Drafts; owner: string; offer: ChatSpec["attachments"] }) {
   const texts = useContext(TextsContext);
   const { lang } = useContext(RendererContext);
+  const { identity } = useHostStore();
   useSyncExternalStore(drafts.subscribe, drafts.snapshot);
   const { files, problems } = drafts.get(owner);
   const [dragging, setDragging] = useState(false);
   const counter = useRef(0);
-
-  /** A change to one file of the draft that started it, whichever conversation is shown by now. */
-  const patch = (target: string, key: number, change: Partial<Pending>) =>
-    drafts.patch(target, (draft) => ({ ...draft, files: draft.files.map((file) => (file.key === key ? { ...file, ...change } : file)) }));
 
   const add = (chosen: File[]) => {
     if (!offer) return;
@@ -58,14 +56,14 @@ export function useAttachmentPicker({ api, drafts, owner, offer }: { api: ChatAp
         ...draft,
         files: [...draft.files, { key, name: file.name, image, ...(image ? { preview: window.URL.createObjectURL(file) } : {}), status: "uploading", percent: 0 }],
       }));
-      const handle = uploadFile(api, file, formatOwn.bind(null, texts), (percent) => patch(target, key, { percent }));
-      patch(target, key, { handle });
+      const handle = uploadFile(api, identity, file, formatOwn.bind(null, texts), (percent) => drafts.patchFile(key, { percent }));
+      drafts.patchFile(key, { handle });
       handle.done.then(
-        (attachment) => patch(target, key, { status: "done", percent: 100, attachment }),
+        (attachment) => drafts.patchFile(key, { status: "done", percent: 100, attachment }),
         (error: unknown) => {
           if (error instanceof DOMException && error.name === "AbortError") return;
           if (!(error instanceof ChatFailure)) throw error;
-          patch(target, key, { status: "failed", reason: error.message });
+          drafts.patchFile(key, { status: "failed", reason: error.message });
         },
       );
     }
@@ -136,12 +134,12 @@ export function AttachmentChips({ files, onRemove }: { files: Pending[]; onRemov
   return (
     <>
       {viewing !== undefined && at >= 0 && (
-        <MediaViewer items={pictures} index={at} onIndex={(next) => setViewing(pictures[next].key)} onClose={() => setViewing(undefined)} />
+        <ChatMediaViewer items={pictures} index={at} onIndex={(next) => setViewing(pictures[next].key)} onClose={() => setViewing(undefined)} />
       )}
       <ul data-telo-part="chat-attachments" aria-label={say("chatAttachments")}>
         {files.map((file) => (
           <li key={file.key} data-telo-part="chat-attachment-item" data-status={file.status}>
-            {file.image && sourceOf(file) !== undefined && <Thumbnail part="chat-attachment-thumbnail" src={sourceOf(file) as string} name={file.name} onOpen={() => setViewing(file.key)} />}
+            {file.image && sourceOf(file) !== undefined && <Thumbnail part="chat-attachment-thumbnail" src={sourceOf(file) as string} name={file.name} mediaType={file.attachment?.mediaType} onOpen={() => setViewing(file.key)} />}
             <span data-telo-part="chat-attachment-name">{file.name}</span>
             {file.status === "uploading" && (
               <span data-telo-part="chat-attachment-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={file.percent} aria-label={say("chatAttachmentUploading", { name: file.name, percent: file.percent })}>

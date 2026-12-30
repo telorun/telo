@@ -23,8 +23,10 @@ export interface Host {
   href(to: string): string;
   /**
    * The platform `fetch`, as the application's own composites call it:
-   * same-origin credentials, origin-relative URLs. The `Response` is returned
-   * untouched, 401 and 403 included.
+   * same-origin credentials, origin-relative URLs. A request under the
+   * application's mount carries the page's credential (`Authorization`), and is
+   * sent once more when a 401 renews it; one writing its own `Authorization`
+   * keeps it. The `Response` is returned untouched, 401 and 403 included.
    */
   fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
   /** Say that the data at this app-relative path changed: the path as it was requested, encoded, its query left out. */

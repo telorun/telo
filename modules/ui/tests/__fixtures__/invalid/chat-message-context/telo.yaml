@@ -1,0 +1,49 @@
+# A message context the conversation's type does not admit — a misspelt key, a
+# value of another type, a plain string where the type holds a timestamp — and
+# one over a conversation that declares no type.
+kind: Telo.Application
+metadata: { name: UiInvalidChatMessageContextApp, version: 1.0.0 }
+imports: { Ui: ../../../../, Fixture: ../../conversation }
+---
+kind: Fixture.Endpoint
+metadata: { name: typed }
+operations: []
+messageContextType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { product: { type: string }, at: { x-telo-type: Telo.Timestamp } } }
+---
+kind: Fixture.Endpoint
+metadata: { name: untyped }
+operations: []
+---
+kind: Ui.ConversationSource
+metadata: { name: typedSource }
+conversation: !ref typed
+basePath: /api/chat
+---
+kind: Ui.ConversationSource
+metadata: { name: untypedSource }
+conversation: !ref untyped
+basePath: /api/untyped
+---
+kind: Ui.Page
+metadata: { name: page }
+path: /
+query: { product: { type: string }, at: { type: string } }
+children:
+  - kind: Ui.Chat
+    metadata: { name: misspelt }
+    source: !ref typedSource
+    messageContext: { prodcut: !cel "query.product" }
+  - kind: Ui.Chat
+    metadata: { name: wronglyTyped }
+    source: !ref typedSource
+    messageContext: { product: 7 }
+  - kind: Ui.Chat
+    metadata: { name: undeclared }
+    source: !ref untypedSource
+    messageContext: { product: !cel "query.product" }
+  - kind: Ui.Chat
+    metadata: { name: untimed }
+    source: !ref typedSource
+    messageContext: { at: !cel "query.at" }

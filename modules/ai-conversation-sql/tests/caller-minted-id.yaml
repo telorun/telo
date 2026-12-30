@@ -26,12 +26,13 @@ metadata: { name: test }
 steps:
   - name: first
     invoke: { kind: AiConversation.Create, store: !ref store }
-    inputs: { id: cnv_0000000000000000000001, title: First }
+    inputs: { owner: null, id: cnv_0000000000000000000001, title: First }
   - name: again
     invoke: { kind: AiConversation.Create, store: !ref store }
-    inputs: { id: cnv_0000000000000000000001, title: Second }
+    inputs: { owner: null, id: cnv_0000000000000000000001, title: Second }
   - name: listed
     invoke: { kind: AiConversation.List, store: !ref store }
+    inputs: { owner: null }
   - name: check
     invoke: { kind: Assert.Equals }
     inputs:

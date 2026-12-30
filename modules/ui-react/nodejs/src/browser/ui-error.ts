@@ -104,6 +104,8 @@ export function requestErrorOf(status: number, body: unknown, say: Say): Request
 
 /** A request that got no answer at all. */
 export function unansweredError(error: unknown, say: Say): RequestError {
+  // A request the page refused to send says why under its own code.
+  if (error instanceof UiError) return { code: error.code, message: error.text ? say(error.text.key, error.text.values) : error.message };
   return {
     code: "ERR_UI_REQUEST_FAILED",
     message: say("requestFailed", { reason: error instanceof Error ? error.message : String(error) }),

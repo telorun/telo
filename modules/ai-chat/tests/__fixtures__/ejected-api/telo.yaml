@@ -4,6 +4,7 @@ kind: Telo.Library
 metadata: { name: EjectedChatApi }
 imports:
   AiChat: ../../..
+  AiConversation: ../../../../ai-conversation
   Http: ../../../../http-server
   Multipart: ../../../../multipart
   Sse: ../../../../sse-codec
@@ -13,6 +14,8 @@ resources: { conversation: { kind: AiChat.Conversation } }
 exports: { resources: [api] }
 ---
 { kind: AiChat.Capabilities, metadata: { name: capabilities }, conversation: !ref conversation }
+---
+{ kind: AiChat.DecodeTurnRequest, metadata: { name: decodeTurnRequest }, conversation: !ref conversation }
 ---
 { kind: AiChat.StartTurn, metadata: { name: startTurn }, conversation: !ref conversation }
 ---
@@ -43,11 +46,20 @@ kind: Telo.Sequence
 metadata: { name: attachmentBytes }
 inputType:
   kind: Telo.JsonSchema
-  schema: { type: object, required: [conversation, id], properties: { conversation: { type: string }, id: { type: string } } }
+  schema:
+    type: object
+    required: [conversation, id, owner]
+    properties:
+      conversation: { type: string }
+      id: { type: string }
+      owner:
+        anyOf:
+          - { type: "null" }
+          - { $ref: "telo:AiConversation/Owner" }
 steps:
   - name: file
     invoke: !ref getAttachment
-    inputs: { conversation: !cel "inputs.conversation", id: !cel "inputs.id" }
+    inputs: { conversation: !cel "inputs.conversation", id: !cel "inputs.id", owner: !cel "inputs.owner" }
 outputs:
   output: !cel "steps.file.result.content"
 ---
@@ -134,10 +146,41 @@ routes:
                   id: { type: string, minLength: 1 }
                   approved: { type: boolean }
                   reason: { type: string }
+            messageContext:
+              description: >-
+                What the client reports beside the message, held to the conversation's
+                `messageContextType`; a client's is refused where the conversation
+                declares none. Never sent with approvals.
+              type: object
           if: { required: [approvals] }
-          then: { properties: { message: { type: string, const: "" }, attachments: { type: array, maxItems: 0 } } }
-    handler: !ref startTurn
-    inputs: !cel "merge(request.body, 'idempotency-key' in request.headers ? {'idempotencyKey': request.headers['idempotency-key']} : {})"
+          then: { properties: { message: { type: string, const: "" }, attachments: { type: array, maxItems: 0 }, messageContext: false } }
+    # The context arrives as JSON and is read as the conversation's type before the turn starts.
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          required: [request, key, owner]
+          properties:
+            request: { type: object }
+            key: { type: object }
+            owner:
+              anyOf:
+                - { type: "null" }
+                - { $ref: "telo:AiConversation/Owner" }
+      steps:
+        - { name: decoded, invoke: !ref decodeTurnRequest, inputs: !cel "inputs.request" }
+        - name: started
+          invoke: !ref startTurn
+          inputs: !cel "merge(merge(steps.decoded.result, inputs.key), {'owner': inputs.owner})"
+      outputs:
+        conversation: !cel "steps.started.result.conversation"
+        turn: !cel "steps.started.result.turn"
+    inputs:
+      request: !cel "request.body"
+      key: !cel "'idempotency-key' in request.headers ? {'idempotencyKey': request.headers['idempotency-key']} : {}"
+      owner: !cel "request.principal == null ? null : {'issuer': request.principal.issuer, 'subject': request.principal.subject}"
     returns:
       - { status: 200, content: { application/json: { body: !cel "result" } } }
 
@@ -208,7 +251,10 @@ routes:
             conversationId: { type: string }
             taskId: { type: string, pattern: "^tsk_[0-9A-Za-z]{22}$" }
     handler: !ref cancelTask
-    inputs: { conversation: !cel "request.params.conversationId", id: !cel "request.params.taskId" }
+    inputs:
+      conversation: !cel "request.params.conversationId"
+      id: !cel "request.params.taskId"
+      owner: !cel "request.principal == null ? null : {'issuer': request.principal.issuer, 'subject': request.principal.subject}"
     returns:
       - { status: 200, content: { application/json: { body: !cel "result" } } }
 
@@ -231,13 +277,13 @@ routes:
             cursor: { type: string, description: The `next` of the previous page. }
     handler: !ref listConversations
     inputs: !cel >-
-      compact({
+      merge(compact({
         'titleContains': 'title.contains' in request.query ? request.query['title.contains'] : null,
         'archived': 'archived' in request.query ? request.query.archived : null,
         'sort': 'sort' in request.query ? request.query.sort : null,
         'limit': 'limit' in request.query ? request.query.limit : null,
         'cursor': 'cursor' in request.query ? request.query.cursor : null
-      })
+      }), {'owner': request.principal == null ? null : {'issuer': request.principal.issuer, 'subject': request.principal.subject}})
     returns:
       - { status: 200, content: { application/json: { body: !cel "result" } } }
 
@@ -249,7 +295,9 @@ routes:
       schema:
         params: { type: object, required: [conversationId], properties: { conversationId: { type: string } } }
     handler: !ref readConversation
-    inputs: { id: !cel "request.params.conversationId" }
+    inputs:
+      id: !cel "request.params.conversationId"
+      owner: !cel "request.principal == null ? null : {'issuer': request.principal.issuer, 'subject': request.principal.subject}"
     returns:
       - { status: 200, content: { application/json: { body: !cel "result" } } }
 
@@ -268,12 +316,12 @@ routes:
             cursor: { type: string, description: The `next` of the previous page. }
     handler: !ref conversationEntries
     inputs: !cel >-
-      compact({
+      merge(compact({
         'id': request.params.conversationId,
         'through': 'through' in request.query ? request.query.through : null,
         'limit': 'limit' in request.query ? request.query.limit : null,
         'cursor': 'cursor' in request.query ? request.query.cursor : null
-      })
+      }), {'owner': request.principal == null ? null : {'issuer': request.principal.issuer, 'subject': request.principal.subject}})
     returns:
       - { status: 200, content: { application/json: { body: !cel "result" } } }
 
@@ -291,7 +339,11 @@ routes:
           minProperties: 1
           properties: { title: { type: string }, archived: { type: boolean } }
     handler: !ref updateConversation
-    inputs: !cel "merge({'id': request.params.conversationId}, request.body)"
+    inputs: !cel >-
+      merge(
+        {'id': request.params.conversationId, 'owner': request.principal == null ? null : {'issuer': request.principal.issuer, 'subject': request.principal.subject}},
+        request.body
+      )
     returns:
       - { status: 200, content: { application/json: { body: !cel "result" } } }
 
@@ -303,7 +355,9 @@ routes:
       schema:
         params: { type: object, required: [conversationId], properties: { conversationId: { type: string } } }
     handler: !ref deleteConversation
-    inputs: { id: !cel "request.params.conversationId" }
+    inputs:
+      id: !cel "request.params.conversationId"
+      owner: !cel "request.principal == null ? null : {'issuer': request.principal.issuer, 'subject': request.principal.subject}"
     returns:
       - { status: 204 }
 
@@ -379,7 +433,10 @@ routes:
             conversationId: { type: string }
             attachmentId: { type: string, pattern: "^att_[0-9A-Za-z]{22}$" }
     handler: !ref attachmentBytes
-    inputs: { conversation: !cel "request.params.conversationId", id: !cel "request.params.attachmentId" }
+    inputs:
+      conversation: !cel "request.params.conversationId"
+      id: !cel "request.params.attachmentId"
+      owner: !cel "request.principal == null ? null : {'issuer': request.principal.issuer, 'subject': request.principal.subject}"
     returns:
       - status: 200
         mode: stream

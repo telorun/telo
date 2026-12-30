@@ -1,4 +1,4 @@
-# A PostgreSQL database at schema version 3 with data upgrades to 4 in place.
+# A PostgreSQL database at an older schema version with data upgrades in place.
 # Needs a container engine: it starts its own PostgreSQL.
 kind: Telo.Application
 metadata: { name: AiConversationSqlPostgresSchemaUpgrade, version: 1.0.0 }
@@ -30,7 +30,7 @@ metadata: { name: test }
 steps:
   - name: created
     invoke: { kind: AiConversationSql.Create, store: !ref store }
-    inputs: { title: Kept }
+    inputs: { owner: null, title: Kept }
   - name: admitted
     invoke: { kind: AiConversationSql.Admit, store: !ref store }
     inputs: { conversation: !cel "steps.created.result.id", version: 1, turn: trn_1, attachments: [], expiredBefore: !cel "timestamp('1970-01-01T00:00:00Z')" }
@@ -41,7 +41,11 @@ steps:
       parent: null
       turn: trn_1
       message: { role: assistant, content: "", toolCalls: [{ id: call_1, name: research, arguments: {} }] }
-  # Version 4 only adds the tasks table, so dropping it leaves a version 3 database.
+  # Versions 4 and 5 add the tasks table, the owner columns and their index, so
+  # dropping them leaves a version 3 database.
+  - name: dropOwners
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: "ALTER TABLE ai_conversation_conversations DROP COLUMN owner_issuer, DROP COLUMN owner_subject" }
   - name: dropTasks
     invoke: { kind: Sql.Command, connection: !ref db }
     inputs: { sql: DROP TABLE ai_conversation_tasks }
@@ -53,6 +57,19 @@ steps:
     inputs:
       conversation: !cel "steps.created.result.id"
       entry: !cel "steps.asked.result.id"
+  - name: unowned
+    invoke: !ref listUnowned
+    inputs: { owner: null }
+  # The listing and the move compare a null issuer with `IS NULL`.
+  - name: claim
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: "UPDATE ai_conversation_conversations SET owner_subject = 'ann'" }
+  - name: moved
+    invoke: { kind: AiConversationSql.Transfer, store: !ref store }
+    inputs: { from: { issuer: null, subject: ann }, to: { issuer: https://id.example.com, subject: bob } }
+  - name: claimed
+    invoke: !ref listUnowned
+    inputs: { owner: { issuer: https://id.example.com, subject: bob } }
   - name: version
     invoke: { kind: Sql.Query, connection: !ref db }
     inputs: { sql: SELECT version FROM ai_conversation_schema WHERE id = 1 }
@@ -64,7 +81,12 @@ steps:
         - !cel "steps.upgraded.result.branch.result.rows.map(r, r.id) == [steps.asked.result.id]"
         - !cel "steps.upgraded.result.pending.result.tasks.map(t, [t.id, t.state])"
         - !cel "steps.upgraded.result.secondCode.result"
-      expected: [4, true, [[tsk_0000000000000000000001, running]], ERR_CONVERSATION_CONFLICT]
+        - !cel "[steps.unowned.result.total, steps.moved.result.count, steps.claimed.result.total]"
+      expected: [5, true, [[tsk_0000000000000000000001, running]], ERR_CONVERSATION_CONFLICT, [1, 1, 1]]
+---
+kind: AiConversationSql.List
+metadata: { name: listUnowned }
+store: !ref store
 ---
 # A second store over the same tables, started only once they are back at version 3.
 kind: Telo.Sequence

@@ -117,7 +117,7 @@ steps:
       - *working
   - name: listed
     invoke: { kind: Chat.ReadConversation, conversation: !ref reader }
-    inputs: { id: !cel "steps.start.result.body.conversation" }
+    inputs: { owner: null, id: !cel "steps.start.result.body.conversation" }
   - name: end
     if: !cel "inputs.kill"
     then:
@@ -128,7 +128,7 @@ steps:
     else:
       - name: ending
         invoke: { kind: Chat.CancelTask, conversation: !ref reader }
-        inputs: { conversation: !cel "steps.start.result.body.conversation", id: !cel "steps.listed.result.tasks[0].id" }
+        inputs: { owner: null, conversation: !cel "steps.start.result.body.conversation", id: !cel "steps.listed.result.tasks[0].id" }
       - { name: outcome, value: !cel "steps.ending.result.outcome" }
   - name: idle
     invoke: !ref Bench.quiet
@@ -138,7 +138,7 @@ steps:
     inputs: { conversation: !cel "steps.start.result.body.conversation" }
   - name: next
     invoke: { kind: Chat.StartTurn, conversation: !ref reader }
-    inputs: { conversation: !cel "steps.start.result.body.conversation", message: and, attachments: [] }
+    inputs: { owner: null, conversation: !cel "steps.start.result.body.conversation", message: and, attachments: [] }
   - name: nextEvents
     invoke: !ref Bench.finished
     inputs: { turn: !cel "steps.next.result.turn" }

@@ -1,0 +1,45 @@
+# A listing that does not say whose conversations it means, and a chat listing
+# asking for everyone's.
+kind: Telo.Application
+metadata: { name: OwnerUnsaid }
+imports:
+  Chat: ../../../
+  Ai: ../../../../ai
+  AiEcho: ../../../../ai/tests/__fixtures__/ai-echo.yaml
+  AiConversationSql: ../../../../ai-conversation-sql
+  RecordStream: ../../../../record-stream
+  RecordStreamSql: ../../../../record-stream-sql
+  BlobFs: ../../../../blob-fs
+  MediaType: ../../../../media-type
+  SQLite: ../../../../sqlite
+targets: [!ref unsaid, !ref everyone]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: AiConversationSql.Store
+metadata: { name: store }
+connection: !ref db
+---
+kind: Chat.Conversation
+metadata: { name: chat }
+agent: { kind: Ai.AgentStream, model: { kind: AiEcho.EchoModelStream, accepts: [] } }
+store: !ref store
+journal: { kind: RecordStream.Journal, store: { kind: RecordStreamSql.JournalStore, connection: !ref db }, markerRetention: 1h }
+blobs: { kind: BlobFs.Store, root: /tmp/telo-owner-unsaid }
+detector: { kind: MediaType.Detector }
+---
+kind: Telo.Sequence
+metadata: { name: unsaid }
+steps:
+  - name: listed
+    invoke: { kind: AiConversationSql.List, store: !ref store }
+    inputs: { limit: 1 }
+---
+kind: Telo.Sequence
+metadata: { name: everyone }
+steps:
+  - name: listed
+    invoke: { kind: Chat.ListConversations, conversation: !ref chat }
+    inputs: { owner: all }

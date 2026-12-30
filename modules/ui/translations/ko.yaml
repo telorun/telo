@@ -152,6 +152,7 @@ messages:
   chatBranchNext: "다음 버전"
   chatBranchPosition: "{$position} / {$total}"
   chatExport: "Markdown으로 내보내기"
+  chatNewConversation: "새 대화"
   chatReasoning: "추론"
   chatThinking: "생각하는 중…"
   chatShowDetails: "세부 정보 보기"

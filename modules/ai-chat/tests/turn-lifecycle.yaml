@@ -127,13 +127,13 @@ steps:
     inputs: { sql: !sql "CREATE TABLE tool_done (at INTEGER)" }
   - name: first
     invoke: !ref startTurn
-    inputs: { message: go, attachments: [] }
+    inputs: { owner: null, message: go, attachments: [] }
   - { name: running, invoke: { kind: Timer.Delay }, inputs: { duration: 500ms } }
   - name: secondAttempt
     try:
       - name: second
         invoke: !ref startTurn
-        inputs: { conversation: !cel "steps.first.result.conversation", message: again, attachments: [] }
+        inputs: { owner: null, conversation: !cel "steps.first.result.conversation", message: again, attachments: [] }
       - { name: secondOutcome, value: admitted }
     catch:
       - { name: secondOutcome, value: !cel "error.code" }
@@ -198,14 +198,14 @@ steps:
     try:
       - name: blocked
         invoke: !ref startTurn
-        inputs: { conversation: !cel "steps.first.result.conversation", message: blocked, attachments: [] }
+        inputs: { owner: null, conversation: !cel "steps.first.result.conversation", message: blocked, attachments: [] }
       - { name: blockedOutcome, value: admitted }
     catch:
       - { name: blockedOutcome, value: !cel "error.code" }
   - { name: stale, invoke: { kind: Timer.Delay }, inputs: { duration: 3300ms } }
   - name: after
     invoke: !ref startTurn
-    inputs: { conversation: !cel "steps.first.result.conversation", message: after, attachments: [] }
+    inputs: { owner: null, conversation: !cel "steps.first.result.conversation", message: after, attachments: [] }
   - name: lostEvents
     invoke: !ref turnEvents
     inputs: { turn: trn_000000000000000000lost }

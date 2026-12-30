@@ -1,9 +1,28 @@
-import type { CelTimestamp, InvokeContext } from "@telorun/sdk";
+import {
+  RuntimeError,
+  getRefIdentity,
+  type CelTimestamp,
+  type InvokeContext,
+  type ResourceContext,
+} from "@telorun/sdk";
+
+/** Whose conversation it is. A null `issuer` is a value of its own, equal only to null. */
+export interface ConversationOwner {
+  readonly issuer: string | null;
+  readonly subject: string;
+}
+
+export function sameOwner(a: ConversationOwner | null, b: ConversationOwner | null): boolean {
+  if (a === null || b === null) return a === b;
+  return a.issuer === b.issuer && a.subject === b.subject;
+}
 
 /** A conversation's header. `title` is null until one is set; `turn` is the
  *  latest admitted turn id, null before the first. */
 export interface ConversationHeader {
   readonly id: string;
+  /** Null when the conversation has no owner. */
+  readonly owner: ConversationOwner | null;
   readonly title: string | null;
   readonly archived: boolean;
   readonly turn: string | null;
@@ -111,10 +130,13 @@ export interface Page<T> {
 
 export interface CreateRequest {
   readonly id: string;
+  readonly owner: ConversationOwner | null;
   readonly title?: string;
 }
 
 export interface ListRequest {
+  /** `all` lists every conversation, owned or not; null those without an owner. */
+  readonly owner: ConversationOwner | null | "all";
   readonly query?: string;
   /** Absent lists archived and active conversations alike. */
   readonly archived?: boolean;
@@ -122,6 +144,11 @@ export interface ListRequest {
   readonly direction: "asc" | "desc";
   readonly limit: number;
   readonly cursor?: string;
+}
+
+export interface TransferRequest {
+  readonly from: ConversationOwner;
+  readonly to: ConversationOwner;
 }
 
 export interface EntriesRequest {
@@ -212,6 +239,10 @@ export interface ConversationStore {
   read(conversation: string, ctx?: InvokeContext): Promise<ConversationHeader>;
   list(request: ListRequest, ctx?: InvokeContext): Promise<Page<ConversationHeader>>;
   update(request: UpdateRequest, ctx?: InvokeContext): Promise<ConversationHeader>;
+  /** Moves every conversation of `from` to `to` in one atomic write, each at a new
+   *  `version` and an unchanged `updatedAt`, its turn kept, so a turn being
+   *  written goes on. Answers how many moved. */
+  transfer(request: TransferRequest, ctx?: InvokeContext): Promise<{ count: number }>;
   delete(conversation: string, ctx?: InvokeContext): Promise<void>;
   entries(request: EntriesRequest, ctx?: InvokeContext): Promise<Page<EntryRow>>;
   append(request: AppendRequest, ctx?: InvokeContext): Promise<StoredEntry>;
@@ -236,6 +267,7 @@ const METHODS = [
   "read",
   "list",
   "update",
+  "transfer",
   "delete",
   "entries",
   "append",
@@ -253,9 +285,36 @@ const METHODS = [
 
 /** A store is recognised by its methods, never by having imported this module. */
 export function isConversationStore(value: unknown): value is ConversationStore {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    METHODS.every((m) => typeof (value as Record<string, unknown>)[m] === "function")
+  return isObject(value) && missingMethods(value).length === 0;
+}
+
+const isObject = (value: unknown): value is object => typeof value === "object" && value !== null;
+
+const missingMethods = (store: object): string[] =>
+  METHODS.filter((m) => typeof (store as Record<string, unknown>)[m] !== "function");
+
+/**
+ * The store a `store` slot names. A store implementing only part of the contract
+ * is refused naming what it lacks, so one written against an earlier contract
+ * says what to add.
+ */
+export function resolveConversationStore(
+  ctx: Pick<ResourceContext, "resolveRef">,
+  value: unknown,
+  describe: () => string,
+): ConversationStore {
+  const store = ctx.resolveRef(
+    value,
+    (candidate: unknown): candidate is object => isObject(candidate) && missingMethods(candidate).length < METHODS.length,
+    describe,
+    "AiConversation.Store",
+  );
+  const missing = missingMethods(store);
+  if (missing.length === 0) return store as ConversationStore;
+  const identity = getRefIdentity(store);
+  const named = identity ? `${identity.kind}/${identity.name}` : "the referenced resource";
+  throw new RuntimeError(
+    "ERR_REF_UNRESOLVED",
+    `${describe()} does not reference an AiConversation.Store: ${named} does not implement ${missing.map((m) => `${m}()`).join(", ")}.`,
   );
 }

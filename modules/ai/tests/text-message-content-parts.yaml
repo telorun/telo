@@ -21,6 +21,7 @@ steps:
       messages:
         - role: user
           content:
+            - { type: text, text: "<message-context>{}</message-context>", kind: message-context }
             - { type: text, text: "describe this" }
             - { type: image, data: "aGVsbG8=", mediaType: "image/png" }
     invoke: !ref texter
@@ -31,5 +32,5 @@ steps:
       kind: Assert.Schema
       schema:
         type: object
-        properties: { text: { type: string, const: describe this } }
+        properties: { text: { type: string, const: "<message-context>{}</message-context>describe this" } }
         required: [text]

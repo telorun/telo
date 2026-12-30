@@ -28,6 +28,7 @@ metadata: { name: testBranching }
 steps:
   - name: created
     invoke: { kind: AiConversation.Create, store: !ref store }
+    inputs: { owner: null }
   - name: admitted
     invoke: { kind: AiConversation.Admit, store: !ref store }
     inputs: { conversation: !cel "steps.created.result.id", version: !cel "steps.created.result.version", turn: trn_1, attachments: [], expiredBefore: !cel "timestamp('1970-01-01T00:00:00Z')" }

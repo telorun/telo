@@ -42,6 +42,8 @@ expect:
       message: "steps[8].inputs.messages[0].content[0]' do not satisfy echo's declared inputType: /messages/0/content/0 is missing required property 'taskId'"
     - code: CONTRACT_INPUTS_MISMATCH
       message: "steps[9].inputs.messages[0].content[0]' do not satisfy echo's declared inputType: /messages/0/content/0 is missing required property 'kind'"
+    # A message context is nobody's call.
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "steps[10].inputs.messages[0].content[0]" }
 ---
 kind: AiEcho.EchoModel
 metadata: { name: echo }

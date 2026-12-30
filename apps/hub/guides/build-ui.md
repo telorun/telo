@@ -7,15 +7,13 @@ Rules:
 
 - **No frontend code, and no `JS.Script`.** A screen is declared kinds; a
   component of your own is a library's browser entry.
-- **Exact schemas and `imports:` lines**: the hub's `get_kinds`.
+- **Schemas and `imports:` lines**: `get_kinds`.
 - **The API comes first.** A screen calls routes, not a database.
-
-## When a screen is the answer
 
 Use `ui` when a person browses, filters, edits or runs an operation.
 
-The **application** imports `ui`, `ui-react` and `http-server`, mounts the
-renderer and owns the router. A **library** for a domain's interface imports
+The **application** imports `ui`, `ui-react`, `http-server` and owns the
+router. A **library** for a domain's interface imports
 `ui` alone and exports elements (kinds `extends: Ui.Element`, writing
 `invoke:`) and, for a feature of several pages, a `Ui.Router` kind, never a
 renderer.
@@ -65,7 +63,7 @@ mounts:
   - { path: /admin, mount: !ref admin }
 ```
 
-List a `Telo.OpenUrl` after the server in `targets:`, its `url` `!cel
+List a `Telo.OpenUrl` after it in `targets:`, its `url` `!cel
 "resources.site != null ? resources.site.url : resources.server.status.localUrl"`,
 `site` an optional `Telo.PublicUrl` need (`parameters: { port: http }`).
 
@@ -75,7 +73,7 @@ List a `Telo.OpenUrl` after the server in `targets:`, its `url` `!cel
 - A `Ui.PageRouter` writes `pages`, `mounts` or both. `pages` are `Ui.Page`s
   `{ path, title?, query?, width?, children }`, inline or by `!ref`, each path
   relative to the router and unique. A page's `title` draws no heading: put `{
-  kind: Ui.Text, text, style: title }` (the one `h1`) first. A page something
+  kind: Ui.Text, text, style: title }` (`h1`) first. A page something
   links (navigation, address, `Ui.OpenPage`) gets a `metadata.name` and `!ref`;
   one nothing links takes none. A link to a page no router holds is
   `UI_PAGE_UNROUTED`.
@@ -104,13 +102,13 @@ List a `Telo.OpenUrl` after the server in `targets:`, its `url` `!cel
   in the negotiated `request.lang` (`Http.Server.preferredLanguages`); list `ui`'s `Ui.polishTranslations`, … to translate the
   renderer's English texts and a `Ui.Translations` (`messages:
   { save: Submit }`) to reword. Also `tokens`, `stylesheets` (`!module-path
-  ./ui.css`), `compactBelow`, and `defaults` (see below). A page is `full`
+  ./ui.css`), `compactBelow`, and `defaults`. A page is `full`
   width unless it writes `width: contained` or the app's
   `defaults.elements.page.width` says.
 
 ### Nodes
 
-Page `children` are elements, inline or `!ref`; other modules' kinds too:
+Page `children` are elements (any module's), inline or `!ref`:
 
 | Kind | Fields |
 | --- | --- |
@@ -172,7 +170,7 @@ not `to`) may be `!cel` over `request.headers` (lower-case) and `request.ip`.
 
 ## Shapes first
 
-Every listing, form, filter bar and action is drawn from a `Telo.JsonSchema`
+Listings, forms, filter bars and actions are drawn from a `Telo.JsonSchema`
 shape. Give routes and screen the same shapes: a rename is a check error.
 A property's `title` is its label; `type`, `format` and `enum` decide its entry.
 
@@ -190,7 +188,7 @@ schema:
 
 ## Collections and listings
 
-What a list accepts is declared, never inferred. A `DataModel.Collection`
+What a list accepts is declared. A `DataModel.Collection`
 (module `data-model`) holds the record `model`, its `key` (default `id`),
 `label` (the property naming a record), `query: { filters, sort, facets?, search? }`
 (`filters` and `sort` required, `[]` for none) and `relations`. A filter is `{ property, operator }`, operator one of
@@ -239,14 +237,14 @@ does; left out, what `edit` does).
   keyword, params }`, at `/body/<property>` marks that field.
 - Query keys `limit`, `cursor`, `sort`, `facet`, `search`, `_telo…` are reserved.
 
-Over one SQL table `Crud.Api` speaks it; over any SELECT, a handler `Crud.Reader` does: `connection`, `collection`,
+`Crud.Api` speaks it over one SQL table; over any SELECT, `Crud.Reader` does: `connection`, `collection`,
 `select: !sql` (columns aliased to the model's properties) and the route's
 `inputs` (`filters`, `sort`, `facet`, `limit`, `cursor`, `scope: { worker: !cel
 "request.params.name" }` — equalities the route fixes; a client filter on one is a 400).
 
 ## Filter bars — `Ui.Filters`
 
-A filter bar contains listings that obey it.
+It contains the listings obeying it.
 
 ```yaml
 kind: Ui.Filters
@@ -276,7 +274,7 @@ content: !ref taskList
 - `policy` holds `apply`, `placement`, `state`, combining freely; `show`,
   `controls`, `summary` sit on the placement drawing controls, a `compact`
   placement inheriting omitted ones.
-- **Placements and stores are kinds**: `Ui.AbovePlacement` (default),
+- **Kinds**: `Ui.AbovePlacement` (default),
   `Ui.AsidePlacement`, `Ui.CollapsiblePlacement`, `Ui.OverlayPlacement`,
   `Ui.SearchBoxPlacement`; `Ui.LocalStore`, `Ui.SessionStore`. `state` keeps
   values in the address (`address: true`), a store, or both.
@@ -370,7 +368,7 @@ edit: { to: { kind: Ui.OpenPage, page: !ref taskPage, pathParams: { id: !cel "ro
 - `surface` is a **kind**: `Ui.Dialog` (default), `Ui.Drawer`, `Ui.Popover`,
   `Ui.InlineSurface`, `Ui.Panel`; `address: { name }` reopens it after a
   reload, `compact` is the overlay below `compactBelow`.
-- **`ui` owns every default.** Leave a key out; never restate a default.
+- **`ui` owns every default**: never restate one.
 
 **Page filters**: a `Ui.Form` with `parameters: { region: region, period:
 { from: from, to: to } }` and no `record` keeps its values in the address; read
@@ -379,7 +377,7 @@ a route answers (`{ choices, next }`).
 
 ## Writes — `Ui.Mutation` and its calls
 
-`Ui.Mutation` is a write and draws nothing: `inputModel`, `outputModel?`,
+`Ui.Mutation` is a write, drawing nothing: `inputModel`, `outputModel?`,
 `method` (`POST` default, `PUT`, `PATCH`, `DELETE`), `url` (an address over
 `input`), `invalidates?`. It is reached by URL only — no `!ref`
 to a handler. Give route and mutation the **same two `Telo.JsonSchema` shapes** (`inputModel`, `outputModel`).
@@ -446,7 +444,7 @@ A `Ui.Query` or `Ui.Listing` with `form: !ref f` reads the settled valid form as
 
 ## Reads and conditions — `Ui.Query`
 
-Data a screen needs when it opens is a `Ui.Query` (`model`, `url` an address
+Data a screen opens with is a `Ui.Query` (`model`, `url` an address
 over `query` and `params`, optional `query`, `reloadOn`, `reloadEvery`), drawn
 by a `Ui.QueryView`. A sign-in gate is an inline query plus conditions:
 
@@ -486,18 +484,22 @@ by a `Ui.QueryView`. A sign-in gate is an inline query plus conditions:
 
 ## A chat — `Ui.Chat`, beside a list of conversations
 
-One composite, no conversation list. A `Ui.ConversationSource` pairs a
+A `Ui.ConversationSource` pairs a
 `Conversation.Conversation` (`ai-chat`'s) with its `basePath`; `Ui.Chat` names
 it plus `placeholder`, `starters`, `show`, `composer`, `buttons` and `header` (nodes over
 `conversation` and `chat`'s commands `exportTranscript`, `copyTranscript`,
-`stop`, `newConversation`; default a `Ui.Bar` holding export, `[]` none).
+`stop`, `newConversation`; default export, and new conversation unless by `parameter`, `[]` none).
 
 - `conversation: { parameter: conversation }` follows that query parameter
   (omitted: in memory); `invalidates: [/api/chat/conversations]` re-reads it on
   each send and turn end.
-- An agent's `background` tools need no field: cards show state,
-  running ones are listed with Stop, ends are answered.
+- An agent's `background` tools need no field.
 - Mount `{ kind: Chat.Api, conversation: !ref … }` at the same `basePath`; import `ai-chat` as `Chat`.
+  Callers see only their own (without `authentication:`, all share one set);
+  `StartTurn` and its siblings require `owner` (`{ issuer, subject }` or null).
+- `conversation: latest`; `messageContext` (needs `messageContextType`).
+- Framing by another site: `frameAncestors` (default none), `launcher`,
+  `visitor` on `UiReact.App`; `ui-react`'s `docs/embedding.md`.
 - The list is a `Ui.SplitView`: `aside.actions` an entry `{ text, to, button }` (New
   conversation), `aside.content` a `Ui.Listing` over a `Ui.CollectionSource` for
   `Conversation.conversations` (`basePath: /api/chat/conversations`, `model:
@@ -545,12 +547,12 @@ collection: !ref tasks
 
 Place it as a page child: `{ kind: CrudUi.Admin, source: !ref tasksSource }`.
 
-**Hand-build instead** (a `Ui.Filters` holding a `Ui.Listing` over the `list`
-shape, plus the pages) for columns, row styles or row actions.
+**Hand-build** (`Ui.Filters`, `Ui.Listing` over `list`, pages) for columns,
+row styles or row actions.
 
 ## Themes, styling and custom components
 
-Change the look in this order; stop at the first that works.
+Restyle in this order; stop at the first that works.
 
 1. **The element's own key**: `size` (`xs sm md lg xl`; on a button display,
    `badge`, `menu`, `tabs`, `list`, `markdown`, `Ui.Form`, `Ui.Prompt`,
@@ -591,7 +593,7 @@ Change the look in this order; stop at the first that works.
 
 ## A desktop app
 
-A second `Telo.Application` runs the deployable one with `App.Instance`, needs `Telo.DesktopHost` and opens a `Desktop.Window` per screen.
+A second application runs this one (`App.Instance`), needs `Telo.DesktopHost`, opens a `Desktop.Window` per screen.
 
 ## Testing a screen
 

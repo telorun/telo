@@ -13,6 +13,7 @@ export interface SqlNames {
   readonly approvalsCallIndex: string;
   readonly conversationsRecentIndex: string;
   readonly conversationsUpdatedIndex: string;
+  readonly conversationsOwnerIndex: string;
   readonly attachmentsHolderIndex: string;
   readonly attachmentsReleasedIndex: string;
   readonly tasksIdIndex: string;
@@ -52,6 +53,7 @@ export function namesOf(prefix: string, quote: (name: string) => string): SqlNam
     approvalsCallIndex: quote(`${prefix}approvals_call`),
     conversationsRecentIndex: quote(`${prefix}conversations_recent`),
     conversationsUpdatedIndex: quote(`${prefix}conversations_updated`),
+    conversationsOwnerIndex: quote(`${prefix}conversations_owner`),
     attachmentsHolderIndex: quote(`${prefix}attachments_holder`),
     attachmentsReleasedIndex: quote(`${prefix}attachments_released`),
     tasksIdIndex: quote(`${prefix}tasks_public_id`),

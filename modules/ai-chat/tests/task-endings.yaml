@@ -209,7 +209,7 @@ metadata: { name: overTime }
 steps:
   - name: asked
     invoke: { kind: Chat.StartTurn, conversation: !ref overChat }
-    inputs: { message: go, attachments: [] }
+    inputs: { owner: null, message: go, attachments: [] }
   - name: told
     invoke: !ref Bench.turnAfter
     inputs: { conversation: !cel "steps.asked.result.conversation", since: !cel "steps.asked.result.turn" }
@@ -221,7 +221,7 @@ steps:
     inputs: { conversation: !cel "steps.asked.result.conversation" }
   - name: stop
     invoke: { kind: Chat.CancelTask, conversation: !ref overChat }
-    inputs: { conversation: !cel "steps.asked.result.conversation", id: !cel "steps.branch.result.rows[5].toolCalls[0].task.id" }
+    inputs: { owner: null, conversation: !cel "steps.asked.result.conversation", id: !cel "steps.branch.result.rows[5].toolCalls[0].task.id" }
   - name: check
     invoke: { kind: Assert.Equals }
     inputs:
@@ -247,14 +247,14 @@ metadata: { name: stopped }
 steps:
   - name: asked
     invoke: { kind: Chat.StartTurn, conversation: !ref stopChat }
-    inputs: { message: go, attachments: [] }
+    inputs: { owner: null, message: go, attachments: [] }
   - name: askedEvents
     invoke: !ref Bench.finished
     inputs: { turn: !cel "steps.asked.result.turn" }
   - &cancel
     name: cancel
     invoke: { kind: Chat.CancelTask, conversation: !ref stopChat }
-    inputs: { conversation: !cel "steps.asked.result.conversation", id: !cel "steps.askedEvents.result.events.filter(e, e.type == 'task')[0].task.id" }
+    inputs: { owner: null, conversation: !cel "steps.asked.result.conversation", id: !cel "steps.askedEvents.result.events.filter(e, e.type == 'task')[0].task.id" }
   - name: untilReturned
     while: !cel "resources.stopTool.status.completed < 1"
     do: [{ name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 10ms } }]
@@ -266,7 +266,7 @@ steps:
     inputs: { conversation: !cel "steps.asked.result.conversation" }
   - name: again
     invoke: { kind: Chat.CancelTask, conversation: !ref stopChat }
-    inputs: { conversation: !cel "steps.asked.result.conversation", id: !cel "steps.askedEvents.result.events.filter(e, e.type == 'task')[0].task.id" }
+    inputs: { owner: null, conversation: !cel "steps.asked.result.conversation", id: !cel "steps.askedEvents.result.events.filter(e, e.type == 'task')[0].task.id" }
   - name: check
     invoke: { kind: Assert.Equals }
     inputs:
@@ -290,13 +290,13 @@ steps:
     inputs: { path: /tmp/telo-ai-chat-task-endings.jsonl, content: "" }
   - name: asked
     invoke: { kind: Chat.StartTurn, conversation: !ref goneChat }
-    inputs: { message: go, attachments: [] }
+    inputs: { owner: null, message: go, attachments: [] }
   - name: askedEvents
     invoke: !ref Bench.finished
     inputs: { turn: !cel "steps.asked.result.turn" }
   - name: delete
     invoke: { kind: Chat.DeleteConversation, conversation: !ref goneChat }
-    inputs: { id: !cel "steps.asked.result.conversation" }
+    inputs: { owner: null, id: !cel "steps.asked.result.conversation" }
   - name: untilReturned
     while: !cel "resources.goneTool.status.completed < 1"
     do: [{ name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 10ms } }]
@@ -337,7 +337,7 @@ metadata: { name: recordedWhileDeleted }
 steps:
   - name: first
     invoke: { kind: Chat.StartTurn, conversation: !ref lateChat }
-    inputs: { message: hi, attachments: [] }
+    inputs: { owner: null, message: hi, attachments: [] }
   - name: firstEvents
     invoke: !ref Bench.finished
     inputs: { turn: !cel "steps.first.result.turn" }
@@ -346,7 +346,7 @@ steps:
     inputs: { key: !interpolate "conversation-deletion/${{ steps.first.result.conversation }}", writer: deletion }
   - name: asked
     invoke: { kind: Chat.StartTurn, conversation: !ref lateChat }
-    inputs: { conversation: !cel "steps.first.result.conversation", message: go, attachments: [] }
+    inputs: { owner: null, conversation: !cel "steps.first.result.conversation", message: go, attachments: [] }
   - name: askedEvents
     invoke: !ref Bench.finished
     inputs: { turn: !cel "steps.asked.result.turn" }
@@ -364,7 +364,7 @@ metadata: { name: journalLost }
 steps:
   - name: asked
     invoke: { kind: Chat.StartTurn, conversation: !ref lostChat }
-    inputs: { message: go, attachments: [] }
+    inputs: { owner: null, message: go, attachments: [] }
   - { name: first, invoke: !ref Bench.release, inputs: { key: lost, payload: written } }
   - &states
     name: states

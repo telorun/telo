@@ -1,4 +1,5 @@
 import { timestampNanos } from "@telorun/sdk";
+import { isMessageContext } from "./message-context.js";
 
 /**
  * What a branch of stored entries says about its background tasks. Pure over the
@@ -35,10 +36,11 @@ const partsOf = (message: Row): Row[] => (Array.isArray(message.content) ? messa
 export const isNotification = (part: Row): boolean => part.type === "text" && part.kind === "task-notification";
 
 /** Whether the agent wrote the entry to settle a reply's calls: a `tool` message,
- *  or a `user` message holding a part with a `kind`, which a person's never has. */
+ *  or a `user` message holding a part with a `kind`, which a person's has only for
+ *  its message context. */
 export function isSettling(row: Row): boolean {
   const { role } = row.message;
-  return role === "tool" || (role === "user" && partsOf(row.message).some((part) => Object.hasOwn(part, "kind")));
+  return role === "tool" || (role === "user" && partsOf(row.message).some((part) => Object.hasOwn(part, "kind") && !isMessageContext(part)));
 }
 
 const isPersons = (row: Row): boolean => row.message.role === "user" && !isSettling(row);

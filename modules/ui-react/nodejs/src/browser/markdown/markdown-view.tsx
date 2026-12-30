@@ -79,7 +79,7 @@ import { ErrorNode } from "../nodes.js";
 import { useSay } from "../texts.js";
 import { errorSpec, type ErrorSpec } from "../ui-error.js";
 import { tokenize } from "./code-tokens.js";
-import type { MarkdownAnnotation, MarkdownImages } from "./markdown-node.js";
+import type { DrawImage, MarkdownAnnotation, MarkdownImages } from "./markdown-node.js";
 
 const ABSOLUTE_WEB = /^https?:\/\//;
 
@@ -101,6 +101,7 @@ interface Scope {
   store: HostStore;
   /** Whether an image is drawn only from an app-relative address; any other is its alt text. */
   localImagesOnly: boolean;
+  drawImage?: DrawImage;
   definitions: ReadonlyMap<string, Definition>;
   /** The controls each block holding an annotated line draws, in order. */
   marks: ReadonlyMap<Nodes, ReactNode[]>;
@@ -199,6 +200,8 @@ function link(url: string, title: string | null | undefined, content: ReactNode,
 function image(url: string, alt: string, title: string | null | undefined, scope: Scope): ReactNode {
   const src = url.startsWith("mailto:") || (scope.localImagesOnly && !url.startsWith("/")) ? undefined : linkAddress(scope.store, url);
   if (src === undefined) return alt;
+  const drawn = scope.drawImage?.({ src, alt, title: title ?? undefined });
+  if (drawn !== undefined) return drawn;
   return <img data-telo-part="markdown-image" src={src} alt={alt} title={title ?? undefined} loading="lazy" referrerPolicy="no-referrer" />;
 }
 
@@ -423,12 +426,14 @@ export default function MarkdownView({
   images = "any",
   fill = false,
   annotations = [],
+  drawImage,
 }: {
   source: string;
   style?: Style;
   images?: MarkdownImages;
   fill?: boolean;
   annotations?: readonly MarkdownAnnotation[];
+  drawImage?: DrawImage;
 }) {
   const store = useHostStore();
   const tree = useMemo(() => parseMarkdown(source), [source]);
@@ -436,7 +441,7 @@ export default function MarkdownView({
   const { marks, unplaced } = placeAnnotations(tree, annotations);
   return (
     <div data-telo-part="markdown" data-state="idle" data-fill={fill ? "true" : undefined} data-style={styleAttribute(style)}>
-      {children(tree.children, { store, definitions, marks, localImagesOnly: images === "app-relative" }, "block")}
+      {children(tree.children, { store, definitions, marks, localImagesOnly: images === "app-relative", drawImage }, "block")}
       {unplaced.length > 0 && <div data-telo-part="markdown-unplaced-annotations">{unplaced}</div>}
     </div>
   );

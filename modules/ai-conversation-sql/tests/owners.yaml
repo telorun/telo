@@ -1,0 +1,137 @@
+kind: Telo.Application
+metadata:
+  name: AiConversationSqlOwners
+  version: 1.0.0
+  description: |
+    `List` answers one owner's conversations, those without an owner or all of
+    them, a null issuer being an owner of its own. `Transfer` moves one owner's
+    in one write, raising each version and leaving `updatedAt` and the turn, so a
+    turn being written goes on; a repeat and a move to oneself answer 0.
+imports: { AiConversationSql: ../, SQLite: ../../sqlite, Assert: ../../assert }
+targets: [!ref test]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: AiConversationSql.Store
+metadata: { name: store }
+connection: !ref db
+---
+kind: AiConversationSql.List
+metadata: { name: list }
+store: !ref store
+---
+kind: AiConversationSql.Transfer
+metadata: { name: transfer }
+store: !ref store
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: unowned
+    invoke: { kind: AiConversationSql.Create, store: !ref store }
+    inputs: { owner: null, title: unowned }
+  - name: local
+    invoke: { kind: AiConversationSql.Create, store: !ref store }
+    inputs: { owner: { issuer: null, subject: ann }, title: local }
+  - name: issued
+    invoke: { kind: AiConversationSql.Create, store: !ref store }
+    inputs: { owner: { issuer: https://id.example.com, subject: ann }, title: issued }
+  - name: admitted
+    invoke: { kind: AiConversationSql.Admit, store: !ref store }
+    inputs: { conversation: !cel "steps.local.result.id", version: 1, turn: trn_1, attachments: [], expiredBefore: !cel "timestamp('1970-01-01T00:00:00Z')" }
+  - name: all
+    invoke: !ref list
+    inputs: { owner: all }
+  - name: none
+    invoke: !ref list
+    inputs: { owner: null }
+  - name: ofLocal
+    invoke: !ref list
+    inputs: { owner: { issuer: null, subject: ann } }
+  - name: ofIssued
+    invoke: !ref list
+    inputs: { owner: { issuer: https://id.example.com, subject: ann } }
+  - name: listed
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        all: !cel "steps.all.result.total"
+        none: !cel "steps.none.result.rows.map(r, [r.title, r.owner == null])"
+        local: !cel "steps.ofLocal.result.rows.map(r, r.title)"
+        localOwner: !cel "steps.ofLocal.result.rows[0].owner"
+        issued: !cel "steps.ofIssued.result.rows.map(r, r.title)"
+      expected:
+        all: 3
+        none: [[unowned, true]]
+        local: [local]
+        localOwner: { issuer: null, subject: ann }
+        issued: [issued]
+  - name: moved
+    invoke: !ref transfer
+    inputs: { from: { issuer: null, subject: ann }, to: { issuer: null, subject: bob } }
+  - name: again
+    invoke: !ref transfer
+    inputs: { from: { issuer: null, subject: ann }, to: { issuer: null, subject: bob } }
+  - name: toItself
+    invoke: !ref transfer
+    inputs: { from: { issuer: null, subject: bob }, to: { issuer: null, subject: bob } }
+  # The turn admitted before the move still writes.
+  - name: written
+    invoke: { kind: AiConversationSql.Append, store: !ref store }
+    inputs: { conversation: !cel "steps.local.result.id", parent: null, turn: trn_1, message: { role: assistant, content: on we go } }
+  - name: ofBob
+    invoke: !ref list
+    inputs: { owner: { issuer: null, subject: bob } }
+  - name: stillIssued
+    invoke: !ref list
+    inputs: { owner: { issuer: https://id.example.com, subject: ann } }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        counts: !cel "[steps.moved.result.count, steps.again.result.count, steps.toItself.result.count]"
+        bob: !cel "steps.ofBob.result.rows.map(r, [r.title, r.version, r.turn])"
+        appendedAt: !cel "steps.written.result.sequence"
+        issued: !cel "steps.stillIssued.result.total"
+      expected:
+        counts: [1, 0, 0]
+        bob: [[local, 3, trn_1]]
+        appendedAt: 1
+        issued: 1
+  - name: updatedAt
+    invoke: !ref unchanged
+    inputs:
+      before: !cel "steps.admitted.result.updatedAt"
+      owner: { issuer: null, subject: bob }
+      to: { issuer: null, subject: carol }
+---
+# A move leaves `updatedAt`, so the listing keeps its order.
+kind: Telo.Sequence
+metadata: { name: unchanged }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [before, owner, to]
+    properties:
+      before: { x-telo-type: Telo.Timestamp }
+      owner: { $ref: "telo://AiConversationSql/Owner" }
+      to: { $ref: "telo://AiConversationSql/Owner" }
+steps:
+  - name: before
+    invoke: !ref list
+    inputs: { owner: !cel "inputs.owner" }
+  - name: moved
+    invoke: !ref transfer
+    inputs: { from: !cel "inputs.owner", to: !cel "inputs.to" }
+  - name: after
+    invoke: !ref list
+    inputs: { owner: !cel "inputs.to" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.after.result.rows[0].updatedAt == steps.before.result.rows[0].updatedAt"
+      expected: true
