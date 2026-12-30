@@ -465,6 +465,176 @@
         }
       },
       "problems": []
+    },
+    {
+      "name": "a stored variant a union field does not offer is shown read-only and sent unchanged",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "object"
+          }
+        }
+      },
+      "fields": [
+        {
+          "type": "input",
+          "property": "name"
+        },
+        {
+          "type": "union",
+          "property": "channel",
+          "discriminator": "type",
+          "variants": [
+            {
+              "value": "email",
+              "label": {
+                "message": [
+                  "E-mail"
+                ],
+                "lang": "en"
+              },
+              "model": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "type",
+                  "to"
+                ],
+                "properties": {
+                  "type": {
+                    "const": "email"
+                  },
+                  "to": {
+                    "type": "string"
+                  }
+                }
+              },
+              "fields": [
+                {
+                  "type": "input",
+                  "property": "to",
+                  "label": {
+                    "message": [
+                      "to"
+                    ],
+                    "lang": "en"
+                  },
+                  "control": "auto"
+                }
+              ],
+              "groups": []
+            }
+          ]
+        }
+      ],
+      "stored": {
+        "name": "a",
+        "channel": {
+          "type": "pager",
+          "code": "42"
+        }
+      },
+      "steps": [],
+      "shows": {
+        "channel": "held"
+      },
+      "sent": {
+        "name": "a",
+        "channel": {
+          "type": "pager",
+          "code": "42"
+        }
+      },
+      "problems": []
+    },
+    {
+      "name": "a removed variant leaves the union's chooser, with nothing chosen",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "object"
+          }
+        }
+      },
+      "fields": [
+        {
+          "type": "input",
+          "property": "name"
+        },
+        {
+          "type": "union",
+          "property": "channel",
+          "discriminator": "type",
+          "variants": [
+            {
+              "value": "email",
+              "label": {
+                "message": [
+                  "E-mail"
+                ],
+                "lang": "en"
+              },
+              "model": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "type",
+                  "to"
+                ],
+                "properties": {
+                  "type": {
+                    "const": "email"
+                  },
+                  "to": {
+                    "type": "string"
+                  }
+                }
+              },
+              "fields": [
+                {
+                  "type": "input",
+                  "property": "to",
+                  "label": {
+                    "message": [
+                      "to"
+                    ],
+                    "lang": "en"
+                  },
+                  "control": "auto"
+                }
+              ],
+              "groups": []
+            }
+          ]
+        }
+      ],
+      "stored": {
+        "name": "a",
+        "channel": {
+          "type": "pager",
+          "code": "42"
+        }
+      },
+      "steps": [
+        {
+          "remove": "channel"
+        }
+      ],
+      "shows": {
+        "channel": "entered"
+      },
+      "sent": {
+        "name": "a"
+      },
+      "problems": []
     }
   ]
 }

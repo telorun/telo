@@ -26,6 +26,23 @@ export function definitionOf(input: unknown): SiteDefinition {
   return toPlainJson(input) as SiteDefinition;
 }
 
+/** The kinds a saved page type's `extract` is written as. */
+const HTML_EXTRACTION = "Html.Extraction";
+
+/**
+ * A stored definition as this crawl reads it: an extraction stored before one
+ * named its kind is an `Html.Extraction`.
+ */
+export function storedDefinition(document: unknown): SiteDefinition {
+  const definition = document as SiteDefinition;
+  if (!Array.isArray(definition.pageTypes)) return definition;
+  const pageTypes = definition.pageTypes.map((pageType: unknown) => {
+    const extract = record(record(pageType)?.extract);
+    return extract && extract.kind === undefined ? { ...record(pageType), extract: { kind: HTML_EXTRACTION, ...extract } } : pageType;
+  });
+  return { ...definition, pageTypes };
+}
+
 /** The hex SHA-256 of a definition's canonical text: equal definitions, equal digests. */
 export function definitionDigest(definition: SiteDefinition): string {
   return canonicalDigest(definition);
@@ -91,8 +108,8 @@ function pageTypeFlow(pageType: Record<string, unknown>): string {
         .filter(([, value]) => value !== undefined)
         .map(([name, value]) => `${JSON.stringify(name)}: ${name === "when" ? condition(value) : flow(value)}`);
       members.push(`"match": {${match.join(", ")}}`);
-    } else if (key === "extract" && record(member)) {
-      members.push(`"extract": {"kind": "Html.Extraction", "fields": ${flow(record(member)!.fields)}}`);
+    } else if (key === "links") {
+      members.push(`"links": ${condition(member)}`);
     } else {
       members.push(`${JSON.stringify(key)}: ${flow(member)}`);
     }
@@ -103,8 +120,8 @@ function pageTypeFlow(pageType: Record<string, unknown>): string {
 /**
  * The definition as the `Crawl.Site` declaration it stands for. Every pointer
  * into the definition is the same pointer into the document; the crawler and
- * every key slot are left out, filled by stand-ins. A condition is `!cel` over
- * its source, an extraction an inline `Html.Extraction`.
+ * every key slot are left out, filled by stand-ins. A condition and a page type's
+ * `links` are `!cel` over their source, an extraction an inline declaration.
  */
 export function siteDocument(definition: SiteDefinition): string {
   const lines = ["kind: Self.Site"];

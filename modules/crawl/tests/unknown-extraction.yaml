@@ -1,0 +1,142 @@
+kind: Telo.Application
+metadata:
+  name: CrawlUnknownExtraction
+  version: 1.0.0
+  description: >-
+    A stored definition that cannot be read as a site definition — an extraction
+    of a kind this crawler does not know, or an unknown member — is answered as
+    unreadable, its members as stored; the unknown kind is flagged invalid with
+    the issue at that kind, its run abandoned as unprepared, and a save computed
+    from what was read is refused, while the other sites are listed as before.
+imports:
+  Crawl: ../
+  Stack:
+    source: ./__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  Sql: ../../sql
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+targets:
+  - !ref Stack.stack
+  - !ref test
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: TestBot
+timeout: 10s
+retry: { attempts: 0 }
+handlers:
+  article:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        required: [record, page]
+        properties:
+          record: { type: object, required: [title], properties: { title: { type: string } } }
+          page: { $ref: "telo:Crawl/Page" }
+    steps: []
+---
+kind: Crawl.SaveSite
+metadata: { name: save }
+crawler: !ref crawler
+---
+kind: Crawl.GetSite
+metadata: { name: get }
+crawler: !ref crawler
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: saved
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      site:
+        name: blog
+        seeds: { urls: ["https://blog.acme.example/"] }
+        pageTypes:
+          - { name: post, extract: { kind: Html.Extraction, fields: { title: { selector: h1, type: text } } }, handler: article }
+  - name: other
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      site: { name: news, seeds: { urls: ["https://news.acme.example/"] }, schedule: { every: 1h } }
+  - name: activated
+    invoke: { kind: Crawl.ActivateSite, crawler: !ref crawler }
+    inputs: { actor: { kind: user, id: ada }, name: blog, revision: 1 }
+  # The revision as another application, or another version of this one, stores it.
+  - name: foreign
+    invoke: { kind: Sql.Command, connection: !ref Stack.db }
+    inputs:
+      sql: !sql "UPDATE crawl_sites SET doc = json_set(doc, '$.pageTypes[0].extract', json('{\"kind\":\"Csv.Extraction\",\"delimiter\":\";\"}')) WHERE row_kind = 'revision' AND json_extract(doc, '$.name') = 'blog'"
+  - name: unknownMember
+    invoke: { kind: Sql.Command, connection: !ref Stack.db }
+    inputs:
+      sql: !sql "UPDATE crawl_sites SET doc = json_set(doc, '$.priority', 3) WHERE row_kind = 'revision' AND json_extract(doc, '$.name') = 'news'"
+  - { name: read, invoke: !ref get, inputs: { name: blog } }
+  - { name: readOther, invoke: !ref get, inputs: { name: news } }
+  - name: listed
+    invoke: { kind: Crawl.ListSites, crawler: !ref crawler }
+    inputs: {}
+  - name: crawl
+    try:
+      - name: attempt
+        invoke: { kind: Crawl.CrawlSite, crawler: !ref crawler }
+        inputs: { name: blog }
+    catch:
+      - { name: refused, value: !cel "[error.code, error.data.reason]" }
+  # Saving what was read, another member changed, is refused by shape and stores nothing.
+  - name: resave
+    try:
+      - name: saveRead
+        invoke: !ref save
+        inputs:
+          actor: { kind: user, id: ada }
+          expectedRevision: 1
+          site: !cel "merge(steps.read.result.unreadableDefinition == null ? {} : steps.read.result.unreadableDefinition, {'maxPages': 5})"
+    catch:
+      - { name: resaveError, value: !cel "[error.code, distinct(error.data.issues.map(i, i.pointer))]" }
+  - { name: after, invoke: !ref get, inputs: { name: blog } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        read: !cel "[steps.read.result.definition, steps.read.result.unreadableDefinition == null ? null : steps.read.result.unreadableDefinition.pageTypes, steps.read.result.review, steps.read.result.issues.map(i, [i.pointer, i.code])]"
+        member:
+          - !cel "steps.readOther.result.definition"
+          - !cel "steps.readOther.result.unreadableDefinition == null ? null : steps.readOther.result.unreadableDefinition.priority"
+          - !cel "steps.readOther.result.unreadableDefinition != null && steps.readOther.result.unreadableDefinition.schedule.every == duration('1h')"
+          - !cel "steps.readOther.result.review"
+          - !cel "steps.readOther.result.issues.map(i, [i.pointer, i.code])"
+        listed: !cel "steps.listed.result.sites.map(s, [s.name, s.review])"
+        refused: !cel "steps.refused.result"
+        resave: !cel "steps.resaveError.result"
+        after: !cel "[steps.after.result.latestRevision, steps.after.result.unreadableDefinition == null ? null : steps.after.result.unreadableDefinition.pageTypes]"
+      expected:
+        read:
+          - null
+          - [{ name: post, extract: { kind: Csv.Extraction, delimiter: ";" }, handler: article }]
+          - [invalid]
+          - [[/pageTypes/0/extract/kind, UNDEFINED_KIND]]
+        member: [null, 3, true, [draft], [[/priority, SCHEMA_VIOLATION]]]
+        listed: [[blog, [invalid]], [news, [draft]]]
+        refused: [ERR_CRAWL_RUN_ABANDONED, unprepared]
+        resave: [ERR_INPUT_INVALID, [/site/pageTypes/0/extract/kind]]
+        after: [1, [{ name: post, extract: { kind: Csv.Extraction, delimiter: ";" }, handler: article }]]
+---
+# A directory of its own per execution, for the SQLite stack's ready store.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

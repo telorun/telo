@@ -89,6 +89,7 @@ steps:
           - name: teams
             match: { selector: tr.team }
             extract:
+              kind: Html.Extraction
               fields:
                 rows:
                   selector: tr.team

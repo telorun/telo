@@ -1,0 +1,34 @@
+kind: Telo.Application
+metadata: { name: MergedApp }
+imports: { PageKinds: ../../kinds, Derived: ../../derived }
+---
+# Kinds declaring no answer of their own over one that projects its entries.
+kind: Derived.Article
+metadata: { name: article }
+fields: { title: { type: text } }
+---
+kind: PageKinds.Pager
+metadata: { name: pager }
+pageTypes:
+  - { extract: { kind: Derived.Article, fields: { title: { type: text } } }, links: !cel "[record.title, record.titel]" }
+  - { extract: !ref article, links: !cel "[record.title, record.titel]" }
+  - { extract: !ref Derived.column, links: !cel "[record.byline, record.bylin]" }
+  # Two levels below the kind declaring the answer.
+  - { extract: { kind: Derived.News, fields: { title: { type: text } } }, links: !cel "[record.title, record.titel]" }
+  # Its own answer replaces the inherited one.
+  - { extract: { kind: Derived.Counted, fields: { title: { type: text } } }, links: !cel "[string(record.count), record.title]" }
+---
+kind: PageKinds.Shelf
+metadata: { name: shelf }
+extraction: !ref article
+---
+kind: PageKinds.Digest
+metadata: { name: digest }
+shelf: !ref shelf
+line: !cel "answer.fields.title + answer.fields.titel"
+---
+# No answer declared anywhere in its chain: anything may be read.
+kind: PageKinds.Digest
+metadata: { name: silent }
+source: { kind: Derived.Silent }
+note: !cel "result.anything"

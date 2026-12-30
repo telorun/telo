@@ -108,7 +108,9 @@ How it differs from `resolve:`:
   the layout's listing passes it.
 - A schema reference anywhere in the binding is read as its effective JSON
   Schema, `extends` folded, so `inputs.model.properties` holds inherited
-  properties. Any other reference is read as its declaration, as `resolve:`
+  properties, and each node of it is
+  [read through the shape it names](./resource-rules.md#a-schema-is-read-through-the-shapes-it-names).
+  Any other reference is read as its declaration, as `resolve:`
   reads one.
 - `inputs` is typed by the declaring kind's own `inputType`, so a misspelled
   member (`inputs.modle`) is `CEL_UNKNOWN_FIELD` at the kind.
@@ -357,7 +359,8 @@ A pointer may continue past a reference slot into what it names, range with
 `*`, and follow a `$ref` to a named shape or a local `$defs` member as if the
 shape were written inline, exactly as a resource rule's `resolve:` does —
 `resolveSelf:` included — so a field declared through a shape gives the verdict
-the same field written inline gives.
+the same field written inline gives. The schema of a shape either one binds is
+[read through the shapes it names](./resource-rules.md#a-schema-is-read-through-the-shapes-it-names).
 
 A pointer to `resolve:` or `resolveSelf:` may also repeat a group `(…)*`, as
 `in:` and a resource rule's `resolve:` do, so it reaches every level of a tree.

@@ -26,7 +26,8 @@
  *     restInputs: data                          # optional: the rest arrive per call as data
  *     completedWhen: /prompt                    # optional: a boolean sibling; true, the target obtains what the map leaves out
  *     outputType: { … }                         # optional: what the target must return
- *     outputTo: { slot: /verifier, member: x }  # optional: where the target's output goes (`from:` a pointer into it)
+ *     outputTo: { slot: /verifier, member: x }  # optional: where the target's output goes (`from:` a pointer into it,
+ *                                               # `alsoReadBy:` the sibling field reading the same output)
  *     observes: [version, features]             # optional: need constraints it reports
  *     callsCoReferrers: { kind, slot }          # optional: dispatch calls the target's co-referrers
  *     passes: { shape: 2/shape }                # optional: what the call passes, by input member
@@ -236,6 +237,10 @@ export interface RefOutputTo {
   /** A JSON Pointer into the target's output naming the value handed over;
    *  absent for the whole output (`""` is read as absent). */
   readonly from?: string;
+  /** A JSON Pointer, anchored as {@link RefOutputTo.slot} is, to the sibling
+   *  field that reads the same output: where it holds a value, a target that
+   *  does not declare {@link RefOutputTo.member} is accepted. */
+  readonly alsoReadBy?: string;
 }
 
 /** True for a JSON Pointer (RFC 6901), `""` included. */
@@ -243,15 +248,21 @@ export function isJsonPointer(value: unknown): value is string {
   return typeof value === "string" && /^(\/([^/~]|~[01])*)*$/.test(value);
 }
 
+/** True for a JSON Pointer to a sibling: one non-empty segment or more. */
+export function isSiblingPointer(value: unknown): value is string {
+  return typeof value === "string" && /^(\/([^/~]|~[01])+)+$/.test(value);
+}
+
 /** The `outputTo` an annotation declares, or undefined for anything else —
  *  which `output-to-slot.ts` reports. */
 export function readOutputTo(value: unknown): RefOutputTo | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
-  const { slot, member, from } = value as Record<string, unknown>;
-  if (typeof slot !== "string" || !/^(\/([^/~]|~[01])+)+$/.test(slot)) return undefined;
+  const { slot, member, from, alsoReadBy } = value as Record<string, unknown>;
+  if (!isSiblingPointer(slot)) return undefined;
   if (typeof member !== "string" || member.length === 0) return undefined;
   if (from !== undefined && !isJsonPointer(from)) return undefined;
-  return from ? { slot, member, from } : { slot, member };
+  if (alsoReadBy !== undefined && !isSiblingPointer(alsoReadBy)) return undefined;
+  return { slot, member, ...(from ? { from } : {}), ...(alsoReadBy !== undefined ? { alsoReadBy } : {}) };
 }
 
 /** A constraint a need may state and a reference slot may observe. */
@@ -560,8 +571,9 @@ export function withCoReferrerKinds<T extends Record<string, any>>(
 
 /** What `x-telo-ref` reads: the reference at the slot, its target held as its
  *  identity, the call's argument map its `inputs` pointer names, the sibling
- *  `completedWhen` names, the sibling a case map's `by` selects on, and the
- *  sibling slot `outputTo` feeds, all from the enclosing object. */
+ *  `completedWhen` names, the sibling a case map's `by` selects on, the
+ *  sibling slot `outputTo` feeds and the sibling its `alsoReadBy` names, all
+ *  from the enclosing object. */
 export const refSlotReads: ReadReporter = ({ value, at }) => {
   const out: ReadPlace[] = [{ kind: "reference", keys: at, transitive: false, reads: READS_IDENTITY }];
   if (value && typeof value === "object" && !Array.isArray(value)) {
@@ -573,6 +585,7 @@ export const refSlotReads: ReadReporter = ({ value, at }) => {
     const outputTo = readOutputTo((value as { outputTo?: unknown }).outputTo);
     if (outputTo) {
       out.push({ kind: "reference", keys: placeAt(enclosingKeys(at), outputTo.slot), transitive: false, reads: READS_IDENTITY });
+      if (outputTo.alsoReadBy !== undefined) out.push({ kind: "value", keys: placeAt(enclosingKeys(at), outputTo.alsoReadBy) });
     }
   }
   return out;

@@ -1,15 +1,19 @@
 /**
- * `x-telo-ref` `outputTo: { slot, member, from? }` — a reference slot whose
+ * `x-telo-ref` `outputTo: { slot, member, from?, alsoReadBy? }` — a reference slot whose
  * target's output the declaring resource hands to the target of a sibling
  * slot, as one member of that target's input (a credential source feeding a
  * verifier its presentation); `from`, a JSON Pointer into the output, names
  * the value handed over when it is not the whole output (a response envelope's
- * `/items`).
+ * `/items`); `alsoReadBy`, a JSON Pointer to a sibling field whose context types
+ * a binding from this slot, says that field reads the output too, so while it
+ * is written a target declaring no such member is accepted
+ * (`holder-members.ts`).
  *
  * Two halves:
  *  - the annotation's own form ({@link outputToProblems}): a `{ slot, member,
- *    from? }` whose pointer names a sibling reference slot other than itself
- *    and whose `from` is a JSON Pointer — `X_TELO_REF_INVALID_OUTPUT_TO`, read
+ *    from?, alsoReadBy? }` whose pointer names a sibling reference slot other
+ *    than itself, whose `from` is a JSON Pointer and whose `alsoReadBy` names a
+ *    third sibling reading this slot — `X_TELO_REF_INVALID_OUTPUT_TO`, read
  *    by `telo check` at a kind's schema and a named shape's, the pointer
  *    followed through the named shapes on the way so each finding holds where
  *    its reading does, and by the kernel at registration
@@ -31,7 +35,8 @@
  */
 import { followSchemaReferences, type NamedShapeLookup } from "./schema-reference.js";
 import { propertySchemas } from "./manifest-navigation.js";
-import { isJsonPointer, readOutputTo, readRefSlot, type RefOutputTo } from "./ref-slot.js";
+import { CONTEXT_REF_FROM, refFromPaths } from "./context-ref-from.js";
+import { isJsonPointer, isSiblingPointer, readOutputTo, readRefSlot, type RefOutputTo } from "./ref-slot.js";
 import type { SchemaComparison } from "./schema-comparison.js";
 import { safeRegExp } from "./value-schema-walk.js";
 
@@ -122,22 +127,47 @@ function carriers(node: Schema, path: string): { annotation: Schema; path: strin
 const written = (value: unknown): string => {
   const outputTo = readOutputTo(value);
   if (!outputTo) return JSON.stringify(value);
-  return `{ slot: ${outputTo.slot}, member: ${outputTo.member}${outputTo.from !== undefined ? `, from: ${outputTo.from}` : ""} }`;
+  const optional = (["from", "alsoReadBy"] as const).flatMap((key) => (outputTo[key] === undefined ? [] : [`, ${key}: ${outputTo[key]}`]));
+  return `{ slot: ${outputTo.slot}, member: ${outputTo.member}${optional.join("")} }`;
 };
 
-/** An `outputTo` whose `slot` and `member` read but whose `from` is no JSON
- *  Pointer. */
-function malformedFrom(value: unknown): boolean {
-  if (!isSchema(value) || !("from" in value) || isJsonPointer(value.from)) return false;
-  const { from: _from, ...rest } = value;
-  return readOutputTo(rest) !== undefined;
+/** What refuses an `outputTo` whose `slot` and `member` read but whose `from`
+ *  or `alsoReadBy` is no JSON Pointer. */
+function malformedPointer(value: unknown): string | undefined {
+  if (!isSchema(value)) return undefined;
+  const { from, alsoReadBy, ...rest } = value;
+  if (readOutputTo(rest) === undefined) return undefined;
+  if (from !== undefined && !isJsonPointer(from)) {
+    return (
+      `its 'from' ${JSON.stringify(from)} is no JSON Pointer into the source's output: write one ` +
+      "as '/items', or leave 'from' out to hand over the whole output"
+    );
+  }
+  if (alsoReadBy !== undefined && !isSiblingPointer(alsoReadBy)) {
+    return (
+      `its 'alsoReadBy' ${JSON.stringify(alsoReadBy)} is no JSON Pointer to a sibling field: write one ` +
+      "as '/links', or leave 'alsoReadBy' out where no other field reads the output"
+    );
+  }
+  return undefined;
+}
+
+const pointerToken = (key: string): string => `/${key.replace(/~/g, "~0").replace(/\//g, "~1")}`;
+
+/** Whether `field`'s context types a binding from the sibling slot `key`. */
+function readsSlot(field: Schema, key: string): boolean {
+  const context = field["x-telo-context"];
+  const bindings = isSchema(context) && isSchema(context.properties) ? Object.values(context.properties) : [];
+  return bindings.some((binding) => isSchema(binding) && (refFromPaths(binding[CONTEXT_REF_FROM]) ?? []).some(([first]) => first === key));
 }
 
 /**
  * Every misdirected `outputTo` of one schema document: a value that is not
  * `{ slot, member }` with a JSON Pointer and a member name (or carries another
  * key), a pointer naming nothing in the object enclosing the slot, naming the
- * slot itself, or naming a field that is no reference slot. A field reached by
+ * slot itself, or naming a field that is no reference slot; an `alsoReadBy`
+ * naming nothing, the slot itself or the `slot` target, or a field whose
+ * context types no binding from this slot. A field reached by
  * any `$ref` — a local pointer, a named shape or a pointer into one, through
  * `lookup` — is read as what it names. `name` names the document in each
  * message, `at` the schema's path in it.
@@ -164,7 +194,7 @@ export function heldOutputToProblems<C>(schema: unknown, name: string, at: strin
     });
   };
 
-  const judge = (enclosing: Schema, slot: Schema, slotPath: string): void => {
+  const judge = (enclosing: Schema, slot: Schema, key: string, slotPath: string): void => {
     for (const { annotation, path } of carriers(slot, slotPath)) {
       const value = annotation.outputTo;
       if (value === undefined) continue;
@@ -174,24 +204,53 @@ export function heldOutputToProblems<C>(schema: unknown, name: string, at: strin
           slotPath,
           path,
           value,
-          malformedFrom(value)
-            ? `its 'from' ${JSON.stringify((value as Schema).from)} is no JSON Pointer into the source's output: write one ` +
-                "as '/items', or leave 'from' out to hand over the whole output"
-            : "it must be '{ slot: <JSON Pointer to a sibling reference slot>, member: <input member>, from?: <JSON Pointer " +
-                "into the output> }', as '{ slot: /verifier, member: presentation }'; anything else reads as absent, so the " +
-                "output would feed nothing",
+          malformedPointer(value) ??
+            "it must be '{ slot: <JSON Pointer to a sibling reference slot>, member: <input member>, from?: <JSON Pointer " +
+              "into the output>, alsoReadBy?: <JSON Pointer to the sibling field reading the same output> }', as " +
+              "'{ slot: /verifier, member: presentation }'; anything else reads as absent, so the output would feed nothing",
         );
         continue;
       }
-      const extra = Object.keys(value as object).filter((key) => key !== "slot" && key !== "member" && key !== "from");
+      const extra = Object.keys(value as object).filter((each) => !["slot", "member", "from", "alsoReadBy"].includes(each));
       if (extra.length > 0) {
-        refuse(slotPath, path, value, `it carries ${extra.map((key) => `'${key}'`).join(", ")}, and takes only 'slot', 'member' and 'from'`);
+        refuse(
+          slotPath,
+          path,
+          value,
+          `it carries ${extra.map((each) => `'${each}'`).join(", ")}, and takes only 'slot', 'member', 'from' and 'alsoReadBy'`,
+        );
         continue;
       }
       for (const { node: target, held } of reads.follow(enclosing, document, pointerSegments(outputTo.slot), reads.everywhere)) {
         if (!target) refuse(slotPath, path, value, `the object enclosing the slot declares nothing at '${outputTo.slot}'`, held);
         else if (target === slot) refuse(slotPath, path, value, `'${outputTo.slot}' names the slot itself`, held);
         else if (!readRefSlot(target)) refuse(slotPath, path, value, `'${outputTo.slot}' is not a reference slot, so nothing takes the output`, held);
+      }
+      judgeAlsoReadBy(enclosing, key, slotPath, path, value, outputTo);
+    }
+  };
+
+  const judgeAlsoReadBy = (enclosing: Schema, key: string, slotPath: string, path: string, value: unknown, outputTo: RefOutputTo): void => {
+    const pointer = outputTo.alsoReadBy;
+    if (pointer === undefined) return;
+    if (pointer === pointerToken(key)) return refuse(slotPath, path, value, `its 'alsoReadBy' '${pointer}' names the slot itself`);
+    if (pointer === outputTo.slot) {
+      return refuse(slotPath, path, value, `its 'alsoReadBy' '${pointer}' names the slot the output is handed to, which 'slot' already says`);
+    }
+    const segments = pointerSegments(pointer);
+    // A context may stand beside the reference a field is, which following drops.
+    if (segments.length === 1 && propertySchemas(enclosing).some(([name, field]) => name === segments[0] && isSchema(field) && readsSlot(field, key))) return;
+    for (const { node: field, held } of reads.follow(enclosing, document, segments, reads.everywhere)) {
+      if (!field) refuse(slotPath, path, value, `the object enclosing the slot declares nothing at its 'alsoReadBy' '${pointer}'`, held);
+      else if (segments.length > 1 || !readsSlot(field, key)) {
+        refuse(
+          slotPath,
+          path,
+          value,
+          `its 'alsoReadBy' '${pointer}' reads nothing of the output: no binding of its 'x-telo-context' has an ` +
+            `'${CONTEXT_REF_FROM}' starting at '${key}'`,
+          held,
+        );
       }
     }
   };
@@ -203,7 +262,7 @@ export function heldOutputToProblems<C>(schema: unknown, name: string, at: strin
       for (const [key, child] of Object.entries(node.properties as Schema)) {
         // The slot is judged where its annotation is written: a local pointer is
         // this document's own, a named shape's annotation its own check's.
-        if (isSchema(child)) judge(node, followSchemaReferences(child, document, undefined).node, `${path}.properties.${key}`);
+        if (isSchema(child)) judge(node, followSchemaReferences(child, document, undefined).node, key, `${path}.properties.${key}`);
       }
     }
     for (const map of ["properties", "patternProperties", "$defs", "definitions"] as const) {

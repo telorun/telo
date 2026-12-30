@@ -49,10 +49,11 @@ import {
 import type { InterpolationHole, ModuleCallDispatch, TemplatingEngine } from "@telorun/templating";
 import { catalogCallNeedsRuntimeHost, runtimeHostReason } from "./runtime-host-supply.js";
 import { renderChain, type CallableFlags } from "./callable-flags.js";
-import { moduleNamesEnvironment, namespaceDispatchOf } from "./cel-environment.js";
+import { moduleNamesEnvironment } from "./cel-environment.js";
 import type { DiagnosticFix } from "./types.js";
 import { declarationIdentityOf } from "./rule-binding-marks.js";
 import { kindTestOf } from "./rule-kinds.js";
+import { dispatchOverViews, plainSchemaOver, writtenSchemaOf, writtenValueOf } from "./rule-shape-view.js";
 import { tagSampleOf } from "./rule-tag-type.js";
 
 /**
@@ -141,15 +142,26 @@ const SAME_VALUE = "@telo.rule.same";
 const MEMBER_OF = "@telo.rule.in";
 /** What `type` is asked of: the value, or one of the type its tag fixes. */
 const TYPED_BY_TAG = "@telo.rule.typed";
+/** What `plainSchema` evaluates through, and what an operation taking a value
+ *  whole is handed: a schema read through the shapes it names stands for its
+ *  node as written there (`rule-shape-view.ts`). */
+const PLAIN_SCHEMA = "@telo.rule.plain";
+const WRITTEN = "@telo.rule.written";
+const WRITTEN_ITEMS = "@telo.rule.writtenItems";
+/** The functions that read an argument at every depth: by what they answer, or
+ *  by a cost the meter takes of everything the argument holds. */
+const DEEP_READERS: ReadonlySet<string> = new Set(["avg", "distinct", "join", "json", "max", "mergePatch", "min", "sort", "sum"]);
 
 /**
  * CEL equality, except that a bound declaration is a value equal only to
  * itself: two are equal exactly when they bind the same declaration, whatever
  * each holds. A list or map is compared member by member, so a written entry
  * holding declarations compares its literals by value and its declarations by
- * identity.
+ * identity. A schema is compared as written, no shape it names followed.
  */
-export function ruleValuesEqual(left: unknown, right: unknown): boolean {
+export function ruleValuesEqual(readLeft: unknown, readRight: unknown): boolean {
+  const left = writtenSchemaOf(readLeft);
+  const right = writtenSchemaOf(readRight);
   const a = declarationIdentityOf(left);
   const b = declarationIdentityOf(right);
   if (a !== undefined || b !== undefined) return a !== undefined && a === b;
@@ -161,7 +173,8 @@ export function ruleValuesEqual(left: unknown, right: unknown): boolean {
     if (keys.length !== Object.keys(right).length) return false;
     return keys.every((key) => Object.prototype.hasOwnProperty.call(right, key) && ruleValuesEqual(left[key], right[key]));
   }
-  return celEqual(left as CelValue, right as CelValue);
+  // An optional or a typed-key map may hold a view.
+  return celEqual(writtenValueOf(left) as CelValue, writtenValueOf(right) as CelValue);
 }
 
 /** `satisfies(<bound declaration>, kinds.<name>)` — whether the declaration's
@@ -217,8 +230,59 @@ export function ruleEnv(): ReturnType<typeof buildCelEnvironment> {
     },
   );
   registerSatisfies(env);
+  registerShapeReads(env);
   sharedEnv = env;
   return env;
+}
+
+/** Registers what a tree {@link readingShapes} rewrote calls. */
+function registerShapeReads(env: ReturnType<typeof buildCelEnvironment>): void {
+  env.registerFunction(
+    { name: PLAIN_SCHEMA, form: "global", parameters: [DYN], returns: DYN },
+    { cost: { size: 0 }, implementation: (_ctx, schema) => plainSchemaOver(schema) as CelValue },
+  );
+  env.registerFunction(
+    { name: WRITTEN, form: "global", parameters: [DYN], returns: DYN },
+    { cost: { size: 0 }, implementation: (_ctx, value) => writtenValueOf(value) as CelValue },
+  );
+  // A list is asked for a value among its items, a map for one of its keys.
+  env.registerFunction(
+    { name: WRITTEN_ITEMS, form: "global", parameters: [DYN], returns: DYN },
+    { cost: { size: 0 }, implementation: (_ctx, held) => (Array.isArray(held) ? (writtenValueOf(held) as CelValue) : held!) },
+  );
+}
+
+const written = (node: CelNode, name = WRITTEN): CelNode =>
+  node.kind === "literal" || isTypeCall(node) ? node : { kind: "call", name, nameRange: node.range, args: [node], range: node.range };
+
+/** A call reading its argument at every depth, over the argument as written;
+ *  `plainSchema` through the shapes the schema names, a level at a time. */
+function shapeReadingCall(node: CelNode): CelNode {
+  if (node.kind === "receiverCall") return DEEP_READERS.has(node.name) ? { ...node, receiver: written(node.receiver) } : node;
+  if (node.kind !== "call") return node;
+  if (node.name === "plainSchema" && node.args.length === 1) return { ...node, name: PLAIN_SCHEMA };
+  return DEEP_READERS.has(node.name) ? { ...node, args: node.args.map((arg) => written(arg)) } : node;
+}
+
+/** The tree of a module function's body, which a rule may hand a schema read
+ *  through the shapes it names: what reads a value whole reads it as written. */
+function readingShapes(node: CelNode): CelNode {
+  const rebuilt = shapeReadingCall(mapChildren(node, readingShapes));
+  if (rebuilt.kind !== "binary" || !IDENTITY_OPERATORS.has(rebuilt.operator)) return rebuilt;
+  // Compared with a literal or a type, a value is not walked.
+  if ([rebuilt.left, rebuilt.right].some((side) => side.kind === "literal" || isTypeCall(side))) return rebuilt;
+  return { ...rebuilt, left: written(rebuilt.left), right: written(rebuilt.right, rebuilt.operator === "in" ? WRITTEN_ITEMS : WRITTEN) };
+}
+
+let bodyEnv: ReturnType<typeof buildCelEnvironment> | undefined;
+
+/** Compiles a module function's body against `moduleNames`, or undefined where
+ *  it does not parse. */
+export function compileFunctionBody(source: string, moduleNames: ReadonlySet<string>): ReturnType<ReturnType<typeof ruleEnv>["compile"]> | undefined {
+  if (!bodyEnv) registerShapeReads((bodyEnv = buildCelEnvironment()));
+  const env = moduleNamesEnvironment(bodyEnv, moduleNames);
+  const parsed = env.parse(source);
+  return parsed.diagnostics.length > 0 ? undefined : env.compile({ ...parsed, root: readingShapes(parsed.root) });
 }
 
 /** Whether a node is a plain chain of member reads off a name — what a read
@@ -266,7 +330,7 @@ const isTypeCall = (node: CelNode): node is Extract<CelNode, { kind: "call" }> =
 /** The tree with every `==`, `!=` and `in` evaluated through the rule's own
  *  comparison, and every `type(…)` asked of what a tag fixes. */
 function comparedByRule(node: CelNode): CelNode {
-  const rebuilt = mapChildren(node, comparedByRule);
+  const rebuilt = shapeReadingCall(mapChildren(node, comparedByRule));
   if (isTypeCall(rebuilt)) {
     const [asked] = rebuilt.args;
     return { ...rebuilt, args: [{ kind: "call", name: TYPED_BY_TAG, nameRange: rebuilt.nameRange, args: [asked!], range: asked!.range }] };
@@ -438,7 +502,7 @@ export function compileRuleCondition(
       parsed: (ctx, costBudget) => {
         const { [MODULE_CALL_DISPATCH_KEY]: table, ...activation } = ctx;
         return program.evaluate(activation as never, {
-          namespaceFunction: namespaceDispatchOf(table as ModuleCallDispatch | undefined),
+          namespaceFunction: dispatchOverViews(table as ModuleCallDispatch | undefined),
           // Decided at load, so a deprecated clock call reads the time it is decided at.
           now: loadTimeNow(),
           ...(costBudget ? { costBudget } : {}),

@@ -6,6 +6,7 @@ import {
   READS_IDENTITY,
   type ReadPlace,
   type ReadReporter,
+  type Referent,
   type ReferentPlace,
   type ReferentReads,
 } from "./read-place.js";
@@ -59,7 +60,8 @@ import {
   type ProjectionTrail,
 } from "./schema-projection.js";
 import { namedShapeReading } from "./named-shape-reading.js";
-import { concreteSegments, resolveContractValueSchemas, synthesisOf, type ValueSchemaHost } from "./value-schema-slot.js";
+import { contractReads, type ContractDirection, type ContractHost } from "./invocation-contract.js";
+import { concreteSegments, synthesisOf, withDerivedPartsOpen, type ValueSchemaHost } from "./value-schema-slot.js";
 
 /** True when a node's value is decided at load or dispatch rather than written
  *  — a tagged sentinel (`!cel`, `!sql`, an embed) or an already-compiled value.
@@ -196,7 +198,7 @@ export interface ContextResolveOpts {
   /** How an `x-telo-context-ref-from` subpath crosses the reference slots of the
    *  declarations it walks, and reads the type field it ends on. Absent, the
    *  subpath is read inside the referenced declaration alone. */
-  referenceHost?: ValueSchemaHost;
+  referenceHost?: ContractHost;
 }
 
 /** What a reader with no declarations reads: no named type resolves. */
@@ -586,8 +588,11 @@ export function resolveContextAnnotations(
       const reading = readRefFromPath(segments, contextHolder, site);
       if (reading.state === "nothing") continue;
       if (reading.ref) {
-        const typed = refFromType(reading.ref, reading.subpath, site, defs, aliases);
-        const tail = reading.state === "named" ? reading.tail : [];
+        const { contract } = reading;
+        const typed = contract
+          ? contractAt(contract, referenceHost, aliases)
+          : refFromType(reading.ref, reading.subpath, site, defs, aliases);
+        const tail = contract?.tail ?? (reading.state === "named" ? reading.tail : []);
         if (typed.schema && tail.length > 0) {
           // The tail reads what the prefix types alone; naming nothing there,
           // the node keeps what it declares itself.
@@ -797,7 +802,7 @@ export interface RefFromSite {
   readonly manifestRoot: Record<string, any>;
   readonly sitePath: string | undefined;
   readonly declarations: DeclarationRequests;
-  readonly referenceHost: ValueSchemaHost | undefined;
+  readonly referenceHost: ContractHost | undefined;
   readonly shapes: NamedShapeLookup | undefined;
 }
 
@@ -813,7 +818,12 @@ export interface RefFromSite {
  */
 export type RefFromReading =
   | { readonly state: "nothing" }
-  | { readonly state: "unknown"; readonly ref?: Record<string, any>; readonly subpath: readonly string[] }
+  | {
+      readonly state: "unknown";
+      readonly ref?: Record<string, any>;
+      readonly subpath: readonly string[];
+      readonly contract?: ContractLanding;
+    }
   | {
       readonly state: "named";
       readonly ref: Record<string, any>;
@@ -824,7 +834,20 @@ export type RefFromReading =
       /** The segments written after the type field the walk landed on, read
        *  through that type (`type-path.ts`); empty for a path ending there. */
       readonly tail: readonly string[];
+      readonly contract?: ContractLanding;
     };
+
+/** Where a path lands on a contract field of a declaration a reference names:
+ *  the reference, the declaration where this analysis holds one — a library's
+ *  kind-only input included — and the segments read through the contract. */
+interface ContractLanding {
+  readonly direction: ContractDirection;
+  /** The first slot's reference, whose stamped kind is read in the site's scope;
+   *  absent past it, where the declaration's own kind is. */
+  readonly ref?: Record<string, any>;
+  readonly declaration?: Record<string, any>;
+  readonly tail: readonly string[];
+}
 
 const NAMES_NOTHING: RefFromReading = { state: "nothing" };
 
@@ -868,8 +891,21 @@ function readPastFirstSlot(
   site: RefFromSite,
 ): RefFromReading {
   const unknown: RefFromReading = { state: "unknown", ref, subpath };
+  // The contract the path lands on where segment `at` is read of `declaration`.
+  const landing = (at: number, declaration: Record<string, any> | undefined): { contract?: ContractLanding } => {
+    const direction = subpath[at]!;
+    if (!isContractField(direction)) return {};
+    return {
+      contract: {
+        direction,
+        ...(at === 0 ? { ref } : {}),
+        ...(declaration ? { declaration } : {}),
+        tail: subpath.slice(at + 1),
+      },
+    };
+  };
   const first = firstDeclarationOf(ref, site);
-  if (!first || isInjectedDeclaration(first as ResourceManifest)) return unknown;
+  if (!first || isInjectedDeclaration(first as ResourceManifest)) return { ...unknown, ...landing(0, first) };
   const host = site.referenceHost;
   let declaration = first;
   let trail: ProjectionTrail | undefined;
@@ -879,13 +915,13 @@ function readPastFirstSlot(
     if (isDynamicNode(value) || !isContainer(value)) return unknown;
     const next = value[subpath[j]!];
     const field = subpath.slice(start);
-    if (j === subpath.length - 1) {
-      return { state: "named", ref, subpath, declaration, field, fieldAbsent: holdsNothing(next), tail: [] };
-    }
     // A contract field of the declaration reached is a type field: what follows
     // is read through the contract it resolves to.
     if (j === start && isContractField(subpath[j]!)) {
-      return typeFieldReading(ref, subpath, j, declaration, start, holdsNothing(next));
+      return { ...typeFieldReading(ref, subpath, j, declaration, start, holdsNothing(next)), ...landing(j, declaration) };
+    }
+    if (j === subpath.length - 1) {
+      return { state: "named", ref, subpath, declaration, field, fieldAbsent: holdsNothing(next), tail: [] };
     }
     if (holdsNothing(next)) {
       const kindSchema = host ? kindSchemaOf(declaration, host) : undefined;
@@ -896,7 +932,8 @@ function readPastFirstSlot(
     }
     if (isReference(next)) {
       const found = host?.scope.resolveManifest(next, declaration, trail);
-      if (!found || !("manifest" in found) || isInjectedDeclaration(found.manifest as ResourceManifest)) return unknown;
+      if (!found || !("manifest" in found)) return unknown;
+      if (isInjectedDeclaration(found.manifest as ResourceManifest)) return { ...unknown, ...landing(j + 1, found.manifest) };
       // A reference to a type is a type field: what follows is read through it.
       if (host && namesType(found.manifest, host)) {
         return typeFieldReading(ref, subpath, j, declaration, start, false);
@@ -913,7 +950,7 @@ function readPastFirstSlot(
   return unknown;
 }
 
-const isContractField = (key: string): boolean => key === "inputType" || key === "outputType";
+const isContractField = (key: string): key is ContractDirection => key === "inputType" || key === "outputType";
 
 /** The reading of a path landing on a type field at `subpath[j]`: the field
  *  named as a path ending there would name it, and the rest as its type tail. */
@@ -971,8 +1008,41 @@ function kindSchemaOf(declaration: Record<string, any>, host: ValueSchemaHost): 
 }
 
 /**
- * The type the field at `subpath` past the first slot's reference reads, and
- * whether anything was found there to read one from: the declaration's own
+ * The type a contract a path lands on reads as, and whether a contract is
+ * written there: the schema it computes where the instance's field synthesizes
+ * one, the contract the declaration resolves to, as a call to it is typed, else
+ * — none being written — the instance's own value slot for it (a sequence's
+ * `outputs:`).
+ */
+function contractAt(
+  { direction, ref, declaration }: ContractLanding,
+  host: ContractHost | undefined,
+  aliases: ContextResolveOpts["aliases"],
+): { readonly schema?: Record<string, any>; readonly held: boolean } {
+  if (!host) return { held: true };
+  const stamped = typeof ref?.kind === "string" ? (aliases?.resolveKind(ref.kind) ?? ref.kind) : undefined;
+  const definition = ((stamped !== undefined ? host.scope.resolveDefinition(stamped) : undefined) ??
+    (typeof declaration?.kind === "string" ? host.scope.resolveDefinition(declaration.kind, declaration) : undefined)) as
+    | ResourceDefinition
+    | undefined;
+  const synthesized = declaration && synthesisOf(host).schemaAt(declaration, [direction]);
+  if (synthesized) return { schema: synthesized, held: true };
+  const { schema, written } = host.contractOf(direction, declaration, definition);
+  if (schema || written) {
+    const kindOnly = !declaration || isInjectedDeclaration(declaration as ResourceManifest);
+    return { ...(schema ? { schema: kindOnly ? withDerivedPartsOpen(schema) : schema } : {}), held: true };
+  }
+  const derived = valueDerivedContract(
+    declaration,
+    definition && ((host.scope.effectiveKind?.(definition)?.schema ?? definition.schema) as Record<string, any> | undefined),
+    direction,
+  );
+  return derived ? { schema: derived, held: true } : { held: false };
+}
+
+/**
+ * The type the field at `subpath` past the first slot's reference reads — one
+ * that is no contract — and whether anything was found there to read one from: the declaration's own
  * field (through every later slot), then its kind's declaration, then — for one
  * segment — the instance's own value slot for it.
  */
@@ -986,26 +1056,14 @@ function refFromType(
   const { declarations, referenceHost } = site;
   const segments = [...subpath];
   const refManifest = firstDeclarationOf(ref, site);
-  // A contract read whole is the one the instance is bound to: every node its
-  // `x-telo-value-schema-from` types, as the kernel binds it at `create()`.
-  const boundContract = (schema: Record<string, any>): Record<string, any> =>
-    refManifest && referenceHost && segments.length === 1 && isContractField(segments[0]!)
-      ? (resolveContractValueSchemas(schema, refManifest, referenceHost) as Record<string, any>)
-      : schema;
   let held = false;
-  // A role that answers nothing is read as answering `null`.
-  if (defs && segments[0] === "outputType") {
-    const resolve = (kind: string) => defs.resolve(kind) as ResourceDefinition | undefined;
-    const role = kindRole(resolve(aliases?.resolveKind(String(ref.kind)) ?? String(ref.kind)), resolve);
-    if (role !== undefined && !answersCaller(entryPointOf(role))) return { schema: { type: "null" }, held: true };
-  }
   // A path landing on a synthesizing node reads the schema it computes.
   const synthesized = refManifest && referenceHost ? synthesisOf(referenceHost).schemaAt(refManifest, segments) : undefined;
   if (synthesized) return { schema: synthesized, held: true };
   if (refManifest) {
     const folded = foldedShape(declarations)(refManifest);
     const resolved = refFromSchema(folded, segments, declarations, referenceHost);
-    if (resolved) return { schema: boundContract(resolved), held: true };
+    if (resolved) return { schema: resolved, held: true };
     held = segments.length === 1 && navigatePath(folded, segments) !== undefined;
   }
   // The instance declares nothing, so fall back to its KIND's declaration —
@@ -1019,7 +1077,7 @@ function refFromType(
     if (def) {
       const declared = navigatePath(def, segments);
       const resolved = resolveTypeFieldToSchema(declared as unknown, declarations);
-      if (resolved && typeof resolved === "object") return { schema: boundContract(resolved), held: true };
+      if (resolved && typeof resolved === "object") return { schema: resolved, held: true };
       held ||= declared !== undefined;
       // Neither declares the contract: the instance's own value slot for it
       // (a sequence's `outputs:`) is what it produces.
@@ -1226,11 +1284,29 @@ const refFromTargetReads = new Map<string, ReferentReads>();
  *  A single field: that field, a type there by its identity, and the value slot
  *  its kind derives that field from. A subpath that may cross references: in
  *  every declaration it crosses into, each run of its segments — wherever along
- *  it the next reference stands. */
+ *  it the next reference stands. A contract field: what the contract the
+ *  declaration resolves to reads of it, inherited included. */
 function refFromReads(subpath: string): ReferentReads {
   let reads = refFromTargetReads.get(subpath);
   if (reads) return reads;
   const segments = subpath.split("/");
+  // A contract field, whichever declaration on the way holds it: what the
+  // contract resolves from, and the value slot standing for one left unwritten.
+  const directions = segments.filter(isContractField);
+  const contracts = (referent: Referent): ReferentPlace[] =>
+    directions.flatMap((direction) => {
+      const slot = valueDerivedSlot(referent.schema, direction);
+      return [
+        ...contractReads(
+          direction,
+          referent.value,
+          referent.kindContractOf(direction),
+          referent.definition,
+          referent.projectionDeclarer,
+        ),
+        ...(slot ? [{ kind: "value" as const, keys: slot }] : []),
+      ];
+    });
   if (segments.length > 1) {
     const runs: ReferentPlace[] = [];
     for (let from = 0; from < segments.length; from++) {
@@ -1238,7 +1314,9 @@ function refFromReads(subpath: string): ReferentReads {
         runs.push({ kind: "value", keys: placeAt([], `/${segments.slice(from, to).join("/")}`) });
       }
     }
-    reads = () => runs;
+    reads = directions.length > 0 ? (referent) => [...runs, ...contracts(referent)] : () => runs;
+  } else if (directions.length > 0) {
+    reads = contracts;
   } else {
     const field = placeAt([], `/${subpath}`);
     reads = (referent) => {

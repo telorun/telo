@@ -1,0 +1,291 @@
+kind: Telo.Application
+metadata:
+  name: JsonExtractionTest
+  version: 1.0.0
+  description: Every field type read by pointer, nested records and lists, and every failure code.
+imports: { Json: ../, Assert: ../../assert }
+targets:
+  - !ref everyType
+  - !ref missingField
+  - !ref nullIsMissing
+  - !ref wrongType
+  - !ref notAList
+  - !ref nullInAList
+  - !ref malformed
+  - !ref inheritedMemberName
+  - !ref urlWithoutBase
+  - !ref theValueItself
+  - !ref emptyPointerMessages
+---
+kind: Telo.Sequence
+metadata: { name: everyType }
+steps:
+  - name: extract
+    invoke:
+      kind: Json.Extraction
+      fields:
+        total: { pointer: /order/total, type: number }
+        count: { pointer: /order/count, type: integer }
+        big: { pointer: /order/id, type: integer }
+        paid: { pointer: /order/paid, type: boolean }
+        at: { pointer: /order/at, type: timestamp }
+        invoice: { pointer: /order/invoice, type: url }
+        first: { pointer: /order/lines/0/sku, type: text }
+        escaped: { pointer: "/order/a~1b~0c", type: text }
+        lines:
+          pointer: /order/lines
+          many: true
+          fields: { sku: { pointer: /sku, type: text }, qty: { pointer: /qty, type: integer } }
+        buyer: { pointer: /order/buyer, fields: { name: { pointer: /name, type: text } } }
+        raw: { pointer: /order/raw, type: any }
+        own: { pointer: /__proto__, type: text }
+        note: { pointer: /order/note, type: text, nullable: true }
+        tags: { pointer: /order/tags, type: text, many: true, nullable: true }
+    inputs:
+      baseUrl: https://shop.acme.example/orders/7
+      content: !cel |-
+        bytes('{"__proto__":"ordinary","order":{"total":12.5,"count":1e2,"id":9007199254740993,"paid":true,"at":"2026-01-05T10:00:00+02:00","invoice":"/invoices/7.pdf","a/b~c":"x","lines":[{"sku":"tea","qty":2},{"sku":"cup","qty":1}],"buyer":{"name":"Ann"},"raw":{"id":9007199254740993,"list":[1,null]},"note":null}}')
+  - name: assertFields
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        total: !cel "steps.extract.result.fields.total"
+        count: !cel "string(steps.extract.result.fields.count + 1)"
+        big: !cel "string(steps.extract.result.fields.big)"
+        paid: !cel "steps.extract.result.fields.paid"
+        at: !cel "string(steps.extract.result.fields.at)"
+        invoice: !cel "string(steps.extract.result.fields.invoice)"
+        first: !cel "steps.extract.result.fields.first"
+        escaped: !cel "steps.extract.result.fields.escaped"
+        lines: !cel "steps.extract.result.fields.lines.map(l, l.sku + ' ' + string(l.qty))"
+        buyer: !cel "steps.extract.result.fields.buyer.name"
+        rawId: !cel "string(steps.extract.result.fields.raw.id)"
+        rawList: !cel "steps.extract.result.fields.raw.list"
+        own: !cel "steps.extract.result.fields.own"
+        note: !cel "steps.extract.result.fields.note"
+        tags: !cel "steps.extract.result.fields.tags"
+      expected:
+        total: 12.5
+        count: "101"
+        big: "9007199254740993"
+        paid: true
+        at: "2026-01-05T08:00:00Z"
+        invoice: https://shop.acme.example/invoices/7.pdf
+        first: tea
+        escaped: x
+        lines: [tea 2, cup 1]
+        buyer: Ann
+        rawId: "9007199254740993"
+        rawList: [1, null]
+        own: ordinary
+        note: null
+        tags: null
+---
+kind: Telo.Sequence
+metadata: { name: missingField }
+steps:
+  - name: extract
+    try:
+      - name: run
+        invoke: { kind: Json.Extraction, fields: { total: { pointer: /order/total, type: number } } }
+        inputs: { content: '{"order":{}}' }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_JSON_FIELD_MISSING. }
+    catch:
+      - name: assertFailure
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: { code: !cel "error.code", data: !cel "error.data", message: !cel "error.message" }
+          expected:
+            code: ERR_JSON_FIELD_MISSING
+            data: { field: total }
+            message: field 'total' has nothing at /order/total
+---
+# An absent list and a JSON null are the same: missing.
+kind: Telo.Sequence
+metadata: { name: nullIsMissing }
+steps:
+  - name: extract
+    try:
+      - name: run
+        invoke:
+          kind: Json.Extraction
+          fields: { page: { pointer: /page, fields: { items: { pointer: /items, type: text, many: true } } } }
+        inputs: { content: '{"page":{"items":null}}' }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_JSON_FIELD_MISSING. }
+    catch:
+      - name: assertFailure
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: { code: !cel "error.code", data: !cel "error.data" }
+          expected: { code: ERR_JSON_FIELD_MISSING, data: { field: page.items } }
+---
+kind: Telo.Sequence
+metadata: { name: wrongType }
+steps:
+  - name: extract
+    try:
+      - name: run
+        invoke: { kind: Json.Extraction, fields: { id: { pointer: /id, type: text } } }
+        inputs: { content: '{"id":7}' }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_JSON_FIELD_CONVERSION. }
+    catch:
+      - name: assertFailure
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: { code: !cel "error.code", data: !cel "error.data" }
+          expected: { code: ERR_JSON_FIELD_CONVERSION, data: { field: id, text: "7" } }
+---
+kind: Telo.Sequence
+metadata: { name: notAList }
+steps:
+  - name: extract
+    try:
+      - name: run
+        invoke: { kind: Json.Extraction, fields: { ids: { pointer: /ids, type: integer, many: true, nullable: true } } }
+        inputs: { content: '{"ids":{"first":1}}' }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_JSON_FIELD_CONVERSION. }
+    catch:
+      - name: assertFailure
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: { code: !cel "error.code", data: !cel "error.data" }
+          expected: { code: ERR_JSON_FIELD_CONVERSION, data: { field: ids, text: an object } }
+---
+kind: Telo.Sequence
+metadata: { name: nullInAList }
+steps:
+  - name: extract
+    try:
+      - name: run
+        invoke: { kind: Json.Extraction, fields: { ids: { pointer: /ids, type: integer, many: true } } }
+        inputs: { content: '{"ids":[1,null]}' }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_JSON_FIELD_MISSING. }
+    catch:
+      - name: assertCode
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_JSON_FIELD_MISSING }
+---
+kind: Telo.Sequence
+metadata: { name: malformed }
+steps:
+  - name: extract
+    try:
+      - name: run
+        invoke: { kind: Json.Extraction, fields: { total: { pointer: /total, type: number } } }
+        inputs: { content: '{"total":' }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_JSON_MALFORMED. }
+    catch:
+      - name: assertCode
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_JSON_MALFORMED }
+---
+# A pointer to a name every object inherits finds only the document's own member.
+kind: Telo.Sequence
+metadata: { name: inheritedMemberName }
+steps:
+  - name: extract
+    invoke: { kind: Json.Extraction, fields: { built: { pointer: /constructor, type: any, nullable: true } } }
+    inputs: { content: "{}" }
+  - name: assertAbsent
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.extract.result.fields.built", expected: null }
+---
+kind: Telo.Sequence
+metadata: { name: urlWithoutBase }
+steps:
+  - name: extract
+    try:
+      - name: run
+        invoke: { kind: Json.Extraction, fields: { link: { pointer: /link, type: url } } }
+        inputs: { content: '{"link":"/a"}' }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_JSON_FIELD_CONVERSION. }
+    catch:
+      - name: assertCode
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_JSON_FIELD_CONVERSION }
+---
+# `""` is the value itself: a document that is a list, and each match inside it.
+kind: Telo.Sequence
+metadata: { name: theValueItself }
+steps:
+  - name: extract
+    invoke:
+      kind: Json.Extraction
+      fields:
+        records:
+          pointer: ""
+          many: true
+          fields: { id: { pointer: /id, type: text }, whole: { pointer: "", type: any } }
+    inputs: { content: '[{"id":"a","tag":"x"},{"id":"b"}]' }
+  - name: assertFields
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.extract.result.fields.records"
+      expected: [{ id: a, whole: { id: a, tag: x } }, { id: b, whole: { id: b } }]
+  - name: texts
+    invoke: { kind: Json.Extraction, fields: { records: { pointer: "", many: true, fields: { id: { pointer: "", type: text } } } } }
+    inputs: { content: '["a","b"]' }
+  - name: assertTexts
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.texts.result.fields.records", expected: [{ id: a }, { id: b }] }
+  # One pointer into the item, and the item has to hold members.
+  - name: mixed
+    try:
+      - name: runMixed
+        invoke:
+          kind: Json.Extraction
+          fields: { records: { pointer: "", many: true, fields: { id: { pointer: "", type: text }, tag: { pointer: /tag, type: text } } } }
+        inputs: { content: '["a","b"]' }
+      - name: failIfMixedNotRefused
+        throw: { code: TEST_FAILED, message: Expected ERR_JSON_FIELD_CONVERSION. }
+    catch:
+      - name: refused
+        value: !cel "[error.code, error.data]"
+  - name: assertMixed
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.refused.result", expected: [ERR_JSON_FIELD_CONVERSION, { field: records, text: a }] }
+---
+kind: Telo.Sequence
+metadata: { name: emptyPointerMessages }
+steps:
+  - name: documentNull
+    try:
+      - name: runMissing
+        invoke: { kind: Json.Extraction, fields: { whole: { pointer: "", type: text } } }
+        inputs: { content: "null" }
+      - name: failIfMissingNotReported
+        throw: { code: TEST_FAILED, message: Expected ERR_JSON_FIELD_MISSING. }
+    catch:
+      - name: missing
+        value: !cel "[error.code, error.data, error.message]"
+  - name: itemOfAnotherType
+    try:
+      - name: runConversion
+        invoke:
+          kind: Json.Extraction
+          fields: { pair: { pointer: /pair, fields: { first: { pointer: "", type: text } } } }
+        inputs: { content: '{"pair":[7]}' }
+      - name: failIfConversionNotReported
+        throw: { code: TEST_FAILED, message: Expected ERR_JSON_FIELD_CONVERSION. }
+    catch:
+      - name: conversion
+        value: !cel "[error.code, error.data, error.message]"
+  - name: assertFailures
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        missing: !cel "steps.missing.result"
+        conversion: !cel "steps.conversion.result"
+      expected:
+        missing: [ERR_JSON_FIELD_MISSING, { field: whole }, field 'whole' has nothing at the document itself]
+        conversion:
+          - ERR_JSON_FIELD_CONVERSION
+          - { field: pair.first, text: a list }
+          - field 'pair.first' at the matched value itself read a list, which is not a string

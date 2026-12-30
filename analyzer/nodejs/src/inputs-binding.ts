@@ -19,6 +19,7 @@ import type { PeerBindingFailure } from "./peer-binding.js";
 import { readPassesLocation } from "./passes-slot.js";
 import { pointerSegments, resolvePointer } from "./resource-rule.js";
 import type { RefSlot } from "./ref-slot.js";
+import { writingModuleAt, writtenValueOf } from "./rule-shape-view.js";
 
 /** One set of inputs a call passes, and the callers it was read through. */
 export interface InputsBinding {
@@ -42,9 +43,11 @@ export interface InputsBindingEnv {
     holder: ResourceManifest,
     pointer: string,
   ): { readonly ok: true; readonly view: Record<string, unknown> } | { readonly ok: false; readonly failure: PeerBindingFailure };
-  /** The effective JSON Schema a declaration of a type stands for, or
-   *  undefined for any other declaration. */
-  schemaOf(declaration: Record<string, unknown>): Record<string, unknown> | undefined;
+  /** The effective JSON Schema a declaration of a type stands for, read
+   *  through the shapes it names (`rule-shape-view.ts`), or undefined for any
+   *  other declaration; `module` is the one holding it, which wrote one
+   *  written inline. */
+  schemaOf(declaration: Record<string, unknown>, module: string | undefined): Record<string, unknown> | undefined;
   /** The reference sites a declaration holds, by concrete keys, each with
    *  what it names — schema references only are replaced. */
   schemaReferencesIn(declaration: Record<string, unknown>): readonly { readonly keys: readonly (string | number)[]; readonly schema: Record<string, unknown> }[];
@@ -61,9 +64,9 @@ const toPointer = (keys: readonly (string | number)[]): string =>
   keys.map((key) => `/${String(key).replace(/~/g, "~0").replace(/\//g, "~1")}`).join("");
 
 /** A value as a call hands it over. */
-function bound(value: unknown, env: InputsBindingEnv): unknown {
+function bound(value: unknown, module: string | undefined, env: InputsBindingEnv): unknown {
   if (!isObject(value) || typeof value.kind !== "string" || !isObject(value.metadata)) return value;
-  const schema = env.schemaOf(value);
+  const schema = env.schemaOf(value, module);
   if (schema) return schema;
   let out: Record<string, unknown> = value;
   for (const { keys, schema: replaced } of env.schemaReferencesIn(value)) {
@@ -119,7 +122,10 @@ export function inputBindings(
       const read = env.along(holder, pointer);
       if (!read.ok) return { failure: read.failure };
       const value = pointer === "" ? read.view : resolvePointer(read.view, pointer);
-      if (value !== undefined) values.push({ value: bound(value, env), through: [] });
+      if (value !== undefined) {
+        const module = writingModuleAt(read.view, pointerSegments(pointer) ?? []);
+        values.push({ value: bound(value, module, env), through: [] });
+      }
     } else {
       if (visiting.has(holder)) continue;
       const first = pointerSegments(location.pointer)?.[0];
@@ -130,7 +136,8 @@ export function inputBindings(
         if ("failure" in outer) return outer;
         for (const binding of outer) {
           const value = location.pointer === "" ? binding.inputs : resolvePointer(binding.inputs, location.pointer);
-          if (value !== undefined) values.push({ value: bound(value, env), through: [caller.manifest, ...binding.through] });
+          const module = writingModuleAt(binding.inputs, pointerSegments(location.pointer) ?? []);
+          if (value !== undefined) values.push({ value: bound(value, module, env), through: [caller.manifest, ...binding.through] });
         }
       }
     }
@@ -146,7 +153,8 @@ export function inputBindings(
   const seen = new Set<string>();
   return bindings.filter((binding) => {
     if (Object.keys(binding.inputs).length === 0) return false;
-    const key = JSON.stringify(binding.inputs);
+    // Told apart as written: no shape a binding names is followed to compare it.
+    const key = JSON.stringify(writtenValueOf(binding.inputs));
     if (seen.has(key)) return false;
     seen.add(key);
     return true;

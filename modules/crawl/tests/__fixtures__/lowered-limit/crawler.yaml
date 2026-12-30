@@ -1,0 +1,71 @@
+# A crawler application whose site store and state outlive it, over a frontier
+# of its own that takes messages of the size it is handed.
+kind: Telo.Application
+metadata: { name: LimitedCrawler, version: 1.0.0 }
+imports:
+  Crawl: ../../../
+  CrawlSqlite:
+    source: ../../../../crawl-sqlite
+    needs: { store: !ref store }
+  Queue: ../../../../queue-sqlite
+  SQLite: ../../../../sqlite
+variables:
+  dir: { env: CRAWL_DIR, type: string, x-telo-type: { name: Telo.HostPath, entry: directory } }
+  siteUrl: { env: SITE_URL, type: string, x-telo-type: Telo.Url }
+  maxMessageBytes: { env: MAX_MESSAGE_BYTES, type: integer }
+targets:
+  - !ref CrawlSqlite.stack
+  - !ref frontierSchema
+  - name: crawl
+    invoke: { kind: Crawl.CrawlSite, crawler: !ref crawler }
+    inputs: { name: links }
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Queue.Table
+metadata: { name: frontierTable }
+table: crawl_frontier
+---
+kind: SQLite.Schema
+metadata: { name: frontierSchema }
+connection: !ref db
+tables: [!ref frontierTable]
+---
+kind: Queue.Queue
+metadata: { name: frontier }
+connection: !ref db
+schema: !ref frontierSchema
+table: !ref frontierTable
+name: crawl
+retention: 1d
+maxMessageBytes: !cel "variables.maxMessageBytes"
+messageType: !ref Crawl.FrontierEntry
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref frontier
+state: !ref CrawlSqlite.state
+sites: !ref CrawlSqlite.sites
+userAgent: TestBot
+politeness: { delay: 0s }
+timeout: 10s
+retry: { attempts: 0 }
+---
+kind: Crawl.Site
+metadata: { name: links }
+crawler: !ref crawler
+name: links
+seeds: { urls: [!cel "variables.siteUrl"] }
+pageTypes:
+  - name: home
+    match: { urls: ["/$"] }
+    links: !cel "[{'url': '/search', 'body': {'q': range(2000).map(i, 'q').join('')}}]"
+---
+# The directory of the SQLite file the runs of the test share.
+kind: Telo.DurableDirectory
+metadata: { name: store }
+fields:
+  path: !cel "variables.dir"

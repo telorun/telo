@@ -1,0 +1,5 @@
+units:
+  modules/alert-rules-ui: Fixed
+  modules/dashboard-ui: Fixed
+body: Importing the module passes `telo check` where the analyzer reads the nullable
+  `version` its handlers answer; the `ETag` header is unchanged.

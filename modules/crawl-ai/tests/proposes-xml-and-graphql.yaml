@@ -1,0 +1,130 @@
+kind: Telo.Application
+metadata:
+  name: CrawlAiProposesXmlAndGraphql
+  version: 1.0.0
+  description: >-
+    An XML feed and a site answering only a GraphQL query are each proposed,
+    verified and saved: the model writes XPath with its namespaces for one and
+    JSON Pointers for the other, told the body the query was asked with.
+imports:
+  Crawl: ../../crawl
+  CrawlAi: ../
+  AiEcho: ../../ai/tests/__fixtures__/ai-echo.yaml
+  Stack:
+    source: ../../crawl/tests/__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  Server: ../../http-server
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref Stack.stack
+  - !ref test
+---
+kind: AiEcho.PromptModel
+metadata: { name: model }
+answers:
+  - contains: ["Instructions:\nnotices\n", "Media type: application/xml", "urn:acme:notices"]
+    text: >-
+      {"maxDepth":null,"linkSelector":null,"linkFollow":null,"include":[],"exclude":[],"pageTypes":[
+      {"name":"notices","urls":["/notices\\.xml$"],"mediaTypes":[],"selector":null,"extraction":"xml","namespaces":[{"prefix":"n","uri":"urn:acme:notices"}],"links":null,"handler":"article"}],
+      "fields":[{"pageType":"notices","name":"title","parent":null,"selector":"/n:notice/n:title","type":"text","attr":null,"many":false,"nullable":false}]}
+  # The query's body is part of what the model is shown.
+  - contains: ["Instructions:\nnews\n", "Requested with a application/json body: {", "news { title }"]
+    text: >-
+      {"maxDepth":null,"linkSelector":null,"linkFollow":null,"include":[],"exclude":[],"pageTypes":[
+      {"name":"news","urls":["/graphql$"],"mediaTypes":[],"selector":null,"extraction":"json","namespaces":[],"links":null,"handler":"article"}],
+      "fields":[{"pageType":"news","name":"title","parent":null,"selector":"/data/news/0/title","type":"text","attr":null,"many":false,"nullable":false}]}
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: TestBot
+politeness: { delay: 0s }
+timeout: 10s
+retry: { attempts: 0 }
+savedRequestBodies: true
+handlers:
+  article:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        required: [record, page]
+        properties:
+          record: { type: object, required: [title], properties: { title: { type: string } } }
+          page: { $ref: "telo:Crawl/Page" }
+    steps: []
+proposers:
+  ai: { kind: CrawlAi.SiteProposer, model: !ref model }
+---
+kind: Crawl.ProposeSite
+metadata: { name: propose }
+crawler: !ref crawler
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: api }
+    routes:
+      - request: { path: /notices.xml, method: GET }
+        returns:
+          - status: 200
+            content:
+              application/xml:
+                body: "<n:notice xmlns:n=\"urn:acme:notices\"><n:title>Office hours</n:title></n:notice>"
+      - request: { path: /graphql, method: POST, schema: { body: { type: object, additionalProperties: true } } }
+        returns: [{ status: 200, content: { application/json: { body: { data: { news: [{ title: Office hours }] } } } } }]
+  - kind: Server.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref api }]
+targets:
+  - !ref server
+steps:
+  - name: notices
+    invoke: !ref propose
+    inputs:
+      actor: { kind: user, id: ada }
+      proposer: ai
+      site: { name: notices, seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/notices.xml"] } }
+      instructions: notices
+      handlers: [article]
+  - name: news
+    invoke: !ref propose
+    inputs:
+      actor: { kind: user, id: ada }
+      proposer: ai
+      site:
+        name: news
+        seeds:
+          requests:
+            - url: !interpolate "http://127.0.0.1:${{ ports.http }}/graphql"
+              body: { query: "{ news { title } }" }
+      instructions: news
+      handlers: [article]
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        notices: !cel "[steps.notices.result.revision, steps.notices.result.verification.map(s, [s.pageType, s.record.title])]"
+        news: !cel "[steps.news.result.revision, steps.news.result.verification.map(s, [s.pageType, s.record.title])]"
+      expected:
+        notices: [1, [[notices, Office hours]]]
+        news: [1, [[news, Office hours]]]
+---
+# A directory of its own per execution, for the SQLite stack's ready store.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

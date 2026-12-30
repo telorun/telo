@@ -1,7 +1,18 @@
-import { InvokeError, readUrlText, toPlainJson, writeUrlText, type InvokeContext, type UrlValue } from "@telorun/sdk";
+import {
+  InvokeError,
+  isCancellationError,
+  isSuspension,
+  readUrlText,
+  toPlainJson,
+  writeUrlText,
+  type InvokeContext,
+  type Logger,
+  type UrlValue,
+} from "@telorun/sdk";
 import { CrawlScope } from "./crawl-scope.js";
 import type { Crawler } from "./crawler-controller.js";
 import { cut, FOREIGN_TEXT_MAX } from "./failure-records.js";
+import { grownSamples, unseenIssues } from "./proposal-samples.js";
 import { inputRefusal, storeRevision } from "./save-site-controller.js";
 import { buildLabel, catalogKeys, handlerRecord, type Catalog } from "./site-catalog.js";
 import { definitionOf, type Issue, type SiteDefinition } from "./site-definition.js";
@@ -19,7 +30,7 @@ export const CRAWL_PAGE_TYPE_UNMATCHED = "CRAWL_PAGE_TYPE_UNMATCHED";
 /** Pages sampled for the proposer when the caller asks no number. */
 export const DEFAULT_PROPOSAL_SAMPLES = 5;
 /** Candidates fed back to the proposer after the first when the caller asks no number. */
-export const DEFAULT_REPAIRS = 2;
+export const DEFAULT_REPAIRS = 4;
 
 /** What a proposal is asked, as plain JSON. */
 export interface ProposalInput {
@@ -30,7 +41,7 @@ export interface ProposalInput {
   instructions: string;
   handlers: string[];
   samples?: number;
-  maxMarkupLength?: number;
+  maxExcerptLength?: number;
   repairs?: number;
 }
 
@@ -128,13 +139,14 @@ export function candidateOf(base: SiteDefinition, proposed: SiteDefinition): Sit
 function seedIssues(candidate: SiteDefinition): Issue[] {
   const seeds = record(candidate.seeds) ?? {};
   const listed: Array<{ pointer: string; url: UrlValue }> = [];
-  for (const list of ["urls", "sitemaps"] as const) {
-    const entries = Array.isArray(seeds[list]) ? (seeds[list] as unknown[]) : [];
-    entries.forEach((text, index) => {
-      const reading = readUrlText(String(text));
-      if ("value" in reading) listed.push({ pointer: `/seeds/${list}/${index}`, url: reading.value });
-    });
-  }
+  const list = (name: string) => (Array.isArray(seeds[name]) ? (seeds[name] as unknown[]) : []);
+  const add = (pointer: string, text: unknown) => {
+    const reading = readUrlText(String(text));
+    if ("value" in reading) listed.push({ pointer, url: reading.value });
+  };
+  list("urls").forEach((text, index) => add(`/seeds/urls/${index}`, text));
+  list("requests").forEach((request, index) => add(`/seeds/requests/${index}/url`, record(request)?.url));
+  list("sitemaps").forEach((text, index) => add(`/seeds/sitemaps/${index}`, text));
   const scope = CrawlScope.of(record(candidate.scope) as Parameters<typeof CrawlScope.of>[0], listed.map((seed) => seed.url));
   return listed.flatMap(({ pointer, url }) => {
     const refusal = scope.refusal(url);
@@ -183,9 +195,12 @@ export function verificationIssues(candidate: SiteDefinition, verified: PreviewR
 
 /**
  * The proposal loop: samples the caller's site, asks the proposer for a
- * candidate, verifies it with a preview of the sampled pages and the pages they
- * follow, and feeds what keeps it from passing back up to `repairs` times. A
- * passing candidate is saved as a draft under `actor`, conditional on the
+ * candidate, verifies it with a preview of the first samples and the pages they
+ * follow, and feeds what keeps it from passing back up to `repairs` times, the
+ * samples growing with what each verification reached. A candidate that reached
+ * only kinds of page the proposer was not shown is asked about them again, and
+ * saved when the repairs end without a better one, or when a later proposer call
+ * fails. A passing candidate is saved as a draft under `actor`, conditional on the
  * revision the loop started from, with `settle` in the same transaction;
  * undefined when `settle` refused. No candidate passing is
  * `ERR_CRAWL_PROPOSAL_UNVERIFIED`, and nothing is saved.
@@ -194,6 +209,7 @@ export async function proposeSite(
   crawler: Crawler,
   preview: PreviewOf,
   input: ProposalInput,
+  log: Logger,
   invokeCtx?: InvokeContext,
   settle?: SettleProposal,
 ): Promise<ProposalOutcome | undefined> {
@@ -209,51 +225,85 @@ export async function proposeSite(
   if (row?.declared && crawler.declaredSite(name)) throw refusalError(crawler, { code: "ERR_CRAWL_SITE_READ_ONLY", data: { name } });
   const startedFrom = row?.latestRevision;
 
-  const markup = input.maxMarkupLength === undefined ? {} : { maxMarkupLength: input.maxMarkupLength };
-  const sampled = await preview({ site: base, samples: input.samples ?? DEFAULT_PROPOSAL_SAMPLES, ...markup }, invokeCtx);
-  const samples = toPlainJson(sampled.samples) as PreviewSample[];
-  const sampledUrls = samples.map((sample) => sample.url);
+  const excerpt = input.maxExcerptLength === undefined ? {} : { maxExcerptLength: input.maxExcerptLength };
+  const sampled = await preview({ site: base, samples: input.samples ?? DEFAULT_PROPOSAL_SAMPLES, ...excerpt }, invokeCtx);
+  let samples = toPlainJson(sampled.samples) as PreviewSample[];
+  // Each first sample is asked for again as it was: a page answering a request with a body is no GET.
+  const sampledUrls = samples.flatMap((sample) => (sample.request === null ? [sample.url] : []));
+  const sampledRequests = samples.flatMap((sample) => (sample.request === null ? [] : [sample.request]));
   const own = crawler.ownCatalog()!;
   const handlers = Object.fromEntries(input.handlers.map((key) => [key, { record: handlerRecord(own.document.handlers[key]) }]));
   const repairs = input.repairs ?? DEFAULT_REPAIRS;
+  // Every verification starts from the first samples, so a page the links no longer reach counts as not found.
+  const verifiedPages = Math.min(PREVIEW_SAMPLE_LIMIT, 2 * Math.max(samples.length, input.samples ?? DEFAULT_PROPOSAL_SAMPLES));
 
+  const save = async (candidate: SiteDefinition, verification: PreviewSample[]): Promise<ProposalOutcome | undefined> => {
+    let outcome: ProposalOutcome | undefined;
+    const saved = await storeRevision(
+      crawler,
+      candidate,
+      input.actor,
+      startedFrom,
+      invokeCtx,
+      settle && ((tx, revision) => settle(tx, (outcome = { name, revision: revision.revision, verification }))),
+    );
+    if (!saved) return undefined;
+    return outcome ?? { name, revision: saved.revision, verification };
+  };
+  /** The last candidate that only reached pages the proposer had not been shown. */
+  let unshown: { candidate: SiteDefinition; verification: PreviewSample[] } | undefined;
   let previous: { site: SiteDefinition; issues: Issue[] } | null = null;
   let issues: Issue[] = [];
   let verification: PreviewSample[] = [];
   for (let attempt = 0; attempt <= repairs; attempt++) {
-    const answer = (await proposer(
-      {
-        site: crawler.typedDefinition(base),
-        instructions: input.instructions,
-        handlers,
-        samples,
-        previous: previous && { site: crawler.typedDefinition(previous.site), issues: previous.issues },
-      },
-      invokeCtx,
-    )) as { site: unknown; issues: unknown };
+    let answer: { site: unknown; issues: unknown };
+    try {
+      answer = (await proposer(
+        {
+          site: crawler.typedDefinition(base),
+          instructions: input.instructions,
+          handlers,
+          samples,
+          // The last candidate goes back as plain JSON: one the definition check refused may be no definition at all.
+          previous,
+        },
+        invokeCtx,
+      )) as { site: unknown; issues: unknown };
+    } catch (err) {
+      if (!unshown || isCancellationError(err) || isSuspension(err)) throw err;
+      invokeCtx?.cancellation.throwIfCancelled();
+      const code = (err as { code?: unknown }).code;
+      log.warn(
+        `${crawler.describe}: the proposer of site '${name}' failed; the last candidate that passed verification is saved`,
+        typeof code === "string" ? { code } : {},
+        { error: err },
+      );
+      break;
+    }
     const candidate = candidateOf(base, definitionOf(answer.site));
     const verified = await preview(
-      { site: candidate, urls: sampledUrls, samples: Math.min(PREVIEW_SAMPLE_LIMIT, Math.max(1, 2 * sampledUrls.length)), ...markup },
+      {
+        site: candidate,
+        urls: sampledUrls,
+        ...(sampledRequests.length > 0 ? { requests: sampledRequests } : {}),
+        samples: verifiedPages,
+        ...excerpt,
+      },
       invokeCtx,
     );
     verification = toPlainJson(verified.samples) as PreviewSample[];
-    issues = verificationIssues(candidate, verified, input.handlers);
-    if (issues.length === 0) {
-      let outcome: ProposalOutcome | undefined;
-      const saved = await storeRevision(
-        crawler,
-        candidate,
-        input.actor,
-        startedFrom,
-        invokeCtx,
-        settle && ((tx, revision) => settle(tx, (outcome = { name, revision: revision.revision, verification }))),
-      );
-      if (!saved) return undefined;
-      return outcome ?? { name, revision: saved.revision, verification };
+    const failed = verificationIssues(candidate, verified, input.handlers);
+    const unseen = unseenIssues(candidate, samples, verification);
+    if (failed.length === 0) {
+      if (unseen.length === 0) return save(candidate, verification);
+      unshown = { candidate, verification };
     }
+    issues = [...failed, ...unseen];
+    samples = grownSamples(samples, verification, PREVIEW_SAMPLE_LIMIT);
     const reported = (toPlainJson(answer.issues) as Issue[] | undefined) ?? [];
     previous = { site: candidate, issues: [...issues, ...reported] };
   }
+  if (unshown) return save(unshown.candidate, unshown.verification);
   const [first] = issues;
   throw new InvokeError(
     ERR_CRAWL_PROPOSAL_UNVERIFIED,

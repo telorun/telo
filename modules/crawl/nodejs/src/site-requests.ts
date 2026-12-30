@@ -15,7 +15,7 @@ import { decodeCursor, encodeCursor } from "./listing-cursor.js";
 import { cursorInvalid } from "./run-view.js";
 import { inputIssues, inputRefusal } from "./save-site-controller.js";
 import { proposalInputIssues, type ProposalInput } from "./site-proposal.js";
-import type { PreviewInput } from "./site-preview.js";
+import { requestIssues, type PreviewInput } from "./site-preview.js";
 import type { SiteRegistry } from "./site-registry.js";
 import { CRAWL_ACTOR } from "./site-runs.js";
 import { inTransaction } from "./site-store-guard.js";
@@ -68,6 +68,21 @@ function failureView(stored: JsonValue | null): Record<string, unknown> | null {
   };
 }
 
+/** The sampled pages a stored result holds; one stored before a sample named its request, media type and excerpt is read as one that does. */
+function storedSamples(samples: JsonValue | undefined): JsonValue | undefined {
+  if (!Array.isArray(samples)) return samples;
+  return samples.map((sample) => {
+    const { markup, ...rest } = sample as { [member: string]: JsonValue };
+    return markup === undefined ? sample : { request: null, mediaType: null, ...rest, excerpt: markup };
+  });
+}
+
+/** A preview's stored result as `Crawl.PreviewResult`. */
+function previewResult(stored: JsonValue | null): JsonValue | null {
+  const result = stored as { [member: string]: JsonValue } | null;
+  return result && { ...result, samples: storedSamples(result.samples)! };
+}
+
 /** A preview request as `Crawl.PreviewRequest` lists it, with its result when `withResult`. */
 export function previewView(request: StoredRequest, withResult: boolean): Record<string, unknown> {
   return {
@@ -76,7 +91,7 @@ export function previewView(request: StoredRequest, withResult: boolean): Record
     createdAt: request.createdAt,
     startedAt: request.startedAt,
     finishedAt: request.finishedAt,
-    ...(withResult ? { result: request.result } : {}),
+    ...(withResult ? { result: previewResult(request.result) } : {}),
     failure: failureView(request.failure),
   };
 }
@@ -113,7 +128,7 @@ export async function proposalDetail(registry: SiteRegistry, request: StoredRequ
     );
     if (reading) review = (await deriveReview(registry, reading, await reviewCatalogs(registry, invokeCtx))).review;
   }
-  return { ...proposalView(request), review, verification: result?.verification ?? null };
+  return { ...proposalView(request), review, verification: storedSamples(result?.verification) ?? null };
 }
 
 /** The request of `id`, or its not-found refusal. */
@@ -129,8 +144,11 @@ export async function readRequest(registry: SiteRegistry, kind: RequestKind, id:
 export async function startPreview(registry: SiteRegistry, input: PreviewInput, invokeCtx?: InvokeContext): Promise<string> {
   const catalogs = await registry.judge.catalogs(invokeCtx);
   if (!catalogs) throw registry.judge.unavailable();
-  const issues = await registry.judge.verdict(input.site, catalogs);
-  if (issues.length > 0) throw inputRefusal(registry, input.site.name, inputIssues(issues), "previewed");
+  const issues = [
+    ...inputIssues(await registry.judge.verdict(input.site, catalogs)),
+    ...requestIssues(input.requests ?? [], catalogs),
+  ];
+  if (issues.length > 0) throw inputRefusal(registry, input.site.name, issues, "previewed");
   const plain = input as unknown as JsonValue;
   const stored = await inTransaction(
     registry.sites,

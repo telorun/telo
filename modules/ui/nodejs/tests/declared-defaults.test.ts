@@ -132,7 +132,7 @@ describe("a default the manifest declares", () => {
     const answer = async (controller: { create: (...args: any[]) => Promise<any> }, config: Schema, property: Schema) =>
       (await (await controller.create(resource(config), ctx)).invoke({ model: { type: "object", properties: { at: property } } })).spec;
     const input = await answer(InputFieldController, { property: "at", control: undefined }, { type: "string" });
-    expect({ control: input.control }).toEqual(defaultsOf(declared("InputField")));
+    expect({ control: input.control, allowBlank: input.allowBlank }).toEqual(defaultsOf(declared("InputField")));
     const range = await answer(
       DateRangeFieldController,
       { property: "at", presets: undefined, default: undefined, weekNumbers: undefined, surface: undefined },

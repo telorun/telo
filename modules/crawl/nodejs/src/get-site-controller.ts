@@ -1,5 +1,7 @@
-import { integerInput, RuntimeError, type InvokeContext, type ResourceContext, type ResourceInstance } from "@telorun/sdk";
+import { integerInput, type InvokeContext, type ResourceContext, type ResourceInstance } from "@telorun/sdk";
+import { DefinitionReader } from "./definition-reading.js";
 import { runView } from "./run-view.js";
+import { storedDefinition, type SiteDefinition } from "./site-definition.js";
 import { isSiteRegistry, type SiteRegistry } from "./site-registry.js";
 import { refusalError, type Refusal } from "./site-runs.js";
 import { inTransaction } from "./site-store-guard.js";
@@ -24,19 +26,17 @@ interface GetSiteInputs {
  * pages failing extraction.
  */
 class GetSite implements ResourceInstance<GetSiteInputs, Record<string, unknown>> {
+  private readonly reader: DefinitionReader;
+
   constructor(
     private readonly registry: SiteRegistry,
-    private readonly ctx: ResourceContext,
-  ) {}
+    ctx: ResourceContext,
+  ) {
+    this.reader = new DefinitionReader(ctx);
+  }
 
   snapshot(): Record<string, unknown> {
     return {};
-  }
-
-  private definitionSchema(): Record<string, unknown> {
-    const schema = this.ctx.lookupSchema("SiteDefinition");
-    if (!schema) throw new RuntimeError("ERR_FATAL", "Crawl: the Crawl.SiteDefinition schema is not registered.");
-    return schema as Record<string, unknown>;
   }
 
   async invoke(inputs: GetSiteInputs, invokeCtx?: InvokeContext): Promise<Record<string, unknown>> {
@@ -45,7 +45,7 @@ class GetSite implements ResourceInstance<GetSiteInputs, Record<string, unknown>
     const asked = integerInput(inputs.revision);
     const answer = await inTransaction(
       registry.sites,
-      async (tx): Promise<{ view: Record<string, unknown>; reading: ReviewReading } | { refusal: Refusal }> => {
+      async (tx): Promise<{ view: Record<string, unknown>; stored: SiteDefinition | undefined; reading: ReviewReading } | { refusal: Refusal }> => {
         const row = await tx.site({ crawler: registry.registryName, name });
         if (!row) return { refusal: { code: "ERR_CRAWL_SITE_NOT_FOUND", data: { name } } };
         const revision = asked ?? (row.latestRevision > 0 ? row.latestRevision : undefined);
@@ -62,19 +62,29 @@ class GetSite implements ResourceInstance<GetSiteInputs, Record<string, unknown>
             activeRevision: row.activeRevision,
             latestRevision: row.latestRevision,
             revision: stored ? stored.revision : null,
-            // Stored as plain JSON; answered as the shape types it, durations and URLs as values.
-            definition: stored ? this.ctx.readPlainEncoded(structuredClone(stored.document), this.definitionSchema()) : null,
             currentRun: running ? await runView(tx, registry, running) : null,
             lastRun: await lastRunView(tx, registry, row, true),
           },
+          stored: stored && storedDefinition(stored.document),
           reading: await readReview(tx, registry, row),
         };
       },
       invokeCtx,
     );
     if ("refusal" in answer) throw refusalError(registry, answer.refusal);
-    const { review, issues } = await deriveReview(registry, answer.reading, await reviewCatalogs(registry, invokeCtx));
-    return { ...answer.view, review, issues };
+    const { review, issues, refused } = await deriveReview(registry, answer.reading, await reviewCatalogs(registry, invokeCtx));
+    // Read outside the transaction, so that only the store's own failures are the store's. Stored as
+    // plain JSON; answered as the shape types it, durations and URLs as values.
+    const { definition, unreadableDefinition, mismatches } = answer.stored
+      ? this.reader.read(answer.stored)
+      : { definition: null, unreadableDefinition: null, mismatches: [] };
+    // A verdict on the answered revision already names what keeps it from being read.
+    if (!refused.has(answer.view.revision as number)) {
+      for (const issue of mismatches) {
+        if (!issues.some((known) => known.pointer === issue.pointer && known.code === issue.code)) issues.push(issue);
+      }
+    }
+    return { ...answer.view, definition, unreadableDefinition, review, issues };
   }
 }
 

@@ -50,7 +50,7 @@
  * Browser-safe: no Node built-ins.
  */
 import { isRefSentinel } from "@telorun/templating";
-import { appendConcreteKey, fieldPathOf } from "@telorun/sdk";
+import { appendConcreteKey, fieldPathOf, type FieldPathSegment } from "@telorun/sdk";
 import { followSchemaReferences, resolveSchemaReference, schemaReferenceParts, type NamedShapeLookup } from "./schema-reference.js";
 import { refSentinelTarget } from "./ref-sentinel-target.js";
 import { isSchemaOnlySlot, readRefSlot, type RefSlot } from "./ref-slot.js";
@@ -101,6 +101,42 @@ export const samePattern = (a: Pattern, b: Pattern): boolean =>
 
 export const sameSegment = (a: PatternSegment, b: PatternSegment): boolean =>
   typeof a === "string" ? a === b : typeof b !== "string" && a.wildcard === b.wildcard;
+
+/** Whether a step of a declared place reaches `key`, a step of a manifest's own
+ *  place: an index an item, a key the property or map value it names, a
+ *  wildcard the same wildcard. */
+const reaches = (declared: FieldPathSegment, key: FieldPathSegment): boolean => {
+  if (typeof key === "object") return typeof declared === "object" && declared.wildcard === key.wildcard;
+  if (typeof declared !== "object") return declared === key;
+  return declared.wildcard === (typeof key === "number" ? "[]" : "{}");
+};
+
+/**
+ * Those of `declared` — places a kind's schema declares, each at the field path
+ * `segmentsOf` answers — that a manifest's place at `keys` is, or, with
+ * `beneath`, may hold below it: the ONE match of a manifest's keys against
+ * field paths, whose `{}` stands for a key no text comparison meets. A map's
+ * `{}` stands for the keys its schema does not name, so where a place names a
+ * key, the ones reaching it by the wildcard are left out.
+ */
+export function declaredAt<T>(
+  declared: readonly T[],
+  segmentsOf: (each: T) => readonly FieldPathSegment[] | undefined,
+  keys: readonly FieldPathSegment[],
+  beneath = false,
+): T[] {
+  let found = declared.flatMap((each) => {
+    const segments = segmentsOf(each);
+    if (!segments || (beneath ? segments.length < keys.length : segments.length !== keys.length)) return [];
+    return keys.every((key, i) => reaches(segments[i]!, key)) ? [{ each, segments }] : [];
+  });
+  keys.forEach((key, i) => {
+    if (typeof key !== "string") return;
+    const named = found.filter(({ segments }) => segments[i] === key);
+    if (named.length > 0) found = named;
+  });
+  return found.map(({ each }) => each);
+}
 
 export const holdsItems = (pattern: Pattern): boolean => pattern.some((s) => isWildcard(s, "[]"));
 

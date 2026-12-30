@@ -1,6 +1,6 @@
 # Codec
 
-The `Encoder` and `Decoder` abstracts — operation contracts that every concrete stream codec implements. Format-specific codec modules (`plain-text-codec`, `ndjson-codec`, `octet-codec`, `sse-codec`, `csv-codec`) extend these so downstream consumers can write transport-neutral pipelines.
+The contracts wire formats implement. `Encoder` and `Decoder` are the stream codec contracts that `plain-text-codec`, `ndjson-codec`, `octet-codec`, `sse-codec` and `csv-codec` extend, so downstream consumers can write transport-neutral pipelines. `Extraction` reads typed fields out of a document's bytes; `html`, `json` and `xml` implement it.
 
 ## Why use this
 
@@ -14,8 +14,13 @@ The `Encoder` and `Decoder` abstracts — operation contracts that every concret
 | --- | --- |
 | `Codec.Encoder` | Abstract: encode an async iterable of records into a byte stream. |
 | `Codec.Decoder` | Abstract: decode a byte stream into an async iterable of records (or a single value). |
+| `Codec.Extraction` | Abstract: read typed fields from a document, answering `{ fields }`. |
 
 These are abstracts, not runnable resources — concrete codec modules implement them.
+
+## Extraction
+
+`Html.Extraction`, `Json.Extraction` and `Xml.Extraction` are each a `Codec.Extraction`. Each is invoked with its own inputs, and types `fields` from its own settings, so a misspelled field is caught by `telo check`. A holder that reads documents itself takes any of them through the `@telorun/codec` code export; [the extraction contract](./docs/extraction-contract.md) says what an implementation provides.
 
 ## Example
 

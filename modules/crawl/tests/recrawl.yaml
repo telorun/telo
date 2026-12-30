@@ -5,6 +5,8 @@ metadata:
   description: >-
     A site's next run sends each page's stored validators, treats a 304 as
     unchanged without calling the handler while still covering the page's links,
+    those its page type built from an API's list included, a request with a body
+    among them sent again, never conditionally and never listed as a file,
     and skips a sitemap entry whose lastmod is not after the last fetch without
     requesting it.
 imports:
@@ -12,6 +14,7 @@ imports:
   Stack:
     source: ./__fixtures__/memory-stack
     needs: { store: !ref stateDir }
+  Json: ../../json
   SQLite: ../../sqlite
   Sql: ../../sql
   Server: ../../http-server
@@ -100,6 +103,17 @@ pageTypes:
           invoke: !ref record
           inputs: { kind: handled, path: !cel "inputs.page.url.path", detail: !cel "inputs.page.site.name" }
 ---
+kind: Crawl.Site
+metadata: { name: api }
+crawler: !ref crawler
+name: api
+seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/api/articles"] }
+pageTypes:
+  - name: list
+    match: { urls: ["/api/articles$"] }
+    extract: { kind: Json.Extraction, fields: { ids: { pointer: "", many: true, type: text } } }
+    links: !cel "record.ids.map(id, {'url': '/api/articles/' + id}) + [{'url': '/api/search', 'body': {'q': 'x'}}]"
+---
 kind: Crawl.CrawlSite
 metadata: { name: crawl }
 crawler: !ref crawler
@@ -134,6 +148,25 @@ with:
           - status: 200
             headers: { ETag: "\"a-1\"" }
             content: { text/html: { body: "<html><body>a</body></html>" } }
+      - request:
+          path: /api/articles
+          method: GET
+          schema: { headers: { type: object, additionalProperties: true } }
+        returns:
+          - { status: 304, when: !cel "request.headers[?'if-none-match'].orValue('') == '\"list-1\"'" }
+          - { status: 200, headers: { ETag: "\"list-1\"" }, content: { application/json: { body: "[\"7\"]" } } }
+      - request:
+          path: /api/search
+          method: POST
+          schema: { headers: { type: object, additionalProperties: true }, body: { type: object, additionalProperties: true } }
+        handler: !ref record
+        inputs:
+          kind: requested
+          path: /api/search
+          detail: !cel "request.headers[?'if-none-match'].orValue('') + json(request.body)"
+        returns: [{ status: 200, headers: { ETag: "\"search-1\"" }, content: { application/json: { body: {} } } }]
+      - request: { path: /api/articles/7, method: GET }
+        returns: [{ status: 200, content: { application/json: { body: "{}" } } }]
       - request: { path: /s, method: GET }
         handler: !ref record
         inputs: { kind: requested, path: /s, detail: "" }
@@ -163,6 +196,9 @@ steps:
   - name: second
     invoke: !ref crawl
     inputs: { name: local }
+  - { name: apiFirst, invoke: !ref crawl, inputs: { name: api } }
+  - { name: apiSecond, invoke: !ref crawl, inputs: { name: api } }
+  - { name: files, invoke: { kind: Crawl.ListFiles, crawler: !ref crawler }, inputs: { name: api } }
   - name: events
     invoke: { kind: Sql.Query, connection: !ref db }
     inputs:
@@ -176,7 +212,9 @@ steps:
         events: !cel "steps.events.result.rows"
         first: !cel "[steps.first.result.handled, steps.first.result.unchanged, steps.first.result.sitemaps, steps.first.result.crawled]"
         second: !cel "[steps.second.result.handled, steps.second.result.unchanged, steps.second.result.sitemaps, steps.second.result.crawled]"
+        api: !cel "[steps.apiFirst.result, steps.apiSecond.result].map(r, [r.handled, r.unchanged, r.identified, r.linksFollowed])"
         newRun: !cel "steps.second.result.run != steps.first.result.run"
+        files: !cel "sort(steps.files.result.files.map(f, f.url.split(string(ports.http))[1]))"
       expected:
         events:
           - { kind: requested, path: /, detail: "" }
@@ -185,10 +223,15 @@ steps:
           - { kind: requested, path: /a, detail: "" }
           - { kind: handled, path: /a, detail: local }
           - { kind: requested, path: /a, detail: "\"a-1\"" }
+          - { kind: requested, path: /api/search, detail: '{"q":"x"}' }
+          - { kind: requested, path: /api/search, detail: '{"q":"x"}' }
           - { kind: requested, path: /s, detail: "" }
           - { kind: handled, path: /s, detail: local }
         first: [3, 0, 1, 3]
         second: [0, 3, 1, 3]
+        # handled, unchanged, identified, linksFollowed: the list's 304 follows its article again.
+        api: [[1, 0, 2, 2], [0, 1, 2, 2]]
+        files: [/api/articles, /api/articles/7]
         newRun: true
 ---
 # A directory of its own per execution, for the SQLite stack's ready store.

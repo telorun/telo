@@ -167,11 +167,12 @@ steps:
             options: /api/people
         writtenContent: [listing]
         form:
-          - { type: input, property: id, label: { text: id, context: null, lang: und, computed: false }, description: null, labels: [], control: auto }
-          - { type: input, property: text, label: { text: Task, context: null, lang: und, computed: false }, description: null, labels: [], control: auto }
-          - { type: input, property: isDone, label: { text: isDone, context: null, lang: und, computed: false }, description: null, labels: [], control: auto }
-          - { type: input, property: priority, label: { text: priority, context: null, lang: und, computed: false }, description: null, labels: [], control: auto }
+          - { type: input, allowBlank: false, property: id, label: { text: id, context: null, lang: und, computed: false }, description: null, labels: [], control: auto }
+          - { type: input, allowBlank: false, property: text, label: { text: Task, context: null, lang: und, computed: false }, description: null, labels: [], control: auto }
+          - { type: input, allowBlank: false, property: isDone, label: { text: isDone, context: null, lang: und, computed: false }, description: null, labels: [], control: auto }
+          - { type: input, allowBlank: false, property: priority, label: { text: priority, context: null, lang: und, computed: false }, description: null, labels: [], control: auto }
           - type: input
+            allowBlank: false
             property: status
             label: { text: status, context: null, lang: und, computed: false }
             description: null
@@ -180,6 +181,6 @@ steps:
               - { value: blocked, label: { text: blocked, context: null, lang: und, computed: false } }
               - { value: done, label: { text: done, context: null, lang: und, computed: false } }
             control: auto
-          - { type: input, property: tags, label: { text: tags, context: null, lang: und, computed: false }, description: null, labels: [], control: auto }
+          - { type: input, allowBlank: false, property: tags, label: { text: tags, context: null, lang: und, computed: false }, description: null, labels: [], control: auto }
           - { type: picker, property: ownerId, options: /api/people }
         theme: { tokens: { color.accent: "#1f8fff", radius.md: 6px }, body: Inter }

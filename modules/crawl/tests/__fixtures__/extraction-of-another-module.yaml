@@ -1,0 +1,36 @@
+# A misspelled field of a record another module's extraction types, and a kind that extracts nothing.
+kind: Telo.Application
+metadata: { name: CrawlExtractionOfAnotherModule, version: 1.0.0 }
+imports: { Crawl: ../../, Stack: ./memory-stack, Lines: ./line-extraction, Html: ../../../html }
+targets:
+  - !ref Stack.stack
+  - invoke: !ref crawl
+    inputs: { name: readings }
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: readings
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: AcmeBot/1.0
+timeout: 10s
+retry: { attempts: 0 }
+---
+kind: Crawl.Site
+metadata: { name: readings }
+crawler: !ref crawler
+name: readings
+seeds: { urls: ["https://meters.acme.example/readings/1"] }
+pageTypes:
+  - name: reading
+    match: { urls: ["/readings/"] }
+    extract: { kind: Lines.Extraction, fields: { next: { line: next, type: integer } } }
+    links: !cel "record.nxt > 0 ? ['/readings/' + string(record.next)] : []"
+  - name: text
+    extract: { kind: Html.PlainText }
+    links: !cel "['/readings/1']"
+---
+kind: Crawl.CrawlSite
+metadata: { name: crawl }
+crawler: !ref crawler

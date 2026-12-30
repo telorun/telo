@@ -1,0 +1,79 @@
+# Reads each form of the library, which its reading refuses: a run that ends well read none of them.
+kind: Telo.Application
+metadata: { name: UiInvalidUnionFieldPropertyApp, version: 1.0.0 }
+imports: { Unfit: ../union-field-property, Probe: ../../probe, Assert: ../../../../../assert }
+targets: [!ref refusals]
+---
+kind: Telo.Sequence
+metadata: { name: refusals }
+steps:
+  - name: text
+    try:
+      - name: read
+        invoke: { kind: Probe.Read, source: !ref Unfit.text }
+      - name: admitted
+        throw: { code: ERR_FORM_ADMITTED, message: The form was read. }
+    catch:
+      - name: refused
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.message.contains(\"enters 'text', which holds no object\")", expected: true }
+  - name: optionalText
+    try:
+      - name: read
+        invoke: { kind: Probe.Read, source: !ref Unfit.optionalText }
+      - name: admitted
+        throw: { code: ERR_FORM_ADMITTED, message: The form was read. }
+    catch:
+      - name: refused
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.message.contains(\"enters 'optionalText', which holds no object\")", expected: true }
+  - name: textShape
+    try:
+      - name: read
+        invoke: { kind: Probe.Read, source: !ref Unfit.textShape }
+      - name: admitted
+        throw: { code: ERR_FORM_ADMITTED, message: The form was read. }
+    catch:
+      - name: refused
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.message.contains(\"enters 'textShape', which holds no object\")", expected: true }
+  - name: pager
+    try:
+      - name: read
+        invoke: { kind: Probe.Read, source: !ref Unfit.pager }
+      - name: admitted
+        throw: { code: ERR_FORM_ADMITTED, message: The form was read. }
+    catch:
+      - name: refused
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.message.contains(\"'variants.pager' has a model 'channel' does not admit\")", expected: true }
+  - name: pagerOpen
+    try:
+      - name: read
+        invoke: { kind: Probe.Read, source: !ref Unfit.pagerOpen }
+      - name: admitted
+        throw: { code: ERR_FORM_ADMITTED, message: The form was read. }
+    catch:
+      - name: refused
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.message.contains(\"'variants.pager' has a model 'openChannel' does not admit\")", expected: true }
+  - name: objectShape
+    try:
+      - name: read
+        invoke: { kind: Probe.Read, source: !ref Unfit.objectShape }
+      - name: admitted
+        throw: { code: ERR_FORM_ADMITTED, message: The form was read. }
+    catch:
+      - name: refused
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.message.contains(\"enters a property its 'model' does not fit ('email')\")", expected: true }
+  - name: repeaterShape
+    try:
+      - name: read
+        invoke: { kind: Probe.Read, source: !ref Unfit.repeaterShape }
+      - name: admitted
+        throw: { code: ERR_FORM_ADMITTED, message: The form was read. }
+    catch:
+      - name: refused
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.message.contains(\"enters a property whose records its 'model' does not fit ('emails')\")", expected: true }

@@ -1,0 +1,13 @@
+units:
+  modules/crawl-ai: Added
+body: >-
+  CrawlAi.SiteProposer proposes JSON and XML API sites as well as HTML ones, from an
+  address and instructions alone.
+
+
+  - Its page types can carry media types, namespaces and links, with JSON Pointer or
+  XPath fields.
+
+  - Samples show each page's media type and at most 50 of its links.
+
+  - Breaking: a proposal's `maxMarkupLength` is now `maxExcerptLength`.

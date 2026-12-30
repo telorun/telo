@@ -31,14 +31,14 @@ interface ProposeSiteInputs {
   instructions: string;
   handlers: string[];
   samples?: unknown;
-  maxMarkupLength?: unknown;
+  maxExcerptLength?: unknown;
   repairs?: unknown;
 }
 
 /** A proposal's input as plain JSON, as a request stores it. */
 export function proposalInputOf(inputs: ProposeSiteInputs): ProposalInput {
   const samples = integerInput(inputs.samples);
-  const maxMarkupLength = integerInput(inputs.maxMarkupLength);
+  const maxExcerptLength = integerInput(inputs.maxExcerptLength);
   const repairs = integerInput(inputs.repairs);
   return {
     actor: toPlainJson(inputs.actor) as Actor,
@@ -47,7 +47,7 @@ export function proposalInputOf(inputs: ProposeSiteInputs): ProposalInput {
     instructions: inputs.instructions,
     handlers: [...inputs.handlers],
     ...(samples !== undefined ? { samples } : {}),
-    ...(maxMarkupLength !== undefined ? { maxMarkupLength } : {}),
+    ...(maxExcerptLength !== undefined ? { maxExcerptLength } : {}),
     ...(repairs !== undefined ? { repairs } : {}),
   };
 }
@@ -88,7 +88,7 @@ export class SiteProposal implements ResourceInstance<ProposeSiteInputs, Record<
    */
   async propose(input: ProposalInput, invokeCtx?: InvokeContext, settle?: SettleProposal) {
     try {
-      return await proposeSite(this.crawler, (preview, ctx) => this.previewer.preview(preview, ctx), input, invokeCtx, settle);
+      return await proposeSite(this.crawler, (preview, ctx) => this.previewer.preview(preview, ctx), input, this.ctx.log, invokeCtx, settle);
     } catch (err) {
       if (isInvokeError(err) && err.displayMessage === undefined) {
         const record = this.ctx.declaredDisplayMessage(err.code, err.data);

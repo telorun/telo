@@ -40,7 +40,7 @@ routes:
                 - type: text
                   text: >-
                     {"maxDepth":3,"linkSelector":null,"linkFollow":"link.path.startsWith('/page/')","include":[],"exclude":[],
-                    "pageTypes":[{"name":"quote","urls":[],"selector":".quote","handler":"rows"}],
+                    "pageTypes":[{"name":"quote","urls":[],"selector":".quote","mediaTypes":[],"extraction":"html","namespaces":[],"links":null,"handler":"rows"}],
                     "fields":[{"pageType":"quote","name":"rows","parent":null,"selector":".quote","type":"text","attr":null,"many":true,"nullable":false},
                     {"pageType":"quote","name":"text","parent":"rows","selector":".text","type":"text","attr":null,"many":false,"nullable":false}]}
               stop_reason: end_turn

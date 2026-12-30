@@ -326,10 +326,10 @@ steps:
           unsaved: confirm
           afterSubmit: close
           fields:
-            - { type: input, property: month, label: { text: Month, context: null, lang: und, computed: false }, control: auto, description: null, labels: [] }
-            - { type: input, property: copies, label: { text: copies, context: null, lang: und, computed: false }, control: auto, description: null, labels: [] }
-            - { type: input, property: formats, label: { text: Formats, context: null, lang: und, computed: false }, control: auto, description: null, labels: [{ value: pdf, label: { text: pdf, context: null, lang: und, computed: false } }, { value: csv, label: { text: csv, context: null, lang: und, computed: false } }] }
-            - { type: input, property: recipients, label: { text: recipients, context: null, lang: und, computed: false }, control: auto, description: null, labels: [] }
+            - { type: input, allowBlank: false, property: month, label: { text: Month, context: null, lang: und, computed: false }, control: auto, description: null, labels: [] }
+            - { type: input, allowBlank: false, property: copies, label: { text: copies, context: null, lang: und, computed: false }, control: auto, description: null, labels: [] }
+            - { type: input, allowBlank: false, property: formats, label: { text: Formats, context: null, lang: und, computed: false }, control: auto, description: null, labels: [{ value: pdf, label: { text: pdf, context: null, lang: und, computed: false } }, { value: csv, label: { text: csv, context: null, lang: und, computed: false } }] }
+            - { type: input, allowBlank: false, property: recipients, label: { text: recipients, context: null, lang: und, computed: false }, control: auto, description: null, labels: [] }
           groups: []
           state: { address: false, store: { type: memory }, fields: [month, copies, formats, recipients] }
           onSubmit:
@@ -429,8 +429,8 @@ steps:
           onFailure: []
           clearAnswerOn: [month, formats]
         chosen:
-          - { type: input, property: formats, label: { text: Formats, context: null, lang: und, computed: false }, control: auto, description: null, labels: [{ value: pdf, label: { text: pdf, context: null, lang: und, computed: false } }, { value: csv, label: { text: csv, context: null, lang: und, computed: false } }] }
-          - { type: input, property: month, label: { text: Month, context: null, lang: und, computed: false }, control: auto, description: null, labels: [] }
+          - { type: input, allowBlank: false, property: formats, label: { text: Formats, context: null, lang: und, computed: false }, control: auto, description: null, labels: [{ value: pdf, label: { text: pdf, context: null, lang: und, computed: false } }, { value: csv, label: { text: csv, context: null, lang: und, computed: false } }] }
+          - { type: input, allowBlank: false, property: month, label: { text: Month, context: null, lang: und, computed: false }, control: auto, description: null, labels: [] }
         chosenSubmit:
           label: { set: Ui.Translations, key: save }
           confirm: { text: Send it?, context: null, lang: und, computed: false }
@@ -489,6 +489,6 @@ steps:
               groups: []
               size: null
               fields:
-                - { type: input, property: status, label: { text: status, context: null, lang: und, computed: false }, control: auto, description: null, labels: [] }
-                - { type: input, property: reason, label: { text: Reason, context: null, lang: und, computed: false }, control: auto, description: null, labels: [] }
+                - { type: input, allowBlank: false, property: status, label: { text: status, context: null, lang: und, computed: false }, control: auto, description: null, labels: [] }
+                - { type: input, allowBlank: false, property: reason, label: { text: Reason, context: null, lang: und, computed: false }, control: auto, description: null, labels: [] }
             enabled: null

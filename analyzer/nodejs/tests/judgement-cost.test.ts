@@ -209,6 +209,7 @@ describe("twice the entries of a list are at most 2.5 times the work", () => {
           schemaOf: () => ({ schema, module: undefined }),
           shapeOf: () => undefined,
           refusedByOwnKeywords: (node, value) => node.type === "integer" && typeof value === "string",
+          isType: () => false,
         },
       );
       expect(found).toEqual([]);

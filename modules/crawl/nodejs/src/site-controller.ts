@@ -6,11 +6,12 @@ import {
   type ResourceContext,
   type ResourceInstance,
 } from "@telorun/sdk";
-import { isExtraction } from "@telorun/html";
+import { isExtraction, type Extraction } from "@telorun/codec";
 import { isHttpClient } from "@telorun/http-client";
 import { takesCredential } from "./client-origins.js";
 import { isCrawler, type Crawler } from "./crawler-controller.js";
-import { resultDigest } from "./result-digest.js";
+import { handlerRecord } from "./site-catalog.js";
+import { extractionParts, resultDigest } from "./result-digest.js";
 import { SiteConfiguration, type PageTypeTarget, type SiteManifest } from "./site-configuration.js";
 
 interface DeclaredSiteManifest extends SiteManifest {
@@ -57,16 +58,34 @@ class Site extends SiteConfiguration implements ResourceInstance {
     return {};
   }
 
+  /** The contract of the reference at `pageTypes[index]`'s `key`, as `telo check` reads it. */
+  private contractOf(index: number, key: "extract" | "handler") {
+    if (typeof this.ctx.resolveContract !== "function") {
+      throw new RuntimeError(
+        "ERR_CONTROLLER_HOST_INCOMPATIBLE",
+        `${this.siteDescribe}: this runtime cannot read the contracts of a page type's '${key}'; run it on a telo that offers ctx.resolveContract.`,
+      );
+    }
+    return this.ctx.resolveContract(`/pageTypes/${index}/${key}`);
+  }
+
+  /** Reads an extraction's fields as the output contract of the kind at `pageTypes[index].extract` types them. */
+  private typedFields(index: number): PageTypeTarget["typedFields"] {
+    const { outputType } = this.contractOf(index, "extract");
+    if (!outputType) return undefined;
+    return (fields) => (this.ctx.readPlainEncoded({ fields }, outputType) as { fields: Record<string, unknown> }).fields;
+  }
+
   private prepare(): void {
     const digestTypes: Record<string, unknown>[] = [];
     const targetOf = (index: number, written: NonNullable<SiteManifest["pageTypes"]>[number]): PageTypeTarget => {
       const at = `${this.siteDescribe}: 'pageTypes[${index}]`;
       let target: PageTypeTarget = {};
-      let extraction: object | undefined;
+      let extraction: Extraction | undefined;
       let handler: object | undefined;
       if (written.extract !== undefined && written.extract !== null) {
-        extraction = this.ctx.resolveRef(written.extract, isExtraction, () => `${at}.extract'`, "Html.Extraction");
-        target = { fields: (extraction as { fields: PageTypeTarget["fields"] }).fields };
+        extraction = this.ctx.resolveRef(written.extract, isExtraction, () => `${at}.extract'`, "Codec.Extraction");
+        target = { extraction, typedFields: this.typedFields(index) };
       }
       if (written.handler !== undefined && written.handler !== null) {
         handler = this.ctx.resolveRef(written.handler, (v): v is object => !!v && typeof v === "object", () => `${at}.handler'`, "Telo.Operation");
@@ -74,17 +93,18 @@ class Site extends SiteConfiguration implements ResourceInstance {
           ...target,
           handlerName: getRefIdentity(handler)?.name ?? `pageTypes[${index}].handler`,
           handle: resolveInvocableDispatcher(written.handler, this.ctx, () => `${at}.handler'`),
+          takesRecord: handlerRecord(this.contractOf(index, "handler")) !== null,
         };
       }
       digestTypes.push({
         ...this.pageTypeDigestParts(written),
-        extract: target.fields ? { fields: toPlainJson(target.fields) } : undefined,
+        ...(extraction ? extractionParts(extraction, toPlainJson(extraction.settings())) : {}),
         handler: extraction || handler ? targetText(handler) : undefined,
       });
       return target;
     };
     // The page types resolve first, so the digest reads what they resolved to.
-    this.withPageTypes(targetOf, "");
+    this.withPageTypes(targetOf, () => "");
     const { links, credential, client } = this.resource;
     const slot = (name: string) => () => `${this.siteDescribe}: '${name}'`;
     let filterTarget: object | undefined;

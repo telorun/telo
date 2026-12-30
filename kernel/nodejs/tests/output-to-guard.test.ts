@@ -68,6 +68,15 @@ describe("the kernel's outputTo refusal", () => {
     });
   }, 60_000);
 
+  it("refuses a kind whose alsoReadBy names a field reading nothing of the output", async () => {
+    const relay = schema("/target");
+    relay.properties.source["x-telo-ref"].outputTo = { slot: "/target", member: "body", alsoReadBy: "/note" } as never;
+    expect(await createInScope({ kind: "Telo.Definition", metadata: { name: "Relay" }, extends: "Telo.Type", schema: relay })).toEqual({
+      code: "ERR_X_TELO_REF_INVALID_OUTPUT_TO",
+      message: expect.stringContaining("its 'alsoReadBy' '/note' reads nothing of the output"),
+    });
+  }, 60_000);
+
   it("registers a kind whose outputTo names a sibling reference slot", async () => {
     expect(await createInScope({ kind: "Telo.Definition", metadata: { name: "Relay" }, extends: "Telo.Type", schema: schema("/target") })).toBeUndefined();
   }, 60_000);

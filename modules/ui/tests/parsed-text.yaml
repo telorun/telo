@@ -116,7 +116,7 @@ steps:
             description: { text: Where the marker stands., context: null, lang: und, computed: false }
             parse: { path: { value: /api/point/parse }, pathParams: {}, queryParams: {} }
             format: { path: { value: /api/point/format }, pathParams: {}, queryParams: {} }
-          - { type: input, property: note, label: { text: note, context: null, lang: und, computed: false }, control: auto, description: null, labels: [] }
+          - { type: input, allowBlank: false, property: note, label: { text: note, context: null, lang: und, computed: false }, control: auto, description: null, labels: [] }
         parsed: [200, { value: { x: 3, y: -4 } }]
         refused: [400, /body/text]
         formatted: [200, { text: "3,-4" }]

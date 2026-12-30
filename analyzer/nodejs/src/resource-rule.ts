@@ -44,6 +44,8 @@ import {
   pointerPlaces,
   READS_IDENTITY,
   READS_WHOLE,
+  READS_WHOLE_THROUGH_SHAPES,
+  throughShapes,
   type ReadKeys,
   type ReferentPlace,
   type ReferentReads,
@@ -52,6 +54,7 @@ import {
 import { isRefSlot, isRefUse, readRefSlot, type RefUse } from "./ref-slot.js";
 import { readRuleMessage, ruleReadPrograms, type RuleMessage } from "./rule-condition.js";
 import { declarationIdentityOf, isBoundDeclaration, isComparableTag, unboundFailureOf } from "./rule-binding-marks.js";
+import { writtenSchemaOf } from "./rule-shape-view.js";
 import { tagSampleOf } from "./rule-tag-type.js";
 import { isStepSlot } from "./step-slot.js";
 import type { PeerBindingFailure } from "./peer-binding.js";
@@ -689,6 +692,7 @@ export interface DynamicLeaf {
 /** The first member a binding could not bind inside a value read. `identity`:
  *  the value is only compared, so a declaration inside it is its identity. */
 function findUnboundMember(value: unknown, identity = false, seen = new Set<object>()): PeerBindingFailure | undefined {
+  value = writtenSchemaOf(value);
   if (!value || typeof value !== "object" || seen.has(value as object)) return undefined;
   seen.add(value as object);
   const own = unboundFailureOf(value);
@@ -728,6 +732,7 @@ export function dynamicNode(value: unknown, path: string): DynamicLeaf | undefin
  * does: that CEL belongs to the nested kind, evaluated in its own scope.
  */
 export function findDynamicLeaf(value: unknown, base = "", whole = false, identity = false): DynamicLeaf | undefined {
+  value = writtenSchemaOf(value);
   if (isObject(value)) {
     if (isComparableTag(value)) return undefined;
     // Only compared, a declaration is its identity: what it holds decides nothing.
@@ -977,7 +982,8 @@ const memberPlace = (path: readonly string[]) =>
  * members hold an expression, the rest of each pointer past a member, and the
  * member each read chain of a condition reaches past a place a pointer may
  * cross — the declaration whole where a chain reads it whole (a bare use, an
- * iteration, a presence test of its owner's keys). Read wherever along a
+ * iteration, a presence test of its owner's keys). A `schema` read there is read
+ * through the shapes it names (`rule-shape-view.ts`). Read wherever along a
  * pointer the reference stands, so the same places serve every hop.
  */
 export function ruleReferentReads(
@@ -1020,7 +1026,7 @@ export function ruleReferentReads(
             const rest = path.slice(k);
             if (rest.length === 0) {
               if (presence) continue;
-              return READS_WHOLE;
+              return READS_WHOLE_THROUGH_SHAPES;
             }
             const read = presence && rest.length > 1 ? rest.slice(0, -1) : rest;
             if (read[0] !== "*") readPlace(memberPlace(read));
@@ -1038,7 +1044,7 @@ export function ruleReferentReads(
         if (!path.slice(0, shared).every((segment, i) => meets(segment, crossing[i]!))) continue;
         // A test of the keys of what holds the reference reads nothing past it.
         if (presence && path.length <= crossing.length) continue;
-        if (path.length <= crossing.length) return READS_WHOLE;
+        if (path.length <= crossing.length) return READS_WHOLE_THROUGH_SHAPES;
         const rest = path.slice(crossing.length);
         if (rest[0] === "*") continue;
         // The member asked about where its owner is the declaration crossed
@@ -1052,7 +1058,9 @@ export function ruleReferentReads(
   for (const keys of pointerPlaces(pointers)) readPlace(keys);
   const out: ReferentPlace[] = [{ kind: "tagged", keys: [] }];
   for (const keys of places.values()) out.push({ kind: "value", keys });
-  return () => out;
+  // A schema a rule reads is read through the shapes it names.
+  const schema = [...places.values()].some((keys) => keys[0] === "schema");
+  return schema ? throughShapes(() => out) : () => out;
 }
 
 /**

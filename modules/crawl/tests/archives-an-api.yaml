@@ -1,0 +1,290 @@
+kind: Telo.Application
+metadata:
+  name: CrawlArchivesAnApi
+  version: 1.0.0
+  description: >-
+    A site publishing through an API — a listing paged by offset whose items hold
+    text ids, articles, their older versions and PDF attachments — is crawled
+    whole from one seed: the first page of the listing names every other, so each
+    of its three pages is requested once within one level of depth, and every
+    article, version and attachment reaches a handler once, an attachment with
+    the name and link it was found by. Requests with a body — a GraphQL query
+    paged by cursor through links, a form-encoded search and a text — are sent
+    as POSTs, one address holding a page per body, one body written in two key
+    orders being one page.
+imports:
+  Crawl: ../
+  Stack:
+    source: ./__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  Json: ../../json
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Server: ../../http-server
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref Stack.stack
+  - !ref appSchema
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+# Each page of the listing the server was asked for, and each page a handler was given.
+kind: SQLite.Table
+metadata: { name: events }
+table: events
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  kind: { type: text, nullable: false }
+  what: { type: text, nullable: false }
+  detail: { type: text, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref events]
+---
+kind: Telo.Sequence
+metadata: { name: record }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [kind, what, detail]
+    properties: { kind: { type: string }, what: { type: string }, detail: { type: string } }
+steps:
+  - name: insert
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs:
+      sql: !sql "INSERT INTO events (kind, what, detail) VALUES (${{ inputs.kind }}, ${{ inputs.what }}, ${{ inputs.detail }})"
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: TestBot
+politeness: { delay: 0s, concurrency: 8 }
+concurrency: 8
+timeout: 30s
+retry: { attempts: 0 }
+---
+kind: Crawl.Site
+metadata: { name: records }
+crawler: !ref crawler
+name: records
+seeds:
+  urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/api/menu/1/articles?limit=20&offset=0"]
+  requests:
+    - url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/graphql"
+      body: { query: products }
+    - url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/search"
+      contentType: application/x-www-form-urlencoded
+      body: { phrase: budget, archived: true, page: 2 }
+    - url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/search"
+      contentType: text/plain
+      body: "phrase=a&phrase=b"
+pageTypes:
+  - name: articleList
+    match: { urls: ["/api/menu/[0-9]+/articles"] }
+    extract:
+      kind: Json.Extraction
+      fields:
+        limit: { pointer: /limit, type: integer }
+        offset: { pointer: /offset, type: integer }
+        total: { pointer: /total, type: integer }
+        articles: { pointer: /articles, many: true, fields: { id: { pointer: /id, type: text } } }
+    links: !cel >-
+      record.articles.map(a, '/api/articles/' + a.id)
+      + (record.offset == 0
+        ? range((record.total - 1) / record.limit).map(i, '?limit=' + string(record.limit) + '&offset=' + string((i + 1) * record.limit))
+        : [])
+    handler: &list
+      kind: Telo.Sequence
+      inputType: &pageInput
+        kind: Telo.JsonSchema
+        schema: { type: object, required: [page], properties: { page: { $ref: "telo:Crawl/Page" } } }
+      steps:
+        - name: save
+          invoke: !ref record
+          inputs: { kind: list, what: !cel "inputs.page.url.query['offset'][0]", detail: !cel "string(inputs.page.depth)" }
+  - name: article
+    match: { urls: ["/api/articles/[0-9]+$"] }
+    extract:
+      kind: Json.Extraction
+      fields:
+        versions: { pointer: /versions, many: true, type: integer }
+        attachments:
+          pointer: /attachments
+          many: true
+          nullable: true
+          fields: { id: { pointer: /id, type: text }, name: { pointer: /name, type: text } }
+    links: !cel >-
+      record.versions.map(v, {'url': page.url.path + '/versions/' + string(v)})
+      + (record.attachments == null ? [] : record.attachments.map(f, {'url': '/api/attachments/' + f.id, 'text': f.name}))
+    handler: &save
+      kind: Telo.Sequence
+      inputType: *pageInput
+      steps:
+        - name: save
+          invoke: !ref record
+          inputs:
+            kind: !cel "inputs.page.pageType == null ? '' : inputs.page.pageType"
+            what: !cel "inputs.page.url.path"
+            detail: !cel >-
+              [inputs.page.fileName == null ? '' : inputs.page.fileName, inputs.page.link == null ? '' : inputs.page.link.text,
+               string(size(inputs.page.body))].join('|')
+  - { name: version, match: { urls: ["/versions/[0-9]+$"], mediaTypes: [application/json] }, handler: *save }
+  - { name: attachment, match: { urls: ["/api/attachments/"], mediaTypes: ["*/*"] }, handler: *save }
+  # Every page of the catalogue has one address, so its body tells them apart.
+  - name: catalogue
+    match: { urls: ["/api/graphql$"] }
+    extract: { kind: Json.Extraction, fields: { next: { pointer: /next, type: text, nullable: true } } }
+    links: !cel >-
+      record.next == null ? [] : [
+        {'url': '/api/graphql', 'body': {'query': 'products', 'variables': {'after': record.next}}},
+        {'url': '/api/graphql', 'body': {'variables': {'after': record.next}, 'query': 'products'}}]
+    handler: &posted
+      kind: Telo.Sequence
+      inputType: *pageInput
+      steps:
+        - name: save
+          invoke: !ref record
+          inputs: { kind: posted, what: !cel "inputs.page.url.path", detail: !cel "inputs.page.requestBody == null ? '' : inputs.page.requestBody" }
+  - { name: search, match: { urls: ["/api/search$"], mediaTypes: [application/json] }, handler: *posted }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: api }
+    routes:
+      - request:
+          path: /api/menu/1/articles
+          method: GET
+          schema: { query: { type: object, required: [limit, offset], properties: { limit: { type: integer }, offset: { type: integer } } } }
+        handler: !ref record
+        inputs: { kind: request, what: !cel "string(request.query.offset)", detail: "" }
+        returns:
+          - status: 200
+            content:
+              application/json:
+                body:
+                  limit: !cel "request.query.limit"
+                  offset: !cel "request.query.offset"
+                  total: 45
+                  articles: !cel >-
+                    range(45).filter(i, i >= request.query.offset && i < request.query.offset + request.query.limit).map(i, {'id': string(i + 1)})
+      - request:
+          path: /api/articles/{id}
+          method: GET
+          schema: { params: { type: object, required: [id], properties: { id: { type: integer } } } }
+        returns:
+          # Every tenth article was edited twice; the first two each have an attachment, the others hold no list of them.
+          - status: 200
+            when: !cel "request.params.id <= 2"
+            content:
+              application/json:
+                body:
+                  title: !cel "'Article ' + string(request.params.id)"
+                  versions: []
+                  attachments: [{ id: !cel "string(request.params.id)", name: !cel "'Annex ' + string(request.params.id)" }]
+          - status: 200
+            content:
+              application/json:
+                body:
+                  title: !cel "'Article ' + string(request.params.id)"
+                  versions: !cel "request.params.id % 10 == 0 ? [1, 2] : []"
+      - request:
+          path: /api/articles/{id}/versions/{version}
+          method: GET
+          schema: { params: { type: object, required: [id, version], properties: { id: { type: integer }, version: { type: integer } } } }
+        returns:
+          - { status: 200, content: { application/json: { body: { version: !cel "request.params.version" } } } }
+      - request:
+          path: /api/attachments/{id}
+          method: GET
+          schema: { params: { type: object, required: [id], properties: { id: { type: integer } } } }
+        returns:
+          - status: 200
+            headers: { Content-Disposition: !interpolate "attachment; filename=\"annex-${{ request.params.id }}.pdf\"" }
+            content: { application/pdf: { body: "%PDF-1.7\n%%EOF\n" } }
+  - kind: Server.Api
+    metadata: { name: posts }
+    routes:
+      - request:
+          path: /api/graphql
+          method: POST
+          schema: { headers: { type: object, additionalProperties: true }, body: { type: object, additionalProperties: true } }
+        handler: !ref record
+        inputs: { kind: received, what: !cel "request.headers['content-type']", detail: !cel "json(request.body)" }
+        returns:
+          - status: 200
+            when: !cel "!has(request.body.variables)"
+            content: { application/json: { body: { next: "1" } } }
+          - status: 200
+            when: !cel "request.body.variables.after == '1'"
+            content: { application/json: { body: { next: "2" } } }
+          - { status: 200, content: { application/json: { body: { next: null } } } }
+      - request:
+          path: /api/search
+          method: POST
+          schema: { headers: { type: object, additionalProperties: true } }
+        handler: !ref record
+        inputs:
+          kind: received
+          what: !cel "request.headers['content-type']"
+          detail: !cel "type(request.body) == string ? string(request.body) : json(request.body)"
+        returns: [{ status: 200, content: { application/json: { body: {} } } }]
+  - kind: Server.Server
+    metadata: { name: siteServer }
+    listen: { port: !cel "ports.http" }
+    contentTypeParsers: [{ contentType: application/x-www-form-urlencoded }]
+    mounts:
+      - { path: /, mount: !ref api }
+      - { path: /, mount: !ref posts }
+targets:
+  - !ref siteServer
+steps:
+  - { name: run, invoke: { kind: Crawl.CrawlSite, crawler: !ref crawler }, inputs: { name: records } }
+  - name: events
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT kind, what, detail FROM events ORDER BY kind, what" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        requested: !cel "steps.events.result.rows.filter(r, r.kind == 'request').map(r, r.what)"
+        lists: !cel "steps.events.result.rows.filter(r, r.kind == 'list').map(r, [r.what, r.detail])"
+        articles: !cel "sort(steps.events.result.rows.filter(r, r.kind == 'article').map(r, int(r.what.split('/')[3])))"
+        versions: !cel "steps.events.result.rows.filter(r, r.kind == 'version').map(r, r.what)"
+        attachments: !cel "steps.events.result.rows.filter(r, r.kind == 'attachment').map(r, [r.what, r.detail])"
+        counts: !cel "[steps.run.result.handled, steps.run.result.failed, steps.run.result.crawled]"
+        received: !cel "sort(steps.events.result.rows.filter(r, r.kind == 'received').map(r, r.what + ' ' + r.detail))"
+        posted: !cel "sort(steps.events.result.rows.filter(r, r.kind == 'posted').map(r, r.what + ' ' + r.detail))"
+      expected:
+        requested: ["0", "20", "40"]
+        lists: [["0", "0"], ["20", "1"], ["40", "1"]]
+        articles: !cel "range(45).map(i, i + 1)"
+        versions: [/api/articles/10/versions/1, /api/articles/10/versions/2, /api/articles/20/versions/1, /api/articles/20/versions/2, /api/articles/30/versions/1, /api/articles/30/versions/2, /api/articles/40/versions/1, /api/articles/40/versions/2]
+        attachments: [[/api/attachments/1, annex-1.pdf|Annex 1|15], [/api/attachments/2, annex-2.pdf|Annex 2|15]]
+        counts: [63, 0, 63]
+        received: ['application/json {"query":"products","variables":{"after":"1"}}', 'application/json {"query":"products","variables":{"after":"2"}}', 'application/json {"query":"products"}', application/x-www-form-urlencoded archived=true&page=2&phrase=budget, text/plain phrase=a&phrase=b]
+        posted: ['/api/graphql {"query":"products","variables":{"after":"1"}}', '/api/graphql {"query":"products","variables":{"after":"2"}}', '/api/graphql {"query":"products"}', '/api/search archived=true&page=2&phrase=budget', /api/search phrase=a&phrase=b]
+---
+# A directory of its own per execution, for the SQLite stack's ready store.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

@@ -16,43 +16,17 @@ function iteratorOf(body: unknown): AsyncIterator<Uint8Array> | undefined {
  */
 export function abandonBody(body: unknown): void {
   const iterator = iteratorOf(body);
+  if (iterator) releaseUnread(iterator);
+}
+
+function releaseUnread(iterator: AsyncIterator<Uint8Array>): void {
   void iterator
-    ?.next()
+    .next()
     .then(() => iterator.return?.())
     .catch(() => undefined);
 }
 
-/** The body's bytes, or undefined once it passes `maxBytes` — reading stops there. */
-export async function readBody(body: unknown, maxBytes: number): Promise<Uint8Array | undefined> {
-  if (body instanceof Uint8Array) return body.byteLength > maxBytes ? undefined : body;
-  if (typeof body === "string") {
-    const bytes = new TextEncoder().encode(body);
-    return bytes.byteLength > maxBytes ? undefined : bytes;
-  }
-  const iterator = iteratorOf(body);
-  if (!iterator) return new Uint8Array();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const step = await iterator.next();
-    if (step.done) break;
-    total += step.value.byteLength;
-    if (total > maxBytes) {
-      await iterator.return?.();
-      return undefined;
-    }
-    chunks.push(step.value);
-  }
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return bytes;
-}
-
-/** The leading bytes of a file that are read to identify it; the rest is never downloaded. */
+/** The leading bytes of a body its type is read from; a file nobody reads is downloaded no further. */
 export const FILE_WINDOW = 4096;
 
 /** The leading bytes of a body, and whether the body ended within them. */
@@ -61,36 +35,111 @@ export interface LeadingBytes {
   readonly ended: boolean;
 }
 
-/** Reads at most `maxBytes` of a body and abandons the rest unread. */
-export async function readLeading(body: unknown, maxBytes: number): Promise<LeadingBytes> {
-  if (body instanceof Uint8Array || typeof body === "string") {
-    const bytes = typeof body === "string" ? new TextEncoder().encode(body) : body;
-    return { bytes: bytes.subarray(0, maxBytes), ended: bytes.byteLength <= maxBytes };
-  }
-  const iterator = iteratorOf(body);
-  if (!iterator) return { bytes: new Uint8Array(), ended: true };
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  let ended = false;
-  while (total < maxBytes) {
-    const step = await iterator.next();
-    if (step.done) {
-      ended = true;
-      break;
+/** A body as far as a reader asked for it. */
+export interface ReadBytes {
+  readonly bytes: Uint8Array;
+  /** False when the body goes on past what was read. */
+  readonly whole: boolean;
+}
+
+/**
+ * A response body read in steps — its first bytes, then as much as its reader
+ * bounds — keeping what was read, so that a type is judged before a body is
+ * downloaded. Whoever holds one reads it past its bound or abandons it.
+ */
+export class ResponseBody {
+  private chunks: Uint8Array[] = [];
+  private read = 0;
+  private readonly iterator: AsyncIterator<Uint8Array> | undefined;
+  /** The body's end was reached. */
+  private ended = false;
+  /** Reading was given up before the end. */
+  private closed = false;
+  /** The one chunk held is the whole body. */
+  private joined = false;
+
+  constructor(source: unknown) {
+    if (source instanceof Uint8Array) this.hold(source);
+    else if (typeof source === "string") this.hold(new TextEncoder().encode(source));
+    else {
+      this.iterator = iteratorOf(source);
+      this.ended = this.iterator === undefined;
     }
-    chunks.push(step.value);
-    total += step.value.byteLength;
   }
-  if (!ended) await iterator.return?.();
-  const bytes = new Uint8Array(Math.min(total, maxBytes));
-  let offset = 0;
-  for (const chunk of chunks) {
-    const part = chunk.subarray(0, bytes.byteLength - offset);
-    bytes.set(part, offset);
-    offset += part.byteLength;
+
+  /** At most the first `FILE_WINDOW` bytes. */
+  async leading(): Promise<LeadingBytes> {
+    await this.pull(FILE_WINDOW);
+    // A body exactly the window long reads as not ended: its end was never pulled.
+    return { bytes: this.taken(FILE_WINDOW), ended: this.ended && this.read <= FILE_WINDOW };
   }
-  // A body exactly `maxBytes` long reads as not ended: its end was never pulled.
-  return { bytes, ended: ended && total <= maxBytes };
+
+  /** What has arrived of the first `FILE_WINDOW` bytes once anything has. */
+  async first(): Promise<Uint8Array> {
+    await this.pull(1);
+    return this.taken(FILE_WINDOW);
+  }
+
+  /** At most the first `maxBytes`; past them the rest is abandoned. */
+  async upTo(maxBytes: number): Promise<ReadBytes> {
+    // One byte past the bound is what says the body goes on.
+    await this.pull(maxBytes + 1);
+    if (this.read > maxBytes && !this.ended) await this.close();
+    const bytes = this.taken(maxBytes);
+    const whole = this.ended && this.read <= maxBytes;
+    // Kept once: a page is held whole for as long as it is worked.
+    if (whole) {
+      this.chunks = [bytes];
+      this.joined = true;
+    }
+    return { bytes, whole };
+  }
+
+  /** Gives up on the rest, which nothing reads; what was read stays. */
+  abandon(): void {
+    if (this.ended || this.closed) return;
+    this.closed = true;
+    if (this.read === 0) releaseUnread(this.iterator!);
+    else void this.iterator!.return?.().catch(() => undefined);
+  }
+
+  private hold(bytes: Uint8Array): void {
+    this.chunks.push(bytes);
+    this.read = bytes.byteLength;
+    this.ended = true;
+    this.joined = true;
+  }
+
+  private async pull(wanted: number): Promise<void> {
+    while (this.read < wanted && !this.ended && !this.closed) {
+      const step = await this.iterator!.next();
+      if (step.done) {
+        this.ended = true;
+        return;
+      }
+      this.chunks.push(step.value);
+      this.read += step.value.byteLength;
+    }
+  }
+
+  private async close(): Promise<void> {
+    if (this.closed) return;
+    this.closed = true;
+    await this.iterator?.return?.();
+  }
+
+  private taken(maxBytes: number): Uint8Array {
+    if (this.joined && this.read <= maxBytes) return this.chunks[0]!;
+    const bytes = new Uint8Array(Math.min(this.read, maxBytes));
+    let offset = 0;
+    for (const chunk of this.chunks) {
+      if (offset === bytes.byteLength) break;
+      const part = chunk.subarray(0, bytes.byteLength - offset);
+      bytes.set(part, offset);
+      offset += part.byteLength;
+    }
+    return bytes;
+  }
 }
 
 /** The file name a `Content-Disposition` gives (`filename*` before `filename`), cut at 500 characters; null when none. */

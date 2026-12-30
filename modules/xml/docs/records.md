@@ -14,7 +14,7 @@ The stream is pulled by its consumer, so a failure in the document or in a recor
 
 ## Fields
 
-The grammar is `Html.Extraction`'s: each field has `select`, a `type` (or nested `fields`), `many` (a list of every match) and `nullable` (`null` when nothing matches).
+Each field is an `Xml.Field`, the grammar [`Xml.Extraction`](./extraction.md) shares: it has `select`, a `type` (or nested `fields`), `many` (a list of every match) and `nullable` (`null` when nothing matches).
 
 | `type` | Reads |
 | --- | --- |

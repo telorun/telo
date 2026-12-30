@@ -1,0 +1,209 @@
+{
+  "diagnostics": [
+    {
+      "code": "X_TELO_REF_INVALID_OUTPUT_TO",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "schema.properties.itself.x-telo-ref.outputTo",
+        "quotedPlace": [
+          {
+            "after": "' declares 'outputTo: { slot: /handler, member: record, alsoReadBy: /itself }', but its 'alsoReadBy' '/itself' names the slot itself.",
+            "before": "Telo.Definition 'Holder': x-telo-ref at '",
+            "form": "dotted",
+            "from": 0,
+            "path": "schema.properties.itself.x-telo-ref.outputTo",
+            "place": "schema.properties.itself"
+          }
+        ],
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Holder"
+        }
+      },
+      "message": "Telo.Definition 'Holder': x-telo-ref at 'schema.properties.itself' declares 'outputTo: { slot: /handler, member: record, alsoReadBy: /itself }', but its 'alsoReadBy' '/itself' names the slot itself.",
+      "range": {
+        "end": {
+          "character": 126,
+          "line": 13
+        },
+        "start": {
+          "character": 71,
+          "line": 13
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    },
+    {
+      "code": "X_TELO_REF_INVALID_OUTPUT_TO",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "schema.properties.noContext.x-telo-ref.outputTo",
+        "quotedPlace": [
+          {
+            "after": "' declares 'outputTo: { slot: /handler, member: record, alsoReadBy: /label }', but its 'alsoReadBy' '/label' reads nothing of the output: no binding of its 'x-telo-context' has an 'x-telo-context-ref-from' starting at 'noContext'.",
+            "before": "Telo.Definition 'Holder': x-telo-ref at '",
+            "form": "dotted",
+            "from": 0,
+            "path": "schema.properties.noContext.x-telo-ref.outputTo",
+            "place": "schema.properties.noContext"
+          }
+        ],
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Holder"
+        }
+      },
+      "message": "Telo.Definition 'Holder': x-telo-ref at 'schema.properties.noContext' declares 'outputTo: { slot: /handler, member: record, alsoReadBy: /label }', but its 'alsoReadBy' '/label' reads nothing of the output: no binding of its 'x-telo-context' has an 'x-telo-context-ref-from' starting at 'noContext'.",
+      "range": {
+        "end": {
+          "character": 128,
+          "line": 15
+        },
+        "start": {
+          "character": 74,
+          "line": 15
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    },
+    {
+      "code": "X_TELO_REF_INVALID_OUTPUT_TO",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "schema.properties.noPointer.x-telo-ref.outputTo",
+        "quotedPlace": [
+          {
+            "after": "' declares 'outputTo: {\"slot\":\"/handler\",\"member\":\"record\",\"alsoReadBy\":\"links\"}', but its 'alsoReadBy' \"links\" is no JSON Pointer to a sibling field: write one as '/links', or leave 'alsoReadBy' out where no other field reads the output.",
+            "before": "Telo.Definition 'Holder': x-telo-ref at '",
+            "form": "dotted",
+            "from": 0,
+            "path": "schema.properties.noPointer.x-telo-ref.outputTo",
+            "place": "schema.properties.noPointer"
+          }
+        ],
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Holder"
+        }
+      },
+      "message": "Telo.Definition 'Holder': x-telo-ref at 'schema.properties.noPointer' declares 'outputTo: {\"slot\":\"/handler\",\"member\":\"record\",\"alsoReadBy\":\"links\"}', but its 'alsoReadBy' \"links\" is no JSON Pointer to a sibling field: write one as '/links', or leave 'alsoReadBy' out where no other field reads the output.",
+      "range": {
+        "end": {
+          "character": 127,
+          "line": 11
+        },
+        "start": {
+          "character": 74,
+          "line": 11
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    },
+    {
+      "code": "X_TELO_REF_INVALID_OUTPUT_TO",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "schema.properties.nothing.x-telo-ref.outputTo",
+        "quotedPlace": [
+          {
+            "after": "' declares 'outputTo: { slot: /handler, member: record, alsoReadBy: /linsk }', but the object enclosing the slot declares nothing at its 'alsoReadBy' '/linsk'.",
+            "before": "Telo.Definition 'Holder': x-telo-ref at '",
+            "form": "dotted",
+            "from": 0,
+            "path": "schema.properties.nothing.x-telo-ref.outputTo",
+            "place": "schema.properties.nothing"
+          }
+        ],
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Holder"
+        }
+      },
+      "message": "Telo.Definition 'Holder': x-telo-ref at 'schema.properties.nothing' declares 'outputTo: { slot: /handler, member: record, alsoReadBy: /linsk }', but the object enclosing the slot declares nothing at its 'alsoReadBy' '/linsk'.",
+      "range": {
+        "end": {
+          "character": 126,
+          "line": 12
+        },
+        "start": {
+          "character": 72,
+          "line": 12
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    },
+    {
+      "code": "X_TELO_REF_INVALID_OUTPUT_TO",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "schema.properties.otherSlot.x-telo-ref.outputTo",
+        "quotedPlace": [
+          {
+            "after": "' declares 'outputTo: { slot: /handler, member: record, alsoReadBy: /links }', but its 'alsoReadBy' '/links' reads nothing of the output: no binding of its 'x-telo-context' has an 'x-telo-context-ref-from' starting at 'otherSlot'.",
+            "before": "Telo.Definition 'Holder': x-telo-ref at '",
+            "form": "dotted",
+            "from": 0,
+            "path": "schema.properties.otherSlot.x-telo-ref.outputTo",
+            "place": "schema.properties.otherSlot"
+          }
+        ],
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Holder"
+        }
+      },
+      "message": "Telo.Definition 'Holder': x-telo-ref at 'schema.properties.otherSlot' declares 'outputTo: { slot: /handler, member: record, alsoReadBy: /links }', but its 'alsoReadBy' '/links' reads nothing of the output: no binding of its 'x-telo-context' has an 'x-telo-context-ref-from' starting at 'otherSlot'.",
+      "range": {
+        "end": {
+          "character": 128,
+          "line": 16
+        },
+        "start": {
+          "character": 74,
+          "line": 16
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    },
+    {
+      "code": "X_TELO_REF_INVALID_OUTPUT_TO",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "schema.properties.target.x-telo-ref.outputTo",
+        "quotedPlace": [
+          {
+            "after": "' declares 'outputTo: { slot: /handler, member: record, alsoReadBy: /handler }', but its 'alsoReadBy' '/handler' names the slot the output is handed to, which 'slot' already says.",
+            "before": "Telo.Definition 'Holder': x-telo-ref at '",
+            "form": "dotted",
+            "from": 0,
+            "path": "schema.properties.target.x-telo-ref.outputTo",
+            "place": "schema.properties.target"
+          }
+        ],
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Holder"
+        }
+      },
+      "message": "Telo.Definition 'Holder': x-telo-ref at 'schema.properties.target' declares 'outputTo: { slot: /handler, member: record, alsoReadBy: /handler }', but its 'alsoReadBy' '/handler' names the slot the output is handed to, which 'slot' already says.",
+      "range": {
+        "end": {
+          "character": 127,
+          "line": 14
+        },
+        "start": {
+          "character": 71,
+          "line": 14
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [X_TELO_REF_INVALID_OUTPUT_TO] Telo.Definition 'Holder': x-telo-ref at 'schema.properties.noPointer' declares 'outputTo: {\"slot\":\"/handler\",\"member\":\"record\",\"alsoReadBy\":\"links\"}', but its 'alsoReadBy' \"links\" is no JSON Pointer to a sibling field: write one as '/links', or leave 'alsoReadBy' out where no other field reads the output.\n  [X_TELO_REF_INVALID_OUTPUT_TO] Telo.Definition 'Holder': x-telo-ref at 'schema.properties.nothing' declares 'outputTo: { slot: /handler, member: record, alsoReadBy: /linsk }', but the object enclosing the slot declares nothing at its 'alsoReadBy' '/linsk'.\n  [X_TELO_REF_INVALID_OUTPUT_TO] Telo.Definition 'Holder': x-telo-ref at 'schema.properties.itself' declares 'outputTo: { slot: /handler, member: record, alsoReadBy: /itself }', but its 'alsoReadBy' '/itself' names the slot itself.\n  [X_TELO_REF_INVALID_OUTPUT_TO] Telo.Definition 'Holder': x-telo-ref at 'schema.properties.target' declares 'outputTo: { slot: /handler, member: record, alsoReadBy: /handler }', but its 'alsoReadBy' '/handler' names the slot the output is handed to, which 'slot' already says.\n  [X_TELO_REF_INVALID_OUTPUT_TO] Telo.Definition 'Holder': x-telo-ref at 'schema.properties.noContext' declares 'outputTo: { slot: /handler, member: record, alsoReadBy: /label }', but its 'alsoReadBy' '/label' reads nothing of the output: no binding of its 'x-telo-context' has an 'x-telo-context-ref-from' starting at 'noContext'.\n  [X_TELO_REF_INVALID_OUTPUT_TO] Telo.Definition 'Holder': x-telo-ref at 'schema.properties.otherSlot' declares 'outputTo: { slot: /handler, member: record, alsoReadBy: /links }', but its 'alsoReadBy' '/links' reads nothing of the output: no binding of its 'x-telo-context' has an 'x-telo-context-ref-from' starting at 'otherSlot'."
+}

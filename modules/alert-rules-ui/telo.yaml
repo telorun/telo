@@ -385,7 +385,7 @@ resources:
         returns:
           - status: 200
             when: !cel "result.version != null"
-            headers: { ETag: !cel "'\"' + string(result.version) + '\"'" }
+            headers: { ETag: !cel "result.version != null ? '\"' + string(result.version) + '\"' : ''" }
             content: { application/json: { body: !cel "result" } }
           - status: 200
             content: { application/json: { body: !cel "result" } }

@@ -1,0 +1,198 @@
+kind: Telo.Application
+metadata:
+  name: CrawlHandlerTakesNoRecord
+  version: 1.0.0
+  description: >-
+    A handler declaring no `record` is accepted beside the `links` that read it
+    and is given none, a closed input contract included, for a declared site and
+    a saved one; on a page type without `links` it is refused in both.
+imports:
+  Crawl: ../
+  Stack:
+    source: ./__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  Json: ../../json
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Server: ../../http-server
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref refused
+  - !ref Stack.stack
+  - !ref appSchema
+  - !ref test
+---
+kind: Assert.Manifest
+metadata: { name: refused }
+source: ./__fixtures__/handler-without-record.yaml
+expect:
+  errors:
+    - { code: CONTRACT_SLOT_INPUTS_UNDECLARED, message: "its input contract declares no member 'record'" }
+  runFails: "its input contract declares no member 'record'"
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: SQLite.Table
+metadata: { name: handledRows }
+table: handled
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  what: { type: text, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref handledRows]
+---
+# Its contract is closed: a `record` handed to it would be refused.
+kind: Telo.Sequence
+metadata: { name: keepPage }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [page]
+    properties: { page: { $ref: "telo:Crawl/Page" } }
+steps:
+  - name: keep
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: !sql "INSERT INTO handled (what) VALUES (${{ inputs.page.site.name + ' ' + inputs.page.url.path }})" }
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: TestBot
+politeness: { delay: 0s }
+timeout: 10s
+retry: { attempts: 0 }
+handlers: { page: !ref keepPage }
+---
+kind: Crawl.Site
+metadata: { name: declared }
+crawler: !ref crawler
+name: declared
+seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/list"] }
+pageTypes:
+  - name: list
+    match: { urls: ["/list$"] }
+    extract: { kind: Json.Extraction, fields: { ids: { pointer: /ids, type: text, many: true } } }
+    links: !cel "record.ids.map(i, '/item/' + i)"
+    handler: !ref keepPage
+---
+# Declares `record` by a pattern alone, so it is handed one.
+kind: Telo.Sequence
+metadata: { name: keepPatterned }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [page]
+    properties: { page: { $ref: "telo:Crawl/Page" } }
+    patternProperties: { "^rec": { type: object } }
+steps:
+  - name: keep
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: !sql "INSERT INTO handled (what) VALUES (${{ 'patterned ' + string(size(inputs.record.ids)) }})" }
+---
+kind: Crawl.Site
+metadata: { name: patterned }
+crawler: !ref crawler
+name: patterned
+seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/list"] }
+pageTypes:
+  - name: list
+    match: { urls: ["/list$"] }
+    extract: { kind: Json.Extraction, fields: { ids: { pointer: /ids, type: text, many: true } } }
+    links: !cel "record.ids.map(i, '/item/' + i)"
+    handler: !ref keepPatterned
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: api }
+    routes:
+      - request: { path: /list, method: GET }
+        returns: [{ status: 200, content: { application/json: { body: { ids: ["1"] } } } }]
+      - request: { path: /item/1, method: GET }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body>one</body></html>" } } }]
+  - kind: Server.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref api }]
+targets:
+  - !ref server
+steps:
+  - name: declaredRun
+    invoke: { kind: Crawl.CrawlSite, crawler: !ref crawler }
+    inputs: { name: declared }
+  - name: patternedRun
+    invoke: { kind: Crawl.CrawlSite, crawler: !ref crawler }
+    inputs: { name: patterned }
+  - name: saved
+    invoke: { kind: Crawl.SaveSite, crawler: !ref crawler }
+    inputs:
+      actor: { kind: user, id: ada }
+      site:
+        name: saved
+        seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/list"] }
+        pageTypes:
+          - name: list
+            match: { urls: ["/list$"] }
+            extract: { kind: Json.Extraction, fields: { ids: { pointer: /ids, type: text, many: true } } }
+            links: "record.ids.map(i, '/item/' + i)"
+            handler: page
+  - name: activated
+    invoke: { kind: Crawl.ActivateSite, crawler: !ref crawler }
+    inputs: { actor: { kind: user, id: ada }, name: saved, revision: 1 }
+  - name: savedRun
+    invoke: { kind: Crawl.CrawlSite, crawler: !ref crawler }
+    inputs: { name: saved }
+  - name: withoutLinks
+    try:
+      - name: saveWithoutLinks
+        invoke: { kind: Crawl.SaveSite, crawler: !ref crawler }
+        inputs:
+          actor: { kind: user, id: ada }
+          site:
+            name: refused
+            seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/list"] }
+            pageTypes:
+              - name: list
+                extract: { kind: Json.Extraction, fields: { ids: { pointer: /ids, type: text, many: true } } }
+                handler: page
+    catch:
+      - name: refusal
+        value: !cel "error.data.issues.map(i, [i.pointer, i.code])"
+  - name: handled
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT what FROM handled ORDER BY what" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        handled: !cel "steps.handled.result.rows.map(r, r.what)"
+        refusal: !cel "steps.refusal.result"
+      expected:
+        handled: [declared /list, patterned 1, saved /list]
+        refusal: [[/site/pageTypes/0/handler, CONTRACT_SLOT_INPUTS_UNDECLARED]]
+---
+# A directory of its own per execution, for the SQLite stack's ready store.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

@@ -62,6 +62,99 @@
     {"name": "a pointer naming no nested field of a row lands on the row", "fields": [{"property": "steps", "type": "repeater", "keyed": false, "fields": [{"property": "name", "type": "input"}, {"property": "retries", "type": "input"}]}], "pointer": "/body/steps/0/other", "at": "steps/0"},
     {"name": "a pointer naming the repeater itself lands on it", "fields": [{"property": "steps", "type": "repeater", "keyed": false, "fields": [{"property": "name", "type": "input"}, {"property": "retries", "type": "input"}]}], "pointer": "/body/steps", "at": "steps"},
     {"name": "a repeater nested in a repeater's row lands two rows down", "fields": [{"property": "steps", "type": "repeater", "keyed": false, "fields": [{"property": "checks", "type": "repeater", "keyed": true, "fields": [{"property": "name", "type": "input"}, {"property": "retries", "type": "input"}]}]}], "pointer": "/body/steps/2/checks/ok/name", "at": "steps/2/checks/ok/name"},
-    {"name": "a map key holding a slash is escaped in the place", "fields": [{"property": "stages", "type": "repeater", "keyed": true, "fields": [{"property": "name", "type": "input"}, {"property": "retries", "type": "input"}]}], "pointer": "/body/stages/a~1b/name", "at": "stages/a~1b/name"}
+    {"name": "a map key holding a slash is escaped in the place", "fields": [{"property": "stages", "type": "repeater", "keyed": true, "fields": [{"property": "name", "type": "input"}, {"property": "retries", "type": "input"}]}], "pointer": "/body/stages/a~1b/name", "at": "stages/a~1b/name"},
+    {
+      "name": "a pointer naming a member of a union's variant lands on that nested field",
+      "fields": [
+        {
+          "property": "channel",
+          "type": "union",
+          "variants": [
+            {
+              "fields": [
+                {
+                  "property": "to",
+                  "type": "input"
+                }
+              ]
+            },
+            {
+              "fields": [
+                {
+                  "property": "url",
+                  "type": "input"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "pointer": "/body/channel/url",
+      "at": "channel/url"
+    },
+    {
+      "name": "a pointer naming a union's discriminator lands on the union field",
+      "fields": [
+        {
+          "property": "channel",
+          "type": "union",
+          "variants": [
+            {
+              "fields": [
+                {
+                  "property": "to",
+                  "type": "input"
+                }
+              ]
+            },
+            {
+              "fields": [
+                {
+                  "property": "url",
+                  "type": "input"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "pointer": "/body/channel/type",
+      "at": "channel"
+    },
+    {
+      "name": "a union in a repeater's row lands within the row",
+      "fields": [
+        {
+          "property": "pages",
+          "type": "repeater",
+          "fields": [
+            {
+              "property": "channel",
+              "type": "union",
+              "variants": [
+                {
+                  "fields": [
+                    {
+                      "property": "to",
+                      "type": "input"
+                    }
+                  ]
+                },
+                {
+                  "fields": [
+                    {
+                      "property": "url",
+                      "type": "input"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "pointer": "/body/pages/1/channel/to",
+      "at": "pages/1/channel/to"
+    }
   ]
 }

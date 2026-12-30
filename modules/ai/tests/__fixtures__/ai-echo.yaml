@@ -11,7 +11,7 @@ imports:
   # modules/ai/tests/__fixtures__/. Two levels up = modules/ai/, the @telorun/ai library.
   Ai: ../../
 exports:
-  kinds: [EchoModel, EchoModelStream, EchoImageModel, StreamCollector, EchoToolProvider, StubbornTool, EchoRequests]
+  kinds: [EchoModel, PromptModel, EchoModelStream, EchoImageModel, StreamCollector, EchoToolProvider, StubbornTool, EchoRequests]
 ---
 kind: Telo.Definition
 metadata: { name: EchoModel }
@@ -141,6 +141,29 @@ schema:
       required: [ promptTokens, completionTokens, totalTokens ]
       additionalProperties: false
   additionalProperties: false
+---
+# A model for tests of a caller's loop: what it answers depends on what it is
+# shown, so a test proves that something reached the prompt.
+kind: Telo.Definition
+metadata: { name: PromptModel }
+extends: Ai.Model
+controllers: [pkg:telo/local/js?path=./ai-fixtures.mjs&local_path=./src/index.ts#AiPromptModelController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [answers]
+  properties:
+    answers:
+      title: Answers
+      description: >-
+        The first answer whose every `contains` text is in the conversation's user
+        messages is given; a prompt matching none fails the call.
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [text]
+        properties: { contains: { type: array, items: { type: string } }, text: { type: string } }
 ---
 # The streaming half of the same fixture. Two kinds because Ai.Model and
 # Ai.ModelStream are two abstracts with one entry point each — which is the
@@ -435,4 +458,5 @@ schema:
   type: object
   additionalProperties: false
   required: [model]
-  properties: { model: { x-telo-ref: { kind: [Self.EchoModel, Self.EchoModelStream], use: dependency } } }
+  properties:
+    model: { x-telo-ref: { kind: [Self.EchoModel, Self.EchoModelStream, Self.PromptModel], use: dependency } }

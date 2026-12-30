@@ -79,6 +79,8 @@ import {
 } from "./rule-condition.js";
 import { messageFailureText, renderRuleMessage, type RuleMessageFailure } from "./rule-message.js";
 import { RefusedDataReader, typedElementAt, typedWithin, type DeclarationTyping, type RuleRoot } from "./rule-failing-read.js";
+import { RuleShapeViews } from "./rule-shape-view.js";
+import { isUnanswered } from "./schema-comparison.js";
 import type { DiagnosticFix } from "./types.js";
 import { ruleIdentity } from "./rule-inheritance.js";
 import {
@@ -698,14 +700,15 @@ export function evaluateReferrerRuleAt(
   const { parsed, reads: chains } = compiled;
   const view = <T extends ResourceManifest>(declaration: T): T =>
     context.peerBinder?.view(declaration) ?? declaration;
+  const shapes = context.typing && new RuleShapeViews(context.typing);
   // `self` with the declarations its own `resolveSelf:` slots name.
   const selfView = rule.resolveSelf
-    ? resolvedRuleView(manifest, rule.resolveSelf, context.peerBinder, manifest.kind, rule.kinds !== undefined)
+    ? resolvedRuleView(manifest, rule.resolveSelf, context.peerBinder, manifest.kind, rule.kinds !== undefined, shapes)
     : ({ ok: true, self: view(manifest) as unknown as Record<string, unknown> } as const);
   // The declarations the referrer's `resolve:` slots name, in place of the
   // references — through the binder every rule family shares.
   const referrerView = rule.resolve
-    ? resolvedRuleView(referrer.manifest, rule.resolve, context.peerBinder, referrer.kind, rule.kinds !== undefined)
+    ? resolvedRuleView(referrer.manifest, rule.resolve, context.peerBinder, referrer.kind, rule.kinds !== undefined, shapes)
     : { ok: true as const, self: view(referrer.manifest) as unknown as Record<string, unknown> };
   if (!referrerView.ok) return [{ kind: "unbound", rule, referrer, failure: referrerView.failure }];
   if (!selfView.ok) return [{ kind: "unbound", rule, referrer, failure: selfView.failure }];
@@ -812,6 +815,7 @@ export function evaluateReferrerRuleAt(
         dynamic ??= findDynamic(at);
         if (dynamic === undefined) held = parsed(at, costBudget);
       } catch (err) {
+        if (isUnanswered(err)) throw err;
         if (exhaustedRuleBudget(err)) {
           out.push({ kind: "over-budget", rule, referrer });
           return out;

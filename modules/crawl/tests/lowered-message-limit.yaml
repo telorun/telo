@@ -1,0 +1,179 @@
+kind: Telo.Application
+metadata:
+  name: CrawlLoweredMessageLimit
+  version: 1.0.0
+  description: >-
+    A page whose kept links ask for a body that no longer fits the frontier's
+    maxMessageBytes, lowered since the last run, is asked for whole instead of
+    conditionally and fails at its links, sending nothing.
+imports:
+  Crawl: ../
+  CrawlSqlite:
+    source: ../../crawl-sqlite
+    needs: { store: !ref shared }
+  App: ../../app
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Server: ../../http-server
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref CrawlSqlite.stack
+  - !ref appSchema
+  - !ref test
+---
+# The directory of the SQLite file the two runs' applications share.
+kind: Telo.DurableDirectory
+metadata: { name: shared }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-limit-' + uuidv4())"
+---
+kind: Crawl.RemoteCrawler
+metadata: { name: crawler }
+name: tests
+sites: !ref CrawlSqlite.sites
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+# Each request the server got, with the validator it carried.
+kind: SQLite.Table
+metadata: { name: requests }
+table: requests
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  what: { type: text, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref requests]
+---
+kind: Telo.Sequence
+metadata: { name: record }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [what]
+    properties: { what: { type: string } }
+steps:
+  - name: insert
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs:
+      sql: !sql "INSERT INTO requests (what) VALUES (${{ inputs.what }})"
+---
+# Waits until the site's newest run has ended, 1 in all.
+kind: Telo.Sequence
+metadata: { name: roomyEnded }
+steps:
+  - name: runs
+    invoke: { kind: Crawl.ListRuns, crawler: !ref crawler }
+    inputs: { name: links }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "[size(steps.runs.result.runs), steps.runs.result.runs.all(r, r.outcome != null)]"
+      expected: [1, true]
+---
+kind: Telo.Sequence
+metadata: { name: roomy }
+with:
+  - kind: App.Instance
+    metadata: { name: roomyCrawler }
+    source: ./__fixtures__/lowered-limit/crawler.yaml
+    variables:
+      dir: !cel "resources.shared.path"
+      siteUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/"
+      maxMessageBytes: 1048576
+targets: [!ref roomyCrawler]
+steps:
+  - name: crawled
+    retry: { attempts: 120, initialDelay: 250, factor: 1, jitter: none }
+    invoke: !ref roomyEnded
+---
+# Waits until the site's newest run has ended, 2 in all.
+kind: Telo.Sequence
+metadata: { name: loweredEnded }
+steps:
+  - name: runs
+    invoke: { kind: Crawl.ListRuns, crawler: !ref crawler }
+    inputs: { name: links }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "[size(steps.runs.result.runs), steps.runs.result.runs.all(r, r.outcome != null)]"
+      expected: [2, true]
+---
+kind: Telo.Sequence
+metadata: { name: lowered }
+with:
+  - kind: App.Instance
+    metadata: { name: loweredCrawler }
+    source: ./__fixtures__/lowered-limit/crawler.yaml
+    variables:
+      dir: !cel "resources.shared.path"
+      siteUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/"
+      maxMessageBytes: 1500
+targets: [!ref loweredCrawler]
+steps:
+  - name: crawled
+    retry: { attempts: 120, initialDelay: 250, factor: 1, jitter: none }
+    invoke: !ref loweredEnded
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: site }
+    routes:
+      - request:
+          path: /
+          method: GET
+          schema: { headers: { type: object, additionalProperties: true } }
+        handler: !ref record
+        inputs: { what: !cel "'GET / ' + request.headers[?'if-none-match'].orValue('')" }
+        returns:
+          - { status: 304, when: !cel "request.headers[?'if-none-match'].orValue('') == '\"home-1\"'" }
+          - status: 200
+            headers: { ETag: "\"home-1\"" }
+            content: { text/html: { body: "<html></html>" } }
+      - request: { path: /search, method: POST, schema: { body: { type: object, additionalProperties: true } } }
+        handler: !ref record
+        inputs: { what: POST /search }
+        returns: [{ status: 200, content: { text/html: { body: "<html></html>" } } }]
+  - kind: Server.Server
+    metadata: { name: siteServer }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref site }]
+targets:
+  - !ref siteServer
+steps:
+  - { name: first, invoke: !ref roomy }
+  - { name: second, invoke: !ref lowered }
+  - name: runs
+    invoke: { kind: Crawl.ListRuns, crawler: !ref crawler }
+    inputs: { name: links }
+  - name: stored
+    invoke: { kind: Crawl.GetRun, crawler: !ref crawler }
+    inputs: { name: links, run: !cel "steps.runs.result.runs[0].run" }
+  - name: requests
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT what FROM requests ORDER BY id" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        failures: !cel "steps.stored.result.failures.map(f, [f.code, f.causeCode])"
+        requests: !cel "steps.requests.result.rows.map(r, r.what)"
+      expected:
+        failures: [[ERR_CRAWL_LINKS_FAILED, ERR_QUEUE_MESSAGE_TOO_LARGE]]
+        requests: ["GET / ", POST /search, "GET / "]

@@ -22,6 +22,7 @@
     "xpath": "0.1.0"
   },
   "devDependencies": {
+    "@telorun/codec": "workspace:*",
     "@telorun/sdk": "workspace:*",
     "@types/node": "^20.0.0",
     "esbuild": "catalog:",

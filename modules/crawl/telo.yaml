@@ -6,13 +6,11 @@ metadata:
   license: MIT
   categories: [Data, Transport]
   description: >-
-    Crawls websites politely and resumably on a schedule: each site starts from
-    seed pages and sitemaps, follows links within its scope and depth, honours
-    robots.txt and per-host delays across every worker, skips unchanged pages on
-    a recrawl, extracts typed fields per page type and hands each page to your
-    own processing step, rendering script-built pages through a renderer you
-    choose. Sites are declared or saved at run time, checked and
-    versioned, and managed from another application.
+    Crawls websites and APIs politely and resumably on a schedule: each site
+    starts from seed pages and sitemaps, follows links within its scope, honours
+    robots.txt and per-host delays across workers, skips unchanged pages, reads
+    typed fields out of HTML, JSON, XML or any other format, script-built pages
+    included, and hands each page or file to your own processing step.
 requires: { telo: ">=unreleased" }
 lang: en
 restrictions:
@@ -31,12 +29,15 @@ imports:
   Http: ../http-client
   Robots: ../robots
   Sitemap: ../sitemap
+  Codec: ../codec
   Html: ../html
+  Json: ../json
+  Xml: ../xml
   Url: ../url
   MediaType: ../media-type
 exports:
   kinds: [SiteRegistry, Crawler, RemoteCrawler, Site, Worker, CrawlSite, StartRun, ListRuns, GetRun, ListFiles, SetSiteEnabled, SaveSite, ActivateSite, DeleteSite, GetSite, ListSites, ListRevisions, GetCatalog, Preview, StartPreview, GetPreview, ListPreviews, ProposeSite, StartProposal, GetProposal, ListProposals, SiteStore]
-  resources: [Page, FrontierEntry, Link, RunCounts, Run, Failure, File, Actor, Seeds, Scope, Politeness, Schedule, Review, PageTypeMatch, ExtractionDefinition, PageTypeDefinition, LinkFilterInputs, LinkRulesDefinition, SiteDefinition, Issue, HandlerRecords, PreviewSample, Revision, SiteSummary, ReviewReasons, PreviewInput, PreviewResult, ProposalSite, ProposalInput, RequestFailure, PreviewRequest, ProposalRequest]
+  resources: [Page, FrontierEntry, Link, Request, RequestBody, SeedRequest, RunCounts, Run, Failure, File, Actor, Seeds, Scope, Politeness, Schedule, Review, PageTypeMatch, HtmlExtractionDefinition, JsonExtractionDefinition, XmlExtractionDefinition, PageTypeDefinition, LinkFilterInputs, LinkRulesDefinition, SiteDefinition, Issue, HandlerRecords, PreviewSample, Revision, SiteSummary, ReviewReasons, PreviewInput, PreviewResult, ProposalSite, ProposalInput, RequestFailure, PreviewRequest, ProposalRequest]
   # The site store contract a backend implements; docs/store-contract.md.
   code:
     - specifier: "@telorun/crawl"
@@ -151,9 +152,21 @@ throws:
           run: { type: string, description: The run. }
           url: { type: string, description: The page. }
           maxBodyBytes: { type: integer, description: The crawler's limit. }
+    ERR_CRAWL_PAGE_MALFORMED:
+      description: The page's body is not a document of the format its page type's extraction reads.
+      displayMessage: "{$url} is not a document page type '{$pageType}' can read: its body is cut short or of another format. Check with Crawl.Preview what the address answers; the next run of site {$name} reads it again."
+      data:
+        type: object
+        additionalProperties: false
+        required: [name, run, url, pageType]
+        properties:
+          name: { type: string, description: The site's name. }
+          run: { type: string, description: The run. }
+          url: { type: string, description: The page. }
+          pageType: { type: string, description: The page type. }
     ERR_CRAWL_EXTRACTION_FAILED:
       description: A required field of the page's page type matched nothing, or nothing of its type.
-      displayMessage: "{$url} has no value for field '{$field}' of page type '{$pageType}' (selector {$selector}): nothing matched, or what matched is not of the field's type. Fix the field's selector in site {$name}, checking it with Crawl.Preview, or make the field nullable."
+      displayMessage: "{$url} has no value for field '{$field}' of page type '{$pageType}' (selector \"{$selector}\"): nothing matched, or what matched is not of the field's type. Fix the field's selector in site {$name}, checking it with Crawl.Preview, or make the field nullable."
       data:
         type: object
         additionalProperties: false
@@ -164,13 +177,13 @@ throws:
           url: { type: string, description: The page. }
           pageType: { type: string, description: The page type. }
           field: { type: string, description: "The field's dotted path, `offer.price` for a nested field." }
-          selector: { type: string, description: The field's selector. }
+          selector: { type: string, description: "The field's selector: a CSS selector, a JSON Pointer or an XPath." }
     ERR_CRAWL_HANDLER_FAILED:
-      description: The page type's handler failed and its retries ran out, or the page's attempts ended before its handling did.
+      description: The page type's handler failed and its retries ran out, or the page's attempts ended before its handling did, or a request it leads to is larger than the frontier takes.
       displayMessage:
         plural: unfinished
         cases:
-          "=1": "{$url} of site {$name} was not worked to its end ({$causeCode}): the attempt ran past the crawler's timeout, its worker stopped, or the site store was unavailable. Raise the crawler's timeout, check the workers and the site store's database; the next run of the site retries the page, or call Crawl.StartRun to retry now."
+          "=1": "{$url} of site {$name} was not worked to its end ({$causeCode}): the attempt ran past the crawler's timeout, its worker stopped, the site store was unavailable, or a request it leads to is larger than the frontier takes. Raise the crawler's timeout or the frontier's maxMessageBytes, or check the workers and the site store's database; the next run of the site retries the page, or call Crawl.StartRun to retry now."
           other: "The handler {$handler} of page type '{$pageType}' failed on {$url} with {$causeCode}. Act on that error; the crawl's error log record for the page in run {$run} holds its message. The next run of site {$name} retries the page, or call Crawl.StartRun to retry now."
       data:
         type: object
@@ -182,9 +195,22 @@ throws:
           url: { type: string, description: The page. }
           pageType: { type: string, description: "The page type; empty when the attempt ended before its handling." }
           handler: { type: string, description: "The handler's name, or its key for a saved site; empty when the attempt ended before its handling." }
-          causeCode: { type: string, description: "The handler's error code, or the code the attempt ended with: `ERR_QUEUE_TIMEOUT`, `ERR_QUEUE_LEASE_EXPIRED` or `ERR_CRAWL_STORE_UNAVAILABLE`." }
-          unfinished: { type: integer, description: "1 when the attempt ran past the crawler's timeout, its worker stopped or the site store failed; 0 when the handler failed." }
+          causeCode: { type: string, description: "The handler's error code, or the code the attempt ended with: `ERR_QUEUE_TIMEOUT`, `ERR_QUEUE_LEASE_EXPIRED`, `ERR_CRAWL_STORE_UNAVAILABLE` or `ERR_QUEUE_MESSAGE_TOO_LARGE`." }
+          unfinished: { type: integer, description: "1 when the attempt ran past the crawler's timeout, its worker stopped, the site store failed or a request was too large for the frontier; 0 when the handler failed." }
           displayLang: { type: string, description: "The language of the handler's own message, when it gave one." }
+    ERR_CRAWL_LINKS_FAILED:
+      description: The page type's `links` failed to evaluate, answered something other than links, or asked for a body that cannot or may not be sent.
+      displayMessage: "The links of page type '{$pageType}' failed on {$url} with {$causeCode}. Fix the page type's links in site {$name}, checking them with Crawl.Preview; the next run reads the page again."
+      data:
+        type: object
+        additionalProperties: false
+        required: [name, run, url, pageType, causeCode]
+        properties:
+          name: { type: string, description: The site's name. }
+          run: { type: string, description: The run. }
+          url: { type: string, description: The page. }
+          pageType: { type: string, description: The page type. }
+          causeCode: { type: string, description: The expression's error code. }
     ERR_CRAWL_LINK_FILTER_FAILED:
       description: The site's link filter failed on the page's links.
       displayMessage: "The link filter of site {$name} failed on the links of {$url} with {$causeCode}. Act on the filter's own message in the crawl's error log record for the page in run {$run}; the next run retries the page, or call Crawl.StartRun to retry now."
@@ -327,6 +353,66 @@ schema:
 ---
 kind: Telo.JsonSchema
 metadata:
+  name: Request
+  description: >-
+    A page to fetch next, as an expression building links writes it: its address,
+    relative to the page it is built from or absolute, and the text the link is
+    shown by.
+schema:
+  title: Request
+  type: object
+  additionalProperties: false
+  required: [url]
+  properties:
+    url:
+      description: The address, resolved against the page as an `href` is.
+      anyOf:
+        - { type: string }
+        - { x-telo-type: Telo.Url }
+    text: { type: string, description: "The link's text, given to the link filter, the file listing and failure examples; cut at 500 characters." }
+    body: { $ref: "telo://Self/RequestBody", description: "Makes the request a POST with this body. It must only read, since it may be sent again." }
+    contentType: { type: string, description: "The body's media type, in lower case. Omitted: `application/json` for an object or list, `text/plain;charset=UTF-8` for text." }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: RequestBody
+  description: >-
+    The body a page is requested with: text sent as written, or an object or list
+    sent as JSON — an object is sent as a form when the content type is
+    `application/x-www-form-urlencoded`.
+schema:
+  anyOf: [{ type: string }, { type: object, additionalProperties: true }, { type: array }]
+---
+kind: Telo.JsonSchema
+metadata:
+  name: SeedRequest
+  description: A request with a body a website's crawl starts from, such as a GraphQL query or a search, sent as a POST that only reads.
+schema:
+  title: Request
+  type: object
+  additionalProperties: false
+  required: [url, body]
+  properties:
+    url: { title: Address, x-telo-type: { name: Telo.Url, scheme: { enum: [http, https] } } }
+    body: { title: Body, $ref: "telo://Self/RequestBody", description: "What is sent: text as written, or an object or list as JSON." }
+    contentType:
+      title: Content type
+      description: "The body's media type, in lower case. Omitted: `application/json` for an object or list, `text/plain;charset=UTF-8` for text."
+      type: string
+      pattern: "^[a-z0-9!#$&^_.+-]+/[a-z0-9!#$&^_.+-]+(\\s*;.*)?$"
+  # A form holds names with plain values only.
+  anyOf:
+    - required: [contentType]
+      properties:
+        contentType: { pattern: "^application/x-www-form-urlencoded(\\s*;|$)" }
+        body:
+          anyOf:
+            - { type: string }
+            - { type: object, additionalProperties: { type: [string, number, boolean] } }
+    - properties: { contentType: { not: { pattern: "^application/x-www-form-urlencoded(\\s*;|$)" } } }
+---
+kind: Telo.JsonSchema
+metadata:
   name: FrontierEntry
   description: >-
     One URL waiting to be crawled: the site and run it belongs to, whether it is
@@ -358,19 +444,21 @@ schema:
       anyOf:
         - { $ref: "telo://Self/Link" }
         - { type: "null" }
+    body: { type: string, description: "The body the address is requested with, as sent; absent for a GET." }
+    contentType: { type: string, description: The body's content type. }
 ---
 kind: Telo.JsonSchema
 metadata:
   name: Page
   description: >-
-    A fetched HTML page as a crawl hands it to its processing step: a stable id,
-    the site and page type it belongs to, the address, status, headers and body,
-    the parsed document, how deep it was found and from where, and when it was
-    fetched.
+    A fetched page or file as a crawl hands it to its processing step: a stable
+    id, the site and page type it belongs to, the address, status, headers, media
+    type, file name and whole body, the parsed document of an HTML page, how deep
+    and by which link it was found, and when it was fetched.
 schema:
   type: object
   additionalProperties: false
-  required: [id, site, pageType, run, url, status, headers, mediaType, body, document, depth, referrer, fetchedAt]
+  required: [id, site, pageType, run, url, status, headers, mediaType, fileName, body, document, depth, referrer, link, requestBody, fetchedAt]
   properties:
     id:
       type: string
@@ -400,15 +488,22 @@ schema:
       type: object
       additionalProperties: { type: string }
       description: The response headers, keys lower-cased.
-    mediaType: { type: string, description: "The response's media type without parameters, lower-cased (`text/html`)." }
+    mediaType: { type: string, description: "What the first 4 KiB prove the body to be, else its declared type, without parameters and lower-cased (`text/html`)." }
+    fileName: { type: [string, "null"], description: "The file name its `Content-Disposition` gives; null when none." }
     body: { x-telo-type: Telo.Bytes, description: The response body as received. }
-    document: { $ref: "telo://Html/Parsed", description: The parsed page. }
+    document: { $ref: "telo://Html/Parsed", description: The parsed page; it holds no nodes when the page is not HTML. }
     depth: { type: integer, minimum: 0, description: Links followed from a seed to reach the page. }
     referrer:
       description: The page or sitemap that led here; null for a seed.
       anyOf:
         - { x-telo-type: Telo.Url }
         - { type: "null" }
+    link:
+      description: The link the page was reached by, kept across redirects; null for a seed or a sitemap entry.
+      anyOf:
+        - { $ref: "telo://Self/Link" }
+        - { type: "null" }
+    requestBody: { type: [string, "null"], description: "The body the address was requested with, as sent; null for a GET. Key a write by it too when bodies are used." }
     fetchedAt: { x-telo-type: Telo.Timestamp, description: When the response arrived. }
 ---
 kind: Telo.JsonSchema
@@ -425,10 +520,10 @@ schema:
   required: [run, handled, unchanged, extractionFailed, identified, redirected, httpError, failed, disallowed, limited, skipped, sitemaps, extracted, filterLimited, linksFollowed, filterCalls, filterCacheHits, newFiles, crawled]
   properties:
     run: { type: string, description: The run counted. }
-    handled: { type: integer, description: HTML pages fetched and worked through their page type. }
+    handled: { type: integer, description: "Pages of any format fetched and worked through their page type, and HTML pages no page type matched." }
     unchanged: { type: integer, description: Entries the server or a sitemap reported unchanged since the last fetch. }
-    extractionFailed: { type: integer, description: Pages whose page type's extraction found a required field missing or unconvertible. }
-    identified: { type: integer, description: "Responses that were not HTML, identified as files." }
+    extractionFailed: { type: integer, description: "Pages whose body was not of their page type's format, or lacked a required field or its type." }
+    identified: { type: integer, description: "Responses that were not HTML and matched no page type, identified as files." }
     redirected: { type: integer, description: Entries answered with a redirect. }
     httpError: { type: integer, description: Entries answered with a status outside `statuses`. }
     failed: { type: integer, description: Entries dead-lettered after their failures. }
@@ -458,12 +553,12 @@ schema:
   required: [code, pageType, field, handler, status, reason, causeCode, pages, displayMessage, data, examples]
   properties:
     code: { type: string, description: "The failure's code (`ERR_CRAWL_PAGE_NOT_FOUND`)." }
-    pageType: { type: [string, "null"], description: "The page type, for an extraction or handler failure." }
+    pageType: { type: [string, "null"], description: "The page type, for a failure of its extraction, links or handler." }
     field: { type: [string, "null"], description: "The field, for an extraction failure." }
     handler: { type: [string, "null"], description: "The handler, for a handler failure." }
     status: { type: [integer, "null"], description: "The status, for a status the crawler does not work." }
     reason: { type: [string, "null"], description: "Why a fetch, robots.txt or the run itself failed." }
-    causeCode: { type: [string, "null"], description: "The handler's, filter's or renderer's own error code." }
+    causeCode: { type: [string, "null"], description: "The handler's, link expression's, filter's or renderer's own error code." }
     pages: { type: integer, minimum: 0, description: Pages in the group; 0 for a failure of the run itself. }
     displayMessage:
       $ref: "telo://manifest#/$defs/TextRecord"
@@ -491,7 +586,7 @@ kind: Telo.JsonSchema
 metadata:
   name: File
   description: >-
-    A document a crawled website links to, identified without downloading it:
+    A document a crawled website links to, whether or not a page type reads it:
     its address, media type proven from its first bytes, size, file name and
     last modification as the server states them, the page and link it was found
     by, when it was first and last seen and last changed, and when it went away.
@@ -572,7 +667,7 @@ schema:
 kind: Telo.JsonSchema
 metadata:
   name: Seeds
-  description: Where a crawl of a website starts — pages fetched first and sitemaps read first, and whether the sitemaps robots.txt lists are read too.
+  description: Where a crawl of a website starts — pages and requests with a body fetched first and sitemaps read first, and whether the sitemaps robots.txt lists are read too.
 schema:
   type: object
   additionalProperties: false
@@ -582,6 +677,11 @@ schema:
       description: "Full addresses fetched first, such as https://acme.example/news/."
       type: array
       items: { x-telo-type: { name: Telo.Url, scheme: { enum: [http, https] } } }
+    requests:
+      title: Start requests
+      description: "Requests with a body fetched first, such as a GraphQL query. They must only read."
+      type: array
+      items: { $ref: "telo://Self/SeedRequest" }
     sitemaps:
       title: Sitemaps
       description: "Sitemap files whose pages are fetched too, such as https://acme.example/sitemap.xml."
@@ -666,16 +766,23 @@ schema:
 kind: Telo.JsonSchema
 metadata:
   name: PageTypeMatch
-  description: What a crawled page must satisfy to be of a saved page type — URL patterns, a CSS selector and a condition over the page, all of them.
+  description: What a crawled page must satisfy to be of a saved page type — URL patterns, media types, a CSS selector and a condition over the page, all of them.
 schema:
   type: object
   additionalProperties: false
   properties:
     urls:
       title: Address patterns
-      description: "Regular expressions, such as /product/. The page address must match one."
+      description: "Regular expressions, such as /product/. The page address must match one, and is then asked for in the formats this page type reads."
       type: array
       items: { type: string, format: regex }
+    mediaTypes:
+      title: Formats
+      description: "Media types such as application/pdf, image/* or */*. Empty: what the values are read from, or HTML."
+      type: array
+      items:
+        type: string
+        pattern: "^(\\*/\\*|[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/(\\*(\\+[a-z0-9][a-z0-9.-]{0,62})?|[a-z0-9][a-z0-9!#$&^_.+-]{0,126}))$"
     selector:
       title: Page has element
       description: "A CSS selector the page must contain, such as .product."
@@ -689,13 +796,15 @@ schema:
 ---
 kind: Telo.JsonSchema
 metadata:
-  name: ExtractionDefinition
-  description: The typed fields a saved page type reads from each matching page with CSS selectors, handed to its handler as one record.
+  name: HtmlExtractionDefinition
+  description: The typed fields a saved page type reads from each matching HTML page with CSS selectors, handed to its handler and links as one record.
 schema:
+  title: HTML
   type: object
   additionalProperties: false
-  required: [fields]
+  required: [kind, fields]
   properties:
+    kind: { const: Html.Extraction }
     fields:
       title: Fields
       description: "The values to read from a matching page, each under a name of your choice."
@@ -705,16 +814,58 @@ schema:
 ---
 kind: Telo.JsonSchema
 metadata:
+  name: JsonExtractionDefinition
+  description: The typed fields a saved page type reads from each matching JSON response with JSON Pointers, handed to its handler and links as one record.
+schema:
+  title: JSON
+  type: object
+  additionalProperties: false
+  required: [kind, fields]
+  properties:
+    kind: { const: Json.Extraction }
+    fields:
+      title: Fields
+      description: "The values to read from a matching page, each under a name of your choice."
+      type: object
+      minProperties: 1
+      additionalProperties: { $ref: "telo://Json/Field" }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: XmlExtractionDefinition
+  description: The typed fields a saved page type reads from each matching XML document with XPath, handed to its handler and links as one record.
+schema:
+  title: XML
+  type: object
+  additionalProperties: false
+  required: [kind, fields]
+  properties:
+    kind: { const: Xml.Extraction }
+    namespaces:
+      title: Namespaces
+      description: "The namespace address each prefix used in the fields stands for."
+      type: object
+      additionalProperties: { type: string, minLength: 1 }
+    fields:
+      title: Fields
+      description: "The values to read from a matching page, each under a name of your choice."
+      type: object
+      minProperties: 1
+      additionalProperties: { $ref: "telo://Xml/Field" }
+---
+kind: Telo.JsonSchema
+metadata:
   name: PageTypeDefinition
   description: >-
-    One kind of page of a saved website: what it matches, the fields read from it
-    and the handler, by its key in the crawler's handlers, the page is given to.
+    One kind of page of a saved website: what it matches, the fields read from
+    it, the further pages its links lead to and the handler, by its key in the
+    crawler's handlers, the page is given to.
 schema:
   type: object
   additionalProperties: false
   required: [name]
-  # An extraction feeds a handler's `record`; with no handler it reads for nothing.
-  dependencies: { extract: [handler] }
+  # An extraction feeds a handler's `record` or `links`; with neither it reads for nothing.
+  dependencies: { extract: { anyOf: [{ required: [handler] }, { required: [links] }] } }
   properties:
     name:
       title: Name
@@ -722,7 +873,15 @@ schema:
       type: string
       minLength: 1
     match: { title: Which pages, $ref: "telo://Self/PageTypeMatch", description: "Every condition given must hold. Empty matches every page." }
-    extract: { title: What to read, $ref: "telo://Self/ExtractionDefinition", description: "Needs a handler to receive what is read." }
+    extract:
+      title: What to read
+      description: "Needs a handler or page links to receive what is read."
+      anyOf: [{ $ref: "telo://Self/HtmlExtractionDefinition" }, { $ref: "telo://Self/JsonExtractionDefinition" }, { $ref: "telo://Self/XmlExtractionDefinition" }]
+    links:
+      title: Page links
+      description: "A CEL list of further pages to fetch, over page and record, such as record.ids.map(i, '/articles/' + i)."
+      type: string
+      minLength: 1
     handler:
       title: Handler
       description: "What receives each matching page. The crawler's author provides the choices."
@@ -740,8 +899,8 @@ kind: Telo.JsonSchema
 metadata:
   name: LinkRulesDefinition
   description: >-
-    Which links of a saved website's HTML pages are followed: the elements read
-    as links, a condition each link must meet, the link filter judging the rest
+    Which links of a saved website's pages are followed: the elements of an HTML
+    page read as links, a condition each link must meet, the link filter judging the rest
     by its key in the crawler, its arguments and how many filter calls a run may make.
 schema:
   type: object
@@ -785,7 +944,7 @@ schema:
       type: string
       pattern: "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
       maxLength: 100
-    seeds: { title: Start from, $ref: "telo://Self/Seeds", description: "Where each run begins. Give at least one start address or sitemap." }
+    seeds: { title: Start from, $ref: "telo://Self/Seeds", description: "Where each run begins. Give at least one start address, request or sitemap." }
     scope: { title: Address limits, $ref: "telo://Self/Scope", description: "Which addresses runs may fetch." }
     maxDepth: { title: Link depth, type: integer, minimum: 0, description: "How many links away from a start address a page may be. Empty: no limit." }
     maxPages: { title: Pages per run, type: integer, minimum: 1, description: "The most pages one run fetches. Empty: no limit." }
@@ -864,21 +1023,33 @@ metadata:
   name: PreviewSample
   description: >-
     One page of a website fetched to try its definition: its address and status,
-    the page type it matched, the record read or the error, the links kept and
-    dropped, and its markup reduced to what selectors read.
+    its media type and the page type it matched, the record read or the error, the
+    links kept and dropped, and an excerpt to write selectors and pointers from.
 schema:
   type: object
   additionalProperties: false
-  required: [url, status, pageType, followed, dropped, markup]
+  required: [url, request, status, mediaType, pageType, followed, dropped, excerpt]
   properties:
     url: { type: string, description: The page's address. }
+    request:
+      description: The request with a body the sample answers; null for a GET.
+      anyOf:
+        - type: object
+          additionalProperties: false
+          required: [url, body, contentType]
+          properties:
+            url: { type: string }
+            body: { $ref: "telo://Self/RequestBody" }
+            contentType: { type: string }
+        - { type: "null" }
     status: { type: integer, description: The HTTP status it answered. }
-    pageType: { type: [string, "null"], description: "The page type it matched; null for none, or for a file." }
-    record: { type: object, additionalProperties: true, description: The record its page type's extraction read. }
+    mediaType: { type: [string, "null"], description: "What its first 4 KiB prove it to be, else as declared; null when no response arrived, or it was a redirect or refused." }
+    pageType: { type: [string, "null"], description: "The page type it matched; null for none, or for a file no page type reads." }
+    record: { type: object, additionalProperties: true, description: "The record its page type's extraction read, a list cut to 3 items and a text to 500 characters." }
     error: { $ref: "telo://Self/Issue", description: Why the page could not be read as its page type. }
     followed: { type: array, items: { type: string }, description: The links the site's rules keep. }
     dropped: { type: integer, minimum: 0, description: How many links the rules dropped. }
-    markup: { type: [string, "null"], description: "The page's elements, text and the attributes selectors read; null for a file." }
+    excerpt: { type: [string, "null"], description: "An HTML page's elements, text and the attributes selectors read; JSON with its lists cut to 3 items and texts to 500 characters; another text as it is; null for anything else." }
 ---
 kind: Telo.JsonSchema
 metadata:
@@ -941,7 +1112,7 @@ schema:
 kind: Telo.JsonSchema
 metadata:
   name: PreviewInput
-  description: What a website preview tries — the definition, how many pages, which pages first, and how much markup per page.
+  description: What a website preview tries — the definition, how many pages, which pages first, and how much of each page is shown.
 schema:
   type: object
   additionalProperties: false
@@ -949,16 +1120,21 @@ schema:
   properties:
     site: { $ref: "telo://Self/SiteDefinition", description: "The definition tried, as it would be saved." }
     samples:
-      description: "Pages fetched in all, at least every URL of `urls`, the rest links they keep, breadth first; 1 when omitted."
+      description: "Pages fetched in all, at least every one of `urls` and `requests`, the rest links they keep, one of each page before the second of any; 1 when omitted."
       type: integer
       minimum: 1
       maximum: 20
     urls:
-      description: Pages fetched first, in or out of scope; omitted, the definition's seed pages.
+      description: Pages fetched first, in or out of scope; omitted with `requests`, the definition's seed pages and requests.
       type: array
       maxItems: 20
       items: { x-telo-type: { name: Telo.Url, scheme: { enum: [http, https] } } }
-    maxMarkupLength: { type: integer, minimum: 0, description: "The most code points of markup answered per page; 20,000 when omitted." }
+    requests:
+      description: Requests with a body fetched first, after `urls`.
+      type: array
+      maxItems: 20
+      items: { $ref: "telo://Self/SeedRequest" }
+    maxExcerptLength: { type: integer, minimum: 0, description: "The most code points of each page's excerpt; 20,000 when omitted." }
 ---
 kind: Telo.JsonSchema
 metadata:
@@ -969,7 +1145,7 @@ schema:
   additionalProperties: false
   required: [findings, handlers, samples]
   properties:
-    findings: { type: array, items: { $ref: "telo://Self/Issue" }, description: "Why a running build would refuse the definition, each pointer under `/site`." }
+    findings: { type: array, items: { $ref: "telo://Self/Issue" }, description: "Why a running build would refuse the definition or a request of the preview, each pointer under `/site` or `/requests`." }
     handlers: { $ref: "telo://Self/HandlerRecords", description: Every handler key of the crawler with the record it takes. }
     samples: { type: array, items: { $ref: "telo://Self/PreviewSample" }, description: "The pages fetched, in the order they were." }
 ---
@@ -1056,7 +1232,7 @@ metadata:
   description: >-
     What a website proposal is asked: who asks, which proposer answers, the site
     settings the caller fixes, instructions, the handlers a page type may use,
-    and how many pages, how much markup and how many repairs.
+    and how many pages, how much of each and how many repairs.
 schema:
   type: object
   additionalProperties: false
@@ -1080,9 +1256,9 @@ schema:
         type: string
         minLength: 1
         x-telo-known-values: { keysOf: /crawler/handlers }
-    samples: { title: Sample pages, type: integer, minimum: 1, maximum: 20, description: "How many pages the proposer is shown, 1 to 20. Empty: 5." }
-    maxMarkupLength: { title: Page size limit, type: integer, minimum: 0, description: "The most characters of each sample page shown. Empty: 20000." }
-    repairs: { title: Retries, type: integer, minimum: 0, maximum: 10, description: "How many times a failing answer is sent back, 0 to 10. Empty: 2." }
+    samples: { title: Sample pages, type: integer, minimum: 1, maximum: 20, description: "How many pages the proposer is first shown, 1 to 20; repairs also show pages its links reached, 20 in all. Empty: 5." }
+    maxExcerptLength: { title: Page size limit, type: integer, minimum: 0, description: "The most characters of each sample page shown. Empty: 20000." }
+    repairs: { title: Retries, type: integer, minimum: 0, maximum: 10, description: "How many times a failing answer is sent back, 0 to 10. Empty: 4." }
 ---
 kind: Telo.JsonSchema
 metadata:
@@ -1204,7 +1380,7 @@ schema:
       x-telo-ref: { kind: KvStore.Store, use: dependency }
     maxBodyBytes:
       title: Max body bytes
-      description: The largest HTML body read; a larger page is skipped. A file is never read past its first 4 KiB.
+      description: The largest body read; a larger page is skipped. A file no page type reads is never read past its first 4 KiB.
       type: integer
       minimum: 1
       default: 10485760
@@ -1254,6 +1430,14 @@ schema:
         anyOf:
           - { type: integer, minimum: 100, maximum: 599 }
           - { type: string, pattern: "^[1-5]xx$" }
+    savedRequestBodies:
+      title: Saved request bodies
+      description: >-
+        Whether saved sites, previews and proposals may send request bodies. A saved
+        site can name a stored credential, so whoever edits sites could then write to
+        that API.
+      type: boolean
+      default: false
     normalize:
       title: Normalize
       description: The URL normalization deciding when two links are one page. Omitted, `Url.normalize`.
@@ -1376,14 +1560,14 @@ schema:
                   - type: object
                     required: [site, issues]
                     properties:
-                      site: { $ref: "telo://Self/SiteDefinition" }
+                      site: { type: object, additionalProperties: true, description: "The last candidate as plain JSON. It may not fit SiteDefinition; issues says where." }
                       issues: { type: array, items: { $ref: "telo://Self/Issue" } }
                   - { type: "null" }
           outputType:
             type: object
             required: [site, issues]
             properties:
-              site: { $ref: "telo://Self/SiteDefinition" }
+              site: { type: object, additionalProperties: true, description: "The candidate. The definition check judges it, and what does not fit comes back as issues." }
               issues: { type: array, items: { $ref: "telo://Self/Issue" } }
         x-telo-provides-zone:
           noSuspend: a request lease is held only while this process works it, so a proposer that parked would resume after the request was claimed again
@@ -1530,8 +1714,8 @@ schema:
       title: Render
       description: >-
         Pages loaded by a renderer instead of the client, for content that scripts
-        build; sitemaps, robots.txt and files still go through the client, as does a
-        page whose render failed, once.
+        build; whatever is not HTML still goes through the client, as does a page
+        whose render failed, once.
       type: object
       additionalProperties: false
       required: [renderer]
@@ -1568,7 +1752,7 @@ schema:
           items: { type: string, format: regex }
     links:
       title: Links
-      description: Which links of an HTML page are followed.
+      description: "Which links of a page are followed: those of its elements, and those its page type builds."
       type: object
       additionalProperties: false
       default: {}
@@ -1633,8 +1817,8 @@ schema:
       type: object
       additionalProperties: false
       required: [name]
-      # An extraction feeds a handler's `record`; with no handler it reads for nothing.
-      dependencies: { extract: [handler] }
+      # An extraction feeds a handler's `record` or `links`; with neither it reads for nothing.
+      dependencies: { extract: { anyOf: [{ required: [handler] }, { required: [links] }] } }
       properties:
         name:
           description: The page type's name, given to the handler and the link condition as `pageType`.
@@ -1647,9 +1831,15 @@ schema:
           default: {}
           properties:
             urls:
-              description: RE2 patterns over the page's URL; one must match.
+              description: RE2 patterns over the page's URL; one must match, and the URL is then asked for in the media types the page type reads.
               type: array
               items: { type: string, format: regex }
+            mediaTypes:
+              description: The media types or ranges the page type reads (`application/pdf`, `image/*`, `application/*+json`); omitted, those its `extract` reads, or HTML.
+              type: array
+              items:
+                type: string
+                pattern: "^(\\*/\\*|[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/(\\*(\\+[a-z0-9][a-z0-9.-]{0,62})?|[a-z0-9][a-z0-9!#$&^_.+-]{0,126}))$"
             selector:
               description: A CSS selector that must match an element of the page.
               type: string
@@ -1660,10 +1850,29 @@ schema:
               x-telo-eval: runtime
               x-telo-context: { type: object, properties: { page: { $ref: "telo://Self/Page" } } }
         extract:
-          description: The typed fields read from a matching page, handed to the handler as `record`.
-          x-telo-ref: { kind: Html.Extraction, use: dependency, outputTo: { slot: /handler, member: record, from: /fields } }
+          description: What reads a matching page's typed fields, whatever its format, handed to the handler and to `links` as `record`.
+          x-telo-ref: { kind: Codec.Extraction, use: dependency, outputTo: { slot: /handler, member: record, from: /fields, alsoReadBy: /links } }
+        links:
+          description: >-
+            Further pages to fetch, a list over `page` and, when an extraction is given,
+            `record`: each an address resolved against the page, or a `Crawl.Request`.
+            They pass the site's scope and `links` rules before the page's own links do.
+          type: array
+          items:
+            anyOf:
+              - { type: string }
+              - { x-telo-type: Telo.Url }
+              - { $ref: "telo://Self/Request" }
+          x-telo-eval: runtime
+          x-telo-context:
+            type: object
+            properties:
+              page: { $ref: "telo://Self/Page" }
+              record:
+                x-telo-context-ref-from: extract/outputType/fields
+                x-telo-context-withheld: "the page type names no extraction in `extract`."
         handler:
-          description: The operation a matching page is handed to as `page`, with `record` when an extraction is given.
+          description: The operation a matching page is handed to as `page`, with `record` when an extraction is given and the handler declares it.
           x-telo-ref:
             kind: Telo.Operation
             use: trigger.inbound
@@ -1671,9 +1880,10 @@ schema:
           x-telo-provides-zone:
             noSuspend: a frontier delivery holds its lease only while this process works it, so a handler that parked would resume after the entry was redelivered
   x-telo-resource-rules:
-    - condition: !cel "size(self.seeds.?urls.orValue([])) + size(self.seeds.?sitemaps.orValue([])) > 0"
+    - condition: !cel >-
+        size(self.seeds.?urls.orValue([])) + size(self.seeds.?requests.orValue([])) + size(self.seeds.?sitemaps.orValue([])) > 0
       code: CRAWL_SEEDS_EMPTY
-      message: The site names no seed URL or sitemap, so a run has nowhere to start.
+      message: The site names no seed URL, request or sitemap, so a run has nowhere to start.
     - coReferrers: /crawler
       condition: !cel "!coReferrers.exists(o, o.name == self.name)"
       code: CRAWL_SITE_NAME_DUPLICATE
@@ -2012,7 +2222,7 @@ outputType:
   schema:
     type: object
     additionalProperties: false
-    required: [site, name, enabled, declared, activeRevision, latestRevision, revision, definition, currentRun, lastRun, review, issues]
+    required: [site, name, enabled, declared, activeRevision, latestRevision, revision, definition, unreadableDefinition, currentRun, lastRun, review, issues]
     properties:
       site: { type: string, description: "The site's id (`sit_…`)." }
       name: { type: string, description: The site's name. }
@@ -2022,10 +2232,14 @@ outputType:
       latestRevision: { type: integer, minimum: 0, description: The highest revision saved; 0 for none. }
       revision: { type: [integer, "null"], description: The revision `definition` holds; null for a site with none saved. }
       definition:
-        description: That revision's definition; null for a site with none saved, such as one only declared in a manifest.
+        description: That revision's definition; null when no revision is saved or when it cannot be read as `Crawl.SiteDefinition`, `revision` telling the two apart.
         anyOf:
           - { $ref: "telo://Self/SiteDefinition" }
           - { type: "null" }
+      unreadableDefinition:
+        type: [object, "null"]
+        additionalProperties: true
+        description: A stored definition that cannot be read as `Crawl.SiteDefinition`, each fitting top-level member typed and every other as stored; null otherwise.
       currentRun:
         description: The run in progress with its counts and failures so far; null for none.
         anyOf:
@@ -2037,7 +2251,7 @@ outputType:
           - { $ref: "telo://Self/Run" }
           - { type: "null" }
       review: { $ref: "telo://Self/ReviewReasons" }
-      issues: { type: array, items: { $ref: "telo://Self/Issue" }, description: "Why the active or running revision no longer prepares, each at its pointer." }
+      issues: { type: array, items: { $ref: "telo://Self/Issue" }, description: "Why the active or running revision no longer prepares, or the answered one cannot be read, each at its pointer." }
 schema:
   type: object
   additionalProperties: false
@@ -2248,6 +2462,7 @@ resources:
   - kind: Self.Previewer
     metadata: { name: previewer }
     crawler: !cel "self.crawler"
+    detect: { kind: MediaType.Detector }
     tree: { kind: Html.JsonTree }
     allows: !ref Robots.allows
     crawlDelay: !ref Robots.crawlDelay
@@ -2281,8 +2496,8 @@ resources:
       maxDelay: !cel "self.crawler.retry.maxDelay"
       jitter: !cel "self.crawler.retry.jitter"
       retryAfter: !cel "self.crawler.retry.retryAfter"
-      # A fetch already exhausted its own retries (what its client refuses included), and a failed filter dead-letters its page at once.
-      nonRetryable: !cel "self.crawler.retry.nonRetryable + ['ERR_CRAWL_FETCH_FAILED', 'ERR_CRAWL_LINK_FILTER_FAILED']"
+      # A fetch already exhausted its own retries (what its client refuses included), and a page whose links or filter failed is dead-lettered at once.
+      nonRetryable: !cel "self.crawler.retry.nonRetryable + ['ERR_CRAWL_FETCH_FAILED', 'ERR_CRAWL_LINKS_FAILED', 'ERR_CRAWL_LINK_FILTER_FAILED', 'ERR_QUEUE_MESSAGE_TOO_LARGE']"
     onDead:
       invoke: !ref visit
       inputs: { op: dead, message: !cel "message", delivery: !cel "delivery", error: !cel "error" }
@@ -2366,8 +2581,8 @@ resources:
       maxDelay: !cel "self.crawler.retry.maxDelay"
       jitter: !cel "self.crawler.retry.jitter"
       retryAfter: !cel "self.crawler.retry.retryAfter"
-      # A fetch already exhausted its own retries (what its client refuses included), and a failed filter dead-letters its page at once.
-      nonRetryable: !cel "self.crawler.retry.nonRetryable + ['ERR_CRAWL_FETCH_FAILED', 'ERR_CRAWL_LINK_FILTER_FAILED']"
+      # A fetch already exhausted its own retries (what its client refuses included), and a page whose links or filter failed is dead-lettered at once.
+      nonRetryable: !cel "self.crawler.retry.nonRetryable + ['ERR_CRAWL_FETCH_FAILED', 'ERR_CRAWL_LINKS_FAILED', 'ERR_CRAWL_LINK_FILTER_FAILED', 'ERR_QUEUE_MESSAGE_TOO_LARGE']"
     onDead:
       invoke: !ref visit
       inputs: { op: dead, message: !cel "message", delivery: !cel "delivery", error: !cel "error" }
@@ -2675,8 +2890,8 @@ metadata:
   description: >-
     Tries a website definition on real pages without saving anything: checks it
     as a save would, fetches sample pages politely through the crawler, and
-    answers per page its status, page type, the record read or the error, the
-    links kept and dropped, and markup reduced for writing selectors.
+    answers per page its status, media and page type, the record read or the
+    error, the links kept and dropped, and an excerpt for writing selectors.
 extends: Telo.Operation
 throws:
   codes:
@@ -2715,6 +2930,7 @@ resources:
   - kind: Self.Previewer
     metadata: { name: previewer }
     crawler: !cel "self.crawler"
+    detect: { kind: MediaType.Detector }
     tree: { kind: Html.JsonTree }
     allows: !ref Robots.allows
     crawlDelay: !ref Robots.crawlDelay
@@ -2916,9 +3132,9 @@ metadata:
   name: ProposeSite
   description: >-
     Sets a website up from sample pages: asks a proposer for page types, fields
-    and link rules, verifies each candidate on real pages and feeds its problems
-    back, and saves a passing one as a draft revision for review. Fails, saving
-    nothing, when no candidate passes.
+    and link rules, verifies each candidate on real pages, shows it the kinds of
+    page its links reached and feeds its problems back, and saves a passing one as
+    a draft revision for review. Fails, saving nothing, when no candidate passes.
 extends: Telo.Operation
 throws:
   codes:
@@ -3018,6 +3234,7 @@ resources:
   - kind: Self.Previewer
     metadata: { name: previewer }
     crawler: !cel "self.crawler"
+    detect: { kind: MediaType.Detector }
     tree: { kind: Html.JsonTree }
     allows: !ref Robots.allows
     crawlDelay: !ref Robots.crawlDelay
@@ -3257,6 +3474,7 @@ throws:
   codes:
     ERR_CRAWL_FETCH_FAILED: { description: A page or sitemap could not be fetched after the fetch's own retries. }
     ERR_CRAWL_ROBOTS_UNREACHABLE: { description: The host's robots.txt could not be read. }
+    ERR_CRAWL_LINKS_FAILED: { description: The page type's links failed on a page. }
     ERR_CRAWL_LINK_FILTER_FAILED: { description: The site's link filter failed on a page's links. }
     ERR_CRAWL_STATE_UNAVAILABLE: { description: The crawl state store could not be read or written. }
     ERR_CRAWL_STORE_UNAVAILABLE:
@@ -3383,6 +3601,16 @@ throws:
           client: { type: string, description: "The client the request went through: its name, its key for a saved site, or `default`." }
           proxy: { type: string, description: "The proxy's `host:port`, when the proxy failed." }
           proxyStatus: { type: [integer, "null"], description: "The proxy's refusal status, when the proxy failed; null when it did not answer." }
+    ERR_CRAWL_LINKS_FAILED:
+      description: The page type's `links` failed to evaluate, answered something other than links, or asked for a body that cannot or may not be sent. The entry is dead-lettered at once.
+      data:
+        type: object
+        additionalProperties: false
+        required: [url, pageType, causeCode]
+        properties:
+          url: { type: string, description: The page whose links were built. }
+          pageType: { type: string, description: The page type. }
+          causeCode: { type: string, description: The expression's error code. }
     ERR_CRAWL_LINK_FILTER_FAILED:
       description: The site's link filter failed on the page's links. The entry is dead-lettered at once.
       data:
@@ -3546,9 +3774,10 @@ outputType: { $ref: "telo://Self/PreviewResult" }
 schema:
   type: object
   additionalProperties: false
-  required: [crawler, tree, allows, crawlDelay, defaultNormalize]
+  required: [crawler, detect, tree, allows, crawlDelay, defaultNormalize]
   properties:
     crawler: { x-telo-ref: { kind: Self.Crawler, use: dependency } }
+    detect: { x-telo-ref: { kind: MediaType.Detector, use: call } }
     tree: { x-telo-ref: { kind: Html.JsonTree, use: call } }
     allows: { x-telo-ref: { kind: Robots.Allows, use: call } }
     crawlDelay: { x-telo-ref: { kind: Robots.CrawlDelay, use: call } }

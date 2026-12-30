@@ -104,9 +104,9 @@ and a layout's `fields`, from `ui` and from any module's own panel kind that
 declares `passes: { model: 2/model }` on its `fields` slot — with no change to
 `ui` or to the field kind. `inputs.modle` is `CEL_UNKNOWN_FIELD` at the kind.
 
-All nine field kinds of `ui` (`Ui.InputField`, `Ui.ChoiceField`,
+All ten field kinds of `ui` (`Ui.InputField`, `Ui.ChoiceField`,
 `Ui.PickerField`, `Ui.DateRangeField`, `Ui.ParsedTextField`, `Ui.ObjectField`,
-`Ui.RepeaterField`, `Ui.KeyValueField` and `Ui.FileField`) and `MetricsUi.ExpressionField` state
+`Ui.RepeaterField`, `Ui.UnionField`, `Ui.KeyValueField` and `Ui.FileField`) and `MetricsUi.ExpressionField` state
 each of their rules once this way. A property written as a reference to a named
 shape keeps its canonical `{ $ref }` in `inputs.model`, as the controller
 receives it, so a rule comparing it to a shape — `UI_FIELD_VALUE_MODEL_MISMATCH`
@@ -126,6 +126,22 @@ owner with the one rule above.
 | Key | | |
 | --- | --- | --- |
 | `control` | `auto` | a `Ui.Control`: `auto`, `select`, `options`, `toggle`, `slider` or `tags` |
+| `allowBlank` | `false` | an empty control is the empty text, sent as entered, instead of no value |
+
+With `allowBlank`, an empty control is `""` wherever the field is placed — a
+create, an edit (never `null`), a repeater row, a union variant, an object field,
+a prompt and inline — and a required property is satisfied by it. On an edit, a
+field left alone over a record that lacks the property is not a change. It fits a
+property of one plain text (or a union whose one enterable branch is) with no
+`enum`, under `control: auto`, with no `minLength` above 0, any `pattern`
+matching `""` and any `format` one of `json-pointer`, `uri-reference`,
+`iri-reference`, `uri-template` or `regex`; anywhere else it is
+`UI_FIELD_BLANK_UNSUPPORTED`.
+
+```yaml
+fields:
+  - { kind: Ui.InputField, property: pointer, allowBlank: true }
+```
 
 `auto` is the renderer's [derivation table](form.md#how-a-control-is-derived).
 Whether a control fits is one predicate, `Ui.controlFits(control, property,
@@ -309,8 +325,10 @@ created).
 The property must be an object and `model` must fit it, a narrower model
 included: an open `inputs: { type: object }` admits a closed argument shape.
 `UI_FIELD_MODEL_MISMATCH` reports only a definite mismatch — a property that is
-not an object, a member the two type alike differently, a member the property
-requires and `model` does not, a member a closed property refuses.
+not an object, a member the two type alike differently, a member `model` fixes
+to a value the property excludes, a member the property requires and `model` does
+not, a member a closed property (one declaring no `patternProperties`) refuses. A
+property naming a shape is read through it.
 
 A renderer draws a fieldset, holds the nested record to `model` as well as to
 the property, sends it whole under its property, keeps it under its top-level
@@ -363,9 +381,8 @@ row's record. A row holds no file (`SCHEMA_NOT_SERIALIZABLE` at `model`).
 raised for a property that is neither an array whose `items` are objects nor an
 object with no `properties` whose `additionalProperties` are objects, and
 `UI_FIELD_MODEL_MISMATCH` when `model` does not fit the records, by the object
-field's rule applied to `items` or `additionalProperties`. A property written as
-a reference to a named shape is read through it when the field is first read, so
-a fault there is the `ERR_` twin alone. A shape that repeats itself — a rule
+field's rule applied to `items` or `additionalProperties`. A property or a row
+naming a shape is read through it. A shape that repeats itself — a rule
 whose `children` are rules — is a repeater's rows as well: its rows are read
 through the reference the shape is closed with, and a nested repeater over
 `children` enters the same shape a level down.
@@ -402,6 +419,84 @@ The browser holds the rows to the keywords of the interpreted profile
 ([`Ui.Match`](conditions.md)) and leaves every other — `if` / `then` / `else`,
 `oneOf`, `dependentRequired` — to the server, whose 400 lands as above. The
 rows of the whole field are `conformance/repeater.json`.
+
+## `Ui.UnionField`
+
+`Ui.UnionField` enters a property holding one of several record shapes, told apart
+by one member: a chooser of the shapes, then the chosen one's fields.
+
+```yaml
+kind: Telo.JsonSchema
+metadata: { name: EmailChannel }
+schema:
+  type: object
+  title: E-mail
+  additionalProperties: false
+  required: [type, to]
+  properties: { type: { const: email }, to: { type: string, title: Address } }
+---
+kind: Ui.Form
+model: !ref AlertRoute   # channel: anyOf [EmailChannel, WebhookChannel]
+fields:
+  - name
+  - kind: Ui.UnionField
+    property: channel
+    discriminator: type
+    variants:
+      email: { model: !ref EmailChannel }
+      webhook:
+        model: !ref WebhookChannel
+        label: Web address
+        groups: [{ name: request, label: Request }]
+        fields:
+          - { kind: Ui.InputField, property: url, group: request }
+          - { kind: Ui.KeyValueField, property: headers, group: request }
+```
+
+| Key | | |
+| --- | --- | --- |
+| `property`, `group`, `visible` | | as on every field |
+| `discriminator` | required | the member of the record the chooser writes |
+| `variants` | required | a map from the discriminator's value to a variant, listed by the chooser in the written order |
+| `variants.<key>.model` | required | the shape of the variant, which fixes the discriminator to `<key>` by a `const` or a one-value `enum`; it holds no file |
+| `variants.<key>.label` | the model's `title`, else `<key>` | what the chooser names it |
+| `variants.<key>.fields` | every property a control can enter, but the discriminator | the variant's fields, as a form's; the discriminator is never listed |
+| `variants.<key>.groups` | none | sections of the variant's fields |
+
+The chosen variant alone is checked and sent, whole, with its discriminator.
+What each variant held is kept while another is chosen, until the form is reset.
+A condition of a variant's field reads that variant's record as `values`, the
+discriminator included.
+
+Choosing "None" leaves the property out, and removes a stored one (`null` in a
+merge patch); a property the model requires is then refused. Switching the
+variant of a stored record removes the members of the old one. A stored record is
+matched to a variant by its discriminator alone: one the form offers no variant
+for, or one with no discriminator, is shown read-only and saved unchanged, as any
+[held value](#unions-and-held-values) is. Members of the stored variant no field
+enters are sent back as read.
+
+A union field is entered on a form, a prompt, a repeater's row, an object field
+and [inline](listing-layouts.md#editing-in-place) alike. A server's issue naming
+a member of a variant lands on that nested field, and one naming the
+discriminator on the union field.
+
+`UI_UNION_VARIANT_MISMATCH` (twin `ERR_UI_UNION_VARIANT_MISMATCH`) is raised at
+`variants.<key>` for a model that does not fix the discriminator to `<key>`.
+
+`UI_FIELD_MODEL_MISMATCH` (twin `ERR_UI_FIELD_MODEL_MISMATCH`) is raised there
+for a variant the property cannot hold: the property holds no object (text, or a
+union of text and `null`), or its own keywords or every alternative of its
+`anyOf` or `oneOf` refuse the variant's model by the
+[object field](#uiobjectfield)'s rule, a required discriminator aside. So a
+`pager` variant over a property allowing an e-mail and a webhook shape is
+refused, however open the two are, since each fixes `type` to another value.
+Only a definite misfit is reported: `{ type: object }`, a shape reached through
+`allOf` or `if`, and a union nested inside an alternative admit any variant.
+
+Each variant's `fields` and `groups` are refused by the codes of an
+[object field](#uiobjectfield). The rows of the whole field are
+`conformance/union.json`.
 
 ## Key–value fields
 
@@ -676,6 +771,7 @@ field's place in `fields`:
 | Rule | Kind | When |
 | --- | --- | --- |
 | `UI_FIELD_CONTROL_UNSUPPORTED` | input, choice and key–value fields | the control does not fit the property, or the map's values |
+| `UI_FIELD_BLANK_UNSUPPORTED` | input fields | `allowBlank` over a property the empty text cannot be entered in |
 | `UI_FIELD_OPTION_VALUE_MISMATCH` | choice and picker fields | the source's `value` type is not the property's (or its items') |
 | `UI_DATE_RANGE_PROPERTY_INVALID` | date range | the property is not an object of exactly `from` / `to`, both `format: date` or both `format: date-time` |
 | `UI_DATE_RANGE_DEFAULT_CONFLICT` | date range | the field's `default` beside a model `default` on the property |
@@ -684,8 +780,9 @@ field's place in `fields`:
 | `UI_DATE_RANGE_PRESET_FINER_THAN_DAY` | date range | its `presets` hold one of minutes or hours, and the property holds dates |
 | `UI_FIELD_VALUE_MODEL_MISMATCH` | parsed text | the property is not a reference to the shape `valueModel` names |
 | `UI_KEY_VALUE_PROPERTY_INVALID` | key–value field | the property is not a map: an object with no `properties` and an `additionalProperties` schema |
-| `UI_FIELD_MODEL_MISMATCH` | object and repeater fields | the property is not an object, or `model` does not fit it — a repeater's, the records of the list or the map |
+| `UI_FIELD_MODEL_MISMATCH` | object, repeater and union fields | the property is not an object, or `model` does not fit it — a repeater's, the records of the list or the map; a union field's variant, no shape the property allows |
 | `UI_REPEATER_PROPERTY_INVALID` | repeater field | the property is neither a list of records nor a map of them |
+| `UI_UNION_VARIANT_MISMATCH` | union field | a variant's `model` does not fix the discriminator to the variant's key |
 | `UI_FILE_PROPERTY_INVALID` | file field | the property is neither a byte stream nor a list of them |
 | `UI_OPTION_SEARCH_NOT_ACCEPTED` | collection options | a written `search` is not a filter pair the endpoint's collection declares |
 | `UI_OPTION_VALUE_NOT_FILTERABLE` | collection options | `value` is not `row.<property>` for a property the collection declares with `in` |
@@ -716,6 +813,7 @@ enumeration):
 | `parsedText` | `property`, `label`, `description`, `parse`, `format` (each an [address](nodes.md#addresses) with its parameters) — drawn with the text control |
 | `object` | `property`, `label`, `description`, `labels`, `model` (the closed schema), `fields`, `groups` — the nested fields, concrete, drawn as a fieldset |
 | `repeater` | `property`, `label`, `description`, `labels`, `keyed` (`true` for a map, derived from the model, never written), `model` (the closed schema of one row), `fields`, `groups`, `present` — the nested fields, concrete, drawn once per row |
+| `union` | `property`, `label`, `description`, `labels`, `discriminator`, `variants` (`[{ value, label, model, fields, groups }]` in the written order, `model` the closed schema, `fields` concrete), `present` |
 | `keyValue` | `property`, `label`, `description`, `control` — drawn from the existing controls, one row per entry |
 | `file` | `property`, `label`, `description`, `labels`, `display`, `multiple` (`true` for a list property, derived from the model, never written), `mediaTypes` and `maxBytes` (`null` where the field sets none) — drawn with the file control |
 

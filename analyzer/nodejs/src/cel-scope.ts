@@ -106,8 +106,8 @@ import {
   resolveContract,
   unansweredSchema,
   valueSchemaHostOf,
+  type ContractHost,
 } from "./invocation-contract.js";
-import type { ValueSchemaHost } from "./value-schema-slot.js";
 import { judgeWithoutShapes } from "./schema-validation.js";
 import {
   KERNEL_GLOBAL_NAMES,
@@ -1110,9 +1110,9 @@ export class CelScopeResolver {
   private readonly typedEnvironments: TypedEnvironments;
   private readonly siteContexts: SiteContexts;
   /** How a context annotation's subpath crosses reference slots, built on first use. */
-  private crossingHost: ValueSchemaHost | undefined;
+  private crossingHost: ContractHost | undefined;
   private contractScope: InputContractScope | undefined;
-  private readonly bodyReadings = new WeakMap<ResourceManifest, { readonly declarations: DeclarationRequests; readonly referenceHost: ValueSchemaHost }>();
+  private readonly bodyReadings = new WeakMap<ResourceManifest, { readonly declarations: DeclarationRequests; readonly referenceHost: ContractHost }>();
 
   /** Per-resource state, replaced at each `enterResource`. */
   private stepContext: Record<string, any> | undefined;
@@ -1193,14 +1193,14 @@ export class CelScopeResolver {
   /** How a context annotation's path crosses the reference sites of the
    *  declarations it walks — the host the typing and the declaration resolver
    *  both read through. */
-  get referenceHost(): ValueSchemaHost {
+  get referenceHost(): ContractHost {
     const { defs, aliases, scopes, declarations } = this.inputs;
     return (this.crossingHost ??= valueSchemaHostOf(analyzerContractScope(defs, aliases, scopes, declarations, judgeWithoutShapes)));
   }
 
   /** How a reference an entry of `definition`'s body holds is followed: to a
    *  sibling entry first, then as the defining module reads the name. */
-  private readingInBody(definition: ResourceManifest): { readonly declarations: DeclarationRequests; readonly referenceHost: ValueSchemaHost } {
+  private readingInBody(definition: ResourceManifest): { readonly declarations: DeclarationRequests; readonly referenceHost: ContractHost } {
     const known = this.bodyReadings.get(definition);
     if (known) return known;
     const { defs, aliases, scopes, declarations: outer } = this.inputs;

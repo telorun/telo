@@ -1,7 +1,7 @@
 /**
  * Typed values read out of a parsed page by CSS selectors: the extraction
- * `Html.Extraction` runs, and what a module holding an extraction's evaluated
- * `fields` runs through the `@telorun/html` code specifier.
+ * `Html.Extraction` runs, over a parsed page or, through `html-extraction.ts`,
+ * over a document's bytes.
  */
 import { InvokeError, type UrlValue } from "@telorun/sdk";
 import { toText } from "hast-util-to-text";
@@ -26,22 +26,23 @@ export interface Field {
   readonly fields?: Readonly<Record<string, Field>>;
 }
 
-/** An extraction resource as its controller holds it: the fields it was
- *  declared with, evaluated. */
-export interface ExtractionInstance {
-  readonly fields: Readonly<Record<string, Field>>;
+/** The field a failure thrown here is about: its dotted path and its selector as written. */
+export interface FieldFailure {
+  readonly field: string;
+  readonly selector: string;
 }
 
-/** Whether `value` is an extraction instance — an object holding a `fields`
- *  map whose every entry names a `selector` — recognised by that shape, never
- *  by its class. */
-export function isExtraction(value: unknown): value is ExtractionInstance {
-  if (!value || typeof value !== "object") return false;
-  const fields = (value as { fields?: unknown }).fields;
-  if (!fields || typeof fields !== "object" || Array.isArray(fields)) return false;
-  return Object.values(fields).every(
-    (field) => !!field && typeof field === "object" && typeof (field as { selector?: unknown }).selector === "string",
-  );
+const failures = new WeakMap<InvokeError, FieldFailure>();
+
+/** What `error` says about a field, when this extraction threw it; else undefined. */
+export function fieldFailureOf(error: unknown): FieldFailure | undefined {
+  return error instanceof InvokeError ? failures.get(error) : undefined;
+}
+
+function fieldError(code: string, message: string, data: { field: string; [key: string]: unknown }, field: Field): InvokeError {
+  const error = new InvokeError(code, message, data);
+  failures.set(error, { field: data.field, selector: field.selector });
+  return error;
 }
 
 /** The page indexed for matching, as hast for the text rendering, and the
@@ -79,10 +80,11 @@ function valueOf(field: Field, path: string, node: ElementNode, tree: Tree, labe
     case "html": {
       const problem = findUnserializableIn(node, pathOf(tree, node));
       if (problem) {
-        throw new InvokeError(
+        throw fieldError(
           "ERR_HTML_NOT_SERIALIZABLE",
           `${label}field '${path}' reads markup, but ${problem.path} cannot be written as markup that reads back unchanged — ${problem.reason}.`,
           { field: path, path: problem.path },
+          field,
         );
       }
       return serializeNode(node, undefined);
@@ -94,12 +96,13 @@ function valueOf(field: Field, path: string, node: ElementNode, tree: Tree, labe
       const written = node.attrs[field.attr!]!;
       const resolved = resolveReference(written.trim(), tree.baseUrl);
       if (resolved !== undefined) return resolved;
-      throw new InvokeError(
+      throw fieldError(
         "ERR_HTML_FIELD_CONVERSION",
         `${label}field '${path}' read ${JSON.stringify(written)} from '${field.attr}', which is not a URL${
           tree.baseUrl === undefined ? " (the document has no base URL to resolve it against)" : ""
         }.`,
         { field: path, text: written },
+        field,
       );
     }
     case "number":
@@ -112,12 +115,13 @@ function valueOf(field: Field, path: string, node: ElementNode, tree: Tree, labe
           ? Number(whole)
           : whole;
       }
-      throw new InvokeError(
+      throw fieldError(
         "ERR_HTML_FIELD_CONVERSION",
         `${label}field '${path}' matched ${JSON.stringify(text)}, which is not ${
           field.type === "number" ? "a number" : "an integer"
         }.`,
         { field: path, text },
+        field,
       );
     }
     default:
@@ -135,7 +139,7 @@ function extractField(field: Field, path: string, scope: Scope, tree: Tree, labe
   const value = matches.length > 0 ? one(matches[0]!) : undefined;
   if (value !== undefined) return value;
   if (field.nullable) return null;
-  throw new InvokeError(
+  throw fieldError(
     "ERR_HTML_FIELD_MISSING",
     `${label}field '${path}' (selector ${JSON.stringify(field.selector)}) matched ${
       field.type === "attr" && matches.length > 0
@@ -143,6 +147,7 @@ function extractField(field: Field, path: string, scope: Scope, tree: Tree, labe
         : "nothing"
     }. Declare it 'nullable: true' when it may be absent.`,
     { field: path },
+    field,
   );
 }
 

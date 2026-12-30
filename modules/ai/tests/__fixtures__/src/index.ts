@@ -8,3 +8,4 @@ export * as StreamCollectorController from "./stream-collector-controller.js";
 export * as EchoToolProviderController from "./echo-tool-provider-controller.js";
 export * as StubbornToolController from "./stubborn-tool-controller.js";
 export * as EchoRequestsController from "./echo-requests-controller.js";
+export * as AiPromptModelController from "./ai-prompt-model-controller.js";

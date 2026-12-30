@@ -6,14 +6,19 @@ const SNIFF_BYTES = 256;
 
 export type XmlContent = string | Uint8Array | AsyncIterable<unknown>;
 
-/** The decoder for a document's bytes: a byte-order mark, else the prolog's `encoding`, else UTF-8. */
-function decoderFor(head: Uint8Array): TextDecoder {
+/**
+ * The decoder for a document's bytes: a byte-order mark, else the charset declared
+ * for the content, else the prolog's `encoding`, else UTF-8 (RFC 7303).
+ */
+function decoderFor(head: Uint8Array, charset?: string): TextDecoder {
   let label = "utf-8";
   if (head[0] === 0xfe && head[1] === 0xff) label = "utf-16be";
   else if (head[0] === 0xff && head[1] === 0xfe) label = "utf-16le";
+  else if (head[0] === 0xef && head[1] === 0xbb && head[2] === 0xbf) label = "utf-8";
+  else if (charset !== undefined) label = charset;
   else if (head[0] === 0x00 && head[1] === 0x3c) label = "utf-16be";
   else if (head[0] === 0x3c && head[1] === 0x00) label = "utf-16le";
-  else if (!(head[0] === 0xef && head[1] === 0xbb && head[2] === 0xbf)) {
+  else {
     const prolog = /^<\?xml[^>]*?encoding\s*=\s*["']([A-Za-z][\w.-]*)["']/.exec(
       new TextDecoder("latin1").decode(head.subarray(0, SNIFF_BYTES)),
     );
@@ -43,8 +48,15 @@ function bytesOf(chunk: unknown): Uint8Array {
   throw xmlError("ERR_INPUT_INVALID", "`content` is a stream whose chunk is not bytes.");
 }
 
-/** The document's text in bounded slices, refusing past `maxBytes` (bytes read, for a string its UTF-8 size). */
-export async function* textSlices(content: unknown, maxBytes: number | undefined): AsyncGenerator<string> {
+/**
+ * The document's text in bounded slices, refusing past `maxBytes` (bytes read, for
+ * a string its UTF-8 size). `charset` is the one declared for bytes held whole.
+ */
+export async function* textSlices(
+  content: unknown,
+  maxBytes: number | undefined,
+  charset?: string,
+): AsyncGenerator<string> {
   if (typeof content === "string") {
     if (maxBytes !== undefined && Buffer.byteLength(content, "utf8") > maxBytes) throw tooLarge(maxBytes);
     yield* slices(content);
@@ -64,7 +76,7 @@ export async function* textSlices(content: unknown, maxBytes: number | undefined
   };
   if (content instanceof Uint8Array) {
     count(content);
-    yield* slices(decode(decoderFor(content), content, true));
+    yield* slices(decode(decoderFor(content, charset), content, true));
     return;
   }
   if (!isChunkSource(content)) {

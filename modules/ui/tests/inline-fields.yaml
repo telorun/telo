@@ -165,6 +165,7 @@ steps:
           labels: []
           field:
             type: input
+            allowBlank: false
             property: blocked
             label: { text: Blocked as written, context: null, lang: und, computed: false }
             description: null
@@ -179,6 +180,7 @@ steps:
           style: { by: { expression: row.blocked, chain: { root: row, path: [blocked] } }, cases: { "true": muted } }
           field:
             type: input
+            allowBlank: false
             property: priority
             label: { text: Priority as written, context: null, lang: und, computed: false }
             description: null
@@ -191,6 +193,7 @@ steps:
       actual: !cel "steps.cards.result.node.layout.fields"
       expected:
         - type: input
+          allowBlank: false
           property: blocked
           label: { text: Blocked as written, context: null, lang: und, computed: false }
           description: null

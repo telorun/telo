@@ -1,0 +1,27 @@
+kind: Telo.Application
+metadata: { name: BasedApp }
+imports: { PageKinds: ../../kinds, Derived: ../../derived }
+---
+kind: Derived.Mapped
+metadata: { name: mapped }
+columns: { price: { as: text } }
+---
+kind: Derived.Bare
+metadata: { name: bare }
+heading: Books
+---
+# Typed by the child's own entries, never by what its base maps them onto.
+kind: PageKinds.Pager
+metadata: { name: projecting }
+pageTypes:
+  - { extract: { kind: Derived.Mapped, columns: { price: { as: text } } }, links: !cel "[record.price, record.mapped]" }
+  - { extract: !ref mapped, links: !cel "[record.price, record.mapped]" }
+---
+# No projection to type the answer: refused where the extraction is declared.
+kind: PageKinds.Pager
+metadata: { name: bareInline }
+pageTypes: [{ extract: { kind: Derived.Bare, heading: Books }, links: !cel "[record.title]" }]
+---
+kind: PageKinds.Pager
+metadata: { name: bareNamed }
+pageTypes: [{ extract: !ref bare, links: !cel "[record.title]" }]

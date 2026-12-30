@@ -1,4 +1,4 @@
-//! `x-telo-ref` `outputTo: { slot, member, from? }` — a reference slot whose target's output the
+//! `x-telo-ref` `outputTo: { slot, member, from?, alsoReadBy? }` — a reference slot whose target's output the
 //! declaring resource hands to the target of a sibling slot. A PARTIAL twin of
 //! `../../nodejs/src/output-to-slot.ts`: the annotation's own form (`outputToProblems`,
 //! `X_TELO_REF_INVALID_OUTPUT_TO`), the sibling path read through what the caller gives it — a
@@ -10,7 +10,8 @@ use std::collections::HashSet;
 use serde_json::Value;
 
 use crate::completed_when_slot::FollowSibling;
-use crate::ref_slot::{is_json_pointer, is_ref_slot, read_output_to};
+use crate::manifest_navigation::property_schemas;
+use crate::ref_slot::{is_json_pointer, is_ref_slot, is_sibling_pointer, read_output_to, RefOutputTo};
 use crate::schema_error_report::json_stringify;
 use crate::schema_reference::follow_schema_references;
 
@@ -49,30 +50,62 @@ fn carriers<'v>(node: &'v Value, path: &str) -> Vec<(&'v serde_json::Map<String,
 /// How a message writes an `outputTo` value.
 fn written(value: &Value) -> String {
     match read_output_to(value) {
-        Some(output_to) => match &output_to.from {
-            Some(from) => format!("{{ slot: {}, member: {}, from: {from} }}", output_to.slot, output_to.member),
-            None => format!("{{ slot: {}, member: {} }}", output_to.slot, output_to.member),
-        },
+        Some(output_to) => {
+            let optional: String = [("from", &output_to.from), ("alsoReadBy", &output_to.also_read_by)]
+                .into_iter()
+                .filter_map(|(key, value)| value.as_ref().map(|value| format!(", {key}: {value}")))
+                .collect();
+            format!("{{ slot: {}, member: {}{optional} }}", output_to.slot, output_to.member)
+        }
         None => json_stringify(Some(value)),
     }
 }
 
-/// An `outputTo` whose `slot` and `member` read but whose `from` is no JSON Pointer.
-fn malformed_from(value: &Value) -> bool {
-    let Some(object) = value.as_object() else { return false };
-    let Some(from) = object.get("from") else { return false };
-    if from.as_str().is_some_and(is_json_pointer) {
-        return false;
+/// What refuses an `outputTo` whose `slot` and `member` read but whose `from` or `alsoReadBy` is
+/// no JSON Pointer.
+fn malformed_pointer(value: &Value) -> Option<String> {
+    let mut rest = value.as_object()?.clone();
+    let from = rest.shift_remove("from");
+    let also_read_by = rest.shift_remove("alsoReadBy");
+    read_output_to(&Value::Object(rest))?;
+    if let Some(from) = from.filter(|from| !from.as_str().is_some_and(is_json_pointer)) {
+        return Some(format!(
+            "its 'from' {} is no JSON Pointer into the source's output: write one as '/items', or leave 'from' out to hand over the whole output",
+            json_stringify(Some(&from))
+        ));
     }
-    let mut rest = object.clone();
-    rest.shift_remove("from");
-    read_output_to(&Value::Object(rest)).is_some()
+    also_read_by.filter(|pointer| !pointer.as_str().is_some_and(is_sibling_pointer)).map(|pointer| {
+        format!(
+            "its 'alsoReadBy' {} is no JSON Pointer to a sibling field: write one as '/links', or leave 'alsoReadBy' out where no other field reads the output",
+            json_stringify(Some(&pointer))
+        )
+    })
+}
+
+const CONTEXT_REF_FROM: &str = "x-telo-context-ref-from";
+
+/// Whether `field`'s context types a binding from the sibling slot `key`.
+fn reads_slot(field: &Value, key: &str) -> bool {
+    let bindings = field.get("x-telo-context").and_then(|context| context.get("properties")).and_then(Value::as_object);
+    bindings.into_iter().flat_map(|bindings| bindings.values()).any(|binding| {
+        let paths: Vec<&str> = match binding.get(CONTEXT_REF_FROM) {
+            Some(Value::String(path)) => vec![path],
+            Some(Value::Array(paths)) => match paths.iter().map(Value::as_str).collect() {
+                Some(paths) => paths,
+                None => return false,
+            },
+            _ => return false,
+        };
+        // A path holding an empty segment is malformed, and with it the whole value.
+        !paths.iter().any(|path| path.split('/').any(str::is_empty)) && paths.iter().any(|path| path.split('/').next() == Some(key))
+    })
 }
 
 /// Every misdirected `outputTo` of one schema document: a value that is not `{ slot, member }`
 /// with a JSON Pointer and a member name (or carries another key), a pointer naming nothing in
 /// the object enclosing the slot, naming the slot itself, or naming a field that is no reference
-/// slot. `name` names the document in each message, `at` the schema's path in it.
+/// slot; an `alsoReadBy` naming nothing, the slot itself or the `slot` target, or a field whose
+/// context types no binding from this slot. `name` names the document in each message, `at` the schema's path in it.
 pub fn output_to_problems<'a>(schema: &'a Value, name: &str, at: &str, follow: &FollowSibling<'_, 'a>) -> Vec<OutputToProblem> {
     if !schema.is_object() {
         return Vec::new();
@@ -93,18 +126,13 @@ pub fn output_to_problems<'a>(schema: &'a Value, name: &str, at: &str, follow: &
             });
         }
 
-        fn judge(&mut self, enclosing: &'a Value, slot: &'a Value, slot_path: &str) {
+        fn judge(&mut self, enclosing: &'a Value, slot: &'a Value, key: &str, slot_path: &str) {
             for (annotation, path) in carriers(slot, slot_path) {
                 let Some(value) = annotation.get("outputTo") else { continue };
                 let Some(output_to) = read_output_to(value) else {
-                    let reason = if malformed_from(value) {
-                        format!(
-                            "its 'from' {} is no JSON Pointer into the source's output: write one as '/items', or leave 'from' out to hand over the whole output",
-                            json_stringify(value.get("from"))
-                        )
-                    } else {
-                        "it must be '{ slot: <JSON Pointer to a sibling reference slot>, member: <input member>, from?: <JSON Pointer into the output> }', as '{ slot: /verifier, member: presentation }'; anything else reads as absent, so the output would feed nothing".to_string()
-                    };
+                    let reason = malformed_pointer(value).unwrap_or_else(|| {
+                        "it must be '{ slot: <JSON Pointer to a sibling reference slot>, member: <input member>, from?: <JSON Pointer into the output>, alsoReadBy?: <JSON Pointer to the sibling field reading the same output> }', as '{ slot: /verifier, member: presentation }'; anything else reads as absent, so the output would feed nothing".to_string()
+                    });
                     self.refuse(slot_path, &path, value, &reason);
                     continue;
                 };
@@ -112,15 +140,15 @@ pub fn output_to_problems<'a>(schema: &'a Value, name: &str, at: &str, follow: &
                     .as_object()
                     .into_iter()
                     .flat_map(|object| object.keys())
-                    .filter(|key| !matches!(key.as_str(), "slot" | "member" | "from"))
+                    .filter(|key| !matches!(key.as_str(), "slot" | "member" | "from" | "alsoReadBy"))
                     .map(|key| format!("'{key}'"))
                     .collect();
                 if !extra.is_empty() {
-                    self.refuse(slot_path, &path, value, &format!("it carries {}, and takes only 'slot', 'member' and 'from'", extra.join(", ")));
+                    self.refuse(slot_path, &path, value, &format!("it carries {}, and takes only 'slot', 'member', 'from' and 'alsoReadBy'", extra.join(", ")));
                     continue;
                 }
-                let Some(ends) = (self.follow)(enclosing, Some(self.document), &pointer_segments(&output_to.slot)) else { continue };
-                for target in ends {
+                let ends = (self.follow)(enclosing, Some(self.document), &pointer_segments(&output_to.slot));
+                for target in ends.into_iter().flatten() {
                     match target {
                         None => self.refuse(slot_path, &path, value, &format!("the object enclosing the slot declares nothing at '{}'", output_to.slot)),
                         Some(target) if std::ptr::eq(target, slot) => {
@@ -135,6 +163,36 @@ pub fn output_to_problems<'a>(schema: &'a Value, name: &str, at: &str, follow: &
                         Some(_) => {}
                     }
                 }
+                self.judge_also_read_by(enclosing, key, slot_path, &path, value, &output_to);
+            }
+        }
+
+        fn judge_also_read_by(&mut self, enclosing: &'a Value, key: &str, slot_path: &str, path: &str, value: &Value, output_to: &RefOutputTo) {
+            let Some(pointer) = &output_to.also_read_by else { return };
+            let segments = pointer_segments(pointer);
+            if segments.len() == 1 && segments[0] == key {
+                return self.refuse(slot_path, path, value, &format!("its 'alsoReadBy' '{pointer}' names the slot itself"));
+            }
+            if *pointer == output_to.slot {
+                let reason = format!("its 'alsoReadBy' '{pointer}' names the slot the output is handed to, which 'slot' already says");
+                return self.refuse(slot_path, path, value, &reason);
+            }
+            // A context may stand beside the reference a field is, which following drops.
+            if segments.len() == 1 && property_schemas(enclosing).iter().any(|(name, field)| *name == segments[0] && reads_slot(field, key)) {
+                return;
+            }
+            let Some(ends) = (self.follow)(enclosing, Some(self.document), &segments) else { return };
+            for field in ends {
+                match field {
+                    None => self.refuse(slot_path, path, value, &format!("the object enclosing the slot declares nothing at its 'alsoReadBy' '{pointer}'")),
+                    Some(field) if segments.len() > 1 || !reads_slot(field, key) => self.refuse(
+                        slot_path,
+                        path,
+                        value,
+                        &format!("its 'alsoReadBy' '{pointer}' reads nothing of the output: no binding of its 'x-telo-context' has an '{CONTEXT_REF_FROM}' starting at '{key}'"),
+                    ),
+                    Some(_) => {}
+                }
             }
         }
 
@@ -147,7 +205,7 @@ pub fn output_to_problems<'a>(schema: &'a Value, name: &str, at: &str, follow: &
                     // The slot is judged where its annotation is written.
                     if child.is_object() {
                         let (slot, _) = follow_schema_references(child, Some(self.document), None);
-                        self.judge(node, slot, &format!("{path}.properties.{key}"));
+                        self.judge(node, slot, key, &format!("{path}.properties.{key}"));
                     }
                 }
             }

@@ -145,7 +145,7 @@ with:
                     - message:
                         content: >-
                           {"maxDepth":3,"linkSelector":"main a[href]","linkFollow":null,"include":["/blog/"],"exclude":[],
-                          "pageTypes":[{"name":"article","urls":["/blog/[a-z]+"],"selector":"article","handler":"store"}],
+                          "pageTypes":[{"name":"article","urls":["/blog/[a-z]+"],"selector":"article","mediaTypes":[],"extraction":"html","namespaces":[],"links":null,"handler":"store"}],
                           "fields":[{"pageType":"article","name":"title","parent":null,"selector":"h1","type":"text","attr":null,"many":false,"nullable":false}]}
                       finish_reason: stop
                   usage: { prompt_tokens: 7, completion_tokens: 3, total_tokens: 10 }
@@ -231,7 +231,7 @@ steps:
         pageTypes:
           - name: article
             match: { urls: ["/blog/[a-z]+"], selector: article }
-            extract: { fields: { title: { selector: h1, type: text, many: false, nullable: false } } }
+            extract: { kind: Html.Extraction, fields: { title: { selector: h1, type: text, many: false, nullable: false } } }
             handler: store
         scope: { include: [/blog/] }
         issues: []

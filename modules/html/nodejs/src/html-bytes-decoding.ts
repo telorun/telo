@@ -1,3 +1,4 @@
+/// <reference path="./html-encoding-sniffer.d.ts" />
 /** Bytes → text, by the HTML encoding sniffing algorithm: a byte order mark,
  *  then the declared charset, then the `<meta>` prescan of the first 1024
  *  bytes, then UTF-8. Decoding never fails: bytes outside the encoding become

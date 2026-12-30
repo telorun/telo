@@ -108,7 +108,7 @@ steps:
       body:
         name: journal
         seeds: { urls: ["https://journal.acme.example/"] }
-        pageTypes: [{ name: post, extract: { fields: { title: { selector: h1, type: text } } }, handler: post }]
+        pageTypes: [{ name: post, extract: { kind: Html.Extraction, fields: { title: { selector: h1, type: text } } }, handler: post }]
   - name: badSelector
     invoke: !ref call
     inputs:
@@ -208,6 +208,22 @@ steps:
   - name: formatted
     invoke: !ref call
     inputs: { url: /json/format, method: POST, headers: { content-type: application/json }, body: { value: { instructions: Articles only. } } }
+  # This crawler lets no saved site send a body: refused at the form's field,
+  # in the definition and among a preview's requests.
+  - name: barredSeed
+    invoke: !ref call
+    inputs:
+      url: /sites
+      method: POST
+      headers: { content-type: application/json }
+      body: { name: search, seeds: { requests: [{ url: "https://search.acme.example/", body: { q: news } }] } }
+  - name: barredPreview
+    invoke: !ref call
+    inputs:
+      url: /sites/blog/previews
+      method: POST
+      headers: { content-type: application/json }
+      body: { requests: [{ url: "https://blog.acme.example/search", body: news }] }
   - { name: deleted, invoke: !ref call, inputs: { url: /sites/blog, method: DELETE } }
   - { name: gone, invoke: !ref call, inputs: { url: /sites/blog } }
   - name: verify
@@ -239,6 +255,8 @@ steps:
         noSite: !cel "[steps.noSite.result.status, steps.noSite.result.body.code, steps.noSite.result.body.data.issues.map(i, [i.pointer, i.keyword])]"
         handlers: !cel "[steps.handlers.result.body, steps.chosenHandlers.result.body, steps.credentials.result.body]"
         json: !cel "[steps.parsed.result.body, steps.unparsed.result.status, steps.unparsed.result.body.data.issues, steps.formatted.result.body.text]"
+        barredSeed: !cel "[steps.barredSeed.result.status, steps.barredSeed.result.body.data.issues.map(i, [i.pointer, i.params.code])]"
+        barredPreview: !cel "[steps.barredPreview.result.status, steps.barredPreview.result.body.data.issues.map(i, [i.pointer, i.params.code])]"
         deleted: !cel "[steps.deleted.result.status, steps.gone.result.status, steps.gone.result.body.code, steps.gone.result.body.detail]"
       expected:
         created: [201, '"1"', blog, 1, [draft]]
@@ -277,4 +295,6 @@ steps:
           - { rows: [], total: 0, next: null }
           - { rows: [], total: 0, next: null }
         json: [{ value: { instructions: Articles only. } }, 400, [{ pointer: /body/text, keyword: invalid, params: {} }], '{"instructions":"Articles only."}']
+        barredSeed: [400, [[/body/seeds/requests/0/body, CRAWL_REQUEST_BODY_NOT_ALLOWED]]]
+        barredPreview: [400, [[/body/requests/0/body, CRAWL_REQUEST_BODY_NOT_ALLOWED]]]
         deleted: [204, 404, ERR_CRAWL_SITE_NOT_FOUND, There is no site named blog. Check the name in the site list.]

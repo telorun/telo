@@ -763,7 +763,7 @@ import {
   type ImportersByModule,
 } from "./declared-definition.js";
 import { scopeHolds, valueSchemaSlots } from "./value-schema-slot.js";
-import { fieldPlace, pointerReads, READS_IDENTITY, READS_WHOLE, type ReadPlace, type Referent, type ReferentPlace, type ReferentReads } from "./read-place.js";
+import { fieldPlace, placeAt, pointerReads, READS_IDENTITY, READS_WHOLE, type ReadPlace, type Referent, type ReferentPlace, type ReferentReads } from "./read-place.js";
 import { valueDerivedSlot } from "./value-derived-contract.js";
 import { type SlotOrigin } from "./cel-slot-origin.js";
 import { unjudgedSchemaFindings, unreportedReferenceFindings, type UnresolvedSchemaReference } from "./schema-unjudged.js";
@@ -2728,6 +2728,20 @@ function feederPlaces(site: ReachSite | undefined, anchor: readonly (string | nu
   return out;
 }
 
+/** {@link feederPlaces}, and the fields their `alsoReadBy` name: what decides
+ *  whether the target must declare the member. */
+function memberReaderPlaces(site: ReachSite | undefined, anchor: readonly (string | number)[]): (string | number)[][] {
+  const out = feederPlaces(site, anchor);
+  for (const ref of site?.refs ?? []) {
+    for (const { alsoReadBy } of feedingSlots(ref)) {
+      if (alsoReadBy === undefined) continue;
+      const keys = [...placeAt(anchor.slice(0, -1), alsoReadBy)];
+      if (!out.some((known) => pathText(known) === pathText(keys))) out.push(keys);
+    }
+  }
+  return out;
+}
+
 /** The reference sites of `holder`, enumerated once per pass, by place. */
 function holderSites(
   holder: ResourceManifest,
@@ -2742,18 +2756,19 @@ function regionSiteAt(region: RelationRegion, anchor: readonly (string | number)
   return holderSites(region.holder as ResourceManifest, scope).at(path);
 }
 
-/** {@link anchorHolder}, with what each sibling feeding the slot at `anchor`
- *  holds beside it, read through the door. */
+/** {@link anchorHolder}, with what each sibling of the slot at `anchor` that
+ *  `placesOf` names holds beside it, read through the door. */
 function holderWithFeeders(
   identity: DeclarationIdentity,
   anchor: readonly (string | number)[],
   value: unknown,
   door: RelationDoor,
+  placesOf = feederPlaces,
 ): ResourceManifest {
   const holder = anchorHolder(identity, anchor, value);
   const path = pathText(anchor);
   const site = holderSites(holder, door).at(path);
-  const feeders = feederPlaces(site, anchor)
+  const feeders = placesOf(site, anchor)
     .map((keys) => ({ place: { at: keys, identities: new Map() }, content: door.place(keys) }))
     .filter((region) => region.content !== undefined);
   if (feeders.length === 0) return holder;
@@ -3679,6 +3694,7 @@ function bodySubjectReads(reads: RelationReads, subject: BodySubject, scope: Rel
         shapeOf: (ref) => scope.defs.shapeLookup(ref),
         definition: definition as Record<string, any> | undefined,
         projectionDeclarer: scope.defs.effectiveKindOf(definition)?.projectionDeclarer as Record<string, any> | undefined,
+        kindContractOf: (direction) => effectiveContractField(definition, rootDefResolver(scope), direction),
       };
       for (const place of reads(referent)) {
         // Whatever references a sibling inside the body is read with the body.
@@ -4635,13 +4651,13 @@ const RELATION_READERS: RelationReaderTable = guardedReaders({
     reads: (instance, region, scope) => {
       const target = dispatchTarget(region.valueAt(instance.anchor), instance.anchor, "inputType", scope);
       return {
-        places: feederPlaces(regionSiteAt(region, instance.anchor, scope), instance.anchor),
+        places: memberReaderPlaces(regionSiteAt(region, instance.anchor, scope), instance.anchor),
         scopes: true,
         ...(target ? { targets: [target] } : {}),
       };
     },
     judge: (instance, { identity, value, door }) => {
-      const holder = holderWithFeeders(identity, instance.anchor, value, door);
+      const holder = holderWithFeeders(identity, instance.anchor, value, door, memberReaderPlaces);
       const path = pathText(instance.anchor);
       const site = holderSites(holder, door).at(path);
       if (!site) return [];

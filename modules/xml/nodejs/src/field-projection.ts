@@ -1,9 +1,9 @@
-import { readUrlText, resolveUrl, type UrlValue } from "@telorun/sdk";
-import * as xpath from "xpath";
+import { InvokeError, readUrlText, resolveUrl, type UrlValue } from "@telorun/sdk";
 import { prefixesOf } from "./match-pattern.js";
 import { XML_NS } from "./sax-session.js";
 import { serializeNode } from "./serialize.js";
 import { readTimestamp } from "./timestamp.js";
+import * as xpath from "./xpath-engine.js";
 import {
   xmlError,
   ERR_XML_FIELD_CONVERSION,
@@ -37,6 +37,25 @@ interface CompiledField {
 export interface RecordContext {
   /** The base in force around the record element. */
   readonly base: UrlValue | undefined;
+}
+
+/** The field a failure thrown here is about: its dotted path and its select as written. */
+export interface FieldFailure {
+  readonly field: string;
+  readonly selector: string;
+}
+
+const failures = new WeakMap<InvokeError, FieldFailure>();
+
+/** What `error` says about a field, when a record read threw it; else undefined. */
+export function fieldFailureOf(error: unknown): FieldFailure | undefined {
+  return error instanceof InvokeError ? failures.get(error) : undefined;
+}
+
+function fieldError(field: CompiledField, code: string, message: string, data: Record<string, unknown>): InvokeError {
+  const error = xmlError(code, message, data);
+  failures.set(error, { field: field.path, selector: field.select });
+  return error;
 }
 
 const NUMBER = /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/;
@@ -119,7 +138,7 @@ export function extractRecord(
   label: string,
 ): Record<string, unknown> {
   const conversion = (field: CompiledField, text: string, what: string, extra = "") =>
-    xmlError(ERR_XML_FIELD_CONVERSION, `${label}: field '${field.path}' read ${JSON.stringify(text)}, which is not ${what}${extra}.`, { field: field.path, text });
+    fieldError(field, ERR_XML_FIELD_CONVERSION, `${label}: field '${field.path}' read ${JSON.stringify(text)}, which is not ${what}${extra}.`, { field: field.path, text });
 
   function valueOf(field: CompiledField, item: Item): unknown {
     const text = "scalar" in item ? item.scalar : (item.node.textContent ?? "");
@@ -175,7 +194,8 @@ export function extractRecord(
     if (field.many) return items.map(one);
     if (items.length > 0) return one(items[0]!);
     if (field.nullable) return null;
-    throw xmlError(
+    throw fieldError(
+      field,
       ERR_XML_FIELD_MISSING,
       `${label}: field '${field.path}' (select ${JSON.stringify(field.select)}) matched nothing. Declare it 'nullable: true' when it may be absent.`,
       { field: field.path },

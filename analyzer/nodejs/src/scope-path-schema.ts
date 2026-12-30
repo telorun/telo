@@ -23,7 +23,7 @@ import {
   getManifestItem,
   resolveContextAnnotations,
 } from "./validate-cel-context.js";
-import type { ValueSchemaHost } from "./value-schema-slot.js";
+import type { ContractHost } from "./invocation-contract.js";
 
 type Schema = Record<string, any>;
 
@@ -36,7 +36,7 @@ export interface ScopePathHost {
   readonly aliasesByModule?: ReadonlyMap<string, AliasResolver>;
   /** The declarations a reference the binding's typing follows is read from. */
   readonly declarations: DeclarationRequests;
-  readonly referenceHost?: ValueSchemaHost;
+  readonly referenceHost?: ContractHost;
 }
 
 const isSchema = (value: unknown): value is Schema =>

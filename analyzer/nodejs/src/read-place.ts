@@ -22,6 +22,9 @@ export interface Referent {
   /** The document declaring the kind's projection, nearest along `extends`
    *  (the registry's effective-kind answer). */
   readonly projectionDeclarer: Record<string, any> | undefined;
+  /** The contract field its kind declares for a direction, nearest along
+   *  `extends`. */
+  readonly kindContractOf: (direction: "inputType" | "outputType") => unknown;
 }
 
 /** A declaration referencing the one read, as a reporter reads it: a referent
@@ -130,6 +133,24 @@ export function fieldPlace(base: ReadKeys, field: unknown): ReadKeys | undefined
 /** Reads a declaration whole — for a reader whose verdict may depend on any of
  *  it. */
 export const READS_WHOLE: ReferentReads = () => [{ kind: "value", keys: [] }];
+
+/** The reads that follow a named shape into the shapes its content names. */
+const followingShapes = new WeakSet<ReferentReads>();
+
+/** `reads`, a named shape it meets held with every shape its content names,
+ *  onward — for a reader following a schema through its references. A reads
+ *  not marked so holds the shape alone, the ones it names being boundaries. */
+export function throughShapes(reads: ReferentReads): ReferentReads {
+  const marked: ReferentReads = (referent) => reads(referent);
+  followingShapes.add(marked);
+  return marked;
+}
+
+/** Whether `reads` is one {@link throughShapes} answers. */
+export const readsThroughShapes = (reads: ReferentReads): boolean => followingShapes.has(reads);
+
+/** {@link READS_WHOLE}, following a named shape into the shapes it names. */
+export const READS_WHOLE_THROUGH_SHAPES: ReferentReads = throughShapes(READS_WHOLE);
 
 /** Reads a declaration as its identity alone — for a reader whose verdict
  *  depends only on what is named: its kind, and a named shape, which is held

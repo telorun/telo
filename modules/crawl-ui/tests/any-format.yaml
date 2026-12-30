@@ -1,0 +1,198 @@
+kind: Telo.Application
+metadata:
+  name: CrawlUiAnyFormat
+  version: 1.0.0
+  description: >-
+    The site routes over a crawler letting saved sites send request bodies: an
+    API site with text and object bodies, JSON and XML extractions, media types
+    and links read back as written, an empty JSON pointer included; a text body written as JSON text and read
+    back as text; and a site stored before an extraction named its kind read as
+    HTML, saving what was read writing no revision.
+imports:
+  CrawlUi: ../
+  Stack:
+    source: ../../crawl/tests/__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  Crawl: ../../crawl
+  Sql: ../../sql
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_UI_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets: [!ref Stack.stack, !ref test]
+---
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-ui-any-format-' + uuidv4())"
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: TestBot
+timeout: 10s
+retry: { attempts: 0 }
+savedRequestBodies: true
+handlers:
+  article:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        required: [record, page]
+        properties:
+          record: { type: object, required: [title], properties: { title: { type: string } } }
+          page: { $ref: "telo:Crawl/Page" }
+    steps: []
+  page:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, required: [page], properties: { page: { $ref: "telo:Crawl/Page" } } }
+    steps: []
+---
+kind: CrawlUi.Api
+metadata: { name: crawlApi }
+crawler: !ref crawler
+---
+kind: HttpClient.Client
+metadata: { name: client }
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/api/crawl"
+---
+kind: HttpClient.Request
+metadata: { name: call }
+client: !ref client
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /api/crawl, mount: !ref crawlApi, authentication: { anonymous: allow } }]
+targets: [!ref server]
+steps:
+  - name: old
+    invoke: !ref call
+    inputs:
+      url: /sites
+      method: POST
+      headers: { content-type: application/json }
+      body:
+        name: blog
+        seeds: { urls: ["https://blog.acme.example/"] }
+        pageTypes: [{ name: post, extract: { kind: Html.Extraction, fields: { title: { selector: h1, type: text } } }, handler: article }]
+  # The revision as it was stored before an extraction named its kind.
+  - name: withoutKind
+    invoke: { kind: Sql.Command, connection: !ref Stack.db }
+    inputs: { sql: !sql "UPDATE crawl_sites SET doc = json_remove(doc, '$.pageTypes[0].extract.kind') WHERE row_kind = 'revision'" }
+  - { name: opened, invoke: !ref call, inputs: { url: /sites/blog } }
+  - name: resaved
+    invoke: !ref call
+    inputs:
+      url: /sites/blog
+      method: PATCH
+      headers: { content-type: application/merge-patch+json, if-match: '"1"' }
+      body: { pageTypes: !cel "steps.opened.result.body.definition.pageTypes" }
+  - name: api
+    invoke: !ref call
+    inputs:
+      url: /sites
+      method: POST
+      headers: { content-type: application/json }
+      body:
+        name: records
+        seeds:
+          requests:
+            - { url: "https://records.acme.example/graphql", body: { query: "{ news { title } }" } }
+            - { url: "https://records.acme.example/search", body: "phrase=budget", contentType: application/x-www-form-urlencoded }
+        pageTypes:
+          - name: list
+            match: { urls: ["/graphql$"], mediaTypes: [application/json] }
+            extract: { kind: Json.Extraction, fields: { ids: { pointer: /data/ids, type: text, many: true } } }
+            links: "record.ids.map(i, '/articles/' + i)"
+          - name: notices
+            match: { urls: ["/notices$"] }
+            extract:
+              kind: Xml.Extraction
+              namespaces: { n: "urn:acme:notices" }
+              fields: { articles: { select: /n:notices/n:notice/@article, type: text, many: true } }
+            links: "record.articles"
+          - { name: attachment, match: { mediaTypes: [application/pdf] }, handler: page }
+          - name: bare
+            match: { urls: ["/bare$"], mediaTypes: [application/json] }
+            extract:
+              kind: Json.Extraction
+              fields: { rows: { pointer: "", many: true, fields: { id: { pointer: /id, type: text } } } }
+            links: "record.rows.map(r, '/articles/' + r.id)"
+  - { name: readApi, invoke: !ref call, inputs: { url: /sites/records } }
+  # A list that is the document itself keeps its empty pointers, and saving what
+  # was read writes no revision.
+  - name: resavedApi
+    invoke: !ref call
+    inputs:
+      url: /sites/records
+      method: PATCH
+      headers: { content-type: application/merge-patch+json, if-match: '"1"' }
+      body: { pageTypes: !cel "steps.readApi.result.body.definition.pageTypes" }
+  - name: written
+    invoke: !ref call
+    inputs: { url: /json/format, method: POST, headers: { content-type: application/json }, body: { value: "phrase=budget" } }
+  - name: typed
+    invoke: !ref call
+    inputs:
+      url: /json/parse
+      method: POST
+      headers: { content-type: application/json }
+      body: { text: !cel "string(steps.written.result.body.text)" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        opened: !cel "steps.opened.result.body.definition.pageTypes[0].extract"
+        resaved: !cel "[steps.resaved.result.status, steps.resaved.result.headers.etag, steps.resaved.result.body.latestRevision]"
+        api: !cel "[steps.api.result.status, steps.readApi.result.body.definition.seeds, steps.readApi.result.body.definition.pageTypes]"
+        resavedApi: !cel >-
+          [steps.resavedApi.result.status, steps.resavedApi.result.headers.etag, steps.resavedApi.result.body.latestRevision,
+            steps.resavedApi.result.body.definition.pageTypes[3].extract.fields.rows.pointer,
+            steps.resavedApi.result.body.definition.pageTypes[3].extract.fields.rows.pointer == steps.readApi.result.body.definition.pageTypes[3].extract.fields.rows.pointer]
+        body: !cel "[steps.written.result.body.text, steps.typed.result.body.value]"
+      expected:
+        opened: { kind: Html.Extraction, fields: { title: { selector: h1, type: text, many: false, nullable: false } } }
+        resaved: [200, '"1"', 1]
+        api:
+          - 201
+          - requests:
+              - { url: "https://records.acme.example/graphql", body: { query: "{ news { title } }" } }
+              - { url: "https://records.acme.example/search", body: "phrase=budget", contentType: application/x-www-form-urlencoded }
+          - - name: list
+              match: { urls: ["/graphql$"], mediaTypes: [application/json] }
+              extract: { kind: Json.Extraction, fields: { ids: { pointer: /data/ids, type: text, many: true, nullable: false } } }
+              links: "record.ids.map(i, '/articles/' + i)"
+            - name: notices
+              match: { urls: ["/notices$"] }
+              extract:
+                kind: Xml.Extraction
+                namespaces: { n: "urn:acme:notices" }
+                fields: { articles: { select: /n:notices/n:notice/@article, type: text, many: true, nullable: false } }
+              links: "record.articles"
+            - { name: attachment, match: { mediaTypes: [application/pdf] }, handler: page }
+            - name: bare
+              match: { urls: ["/bare$"], mediaTypes: [application/json] }
+              extract:
+                kind: Json.Extraction
+                fields:
+                  rows: { pointer: "", many: true, nullable: false, fields: { id: { pointer: /id, type: text, many: false, nullable: false } } }
+              links: "record.rows.map(r, '/articles/' + r.id)"
+        resavedApi: [200, '"1"', 1, "", true]
+        body: ['"phrase=budget"', "phrase=budget"]

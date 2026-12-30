@@ -89,6 +89,8 @@ export function enclosingProperty(ref: ReachRef, pointer: string): EnclosedPrope
 export interface FedMember {
   readonly member: string;
   readonly from: string;
+  /** The sibling's `outputTo.alsoReadBy`. */
+  readonly alsoReadBy?: string;
 }
 
 /** The sibling slots of `ref`'s slot whose `x-telo-ref` `outputTo` names it,
@@ -108,7 +110,9 @@ export function feedingSlots(ref: ReachRef): FedMember[] {
         (typeof node.$ref === "string" ? readRefSlot(followSchemaReferences(node, ref.enclosingIn, ref.enclosingLookup).node) : undefined);
       const outputTo = slot?.outputTo;
       if (!outputTo || outputTo.slot !== `/${own.replace(/~/g, "~0").replace(/\//g, "~1")}`) continue;
-      if (!out.some((fed) => fed.member === outputTo.member && fed.from === key)) out.push({ member: outputTo.member, from: key });
+      if (!out.some((fed) => fed.member === outputTo.member && fed.from === key)) {
+        out.push({ member: outputTo.member, from: key, ...(outputTo.alsoReadBy !== undefined ? { alsoReadBy: outputTo.alsoReadBy } : {}) });
+      }
     }
   }
   return out;

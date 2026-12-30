@@ -761,7 +761,9 @@ function FormBody({
     const field = shown.find((each) => placeKey([each.property]) === place);
     // What the address holds was entered by nobody here, so what is wrong with it is said at once.
     const messages = [entry.errors[place] ?? (address.speaksOf(place.split("/")[0]!) ? entry.findings[place] : undefined)];
-    if (entry.touched(place) && !(field && unreadParsed(field))) for (const [name] of writes) messages.push(...(judged[name]?.byField[place] ?? []));
+    // A union's `anyOf` says nothing the findings nested in its chosen variant have not.
+    const explained = Object.keys(entry.findings).some((each) => each.startsWith(`${place}/`)) ? say("anyOf") : undefined;
+    if (entry.touched(place) && !(field && unreadParsed(field))) for (const [name] of writes) messages.push(...(judged[name]?.byField[place] ?? []).filter((message) => message !== explained));
     const distinct = [...new Set(messages.filter((message): message is string => message !== undefined))];
     if (distinct.length > 0) errors[place] = distinct.join(" ");
   }

@@ -1,0 +1,39 @@
+# An extraction kind of a module of its own, over a format `crawl` knows nothing of.
+kind: Telo.Library
+metadata:
+  name: Lines
+  version: 1.0.0
+  description: "Test fixture: reads typed fields out of a document of `name: value` lines."
+imports: { Codec: ../../../../codec }
+exports: { kinds: [Extraction] }
+---
+kind: Telo.Definition
+metadata: { name: Extraction, description: "Reads the named lines of a document of `name: value` lines." }
+extends: Codec.Extraction
+controllers: [pkg:telo/local/js?path=./nodejs/line-extraction.mjs&local_path=./nodejs/src/index.ts#Extraction]
+x-telo-schema-projection: { entries: /fields, key: type }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [content], properties: { content: { x-telo-type: Telo.Bytes } } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [fields]
+    properties: { fields: { x-telo-schema-projection-from: "" } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [fields]
+  properties:
+    fields:
+      type: object
+      minProperties: 1
+      additionalProperties:
+        type: object
+        additionalProperties: false
+        required: [line, type]
+        properties:
+          line: { type: string }
+          type: { type: string, enum: [text, integer], x-telo-schema-map: { text: { type: string }, integer: { type: integer } } }

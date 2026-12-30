@@ -1,0 +1,18 @@
+units:
+  analyzer: Fixed
+body: >-
+  A binding typed by `x-telo-context-ref-from`, a rule reading entries under a map, and
+  an input typed as a union of shapes are now checked as declared; a misspelling that
+  used to pass may be reported.
+
+
+  - `x-telo-context-ref-from` naming `outputType` / `inputType` reads the contract the
+  target's kind inherits along `extends`, schema projections included: a misspelled
+  member is `CEL_UNKNOWN_FIELD`.
+
+  - `x-telo-resource-rules` and `x-telo-referrer-rules` judge references held in a list
+  under a map key, where they were skipped with `RESOURCE_RULE_SKIPPED` or not run.
+
+  - An expression passed to an input whose type comes from `x-telo-value-schema-from`
+  and is a union of shapes is no longer refused as `CONTRACT_INPUTS_MISMATCH` when it
+  fits.

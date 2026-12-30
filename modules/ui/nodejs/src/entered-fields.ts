@@ -33,6 +33,7 @@ export const inputSpec = (name: string, property: JsonSchema | undefined): Field
   description: descriptionOf(property),
   labels: labelsOf(property),
   control: "auto",
+  allowBlank: false,
 });
 
 /** A bare property name's field where the property has a presented relation:

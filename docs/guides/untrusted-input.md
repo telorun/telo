@@ -270,6 +270,22 @@ Put `egress: [public]` on the `Http.Client` that fetches such URLs, as above.
 A client sends its `credential` to its own origins only (its `baseUrl` and the
 `credentialOrigins` you list), so a redirect to another site goes without it.
 
+### Request bodies of saved sites
+
+A [crawl site saved at run time](./crawling-websites.md#sites-saved-while-the-app-runs)
+can name a stored credential. If it could also send a request body, whoever
+edits sites could write to that API with your credential. So a saved site, a
+preview and a proposal send no body unless the crawler sets
+`savedRequestBodies: true`.
+
+- Leave it off unless saved sites must read an API that takes a body, such as
+  GraphQL.
+- With it on, a saved site's `links` post only to the addresses its own
+  `seeds.requests` name. A proposal cannot change `seeds`, so the caller decides
+  where a model may post.
+- A model, or an editor, can still write a GraphQL mutation to an address already
+  seeded. Give such a site a read-only credential.
+
 ## 4. Prompt injection
 
 A model reads one stream of text. Nothing in it separates your instructions from
@@ -512,6 +528,8 @@ a cell as if a person had typed it, so a formula runs.
    what writes or sends on a person, and keep untrusted text out of `system`.
 5. Leave `neutralizeFormulas` on for a file a person opens.
 6. Give no secret a default.
+7. Leave `savedRequestBodies` off unless saved sites must post, and give a site
+   that posts a read-only credential.
 
 See [Security & supply chain](../deploy/security.md) for what Telo does and does not
 isolate, and [Catching errors early](./static-analysis.md) for how `telo check`

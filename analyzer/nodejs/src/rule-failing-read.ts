@@ -28,6 +28,8 @@ export interface DeclarationTyping {
   schemaOf(declaration: Record<string, unknown>): { schema: Schema; module: string | undefined } | undefined;
   shapeOf(ref: string, module: string | undefined): { schema: Schema; module: string | undefined } | undefined;
   refusedByOwnKeywords(node: Schema, value: unknown): boolean;
+  /** Whether a declaration of `kind`, as a binding spells it, declares a shape. */
+  isType(kind: string): boolean;
 }
 
 /** A schema node with the document its local references resolve in, or several

@@ -53,6 +53,8 @@ import { PREPARED_LIMIT_EXCEEDED, type PreparedLimit } from "./declaration-text.
 import { groupByProblems, RuleGroupExhausted, RuleGroupFailure, RuleGroups } from "./rule-group.js";
 import type { DiagnosticFix } from "./types.js";
 import { RefusedDataReader, typedAncestors, typedWithin, type DeclarationTyping, type RuleRoot } from "./rule-failing-read.js";
+import { RuleShapeViews } from "./rule-shape-view.js";
+import { isUnanswered } from "./schema-comparison.js";
 import { readRefSlot, REF_USES, isRefUse } from "./ref-slot.js";
 import type { ReachAnchor } from "./reachable-walk.js";
 import { manifestDeclarationKey, markDeclarationIdentity } from "./rule-binding-marks.js";
@@ -846,12 +848,13 @@ export function evaluateResourceRules(
   const findings: ResourceRuleFinding[] = [];
   // In a judgement of the resource, the meter all its rules share.
   const ruleCost = judgementRuleCost(manifest);
+  const shapes = typing && new RuleShapeViews(typing);
 
   for (const rule of rules) {
     // One meter for the whole subject loop: spending it stops the loop.
     const costBudget = ruleCost ? ruleCost.meter() : ruleCostBudget();
     if (!costBudget) break;
-    const bound = resolvedRuleView(manifest, rule.resolve, binder, kind, rule.kinds !== undefined);
+    const bound = resolvedRuleView(manifest, rule.resolve, binder, kind, rule.kinds !== undefined, shapes);
     if (!bound.ok) {
       findings.push({ kind: "unbound", rule, failure: bound.failure });
       continue;
@@ -1024,6 +1027,7 @@ export function evaluateResourceRules(
         dynamic ??= findDynamic(scope);
         if (dynamic === undefined) held = parsed(scope, costBudget);
       } catch (err) {
+        if (isUnanswered(err)) throw err;
         if (exhaustedRuleBudget(err)) {
           exhaustedAt = subject.path;
           break;
@@ -1075,7 +1079,9 @@ export function evaluateResourceRules(
 
 /**
  * `self` as a rule reads it: the manifest, with each `resolve:` slot replaced by
- * the declarations it references. A copy along the replaced paths only.
+ * the declarations it references. A copy along the replaced paths only. The
+ * schema of a declaration it reaches that declares a shape is read through the
+ * shapes it names (`rule-shape-view.ts`).
  *
  * **A pointer that resolves to nothing contributes nothing.** The field stays
  * ABSENT in the rewritten subject rather than appearing as a key holding
@@ -1094,10 +1100,12 @@ export function resolvedRuleView(
   kind: string,
   /** Whether the rule asks what kind it reached (`kinds:`). */
   asksKind: boolean,
+  shapes?: RuleShapeViews,
 ): { ok: true; self: Record<string, unknown> } | { ok: false; failure: PeerBindingFailure } {
   let self = (binder?.view(manifest) ?? manifest) as unknown as Record<string, unknown>;
   const written = self;
-  for (const pointer of (resolve ?? []).flatMap((each) => resolvePointersIn(written, each) ?? [each])) {
+  const pointers = (resolve ?? []).flatMap((each) => resolvePointersIn(written, each) ?? [each]);
+  for (const pointer of pointers) {
     if (!binder) return { ok: false, failure: { reason: "unknown-shape", at: pointer } };
     // A pointer may continue past a reference into what it names, a hop at a
     // time, and range over a collection with `*`.
@@ -1105,7 +1113,7 @@ export function resolvedRuleView(
     if (!resolved.ok) return resolved;
     self = resolved.view;
   }
-  return { ok: true, self };
+  return { ok: true, self: shapes ? shapes.along(self, pointers) : self };
 }
 
 /** Whether a rule found anything to iterate on this resource — the input to the

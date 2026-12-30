@@ -1,8 +1,9 @@
 import type { InvokeContext, UrlValue } from "@telorun/sdk";
-import type { Field } from "@telorun/html";
+import type { Extraction } from "@telorun/codec";
 import type { HttpClient } from "@telorun/http-client";
 import type { CrawlScope } from "./crawl-scope.js";
 import type { PageCost } from "./page-cost.js";
+import type { RequestContent } from "./request-body.js";
 
 type Dispatch = (inputs: Record<string, unknown>, invokeCtx?: InvokeContext) => Promise<unknown>;
 
@@ -36,17 +37,32 @@ export interface PreparedRender {
   readonly call: Dispatch;
 }
 
+/** A request with a body a run starts from: what is sent, and the body as the site writes it. */
+export interface SeedRequest {
+  readonly url: UrlValue;
+  readonly content: RequestContent;
+  readonly written: unknown;
+}
+
 /** A page type as a run works it. */
 export interface PreparedPageType {
   readonly name: string;
   /** Whether one of `match.urls` matches the page's URL; true when none is declared. */
   matchesUrl(url: string): boolean;
+  /** Whether `match.urls` is written, so the page type also asks for its types. */
+  readonly asksForTypes: boolean;
+  /** The media types or ranges it reads: `match.mediaTypes`, else its extraction's, else HTML's. */
+  readonly mediaTypes: readonly string[];
   /** `match.selector`: an element of the page must match it. */
   readonly selector: string | undefined;
   /** The `match.when` condition over `page`; true when none is declared. */
   when(page: Record<string, unknown>, cost: PageCost): boolean;
-  /** The extraction's evaluated fields, when the page type extracts. */
-  readonly fields: Readonly<Record<string, Field>> | undefined;
+  /** What reads a matching page's fields, when the page type extracts. */
+  readonly extraction: Extraction | undefined;
+  /** The page type's `links` over `page` and `record`, as evaluated; undefined when it writes none. */
+  readonly links:
+    | ((page: Record<string, unknown>, record: Readonly<Record<string, unknown>> | undefined, cost: PageCost) => unknown)
+    | undefined;
   /** The handler as a failure names it: the resource's name for a declared site, its key for a saved one. */
   readonly handlerName: string | undefined;
   /** Hands a matching page to the handler, when the page type has one. */
@@ -57,6 +73,8 @@ export interface PreparedPageType {
 export interface PreparedSite {
   readonly name: string;
   readonly seeds: readonly UrlValue[];
+  /** `seeds.requests`: the requests with a body a run starts from too. */
+  readonly requests: readonly SeedRequest[];
   readonly sitemaps: readonly UrlValue[];
   readonly sitemapsFromRobots: boolean;
   readonly scope: CrawlScope;
@@ -76,6 +94,8 @@ export interface PreparedSite {
   readonly render: PreparedRender | undefined;
   /** The site's link filter, when it names one. */
   readonly filter: PreparedLinkFilter | undefined;
+  /** Whether `links` may send a body to `url`: a saved site only to an address a seed request names, the query aside. */
+  mayPost(url: UrlValue, normalize: (url: UrlValue) => UrlValue): boolean;
   /** The `links.follow` condition; true when none is declared. */
   follow(link: UrlValue, page: Record<string, unknown>, pageType: string | null, cost: PageCost): boolean;
 }

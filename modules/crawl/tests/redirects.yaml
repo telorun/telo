@@ -6,11 +6,15 @@ metadata:
     A redirect is not followed inline: the redirecting page is recorded as
     redirected and its target becomes a frontier entry, fetched once when in scope
     and never when out of it; a redirect loop ends because a URL is crawled once.
+    A request with a body answered 303 continues as a GET, and one answered 307
+    repeats its body; a site may start from such requests alone. A repeated body
+    that no longer fits the frontier fails the redirecting page at once.
 imports:
   Crawl: ../
   Stack:
     source: ./__fixtures__/memory-stack
     needs: { store: !ref stateDir }
+  Queue: ../../queue-sqlite
   SQLite: ../../sqlite
   Sql: ../../sql
   Server: ../../http-server
@@ -52,7 +56,7 @@ columns:
 kind: SQLite.Schema
 metadata: { name: appSchema }
 connection: !ref db
-tables: [!ref pages, !ref requests]
+tables: [!ref pages, !ref requests, !ref narrowTable]
 ---
 # Records every request one of the two servers answers, robots.txt included.
 kind: Telo.Sequence
@@ -120,6 +124,50 @@ pageTypes:
             url: !cel "inputs.page.url.path"
             referrer: !cel "inputs.page.referrer == null ? '' : inputs.page.referrer.path"
 ---
+kind: Crawl.Site
+metadata: { name: posts }
+crawler: !ref crawler
+name: posts
+seeds:
+  requests:
+    - { url: !interpolate "http://127.0.0.1:${{ ports.http }}/see-other", body: { q: 1 } }
+    - { url: !interpolate "http://127.0.0.1:${{ ports.http }}/temporary", body: { q: 2 } }
+---
+# A frontier taking little more than the seed, which its redirect's longer
+# address takes the message over.
+kind: Queue.Table
+metadata: { name: narrowTable }
+table: narrow_frontier
+---
+kind: Queue.Queue
+metadata: { name: narrowFrontier }
+connection: !ref db
+schema: !ref appSchema
+table: !ref narrowTable
+name: narrow
+retention: 1d
+maxMessageBytes: 2000
+messageType: !ref Crawl.FrontierEntry
+---
+kind: Crawl.Crawler
+metadata: { name: narrow }
+name: narrow
+frontier: !ref narrowFrontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: TestBot
+politeness: { delay: 0s }
+timeout: 10s
+retry: { attempts: 2, initialDelay: 10ms }
+---
+kind: Crawl.Site
+metadata: { name: oversized }
+crawler: !ref narrow
+name: oversized
+seeds:
+  requests:
+    - { url: !interpolate "http://127.0.0.1:${{ ports.http }}/longer", body: { q: 3 } }
+---
 kind: Crawl.CrawlSite
 metadata: { name: crawl }
 crawler: !ref crawler
@@ -149,6 +197,24 @@ with:
         returns:
           - status: 200
             content: { text/html: { body: "<html><body>landed</body></html>" } }
+      - request: { path: /see-other, method: POST }
+        returns: [{ status: 303, headers: { Location: /answer } }]
+      - request: { path: /temporary, method: POST }
+        returns: [{ status: 307, headers: { Location: /moved-here } }]
+      - request: { path: /longer, method: POST }
+        handler: !ref hit
+        inputs: { server: narrow, path: POST /longer }
+        returns:
+          - status: 307
+            headers: { Location: !cel "'/' + range(2000).map(i, 'a').join('')" }
+      - request: { path: /answer, method: GET }
+        handler: !ref hit
+        inputs: { server: site, path: GET /answer }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body>answer</body></html>" } } }]
+      - request: { path: /moved-here, method: POST, schema: { body: { type: object, additionalProperties: true } } }
+        handler: !ref hit
+        inputs: { server: site, path: !interpolate "POST /moved-here ${{ json(request.body) }}" }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body>moved</body></html>" } } }]
       - request: { path: /loop1, method: GET }
         returns:
           - { status: 307, headers: { Location: /loop2 } }
@@ -183,6 +249,23 @@ steps:
   - name: crawl
     invoke: !ref crawl
     inputs: { name: local }
+  - name: posted
+    invoke: !ref crawl
+    inputs: { name: posts }
+  - name: tooLong
+    invoke: { kind: Crawl.CrawlSite, crawler: !ref narrow }
+    inputs: { name: oversized }
+  - name: tooLongRun
+    invoke: { kind: Crawl.GetRun, crawler: !ref narrow }
+    inputs: { name: oversized, run: !cel "steps.tooLong.result.run" }
+  - name: tooLongRequests
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs:
+      sql: !sql "SELECT path FROM requests WHERE server = 'narrow'"
+  - name: followed
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs:
+      sql: !sql "SELECT path FROM requests WHERE server = 'site' ORDER BY path"
   - name: handled
     invoke: { kind: Sql.Query, connection: !ref db }
     inputs:
@@ -199,6 +282,12 @@ steps:
         otherRequests: !cel "steps.otherRequests.result.rows"
         redirected: !cel "steps.crawl.result.redirected"
         handled: !cel "steps.crawl.result.handled"
+        followed: !cel "steps.followed.result.rows.map(r, r.path)"
+        posts: !cel "[steps.posted.result.redirected, steps.posted.result.handled]"
+        tooLong: !cel "[steps.tooLong.result.failed, size(steps.tooLongRun.result.failures)]"
+        cause: !cel "steps.tooLongRun.result.failures.map(f, [f.code, f.causeCode])"
+        page: !cel "steps.tooLongRun.result.failures[0].examples[0].url.split(string(ports.http))[1]"
+        narrowRequests: !cel "steps.tooLongRequests.result.rows.map(r, r.path)"
       expected:
         pages:
           - { url: /, referrer: "", deliveries: 1 }
@@ -206,6 +295,12 @@ steps:
         otherRequests: []
         redirected: 4
         handled: 2
+        followed: [GET /answer, 'POST /moved-here {"q":2}']
+        posts: [2, 2]
+        tooLong: [1, 1]
+        cause: [[ERR_CRAWL_HANDLER_FAILED, ERR_QUEUE_MESSAGE_TOO_LARGE]]
+        page: /longer
+        narrowRequests: [POST /longer]
 ---
 # A directory of its own per execution, for the SQLite stack's ready store.
 kind: Telo.DurableDirectory

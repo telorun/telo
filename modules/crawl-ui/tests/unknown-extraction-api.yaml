@@ -1,0 +1,152 @@
+kind: Telo.Application
+metadata:
+  name: CrawlUiUnknownExtractionApi
+  version: 1.0.0
+  description: >-
+    A site whose stored extraction is of a kind the crawler does not know is read
+    over the routes as unreadable with that value as stored and listed invalid,
+    and the site's edit form starts from that value;
+    a patch of another member and a preview are refused at that kind, storing
+    nothing, and a patch replacing the page types saves, the schedule kept.
+imports:
+  CrawlUi: ../
+  UiReact: ../../ui-react
+  Crawl: ../../crawl
+  Stack:
+    source: ../../crawl/tests/__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  Sql: ../../sql
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_UI_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref Stack.stack
+  - !ref test
+---
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-ui-unknown-' + uuidv4())"
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: TestBot
+timeout: 10s
+retry: { attempts: 0 }
+handlers:
+  article:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        required: [record, page]
+        properties:
+          record: { type: object, required: [title], properties: { title: { type: string } } }
+          page: { $ref: "telo:Crawl/Page" }
+    steps: []
+---
+kind: CrawlUi.Api
+metadata: { name: crawlApi }
+crawler: !ref crawler
+---
+kind: CrawlUi.SiteManager
+metadata: { name: screens }
+api: !ref crawlApi
+basePath: /api/crawl
+---
+kind: UiReact.App
+metadata: { name: app }
+title: Sites
+theme: !ref UiReact.defaultTheme
+router: !ref screens
+---
+kind: HttpClient.Client
+metadata: { name: client }
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/api/crawl"
+throwOnHttpError: false
+# A hang guard, not a timing expectation: saving a site judges its definition,
+# which takes seconds on a loaded runner, past the client's 10 s default.
+timeout: 120000
+---
+kind: HttpClient.Request
+metadata: { name: call }
+client: !ref client
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts:
+      - { path: /api/crawl, mount: !ref crawlApi, authentication: { anonymous: allow } }
+      - { path: /, mount: !ref app, authentication: { anonymous: allow } }
+targets: [!ref server]
+steps:
+  - name: created
+    invoke: !ref call
+    inputs:
+      url: /sites
+      method: POST
+      body:
+        name: blog
+        seeds: { urls: ["https://blog.acme.example/"] }
+        schedule: { every: 1h }
+        pageTypes: [{ name: post, handler: article, extract: { kind: Html.Extraction, fields: { title: { selector: h1, type: text } } } }]
+  - { name: activated, invoke: !ref call, inputs: { url: /sites/blog/activate, method: POST, body: { revision: 1 } } }
+  # The revision as another application, or another version of this one, stores it.
+  - name: foreign
+    invoke: { kind: Sql.Command, connection: !ref Stack.db }
+    inputs:
+      sql: !sql "UPDATE crawl_sites SET doc = json_set(doc, '$.pageTypes[0].extract', json('{\"kind\":\"Csv.Extraction\",\"delimiter\":\";\"}')) WHERE row_kind = 'revision'"
+  - { name: read, invoke: !ref call, inputs: { url: /sites/blog } }
+  - { name: listed, invoke: !ref call, inputs: { url: /sites } }
+  # The form reads `read`'s body as `data`, so this is what it starts from.
+  - name: page
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/_telo/ui/page?path=/{site}" }
+  - name: patched
+    invoke: !ref call
+    inputs:
+      url: /sites/blog
+      method: PATCH
+      headers: { If-Match: '"1"', Content-Type: application/merge-patch+json }
+      body: { maxPages: 5 }
+  - { name: previewed, invoke: !ref call, inputs: { url: /sites/blog/previews, method: POST, body: {} } }
+  - name: replaced
+    invoke: !ref call
+    inputs:
+      url: /sites/blog
+      method: PATCH
+      headers: { If-Match: '"1"', Content-Type: application/merge-patch+json }
+      body: { pageTypes: [{ name: post, handler: article, extract: { kind: Json.Extraction, fields: { title: { pointer: /title, type: text } } } }] }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        read: !cel "[steps.read.result.status, steps.read.result.body.definition, steps.read.result.body.unreadableDefinition.pageTypes[0].extract, steps.read.result.body.issues.map(i, [i.pointer, i.code])]"
+        form: !cel >-
+          json(steps.page.result.body).contains('"id":"CrawlUi/editSite","initialValues":{"expression":"data.definition != null ? data.definition : data.unreadableDefinition"}')
+        listed: !cel "[steps.listed.result.status, steps.listed.result.body.rows.map(r, [r.name, r.review])]"
+        patched: !cel "[steps.patched.result.status, steps.patched.result.body.code, distinct(steps.patched.result.body.data.issues.map(i, i.pointer))]"
+        previewed: !cel "[steps.previewed.result.status, distinct(steps.previewed.result.body.data.issues.map(i, i.pointer))]"
+        replaced: !cel "[steps.replaced.result.status, steps.replaced.result.body.latestRevision, steps.replaced.result.body.definition.schedule.every, steps.replaced.result.body.definition.pageTypes[0].extract.kind]"
+      expected:
+        read: [200, null, { kind: Csv.Extraction, delimiter: ";" }, [[/pageTypes/0/extract/kind, UNDEFINED_KIND]]]
+        form: true
+        listed: [200, [[blog, [invalid]]]]
+        patched: [400, ERR_INPUT_INVALID, [/body/pageTypes/0/extract/kind]]
+        previewed: [400, [/site/pageTypes/0/extract/kind]]
+        replaced: [200, 2, 3600s, Json.Extraction]

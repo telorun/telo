@@ -4,7 +4,8 @@ metadata:
   version: 1.0.0
   description: >-
     A page whose render failed is asked of the site's client once: a file is
-    recorded and a redirect followed; an HTML page, a failing status and a client
+    recorded, one a page type reads handed over whole on this run and the next,
+    a PDF the server calls HTML included, and a redirect followed; an HTML page, a failing status and a client
     failure leave `ERR_CRAWL_RENDER_FAILED`, saying what the client answered. A
     recorded file is not rendered again, and a cancelled render asks nothing.
 imports:
@@ -146,6 +147,16 @@ credential: { kind: CrawlRenderedFallbacks.Gate }
 render:
   renderer: !ref renderer
   urls: ["/app/"]
+pageTypes:
+  - name: data
+    match: { urls: ["/app/data$"], mediaTypes: [application/json] }
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema: { type: object, required: [page], properties: { page: { $ref: "telo:Crawl/Page" } } }
+      steps:
+        - { name: keep, invoke: !ref hit, inputs: { what: !cel "'data ' + string(size(inputs.page.body))" } }
 ---
 kind: Crawl.CrawlSite
 metadata: { name: crawl }
@@ -171,7 +182,8 @@ with:
                 body: >-
                   <html><body><a href="/app/report.pdf">Report</a> <a href="/app/moved-report">Moved</a>
                   <a href="/app/html">Html</a> <a href="/app/error">Error</a> <a href="/app/refused">Refused</a>
-                  <a href="/app/flip">Flip</a></body></html>
+                  <a href="/app/flip">Flip</a> <a href="/app/data">Data</a>
+                  <a href="/app/mislabelled">Mislabelled</a></body></html>
       - request: { path: /app/report.pdf, method: GET }
         handler: !ref hit
         inputs: { what: get /app/report.pdf }
@@ -194,6 +206,15 @@ with:
         handler: !ref hit
         inputs: { what: get /app/html }
         returns: [{ status: 200, content: { text/html: { body: "<html><body>page</body></html>" } } }]
+      - request: { path: /app/data, method: GET }
+        handler: !ref hit
+        inputs: { what: get /app/data }
+        returns: [{ status: 200, content: { application/json: { body: !cel "'{\"items\":\"' + range(102388).map(i, 'x').join('') + '\"}'" } } }]
+      # A PDF its server calls HTML.
+      - request: { path: /app/mislabelled, method: GET }
+        handler: !ref hit
+        inputs: { what: get /app/mislabelled }
+        returns: [{ status: 200, content: { text/html: { body: "%PDF-1.7\n%%EOF\n" } } }]
       - request: { path: /app/error, method: GET }
         handler: !ref hit
         inputs: { what: get /app/error }
@@ -295,13 +316,13 @@ steps:
         cancellation: !cel "steps.cancellation.result"
         slowAsked: !cel "steps.slowAsked.result.rows.map(r, r.what)"
       expected:
-        counts: { identified: 3, redirected: 1, failed: 3 }
+        counts: { identified: 4, redirected: 1, failed: 3 }
         failures: [ERR_CRAWL_RENDER_FAILED ACME_DOWNLOAD_STARTED 3]
-        files: [flip, report.pdf, report2.pdf]
+        files: [data, flip, mislabelled, report.pdf, report2.pdf]
         dead: ["error: the site's client got HTTP 500 application/octet-stream", "html: the site's client got HTTP 200 text/html", "refused: the site's client could not fetch it either (ACME_NO_TOKEN)"]
-        firstAsked: [get /app/error, get /app/flip, get /app/html, get /app/moved-report, get /app/report.pdf, get /app/report2.pdf, render /app/error, render /app/flip, render /app/html, render /app/moved-report, render /app/refused, render /app/report.pdf, render /app/report2.pdf]
+        firstAsked: [data 102400, get /app/data, get /app/error, get /app/flip, get /app/html, get /app/mislabelled, get /app/moved-report, get /app/report.pdf, get /app/report2.pdf, render /app/data, render /app/error, render /app/flip, render /app/html, render /app/mislabelled, render /app/moved-report, render /app/refused, render /app/report.pdf, render /app/report2.pdf]
         # `get /app/flip` is once per run: asked first as a known file, never again.
-        secondAsked: [get /app/error, get /app/flip, get /app/flip, get /app/html, get /app/moved-report, get /app/report.pdf, get /app/report2.pdf, render /app/error, render /app/flip, render /app/html, render /app/moved-report, render /app/refused]
+        secondAsked: [data 102400, get /app/data, get /app/error, get /app/flip, get /app/flip, get /app/html, get /app/mislabelled, get /app/moved-report, get /app/report.pdf, get /app/report2.pdf, render /app/error, render /app/flip, render /app/html, render /app/moved-report, render /app/refused]
         previewed:
           - [report.pdf, "200", "", ""]
           - [moved-report, "302", report2.pdf, ""]

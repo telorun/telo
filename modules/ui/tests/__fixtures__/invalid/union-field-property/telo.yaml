@@ -1,0 +1,116 @@
+# Fields over a property that cannot hold what they enter, most of them behind a
+# reference: union fields whose variants no shape of the property admits, an
+# object field and a repeater field over a shape their model does not fit.
+kind: Telo.Library
+metadata: { name: UiInvalidUnionFieldProperty, version: 1.0.0 }
+imports: { Ui: ../../../.. }
+exports: { resources: [text, optionalText, textShape, pager, pagerOpen, objectShape, repeaterShape] }
+---
+kind: Telo.JsonSchema
+metadata: { name: EmailChannel }
+schema: { type: object, additionalProperties: false, required: [type, to], properties: { type: { const: email }, to: { type: string } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: WebhookChannel }
+schema: { type: object, additionalProperties: false, required: [type, url], properties: { type: { const: webhook }, url: { type: string } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: OpenEmailChannel }
+schema: { type: object, required: [type, to], properties: { type: { const: email }, to: { type: string } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: OpenWebhookChannel }
+schema: { type: object, required: [type], properties: { type: { const: webhook }, url: { type: string } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: PagerChannel }
+schema: { type: object, additionalProperties: false, required: [type, to], properties: { type: { const: pager }, to: { type: string } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Place }
+schema: { type: object, properties: { place: { type: string } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Address }
+schema: { type: string }
+---
+kind: Telo.JsonSchema
+metadata: { name: Addresses }
+schema: { type: array, items: { $ref: "telo://Self/EmailChannel" } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Route }
+schema:
+  type: object
+  properties:
+    text: { type: string }
+    optionalText: { anyOf: [{ type: string }, { type: "null" }] }
+    textShape: { $ref: "telo://Self/Address" }
+    channel: { anyOf: [{ $ref: "telo://Self/EmailChannel" }, { $ref: "telo://Self/WebhookChannel" }] }
+    openChannel: { anyOf: [{ $ref: "telo://Self/OpenEmailChannel" }, { $ref: "telo://Self/OpenWebhookChannel" }] }
+    email: { $ref: "telo://Self/EmailChannel" }
+    emails: { $ref: "telo://Self/Addresses" }
+---
+kind: Ui.Form
+metadata: { name: text }
+model: !ref Route
+fields:
+  - kind: Ui.UnionField
+    property: text
+    discriminator: type
+    variants:
+      email: { model: !ref EmailChannel }
+---
+kind: Ui.Form
+metadata: { name: optionalText }
+model: !ref Route
+fields:
+  - kind: Ui.UnionField
+    property: optionalText
+    discriminator: type
+    variants:
+      email: { model: !ref EmailChannel }
+---
+kind: Ui.Form
+metadata: { name: textShape }
+model: !ref Route
+fields:
+  - kind: Ui.UnionField
+    property: textShape
+    discriminator: type
+    variants:
+      email: { model: !ref EmailChannel }
+---
+kind: Ui.Form
+metadata: { name: pager }
+model: !ref Route
+fields:
+  - kind: Ui.UnionField
+    property: channel
+    discriminator: type
+    variants:
+      email: { model: !ref EmailChannel }
+      pager: { model: !ref PagerChannel }
+---
+kind: Ui.Form
+metadata: { name: pagerOpen }
+model: !ref Route
+fields:
+  - kind: Ui.UnionField
+    property: openChannel
+    discriminator: type
+    variants:
+      email: { model: !ref OpenEmailChannel }
+      pager: { model: !ref PagerChannel }
+---
+kind: Ui.Form
+metadata: { name: objectShape }
+model: !ref Route
+fields:
+  - { kind: Ui.ObjectField, property: email, model: !ref Place }
+---
+kind: Ui.Form
+metadata: { name: repeaterShape }
+model: !ref Route
+fields:
+  - { kind: Ui.RepeaterField, property: emails, model: !ref Place }

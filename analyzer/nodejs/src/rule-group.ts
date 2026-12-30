@@ -14,6 +14,8 @@
 import { celTypeNameOf, isCelMap, isCelRecord, isCelUint, type CelCostBudget, type CelMap, type CelNode, type CelValue } from "@telorun/cel";
 import { celSourceOf, dynamicReadFinder, isTaggedCondition, type DynamicLeaf } from "./resource-rule.js";
 import { declarationIdentityOf } from "./rule-binding-marks.js";
+import { writtenSchemaOf } from "./rule-shape-view.js";
+import { isUnanswered } from "./schema-comparison.js";
 import {
   exhaustedRuleBudget,
   groupByRefusals,
@@ -123,6 +125,7 @@ export class RuleGroups {
       try {
         keys = program.parsed(scope, costBudget);
       } catch (error) {
+        if (isUnanswered(error)) throw error;
         if (exhaustedRuleBudget(error)) throw new RuleGroupExhausted(index);
         if (refusedAt(error, index, program.root)) {
           this.keyed[index] = { refused: true };
@@ -192,8 +195,9 @@ export class RuleGroups {
 
 /** A text two equal keys share: exact for the values a manifest holds, the
  *  type alone for any other, whose keys are then compared one by one. */
-function keyText(value: unknown, budget: CelCostBudget): string {
+function keyText(read: unknown, budget: CelCostBudget): string {
   budget.charge(1);
+  const value = writtenSchemaOf(read);
   const identity = declarationIdentityOf(value);
   if (identity !== undefined) return `d${JSON.stringify(identity)}`;
   if (value === null || value === undefined) return "z";

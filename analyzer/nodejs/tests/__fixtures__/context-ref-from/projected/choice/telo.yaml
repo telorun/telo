@@ -1,0 +1,38 @@
+# What the extraction reads is chosen by a flag: each spelling holds in one
+# configuration, whether the binding is typed whole or by a member.
+kind: Telo.Application
+metadata: { name: ChoiceApp }
+imports: { PageKinds: ../kinds, Readers: ../readers, Derived: ../derived }
+variables: { short: { env: SHORT, type: boolean, default: false } }
+---
+kind: Readers.Reader
+metadata: { name: chosen }
+fields: !if
+  if: !cel "variables.short"
+  then: { title: { type: text } }
+  else: { summary: { type: text } }
+---
+# The same choice under a kind that inherits the projected contract.
+kind: Derived.Article
+metadata: { name: inheriting }
+fields: !if
+  if: !cel "variables.short"
+  then: { title: { type: text } }
+  else: { summary: { type: text } }
+---
+kind: PageKinds.Pager
+metadata: { name: pager }
+pageTypes:
+  - { extract: !ref chosen, label: !cel "answer.fields.title", links: !cel "[record.title]" }
+  - { extract: !ref chosen, label: !cel "answer.fields.summary", links: !cel "[record.summary]" }
+  - { extract: !ref inheriting, label: !cel "answer.fields.title", links: !cel "[record.title]" }
+  - { extract: !ref inheriting, label: !cel "answer.fields.summary", links: !cel "[record.summary]" }
+---
+kind: PageKinds.Shelf
+metadata: { name: shelf }
+extraction: !ref inheriting
+---
+kind: PageKinds.Digest
+metadata: { name: digest }
+shelf: !ref shelf
+line: !cel "answer.fields.title"

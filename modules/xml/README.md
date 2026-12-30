@@ -1,6 +1,6 @@
 # Xml
 
-Read any XML. `Xml.Parse` turns a document into a tree an expression can walk; `Xml.Records` streams typed records out of documents of any size — feeds, sitemaps, exports — with XPath selectors, so a large file never has to fit in memory.
+Read any XML. `Xml.Parse` turns a document into a tree an expression can walk; `Xml.Extraction` reads typed fields from a whole document; `Xml.Records` streams typed records out of documents of any size — feeds, sitemaps, exports — with XPath selectors, so a large file never has to fit in memory.
 
 ## Why use this
 
@@ -15,6 +15,8 @@ Read any XML. `Xml.Parse` turns a document into a tree an expression can walk; `
 | --- | --- |
 | `Xml.Parse` | Parses a document into an `Xml.Document`, bounded by `maxBytes`. |
 | `Xml.Records` | Streams the elements a `match` pattern picks as records read with `fields`. |
+| `Xml.Extraction` | Reads one typed record from a whole document; a [`Codec.Extraction`](https://hub.telo.run/module/oci/ghcr.io/telorun/codec/). |
+| `Xml.Field` | One field: `select`, `type` or nested `fields`, `many`, `nullable`. |
 | `Xml.Document` | A parsed document: `root`, plus the comments and instructions `before` and `after` it. |
 | `Xml.Node` | An element, text, comment or processing instruction. |
 
@@ -60,4 +62,5 @@ steps:
 ## Documentation
 
 - [Parsing](./docs/parsing.md) — the tree, the encodings read and what is refused.
+- [Extraction](./docs/extraction.md) — one record from a whole document.
 - [Records](./docs/records.md) — patterns, fields, conversions, failures and the `@telorun/xml` reader other modules build on.

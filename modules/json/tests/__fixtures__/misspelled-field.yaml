@@ -1,0 +1,12 @@
+kind: Telo.Application
+metadata: { name: MisspelledJsonField, version: 1.0.0 }
+imports: { Json: ../../, Console: ../../../console }
+targets:
+  - name: extract
+    invoke:
+      kind: Json.Extraction
+      fields: { articles: { pointer: /articles, many: true, fields: { name: { pointer: /name, type: text } } } }
+    inputs: { content: "{}" }
+  - name: show
+    invoke: { kind: Console.WriteLine }
+    inputs: { output: !cel "steps.extract.result.fields.articles[0].nmae" }

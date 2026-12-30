@@ -12,6 +12,7 @@ extensions }`.
 | --- | --- |
 | `match.json` | what a `Ui.Match` condition holds for a value |
 | `control-fits.json` | which control fits which property, the rule `Ui.controlFits` states |
+| `variant-refusals.json` | which variant of a union field a property cannot hold: it holds no object, or no shape it allows fits the variant's model |
 | `file-cardinality.json` | how many files a property holds, read as declared, the rule `Ui.fileCardinality` states |
 | `never-kept.json` | which properties an address or a state store never keeps, the rule `Ui.neverKept` states |
 | `listing-reads.json` | the exact requests a listing's read plan sends, and the parameters a filter bar's held values send |
@@ -35,7 +36,8 @@ extensions }`.
 | `parsed-text.json` | what a parsed-text field shows, holds and asks its `parse` and `format` routes for, and whether a submission over it waits, is blocked or goes |
 | `held-values.json` | what a form field does with a stored value its control cannot enter, one of another branch of a union: shown read-only, sent unchanged, removable, replaceable by a value of the entered branch, still held to the model |
 | `repeater.json` | what a repeater field sends and refuses: each row sent whole with the members no nested field enters kept as read, rows added, removed and moved with the order sent, a map's empty, repeated or pattern-refused key refused before anything is sent |
-| `issue-landing.json` | the field an issue of a 400 problem lands on, a field nested in an object field or a repeater's row included, or that it lands under the form |
+| `union.json` | what a union field sends and refuses: a stored record matched to its variant by the discriminator, the chosen variant alone checked and sent, what each variant held kept while another is chosen, nothing chosen leaving the property out, a stored variant not offered sent unchanged |
+| `issue-landing.json` | the field an issue of a 400 problem lands on, a field nested in an object field, a union's variant or a repeater's row included, or that it lands under the form |
 | `file-extensions.json` | the closed table from a file name's extension to the media type a file is judged by, generated from the IANA-registered types of a pinned `mime-db` |
 | `file-admission.json` | the media type a picked or dropped file is worked out to, which `mediaTypes` it matches, the picker's filter, and which files a file field admits into its value and what it shows for the rest |
 | `presentation.json` | the text a value is drawn as wherever a renderer draws one — a value column, a field column's read-only text, a `value` node, a `list` column, an inline object or key-value field's button: members, entries and items, the three-leaf bound and `valueMore`, skipped empty parts, code point key order |
@@ -703,8 +705,8 @@ The rules the rows pin:
 ## `issue-landing.json`
 
 Each row is a field tree and one issue `pointer`. A field is `{ property, type,
-fields?, keyed? }`, `fields` the nested fields of an `object` or `repeater` field,
-`keyed` a repeater over a map. `at` is the place
+fields?, keyed?, variants? }`, `fields` the nested fields of an `object` or `repeater` field,
+`keyed` a repeater over a map, `variants` a union field's, each `{ fields }`. `at` is the place
 the issue lands on, or `null` where it lands under the form:
 
 - An issue within the body lands on the field its pointer names after `/body`,

@@ -3,9 +3,9 @@ metadata:
   name: CrawlSavedConditionCost
   version: 1.0.0
   description: >-
-    A saved site whose `links.follow` would run for 100 million steps is stopped
-    at the page's cost limit: the page fails as with any failing expression, and
-    the crawler goes on to the next site.
+    A saved site whose `links.follow`, or whose page type's `links`, would run for
+    100 million steps is stopped at the page's cost limit: the page fails as with
+    any failing expression, and the crawler goes on to the next site.
 imports:
   Crawl: ../
   Stack:
@@ -88,6 +88,19 @@ steps:
             links: { follow: "range(10000).all(a, range(10000).all(b, a + b >= 0))" }
     catch:
       - { name: previewError, value: !cel "error.code" }
+  - name: savedLinks
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      site:
+        name: endlessLinks
+        seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"] }
+        pageTypes: [{ name: page, links: "range(10000).map(a, range(10000).all(b, a + b >= 0) ? '/a' : '/b')" }]
+  - { name: activatedLinks, invoke: !ref activate, inputs: { actor: { kind: user, id: ada }, name: endlessLinks, revision: 1 } }
+  - { name: crawledLinks, invoke: !ref crawl, inputs: { name: endlessLinks } }
+  - name: linksRun
+    invoke: { kind: Crawl.GetRun, crawler: !ref crawler }
+    inputs: { name: endlessLinks, run: !cel "steps.crawledLinks.result.run" }
   - name: savedNext
     invoke: !ref save
     inputs:
@@ -103,9 +116,10 @@ steps:
     inputs:
       actual:
         endless: !cel "[steps.crawledEndless.result.crawled, steps.crawledEndless.result.failed]"
+        links: !cel "steps.linksRun.result.failures.map(f, [f.code, f.causeCode, f.pages])"
         next: !cel "[steps.crawledNext.result.crawled, steps.crawledNext.result.failed]"
         preview: !cel "steps.previewError.result"
-      expected: { endless: [1, 1], next: [2, 0], preview: ERR_EVALUATION_LIMIT_EXCEEDED }
+      expected: { endless: [1, 1], links: [[ERR_CRAWL_LINKS_FAILED, ERR_EVALUATION_LIMIT_EXCEEDED, 1]], next: [2, 0], preview: ERR_EVALUATION_LIMIT_EXCEEDED }
 ---
 # A directory of its own per execution, for the SQLite stack's ready store.
 kind: Telo.DurableDirectory

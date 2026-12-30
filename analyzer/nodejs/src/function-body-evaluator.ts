@@ -21,10 +21,10 @@
  */
 import type { ResourceManifest } from "@telorun/sdk";
 import type { CelCostBudget, CelTimestamp } from "@telorun/cel";
-import { loadTimeNow } from "./rule-condition.js";
-import { buildCelEnvironment, type ModuleCallDispatch } from "@telorun/templating";
+import { compileFunctionBody, loadTimeNow } from "./rule-condition.js";
+import type { ModuleCallDispatch } from "@telorun/templating";
 import { callArgumentBinding, type ShapeResolver } from "./callable-binding.js";
-import { moduleNamesEnvironment, namespaceDispatchOf } from "./cel-environment.js";
+import { dispatchOverViews, receivedValue } from "./rule-shape-view.js";
 import { renderChain, type CallableFlags } from "./callable-flags.js";
 import type { CallableSignature } from "./callable-signature.js";
 import type { FunctionResolution } from "./module-function-index.js";
@@ -44,8 +44,6 @@ type ModuleFunction = (
   costBudget: CelCostBudget | undefined,
 ) => unknown;
 
-let evaluationEnv: ReturnType<typeof buildCelEnvironment> | undefined;
-
 /** The program of a callable's body, read against its module's own names:
  *  a literal body is its own result; one that does not parse — which
  *  `CEL_SYNTAX_ERROR` reports where it is written — has none, so a rule
@@ -59,14 +57,11 @@ export function compileBodyProgram(
     const literal = body.value;
     return () => literal;
   }
-  evaluationEnv ??= buildCelEnvironment();
-  const env = moduleNamesEnvironment(evaluationEnv, moduleNames);
-  const parsed = env.parse(body.source);
-  if (parsed.diagnostics.length > 0) return undefined;
-  const program = env.compile(parsed);
+  const program = compileFunctionBody(body.source, moduleNames);
+  if (!program) return undefined;
   return (activation, dispatch, costBudget) =>
     program.evaluate(activation as never, {
-      namespaceFunction: namespaceDispatchOf(dispatch),
+      namespaceFunction: dispatchOverViews(dispatch),
       now: loadTimeNow(),
       ...(costBudget ? { costBudget } : {}),
     });
@@ -143,7 +138,7 @@ export class FunctionBodyEvaluators {
     return (args, now, costBudget) => {
       const refused = binding.arityRefusal(args.length);
       if (refused) throw new Error(refused.message);
-      return binding.result(evaluate(binding.bind(args), this.dispatchFor(target), costBudget));
+      return binding.result(evaluate(binding.bind(args.map(receivedValue)), this.dispatchFor(target), costBudget));
     };
   }
 }

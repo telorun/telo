@@ -21,6 +21,7 @@ import {
   RULE_COST_BUDGET,
   type RuleMessage,
 } from "./rule-condition.js";
+import { isUnanswered } from "./schema-comparison.js";
 
 /** A hole that failed: its text as written, and why. */
 export interface RuleMessageFailure {
@@ -72,6 +73,7 @@ export function renderRuleMessage(
     try {
       return asText(compiled.parsed(scope, costBudget));
     } catch (err) {
+      if (isUnanswered(err)) throw err;
       const reason = exhaustedRuleBudget(err)
         ? `the rule's evaluation cost budget of ${RULE_COST_BUDGET} units ran out`
         : err instanceof Error

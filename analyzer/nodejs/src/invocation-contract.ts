@@ -348,14 +348,50 @@ export function resolveNamedShape(
   return schema ? { name: named.name, schema } : undefined;
 }
 
-/** How an `x-telo-value-schema-from` location is read in a contract scope: it
- *  crosses references the way a projection hop does, a type field NAMING a
- *  shape resolves by {@link resolveNamedShape} with the declaration holding it
- *  as holder, and an inline or raw one through the general resolver. */
+/** What a holder reading a declaration's contract finds: its schema, and
+ *  whether a contract is written at all — one is, and names no type that
+ *  resolves here, where `written` stands without a `schema`. */
+export interface ReadContract {
+  readonly schema?: Record<string, any>;
+  readonly written: boolean;
+}
+
+/** A {@link ValueSchemaHost} that also answers a declaration's contract. */
+export interface ContractHost extends ValueSchemaHost {
+  /** The `direction` contract of `declaration`, of the kind `definition`, as
+   *  {@link resolveContract} binds it — `null` for the output of a role that
+   *  answers nothing. Without a declaration, what the kind alone says. */
+  contractOf(
+    direction: ContractDirection,
+    declaration: Record<string, any> | undefined,
+    definition: ResourceDefinition | undefined,
+  ): ReadContract;
+}
+
+/** {@link ContractHost.contractOf}, unrecorded in the read ledger: what is typed
+ *  from it — the scope of an expression — is recorded whole. */
+function readContract(
+  direction: ContractDirection,
+  declaration: Record<string, any> | undefined,
+  definition: ResourceDefinition | undefined,
+  scope: ContractScope,
+): ReadContract {
+  const unanswered = direction === "outputType" ? unansweredSchema(definition, scope.resolveDefinition) : undefined;
+  const schema = unanswered ?? declaredContract(direction, declaration, definition, scope)?.schema;
+  if (schema) return { schema, written: true };
+  const written = declaration?.[direction] ?? effectiveContractField(definition, scope.resolveDefinition, direction);
+  return { written: written !== undefined && written !== null };
+}
+
+/** How a declaration's contract, and an `x-telo-value-schema-from` location,
+ *  are read in a contract scope: a location crosses references the way a
+ *  projection hop does, a type field NAMING a shape resolves by
+ *  {@link resolveNamedShape} with the declaration holding it as holder, and an
+ *  inline or raw one through the general resolver. */
 export function valueSchemaHostOf(
   scope: ContractScope,
   declarer?: ResourceDefinition,
-): ValueSchemaHost {
+): ContractHost {
   const declared = scope.declarationsFor(declarer);
   const declarations = projectionScopeOf(
     declared,
@@ -367,6 +403,8 @@ export function valueSchemaHostOf(
     scope.projectionModules,
   );
   const shapes: NamedShapeScope = { declarations: declared, modules: scope.projectionModules };
+  // Each contract is read once per host, by the kind and the declaration.
+  const contracts = new WeakMap<object, WeakMap<object, Partial<Record<ContractDirection, ReadContract>>>>();
   return {
     scope: declarations,
     typeSchemaOf: (value, holder) =>
@@ -374,6 +412,19 @@ export function valueSchemaHostOf(
         ? resolveNamedShape(value, holder, shapes)?.schema
         : resolveTypeFieldToSchema(value, declared, holder),
     ...(declared.shapes ?? scope.shapes ? { shapes: declared.shapes ?? scope.shapes } : {}),
+    contractOf(direction, declaration, definition) {
+      const byDeclaration = definition && contracts.get(definition);
+      const known = byDeclaration?.get(declaration ?? definition!)?.[direction];
+      if (known) return known;
+      const read = readContract(direction, declaration, definition, scope);
+      if (definition) {
+        const held = byDeclaration ?? new WeakMap<object, Partial<Record<ContractDirection, ReadContract>>>();
+        if (!byDeclaration) contracts.set(definition, held);
+        const key = declaration ?? definition;
+        held.set(key, { ...held.get(key), [direction]: read });
+      }
+      return read;
+    },
   };
 }
 

@@ -1,0 +1,4 @@
+units:
+  modules/codec: Added
+body: "`Codec.Extraction`, a contract for reading typed fields from a document, and the
+  `@telorun/codec` code export with `isExtraction`."
