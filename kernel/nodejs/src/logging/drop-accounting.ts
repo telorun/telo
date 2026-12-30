@@ -20,11 +20,29 @@ export const PIPELINE_SINK_ID = "<pipeline>";
 const QUIESCE_MS = 1000;
 
 interface Counter {
+  readonly cause: DropCause;
   /** Monotonic across the process lifetime; never reset. */
   total: number;
   /** Total as of the last emitted recovery warning. */
   reported: number;
+  /** A loss its sink's own drop reports do not explain happened since the last one. */
+  owed: boolean;
+  /** Every loss since the last one may be a drop report's: counted, and reported only once
+   *  the sink is handed another record, detaches, or the pipeline closes. */
+  heldBack: boolean;
   disarm: (() => void) | undefined;
+}
+
+/** What the registry knows of one sink. */
+export interface SinkAccount {
+  readonly sinkId: string;
+  readonly counters: Map<DropCause, Counter>;
+  /** Drop reports handed to the sink since the last other record, less the losses already
+   *  set against them. */
+  reports: number;
+  /** Whether the next ordinary record the sink is handed changes this account, which is all
+   *  the hot path reads. */
+  unsettled: boolean;
 }
 
 export interface DropReport {
@@ -37,74 +55,103 @@ export interface DropReport {
 }
 
 export class DropRegistry {
-  readonly #counters = new Map<string, Counter>();
+  readonly #accounts = new Map<string, SinkAccount>();
   readonly #clock: Clock;
   readonly #onRecovered: (report: DropReport) => void;
-  /** Guards against a recovery warning that itself drops, which would otherwise
-   *  re-arm the timer forever. */
-  #reporting = false;
 
   constructor(clock: Clock, onRecovered: (report: DropReport) => void) {
     this.#clock = clock;
     this.#onRecovered = onRecovered;
   }
 
-  record(sinkId: string, cause: DropCause, count = 1): void {
-    const key = `${sinkId}\x00${cause}`;
-    let counter = this.#counters.get(key);
-    if (!counter) {
-      counter = { total: 0, reported: 0, disarm: undefined };
-      this.#counters.set(key, counter);
+  account(sinkId: string): SinkAccount {
+    let account = this.#accounts.get(sinkId);
+    if (!account) {
+      account = { sinkId, counters: new Map(), reports: 0, unsettled: false };
+      this.#accounts.set(sinkId, account);
     }
-    // Always count — a drop caused by emitting the recovery warning itself is
-    // still a drop, and undercounting it is exactly the silent loss this class
-    // exists to prevent.
+    return account;
+  }
+
+  /** A sink is about to be handed a record: one of this registry's own reports, or any
+   *  other, which ends what its reports explain and starts what was held back. */
+  handed(sinkId: string, isReport: boolean): void {
+    const account = this.account(sinkId);
+    if (isReport) {
+      account.reports += 1;
+      account.unsettled = true;
+      return;
+    }
+    account.reports = 0;
+    account.unsettled = false;
+    for (const counter of account.counters.values()) {
+      if (counter.heldBack) this.#owe(account, counter);
+    }
+  }
+
+  /**
+   * Count `count` records `sinkId` lost. A sink loses a drop report as it loses any record
+   * and never says which, so a loss no larger than the reports it was handed is held back:
+   * a sink that stays broken would otherwise report to itself forever.
+   */
+  record(sinkId: string, cause: DropCause, count = 1): void {
+    if (count <= 0) return;
+    const account = this.account(sinkId);
+    let counter = account.counters.get(cause);
+    if (!counter) {
+      counter = { cause, total: 0, reported: 0, owed: false, heldBack: false, disarm: undefined };
+      account.counters.set(cause, counter);
+    }
     counter.total += count;
-
-    // The only thing suppressed while a recovery warning is in flight is the
-    // timer re-arm: re-arming here would loop forever (the warning's own drop
-    // re-arms the timer, which fires and drops again). The increment above keeps
-    // the total honest; the next ordinary drop — or `reportPending` at
-    // shutdown — surfaces it, since `total !== reported`.
-    if (this.#reporting) return;
-
-    counter.disarm?.();
-    counter.disarm = this.#clock.schedule(QUIESCE_MS, () => this.#report(sinkId, cause, counter!), { background: true });
+    const explained = Math.min(count, account.reports);
+    account.reports -= explained;
+    if (count > explained) this.#owe(account, counter);
+    else if (!counter.owed) {
+      counter.heldBack = true;
+      account.unsettled = true;
+    }
   }
 
   /** Lifetime total for a (sink, cause) pair. */
   total(sinkId: string, cause: DropCause): number {
-    return this.#counters.get(`${sinkId}\x00${cause}`)?.total ?? 0;
+    return this.#accounts.get(sinkId)?.counters.get(cause)?.total ?? 0;
   }
 
-  /** Emit any outstanding reports immediately — used at shutdown so a run that
-   *  ends while still dropping does not lose its final accounting. */
-  reportPending(): void {
-    for (const [key, counter] of this.#counters) {
-      if (counter.total === counter.reported) continue;
-      const [sinkId, cause] = key.split("\x00") as [string, DropCause];
-      this.#report(sinkId, cause, counter);
-    }
+  /** Emit every report owed immediately, and the ones held back of the `detaching` sinks,
+   *  so a run that ends while still dropping does not lose its final accounting. */
+  reportPending(...detaching: string[]): void {
+    // Read before any is written: writing one can hold back another, which is not due.
+    const due = [...this.#accounts.values()].flatMap((account) =>
+      [...account.counters.values()]
+        .filter((counter) => counter.owed || (counter.heldBack && detaching.includes(account.sinkId)))
+        .map((counter) => ({ account, counter })),
+    );
+    for (const { account, counter } of due) this.#report(account, counter);
   }
 
   dispose(): void {
-    for (const counter of this.#counters.values()) {
-      counter.disarm?.();
-      counter.disarm = undefined;
+    for (const account of this.#accounts.values()) {
+      for (const counter of account.counters.values()) {
+        counter.disarm?.();
+        counter.disarm = undefined;
+      }
     }
   }
 
-  #report(sinkId: string, cause: DropCause, counter: Counter): void {
+  #owe(account: SinkAccount, counter: Counter): void {
+    counter.owed = true;
+    counter.heldBack = false;
+    counter.disarm?.();
+    counter.disarm = this.#clock.schedule(QUIESCE_MS, () => this.#report(account, counter), { background: true });
+  }
+
+  #report(account: SinkAccount, counter: Counter): void {
     counter.disarm?.();
     counter.disarm = undefined;
+    counter.owed = false;
+    counter.heldBack = false;
     const count = counter.total - counter.reported;
-    if (count <= 0) return;
     counter.reported = counter.total;
-    this.#reporting = true;
-    try {
-      this.#onRecovered({ sinkId, cause, count, total: counter.total });
-    } finally {
-      this.#reporting = false;
-    }
+    this.#onRecovered({ sinkId: account.sinkId, cause: counter.cause, count, total: counter.total });
   }
 }

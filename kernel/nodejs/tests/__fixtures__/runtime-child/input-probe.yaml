@@ -1,0 +1,8 @@
+# A child reporting what its standard input yielded, once that ended.
+kind: Telo.Application
+metadata: { name: InputProbe, version: 1.0.0 }
+imports: { Children: ./lib }
+targets: [!ref probe]
+---
+kind: Children.InputProbe
+metadata: { name: probe }

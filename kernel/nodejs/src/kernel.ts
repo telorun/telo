@@ -909,7 +909,7 @@ export class Kernel implements IKernel {
     // An exemplar names the dispatch span a measurement was made in.
     this.meter.spanProvider = () => callIdentityOf(ambientInvokeContext())?.span;
     this.meter.setResource({ "service.instance.id": this.kernelInstanceId });
-    this.logging.onDrop = (sinkId, cause, count) => this.meter.sinkDropped(sinkId, cause, count);
+    this.logging.pipeline.onDrop = (sinkId, cause, count) => this.meter.sinkDropped(sinkId, cause, count);
     observeProcess(this.meter);
     // §7.2, §7.6: a record belongs to the context its call names, else to the ambient
     // dispatch — a controller logging inside one passes nothing.
@@ -3380,10 +3380,16 @@ export class Kernel implements IKernel {
     }
   }
 
-  /** Detach `sink`; a metric sink first receives the batch of its last interval. */
+  /** Detach `sink`; a log sink, already flushed, first receives the drop reports owed, a metric sink the
+   *  batch of its last interval. */
   private async detachSink(listed: ListedSink, sink: AttachableSink): Promise<void> {
-    if (listed.list === "logging") this.logging.pipeline.detach(sink as unknown as LogSinkInstance);
-    else if (listed.list === "tracing") this.tracer.detach(sink as unknown as TraceSinkInstance);
+    if (listed.list === "logging") {
+      const logSink = sink as unknown as LogSinkInstance;
+      this.logging.pipeline.reportDrops(logSink);
+      // `close()` is promised to follow the last flush.
+      await logSink.flush();
+      this.logging.pipeline.detach(logSink);
+    } else if (listed.list === "tracing") this.tracer.detach(sink as unknown as TraceSinkInstance);
     else {
       const exported = this.metricExports.get(sink);
       this.metricExports.delete(sink);

@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import type { Readable, Writable } from "node:stream";
 
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import type { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import type { ControllerContext, ResourceContext } from "@telorun/sdk";
 
-import { ObservedTransport, surfaceOf } from "./operation.js";
+import { surfaceOf } from "./operation.js";
 import { buildServer, resolveBundles, type SessionContext, type ServerInfo } from "./registry.js";
+import { StdioConnection } from "./stdio-connection.js";
 import { StdioOperations } from "./stdio-operations.js";
 
 interface StdioServerManifest {
@@ -77,9 +77,9 @@ export class McpStdioServer {
       throw new Error("Mcp.StdioServer.run() called before init()");
     }
     // Performed rather than returned, because this hold has to be releasable
-    // BEFORE the resource unwinds: stdin reaching EOF is what lets the kernel
+    // BEFORE the resource unwinds: the client leaving is what lets the kernel
     // exit, and at that moment the server is still alive. `dispose()` is the
-    // scope's own idempotent release, so the EOF path and the unwind cannot
+    // scope's own idempotent release, so the client leaving and the unwind cannot
     // release it twice.
     const hold = await this.ctx
       .effect("kernel hold", async () => ({ result: undefined, inverse: this.ctx.acquireHold() }))
@@ -88,22 +88,21 @@ export class McpStdioServer {
     return this.ctx
       .effect("stdio transport", async () => {
         // ResourceContext types stdin/stdout as the structural NodeJS.ReadableStream
-        // / NodeJS.WritableStream interfaces, while the MCP SDK accepts the
+        // / NodeJS.WritableStream interfaces, while the connection takes the
         // concrete node:stream `Readable` / `Writable` classes. process.stdin
         // and process.stdout satisfy both shapes; a single cast is enough here.
-        const transport = new ObservedTransport(
-          new StdioServerTransport(
-            this.ctx.stdin as unknown as Readable,
-            this.ctx.stdout as unknown as Writable,
-          ),
+        const transport = new StdioConnection(
+          this.ctx.stdin as unknown as Readable,
+          this.ctx.stdout as unknown as Writable,
           this.operations!,
+          this.ctx,
         );
-        // The transport's `onclose` fires when stdin reaches EOF (the parent
-        // closed the pipe), and releasing the hold then is what lets the kernel
-        // exit.
+        // Fires once, however the connection closes: the client left and its last
+        // requests were answered or cut, or the server is stopping. Releasing the hold
+        // is what lets the kernel exit.
         transport.onclose = () => {
           hold.dispose().catch((err: unknown) => {
-            this.ctx.log.error("Releasing the kernel hold at stdin EOF failed", undefined, {
+            this.ctx.log.error("Releasing the kernel hold failed", undefined, {
               error: err,
               eventName: "mcp.hold.release_failed",
             });

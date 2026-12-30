@@ -18,6 +18,7 @@ import {
   resolveEntryDir,
   unresolvedInputsOf,
   AssignedPortCarry,
+  outliveStreamReaders,
   type KernelOptions,
   type ReconcileOutcome,
   type RuntimeDiagnostic,
@@ -608,6 +609,7 @@ async function buildKernel(
   // (so captured logs/CI output get the lines too); otherwise gate on TTY
   // so CI and the docker service stay silent.
   attachControllerProgress(kernel, log, { force: argv.verbose });
+  runningKernel = kernel;
   return kernel;
 }
 
@@ -721,7 +723,12 @@ async function resolveRunInput(
   };
 }
 
+/** The kernel this process runs now; under `--watch`, the latest generation's. */
+let runningKernel: Kernel | undefined;
+
 export async function run(given: RunArgv, services: CliServices = defaultCliServices()): Promise<void> {
+  // `main` attaches no `exitOnClosedPipe` for a run, and a packaged application has no `main`.
+  outliveStreamReaders({ kernel: () => runningKernel, writeLine: outErrLine });
   if (given.watch && given.startupProfile !== undefined) {
     throw new Error("--startup-profile cannot be used with --watch; a watch session has multiple startup generations.");
   }

@@ -324,3 +324,33 @@ export const checkThenHold = {
     };
   },
 };
+
+/** Prints whether every chunk of its input was bytes, and those bytes in hex. */
+export const inputProbe = {
+  schema: {},
+  async create(_resource, ctx) {
+    return {
+      run: async () => {
+        const chunks = [];
+        for await (const chunk of ctx.stdin) chunks.push(chunk);
+        const bytes = chunks.every((chunk) => chunk instanceof Uint8Array);
+        ctx.stdout.write(`${JSON.stringify({ bytes, hex: Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))).toString("hex") })}\n`);
+      },
+    };
+  },
+};
+
+/** Writes "€" as two pieces of its bytes, then the first byte of another. */
+export const splitOutput = {
+  schema: {},
+  async create(_resource, ctx) {
+    return {
+      run: async () => {
+        const euro = Buffer.from("€");
+        for (const piece of [euro.subarray(0, 1), euro.subarray(1), euro.subarray(0, 1)]) {
+          await new Promise((resolve) => ctx.stdout.write(piece, resolve));
+        }
+      },
+    };
+  },
+};

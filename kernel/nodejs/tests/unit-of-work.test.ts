@@ -164,7 +164,10 @@ describe("the completion record", () => {
     await app.handle((ctx, context) => {
       ctx.setUnitAttributes(context, { "user.id": "user_1", "acme.stage": "handled" });
       ctx.setUnitAttributes(context, { "user.id": "user_2" });
+      ctx.log.info("handling");
     }, unit.context);
+    // A line is written as it is logged, never held until its unit ends.
+    expect(idOf(app.record("handling"))).toBe(unit.context.unit);
     const settling = unit.settle("rejected", {
       attributes: { "acme.stage": "settled" },
       error: new InvokeError("ERR_ORDER_REJECTED", "the total is negative"),

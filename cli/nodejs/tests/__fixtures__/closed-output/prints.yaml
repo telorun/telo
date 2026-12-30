@@ -1,0 +1,16 @@
+# Prints a line, waits for one, prints two more and, a turn later, fails.
+kind: Telo.Application
+metadata: { name: Prints }
+imports: { Console: ../../../../../modules/console, Timer: ../../../../../modules/timer }
+targets: [!ref conversation]
+---
+kind: Telo.Sequence
+metadata: { name: conversation }
+steps:
+  - { name: ready, invoke: { kind: Console.WriteLine }, inputs: { output: ready } }
+  - { name: go, invoke: { kind: Console.ReadLine }, inputs: { prompt: "" } }
+  - { name: first, invoke: { kind: Console.WriteLine }, inputs: { output: first } }
+  - { name: second, invoke: { kind: Console.WriteLine }, inputs: { output: second } }
+  # A stream reports a failed write a turn after it.
+  - { name: turn, invoke: { kind: Timer.Delay }, inputs: { duration: 1ms } }
+  - { name: fail, throw: { code: ERR_OUT_OF_PAPER, message: the printer is out of paper } }

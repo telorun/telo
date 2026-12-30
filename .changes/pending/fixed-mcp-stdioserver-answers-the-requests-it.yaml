@@ -1,0 +1,13 @@
+units:
+  modules/mcp-server: Fixed
+body: >-
+  `Mcp.StdioServer` answers the requests it has read when its client closes stdin, for
+  up to one second, before the application exits.
+
+  - A tool that takes longer needs stdin kept open; its request is recorded at `info`
+  with `telo.cancellation.reason: client-disconnect`.
+
+  - A client that stops reading stdout ends the server cleanly instead of crashing it.
+
+  - A request still being opened as the server stops is recorded as cancelled and never
+  served.

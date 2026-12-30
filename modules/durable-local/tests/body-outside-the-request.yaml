@@ -1,0 +1,116 @@
+kind: Telo.Application
+metadata:
+  name: DurableLocalBodyOutsideTheRequestTest
+  version: 1.0.0
+  description: >-
+    A route starts a durable workflow and answers. What the route logs belongs to its
+    request; the workflow's body runs on after it, so what the body logs belongs to no
+    request, and an attribute the body sets reaches none and raises nothing.
+imports:
+  Local: ../
+  Journal: ../../durable-journal-file
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  Log: ../../log
+  Fs: ../../fs
+  Timer: ../../timer
+  Assert: ../../assert
+variables:
+  journalDir:
+    env: DURABLE_BODY_UNIT_DIR
+    type: string
+    x-telo-type: Telo.HostPath
+    default: .telo/durable-body-unit
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+logging:
+  level: info
+  sinks:
+    - { kind: Telo.FileSink, destination: /tmp/telo-durable-body-unit.jsonl, flush_interval: 20ms }
+targets: [!ref test]
+---
+kind: Journal.Journal
+metadata: { name: journal }
+directory: !cel "variables.journalDir"
+---
+kind: Local.Workflow
+metadata: { name: fulfil }
+journal: !ref journal
+runId: !cel "'fulfil:' + inputs.order"
+inputs: { order: !cel "inputs.order" }
+steps:
+  - name: tag
+    invoke: !ref Log.setUnitAttributes
+    inputs: { attributes: { order.id: !cel "inputs.order" } }
+  - name: say
+    invoke: !ref Log.emit
+    inputs: { level: info, message: packing the order }
+---
+kind: Http.Api
+metadata: { name: api }
+routes:
+  - request: { path: "/orders/{order}", method: POST }
+    handler:
+      kind: Telo.Sequence
+      inputType: { kind: Telo.JsonSchema, schema: { type: object, properties: { order: { type: string } }, required: [order] } }
+      steps:
+        - name: say
+          invoke: !ref Log.emit
+          inputs: { level: info, message: taking the order }
+        - name: start
+          invoke: !ref fulfil
+          inputs: { order: !cel "inputs.order" }
+    inputs: { order: !cel "request.params.order" }
+    returns: [{ status: 202 }]
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref api }]
+targets: [!ref server]
+steps:
+  # The sink appends to a fixed path: what an earlier run wrote is dropped first.
+  - name: reset
+    invoke: { kind: Fs.FileWrite }
+    inputs: { path: /tmp/telo-durable-body-unit.jsonl, content: "" }
+  - name: order
+    value: !cel "uuidv4()"
+  - name: place
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/orders/${{ steps.order.result }}" }
+  - name: outcome
+    invoke: { kind: Local.Result, journal: !ref journal, run: !cel "'fulfil:' + inputs.order", wait: 20s }
+    inputs: { order: !cel "steps.order.result" }
+  - { name: written, value: "" }
+  - name: untilWritten
+    while: !cel "!(steps.written.result.contains('packing the order') && steps.written.result.contains('http.server.request'))"
+    maxIterations: 500
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+      - name: read
+        invoke: { kind: Fs.File }
+        inputs: { path: /tmp/telo-durable-body-unit.jsonl }
+      - name: written
+        value: !cel "steps.read.result.content"
+  - name: lines
+    value: !cel >-
+      steps.written.result.split('\n').filter(line, line.endsWith('}')).map(line, parseJson(line))
+        .filter(r, r.msg in ['taking the order', 'packing the order'] || r[?'event_name'].orValue('') == 'http.server.request')
+  - name: request
+    value: !cel "steps.lines.result.filter(r, r[?'event_name'].orValue('') == 'http.server.request')[0]"
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        run: !cel "steps.outcome.result.status"
+        ofTheRequest: !cel >-
+          steps.lines.result.filter(r, r[?'attributes'][?'telo.unit.id'] == optional.of(steps.request.result.attributes['telo.unit.id'])).map(r, r.msg)
+        ofNone: !cel "steps.lines.result.filter(r, !r[?'attributes'][?'telo.unit.id'].hasValue()).map(r, r.msg)"
+        attributeOnTheRequest: !cel "'order.id' in steps.request.result.attributes"
+      expected:
+        run: completed
+        ofTheRequest: [taking the order, Request completed]
+        ofNone: [packing the order]
+        attributeOnTheRequest: false

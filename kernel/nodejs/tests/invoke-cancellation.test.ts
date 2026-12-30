@@ -108,7 +108,7 @@ describe("nested inheritance — ALS-propagated tree token", () => {
         return {};
       },
     };
-    bindEntryPoint(outer, "invoke");
+    bindEntryPoint(outer, "invoke", "Telo.Operation");
     rootContext.resourceInstances.set("Outer", {
       resource: { kind: "Test.Outer", metadata: { name: "Outer" } },
       instance: outer,

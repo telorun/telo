@@ -57,7 +57,7 @@ describe("trace context — root scope on a trace's root span", () => {
         return {};
       },
     };
-    bindEntryPoint(outer, "invoke");
+    bindEntryPoint(outer, "invoke", "Telo.Operation");
     rootContext.resourceInstances.set("Outer", {
       resource: { kind: "Test.Outer", metadata: { name: "Outer" } },
       instance: outer,

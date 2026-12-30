@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PassThrough } from "node:stream";
+import { PassThrough, Writable } from "node:stream";
 import {
   celDurationFromNanos,
   celMapFromEntries,
@@ -15,7 +15,10 @@ import {
   SEVERITY,
   SLOG_OFFSET,
   ManualClock,
+  RecordBuffer,
   type LogRecord,
+  type LogSinkInstance,
+  type OnFull,
 } from "@telorun/sdk";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -31,6 +34,7 @@ import {
   LoggingPipeline,
   normalizeAttributes,
   redactAttributes,
+  ROOT_SCOPE_CONFIG,
   saltSpanId,
 } from "../src/logging/index.js";
 
@@ -299,20 +303,220 @@ describe("vector 7 — drop accounting", () => {
     drops.dispose();
   });
 
-  it("counts a drop caused by emitting the recovery warning itself", () => {
+  /** A pipeline whose `held` sink takes everything, and what it took. */
+  function accounted() {
     const clock = new ManualClock(0);
-    // Regression: the reporting guard used to early-return from record()
-    // entirely, so a drop produced while the recovery warning was in flight was
-    // never counted — the exact silent loss this class forbids.
-    const drops: DropRegistry = new DropRegistry(clock, () => {
-      // The warning emission itself drops one more record.
-      drops.record("audit", "sink_error");
+    const pipeline = new LoggingPipeline({ fallbackStream: collector().stream, clock });
+    const sink = (sinkId: string, write: (record: LogRecord) => void, flush = () => {}): LogSinkInstance => {
+      const made = {
+        sinkId,
+        level: SEVERITY.info,
+        syncFlushable: true,
+        write,
+        flush: async () => flush(),
+        flushSync: flush,
+        close: async () => {},
+      };
+      pipeline.attach(made);
+      return made;
+    };
+    const held: LogRecord[] = [];
+    const healthy = sink("held", (record) => void held.push(record));
+    pipeline.sealBootstrap();
+
+    /** A sink that buffers and delivers every `every` ms, losing the batch while it is down. */
+    const exporter = (sinkId: string, { every = 1000, buffer = 100, onFull = "drop_new" as OnFull, down = true } = {}) => {
+      const state = { down, delivered: [] as LogRecord[] };
+      const waiting = new RecordBuffer({ buffer, onFull, flushIntervalMs: every }, () =>
+        pipeline.recordDrop(sinkId, "buffer_full"),
+      );
+      const flush = () => {
+        const batch = waiting.drain();
+        if (batch.length === 0) return;
+        if (state.down) pipeline.recordDrop(sinkId, "sink_error", batch.length);
+        else state.delivered.push(...batch);
+      };
+      const arm = () =>
+        clock.schedule(every, () => {
+          arm();
+          flush();
+        });
+      arm();
+      return Object.assign(state, { sink: sink(sinkId, (record) => waiting.push(record), flush) });
+    };
+
+    /** As the kernel detaches a sink. */
+    const detach = async (leaving: LogSinkInstance) => {
+      await leaving.flush();
+      pipeline.reportDrops(leaving);
+      await leaving.flush();
+      pipeline.detach(leaving);
+    };
+
+    const log = pipeline.createLogger(ROOT_SCOPE_CONFIG);
+    /** Each record as its message, a drop report as the sink it is about and its counts. */
+    const read = (records: LogRecord[]) =>
+      records.map(({ eventName, message, attributes }) =>
+        eventName === "telo.log.dropped"
+          ? [attributes!["telo.log.sink"], attributes!["telo.log.dropped"], attributes!["telo.log.dropped_total"]]
+          : message,
+      );
+    return { clock, pipeline, sink, exporter, detach, log, healthy, seen: () => read(held), read };
+  }
+
+  it("counts a drop report a throwing sink loses, and writes no other for it", () => {
+    const { clock, pipeline, sink, log, seen } = accounted();
+    sink("broken", () => {
+      throw new Error("the disk is full");
     });
-    drops.record("audit", "sink_error");
-    clock.advance(1500);
-    // Original drop + the one from the recovery path.
-    expect(drops.total("audit", "sink_error")).toBe(2);
-    drops.dispose();
+    log.info("one");
+    clock.advance(10_000);
+    expect(seen()).toEqual(["one", ["broken", 1, 1]]);
+    expect(pipeline.dropTotal("broken", "sink_error")).toBe(2);
+  });
+
+  it.each([
+    ["one quiet period", 1000],
+    ["longer than a quiet period", 10_000],
+  ])("reports a sink that stays down once, its buffer flushed every %s", (_every, every) => {
+    const { clock, pipeline, exporter, log, seen } = accounted();
+    exporter("export", { every });
+    log.info("one");
+    clock.advance(100_000);
+    expect(seen()).toEqual(["one", ["export", 1, 1]]);
+    expect(pipeline.dropTotal("export", "sink_error")).toBe(2);
+  });
+
+  it("reports two sinks that stay down once each", () => {
+    const { clock, exporter, log, seen } = accounted();
+    exporter("export");
+    exporter("archive");
+    log.info("one");
+    clock.advance(100_000);
+    // The second flushes between the two, so its own report counts the first it lost too.
+    expect(seen()).toEqual(["one", ["export", 1, 1], ["archive", 2, 2]]);
+  });
+
+  it("brings the lost report with the next record once the sink recovers", () => {
+    const { clock, exporter, log, read, seen } = accounted();
+    const exported = exporter("export");
+    log.info("one");
+    clock.advance(10_000);
+    exported.down = false;
+    log.info("two");
+    clock.advance(10_000);
+    expect(seen()).toEqual(["one", ["export", 1, 1], "two", ["export", 1, 2]]);
+    expect(read(exported.delivered)).toEqual(["two", ["export", 1, 2]]);
+  });
+
+  it("writes one report for a report and a record lost together", () => {
+    const { clock, exporter, log, seen } = accounted();
+    exporter("export");
+    log.info("one");
+    // Lost at 1 s, reported at 2 s; what follows is lost with that report at 3 s.
+    clock.advance(2000);
+    log.info("two");
+    clock.advance(10_000);
+    expect(seen()).toEqual(["one", ["export", 1, 1], "two", ["export", 2, 3]]);
+  });
+
+  it("reports a record lost after a report was delivered, one quiet period later", () => {
+    const { clock, exporter, log, seen } = accounted();
+    const exported = exporter("export");
+    log.info("one");
+    clock.advance(2000);
+    exported.down = false;
+    clock.advance(1000);
+    exported.down = true;
+    log.info("two");
+    clock.advance(1999);
+    expect(seen()).toEqual(["one", ["export", 1, 1], "two"]);
+    clock.advance(1);
+    expect(seen()).toEqual(["one", ["export", 1, 1], "two", ["export", 1, 2]]);
+  });
+
+  describe.each([["drop_new"], ["drop_old"]] as const)("a buffer full as its report is written, on_full: %s", (onFull) => {
+    const saturated = () => {
+      const all = accounted();
+      const audit = all.exporter("audit", { every: 5000, buffer: 3, onFull, down: false });
+      for (const message of ["1", "2", "3", "4", "5"]) all.log.info(message);
+      all.clock.advance(4000);
+      expect(all.seen().slice(5)).toEqual([["audit", 2, 2]]);
+      return { ...all, audit };
+    };
+
+    it("has what the report cost reported after the next record", () => {
+      const { clock, log, audit, read } = saturated();
+      clock.advance(1000);
+      log.info("6");
+      clock.advance(10_000);
+      expect(read(audit.delivered).slice(-2)).toEqual(["6", ["audit", 1, 3]]);
+    });
+
+    it("has it reported as the sink detaches when none follows", async () => {
+      const { detach, audit, read } = saturated();
+      await detach(audit.sink);
+      expect(read(audit.delivered).at(-1)).toEqual(["audit", 1, 3]);
+    });
+
+    it("has it reported as the pipeline closes", async () => {
+      const { pipeline, audit, read } = saturated();
+      await pipeline.close();
+      expect(read(audit.delivered).at(-1)).toEqual(["audit", 1, 3]);
+    });
+  });
+
+  it("writes no lost report of a sink that has detached as another detaches", async () => {
+    const { clock, exporter, detach, log, healthy, seen } = accounted();
+    const exported = exporter("export");
+    log.info("one");
+    clock.advance(10_000);
+    await detach(exported.sink);
+    const written = ["one", ["export", 1, 1], ["export", 1, 2]];
+    expect(seen()).toEqual(written);
+    await detach(healthy);
+    expect(seen()).toEqual(written);
+  });
+
+  it("counts what a console sink's stream fails to write later, and reports no lost report", async () => {
+    const clock = new ManualClock(0);
+    const closed = new Writable({
+      write: (_chunk, _encoding, callback) => callback(Object.assign(new Error("write EPIPE"), { code: "EPIPE" })),
+    }).on("error", () => {});
+    const fallback = collector();
+    const held: LogRecord[] = [];
+    const metered: unknown[] = [];
+    const pipeline = new LoggingPipeline({ fallbackStream: fallback.stream, clock });
+    pipeline.onDrop = (sinkId, cause, count) => metered.push([sinkId, cause, count]);
+    pipeline.attach(new ConsoleSink({ sinkId: "console", level: SEVERITY.info, env: {}, stdout: closed, stderr: closed }));
+    pipeline.attach({
+      sinkId: "held",
+      level: SEVERITY.info,
+      syncFlushable: true,
+      write: (record) => void held.push(record),
+      flush: async () => {},
+      flushSync: () => {},
+      close: async () => {},
+    });
+    pipeline.sealBootstrap();
+    const log = pipeline.createLogger(ROOT_SCOPE_CONFIG);
+    const failed = () => new Promise((resolve) => setImmediate(resolve));
+    log.info("first");
+    log.info("second");
+    await failed();
+    // Ten quiet periods: a report that armed another would write one in each.
+    for (let second = 0; second < 10; second += 1) {
+      clock.advance(1000);
+      await failed();
+    }
+    expect(held.map((record) => record.eventName ?? record.message)).toEqual(["first", "second", "telo.log.dropped"]);
+    expect(held[2]!.attributes).toMatchObject({
+      "telo.log.sink": "console",
+      "telo.log.drop_cause": "sink_error",
+      "telo.log.dropped": 2,
+    });
+    expect(metered).toEqual(Array(3).fill(["console", "sink_error", 1]));
+    expect(fallback.chunks[0]).toBe('[telo:logging] sink "console" failed: Error: write EPIPE\n');
   });
 });
 

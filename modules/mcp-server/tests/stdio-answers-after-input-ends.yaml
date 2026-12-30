@@ -1,0 +1,76 @@
+kind: Telo.Application
+metadata:
+  name: StdioAnswersAfterInputEndsTest
+  version: 1.0.0
+  description: >-
+    A client that writes its request and closes the server's input at once still
+    reads the answer of a tool that takes a moment, and the server then ends on its
+    own with exit code 0, whether it runs in its caller's process or in one of its own.
+imports:
+  App: ../../app
+  Assert: ../../assert
+  Channel: ../../channel
+  Timer: ../../timer
+targets: [!ref test]
+---
+kind: Telo.Sequence
+metadata: { name: callThenEnd }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [isolation]
+    additionalProperties: false
+    properties: { isolation: { enum: [none, process] } }
+with:
+  - kind: App.Instance
+    metadata: { name: desk }
+    source: ./__fixtures__/stdio-only/telo.yaml
+    isolation: !cel "inputs.isolation"
+  - { kind: Channel.SendLine, metadata: { name: send }, channel: !ref desk }
+  - { kind: Channel.ReadUntil, metadata: { name: read }, channel: !ref desk, timeout: 30s }
+  - { kind: Channel.End, metadata: { name: end }, channel: !ref desk }
+targets: [!ref desk]
+steps:
+  - name: initialize
+    invoke: !ref send
+    inputs:
+      text: >-
+        {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}
+  - name: initialized
+    invoke: !ref send
+    inputs: { text: '{"jsonrpc":"2.0","method":"notifications/initialized"}' }
+  - name: call
+    invoke: !ref send
+    inputs:
+      text: '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"count_stock","arguments":{}}}'
+  - { name: endInput, invoke: !ref end }
+  - { name: greeting, invoke: !ref read, inputs: { until: "\n" } }
+  - { name: answer, invoke: !ref read, inputs: { until: "\n" } }
+  - name: ended
+    value: !cel "clock.now"
+  # Bounded, so a server that never ends fails the assertion instead of hanging the suite.
+  - name: awaitExit
+    while: !cel "resources.desk.status.exitCode == null && clock.now - steps.ended.result < duration('20s')"
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+  - name: exit
+    value: !cel "resources.desk.status.exitCode"
+outputs:
+  answer: !cel "bytes(steps.answer.result.text).json()"
+  exitCode: !cel "steps.exit.result"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - { name: inProcess, invoke: !ref callThenEnd, inputs: { isolation: none } }
+  - { name: ownProcess, invoke: !ref callThenEnd, inputs: { isolation: process } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "[steps.inProcess.result, steps.ownProcess.result]"
+      expected:
+        - answer: { jsonrpc: "2.0", id: 2, result: { content: [{ type: text, text: 3 left }] } }
+          exitCode: 0
+        - answer: { jsonrpc: "2.0", id: 2, result: { content: [{ type: text, text: 3 left }] } }
+          exitCode: 0

@@ -9,7 +9,9 @@ import {
   type RuntimeRunOptions,
 } from "@telorun/sdk";
 import { PassThrough, Writable } from "stream";
+import { StringDecoder } from "string_decoder";
 import {
+  ChildInputEncoder,
   childKernelInputs,
   childRefusalContext,
   serveChildRun,
@@ -55,10 +57,14 @@ class OutputChannel {
   #queue: PendingChunk[] = [];
   #waiters: Array<(result: IteratorResult<string>) => void> = [];
   #ended = false;
+  /** A chunk may end inside a character. */
+  readonly #decoder = new StringDecoder("utf8");
 
   readonly writable: Writable = new Writable({
-    write: (chunk: Buffer | string, _encoding, callback) => {
-      this.#push(typeof chunk === "string" ? chunk : chunk.toString("utf8"), callback);
+    write: (chunk: Buffer, _encoding, callback) => {
+      const text = this.#decoder.write(chunk);
+      if (text) this.#push(text, callback);
+      else callback();
     },
   });
 
@@ -68,6 +74,9 @@ class OutputChannel {
 
   /** No more output is coming: every waiter wakes with a terminal result. */
   end(): void {
+    if (this.#ended) return;
+    const rest = this.#decoder.end();
+    if (rest) this.#push(rest, () => undefined);
     this.#ended = true;
     while (this.#waiters.length > 0) this.#waiters.shift()!({ value: undefined, done: true });
   }
@@ -98,10 +107,12 @@ class OutputChannel {
   }
 }
 
-/** The write end of a child's input: a `Readable` the child kernel reads, driven
- *  over time by the caller, so it can answer a prompt the child has just printed. */
+/** The write end of a child's input: a `Readable` of bytes the child kernel reads, as a
+ *  process's stdin is, driven over time by the caller, so it can answer a prompt the
+ *  child has just printed. */
 class InputChannel {
-  readonly readable = new PassThrough({ encoding: "utf8" });
+  readonly readable = new PassThrough();
+  readonly #encoder = new ChildInputEncoder();
   #ended = false;
 
   async write(text: string): Promise<void> {
@@ -112,14 +123,14 @@ class InputChannel {
       );
     }
     await new Promise<void>((resolve, reject) => {
-      this.readable.write(text, (err) => (err ? reject(err) : resolve()));
+      this.readable.write(this.#encoder.encode(text), (err) => (err ? reject(err) : resolve()));
     });
   }
 
   async end(): Promise<void> {
     if (this.#ended) return;
     this.#ended = true;
-    await new Promise<void>((resolve) => this.readable.end(resolve));
+    await new Promise<void>((resolve) => this.readable.end(this.#encoder.end(), resolve));
   }
 }
 

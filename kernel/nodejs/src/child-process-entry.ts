@@ -14,6 +14,7 @@ import type { HeldSocket } from "./held-listeners.js";
 import { Kernel } from "./kernel.js";
 import { linkedManifestSources } from "./manifest-read.js";
 import { checkManifest } from "./runtime-check.js";
+import { outliveStreamReaders } from "./stream-readers.js";
 import { LinkChannels } from "./runtime-link-channels.js";
 import { ServedClock, type ChildClock } from "./runtime-link-clock.js";
 import { RemoteListeners } from "./runtime-listener-relay.js";
@@ -54,7 +55,7 @@ class ChildService {
   private mode: "run" | "check" | undefined;
   private sources: Promise<ManifestSource[]> | undefined;
   private groups: RemoteListeners[] = [];
-  private kernel: Kernel | undefined;
+  kernel: Kernel | undefined;
   private reconciled: ReconciledChild | undefined;
   /** The watch generation the parent moved the tree to since it wrote the run. */
   private generation: string | undefined;
@@ -284,6 +285,11 @@ function plain<T>(value: T): T {
  * token it cannot use, or a link it cannot open, is written to stderr and ends it with 1.
  */
 export async function runChildProcess(options: { childCommand: ChildCommand }): Promise<number> {
+  let service: ChildService | undefined;
+  outliveStreamReaders({
+    kernel: () => service?.kernel,
+    writeLine: (text) => void process.stderr.write(`${text}\n`),
+  });
   const address = process.env[CHILD_LINK_ADDRESS_ENV];
   const token = process.env[CHILD_LINK_TOKEN_ENV];
   // Never handed on: a program a controller spawns is no child of this kernel.
@@ -298,7 +304,7 @@ export async function runChildProcess(options: { childCommand: ChildCommand }): 
     return 1;
   }
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => undefined);
-  const service = new ChildService(options.childCommand, link);
+  service = new ChildService(options.childCommand, link);
   await service.start();
   return service.done;
 }

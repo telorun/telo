@@ -524,7 +524,8 @@ MUST be O(1) amortized; a runtime MUST NOT deep-copy the parent chain per record
   discarded. It MUST be written to the **fallback diagnostic stream** (the
   process's real stderr) at most once per sink per interval, and counted
   (§10.4). This is the one place a logger may not surface an error inline —
-  it is reported out-of-band, never swallowed.
+  it is reported out-of-band, never swallowed. A write a sink's stream accepts and
+  then fails — a console whose reader went away — is a sink failure as a throw is.
 - A record that fails to encode MUST be replaced by a synthetic record at the
   same severity describing the encoding failure, preserving `trace_id`/`span_id`.
 
@@ -709,6 +710,19 @@ occur and then cease, the runtime MUST emit one `warn` record reporting the coun
 and cause. Dropping without accounting is non-conformant. Whether drops have
 ceased — the quiet period before the report — is judged on the runtime's clock,
 as are an async sink's `flush_interval` and a sampling `tick` (§15).
+
+A report still owed when a sink detaches, or at shutdown, is written then, after that
+sink's flush and while the sinks attached can take it.
+
+A sink can lose a drop report as it loses any record, and counts it the same way; it
+MUST NOT be asked to tell the two apart. The runtime counts the drop reports it has
+handed each sink since the last other record it handed it. A loss no larger than that
+count, less the losses already set against it, is **held back**: it is counted at once,
+but MUST NOT start a quiet period. A held-back loss starts one when the sink is next
+handed a record that is not a drop report, and is otherwise written when that sink
+detaches or at shutdown. Any larger loss starts the quiet period as usual. A sink that
+stays broken is therefore reported again only as further records are handed to it, never
+by its own reports. The rule holds for every cause.
 
 ### 10.5 Flush and shutdown
 
@@ -1575,7 +1589,9 @@ Every runtime MUST pass these:
    multi-wildcard `items[*].tokens[*].value` each redact; the key survives and
    only the value is replaced; a manifest secret redacts with no configuration.
 7. **Drop accounting** — a saturated bounded buffer increments the counter and
-   emits exactly one warn record on recovery.
+   emits exactly one warn record on recovery. A sink that loses everything, given no
+   further records, is reported once however long the run; a report it lost is included
+   in the next one, after its next record.
 8. **Color precedence** — `NO_COLOR=""` does **not** disable color;
    `NO_COLOR=1` does; an explicit `color: always` overrides it.
 9. **Configuration isolation** — setting `TELO_LOG_LEVEL` in the environment has
