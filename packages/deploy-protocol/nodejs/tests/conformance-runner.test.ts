@@ -91,19 +91,20 @@ describe("the conformance runner", () => {
   });
 
   it("names the first placement when the host offers several and no default", async () => {
-    const host = fullHost(address);
-    const handlers = (host.core as any).host.handlers;
-    const { listProjectPlacements, createProject } = handlers;
-    handlers.listProjectPlacements = (request: any) => {
-      const answer = listProjectPlacements(request);
-      const [item] = answer.body.items;
-      const items = [{ ...item, isDefault: false }, { ...item, isDefault: false, placement: { ...item.placement, targetId: "tgt_secondtarget" } }];
-      return { ...answer, body: { ...answer.body, items } };
-    };
-    handlers.createProject = (request: any) => {
-      if (request.body.placement === undefined) throw new Refusal("placement_required");
-      return createProject(request);
-    };
+    const host = fullHost(address, undefined, {
+      handlers: (own) => ({
+        listProjectPlacements: (request) => {
+          const answer = own.listProjectPlacements!(request) as { status: number; body: { items: any[] } };
+          const [item] = answer.body.items;
+          const items = [{ ...item, isDefault: false }, { ...item, isDefault: false, placement: { ...item.placement, targetId: "tgt_secondtarget" } }];
+          return { ...answer, body: { ...answer.body, items } };
+        },
+        createProject: (request) => {
+          if (request.body.placement === undefined) throw new Refusal("placement_required");
+          return own.createProject!(request);
+        },
+      }),
+    });
     expect(failures(await run(host))).toEqual([]);
   });
 

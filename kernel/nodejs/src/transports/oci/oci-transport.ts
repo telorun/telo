@@ -10,7 +10,9 @@ import {
   verifyIntegrity,
   type ArtifactLayer,
   type ArtifactSelector,
+  type LoadedFile,
   type ManifestCacheCoords,
+  type ManifestRead,
   type ManifestSource,
   type ParsedOciRef,
 } from "@telorun/analyzer";
@@ -254,9 +256,6 @@ export class OciTransport implements Transport {
    *  for the transport's lifetime can never serve a stale answer. A rejection is
    *  dropped so the next ask retries. */
   private readonly manifestLayers = new Map<string, Promise<ManifestLayerFiles>>();
-  /** The same layers once read, for the synchronous questions (cache
-   *  placement, a nested module's directory). */
-  private readonly manifestLayersRead = new Map<string, ManifestLayerFiles>();
   /** The OCI manifest digest each read by tag was served, by canonical source.
    *  Overwritten by every read, so a load after a tag moved sees the digest the
    *  registry serves now. */
@@ -278,7 +277,7 @@ export class OciTransport implements Transport {
           const read = await pullManifestLayer(url, this.readClient(host, repo));
           this.servedDigests.set(source, read.digest);
           this.rememberManifestLayer(host, repo, read.digest, read.files);
-          return { text: read.text, source };
+          return { text: read.text, source, artifact: { digest: read.digest, path: DEFAULT_MANIFEST_FILENAME } };
         } catch (error) {
           throw ociSourceFailure(
             error,
@@ -300,7 +299,7 @@ export class OciTransport implements Transport {
    * against the import's pin. Reads the manifest layer alone: no payload layer
    * is fetched to read a manifest, the parent's or the nested module's.
    */
-  private async readNested(parsed: ParsedOciRef): Promise<{ text: string; source: string }> {
+  private async readNested(parsed: ParsedOciRef): Promise<ManifestRead> {
     const { host, repo, reference: digest, integrity } = parsed;
     const path = parsed.path!;
     const files = await this.manifestLayerOf(host, repo, digest);
@@ -316,7 +315,7 @@ export class OciTransport implements Transport {
     }
     const text = files.get(entry)!;
     if (integrity) await verifyIntegrity(new TextEncoder().encode(text), integrity, label);
-    return { text, source: nestedOciRef({ host, repo, digest }, path) };
+    return { text, source: nestedOciRef({ host, repo, digest }, path), artifact: { digest, path: entry } };
   }
 
   /** A nested module named by its parent as written beside its path. */
@@ -334,7 +333,6 @@ export class OciTransport implements Transport {
     files: ManifestLayerFiles,
   ): void {
     const key = artifactKey(host, repo, digest);
-    this.manifestLayersRead.set(key, files);
     if (!this.manifestLayers.has(key)) this.manifestLayers.set(key, Promise.resolve(files));
   }
 
@@ -345,10 +343,7 @@ export class OciTransport implements Transport {
     const known = this.manifestLayers.get(key);
     if (known) return known;
     const work = pullManifestLayer(`${OCI_SCHEME}${host}/${repo}@${digest}`, this.readClient(host, repo)).then(
-      (read) => {
-        this.manifestLayersRead.set(key, read.files);
-        return read.files;
-      },
+      (read) => read.files,
     );
     this.manifestLayers.set(key, work);
     work.catch(() => this.manifestLayers.delete(key));
@@ -461,18 +456,7 @@ export class OciTransport implements Transport {
     return nestedManifestEntry(path, (e) => files.has(e)) !== undefined;
   }
 
-  servedDigest(ref: string): string | undefined {
-    let parsed: ParsedOciRef;
-    try {
-      parsed = parseOciRef(ref);
-    } catch {
-      return undefined;
-    }
-    if (parsed.path !== undefined || parsed.reference.startsWith("sha256:")) return undefined;
-    return this.servedDigests.get(`${OCI_SCHEME}${parsed.host}/${parsed.repo}@${parsed.reference}`);
-  }
-
-  nestedModuleDirectory(ref: string, source: string): string | undefined {
+  nestedModuleDirectory(ref: string, file: Pick<LoadedFile, "source" | "artifact">): string | undefined {
     let parsed: ParsedOciRef;
     try {
       parsed = parseOciRef(ref);
@@ -480,10 +464,8 @@ export class OciTransport implements Transport {
       return undefined;
     }
     if (parsed.path === undefined) return undefined;
-    if (source.startsWith("file://")) return nestedModuleDirectory(parsed.path, fileURLToPath(source));
-    const files = this.manifestLayersRead.get(artifactKey(parsed.host, parsed.repo, parsed.reference));
-    const entry = files && nestedManifestEntry(parsed.path, (e) => files.has(e));
-    return entry === undefined ? undefined : nestedModuleDirectory(parsed.path, entry);
+    const manifestFile = file.source.startsWith("file://") ? fileURLToPath(file.source) : file.artifact?.path;
+    return manifestFile === undefined ? undefined : nestedModuleDirectory(parsed.path, manifestFile);
   }
 
   private readClient(host: string, repo: string): OciPullClient {
@@ -513,14 +495,10 @@ export class OciTransport implements Transport {
     }
     if (parsed.path !== undefined) {
       // A nested module is cached where its manifest sits in the manifest layer,
-      // under the artifact's digest: a mirror of the layer. Its exact entry is
-      // known once the layer was read; before that the cache resolves the path
-      // as a relative import resolves on disk.
-      const files = this.manifestLayersRead.get(
-        artifactKey(parsed.host, parsed.repo, parsed.reference),
-      );
-      const entry = files && nestedManifestEntry(parsed.path, (e) => files.has(e));
-      return { ...ociCacheSegments(parsed), file: entry ?? parsed.path };
+      // under the artifact's digest: a mirror of the layer. The ref alone names no
+      // exact entry, so a reader resolves the path as a relative import resolves on
+      // disk, and a writer places the file by the path its read answered.
+      return { ...ociCacheSegments(parsed), file: parsed.path };
     }
     return ociCacheSegments(parsed);
   }

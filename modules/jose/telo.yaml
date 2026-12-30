@@ -354,8 +354,8 @@ outputType:
     required: [valid]
     properties:
       valid: { title: Valid, description: Whether the token was accepted., type: boolean }
-      payload: { title: Payload, description: The token's claims, when valid., type: object }
-      header: { title: Header, description: The token's protected header, when valid., type: object }
+      payload: { title: Payload, description: "The token's claims, when valid.", type: object }
+      header: { title: Header, description: "The token's protected header, when valid.", type: object }
       reason:
         title: Reason
         description: Why the token was refused, when not valid.
@@ -532,7 +532,7 @@ outputType:
     required: [valid]
     properties:
       valid: { title: Valid, description: Whether the token opened., type: boolean }
-      payload: { title: Payload, description: The sealed value, when valid., x-telo-sensitive: true }
+      payload: { title: Payload, description: "The sealed value, when valid.", x-telo-sensitive: true }
       reason:
         title: Reason
         description: Why the token was refused, when not valid.

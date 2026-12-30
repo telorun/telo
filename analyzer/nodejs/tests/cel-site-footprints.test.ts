@@ -775,6 +775,7 @@ describe("the per-site model's boundary", () => {
         moduleResolution: ts.ModuleResolutionKind.NodeNext,
         target: ts.ScriptTarget.ES2022,
         skipLibCheck: true,
+        customConditions: ["source"],
       },
       host,
     });

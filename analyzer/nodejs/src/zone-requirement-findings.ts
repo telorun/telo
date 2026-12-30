@@ -497,7 +497,9 @@ export function zoneRequirementFindings(inputs: ZoneRequirementInputs): PassTabl
         const bodySlot = stepNode
           ? stepArrayRootPattern(stepNode.array)
           : (edge.edge.slotKeys ?? dottedPattern(edge.edge.slot));
-        const provides = readProvidesZone(schemaNodeAt(callerDef?.schema as Record<string, any> | undefined, bodySlot));
+        const provides = readProvidesZone(
+          schemaNodeAt(defs.effectiveSchemaOf(callerDef) as Record<string, any> | undefined, bodySlot),
+        );
         const missing = provides ? req.attributes.filter((a) => !(a in provides.attributes)) : [];
         // Kindless, the attributes ARE what is asked for: a zone lacking one is
         // simply not a zone the requirement accepts.
@@ -542,7 +544,7 @@ export function zoneRequirementFindings(inputs: ZoneRequirementInputs): PassTabl
       if (isForwardedDeclaration(resource.manifest)) continue;
       const module = moduleOf(resource.manifest);
       const def = resolveDef(resource.kind, module, resource);
-      const schema = def?.schema as Record<string, any> | undefined;
+      const schema = defs.effectiveSchemaOf(def) as Record<string, any> | undefined;
       if (!def || !schema) continue;
       for (const { requires, field } of requirementSlotsOf(schema)) {
         let held = world.at(node);

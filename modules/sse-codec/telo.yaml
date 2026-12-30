@@ -47,7 +47,7 @@ schema:
       anyOf:
         - { type: string, pattern: "^[^\\r\\n]*$" }
         - { type: integer }
-    retry: { description: The reconnection delay a client should use, in milliseconds., type: integer, minimum: 0 }
+    retry: { description: "The reconnection delay a client should use, in milliseconds.", type: integer, minimum: 0 }
 ---
 # A stream failing mid-way ends with `event: error\ndata: {"message":…,"code":…}`
 # (code only for a coded failure) and is logged: by then the response is

@@ -684,3 +684,25 @@ texts:
   - { text: "Revision", translation: "Versie" }
   - { text: "Your name", translation: "Je naam" }
   - { text: "Note", translation: "Notitie" }
+  # The sizes page and the board edited in place.
+  - { text: "Sizes", translation: "Formaten" }
+  - { text: "Edited where they are shown", translation: "Bewerkt waar ze getoond worden" }
+  - { text: "A `Ui.FieldColumn` is a control in every row, sent as a one-member `PATCH` of the task. The status is a select, the priority a slider sent when it is let go and shown as text once a task is done, the due date a box sent on Enter or when it loses focus (Escape gives it up), and the blocked flag a checkbox sent when ticked. A refusal puts the control back and says why; every list of tasks reads again.", translation: "Een `Ui.FieldColumn` is een besturingselement in elke rij, verzonden als een `PATCH` van de taak met één veld. De status is een keuzelijst, de prioriteit een schuifregelaar die wordt verzonden zodra je hem loslaat en als tekst wordt getoond wanneer een taak voltooid is, de deadline een datumveld dat met Enter of bij het verliezen van de focus wordt verzonden (Escape laat de invoer vallen), en de blokkeermarkering een selectievakje dat bij het aanvinken wordt verzonden. Een weigering zet het besturingselement terug en zegt waarom; elke lijst met taken wordt opnieuw gelezen." }
+  - { text: "A board edited in place", translation: "Een bord dat ter plekke wordt bewerkt" }
+  - { text: "The tasks by status, each card carrying its priority slider and its blocked checkbox in `fields`, drawn ahead of the card's row actions. The board does not edit the status its columns are made of.", translation: "De taken per status, elke kaart met zijn schuifregelaar voor de prioriteit en zijn selectievakje voor geblokkeerd in `fields`, getekend vóór de rijacties van de kaart. Het bord bewerkt niet de status waaruit zijn kolommen bestaan." }
+  - { text: "Control sizes", translation: "Formaten van besturingselementen" }
+  - { text: "Five steps, `xs` to `xl`, written as `size` on the element: on a button display, the badge, menu and tabs nodes, a form, a filter bar and a listing. A form, a filter bar or a listing sizes everything it draws itself; the nodes written inside it keep their own. An element writing none takes the application's `defaults`.", translation: "Vijf stappen, `xs` tot `xl`, geschreven als `size` op het element: op de weergave van een knop, op de knooppunten badge, menu en tabbladen, op een formulier, een filterbalk en een overzicht. Een formulier, filterbalk of overzicht bepaalt het formaat van alles wat het zelf tekent; de knooppunten die erin geschreven zijn houden hun eigen formaat. Een element dat er geen schrijft, neemt de `defaults` van de applicatie over." }
+  - { text: "Application defaults", translation: "Standaardwaarden van de applicatie" }
+  - { text: "An application sets the step of every element that writes none with the application's `defaults.size`, and the step of one kind alone with `defaults.elements.<element>.size`. The `/sidebar` application writes `defaults.elements.page.width` of `full`, and the other three write `contained`. The elements below write their own step, so they look the same in every application.", translation: "Een applicatie stelt met haar `defaults.size` de stap in van elk element dat er geen schrijft, en met `defaults.elements.<element>.size` de stap van één soort alleen. De applicatie `/sidebar` schrijft `defaults.elements.page.width` als `full`, en de andere drie schrijven `contained`. De elementen hieronder schrijven hun eigen stap, zodat ze er in elke applicatie hetzelfde uitzien." }
+  - { text: "Step xs", translation: "Stap xs" }
+  - { text: "Step sm", translation: "Stap sm" }
+  - { text: "Step md", translation: "Stap md" }
+  - { text: "Step lg", translation: "Stap lg" }
+  - { text: "Step xl", translation: "Stap xl" }
+  - { text: "Blocked?", translation: "Geblokkeerd?" }
+  - { text: "A button", translation: "Een knop" }
+  - { text: "A menu", translation: "Een menu" }
+  - { text: "First", translation: "Eerste" }
+  - { text: "Second", translation: "Tweede" }
+  - { text: "The first tab.", translation: "Het eerste tabblad." }
+  - { text: "The second tab.", translation: "Het tweede tabblad." }

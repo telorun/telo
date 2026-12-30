@@ -1,6 +1,6 @@
 import * as fs from "fs/promises";
 import * as path from "path";
-import { temporaryName } from "../cache-entries.js";
+import { holdsContent, replaceFile, temporaryName } from "../cache-entries.js";
 
 /**
  * Writing a generated package into a `node_modules/` slot the kernel owns.
@@ -109,54 +109,13 @@ export async function clearLinkedSlot(dir: string): Promise<void> {
  *  temp file and an atomic rename — several kernels may populate one cache
  *  directory at once, and a reader must see a whole file or none. */
 export async function writeIfChanged(file: string, content: string): Promise<void> {
-  if (await holds(file, content)) return;
+  if (await holdsContent(file, content)) return;
   await fs.mkdir(path.dirname(file), { recursive: true });
   const tmp = temporaryName(file);
   await fs.writeFile(tmp, content);
   try {
-    await replaceWith(tmp, file, content);
+    await replaceFile(tmp, file, content);
   } finally {
     await fs.rm(tmp, { force: true });
   }
 }
-
-/**
- * On Windows a rename onto a file another process is replacing or reading fails
- * with `EPERM` / `EACCES` / `EBUSY` until that process lets go — parallel kernels
- * sharing one cache directory hit this on every cold start. The contention is
- * transient, and usually ends with the other writer having landed the very same
- * content, which is the outcome this write wanted.
- */
-async function replaceWith(tmp: string, file: string, content: string): Promise<void> {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      await fs.rename(tmp, file);
-      return;
-    } catch (err) {
-      if (!isReplaceContention(err) || attempt >= REPLACE_ATTEMPTS) throw err;
-      if (await holds(file, content)) return;
-      // Real time: waits out another process's hold on the file.
-      await new Promise((resolve) => setTimeout(resolve, REPLACE_BACKOFF_MS * attempt));
-    }
-  }
-}
-
-function isReplaceContention(err: unknown): boolean {
-  const code = (err as NodeJS.ErrnoException).code;
-  return (
-    process.platform === "win32" && (code === "EPERM" || code === "EACCES" || code === "EBUSY")
-  );
-}
-
-async function holds(file: string, content: string): Promise<boolean> {
-  try {
-    return (await fs.readFile(file, "utf8")) === content;
-  } catch {
-    // Absent or unreadable — not holding it.
-    return false;
-  }
-}
-
-const REPLACE_ATTEMPTS = 10;
-const REPLACE_BACKOFF_MS = 20;
-

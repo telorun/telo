@@ -684,3 +684,25 @@ texts:
   - { text: "Revision", translation: "Revision" }
   - { text: "Your name", translation: "Ihr Name" }
   - { text: "Note", translation: "Notiz" }
+  # The sizes page and the board edited in place.
+  - { text: "Sizes", translation: "Größen" }
+  - { text: "Edited where they are shown", translation: "Bearbeitet, wo sie angezeigt werden" }
+  - { text: "A `Ui.FieldColumn` is a control in every row, sent as a one-member `PATCH` of the task. The status is a select, the priority a slider sent when it is let go and shown as text once a task is done, the due date a box sent on Enter or when it loses focus (Escape gives it up), and the blocked flag a checkbox sent when ticked. A refusal puts the control back and says why; every list of tasks reads again.", translation: "Eine `Ui.FieldColumn` ist ein Steuerelement in jeder Zeile, das als `PATCH` der Aufgabe mit einem einzigen Feld gesendet wird. Der Status ist eine Auswahlliste, die Priorität ein Schieberegler, der beim Loslassen gesendet und bei einer erledigten Aufgabe als Text gezeigt wird, die Fälligkeit ein Datumsfeld, das mit der Eingabetaste oder beim Verlassen gesendet wird (Escape verwirft die Eingabe), und das Blockiert-Kennzeichen ein Kontrollkästchen, das beim Anhaken gesendet wird. Eine Ablehnung setzt das Steuerelement zurück und nennt den Grund; jede Liste von Aufgaben wird neu gelesen." }
+  - { text: "A board edited in place", translation: "Ein Board, direkt bearbeitet" }
+  - { text: "The tasks by status, each card carrying its priority slider and its blocked checkbox in `fields`, drawn ahead of the card's row actions. The board does not edit the status its columns are made of.", translation: "Die Aufgaben nach Status, jede Karte mit ihrem Schieberegler für die Priorität und ihrem Kontrollkästchen „blockiert“ in `fields`, gezeichnet vor den Zeilenaktionen der Karte. Das Board bearbeitet nicht den Status, aus dem seine Spalten bestehen." }
+  - { text: "Control sizes", translation: "Größen der Steuerelemente" }
+  - { text: "Five steps, `xs` to `xl`, written as `size` on the element: on a button display, the badge, menu and tabs nodes, a form, a filter bar and a listing. A form, a filter bar or a listing sizes everything it draws itself; the nodes written inside it keep their own. An element writing none takes the application's `defaults`.", translation: "Fünf Stufen, `xs` bis `xl`, als `size` am Element geschrieben: an der Darstellung einer Schaltfläche, an den Knoten Badge, Menü und Tabs, an einem Formular, einer Filterleiste und einer Auflistung. Ein Formular, eine Filterleiste oder eine Auflistung bestimmt die Größe von allem, was sie selbst zeichnet; die darin geschriebenen Knoten behalten ihre eigene. Ein Element ohne Angabe übernimmt die `defaults` der Anwendung." }
+  - { text: "Application defaults", translation: "Vorgaben der Anwendung" }
+  - { text: "An application sets the step of every element that writes none with the application's `defaults.size`, and the step of one kind alone with `defaults.elements.<element>.size`. The `/sidebar` application writes `defaults.elements.page.width` of `full`, and the other three write `contained`. The elements below write their own step, so they look the same in every application.", translation: "Eine Anwendung legt mit ihrem `defaults.size` die Stufe jedes Elements fest, das keine angibt, und mit `defaults.elements.<element>.size` die Stufe nur einer Art. Die Anwendung `/sidebar` schreibt `defaults.elements.page.width` mit `full`, die anderen drei schreiben `contained`. Die folgenden Elemente geben ihre Stufe selbst an und sehen daher in jeder Anwendung gleich aus." }
+  - { text: "Step xs", translation: "Stufe xs" }
+  - { text: "Step sm", translation: "Stufe sm" }
+  - { text: "Step md", translation: "Stufe md" }
+  - { text: "Step lg", translation: "Stufe lg" }
+  - { text: "Step xl", translation: "Stufe xl" }
+  - { text: "Blocked?", translation: "Blockiert?" }
+  - { text: "A button", translation: "Eine Schaltfläche" }
+  - { text: "A menu", translation: "Ein Menü" }
+  - { text: "First", translation: "Erster" }
+  - { text: "Second", translation: "Zweiter" }
+  - { text: "The first tab.", translation: "Der erste Tab." }
+  - { text: "The second tab.", translation: "Der zweite Tab." }

@@ -1,10 +1,9 @@
 import { EventEmitter } from "node:events";
-import type { ManifestSource } from "@telorun/analyzer";
-import type { Kernel } from "@telorun/kernel";
+import { HttpTransport, TransportRegistry, type Kernel } from "@telorun/kernel";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { attachControllerProgress } from "../src/controller-progress.js";
-import { printableSourceUrl, withFetchProgress } from "../src/fetch-progress-source.js";
+import { printableSourceUrl, reportFetch } from "../src/fetch-progress-source.js";
 import { createLogger } from "../src/logger.js";
 import { Output, installOutput } from "../src/output.js";
 import { reportPhase } from "../src/phase-progress.js";
@@ -49,18 +48,15 @@ describe("reportPhase", () => {
   });
 });
 
-describe("withFetchProgress", () => {
-  it("reports a read and leaves the rest of the source as it was", async () => {
-    const inner: ManifestSource = {
-      supports: (url) => url.startsWith("oci://"),
-      read: async (url) => ({ text: "kind: Telo.Library", source: url }),
-      resolveRelative: (base, relative) => `${base}/${relative}`,
-    };
-    const source = withFetchProgress(inner);
-    expect(source.supports(REF)).toBe(true);
-    expect(source.resolveRelative("a", "b")).toBe("a/b");
-    await expect(source.read(REF)).resolves.toEqual({ text: "kind: Telo.Library", source: REF });
-    expect(stderr[0]).toBe(`  ⬇ ${REF} fetching…\n`);
+describe("reportFetch", () => {
+  it("reports one download for the readers that share it", async () => {
+    const url = "https://127.0.0.1:1/telo.yaml";
+    const [source] = new TransportRegistry([
+      new HttpTransport(async () => new Response("kind: Telo.Library\n")),
+    ]).sources(reportFetch);
+    await Promise.all([source!.read(url), source!.read(url)]);
+    expect(stderr).toHaveLength(2);
+    expect(stderr[0]).toBe(`  ⬇ ${url} fetching…\n`);
     expect(stderr[1]).toContain("(fetched,");
   });
 });

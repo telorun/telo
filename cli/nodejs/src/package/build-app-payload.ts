@@ -36,7 +36,6 @@ import { MODULE_LICENSE_FILE, selectFiles } from "../bundle/select-files.js";
 import { BILL_OF_MATERIALS_FILE } from "@telorun/analyzer";
 import { cliVersion } from "../distribution-versions.js";
 import { stageModule } from "../release/stage.js";
-import { writeNestedOriginDigests } from "../bundle/nested-origin-digests.js";
 import { describeGaps, warmModuleLayers } from "../bundle/warm-layers.js";
 import {
   APP_PREFIX,
@@ -123,7 +122,6 @@ export async function buildAppPayload(options: PackageBuildOptions): Promise<Pac
     const manifestsDir = path.join(cacheRoot, "manifests");
     fs.mkdirSync(manifestsDir, { recursive: true });
     await writeManifestCache(graph, entryDir, manifestsDir);
-    await writeNestedOriginDigests(graph, manifestsDir);
 
     const warmed = await warmModuleLayers(graph, entryDir, manifestsDir, platform, cacheRoot, defaultTransportRegistry());
     if (warmed.gaps.length > 0) throw new Error(describeGaps(warmed.gaps));

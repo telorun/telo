@@ -7,7 +7,7 @@
  * here; everything above it lived in `modules/run` for no reason anyone chose,
  * and that is what made a step body something only `run`'s own kinds could have.
  * `@telorun/sdk` is the single name in the bundle loader's `REALM_COLLAPSE_NAMES`
- * — symlinked onto the KERNEL's own copy rather than inlined — so it is one
+ * — resolved to the KERNEL's own loaded copy rather than inlined — so it is one
  * version per process whatever anyone pins, and it is reachable from a controller
  * bundle and from the kernel's own boot runner alike. A module library
  * (`exports.code:`) is no longer copied per consumer, but it is still one scope

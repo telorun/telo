@@ -163,7 +163,7 @@ schema:
             type: array
             uniqueItems: true
             items: { type: string, pattern: "^[!-~]+$", maxLength: 128 }
-          description: { title: Description, description: What the role is for, for people., type: string, maxLength: 1024 }
+          description: { title: Description, description: "What the role is for, for people.", type: string, maxLength: 1024 }
   x-telo-referrer-rules:
     - referrer: Self.RbacPolicy
       resolve: [/permissions]
@@ -201,8 +201,8 @@ schema:
   required: [name, permissions, description, createdAt, updatedAt, createdBy, updatedBy]
   properties:
     name: { type: string, pattern: "^[!-~]+$", maxLength: 128 }
-    permissions: { description: The permissions the role grants, in name order., type: array, items: { type: string } }
-    description: { description: What the role is for, as plain text; null when none., type: [string, "null"], maxLength: 1024 }
+    permissions: { description: "The permissions the role grants, in name order.", type: array, items: { type: string } }
+    description: { description: "What the role is for, as plain text; null when none.", type: [string, "null"], maxLength: 1024 }
     createdAt: { x-telo-type: Telo.Timestamp }
     updatedAt: { x-telo-type: Telo.Timestamp }
     createdBy: !ref Actor
@@ -313,7 +313,7 @@ inputType:
     properties:
       name: { type: string, pattern: "^[!-~]+$", maxLength: 128 }
       permissions: { type: array, uniqueItems: true, items: { type: string, pattern: "^[!-~]+$", maxLength: 128 } }
-      description: { description: Plain text of at most 1024 characters, never a Text., type: [string, "null"], maxLength: 1024 }
+      description: { description: "Plain text of at most 1024 characters, never a Text.", type: [string, "null"], maxLength: 1024 }
       by: !ref Actor
 outputType:
   kind: Telo.JsonSchema
@@ -460,7 +460,7 @@ inputType:
     properties:
       name: { type: string, pattern: "^[!-~]+$", maxLength: 128 }
       permissions: { type: array, uniqueItems: true, items: { type: string, pattern: "^[!-~]+$", maxLength: 128 } }
-      description: { description: Plain text of at most 1024 characters, never a Text., type: [string, "null"], maxLength: 1024 }
+      description: { description: "Plain text of at most 1024 characters, never a Text.", type: [string, "null"], maxLength: 1024 }
       by: !ref Actor
 outputType:
   kind: Telo.JsonSchema
@@ -789,7 +789,7 @@ throws:
         type: object
         additionalProperties: false
         properties:
-          reason: { type: string, description: Why, as the policy says. }
+          reason: { type: string, description: "Why, as the policy says." }
           requiredScopes: { type: array, items: { type: string }, description: The scopes whose absence caused the denial. }
 schema:
   type: object
@@ -845,5 +845,5 @@ outputType:
     additionalProperties: false
     required: [roles, permissions]
     properties:
-      roles: { description: The assigned roles a role lookup holds, in name order., type: array, items: { type: string } }
-      permissions: { description: The permissions the caller holds, in name order., type: array, items: { type: string } }
+      roles: { description: "The assigned roles a role lookup holds, in name order.", type: array, items: { type: string } }
+      permissions: { description: "The permissions the caller holds, in name order.", type: array, items: { type: string } }

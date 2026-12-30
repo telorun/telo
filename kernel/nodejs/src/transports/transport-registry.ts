@@ -1,8 +1,9 @@
-import type { ManifestCacheCoords, ManifestSource } from "@telorun/analyzer";
+import type { LoadedFile, ManifestCacheCoords, ManifestRead, ManifestSource } from "@telorun/analyzer";
 
 import type { PayloadFile } from "../bundle/files-integrity.js";
 import { HttpTransport } from "./http-transport.js";
 import { OciTransport } from "./oci/oci-transport.js";
+import { SharedManifestReads } from "./shared-manifest-reads.js";
 import type {
   CachedModuleView,
   PublishBundle,
@@ -11,13 +12,22 @@ import type {
   Transport,
 } from "./transport.js";
 
+/** Runs around a manifest's download, answering what the download answers: how a
+ *  host reports one. Asked for nothing a read already made or under way answers. */
+export type AroundDownload = (url: string, download: () => Promise<ManifestRead>) => Promise<ManifestRead>;
+
 /** Dispatches ref-scheme-specific operations to the transport that owns a ref.
  *  The loader, cache source, `upgrade`, and `publish` consult this instead of
  *  branching on ref shape. `HttpTransport` is always last so it is the fallback
  *  for plain `https` refs, and a scheme-owning transport (OCI, later S3) claims
  *  its refs via `supports()` before the fallback is reached. */
 export class TransportRegistry {
-  constructor(private readonly transports: Transport[]) {}
+  /** One table per transport, whichever loader, kernel or check asks. */
+  private readonly sharedReads: ReadonlyMap<Transport, SharedManifestReads>;
+
+  constructor(private readonly transports: Transport[]) {
+    this.sharedReads = new Map(transports.map((transport) => [transport, new SharedManifestReads()]));
+  }
 
   /** The transport that owns `ref`, or `undefined` if none does. */
   forRef(ref: string): Transport | undefined {
@@ -25,9 +35,20 @@ export class TransportRegistry {
   }
 
   /** The resolution `ManifestSource`s of every registered transport, in order —
-   *  the browser-safe subset the loader appends to its source chain. */
-  sources(): ManifestSource[] {
-    return this.transports.map((t) => t.source);
+   *  the browser-safe subset the loader appends to its source chain. Their reads
+   *  are shared by everything reading through this registry
+   *  ({@link SharedManifestReads}); `around` runs around each download a reader of
+   *  these sources starts. */
+  sources(around?: AroundDownload): ManifestSource[] {
+    return this.transports.map((transport) => {
+      const shared: ManifestSource = Object.create(transport.source);
+      const reads = this.sharedReads.get(transport)!;
+      shared.read = (url) => {
+        const download = () => transport.source.read(url);
+        return reads.read(url, around ? () => around(url, download) : download);
+      };
+      return shared;
+    });
   }
 
   /** Manifest-cache coordinates for `ref`, from its owning transport; `null`
@@ -49,14 +70,8 @@ export class TransportRegistry {
 
   /** A nested module's directory inside its artifact, from its owning
    *  transport; `undefined` for any other module. */
-  nestedModuleDirectory(ref: string, source: string): string | undefined {
-    return this.forRef(ref)?.nestedModuleDirectory?.(ref, source);
-  }
-
-  /** The digest this process's last read of the moving `ref` reached, from its
-   *  owning transport; `undefined` when none is known. */
-  servedDigest(ref: string): string | undefined {
-    return this.forRef(ref)?.servedDigest?.(ref);
+  nestedModuleDirectory(ref: string, file: Pick<LoadedFile, "source" | "artifact">): string | undefined {
+    return this.forRef(ref)?.nestedModuleDirectory?.(ref, file);
   }
 
   /** Published versions for `ref` via its owning transport; `null` when the

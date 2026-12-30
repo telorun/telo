@@ -158,7 +158,7 @@ inputType: !ref ReadRequest
 schema: { type: object, additionalProperties: false }
 ---
 kind: Telo.Definition
-metadata: { name: ReadParameters, description: The resolved parameters the titles, descriptions and notes of a dashboard's panels read. }
+metadata: { name: ReadParameters, description: "The resolved parameters the titles, descriptions and notes of a dashboard's panels read." }
 extends: Self.DashboardRead
 controllers: [pkg:telo/local/js?path=./nodejs/dashboard-ui.mjs&local_path=./nodejs/src/index.ts#ReadParameters]
 inputType: !ref ReadRequest

@@ -329,7 +329,7 @@
         "additionalProperties": false
       },
       {
-        "description": "`read`: the text, and the canonical URL it was read from.",
+        "description": "`read`: the text, the canonical URL it was read from and, when the manifest came out of a published artifact, where in it.",
         "type": "object",
         "properties": {
           "text": {
@@ -338,6 +338,25 @@
           "source": {
             "type": "string",
             "minLength": 1
+          },
+          "artifact": {
+            "description": "`digest` is the digest of the OCI manifest this read reached; `path` the manifest's `/`-separated path in the artifact's manifest layer.",
+            "type": "object",
+            "properties": {
+              "digest": {
+                "type": "string",
+                "pattern": "^sha256:[0-9a-f]{64}$"
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "digest",
+              "path"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [

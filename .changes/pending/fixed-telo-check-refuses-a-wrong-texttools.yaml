@@ -1,0 +1,4 @@
+units:
+  modules/ai: Fixed
+body: "`telo check` refuses a wrong `textTools` name or argument on an agent whose tools
+  hold a `!cel`, instead of skipping the rules with `RESOURCE_RULE_SKIPPED`."

@@ -1,0 +1,44 @@
+# A tool whose entry holds `!cel`: the textTools rules still judge the agent.
+kind: Telo.Library
+metadata: { name: TextToolsComputedResult }
+imports: { Ai: ../../.., AiEcho: ../ai-echo.yaml }
+---
+kind: Ai.Tools
+metadata: { name: fileTools }
+tools:
+  - name: apply_changes
+    tool: { kind: Telo.Value, value: { wrote: true } }
+    result: !cel "result"
+    parameters:
+      type: object
+      properties: { changes: { type: array } }
+      required: [changes]
+      additionalProperties: false
+---
+kind: Ai.Agent
+metadata: { name: agent }
+model: { kind: AiEcho.EchoModel }
+textTools:
+  - tags: [telo-edit]
+    tool: write_file
+    arguments: { changes: !cel "blocks.map(b, b.body)" }
+  - tags: [telo-force]
+    tool: apply_changes
+    arguments: { changes: !cel "blocks.map(b, b.body)", force: true }
+  - { tags: [telo-empty], tool: apply_changes, arguments: {} }
+toolProviders:
+  - provider: !ref fileTools
+---
+kind: Ai.AgentStream
+metadata: { name: stream }
+model: { kind: AiEcho.EchoModelStream }
+textTools:
+  - tags: [telo-edit]
+    tool: write_file
+    arguments: { changes: !cel "blocks.map(b, b.body)" }
+  - tags: [telo-force]
+    tool: apply_changes
+    arguments: { changes: !cel "blocks.map(b, b.body)", force: true }
+  - { tags: [telo-empty], tool: apply_changes, arguments: {} }
+toolProviders:
+  - provider: !ref fileTools

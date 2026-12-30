@@ -123,7 +123,7 @@ cwd: !module-path __fixtures__
 kind: S3.Bucket
 metadata: { name: standInBucket }
 bucketName: fixture-bucket
-endpoint: http://127.0.0.1:8979
+endpoint: http://127.0.0.1:8997
 forcePathStyle: true
 accessKeyId: fixture
 secretAccessKey: fixture
@@ -141,7 +141,7 @@ metadata: { name: standInEmbedder }
 model: stand-in
 request:
   kind: HttpClient.Request
-  client: { kind: HttpClient.Client, baseUrl: http://127.0.0.1:8979 }
+  client: { kind: HttpClient.Client, baseUrl: http://127.0.0.1:8997 }
 ---
 kind: Embedding.Passage
 metadata: { name: embedPassage }
@@ -337,7 +337,7 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: standIns }
-    listen: { address: 127.0.0.1, port: 8979 }
+    listen: { address: 127.0.0.1, port: 8997 }
     contentTypeParsers:
       - { contentType: text/yaml, stream: true }
     mounts:

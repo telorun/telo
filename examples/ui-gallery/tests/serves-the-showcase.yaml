@@ -480,7 +480,7 @@ steps:
       expected:
         polish:
           lang: pl
-          pages: [ Przegląd, Warunki, Dane, Tabele, Układy, Filtry, Formularze, Akcje, Komponenty, CRUD, Powiązane rekordy, Wpis, Nowe zadanie, Utwórz zadanie, Zadanie, Szybka edycja, Nowy wpis, Edytuj wpis, Nowa osoba, Osoba, Szukaj wpisów, Wpisy obok swoich filtrów, Wpisy o wydaniach, Recenzje, Recenzja, Zmiany, Wykonawca, Motywy, Sizes ]
+          pages: [ Przegląd, Warunki, Dane, Tabele, Układy, Filtry, Formularze, Akcje, Komponenty, CRUD, Powiązane rekordy, Wpis, Nowe zadanie, Utwórz zadanie, Zadanie, Szybka edycja, Nowy wpis, Edytuj wpis, Nowa osoba, Osoba, Szukaj wpisów, Wpisy obok swoich filtrów, Wpisy o wydaniach, Recenzje, Recenzja, Zmiany, Wykonawca, Motywy, Rozmiary ]
           logo: { lang: pl, message: [ Logo pokazu interfejsu ] }
           menus: [ Język, Motyw ]
         english: { lang: en, title: { lang: en, message: [UI showcase] } }
@@ -544,7 +544,7 @@ steps:
       expected:
         lang: pl
         title: { lang: pl, message: [ Pokaz interfejsu ] }
-        pages: [ Przegląd, Warunki, Dane, Tabele, Układy, Filtry, Formularze, Akcje, Komponenty, CRUD, Powiązane rekordy, Wpis, Nowe zadanie, Utwórz zadanie, Zadanie, Szybka edycja, Nowy wpis, Edytuj wpis, Nowa osoba, Osoba, Szukaj wpisów, Wpisy obok swoich filtrów, Wpisy o wydaniach, Recenzje, Recenzja, Zmiany, Wykonawca, Motywy, Sizes ]
+        pages: [ Przegląd, Warunki, Dane, Tabele, Układy, Filtry, Formularze, Akcje, Komponenty, CRUD, Powiązane rekordy, Wpis, Nowe zadanie, Utwórz zadanie, Zadanie, Szybka edycja, Nowy wpis, Edytuj wpis, Nowa osoba, Osoba, Szukaj wpisów, Wpisy obok swoich filtrów, Wpisy o wydaniach, Recenzje, Recenzja, Zmiany, Wykonawca, Motywy, Rozmiary ]
         save: { lang: pl, message: [ Zapisz ] }
         heading: { lang: pl, message: [ Każdy rodzaj węzła ] }
 

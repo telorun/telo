@@ -469,7 +469,7 @@ key `/categories` has always used: one concept must not have two key names
 depending on which endpoint answered.
 
 **The semantic arm has a relevance floor** (`VECTOR_MIN_SCORE`, cosine
-similarity, default `0.5`). An ANN search always returns its nearest `topK`
+similarity, default `0.3`). An ANN search always returns its nearest `topK`
 however far away they are — ask for something the index has nothing like and it
 still hands back 50 neighbours, which RRF ranks and the response presents as
 answers. The floor turns "the nearest 50" into "the ones actually near", so a

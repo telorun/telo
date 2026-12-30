@@ -684,3 +684,25 @@ texts:
   - { text: "Revision", translation: "Versione" }
   - { text: "Your name", translation: "Il tuo nome" }
   - { text: "Note", translation: "Nota" }
+  # The sizes page and the board edited in place.
+  - { text: "Sizes", translation: "Dimensioni" }
+  - { text: "Edited where they are shown", translation: "Modificate dove sono mostrate" }
+  - { text: "A `Ui.FieldColumn` is a control in every row, sent as a one-member `PATCH` of the task. The status is a select, the priority a slider sent when it is let go and shown as text once a task is done, the due date a box sent on Enter or when it loses focus (Escape gives it up), and the blocked flag a checkbox sent when ticked. A refusal puts the control back and says why; every list of tasks reads again.", translation: "Una `Ui.FieldColumn` è un controllo in ogni riga, inviato come `PATCH` dell'attività con un solo membro. Lo stato è un menu a tendina, la priorità un cursore inviato quando lo si rilascia e mostrato come testo una volta conclusa l'attività, la scadenza un campo data inviato con Invio o quando perde il focus (Esc annulla), e il contrassegno di blocco una casella di controllo inviata quando viene spuntata. Un rifiuto ripristina il controllo e ne spiega il motivo; ogni elenco di attività viene riletto." }
+  - { text: "A board edited in place", translation: "Una bacheca modificata sul posto" }
+  - { text: "The tasks by status, each card carrying its priority slider and its blocked checkbox in `fields`, drawn ahead of the card's row actions. The board does not edit the status its columns are made of.", translation: "Le attività per stato, ogni scheda con il suo cursore della priorità e la sua casella di blocco in `fields`, disegnati prima delle azioni di riga della scheda. La bacheca non modifica lo stato di cui sono fatte le sue colonne." }
+  - { text: "Control sizes", translation: "Dimensioni dei controlli" }
+  - { text: "Five steps, `xs` to `xl`, written as `size` on the element: on a button display, the badge, menu and tabs nodes, a form, a filter bar and a listing. A form, a filter bar or a listing sizes everything it draws itself; the nodes written inside it keep their own. An element writing none takes the application's `defaults`.", translation: "Cinque passi, da `xs` a `xl`, scritti come `size` sull'elemento: sulla visualizzazione di un pulsante, sui nodi badge, menu e schede, su un modulo, una barra dei filtri e un elenco. Un modulo, una barra dei filtri o un elenco dimensiona tutto ciò che disegna da sé; i nodi scritti al suo interno mantengono il proprio. Un elemento che non ne scrive nessuno prende i `defaults` dell'applicazione." }
+  - { text: "Application defaults", translation: "Valori predefiniti dell'applicazione" }
+  - { text: "An application sets the step of every element that writes none with the application's `defaults.size`, and the step of one kind alone with `defaults.elements.<element>.size`. The `/sidebar` application writes `defaults.elements.page.width` of `full`, and the other three write `contained`. The elements below write their own step, so they look the same in every application.", translation: "Un'applicazione imposta il passo di ogni elemento che non ne scrive nessuno con il suo `defaults.size`, e il passo di un solo tipo con `defaults.elements.<element>.size`. L'applicazione `/sidebar` scrive `defaults.elements.page.width` come `full`, e le altre tre scrivono `contained`. Gli elementi qui sotto scrivono il proprio passo, quindi hanno lo stesso aspetto in ogni applicazione." }
+  - { text: "Step xs", translation: "Passo xs" }
+  - { text: "Step sm", translation: "Passo sm" }
+  - { text: "Step md", translation: "Passo md" }
+  - { text: "Step lg", translation: "Passo lg" }
+  - { text: "Step xl", translation: "Passo xl" }
+  - { text: "Blocked?", translation: "Bloccata?" }
+  - { text: "A button", translation: "Un pulsante" }
+  - { text: "A menu", translation: "Un menu" }
+  - { text: "First", translation: "Prima" }
+  - { text: "Second", translation: "Seconda" }
+  - { text: "The first tab.", translation: "La prima scheda." }
+  - { text: "The second tab.", translation: "La seconda scheda." }

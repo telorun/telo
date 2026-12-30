@@ -14,7 +14,6 @@ import { NOOP_LOGGER, type Logger as KernelLogger } from "@telorun/sdk";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { collectControllerJobs } from "../commands/install.js";
-import { writeNestedOriginDigests } from "../bundle/nested-origin-digests.js";
 import { stageLocalSources } from "../bundle/stage-local-sources.js";
 import { describeGaps, warmModuleLayers } from "../bundle/warm-layers.js";
 import { displaySourcePath, resolveLocationParts, type Logger } from "../logger.js";
@@ -98,7 +97,6 @@ async function warm(
   const shown = displaySourcePath(entry);
 
   await writeManifestCache(graph, entryDir, manifestsDir);
-  await writeNestedOriginDigests(graph, manifestsDir);
   const warmed = await warmModuleLayers(graph, entryDir, manifestsDir, platform, cacheRoot, defaultTransportRegistry());
   if (warmed.gaps.length > 0) findings.error(shown, describeGaps(warmed.gaps));
   report(`materialized ${warmed.materialized} module layers`);

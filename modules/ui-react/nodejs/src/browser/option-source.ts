@@ -102,7 +102,7 @@ export function useOptionsOf(spec: OptionSourceSpec | undefined, rows: readonly 
   const derive = () => (spec ? rows.flatMap((row) => optionOf(spec, row, say, roots) ?? []) : []);
   const computed = reads ? derive() : undefined;
   const key = computed?.map(optionText).join("\u0000");
-  const options = useMemo(() => computed ?? derive(), reads ? [key] : [spec, rows, say, roots]);
+  const options = useMemo(() => computed ?? derive(), reads ? [key, null, null, null] : [spec, rows, say, roots]);
   useClockSite(reads || reading.length > 0, () => `${outcomeKey(reading, roots)}\u0000${reads ? derive().map(optionText).join("\u0000") : ""}`);
   return options;
 }

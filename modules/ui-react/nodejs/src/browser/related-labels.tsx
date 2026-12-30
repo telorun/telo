@@ -150,7 +150,7 @@ export function useRelatedLabels(
         const row = known[source]?.get(optionKey(value));
         return row && sources[source] ? optionOf(sources[source], row, say, roots) : undefined;
       },
-      drawn: (source) => (given[source] ? [given[source].label, given[source].hint, given[source].to] : []),
+      drawn: (source) => [given[source]?.label, given[source]?.hint, given[source]?.to],
       roots,
       failures,
     }),

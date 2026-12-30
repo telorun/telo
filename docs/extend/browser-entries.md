@@ -199,7 +199,7 @@ Without `abi` or `external` the entry's generation or imports are not checked.
 A resource then reads:
 
 ```yaml
-kind: Ui.Component
+kind: Ui.ComponentExport
 metadata:
   name: statusPill
 entry: "@acme/badges"

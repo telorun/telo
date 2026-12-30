@@ -122,7 +122,8 @@ EXPENSE_ID=E-1 telo ./expenses.yaml  # continues: register is not re-run
 
 The record shows `register` with its result and `pay` without one. The second
 run does not register the expense again — that step's result came back from the
-file — and resumes at the payment, so exactly one payment is made.
+file — and resumes at the payment. Completed steps are not repeated; the payment
+that was in flight may be sent again, unless it carries an idempotency key.
 
 **Ctrl-C does not interrupt a durable run**, and that is deliberate: the run must
 outlive whatever triggered it, so it does not inherit the caller's cancellation.

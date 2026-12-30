@@ -99,7 +99,7 @@ metadata: { name: vectorIndex }
 connection: !ref db
 dimensions: 3
 metric: cosine
-table: resource_vectors
+table: origin_candidates_vectors
 ---
 kind: VectorStore.Record
 metadata: { name: vectorUpsert }

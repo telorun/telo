@@ -315,6 +315,16 @@ describe("what a node says about its own type", () => {
     ]);
   });
 
+  it("reads a type name that is an object property of JavaScript as no type, and reports it", () => {
+    const typed = new CelEnvironment().registerVariable("subject", {
+      schema: { type: "object", properties: { a: { type: "constructor" } } },
+    });
+    expect(typed.check("subject.a").typeName).toBe("dyn");
+    expect(typed.schemaReports()[0]?.unjudged).toEqual([
+      { pointer: "/properties/a", keywords: ["type"], reason: "shape-not-read" },
+    ]);
+  });
+
   it("reports a type name the host answered and nothing registered", () => {
     const typed = new CelEnvironment({
       resolveSchemaType: ({ node }) => ((node as { brand?: string }).brand ? { name: "Port" } : undefined),

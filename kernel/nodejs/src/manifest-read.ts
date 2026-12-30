@@ -1,4 +1,10 @@
-import { ManifestSourceFailure, sourceFailureOf, type ManifestSource, type SourceFailureKind } from "@telorun/analyzer";
+import {
+  ManifestSourceFailure,
+  sourceFailureOf,
+  type ManifestArtifact,
+  type ManifestSource,
+  type SourceFailureKind,
+} from "@telorun/analyzer";
 import { RuntimeError } from "@telorun/sdk";
 import { LinkAnswerError, type RuntimeLink } from "./runtime-link.js";
 
@@ -48,8 +54,12 @@ export class ManifestReadServer {
     try {
       switch (operation) {
         case "read": {
-          const { text, source: canonical } = await source.read(String(payload.url));
-          return { text, source: canonical };
+          const { text, source: canonical, artifact } = await source.read(String(payload.url));
+          return {
+            text,
+            source: canonical,
+            ...(artifact ? { artifact: { digest: artifact.digest, path: artifact.path } } : {}),
+          };
         }
         case "resolveRelative":
           return { url: source.resolveRelative(base, relative) };
@@ -158,7 +168,8 @@ export async function linkedManifestSources(link: RuntimeLink): Promise<Manifest
       supports: (url) => indexFor(url) === index,
       read: async (url) => {
         const answer = await ask({ operation: "read", index, url });
-        return { text: String(answer.text), source: String(answer.source) };
+        const artifact = answer.artifact as ManifestArtifact | undefined;
+        return { text: String(answer.text), source: String(answer.source), ...(artifact ? { artifact } : {}) };
       },
       resolveRelative: (base, relative) => String(sync({ operation: "resolveRelative", index, base, relative }).url),
     };

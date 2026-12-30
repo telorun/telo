@@ -18,13 +18,11 @@ import { pathToFileURL } from "node:url";
 import { startInMemoryRegistry, type InMemoryRegistry } from "@telorun/oci-client/in-memory-registry";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { injectLayerIndex } from "../../../kernel/nodejs/src/bundle/files-integrity.js";
-import { writeNestedOriginDigests } from "../src/bundle/nested-origin-digests.js";
 import { buildAppPayload } from "../src/package/build-app-payload.js";
 import { unpackPayload } from "../src/package/app-payload.js";
 import { warmModuleLayers } from "../src/bundle/warm-layers.js";
 import { cacheTargetFor, openSession } from "../src/check-session.js";
 import { checkOne } from "../src/commands/check.js";
-import { persistManifestCache } from "../src/commands/run.js";
 import { createLogger, resolveLocation } from "../src/logger.js";
 import { LocalImportPinner } from "../src/release/local-import-pins.js";
 
@@ -58,9 +56,7 @@ afterEach(async () => {
 const pinOf = async (text: string) =>
   `sha256-${await sha256Base64Url(new TextEncoder().encode(text))}`;
 
-async function publishAndWriteApp(
-  options: { byDigest?: boolean } = {},
-): Promise<{ app: string; digest: string; chatIndex: Awaited<ReturnType<OciTransport["layerIndex"]>> }> {
+async function publishAndWriteApp(): Promise<{ app: string; digest: string; chatIndex: Awaited<ReturnType<OciTransport["layerIndex"]>> }> {
   const transport = new OciTransport();
   const chatLayers: PayloadLayer[] = [
     { role: "common", files: [{ name: "prompt.md", content: Buffer.from("be helpful") }] },
@@ -78,10 +74,9 @@ async function publishAndWriteApp(
   });
   const app = path.join(workdir, "app", "telo.yaml");
   await fs.mkdir(path.dirname(app), { recursive: true });
-  const ref = options.byDigest ? `oci://${HOST}/${REPO}@${result.digest}` : tagRef();
   await fs.writeFile(
     app,
-    `kind: Telo.Application\nmetadata:\n  name: App\nimports:\n  Agent: ${ref}#${await pinOf(agent)}\n`,
+    `kind: Telo.Application\nmetadata:\n  name: App\nimports:\n  Agent: ${tagRef()}#${await pinOf(agent)}\n`,
   );
   return { app, digest: result.digest!, chatIndex };
 }
@@ -111,7 +106,6 @@ describe("install over an artifact with a nested library", () => {
     const graph = await loadGraph(app);
 
     await writeManifestCache(graph, entryDir, manifestsDir);
-    await writeNestedOriginDigests(graph, manifestsDir);
     const warmed = await warmModuleLayers(
       graph,
       entryDir,
@@ -132,14 +126,6 @@ describe("install over an artifact with a nested library", () => {
     });
     await kernel.load(app, { cacheDir: path.join(workdir, ".telo") });
     expect(kernel.getLoadedGraph()).toBeDefined();
-  });
-
-  it("records nothing for a parent imported by digest, which is its own identity", async () => {
-    const { app } = await publishAndWriteApp({ byDigest: true });
-    const graph = await loadGraph(app);
-
-    expect(await writeNestedOriginDigests(graph, manifestsDir)).toBe(0);
-    expect((await readOriginDigests(manifestsDir)).size).toBe(0);
   });
 
   it("locates a diagnostic inside the nested module by its parent as written", async () => {
@@ -172,7 +158,7 @@ describe("telo package over an artifact with a nested library", () => {
   }, 60_000);
 });
 
-describe("a cache any command populates loads offline", () => {
+describe("a cache telo check populates", () => {
   async function loadsOffline(app: string): Promise<void> {
     await reg.close();
     const kernel = new Kernel({
@@ -186,26 +172,7 @@ describe("a cache any command populates loads offline", () => {
     expect(kernel.getLoadedGraph()).toBeDefined();
   }
 
-  it("after telo run", async () => {
-    const { app, digest } = await publishAndWriteApp();
-    const kernel = new Kernel({
-      env: {},
-      sources: [new LocalFileSource(), ...defaultTransportRegistry().sources()],
-    });
-    await kernel.load(app, { cacheDir: path.join(workdir, ".telo") });
-
-    await persistManifestCache(
-      { cacheWrite: true, path: app } as never,
-      kernel,
-      createLogger(false),
-      path.join(workdir, ".telo"),
-    );
-
-    expect((await readOriginDigests(manifestsDir)).get(`oci://${HOST}/${REPO}@1.0.0`)).toBe(digest);
-    await loadsOffline(app);
-  });
-
-  it("after telo check", async () => {
+  it("loads offline", async () => {
     const { app, digest } = await publishAndWriteApp();
     const input = { entryPath: app, cacheRoot: path.join(workdir, ".telo"), cacheSealed: false };
     const target = cacheTargetFor(input)!;

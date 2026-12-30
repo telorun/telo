@@ -191,7 +191,7 @@ inputType:
         additionalProperties: false
         required: [identifier]
         properties:
-          identifier: { description: The identifier as typed; stored in normal form. At least one character that is not white space, no control or format character, 256 characters at most., type: string, pattern: "^[^\\p{Cc}\\p{Cf}]*[^\\p{Cc}\\p{Cf}\\p{Z}][^\\p{Cc}\\p{Cf}]*$", maxLength: 256 }
+          identifier: { description: "The identifier as typed; stored in normal form. At least one character that is not white space, no control or format character, 256 characters at most.", type: string, pattern: "^[^\\p{Cc}\\p{Cf}]*[^\\p{Cc}\\p{Cf}\\p{Z}][^\\p{Cc}\\p{Cf}]*$", maxLength: 256 }
           password: { description: The password; the user has none when omitted or null., type: [string, "null"], minLength: 1, x-telo-sensitive: true }
           claims: { description: Claims carried on the principal; none when omitted., type: [object, "null"], additionalProperties: true }
 outputType:
@@ -228,7 +228,7 @@ inputType:
         additionalProperties: false
         required: [subject]
         properties:
-          subject: { description: The user's subject, as a stored user reports it., type: string, minLength: 1 }
+          subject: { description: "The user's subject, as a stored user reports it.", type: string, minLength: 1 }
 outputType:
   kind: Telo.JsonSchema
   schema:
@@ -306,10 +306,10 @@ inputType:
         additionalProperties: false
         required: [subject]
         properties:
-          subject: { description: The user's subject, as a stored user reports it., type: string, minLength: 1 }
+          subject: { description: "The user's subject, as a stored user reports it.", type: string, minLength: 1 }
           identifier: { description: A new identifier as typed; stored in normal form., type: [string, "null"], pattern: "^[^\\p{Cc}\\p{Cf}]*[^\\p{Cc}\\p{Cf}\\p{Z}][^\\p{Cc}\\p{Cf}]*$", maxLength: 256 }
-          claims: { description: The claims, replacing the current ones whole., type: [object, "null"], additionalProperties: true }
-          disabled: { description: True disables the user, false enables it., type: [boolean, "null"] }
+          claims: { description: "The claims, replacing the current ones whole.", type: [object, "null"], additionalProperties: true }
+          disabled: { description: "True disables the user, false enables it.", type: [boolean, "null"] }
 outputType:
   kind: Telo.JsonSchema
   schema:
@@ -350,8 +350,8 @@ inputType:
         additionalProperties: false
         required: [subject, password]
         properties:
-          subject: { description: The user's subject, as a stored user reports it., type: string, minLength: 1 }
-          password: { description: The new password; null removes it, so the user cannot sign in with one., type: [string, "null"], minLength: 1, x-telo-sensitive: true }
+          subject: { description: "The user's subject, as a stored user reports it.", type: string, minLength: 1 }
+          password: { description: "The new password; null removes it, so the user cannot sign in with one.", type: [string, "null"], minLength: 1, x-telo-sensitive: true }
 outputType:
   kind: Telo.JsonSchema
   schema:
@@ -386,7 +386,7 @@ inputType:
         additionalProperties: false
         required: [subject]
         properties:
-          subject: { description: The user's subject, as a stored user reports it., type: string, minLength: 1 }
+          subject: { description: "The user's subject, as a stored user reports it.", type: string, minLength: 1 }
 outputType:
   kind: Telo.JsonSchema
   schema:

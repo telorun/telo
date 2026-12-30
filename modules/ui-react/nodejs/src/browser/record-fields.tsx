@@ -7,6 +7,7 @@ import type { Option, Semantics } from "../contract/ui-react-controls.js";
 import { holds, type Binding } from "./delegated.js";
 import { extendRoots, type Roots } from "./scope.js";
 import { MultiSelectList, SelectList } from "./choice-lists.js";
+import { ErrorNode } from "./nodes.js";
 import { DateRangeControl, pageMoment } from "./date-range-control.js";
 import { daysOf, presetNamed, presetNames, spanOf, unavailable, type PresetsSpec, type RangeEntrySpec } from "./date-range-entry.js";
 import { heldAsInstants, isDay, rangeLongerThan, readKeptRange, type DayRange, type HeldRange, type InstantRange, type LengthUnit, type RangeLength, type RequiredEnds } from "./date-ranges.js";
@@ -823,6 +824,7 @@ function Choice({ semantics, field, schema, roots, value, onChange }: ControlPro
     return (
       <>
         <OptionGroup {...semantics} label={text(field.label)} parts={{ root: "options", option: "option" }} multiple={many} options={options} value={keys} onChange={set} />
+        {pages.failure && <ErrorNode error={pages.failure} />}
         {pages.more && (
           <button data-telo-part="options-more" data-size={step} type="button" disabled={pages.loading} onClick={pages.next}>
             {say("more")}
@@ -832,10 +834,16 @@ function Choice({ semantics, field, schema, roots, value, onChange }: ControlPro
     );
   }
   const list = { ...semantics, part: "select" as const, options, loading: pages.loading, hasMore: pages.more, onEndReached: pages.next };
-  return many ? (
+  const drawn = many ? (
     <MultiSelectList {...list} value={keys} placeholder={say("select")} onChange={set} />
   ) : (
     <SelectList {...list} value={keys[0] ?? ""} placeholder={say("select")} noneLabel={say("none")} onChange={(next) => set(next === "" ? [] : [next])} />
+  );
+  return (
+    <>
+      {drawn}
+      {pages.failure && <ErrorNode error={pages.failure} />}
+    </>
   );
 }
 
@@ -1078,7 +1086,8 @@ function DateRangeField({ semantics, field, schema, value, onChange }: ControlPr
       requires={requiredEnds(schema)}
       invalid={semantics.invalid}
       describedBy={semantics.describedBy}
-      {...(field.shared ? { labelledBy: `${semantics.id}-label`, clearLabel: say("clear", { label: text(field.label) }) } : {})}
+      labelledBy={`${semantics.id}-label`}
+      {...(field.shared ? { clearLabel: say("clear", { label: text(field.label) }) } : {})}
       onChange={(held, how) => {
         // An end typed beside one holding a time leaves that end as it is.
         if (how === "commit" && range.timed && held !== null && typeof held === "object") {
@@ -1355,7 +1364,7 @@ function FieldControl({ id, schema, field, values, roots, errors, ignored = {}, 
   return (
     // Leaving a field commits what was typed in it.
     <div ref={wrapper} data-telo-part="field" data-invalid={error ? "true" : undefined} onBlur={commit}>
-      {!ownLabel && (field.type !== "dateRange" || field.shared) && !nestedRecord && label}
+      {!ownLabel && !nestedRecord && label}
       {field.type === "object" ? (
         <fieldset data-telo-part="field-group" id={controlId} aria-describedby={semantics.describedBy}>
           <legend data-telo-part="field-group-label">{name}</legend>

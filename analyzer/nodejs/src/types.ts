@@ -116,9 +116,28 @@ export function diagnosticFix(d: AnalysisDiagnostic): DiagnosticFix | undefined 
   return fix;
 }
 
+/** Where in a published artifact a manifest was read from. */
+export interface ManifestArtifact {
+  /** The `sha256:<hex>` digest of the OCI manifest this read reached — for a
+   *  moving tag, never the one another read of it reached. */
+  readonly digest: string;
+  /** The manifest's `/`-separated path in the artifact's manifest layer
+   *  (`telo.yaml`, `chat/telo.yaml`). */
+  readonly path: string;
+}
+
+/** What {@link ManifestSource.read} answers. */
+export interface ManifestRead {
+  text: string;
+  /** The canonical URL the manifest was read from. */
+  source: string;
+  /** Present when the manifest came out of a published artifact. */
+  artifact?: ManifestArtifact;
+}
+
 export interface ManifestSource {
   supports(url: string): boolean;
-  read(url: string): Promise<{ text: string; source: string }>;
+  read(url: string): Promise<ManifestRead>;
   resolveRelative(base: string, relative: string): string;
 
   /** Resolve a relative `imports:` source declared in the file `fromSource`

@@ -917,6 +917,18 @@
       }
     },
     {
+      "message": "Manifest.Read",
+      "part": "response",
+      "body": {
+        "text": "kind: Telo.Library\nmetadata: { name: Chat }\n",
+        "source": "oci://registry.acme.dev/shop@sha256:3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f/chat",
+        "artifact": {
+          "digest": "sha256:3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+          "path": "chat/telo.yaml"
+        }
+      }
+    },
+    {
       "message": "Meter.Create",
       "part": "request",
       "body": {

@@ -695,3 +695,25 @@ texts:
   - { text: "Revision", translation: "Версия" }
   - { text: "Your name", translation: "Ваше имя" }
   - { text: "Note", translation: "Заметка" }
+  # The sizes page and the board edited in place.
+  - { text: "Sizes", translation: "Размеры" }
+  - { text: "Edited where they are shown", translation: "Редактирование там, где значения показаны" }
+  - { text: "A `Ui.FieldColumn` is a control in every row, sent as a one-member `PATCH` of the task. The status is a select, the priority a slider sent when it is let go and shown as text once a task is done, the due date a box sent on Enter or when it loses focus (Escape gives it up), and the blocked flag a checkbox sent when ticked. A refusal puts the control back and says why; every list of tasks reads again.", translation: "`Ui.FieldColumn` — это элемент управления в каждой строке, который отправляется как `PATCH` задачи с одним полем. Статус — это выпадающий список, приоритет — ползунок, отправляемый при отпускании и показываемый текстом у завершённой задачи, срок — поле даты, отправляемое по Enter или при потере фокуса (Escape отменяет ввод), а признак блокировки — флажок, отправляемый при установке. Отказ возвращает элемент в прежнее состояние и объясняет причину; все списки задач читаются заново." }
+  - { text: "A board edited in place", translation: "Доска с редактированием на месте" }
+  - { text: "The tasks by status, each card carrying its priority slider and its blocked checkbox in `fields`, drawn ahead of the card's row actions. The board does not edit the status its columns are made of.", translation: "Задачи по статусам: на каждой карточке свой ползунок приоритета и флажок блокировки в `fields`, отрисованные перед действиями строки на карточке. Доска не редактирует статус, из которого состоят её столбцы." }
+  - { text: "Control sizes", translation: "Размеры элементов управления" }
+  - { text: "Five steps, `xs` to `xl`, written as `size` on the element: on a button display, the badge, menu and tabs nodes, a form, a filter bar and a listing. A form, a filter bar or a listing sizes everything it draws itself; the nodes written inside it keep their own. An element writing none takes the application's `defaults`.", translation: "Пять ступеней, от `xs` до `xl`, задаются как `size` у элемента: у отображения кнопки, у узлов значка, меню и вкладок, у формы, панели фильтров и списка записей. Форма, панель фильтров или список задают размер всему, что рисуют сами; узлы, записанные внутри, сохраняют свой. Элемент, не задающий ступень, берёт `defaults` приложения." }
+  - { text: "Application defaults", translation: "Значения приложения по умолчанию" }
+  - { text: "An application sets the step of every element that writes none with the application's `defaults.size`, and the step of one kind alone with `defaults.elements.<element>.size`. The `/sidebar` application writes `defaults.elements.page.width` of `full`, and the other three write `contained`. The elements below write their own step, so they look the same in every application.", translation: "Приложение задаёт ступень каждого элемента, не указавшего свою, через `defaults.size`, а ступень только одного вида — через `defaults.elements.<element>.size`. Приложение `/sidebar` задаёт `defaults.elements.page.width` как `full`, а остальные три — `contained`. Элементы ниже задают свою ступень сами, поэтому во всех приложениях выглядят одинаково." }
+  - { text: "Step xs", translation: "Ступень xs" }
+  - { text: "Step sm", translation: "Ступень sm" }
+  - { text: "Step md", translation: "Ступень md" }
+  - { text: "Step lg", translation: "Ступень lg" }
+  - { text: "Step xl", translation: "Ступень xl" }
+  - { text: "Blocked?", translation: "Заблокировано?" }
+  - { text: "A button", translation: "Кнопка" }
+  - { text: "A menu", translation: "Меню" }
+  - { text: "First", translation: "Первая" }
+  - { text: "Second", translation: "Вторая" }
+  - { text: "The first tab.", translation: "Первая вкладка." }
+  - { text: "The second tab.", translation: "Вторая вкладка." }

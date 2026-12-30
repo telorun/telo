@@ -26,7 +26,7 @@
  * distinction is what makes it a guarantee: a backend that had to set it could
  * forget to, and the failure of forgetting is the silent corruption this exists
  * to catch. It is a `WeakMap` in the SDK — the one package with a single scope
- * per process (`REALM_COLLAPSE_NAMES` symlinks it onto the kernel's copy), so
+ * per process (`REALM_COLLAPSE_NAMES` resolves it to the kernel's own loaded copy), so
  * the payload rule's "provider-private state hangs off an injected instance"
  * does not bite: there is exactly one map however many controller bundles are
  * loaded.

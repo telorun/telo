@@ -684,3 +684,25 @@ texts:
   - { text: "Revision", translation: "संस्करण" }
   - { text: "Your name", translation: "आपका नाम" }
   - { text: "Note", translation: "नोट" }
+  # The sizes page and the board edited in place.
+  - { text: "Sizes", translation: "आकार" }
+  - { text: "Edited where they are shown", translation: "जहाँ दिखते हैं, वहीं संपादित" }
+  - { text: "A `Ui.FieldColumn` is a control in every row, sent as a one-member `PATCH` of the task. The status is a select, the priority a slider sent when it is let go and shown as text once a task is done, the due date a box sent on Enter or when it loses focus (Escape gives it up), and the blocked flag a checkbox sent when ticked. A refusal puts the control back and says why; every list of tasks reads again.", translation: "`Ui.FieldColumn` हर पंक्ति में एक कंट्रोल है, जो कार्य के एक-सदस्य वाले `PATCH` के रूप में भेजा जाता है। स्थिति एक सेलेक्ट है, प्राथमिकता एक स्लाइडर है जो छोड़ने पर भेजा जाता है और कार्य पूरा होने पर पाठ के रूप में दिखता है, नियत तारीख एक बॉक्स है जो Enter दबाने या फ़ोकस हटने पर भेजा जाता है (Escape उसे छोड़ देता है), और अवरुद्ध का चिह्न एक चेकबॉक्स है जो टिक करने पर भेजा जाता है। अस्वीकृति कंट्रोल को पहले जैसा कर देती है और कारण बताती है; कार्यों की हर सूची फिर से पढ़ी जाती है।" }
+  - { text: "A board edited in place", translation: "जगह पर ही संपादित होने वाला बोर्ड" }
+  - { text: "The tasks by status, each card carrying its priority slider and its blocked checkbox in `fields`, drawn ahead of the card's row actions. The board does not edit the status its columns are made of.", translation: "स्थिति के अनुसार कार्य, हर कार्ड में `fields` में उसका प्राथमिकता स्लाइडर और अवरुद्ध चेकबॉक्स, जो कार्ड की पंक्ति कार्रवाइयों से पहले बनाए जाते हैं। बोर्ड उस स्थिति को संपादित नहीं करता जिससे उसके स्तंभ बने हैं।" }
+  - { text: "Control sizes", translation: "कंट्रोल के आकार" }
+  - { text: "Five steps, `xs` to `xl`, written as `size` on the element: on a button display, the badge, menu and tabs nodes, a form, a filter bar and a listing. A form, a filter bar or a listing sizes everything it draws itself; the nodes written inside it keep their own. An element writing none takes the application's `defaults`.", translation: "पाँच स्तर, `xs` से `xl` तक, एलिमेंट पर `size` के रूप में लिखे जाते हैं: बटन के प्रदर्शन पर, बैज, मेनू और टैब नोड पर, फ़ॉर्म, फ़िल्टर बार और लिस्टिंग पर। फ़ॉर्म, फ़िल्टर बार या लिस्टिंग अपनी बनाई हर चीज़ का आकार तय करती है; उनके भीतर लिखे नोड अपना आकार रखते हैं। जो एलिमेंट कोई स्तर नहीं लिखता, वह एप्लिकेशन के `defaults` लेता है।" }
+  - { text: "Application defaults", translation: "एप्लिकेशन के डिफ़ॉल्ट" }
+  - { text: "An application sets the step of every element that writes none with the application's `defaults.size`, and the step of one kind alone with `defaults.elements.<element>.size`. The `/sidebar` application writes `defaults.elements.page.width` of `full`, and the other three write `contained`. The elements below write their own step, so they look the same in every application.", translation: "एप्लिकेशन अपने `defaults.size` से हर उस एलिमेंट का स्तर तय करता है जो कोई स्तर नहीं लिखता, और `defaults.elements.<element>.size` से केवल एक प्रकार का स्तर। `/sidebar` एप्लिकेशन `defaults.elements.page.width` को `full` लिखता है, और बाकी तीन `contained` लिखते हैं। नीचे के एलिमेंट अपना स्तर खुद लिखते हैं, इसलिए वे हर एप्लिकेशन में एक जैसे दिखते हैं।" }
+  - { text: "Step xs", translation: "स्तर xs" }
+  - { text: "Step sm", translation: "स्तर sm" }
+  - { text: "Step md", translation: "स्तर md" }
+  - { text: "Step lg", translation: "स्तर lg" }
+  - { text: "Step xl", translation: "स्तर xl" }
+  - { text: "Blocked?", translation: "अवरुद्ध?" }
+  - { text: "A button", translation: "एक बटन" }
+  - { text: "A menu", translation: "एक मेनू" }
+  - { text: "First", translation: "पहला" }
+  - { text: "Second", translation: "दूसरा" }
+  - { text: "The first tab.", translation: "पहला टैब।" }
+  - { text: "The second tab.", translation: "दूसरा टैब।" }

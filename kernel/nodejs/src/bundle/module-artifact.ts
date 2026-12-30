@@ -720,7 +720,7 @@ export function moduleDirectoriesOf(
   }
   for (const [, module] of graph.modules) {
     const file = module.owner;
-    const inArtifact = transports.nestedModuleDirectory(file.requestedUrl, file.source);
+    const inArtifact = transports.nestedModuleDirectory(file.requestedUrl, file);
     if (inArtifact === undefined) continue;
     const origin = nestedModuleOrigin(graph, file.source);
     const rootDir = origin && directories.get(origin.root.owner.source);

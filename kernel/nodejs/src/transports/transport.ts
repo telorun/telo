@@ -2,6 +2,7 @@ import type {
   ArtifactLayer,
   ArtifactSelector,
   LayerRole,
+  LoadedFile,
   ManifestCacheCoords,
   ManifestSource,
   NativeDirectory,
@@ -145,16 +146,10 @@ export interface Transport {
   ): Promise<string>;
 
   /** For a module shipped inside another module's artifact, its directory
-   *  inside that artifact (`""` for the artifact root), given the `source` its
-   *  manifest was read from; `undefined` for any other ref. Where its layers
-   *  extract is that directory within the artifact root's own. Optional. */
-  nestedModuleDirectory?(ref: string, source: string): string | undefined;
-
-  /** For a ref that names its artifact by a moving name (an OCI tag), the
-   *  digest this process's last read of it reached; `undefined` for a ref read
-   *  by digest or not read here. What the manifest cache files a tag's copy
-   *  under. Optional. */
-  servedDigest?(ref: string): string | undefined;
+   *  inside that artifact (`""` for the artifact root), given the manifest file
+   *  read for it; `undefined` for any other ref. Where its layers extract is that
+   *  directory within the artifact root's own. Optional. */
+  nestedModuleDirectory?(ref: string, file: Pick<LoadedFile, "source" | "artifact">): string | undefined;
 
   /** The versions published for the module `ref` names, newest-first order not
    *  guaranteed (the caller sorts). Returns `null` when the module is not

@@ -953,6 +953,7 @@ jobs:
   node:
     name: "Linux: manifest tests (Node, shard ${{ matrix.shard }})"
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     needs: select
     if: needs.select.outputs.mode != 'none'
 

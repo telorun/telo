@@ -48,7 +48,7 @@ schema:
             description: The media types of this kind that are accepted.
             type: array
             items: { type: string, minLength: 1 }
-          maxBytes: { description: The largest accepted file, in bytes., type: integer, minimum: 1 }
+          maxBytes: { description: "The largest accepted file, in bytes.", type: integer, minimum: 1 }
     maxPerMessage: { description: How many attachments one message may carry., type: integer, minimum: 1 }
 ---
 kind: Telo.JsonSchema

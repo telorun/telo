@@ -16,10 +16,8 @@ import {
   type JsonDiagnostic,
   type Logger,
 } from "../logger.js";
-import { writeNestedOriginDigests } from "../bundle/nested-origin-digests.js";
 import { probeControllerTools } from "../controller-tool-probe.js";
 import { resolveManifestInput, type ManifestInput } from "../manifest-input.js";
-import { writeOriginDigests } from "../manifest-freshness.js";
 import { verdictStoreFor } from "../dependency-verdict-store.js";
 import { outErrLine, output } from "../output.js";
 import { EXIT_TEMPORARY } from "../exit-status.js";
@@ -80,9 +78,7 @@ export async function checkOne(
       // A sealed root is the binary's, and only a run of the application adds
       // to it.
       try {
-        await writeManifestCache(graph, cacheTarget.entryDir, cacheTarget.manifestsDir);
-        await writeOriginDigests(cacheTarget.manifestsDir, digests);
-        await writeNestedOriginDigests(graph, cacheTarget.manifestsDir);
+        await writeManifestCache(graph, cacheTarget.entryDir, cacheTarget.manifestsDir, digests);
       } catch (err) {
         outErrLine(
           `${log.err.warn(`[manifest-cache] write failed: ${err instanceof Error ? err.message : String(err)}`)}\n`,

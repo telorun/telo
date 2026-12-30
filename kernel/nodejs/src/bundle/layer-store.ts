@@ -21,6 +21,7 @@ import { rmSync } from "node:fs";
 import * as path from "node:path";
 
 import { judgeCacheRoot } from "../cache-writability.js";
+import { reportCacheWriteFailure } from "../cache-write-failure.js";
 import { temporaryName } from "../cache-entries.js";
 import { computeFilesIntegrity, isPayloadLink, readPayloadFiles, type PayloadFile } from "./files-integrity.js";
 import { describeLayerViolations, findLayerViolations } from "./layer-entry-rules.js";
@@ -181,15 +182,16 @@ export async function materializeStoredLayer(options: {
     return { files };
   }
 
-  const writeFailed = (err: unknown) => {
-    const cause = err instanceof Error ? err.message : String(err);
-    const message =
-      `The ${layer.role} layer of ${pinnedRef} could not be stored under the cache ${cacheRoot}: ${cause} ` +
-      `This run uses the verified layer from memory and the cache is left without it. ` +
-      `Set TELO_CACHE_DIR to a directory that can be written.`;
-    if (log) log.warn(message, { "telo.cache.dir": cacheRoot });
-    else process.emitWarning(message, { code: "TELO_CACHE_WRITE_FAILED" });
-  };
+  const writeFailed = (cause: unknown) =>
+    reportCacheWriteFailure(
+      {
+        cacheRoot,
+        what: `The ${layer.role} layer of ${pinnedRef}`,
+        instead: "This run uses the verified layer from memory and the cache is left without it.",
+        cause,
+      },
+      log,
+    );
 
   if (stored.state === "corrupt") {
     ownUntilExit(tmp);

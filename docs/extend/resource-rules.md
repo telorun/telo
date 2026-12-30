@@ -225,8 +225,10 @@ slots decide what is a reference, an alias-qualified reference resolves through
 its import, and references inside a resolved declaration stay references. When
 any reference cannot be resolved — a declaration this analysis does not hold, or
 a library's `resources:` input, known only by its kind until the importer
-supplies it — the rule does not run on that resource, and the skip is reported
-(`RESOURCE_RULE_SKIPPED`) rather than evaluated over a partial set. A
+supplies it — each element whose condition reads it is not judged (a rule with
+no `in:` has one element, the resource), and the skip is reported
+(`RESOURCE_RULE_SKIPPED`) rather than evaluated over a partial set. The other
+elements are judged as usual. A
 `!module-path` in a resolved declaration compares as the path its author wrote.
 
 **A pointer may continue past a reference** into the declaration it names, a
@@ -245,9 +247,9 @@ behind each field's option source writes:
 Each hop resolves as the first does, in the scope of the declaration holding the
 reference: a hop out of a declaration another module wrote reads that module's
 own names and imports, so it reaches a declaration the module keeps to itself
-as well as one it exports. A hop that cannot be resolved skips the rule as
-above. A field past a slot that holds no reference in the kind reached skips the
-rule too, since a kind extending the slot's may use the name for something else. A
+as well as one it exports. A hop that cannot be resolved skips the elements
+reading it, as above. A field past a slot that holds no reference in the kind
+reached skips them too, since a kind extending the slot's may use the name for something else. A
 rule declaring [`kinds:`](#asking-what-kind-a-declaration-is-kinds-and-satisfies)
 reads such a field as written instead, and its condition asks what kind it is
 before using it. `telo check`

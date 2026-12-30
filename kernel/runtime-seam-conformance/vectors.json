@@ -411,6 +411,171 @@
       ]
     },
     {
+      "name": "a check of a manifest its parent reads out of a published artifact",
+      "frames": [
+        {
+          "from": "child",
+          "meta": {
+            "id": 0,
+            "payload": {
+              "generation": 11,
+              "kernel": {
+                "telo": "0.144.0",
+                "runtime": {
+                  "name": "node",
+                  "version": "24.0.0"
+                }
+              }
+            },
+            "session": null,
+            "type": "Session.Hello"
+          },
+          "frame": "0000009801000000937b226964223a302c227061796c6f6164223a7b2267656e65726174696f6e223a31312c226b65726e656c223a7b2272756e74696d65223a7b226e616d65223a226e6f6465222c2276657273696f6e223a2232342e302e30227d2c2274656c6f223a22302e3134342e30227d7d2c2273657373696f6e223a6e756c6c2c2274797065223a2253657373696f6e2e48656c6c6f227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 0,
+            "payload": {
+              "ok": {
+                "generation": 11,
+                "controller": {
+                  "telo": "0.144.0",
+                  "runtime": {
+                    "name": "node",
+                    "version": "24.0.0"
+                  }
+                }
+              }
+            },
+            "session": null,
+            "type": "Session.Hello"
+          },
+          "frame": "000000a3010000009e7b226964223a302c227061796c6f6164223a7b226f6b223a7b22636f6e74726f6c6c6572223a7b2272756e74696d65223a7b226e616d65223a226e6f6465222c2276657273696f6e223a2232342e302e30227d2c2274656c6f223a22302e3134342e30227d2c2267656e65726174696f6e223a31317d7d2c2273657373696f6e223a6e756c6c2c2274797065223a2253657373696f6e2e48656c6c6f227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 1,
+            "payload": {
+              "instance": "Acme.Checker 'shape'",
+              "source": "oci://registry.acme.dev/shop@1.2.0",
+              "isolation": "process"
+            },
+            "session": "s15",
+            "type": "Runtime.Check"
+          },
+          "frame": "000000a601000000a17b226964223a312c227061796c6f6164223a7b22696e7374616e6365223a2241636d652e436865636b65722027736861706527222c2269736f6c6174696f6e223a2270726f63657373222c22736f75726365223a226f63693a2f2f72656769737472792e61636d652e6465762f73686f7040312e322e30227d2c2273657373696f6e223a22733135222c2274797065223a2252756e74696d652e436865636b227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 2,
+            "payload": {
+              "operation": "sources"
+            },
+            "session": "s15",
+            "type": "Manifest.Read"
+          },
+          "frame": "0000005601000000517b226964223a322c227061796c6f6164223a7b226f7065726174696f6e223a22736f7572636573227d2c2273657373696f6e223a22733135222c2274797065223a224d616e69666573742e52656164227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 2,
+            "payload": {
+              "ok": {
+                "sources": [
+                  {
+                    "operations": [
+                      "resolveRelativeImport"
+                    ]
+                  }
+                ]
+              }
+            },
+            "session": "s15",
+            "type": "Manifest.Read"
+          },
+          "frame": "0000007c01000000777b226964223a322c227061796c6f6164223a7b226f6b223a7b22736f7572636573223a5b7b226f7065726174696f6e73223a5b227265736f6c766552656c6174697665496d706f7274225d7d5d7d7d2c2273657373696f6e223a22733135222c2274797065223a224d616e69666573742e52656164227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 4,
+            "payload": {
+              "operation": "supports",
+              "url": "oci://registry.acme.dev/shop@1.2.0"
+            },
+            "session": "s15",
+            "type": "Manifest.Read"
+          },
+          "frame": "00000082010000007d7b226964223a342c227061796c6f6164223a7b226f7065726174696f6e223a22737570706f727473222c2275726c223a226f63693a2f2f72656769737472792e61636d652e6465762f73686f7040312e322e30227d2c2273657373696f6e223a22733135222c2274797065223a224d616e69666573742e52656164227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 4,
+            "payload": {
+              "ok": {
+                "index": 0
+              }
+            },
+            "session": "s15",
+            "type": "Manifest.Read"
+          },
+          "frame": "00000051010000004c7b226964223a342c227061796c6f6164223a7b226f6b223a7b22696e646578223a307d7d2c2273657373696f6e223a22733135222c2274797065223a224d616e69666573742e52656164227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 6,
+            "payload": {
+              "operation": "read",
+              "index": 0,
+              "url": "oci://registry.acme.dev/shop@1.2.0"
+            },
+            "session": "s15",
+            "type": "Manifest.Read"
+          },
+          "frame": "0000008801000000837b226964223a362c227061796c6f6164223a7b22696e646578223a302c226f7065726174696f6e223a2272656164222c2275726c223a226f63693a2f2f72656769737472792e61636d652e6465762f73686f7040312e322e30227d2c2273657373696f6e223a22733135222c2274797065223a224d616e69666573742e52656164227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 6,
+            "payload": {
+              "ok": {
+                "text": "kind: Telo.Application\nmetadata: { name: Shop }\n",
+                "source": "oci://registry.acme.dev/shop@1.2.0",
+                "artifact": {
+                  "digest": "sha256:3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+                  "path": "telo.yaml"
+                }
+              }
+            },
+            "session": "s15",
+            "type": "Manifest.Read"
+          },
+          "frame": "00000124010000011f7b226964223a362c227061796c6f6164223a7b226f6b223a7b226172746966616374223a7b22646967657374223a227368613235363a33663366336633663366336633663366336633663366336633663366336633663366336633663366336633663366336633663366336633663366336633663366222c2270617468223a2274656c6f2e79616d6c227d2c22736f75726365223a226f63693a2f2f72656769737472792e61636d652e6465762f73686f7040312e322e30222c2274657874223a226b696e643a2054656c6f2e4170706c69636174696f6e5c6e6d657461646174613a207b206e616d653a2053686f70207d5c6e227d7d2c2273657373696f6e223a22733135222c2274797065223a224d616e69666573742e52656164227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 1,
+            "payload": {
+              "ok": {
+                "diagnostics": []
+              }
+            },
+            "session": "s15",
+            "type": "Runtime.Check"
+          },
+          "frame": "0000005801000000537b226964223a312c227061796c6f6164223a7b226f6b223a7b22646961676e6f7374696373223a5b5d7d7d2c2273657373696f6e223a22733135222c2274797065223a2252756e74696d652e436865636b227d"
+        }
+      ]
+    },
+    {
       "name": "a cancel, answered once the child has torn down",
       "frames": [
         {

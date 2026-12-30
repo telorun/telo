@@ -271,7 +271,7 @@ agent:
               required: [filename, content]
               properties:
                 filename: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,63}$", description: "Lowercase file name without extension, e.g. weekend-plan." }
-                content: { type: string, description: The note, in Markdown. }
+                content: { type: string, description: "The note, in Markdown." }
             tool: { kind: Fs.FileWrite, cwd: !cel "variables.stateDir.joinPath('notes')" }
             inputs:
               path: !interpolate "${{ arguments.filename }}.md"

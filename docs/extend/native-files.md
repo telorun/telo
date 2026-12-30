@@ -282,8 +282,8 @@ opened: a `pkg:telo/local/napi` addon on the Node kernel and a
 `pkg:telo/local/dylib` library on the Rust kernel. One whose archive cannot be
 fetched falls through to the next candidate — a stale copy on disk is never
 opened. One that carries no pin, or whose archive does not hold the pinned file,
-is `ERR_STAGED_FILE_INVALID`; any other staging failure — a lock that could not
-be taken, a write that failed — is `ERR_STAGING_FAILED`.
+is `ERR_STAGED_FILE_INVALID`; any other staging failure — a write that failed,
+for one — is `ERR_STAGING_FAILED`.
 
 Every failure is `ERR_NATIVE_FILE_UNAVAILABLE`. When no entry matches, the
 message names the host tuple and every tuple the module ships for that name:
