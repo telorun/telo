@@ -1,0 +1,123 @@
+kind: Telo.Application
+metadata:
+  name: VisitorTokenOutagesTest
+  version: 1.0.0
+  description: |
+    Keys or a budget store that cannot be read fail closed as
+    `ERR_VISITOR_TOKEN_UNAVAILABLE` with the failure as its cause: a key outage
+    spends no budget, a renewal outlives a budget outage, and a cancellation
+    during the charge ends the call as cancelled, never with a token.
+include: [./__fixtures__/static-keys.yaml]
+imports:
+  VisitorToken: ../
+  Jose: ../../jose
+  RateLimit: ../../rate-limit
+  CacheMemory: ../../cache-memory
+  CacheRedis: ../../cache-redis
+  KvStoreSql: ../../kv-store-sql
+  SQLite: ../../sqlite
+  CaughtCall: ./__fixtures__/caught-call
+  Assert: ../../assert
+targets:
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+# Its table is never created, so every read of it fails.
+kind: Jose.KeySet
+metadata: { name: unreadableKeys }
+store: { kind: KvStoreSql.Store, connection: !ref db, table: absent_records, createTable: false }
+name: visitors
+wrapKey: test-wrap-key-0123456789
+rotation: { retireAfter: 744h }
+---
+kind: Jose.KeySet
+metadata: { name: publicOnlyKeys }
+keys: [{ kty: EC, crv: P-256, x: FBvjg4ws1S-mkzbqOsqq3KxRpp37lAG2ocfa_PsbUhc, y: HoRIY4Wvw2wVlXFzsmz1QZa2Dlqhd527SQAIA7JHuxg, kid: k1 }]
+---
+kind: RateLimit.Budget
+metadata: { name: budget }
+store: { kind: CacheMemory.Store }
+limit: 20
+window: 1h
+---
+kind: CaughtCall.ObservedStore
+metadata: { name: observedStore }
+store: { kind: CacheMemory.Store }
+---
+# Nothing listens on this port and there is no fallback.
+kind: RateLimit.Budget
+metadata: { name: unreachableBudget }
+store: { kind: CacheRedis.Store, url: "redis://127.0.0.1:1" }
+limit: 20
+window: 1h
+---
+kind: VisitorToken.Verifier
+metadata: { name: verifier }
+name: support
+keys: !ref keys
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: keyStoreDown
+    invoke:
+      kind: CaughtCall.Outcome
+      invoke:
+        kind: VisitorToken.Issue
+        verifier: { kind: VisitorToken.Verifier, name: support, keys: !ref unreadableKeys }
+        budget: !ref budget
+        expiresIn: 720h
+    inputs: { budgetKey: visitor, token: null }
+  - name: publicOnly
+    invoke:
+      kind: CaughtCall.Outcome
+      invoke:
+        kind: VisitorToken.Issue
+        verifier: { kind: VisitorToken.Verifier, name: support, keys: !ref publicOnlyKeys }
+        budget: !ref budget
+        expiresIn: 720h
+    inputs: { budgetKey: visitor, token: null }
+  - name: charged
+    invoke: !ref budget
+    inputs: { op: settle, key: visitor, amount: 0, reserved: 0 }
+  - name: budgetDown
+    invoke:
+      kind: CaughtCall.Outcome
+      invoke: { kind: VisitorToken.Issue, verifier: !ref verifier, budget: !ref unreachableBudget, expiresIn: 720h }
+    inputs: { budgetKey: visitor, token: null }
+  - name: held
+    invoke: { kind: Jose.Sign, keys: !ref keys, issuer: support, expiresIn: 1h }
+    inputs: { subject: returning }
+  - name: renewed
+    invoke: { kind: VisitorToken.Issue, verifier: !ref verifier, budget: !ref unreachableBudget, expiresIn: 720h }
+    inputs: { budgetKey: visitor, token: !cel "steps.held.result.token" }
+  - name: cancelled
+    invoke:
+      kind: CaughtCall.Outcome
+      cancelOnCharge: !ref observedStore
+      invoke: { kind: VisitorToken.Issue, verifier: !ref verifier, budget: { kind: RateLimit.Budget, store: !ref observedStore, limit: 20, window: 1h }, expiresIn: 720h }
+    inputs: { budgetKey: cancelled, token: null }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        keyStoreDown: !cel "[steps.keyStoreDown.result.code, steps.keyStoreDown.result.causeCode]"
+        publicOnly: !cel "[steps.publicOnly.result.code, steps.publicOnly.result.causeCode]"
+        publicOnlyReason: !cel "steps.publicOnly.result.message.contains('holds no private key to sign with')"
+        charged: !cel "steps.charged.result.total"
+        budgetDown: !cel "steps.budgetDown.result.code"
+        budgetReason: !cel "steps.budgetDown.result.message.contains(\"the budget's store failed\")"
+        renewed: !cel "steps.renewed.result.subject"
+        cancelled: !cel "steps.cancelled.result.code"
+      expected:
+        keyStoreDown: [ERR_VISITOR_TOKEN_UNAVAILABLE, ERR_JOSE_KEYSET_UNAVAILABLE]
+        publicOnly: [ERR_VISITOR_TOKEN_UNAVAILABLE, ERR_JOSE_KEYSET_UNAVAILABLE]
+        publicOnlyReason: true
+        charged: 0
+        budgetDown: ERR_VISITOR_TOKEN_UNAVAILABLE
+        budgetReason: true
+        renewed: returning
+        cancelled: ERR_INVOKE_CANCELLED

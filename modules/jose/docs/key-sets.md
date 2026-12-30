@@ -68,6 +68,13 @@ keys: !cel "secrets.signingKeys"   # a secret declared `type: array`, holding JW
 
 For a team whose keys come from outside. Every key must be a JWK of the configured algorithm's type (`EC` P-256 for ES256, `RSA` for RS256, `OKP` Ed25519 for EdDSA, `oct` for HS256), with no `alg` or `use` saying otherwise, or creation fails with `ERR_JOSE_ALGORITHM_UNSUPPORTED`. The first key holding private material signs; every key verifies, so a key being phased out stays in the list after its successor. A key without `kid` gets its RFC 7638 thumbprint. A static set holding only public keys verifies and cannot sign (`ERR_JOSE_KEYSET_UNAVAILABLE` from `Jose.Sign`). A static set cannot rotate: `Jose.Rotate` refuses with `ERR_JOSE_KEYSET_UNAVAILABLE`.
 
+## From a sibling controller
+
+A controller holding a `Jose.KeySet` through a reference slot uses two members of `@telorun/jose`:
+
+- `settings()` on the set answers `{ retireAfterMs, cacheTtlMs }` with defaults applied and without reading the store, so a controller that issues tokens can refuse a lifetime that outlives the key: a token must expire within `retireAfterMs - cacheTtlMs`. A static set never retires a key and answers `{ retireAfterMs: null, cacheTtlMs: 0 }`.
+- `signToken(signer, payload, { type, jwk })` signs with the key `signingKey()` returned, and answers the compact token. `payload` holds the registered claims as the token carries them (`iat` and `exp` in seconds); `type` is the `typ` header, `JWT` by default.
+
 ## Publication
 
 `Jose.PublicKeys` returns `{ keys }`, the public JWKs of the current key and every key still in its grace period, each with `kid`, `alg` and `use: sig`. An HS256 set publishes nothing — its keys are secrets. Mount it at `/.well-known/jwks.json`:

@@ -8,6 +8,7 @@ import {
   type JsonWebKeySet,
   type KeyHint,
   type KeyMaterial,
+  type KeySetSettings,
   type RotationOutcome,
   type SigningKey,
 } from "./key-set-contract.js";
@@ -75,6 +76,10 @@ export class ManagedKeySet implements JoseKeySet {
   /** Nothing configured or observed here is safe or useful to publish. */
   snapshot(): Record<string, unknown> {
     return {};
+  }
+
+  settings(): KeySetSettings {
+    return { retireAfterMs: this.options.retireAfterMs, cacheTtlMs: this.options.cacheTtlMs };
   }
 
   async verificationKeys(hint: KeyHint): Promise<KeyMaterial[]> {

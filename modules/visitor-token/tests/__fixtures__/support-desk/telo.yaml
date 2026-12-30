@@ -1,0 +1,40 @@
+kind: Telo.Application
+metadata: { name: SupportDesk, version: 1.0.0 }
+include: [./desk.yaml]
+imports:
+  Http: ../../../../http-server
+  AuthBearer: ../../../../auth-bearer
+  VisitorToken: ../../..
+  Authz: ../../../../authz
+  Jose: ../../../../jose
+  RateLimit: ../../../../rate-limit
+  CacheMemory: ../../../../cache-memory
+  KvStoreMemory: ../../../../kv-store-memory
+  Scheduler: ../../../../scheduler
+  Sql: ../../../../sql
+  SQLite: ../../../../sqlite
+variables:
+  widgetOrigins: { env: WIDGET_ORIGINS, type: array, items: { type: string }, default: ["https://shop.example.org"] }
+secrets:
+  keyWrap: { env: VISITOR_KEY_WRAP, type: string, minLength: 16, default: test-wrap-key-0123456789 }
+ports: { http: { env: PORT, protocol: http, default: 8080 } }
+targets:
+  - !ref migrate
+  - !ref rotation
+  - !ref server
+---
+kind: Jose.KeySet
+metadata: { name: visitorKeys }
+store: { kind: KvStoreMemory.Store }
+name: visitors
+wrapKey: !cel "secrets.keyWrap"
+rotation: { every: 168h, retireAfter: 744h }
+---
+kind: Jose.RemoteKeySet
+metadata: { name: hostKeys }
+url: https://login.acme.test/.well-known/jwks.json
+---
+kind: Scheduler.Cron
+metadata: { name: rotation }
+cron: "0 3 * * *"
+invoke: { kind: Jose.Rotate, keys: !ref visitorKeys }

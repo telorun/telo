@@ -1,0 +1,43 @@
+# A key set kind whose own fields hide its `retireAfter`, too short for the token.
+kind: Telo.Application
+metadata: { name: ExtendedKeySet }
+imports:
+  VisitorToken: ../../
+  Jose: ../../../jose
+  KvStore: ../../../kv-store
+  RateLimit: ../../../rate-limit
+  CacheMemory: ../../../cache-memory
+  KvStoreMemory: ../../../kv-store-memory
+targets:
+  - { name: mint, invoke: !ref issue, inputs: { budgetKey: a, token: null } }
+---
+kind: Telo.Definition
+metadata: { name: MonthlyKeys }
+extends: Jose.KeySet
+schema:
+  type: object
+  additionalProperties: false
+  required: [store, rotation]
+  properties:
+    store: { x-telo-ref: { kind: KvStore.Store, use: dependency } }
+    rotation:
+      type: object
+      additionalProperties: false
+      required: [every]
+      properties: { every: { x-telo-type: Telo.Duration } }
+base:
+  store: !cel "self.store"
+  name: visitors
+  wrapKey: test-wrap-key-0123456789
+  rotation: { every: !cel "self.rotation.every", retireAfter: !cel "duration('24h')" }
+---
+kind: Self.MonthlyKeys
+metadata: { name: keys }
+store: { kind: KvStoreMemory.Store }
+rotation: { every: 168h }
+---
+kind: VisitorToken.Issue
+metadata: { name: issue }
+verifier: { kind: VisitorToken.Verifier, name: support, keys: !ref keys }
+expiresIn: 720h
+budget: { kind: RateLimit.Budget, store: { kind: CacheMemory.Store }, limit: 20, window: 1h }

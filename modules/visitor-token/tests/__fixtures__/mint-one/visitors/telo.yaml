@@ -1,0 +1,22 @@
+# A library issuing over keys its importer supplies.
+kind: Telo.Library
+metadata: { name: SupportVisitors, version: 1.0.0 }
+imports:
+  VisitorToken: ../../../..
+  CacheMemory: ../../../../../cache-memory
+  Jose: ../../../../../jose
+  RateLimit: ../../../../../rate-limit
+resources:
+  issuerKeys: { kind: Jose.Keys, description: The keys visitor tokens are signed and checked with. }
+exports: { resources: [issueVisitor, visitorVerifier] }
+---
+kind: VisitorToken.Verifier
+metadata: { name: visitorVerifier }
+name: support
+keys: !ref issuerKeys
+---
+kind: VisitorToken.Issue
+metadata: { name: issueVisitor }
+verifier: !ref visitorVerifier
+expiresIn: 720h
+budget: { kind: RateLimit.Budget, store: { kind: CacheMemory.Store }, limit: 20, window: 1h }

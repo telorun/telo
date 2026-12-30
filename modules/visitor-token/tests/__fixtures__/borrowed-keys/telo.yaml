@@ -1,0 +1,18 @@
+# Supplies a signing set that retires a key before the library's tokens expire.
+kind: Telo.Application
+metadata: { name: BorrowedKeys, version: 1.0.0 }
+imports:
+  Jose: ../../../../jose
+  KvStoreMemory: ../../../../kv-store-memory
+  Visitors: { source: ../mint-one/visitors, resources: { issuerKeys: !ref shortKeys } }
+targets:
+  - name: mint
+    invoke: !ref Visitors.issueVisitor
+    inputs: { budgetKey: console, token: null }
+---
+kind: Jose.KeySet
+metadata: { name: shortKeys }
+store: { kind: KvStoreMemory.Store }
+name: visitors
+wrapKey: test-wrap-key-0123456789
+rotation: { retireAfter: 24h }

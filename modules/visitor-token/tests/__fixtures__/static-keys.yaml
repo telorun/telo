@@ -1,0 +1,10 @@
+# Static sets sharing one `kid`, so a token reaches the key and is judged by it.
+kind: Jose.KeySet
+metadata: { name: keys }
+keys: [{ kty: EC, crv: P-256, x: FBvjg4ws1S-mkzbqOsqq3KxRpp37lAG2ocfa_PsbUhc, y: HoRIY4Wvw2wVlXFzsmz1QZa2Dlqhd527SQAIA7JHuxg, d: OhnRKH6WFKz7wuGG-4ypgzWcNg1WJk2RS6iA9me62_I, kid: k1 }]
+---
+# The same id under another algorithm.
+kind: Jose.KeySet
+metadata: { name: hmacKeys }
+algorithm: HS256
+keys: [{ kty: oct, k: -lSCS0gR0CUkrl3O2TpraZS_Vq2AlkR1GDfp0o_dY64, kid: k1 }]

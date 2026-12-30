@@ -1,0 +1,19 @@
+# An issuer whose verifier holds only the published keys.
+kind: Telo.Application
+metadata: { name: RemoteKeysIssue }
+imports:
+  VisitorToken: ../../
+  Jose: ../../../jose
+  RateLimit: ../../../rate-limit
+  CacheMemory: ../../../cache-memory
+---
+kind: VisitorToken.Verifier
+metadata: { name: visitorVerifier }
+name: support
+keys: { kind: Jose.RemoteKeySet, url: https://support.acme.test/issue/jwks.json }
+---
+kind: VisitorToken.Issue
+metadata: { name: issueVisitor }
+verifier: !ref visitorVerifier
+expiresIn: 720h
+budget: { kind: RateLimit.Budget, store: { kind: CacheMemory.Store }, limit: 20, window: 1h }

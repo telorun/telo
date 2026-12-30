@@ -1,0 +1,134 @@
+kind: Telo.Application
+metadata:
+  name: VisitorTokenAcceptOnlyTest
+  version: 1.0.0
+  description: |
+    A verifier over the issuer's published keys accepts its visitor tokens
+    before and after a rotation, without any means to sign. With the keys'
+    address down it raises, which a mount answers 503 and logs with the reason.
+imports:
+  VisitorToken: ../
+  Jose: ../../jose
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  RateLimit: ../../rate-limit
+  CacheMemory: ../../cache-memory
+  KvStoreMemory: ../../kv-store-memory
+  CaughtCall: ./__fixtures__/caught-call
+  CapturedLog: ../../idempotency/tests/__fixtures__/captured-log
+  Assert: ../../assert
+logging: { sinks: [!ref log] }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref test
+---
+kind: CapturedLog.Sink
+metadata: { name: log }
+---
+kind: Jose.KeySet
+metadata: { name: signingKeys }
+store: { kind: KvStoreMemory.Store }
+name: visitors
+wrapKey: test-wrap-key-0123456789
+rotation: { retireAfter: 744h }
+---
+kind: Http.Api
+metadata: { name: published }
+routes:
+  - request: { path: /jwks.json, method: GET }
+    handler: { kind: Jose.PublicKeys, keys: !ref signingKeys }
+    returns:
+      - { status: 200, content: { application/json: { body: !cel "result" } } }
+    catches:
+      - { status: 503 }
+---
+kind: VisitorToken.Verifier
+metadata: { name: remoteVerifier }
+name: support
+keys: { kind: Jose.RemoteKeySet, url: !interpolate "http://127.0.0.1:${{ ports.http }}/issue/jwks.json", cooldown: 0s }
+---
+kind: VisitorToken.Verifier
+metadata: { name: cutOffVerifier }
+name: support
+keys: { kind: Jose.RemoteKeySet, url: http://127.0.0.1:1/jwks.json }
+---
+kind: Http.Api
+metadata: { name: tracking }
+routes:
+  - request: { path: /whoami, method: GET }
+    returns:
+      - { status: 200, content: { application/json: { body: { subject: !cel "request.principal.subject" } } } }
+---
+kind: VisitorToken.Issue
+metadata: { name: issue }
+verifier: { kind: VisitorToken.Verifier, name: support, keys: !ref signingKeys }
+budget: { kind: RateLimit.Budget, store: { kind: CacheMemory.Store }, limit: 20, window: 1h }
+expiresIn: 720h
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts:
+      - { path: /issue, mount: !ref published, authentication: { anonymous: allow } }
+      - path: /tracking
+        mount: !ref tracking
+        authentication:
+          verifiers:
+            - { verifier: !ref remoteVerifier, from: { kind: Http.FromAuthorization, schemes: [Visitor] } }
+      - path: /cut-off
+        mount: !ref tracking
+        authentication:
+          verifiers:
+            - { verifier: !ref cutOffVerifier, from: { kind: Http.FromAuthorization, schemes: [Visitor] } }
+targets:
+  - !ref server
+steps:
+  - name: minted
+    invoke: !ref issue
+    inputs: { budgetKey: visitor, token: null }
+  - name: before
+    invoke: { kind: HttpClient.Request }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/tracking/whoami"
+      headers: { authorization: !interpolate "Visitor ${{ steps.minted.result.token }}" }
+  - name: rotated
+    invoke: { kind: Jose.Rotate, keys: !ref signingKeys }
+    inputs: { force: true }
+  - name: renewed
+    invoke: !ref issue
+    inputs: { budgetKey: visitor, token: !cel "steps.minted.result.token" }
+  - name: after
+    invoke: { kind: HttpClient.Request }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/tracking/whoami"
+      headers: { authorization: !interpolate "Visitor ${{ steps.renewed.result.token }}" }
+  - name: cutOff
+    invoke: { kind: CaughtCall.Outcome, invoke: !ref cutOffVerifier }
+    inputs: { presentation: { type: token, token: !cel "steps.minted.result.token" }, confirmation: {}, resource: null }
+  - name: refused
+    invoke: { kind: HttpClient.Request, throwOnHttpError: false }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/cut-off/whoami"
+      headers: { authorization: !interpolate "Visitor ${{ steps.minted.result.token }}" }
+  - name: logged
+    invoke: { kind: CapturedLog.Read, sink: !ref log }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        before: !cel "steps.before.result.body.subject == steps.minted.result.subject"
+        rotated: !cel "steps.rotated.result.rotated"
+        after: !cel "steps.after.result.body.subject == steps.minted.result.subject"
+        cutOff: !cel "[steps.cutOff.result.code, steps.cutOff.result.causeCode]"
+        status: !cel "steps.refused.result.status"
+        reasonLogged: !cel "steps.logged.result.warnings.filter(w, w.eventName == 'http.server.access_check.unavailable').map(w, w.attributes['error.message'] == steps.cutOff.result.message)"
+      expected:
+        before: true
+        rotated: true
+        after: true
+        cutOff: [ERR_VISITOR_TOKEN_UNAVAILABLE, ERR_JOSE_REMOTE_KEYS_UNREACHABLE]
+        status: 503
+        reasonLogged: [true]

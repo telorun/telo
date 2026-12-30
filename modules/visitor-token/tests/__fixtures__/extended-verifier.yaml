@@ -1,0 +1,40 @@
+# A kind built on the verifier, naming its keys under a field of its own.
+kind: Telo.Application
+metadata: { name: ExtendedVerifier }
+imports:
+  VisitorToken: ../../
+  Jose: ../../../jose
+  RateLimit: ../../../rate-limit
+  CacheMemory: ../../../cache-memory
+  KvStoreMemory: ../../../kv-store-memory
+targets:
+  - { name: mint, invoke: !ref issue, inputs: { budgetKey: a, token: null } }
+---
+kind: Telo.Definition
+metadata: { name: SupportVerifier }
+extends: VisitorToken.Verifier
+schema:
+  type: object
+  additionalProperties: false
+  required: [signing]
+  properties: { signing: { x-telo-ref: { kind: Jose.Keys, use: dependency } } }
+base:
+  name: support
+  keys: !cel "self.signing"
+---
+kind: Jose.KeySet
+metadata: { name: keys }
+store: { kind: KvStoreMemory.Store }
+name: visitors
+wrapKey: test-wrap-key-0123456789
+rotation: { retireAfter: 744h }
+---
+kind: Self.SupportVerifier
+metadata: { name: verifier }
+signing: !ref keys
+---
+kind: VisitorToken.Issue
+metadata: { name: issue }
+verifier: !ref verifier
+expiresIn: 720h
+budget: { kind: RateLimit.Budget, store: { kind: CacheMemory.Store }, limit: 20, window: 1h }

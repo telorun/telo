@@ -1,0 +1,83 @@
+kind: Telo.Application
+metadata:
+  name: VisitorTokenRotationTest
+  version: 1.0.0
+  description: |
+    Renewing across a key rotation keeps the subject while the replaced key is
+    not retired, also after the set's algorithm changed from ES256 to EdDSA.
+imports:
+  VisitorToken: ../
+  Jose: ../../jose
+  RateLimit: ../../rate-limit
+  CacheMemory: ../../cache-memory
+  KvStoreMemory: ../../kv-store-memory
+  Assert: ../../assert
+targets:
+  - !ref test
+---
+kind: KvStoreMemory.Store
+metadata: { name: store }
+---
+kind: Jose.KeySet
+metadata: { name: esKeys }
+store: !ref store
+name: visitors
+wrapKey: test-wrap-key-0123456789
+rotation: { retireAfter: 744h }
+---
+# The same stored set, configured for another algorithm.
+kind: Jose.KeySet
+metadata: { name: edKeys }
+algorithm: EdDSA
+store: !ref store
+name: visitors
+wrapKey: test-wrap-key-0123456789
+rotation: { retireAfter: 744h }
+---
+kind: RateLimit.Budget
+metadata: { name: budget }
+store: { kind: CacheMemory.Store }
+limit: 1
+window: 1h
+---
+kind: VisitorToken.Issue
+metadata: { name: issueEs }
+verifier: { kind: VisitorToken.Verifier, name: support, keys: !ref esKeys }
+budget: !ref budget
+expiresIn: 720h
+---
+kind: VisitorToken.Issue
+metadata: { name: issueEd }
+verifier: { kind: VisitorToken.Verifier, name: support, keys: !ref edKeys }
+budget: !ref budget
+expiresIn: 720h
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: first
+    invoke: !ref issueEs
+    inputs: { budgetKey: visitor, token: null }
+  - name: rotated
+    invoke: { kind: Jose.Rotate, keys: !ref esKeys }
+    inputs: { force: true }
+  - name: renewed
+    invoke: !ref issueEs
+    inputs: { budgetKey: visitor, token: !cel "steps.first.result.token" }
+  - name: changed
+    invoke: { kind: Jose.Rotate, keys: !ref edKeys }
+  - name: renewedEd
+    invoke: !ref issueEd
+    inputs: { budgetKey: visitor, token: !cel "steps.renewed.result.token" }
+  - name: signedAs
+    invoke: { kind: Jose.Verify, keys: !ref edKeys, algorithms: [EdDSA] }
+    inputs: { token: !cel "steps.renewedEd.result.token" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        rotated: !cel "[steps.rotated.result.rotated, steps.changed.result.rotated]"
+        acrossRotation: !cel "steps.renewed.result.subject == steps.first.result.subject"
+        acrossAlgorithm: !cel "steps.renewedEd.result.subject == steps.first.result.subject"
+        newAlgorithm: !cel "steps.signedAs.result.valid"
+      expected: { rotated: [true, true], acrossRotation: true, acrossAlgorithm: true, newAlgorithm: true }

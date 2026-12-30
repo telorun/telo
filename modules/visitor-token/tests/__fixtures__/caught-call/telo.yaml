@@ -1,0 +1,41 @@
+# A `catch:` branch sees no failure's cause, so a caller that answers it.
+kind: Telo.Library
+metadata:
+  name: CaughtCall
+  version: 1.0.0
+  description: Fixture caller answering the code, message and cause code its call failed with.
+imports: { Cache: ../../../../cache }
+exports: { kinds: [Outcome, ObservedStore] }
+---
+kind: Telo.Definition
+metadata: { name: ObservedStore, description: "The store it holds, telling a caller when a counter has been charged." }
+extends: Cache.Store
+controllers: [pkg:telo/local/js?path=./caught-call.mjs#ObservedStore]
+schema:
+  type: object
+  additionalProperties: false
+  required: [store]
+  properties: { store: { x-telo-ref: { kind: Cache.Store, use: dependency } } }
+---
+kind: Telo.Definition
+metadata: { name: Outcome, description: "Makes one call and answers how it failed, nulls when it returned." }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./caught-call.mjs#Outcome]
+inputType: { type: object, additionalProperties: true }
+outputType:
+  type: object
+  additionalProperties: false
+  required: [code, message, causeCode]
+  properties:
+    code: { type: [string, "null"] }
+    message: { type: string }
+    causeCode: { type: [string, "null"] }
+schema:
+  type: object
+  additionalProperties: false
+  required: [invoke]
+  properties:
+    invoke: { x-telo-ref: { kind: Telo.Executable, use: call } }
+    cancelOnCharge:
+      description: Cancels the call once this store has been charged.
+      x-telo-ref: { kind: Self.ObservedStore, use: dependency }

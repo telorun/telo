@@ -47,6 +47,13 @@ export interface RotationOutcome {
   retiredKids: string[];
 }
 
+export interface KeySetSettings {
+  /** How long a replaced key keeps verifying; null when the set never retires one. */
+  retireAfterMs: number | null;
+  /** How long a replica may keep signing with a key another replica replaced. */
+  cacheTtlMs: number;
+}
+
 /** A local signing key set. */
 export interface JoseKeySet extends JoseKeys {
   /** The current signing key. */
@@ -57,6 +64,8 @@ export interface JoseKeySet extends JoseKeys {
    * `ERR_JOSE_KEYSET_UNAVAILABLE`.
    */
   rotate(force: boolean): Promise<RotationOutcome>;
+  /** The set's configured lifetimes, defaults applied; performs no I/O. */
+  settings(): KeySetSettings;
 }
 
 export function isJoseKeys(value: unknown): value is JoseKeys {
@@ -73,7 +82,8 @@ export function isJoseKeySet(value: unknown): value is JoseKeySet {
   return (
     isJoseKeys(value) &&
     typeof candidate!.signingKey === "function" &&
-    typeof candidate!.rotate === "function"
+    typeof candidate!.rotate === "function" &&
+    typeof candidate!.settings === "function"
   );
 }
 

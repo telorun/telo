@@ -1,0 +1,34 @@
+kind: Telo.Application
+metadata: { name: LifetimesRefused }
+imports:
+  VisitorToken: ../../
+  Jose: ../../../jose
+  RateLimit: ../../../rate-limit
+  CacheMemory: ../../../cache-memory
+  KvStoreMemory: ../../../kv-store-memory
+---
+kind: Jose.KeySet
+metadata: { name: monthKeys }
+store: { kind: KvStoreMemory.Store }
+name: visitors
+wrapKey: test-wrap-key-0123456789
+rotation: { retireAfter: 720h }
+---
+kind: Jose.KeySet
+metadata: { name: dayKeys }
+store: { kind: KvStoreMemory.Store }
+name: daily
+wrapKey: test-wrap-key-0123456789
+rotation: { retireAfter: 24h }
+---
+kind: VisitorToken.Issue
+metadata: { name: overMonth }
+verifier: { kind: VisitorToken.Verifier, name: support, keys: !ref monthKeys }
+expiresIn: 720h
+budget: { kind: RateLimit.Budget, store: { kind: CacheMemory.Store }, limit: 20, window: 1h }
+---
+kind: VisitorToken.Issue
+metadata: { name: overDay }
+verifier: { kind: VisitorToken.Verifier, name: support, keys: !ref dayKeys }
+expiresIn: 720h
+budget: { kind: RateLimit.Budget, store: { kind: CacheMemory.Store }, limit: 20, window: 1h }

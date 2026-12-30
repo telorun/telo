@@ -1,0 +1,14 @@
+# Supplies keys that only verify.
+kind: Telo.Application
+metadata: { name: MintOne, version: 1.0.0 }
+imports:
+  Jose: ../../../../jose
+  Visitors: { source: ./visitors, resources: { issuerKeys: !ref publishedKeys } }
+targets:
+  - name: mint
+    invoke: !ref Visitors.issueVisitor
+    inputs: { budgetKey: console, token: null }
+---
+kind: Jose.RemoteKeySet
+metadata: { name: publishedKeys }
+url: https://support.acme.test/issue/jwks.json

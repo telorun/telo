@@ -18,7 +18,7 @@ requires:
 imports: { KvStore: ../kv-store, Crypto: ../crypto }
 exports:
   kinds: [Keys, KeySet, RemoteKeySet, Sign, Verify, Rotate, PublicKeys, Encrypt, Decrypt]
-  # The key-set instance contract and token verification, for sibling
+  # The key-set instance contract, token signing and verification, for sibling
   # controllers holding a key set through a reference slot.
   code:
     - specifier: "@telorun/jose"

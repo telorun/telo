@@ -1,0 +1,154 @@
+kind: Telo.Library
+metadata:
+  name: VisitorToken
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Security]
+  description: >-
+    Credentials for anonymous visitors, guests and people who are not signed in,
+    such as users of an embedded chat or support widget: issue a signed token that
+    keeps the same identity across renewals, limit how many new identities one
+    address can get, and recognise the visitor on every request without storing
+    sessions.
+requires: { telo: ">=0.148.0" }
+imports: { Auth: ../auth, Jose: ../jose, RateLimit: ../rate-limit }
+exports: { kinds: [Verifier, Issue], resources: [isVisitor] }
+---
+kind: Telo.Function
+metadata:
+  name: isVisitor
+  description: >-
+    Whether an authenticated caller is a visitor who is not signed in, rather than
+    a signed-in user or a service.
+params:
+  - { name: principal, schema: { $ref: "telo://Auth/Principal" } }
+returns: { schema: { type: boolean } }
+body: !cel "principal.acr == 'https://telo.run/acr/visitor'"
+---
+# Normative: docs/*.md.
+kind: Telo.Definition
+metadata:
+  name: Verifier
+  description: >-
+    Authenticates a request carrying a visitor token. A valid token names a
+    pseudonymous user; a forged, expired or differently named one is refused, and
+    keys that cannot be read are an error.
+extends: Auth.Verifier
+controllers: [pkg:telo/local/js?path=./nodejs/visitor-token.mjs&local_path=./nodejs/src/index.ts#VerifierController]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [presentation, confirmation, resource]
+    properties:
+      presentation: !ref Auth.TokenPresentation
+      confirmation: !ref Auth.Confirmation
+      resource: { type: [string, "null"] }
+throws:
+  codes:
+    ERR_VISITOR_TOKEN_UNAVAILABLE: { description: The keys could not be read. Repeating the call is safe. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [name, keys]
+  properties:
+    name:
+      title: Name
+      description: >-
+        The durable identity of this visitor credential and the issuer of its
+        principals. Changing it refuses every token issued under the old name.
+      type: string
+      pattern: "^[A-Za-z0-9_.-]{1,64}$"
+    keys:
+      title: Keys
+      description: >-
+        The keys visitor tokens are checked with: the set that signs them, or the
+        published keys of the application that issues them.
+      x-telo-ref: { kind: Jose.Keys, use: dependency }
+---
+kind: Telo.Definition
+metadata:
+  name: Issue
+  description: >-
+    Issues a visitor token, or renews a valid one keeping its subject. A new
+    subject is charged against a budget and refused once it is spent. Returns the
+    token, its subject and when it expires.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/visitor-token.mjs&local_path=./nodejs/src/index.ts#IssueController]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [budgetKey, token]
+    properties:
+      budgetKey:
+        title: Budget key
+        description: Whose budget a new identity is charged to, typically the client's address.
+        type: string
+      token:
+        title: Token
+        description: The visitor token the caller holds, or null when it holds none.
+        type: [string, "null"]
+        x-telo-sensitive: true
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [token, subject, expiresAt]
+    properties:
+      token: { description: The visitor token to present and to renew., type: string, x-telo-sensitive: true }
+      subject: { description: "The visitor's identifier, the same across renewals.", type: string }
+      expiresAt: { description: When the token stops being accepted., x-telo-type: Telo.Timestamp }
+throws:
+  codes:
+    ERR_VISITOR_TOKEN_THROTTLED:
+      description: The budget for new visitors under this key is spent.
+      data:
+        type: object
+        additionalProperties: false
+        required: [retryAfter]
+        properties:
+          retryAfter: { type: integer, minimum: 0, description: "The budget's whole window, in seconds." }
+    ERR_VISITOR_TOKEN_UNAVAILABLE:
+      description: The keys or the budget's store could not be read. Repeating the call is safe.
+schema:
+  type: object
+  additionalProperties: false
+  required: [verifier, budget, expiresIn]
+  properties:
+    verifier:
+      title: Verifier
+      description: The verifier that accepts the tokens issued here. Its `keys` must be able to sign.
+      x-telo-ref: { kind: Self.Verifier, use: dependency }
+    budget:
+      title: Budget
+      description: Bounds how many new identities one `budgetKey` can get. A renewal charges nothing.
+      x-telo-ref: { kind: RateLimit.Budget, use: call }
+    expiresIn:
+      title: Expires in
+      description: How long a token is accepted after it is issued or renewed.
+      x-telo-eval: compile
+      x-telo-type: { name: Telo.Duration, exclusiveMinimum: 0s }
+  x-telo-resource-rules:
+    - resolve: [/verifier, /verifier/keys]
+      kinds: { signing: Jose.KeySet }
+      condition: !cel "!has(self.verifier.keys) || satisfies(self.verifier.keys, kinds.signing)"
+      code: VISITOR_TOKEN_KEYS_CANNOT_SIGN
+      message: "its verifier's 'keys' only verify tokens and cannot sign one. Point the verifier at a Jose.KeySet."
+    - resolve: [/verifier, /verifier/keys]
+      kinds: { signing: Jose.KeySet }
+      condition: !cel >-
+        !has(self.verifier.keys) || !satisfies(self.verifier.keys, kinds.signing) || !has(self.verifier.keys.rotation) ||
+        !has(self.verifier.keys.rotation.retireAfter) ||
+        duration(self.expiresIn) + duration(has(self.verifier.keys.cacheTtl) ? self.verifier.keys.cacheTtl : '30s')
+        <= duration(self.verifier.keys.rotation.retireAfter)
+      code: VISITOR_TOKEN_OUTLIVES_KEY
+      message: >-
+        must have an 'expiresIn' that, added to the key set's 'cacheTtl', is at most its
+        'rotation.retireAfter': a token signed just after a rotation would outlive the key
+        that signed it, and its visitor would become a new one. Raise 'retireAfter' or
+        shorten 'expiresIn'.

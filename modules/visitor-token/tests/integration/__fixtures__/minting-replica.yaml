@@ -1,0 +1,43 @@
+# One replica of an issuing application: its budget's store is shared.
+kind: Telo.Application
+metadata: { name: MintingReplica, version: 1.0.0 }
+imports:
+  Http: ../../../../http-server
+  VisitorToken: ../../..
+  Jose: ../../../../jose
+  RateLimit: ../../../../rate-limit
+  CacheRedis: ../../../../cache-redis
+variables: { redisUrl: { env: REDIS_URL, type: string } }
+ports: { http: { env: PORT, protocol: http, default: 8080 } }
+targets:
+  - !ref server
+---
+kind: Jose.KeySet
+metadata: { name: keys }
+algorithm: HS256
+keys: [{ kty: oct, k: -lSCS0gR0CUkrl3O2TpraZS_Vq2AlkR1GDfp0o_dY64, kid: k1 }]
+---
+kind: Http.Api
+metadata: { name: api }
+routes:
+  - request: { path: /visitor, method: POST }
+    handler:
+      kind: VisitorToken.Issue
+      verifier: { kind: VisitorToken.Verifier, name: support, keys: !ref keys }
+      expiresIn: 1h
+      budget: { kind: RateLimit.Budget, store: { kind: CacheRedis.Store, url: !cel "variables.redisUrl" }, limit: 20, window: 1h }
+    inputs: { budgetKey: shared, token: null }
+    returns:
+      - { status: 200, content: { application/json: { body: { minted: true } } } }
+    catches:
+      - when: !cel "error.code == 'ERR_VISITOR_TOKEN_THROTTLED'"
+        status: 429
+        content: { application/json: { body: { retryAfter: !cel "error.data.retryAfter" } } }
+      - when: !cel "error.code == 'ERR_VISITOR_TOKEN_UNAVAILABLE'"
+        status: 503
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { port: !cel "ports.http" }
+mounts:
+  - { path: /issue, mount: !ref api }

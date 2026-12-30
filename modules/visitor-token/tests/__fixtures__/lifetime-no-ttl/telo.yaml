@@ -1,0 +1,25 @@
+# A 720h issuer whose key retirement the importer sets.
+kind: Telo.Library
+metadata: { name: LifetimeNoTtl, version: 1.0.0 }
+imports:
+  VisitorToken: ../../..
+  Jose: ../../../../jose
+  RateLimit: ../../../../rate-limit
+  CacheMemory: ../../../../cache-memory
+  KvStoreMemory: ../../../../kv-store-memory
+variables: { retireAfter: { type: string, x-telo-type: Telo.Duration } }
+exports: { resources: [issue] }
+---
+kind: Jose.KeySet
+metadata: { name: keys }
+store: { kind: KvStoreMemory.Store }
+name: visitors
+wrapKey: test-wrap-key-0123456789
+rotation: { retireAfter: !cel "variables.retireAfter" }
+cacheTtl: 0s
+---
+kind: VisitorToken.Issue
+metadata: { name: issue }
+verifier: { kind: VisitorToken.Verifier, name: support, keys: !ref keys }
+expiresIn: 720h
+budget: { kind: RateLimit.Budget, store: { kind: CacheMemory.Store }, limit: 20, window: 1h }

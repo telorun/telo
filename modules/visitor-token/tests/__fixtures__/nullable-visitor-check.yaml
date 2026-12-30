@@ -1,0 +1,10 @@
+kind: Telo.Application
+metadata: { name: NullableVisitorCheck }
+imports: { Http: ../../../http-server, VisitorToken: ../../, Authz: ../../../authz }
+---
+kind: Http.Api
+metadata: { name: api }
+routes:
+  - request: { path: /whoami, method: GET }
+    returns:
+      - { status: 200, content: { application/json: { body: { signedIn: !cel "!VisitorToken.isVisitor(request.principal)" } } } }

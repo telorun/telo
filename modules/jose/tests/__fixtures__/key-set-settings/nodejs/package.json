@@ -1,0 +1,15 @@
+{
+  "name": "@telorun-test/jose-key-set-settings",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Test fixture: a sibling controller reading a key set's configured lifetimes through the key-set contract.",
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@telorun/sdk": "workspace:*",
+    "@types/node": "^20.0.0",
+    "typescript": "^5.0.0"
+  }
+}
