@@ -17,6 +17,9 @@ export class ApiError extends Error {
   constructor(readonly errorType: ErrorType, message: string) {
     super(message);
   }
+  get code(): string {
+    return this.errorType;
+  }
   get status(): number {
     return STATUS[this.errorType];
   }

@@ -6,10 +6,13 @@ import {
   InvokeError,
   markUnretryable,
   NOOP_LOGGER,
+  SEVERITY,
   UNCANCELLABLE_CONTEXT,
   type CelDuration,
   type InvokeContext,
   type Logger,
+  type SpanOutcome,
+  type UnitSettleDetail,
 } from "@telorun/sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DecodedMessage } from "../src/queue-operation.js";
@@ -31,6 +34,7 @@ const settled = { status: "settled" } as const;
 class FakeStore implements QueueStore {
   readonly calls: Array<[string, ...unknown[]]> = [];
   claimFailures = 0;
+  killFails = false;
   renewals: Array<"held" | "lost" | "cancelled" | "throw" | "hang"> = [];
   /** What every renewal past the scripted ones answers. */
   renewalsAfter: "held" | "throw" | "hang" = "held";
@@ -74,6 +78,7 @@ class FakeStore implements QueueStore {
   }
   async kill(claim: string, error: QueueError) {
     this.calls.push(["kill", claim, error]);
+    if (this.killFails) throw new Error("connection refused");
     return settled;
   }
   async stats() {
@@ -119,6 +124,8 @@ interface Recorded {
   withheld: unknown[];
   handled: Array<{ delivery: Delivery; message: unknown }>;
   dead: Array<{ message: unknown; error: QueueError }>;
+  /** What each delivery's unit was settled with. */
+  endings: Array<{ outcome: SpanOutcome; detail: UnitSettleDetail }>;
 }
 
 function host(
@@ -131,7 +138,7 @@ function host(
     deferMs?: (delivery: Delivery, message: unknown, result: unknown) => number | undefined;
   } = {},
 ): { host: WorkerHost; recorded: Recorded } {
-  const recorded: Recorded = { warnings: [], warningEvents: [], withheld: [], handled: [], dead: [] };
+  const recorded: Recorded = { warnings: [], warningEvents: [], withheld: [], handled: [], dead: [], endings: [] };
   const log: Logger = { ...NOOP_LOGGER, warn: (message: string, attributes?: unknown, options?: { eventName?: string }) => {
       recorded.warnings.push(message);
       recorded.warningEvents.push(options?.eventName);
@@ -149,7 +156,10 @@ function host(
       clock: HOST_CLOCK,
       createCancellationSource: () => createCancellationSource(HOST_CLOCK),
       rootContext: (cancellation) => cancellation?.context ?? UNCANCELLABLE_CONTEXT,
-      openSpan: async () => ({ context: UNCANCELLABLE_CONTEXT, settle: async () => undefined }),
+      openUnit: async () => ({
+        context: UNCANCELLABLE_CONTEXT,
+        settle: async (outcome, detail) => void recorded.endings.push({ outcome, detail }),
+      }),
       runHandler: async (delivery, message, ctx) => {
         recorded.handled.push({ delivery, message });
         return behaviour.handler?.(ctx);
@@ -179,6 +189,15 @@ async function runUntil(loop: WorkerLoop, store: FakeStore, count = 1): Promise<
   }
   await loop.stop();
 }
+
+/** Each delivery's record, as its unit was settled. */
+const records = (recorded: Recorded) =>
+  recorded.endings.map(({ outcome, detail }) => [
+    outcome,
+    detail.completionRecord!.severity,
+    detail.completionRecord!.message,
+    detail.attributes?.["telo.queue.delivery.disposition"],
+  ]);
 
 const never = (ctx: InvokeContext) =>
   new Promise((resolve, reject) => {
@@ -241,7 +260,7 @@ describe("Queue.Worker delivery outcomes", () => {
     expect(ms(release.visibleAfter)).toBe(7_000);
   });
 
-  it("dead-letters a non-retryable code after onDead ran, logging one warning", async () => {
+  it("dead-letters a non-retryable code after onDead ran, writing one record", async () => {
     const store = new FakeStore([claimed()]);
     const { host: h, recorded } = host(store, {
       handler: async () => {
@@ -255,7 +274,9 @@ describe("Queue.Worker delivery outcomes", () => {
     expect(store.settlements()).toEqual([
       ["kill", "c1", { code: "ERR_PAYMENT_DECLINED", message: "declined" }],
     ]);
-    expect(recorded.warnings.filter((w) => w.includes("dead-lettered"))).toHaveLength(1);
+    expect(records(recorded)).toEqual([["rejected", SEVERITY.warn, "Message dead-lettered", "dead"]]);
+    expect(recorded.endings[0]!.detail.error).toMatchObject({ code: "ERR_PAYMENT_DECLINED" });
+    expect(recorded.warnings).toEqual([]);
   });
 
   it("dead-letters a failure no further run changes on its first delivery, without running a failing onDead again", async () => {
@@ -281,6 +302,34 @@ describe("Queue.Worker delivery outcomes", () => {
     });
     await runUntil(worker(store, h), store);
     expect(store.settlements()).toEqual([["kill", "c1", { code: "ERR_UPSTREAM", message: "down" }]]);
+  });
+
+  it("writes retried then dead for a message that fails once and is then dead-lettered", async () => {
+    const store = new FakeStore([claimed(), claimed({ claim: "c2", attempt: 3 })]);
+    const { host: h, recorded } = host(store, {
+      handler: async () => {
+        throw new TypeError("no rate");
+      },
+    });
+    await runUntil(worker(store, h), store, 2);
+    expect(records(recorded)).toEqual([
+      ["failed", SEVERITY.warn, "Attempt failed; it will be retried", "retried"],
+      ["failed", SEVERITY.warn, "Message dead-lettered", "dead"],
+    ]);
+  });
+
+  it("never says dead when the store fails to mark the message", async () => {
+    const store = new FakeStore([claimed({ attempt: 3 })]);
+    store.killFails = true;
+    const { host: h, recorded } = host(store, {
+      handler: async () => {
+        throw new InvokeError("ERR_UPSTREAM", "down");
+      },
+    });
+    await runUntil(worker(store, h), store);
+    expect(records(recorded)).toEqual([
+      ["rejected", SEVERITY.warn, "Attempt failed; it will be retried", undefined],
+    ]);
   });
 
   it("dead-letters a contract violation at once, whatever attempts are left", async () => {
@@ -331,7 +380,7 @@ describe("Queue.Worker delivery outcomes", () => {
     const store = new FakeStore([claimed()]);
     store.renewals = ["lost"];
     let cancelled = false;
-    const { host: h } = host(store, {
+    const { host: h, recorded } = host(store, {
       handler: (ctx) => {
         ctx.cancellation.onCancelled(() => (cancelled = true));
         return never(ctx);
@@ -342,6 +391,7 @@ describe("Queue.Worker delivery outcomes", () => {
     await expectEventually(() => cancelled);
     await loop.stop();
     expect(store.settlements()).toEqual([]);
+    expect(records(recorded)).toEqual([["cancelled", SEVERITY.debug, "Delivery stopped", undefined]]);
   });
 
   for (const failure of ["throw", "hang"] as const) {
@@ -419,6 +469,7 @@ describe("Queue.Worker delivery outcomes", () => {
       ["release", "c1", { visibleAfter: durationOfMs(0), error: null, giveBack: true }],
     ]);
     expect(recorded.warnings.some((w) => w.includes("did not return within"))).toBe(true);
+    expect(records(recorded)).toEqual([["cancelled", SEVERITY.debug, "Delivery stopped", undefined]]);
   });
 
   it("lets a delivery finish within the shutdown grace", async () => {
@@ -435,7 +486,7 @@ describe("Queue.Worker delivery outcomes", () => {
 
   it("releases a message whose onDead failed, marked dying, after a backoff", async () => {
     const store = new FakeStore([claimed({ attempt: 3 })]);
-    const { host: h } = host(store, {
+    const { host: h, recorded } = host(store, {
       handler: async () => {
         throw new InvokeError("ERR_UPSTREAM", "down");
       },
@@ -448,6 +499,7 @@ describe("Queue.Worker delivery outcomes", () => {
     expect(what).toBe("release");
     expect(ms(release.visibleAfter)).toBe(400);
     expect(release.dying).toEqual({ code: "ERR_UPSTREAM", message: "down" });
+    expect(records(recorded)).toEqual([["failed", SEVERITY.warn, "Dead-letter handler failed", "dying"]]);
   });
 
   it("goes straight to onDead for a dying message, without running the handler", async () => {
@@ -589,13 +641,34 @@ describe("Queue.Worker defer", () => {
 describe("Queue.Drain", () => {
   it("drains once the queue is processed and the store holds no work, counting outcomes", async () => {
     const store = new FakeStore([claimed(), claimed({ id: "m2", claim: "c2" })]);
-    const { host: h } = host(store);
+    const { host: h, recorded } = host(store);
     const loop = new WorkerLoop("Queue.Drain \"test\"", policy(), h, { untilEmpty: true });
     loops.push(loop);
     loop.start();
     await loop.drained;
     expect(store.settlements()).toEqual([["complete", "c1"], ["complete", "c2"]]);
     expect(loop.counts).toEqual({ completed: 2, deferred: 0, retried: 0, dead: 0 });
+    expect(records(recorded).map((record) => record[3])).toEqual(["completed", "completed"]);
+  });
+
+  it("answers counts that equal its records grouped by disposition", async () => {
+    const store = new FakeStore([
+      claimed(),
+      claimed({ id: "m2", claim: "c2" }),
+      claimed({ id: "m3", claim: "c3", attempt: 3 }),
+    ]);
+    const { host: h, recorded } = host(store);
+    h.runHandler = async (delivery) => {
+      if (delivery.messageId !== "m1") throw new TypeError("no rate");
+    };
+    const loop = new WorkerLoop("Queue.Drain \"test\"", policy(), h, { untilEmpty: true });
+    loops.push(loop);
+    loop.start();
+    await loop.drained;
+    const grouped = { completed: 0, deferred: 0, retried: 0, dead: 0 };
+    for (const record of records(recorded)) grouped[record[3] as keyof typeof grouped]++;
+    expect(loop.counts).toEqual(grouped);
+    expect(grouped).toEqual({ completed: 1, deferred: 0, retried: 1, dead: 1 });
   });
 
   it("keeps polling while the store still reports work, such as a message scheduled for later", async () => {

@@ -36,6 +36,19 @@ export function saltSpanId(counter: number | bigint): bigint {
   return (BigInt(counter) ^ SPAN_ID_SALT) & U64_MASK;
 }
 
+let lastCounter = 0;
+
+/**
+ * The next span or unit-of-work counter — one for the whole process, since the salt is the
+ * process's too: a counter per kernel would give two kernels of one process equal ids. The
+ * one counter the salt turns into the invalid all-zero id is skipped.
+ */
+export function nextSpanCounter(): number {
+  do lastCounter += 1;
+  while (saltSpanId(lastCounter) === 0n);
+  return lastCounter;
+}
+
 /**
  * Render a span id as exactly 16 lowercase hex characters. An all-zero id is
  * invalid and is treated as absent rather than emitted, so this returns

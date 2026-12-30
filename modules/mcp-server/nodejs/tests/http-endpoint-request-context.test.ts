@@ -29,6 +29,7 @@ async function serve(
       return { ok: true };
     },
     emitEvent: async () => {},
+    setUnitAttributes: () => {},
   } as unknown as ResourceContext;
   const raw = [
     {

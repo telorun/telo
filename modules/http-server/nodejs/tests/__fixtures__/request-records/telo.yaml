@@ -1,0 +1,32 @@
+# Loaded by `request-records.test.ts`: handlers that answer, fail and hang on demand.
+kind: Telo.Library
+metadata: { name: Behaving, version: 1.0.0 }
+exports: { kinds: [Handler, Refuser] }
+---
+kind: Telo.Definition
+metadata: { name: Handler }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./handler.mjs#handler]
+schema:
+  type: object
+  additionalProperties: false
+  required: [does]
+  properties:
+    # What a streamed item is, as the route's encoder takes it.
+    items: { enum: [text, bytes, frames], default: text }
+    does:
+      enum: [answer, answerStatus500, large, openSource, pendingSource, cancelledCall, crash, codedFailure, refusal, dropStream, unwritableItem, errorPart, cancelledProducer, silentStream, floodStream, waitThenCrash, waitThenRefuse, collect]
+---
+# A handler with a declared refusal, so a route can claim it in `catches:`.
+kind: Telo.Definition
+metadata: { name: Refuser }
+extends: Telo.Operation
+throws: { codes: { ERR_ORDER_REFUSED: { description: The order is refused. } } }
+controllers: [pkg:telo/local/js?path=./handler.mjs#handler]
+schema:
+  type: object
+  additionalProperties: false
+  required: [does]
+  properties:
+    items: { enum: [text], default: text }
+    does: { enum: [refusal, waitThenRefuse] }

@@ -1,0 +1,8 @@
+units:
+  modules/broadcast: Added
+body: >-
+  Each delivery writes one `broadcast.delivery` record and each handled gap one
+  `broadcast.gap`, and lines logged during them carry `telo.unit.id`.
+
+  - Breaking: `error.type` on it names the handler's error, not
+  `telo.broadcast.error.code`.

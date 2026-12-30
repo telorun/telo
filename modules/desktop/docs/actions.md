@@ -8,7 +8,7 @@ action:
   inputs: { output: Hello is running }
 ```
 
-`invoke` is a `!ref` to a declared resource or an inline resource. A failing action is logged with its error and the menu stays usable; the host is not told.
+`invoke` is a `!ref` to a declared resource or an inline resource. Each click or menu-item choice is one unit of work, and writes one `desktop.action` record when the action ends: `debug` when it succeeds, `error` with the failure when it does not. The record carries `desktop.action` (`<tray> click` or `<tray> menu item <n>`, also the name of its span while tracing is on), `telo.unit.id`, `telo.unit.outcome`, `telo.unit.duration` and what the action added with `Log.setUnitAttributes`; every line logged during the action carries the same `telo.unit.id`. A failing action leaves the menu usable; the host is not told.
 
 Two operations cover what every tray needs:
 

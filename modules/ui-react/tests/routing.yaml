@@ -19,7 +19,7 @@ metadata:
     delivered and a router's own menu within itself. An unknown address
     answers 404 with the layouts of the page `notFound` names, which also
     answers at its own address. No served document holds a declaration.
-imports: { App: ../../app, HttpClient: ../../http-client, Assert: ../../assert }
+imports: { App: ../../app, HttpClient: ../../http-client, Assert: ../../assert, Fs: ../../fs, Timer: ../../timer }
 targets:
   - !ref test
 ---
@@ -33,6 +33,10 @@ with:
 targets:
   - !ref fixture
 steps:
+  # The fixture appends to a fixed path: what an earlier run wrote is dropped first.
+  - name: resetLog
+    invoke: { kind: Fs.FileWrite }
+    inputs: { path: /tmp/telo-ui-react-routing.jsonl, content: "" }
   - name: app
     invoke: { kind: HttpClient.Request }
     inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/office/_telo/ui/app" }
@@ -162,12 +166,9 @@ steps:
         dead:
           inFeature:
             - [error, ERR_UI_PAGE_UNROUTED, "the link 'Stray' names Ui.Page/stray, which no router of the application holds."]
-            - - error
-              - ERR_UI_PAGE_UNROUTED
-              - "the link 'Front' names Ui.PageRouter/router, which is neither the application's router nor mounted beneath it. Mount it, or, inside a feature kind whose 'invoke:' names it, link its page at '/' by that page's own name."
+            - [error, ERR_UI_PAGE_UNROUTED, "the link 'Front' names Ui.PageRouter/router, which is neither the application's router nor mounted beneath it. Mount it, or, inside a feature kind whose 'invoke:' names it, link its page at '/' by that page's own name."]
           routerWithoutFrontPage:
-            - - ERR_UI_PAGE_UNROUTED
-              - "the link 'Account home' names Features.Area/account, which is mounted at '/account' and has no page at '/'."
+            - [ERR_UI_PAGE_UNROUTED, "the link 'Account home' names Features.Area/account, which is mounted at '/account' and has no page at '/'."]
         handles: [false, false, false, false, false, false, false, false, false, false]
         menus:
           anonymous: [home, shop, account, account-again, counted, counted-again, counted-thrice, stray]
@@ -186,3 +187,24 @@ steps:
           children: [text]
           keys: [children, layouts, query, status, title, type, width]
           atItsOwnAddress: 200
+  - name: log
+    invoke: { kind: Fs.File }
+    inputs: { path: /tmp/telo-ui-react-routing.jsonl }
+  - name: untilLogged
+    while: !cel "!steps.log.result.content.contains('A link has no address in the application')"
+    maxIterations: 500
+    do:
+      - name: pause
+        invoke: { kind: Timer.Delay }
+        inputs: { duration: 20ms, value: {} }
+      - name: log
+        invoke: { kind: Fs.File }
+        inputs: { path: /tmp/telo-ui-react-routing.jsonl }
+  # A line written while a document is produced names the request it is produced for.
+  - name: verifyLoggedInItsRequest
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel >-
+        steps.log.result.content.split('\n').filter(l, l.contains('A link has no address in the application') && l.endsWith('}'))
+        .all(l, 'telo.unit.id' in parseJson(l).attributes)
+      expected: true

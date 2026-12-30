@@ -7,7 +7,7 @@ class FlakyStore {
   readonly points = new Map<string, { name: string; value: number }>();
   readonly seriesByMetric = new Map<string, Set<string>>();
 
-  constructor(private readonly resource: { failFirst?: number }) {}
+  constructor(private readonly resource: { failFirst?: number; malformed?: boolean }) {}
 
   limits() {
     return sourceLimitsOf(this.resource);
@@ -22,6 +22,8 @@ class FlakyStore {
       this.failed++;
       throw new Error("the store is starting");
     }
+    // An answer the contract does not allow, which crashes whoever reads it.
+    if (this.resource.malformed) return { accepted: 0, duplicates: 0, rejected: [null] as any[] };
     const outcome = { accepted: 0, duplicates: 0, rejected: [] as any[] };
     for (const { digest, descriptor, points } of seriesToStore(request)) {
       for (const point of points as any[]) {

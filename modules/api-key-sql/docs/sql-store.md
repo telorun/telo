@@ -33,7 +33,7 @@ The sweep only frees space. It deletes a store's ended keys older than `retentio
 - **Never in a caller's transaction**, and holding nothing: a finished application is never kept alive by it.
 - **A failed pass** is logged as a warning and the next pass tries again.
 
-**It starts at the store's first call** — of any method — and not at boot. A store that is declared and never called issues no statement and starts no sweep; `init()` does no I/O. Teardown stops the sweep and waits for a pass in flight. A table written by a store that is never called again keeps its ended rows until a store of that name is called.
+**It starts at the store's first call** — of any method — and not at boot. A store that is declared and never called issues no statement and starts no sweep; `init()` does no I/O. Teardown stops the sweep and waits for a pass in flight. A table written by a store that is never called again keeps its ended rows until a store of that name is called. The sweep belongs to no request or message, even when the first call was made inside one: a failing pass is a log line with no `telo.unit.id`.
 
 ## Atomicity
 

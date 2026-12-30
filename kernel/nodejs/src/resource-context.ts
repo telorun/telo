@@ -27,6 +27,10 @@ import {
   type Logger,
   type OpenSpan,
   type OpenSpanOptions,
+  type OpenUnit,
+  type OpenUnitOptions,
+  type ResourceRef,
+  Stream,
   type TraceCarrier,
   type Meter,
   type ResourceDefinition,
@@ -154,6 +158,7 @@ import { readTextEncoded } from "./text-encoded-values.js";
 import { withHolderInputs } from "./holder-inputs.js";
 import { acceptsBy, buildMembersValues, membersEntryText, membersIssues } from "./members-values.js";
 import type { LateTexts } from "./text-records.js";
+import { boundIterable } from "./bound-iterable.js";
 import type { RunRedaction } from "./scope-run-redaction.js";
 import { INBOUND_ABANDONED, INBOUND_COMPLETED, rootOwner } from "./held-streams.js";
 import { refuseWrittenStamps } from "./metadata-stamp-refusals.js";
@@ -232,24 +237,30 @@ export class ResourceContextImpl implements ResourceContext {
    * twice (§7.3).
    */
   get log(): Logger {
-    if (!this.#log) {
-      const kind = this.#resolvedKind;
-      const name = this.metadata?.name as string | undefined;
-      const resource =
-        kind && name
-          ? { kind, name, id: `${this.ownerPrefix}${kind}.${name}` }
-          : undefined;
-      // The runtime value is always the kernel's `ModuleContext`, which carries
-      // the resolved per-scope config; the field is typed as the SDK's narrower
-      // interface, which deliberately does not expose kernel-internal state.
-      this.#log = this.kernel.logging.createLogger(this.#loggingScope(), resource);
-    }
-    return this.#log;
+    return (this.#log ??= this.kernel.logging.createLogger(this.#recordScope(), this.#recordIdentity()));
+  }
+
+  #scope: ScopeConfig | undefined;
+
+  /** The one scope this resource's records are judged by, its log lines and the completion
+   *  records of its units alike, so both count in one sampling window. */
+  #recordScope(): ScopeConfig {
+    return (this.#scope ??= this.#loggingScope() ?? this.kernel.logging.rootScope);
+  }
+
+  /** This resource as its records name it. */
+  #recordIdentity(): ResourceRef | undefined {
+    const kind = this.#resolvedKind;
+    const name = this.metadata?.name as string | undefined;
+    return kind && name ? { kind, name, id: `${this.ownerPrefix}${kind}.${name}` } : undefined;
   }
 
   /** The module's logging scope, with the redaction set of the scope run this
    *  resource was created in when it was created in one. */
   #loggingScope(): ScopeConfig | undefined {
+    // The runtime value is always the kernel's `ModuleContext`, which carries
+    // the resolved per-scope config; the field is typed as the SDK's narrower
+    // interface, which deliberately does not expose kernel-internal state.
     const scope = (this.moduleContext as unknown as KernelModuleContext).getLoggingConfig?.();
     const runRedaction = (this.owningContext as unknown as { runRedaction?: RunRedaction }).runRedaction;
     if (!runRedaction) return scope;
@@ -906,6 +917,26 @@ export class ResourceContextImpl implements ResourceContext {
         { eventName: "background.task.abandoned" },
       );
     }
+  }
+
+  openUnit(opts: OpenUnitOptions): Promise<OpenUnit> {
+    return this.kernel.units.open(
+      {
+        scope: this.#recordScope(),
+        resource: this.#recordIdentity(),
+        context: this.owningContext as unknown as EvaluationContext,
+      },
+      this.rootContext({ cancellation: opts.cancellation }),
+      opts,
+    );
+  }
+
+  setUnitAttributes(context: InvokeContext, attributes: Record<string, unknown>): void {
+    this.kernel.units.setAttributes(this.#recordScope(), context, attributes);
+  }
+
+  bindStream<T>(context: InvokeContext, stream: AsyncIterable<T>): Stream<T> {
+    return new Stream(boundIterable(context, stream));
   }
 
   openSpan(base: InvokeContext | undefined, opts: OpenSpanOptions): Promise<OpenSpan> {

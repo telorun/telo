@@ -100,6 +100,30 @@ value:
   summary: !interpolate "Sunny in ${{ inputs.city }}"
 ```
 
+## One record per request
+
+Each JSON-RPC request — `initialize`, lists and unknown methods included,
+notifications not — is one unit of work. It is opened when the request is read and
+ends when its response is handed to the transport, when the client cancels it
+(`notifications/cancelled`) or when the transport closes, writing one
+`mcp.server.operation` record; every line logged while it is served carries the
+same `telo.unit.id`. While tracing is on the request is also a span named after
+the method, plus the tool or prompt name when it matched a declared entry.
+
+The record carries `mcp.method.name` for a served method, `gen_ai.tool.name` or
+`gen_ai.prompt.name` when the name matched, `telo.unit.id`, `telo.unit.outcome`,
+`telo.unit.duration`, `error.type`, the failure as `err`, and what the handler
+added with `Log.setUnitAttributes`.
+
+| How it was answered | Outcome | Severity |
+| --- | --- | --- |
+| A result | `ok` | `debug` |
+| Cancelled by the client, or the transport closed | `cancelled` | `debug` |
+| An unknown method, tool, prompt or resource, or invalid params | `rejected` | `info` |
+| A thrown error a `catches:` entry matched | `rejected` | `info` |
+| A tool result with `isError: true` (`error.type: tool_error`, no `err`) | `rejected` | `info` |
+| A throw nothing matched, an invalid result included | `rejected` for a coded error, `failed` otherwise | `error` |
+
 ## Differences from `Mcp.HttpEndpoint`
 
 | Aspect             | `Mcp.StdioServer`                      | `Mcp.HttpEndpoint`                       |

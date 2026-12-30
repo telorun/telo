@@ -1,0 +1,4 @@
+units:
+  modules/log: Added
+body: "`Log.SetUnitAttributes` and `Log.setUnitAttributes` add fields such as `user.id`
+  to the record and span of the request or message being handled."

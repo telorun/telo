@@ -1,0 +1,12 @@
+# A queue that hands out one message and answers its first renewal `lost`, for
+# `lease-lost-unit.yaml`.
+kind: Telo.Library
+metadata: { name: LostLeaseFixture, version: 1.0.0 }
+imports: { Queues: ../../.. }
+exports: { kinds: [Queue] }
+---
+kind: Telo.Definition
+metadata: { name: Queue }
+extends: Queues.Queue
+controllers: [pkg:telo/local/js?path=./lost-lease.mjs#Queue]
+schema: { type: object }

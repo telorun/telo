@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { create as createApi } from "../src/http-api-controller.js";
 import { create as createServer } from "../src/http-server-controller.js";
 import { boundedRequestBody } from "../src/request-body-limit.js";
+import { recordingUnits } from "./recording-units.js";
 
 /**
  * A request body is held to `maxBodyBytes` however it is delivered. The counting
@@ -113,8 +114,7 @@ const handlers: Record<string, Handler> = {
 };
 
 async function startServer() {
-  const settled: Settled[] = [];
-  const contexts: InvokeContext[] = [];
+  const requests = recordingUnits();
   const dispatched: string[] = [];
   const consulted: string[] = [];
   const sockets: Socket[] = [];
@@ -151,15 +151,7 @@ async function startServer() {
         : undefined,
     createCancellationSource: () => createCancellationSource(new ManualClock(0)),
     rootContext: (opts?: { cancellation?: CancellationSource }) => opts!.cancellation!.context,
-    openSpan: async (base: InvokeContext) => {
-      contexts.push(base);
-      return {
-        context: base,
-        settle: async (outcome: string, detail?: { attributes?: Record<string, unknown> }) => {
-          settled.push({ outcome, attributes: detail?.attributes });
-        },
-      };
-    },
+    ...requests,
     invokeResolved: async (kind: string, name: string, instance: unknown, inputs: any) => {
       dispatched.push(name);
       return handlers[name]!(inputs);
@@ -263,7 +255,7 @@ async function startServer() {
   const unwind = async () => {
     for (const inverse of inverses.reverse()) await inverse();
   };
-  return { port, settled, contexts, dispatched, consulted, sockets, unwind };
+  return { port, settled: requests.settled as Settled[], units: requests.units, dispatched, consulted, sockets, unwind };
 }
 
 type Answer = {
@@ -396,7 +388,7 @@ describe("Http.Server request body limit", () => {
     expect(JSON.parse(answer.text)).toEqual(tooLarge(MIB));
     expect(server.sockets).toHaveLength(1);
     expect(server.sockets[0]!.bytesRead).toBeLessThanOrEqual(2 * MIB);
-    expect(server.contexts[0]!.cancellation.reason).toBe("request-body-too-large");
+    expect(server.units[0]!.context.cancellation.reason).toBe("request-body-too-large");
     expect(await settledOnce(server.settled)).toEqual({
       outcome: "rejected",
       attributes: {
@@ -466,7 +458,7 @@ describe("Http.Server request body limit", () => {
     expect(answer.status).toBe(422);
     expect(answer.headers.connection).toBe("close");
     expect(JSON.parse(answer.text)).toEqual({ refused: true });
-    expect(server.contexts[0]!.cancellation.isCancelled).toBe(false);
+    expect(server.units[0]!.context.cancellation.isCancelled).toBe(false);
   });
 
   it("a declared length over the limit is refused before the streamed route's handler runs", async () => {
@@ -532,7 +524,7 @@ describe("Http.Server request body limit", () => {
     expect(server.sockets).toHaveLength(1);
     expect(await closedOnce(server.sockets[0]!)).toBe(true);
     expect(server.sockets[0]!.bytesRead).toBeLessThanOrEqual(DISCARD_CEILING);
-    expect(server.contexts[0]!.cancellation.reason).toBeUndefined();
+    expect(server.units[0]!.context.cancellation.reason).toBeUndefined();
   });
 
   it("a 64 MiB body never read on a route limited to 1 KiB: the connection closed and at most a bounded remainder discarded", async () => {

@@ -70,7 +70,8 @@ export class RowSweep {
     if (this.started) return async () => {};
     this.started = true;
     this.stopped = false;
-    this.schedule(delayMs);
+    // Detached: the first caller's unit of work must not be what later passes log under.
+    this.options.ctx.runDetached(async () => this.schedule(delayMs));
     return () => this.stop();
   }
 

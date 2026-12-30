@@ -64,6 +64,11 @@
             "description": "The attempt this context runs under, as the opaque id Attempt.Open answered: inherited by every context derived from this one, so a controller forwards it by forwarding its context. The kernel hands a kind that marks codes `retryable` a context without it, and detached work starts with none.",
             "type": "string",
             "minLength": 1
+          },
+          "unit": {
+            "description": "The unit of work this context is part of, by the id `Unit.Open` answered: inherited by every context derived from this one, so a controller forwards it by forwarding its context. A root context, detached work and a service's `run` carry none.",
+            "type": "string",
+            "pattern": "^[0-9a-f]{16}$"
           }
         },
         "additionalProperties": false
@@ -226,6 +231,11 @@
             "description": "The attempt this context runs under, as the opaque id Attempt.Open answered: inherited by every context derived from this one, so a controller forwards it by forwarding its context. The kernel hands a kind that marks codes `retryable` a context without it, and detached work starts with none.",
             "type": "string",
             "minLength": 1
+          },
+          "unit": {
+            "description": "The unit of work this context is part of, by the id `Unit.Open` answered: inherited by every context derived from this one, so a controller forwards it by forwarding its context. A root context, detached work and a service's `run` carry none.",
+            "type": "string",
+            "pattern": "^[0-9a-f]{16}$"
           }
         },
         "additionalProperties": false

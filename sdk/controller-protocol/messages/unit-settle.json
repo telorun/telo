@@ -1,0 +1,223 @@
+{
+  "name": "Unit.Settle",
+  "direction": "controller-to-kernel",
+  "spec": "6. Invocation",
+  "request": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "definitions": {
+      "severity": {
+        "description": "An OpenTelemetry severity number (kernel/specs/logging.md §5.1).",
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 24
+      }
+    },
+    "description": "End a unit of work: write its completion record and close its span. Accepted only from the instance that opened the unit.",
+    "type": "object",
+    "properties": {
+      "instance": {
+        "type": "string",
+        "minLength": 1
+      },
+      "unit": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{16}$"
+      },
+      "outcome": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "failed",
+          "rejected",
+          "cancelled",
+          "parked"
+        ]
+      },
+      "attributes": {
+        "description": "Attributes learned while the unit was open, merged over every other."
+      },
+      "error": {
+        "description": "The failure that decided the unit: the completion record's `error`, and the source of `error.type` where `attributes` gives none.",
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "description": "Structured detail."
+          },
+          "displayMessage": {
+            "description": "The text a person is shown for the failure, as its record; its values are `data`.",
+            "type": "object",
+            "properties": {
+              "text": {
+                "description": "The Message in its fragment spelling: a pattern, or a plural selection."
+              },
+              "context": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "lang": {
+                "type": "string",
+                "minLength": 1
+              },
+              "computed": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "text",
+              "context",
+              "lang",
+              "computed"
+            ],
+            "additionalProperties": false
+          },
+          "inputPointer": {
+            "description": "An RFC 6901 pointer into the inputs of the dispatch that raised the failure, naming the input it is about.",
+            "type": "string",
+            "pattern": "^(/([^/~]|~[01])*)*$"
+          },
+          "location": {
+            "description": "Where in a manifest the failure was caused: the resource whose declaration holds the offending value, its declaring module, and a pointer into that declaration. Attached by the kernel where the failure first left a dispatch, and carried unchanged after.",
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*\\.[A-Za-z_][A-Za-z0-9_]*$"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "module": {
+                "type": "string"
+              },
+              "pointer": {
+                "type": "string",
+                "pattern": "^(/([^/~]|~[01])*)*$"
+              }
+            },
+            "required": [
+              "kind",
+              "name"
+            ],
+            "additionalProperties": false
+          },
+          "frames": {
+            "description": "The failure's trace, innermost first: each resource it left and the call site in its declaration. Carried unchanged by a controller rethrowing the failure.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*\\.[A-Za-z_][A-Za-z0-9_]*$"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "module": {
+                  "type": "string"
+                },
+                "pointer": {
+                  "type": "string",
+                  "pattern": "^(/([^/~]|~[01])*)*$"
+                },
+                "position": {
+                  "type": "object",
+                  "properties": {
+                    "line": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "column": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "line",
+                    "column"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "kind",
+                "name"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "droppedFramesCount": {
+            "description": "How many frames the bound of 64 cut.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "hostStack": {
+            "description": "The host's own stack text, set only for a failure that was not a structured refusal.",
+            "type": "string"
+          },
+          "retryable": {
+            "description": "Present only as false: calling again with the same inputs fails the same way, so a retry raises the failure at once.",
+            "const": false
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "completionRecord": {
+        "description": "The transport's own record of how the unit ended, or null when its own level setting quiets it.",
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "severity": {
+            "$ref": "#/definitions/severity"
+          },
+          "message": {
+            "type": "string"
+          },
+          "eventName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "severity",
+          "message",
+          "eventName"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "instance",
+      "unit",
+      "outcome",
+      "completionRecord"
+    ],
+    "additionalProperties": false
+  },
+  "response": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "description": "Settled. Idempotent, and never an error because a sink failed.",
+    "type": "object",
+    "additionalProperties": false
+  },
+  "errors": [],
+  "synchronous": false,
+  "reentrant": false
+}

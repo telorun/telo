@@ -1,7 +1,9 @@
 import {
+  outcomeOf,
   SEVERITY,
   resolveInvocableDispatcher,
   type ResourceContext,
+  type SpanOutcome,
 } from "@telorun/sdk";
 
 export interface ScheduleResource {
@@ -14,6 +16,14 @@ export interface ScheduleResource {
 /** Milliseconds until the next fire, measured from now. `null` ends the schedule
  *  (a cron expression with no further occurrences). */
 export type NextDelay = () => number | null;
+
+const TICK_MESSAGES: Record<SpanOutcome, string> = {
+  ok: "Tick completed",
+  rejected: "Tick failed",
+  failed: "Tick failed",
+  cancelled: "Tick cancelled",
+  parked: "Tick parked",
+};
 
 /**
  * The shared body of both schedule kinds: arm a one-shot timer on the kernel's
@@ -42,6 +52,8 @@ export class ScheduleRunner {
     private readonly ctx: ResourceContext,
     private readonly label: string,
     private readonly nextDelay: NextDelay,
+    /** The kind a tick's span is attributed to. */
+    private readonly kind: "Scheduler.Interval" | "Scheduler.Cron",
   ) {}
 
   // Nothing is armed in `init()` on purpose — see the class docstring.
@@ -111,18 +123,29 @@ export class ScheduleRunner {
   }
 
   /** One tick. Never throws: a failing body must not kill the schedule, but the
-   *  failure is reported in full rather than dropped. */
+   *  failure is reported in full rather than dropped. A due tick its gate lets
+   *  through is one unit of work, writing its `scheduler.tick` record. */
   private async tick(): Promise<void> {
+    let gate: "open" | "closed" | "invalid";
     try {
-      const gate = this.gate();
-      // A skipped tick is indistinguishable from one that never came due — the
-      // schedule just goes quiet — so the gate's verdict is only visible here.
-      // An invalid gate has already reported itself at `error`.
-      if (gate === "closed") {
-        this.ctx.log.debug("Tick skipped: the `when` gate is closed");
-        return;
-      }
-      if (gate === "invalid") return;
+      gate = this.gate();
+    } catch (err) {
+      this.ctx.log.error("Tick failed", undefined, { error: err });
+      return;
+    }
+    // A skipped tick is indistinguishable from one that never came due — the
+    // schedule just goes quiet — so the gate's verdict is only visible here.
+    // An invalid gate has already reported itself at `error`.
+    if (gate === "closed") {
+      this.ctx.log.debug("Tick skipped: the `when` gate is closed");
+      return;
+    }
+    if (gate === "invalid") return;
+    const { name } = this.resource.metadata;
+    const unit = await this.ctx.openUnit({ ref: { kind: this.kind, name }, label: `${name} tick` });
+    let outcome: SpanOutcome = "ok";
+    let failure: unknown;
+    try {
       const inputs = (this.ctx.expandValue(this.resource.inputs ?? {}, {}) ??
         {}) as Record<string, unknown>;
       const dispatch = resolveInvocableDispatcher(
@@ -130,16 +153,20 @@ export class ScheduleRunner {
         this.ctx,
         () => this.label,
       );
-      this.ctx.log.debug("Tick firing");
-      // rootContext: a timer-driven inbound dispatch starts from a context
-      // inheriting nothing ambient (kernel/specs/execution-zones.md §7).
-      await dispatch(inputs, this.ctx.rootContext());
+      this.ctx.log.debug("Tick firing", undefined, { context: unit.context });
+      await dispatch(inputs, unit.context);
     } catch (err) {
-      // The thrown value goes in `error`, not into an attribute: the record's
-      // `error` field is the structured ErrorValue (§4.2), so it keeps the type,
-      // the stack, and the `cause` chain that `err.message` alone discards.
-      this.ctx.log.error("Tick failed", undefined, { error: err });
+      outcome = outcomeOf(err);
+      failure = err;
     }
+    await unit.settle(outcome, {
+      error: failure,
+      completionRecord: {
+        severity: outcome === "rejected" || outcome === "failed" ? SEVERITY.error : SEVERITY.debug,
+        message: TICK_MESSAGES[outcome],
+        eventName: "scheduler.tick",
+      },
+    });
   }
 
   /** A `when` that isn't a boolean is an authoring error, not a silent skip —

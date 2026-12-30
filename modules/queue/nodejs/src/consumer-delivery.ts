@@ -81,14 +81,15 @@ export class ConsumerDelivery {
       clock: ctx.clock,
       createCancellationSource: () => ctx.createCancellationSource(),
       rootContext: (cancellation) => ctx.rootContext(cancellation ? { cancellation } : undefined),
-      openSpan: (message) =>
-        ctx.openSpan(ctx.rootContext(), {
+      openUnit: (message, cancellation) =>
+        ctx.openUnit({
           ref,
           label: `${resource.metadata.name} deliver`,
           attributes: {
             "telo.queue.message.id": message.id,
             "telo.queue.delivery.attempt": message.attempt,
           },
+          cancellation,
           ...(message.traceparent === undefined
             ? {}
             : {

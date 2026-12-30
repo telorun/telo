@@ -1,0 +1,89 @@
+kind: Telo.Application
+metadata:
+  name: LogUnitAttributesTest
+  version: 1.0.0
+  description: |
+    `Log.setUnitAttributes` puts a field on the completion record and the span of the
+    current unit of work, and on no other line; a root secret set through it is redacted
+    on both. Outside a unit it does nothing. The unit here is a scheduler's tick.
+imports: { Log: ../, Schedule: ../../scheduler, Fs: ../../fs, Timer: ../../timer, Assert: ../../assert }
+secrets:
+  apiToken: { env: LOG_TEST_TOKEN, type: string, default: top-secret-token }
+logging:
+  level: debug
+  sinks:
+    # A literal path: `Telo.FileSink.destination` is not a CEL slot.
+    - { kind: Telo.FileSink, destination: /tmp/telo-log-unit-attributes.jsonl, flush_interval: 20ms }
+tracing:
+  sinks:
+    - { sink: { kind: Telo.LogTraceSink, level: info } }
+targets: [!ref test]
+---
+kind: Telo.Sequence
+metadata: { name: tag }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, properties: { token: { type: string } }, required: [token] }
+steps:
+  - name: identify
+    invoke: !ref Log.setUnitAttributes
+    inputs: { attributes: { user.id: user_456, session.token: !cel "inputs.token" } }
+  - name: announce
+    invoke: !ref Log.emit
+    inputs: { level: info, message: charging the customer }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Schedule.Interval
+    metadata: { name: charge }
+    every: 30ms
+    invoke: !ref tag
+    inputs: { token: !cel "secrets.apiToken" }
+targets:
+  - !ref charge
+steps:
+  # No unit is open here, and nothing is raised.
+  - name: outside
+    invoke: !ref Log.setUnitAttributes
+    inputs: { attributes: { user.id: nobody } }
+  # The sink appends to a fixed path: what an earlier run wrote is dropped first.
+  - name: reset
+    invoke: { kind: Fs.FileWrite }
+    inputs: { path: /tmp/telo-log-unit-attributes.jsonl, content: "" }
+  - name: read
+    invoke: { kind: Fs.File }
+    inputs: { path: /tmp/telo-log-unit-attributes.jsonl }
+  - name: untilTicked
+    while: !cel "!steps.read.result.content.contains('\"msg\":\"charge tick\"')"
+    maxIterations: 500
+    do:
+      - name: pause
+        invoke: { kind: Timer.Delay }
+        inputs: { duration: 20ms, value: {} }
+      - name: read
+        invoke: { kind: Fs.File }
+        inputs: { path: /tmp/telo-log-unit-attributes.jsonl }
+  - name: written
+    value: !cel "steps.read.result.content.split('\\n').filter(l, l.startsWith('{') && l.endsWith('}')).map(l, parseJson(l))"
+  - name: record
+    value: !cel "steps.written.result.filter(r, has(r.event_name) && r.event_name == 'scheduler.tick')[0]"
+  - name: verifyRecordAndSpan
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel >-
+        steps.written.result
+        .filter(r, (has(r.event_name) && r.event_name == 'scheduler.tick' && r.attributes['telo.unit.id'] == steps.record.result.attributes['telo.unit.id'])
+          || (r.msg == 'charge tick' && r.span_id == steps.record.result.attributes['telo.unit.id']))
+        .map(r, [r.attributes['user.id'], r.attributes['session.token']])
+      expected:
+        - [user_456, "[redacted]"]
+        - [user_456, "[redacted]"]
+  - name: verifyNoOtherLine
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel >-
+        steps.written.result
+        .filter(r, r.msg == 'charging the customer' && r.attributes['telo.unit.id'] == steps.record.result.attributes['telo.unit.id'])
+        .map(r, 'user.id' in r.attributes)
+      expected: [false]

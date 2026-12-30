@@ -38,6 +38,9 @@ imports:
 - **Addressable when you need it.** On an addressable queue an id names at most
   one message: a repeated enqueue stores nothing, and a message can be looked
   up, listed, cancelled and requeued by id.
+- **One record per delivery.** A handled, retried or dead-lettered message
+  writes one `queue.delivery` record with its failure and what became of it
+  ([delivery](docs/delivery.md#one-record-per-delivery)).
 - **Traced end to end.** A delivery span continues the trace the message was
   enqueued in.
 

@@ -1,5 +1,5 @@
 import { sseComment, sseFrame } from "@telorun/sse-codec";
-import type { EffectHandle, ResourceContext } from "@telorun/sdk";
+import type { EffectHandle, InvokeContext, ResourceContext } from "@telorun/sdk";
 import type { ServerResponse } from "node:http";
 
 const KEEPALIVE_MS = 25_000;
@@ -16,8 +16,9 @@ export class EventStreams {
   ) {}
 
   /** Start a stream on `response`: a `hello` naming the renderer the server
-   *  holds, then a comment at each keepalive interval until it ends. */
-  async start(response: ServerResponse, bundle: string): Promise<void> {
+   *  holds, then a comment at each keepalive interval until it ends. `context` is
+   *  the request's, which a failure after it names. */
+  async start(response: ServerResponse, bundle: string, context?: InvokeContext): Promise<void> {
     const handle = await this.ctx
       .effect("ui event stream", async () => {
         response.writeHead(200, {
@@ -44,10 +45,11 @@ export class EventStreams {
     response.on("close", () => {
       this.open.delete(handle);
       handle.dispose().catch((error: unknown) =>
-        this.ctx.log.error("An event stream could not be released when it closed", {
-          owner: this.owner,
-          message: error instanceof Error ? error.message : String(error),
-        }),
+        this.ctx.log.error(
+          "An event stream could not be released when it closed",
+          { owner: this.owner, message: error instanceof Error ? error.message : String(error) },
+          { context },
+        ),
       );
     });
   }

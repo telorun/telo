@@ -40,6 +40,6 @@ export const cron = {
       }
     };
 
-    return new ScheduleRunner(resource, ctx, label, nextDelay);
+    return new ScheduleRunner(resource, ctx, label, nextDelay, "Scheduler.Cron");
   },
 };

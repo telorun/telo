@@ -17,6 +17,8 @@ requires: { telo: ">=0.151.0" }
 restrictions:
   - requires: { telo: ">=0.147.0" }
     reason: A worker's polls, waits and timeouts run on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run mid-wait.
+  - requires: { telo: ">=unreleased" }
+    reason: Each delivery opens its unit of work through ctx.openUnit, which kernels before this release lack.
 exports:
   kinds: [Queue, AddressableQueue, Enqueue, EnqueueMany, Worker, Drain, Stats, Status, List, Cancel, Requeue]
   resources: [GroupBy, EnqueueItem]

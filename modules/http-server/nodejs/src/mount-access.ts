@@ -233,7 +233,7 @@ async function authenticate(
     try {
       answer = (await dispatch(options, trace, throttle.budget, { op: "reserve", key, amount: 1 })) as Record<string, unknown>;
     } catch (error) {
-      throw unavailable(options, "throttle", throttle.budget, error);
+      throw unavailable(options, trace, "throttle", throttle.budget, error);
     }
     if (answer.allowed !== true) {
       const retryAfter = integerInput(answer.retryAfter) ?? 0;
@@ -263,7 +263,7 @@ async function authenticate(
   };
   const settledOrUnavailable = async () => {
     const failed = await settle();
-    if (failed) throw unavailable(options, "throttle", throttle!.budget, failed.error);
+    if (failed) throw unavailable(options, trace, "throttle", throttle!.budget, failed.error);
   };
 
   // A source reading the body has it read before any source runs, so a body over the
@@ -283,7 +283,7 @@ async function authenticate(
       if (isInvokeError(error) && error.code === ERR_HTTP_CREDENTIAL_MALFORMED) {
         throw await unauthenticated("malformed", error.message);
       }
-      throw unavailable(options, "source", entry.from, error);
+      throw unavailable(options, trace, "source", entry.from, error);
     }
     if (presentation === null || presentation === undefined) continue;
     await reserve();
@@ -299,7 +299,7 @@ async function authenticate(
       // A verifier that threw gave no verdict on the credential, so the guess is not counted,
       // coded or not; a cancellation or a durable suspension is no verdict either and stays spent.
       const settleFailed = isCancellationError(error) || isSuspension(error) ? undefined : await settle();
-      throw unavailable(options, "verifier", entry.verifier, error, settleFailed);
+      throw unavailable(options, trace, "verifier", entry.verifier, error, settleFailed);
     }
     if (output && output.principal && typeof output.principal === "object") {
       await settledOrUnavailable();
@@ -384,7 +384,7 @@ async function authorize(
       context: { method: request.method, path: request.url, host: request.host, ip: request.ip },
     })) as Record<string, unknown>;
   } catch (error) {
-    throw unavailable(options, "policy", authorization.policy, error);
+    throw unavailable(options, trace, "policy", authorization.policy, error);
   }
   if (decision?.allow === true) return;
   const requiredScopes = stringList(decision?.requiredScopes);
@@ -416,6 +416,7 @@ async function presentedScheme(authenticated: Authenticated): Promise<string | u
 
 function unavailable(
   options: MountAccessOptions,
+  trace: RequestTrace,
   stage: "source" | "verifier" | "policy" | "throttle",
   dispatched: Dispatched,
   error: unknown,
@@ -441,7 +442,7 @@ function unavailable(
           }
         : {}),
     },
-    { eventName: "http.server.access_check.unavailable" },
+    { eventName: "http.server.access_check.unavailable", context: trace.context },
   );
   const data = { stage };
   return accessRefusal(

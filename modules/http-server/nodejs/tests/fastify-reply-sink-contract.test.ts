@@ -72,16 +72,16 @@ function makeFastifySink(): SinkHandle {
         });
       });
     },
-    async stream(iter, onError) {
+    async stream(iter) {
       usedStream = true;
       if (real) {
-        await real.stream(iter, onError);
+        await real.stream(iter);
         return;
       }
       await new Promise<void>((res, rej) => {
         queue.push(async (s) => {
           try {
-            await s.stream(iter, onError);
+            await s.stream(iter);
             res();
           } catch (e) {
             rej(e);
@@ -97,6 +97,7 @@ function makeFastifySink(): SinkHandle {
     url: "/",
     handler: async (_req, reply) => {
       real = fastifyReplySink(reply);
+      // A failed stream's rejection reaches the case through its own `stream` call.
       await flush(real);
     },
   });
@@ -135,8 +136,7 @@ function makeFastifySink(): SinkHandle {
           res.on("data", (c) => chunks.push(c as Buffer));
           // Both `end` (clean) and `close`/`aborted` (mid-stream destroy) end
           // the response from the client's perspective. The contract treats
-          // both as terminal: whatever bytes arrived are the captured body,
-          // and `onError` (if provided) was already invoked on the server.
+          // both as terminal: whatever bytes arrived are the captured body.
           const buildCaptured = (): CapturedResponse => {
             let total = 0;
             for (const c of chunks) total += c.byteLength;

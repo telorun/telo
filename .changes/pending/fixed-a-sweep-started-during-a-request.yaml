@@ -1,0 +1,4 @@
+units:
+  modules/sql: Fixed
+body: A sweep started during a request no longer logs its later warnings under that
+  request's trace.

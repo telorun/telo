@@ -14,7 +14,11 @@ import { liveReloadOf } from "./live-reload.js";
  *  The sink owns the rule that `setStatus` / `setHeader` calls after the
  *  response is committed must throw — Fastify itself would silently no-op
  *  in some cases, so we enforce the contract here. */
-export function fastifyReplySink(reply: FastifyReply): ResponseSink {
+export function fastifyReplySink(
+  reply: FastifyReply,
+  /** Binds the streamed body to the request's unit, whose stream the sink drains. */
+  bind?: <T>(stream: AsyncIterable<T>) => AsyncIterable<T>,
+): ResponseSink {
   let status = 200;
   let sent = false;
 
@@ -47,25 +51,26 @@ export function fastifyReplySink(reply: FastifyReply): ResponseSink {
         reply.send(body);
       }
     },
-    async stream(iter, onError) {
+    async stream(iter) {
       ensureOpen("stream");
       sent = true;
       reply.hijack();
-      const body = liveReloadOf(reply)?.wrapStream(reply.request, reply, status, iter) ?? iter;
-      reply.raw.writeHead(status, reply.getHeaders() as OutgoingHttpHeaders);
       try {
-        await pipeline(Readable.from(body), reply.raw);
-      } catch (err) {
-        if (onError) {
-          try {
-            await onError(err);
-          } catch {
-            /* operator hook should never fail the response — swallow */
-          }
+        const source = liveReloadOf(reply)?.wrapStream(reply.request, reply, status, iter) ?? iter;
+        reply.raw.writeHead(status, reply.getHeaders() as OutgoingHttpHeaders);
+        // A HEAD has its answer at the headers: the source is closed.
+        if (reply.request.method === "HEAD") {
+          reply.raw.end();
+          // Pulled once: a generator that never started releases nothing when it is ended.
+          const body = (bind ? bind(iter) : iter)[Symbol.asyncIterator]();
+          await Promise.allSettled([body.next(), body.return?.()]);
+          return;
         }
-        // Headers are flushed at this point; the response is committed and
-        // there's nothing useful to rethrow into Fastify. The socket will
-        // close.
+        await pipeline(Readable.from(bind ? bind(source) : source), reply.raw);
+      } catch (err) {
+        // The response is committed or hijacked: nothing but closing it is left.
+        reply.raw.destroy();
+        throw err;
       }
     },
   };

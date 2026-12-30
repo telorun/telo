@@ -1,4 +1,5 @@
-import Fastify from "fastify";
+import type { RequestScope } from "@telorun/http-dispatch";
+import Fastify, { type FastifyRequest } from "fastify";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { get, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -20,7 +21,7 @@ interface Faults {
 /** As much of a resource context as an application with one static page uses. */
 function context(faults: Faults = {}) {
   const directory = mkdtempSync(join(tmpdir(), "ui-react-events-"));
-  const logged: { message: string; attributes: Record<string, unknown> }[] = [];
+  const logged: { message: string; attributes: Record<string, unknown>; context?: unknown }[] = [];
   const live = new Set<object>();
   return {
     logged,
@@ -55,7 +56,10 @@ function context(faults: Faults = {}) {
     createTypeValidator: () => ({ validate() {}, isValid: () => true }),
     resolveRef: (value: unknown) => value,
     declarationHandle: () => "handle",
-    log: { error: (message: string, attributes: Record<string, unknown>) => void logged.push({ message, attributes }) },
+    log: {
+      error: (message: string, attributes: Record<string, unknown>, options?: { context?: unknown }) =>
+        void logged.push({ message, attributes, ...(options?.context === undefined ? {} : { context: options.context }) }),
+    },
   };
 }
 
@@ -69,10 +73,10 @@ const HOME = {
 const RESOURCE = { kind: "UiReact.App", metadata: { name: "admin" }, title: text("Events"), theme: THEME, router: { invoke: async () => ({ pages: [HOME], mounts: [], assets: [] }) } };
 
 /** The application listening under `/admin`, and how to open a stream on it. */
-async function listening(ctx: ReturnType<typeof context>) {
+async function listening(ctx: ReturnType<typeof context>, requestScope?: RequestScope<FastifyRequest>) {
   const app = await create(RESOURCE as unknown as AppResource, ctx as never);
   const server = Fastify();
-  app.register(server, "/admin");
+  app.register(server, "/admin", requestScope);
   await server.listen({ host: "127.0.0.1", port: 0 });
   const { port } = server.server.address() as AddressInfo;
   const url = `http://127.0.0.1:${port}/admin/_telo/ui/events`;
@@ -136,14 +140,28 @@ describe("an event stream", () => {
     await server.close();
   });
 
-  it("reports a stream that could not be released when its client went", async () => {
+  it("reports a stream that cannot start on its request's record alone, where the transport records it", async () => {
+    const failure = new Error("the application is being torn down");
+    const ctx = context({ start: failure });
+    const reported: unknown[] = [];
+    const { server, open } = await listening(ctx, {
+      forRequest: () => ({ reject: (error: unknown, options: unknown) => void reported.push({ error, options }) }) as never,
+    });
+    await expect(open()).rejects.toMatchObject({ code: "ECONNRESET" });
+    expect(reported).toEqual([{ error: failure, options: { unclaimed: true } }]);
+    expect(ctx.logged).toEqual([]);
+    await server.close();
+  });
+
+  it("reports a stream that could not be released when its client went, under its request", async () => {
     const ctx = context({ dispose: new Error("the inverse refused") });
-    const { server, open } = await listening(ctx);
+    const request = { unit: "u1" };
+    const { server, open } = await listening(ctx, { forRequest: () => ({ context: request }) as never });
     const response = await open();
     response.destroy();
     await vi.waitFor(() =>
       expect(ctx.logged).toEqual([
-        { message: "An event stream could not be released when it closed", attributes: { owner: "UiReact.App 'admin'", message: "the inverse refused" } },
+        { message: "An event stream could not be released when it closed", attributes: { owner: "UiReact.App 'admin'", message: "the inverse refused" }, context: request },
       ]),
     );
     // The fault is the test's own: stop the server without waiting on streams.

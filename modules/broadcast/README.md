@@ -22,8 +22,9 @@ imports:
 - **Typed.** A message is checked against the channel's `messageType` where it
   is published — statically for a literal, by the contract for a computed one —
   and again when it is received.
-- **Failures stay contained.** A handler failing on one message is logged with
-  its code, passed to `onError`, and the next message is handled.
+- **Failures stay contained.** A handler failing on one message writes that
+  delivery's [record](docs/subscription.md#one-record-per-delivery-and-gap) with
+  the failure, which is passed to `onError`, and the next message is handled.
 - **Honest about loss.** A subscription is told when messages may have been
   missed (`onGap`), so it can re-read its source of truth.
 

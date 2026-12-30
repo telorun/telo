@@ -20,7 +20,7 @@ requires:
   # 0.121.0: `history` declares `entry: file`, which 0.120.1 rejects as
   # X_TELO_TYPE_ARGUMENT_UNKNOWN (verified by execution).
   # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
-  telo: ">=0.148.0"
+  telo: ">=unreleased"
 imports:
   Http: ../../modules/http-server
   Ai: ../../modules/ai

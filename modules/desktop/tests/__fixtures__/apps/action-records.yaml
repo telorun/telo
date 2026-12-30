@@ -1,0 +1,95 @@
+kind: Telo.Application
+metadata:
+  name: ActionRecords
+  version: 1.0.0
+  description: |
+    A tray click and a menu item whose action fails are each one unit of work, writing one
+    `desktop.action` record.
+lang: en
+logging:
+  level: debug
+  sinks:
+    - { kind: Telo.FileSink, destination: /tmp/telo-desktop-action-records.jsonl, flush_interval: 20ms }
+tracing:
+  sinks: [{ sink: { kind: Telo.LogTraceSink, level: info } }]
+imports: { Desktop: ../../.., Fixture: ../host, Assert: ../../../../assert, Fs: ../../../../fs, Timer: ../../../../timer }
+ports: { http: { env: PORT, default: 8080, protocol: http } }
+needs:
+  desktopHost:
+    kind: Telo.DesktopHost
+    parameters: { identifier: run.telo.test, productName: Test, icon: !module-path icon.png, port: http }
+targets:
+  - !ref tray
+  - !ref verify
+---
+kind: Fixture.Host
+metadata: { name: fixture }
+host: !ref desktopHost
+---
+kind: Desktop.TrayIcon
+metadata: { name: tray }
+host: !ref desktopHost
+icon: !module-path icon.png
+action: { invoke: { kind: Fixture.Recorder } }
+menu:
+  - type: item
+    label: Print label
+    action:
+      invoke:
+        kind: Telo.Sequence
+        steps:
+          - name: print
+            throw: { code: ERR_PRINTER_OFFLINE, message: the label printer is offline }
+---
+kind: Telo.Sequence
+metadata: { name: verify }
+steps:
+  # The sink appends to a fixed path: what an earlier run wrote is dropped first.
+  - name: reset
+    invoke: { kind: Fs.FileWrite }
+    inputs: { path: /tmp/telo-desktop-action-records.jsonl, content: "" }
+  - name: click
+    invoke: { kind: Fixture.Send, fixture: !ref fixture }
+    inputs: { type: Tray.Clicked, payload: { tray: tray } }
+  - name: choose
+    invoke: { kind: Fixture.Send, fixture: !ref fixture }
+    inputs: { type: Tray.ItemChosen, payload: { tray: tray, item: 0 } }
+  - name: read
+    invoke: { kind: Fs.File }
+    inputs: { path: /tmp/telo-desktop-action-records.jsonl }
+  - name: untilWritten
+    while: !cel "size(steps.read.result.content.split('\\n').filter(l, l.contains('\"event_name\":\"desktop.action\"'))) < 2"
+    maxIterations: 500
+    do:
+      - name: pause
+        invoke: { kind: Timer.Delay }
+        inputs: { duration: 20ms, value: {} }
+      - name: read
+        invoke: { kind: Fs.File }
+        inputs: { path: /tmp/telo-desktop-action-records.jsonl }
+  - name: written
+    value: !cel "steps.read.result.content.split('\\n').filter(l, l.contains('\"event_name\":\"desktop.action\"')).map(l, parseJson(l))"
+  - name: verifyClick
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.written.result.filter(r, r.attributes['desktop.action'] == 'tray click').map(r, [r.msg, r.level, r.attributes['telo.unit.outcome'], has(r.err) ? r.err.type : ''])"
+      expected: [[Action completed, DEBUG, ok, ""]]
+  - name: verifyFailed
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.written.result.filter(r, r.attributes['desktop.action'] == 'tray menu item 0').map(r, [r.msg, r.level, r.attributes['telo.unit.outcome'], has(r.err) ? r.err.type : ''])"
+      expected: [[Action failed, ERROR, rejected, ERR_PRINTER_OFFLINE]]
+  # With tracing on, the action is a root span named by its unit's id, its dispatch beneath it.
+  - name: failedUnit
+    value: !cel "steps.written.result.filter(r, r.attributes['desktop.action'] == 'tray menu item 0')[0].attributes['telo.unit.id']"
+  - name: spans
+    value: !cel "steps.read.result.content.split('\\n').filter(l, l.contains('\"event_name\":\"telo.span\"') && l.endsWith('}')).map(l, parseJson(l))"
+  - name: verifySpans
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        root: !cel "steps.spans.result.filter(s, s.span_id == steps.failedUnit.result).map(s, 'telo.span.parent_span_id' in s.attributes)"
+        beneath: !cel "steps.spans.result.exists(s, 'telo.span.parent_span_id' in s.attributes && s.attributes['telo.span.parent_span_id'] == steps.failedUnit.result)"
+      expected: { root: [false], beneath: true }
+  - name: quit
+    invoke: { kind: Desktop.Quit, host: !ref desktopHost }

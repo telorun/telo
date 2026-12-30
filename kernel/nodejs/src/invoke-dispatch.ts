@@ -1,5 +1,6 @@
 import {
   createCancellationSource,
+  isCancellationError,
   RuntimeError,
   type CancellationSource,
   type Clock,
@@ -17,7 +18,7 @@ export function seedInvokeSource(clock: Clock, opts?: InvokeOptions): Cancellati
   if (opts.deadlineAt !== undefined) source.cancelAfter(opts.deadlineAt - clock.now());
   const signal = opts.signal;
   if (signal && !signal.aborted) {
-    const onAbort = () => source.cancel(String(signal.reason ?? "aborted"));
+    const onAbort = () => source.cancel(abortReason(signal));
     signal.addEventListener("abort", onAbort, { once: true });
     // Detach from the (possibly long-lived) external signal on dispose so the
     // listener — which captures the source — doesn't pin it until the signal
@@ -28,9 +29,16 @@ export function seedInvokeSource(clock: Clock, opts?: InvokeOptions): Cancellati
       baseDispose();
     };
   } else if (signal?.aborted) {
-    source.cancel(String(signal.reason ?? "aborted"));
+    source.cancel(abortReason(signal));
   }
   return source;
+}
+
+/** Why `signal` aborted, as a cancellation reason. A cancellation token's own signal aborts
+ *  with the cancellation error, whose message is the reason it was cancelled for. */
+function abortReason(signal: AbortSignal): string {
+  const reason: unknown = signal.reason;
+  return isCancellationError(reason) ? (reason as Error).message : String(reason ?? "aborted");
 }
 
 export function parseRef(ref: string): { kind: string; name: string } {

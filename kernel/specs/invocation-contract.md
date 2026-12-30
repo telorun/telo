@@ -797,7 +797,7 @@ the record is clean. Otherwise it raises the failure it caught, unchanged, havin
 waited nothing. A loop that promises at-least-once delivery MUST likewise not repeat
 a call whose failure carries the unretryable mark. A loop stopped by the record alone MUST
 log `telo.retry.withheld` at `warn` before raising it, with `error.type` (the
-failure's code), `telo.resource.kind` and `telo.resource.name` (the first call that
+failure's type, `tracing.md` §3), `telo.resource.kind` and `telo.resource.name` (the first call that
 blocked it), `telo.retry.attempt` (the attempt that failed, from 1) and
 `telo.retry.attempts` (the re-attempts the policy allows).
 

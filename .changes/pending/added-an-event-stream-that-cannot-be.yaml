@@ -1,0 +1,4 @@
+units:
+  modules/ui-react: Added
+body: An event stream that cannot be started is now the error of its request's record,
+  and no longer a line of its own.

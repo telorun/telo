@@ -72,7 +72,8 @@ reading.
 ## The response sink
 
 A transport writes a response through a `ResponseSink`: `setStatus`, `setHeader`,
-then one `send(body?)` or `stream(iter, onError?)`. `setHeader(name, value)` is
+then one `send(body?)` or `stream(iter)`. `stream` rejects when the body could not
+be delivered whole. `setHeader(name, value)` is
 last-write-wins; `value` is a string, or a list that is the header's complete set
 of lines, written one line per member in order and never comma-joined — an empty
 list removes the header. `runSinkContract(name, makeSink)` from
@@ -107,7 +108,7 @@ A transport hands every mount a `RequestScope` as the third argument of
 `register(app, prefix, requestScope)`; `forRequest(request)` returns the
 request's `RequestTrace`:
 
-- `context` — the request span's context, carrying its cancellation.
+- `context` — the context of the request's unit of work, carrying its cancellation and, while tracing is on, its span.
 - `lang` — the negotiated language; reading it makes the response vary by it.
 - `timeZone` — the viewer's time zone (an IANA name, always present); reading it makes the response vary by `Cookie` and the headers the transport's zone negotiation reads.
 - `tls` — `{ protocol }` (a `RequestTls`) for a request on a TLS socket, `null`
@@ -117,7 +118,14 @@ request's `RequestTrace`:
   (attribute to value), `serialNumber`, `fingerprint256`, `validFrom` /
   `validTo` (CEL timestamps), `subjectAltNames`, `pem`, `verified` (true only
   when the listener validated the chain) and `via` (`listener` | `proxy`).
-- `reject(error)` — report the error that decided the response.
+- `reject(error, { unclaimed? })` — report the error that decided the response. The last report decides.
+
+A mount that answers a failure itself **must** report it with `reject`, whatever status it
+sends. It adds `unclaimed: true` when it had no deliberate answer for the error and answered
+it as it would a crash. A refusal it classifies itself — validation, access, an unknown name,
+its own status mapping — is claimed, as is an error a `catches:` entry took. The transport
+writes an unclaimed failure's request record at `error`, and a claimed refusal's at `info`. A
+failure the mount rethrows is reported by the transport.
 
 A mount binds `tls` and `clientCertificate` into its `request` CEL contexts
 from here, so the transport alone decides where they come from.
@@ -126,6 +134,14 @@ from here, so the transport alone decides where they come from.
 
 `dispatchReturns` renders a handler's resolved value. `dispatchCatches` renders a
 thrown `InvokeError`.
+
+`dispatchReturns` takes the request's `RequestTrace` (its `context` and `reject`) after
+the sink, then optionally a `StreamErrorHook`. In `mode: stream` it calls the encoder on that
+context, watches the handler's `output` before the encoder and the encoder's own output after
+it, and reports the reply's first throw, once, as unclaimed, where it is thrown — before an
+SSE or NDJSON encoder turns it into an error frame and a clean end. Nothing is reported once
+the request is cancelled. A transport binds the stream it drains with `ctx.bindStream`, so
+what the stream's body logs names the request.
 
 **`dispatchCatches` declines rather than renders.** It returns `true` when an
 entry matched and it wrote the response, and `false` when none did — writing

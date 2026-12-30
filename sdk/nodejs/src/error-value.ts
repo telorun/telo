@@ -12,7 +12,7 @@ import { holdsSensitiveMember } from "./value-type.js";
  * ended.
  */
 
-const MAX_CAUSE_DEPTH = 10;
+export const MAX_CAUSE_DEPTH = 10;
 
 export interface ErrorValueOptions {
   /** Replaces every value holding a member its type declares sensitive (§14). */
@@ -98,7 +98,7 @@ function shallowErrorValue(
   return { type: typeof thrown === "string" ? "Error" : typeof thrown, message: String(thrown) };
 }
 
-function causeOf(value: unknown): unknown {
+export function causeOf(value: unknown): unknown {
   if (typeof value !== "object" || value === null) return undefined;
   const cause = (value as { cause?: unknown }).cause;
   return cause === undefined || cause === null ? undefined : cause;

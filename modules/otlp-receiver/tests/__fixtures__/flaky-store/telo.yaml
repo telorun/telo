@@ -19,6 +19,7 @@ schema:
   type: object
   properties:
     failFirst: { description: How many ingest calls fail before the store works., type: integer, minimum: 0, default: 0 }
+    malformed: { description: Whether every ingest answers what the contract does not allow., type: boolean, default: false }
 ---
 kind: Telo.Definition
 metadata:

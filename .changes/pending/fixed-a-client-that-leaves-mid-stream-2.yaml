@@ -1,0 +1,4 @@
+units:
+  modules/ndjson-codec: Fixed
+body: A client that leaves mid-stream no longer writes an error record for the stream it
+  abandoned.

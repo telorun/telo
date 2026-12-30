@@ -1,0 +1,91 @@
+# Served to `nodejs/tests/request-records.test.ts` over both transports: records go to
+# stderr, so stdout carries the protocol alone.
+kind: Telo.Application
+metadata: { name: StockDesk }
+imports: { Behaving: ../behaving, Http: ../../../../../http-server, Mcp: ../../../.. }
+ports: { http: { env: PORT, protocol: http, default: 0 } }
+logging:
+  level: debug
+  sinks:
+    - { kind: Telo.ConsoleSink, destination: stderr, encoding: json }
+tracing:
+  sinks: [{ sink: { kind: Telo.LogTraceSink, level: info } }]
+targets: [!ref server, !ref stdio]
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { port: !cel "ports.http" }
+mounts:
+  - { path: /mcp, mount: !ref endpoint }
+  - { path: /quiet, mount: !ref quietEndpoint, logging: { level: warn } }
+---
+kind: Mcp.HttpEndpoint
+metadata: { name: endpoint }
+serverInfo: { name: stock, version: 1.0.0 }
+tools: [!ref StockTools]
+---
+kind: Mcp.HttpEndpoint
+metadata: { name: quietEndpoint }
+serverInfo: { name: stock, version: 1.0.0 }
+tools: [!ref StockTools]
+---
+kind: Mcp.StdioServer
+metadata: { name: stdio }
+serverInfo: { name: stock, version: 1.0.0 }
+tools: [!ref StockTools]
+---
+kind: Telo.Sequence
+metadata: { name: unknownSku }
+steps:
+  - name: refuse
+    throw: { code: ERR_UNKNOWN_SKU, message: the warehouse refused }
+---
+kind: Mcp.Tools
+metadata: { name: StockTools }
+entries:
+  - name: look_up_stock
+    description: Answers that it could not look the item up.
+    argumentsSchema: { type: object }
+    handler: { kind: Telo.Value, value: { known: false } }
+    inputs: {}
+    result:
+      content: [{ type: text, text: The warehouse does not answer. }]
+      isError: !cel "!result.known"
+  - name: crash
+    description: Hits a bug.
+    argumentsSchema: { type: object }
+    handler: { kind: Behaving.Handler, does: crash }
+    inputs: {}
+    result: { content: [] }
+  - name: abandon
+    description: Hits a bug once it is cancelled.
+    argumentsSchema: { type: object }
+    handler: { kind: Behaving.Handler, does: crashOnCancel }
+    inputs: {}
+    result: { content: [] }
+  - name: outlast
+    description: Answers once another call's bug has been hit.
+    argumentsSchema: { type: object }
+    handler: { kind: Behaving.Handler, does: succeedAfterCrash }
+    inputs: {}
+    result: { content: [] }
+  - name: wait
+    description: Waits until it is cancelled.
+    argumentsSchema: { type: object }
+    handler: { kind: Behaving.Handler, does: waitForCancel }
+    inputs: {}
+    result: { content: [] }
+  - name: unmatched
+    description: Throws a code no entry claims.
+    argumentsSchema: { type: object }
+    handler: { kind: Behaving.Handler, does: refuse }
+    inputs: {}
+    result: { content: [] }
+  - name: matched
+    description: Throws a code an entry claims.
+    argumentsSchema: { type: object }
+    handler: !ref unknownSku
+    inputs: {}
+    result: { content: [] }
+    catches:
+      - { code: ERR_UNKNOWN_SKU, error: { code: -32001, message: unknown item } }

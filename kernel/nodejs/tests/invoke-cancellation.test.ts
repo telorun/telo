@@ -70,6 +70,21 @@ describe("invoke cancellation — kernel dispatch gate", () => {
 
     await kernel.teardown();
   });
+
+  it("keeps the reason of a cancellation token whose signal an embedder passes on", async () => {
+    const kernel = await bootKernel();
+    const source = createCancellationSource(new ManualClock(0));
+    let cancelledReason: unknown;
+    kernel.on("echo.InvokeCancelled", (event) => {
+      cancelledReason = (event.payload as { reason?: unknown })?.reason;
+    });
+    source.cancel("client-disconnect");
+    await expect(
+      kernel.invoke("JS.Script.echo", { value: 1 }, { signal: source.context.cancellation.signal }),
+    ).rejects.toMatchObject({ code: "ERR_INVOKE_CANCELLED" });
+    expect(cancelledReason).toBe("client-disconnect");
+    await kernel.teardown();
+  });
 });
 
 describe("nested inheritance — ALS-propagated tree token", () => {

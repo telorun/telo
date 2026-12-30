@@ -1,0 +1,4 @@
+units:
+  modules/desktop: Added
+body: Each tray click or menu choice writes one `desktop.action` record, and the lines
+  logged while it runs carry `telo.unit.id`.

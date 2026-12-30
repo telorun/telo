@@ -51,6 +51,8 @@ returns:
         schema: { type: object, properties: { message: { type: string } } }
 ```
 
+A `HEAD` of a stream route answers with the status and headers alone: the stream is closed after at most one read.
+
 ### Single stream response (NDJSON)
 
 ```yaml
@@ -381,7 +383,7 @@ If a `mode: stream` `returns:` entry matches, the response is committed (status 
 
 The format-codec encoders embed *in-band* error frames at their own level: `Ndjson.Encoder` emits `{"type":"error","error":{"message":"..."}}` and ends; `Sse.Encoder` emits `event: error\ndata: ...\n\n` and ends (`Stream.Recover` before an encoder ends the stream with a value of your own instead); `PlainText.Encoder` and `Octet.Encoder` propagate the error and abort the transport.
 
-Regardless of encoder, a mid-stream failure is logged server-side through the server's structured logger at `error` level with the error, route, status, and MIME — so a failure that can't reach `catches:` is never silent for the operator. It is also emitted as an `Http.Api.streamFailed` event for debug tooling, whose `error` is `ctx.errorValueOf(err)` — the failure's error value as a log line writes it (`type`, `message`, the Telo `stack` and `frames`, and a `hostStack` only for an uncoded failure). A handler that fails names the API as `HttpServer.Api.<name>#/routes/<i>/handler` in that trace, `<i>` being the route's position in `routes:`.
+Regardless of encoder, a reply's first failure — the handler's stream or the encoder's output throwing — is the request record's error, at `error`, unclaimed: the record is `error` though the status is 200 and an encoder that embeds errors ended the stream cleanly. The server watches the handler's `output` before the encoder and the encoder's output after it, so a failure that can't reach `catches:` is never silent for the operator. An error a handler yields as a value (a chat turn's closing part) is a delivered answer, and an item an `Sse.Encoder` or `Ndjson.Encoder` itself refuses is on the encoder's own `error` line alone. Nothing is reported once the client has left. It is also emitted as an `Http.Api.streamFailed` event for debug tooling, whose `error` is `ctx.errorValueOf(err)` — the failure's error value as a log line writes it (`type`, `message`, the Telo `stack` and `frames`, and a `hostStack` only for an uncoded failure). A handler that fails names the API as `HttpServer.Api.<name>#/routes/<i>/handler` in that trace, `<i>` being the route's position in `routes:`.
 
 ## `notFoundHandler`
 

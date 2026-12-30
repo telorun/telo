@@ -123,6 +123,31 @@ paths are caught by `telo check`, not at runtime.
 Request and response headers are **not** captured by default; capturing them
 requires configuration naming the headers.
 
+## One record per request, message or tick
+
+A request, a queued message, a scheduler tick, an MCP call or a desktop action is one **unit of work**. Two things follow, with tracing off as much as on, and with nothing to declare:
+
+- Every line logged while it is handled carries `telo.unit.id` — the transport's, your handlers' and your imported libraries' — so one search shows everything that one request did.
+- When it ends, the transport writes **one completion record** saying what happened: what was asked, how it ended (`telo.unit.outcome`: `ok`, `rejected`, `failed`, `cancelled`, `parked`), how long it took (`telo.unit.duration`, seconds) and, on a failure, the error.
+
+```json
+{"level":"ERROR","msg":"Request completed","event_name":"http.server.request","attributes":{"http.request.method":"POST","http.route":"/checkout","http.response.status_code":500,"user.id":"user_456","telo.unit.id":"3f9a1c0e5b7d2a69","telo.unit.outcome":"failed","telo.unit.duration":0.214,"error.type":"TypeError"},"err":{"type":"ERR_EXECUTION_FAILED","message":"Cannot read properties of undefined (reading 'amount')","cause":{"type":"TypeError","message":"Cannot read properties of undefined (reading 'amount')"}}}
+```
+
+`error.type` names the cause, while `err` is the runtime's wrap of an uncoded failure, with the trace through your manifest and the original as its `cause`. A handler's error is printed here, once.
+
+A request is recorded whatever happens to it. A message or a tick is recorded when it fails or is retried; a successful one is at `debug`, so an idle worker does not fill the log. See each transport's documentation for its messages, levels and attributes.
+
+Add your own fields to the record with [`Log.setUnitAttributes`](../../modules/log/docs/unit-attributes.md):
+
+```yaml
+- name: identify
+  invoke: !ref Log.setUnitAttributes
+  inputs: { attributes: { user.id: !cel "inputs.userId" } }
+```
+
+The record is judged as any log call of whoever receives the work: the `logging.level` of the module that declares the server, worker or schedule, then redaction, sampling and each sink's `level`. Work you start and do not wait for, a loop that keeps running and a durable workflow's body belong to no request: their lines carry no `telo.unit.id`.
+
 ## Choosing where records go
 
 `logging.sinks` is a list. Each entry is either an inline definition or a `!ref`
@@ -242,18 +267,17 @@ Imports may set `level`, `redact`, and `sampling`. They may **not** declare
 library opening a log file on its importer's behalf would be a side effect
 nobody authorized.
 
-This is also how you control a server's per-request access logs. `Http.Server`
-emits its "Request completed" lines at `info`, so they appear by default and are
-silenced by raising the module's import to `warn` — which keeps the server's own
-`error`/`warn` diagnostics while dropping the access noise, and skips the
-per-request work entirely rather than building a record and discarding it:
+A server's request records follow the module that **declares** the server, not
+the module its kind comes from: a server your application declares follows the
+root's `logging.level`, and a level on the `Http` import does not quiet it. To
+quiet one mount, give the mount entry its own `logging.level`:
 
 ```yaml
-imports:
-  Http:
-    source: oci://ghcr.io/telorun/http-server
+mounts:
+  - path: /health
+    mount: !ref health
     logging:
-      level: warn   # server errors only, no per-request access logs
+      level: warn   # a healthy poll leaves no record; a 5xx still does
 ```
 
 ## Sampling
@@ -341,10 +365,10 @@ rejection at `info` turns the log into the amplifier the limiter exists to
 prevent.
 
 The deliberate exception is an **access log**, where the record *is* the primary
-artifact rather than a decision taken inside one. `Http.Server` logs a line per
-request at `info` for that reason (an error response at `error`), and it is
-switched off the same way as anything else — by raising that import's level to
-`warn`. The distinction is whether the record describes the operation itself or
+artifact rather than a decision taken inside one. `Http.Server` writes a record
+per request at `info` for that reason (an error response at `error`), and it is
+switched off by the level of the module that declares the server, or per mount.
+The distinction is whether the record describes the operation itself or
 something the operation decided along the way.
 
 Bind attributes once with `ctx.log.with({ component: "db" })` — record
@@ -368,7 +392,7 @@ Two rules keep that honest:
   why it is `…request.duration`, not `…request.duration_ms`. A `_ms` suffix is a
   sign the name is invented.
 - **Never invent a key inside a namespace OpenTelemetry owns.** Where OTel names
-  nothing — `ai.agent.steps`, `sql.migration.name`, `httpserver.request_id`,
+  nothing — `ai.agent.steps`, `sql.migration.name`, `httpserver.access.stage`,
   `cache.key` — use the module's own prefix rather than borrowing `gen_ai.*`,
   `db.*` or `http.*` for something they do not define.
 - **Don't reuse a convention whose meaning you cannot honour.** `url.full` means
@@ -390,7 +414,7 @@ keys on, and it is what lets two implementations of one kind be read by the
 same consumer:
 
 ```ts
-ctx.log.info("Request completed", attributes, { eventName: "http.server.request" });
+ctx.log.info("Listening", attributes, { eventName: "http.server.started" });
 ```
 
 `Http.Server` is the worked example — `http.server.started`,

@@ -1,7 +1,9 @@
-import { InvokeError, type ResourceInstance } from "@telorun/sdk";
+import { InvokeError, type InvokeContext, type ResourceInstance } from "@telorun/sdk";
 import { setCookieLine, type CookieAttributes } from "./cookie.js";
 import { PROBLEM_MEDIA_TYPE, problemDetails, type CodedFailure, type ProblemDetails } from "./problem-details.js";
 import type { CatchEntry, ContentEntry, CookieEntry, ReturnEntry } from "./schema.js";
+import type { RequestTrace } from "./request-scope.js";
+import { watchedReply } from "./reply-watch.js";
 import type { ResponseSink, StreamErrorHook } from "./sink.js";
 
 /** Subset of `ModuleContext` the dispatcher uses — kept narrow so the
@@ -224,6 +226,7 @@ export async function dispatchReturns(
   moduleContext: ModuleLikeContext,
   validateSchema: ValidateSchema,
   sink: ResponseSink,
+  request: Pick<RequestTrace, "context" | "reject">,
   streamError?: StreamErrorHook,
 ): Promise<void> {
   const celCtx = { result, ...requestContext };
@@ -269,7 +272,7 @@ export async function dispatchReturns(
   await applyCookies(entry.cookies, mapped.cookies, sink, entry.status);
 
   if (entry.mode === "stream") {
-    await dispatchStream(entry.status, matchedMime, contentEntry, result, sink, streamError);
+    await dispatchStream(entry.status, matchedMime, contentEntry, result, sink, request, streamError);
     return;
   }
 
@@ -294,6 +297,7 @@ async function dispatchStream(
   contentEntry: ContentEntry,
   result: unknown,
   sink: ResponseSink,
+  request: Pick<RequestTrace, "context" | "reject">,
   streamError: StreamErrorHook | undefined,
 ): Promise<void> {
   if (!contentEntry.encoder) {
@@ -313,29 +317,34 @@ async function dispatchStream(
       `Stream-mode handler did not return { output: AsyncIterable<...> } for status ${status} content[${matchedMime}]; got ${typeof handlerOutput}.`,
     );
   }
+  const reply = watchedReply(request, streamError && ((err) => streamError(err, { status, mime: matchedMime })));
   const encoded = await (encoderInstance as unknown as {
-    invoke: (i: { input: AsyncIterable<unknown> }) => Promise<{ output: AsyncIterable<Uint8Array> }>;
-  }).invoke({ input: handlerOutput });
+    invoke: (
+      i: { input: AsyncIterable<unknown> },
+      context: InvokeContext,
+    ) => Promise<{ output: AsyncIterable<Uint8Array> }>;
+  }).invoke({ input: reply.watch(handlerOutput) }, request.context);
   if (!encoded || typeof (encoded.output as any)?.[Symbol.asyncIterator] !== "function") {
     throw new Error(
       `Encoder for status ${status} content[${matchedMime}] did not return { output: AsyncIterable<Uint8Array> }.`,
     );
   }
 
-  // Close over status + mime here so the per-event callback the sink receives
-  // doesn't need the sink interface to carry {status, mime} parameters it
-  // would otherwise never use.
-  const onError = streamError
-    ? async (err: unknown) => {
-        try {
-          await streamError(err, { status, mime: matchedMime });
-        } catch {
-          /* operator hook should never fail the response — swallow */
-        }
-      }
-    : undefined;
+  try {
+    await sink.stream(reply.watch(encoded.output, bytesOnly));
+  } catch (err) {
+    // The headers are out, so the failure is reported rather than rendered.
+    await reply.report(err);
+  }
+}
 
-  await sink.stream(encoded.output, onError);
+/** Refuses a chunk no transport can write, where it is pulled rather than where it is written. */
+function bytesOnly(chunk: unknown): void {
+  if (!(chunk instanceof Uint8Array) && typeof chunk !== "string") {
+    throw new TypeError(
+      `The reply stream yielded ${chunk === null ? "null" : typeof chunk}; an encoder's output holds bytes`,
+    );
+  }
 }
 
 /** The code a `returns:` entry is refused with when no representation it declares

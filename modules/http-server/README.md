@@ -111,7 +111,7 @@ value:
 - [Cookies](docs/cookies.md) — declaring a cookie, setting and clearing it from `returns:` / `catches:`, reading `request.cookies`, `request.schema.cookies`, and what is refused.
 - [Request language](docs/request-language.md) — `request.lang`, `preferredLanguages`, the order of preference, `Content-Language` / `Vary`, and problem details in the request language.
 - [Request time zone](docs/request-time-zone.md) — `request.timeZone`, `preferredTimeZones`, the `telo-time-zone` cookie, the order of preference, `Vary`, and `dateIn(clock.now, request.timeZone)`.
-- [Log events](docs/log-events.md) — the `event_name` and attributes every implementation of this kind emits, and how to turn request logging off.
+- [Log events](docs/log-events.md) — the `event_name` and attributes every implementation of this kind emits, the one record per request, and how to turn it off.
 - [Tracing](docs/tracing.md) — the one span each request is, its name, attributes and outcome, what runs beneath it, and continuing a caller's `traceparent`.
 
 ## Implementation Contract
@@ -316,7 +316,8 @@ proxy-config object:
 ### 6. Log events
 
 Every implementation emits the same log events — `http.server.started`,
-`http.server.request.started`, `http.server.request`, `http.server.stopped` —
+`http.server.request.started`, `http.server.request`,
+`http.server.request.failed_after_close`, `http.server.stopped` —
 with the same OpenTelemetry attributes. See [log events](docs/log-events.md) for
 the table.
 
@@ -324,20 +325,17 @@ The `event_name` and the attributes are the contract; the message text is not.
 Message strings come from whatever framework is underneath and differ per
 runtime, so **a consumer MUST key on `event_name`, never on the message**.
 
-Severity follows the response: `info`, except a **5xx**, which is `error`. A
-mount entry MAY carry `logging.level` to set its own floor — `warn` silences a
-health check polled every second, while its 5xx still surfaces because that is
-logged at `error`.
+Each request is one unit of work and writes **one** `http.server.request` record
+when its response closes, an aborted one included, holding what was added with
+`Log.setUnitAttributes`, the outcome, the duration and the deciding error. Every
+line logged while it was handled carries its `telo.unit.id`. It is `error` for a
+5xx, a crash or an error nothing claimed, else `info`. A mount entry MAY carry
+`logging.level` to set its own floor — `warn` silences a health check polled
+every second, while its 5xx still surfaces.
 
-Two consequences for an implementer:
-
-- **Disable the framework's own request logging** and emit from middleware
-  (Fastify's `onResponse`, a `tower` layer, an `http.Handler` wrapper). Passing a
-  framework's own access lines through is how a runtime ends up shipping Pino's
-  or `tower-http`'s record shape instead of this kind's.
-- **One `info` record per request, on completion.** The received-side record is
-  `debug`; it exists only so a request that hangs and never completes still
-  leaves a trace.
+**Disable the framework's own request logging**: passing a framework's own access
+lines through is how a runtime ends up shipping Pino's or `tower-http`'s record
+shape instead of this kind's.
 
 ### 7. Request body limit
 
@@ -360,5 +358,5 @@ The limit is the one in force for the matched route — the route's
   returns or throws afterwards is rendered.
 - **A body that is not read to its end is not drained.** Whenever a response is finished while the request body has not arrived in full — whoever wrote the response — it carries `Connection: close` if its headers were not yet sent, and the connection is closed at its end otherwise. While it closes, the implementation may discard a bounded amount of the remainder — independent of the body's size and of `maxBodyBytes`, at most 8 MiB on Node — and none of it is buffered or handed on. A body that had arrived in full keeps the connection. No `413` is sent for a body nobody pulled.
 - **Known host gap.** Under Bun the close does not happen: the remainder of an unread or over-limit body is read to its end and discarded, still never buffered or handed on.
-- **The request span ends `rejected`** with `error.type`
-  `ERR_REQUEST_BODY_TOO_LARGE`.
+- **The request ends `rejected`** with `error.type`
+  `ERR_REQUEST_BODY_TOO_LARGE`, on its record and its span.

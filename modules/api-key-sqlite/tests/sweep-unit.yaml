@@ -1,0 +1,101 @@
+kind: Telo.Application
+metadata:
+  name: ApiKeySqliteSweepUnitTest
+  version: 1.0.0
+  description: |
+    The sweep belongs to no unit of work. A store's first call, made while a
+    scheduler tick is being handled, starts it; the table is then dropped, and
+    the warning of the failing pass carries no `telo.unit.id`.
+imports:
+  Keys: ../
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  ApiKey: ../../api-key
+  Schedule: ../../scheduler
+  Fs: ../../fs
+  Timer: ../../timer
+  Assert: ../../assert
+logging:
+  level: debug
+  sinks:
+    # A literal path: `Telo.FileSink.destination` is not a CEL slot.
+    - { kind: Telo.FileSink, destination: /tmp/telo-api-key-sweep-unit.jsonl, flush_interval: 20ms }
+targets:
+  - !ref appSchema
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Keys.Table
+metadata: { name: keys }
+table: api_keys
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref keys]
+---
+kind: Keys.Store
+metadata: { name: store }
+connection: !ref db
+schema: !ref appSchema
+table: !ref keys
+name: swept
+prefix: tk
+scopes: [read]
+retention: 1s
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Schedule.Interval
+    metadata: { name: poll }
+    every: 100ms
+    invoke: { kind: ApiKey.List, store: !ref store }
+    inputs: { owner: { type: user, id: sweeper } }
+targets:
+  - !ref poll
+steps:
+  # The sink appends to a fixed path: what an earlier run wrote is dropped first.
+  - name: reset
+    invoke: { kind: Fs.FileWrite }
+    inputs: { path: /tmp/telo-api-key-sweep-unit.jsonl, content: "" }
+  - name: read
+    invoke: { kind: Fs.File }
+    inputs: { path: /tmp/telo-api-key-sweep-unit.jsonl }
+  # A tick's record says the store's first call was made.
+  - name: untilTicked
+    while: !cel "!steps.read.result.content.contains('\"event_name\":\"scheduler.tick\"')"
+    maxIterations: 500
+    do:
+      - name: pause
+        invoke: { kind: Timer.Delay }
+        inputs: { duration: 20ms, value: {} }
+      - name: read
+        invoke: { kind: Fs.File }
+        inputs: { path: /tmp/telo-api-key-sweep-unit.jsonl }
+  - name: drop
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: !sql "DROP TABLE api_keys" }
+  - name: untilWarned
+    while: !cel "!steps.read.result.content.contains('Sweeping ended API keys failed')"
+    maxIterations: 500
+    do:
+      - name: pause
+        invoke: { kind: Timer.Delay }
+        inputs: { duration: 20ms, value: {} }
+      - name: read
+        invoke: { kind: Fs.File }
+        inputs: { path: /tmp/telo-api-key-sweep-unit.jsonl }
+  - name: written
+    value: !cel "steps.read.result.content.split('\\n').filter(l, l.startsWith('{') && l.endsWith('}')).map(l, parseJson(l))"
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel >-
+        steps.written.result
+        .filter(r, r.msg == 'Sweeping ended API keys failed; the next pass tries again')
+        .map(r, 'telo.unit.id' in r.attributes)[0]
+      expected: false

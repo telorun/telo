@@ -99,30 +99,36 @@ export function withUnhostedComponentsReplaced(
  * the same object to every request, so each node is judged once and what it
  * became is remembered; `report` hears of each replacement once.
  */
-export class HostedNodes {
+export class HostedNodes<Context = unknown> {
   private readonly held = new WeakMap<SpecNode, SpecNode>();
 
   constructor(
     private readonly hosted: Hosted,
-    private readonly report: (error: SpecNode, node: SpecNode) => void,
+    private readonly report: (error: SpecNode, node: SpecNode, context?: Context) => void,
     /** Whether the nodes come from elsewhere and no schema has judged them: a value that is no node, or a node whose members cannot be walked, is then replaced too. */
     private readonly unjudged = false,
   ) {}
 
-  node(node: SpecNode): SpecNode {
+  /** `context` is the caller's own, handed to a report made while hosting `node`. */
+  node(node: SpecNode, context?: Context): SpecNode {
     if (this.unjudged && (node === null || typeof node !== "object" || typeof node.type !== "string")) {
       return errorNode("ERR_UI_NODE_INVALID", "A value stands here that is no node.");
     }
     const known = this.held.get(node);
     if (known) return known;
-    const hosted = this.replaced(node);
+    const hosted = this.replaced(node, context);
     this.held.set(node, hosted);
     return hosted;
   }
 
-  private replaced(node: SpecNode): SpecNode {
+  private replaced(node: SpecNode, context: Context | undefined): SpecNode {
     try {
-      return withUnhostedComponentsReplaced(node, this.hosted, this.report, (child) => this.node(child));
+      return withUnhostedComponentsReplaced(
+        node,
+        this.hosted,
+        (error, refused) => this.report(error, refused, context),
+        (child) => this.node(child, context),
+      );
     } catch (error) {
       if (!this.unjudged) throw error;
       return errorNode("ERR_UI_NODE_INVALID", `A '${node.type}' node is malformed: ${error instanceof Error ? error.message : String(error)}`);

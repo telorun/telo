@@ -16,6 +16,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { create as createApi } from "../src/http-api-controller.js";
 import { create as createServer } from "../src/http-server-controller.js";
 import { create as createStatic } from "../src/http-static-controller.js";
+import { recordingUnits } from "./recording-units.js";
 
 /**
  * A request whose path holds a percent-escape that does not decode is one no
@@ -45,7 +46,7 @@ function expandWith(value: unknown, celCtx: Record<string, unknown>): unknown {
 type Record_ = { eventName: string | undefined; attributes: Record<string, unknown> };
 
 function testContext(listenPort: number) {
-  const spans: Array<{ settled: Array<{ outcome: string; attributes?: Record<string, unknown> }> }> = [];
+  const requests = recordingUnits();
   const records: Record_[] = [];
   const invoked: string[] = [];
   const log: Logger = {
@@ -99,16 +100,7 @@ function testContext(listenPort: number) {
     validateSchema: () => {},
     createCancellationSource: () => createCancellationSource(new ManualClock(0)),
     rootContext: (opts?: { cancellation?: CancellationSource }) => opts!.cancellation!.context,
-    openSpan: async (base: InvokeContext) => {
-      const span = { settled: [] as Array<{ outcome: string; attributes?: Record<string, unknown> }> };
-      spans.push(span);
-      return {
-        context: base,
-        settle: async (outcome: string, detail?: { attributes?: Record<string, unknown> }) => {
-          span.settled.push({ outcome, attributes: detail?.attributes });
-        },
-      };
-    },
+    ...requests,
     invoke: (_kind: string, name: string, inputs: unknown) => dispatch(name, inputs),
     invokeResolved: (_kind: string, name: string, _instance: unknown, inputs: unknown) =>
       dispatch(name, inputs),
@@ -118,7 +110,7 @@ function testContext(listenPort: number) {
   const unwind = async () => {
     for (const inverse of inverses.reverse()) await inverse();
   };
-  return { ctx: ctx as never, spans, records, invoked, unwind };
+  return { ctx: ctx as never, units: requests.units, records, invoked, unwind };
 }
 
 let running: { unwind(): Promise<void> } | undefined;
@@ -197,8 +189,8 @@ function send(
   });
 }
 
-async function settled(spans: Array<{ settled: unknown[] }>) {
-  for (let i = 0; i < 100 && !(spans.length > 0 && spans.every((s) => s.settled.length > 0)); i++) {
+async function settled(units: Array<{ settled: unknown[] }>) {
+  for (let i = 0; i < 100 && !(units.length > 0 && units.every((s) => s.settled.length > 0)); i++) {
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
 }
@@ -247,17 +239,16 @@ describe("a path holding an escape that does not decode", () => {
     expect(JSON.parse(other.text)).toEqual(PROBLEM);
   });
 
-  it("passes the request span and the request log record like any request", async () => {
+  it("passes the request unit and the received-request record like any request", async () => {
     const server = await start();
     running = server;
     await send(server.port, "/x/%ZZ");
-    await settled(server.spans);
-    expect(server.spans).toHaveLength(1);
-    expect(server.spans[0]!.settled).toEqual([
+    await settled(server.units);
+    expect(server.units).toHaveLength(1);
+    expect(server.units[0]!.settled).toEqual([
       { outcome: "ok", attributes: { "http.response.status_code": 404 } },
     ]);
-    const completed = server.records.find((r) => r.eventName === "http.server.request");
-    expect(completed?.attributes).toMatchObject({ "http.response.status_code": 404 });
+    expect(server.units[0]!.details[0]!.completionRecord?.eventName).toBe("http.server.request");
     const started = server.records.find((r) => r.eventName === "http.server.request.started");
     expect(started?.attributes).toMatchObject({ "url.path": "/x/%ZZ" });
   });

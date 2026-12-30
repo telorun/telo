@@ -232,7 +232,7 @@ The runtime records, under the scope `telo`:
 
 | Instrument | Kind | Unit | Attributes |
 |---|---|---|---|
-| `telo.dispatch.duration` | histogram, boundaries `[0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 7.5, 10]` | `s` | `telo.resource.kind`, `telo.resource.name`, `telo.dispatch.outcome` (`ok`, `rejected`, `failed`, `cancelled`, `parked`), `error.type` when it failed |
+| `telo.dispatch.duration` | histogram, boundaries `[0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 7.5, 10]` | `s` | `telo.resource.kind`, `telo.resource.name`, `telo.dispatch.outcome` (`ok`, `rejected`, `failed`, `cancelled`, `parked`), `error.type` when it failed, by the rule of `tracing.md` §3 |
 | `telo.dispatch.active` | up-down counter | `{dispatch}` | `telo.resource.kind`, `telo.resource.name` |
 | `telo.sink.dropped` | counter | `{record}` | `telo.sink.id`, `telo.sink.drop_cause` (`logging.md` §10.3's causes) |
 | `process.cpu.time` | observable counter | `s` | `cpu.mode` (`user`, `system`) |

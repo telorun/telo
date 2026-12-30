@@ -1,0 +1,4 @@
+units:
+  modules/alerting-http: Added
+body: A request the API refuses or fails, an unknown silence included, is reported on
+  its request's record with the error, and no longer on a second line of its own.

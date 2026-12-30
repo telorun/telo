@@ -90,8 +90,8 @@ the same two entry forms.
 - start and end times;
 - an outcome: `ok`, `rejected` (a coded error), `failed` (anything else),
   `cancelled` or `parked` (a durable run waiting);
-- `error.type` when it was rejected or failed — the error's code, never its
-  message;
+- `error.type` when it was rejected or failed — the error's code, or its class name
+  (`TypeError`) when it has none, never its message;
 - `telo.cancellation.reason` when it was cancelled;
 - `telo.resource.kind` / `telo.resource.name` on a dispatch span;
 - the attributes its contract or its controller declares.
@@ -134,6 +134,15 @@ not on an array item, a map value or the whole contract, and never beside
 (`SPAN_ATTRIBUTE_MISPLACED`) and a malformed name (`SPAN_ATTRIBUTE_INVALID`);
 names are dot-separated lowercase segments, `telo.check.exit_code`.
 
+## Requests, messages and ticks
+
+One piece of work a transport receives — a request, a queued message, a tick, an
+MCP call, a desktop action — is one **unit of work**, and its span is named after
+it. The span and the transport's completion record are written from the same
+facts: the record's `telo.unit.id` is the span's `span_id`, and fields added with
+`Log.setUnitAttributes` are on both. The record is written with tracing off too;
+see [one record per request](logging.md#one-record-per-request-message-or-tick).
+
 ## Requests and upstream traces
 
 An HTTP server opens one span per request — `GET /api/items`, named after the
@@ -145,7 +154,11 @@ invalid one is ignored and the request roots a trace of its own. See the
 
 ## Opening a span from a controller
 
-A controller that does work worth seeing — a model call, a tool call — opens a
+A controller that receives work from outside and hands it to a handler opens a
+unit of work (`ctx.openUnit`, see
+[authoring a module](../extend/authoring-a-module.md#receiving-work)), which
+carries the span. A controller that does work worth seeing inside one — a model
+call, a tool call — opens a
 span with `ctx.openSpan(ctx, { ref, label, attributes })`, dispatches on the
 span's `context`, and closes it with `settle(outcome, { attributes })`. A span
 opened on a dispatch's context is that dispatch's child. A transport receiving

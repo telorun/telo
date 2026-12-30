@@ -5,6 +5,7 @@ import type { ServerResponse } from "node:http";
 import net, { type AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
 import { create as createServer } from "../src/http-server-controller.js";
+import { recordingUnits } from "./recording-units.js";
 
 /**
  * Stopping a server runs Fastify's close hooks while its connections drain, so
@@ -35,7 +36,7 @@ describe("Http.Server stop", () => {
       readPlainEncoded: (value: unknown) => value,
       createCancellationSource: () => createCancellationSource(new ManualClock(0)),
       rootContext: (opts?: { cancellation?: CancellationSource }) => opts!.cancellation!.context,
-      openSpan: async (base: InvokeContext) => ({ context: base, settle: async () => {} }),
+      ...recordingUnits(),
     } as never;
 
     const open = new Set<ServerResponse>();

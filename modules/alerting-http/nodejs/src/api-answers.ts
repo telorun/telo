@@ -56,6 +56,11 @@ export function failureOf(error: unknown, statuses: Record<string, number> = STA
   return { status: 500, code: "ERR_INTERNAL", message: error instanceof Error ? error.message : String(error) };
 }
 
+/** Whether the API has an answer of its own for the error, rather than the one a crash gets. */
+export function isClassified(error: unknown): boolean {
+  return error instanceof Refusal || (isInvokeError(error) && STATUS[error.code] !== undefined);
+}
+
 /** An RFC 9457 problem as the HTTP server writes its own: `type`, `title`, `status`, `code`, `data`. */
 export function problemOf(failure: Failure): Answer {
   return {

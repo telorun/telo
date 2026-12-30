@@ -1,4 +1,4 @@
-import type { ControllerContext, ResourceContext, ResourceInstance } from "@telorun/sdk";
+import type { ControllerContext, InvokeContext, ResourceContext, ResourceInstance } from "@telorun/sdk";
 import { InvokeError, Stream, writePlainJson } from "@telorun/sdk";
 
 interface EncoderResource {
@@ -28,7 +28,7 @@ class NdjsonEncoder implements ResourceInstance<EncoderInputs, EncoderOutputs> {
     private readonly ctx: ResourceContext,
   ) {}
 
-  async invoke(inputs: EncoderInputs): Promise<EncoderOutputs> {
+  async invoke(inputs: EncoderInputs, context?: InvokeContext): Promise<EncoderOutputs> {
     const name = this.resource.metadata.name;
     const input = inputs?.input;
     if (!input || typeof (input as any)[Symbol.asyncIterator] !== "function") {
@@ -37,7 +37,7 @@ class NdjsonEncoder implements ResourceInstance<EncoderInputs, EncoderOutputs> {
         `Ndjson.Encoder "${name}": 'input' must be an AsyncIterable.`,
       );
     }
-    return { output: new Stream(encode(input, this.ctx)) };
+    return { output: new Stream(encode(input, this.ctx, context)) };
   }
 
   snapshot(): Record<string, unknown> {
@@ -48,6 +48,7 @@ class NdjsonEncoder implements ResourceInstance<EncoderInputs, EncoderOutputs> {
 async function* encode(
   input: AsyncIterable<unknown>,
   ctx: ResourceContext,
+  context: InvokeContext | undefined,
 ): AsyncIterable<Uint8Array> {
   try {
     for await (const item of input) {
@@ -56,10 +57,13 @@ async function* encode(
   } catch (err) {
     // The frame tells the client, and nothing else does: the stream has already
     // been handed to the transport, so the failure never reaches the caller and
-    // the response still completes 200. Server-side this log is the only report.
-    ctx.log.error("Upstream failed mid-stream; emitted a terminal error record", undefined, {
-      error: err,
-    });
+    // the response still completes 200. Server-side this log is the only report. Once this
+    // call is cancelled, the throw is part of its teardown and nothing failed.
+    if (!context?.cancellation.isCancelled) {
+      ctx.log.error("Upstream failed mid-stream; emitted a terminal error record", undefined, {
+        error: err,
+      });
+    }
     const message = err instanceof Error ? err.message : String(err);
     // The CODE is carried when the error has one: a stream now fails by
     // rejecting, so this frame is all a client gets, and a bare message is not

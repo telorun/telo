@@ -1,0 +1,14 @@
+# A handler that crashes, refuses or waits, for `request-records.yaml`.
+kind: Telo.Library
+metadata: { name: Behaving, version: 1.0.0 }
+exports: { kinds: [Handler] }
+---
+kind: Telo.Definition
+metadata: { name: Handler }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./handler.mjs#handler]
+schema:
+  type: object
+  additionalProperties: false
+  required: [does]
+  properties: { does: { enum: [crash, refuse, waitForCancel, crashOnCancel, succeedAfterCrash] } }

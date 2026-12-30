@@ -27,8 +27,8 @@ export interface SinkHandle {
 
 /** Each test case creates a fresh sink + a future capturing the resulting
  *  response. Adapter implementations should ensure the returned promise
- *  rejects only on transport-fatal errors (not on mid-stream failures —
- *  those route through the `onError` callback). */
+ *  rejects only on transport-fatal errors (a mid-stream failure rejects
+ *  `stream`, not the captured response). */
 export type SinkFactory = () => SinkHandle;
 
 /** Concatenate an `AsyncIterable<Uint8Array>` into a single `Uint8Array`. */
@@ -179,20 +179,15 @@ export function runSinkContract(name: string, makeSink: SinkFactory): void {
       expect(captured.isStream).toBe(true);
     });
 
-    it("invokes onError after headers flush when the stream rejects mid-flight", async () => {
+    it("rejects with the failure when the stream fails after headers flush", async () => {
       const { sink, result } = makeSink();
       sink.setStatus(200);
       sink.setHeader("Content-Type", "text/event-stream");
       const failure = new Error("upstream encoder threw");
-      let observed: unknown;
-      await sink.stream(
-        failingStream(new TextEncoder().encode("data: first\n\n"), failure),
-        (err) => {
-          observed = err;
-        },
-      );
+      await expect(
+        sink.stream(failingStream(new TextEncoder().encode("data: first\n\n"), failure)),
+      ).rejects.toBe(failure);
       const captured = await result;
-      expect(observed).toBe(failure);
       // The response is committed once headers flush — at least one chunk
       // must have made it to the wire.
       expect(captured.body.byteLength).toBeGreaterThan(0);

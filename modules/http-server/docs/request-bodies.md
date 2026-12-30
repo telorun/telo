@@ -167,4 +167,4 @@ On every host, no more than `maxBodyBytes` of a request body is buffered or hand
 
 ## Tracing
 
-A refused request's span ends `rejected` with `error.type` `ERR_REQUEST_BODY_TOO_LARGE`. See [Tracing](tracing.md).
+A refused request ends `rejected` with `error.type` `ERR_REQUEST_BODY_TOO_LARGE`, on its record and its span. See [Log events](log-events.md) and [Tracing](tracing.md).

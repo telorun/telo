@@ -33,7 +33,8 @@ export interface CancellationToken {
   /** Human-readable reason supplied to `cancel`/the deadline, if any. */
   readonly reason: string | undefined;
   /** `AbortSignal` escape hatch for handing off to Web APIs (`fetch`,
-   *  `streamText`). Aborts when the source cancels. */
+   *  `streamText`). Aborts when the source cancels, its `reason` the
+   *  `ERR_INVOKE_CANCELLED` error {@link throwIfCancelled} raises. */
   readonly signal: AbortSignal;
   /** Subscribe to cancellation. Fires immediately if already cancelled.
    *  Returns an unsubscribe function. */
@@ -79,6 +80,11 @@ export interface InvokeContext {
   readonly traceId?: string;
   /** Zones open around this invocation, outermost first. Absent = none. */
   readonly zones?: readonly ZoneEntry[];
+  /** The unit of work this invocation is part of ({@link ResourceContext.openUnit}): its id,
+   *  16 lowercase hex characters, which every record logged on this context carries as
+   *  `telo.unit.id`. Present whether or not tracing is on; a root context, detached work and
+   *  a service's `run()` carry none. */
+  readonly unit?: string;
   /**
    * The durable run this invocation is executing inside, when there is one —
    * the replay seam the step engine journals through
@@ -256,6 +262,10 @@ export interface CancellationSource {
   dispose(): void;
 }
 
+function cancellationErrorOf(reason: string | undefined): InvokeError {
+  return new InvokeError(ERR_INVOKE_CANCELLED, reason ?? "Invoke cancelled");
+}
+
 class CancellationTokenSource implements CancellationSource {
   readonly #controller = new AbortController();
   #cancelled = false;
@@ -290,7 +300,7 @@ class CancellationTokenSource implements CancellationSource {
       },
       throwIfCancelled() {
         if (source.#cancelled) {
-          throw new InvokeError(ERR_INVOKE_CANCELLED, source.#reason ?? "Invoke cancelled");
+          throw cancellationErrorOf(source.#reason);
         }
       },
     };
@@ -302,7 +312,7 @@ class CancellationTokenSource implements CancellationSource {
     this.#cancelled = true;
     this.#reason = reason;
     this.#disarmDeadline();
-    this.#controller.abort(reason);
+    this.#controller.abort(cancellationErrorOf(reason));
     const listeners = [...this.#listeners];
     this.#listeners.clear();
     for (const listener of listeners) listener(reason);

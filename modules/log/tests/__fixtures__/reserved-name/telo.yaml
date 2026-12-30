@@ -1,0 +1,5 @@
+kind: Telo.Application
+metadata: { name: Shop }
+imports: { Log: ../../.. }
+targets:
+  - { name: tag, invoke: !ref Log.setUnitAttributes, inputs: { attributes: { telo.unit.id: checkout-1, error.type: late } } }

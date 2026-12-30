@@ -13,7 +13,8 @@ import { ConsoleSink } from "./console-sink.js";
 import { compileRedactionPolicy, EMPTY_REDACTION_POLICY } from "./redact-attributes.js";
 import type { DropCause, LogSinkInstance } from "./log-sink.js";
 import { createLoggingHost, type LoggingHost } from "./logging-host.js";
-import { LoggingPipeline, type ScopeConfig, type TraceContextProvider } from "./logging-pipeline.js";
+import type { CallIdentityProvider } from "./call-identity.js";
+import { LoggingPipeline, type ScopeConfig } from "./logging-pipeline.js";
 import type { SamplingConfig } from "./sampler.js";
 
 /**
@@ -102,8 +103,8 @@ export class KernelLogging {
     return this.#rootScope;
   }
 
-  setTraceContextProvider(provider: TraceContextProvider | undefined): void {
-    this.pipeline.setTraceContextProvider(provider);
+  setCallIdentityProvider(provider: CallIdentityProvider | undefined): void {
+    this.pipeline.setCallIdentityProvider(provider);
   }
 
   setEntryDirectoryProvider(provider: (() => string | undefined) | undefined): void {

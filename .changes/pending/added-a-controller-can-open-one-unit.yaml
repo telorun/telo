@@ -1,0 +1,26 @@
+units:
+  sdk: Added
+body: >-
+  A controller can open one unit of work per request, message or tick it receives, with
+  `ctx.openUnit`, and every record logged while it is handled names it.
+
+  - `ctx.setUnitAttributes(context, attributes)` adds attributes to the completion
+  record of the unit a call is in.
+
+  - `ctx.bindStream(context, stream)` keeps a stream drained after its call returned
+  inside that call.
+
+  - `outcomeOf(thrown)` names the span outcome a thrown value means.
+
+  - Logging calls take a `context` option naming the call the record is about, and
+  `InvokeContext` carries `unit`.
+
+  - Breaking: `errorTypeOf` reads an `ERR_EXECUTION_FAILED` wrap through to the failure
+  in its `cause`; compare the error's own `code` to recognise the wrap.
+
+  - Breaking: a cancellation token's `signal` aborts with the `ERR_INVOKE_CANCELLED`
+  error, not a string; read the reason from the token's `reason` or the error's
+  `message`.
+
+  - The controller protocol gains `Unit.Open`, `Unit.SetAttributes` and `Unit.Settle`,
+  and `context` on `Log.Write` and `Meter.Record`.

@@ -39,9 +39,151 @@
             }
           ]
         }
+      },
+      "invokeContext": {
+        "description": "The out-of-band second argument of a dispatch. The durable run handle is deliberately absent: it is a live object the kernel carries and never calls.",
+        "type": "object",
+        "required": [
+          "cancellation"
+        ],
+        "properties": {
+          "cancellation": {
+            "type": "object",
+            "required": [
+              "source"
+            ],
+            "properties": {
+              "source": {
+                "type": "string",
+                "minLength": 1
+              },
+              "cancelled": {
+                "type": "boolean"
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          "invocationId": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "parentInvocationId": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "traceId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$"
+          },
+          "zones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/zoneEntry"
+            }
+          },
+          "durablePath": {
+            "type": "string"
+          },
+          "owner": {
+            "description": "The dispatch this context belongs to, as an opaque id the kernel minted for its owner: inherited by every context derived from this one and replaced by the kernel at each dispatch, so a controller forwards it by forwarding its context. A held stream registered with an unknown or closed owner is cancelled at once.",
+            "type": "string",
+            "minLength": 1
+          },
+          "attempt": {
+            "description": "The attempt this context runs under, as the opaque id Attempt.Open answered: inherited by every context derived from this one, so a controller forwards it by forwarding its context. The kernel hands a kind that marks codes `retryable` a context without it, and detached work starts with none.",
+            "type": "string",
+            "minLength": 1
+          },
+          "unit": {
+            "description": "The unit of work this context is part of, by the id `Unit.Open` answered: inherited by every context derived from this one, so a controller forwards it by forwarding its context. A root context, detached work and a service's `run` carry none.",
+            "type": "string",
+            "pattern": "^[0-9a-f]{16}$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "refIdentity": {
+        "description": "Where an instance was declared: its kind, its name, and the declaration site.",
+        "type": "object",
+        "required": [
+          "kind",
+          "name"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*\\.[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "origin": {
+            "type": "object",
+            "properties": {
+              "module": {
+                "type": "string"
+              },
+              "pointer": {
+                "type": "string",
+                "pattern": "^(/([^/~]|~[01])*)*$"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "resourceHandle": {
+        "description": "A live resource instance, by the id the kernel minted for it.",
+        "type": "object",
+        "required": [
+          "id",
+          "ref"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ref": {
+            "$ref": "#/definitions/refIdentity"
+          }
+        },
+        "additionalProperties": false
+      },
+      "zoneEntry": {
+        "description": "One open execution zone — identities and nothing else. `keys` lists the instances it is keyed on: the provider's correlation key first, then each resource its kind enlists, breadth-first; absent or empty is uncorrelated.",
+        "type": "object",
+        "required": [
+          "kind",
+          "provider"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*\\.[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "provider": {
+            "$ref": "#/definitions/resourceHandle"
+          },
+          "keys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/resourceHandle"
+            }
+          }
+        },
+        "additionalProperties": false
       }
     },
-    "description": "Record one measurement to a synchronous instrument: `add` on a counter or up-down counter, `record` on a histogram or gauge. The kernel takes the exemplar's span from the call being served, as `Log.Write` takes its span ids. A value no aggregation can take — not finite, or negative on a counter — is dropped and reported once per instrument on the kernel's log, never refused.",
+    "description": "Record one measurement to a synchronous instrument: `add` on a counter or up-down counter, `record` on a histogram or gauge. The exemplar's span is the one `context` carries, as a `Log.Write`'s ids are. A value no aggregation can take — not finite, or negative on a counter — is dropped and reported once per instrument on the kernel's log, never refused.",
     "type": "object",
     "properties": {
       "instance": {
@@ -57,6 +199,10 @@
       },
       "attributes": {
         "$ref": "#/definitions/attributes"
+      },
+      "context": {
+        "description": "The context of the call the measurement was made in, which the controller end fills with the call being served. A measurement without it has no exemplar.",
+        "$ref": "#/definitions/invokeContext"
       }
     },
     "required": [
