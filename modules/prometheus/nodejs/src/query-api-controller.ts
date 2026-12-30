@@ -14,7 +14,7 @@ import {
   type EvaluatedSeries,
   type Value,
 } from "@telorun/metrics";
-import { timestampMillis, type ControllerContext, type InvokeContext, type ResourceContext } from "@telorun/sdk";
+import { isInvokeError, timestampMillis, type ControllerContext, type InvokeContext, type ResourceContext } from "@telorun/sdk";
 import { ApiError, apiErrorOf, badParameter, failure, sampleText, success } from "./api-response.js";
 import { RequestParameters, durationParameter, selectorsParameter, timeParameter } from "./api-parameters.js";
 
@@ -55,11 +55,11 @@ interface App {
     options: { parseAs: "string" },
     parser: (request: unknown, body: string, done: (error: Error | null, body?: unknown) => void) => void,
   ): void;
-  route(options: { method: string[]; url: string; handler: (request: Request, reply: Reply) => Promise<void> }): void;
+  route(options: { method: string[]; url: string; handler: (request: Request, reply: Reply) => Promise<Reply> }): void;
 }
 
 interface RequestScope {
-  forRequest(request: unknown): { context: InvokeContext };
+  forRequest(request: unknown): { context: InvokeContext; reject(error: unknown, options?: { unclaimed?: boolean }): void };
 }
 
 type Handler = (params: RequestParameters, request: Request, context: Context) => Promise<unknown>;
@@ -83,7 +83,7 @@ export class QueryApi {
   }
 
   /** Mount contract, as `Http.Server` drives it: routes are declared on the mount's own scope. */
-  register(app: App, prefix: string, requestScope: RequestScope | undefined): void {
+  register(app: App, prefix: string, requestScope: RequestScope): void {
     const base = prefix.endsWith("/") ? prefix.slice(0, -1) : prefix;
     if (app.hasContentTypeParser(FORM)) app.removeContentTypeParser(FORM);
     app.addContentTypeParser(FORM, { parseAs: "string" }, (_request, body, done) => {
@@ -99,15 +99,18 @@ export class QueryApi {
           try {
             const context: Context = {
               source: this.#source(),
-              invokeCtx: requestScope?.forRequest(request).context,
+              invokeCtx: requestScope.forRequest(request).context,
               now: timestampMillis(this.ctx.now()),
             };
             const data = await handler(RequestParameters.of(request.query, request.body), request, context);
-            reply.code(200).header("content-type", "application/json").send(success(data));
+            return reply.code(200).header("content-type", "application/json").send(success(data));
           } catch (error) {
             const refused = apiErrorOf(error);
-            if (refused.errorType === "internal") this.ctx.log.error(`${this.label()}: ${refused.message}`);
-            reply.code(refused.status).header("content-type", "application/json").send(failure(refused));
+            // The record names the error as it was raised; one with no code of its own takes
+            // the API's.
+            const unclaimed = refused.errorType === "internal";
+            requestScope.forRequest(request).reject(unclaimed || isInvokeError(error) ? error : refused, { unclaimed });
+            return reply.code(refused.status).header("content-type", "application/json").send(failure(refused));
           }
         },
       });
@@ -182,7 +185,7 @@ export class QueryApi {
     const tree = this.#parse(params.required("query"));
     const timeText = params.one("time");
     const time = timeText === undefined ? c.now : timeParameter("time", timeText);
-    const value = await evaluateInstant(tree, sourceReader(c.source, c.invokeCtx), time, this.#options(params, c.source)).catch(rethrown);
+    const value = await evaluateInstant(tree, sourceReader(c.source, c.invokeCtx), time, this.#options(params, c.source));
     return instantResult(value, time);
   }
 
@@ -196,7 +199,7 @@ export class QueryApi {
     if ((end - start) / step > MAX_RANGE_POINTS) {
       throw new ApiError("bad_data", "exceeded maximum resolution of 11,000 points per timeseries. Try decreasing the query resolution (?step=XX)");
     }
-    const series = await evaluateRange(tree, sourceReader(c.source, c.invokeCtx), start, end, step, this.#options(params, c.source)).catch(rethrown);
+    const series = await evaluateRange(tree, sourceReader(c.source, c.invokeCtx), start, end, step, this.#options(params, c.source));
     return { resultType: "matrix", result: series.map(matrixEntry) };
   }
 
@@ -213,9 +216,6 @@ export class QueryApi {
   }
 }
 
-const rethrown = (error: unknown): never => {
-  throw apiErrorOf(error);
-};
 
 /** Prometheus' default window for the series endpoints is all of time up to now. */
 function window(params: RequestParameters, now: number): [number, number] {

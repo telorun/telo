@@ -1,13 +1,12 @@
 import { randomBytes } from "node:crypto";
 import type { SpanRecord, TraceCarrier, TraceSinkInstance, Tracer } from "@telorun/sdk";
-import { formatSpanCounter } from "./logging/span-id.js";
+import { formatSpanCounter, nextSpanCounter } from "./logging/span-id.js";
 import { formatTraceParent, TRACE_FLAG_RANDOM, TRACE_FLAG_SAMPLED } from "./logging/trace-parent.js";
 
 /**
- * The kernel's invocation tracer: a monotonic counter, the attached trace sinks,
- * and the `enabled` gate. One instance per kernel, shared by reference across
- * the whole context tree, so invocation ids are unique within the run and
- * `enabled` toggles everywhere at once.
+ * The kernel's invocation tracer: the process's span counter, the attached trace
+ * sinks, and the `enabled` gate. One instance per kernel, shared by reference across
+ * the whole context tree, so `enabled` toggles everywhere at once.
  *
  * Tracing is on while a debug consumer holds it on (`Kernel.setTracing`) or at
  * least one trace sink is attached — by the kernel, for the instances
@@ -17,7 +16,6 @@ import { formatTraceParent, TRACE_FLAG_RANDOM, TRACE_FLAG_SAMPLED } from "./logg
  */
 export class KernelTracer implements Tracer {
   #debug = false;
-  #next = 0;
   readonly #sinks = new Set<TraceSinkInstance>();
   /** Where a sink that throws from `write` is reported. The kernel wires its own
    *  logger here; a throw never reaches the dispatch that produced the span. */
@@ -56,8 +54,7 @@ export class KernelTracer implements Tracer {
   }
 
   next(): number {
-    this.#next += 1;
-    return this.#next;
+    return nextSpanCounter();
   }
 
   /** What an upstream trace arrived with, per trace id, while a span continuing it

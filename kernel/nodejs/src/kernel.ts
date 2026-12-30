@@ -303,7 +303,8 @@ import { KernelTracer } from "./tracing.js";
 import { KernelLogging, type LoggingManifestBlock } from "./logging/kernel-logging.js";
 import type { ScopeConfig } from "./logging/scope-config.js";
 import type { LibraryAnalysisHost } from "./internal-context.js";
-import { formatSpanCounter } from "./logging/span-id.js";
+import { UnitsOfWork } from "./unit-of-work.js";
+import { callIdentityOf } from "./logging/call-identity.js";
 import { explicitRecordTraceIdentity } from "./logging/span-record-identity.js";
 import {
   graphFileSources,
@@ -832,6 +833,8 @@ export class Kernel implements IKernel {
    *  kernel inherits the parent's sink configuration through the injected
    *  streams, so a test harness can capture child output (§13.1). */
   readonly logging: KernelLogging;
+  /** The units of work inbound transports have open. */
+  readonly units: UnitsOfWork;
   /** The host's sockets, handed on to a child application this kernel starts. */
   readonly hostListeners?: HostListeners;
   /** The offset a starting kernel handed this one; read only when the environment
@@ -880,6 +883,7 @@ export class Kernel implements IKernel {
       stdout: this.stdout,
       stderr: this.stderr,
     });
+    this.units = new UnitsOfWork(this.logging);
     // The validator is constructed outside the kernel's stdio scope, so it is
     // handed the kernel logger explicitly rather than writing to process.stderr.
     this.sharedSchemaValidator.setLogger(this.logging.kernelLogger());
@@ -889,32 +893,21 @@ export class Kernel implements IKernel {
       this.logging
         .kernelLogger()
         .error(`trace sink "${sinkId}" failed to accept a span`, { "telo.sink.id": sinkId }, { error });
-    // §7.2: a record emitted inside an active dispatch span carries that span's
-    // ids automatically — a controller never passes them. The ids come from the
-    // same counter the trace wire uses, rendered here at the encoding boundary.
     // A failure's `stack` names files relative to the entry module's directory.
     this.logging.setEntryDirectoryProvider(() =>
       this._entryUrl === undefined ? undefined : (resolveEntryDir(this._entryUrl) ?? undefined),
     );
     this.meter.log = this.logging.kernelLogger();
     // An exemplar names the dispatch span a measurement was made in.
-    this.meter.spanProvider = () => {
-      const ambient = ambientInvokeContext();
-      if (!ambient?.traceId || ambient.invocationId === undefined) return undefined;
-      const spanId = formatSpanCounter(ambient.invocationId);
-      return spanId === undefined ? undefined : { traceId: ambient.traceId, spanId };
-    };
+    this.meter.spanProvider = () => callIdentityOf(ambientInvokeContext())?.span;
     this.meter.setResource({ "service.instance.id": this.kernelInstanceId });
     this.logging.onDrop = (sinkId, cause, count) => this.meter.sinkDropped(sinkId, cause, count);
     observeProcess(this.meter);
-    this.logging.setTraceContextProvider(() => {
+    // §7.2, §7.6: a record belongs to the context its call names, else to the ambient
+    // dispatch — a controller logging inside one passes nothing.
+    this.logging.setCallIdentityProvider((context) => {
       const explicit = explicitRecordTraceIdentity();
-      if (explicit) return explicit;
-      const ambient = ambientInvokeContext();
-      if (!ambient?.traceId || ambient.invocationId === undefined) return undefined;
-      const spanId = formatSpanCounter(ambient.invocationId);
-      if (!spanId) return undefined;
-      return { traceId: ambient.traceId, spanId };
+      return explicit ? { span: explicit } : callIdentityOf(context ?? ambientInvokeContext());
     });
     this.argv = options.argv ?? [];
     this.openUrl = options.openUrl;

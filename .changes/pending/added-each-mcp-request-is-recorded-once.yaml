@@ -1,0 +1,5 @@
+units:
+  modules/mcp-server: Added
+body: Each MCP request is recorded once, with its method, tool and outcome, on
+  `mcp.server.operation` over stdio and on the HTTP request's record over
+  `Mcp.HttpEndpoint`.

@@ -18,6 +18,7 @@ The record is emitted through the emitting resource's logger, so it is indisting
 
 - `resource` is the `Log.Emit` instance (`emit` for the exported one), and `scope` is the import alias path of the `Log` module — `Log` when the application imports it under that alias. That path is what an import's `logging: { level }` names, so raising it silences these records without touching anything else.
 - `trace_id` / `span_id` are those of the call that invoked it, when it runs inside a traced dispatch.
+- Inside a unit of work (a request, a message, a tick), `telo.unit.id` names it, with tracing on or off. Fields set with [`Log.SetUnitAttributes`](unit-attributes.md) are not copied onto this record.
 - The scope's threshold applies: a record below it is dropped, which is not an error.
 - Redaction applies to `attributes`: a value bound to `secrets:` is replaced automatically, and `logging.redact.paths` names further attribute paths. The message is free text and is not scrubbed — keep secrets out of it.
 - Every sink the application lists in `logging.sinks` receives it.

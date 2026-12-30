@@ -113,6 +113,7 @@ export class Replica {
       },
       controllerMeter: meterInto(this.measurements),
       rootContext: () => UNCANCELLABLE_CONTEXT,
+      runDetached: (fn: () => Promise<unknown>) => void fn(),
       openSpan: async (_base: unknown, { label, attributes }: { label?: string; attributes?: Record<string, unknown> }) => ({
         context: UNCANCELLABLE_CONTEXT,
         settle: async (outcome: string, detail?: { attributes?: Record<string, unknown> }) =>

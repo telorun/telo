@@ -6,6 +6,8 @@ import type {
   TraceCarrier,
   ZoneEntry,
 } from "./cancellation.js";
+import type { OpenUnit, OpenUnitOptions } from "./unit-of-work.js";
+import type { Stream } from "./stream.js";
 import type { EffectBody, EffectChain } from "./effect.js";
 import type { ResourceHandle } from "./resource-instance.js";
 import { ControllerContext } from "./controller-context.js";
@@ -320,7 +322,7 @@ export interface ResourceContext extends ControllerContext {
   readonly clock: Clock;
   /** The root context for runtime-driven inbound work (request, timer, queue
    *  message): inherits nothing from whatever ambient happens to be live at the
-   *  registration site — no zones, no trace parent, no caller token. An inbound
+   *  registration site — no zones, no unit of work, no trace parent, no caller token. An inbound
    *  registrant dispatches with this (or a cancellation source's context, which
    *  is one), never `undefined`.
    *
@@ -332,11 +334,38 @@ export interface ResourceContext extends ControllerContext {
   /** Run `fn` detached from the caller's cancellation/trace scope: the ambient
    *  request token + span are replaced with the uncancellable root, so request
    *  teardown cannot abort the work and it does not nest under the request's
-   *  trace. Fire-and-forget — the call returns nothing; the task is tracked
+   *  trace or belong to its unit of work. Whatever outlives the call that starts it (a loop,
+   *  a server, a child process) starts here, or its later log lines name that call's unit.
+   *  Fire-and-forget — the call returns nothing; the task is tracked
    *  against this resource and drained (bounded) when the resource tears down,
    *  and a failure (no caller to throw to) is routed to the EventBus. */
   runDetached(fn: () => Promise<unknown>): void;
-  /** Open a trace span for an inbound boundary (an HTTP request, a queue message).
+  /**
+   * Open a unit of work: one piece of work this transport received and is about to hand to a
+   * handler — a request, a message, a tick. Opened before anything runs for that piece, and
+   * never when the piece is already in a unit. Dispatch everything the unit drives on its
+   * `context`: a fresh root over `cancellation`, whatever is ambient here.
+   *
+   * Its start, identity and cancellation are taken at the call, before any wait. The context
+   * carries a span as well while tracing is on.
+   */
+  openUnit(opts: OpenUnitOptions): Promise<OpenUnit>;
+  /**
+   * Add attributes to the completion record and the span of the unit of work `context` is
+   * in, over the ones already there, each value redacted as a log line of this resource is.
+   * Does nothing when the context is in no open unit. `error.type` and every `telo.*` name
+   * are the runtime's: giving one is `ERR_INVALID_VALUE`.
+   */
+  setUnitAttributes(context: InvokeContext, attributes: Record<string, unknown>): void;
+  /**
+   * `stream` with every pull, and its early end, run with `context` ambient. A stream's body
+   * runs under whoever pulls it, so a transport draining the stream of a unit binds it: what
+   * the body logs then names the unit, and what it dispatches inherits its cancellation and
+   * trace. The result can be ended early, never thrown into.
+   */
+  bindStream<T>(context: InvokeContext, stream: AsyncIterable<T>): Stream<T>;
+  /** Open a trace span a controller owns: work inside a dispatch (a model call), or work that
+   *  is no unit (a browser session). A transport opens a unit instead ({@link openUnit}).
    *  Returns a child {@link InvokeContext} to thread into `invokeResolved` so the
    *  handler nests under this span, plus `settle` to close it with an outcome.
    *  The span roots a fresh trace unless `inbound` continues an upstream one

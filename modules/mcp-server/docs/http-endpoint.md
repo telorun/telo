@@ -80,6 +80,10 @@ span sits under that request's span and a client that disconnects cancels it;
 mounted with no request scope, the endpoint refuses every request
 (`ERR_MCP_REQUEST_SCOPE_MISSING`) rather than root a separate trace.
 
+A call is part of that HTTP request's [unit of work](#what-a-requests-record-says):
+the endpoint opens none of its own, and every line logged while a tool runs carries
+the request's `telo.unit.id`.
+
 ## Session model
 
 ### Stateless (default)
@@ -177,6 +181,21 @@ The same distinction as `Mcp.StdioServer` applies — see [Mcp.Tools](./tools.md
 
 - `result.isError: true` — handler succeeded but content describes an upstream failure (LLM reads it as natural language).
 - `catches:` — handler threw an `InvokeError`; the entry maps it to a JSON-RPC error response.
+
+## What a request's record says
+
+The HTTP server writes one `http.server.request` record per POST. For the one
+JSON-RPC request it carries, the endpoint adds `mcp.method.name` (for a served
+method) and `gen_ai.tool.name` / `gen_ai.prompt.name` (when the name matched a
+declared entry), and reports every failure it answers with, though the status is
+200: the thrown error, `tool_error` for a tool's `isError: true`, and the JSON-RPC
+code (or its own, such as `ERR_MCP_UNKNOWN_TOOL`) for an unknown method or name
+and invalid params. An unknown name, invalid params, a `catches:` match and
+`isError: true` leave the record at `info`; a throw nothing matched makes it
+`error`, also under a mount at `level: warn` — the same classification
+[`Mcp.StdioServer`](./stdio-server.md#one-record-per-request) uses. A POST
+carrying several requests names no method or tool, and its last failure decides
+the record.
 
 ## Error events
 

@@ -15,26 +15,21 @@ import net, { type AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { create as createApi } from "../src/http-api-controller.js";
 import { create as createServer } from "../src/http-server-controller.js";
+import { recordingUnits, type RecordedUnit } from "./recording-units.js";
 
 /**
- * `Http.Server` opens exactly one span per request, before CORS, a mount's guard
- * and body parsing, and settles it when the response completes. Every dispatch
- * the request drives — the guard, the route handler, the not-found handler —
- * receives the span's context, and a client disconnect cancels it. This drives
- * the real server controller over a socket with a context that records
- * `openSpan`; the span mechanics themselves are the kernel's, tested there.
+ * `Http.Server` opens exactly one unit of work per request, before CORS, a mount's guard
+ * and body parsing, and settles it when the response closes. Every dispatch the request
+ * drives — the guard, the route handler, the not-found handler — receives the unit's
+ * context, and a client disconnect cancels it. This drives the real server controller
+ * over a socket with a context that records `openUnit`; what a unit writes is the
+ * kernel's, tested there and in `request-records.test.ts`.
  */
-
-type SpanCall = {
-  opts: Record<string, unknown>;
-  context: InvokeContext;
-  settled: Array<{ outcome: string; attributes?: Record<string, unknown> }>;
-};
 
 type Dispatch = { name: string; context: InvokeContext };
 
-/** A dispatch runs on the span's context, at its own call site. */
-function expectOnSpan(dispatch: Dispatch, span: SpanCall, calledAt: string) {
+/** A dispatch runs on the unit's context, at its own call site. */
+function expectOnSpan(dispatch: Dispatch, span: RecordedUnit, calledAt: string) {
   const { calledAt: site, ...inherited } = dispatch.context;
   expect(site).toBe(calledAt);
   expect(inherited).toEqual(span.context);
@@ -62,7 +57,7 @@ function expandWith(value: unknown, celCtx: Record<string, unknown>): unknown {
 }
 
 function testContext(behaviours: Record<string, (inputs: any, context: InvokeContext) => unknown>) {
-  const spans: SpanCall[] = [];
+  const requests = recordingUnits();
   const dispatches: Dispatch[] = [];
   const logged: Array<{ severity: number; message: string; error: unknown }> = [];
   const log: Logger = {
@@ -114,16 +109,7 @@ function testContext(behaviours: Record<string, (inputs: any, context: InvokeCon
     },
     createCancellationSource: () => createCancellationSource(new ManualClock(0)),
     rootContext: (opts?: { cancellation?: CancellationSource }) => opts!.cancellation!.context,
-    openSpan: async (base: InvokeContext, opts: Record<string, unknown>) => {
-      const call: SpanCall = { opts, context: { ...base, invocationId: spans.length + 1 }, settled: [] };
-      spans.push(call);
-      return {
-        context: call.context,
-        settle: async (outcome: string, detail?: { attributes?: Record<string, unknown> }) => {
-          call.settled.push({ outcome, attributes: detail?.attributes });
-        },
-      };
-    },
+    ...requests,
     invoke: (_kind: string, name: string, inputs: unknown, options: { ctx: InvokeContext }) =>
       dispatch(name, inputs, options.ctx),
     invokeResolved: (
@@ -137,7 +123,7 @@ function testContext(behaviours: Record<string, (inputs: any, context: InvokeCon
   const unwind = async () => {
     for (const inverse of inverses.reverse()) await inverse();
   };
-  return { ctx: ctx as never, spans, dispatches, logged, unwind };
+  return { ctx: ctx as never, units: requests.units, dispatches, logged, unwind };
 }
 
 const behaviours = {
@@ -229,18 +215,18 @@ afterEach(async () => {
   running = undefined;
 });
 
-async function settledSpan(spans: SpanCall[]): Promise<SpanCall> {
-  for (let i = 0; i < 100 && !spans.every((span) => span.settled.length > 0); i++) {
+async function settledUnit(units: RecordedUnit[]): Promise<RecordedUnit> {
+  for (let i = 0; i < 100 && !units.every((span) => span.settled.length > 0); i++) {
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
-  expect(spans).toHaveLength(1);
-  const [span] = spans;
+  expect(units).toHaveLength(1);
+  const [span] = units;
   expect(span!.opts.ref).toEqual({ kind: "Http.Server", name: "web" });
   expect(span!.settled).toHaveLength(1);
   return span!;
 }
 
-describe("Http.Server request span", () => {
+describe("Http.Server request unit", () => {
   it("guarded, allowed: guard and handler run on the span, which continues the traceparent", async () => {
     const server = await startServer({ notFoundHandler: false });
     running = server;
@@ -249,7 +235,7 @@ describe("Http.Server request span", () => {
       headers: { authorization: "Bearer ok", traceparent, tracestate: "vendor=1" },
     });
     expect(response.status).toBe(200);
-    const span = await settledSpan(server.spans);
+    const span = await settledUnit(server.units);
     expect(span.opts).toMatchObject({
       label: "GET /api/items",
       attributes: { "http.request.method": "GET", "http.route": "/api/items" },
@@ -268,23 +254,20 @@ describe("Http.Server request span", () => {
     running = server;
     const response = await fetch(`${server.url}/api/items`);
     expect(response.status).toBe(401);
-    const span = await settledSpan(server.spans);
+    const span = await settledUnit(server.units);
     expect(span.opts).not.toHaveProperty("inbound");
     expect(server.dispatches.map((d) => d.name)).toEqual(["auth"]);
     expectOnSpan(server.dispatches[0]!, span, "/mounts/0/guard/invoke");
-    expect(span.settled).toEqual([
-      {
-        outcome: "rejected",
-        attributes: { "http.response.status_code": 401, "error.type": "ERR_UNAUTHENTICATED" },
-      },
-    ]);
+    expect(span.settled).toEqual([{ outcome: "rejected", attributes: { "http.response.status_code": 401 } }]);
+    expect(span.details[0]!.error).toMatchObject({ code: "ERR_UNAUTHENTICATED" });
+    expect(span.details[0]!.completionRecord!.severity).toBe(SEVERITY.info);
   });
 
   it("unguarded: the handler runs on the span", async () => {
     const server = await startServer({ notFoundHandler: false });
     running = server;
     expect((await fetch(`${server.url}/probes/ready`)).status).toBe(200);
-    const span = await settledSpan(server.spans);
+    const span = await settledUnit(server.units);
     expect(span.opts).toMatchObject({
       label: "GET /probes/ready",
       attributes: { "http.request.method": "GET", "http.route": "/probes/ready" },
@@ -300,9 +283,9 @@ describe("Http.Server request span", () => {
     const server = await startServer({ notFoundHandler: true });
     running = server;
     expect((await fetch(`${server.url}/nowhere`)).status).toBe(404);
-    const span = await settledSpan(server.spans);
+    const span = await settledUnit(server.units);
     expect(span.opts).toMatchObject({ label: "GET", attributes: { "http.request.method": "GET" } });
-    expect(span.opts.attributes).not.toHaveProperty("http.route");
+    expect(span.opts.attributes!["http.route"]).toBeUndefined();
     expect(server.dispatches.map((d) => d.name)).toEqual(["missing"]);
     expectOnSpan(server.dispatches[0]!, span, "/notFoundHandler/invoke");
     expect(span.settled).toEqual([
@@ -314,7 +297,7 @@ describe("Http.Server request span", () => {
     const server = await startServer({ notFoundHandler: false });
     running = server;
     expect((await fetch(`${server.url}/nowhere`)).status).toBe(404);
-    const span = await settledSpan(server.spans);
+    const span = await settledUnit(server.units);
     expect(span.opts).toMatchObject({ label: "GET" });
     expect(server.dispatches).toEqual([]);
     expect(span.settled).toEqual([
@@ -330,7 +313,7 @@ describe("Http.Server request span", () => {
       headers: { origin: "http://example.test", "access-control-request-method": "GET" },
     });
     expect(response.status).toBe(204);
-    const span = await settledSpan(server.spans);
+    const span = await settledUnit(server.units);
     expect(span.opts).toMatchObject({ attributes: { "http.request.method": "OPTIONS" } });
     expect(server.dispatches).toEqual([]);
     expect(span.settled).toEqual([
@@ -345,16 +328,12 @@ describe("Http.Server request span", () => {
       headers: { authorization: "Bearer ok" },
     });
     expect(response.status).toBe(400);
-    const span = await settledSpan(server.spans);
-    expect(span.settled).toEqual([
-      {
-        outcome: "rejected",
-        attributes: { "http.response.status_code": 400, "error.type": "ERR_INPUT_INVALID" },
-      },
-    ]);
+    const span = await settledUnit(server.units);
+    expect(span.settled).toEqual([{ outcome: "rejected", attributes: { "http.response.status_code": 400 } }]);
+    expect(span.details[0]!.error).toMatchObject({ code: "ERR_INPUT_INVALID" });
   });
 
-  it("uncoded error: the bare 500 problem fails the span, its message logged and never sent", async () => {
+  it("uncoded error: the bare 500 problem fails the unit, whose record holds it, never the wire", async () => {
     const server = await startServer({ notFoundHandler: false });
     running = server;
     const response = await fetch(`${server.url}/api/boom`, {
@@ -367,18 +346,11 @@ describe("Http.Server request span", () => {
       title: "Internal Server Error",
       status: 500,
     });
-    expect(server.logged).toContainEqual({
-      severity: SEVERITY.error,
-      message: "uncoded failure",
-      error: expect.objectContaining({ message: "uncoded failure" }),
-    });
-    const span = await settledSpan(server.spans);
-    expect(span.settled).toEqual([
-      {
-        outcome: "failed",
-        attributes: { "http.response.status_code": 500, "error.type": "Error" },
-      },
-    ]);
+    expect(server.logged).toEqual([]);
+    const span = await settledUnit(server.units);
+    expect(span.settled).toEqual([{ outcome: "failed", attributes: { "http.response.status_code": 500 } }]);
+    expect(span.details[0]!.error).toMatchObject({ message: "uncoded failure" });
+    expect(span.details[0]!.completionRecord!.severity).toBe(SEVERITY.error);
   });
 
   it("client disconnect: the span's context is cancelled and the span ends cancelled", async () => {
@@ -397,12 +369,13 @@ describe("Http.Server request span", () => {
         }, 200);
       });
     });
-    const span = await settledSpan(server.spans);
+    const span = await settledUnit(server.units);
     expect(server.dispatches.map((d) => d.name)).toEqual(["auth", "slow"]);
     expectOnSpan(server.dispatches[0]!, span, "/mounts/0/guard/invoke");
     expectOnSpan(server.dispatches[1]!, span, "/routes/1/handler");
     expect(span.context.cancellation.isCancelled).toBe(true);
     expect(span.context.cancellation.reason).toBe("client-disconnect");
     expect(span.settled).toEqual([{ outcome: "cancelled", attributes: {} }]);
+    expect(span.details[0]!.completionRecord).toMatchObject({ severity: SEVERITY.info, message: "Request aborted" });
   });
 });

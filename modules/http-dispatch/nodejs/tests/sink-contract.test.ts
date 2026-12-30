@@ -55,18 +55,15 @@ function makeInMemorySink(): SinkHandle {
       }
       resolveResult({ status, headers, body: commit(), isStream });
     },
-    async stream(iter, onError) {
+    async stream(iter) {
       if (sent) throw new Error("stream() called after send()");
       sent = true;
       isStream = true;
       try {
-        for await (const chunk of iter) {
-          chunks.push(chunk);
-        }
-      } catch (err) {
-        if (onError) await onError(err);
+        for await (const chunk of iter) chunks.push(chunk);
+      } finally {
+        resolveResult({ status, headers, body: commit(), isStream });
       }
-      resolveResult({ status, headers, body: commit(), isStream });
     },
   };
 

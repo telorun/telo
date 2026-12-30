@@ -10,9 +10,13 @@ metadata:
     audit line, a milestone in a pipeline. Each call emits one record at a chosen
     severity with a message and typed attributes, through the application's logging
     pipeline — thresholds, redaction, trace correlation and every configured
-    destination apply as they do to the runtime's own records.
+    destination apply as they do to the runtime's own records. Can also add fields,
+    such as the user's id, to the current request's or message's own record.
 requires: { telo: ">=0.148.0" }
-exports: { kinds: [Emit], resources: [emit] }
+restrictions:
+  - requires: { telo: ">=unreleased" }
+    reason: Adding fields to the current unit of work's record uses ctx.setUnitAttributes, which kernels before this release lack.
+exports: { kinds: [Emit, SetUnitAttributes], resources: [emit, setUnitAttributes] }
 ---
 kind: Telo.Definition
 metadata:
@@ -59,6 +63,48 @@ inputType:
 outputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false } }
 schema: { type: object, additionalProperties: false }
 ---
+kind: Telo.Definition
+metadata:
+  name: SetUnitAttributes
+  description: >-
+    Adds attributes to the completion record and the span of the current unit of
+    work: the request, message, tick or action being handled. Returns an empty
+    object and does nothing outside one. error.type and names beginning telo. are
+    refused.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/log.mjs&local_path=./nodejs/src/index.ts#SetUnitAttributes]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [ attributes ]
+    examples:
+      - attributes: { user.id: user_456 }
+    properties:
+      attributes:
+        type: object
+        description: >-
+          Fields added to the unit's record and span, redacted as a log record's
+          attributes are. Each value is a string, boolean, integer, number, null,
+          or a list or map of those.
+        # The runtime's own names.
+        properties: { error.type: false }
+        patternProperties: { '^telo\.': false }
+        additionalProperties: { $ref: "#/$defs/AnyValue" }
+    $defs:
+      AnyValue:
+        anyOf:
+          - { type: string }
+          - { type: boolean }
+          - { type: integer }
+          - { type: number }
+          - { type: "null" }
+          - { type: array, items: { $ref: "#/$defs/AnyValue" } }
+          - { type: object, additionalProperties: { $ref: "#/$defs/AnyValue" } }
+outputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false } }
+schema: { type: object, additionalProperties: false }
+---
 # Emitting takes no configuration, so one shared instance is all a consumer needs.
 kind: Self.Emit
 metadata:
@@ -66,3 +112,10 @@ metadata:
   description: >-
     Ready-made instance for writing one log record per call, referenced directly
     instead of declaring one.
+---
+kind: Self.SetUnitAttributes
+metadata:
+  name: setUnitAttributes
+  description: >-
+    Ready-made instance for adding attributes to the current unit of work's
+    record, referenced directly instead of declaring one.

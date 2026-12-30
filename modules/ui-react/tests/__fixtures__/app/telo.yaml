@@ -19,6 +19,11 @@ ports: { http: { env: PORT, default: 0, protocol: http } }
 variables:
   brand: { env: UI_FIXTURE_BRAND, type: string, default: Acme }
   internalNote: { env: UI_FIXTURE_INTERNAL_NOTE, type: string, default: internal-note-not-for-pages }
+logging:
+  sinks:
+    - { kind: Telo.ConsoleSink }
+    # Read by `tests/per-request.yaml`. A literal path: `Telo.FileSink.destination` is not a CEL slot.
+    - { kind: Telo.FileSink, destination: /tmp/telo-ui-react-components.jsonl, flush_interval: 20ms }
 targets:
   - !ref server
 ---

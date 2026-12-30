@@ -1,0 +1,262 @@
+{
+  "name": "Unit.Open",
+  "direction": "controller-to-kernel",
+  "spec": "6. Invocation",
+  "request": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "definitions": {
+      "refIdentity": {
+        "description": "Where an instance was declared: its kind, its name, and the declaration site.",
+        "type": "object",
+        "required": [
+          "kind",
+          "name"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*\\.[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "origin": {
+            "type": "object",
+            "properties": {
+              "module": {
+                "type": "string"
+              },
+              "pointer": {
+                "type": "string",
+                "pattern": "^(/([^/~]|~[01])*)*$"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "description": "Open a unit of work: one piece of work the instance's transport received, before anything runs for it.",
+    "type": "object",
+    "properties": {
+      "instance": {
+        "type": "string",
+        "minLength": 1
+      },
+      "ref": {
+        "$ref": "#/definitions/refIdentity"
+      },
+      "label": {
+        "description": "The name of the unit's span.",
+        "type": "string"
+      },
+      "attributes": {
+        "description": "What is known when the work arrives."
+      },
+      "cancellation": {
+        "description": "The cancellation source the unit's work runs under; absent, the uncancellable root.",
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "additionalProperties": false
+      },
+      "inbound": {
+        "description": "W3C Trace Context headers exactly as they arrived.",
+        "type": "object",
+        "properties": {
+          "traceparent": {
+            "type": "string"
+          },
+          "tracestate": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "traceparent"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "instance",
+      "ref",
+      "label"
+    ],
+    "additionalProperties": false
+  },
+  "response": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "definitions": {
+      "invokeContext": {
+        "description": "The out-of-band second argument of a dispatch. The durable run handle is deliberately absent: it is a live object the kernel carries and never calls.",
+        "type": "object",
+        "required": [
+          "cancellation"
+        ],
+        "properties": {
+          "cancellation": {
+            "type": "object",
+            "required": [
+              "source"
+            ],
+            "properties": {
+              "source": {
+                "type": "string",
+                "minLength": 1
+              },
+              "cancelled": {
+                "type": "boolean"
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          "invocationId": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "parentInvocationId": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "traceId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$"
+          },
+          "zones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/zoneEntry"
+            }
+          },
+          "durablePath": {
+            "type": "string"
+          },
+          "owner": {
+            "description": "The dispatch this context belongs to, as an opaque id the kernel minted for its owner: inherited by every context derived from this one and replaced by the kernel at each dispatch, so a controller forwards it by forwarding its context. A held stream registered with an unknown or closed owner is cancelled at once.",
+            "type": "string",
+            "minLength": 1
+          },
+          "attempt": {
+            "description": "The attempt this context runs under, as the opaque id Attempt.Open answered: inherited by every context derived from this one, so a controller forwards it by forwarding its context. The kernel hands a kind that marks codes `retryable` a context without it, and detached work starts with none.",
+            "type": "string",
+            "minLength": 1
+          },
+          "unit": {
+            "description": "The unit of work this context is part of, by the id `Unit.Open` answered: inherited by every context derived from this one, so a controller forwards it by forwarding its context. A root context, detached work and a service's `run` carry none.",
+            "type": "string",
+            "pattern": "^[0-9a-f]{16}$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "refIdentity": {
+        "description": "Where an instance was declared: its kind, its name, and the declaration site.",
+        "type": "object",
+        "required": [
+          "kind",
+          "name"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*\\.[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "origin": {
+            "type": "object",
+            "properties": {
+              "module": {
+                "type": "string"
+              },
+              "pointer": {
+                "type": "string",
+                "pattern": "^(/([^/~]|~[01])*)*$"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "resourceHandle": {
+        "description": "A live resource instance, by the id the kernel minted for it.",
+        "type": "object",
+        "required": [
+          "id",
+          "ref"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ref": {
+            "$ref": "#/definitions/refIdentity"
+          }
+        },
+        "additionalProperties": false
+      },
+      "zoneEntry": {
+        "description": "One open execution zone — identities and nothing else. `keys` lists the instances it is keyed on: the provider's correlation key first, then each resource its kind enlists, breadth-first; absent or empty is uncorrelated.",
+        "type": "object",
+        "required": [
+          "kind",
+          "provider"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*\\.[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "provider": {
+            "$ref": "#/definitions/resourceHandle"
+          },
+          "keys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/resourceHandle"
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "description": "The unit's id and its context: a root context over the unit's own cancellation carrying the unit and, while tracing is on, its span.",
+    "type": "object",
+    "properties": {
+      "unit": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{16}$"
+      },
+      "context": {
+        "$ref": "#/definitions/invokeContext"
+      }
+    },
+    "required": [
+      "unit",
+      "context"
+    ],
+    "additionalProperties": false
+  },
+  "errors": [],
+  "synchronous": false,
+  "reentrant": false
+}

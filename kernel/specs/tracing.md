@@ -89,16 +89,53 @@ A runtime MUST produce a span for:
 | Every `run` dispatch (a boot target, a `Telo.Sequence` target) | `run <resource name>` | when the dispatch starts |
 | The root Application's boot run | `run <application name>` | before its first target |
 | The Application's startup | `startup <application name>` | at process start (as the host reports it; a kernel started any other way, at its creation) |
+| Every unit of work (`ctx.openUnit`, §2.1) | the unit's `label` | when the unit is opened |
 | A span a controller opens (`ctx.openSpan`) | the `label` it passes, else its `ref.name` | when opened |
 
 The startup span ends when the init loop does. Until `tracing:` resolves a runtime keeps only the start time; with a trace sink attached the span is exported with that real start time, and with none it is never created.
 
-A controller-opened span is how a unit of work that is not a dispatch — an HTTP
-request, an agent's model call — becomes a span. A dispatch the controller then
+A controller-opened span is how work that is neither a dispatch nor a unit — an
+agent's model call, a browser session — becomes a span. A dispatch the controller then
 makes on that span's context nests under it (§4).
 
 A span **finishes** when its dispatch returns or throws, or when the controller
 settles it. Every finished span is handed to every attached sink, once.
+
+Span ids are minted from one counter per process, shared by every kernel in it and by
+the ids of units of work (`logging.md` §7.1), so a trace carried from one kernel into a
+child of the same process never holds two spans of one id.
+
+### 2.1 Units of work
+
+A **unit of work** is one piece of work an inbound transport receives (`logging.md`
+§7.6). Its span is the tracing half of one open / settle pair: the transport states the
+start, the upstream trace, the attributes, the outcome and the error once, and the
+runtime feeds them to the span and to the unit's completion record alike. The span's
+attributes are the completion record's without `telo.unit.*`, redacted the same way; its
+id is the unit's id.
+
+**Who opens one.** Whoever receives a piece of work and hands it to a handler at a slot
+marked `trigger.inbound`, its own or that of something mounted on it, MUST open exactly
+one unit for it, before anything it runs for that piece — admission checks and body
+parsing included — and MUST dispatch all of that piece's work on the unit's context.
+When the same piece is already in a unit (a mount or a guard serving a request), it MUST
+NOT open another. A new message is a new piece, also when it was published inside a
+unit. The mark is necessary and not sufficient: a holder that is handed no piece of work
+(a verifier, a normalizer, a renderer) opens none. Any other kind MAY open units.
+
+A unit's context is a fresh root (`execution-zones.md` §7): it takes nothing from what is
+ambient where the unit is opened.
+
+**Outcome.** The transport states it, by the first rule that matches:
+
+1. `cancelled` — the work was stopped from outside (the peer left, a shutdown, a lost
+   lease) with no earlier failure;
+2. `rejected` — the transport itself refused the work or gave it up, by a code or a
+   status rather than a throw, or answered with its protocol's own failure flag; that
+   code is `error.type`;
+3. what a thrown value means (`outcomeOf`): a cancellation `cancelled`, a suspension
+   `parked`, a structured coded error `rejected`, anything else `failed`;
+4. `ok`.
 
 ## 3. The span record
 
@@ -119,9 +156,17 @@ through it (`ERR_DURABLE_SUSPENDED`), which is neither success nor failure.
 
 **Attributes the runtime sets.** On every dispatch span, `telo.resource.kind`
 and `telo.resource.name`. On a `rejected` or `failed` span, `error.type`: the
-error's code when it has one, else its class name — low-cardinality by
-construction, never its message. On a `cancelled` span,
-`telo.cancellation.reason`. These names are reserved (§5).
+error's non-empty string code, else its class name, else `UnknownError` — low-cardinality
+by construction, never its message. The error read is the failure itself, not the
+runtime's wrap of it: while the error is one a runtime made of an uncoded failure (code
+`ERR_EXECUTION_FAILED`, not an `InvokeError`) and holds a `cause`, the `cause` is read
+instead, within the bound and the cycle guard of an error value's chain (`logging.md`
+§6.3). A wrap with no `cause` gives `ERR_EXECUTION_FAILED`, and no other code is read
+through. So every span above a throw names the same type. This is the rule wherever the
+runtime writes `error.type`: on a span, a log record or a metric point. The outcome is
+never judged by it. On a `cancelled` span,
+`telo.cancellation.reason`. These names are reserved (§5). A unit's span carries the last
+two by the rules of `logging.md` §7.6.
 
 **Declared attributes** come from the dispatch's contract (§5) and from the
 controller that opened a span (its `attributes`, merged with what `settle` adds).
@@ -136,6 +181,9 @@ A dispatch span's parent is the span of the context it was dispatched with — t
 explicit context when the caller passes one, else the ambient one — and its
 trace is that span's trace. With neither, the dispatch roots a new trace.
 
+A unit's span has no parent in the process: it continues a valid `inbound`
+`traceparent` as below, else it roots a new trace.
+
 A controller-opened span's parent is, in order:
 
 1. `inbound` when it carries a valid W3C `traceparent` (with its `tracestate`,
@@ -146,12 +194,7 @@ A controller-opened span's parent is, in order:
    child, and a run opening spans for its sub-steps builds a tree;
 3. none — the span roots a new trace.
 
-An inbound transport opens ONE span per unit of work (a request, a message)
-before anything it runs for that unit — admission checks and body parsing
-included — on `ctx.rootContext()`, which carries no span (`execution-zones.md`
-§7), continuing a valid inbound `traceparent`. It dispatches all of that unit's
-work on the span's context, so each unit is one local root with everything it
-drove beneath it.
+So each unit of work (§2.1) is one local root with everything it drove beneath it.
 
 ### 4.1 Carrying a span onward
 
@@ -254,7 +297,8 @@ pipeline, so a span reaches every log sink the application declared.
 
 The record's message is the span's name, its event name `telo.span`, and its
 trace and span ids are **the span's own** (not the span active when the record is
-written, which is its parent). Its attributes are the span's attributes plus
+written, which is its parent); it belongs to no unit of work, so it carries no
+`telo.unit.id`. Its attributes are the span's attributes plus
 `telo.span.outcome`, `telo.span.start_time` (RFC 3339), `telo.span.duration_ms`
 and, below a root, `telo.span.parent_span_id`. The record passes the logging
 pipeline's threshold like any other: a root level above the sink's `level`

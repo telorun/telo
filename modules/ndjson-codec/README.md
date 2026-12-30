@@ -14,6 +14,14 @@ NDJSON codec — JSON-record stream ↔ byte iterables. The encoder produces one
 | --- | --- |
 | `Ndjson.Encoder` | Encode an async iterable of JSON records into NDJSON bytes. |
 
+## When the stream fails
+
+A failing input stream ends with a frame `{"type":"error","error":{"message":"…"}}` (with
+`code` when the failure carries a Telo code) and the response completes normally, so the
+encoder also logs it at `error`. Once the encoder's own call is cancelled — a client that
+left — the failure is part of the teardown and nothing is logged; a cancellation that
+reaches the stream from elsewhere is logged as any failure.
+
 ## Example
 
 ```yaml

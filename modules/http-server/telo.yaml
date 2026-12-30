@@ -22,6 +22,8 @@ restrictions:
     reason: Http.Server serves a socket the host process supplies through ctx.claimListener, which kernels before this release lack.
   - requires: { telo: ">=0.142.0" }
     reason: Http.Server resolves each request's time zone through ctx.resolveTimeZone, which kernels before this release lack.
+  - requires: { telo: ">=unreleased" }
+    reason: Http.Server opens each request's unit of work through ctx.openUnit and binds a reply's stream through ctx.bindStream, which kernels before this release lack.
 lang: en
 imports:
   # Every returns:/catches: slot anchors at HttpDispatch.Outcomes/$defs/{Returns,Catches}.

@@ -1,9 +1,15 @@
 import {
+  errorTypeOf,
+  InvokeError,
   isCancellationError,
   isInvokeError,
+  outcomeOf,
+  SEVERITY,
   type InvokeContext,
   type Logger,
   type OpenSpan,
+  type OpenUnit,
+  type SpanOutcome,
 } from "@telorun/sdk";
 import { decodeBroadcastPayload } from "./broadcast-payload.js";
 import { topicMatches } from "./topic-grammar.js";
@@ -25,11 +31,28 @@ export interface BroadcastFailure {
   readonly data?: unknown;
 }
 
+/** A subscription's unit of work: a delivery, an unreadable payload, a handled gap. */
+export interface SubscriptionUnit extends OpenUnit {
+  /** Release what the unit's context holds, once nothing more runs on it. */
+  release(): void;
+}
+
+/** The unit labels, each with the completion record it writes. */
+const RECORDS = {
+  deliver: { eventName: "broadcast.delivery", ok: "Message handled", failed: "Delivery failed" },
+  receive: { eventName: "broadcast.delivery", ok: "Message handled", failed: "Delivery failed" },
+  gap: { eventName: "broadcast.gap", ok: "Gap handled", failed: "Gap handling failed" },
+} as const;
+
+export type UnitLabel = keyof typeof RECORDS;
+
 export interface SubscriptionHost {
   readonly log: Logger;
   /** The message a decoded payload holds, held to the channel's `messageType`. */
   validate(message: unknown): { ok: true; message: unknown } | { ok: false; reason: string };
-  openSpan(label: string, attributes: Record<string, unknown>): Promise<OpenSpan>;
+  openUnit(label: UnitLabel, attributes: Record<string, unknown>): Promise<SubscriptionUnit>;
+  /** The span `onError` runs under, beneath its delivery's. */
+  openErrorSpan(base: InvokeContext, attributes: Record<string, unknown>): Promise<OpenSpan>;
   runHandler(topic: string | null, message: unknown, invokeCtx: InvokeContext): Promise<unknown>;
   /** Absent when the manifest wrote no `onError`. */
   runOnError?(
@@ -117,9 +140,9 @@ export class SubscriptionLoop {
       return;
     }
     this.track(
-      this.guarded("gap", { "telo.broadcast.gap": reason }, (ctx) => run(reason, ctx)).then((failure) => {
-        if (failure) this.logHookFailure("onGap", failure);
-      }),
+      this.asUnit("gap", { "telo.broadcast.gap": reason }, (ctx) => run(reason, ctx)).catch(
+        (err: unknown) => this.unexpected(err),
+      ),
     );
   }
 
@@ -151,61 +174,95 @@ export class SubscriptionLoop {
 
   private async deliver(entry: Entry): Promise<void> {
     const attributes = entry.topic === null ? {} : { "telo.broadcast.topic": entry.topic };
+    const failed = (failure: BroadcastFailure, ctx: InvokeContext) =>
+      this.reportFailure(failure, entry.topic, entry.message, ctx);
     if (entry.kind === "invalid") {
-      const failure: BroadcastFailure = { code: ERR_BROADCAST_MESSAGE_INVALID, message: entry.reason };
-      const span = await this.host.openSpan("receive", attributes);
-      await span.settle("failed", { attributes: { "error.type": failure.code } });
-      await this.reportFailure(failure, entry.topic, entry.message);
+      await this.asUnit(
+        "receive",
+        attributes,
+        async () => {
+          throw new InvokeError(ERR_BROADCAST_MESSAGE_INVALID, entry.reason);
+        },
+        failed,
+      );
       return;
     }
-    const failure = await this.guarded("deliver", attributes, (ctx) =>
-      this.host.runHandler(entry.topic, entry.message, ctx),
+    await this.asUnit(
+      "deliver",
+      attributes,
+      (ctx) => this.host.runHandler(entry.topic, entry.message, ctx),
+      failed,
     );
-    if (failure) await this.reportFailure(failure, entry.topic, entry.message);
   }
 
-  /** Run `work` under a span — recorded as failed when it throws — and return the
-   *  failure rather than throwing. */
-  private async guarded(
-    label: string,
+  /**
+   * Run `work` as one unit and settle its record, `error` when it fails. What `onFailure`
+   * does with a failure runs after the record, on the unit's context, so a hook that
+   * hangs never hides it.
+   */
+  private async asUnit(
+    label: UnitLabel,
     attributes: Record<string, unknown>,
     work: (ctx: InvokeContext) => Promise<unknown>,
-  ): Promise<BroadcastFailure | undefined> {
+    onFailure?: (failure: BroadcastFailure, ctx: InvokeContext) => Promise<void>,
+  ): Promise<void> {
+    const unit = await this.host.openUnit(label, attributes);
+    try {
+      let outcome: SpanOutcome = "ok";
+      let thrown: { error: unknown } | undefined;
+      try {
+        await work(unit.context);
+      } catch (err) {
+        if (isCancellationError(err) && this.stopped) {
+          outcome = "cancelled";
+        } else {
+          outcome = outcomeOf(err);
+          thrown = { error: err };
+        }
+      }
+      const broken = outcome === "rejected" || outcome === "failed";
+      const record = RECORDS[label];
+      await unit.settle(outcome, {
+        error: thrown?.error,
+        completionRecord: {
+          severity: broken ? SEVERITY.error : SEVERITY.debug,
+          message: outcome === "ok" ? record.ok : broken ? record.failed : "Delivery stopped",
+          eventName: record.eventName,
+        },
+      });
+      if (thrown) await onFailure?.(failureOf(thrown.error), unit.context);
+    } finally {
+      unit.release();
+    }
+  }
+
+  /** Run `onError` and wait for it, under a span of its own beneath the delivery's. */
+  private async reportFailure(
+    failure: BroadcastFailure,
+    topic: string | null,
+    message: unknown,
+    base: InvokeContext,
+  ): Promise<void> {
+    const run = this.host.runOnError;
+    if (!run) return;
     let span: OpenSpan | undefined;
     try {
-      span = await this.host.openSpan(label, attributes);
-      await work(span.context);
+      span = await this.host.openErrorSpan(base, { "telo.broadcast.error.code": failure.code });
+      await run(failure, topic, message, span.context);
       await span.settle("ok");
-      return undefined;
     } catch (err) {
       if (isCancellationError(err) && this.stopped) {
         await span?.settle("cancelled");
-        return undefined;
+        return;
       }
-      const failure = failureOf(err);
-      await span?.settle("failed", { attributes: { "error.type": failure.code } });
-      return failure;
+      await span?.settle(outcomeOf(err), { attributes: { "error.type": errorTypeOf(err) } });
+      const hook = failureOf(err);
+      this.host.log.error(
+        `${this.label}: onError failed [${hook.code}] — ${hook.message}`,
+        { "telo.broadcast.error.code": hook.code },
+        { context: span?.context ?? base },
+      );
     }
-  }
-
-  /** Log the failure at error level with its code, then run `onError` and wait for it. */
-  private async reportFailure(failure: BroadcastFailure, topic: string | null, message: unknown): Promise<void> {
-    this.host.log.error(`${this.label}: [${failure.code}] ${failure.message}`, {
-      "telo.broadcast.error.code": failure.code,
-      ...(topic === null ? {} : { "telo.broadcast.topic": topic }),
-    });
-    const run = this.host.runOnError;
-    if (!run) return;
-    const hook = await this.guarded("error", { "telo.broadcast.error.code": failure.code }, (ctx) =>
-      run(failure, topic, message, ctx),
-    );
-    if (hook) this.logHookFailure("onError", hook);
-  }
-
-  private logHookFailure(hook: "onGap" | "onError", failure: BroadcastFailure): void {
-    this.host.log.error(`${this.label}: ${hook} failed [${failure.code}] — ${failure.message}`, {
-      "telo.broadcast.error.code": failure.code,
-    });
   }
 
   private unexpected(err: unknown): void {

@@ -1,0 +1,14 @@
+units:
+  modules/http-dispatch: Added
+body: >-
+  A streamed reply that fails is reported on the request, also behind an SSE or NDJSON
+  encoder.
+
+  - Breaking: `dispatchReturns` takes the request's trace (`context`, `reject`) before
+  `streamError`.
+
+  - Breaking: `ResponseSink.stream` drops `onError` and rejects when the body is not
+  delivered.
+
+  - `RequestTrace.reject` takes `{ unclaimed: true }` for a failure nothing had an
+  answer for.

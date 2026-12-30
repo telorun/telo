@@ -285,6 +285,10 @@ Telo reserves the **`telo.*`** namespace:
 | `telo.resource.id` | Full hierarchical id. |
 | `telo.module` | Module scope. |
 | `telo.capability` | `invoke` \| `run` \| `provide` \| `request`, when emitted inside a dispatch. |
+| `telo.unit.id` | The unit of work the record belongs to (§7.6): 16 lowercase hex characters. |
+| `telo.unit.outcome` | On a completion record: `ok` \| `rejected` \| `failed` \| `cancelled` \| `parked`. |
+| `telo.unit.duration` | On a completion record: seconds, as a double. |
+| `telo.cancellation.reason` | On a `cancelled` completion record whose unit's own cancellation fired: why. |
 
 Modules MUST NOT invent keys under an existing OTel namespace. Third-party keys
 SHOULD use a reverse-domain prefix.
@@ -342,7 +346,9 @@ mint span id `1`. Runtimes MUST therefore XOR the counter with an 8-byte
 per-process random salt minted once at startup, and emit that. This costs a
 single XOR, preserves the cheap counter internally, and keeps ids unique within a
 trace. Span ids carry no randomness *requirement* of their own (unlike trace ids
-under W3C Level 2), so a salted counter is sufficient.
+under W3C Level 2), so a salted counter is sufficient. The counter is the process's
+as the salt is: a process running several kernels MUST mint every span and unit id
+(§7.6) from one, or two of them export equal ids.
 
 Zero-padding is called out explicitly because it is a live bug class, not a
 formality. In Rust, `opentelemetry`'s `LowerHex` impl for `TraceId` delegates to
@@ -367,6 +373,11 @@ language-local (Node `AsyncLocalStorage`, Go `context.Context`, Rust span stack)
 and is explicitly not specified; only the on-record encoding is normative.
 
 When no span is active, all three fields are omitted.
+
+A logging call MAY name the invocation context its record is about (§8.1's
+`context`). That context then decides the record's trace and span ids and its unit of
+work (§7.6) **together**: one carrying no span yields no trace ids, never the ambient
+ones, since a line naming two pieces of work names neither.
 
 ### 7.3 Resource identity
 
@@ -411,6 +422,62 @@ it themselves until Level 2 reaches Recommendation, and MUST zero bits 2–7 on
 outgoing requests. Requiring bit 1 to be zero — the Level 1 reading — would make
 a conforming runtime corrupt Level 2 traces it merely forwards.
 
+### 7.6 Units of work
+
+A **unit of work** is one piece of work an inbound transport receives: a request, a
+message, a tick, an action. The transport opens it and settles it
+(`ctx.openUnit`, the protocol's `Unit.Open` / `Unit.Settle`); who must open one is
+[tracing.md](./tracing.md) §2.1. A runtime implements this section whether tracing is
+on or off.
+
+**The id.** A unit's id is minted from the span ids' one counter (§7.1) and rendered as
+one; a unit that is traced has its span's id. It rides the invocation context, so every
+dispatch made on a context derived from the unit's is in the unit. A dispatch given a
+context reads the unit from that context alone and MUST NOT fill it in from the ambient
+one. A root context, detached work and a service's `run()` are in no unit.
+
+**Which records carry it.** A record MUST carry `telo.unit.id` when the context it
+belongs to is in a unit: the one its logging call names, else the ambient dispatch's.
+The unit may have settled already — what a cancelled handler logs afterwards still names
+it. The runtime adds the attribute after §6.3's limits, which never drop it. A record
+that states its own span's ids (`Telo.LogTraceSink`'s, tracing.md §6.2) carries none.
+Records are written the moment they are logged; nothing is held until the unit ends.
+
+**The completion record.** The settle writes ONE record of how the unit ended, with the
+severity, the message and the `event_name` the transport states, unless the transport
+states that its own level setting quiets it. A runtime MUST judge it as any record the
+opening instance logs — threshold, redaction, sampling, each sink's level — and MUST
+have written it when the settle call returns, before anything it waits for. A second
+settle does nothing. A settle MUST NOT fail because a sink did.
+
+Its attributes are, a later one replacing an earlier one of the same name:
+
+1. the ones the unit was opened with;
+2. the ones set while it was open (`ctx.setUnitAttributes`, `Unit.SetAttributes`);
+3. the ones the settle states;
+4. the runtime's: `telo.unit.id`, `telo.unit.outcome`, `telo.unit.duration` (the host's
+   real time, as the record's timestamp and the span's are), `error.type` on a
+   `rejected` or `failed` unit — the settle's own value, else the deciding error's type by
+   the rule of [tracing.md](./tracing.md) §3, which reads the failure beneath the
+   runtime's `ERR_EXECUTION_FAILED` wrap — and `telo.cancellation.reason` on a `cancelled` unit whose own
+   cancellation fired.
+
+The settle's error is the record's `error` as it was given: a wrap stays the wrap, with
+its frames, and the failure `error.type` names is its `cause`. The unit's span carries the same map but
+`telo.unit.*`, which its own fields already say, from the same single pass: §6.3's
+limits and the opening instance's redaction (§14) are applied to the merged map once,
+and what comes out is on both signals, with the completion record quieted or below
+its threshold too. Where the count is over the limit, the transport's own attributes are
+kept before the ones set while the unit was open.
+
+**Setting attributes.** Each value set while the unit is open MUST first pass the
+redaction of the instance that set it. `error.type` and every name beginning `telo.` are
+refused with `ERR_INVALID_VALUE`, in a unit or not. Setting attributes on a context in
+no open unit does nothing.
+
+**Polyglot debt.** The Rust SDK has no unit call: a Rust controller can neither open a
+unit nor set attributes on one, and the Rust kernel mints no unit id.
+
 ---
 
 ## 8. The Logger API
@@ -426,7 +493,8 @@ with(attrs)                      -> Logger      // child with bound attributes
 flush()                          -> future/void
 ```
 
-Plus convenience methods for the six named levels (§5.1).
+`log` also takes, beside the attributes, the record's `error`, its `event_name` and the
+invocation `context` it is about (§7.2, §7.6). Plus convenience methods for the six named levels (§5.1).
 
 ### 8.2 `enabled` is mandatory
 
@@ -1439,7 +1507,8 @@ effect.
 
 **Correlation** — ids are lowercase hex of exactly 32/16 chars; all-zero ids are
 omitted; span context attaches automatically; `span_id` never appears without
-`trace_id`.
+`trace_id`; one context decides a record's unit of work and span ids together; a unit's
+completion record is written once, at its settle, from the map its span carries.
 
 **API** — exposes `enabled`; `enabled` neither blocks nor throws; `log` never
 throws; child loggers merge with record-wins precedence.
@@ -1543,6 +1612,24 @@ Every runtime MUST pass these:
     sink the flush is initiated but not awaited, and `log()` does not block.
 18. **Encoding golden files** — a fixed record encodes byte-identically under
     `json` across all runtimes.
+19. **Unit identity** — the records of two units open at once each carry their own
+    `telo.unit.id`, a dispatch included that names no context; work detached inside a
+    unit, and a service started inside one, log none. With tracing on, a unit's id is
+    its `span_id`; two kernels of one process share no span or unit id.
+20. **A record's one context** — inside a traced unit, a record naming a context with no
+    unit and no span carries neither `telo.unit.id` nor trace ids; one naming another
+    unit's context carries that unit's three. Executed against
+    `sdk/controller-protocol/vectors/sequences.json`'s `records` rows, where a message
+    naming no context belongs to no call.
+21. **Completion record** — written when the settle call returns and once however often
+    it is called; opening, set and settle attributes merge in that order; `error.type`
+    and `telo.cancellation.reason` as §7.6 states them; a sink that throws fails no
+    settle.
+22. **Unit redaction** — a secret and a redaction path of the opening instance, and of
+    the instance that set the value, each read as the censor on the completion record
+    and on the span, and on the span alone when the record is quieted.
+23. **Unit attributes refused or ignored** — `error.type` and a `telo.*` name are
+    `ERR_INVALID_VALUE`; a context in no unit, or in a settled one, changes nothing.
 
 Test vector 18 is the strongest cross-language guarantee and SHOULD be maintained
 as shared fixture data rather than reimplemented per language.

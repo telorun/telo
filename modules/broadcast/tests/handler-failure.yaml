@@ -5,8 +5,8 @@ metadata:
   description: |
     A handler failing on one message never stops the subscription: `onError`
     runs with the failure's code and the message that caused it, and the next
-    message is still handled. The failure is logged at error level with its
-    code.
+    message is still handled. The failed delivery writes its
+    `broadcast.delivery` record at error level with its code.
 logging:
   level: info
   sinks:
@@ -86,8 +86,8 @@ steps:
     value: !cel >-
       steps.after.result.content.substring(steps.before.result.content.size())
       .split("\n")
-      .filter(line, line.contains('"telo.broadcast.error.code"'))
-      .map(line, parseJson(line).attributes['telo.broadcast.error.code'])
+      .filter(line, line.contains('"event_name":"broadcast.delivery"') && line.contains('"level":"ERROR"'))
+      .map(line, parseJson(line).attributes['error.type'])
   - name: assertLogged
     invoke: { kind: Assert.Equals }
     inputs: { actual: !cel "steps.loggedCodes.result", expected: [ERR_ODD] }

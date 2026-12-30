@@ -348,6 +348,40 @@ ctx.clock.schedule(intervalMs, () => void this.sweep(), { background: true });
 A hold (`acquireHold()`) is the other half: it says the application is not
 finished — a Service takes one while it runs — and keeps nothing alive itself.
 
+## Receiving work
+
+A controller that receives work from outside — a request, a message, a tick — and hands it to a handler at a `trigger.inbound` slot opens **one unit of work** for each piece, before anything it runs for it. The unit gives the piece an id that every line logged while it is handled carries, one completion record, and, while tracing is on, a span.
+
+```ts
+const unit = await ctx.openUnit({
+  ref: { kind: ctx.self.ref.kind, name: resource.metadata.name },
+  label: "orders.created receive",
+  attributes: { "acme.queue": "orders.created" },
+  cancellation: source,
+});
+let thrown: unknown;
+try {
+  await handler(inputs, unit.context);
+} catch (error) {
+  thrown = error;
+}
+await unit.settle(thrown === undefined ? "ok" : outcomeOf(thrown), {
+  error: thrown,
+  completionRecord: {
+    severity: thrown === undefined ? SEVERITY.debug : SEVERITY.error,
+    message: thrown === undefined ? "Message handled" : "Message failed",
+    eventName: "acme.listener.message",
+  },
+});
+```
+
+- **Dispatch on `unit.context`.** It is a fresh root: nothing ambient where you opened the unit comes with it.
+- **The completion record is yours**: its severity, message and `eventName`. Pass `completionRecord: null` when your own level setting quiets it. The runtime adds `telo.unit.id`, `telo.unit.outcome`, `telo.unit.duration` and `error.type`, so pass the caught error as `error` and give `error.type` only for a code of your own.
+- **A piece already in a unit gets no second one** — a mount serving a request adds to the request's with `ctx.setUnitAttributes(context, attributes)`. A mount that answers a failure itself reports it with the request scope's `reject(error)`, whatever status it sends, adding `{ unclaimed: true }` when it had no deliberate answer and answered it as a crash.
+- **A line written from a timer or a late callback** names its unit only when you say so: `ctx.log.warn(message, attributes, { context: unit.context })`.
+- **A stream you drain for a unit** is bound with `ctx.bindStream(unit.context, stream)`, so what its body logs names the unit.
+- **Whatever outlives the call that starts it** — a background loop, a server, a child process — starts inside `ctx.runDetached(async () => …)`. Started any other way, its later lines name the request that happened to start it.
+
 ## Step 3 — wire the build
 
 The controller ships as a bundle inside the module artifact, so the `nodejs/`

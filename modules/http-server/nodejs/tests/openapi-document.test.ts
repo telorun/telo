@@ -15,6 +15,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { create as createApi } from "../src/http-api-controller.js";
 import { create as createReference } from "../src/http-reference-controller.js";
 import { create as createServer } from "../src/http-server-controller.js";
+import { recordingUnits } from "./recording-units.js";
 
 /**
  * The generated OpenAPI documents are 3.2.0 and validate against the official
@@ -73,7 +74,7 @@ function context(hosts: Record<string, string>, listenPort: number) {
     validateSchema: () => {},
     createCancellationSource: () => createCancellationSource(new ManualClock(0)),
     rootContext: (opts?: { cancellation?: CancellationSource }) => opts!.cancellation!.context,
-    openSpan: async (base: InvokeContext) => ({ context: base, settle: async () => {} }),
+    ...recordingUnits(),
     invoke: async () => ({}),
     invokeResolved: async () => ({}),
     resolveControllerFile: async () => new URL("./__fixtures__/openapi-3.2-schema-2025-09-17.json", import.meta.url).href,

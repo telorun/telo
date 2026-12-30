@@ -75,12 +75,12 @@ interface App {
     bodyLimit: number;
     preParsing: (request: Request, reply: unknown, payload: Readable, done: (error: Error | null, payload?: Readable) => void) => void;
     errorHandler: (error: Error & { statusCode?: number; code?: string }, request: Request, reply: Reply) => void;
-    handler: (request: Request, reply: Reply) => Promise<void>;
+    handler: (request: Request, reply: Reply) => Promise<Reply>;
   }): void;
 }
 
 interface RequestScope {
-  forRequest(request: unknown): { context: InvokeContext };
+  forRequest(request: unknown): { context: InvokeContext; reject(error: unknown, options?: { unclaimed?: boolean }): void };
 }
 
 export class HttpEndpoint {
@@ -101,7 +101,7 @@ export class HttpEndpoint {
   }
 
   /** Mount contract, as `Http.Server` drives it: routes are declared on the mount's own scope. */
-  register(app: App, prefix: string, requestScope: RequestScope | undefined): void {
+  register(app: App, prefix: string, requestScope: RequestScope): void {
     const base = prefix.endsWith("/") ? prefix.slice(0, -1) : prefix;
     for (const type of PROTOBUF_TYPES) if (app.hasContentTypeParser(type)) app.removeContentTypeParser(type);
     app.addContentTypeParser(PROTOBUF_TYPES, { parseAs: "buffer" }, (_request, body, done) => done(null, body));
@@ -110,23 +110,23 @@ export class HttpEndpoint {
       url: `${base}/v1/metrics`,
       bodyLimit: this.#maxBodyBytes,
       preParsing: gunzipped,
-      errorHandler: (error, request, reply) => this.#refuse(error, request, reply),
+      errorHandler: (error, request, reply) => this.#refuse(error, request, reply, requestScope),
       handler: (request, reply) => this.#receive(request, reply, requestScope),
     });
   }
 
-  async #receive(request: Request, reply: Reply, requestScope: RequestScope | undefined): Promise<void> {
+  async #receive(request: Request, reply: Reply, requestScope: RequestScope): Promise<Reply> {
     const encoding = encodingOf(request);
     let requests: IngestRequest[];
     try {
       requests = encoding === "protobuf" ? decodeMetricsProtobuf(request.body as Buffer) : decodeMetricsJson(request.body);
     } catch (error) {
       if (!(error instanceof OtlpDecodeError)) throw error;
-      this.#answer(reply, encoding, 400, statusBody(encoding, RPC_INVALID_ARGUMENT, error.message));
-      return;
+      requestScope.forRequest(request).reject(error);
+      return this.#answer(reply, encoding, 400, statusBody(encoding, RPC_INVALID_ARGUMENT, error.message));
     }
 
-    const invokeCtx = requestScope?.forRequest(request).context;
+    const invokeCtx = requestScope.forRequest(request).context;
     const total: IngestOutcome = { accepted: 0, duplicates: 0, rejected: [] };
     try {
       const store = this.#store();
@@ -138,17 +138,16 @@ export class HttpEndpoint {
       }
     } catch (error) {
       if (isCancellationError(error)) throw error;
+      requestScope.forRequest(request).reject(error);
       const reason = error instanceof Error ? error.message : String(error);
-      this.ctx.log.warn(`${this.label()}: the store failed, asking the sender to retry: ${reason}`);
       reply.header("retry-after", String(RETRY_AFTER_SECONDS));
-      this.#answer(reply, encoding, 503, statusBody(encoding, RPC_UNAVAILABLE, `the metric store is unavailable: ${reason}`));
-      return;
+      return this.#answer(reply, encoding, 503, statusBody(encoding, RPC_UNAVAILABLE, `the metric store is unavailable: ${reason}`));
     }
 
     const rejected = total.rejected.reduce((n, series) => n + series.points, 0);
-    if (rejected > 0) this.ctx.log.warn(`${this.label()}: ${rejected} data points were over the store's series limit`);
+    if (rejected > 0) this.ctx.log.warn(`${this.label()}: ${rejected} data points were over the store's series limit`, undefined, { context: invokeCtx });
     const names = [...new Set(total.rejected.map((series) => series.name))].slice(0, 5).join(", ");
-    this.#answer(
+    return this.#answer(
       reply,
       encoding,
       200,
@@ -157,8 +156,15 @@ export class HttpEndpoint {
   }
 
   /** Errors raised before the handler: a body past its limit, a content type no parser reads, a bad gzip stream. */
-  #refuse(error: Error & { statusCode?: number; code?: string }, request: Request, reply: Reply): void {
+  #refuse(
+    error: Error & { statusCode?: number; code?: string },
+    request: Request,
+    reply: Reply,
+    requestScope: RequestScope,
+  ): void {
     const encoding = encodingOf(request);
+    const claimed = error.code === "FST_ERR_CTP_BODY_TOO_LARGE" || (error.statusCode !== undefined && error.statusCode >= 400 && error.statusCode < 500);
+    requestScope.forRequest(request).reject(error, { unclaimed: !claimed });
     if (error.code === "FST_ERR_CTP_BODY_TOO_LARGE") {
       this.#answer(reply, encoding, 413, statusBody(encoding, RPC_RESOURCE_EXHAUSTED, `the request body exceeds maxBodyBytes (${this.#maxBodyBytes})`));
       return;
@@ -168,12 +174,11 @@ export class HttpEndpoint {
       this.#answer(reply, encoding, status, statusBody(encoding, RPC_INVALID_ARGUMENT, error.message));
       return;
     }
-    this.ctx.log.error(`${this.label()}: ${error.message}`);
     this.#answer(reply, encoding, 500, statusBody(encoding, RPC_INTERNAL, "the endpoint failed to process the request"));
   }
 
-  #answer(reply: Reply, encoding: Encoding, status: number, body: Buffer): void {
-    reply.code(status).header("content-type", CONTENT_TYPE[encoding]).send(body);
+  #answer(reply: Reply, encoding: Encoding, status: number, body: Buffer): Reply {
+    return reply.code(status).header("content-type", CONTENT_TYPE[encoding]).send(body);
   }
 
   #store(): MetricsStore {

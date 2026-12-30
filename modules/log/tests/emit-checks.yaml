@@ -3,12 +3,14 @@ metadata:
   name: LogEmitChecks
   version: 1.0.0
   description: |
-    The input contract is checked statically: a level outside the six names and
-    a key the contract does not declare are both refused by `telo check`.
+    The input contracts are checked statically: a level outside the six names, a key
+    the contract does not declare and an attribute name the runtime sets are each
+    refused by `telo check`.
 imports: { Assert: ../../assert }
 targets:
   - !ref testUnknownLevel
   - !ref testUnknownInputKey
+  - !ref testReservedName
 ---
 kind: Assert.Manifest
 metadata: { name: testUnknownLevel }
@@ -24,3 +26,11 @@ source: ./__fixtures__/unknown-input-key.yaml
 expect:
   errors:
     - { code: CONTRACT_INPUTS_MISMATCH, message: "'attrs' is not allowed" }
+---
+kind: Assert.Manifest
+metadata: { name: testReservedName }
+source: ./__fixtures__/reserved-name/telo.yaml
+expect:
+  errors:
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "/attributes/telo.unit.id is not allowed here" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "/attributes/error.type is not allowed here" }

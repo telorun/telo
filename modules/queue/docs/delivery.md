@@ -163,9 +163,32 @@ consumes them.
 | The stored body does not have the `messageType` | The message is dead at once with `ERR_QUEUE_MESSAGE_INVALID`; the handler is never run, and `onDead` runs with `message: null`. |
 | The queue's storage fails | The worker keeps running, backs its claims off (250ms doubling to 30s), and recovers on its own. |
 
-Every dead-lettering writes one structured `warn` log record carrying
-`telo.queue.message.id`, `telo.queue.delivery.attempt` and the failure's code as
-`error.type`.
+## One record per delivery
+
+Each delivery, `onDead` included, is one unit of work and writes one
+`queue.delivery` record when it ends. It carries `telo.queue.message.id`,
+`telo.queue.delivery.attempt`, what the handler added with
+`Log.setUnitAttributes`, `telo.unit.id`, `telo.unit.outcome`,
+`telo.unit.duration`, `error.type` on a `rejected` or `failed` delivery, the
+failure itself as the record's `err`, and `telo.queue.delivery.disposition`.
+Every line logged during the delivery carries the same `telo.unit.id`.
+
+| How the delivery ended | Outcome | Severity | `disposition` |
+| --- | --- | --- | --- |
+| The handler returned | `ok` | `debug` | `completed`, or `deferred` when handed back by `defer` |
+| Lease lost or not renewable, message cancelled, shutdown | `cancelled` | `debug` | none |
+| The attempt failed and will be retried | by the failure: `rejected` for a coded one (`ERR_QUEUE_TIMEOUT` among them), `failed` for an uncoded one | `warn` | `retried` |
+| Dead-lettered | by the failure that ended the message | `warn` | `dead` |
+| `onDead` failed or timed out | by the `onDead` failure | `warn` | `dying` |
+| Delivering failed unexpectedly | by the failure | `error` | none |
+
+`disposition` states only what the storage confirmed: when the storage call
+fails it is absent, a separate record reports the failure, and a message that
+could not be marked dead reads "Attempt failed; it will be retried". A message
+claimed while the worker was stopping is handed back without running anything,
+so it is no unit and writes no `queue.delivery` record. A `Queue.Drain`'s four
+counts equal its records grouped by disposition; lines the drain call logs
+itself belong to its caller's unit.
 
 ## Deferring
 
@@ -247,7 +270,8 @@ group wait rather than overtake it.
 
 ## Tracing
 
-Each delivery is its own span, opened in a fresh root context, carrying
-`telo.queue.message.id` and `telo.queue.delivery.attempt`. When the message was
-enqueued while tracing was on, the span continues that trace: the delivery is a
-child of the span that enqueued it.
+Each delivery is its own span, named `<worker> deliver`, opened in a fresh root
+context. Its `span_id` is the record's `telo.unit.id`, its attributes are the
+record's (the `telo.unit.*` ones aside) and its outcome the record's. When the
+message was enqueued while tracing was on, the span continues that trace: the
+delivery is a child of the span that enqueued it.

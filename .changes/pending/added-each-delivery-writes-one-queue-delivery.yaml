@@ -1,0 +1,4 @@
+units:
+  modules/queue: Added
+body: Each delivery writes one `queue.delivery` record with
+  `telo.queue.delivery.disposition`, and its log lines carry `telo.unit.id`.

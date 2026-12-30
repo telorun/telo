@@ -11,6 +11,7 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import {
   type InvokeContext,
+  InvokeError,
   isInvokeError,
   type ResourceContext,
   RuntimeError,
@@ -18,6 +19,7 @@ import {
 } from "@telorun/sdk";
 
 import { assertDistinctAcross, type ResolvedHandler } from "./entry-handler.js";
+import { type RequestObserver, type ServedRequest } from "./operation.js";
 import { matchCatch, type ModuleLikeContext } from "./outcome.js";
 import { asPromptsBundle, type McpPromptsBundle } from "./prompts-controller.js";
 import {
@@ -49,6 +51,8 @@ export interface BuildOptions {
   /** The context a call dispatches on, by its JSON-RPC request id: the
    *  context of the transport request that carried it. */
   dispatchContext: (requestId: RequestId) => InvokeContext;
+  /** Told how each request is answered, for its record. */
+  observer: RequestObserver;
   ctx: ResourceContext;
   moduleContext: ModuleLikeContext;
 }
@@ -78,6 +82,41 @@ export function resolveBundles(
   assertDistinctAcross(bundles.resources, "RESOURCES", "resource URI");
   assertDistinctAcross(bundles.prompts, "PROMPTS", "prompt name");
   return bundles;
+}
+
+/** A failure the server answers deliberately, with the error its record holds: what was
+ *  thrown is the protocol's form of it. */
+const claims = new WeakMap<object, unknown>();
+
+function claimed<T extends Error>(thrown: T, recorded: unknown): T {
+  claims.set(thrown, recorded);
+  return thrown;
+}
+
+/** An unknown name or invalid params, under its own code, else its JSON-RPC one. */
+function refused<T extends Error>(thrown: T, code: string | number): T {
+  return claimed(thrown, new InvokeError(String(code), thrown.message));
+}
+
+/** `handler`, its answer and its failure reported to the request's observer. */
+function observed<Request, Extra extends { requestId: RequestId }, Result>(
+  { observer }: BuildOptions,
+  handler: (request: Request, extra: Extra, served: ServedRequest) => Promise<Result>,
+): (request: Request, extra: Extra) => Promise<Result> {
+  return async (request, extra) => {
+    const served = observer.serving(extra.requestId);
+    try {
+      const result = await handler(request, extra, served);
+      served.answered();
+      return result;
+    } catch (error) {
+      const recorded = claims.get(error as object);
+      served.failed(
+        recorded === undefined ? { error, claimed: false } : { error: recorded, claimed: true },
+      );
+      throw error;
+    }
+  };
 }
 
 function jsonRpcError(code: number, message: string, data?: unknown): Error {
@@ -120,7 +159,7 @@ async function dispatch(
       message: string;
       data?: unknown;
     };
-    throw jsonRpcError(expanded.code, expanded.message, toPlainJson(expanded.data));
+    throw claimed(jsonRpcError(expanded.code, expanded.message, toPlainJson(expanded.data)), err);
   }
 
   return opts.moduleContext.expandWith(entry.result, { result: handlerResult, request }) as Record<
@@ -166,12 +205,15 @@ function registerTools(server: Server, opts: BuildOptions): void {
     inputSchema: t.argumentsSchema,
   }));
 
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: advertised }));
+  server.setRequestHandler(ListToolsRequestSchema, observed(opts, async () => ({ tools: advertised })));
 
-  server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
+  server.setRequestHandler(CallToolRequestSchema, observed(opts, async (request, extra, served) => {
     const tool = tools.get(request.params.name);
     if (!tool) {
-      throw new RuntimeError("ERR_MCP_UNKNOWN_TOOL", `Mcp: unknown tool '${request.params.name}'`);
+      throw refused(
+        new RuntimeError("ERR_MCP_UNKNOWN_TOOL", `Mcp: unknown tool '${request.params.name}'`),
+        "ERR_MCP_UNKNOWN_TOOL",
+      );
     }
 
     const rendered = await dispatch(
@@ -195,8 +237,15 @@ function registerTools(server: Server, opts: BuildOptions): void {
     }
     // The MCP client is not Telo, so a CEL value in the result (a timestamp in
     // `structuredContent`) is written in its plain encoding, never type-tagged.
+    if (rendered.isError === true) {
+      served.failed({
+        error: new InvokeError("tool_error", `the tool ${tool.name} answered isError`),
+        claimed: true,
+        toolError: true,
+      });
+    }
     return toPlainJson(rendered) as { content: unknown[] };
-  });
+  }));
 }
 
 function registerResources(server: Server, opts: BuildOptions): void {
@@ -214,18 +263,18 @@ function registerResources(server: Server, opts: BuildOptions): void {
     mimeType: e.mimeType,
   });
 
-  server.setRequestHandler(ListResourcesRequestSchema, async () => ({
+  server.setRequestHandler(ListResourcesRequestSchema, observed(opts, async () => ({
     resources: Array.from(fixed.values()).map((e) => ({ uri: e.uri!, ...describe(e) })),
-  }));
+  })));
 
-  server.setRequestHandler(ListResourceTemplatesRequestSchema, async () => ({
+  server.setRequestHandler(ListResourceTemplatesRequestSchema, observed(opts, async () => ({
     resourceTemplates: templated.map((entry) => ({
       uriTemplate: entry.uriTemplate!,
       ...describe(entry),
     })),
-  }));
+  })));
 
-  server.setRequestHandler(ReadResourceRequestSchema, async (request, extra) => {
+  server.setRequestHandler(ReadResourceRequestSchema, observed(opts, async (request, extra) => {
     const uri = request.params.uri;
     let entry = fixed.get(uri);
     let params: Record<string, unknown> = {};
@@ -240,7 +289,10 @@ function registerResources(server: Server, opts: BuildOptions): void {
       }
     }
     if (!entry) {
-      throw jsonRpcError(RESOURCE_NOT_FOUND, `Mcp: resource '${uri}' not found`, { uri });
+      throw refused(
+        jsonRpcError(RESOURCE_NOT_FOUND, `Mcp: resource '${uri}' not found`, { uri }),
+        RESOURCE_NOT_FOUND,
+      );
     }
 
     const rendered = await dispatch(
@@ -263,7 +315,7 @@ function registerResources(server: Server, opts: BuildOptions): void {
     return toPlainJson({ ...rendered, contents: contents.map(standardBase64) }) as {
       contents: never[];
     };
-  });
+  }));
 }
 
 function registerPrompts(server: Server, opts: BuildOptions): void {
@@ -277,19 +329,22 @@ function registerPrompts(server: Server, opts: BuildOptions): void {
     arguments: p.arguments,
   }));
 
-  server.setRequestHandler(ListPromptsRequestSchema, async () => ({ prompts: advertised }));
+  server.setRequestHandler(ListPromptsRequestSchema, observed(opts, async () => ({ prompts: advertised })));
 
-  server.setRequestHandler(GetPromptRequestSchema, async (request, extra) => {
+  server.setRequestHandler(GetPromptRequestSchema, observed(opts, async (request, extra) => {
     const prompt = prompts.get(request.params.name);
     if (!prompt) {
-      throw jsonRpcError(INVALID_PARAMS, `Mcp: unknown prompt '${request.params.name}'`);
+      throw refused(jsonRpcError(INVALID_PARAMS, `Mcp: unknown prompt '${request.params.name}'`), INVALID_PARAMS);
     }
     const args = request.params.arguments ?? {};
     const missing = prompt.arguments.filter((a) => a.required && !Object.hasOwn(args, a.name));
     if (missing.length > 0) {
-      throw jsonRpcError(
+      throw refused(
+        jsonRpcError(
+          INVALID_PARAMS,
+          `Mcp: prompt '${prompt.name}' is missing required argument${missing.length > 1 ? "s" : ""} ${missing.map((a) => `'${a.name}'`).join(", ")}`,
+        ),
         INVALID_PARAMS,
-        `Mcp: prompt '${prompt.name}' is missing required argument${missing.length > 1 ? "s" : ""} ${missing.map((a) => `'${a.name}'`).join(", ")}`,
       );
     }
 
@@ -319,7 +374,7 @@ function registerPrompts(server: Server, opts: BuildOptions): void {
       ...rendered,
       messages: messages.map((m) => ({ ...m, content: standardBase64(m.content) })),
     }) as { messages: never[] };
-  });
+  }));
 }
 
 /** Build a fully-wired SDK Server. For stdio the caller connects this once;

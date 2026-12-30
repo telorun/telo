@@ -559,9 +559,11 @@ declaration; an optional input left unsupplied correlates on nothing.
 `trigger.inbound` registered from *inside* an invocation by something that is
 not a Service. An inbound registrant (HTTP route, MCP tool, timer, queue
 consumer) MUST dispatch its handler with an explicitly-minted root context —
-`rootContext()`, or a cancellation source's context, which is one — never
-`undefined`, so the handler's stack is empty regardless of what was ambient at
-registration. This obligation is what the static checker's hard error on
+`rootContext()`, a cancellation source's context or a unit of work's
+(`openUnit`), which are both one — never `undefined`, so the handler's stack is
+empty regardless of what was ambient at registration. A plain root context, a
+cancellation source's included, is in no unit of work either ([logging.md](./logging.md)
+§7.6): only the unit's own context carries one. This obligation is what the static checker's hard error on
 `trigger.inbound` edges rests on.
 
 **Residue, stated:** work fired outside the runtime's primitives (a bare

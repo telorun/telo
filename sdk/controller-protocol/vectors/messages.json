@@ -884,6 +884,22 @@
       }
     },
     {
+      "message": "Log.Write",
+      "part": "request",
+      "body": {
+        "instance": "listener-1",
+        "severity": 9,
+        "message": "Order parsed",
+        "eventName": "acme.listener.message.parsed",
+        "context": {
+          "cancellation": {
+            "source": "c-12"
+          },
+          "unit": "9c04e1d7a2b35f80"
+        }
+      }
+    },
+    {
       "message": "Manifest.Read",
       "part": "request",
       "body": {
@@ -962,6 +978,24 @@
         "attributes": {
           "acme.channel": "web",
           "acme.retried": false
+        }
+      }
+    },
+    {
+      "message": "Meter.Record",
+      "part": "request",
+      "body": {
+        "instance": "listener-1",
+        "instrument": "m1",
+        "value": 1,
+        "attributes": {
+          "acme.channel": "orders"
+        },
+        "context": {
+          "cancellation": {
+            "source": "c-12"
+          },
+          "unit": "9c04e1d7a2b35f80"
         }
       }
     },
@@ -2101,6 +2135,124 @@
       "body": {
         "timeZone": "Asia/Tokyo"
       }
+    },
+    {
+      "message": "Unit.Open",
+      "part": "request",
+      "body": {
+        "instance": "listener-1",
+        "ref": {
+          "kind": "Acme.Listener",
+          "name": "inbox"
+        },
+        "label": "orders.created receive",
+        "attributes": {
+          "messaging.destination.name": "orders.created"
+        },
+        "cancellation": {
+          "source": "c-12"
+        },
+        "inbound": {
+          "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+        }
+      }
+    },
+    {
+      "message": "Unit.Open",
+      "part": "request",
+      "body": {
+        "instance": "clock-1",
+        "ref": {
+          "kind": "Acme.Clock",
+          "name": "nightly"
+        },
+        "label": "nightly tick"
+      }
+    },
+    {
+      "message": "Unit.Open",
+      "part": "response",
+      "body": {
+        "unit": "9c04e1d7a2b35f80",
+        "context": {
+          "cancellation": {
+            "source": "c-12"
+          },
+          "unit": "9c04e1d7a2b35f80"
+        }
+      }
+    },
+    {
+      "message": "Unit.Open",
+      "part": "response",
+      "body": {
+        "unit": "9c04e1d7a2b35f80",
+        "context": {
+          "cancellation": {
+            "source": "c-12"
+          },
+          "invocationId": 7,
+          "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+          "unit": "9c04e1d7a2b35f80"
+        }
+      }
+    },
+    {
+      "message": "Unit.SetAttributes",
+      "part": "request",
+      "body": {
+        "instance": "listener-1",
+        "context": {
+          "cancellation": {
+            "source": "c-12"
+          },
+          "unit": "9c04e1d7a2b35f80"
+        },
+        "attributes": {
+          "order.id": "ord_881"
+        }
+      }
+    },
+    {
+      "message": "Unit.SetAttributes",
+      "part": "response",
+      "body": {}
+    },
+    {
+      "message": "Unit.Settle",
+      "part": "request",
+      "body": {
+        "instance": "listener-1",
+        "unit": "9c04e1d7a2b35f80",
+        "outcome": "rejected",
+        "error": {
+          "code": "ERR_ORDER_REJECTED",
+          "message": "order total is negative"
+        },
+        "completionRecord": {
+          "severity": 17,
+          "message": "Message failed",
+          "eventName": "acme.listener.message"
+        }
+      }
+    },
+    {
+      "message": "Unit.Settle",
+      "part": "request",
+      "body": {
+        "instance": "listener-1",
+        "unit": "9c04e1d7a2b35f80",
+        "outcome": "ok",
+        "attributes": {
+          "acme.reply.size": 12
+        },
+        "completionRecord": null
+      }
+    },
+    {
+      "message": "Unit.Settle",
+      "part": "response",
+      "body": {}
     },
     {
       "message": "Value.Decode",
@@ -3541,6 +3693,63 @@
         "generation": ""
       },
       "pointer": "/generation"
+    },
+    {
+      "name": "a dispatch whose unit is no 16-digit hex id",
+      "message": "Dispatch.Invoke",
+      "part": "request",
+      "body": {
+        "instance": "h1",
+        "kind": "Acme.Send",
+        "name": "send",
+        "inputs": {},
+        "context": {
+          "cancellation": {
+            "source": "c1"
+          },
+          "unit": "unit-1"
+        }
+      },
+      "pointer": "/context/unit"
+    },
+    {
+      "name": "a unit settled without saying whether it writes a record",
+      "message": "Unit.Settle",
+      "part": "request",
+      "body": {
+        "instance": "listener-1",
+        "unit": "9c04e1d7a2b35f80",
+        "outcome": "ok"
+      },
+      "pointer": ""
+    },
+    {
+      "name": "a completion record of no event",
+      "message": "Unit.Settle",
+      "part": "request",
+      "body": {
+        "instance": "listener-1",
+        "unit": "9c04e1d7a2b35f80",
+        "outcome": "ok",
+        "completionRecord": {
+          "severity": 5,
+          "message": "Message handled"
+        }
+      },
+      "pointer": "/completionRecord"
+    },
+    {
+      "name": "a unit opened with no label",
+      "message": "Unit.Open",
+      "part": "request",
+      "body": {
+        "instance": "listener-1",
+        "ref": {
+          "kind": "Acme.Listener",
+          "name": "inbox"
+        }
+      },
+      "pointer": ""
     }
   ]
 }

@@ -1,0 +1,12 @@
+# A metrics source that crashes on every read, for `request-records.yaml`.
+kind: Telo.Library
+metadata: { name: BrokenSourceFixture, version: 1.0.0 }
+requires: { telo: ">=unreleased" }
+imports: { Metrics: ../../../../metrics }
+exports: { kinds: [Source] }
+---
+kind: Telo.Definition
+metadata: { name: Source }
+extends: Metrics.Source
+controllers: [pkg:telo/local/js?path=./broken-source.mjs#Source]
+schema: { type: object }

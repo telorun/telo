@@ -3,7 +3,10 @@ import type { Clock, Counter, Histogram, ResourceContext, UpDownCounter } from "
 export type ReplayOutcome = "completed" | "diverged" | "failed" | "cancelled";
 
 /** What the engine takes of its host's resource context. */
-export type EngineContext = Pick<ResourceContext, "clock" | "now" | "log" | "controllerMeter" | "openSpan" | "rootContext">;
+export type EngineContext = Pick<
+  ResourceContext,
+  "clock" | "now" | "log" | "controllerMeter" | "openSpan" | "rootContext" | "runDetached"
+>;
 
 export interface ReplaySpan {
   settle(outcome: ReplayOutcome, steps: number): Promise<void>;

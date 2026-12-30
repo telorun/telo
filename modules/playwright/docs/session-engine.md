@@ -44,7 +44,7 @@ to do afterwards.
 | `timeoutMs` | how long one operation may take when it names no `timeout` | 30 seconds |
 
 The engine reads the time, arms its timers, logs, traces and measures through the
-resource context it is given. It runs the journal's expiry pass from its first call.
+resource context it is given. It runs the journal's expiry pass from its first call, detached from that call, so what the pass logs belongs to no request or message.
 
 Sessions with no journal, or opened with `replay: false`, are known to one process
 only: whether their id was opened with other options, or has ended, is judged there, and

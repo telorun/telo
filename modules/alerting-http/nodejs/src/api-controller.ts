@@ -1,6 +1,6 @@
 import { isAlertingManager, matcherMatches, type AlertingManager, type Matcher } from "@telorun/alerting";
 import { resolveInvocableDispatcher, timestampMillis, type ControllerContext, type InvokeContext, type ResourceContext } from "@telorun/sdk";
-import { failureOf, problemOf, Refusal, type Answer } from "./api-answers.js";
+import { failureOf, isClassified, problemOf, Refusal, type Answer } from "./api-answers.js";
 import { fromWireMatcher, MatcherSyntaxError, parseMatchers, toWireMatcher } from "./matcher-syntax.js";
 import { instantText, parseInstant, timestampOf } from "./wire-instants.js";
 
@@ -36,11 +36,15 @@ interface Request {
 }
 
 interface App {
-  route(options: { method: string; url: string; handler: (request: Request, reply: Reply) => Promise<void> }): void;
+  route(options: { method: string; url: string; handler: (request: Request, reply: Reply) => Promise<Reply> }): void;
 }
 
 interface RequestScope {
-  forRequest(request: unknown): { context: InvokeContext; principal: Readonly<Record<string, unknown>> | null };
+  forRequest(request: unknown): {
+    context: InvokeContext;
+    principal: Readonly<Record<string, unknown>> | null;
+    reject(error: unknown, options?: { unclaimed?: boolean }): void;
+  };
 }
 
 interface Call {
@@ -238,7 +242,7 @@ export class Routes {
   }
 
   /** Mount contract, as `Http.Server` drives it: routes are declared on the mount's own scope. */
-  register(app: App, prefix: string, requestScope: RequestScope | undefined): void {
+  register(app: App, prefix: string, requestScope: RequestScope): void {
     const base = prefix.endsWith("/") ? prefix.slice(0, -1) : prefix;
     const serve = (
       method: string,
@@ -252,25 +256,22 @@ export class Routes {
         handler: async (request, reply) => {
           let answer: Answer;
           try {
-            const trace = requestScope?.forRequest(request);
+            const trace = requestScope.forRequest(request);
             const call: Call = {
-              ctx: trace?.context,
-              actor: actorOf(trace?.principal ?? null),
+              ctx: trace.context,
+              actor: actorOf(trace.principal),
               query: new Query(request.query !== null && typeof request.query === "object" ? (request.query as Record<string, unknown>) : {}),
               request,
             };
             answer = await handler(call);
           } catch (error) {
             const failure = failureOf(error);
-            if (failure.status >= 500) this.ctx.log.error(`${this.#label()}: ${failure.message}`);
             answer = refuse(error);
+            requestScope.forRequest(request).reject(error, { unclaimed: !isClassified(error) });
           }
           reply.code(answer.status);
-          if (answer.body === undefined) {
-            reply.send();
-            return;
-          }
-          reply.header("content-type", answer.problem ? "application/problem+json" : "application/json").send(JSON.stringify(answer.body));
+          if (answer.body === undefined) return reply.send();
+          return reply.header("content-type", answer.problem ? "application/problem+json" : "application/json").send(JSON.stringify(answer.body));
         },
       });
     const manager = (error: unknown) => managerAnswerOf(error);
@@ -343,7 +344,8 @@ export class Routes {
     const id = call.request.params.id!;
     const { silences } = await this.#call<{ silences: SilenceRecord[] }>("listSilences", {}, call);
     const found = silences.find((s) => s.id === id);
-    return found ? { status: 200, body: gettableSilence(found) } : { status: 404 };
+    if (!found) throw new Refusal(404, `no silence ${id}`, "SILENCE_NOT_FOUND");
+    return { status: 200, body: gettableSilence(found) };
   }
 
   async #createSilence(call: Call): Promise<Answer> {
@@ -359,7 +361,7 @@ export class Routes {
     if (replaced !== undefined && replaced !== "") {
       const { silences } = await this.#call<{ silences: SilenceRecord[] }>("listSilences", {}, call);
       previous = silences.find((s) => s.id === replaced);
-      if (!previous) return { status: 404 };
+      if (!previous) throw new Refusal(404, `no silence ${replaced}`, "SILENCE_NOT_FOUND");
     }
     const created = await this.#call<{ id: string }>(
       "silence",

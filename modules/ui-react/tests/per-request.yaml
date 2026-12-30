@@ -15,7 +15,7 @@ metadata:
     replaced by an error node — a style that names none the renderer
     knows, whichever the request chooses — with the nodes beside it intact; an
     app-relative image is served from a mount beneath the application's.
-imports: { App: ../../app, HttpClient: ../../http-client, Assert: ../../assert }
+imports: { App: ../../app, HttpClient: ../../http-client, Assert: ../../assert, Fs: ../../fs, Timer: ../../timer }
 targets:
   - !ref test
 ---
@@ -29,6 +29,10 @@ with:
 targets:
   - !ref fixture
 steps:
+  # The fixture appends to a fixed path: what an earlier run wrote is dropped first.
+  - name: resetLog
+    invoke: { kind: Fs.FileWrite }
+    inputs: { path: /tmp/telo-ui-react-components.jsonl, content: "" }
   - name: public
     invoke: { kind: HttpClient.Request }
     inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/admin/_telo/ui/page?path=/variants" }
@@ -191,3 +195,24 @@ steps:
         image: { status: 200, svg: true }
         brandedVisible: { expression: '"Acme" == "Acme"' }
         otherVariableServed: false
+  - name: log
+    invoke: { kind: Fs.File }
+    inputs: { path: /tmp/telo-ui-react-components.jsonl }
+  - name: untilLogged
+    while: !cel "!steps.log.result.content.contains('A component cannot be hosted and is shown as an error')"
+    maxIterations: 500
+    do:
+      - name: pause
+        invoke: { kind: Timer.Delay }
+        inputs: { duration: 20ms, value: {} }
+      - name: log
+        invoke: { kind: Fs.File }
+        inputs: { path: /tmp/telo-ui-react-components.jsonl }
+  # A line written while a document is produced names the request it is produced for.
+  - name: verifyLoggedInItsRequest
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel >-
+        steps.log.result.content.split('\n').filter(l, l.contains('A component cannot be hosted and is shown as an error') && l.endsWith('}'))
+        .all(l, 'telo.unit.id' in parseJson(l).attributes)
+      expected: true

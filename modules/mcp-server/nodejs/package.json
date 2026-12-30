@@ -14,6 +14,7 @@
   },
   "devDependencies": {
     "@telorun/http-dispatch": "workspace:*",
+    "@telorun/kernel": "workspace:*",
     "@telorun/sdk": "workspace:*",
     "@types/node": "^20.0.0",
     "esbuild": "catalog:",

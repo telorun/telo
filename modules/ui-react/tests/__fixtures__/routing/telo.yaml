@@ -11,6 +11,11 @@ imports:
   Features: ./features
   CodeRouter: ../code-router
 ports: { http: { env: PORT, default: 0, protocol: http } }
+logging:
+  sinks:
+    - { kind: Telo.ConsoleSink }
+    # Read by `tests/routing.yaml`. A literal path: `Telo.FileSink.destination` is not a CEL slot.
+    - { kind: Telo.FileSink, destination: /tmp/telo-ui-react-routing.jsonl, flush_interval: 20ms }
 targets:
   - !ref server
 ---

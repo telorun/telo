@@ -404,8 +404,9 @@ identity is checked whether metrics are on or not: a name under the runtime's
 `telo.` prefix, or a name created before with another kind or unit, is
 `ERR_METRIC_INSTRUMENT_CONFLICT`, so a mistake surfaces at creation and not the day
 someone attaches a sink. `Meter.Record` is a notification carrying one measurement
-and its attributes, whose exemplar is taken from the span the kernel has open for
-your instance, as `Log.Write`'s trace context is. Recording is free when nothing is
+and its attributes, whose exemplar is the span its `context` carries. The controller
+end fills `context` with the call being served, as it does for `Log.Write`; a message
+without one belongs to no call. Recording is free when nothing is
 exported: the kernel tells your session with `Meter.Enabled` whether any metric
 sink is attached — a session starts with metrics off — and a host sends no
 `Meter.Record` while they are.
@@ -431,7 +432,8 @@ fraction), `6` was `5` plus the two need messages, `7` was `6` with a child run'
 inputs carrying the child's needs and the declared display message, `8` was `7`
 with the translations lookup, `9` was `8` plus `Span.Carrier`, `10` was `9`
 plus `Ref.CoReferrers` and the three listener messages, and `11` is `10` plus the
-six meter messages, `Schema.Synthesized`, `Ref.Contract`, the four prepared-declaration
+six meter messages, the three unit-of-work messages with the `context` of `Log.Write`
+and `Meter.Record`, `Schema.Synthesized`, `Ref.Contract`, the four prepared-declaration
 messages with their stand-ins and the listener messages' datagram form. Every handshake in the vectors states `11`, and
 `pnpm run check:controller-protocol` refuses a conformance vector whose handshake
 states another generation.

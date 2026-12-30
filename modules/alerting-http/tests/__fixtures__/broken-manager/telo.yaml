@@ -1,0 +1,11 @@
+# An alert manager that crashes on every call, for `request-records.yaml`.
+kind: Telo.Library
+metadata: { name: BrokenManagerFixture, version: 1.0.0 }
+imports: { Alerting: ../../../../alerting }
+exports: { kinds: [Manager] }
+---
+kind: Telo.Definition
+metadata: { name: Manager }
+extends: Alerting.Manager
+controllers: [pkg:telo/local/js?path=./broken-manager.mjs#Manager]
+schema: { type: object }

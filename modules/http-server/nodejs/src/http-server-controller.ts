@@ -22,6 +22,7 @@ import {
   InvokeError,
   isCancellationError,
   isInvokeError,
+  outcomeOf,
   RuntimeError,
   toPlainJson,
   SEVERITY,
@@ -30,6 +31,8 @@ import {
   type Invocable,
   resolveInvocableDispatcher,
   type SpanOutcome,
+  type CompletionRecord,
+  type OpenUnit,
   type KindRef,
   type LevelName,
   type ResourceContext,
@@ -218,9 +221,9 @@ type RequestIntake = {
   cancellation: CancellationSource;
   /** Bytes of a streamed body handed on so far. */
   bodyPulled: number;
-  /** Set once the server refused the body; it then decides the span. */
+  /** Set once the server refused the body; it then decides the request. */
   refusal?: InvokeError;
-  /** Negotiated by the span's hook, once the request span is open. */
+  /** Negotiated by the unit's hook, once the request's unit is open. */
   language?: RequestLanguage;
   timeZone?: RequestTimeZone;
 };
@@ -574,34 +577,24 @@ class HttpServer implements ResourceInstance {
   }
 
   /**
-   * The access log, emitted by this kind rather than by Fastify.
-   *
-   * The contract is `event_name` plus OTel attributes — never the message text,
-   * which is prose and differs per framework. That is what makes the record
-   * readable across runtimes: an axum or net/http implementation registers the
-   * equivalent middleware and emits the same `http.server.request`.
-   *
-   * One `info` record per request, on completion — the convention every access
-   * log follows (nginx, Caddy, tower-http). The received-side record is `debug`
-   * because it carries no outcome; its one real use is a request that HANGS and
-   * never completes, which otherwise leaves no trace at all.
-   */
-  /**
-   * Per-mount access-log floors, longest prefix first so the match is the first
-   * hit. Built once at init rather than per request — the mount set is fixed.
+   * The level a request's records must reach: its mount's `logging.level`, or none.
+   * Matched on the concrete URL, since that is what a mount prefix attaches to, the
+   * longest prefix first; the mount set is fixed, so it is built once.
    *
    * A mount's `logging.level` exists because the import-scoped threshold (§12.2)
    * governs a whole module instance: one `Http.Server` is one resource in one
    * scope, so it cannot quieten `/health` while leaving `/api` alone. This can.
    */
-  private mountLogFloors(): ReadonlyArray<{ prefix: string; floor: number }> {
-    return this.activeMounts()
+  private mountLogFloor(): (url: string) => number {
+    const floors = this.activeMounts()
       .flatMap((mount) => {
         const level = mount.logging?.level;
         if (!level) return [];
         return [{ prefix: mount.path || "", floor: severityForLevel(level) }];
       })
       .sort((a, b) => b.prefix.length - a.prefix.length);
+    return (url) =>
+      floors.find(({ prefix }) => prefix === "" || url === prefix || url.startsWith(`${prefix}/`))?.floor ?? 0;
   }
 
   /**
@@ -619,32 +612,41 @@ class HttpServer implements ResourceInstance {
   }
 
   /**
-   * One span per request, opened by the first root `onRequest` hook — before
+   * One unit of work per request, opened by the first root `onRequest` hook — before
    * CORS, a mount's guard and body parsing — and settled when the raw response
    * closes, which covers a streamed and a hijacked reply alike. Every dispatch
    * the request drives runs on its context, and a client disconnect cancels
    * that context. Continues an inbound W3C `traceparent`.
+   *
+   * The settle writes the request's one record, `http.server.request`; its contract
+   * is that `event_name` and the attributes, never the message text.
    */
-  private installRequestSpan() {
+  private installRequestUnit() {
     const ref = { kind: "Http.Server", name: this.resource.metadata.name };
+    const floorFor = this.mountLogFloor();
     this.app.addHook("onRequest", async (request, reply) => {
       const cancellation = this.ctx.createCancellationSource();
       const method = request.method;
+      // The matched TEMPLATE, never the concrete path, and absent when nothing matched: it
+      // is what records are aggregated on, so a 404 scan must not write into it.
+      // `routeOptions` rebuilds an object on every access, so it is read once.
       const route = request.routeOptions.url;
       const traceparent = singleHeader(request.headers.traceparent);
       const tracestate = singleHeader(request.headers.tracestate);
-      const opening = this.ctx.openSpan(this.ctx.rootContext({ cancellation }), {
+      const opening = this.ctx.openUnit({
         ref,
         label: route === undefined ? method : `${method} ${route}`,
-        attributes: {
-          "http.request.method": method,
-          ...(route === undefined ? {} : { "http.route": route }),
-        },
+        attributes: { "http.request.method": method, "http.route": route },
+        cancellation,
         ...(traceparent === undefined
           ? {}
           : { inbound: { traceparent, ...(tracestate === undefined ? {} : { tracestate }) } }),
       });
-      let decidedBy: { error: unknown } | undefined;
+      let unit: OpenUnit | undefined;
+      let decidedBy: DecidingError | undefined;
+      let closed = false;
+      let reportedLate = false;
+      const floor = floorFor(request.url);
       const intake: RequestIntake = { reply, cancellation, bodyPulled: 0 };
       this.requestIntakes.set(request, intake);
       // Node detaches the response's socket before this listener runs.
@@ -655,31 +657,33 @@ class HttpServer implements ResourceInstance {
       });
       // Attached before the first await, so a disconnect during the open is seen.
       reply.raw.on("close", () => {
-        const completed = reply.raw.writableEnded;
-        if (completed) cancellation.dispose();
-        else cancellation.cancel("client-disconnect");
-        const { outcome, attributes } = requestOutcome(
-          completed,
-          reply,
-          decidedBy,
-          intake.refusal,
-        );
-        opening
-          .then((span) => span.settle(outcome, { attributes }))
-          .catch((err) => {
-            this.ctx.log.error(
-              "Request span could not be settled",
-              { "error.type": errorTypeOf(err), "error.message": String(err) },
-              { eventName: "http.server.request.span_failed" },
-            );
+        closed = true;
+        // Every byte was handed to the connection; `writableEnded` says only that `end()` ran.
+        const completed = reply.raw.writableFinished;
+        const ending = requestEnding(completed, reply, decidedBy, intake.refusal);
+        // A request an error decided is settled before it is cancelled: the client did
+        // not end it.
+        if (!completed && !decidedBy) cancellation.cancel("client-disconnect");
+        const settle = (open: OpenUnit) => {
+          void open.settle(ending.outcome, {
+            attributes: ending.attributes,
+            error: ending.error,
+            completionRecord: ending.severity < floor ? null : completionRecordOf(ending.severity, completed),
           });
+          // A HEAD's source may still be at its first pull, which only cancelling ends.
+          if (completed && method !== "HEAD") cancellation.dispose();
+          else cancellation.cancel("client-disconnect");
+        };
+        // A failed open is reported by the hook awaiting it.
+        if (unit) settle(unit);
+        else void opening.then(settle, () => undefined);
       });
       const language = () => this.languageOf(request);
       const timeZone = () => this.timeZoneOf(request);
       const connection = this.connectionOf(request);
-      const span = await opening;
+      const open = (unit = await opening);
       this.requestTraces.set(request, {
-        context: span.context,
+        context: open.context,
         get lang() {
           return language().lang;
         },
@@ -693,12 +697,39 @@ class HttpServer implements ResourceInstance {
           return connection.clientCertificate;
         },
         principal: null,
-        reject: (error) => {
-          decidedBy = { error };
+        reject: (error, options) => {
+          const report = { error, unclaimed: options?.unclaimed === true };
+          if (!closed) {
+            decidedBy = report;
+            return;
+          }
+          // The request's record is written; a failure nobody answered gets its own.
+          if (reportedLate || SEVERITY.error < floor || !reportsAfterRecord(report)) return;
+          reportedLate = true;
+          this.ctx.log.error(
+            "Request failed after its response closed",
+            { "error.type": errorTypeOf(error) },
+            { eventName: "http.server.request.failed_after_close", context: open.context, error },
+          );
         },
       });
       intake.language = this.negotiateLanguage(request, reply);
       intake.timeZone = this.negotiateTimeZone(request, reply);
+    });
+    // The received side carries no outcome, so it is `debug`: its one use is a request
+    // that hangs and never completes.
+    this.app.addHook("onRequest", async (request) => {
+      if (!this.ctx.log.enabled(SEVERITY.debug) || SEVERITY.debug < floorFor(request.url)) return;
+      const route = request.routeOptions?.url;
+      this.ctx.log.debug(
+        "Request received",
+        {
+          "http.request.method": request.method,
+          ...(route === undefined ? {} : { "http.route": route }),
+          "url.path": request.url,
+        },
+        { eventName: "http.server.request.started", context: this.requestTraces.get(request)?.context },
+      );
     });
     // Covers a response whose headers were set before its language was read.
     this.app.addHook("onSend", async (request) => {
@@ -721,7 +752,10 @@ class HttpServer implements ResourceInstance {
             "httpserver.forwarded_certificate.format": forwarded!.format,
             "error.message": reason,
           },
-          { eventName: "http.server.forwarded_certificate.unreadable" },
+          {
+            eventName: "http.server.forwarded_certificate.unreadable",
+            context: this.requestTraces.get(request)?.context,
+          },
         ),
       );
       this.requestConnections.set(request, connection);
@@ -835,100 +869,22 @@ class HttpServer implements ResourceInstance {
    * A failure carrying no code — a crash, or the framework's own refusal of a
    * malformed request (an unparseable body, an unsupported media type) — as the
    * bare problem of its status: the framework's 4xx when it set one, else 500.
-   * Its message goes to the log as the framework's default handler logs it, and
-   * never onto the wire.
+   * Its message goes to the log, on the request's record, and never onto the wire.
    */
-  private answerUncoded(error: unknown, reply: FastifyReply) {
-    const declared = (error as { statusCode?: unknown } | null)?.statusCode;
-    const status = typeof declared === "number" && declared >= 400 && declared < 600 ? declared : 500;
-    const message = error instanceof Error ? error.message : String(error);
-    if (status >= 500) reply.log.error({ err: error }, message);
-    else reply.log.info({ err: error }, message);
+  private answerUncoded(error: unknown, request: FastifyRequest, reply: FastifyReply) {
+    const status = declaredStatusOf(error) ?? 500;
+    this.reportDecidingError(request, error, { unclaimed: status >= 500 });
     reply.code(status);
     reply.header("Content-Type", PROBLEM_MEDIA_TYPE);
     return reply.send(problemDetails(status));
   }
 
-  /** The error that decided a response, reported to its request's span. An error
-   *  raised before the span opened (the span hook's own) has no span to report to. */
-  private reportDecidingError(request: FastifyRequest, error: unknown): void {
-    this.requestTraces.get(request)?.reject(error);
-  }
-
-  private installRequestLogging() {
-    const log = this.ctx.log;
-    const floors = this.mountLogFloors();
-    /**
-     * `http.route` is the matched TEMPLATE (`/todos/:id`), never the concrete
-     * path: low-cardinality, which is what an access log is aggregated on.
-     *
-     * When nothing matched — every 404 — there IS no template, and the key is
-     * omitted rather than filled with the concrete URL. Falling back would let
-     * an unauthenticated caller write arbitrary strings into the `info`-level
-     * attribute a dashboard groups on: one 404 scan, unbounded cardinality.
-     * Omission is also what OTel requires when there is no match.
-     *
-     * `routeOptions` is a getter that rebuilds an options object on every access,
-     * so it is read once per hook and passed around as the resolved value.
-     */
-    const routeAttribute = (route: string | undefined): { "http.route"?: string } =>
-      route === undefined ? {} : { "http.route": route };
-
-    /** The floor this request must clear: its mount's, or none. Matched on the
-     *  concrete URL, since that is what a mount prefix attaches to. */
-    const floorFor = (request: FastifyRequest): number => {
-      for (const { prefix, floor } of floors) {
-        if (prefix === "" || request.url === prefix || request.url.startsWith(`${prefix}/`)) {
-          return floor;
-        }
-      }
-      return 0;
-    };
-
-    /** A 5xx is not the same class of event as a 200, and both were `info`.
-     *  Deriving severity from the status is also what makes a quietened mount
-     *  safe: `level: warn` on a health check still surfaces it returning 500,
-     *  rather than going blind on the path that matters most.
-     *
-     *  4xx stays `info` deliberately — a 404 or a 401 is ordinary traffic, and
-     *  promoting it would make a scanner walking random URLs read as an incident. */
-    const severityForStatus = (status: number): number =>
-      status >= 500 ? SEVERITY.error : SEVERITY.info;
-
-    this.app.addHook("onRequest", async (request) => {
-      if (!log.enabled(SEVERITY.debug) || SEVERITY.debug < floorFor(request)) return;
-      log.debug(
-        "Request received",
-        {
-          "http.request.method": request.method,
-          ...routeAttribute(request.routeOptions?.url),
-          "url.path": request.url,
-          "httpserver.request_id": String(request.id),
-        },
-        { eventName: "http.server.request.started" },
-      );
-    });
-
-    this.app.addHook("onResponse", async (request, reply) => {
-      const severity = severityForStatus(reply.statusCode);
-      if (!log.enabled(severity) || severity < floorFor(request)) return;
-      log.log(
-        severity,
-        "Request completed",
-        {
-          "http.request.method": request.method,
-          ...routeAttribute(request.routeOptions?.url),
-          "http.response.status_code": reply.statusCode,
-          // OTel's name in OTel's unit: seconds, as a double. Fastify measures in
-          // milliseconds at full `hrtime` precision, so this is rounded to
-          // microseconds — finer than anything an access log needs, and without
-          // it the division prints seventeen digits of float noise.
-          "http.server.request.duration": Math.round(reply.elapsedTime * 1000) / 1e6,
-          "httpserver.request_id": String(request.id),
-        },
-        { eventName: "http.server.request" },
-      );
-    });
+  /** The error that decided a response, reported to its request's unit. An error raised
+   *  before the unit opened (its hook's own) has no record to ride on and is logged. */
+  private reportDecidingError(request: FastifyRequest, error: unknown, options?: { unclaimed: boolean }): void {
+    const trace = this.requestTraces.get(request);
+    if (trace) trace.reject(error, options);
+    else this.ctx.log.error("Request failed before it was opened", undefined, { error });
   }
 
   /**
@@ -1109,7 +1065,7 @@ class HttpServer implements ResourceInstance {
   private async setupPlugins() {
     // First, so every later hook sees the target as sent.
     this.app.addHook("onRequest", async (request) => this.malformedTargets.restore(request.raw));
-    this.installRequestSpan();
+    this.installRequestUnit();
     // Before every mount and access check; present only under a watch generation.
     if (this.ctx.watchGeneration !== undefined) {
       this.liveReload = new LiveReload(this.ctx.watchGeneration);
@@ -1124,7 +1080,6 @@ class HttpServer implements ResourceInstance {
     // plain form — RFC 3339 text for a timestamp, `"5400s"` for a duration,
     // base64url for bytes — whether or not the route declares a response schema.
     this.app.addHook("preSerialization", async (_request, _reply, payload) => toPlainJson(payload));
-    this.installRequestLogging();
     this.installDefaultMultipartParser();
     this.installStructuredJsonParser();
     for (const { contentType, parser, stream } of this.resource.contentTypeParsers ?? []) {
@@ -1210,8 +1165,8 @@ class HttpServer implements ResourceInstance {
     this.app.setErrorHandler(async (error, request, reply) => {
       // The server's own answer, ahead of every `catches:` list.
       if (isRequestBodyOverLimit(error)) return this.answerBodyTooLarge(request, reply);
+      if (!isInvokeError(error)) return this.answerUncoded(error, request, reply);
       this.reportDecidingError(request, error);
-      if (!isInvokeError(error)) return this.answerUncoded(error, reply);
 
       const language = this.languageOf(request, reply);
       const invokeError = {
@@ -1256,13 +1211,15 @@ class HttpServer implements ResourceInstance {
       // An access refusal no rung claimed is answered with its own status.
       const access = accessRefusalOf(error);
       if (access) {
+        // A status of the server's own that says it could not decide is a failure nothing claimed.
+        if (access.status >= 500) this.reportDecidingError(request, error, { unclaimed: true });
         reply.code(access.status);
         reply.header("Content-Type", PROBLEM_MEDIA_TYPE);
         return reply.send(problemDetails(access.status, invokeError));
       }
 
-      // No rung claimed it. The message stays off the wire, so the log keeps it.
-      reply.log.error({ err: error }, error.message);
+      // No rung claimed it. The message stays off the wire, so the request's record keeps it.
+      this.reportDecidingError(request, error, { unclaimed: true });
       reply.code(500);
       reply.header("Content-Type", PROBLEM_MEDIA_TYPE);
       return reply.send(problemDetails(500, invokeError));
@@ -1403,14 +1360,14 @@ class HttpServer implements ResourceInstance {
             | undefined
         )?.toString();
 
-        const sink = fastifyReplySink(reply);
+        const trace = this.requestScope.forRequest(request);
+        const sink = fastifyReplySink(reply, (stream) => this.ctx.bindStream(trace.context, stream));
 
         // The handler is dispatched exactly the evaluated `inputs:` map (`{}` when
         // omitted or written empty): nothing spread, nothing nested.
         const invokeInput: Record<string, any> =
           (this.ctx.moduleContext.expandWith(handler.inputs, requestContext) as any) ?? {};
 
-        const trace = this.requestScope.forRequest(request);
         let result: any;
         try {
           result = await this.ctx.invoke(handler.kind, handler.name, invokeInput, {
@@ -1438,12 +1395,12 @@ class HttpServer implements ResourceInstance {
             sink,
           );
           if (!rendered) throw err;
-          return;
+          return reply;
         }
         if (requestBodyRefused(trace.context)) return reply;
 
         if (handler.returns) {
-          return dispatchReturns(
+          await dispatchReturns(
             handler.returns,
             result,
             requestContext,
@@ -1451,7 +1408,9 @@ class HttpServer implements ResourceInstance {
             this.ctx.moduleContext,
             this.ctx.validateSchema.bind(this.ctx),
             sink,
+            trace,
           );
+          return reply;
         }
         // A string status passes through to Fastify as the handler wrote it.
         reply.code(responseStatusOf(result?.status, this.resource.metadata.name) as number);
@@ -1611,7 +1570,7 @@ class HttpServer implements ResourceInstance {
   }
 
   /**
-   * `onRequest` runs after the root context's hooks (the request span, CORS) and
+   * `onRequest` runs after the root context's hooks (the request's unit, CORS) and
    * before the body is parsed; the guard dispatches on the request's context, so
    * it nests under the request span and a client disconnect cancels it. A throw
    * no rung of `guard.catches` claims is rethrown to the server's error handler,
@@ -1893,33 +1852,68 @@ function singleHeader(value: string | string[] | undefined): string | undefined 
   return typeof value === "string" ? value : undefined;
 }
 
+/** The error reported as deciding a request's response. */
+type DecidingError = { error: unknown; unclaimed: boolean };
+
+/** The status the framework put on an error of its own, when it is one that answers it. */
+function declaredStatusOf(error: unknown): number | undefined {
+  const declared = (error as { statusCode?: unknown } | null)?.statusCode;
+  return typeof declared === "number" && declared >= 400 && declared < 600 ? declared : undefined;
+}
+
 /**
- * How a request's span ends. `rejected` by the server's own refusal of the body,
- * whatever followed it; `cancelled` when the connection closed before the
- * response completed; otherwise by the error that decided the response, if any:
- * a coded one is a refusal (`rejected`), an uncoded one a `failed` 5xx — or a
- * `rejected` 4xx when the framework answered it (an unsupported media type) —
- * and none is `ok`, whatever status a `returns:` entry chose.
+ * How a request's unit ends. `rejected` by the server's own refusal of the body, whatever
+ * followed it. Otherwise by the error that decided the response, if any, whether or not the
+ * response completed: a cancellation `cancelled`, an uncoded one the framework answered with
+ * a 4xx `rejected`, else as a thrown value reads anywhere. With none, a response that never
+ * completed was `cancelled` by its client, and a completed one is `ok` whatever status a
+ * `returns:` entry chose.
  */
-function requestOutcome(
+function requestEnding(
   completed: boolean,
   reply: FastifyReply,
-  decidedBy: { error: unknown } | undefined,
+  decidedBy: DecidingError | undefined,
   refusal: InvokeError | undefined,
-): { outcome: SpanOutcome; attributes: Record<string, unknown> } {
-  const attributes: Record<string, unknown> = reply.raw.headersSent
-    ? { "http.response.status_code": reply.raw.statusCode }
-    : {};
+): { outcome: SpanOutcome; severity: number; attributes: Record<string, unknown>; error?: unknown } {
+  const status = reply.raw.headersSent ? reply.raw.statusCode : undefined;
+  const attributes: Record<string, unknown> = { "http.response.status_code": status };
+  let outcome: SpanOutcome = completed ? "ok" : "cancelled";
   if (refusal) {
-    return { outcome: "rejected", attributes: { ...attributes, "error.type": errorTypeOf(refusal) } };
+    outcome = "rejected";
+    attributes["error.type"] = errorTypeOf(refusal);
+  } else if (decidedBy) {
+    const { error } = decidedBy;
+    const answered = status ?? declaredStatusOf(error);
+    outcome =
+      !isCancellationError(error) && !isInvokeError(error) && answered !== undefined && answered >= 400 && answered < 500
+        ? "rejected"
+        : outcomeOf(error);
   }
-  if (!completed) return { outcome: "cancelled", attributes };
-  if (!decidedBy) return { outcome: "ok", attributes };
-  const { error } = decidedBy;
-  if (isCancellationError(error)) return { outcome: "cancelled", attributes };
-  const outcome: SpanOutcome =
-    isInvokeError(error) || reply.raw.statusCode < 500 ? "rejected" : "failed";
-  return { outcome, attributes: { ...attributes, "error.type": errorTypeOf(error) } };
+  // 4xx stays `info`: it is ordinary traffic, and a scanner must not read as an incident.
+  const broken =
+    (status ?? 0) >= 500 || outcome === "failed" || (outcome === "rejected" && !refusal && decidedBy?.unclaimed);
+  return {
+    outcome,
+    severity: outcome !== "cancelled" && broken ? SEVERITY.error : SEVERITY.info,
+    attributes,
+    ...(!refusal && decidedBy ? { error: decidedBy.error } : {}),
+  };
+}
+
+function completionRecordOf(severity: number, completed: boolean): CompletionRecord {
+  return {
+    severity,
+    message: completed ? "Request completed" : "Request aborted",
+    eventName: "http.server.request",
+  };
+}
+
+/** Whether a failure raised after the request's record was written is logged on its own: one
+ *  nothing claimed, or a crash. A cancellation and a refusal are not. */
+function reportsAfterRecord({ error, unclaimed }: DecidingError): boolean {
+  if (isCancellationError(error)) return false;
+  const status = declaredStatusOf(error);
+  return unclaimed || (outcomeOf(error) === "failed" && (status === undefined || status >= 500));
 }
 
 function normalizeHeaders(headers: FastifyRequest["headers"]): Record<string, unknown> {

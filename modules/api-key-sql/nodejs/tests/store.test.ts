@@ -50,6 +50,7 @@ function build(answers: (statement: string) => Array<Record<string, unknown>>) {
     self: { ref: { kind: "Test.Store" } },
     log: { warn: () => {} },
     clock: HOST_CLOCK,
+    runDetached: (fn: () => Promise<unknown>) => void fn(),
     effect: (_reason: string, body: () => Promise<{ inverse: () => unknown }>) => ({
       perform: async () => effects.push((await body()).inverse),
     }),

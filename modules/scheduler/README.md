@@ -8,7 +8,7 @@ Recurring time sources. Where `timer` ships the one-shot `Timer.Delay`, schedule
 - **Orderable against boot** — both kinds are Services listed in `targets`, so a schedule starts *after* the migrations and seed targets it must not race, exactly like an `Http.Server`.
 - **A running schedule keeps the application alive** — it takes a kernel hold while armed, exactly as a listening socket does, and its next fire is pending on the application's clock, so an app whose only work is scheduled needs nothing else to stay up. The hold is released when the schedule is torn down, and early when a bounded cron expression runs out of occurrences.
 - **On the application's clock** — each fire is armed on the kernel's clock, so a host stepping the application's time fires the schedule on an advance instead of waiting.
-- **A bad tick never kills the schedule** — a failing body is logged and the timer re-arms; the error surfaces rather than being swallowed.
+- **A bad tick never kills the schedule** — a failing body is written on the tick's record and the timer re-arms; the error surfaces rather than being swallowed.
 - **Composes with the rest of the stdlib** — wrap the body in `Lease.Critical` for cross-instance exclusion, or `Idempotency.Once` for at-most-once work.
 
 ## Kinds
@@ -51,6 +51,10 @@ Listing a schedule in `targets` is what makes its start position explicit. A sch
 | `when` | Optional CEL boolean gating each fire. | Same. |
 
 A schedule is identified by what it fires on: `every` for `Schedule.Interval`, `cron` and `timezone` for `Schedule.Cron`. An editor or an outline of the application labels the `invoke` trigger with those values, as written — `every: 1m`, or the expression when one is given — the way a route is labelled by its method and path. An unwritten `timezone` is left out of the label.
+
+## One record per tick
+
+A due tick is one unit of work, opened after the `when` gate and before `inputs` are evaluated, and writes one `scheduler.tick` record when the body ends: `error` with the failure when it fails, `debug` when it succeeds. The record carries `telo.unit.id`, `telo.unit.outcome`, `telo.unit.duration`, `error.type` on a failure and what the body added with `Log.setUnitAttributes`; every line logged during the tick carries the same `telo.unit.id`. While tracing is on the tick is also a span named `<schedule> tick`, with the body beneath it. A skipped tick, and a gate that is not a boolean or throws, are ordinary records and no unit.
 
 ## Gating a tick with `when`
 

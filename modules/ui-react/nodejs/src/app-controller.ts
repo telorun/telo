@@ -2,6 +2,7 @@ import type { RequestScope } from "@telorun/http-dispatch";
 import {
   canonicalTypeSchemaId,
   formatMessage,
+  type InvokeContext,
   readMessage,
   RuntimeError,
   timestampMillis,
@@ -142,7 +143,7 @@ interface Started {
   /** The page drawn for an address no page serves, with the layouts it stands in; none where the built-in answer is drawn. */
   notFound?: RoutedPage;
   /** Components this renderer cannot host, replaced as they are delivered. */
-  hosted: HostedNodes;
+  hosted: HostedNodes<InvokeContext>;
   /** The stylesheet of each of the application's token sets, by instance. */
   tokens: Map<unknown, string>;
   /** Stylesheets every request gets, before and after its token set's. */
@@ -196,14 +197,19 @@ export class UiReactApp {
         scope.get("/_telo/ui/events", async (request, reply) => {
           reply.hijack();
           try {
-            await this.streams.start(reply.raw, started.bundle);
+            await this.streams.start(reply.raw, started.bundle, requestScope?.forRequest(request).context);
           } catch (error) {
+            // Said once: on the request's record, written as the socket closes, or where no
+            // transport records the request, as a line of its own.
+            if (requestScope) requestScope.forRequest(request).reject(error, { unclaimed: true });
+            else {
+              this.ctx.log.error("An event stream could not be started", {
+                owner: this.owner,
+                message: error instanceof Error ? error.message : String(error),
+              });
+            }
             // The reply is no longer the server's to answer: nothing else ends it.
             reply.raw.destroy();
-            this.ctx.log.error("An event stream could not be started", {
-              owner: this.owner,
-              message: error instanceof Error ? error.message : String(error),
-            });
           }
         });
         scope.get("/_telo/ui/assets/:digest/*", (request, reply) => this.serveAsset(started, request, reply));
@@ -243,13 +249,14 @@ export class UiReactApp {
       for (const asset of layout.snapshot().assets) await store.hold(asset);
     }
     const notFound = this.notFoundPage();
-    const hosted = new HostedNodes(
+    const hosted = new HostedNodes<InvokeContext>(
       { abis: hostAbi === undefined ? [] : [hostAbi], layoutAbis: [layoutsContract.generation], specifiers: SUPPLIED },
-      (error) =>
-        this.ctx.log.error("A component cannot be hosted and is shown as an error", {
-          code: error.code,
-          message: error.message,
-        }),
+      (error, _node, context) =>
+        this.ctx.log.error(
+          "A component cannot be hosted and is shown as an error",
+          { code: error.code, message: error.message },
+          { context },
+        ),
     );
 
     const serveFont = (name: string, format: { mediaType: string }, bytes: Uint8Array) =>
@@ -500,9 +507,10 @@ export class UiReactApp {
     const layout = typeof id === "string" ? this.routes.layouts.get(id) : undefined;
     if (!layout) return undefined;
     const scope = { request: this.requestOf(request, requestScope) };
+    const context = requestScope?.forRequest(request).context;
     const delivered = await layout.invoke(
       { request: scope.request as { headers: Record<string, string>; ip?: string }, defaults: this.resource.defaults },
-      requestScope?.forRequest(request).context,
+      context,
     );
     const language = this.inLanguage(started, this.languageOf(request, requestScope));
     return {
@@ -512,9 +520,9 @@ export class UiReactApp {
         bundle: started.bundle,
         id,
         width: delivered.width,
-        header: this.shown(started, this.linked(delivered.header), language),
-        ...(delivered.aside === undefined ? {} : { aside: this.shownAside(started, this.resolved(this.linked(delivered.aside), "/$defs/Aside"), language) }),
-        footer: this.shown(started, this.linked(delivered.footer), language),
+        header: this.shown(started, this.linked(delivered.header, context), language, context),
+        ...(delivered.aside === undefined ? {} : { aside: this.shownAside(started, this.resolved(this.linked(delivered.aside, context), "/$defs/Aside"), language, context) }),
+        footer: this.shown(started, this.linked(delivered.footer, context), language, context),
       },
     };
   }
@@ -541,15 +549,15 @@ export class UiReactApp {
   }
 
   /** An aside with its frame's texts, its actions and its content translated. */
-  private shownAside(started: Started, aside: AsideSpec, language: InLanguage): AsideSpec {
+  private shownAside(started: Started, aside: AsideSpec, language: InLanguage, context: InvokeContext | undefined): AsideSpec {
     const nothing = { type: "stack", children: [], fill: false };
     const framed = language.translator.node({ type: "split", aside: { ...aside, actions: [], content: nothing }, content: nothing, fill: false }) as {
       aside: AsideSpec;
     };
     return {
       ...framed.aside,
-      actions: this.shown(started, aside.actions, language),
-      content: this.shown(started, [aside.content], language)[0]!,
+      actions: this.shown(started, aside.actions, language, context),
+      content: this.shown(started, [aside.content], language, context)[0]!,
     };
   }
 
@@ -561,9 +569,10 @@ export class UiReactApp {
     const page = this.routes.pages[index];
     if (!page) return undefined;
     const scope = { request: this.requestOf(request, requestScope) };
+    const context = requestScope?.forRequest(request).context;
     const delivered = await page.instance.invoke(
       { request: scope.request as { headers: Record<string, string>; ip?: string }, defaults: this.resource.defaults },
-      requestScope?.forRequest(request).context,
+      context,
     );
     const tag = this.languageOf(request, requestScope);
     const language = this.inLanguage(started, tag);
@@ -577,7 +586,7 @@ export class UiReactApp {
         ...(tag === "und" ? {} : { lang: tag }),
         query: delivered.query,
         width: delivered.width,
-        children: this.shown(started, this.linked(delivered.children), language),
+        children: this.shown(started, this.linked(delivered.children, context), language, context),
       },
     };
   }
@@ -608,12 +617,13 @@ export class UiReactApp {
       const path = (request.query as Record<string, unknown>).path;
       return { children: this.builtInNotFound(language, typeof path === "string" ? path : ""), layouts: this.routes.rootLayouts };
     }
+    const context = requestScope?.forRequest(request).context;
     const delivered = await page.instance.invoke(
       { request: this.requestOf(request, requestScope) as { headers: Record<string, string>; ip?: string }, defaults: this.resource.defaults },
-      requestScope?.forRequest(request).context,
+      context,
     );
     return {
-      children: this.shown(started, this.linked(delivered.children), language),
+      children: this.shown(started, this.linked(delivered.children, context), language, context),
       layouts: page.layouts,
       query: delivered.query,
       width: delivered.width,
@@ -674,11 +684,16 @@ export class UiReactApp {
   }
 
   /** A document with each link by reference replaced by the address this application serves it at; one with none is logged and left out or drawn as an error. */
-  private linked<T>(document: T): T {
+  private linked<T>(document: T, context: InvokeContext | undefined): T {
     return addressedLinks(
       document,
       (handle, name, of) => this.addressOf(handle, name, of),
-      (message) => this.ctx.log.error("A link has no address in the application", { code: "ERR_UI_PAGE_UNROUTED", message: `${this.owner}: ${message}` }),
+      (message) =>
+        this.ctx.log.error(
+          "A link has no address in the application",
+          { code: "ERR_UI_PAGE_UNROUTED", message: `${this.owner}: ${message}` },
+          { context },
+        ),
     );
   }
 
@@ -702,8 +717,8 @@ export class UiReactApp {
 
   /** Nodes as a request is sent them: every component this renderer cannot
    *  host replaced, every text translated. */
-  private shown(started: Started, nodes: SpecNode[], language: InLanguage): SpecNode[] {
-    return this.resolved(nodes).map((node) => language.translator.node(started.hosted.node(node)) as SpecNode);
+  private shown(started: Started, nodes: SpecNode[], language: InLanguage, context: InvokeContext | undefined): SpecNode[] {
+    return this.resolved(nodes).map((node) => language.translator.node(started.hosted.node(node, context)) as SpecNode);
   }
 
   /** A document of the application with every member a controller left to it filled from `defaults`. */

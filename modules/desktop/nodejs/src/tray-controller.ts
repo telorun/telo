@@ -29,6 +29,10 @@ class TrayIcon {
     return this.resource.metadata.name;
   }
 
+  private trigger(action: Action, describe: string): void {
+    void runAction(this.ctx, action, { ref: { kind: "Desktop.TrayIcon", name: this.name }, describe });
+  }
+
   run() {
     let lease: HostLease;
     let releaseHold: (() => void) | undefined;
@@ -43,12 +47,12 @@ class TrayIcon {
         const offTray = connection.on("Tray.ItemChosen", (payload) => {
           const entry = payload.tray === this.name ? menu[payload.item] : undefined;
           if (entry?.type === "item" && entry.action) {
-            void runAction(this.ctx, entry.action, `${this.name} menu item ${payload.item}`);
+            this.trigger(entry.action, `${this.name} menu item ${payload.item}`);
           }
         });
         const offClick = connection.on("Tray.Clicked", (payload) => {
           if (payload.tray === this.name && this.resource.action) {
-            void runAction(this.ctx, this.resource.action, `${this.name} click`);
+            this.trigger(this.resource.action, `${this.name} click`);
           }
         });
         let offEnd: (() => void) | undefined;

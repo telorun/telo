@@ -356,6 +356,25 @@ function checkSequence(row: any): void {
     ).toBeGreaterThan(-1);
   }
 
+  // §9.1, §9.5: a record or a measurement names the call it was made in by that call's own
+  // context, unchanged, while the call is being served; one made in no call names none.
+  if (row.records) {
+    const messageAt = (index: number) => decodeFrameWithEnvelope(unhex(row.frames[index].frame)).envelope;
+    const named = (type: string) => type === "Log.Write" || type === "Meter.Record";
+    expect(row.records.map((record: any) => record.frame)).toEqual(
+      row.frames.flatMap((_: unknown, index: number) => (named(messageAt(index).type) ? [index] : [])),
+    );
+    for (const { frame, call } of row.records) {
+      if (call === null) {
+        expect(messageAt(frame).payload, `frame ${frame}`).not.toHaveProperty("context");
+        continue;
+      }
+      const served = settled.find((request) => request.index === call)!;
+      expect(frame > served.index && frame < served.response!, `frame ${frame} follows call ${call}'s end`).toBe(true);
+      expect(messageAt(frame).payload.context, `frame ${frame}`).toEqual(served.payload.context);
+    }
+  }
+
   if (row.signal) {
     const codeOf = (type: string) => {
       const request = settled.find((settledRequest) => settledRequest.type === type);

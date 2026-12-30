@@ -90,7 +90,10 @@ data: {"message":"…","code":"…"}
 the client, but by then the stream is already with the transport, so the failure
 never reaches the caller and the response still completes `200` — the encoder
 therefore also logs it at `error`, which is the only server-side report of a
-stream that died halfway. To end a failing stream with a frame of your own
+stream that died halfway. Once the encoder's own call is cancelled — a client
+that left — a failing stream is part of the teardown and nothing is logged; a
+cancellation that reaches the stream from elsewhere is logged as any failure.
+To end a failing stream with a frame of your own
 instead, put `Stream.Recover` before the encoder.
 
 ## Writing frames from another module's controller

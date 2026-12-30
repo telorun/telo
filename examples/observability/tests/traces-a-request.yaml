@@ -32,7 +32,7 @@ steps:
     inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/v1/orders" }
   - name: logLine
     invoke: !ref read
-    inputs: { until: '"attributes":{"count":2}}' }
+    inputs: { until: '"attributes":{"count":2,' }
   - name: spans
     invoke: !ref read
     inputs: { until: '"http.route":"/v1/orders","telo.span.duration_ms"' }
@@ -44,7 +44,8 @@ steps:
         # The trace id on the log line, counted in the output that follows it:
         # the log call's span, the handler's span and the request's span.
         spansWithTheTraceId: !cel >-
-          size(steps.spans.result.text.split(
-            steps.logLine.result.text.split('\n')[size(steps.logLine.result.text.split('\n')) - 1]
-              .split('"trace_id":"')[1].split('"')[0])) - 1
+          size(steps.spans.result.text.split('\n').filter(line,
+            line.contains('"kind":"Telo.LogTraceSink"') && line.contains(
+              steps.logLine.result.text.split('\n')[size(steps.logLine.result.text.split('\n')) - 1]
+                .split('"trace_id":"')[1].split('"')[0])))
       expected: { status: 200, spansWithTheTraceId: 3 }

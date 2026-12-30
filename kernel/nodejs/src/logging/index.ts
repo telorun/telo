@@ -29,7 +29,8 @@ export {
 } from "./log-sink.js";
 export type { DropCause, LogSinkInstance, OnFull, SinkBufferPolicy } from "./log-sink.js";
 export { LoggingPipeline, ROOT_SCOPE_CONFIG } from "./logging-pipeline.js";
-export type { PipelineOptions, ScopeConfig, TraceContextProvider } from "./logging-pipeline.js";
+export type { PipelineOptions, ScopeConfig } from "./logging-pipeline.js";
+export type { CallIdentity, CallIdentityProvider } from "./call-identity.js";
 export {
   DEFAULT_ATTRIBUTE_LIMITS,
   normalizeAttributes,
@@ -50,6 +51,7 @@ export {
   formatSpanCounter,
   formatSpanId,
   newTraceId,
+  nextSpanCounter,
   normalizeSpanId,
   normalizeTraceId,
   saltSpanId,

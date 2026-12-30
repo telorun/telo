@@ -491,6 +491,36 @@ mod tests {
             );
         }
 
+        // §9.1, §9.5: a record or a measurement names the call it was made in by that call's
+        // own context, unchanged, while the call is being served; one made in no call names none.
+        if let Some(records) = row.get("records") {
+            let records = records.as_array().expect("records");
+            let envelope_at =
+                |index: usize| decode_frame(&unhex(text(&frames[index], "frame"))).expect("a frame").envelope;
+            let frame_of = |record: &Json| record["frame"].as_u64().expect("a frame index") as usize;
+            let written: Vec<usize> = (0..frames.len())
+                .filter(|&index| ["Log.Write", "Meter.Record"].contains(&envelope_at(index).message.as_str()))
+                .collect();
+            assert_eq!(records.iter().map(frame_of).collect::<Vec<_>>(), written, "{name}");
+            for record in records {
+                let frame = frame_of(record);
+                let payload = envelope_at(frame).payload;
+                let Some(call) = record["call"].as_u64() else {
+                    assert!(record["call"].is_null() && payload.get("context").is_none(), "{name}: frame {frame}");
+                    continue;
+                };
+                let served = settled
+                    .iter()
+                    .find(|request| request.index as u64 == call)
+                    .unwrap_or_else(|| panic!("{name}: frame {call} is no answered call"));
+                assert!(
+                    frame > served.index && frame < served.response.expect("a settled request"),
+                    "{name}: frame {frame} follows call {call}'s end"
+                );
+                assert_eq!(payload["context"], served.payload["context"], "{name}: frame {frame}");
+            }
+        }
+
         if let Some(signal) = row.get("signal") {
             let code = text(signal, "code");
             let answer = |message: &str| -> (String, usize) {

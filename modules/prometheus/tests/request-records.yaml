@@ -1,0 +1,96 @@
+kind: Telo.Application
+metadata:
+  name: PrometheusRequestRecords
+  version: 1.0.0
+  description: |
+    A query the API answers, one it refuses and one that crashes it each leave one
+    request record saying which, and nothing else prints the failure.
+requires: { telo: ">=unreleased" }
+imports:
+  Prometheus: ../
+  Store: ../../metrics/tests/__fixtures__/memory-store
+  Broken: ./__fixtures__/broken-source
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  Fs: ../../fs
+  Timer: ../../timer
+  Assert: ../../assert
+ports: { http: { env: PORT, default: 0, protocol: http, exposure: local } }
+logging:
+  sinks:
+    # A literal path: `Telo.FileSink.destination` is not a CEL slot.
+    - { kind: Telo.FileSink, destination: /tmp/telo-prometheus-request-records.jsonl, flush_interval: 20ms }
+targets: [!ref test]
+---
+kind: Store.Store
+metadata: { name: store }
+retention: 3650d
+---
+kind: Broken.Source
+metadata: { name: broken }
+---
+kind: HttpClient.Client
+metadata: { name: client }
+throwOnHttpError: false
+---
+kind: HttpClient.Request
+metadata: { name: call }
+client: !ref client
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { address: 127.0.0.1, port: !cel "ports.http" }
+    mounts:
+      - { path: /prom, mount: { kind: Prometheus.QueryApi, source: !ref store } }
+      - { path: /broken, mount: { kind: Prometheus.QueryApi, source: !ref broken } }
+targets: [!ref server]
+steps:
+  # The sink appends to a fixed path: what an earlier run wrote is dropped first.
+  - name: reset
+    invoke: { kind: Fs.FileWrite }
+    inputs: { path: /tmp/telo-prometheus-request-records.jsonl, content: "" }
+  - name: request0
+    invoke: !ref call
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/prom/api/v1/query?query=up", method: GET }
+  - name: request1
+    invoke: !ref call
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/prom/api/v1/query", method: GET }
+  - name: request2
+    invoke: !ref call
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/broken/api/v1/query?query=up", method: GET }
+  - name: read
+    invoke: { kind: Fs.File }
+    inputs: { path: /tmp/telo-prometheus-request-records.jsonl }
+  - name: untilWritten
+    while: !cel "size(steps.read.result.content.split('\\n').filter(l, l.contains('\"event_name\":\"http.server.request\"') && l.endsWith('}'))) < 3"
+    maxIterations: 500
+    do:
+      - name: pause
+        invoke: { kind: Timer.Delay }
+        inputs: { duration: 20ms, value: {} }
+      - name: read
+        invoke: { kind: Fs.File }
+        inputs: { path: /tmp/telo-prometheus-request-records.jsonl }
+  - name: written
+    value: !cel "steps.read.result.content.split('\\n').filter(l, l.startsWith('{') && l.endsWith('}')).map(l, parseJson(l))"
+  - name: verifyRecords
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel >-
+        steps.written.result
+        .filter(r, has(r.event_name) && r.event_name == 'http.server.request')
+        .map(r, [r.attributes['http.response.status_code'], r.level, r.attributes['telo.unit.outcome'],
+          'error.type' in r.attributes ? r.attributes['error.type'] : '', has(r.err) ? r.err.type : ''])
+      expected:
+        - [200, INFO, ok, "", ""]
+        - [400, INFO, rejected, bad_data, bad_data]
+        - [500, ERROR, failed, TypeError, TypeError]
+  # The failure is printed once, on the request's record.
+  - name: verifyOnce
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "size(steps.written.result.filter(r, r.level == 'ERROR' || r.level == 'WARN'))"
+      expected: 1

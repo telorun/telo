@@ -1,0 +1,26 @@
+# Loaded by `unit-of-work.test.ts`, which opens units through each resource's own context.
+kind: Telo.Application
+metadata: { name: UnitsApp, version: 1.0.0 }
+imports:
+  Listening: { source: ../listening, logging: { redact: { paths: ['["library.path"]'] } } }
+variables:
+  level: { env: LEVEL, type: string, default: debug }
+  traced: { env: TRACED, type: boolean, default: false }
+secrets: { token: { env: TOKEN, type: string, default: root-secret } }
+logging:
+  level: !cel "variables.level"
+  redact: { paths: ['["root.path"]'] }
+  sinks:
+    - { kind: Telo.ConsoleSink, destination: stdout, encoding: json }
+tracing:
+  sinks:
+    - { sink: { kind: Telo.LogTraceSink, level: info }, when: !cel "variables.traced" }
+---
+kind: Listening.Probe
+metadata: { name: listener }
+---
+kind: Listening.Probe
+metadata: { name: handler }
+---
+kind: Listening.Server
+metadata: { name: server }

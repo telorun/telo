@@ -13,7 +13,7 @@ metadata:
     own processing step, rendering script-built pages through a renderer you
     choose. Sites are declared or saved at run time, checked and
     versioned, and managed from another application.
-requires: { telo: ">=0.151.0" }
+requires: { telo: ">=unreleased" }
 lang: en
 restrictions:
   - requires: { telo: ">=0.147.0" }

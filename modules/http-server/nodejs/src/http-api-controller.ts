@@ -397,7 +397,7 @@ export class HttpServerApi implements ResourceInstance {
           ? ((this.ctx.moduleContext.expandWith(route.inputs, requestContext) as any) ?? {})
           : {};
 
-        const sink = fastifyReplySink(reply);
+        const sink = fastifyReplySink(reply, (stream) => this.ctx.bindStream(trace.context, stream));
 
         let result: unknown;
         try {
@@ -415,8 +415,7 @@ export class HttpServerApi implements ResourceInstance {
           if (requestBodyRefused(trace.context)) return reply;
           if (isCancellationError(err)) {
             trace.reject(err);
-            if (!reply.sent) reply.code(499).send();
-            return;
+            return reply.sent ? reply : reply.code(499).send();
           }
           if (!isInvokeError(err)) throw err;
           // Reported before rendering: the response may complete, and its span
@@ -442,13 +441,15 @@ export class HttpServerApi implements ResourceInstance {
             this.ctx.validateSchema.bind(this.ctx),
             sink,
           ] as const;
-          if (await dispatchCatches(route.catches, ...dispatchArgs)) return;
-          if (await dispatchCatches(this.manifest.catches, ...dispatchArgs)) return;
+          // The reply is returned after every send: a handler that resolves with nothing
+          // is sent a second time while an `onSend` hook is still running.
+          if (await dispatchCatches(route.catches, ...dispatchArgs)) return reply;
+          if (await dispatchCatches(this.manifest.catches, ...dispatchArgs)) return reply;
           throw err;
         }
         if (requestBodyRefused(trace.context)) return reply;
 
-        return dispatchReturns(
+        await dispatchReturns(
           route.returns,
           result,
           requestContext,
@@ -456,30 +457,17 @@ export class HttpServerApi implements ResourceInstance {
           this.ctx.moduleContext,
           this.ctx.validateSchema.bind(this.ctx),
           sink,
-          (err, errCtx) => {
-            // Headers are already flushed, so this failure can't reach Fastify's
-            // error handler (which logs pre-stream throws) — log it here, on the
-            // same request logger `logger:` configures, so a mid-stream failure
-            // isn't silent server-side. The event below stays for debug tooling.
-            reply.log.error(
-              {
-                err,
-                path: route.request.path,
-                method: route.request.method,
-                status: errCtx.status,
-                mime: errCtx.mime,
-              },
-              "Http.Api stream failed after response headers were flushed",
-            );
-            return this.ctx.emitEvent("Http.Api.streamFailed", {
+          trace,
+          (err, errCtx) =>
+            this.ctx.emitEvent("Http.Api.streamFailed", {
               path: route.request.path,
               method: route.request.method,
               status: errCtx.status,
               mime: errCtx.mime,
               error: this.ctx.errorValueOf(err),
-            });
-          },
+            }),
         );
+        return reply;
       },
     });
   }

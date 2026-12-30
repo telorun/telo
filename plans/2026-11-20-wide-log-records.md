@@ -1,5 +1,5 @@
 ---
-status: draft
+status: done
 priority: medium
 depends-on: []
 packages: [kernel, sdk, modules/http-server, modules/http-dispatch, modules/queue, modules/broadcast, modules/scheduler, modules/mcp-server, modules/desktop, modules/log, modules/ndjson-codec, modules/sse-codec, modules/sql, modules/playwright, docs]
@@ -55,6 +55,7 @@ None.
 - Span ids — minted from one process-wide counter, so two kernels in one process never export equal ids.
 - A unit's span — carries the attributes as its completion record has them, redacted the same way, not only by the value rule.
 - Queue and broadcast span outcome — `rejected` for a coded failure instead of `failed`; a failed queue span carries `error.type`.
+- `error.type` on dispatch spans, the application span, `telo.dispatch.duration` and `telo.retry.withheld` — names the failure beneath an `ERR_EXECUTION_FAILED` wrap; today every dispatch above the failing one says `ERR_EXECUTION_FAILED`.
 - Broadcast span `<subscription> error` — a child of its delivery's span instead of a root.
 
 **Removed**
@@ -77,7 +78,7 @@ None.
 
 **Units.** A unit of work is one piece of work an inbound transport receives: a request, a message, a tick, an action. `ctx.openUnit` opens it and its `settle` ends it. The transport states one set of facts once (start, identity, upstream trace, outcome, attributes, error) and the kernel feeds them to both signals: the unit's span while tracing is on, and the transport's completion record. The label is low-cardinality and is the span's name.
 
-**The completion record.** The settle writes the transport's own completion record — `http.server.request` for a request — in place of the record the transport logs today, never beside it. Its severity, message and event name are the transport's. Its attributes are the opening ones, then those set during the unit, then the settle's, later wins; the kernel then writes `telo.unit.id`, `telo.unit.outcome`, `telo.unit.duration`, `error.type` on a `rejected` or `failed` unit (the settle's own value, else the error's code or class name) and, when the unit's own cancellation fired, `telo.cancellation.reason` on a `cancelled` one. The settle's `error` is the record's `error`. The span carries the same attributes except `telo.unit.*`, which its own fields already say.
+**The completion record.** The settle writes the transport's own completion record — `http.server.request` for a request — in place of the record the transport logs today, never beside it. Its severity, message and event name are the transport's. Its attributes are the opening ones, then those set during the unit, then the settle's, later wins; the kernel then writes `telo.unit.id`, `telo.unit.outcome`, `telo.unit.duration`, `error.type` on a `rejected` or `failed` unit (the settle's own value, else the code or class name of the deciding error, read through the kernel's `ERR_EXECUTION_FAILED` wrap to the failure it carries, by the SDK's `errorTypeOf`, as on every dispatch span) and, when the unit's own cancellation fired, `telo.cancellation.reason` on a `cancelled` one. The settle's `error` is the record's `error` as given, so an uncoded failure's `err` is the wrap with its frames and the original is its `cause`. The span carries the same attributes except `telo.unit.*`, which its own fields already say.
 
 The record is judged as any log call of the opening instance is: the threshold of the module that declares it, redaction, sampling, then each sink's `level`. A server the root declares follows the root's `logging.level`, and a mount's `logging.level` stays the transport's own gate, below which it passes `completionRecord: null`. The option is required, so a transport that forgets it does not build.
 
@@ -312,7 +313,7 @@ Three requests whose response never completed or closed too early, as a `json` s
 
 ```json
 {"time":"2026-12-25T12:36:10.400000000Z","level":"INFO","severity":9,"msg":"Request aborted","resource":{"kind":"HttpServer.Server","name":"server","id":"HttpServer.Server.server"},"attributes":{"http.request.method":"GET","http.route":"/quote","order.id":"ord_881","telo.cancellation.reason":"client-disconnect","telo.unit.duration":5.002,"telo.unit.id":"3f9a1c0e5b7d2a69","telo.unit.outcome":"cancelled"},"event_name":"http.server.request"}
-{"time":"2026-12-25T12:36:12.911000000Z","level":"ERROR","severity":17,"msg":"Request failed after its response closed","resource":{"kind":"HttpServer.Server","name":"server","id":"HttpServer.Server.server"},"attributes":{"error.type":"TypeError","telo.unit.id":"3f9a1c0e5b7d2a69"},"err":{"type":"TypeError","message":"Cannot read properties of undefined (reading 'amount')"},"event_name":"http.server.request.failed_after_close"}
+{"time":"2026-12-25T12:36:12.911000000Z","level":"ERROR","severity":17,"msg":"Request failed after its response closed","resource":{"kind":"HttpServer.Server","name":"server","id":"HttpServer.Server.server"},"attributes":{"error.type":"TypeError","telo.unit.id":"3f9a1c0e5b7d2a69"},"err":{"type":"ERR_EXECUTION_FAILED","message":"Cannot read properties of undefined (reading 'amount')","cause":{"type":"TypeError","message":"Cannot read properties of undefined (reading 'amount')"}},"event_name":"http.server.request.failed_after_close"}
 {"time":"2026-12-25T12:36:40.127000000Z","level":"ERROR","severity":17,"msg":"Request aborted","resource":{"kind":"HttpServer.Server","name":"server","id":"HttpServer.Server.server"},"attributes":{"error.type":"ECONNRESET","http.request.method":"GET","http.response.status_code":200,"http.route":"/export","telo.unit.duration":2.31,"telo.unit.id":"3f9a1c0e5b7d2a6a","telo.unit.outcome":"failed"},"err":{"type":"ECONNRESET","message":"The socket connection was closed unexpectedly."},"event_name":"http.server.request"}
 ```
 
@@ -620,6 +621,7 @@ The same over the controller protocol:
 - Through a controller over a carrier, two concurrent requests' lines each carry their own unit and span ids though the controller's code passes nothing; a `Log.Write` with no `context` carries neither, and a measurement's exemplar follows its message's `context`.
 - With tracing on, a gap raised by an in-memory publish and a lease lost from a renewal timer carry their own unit's `telo.unit.id` and an equal `span_id`; a `telo.span` record carries no `telo.unit.id`.
 - A trace carried from one kernel into an `App.Instance` child yields distinct span ids.
+- A handler throwing a `TypeError` inside a `Telo.Sequence` behind a route gives `error.type: TypeError` on the handler's span, the Sequence's span, the request's span, its completion record and its `telo.dispatch.duration` points; the record's `err.type` is `ERR_EXECUTION_FAILED` with frames and its `err.cause.type` is `TypeError`.
 
 ## Decisions
 

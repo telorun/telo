@@ -1241,8 +1241,9 @@ roots the list is drawn under.
 ## Event stream
 
 `_telo/ui/events` tells the page which renderer the server holds. A stream that
-cannot be started has its connection closed, and one that cannot be released
-when its client leaves is reported; both are logged by the application.
+cannot be started has its connection closed, the failure being the error of that
+request's record; one that cannot be released when its client leaves is logged by
+the application.
 
 The page reopens the stream itself every 2 seconds when the browser has given up on it (an answer that was not a stream, such as the `503` of a server still closing), and a second `hello` on the same page revalidates every document it holds by digest and redraws what changed in place; a `hello` naming another `bundle` reloads the page.
 

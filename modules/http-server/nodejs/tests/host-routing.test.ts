@@ -12,6 +12,7 @@ import net, { type AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { create as createApi } from "../src/http-api-controller.js";
 import { create as createServer } from "../src/http-server-controller.js";
+import { recordingUnits } from "./recording-units.js";
 
 /**
  * A mount's `hostnames` select it by the request's host: an exact host first,
@@ -94,7 +95,7 @@ function testContext(needs: Record<string, Address>, listenPort: number) {
     readPlainEncoded: (value: unknown) => value,
     createCancellationSource: () => createCancellationSource(new ManualClock(0)),
     rootContext: (opts?: { cancellation?: CancellationSource }) => opts!.cancellation!.context,
-    openSpan: async (base: InvokeContext) => ({ context: base, settle: async () => {} }),
+    ...recordingUnits(),
     invoke: async (_kind: string, name: string, inputs: unknown) => ({ who: name, inputs }),
     invokeResolved: async (_kind: string, name: string, _instance: unknown, inputs: unknown) => ({
       who: name,

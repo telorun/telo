@@ -1,10 +1,15 @@
-import { NOOP_LOGGER, type InvokeContext, type OpenSpan } from "@telorun/sdk";
+import { InvokeError, NOOP_LOGGER, SEVERITY, type InvokeContext, type OpenSpan } from "@telorun/sdk";
 import { describe, expect, it } from "vitest";
 import { encodeBroadcastPayload } from "../src/broadcast-payload.js";
-import { SubscriptionLoop, type SubscriptionHost } from "../src/subscription-loop.js";
+import {
+  SubscriptionLoop,
+  type SubscriptionHost,
+  type SubscriptionUnit,
+} from "../src/subscription-loop.js";
 
 const context = {} as InvokeContext;
 const span: OpenSpan = { context, settle: async () => {} };
+const unit: SubscriptionUnit = { context, settle: async () => {}, release: () => {} };
 
 function host(overrides: Partial<SubscriptionHost> & { delivered: unknown[] }): SubscriptionHost {
   const { delivered, ...rest } = overrides;
@@ -14,7 +19,8 @@ function host(overrides: Partial<SubscriptionHost> & { delivered: unknown[] }): 
       typeof message === "object" && message !== null && "n" in message
         ? { ok: true, message }
         : { ok: false, reason: "no n" },
-    openSpan: async () => span,
+    openUnit: async () => unit,
+    openErrorSpan: async () => span,
     runHandler: async (topic, message) => {
       delivered.push({ topic, message });
     },
@@ -166,5 +172,69 @@ describe("SubscriptionLoop", () => {
     await loop.stop();
     expect(gaps).toHaveLength(1);
     expect(reported).toHaveLength(2);
+  });
+
+  /** A host recording, in order, what each unit writes and where `onError` runs. */
+  function recording(overrides: Partial<SubscriptionHost>) {
+    const order: unknown[] = [];
+    const loop = new SubscriptionLoop(
+      "s",
+      { concurrency: 1, buffer: 1 },
+      host({
+        delivered: [],
+        openUnit: async (label, attributes) => {
+          const own = { label } as unknown as InvokeContext;
+          return {
+            context: own,
+            settle: async (outcome, { completionRecord }) => {
+              order.push([completionRecord!.eventName, label, outcome, completionRecord!.severity, attributes]);
+            },
+            release: () => order.push(["released", label]),
+          };
+        },
+        openErrorSpan: async (base) => {
+          order.push(["onError span under", base]);
+          return span;
+        },
+        ...overrides,
+      }),
+    );
+    return { loop, order };
+  }
+
+  it("writes a failed delivery's record before onError runs beneath it, however long that takes", async () => {
+    const { loop, order } = recording({
+      runHandler: async () => {
+        throw new InvokeError("ERR_LOCKED", "locked");
+      },
+      runOnError: () => new Promise(() => undefined),
+    });
+    send(loop, "a.b", { n: 1 });
+    await tick();
+    expect(order).toEqual([
+      ["broadcast.delivery", "deliver", "rejected", SEVERITY.error, { "telo.broadcast.topic": "a.b" }],
+      ["onError span under", { label: "deliver" }],
+    ]);
+  });
+
+  it("writes an unreadable payload and a handled gap as units of their own", async () => {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const { loop, order } = recording({
+      runOnGap: async () => {},
+      runHandler: () => held,
+    });
+    loop.receive("not json");
+    await tick();
+    for (const n of [1, 2, 3]) send(loop, null, { n });
+    await tick();
+    release();
+    await loop.stop();
+    expect(order.slice(0, 4)).toEqual([
+      ["broadcast.delivery", "receive", "rejected", SEVERITY.error, {}],
+      ["released", "receive"],
+      ["broadcast.gap", "gap", "ok", SEVERITY.debug, { "telo.broadcast.gap": expect.any(String) }],
+      ["released", "gap"],
+    ]);
   });
 });

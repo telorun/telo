@@ -38,23 +38,45 @@ Nothing stops a subscription:
 
 - A handler that fails, or a received message that is not of the channel's
   `messageType` (`ERR_BROADCAST_MESSAGE_INVALID`, from a publisher on another
-  version), is logged at error level with its code and recorded as an error on
-  the dispatch span.
+  version), writes its delivery's record at `error` with the failure.
 - `onError`, when written, then runs with `inputs` evaluated over `error`
   (`{ code, message, data? }`), `topic` (null when none or unreadable) and
   `message` (null when it could not be read as one of the channel). A failure of
-  the hook is only logged. A failed message is not retried: there is nothing to
-  retry for an at-most-once hint.
+  the hook is logged as a record of its own. A failed message is not retried:
+  there is nothing to retry for an at-most-once hint.
 - A gap — the buffer overflowed, or the backend's connection dropped — runs
   `onGap` when written, with `inputs` evaluated over `reason`; without it the gap
   is logged at warning level. A consumer that must stay correct re-reads its
   source of truth there.
 
+## One record per delivery and gap
+
+Each delivery, each unreadable payload and each gap handled by `onGap` is one unit
+of work. It writes one record when it ends, `error` when it failed and `debug`
+otherwise:
+
+| Unit | Span name | `event_name` | Attributes |
+| --- | --- | --- | --- |
+| A delivery | `<subscription> deliver` | `broadcast.delivery` | `telo.broadcast.topic` |
+| A payload that is no message of the channel | `<subscription> receive` | `broadcast.delivery` | `telo.broadcast.topic` when readable |
+| A gap with an `onGap` hook | `<subscription> gap` | `broadcast.gap` | `telo.broadcast.gap` |
+
+Beside those, the record carries `telo.unit.id`, `telo.unit.outcome`,
+`telo.unit.duration`, `error.type` on a `rejected` or `failed` unit, the failure
+as `err`, and what the handler added with `Log.setUnitAttributes`; every line
+logged during the delivery carries the same `telo.unit.id`.
+
+A delivery settles before its `onError` runs, so a hook that hangs never hides
+the failure. `onError` runs on the delivery's context under a `<subscription>
+error` span beneath the delivery's; its lines carry the delivery's
+`telo.unit.id`, and `Log.setUnitAttributes` there does nothing, since the record
+is written: put such fields on a `Log.emit` in the hook.
+
 When the subscription stops, the channel stops delivering, queued messages are
 dropped and handlers still running are cancelled.
 
-Each delivery's handler, and each `onError` and `onGap` run, dispatches under a
-context of its own, cancelled when the subscription stops and released when that
-dispatch returns. So a handler whose `with:`-scoped resource answers a stream the
+Each delivery and each handled gap dispatches under a context of its own,
+cancelled when the subscription stops and released when its handler, and its
+`onError`, returned. So a handler whose `with:`-scoped resource answers a stream the
 subscription does not read has its scope torn down at its return, once per message,
 rather than holding it until the subscription stops.

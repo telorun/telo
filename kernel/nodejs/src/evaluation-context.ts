@@ -400,6 +400,24 @@ export function servingHolder(): Holder | undefined {
   return undefined;
 }
 
+/** A controller's span as {@link EvaluationContext.beginSpan} minted it. */
+export interface BegunSpan {
+  /** Its counter, which the exported span id renders. */
+  readonly id: number;
+  /** The context it was minted over, carrying the span. */
+  readonly context: InvokeContext;
+  /** Emit its start event, with the attributes it opened with, read only when one listens. */
+  announce(attributes: () => Record<string, unknown> | undefined): Promise<void>;
+  /** Hand the finished span to the trace sinks before returning, then emit its end event,
+   *  which also carries `detail`. */
+  finish(
+    outcome: SpanOutcome,
+    attributes: Record<string, unknown>,
+    detail?: Record<string, unknown>,
+    endTime?: bigint,
+  ): Promise<void>;
+}
+
 /** Who starts an instance: the resource, or the application itself, and which
  *  entry of its `targets:` does, where one does. */
 export interface StartedFrom {
@@ -3550,8 +3568,8 @@ export class EvaluationContext implements IEvaluationContext {
   }
 
   /**
-   * Open a trace span a controller owns: an inbound boundary (an HTTP request),
-   * or a unit of work inside a dispatch (an agent's model call). Mints a span,
+   * Open a trace span a controller owns: work inside a dispatch (an agent's model call), or work
+   * that is no unit (a browser session). Mints a span,
    * emits its `start`, and returns a child context to thread into
    * `invokeResolved` so work dispatched under it nests beneath it.
    *
@@ -3565,32 +3583,54 @@ export class EvaluationContext implements IEvaluationContext {
    */
   async openSpan(base: InvokeContext | undefined, opts: OpenSpanOptions): Promise<OpenSpan> {
     const ctx = base ?? UNCANCELLABLE_CONTEXT;
-    if (this.tracer?.enabled !== true) {
-      return { context: ctx, settle: async () => {} };
-    }
-    const spanId = this.tracer.next();
+    const span = this.beginSpan(ctx, opts);
+    if (!span) return { context: ctx, settle: async () => {} };
+    await span.announce(() => opts.attributes);
+    let settled = false;
+    return {
+      context: span.context,
+      settle: async (outcome, extra?: SpanSettleDetail) => {
+        if (settled) return;
+        settled = true;
+        const attributes: Record<string, unknown> = { ...opts.attributes, ...extra?.attributes };
+        if (outcome === "cancelled" && attributes["telo.cancellation.reason"] === undefined) {
+          attributes["telo.cancellation.reason"] = ctx.cancellation.reason ?? "cancelled";
+        }
+        await span.finish(outcome, attributes, extra);
+      },
+    };
+  }
+
+  /**
+   * Mint a controller's span — `openSpan`'s, or the tracing half of a unit of work — from
+   * `opts`, everything about it taken now. Undefined while tracing is off.
+   */
+  beginSpan(
+    ctx: InvokeContext,
+    opts: Omit<OpenSpanOptions, "attributes">,
+    startTime: bigint = nowUnixNano(),
+  ): BegunSpan | undefined {
+    const tracer = this.tracer;
+    if (tracer?.enabled !== true) return undefined;
+    const spanId = tracer.next();
     const upstream = opts.inbound
       ? parseTraceParent(opts.inbound.traceparent, opts.inbound.tracestate)
       : undefined;
     const underBase = opts.inbound === undefined && ctx.traceId !== undefined;
-    const traceId = upstream?.traceId ?? (underBase ? ctx.traceId! : this.tracer.newTraceId());
+    const traceId = upstream?.traceId ?? (underBase ? ctx.traceId! : tracer.newTraceId());
     const localParentSpanId = underBase ? ctx.invocationId : undefined;
     const parentSpanId: number | string | undefined = upstream?.parentSpanId ?? localParentSpanId;
     // A carrier taken under this span hands the upstream's flags and state on.
     const releaseUpstream = upstream
-      ? this.tracer.continueUpstream(traceId, upstream.traceFlags, upstream.traceState)
+      ? tracer.continueUpstream(traceId, upstream.traceFlags, upstream.traceState)
       : undefined;
-    const startTime = nowUnixNano();
     // A local root (no parent in this process) carries the root scope.
     const rootScope = localParentSpanId === undefined ? this.traceRootScope() : undefined;
-    const detail = {
-      ...(opts.label !== undefined ? { label: opts.label } : {}),
-      ...(opts.attributes !== undefined ? { attributes: opts.attributes } : {}),
-    };
+    const label = opts.label !== undefined ? { label: opts.label } : {};
     const payload = (
       phase: "start" | "end",
       outcome: SpanOutcome | undefined,
-      extra: Record<string, unknown> = {},
+      detail: Record<string, unknown>,
     ) =>
       this.tracePayload(
         opts.ref.kind,
@@ -3601,44 +3641,41 @@ export class EvaluationContext implements IEvaluationContext {
         "request",
         phase,
         outcome,
-        { ...detail, ...extra },
+        { ...label, ...detail },
       );
-
-    await this.emitSpan(`${opts.ref.name}.Requesting`, () => payload("start", undefined));
-    // Derived so the span context keeps whatever `base` carries beyond the span
-    // ids — with tracing off this method returns `base` unchanged, and tracing
-    // must not change what propagates.
-    const context: InvokeContext = deriveContext(ctx, {
-      invocationId: spanId,
-      parentInvocationId: localParentSpanId,
-      traceId,
-    });
-    let settled = false;
     return {
-      context,
-      settle: async (outcome, extra?: SpanSettleDetail) => {
-        if (settled) return;
-        settled = true;
+      id: spanId,
+      // Derived so the span context keeps whatever `ctx` carries beyond the span ids:
+      // tracing must not change what propagates.
+      context: deriveContext(ctx, {
+        invocationId: spanId,
+        parentInvocationId: localParentSpanId,
+        traceId,
+      }),
+      announce: (opened) =>
+        this.emitSpan(`${opts.ref.name}.Requesting`, () => {
+          const attributes = opened();
+          return payload("start", undefined, attributes !== undefined ? { attributes } : {});
+        }),
+      finish: async (outcome, attributes, detail, endTime = nowUnixNano()) => {
         releaseUpstream?.();
-        const attributes: Record<string, unknown> = { ...opts.attributes, ...extra?.attributes };
-        if (outcome === "cancelled" && attributes["telo.cancellation.reason"] === undefined) {
-          attributes["telo.cancellation.reason"] = ctx.cancellation.reason ?? "cancelled";
-        }
-        const end = { ...extra, ...(Object.keys(attributes).length > 0 ? { attributes } : {}) };
-        await this.emitSpan(
-          `${opts.ref.name}.Request`,
-          () => payload("end", outcome, rootScope ? { ...end, context: rootScope } : end),
-        );
         this.exportSpan({
           name: opts.label ?? opts.ref.name,
           traceId,
           spanId,
           parentSpanId,
           startTime,
-          endTime: nowUnixNano(),
+          endTime,
           outcome,
           attributes,
         });
+        await this.emitSpan(`${opts.ref.name}.Request`, () =>
+          payload("end", outcome, {
+            ...detail,
+            ...(Object.keys(attributes).length > 0 ? { attributes } : {}),
+            ...(rootScope ? { context: rootScope } : {}),
+          }),
+        );
       },
     };
   }
@@ -3734,10 +3771,12 @@ export class EvaluationContext implements IEvaluationContext {
         ]),
       );
     const own = new StreamOwner(streamOwnerOf(baseCtx), DISPATCH_ENDED, undefined, undefined, instance);
-    const invokeCtx: InvokeContext = deriveContext(
-      baseCtx,
-      tracing ? { invocationId, parentInvocationId, traceId, owner: own } : { owner: own },
-    );
+    // A service outlives the call that started it, so it runs in no unit of work.
+    const invokeCtx: InvokeContext = deriveContext(baseCtx, {
+      ...(tracing ? { invocationId, parentInvocationId, traceId } : {}),
+      ...(isService ? { unit: undefined } : {}),
+      owner: own,
+    });
 
     measuredSince = this.measureDispatchStart(kind, name);
     // Refuse a target reached after the boot run was cancelled.

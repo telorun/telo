@@ -2242,6 +2242,27 @@ zone kind and correlation key from the annotation, so the two halves cannot
 disagree. Provider-private state (an open executor) goes on an instance both
 sides hold by reference, never at module scope.
 
+## One record per request — put your fields on it
+
+Every request, queued message, tick, MCP call and desktop action writes its own
+completion record, and every line logged while it is handled carries its
+`telo.unit.id`; an app declares nothing for this and writes no access-log step.
+To say who or what it was about, add fields to that record (and its span) with
+the `log` module:
+
+```yaml
+imports:
+  Log: oci://ghcr.io/telorun/log@<version>
+# …in a handler's steps:
+- name: identify
+  invoke: !ref Log.setUnitAttributes
+  inputs: { attributes: { user.id: !cel "inputs.userId" } }
+```
+
+`error.type` and names beginning `telo.` are refused. A `logging.level` on the
+`Http` import does not quiet a server the application declares: set the root
+`logging.level`, or `logging: { level: warn }` on a mount entry.
+
 ## Application metrics — the `metrics` module
 
 `metrics:` (above) exports what the runtime measures; the `metrics` module is how an app measures its OWN

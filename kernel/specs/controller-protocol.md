@@ -98,7 +98,9 @@ written into a native controller's PURL as `abi=telo-<n>`.
   readable.
 - **Generation `11` is the generation this specification defines.** It is `10`'s
   message set plus the six meter messages (§9.5), `Attempt.Open` / `Attempt.Close`
-  (§6.8), `Schema.Synthesized`
+  (§6.8), `Unit.Open` / `Unit.SetAttributes` / `Unit.Settle` with the context's `unit`
+  (§6.9), the `context` of `Log.Write` and `Meter.Record` and `Log.Write`'s
+  `eventName` (§9.1, §9.5), `Schema.Synthesized`
   (§7.2), `Ref.Contract` (§7.1), `Declaration.Prepare` / `Declaration.Release`
   with `Declaration.Prepare`'s `standIns`, `Declaration.Kinds`,
   `Declaration.Read` (§7.9),
@@ -241,6 +243,7 @@ other side sends, or by the lifetime of something already handled:
 | cancellation source | kernel | `Cancellation.Dispose` |
 | span | kernel | `Span.Settle` |
 | attempt | kernel | `Attempt.Close` |
+| unit of work | kernel | `Unit.Settle` |
 | validator | kernel | the instance that compiled it |
 | detached task | kernel | `Dispatch.DetachSettle` |
 | channel | the opener | `Channel.Close` |
@@ -357,6 +360,9 @@ One row per message, in the lexical order of the file names in
 | `Throws.DisplayMessage` | `controller-to-kernel` | `7. Resolution & schema` | yes | no |
 | `TimeZone.Resolve` | `controller-to-kernel` | `7. Resolution & schema` | yes | no |
 | `Translations.Lookup` | `controller-to-kernel` | `7. Resolution & schema` | yes | no |
+| `Unit.Open` | `controller-to-kernel` | `6. Invocation` | no | no |
+| `Unit.SetAttributes` | `controller-to-kernel` | `6. Invocation` | yes | no |
+| `Unit.Settle` | `controller-to-kernel` | `6. Invocation` | no | no |
 | `Value.Decode` | `controller-to-kernel` | `7. Resolution & schema` | yes | no |
 | `Value.Expand` | `controller-to-kernel` | `7. Resolution & schema` | yes | yes |
 | `Watch.GenerationChanged` | `kernel-to-controller` | `9. Host facilities` | no | no |
@@ -479,7 +485,9 @@ A **response** frame carries the requester's `id` and the same `type`, and its
   `displayMessage`, `inputPointer`, `location`, `frames`, `droppedFramesCount`,
   `hostStack` and `retryable` are additive members within `telo-11`, which no carrier
   speaks yet.
-  An error's `cause` is not carried.
+  An error's `cause` is not carried. **Polyglot debt:** a failure that crossed a carrier
+  as `ERR_EXECUTION_FAILED` therefore gives that code as its `error.type`, where the same
+  failure in process gives the type of its `cause` (`kernel/specs/tracing.md` §3).
 
 A message whose `response` in `messages/` is `null` is a **notification**: no
 response frame is ever sent for it, and a peer that sends one is in violation.
@@ -877,7 +885,9 @@ returns owned by that dispatch. A context the kernel cannot match to a live owne
 an id it never minted or one whose dispatch has ended — counts as closed: a held
 stream registered with it is cancelled at once. `owner` is an additive member within
 `telo-11`. So is `attempt`, the id of the attempt the context runs under (§6.8),
-inherited as `owner` is. One member of the in-process context deliberately does **not**
+inherited as `owner` is, and `unit`, the unit of work it is part of (§6.9), inherited
+the same way; a kernel reads `unit` from the context a dispatch carries and MUST NOT
+fill it in from any other. One member of the in-process context deliberately does **not**
 cross: the durable run handle, which is a live object with methods. The kernel is
 a pure conduit for it — it carries it and never calls it — so a second runtime
 threads a handle it owns rather than deserializing this one.
@@ -949,7 +959,7 @@ no `carrier`.
 
 `Dispatch.Detach` opens a detached task: the caller's cancellation and trace scope
 are replaced with the uncancellable root, so request teardown cannot abort the
-work and it does not nest under the request's trace. The task is tracked against
+work, it does not nest under the request's trace and it is in no unit of work (§6.9). The task is tracked against
 the resource and drained, under a bound, when the resource tears down.
 `Dispatch.DetachSettle` reports that it ended. A failure goes to the event bus —
 there is no caller to raise it to — and either way the drain stops waiting.
@@ -1004,6 +1014,30 @@ open and nowhere else. An id the kernel never minted is an unrecognised handle
 **Polyglot debt.** No carrier speaks these messages yet, and neither `sdk/rust` nor
 `kernel/rust` has an attempt record: a Rust controller running a retry loop of its
 own cannot declare that it stops for one (`honorsRetryable`).
+
+### 6.9 Units of work
+
+A unit of work is one piece of work an inbound transport receives — a request, a
+message, a tick (`kernel/specs/logging.md` §7.6, which owns what follows from it, and
+`kernel/specs/tracing.md` §2.1, which says who must open one).
+
+- `Unit.Open` opens one for `ref` and answers its id with the context to dispatch the
+  unit's work on: a root context (`execution-zones.md` §7) over `cancellation`, carrying
+  `unit` and, with tracing on, the unit's span, which `inbound` parents as
+  `Span.Open`'s does (§6.5). It takes no base context. Without `cancellation` the
+  context is the uncancellable root's.
+- `Unit.SetAttributes` merges attributes into the unit `context` is in, each redacted as
+  a log record of `instance` is. A context in no open unit makes it do nothing.
+  `error.type` and every name under `telo.` are refused with `ERR_INVALID_VALUE`.
+- `Unit.Settle` ends it with an outcome, the settle's attributes, the deciding `error`
+  and the `completionRecord` the transport writes, `null` when its own level setting
+  quiets it. It is accepted only from the instance that opened the unit: `unit` names
+  no unit of any other, which is an unrecognised handle (§1.4). A second settle does
+  nothing.
+
+A `unit` in a context is an identity, not a handle: one that settled is a unit nothing
+can be added to any more, and never a violation. All three messages are additive within
+`telo-11`.
 
 ## 7. Resolution & schema
 
@@ -1615,13 +1649,30 @@ A `Telo.Stream` value is `live`: it is consumed by reading, so it exists exactly
 once and MUST NOT be written into a typed frame. It crosses as a channel, named
 by its `channelId` at the slot where the value stands.
 
+**Polyglot debt.** A stream's source runs while it is pulled, so its log lines and its
+dispatches belong to the call on whose behalf it is pulled, which a reader draining a
+unit's stream names in process (`ctx.bindStream`). Nothing here names that context for a
+`stream` channel, and its reader must be able to. The carrier that first carries one
+owes the member.
+
 ## 9. Host facilities
 
 ### 9.1 Logging
 
 `Log.Write` emits one record, as a notification. The kernel stamps the resource's
-identity, its module, its import-alias scope and the active span's trace and span
-ids; a controller never passes those. A controller emits diagnostics **only**
+identity, its module and its import-alias scope; a controller never passes those.
+`eventName` names the class of event (`logging.md` §4).
+
+**Which call a record belongs to is its `context`, and nothing else.** A kernel cannot
+tell which of several calls it has outstanding wrote a line, so the controller end MUST
+fill `context` with the context of the call it is serving when the line is written, or
+with the one the controller's own logging call names, and the controller's author does
+nothing. The kernel reads the unit of work, the trace id and the span id from it
+together: a context with no span gives no trace ids. A record without `context` belongs
+to no call and carries none of the three, whatever the kernel has ambient when it
+arrives. `context` and `eventName` are additive members within `telo-11`.
+
+A controller emits diagnostics **only**
 through this — writing to standard error for diagnostic purposes is forbidden,
 while writing to standard output as *data* is a separate and legitimate concern
 (§3.6).
@@ -1943,8 +1994,9 @@ not, so turning them on never uncovers a conflict.
 instrument — `add` on a counter or up-down counter, `record` on a histogram or
 gauge. It is never answered, as a log write is not: a value no aggregation can take
 (not finite, or negative on a counter) is dropped and reported once per instrument
-on the kernel's log. While tracing is on, the measurement's exemplar is the span
-of the call being served, which the kernel reads as it reads `Log.Write`'s.
+on the kernel's log. While tracing is on, the measurement's exemplar is the span its
+`context` carries, filled in by the controller end and read by the kernel as
+`Log.Write`'s is (§9.1); a measurement without `context` has no exemplar.
 
 **Recording crosses nothing while metrics are off.** `Meter.Enabled` tells the
 controller end whether the session's metrics are on — whether the root application
@@ -2001,7 +2053,7 @@ codes cross unchanged and are not listed here.
 | `ERR_OUTPUT_INVALID` | a result did not satisfy the resolved `outputType`, or an error's `data` did not satisfy the `data` schema its code declares | `Dispatch.Invoke`, `Dispatch.InvokeResolved`, `Controller.Provide`, `Throws.DisplayMessage` |
 | `ERR_CONTRACT_UNRESOLVABLE` | a declared contract resolved to no schema at all | `Controller.Create`, `Dispatch.Invoke`, `Dispatch.InvokeResolved`, `Schema.Resolve` |
 | `ERR_SCHEMA_PROJECTION_UNRESOLVED` | a projected schema could not be resolved | `Schema.Resolve` |
-| `ERR_INVALID_VALUE` | a pointer into the asking instance's declaration is no JSON Pointer or ends where no reference slot is, a declaration to prepare or read is malformed, or no stored declaration is of the kind asked (§7.9) | `Schema.Synthesized`, `Ref.Contract`, `Declaration.Prepare`, `Declaration.Read`, `Declaration.Kinds` |
+| `ERR_INVALID_VALUE` | a pointer into the asking instance's declaration is no JSON Pointer or ends where no reference slot is, a declaration to prepare or read is malformed, no stored declaration is of the kind asked (§7.9), or an attribute the runtime sets is given to a unit of work (§6.9) | `Schema.Synthesized`, `Ref.Contract`, `Declaration.Prepare`, `Declaration.Read`, `Declaration.Kinds`, `Unit.SetAttributes` |
 | `ERR_FUNCTION_FAILED` | a module function raised | `Callable.Call`, `Value.Expand` |
 | `ERR_INVOKE_CANCELLED` | the invocation's token was cancelled, the target was withdrawn by the runtime and does not stand again yet, or co-referrers are asked for while a reconciliation rebuilds them — a **signal**, rethrown by anything that catches | `Controller.Invoke`, `Controller.Run`, `Dispatch.Invoke`, `Dispatch.InvokeResolved`, `Dispatch.Run`, `Ref.CoReferrers` |
 | `ERR_DURABLE_SUSPENDED` | a durable run parked — a **signal**, rethrown by anything that catches | `Controller.Invoke`, `Dispatch.Invoke`, `Dispatch.InvokeResolved` |

@@ -19,6 +19,7 @@ export const interval = {
       ctx,
       `Schedule.Interval "${resource.metadata.name}"`,
       () => everyMs,
+      "Scheduler.Interval",
     );
   },
 };

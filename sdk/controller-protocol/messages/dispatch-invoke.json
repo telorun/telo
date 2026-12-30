@@ -65,6 +65,11 @@
             "type": "string",
             "minLength": 1
           },
+          "unit": {
+            "description": "The unit of work this context is part of, by the id `Unit.Open` answered: inherited by every context derived from this one, so a controller forwards it by forwarding its context. A root context, detached work and a service's `run` carry none.",
+            "type": "string",
+            "pattern": "^[0-9a-f]{16}$"
+          },
           "inputsAt": {
             "description": "Where the caller wrote this dispatch's inputs: an RFC 6901 pointer into the calling resource's own declaration. Per dispatch: the kernel hands the target a context without it.",
             "type": "string",

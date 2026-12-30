@@ -5,7 +5,9 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import type { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import type { ControllerContext, ResourceContext } from "@telorun/sdk";
 
+import { ObservedTransport, surfaceOf } from "./operation.js";
 import { buildServer, resolveBundles, type SessionContext, type ServerInfo } from "./registry.js";
+import { StdioOperations } from "./stdio-operations.js";
 
 interface StdioServerManifest {
   kind: string;
@@ -21,8 +23,8 @@ export async function register(_ctx: ControllerContext): Promise<void> {}
 
 export class McpStdioServer {
   private server: Server | null = null;
-  private transport: StdioServerTransport | null = null;
   private session: SessionContext;
+  private operations: StdioOperations | null = null;
 
   constructor(
     private readonly resource: StdioServerManifest,
@@ -39,15 +41,23 @@ export class McpStdioServer {
       `${this.resource.kind}[${this.resource.metadata.name}]`,
     );
 
+    const operations = new StdioOperations(
+      { kind: this.resource.kind, name: this.resource.metadata.name },
+      surfaceOf(bundles),
+      this.ctx,
+    );
+    this.operations = operations;
+
     return this.ctx.effect("mcp server", async () => {
       const server = buildServer({
         serverInfo: this.resource.serverInfo,
         instructions: this.resource.instructions,
         bundles,
         sessionResolver: () => this.session,
-        // rootContext: an inbound registrant dispatches with a context inheriting
-        // nothing ambient (kernel/specs/execution-zones.md §7), never `undefined`.
-        dispatchContext: () => this.ctx.rootContext(),
+        // Each request's unit of work: a root context of its own, inheriting nothing
+        // ambient (kernel/specs/execution-zones.md §7).
+        dispatchContext: (requestId) => operations.context(requestId),
+        observer: operations,
         ctx: this.ctx,
         moduleContext: this.ctx.moduleContext,
       });
@@ -81,11 +91,13 @@ export class McpStdioServer {
         // / NodeJS.WritableStream interfaces, while the MCP SDK accepts the
         // concrete node:stream `Readable` / `Writable` classes. process.stdin
         // and process.stdout satisfy both shapes; a single cast is enough here.
-        const transport = new StdioServerTransport(
-          this.ctx.stdin as unknown as Readable,
-          this.ctx.stdout as unknown as Writable,
+        const transport = new ObservedTransport(
+          new StdioServerTransport(
+            this.ctx.stdin as unknown as Readable,
+            this.ctx.stdout as unknown as Writable,
+          ),
+          this.operations!,
         );
-        this.transport = transport;
         // The transport's `onclose` fires when stdin reaches EOF (the parent
         // closed the pipe), and releasing the hold then is what lets the kernel
         // exit.
@@ -105,10 +117,7 @@ export class McpStdioServer {
         });
         return {
           result: undefined,
-          inverse: async () => {
-            this.transport = null;
-            await transport.close();
-          },
+          inverse: () => transport.close(),
         };
       });
   }

@@ -10,10 +10,12 @@ import {
   type LogRecord,
   type ResourceRef,
   type Clock,
+  UNCANCELLABLE_CONTEXT,
 } from "@telorun/sdk";
+import type { CallIdentityProvider } from "./call-identity.js";
 import { DropRegistry, PIPELINE_SINK_ID, type DropReport } from "./drop-accounting.js";
 import type { DropCause, LogSinkInstance } from "./log-sink.js";
-import { normalizeAttributes, type AttributeLimits } from "./normalize-attributes.js";
+import { DEFAULT_ATTRIBUTE_LIMITS, normalizeAttributes, type AttributeLimits, type NormalizedAttributes } from "./normalize-attributes.js";
 import { EMPTY_REDACTION_POLICY, redactAttributes, redactError, type RedactionPolicy } from "./redact-attributes.js";
 import { Sampler, type SamplingConfig } from "./sampler.js";
 import type { ScopeConfig } from "./scope-config.js";
@@ -35,12 +37,8 @@ import { errorRedactionOf } from "../scope-run-redaction.js";
  * short-circuits to zero cost when unsubscribed and therefore cannot carry logs.
  */
 
-/** Ambient span context, supplied by the host so §7.2's automatic attachment
- *  needs no cooperation from the controller. Returns `undefined` when no span is
- *  active, in which case all three trace fields are omitted. */
-export type TraceContextProvider = () =>
-  | { traceId: string; spanId: string; traceFlags?: number }
-  | undefined;
+/** The attribute naming the unit of work a record belongs to (§7.6). */
+export const UNIT_ID_ATTRIBUTE = "telo.unit.id";
 
 export const ROOT_SCOPE_CONFIG: ScopeConfig = {
   threshold: SEVERITY.info,
@@ -55,7 +53,7 @@ export interface PipelineOptions {
   /** The kernel's clock, which the sampling windows, the drop reports' quiet period and
    *  the fallback stream's rate limit run on. Records keep the host's real time. */
   clock: Clock;
-  traceContext?: TraceContextProvider;
+  callIdentity?: CallIdentityProvider;
   limits?: AttributeLimits;
   /** Records held before the first declared sink attaches, replayed in order
    *  (§12.1). Bounded, and overflow is counted like any other drop. */
@@ -69,10 +67,10 @@ export class LoggingPipeline {
   readonly #sinks: LogSinkInstance[] = [];
   readonly #drops: DropRegistry;
   readonly #fallback: { write(chunk: string): unknown };
-  readonly #limits: AttributeLimits | undefined;
+  readonly #limits: AttributeLimits;
   readonly #bootstrapCapacity: number;
   readonly #clock: Clock;
-  #traceContext: TraceContextProvider | undefined;
+  #callIdentity: CallIdentityProvider | undefined;
   #entryDirectory: (() => string | undefined) | undefined;
 
   /** Bumped whenever the sink set changes, so a logger's cached gate
@@ -88,15 +86,20 @@ export class LoggingPipeline {
   constructor(options: PipelineOptions) {
     this.#fallback = options.fallbackStream;
     this.#clock = options.clock;
-    this.#traceContext = options.traceContext;
-    this.#limits = options.limits;
+    this.#callIdentity = options.callIdentity;
+    this.#limits = options.limits ?? DEFAULT_ATTRIBUTE_LIMITS;
     this.#bootstrapCapacity = options.bootstrapCapacity ?? DEFAULT_BOOTSTRAP_CAPACITY;
     this.#drops = new DropRegistry(options.clock, (report) => this.#reportDrops(report));
   }
 
-  /** Wire the ambient trace source once the kernel's tracer exists. */
-  setTraceContextProvider(provider: TraceContextProvider | undefined): void {
-    this.#traceContext = provider;
+  /** Wire what says which unit of work and span a record belongs to, so §7.2's attachment
+   *  needs no cooperation from the controller. */
+  setCallIdentityProvider(provider: CallIdentityProvider | undefined): void {
+    this.#callIdentity = provider;
+  }
+
+  get limits(): AttributeLimits {
+    return this.#limits;
   }
 
   /** The directory a failure's `stack` names files relative to — the entry module's. */
@@ -195,6 +198,32 @@ export class LoggingPipeline {
     return new ScopedLogger(this, scope, resource, bound);
   }
 
+  /** `attributes` as a record of `scope` carries them, before {@link redactFor}: bounded
+   *  (§6.3), the scope's secrets replaced. */
+  normalizeFor(
+    scope: ScopeConfig,
+    attributes: LogAttributesInput | undefined,
+    limits: AttributeLimits = this.#limits,
+  ): NormalizedAttributes {
+    return normalizeAttributes(attributes, {
+      limits,
+      secretValues: scope.secretValues,
+      censor: scope.redaction.censor,
+    });
+  }
+
+  /** The scope's own redaction (§14) over normalized attributes: its paths, then the values
+   *  of the scope run its resource was created in. */
+  redactFor(scope: ScopeConfig, attributes: LogAttributes): LogAttributes {
+    redactAttributes(attributes, scope.redaction);
+    return scope.runRedaction ? (scope.runRedaction.scrubValue(attributes) as LogAttributes) : attributes;
+  }
+
+  /** Whether a record of `scope` at `severity` would reach any sink. */
+  enabledFor(scope: ScopeConfig, severity: number): boolean {
+    return severity >= this.gateFor(scope.threshold);
+  }
+
   /** Build and dispatch a record. Never throws (§8.4). */
   emit(
     scope: ScopeConfig,
@@ -205,8 +234,33 @@ export class LoggingPipeline {
     attributes: LogAttributesInput | undefined,
     options: LogOptions | undefined,
   ): void {
+    this.#emitRecord(scope, () => {
+      const merged: LogAttributesInput | undefined =
+        bound || attributes || scope.attributes
+          ? { ...scope.attributes, ...bound, ...attributes }
+          : undefined;
+      const normalized = this.normalizeFor(scope, merged);
+      if (normalized.attributes) normalized.attributes = this.redactFor(scope, normalized.attributes);
+      return this.#buildRecord(scope, severity, message, resource, normalized, options);
+    });
+  }
+
+  /** {@link emit} for attributes {@link normalizeFor} and {@link redactFor} already saw — a
+   *  unit's completion record, whose map its span carries too. */
+  emitRedacted(
+    scope: ScopeConfig,
+    severity: number,
+    message: string,
+    resource: ResourceRef | undefined,
+    normalized: NormalizedAttributes,
+    options: LogOptions | undefined,
+  ): void {
+    this.#emitRecord(scope, () => this.#buildRecord(scope, severity, message, resource, normalized, options));
+  }
+
+  #emitRecord(scope: ScopeConfig, build: () => LogRecord): void {
     try {
-      const record = this.#buildRecord(scope, severity, message, resource, bound, attributes, options);
+      const record = build();
 
       const sampler = this.#samplerFor(scope);
       if (sampler && !sampler.shouldEmit(record, this.#clock.monotonicNow())) {
@@ -219,7 +273,7 @@ export class LoggingPipeline {
       // `fatal` never alters control flow — no exit, no panic — but it does
       // oblige an immediate flush: synchronous on every sink that supports it,
       // initiated without waiting on the rest (§10.5).
-      if (severity >= SEVERITY.fatal) this.flushFatal();
+      if (record.severityNumber >= SEVERITY.fatal) this.flushFatal();
     } catch (err) {
       this.#reportFallback("<pipeline>", err);
     }
@@ -230,26 +284,9 @@ export class LoggingPipeline {
     severity: number,
     message: string,
     resource: ResourceRef | undefined,
-    bound: LogAttributes | undefined,
-    attributes: LogAttributesInput | undefined,
+    normalized: NormalizedAttributes,
     options: LogOptions | undefined,
   ): LogRecord {
-    const merged: LogAttributesInput | undefined =
-      bound || attributes || scope.attributes
-        ? { ...scope.attributes, ...bound, ...attributes }
-        : undefined;
-
-    const normalized = normalizeAttributes(merged, {
-      limits: this.#limits,
-      secretValues: scope.secretValues,
-      censor: scope.redaction.censor,
-    });
-
-    redactAttributes(normalized.attributes, scope.redaction);
-    if (scope.runRedaction && normalized.attributes) {
-      normalized.attributes = scope.runRedaction.scrubValue(normalized.attributes) as typeof normalized.attributes;
-    }
-
     const raw = options?.error === undefined ? undefined : toErrorValue(options.error, scope.redaction.censor, { entryDirectory: this.#entryDirectory?.() });
     redactError(raw, scope.redaction);
     const error = raw === undefined ? undefined : runRedactedError(raw, options!.error, scope);
@@ -274,11 +311,16 @@ export class LoggingPipeline {
     if (scope.scope) record.scope = scope.scope;
     if (options?.eventName) record.eventName = options.eventName.slice(0, 256);
 
-    const trace = this.#traceContext?.();
-    if (trace) {
-      record.traceId = trace.traceId;
-      record.spanId = trace.spanId;
-      if (trace.traceFlags !== undefined) record.traceFlags = trace.traceFlags;
+    const identity = this.#callIdentity?.(options?.context);
+    if (identity?.span) {
+      const { traceId, spanId, traceFlags } = identity.span;
+      record.traceId = traceId;
+      record.spanId = spanId;
+      if (traceFlags !== undefined) record.traceFlags = traceFlags;
+    }
+    // The runtime's own, so §6.3's count never drops it.
+    if (identity?.unit !== undefined) {
+      record.attributes = { ...record.attributes, [UNIT_ID_ATTRIBUTE]: identity.unit };
     }
 
     return record;
@@ -385,7 +427,8 @@ export class LoggingPipeline {
         "telo.log.dropped": report.count,
         "telo.log.dropped_total": report.total,
       },
-      { eventName: "telo.log.dropped" },
+      // The drops ceased on a timer some call armed; the report is about none.
+      { eventName: "telo.log.dropped", context: UNCANCELLABLE_CONTEXT },
     );
   }
 

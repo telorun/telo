@@ -1,3 +1,4 @@
+import { createCancellationSource, ManualClock } from "@telorun/sdk";
 import { describe, expect, it } from "vitest";
 import { dispatchCatches, dispatchReturns } from "../src/dispatch.js";
 import type { ModuleLikeContext, ValidateSchema } from "../src/dispatch.js";
@@ -90,16 +91,15 @@ function makeInMemorySink(): SinkHandle {
       }
       resolveResult({ status, headers, body: commit(), isStream });
     },
-    async stream(iter, onError) {
+    async stream(iter) {
       if (sent) throw new Error("stream after send");
       sent = true;
       isStream = true;
       try {
         for await (const chunk of iter) chunks.push(chunk);
-      } catch (err) {
-        if (onError) await onError(err);
+      } finally {
+        resolveResult({ status, headers, body: commit(), isStream });
       }
-      resolveResult({ status, headers, body: commit(), isStream });
     },
   };
 
@@ -107,6 +107,18 @@ function makeInMemorySink(): SinkHandle {
 }
 
 const noopValidate: ValidateSchema = () => {};
+
+/** A request's context and the reports made to it. */
+function requestTrace() {
+  const cancellation = createCancellationSource(new ManualClock(0));
+  const reported: Array<{ error: unknown; options: { unclaimed?: boolean } | undefined }> = [];
+  return {
+    cancellation,
+    reported,
+    context: cancellation.context,
+    reject: (error: unknown, options?: { unclaimed?: boolean }) => void reported.push({ error, options }),
+  };
+}
 
 describe("dispatchReturns", () => {
   it("renders a 204-style empty response when entry has no content", async () => {
@@ -119,7 +131,7 @@ describe("dispatchReturns", () => {
       undefined,
       makeModuleContext(),
       noopValidate,
-      sink,
+      sink, requestTrace(),
     );
     const captured = await result;
     expect(captured.status).toBe(204);
@@ -140,7 +152,7 @@ describe("dispatchReturns", () => {
       },
     ] as unknown as ReturnEntry[];
     const { sink, result } = makeInMemorySink();
-    await dispatchReturns(returns, { theme: "dark" }, {}, undefined, makeModuleContext(), noopValidate, sink);
+    await dispatchReturns(returns, { theme: "dark" }, {}, undefined, makeModuleContext(), noopValidate, sink, requestTrace());
     const captured = await result;
     expect(captured.headers["set-cookie"]).toEqual([
       "__Host-session=abc; Path=/; Secure; HttpOnly; SameSite=Lax",
@@ -168,7 +180,7 @@ describe("dispatchReturns", () => {
       },
     };
     const { sink, result } = makeInMemorySink();
-    await dispatchReturns(returns, { seen: "t" }, {}, undefined, counting, noopValidate, sink);
+    await dispatchReturns(returns, { seen: "t" }, {}, undefined, counting, noopValidate, sink, requestTrace());
     const captured = await result;
     expect(expansions).toBe(1);
     expect(captured.headers["x-seen"]).toBe("t");
@@ -182,7 +194,7 @@ describe("dispatchReturns", () => {
       { status: 204, cookies: [{ cookie: session, value: "abc", expires: null }] },
     ] as unknown as ReturnEntry[];
     const { sink, result } = makeInMemorySink();
-    await dispatchReturns(returns, {}, {}, undefined, makeModuleContext(), noopValidate, sink);
+    await dispatchReturns(returns, {}, {}, undefined, makeModuleContext(), noopValidate, sink, requestTrace());
     expect((await result).headers["set-cookie"]).toEqual(["__Host-session=abc; Path=/; Secure; HttpOnly; SameSite=Lax"]);
   });
 
@@ -201,7 +213,7 @@ describe("dispatchReturns", () => {
       undefined,
       makeModuleContext(),
       noopValidate,
-      sink,
+      sink, requestTrace(),
     );
     const captured = await result;
     expect(captured.status).toBe(200);
@@ -221,7 +233,7 @@ describe("dispatchReturns", () => {
       "application/json",
       makeModuleContext(),
       noopValidate,
-      sink,
+      sink, requestTrace(),
     );
     const captured = await result;
     expect(captured.status).toBe(406);
@@ -248,7 +260,7 @@ describe("dispatchReturns", () => {
       undefined,
       makeModuleContext(),
       noopValidate,
-      sink,
+      sink, requestTrace(),
     );
     const captured = await result;
     expect(captured.status).toBe(200);
@@ -276,7 +288,7 @@ describe("dispatchReturns", () => {
       undefined,
       makeModuleContext(),
       noopValidate,
-      sink,
+      sink, requestTrace(),
     );
     const captured = await result;
     expect(captured.status).toBe(200);
@@ -306,7 +318,7 @@ describe("dispatchReturns", () => {
       "application/json;q=0, */*;q=1",
       makeModuleContext(),
       noopValidate,
-      sink,
+      sink, requestTrace(),
     );
     const captured = await result;
     expect(captured.status).toBe(200);
@@ -346,6 +358,7 @@ describe("dispatchReturns", () => {
       makeModuleContext(),
       noopValidate,
       sink,
+      requestTrace(),
       (err, ctx) => {
         observed.push({ err, ctx });
       },
@@ -358,6 +371,72 @@ describe("dispatchReturns", () => {
     expect(observed).toHaveLength(1);
     expect(observed[0]!.err).toBe(failure);
     expect(observed[0]!.ctx).toEqual({ status: 200, mime: "text/event-stream" });
+  });
+
+  /** An encoder that ends its reply cleanly, with a frame of its own, when its input throws. */
+  const framing = {
+    async invoke({ input }: { input: AsyncIterable<string> }) {
+      async function* encode(): AsyncIterable<Uint8Array> {
+        try {
+          for await (const item of input) yield new TextEncoder().encode(item);
+        } catch {
+          yield new TextEncoder().encode("error-frame");
+        }
+      }
+      return { output: encode() };
+    },
+  };
+
+  async function streamed(failure: Error, cancelled: boolean) {
+    const request = requestTrace();
+    async function* upstream(): AsyncIterable<string> {
+      yield "row";
+      if (cancelled) request.cancellation.cancel("client-disconnect");
+      throw failure;
+    }
+    const { sink, result } = makeInMemorySink();
+    await dispatchReturns(
+      [{ status: 200, mode: "stream", content: { "text/plain": { encoder: framing as any } } }],
+      { output: upstream() },
+      {},
+      undefined,
+      makeModuleContext(),
+      noopValidate,
+      sink,
+      request,
+    );
+    return { body: new TextDecoder().decode((await result).body), reported: request.reported };
+  }
+
+  it("reports a handler stream's failure as unclaimed, though the encoder ends the reply cleanly", async () => {
+    const failure = new Error("upstream dropped");
+    expect(await streamed(failure, false)).toEqual({
+      body: "rowerror-frame",
+      reported: [{ error: failure, options: { unclaimed: true } }],
+    });
+  });
+
+  it("reports a source that fails when it is opened", async () => {
+    const source = new ReadableStream<string>();
+    source.getReader();
+    const request = requestTrace();
+    const { sink, result } = makeInMemorySink();
+    await dispatchReturns(
+      [{ status: 200, mode: "stream", content: { "text/plain": { encoder: framing as any } } }],
+      { output: source },
+      {},
+      undefined,
+      makeModuleContext(),
+      noopValidate,
+      sink,
+      request,
+    );
+    await result;
+    expect(request.reported).toEqual([{ error: expect.any(TypeError), options: { unclaimed: true } }]);
+  });
+
+  it("reports nothing once the request is cancelled", async () => {
+    expect((await streamed(new Error("torn down"), true)).reported).toEqual([]);
   });
 });
 

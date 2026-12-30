@@ -7,7 +7,9 @@ import {
   isCelDuration,
   isRetryable,
   openAttempt,
+  outcomeOf,
   retryBackoffMs,
+  SEVERITY,
   type AttemptedCall,
   type CancellationSource,
   type CelDuration,
@@ -16,7 +18,7 @@ import {
   type InvokeContext,
   type InvokeStepRetry,
   type Logger,
-  type OpenSpan,
+  type OpenUnit,
   type SpanOutcome,
 } from "@telorun/sdk";
 import type { DecodedMessage } from "./queue-operation.js";
@@ -65,8 +67,9 @@ export interface WorkerHost {
   createCancellationSource(): CancellationSource;
   /** A root context, cancelled with `cancellation` when one is given. */
   rootContext(cancellation?: CancellationSource): InvokeContext;
-  /** The delivery span, continuing the trace the message was enqueued in. */
-  openSpan(message: ClaimedMessage): Promise<OpenSpan>;
+  /** The delivery's unit of work, continuing the trace the message was enqueued in;
+   *  `cancellation` fires when the delivery is stopped from outside. */
+  openUnit(message: ClaimedMessage, cancellation: CancellationSource): Promise<OpenUnit>;
   runHandler(delivery: Delivery, message: unknown, ctx: InvokeContext): Promise<unknown>;
   /** Absent when the worker declares no `onDead`. */
   readonly runOnDead?: (
@@ -88,6 +91,24 @@ export interface WorkerHost {
 
 type Ending = "lost" | "cancelled" | "shutdown";
 
+/** What the store confirmed became of a delivered message. */
+type Disposition = "completed" | "deferred" | "retried" | "dying" | "dead";
+
+/** How a delivery ended: the facts of its `queue.delivery` record. */
+interface Ended {
+  readonly outcome: SpanOutcome;
+  readonly severity: number;
+  readonly message: string;
+  /** Absent when the delivery settled nothing. */
+  readonly disposition?: Disposition;
+  readonly error?: unknown;
+}
+
+const STOPPED: Ended = { outcome: "cancelled", severity: SEVERITY.debug, message: "Delivery stopped" };
+const WILL_BE_RETRIED = "Attempt failed; it will be retried";
+/** The codes a stored failure carries when what was thrown had none of its own. */
+const UNCODED = new Set(["ERR_EXECUTION_FAILED", "INTERNAL_ERROR"]);
+
 /** One claimed message while this process holds it. */
 class InFlight {
   /** Why the delivery stopped from outside: the lease was lost, the message
@@ -96,6 +117,9 @@ class InFlight {
   /** Released at shutdown: nothing more may be settled through the claim. */
   handedBack = false;
   private current: CancellationSource | undefined;
+  /** The delivery's own unit, once opened, and the source that stops it. */
+  unit: OpenUnit | undefined;
+  stopped: CancellationSource | undefined;
   readonly done: Promise<void>;
   private finish!: () => void;
 
@@ -122,6 +146,7 @@ class InFlight {
 
   stop(reason: Ending): void {
     this.ending ??= reason;
+    this.stopped?.cancel(`queue delivery ${reason}`);
     this.current?.cancel(`queue delivery ${reason}`);
   }
 
@@ -242,6 +267,7 @@ export class WorkerLoop {
           `handed back and will be delivered again.`,
         { "telo.queue.message.id": still.map((flight) => flight.message.id).join(",") },
       );
+      await Promise.all(still.map((flight) => this.end(flight, STOPPED)));
     }
   }
 
@@ -375,29 +401,44 @@ export class WorkerLoop {
     });
   }
 
+  /** One delivery, one unit of work: opened before anything runs for the message, and
+   *  settled with what became of it. */
   private async deliver(flight: InFlight): Promise<void> {
     const renewal = this.renewLease(flight);
-    let span: OpenSpan | undefined;
-    let outcome: SpanOutcome = "failed";
+    const stopped = this.host.createCancellationSource();
+    flight.stopped = stopped;
+    if (flight.ending) stopped.cancel(`queue delivery ${flight.ending}`);
+    let ended: Ended | undefined;
     try {
-      span = await this.host.openSpan(flight.message);
-      outcome = await this.process(flight, span.context);
+      flight.unit = await this.host.openUnit(flight.message, stopped);
+      ended = await this.process(flight, flight.unit.context);
     } catch (err) {
       // Every expected failure is settled inside `process`; reaching here is a
       // defect of the loop or the host, and the claim lapses for redelivery.
-      this.host.log.error(
+      const message =
         `${this.label}: delivering a message failed unexpectedly; it will be delivered again ` +
-          `once its lease lapses`,
-        this.attributes(flight),
-        { error: err },
-      );
+        `once its lease lapses`;
+      if (flight.unit) ended = { outcome: outcomeOf(err), severity: SEVERITY.error, message, error: err };
+      else this.host.log.error(message, this.attributes(flight), { error: err });
     } finally {
       renewal.stop();
-      await span?.settle(outcome);
+      if (ended) await this.end(flight, ended);
+      stopped.dispose();
     }
   }
 
-  private async process(flight: InFlight, base: InvokeContext): Promise<SpanOutcome> {
+  /** Settle the delivery's unit, writing its `queue.delivery` record. */
+  private async end(flight: InFlight, ended: Ended): Promise<void> {
+    await flight.unit?.settle(ended.outcome, {
+      error: ended.error,
+      ...(ended.disposition
+        ? { attributes: { "telo.queue.delivery.disposition": ended.disposition } }
+        : {}),
+      completionRecord: { severity: ended.severity, message: ended.message, eventName: "queue.delivery" },
+    });
+  }
+
+  private async process(flight: InFlight, base: InvokeContext): Promise<Ended> {
     const { message } = flight;
     const decoded = this.host.read(message);
     const value = decoded.ok ? decoded.message : null;
@@ -416,7 +457,8 @@ export class WorkerLoop {
     const run = await this.runBounded(flight, attempt.context, (ctx) =>
       this.host.runHandler(flight.delivery, value, ctx),
     );
-    if (flight.ending) return "cancelled";
+    if (flight.ending) return STOPPED;
+    const handled: Ended = { outcome: "ok", severity: SEVERITY.debug, message: "Message handled" };
     let outcome: RunResult = run;
     if (run.ok && this.host.deferMs) {
       try {
@@ -429,31 +471,33 @@ export class WorkerLoop {
               ctx,
             ),
           );
-          if (settled) this.counts.deferred++;
-          return "ok";
+          if (!settled) return handled;
+          this.counts.deferred++;
+          return { ...handled, message: "Message deferred", disposition: "deferred" };
         }
       } catch (err) {
         outcome = { ok: false, error: err };
       }
     }
     if (outcome.ok) {
-      if (await this.settle(flight, "complete", (ctx) => this.host.store.complete(message.claim, ctx))) {
-        this.counts.completed++;
+      if (!(await this.settle(flight, "complete", (ctx) => this.host.store.complete(message.claim, ctx)))) {
+        return handled;
       }
-      return "ok";
+      this.counts.completed++;
+      return { ...handled, disposition: "completed" };
     }
     const failure = outcome.error;
     const error = queueErrorOf(failure);
     if (!isRetryable(failure, this.policy.retry.nonRetryable) || message.attempt >= this.budget) {
-      return this.dead(flight, base, value, error);
+      return this.dead(flight, base, value, error, { thrown: failure });
     }
     if (attempt.blockedBy) {
       const left = this.budget - message.attempt;
-      this.reportWithheld(`Attempt ${message.attempt}`, `${left} re-attempt${left === 1 ? "" : "s"} left`, failure, attempt.blockedBy, {
+      this.reportWithheld(flight, `Attempt ${message.attempt}`, `${left} re-attempt${left === 1 ? "" : "s"} left`, failure, attempt.blockedBy, {
         "telo.retry.attempt": message.attempt,
         "telo.retry.attempts": this.policy.retry.attempts,
       });
-      return this.dead(flight, base, value, error);
+      return this.dead(flight, base, value, error, { thrown: failure });
     }
     const waitMs = this.retryWaitMs(flight, failure, message.attempt - 1);
     const released = await this.settle(flight, "release", (ctx) =>
@@ -464,7 +508,13 @@ export class WorkerLoop {
       ),
     );
     if (released) this.counts.retried++;
-    return "failed";
+    return {
+      outcome: outcomeOf(failure),
+      severity: SEVERITY.warn,
+      message: WILL_BE_RETRIED,
+      ...(released ? { disposition: "retried" } : {}),
+      error: failure,
+    };
   }
 
   /** Every attempt the policy allows: the first and its re-attempts. */
@@ -484,52 +534,56 @@ export class WorkerLoop {
     base: InvokeContext,
     value: unknown,
     error: QueueError,
-  ): Promise<SpanOutcome> {
+    /** What was thrown, when this delivery saw it; else the stored failure speaks. */
+    failure?: { thrown: unknown },
+  ): Promise<Ended> {
     const { message } = flight;
     const onDead = this.host.runOnDead;
     if (onDead) {
       const attempt = openAttempt(base);
       const run = await this.runBounded(flight, attempt.context, (ctx) => onDead(flight.delivery, value, error, ctx));
-      if (flight.ending) return "cancelled";
+      if (flight.ending) return STOPPED;
       if (!run.ok && failsAgain(run.error)) {
         const errorType = errorTypeOf(run.error);
         this.host.log.warn(
           `${this.label}: the dead-letter handler failed with ${errorType}, which running it again only repeats; ` +
             `the message is marked dead without it`,
           { ...this.attributes(flight), "error.type": errorType },
-          { error: run.error },
+          { error: run.error, context: flight.unit?.context },
         );
       } else if (!run.ok && attempt.blockedBy) {
-        this.reportWithheld("The dead-letter handler", "it is otherwise run until it succeeds", run.error, attempt.blockedBy, {
+        this.reportWithheld(flight, "The dead-letter handler", "it is otherwise run until it succeeds", run.error, attempt.blockedBy, {
           "telo.retry.attempt": message.attempt,
         });
       } else if (!run.ok) {
         const waitMs = this.jittered(retryBackoffMs(this.policy.retry, message.attempt - 1));
-        this.host.log.warn(
-          `${this.label}: the dead-letter handler failed; the message is offered to it again in ` +
-            `${Math.round(waitMs)}ms`,
-          { ...this.attributes(flight), "error.type": error.code },
-          { error: run.error },
-        );
-        await this.settle(flight, "release", (ctx) =>
+        const released = await this.settle(flight, "release", (ctx) =>
           this.host.store.release(
             message.claim,
             { visibleAfter: durationOfMs(waitMs), error, giveBack: false, dying: error },
             ctx,
           ),
         );
-        return "failed";
+        return {
+          outcome: outcomeOf(run.error),
+          severity: SEVERITY.warn,
+          message: "Dead-letter handler failed",
+          ...(released ? { disposition: "dying" } : {}),
+          error: run.error,
+        };
       }
     }
     const settled = await this.settle(flight, "kill", (ctx) => this.host.store.kill(message.claim, error, ctx));
-    if (settled) {
-      this.counts.dead++;
-      this.host.log.warn(`${this.label}: message dead-lettered — ${error.message}`, {
-        ...this.attributes(flight),
-        "error.type": error.code,
-      });
-    }
-    return "failed";
+    if (settled) this.counts.dead++;
+    const thrown = failure ? failure.thrown : new InvokeError(error.code, error.message, error.data);
+    return {
+      outcome: !failure && UNCODED.has(error.code) ? "failed" : outcomeOf(thrown),
+      severity: SEVERITY.warn,
+      // A message that could not be marked dead is delivered again.
+      message: settled ? "Message dead-lettered" : WILL_BE_RETRIED,
+      ...(settled ? { disposition: "dead" } : {}),
+      error: thrown,
+    };
   }
 
   /**
@@ -564,6 +618,7 @@ export class WorkerLoop {
   /** Says that a run which failed is not repeated though it could be, and which
    *  call stopped it. */
   private reportWithheld(
+    flight: InFlight,
     what: string,
     left: string,
     failure: unknown,
@@ -584,7 +639,7 @@ export class WorkerLoop {
         "telo.resource.name": blockedBy.name,
         ...counts,
       },
-      { eventName: "telo.retry.withheld", error: failure },
+      { eventName: "telo.retry.withheld", error: failure, context: flight.unit?.context },
     );
   }
 
@@ -608,7 +663,7 @@ export class WorkerLoop {
       this.host.log.error(
         `${this.label}: 'retry.retryAfter' could not be read; the computed backoff applies`,
         this.attributes(flight),
-        { error: err },
+        { error: err, context: flight.unit?.context },
       );
     }
     return this.jittered(retryBackoffMs(this.policy.retry, resend));
@@ -646,6 +701,7 @@ export class WorkerLoop {
         `${this.label}: the lease on a message could not be renewed in time; the handler is ` +
           `cancelled before the lease lapses, and another consumer may deliver it`,
         this.attributes(flight),
+        { context: flight.unit?.context },
       );
       flight.stop("lost");
     };
@@ -678,12 +734,14 @@ export class WorkerLoop {
             `${this.label}: the lease on a message was lost while its handler ran; the handler is ` +
               `cancelled and another consumer may deliver it`,
             this.attributes(flight),
+            { context: flight.unit?.context },
           );
           flight.stop("lost");
         } else if (outcome.status === "cancelled") {
           this.host.log.info(
             `${this.label}: a running message was cancelled; its handler is stopped`,
             this.attributes(flight),
+            { context: flight.unit?.context },
           );
           flight.stop("cancelled");
         }
@@ -692,7 +750,7 @@ export class WorkerLoop {
           `${this.label}: renewing a message's lease failed; trying again until a third of the ` +
             `lease remains`,
           this.attributes(flight),
-          { error: err },
+          { error: err, context: flight.unit?.context },
         );
       } finally {
         disarmBound();
@@ -737,6 +795,7 @@ export class WorkerLoop {
         this.host.log.warn(
           `${this.label}: could not ${what} a message — its claim was no longer held`,
           this.attributes(flight),
+          { context: flight.unit?.context },
         );
         return false;
       }
@@ -746,7 +805,7 @@ export class WorkerLoop {
         `${this.label}: could not ${what} a message — the store failed; it will be delivered ` +
           `again once its lease lapses`,
         this.attributes(flight),
-        { error: err },
+        { error: err, context: flight.unit?.context },
       );
       return false;
     }

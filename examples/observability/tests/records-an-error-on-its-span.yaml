@@ -32,7 +32,7 @@ steps:
     inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/v1/payments" }
   - name: logLine
     invoke: !ref read
-    inputs: { until: '"attributes":{"amount":40}}' }
+    inputs: { until: '"attributes":{"amount":40,' }
   - name: spans
     invoke: !ref read
     inputs: { until: '"http.route":"/v1/payments","telo.span.duration_ms"' }
@@ -42,8 +42,11 @@ steps:
       actual:
         status: !cel "steps.call.result.status"
         spansWithTheTraceId: !cel >-
-          size(steps.spans.result.text.split(
-            steps.logLine.result.text.split('\n')[size(steps.logLine.result.text.split('\n')) - 1]
-              .split('"trace_id":"')[1].split('"')[0])) - 1
-        spansWithTheError: !cel "size(steps.spans.result.text.split('\"error.type\":\"ERR_PAYMENT_DECLINED\"')) - 1"
+          size(steps.spans.result.text.split('\n').filter(line,
+            line.contains('"kind":"Telo.LogTraceSink"') && line.contains(
+              steps.logLine.result.text.split('\n')[size(steps.logLine.result.text.split('\n')) - 1]
+                .split('"trace_id":"')[1].split('"')[0])))
+        spansWithTheError: !cel >-
+          size(steps.spans.result.text.split('\n').filter(line,
+            line.contains('"kind":"Telo.LogTraceSink"') && line.contains('"error.type":"ERR_PAYMENT_DECLINED"')))
       expected: { status: 402, spansWithTheTraceId: 3, spansWithTheError: 2 }

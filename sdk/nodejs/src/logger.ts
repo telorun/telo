@@ -1,3 +1,4 @@
+import type { InvokeContext } from "./cancellation.js";
 import type { AnyValue, LogAttributes } from "./log-record.js";
 import type { SeverityNumber } from "./log-severity.js";
 
@@ -32,6 +33,10 @@ export interface LogOptions {
   error?: unknown;
   /** Identifies a class of event; max 256 chars. Bridges to the event bus. */
   eventName?: string;
+  /** The invocation the record is about: its `telo.unit.id`, `trace_id` and `span_id` are all
+   *  read from this context, and a context without a span yields no trace ids. Without it the
+   *  record belongs to the ambient dispatch. */
+  context?: InvokeContext;
   /** When the event occurred, if earlier than the moment `log()` was called —
    *  set by a bridge, which also stamps `observedTimestamp` (§13.3). */
   timestamp?: bigint;

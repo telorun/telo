@@ -1,5 +1,5 @@
 {
-  "$comment": "Conformance vectors for whole exchanges, normative in kernel/specs/controller-protocol.md §11. Every table here is normative. Each row is one exchange on one carrier instance, `open` naming the sessions already open when it begins. A frame's `frame` is its bytes in lowercase hex and MUST decode to its `meta` and `data`. A row asserts: every payload satisfies its message's schema; the kernel end mints even ids and the controller end odd ones (§3.2), so a frame's id alone says whether it is a request or a response; every response answers an outstanding request of the same id, session and type; Session.Hello carries no session and nothing else carries none, and every other frame names a session that is open; a message whose `response` is null draws no response frame; a synchronous request's sender sends nothing but responses while it is outstanding; a channel's chunks sit between its Open and Close with contiguous seq and within the credit granted to it, and a chunk names a peer exactly when its channel's purpose is datagram; a datagram chunk is at most 65535 bytes, and the first Channel.Credit on a datagram channel grants at least 65535; a Listener.Claim answer takes the form its claim's transport names (tcp, the default: the stream form; udp: the datagram form) or the null one; an error answer names a code its message declares. `reentrancy` names the outer synchronous request and the inner request served while it is outstanding; `signal` names a code raised by one message and re-raised unchanged by another, which is what a signal is.",
+  "$comment": "Conformance vectors for whole exchanges, normative in kernel/specs/controller-protocol.md §11. Every table here is normative. Each row is one exchange on one carrier instance, `open` naming the sessions already open when it begins. A frame's `frame` is its bytes in lowercase hex and MUST decode to its `meta` and `data`. A row asserts: every payload satisfies its message's schema; the kernel end mints even ids and the controller end odd ones (§3.2), so a frame's id alone says whether it is a request or a response; every response answers an outstanding request of the same id, session and type; Session.Hello carries no session and nothing else carries none, and every other frame names a session that is open; a message whose `response` is null draws no response frame; a synchronous request's sender sends nothing but responses while it is outstanding; a channel's chunks sit between its Open and Close with contiguous seq and within the credit granted to it, and a chunk names a peer exactly when its channel's purpose is datagram; a datagram chunk is at most 65535 bytes, and the first Channel.Credit on a datagram channel grants at least 65535; a Listener.Claim answer takes the form its claim's transport names (tcp, the default: the stream form; udp: the datagram form) or the null one; an error answer names a code its message declares. `reentrancy` names the outer synchronous request and the inner request served while it is outstanding; `records` names, for every Log.Write and Meter.Record of a row, the frame of the call it was made in, whose `context` it carries unchanged, or null for one made in no call, which carries none; `signal` names a code raised by one message and re-raised unchanged by another, which is what a signal is.",
   "sequences": [
     {
       "name": "the handshake, then a session",
@@ -825,6 +825,131 @@
           "from": "kernel",
           "meta": "{\"id\":10,\"payload\":{\"channelId\":\"c20\",\"session\":\"s1\"},\"session\":\"s1\",\"type\":\"Channel.Close\"}",
           "frame": "00000061010000005c7b226964223a31302c227061796c6f6164223a7b226368616e6e656c4964223a22633230222c2273657373696f6e223a227331227d2c2273657373696f6e223a227331222c2274797065223a224368616e6e656c2e436c6f7365227d"
+        }
+      ]
+    },
+    {
+      "name": "the records of two concurrent calls, and one made in no call",
+      "note": "The kernel cannot tell which of two calls served at once wrote a record, so the controller end names it: the context it was handed for that call. A record written outside any call names none, and belongs to none.",
+      "open": [
+        "s1"
+      ],
+      "frames": [
+        {
+          "from": "kernel",
+          "meta": "{\"id\":0,\"payload\":{\"context\":{\"cancellation\":{\"source\":\"c1\"},\"invocationId\":7,\"traceId\":\"0af7651916cd43dd8448eb211c80319c\",\"unit\":\"9c04e1d7a2b35f80\"},\"inputs\":{},\"instance\":\"h1\"},\"session\":\"s1\",\"type\":\"Controller.Invoke\"}",
+          "frame": "000000e201000000dd7b226964223a302c227061796c6f6164223a7b22636f6e74657874223a7b2263616e63656c6c6174696f6e223a7b22736f75726365223a226331227d2c22696e766f636174696f6e4964223a372c2274726163654964223a223061663736353139313663643433646438343438656232313163383033313963222c22756e6974223a2239633034653164376132623335663830227d2c22696e70757473223a7b7d2c22696e7374616e6365223a226831227d2c2273657373696f6e223a227331222c2274797065223a22436f6e74726f6c6c65722e496e766f6b65227d"
+        },
+        {
+          "from": "kernel",
+          "meta": "{\"id\":2,\"payload\":{\"context\":{\"cancellation\":{\"source\":\"c2\"},\"invocationId\":9,\"traceId\":\"4bf92f3577b34da6a3ce929d0e0e4736\",\"unit\":\"9c04e1d7a2b35f81\"},\"inputs\":{},\"instance\":\"h1\"},\"session\":\"s1\",\"type\":\"Controller.Invoke\"}",
+          "frame": "000000e201000000dd7b226964223a322c227061796c6f6164223a7b22636f6e74657874223a7b2263616e63656c6c6174696f6e223a7b22736f75726365223a226332227d2c22696e766f636174696f6e4964223a392c2274726163654964223a223462663932663335373762333464613661336365393239643065306534373336222c22756e6974223a2239633034653164376132623335663831227d2c22696e70757473223a7b7d2c22696e7374616e6365223a226831227d2c2273657373696f6e223a227331222c2274797065223a22436f6e74726f6c6c65722e496e766f6b65227d"
+        },
+        {
+          "from": "controller",
+          "meta": "{\"id\":1,\"payload\":{\"context\":{\"cancellation\":{\"source\":\"c2\"},\"invocationId\":9,\"traceId\":\"4bf92f3577b34da6a3ce929d0e0e4736\",\"unit\":\"9c04e1d7a2b35f81\"},\"instance\":\"h1\",\"message\":\"second call\",\"severity\":9},\"session\":\"s1\",\"type\":\"Log.Write\"}",
+          "frame": "000000f301000000ee7b226964223a312c227061796c6f6164223a7b22636f6e74657874223a7b2263616e63656c6c6174696f6e223a7b22736f75726365223a226332227d2c22696e766f636174696f6e4964223a392c2274726163654964223a223462663932663335373762333464613661336365393239643065306534373336222c22756e6974223a2239633034653164376132623335663831227d2c22696e7374616e6365223a226831222c226d657373616765223a227365636f6e642063616c6c222c227365766572697479223a397d2c2273657373696f6e223a227331222c2274797065223a224c6f672e5772697465227d"
+        },
+        {
+          "from": "controller",
+          "meta": "{\"id\":3,\"payload\":{\"context\":{\"cancellation\":{\"source\":\"c1\"},\"invocationId\":7,\"traceId\":\"0af7651916cd43dd8448eb211c80319c\",\"unit\":\"9c04e1d7a2b35f80\"},\"eventName\":\"acme.call.logged\",\"instance\":\"h1\",\"message\":\"first call\",\"severity\":9},\"session\":\"s1\",\"type\":\"Log.Write\"}",
+          "frame": "00000111010000010c7b226964223a332c227061796c6f6164223a7b22636f6e74657874223a7b2263616e63656c6c6174696f6e223a7b22736f75726365223a226331227d2c22696e766f636174696f6e4964223a372c2274726163654964223a223061663736353139313663643433646438343438656232313163383033313963222c22756e6974223a2239633034653164376132623335663830227d2c226576656e744e616d65223a2261636d652e63616c6c2e6c6f67676564222c22696e7374616e6365223a226831222c226d657373616765223a2266697273742063616c6c222c227365766572697479223a397d2c2273657373696f6e223a227331222c2274797065223a224c6f672e5772697465227d"
+        },
+        {
+          "from": "controller",
+          "meta": "{\"id\":5,\"payload\":{\"context\":{\"cancellation\":{\"source\":\"c2\"},\"invocationId\":9,\"traceId\":\"4bf92f3577b34da6a3ce929d0e0e4736\",\"unit\":\"9c04e1d7a2b35f81\"},\"instance\":\"h1\",\"instrument\":\"m1\",\"value\":1},\"session\":\"s1\",\"type\":\"Meter.Record\"}",
+          "frame": "000000ed01000000e87b226964223a352c227061796c6f6164223a7b22636f6e74657874223a7b2263616e63656c6c6174696f6e223a7b22736f75726365223a226332227d2c22696e766f636174696f6e4964223a392c2274726163654964223a223462663932663335373762333464613661336365393239643065306534373336222c22756e6974223a2239633034653164376132623335663831227d2c22696e7374616e6365223a226831222c22696e737472756d656e74223a226d31222c2276616c7565223a317d2c2273657373696f6e223a227331222c2274797065223a224d657465722e5265636f7264227d"
+        },
+        {
+          "from": "controller",
+          "meta": "{\"id\":7,\"payload\":{\"instance\":\"h1\",\"message\":\"the pool is low\",\"severity\":13},\"session\":\"s1\",\"type\":\"Log.Write\"}",
+          "frame": "0000007501000000707b226964223a372c227061796c6f6164223a7b22696e7374616e6365223a226831222c226d657373616765223a2274686520706f6f6c206973206c6f77222c227365766572697479223a31337d2c2273657373696f6e223a227331222c2274797065223a224c6f672e5772697465227d"
+        },
+        {
+          "from": "controller",
+          "meta": "{\"id\":9,\"payload\":{\"instance\":\"h1\",\"instrument\":\"m1\",\"value\":1},\"session\":\"s1\",\"type\":\"Meter.Record\"}",
+          "frame": "0000006a01000000657b226964223a392c227061796c6f6164223a7b22696e7374616e6365223a226831222c22696e737472756d656e74223a226d31222c2276616c7565223a317d2c2273657373696f6e223a227331222c2274797065223a224d657465722e5265636f7264227d"
+        },
+        {
+          "from": "controller",
+          "meta": "{\"id\":0,\"payload\":{\"ok\":{\"result\":{}}},\"session\":\"s1\",\"type\":\"Controller.Invoke\"}",
+          "frame": "0000005601000000517b226964223a302c227061796c6f6164223a7b226f6b223a7b22726573756c74223a7b7d7d7d2c2273657373696f6e223a227331222c2274797065223a22436f6e74726f6c6c65722e496e766f6b65227d"
+        },
+        {
+          "from": "controller",
+          "meta": "{\"id\":2,\"payload\":{\"ok\":{\"result\":{}}},\"session\":\"s1\",\"type\":\"Controller.Invoke\"}",
+          "frame": "0000005601000000517b226964223a322c227061796c6f6164223a7b226f6b223a7b22726573756c74223a7b7d7d7d2c2273657373696f6e223a227331222c2274797065223a22436f6e74726f6c6c65722e496e766f6b65227d"
+        }
+      ],
+      "records": [
+        {
+          "frame": 2,
+          "call": 1
+        },
+        {
+          "frame": 3,
+          "call": 0
+        },
+        {
+          "frame": 4,
+          "call": 1
+        },
+        {
+          "frame": 5,
+          "call": null
+        },
+        {
+          "frame": 6,
+          "call": null
+        }
+      ]
+    },
+    {
+      "name": "a unit of work from open to settle",
+      "note": "The context Unit.Open answers is what every dispatch, record and attribute of the unit names it by; a name the runtime sets is refused, and the settle writes the completion record.",
+      "open": [
+        "s1"
+      ],
+      "frames": [
+        {
+          "from": "controller",
+          "meta": "{\"id\":1,\"payload\":{\"attributes\":{\"messaging.destination.name\":\"orders.created\"},\"cancellation\":{\"source\":\"c-12\"},\"inbound\":{\"traceparent\":\"00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01\"},\"instance\":\"listener-1\",\"label\":\"orders.created receive\",\"ref\":{\"kind\":\"Acme.Listener\",\"name\":\"inbox\"}},\"session\":\"s1\",\"type\":\"Unit.Open\"}",
+          "frame": "00000154010000014f7b226964223a312c227061796c6f6164223a7b2261747472696275746573223a7b226d6573736167696e672e64657374696e6174696f6e2e6e616d65223a226f72646572732e63726561746564227d2c2263616e63656c6c6174696f6e223a7b22736f75726365223a22632d3132227d2c22696e626f756e64223a7b227472616365706172656e74223a2230302d34626639326633353737623334646136613363653932396430653065343733362d303066303637616130626139303262372d3031227d2c22696e7374616e6365223a226c697374656e65722d31222c226c6162656c223a226f72646572732e637265617465642072656365697665222c22726566223a7b226b696e64223a2241636d652e4c697374656e6572222c226e616d65223a22696e626f78227d7d2c2273657373696f6e223a227331222c2274797065223a22556e69742e4f70656e227d"
+        },
+        {
+          "from": "kernel",
+          "meta": "{\"id\":1,\"payload\":{\"ok\":{\"context\":{\"cancellation\":{\"source\":\"c-12\"},\"unit\":\"9c04e1d7a2b35f80\"},\"unit\":\"9c04e1d7a2b35f80\"}},\"session\":\"s1\",\"type\":\"Unit.Open\"}",
+          "frame": "000000a3010000009e7b226964223a312c227061796c6f6164223a7b226f6b223a7b22636f6e74657874223a7b2263616e63656c6c6174696f6e223a7b22736f75726365223a22632d3132227d2c22756e6974223a2239633034653164376132623335663830227d2c22756e6974223a2239633034653164376132623335663830227d7d2c2273657373696f6e223a227331222c2274797065223a22556e69742e4f70656e227d"
+        },
+        {
+          "from": "controller",
+          "meta": "{\"id\":3,\"payload\":{\"attributes\":{\"order.id\":\"ord_881\"},\"context\":{\"cancellation\":{\"source\":\"c-12\"},\"unit\":\"9c04e1d7a2b35f80\"},\"instance\":\"listener-1\"},\"session\":\"s1\",\"type\":\"Unit.SetAttributes\"}",
+          "frame": "000000c701000000c27b226964223a332c227061796c6f6164223a7b2261747472696275746573223a7b226f726465722e6964223a226f72645f383831227d2c22636f6e74657874223a7b2263616e63656c6c6174696f6e223a7b22736f75726365223a22632d3132227d2c22756e6974223a2239633034653164376132623335663830227d2c22696e7374616e6365223a226c697374656e65722d31227d2c2273657373696f6e223a227331222c2274797065223a22556e69742e53657441747472696275746573227d"
+        },
+        {
+          "from": "kernel",
+          "meta": "{\"id\":3,\"payload\":{\"ok\":{}},\"session\":\"s1\",\"type\":\"Unit.SetAttributes\"}",
+          "frame": "0000004c01000000477b226964223a332c227061796c6f6164223a7b226f6b223a7b7d7d2c2273657373696f6e223a227331222c2274797065223a22556e69742e53657441747472696275746573227d"
+        },
+        {
+          "from": "controller",
+          "meta": "{\"id\":5,\"payload\":{\"attributes\":{\"error.type\":\"late\"},\"context\":{\"cancellation\":{\"source\":\"c-12\"},\"unit\":\"9c04e1d7a2b35f80\"},\"instance\":\"listener-1\"},\"session\":\"s1\",\"type\":\"Unit.SetAttributes\"}",
+          "frame": "000000c601000000c17b226964223a352c227061796c6f6164223a7b2261747472696275746573223a7b226572726f722e74797065223a226c617465227d2c22636f6e74657874223a7b2263616e63656c6c6174696f6e223a7b22736f75726365223a22632d3132227d2c22756e6974223a2239633034653164376132623335663830227d2c22696e7374616e6365223a226c697374656e65722d31227d2c2273657373696f6e223a227331222c2274797065223a22556e69742e53657441747472696275746573227d"
+        },
+        {
+          "from": "kernel",
+          "meta": "{\"id\":5,\"payload\":{\"error\":{\"code\":\"ERR_INVALID_VALUE\",\"message\":\"setUnitAttributes: 'error.type' is set by the runtime and cannot be given\"}},\"session\":\"s1\",\"type\":\"Unit.SetAttributes\"}",
+          "frame": "000000bf01000000ba7b226964223a352c227061796c6f6164223a7b226572726f72223a7b22636f6465223a224552525f494e56414c49445f56414c5545222c226d657373616765223a22736574556e6974417474726962757465733a20276572726f722e747970652720697320736574206279207468652072756e74696d6520616e642063616e6e6f7420626520676976656e227d7d2c2273657373696f6e223a227331222c2274797065223a22556e69742e53657441747472696275746573227d"
+        },
+        {
+          "from": "controller",
+          "meta": "{\"id\":7,\"payload\":{\"completionRecord\":{\"eventName\":\"acme.listener.message\",\"message\":\"Message failed\",\"severity\":17},\"error\":{\"code\":\"ERR_ORDER_REJECTED\",\"message\":\"order total is negative\"},\"instance\":\"listener-1\",\"outcome\":\"rejected\",\"unit\":\"9c04e1d7a2b35f80\"},\"session\":\"s1\",\"type\":\"Unit.Settle\"}",
+          "frame": "00000130010000012b7b226964223a372c227061796c6f6164223a7b22636f6d706c6574696f6e5265636f7264223a7b226576656e744e616d65223a2261636d652e6c697374656e65722e6d657373616765222c226d657373616765223a224d657373616765206661696c6564222c227365766572697479223a31377d2c226572726f72223a7b22636f6465223a224552525f4f524445525f52454a4543544544222c226d657373616765223a226f7264657220746f74616c206973206e65676174697665227d2c22696e7374616e6365223a226c697374656e65722d31222c226f7574636f6d65223a2272656a6563746564222c22756e6974223a2239633034653164376132623335663830227d2c2273657373696f6e223a227331222c2274797065223a22556e69742e536574746c65227d"
+        },
+        {
+          "from": "kernel",
+          "meta": "{\"id\":7,\"payload\":{\"ok\":{}},\"session\":\"s1\",\"type\":\"Unit.Settle\"}",
+          "frame": "0000004501000000407b226964223a372c227061796c6f6164223a7b226f6b223a7b7d7d2c2273657373696f6e223a227331222c2274797065223a22556e69742e536574746c65227d"
         }
       ]
     }

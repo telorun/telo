@@ -16,6 +16,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { fastifyReplySink } from "../src/fastify-reply-sink.js";
 import { create as createServer } from "../src/http-server-controller.js";
 import { create as createStatic } from "../src/http-static-controller.js";
+import { recordingUnits } from "./recording-units.js";
 
 const TAG = (generation: string) =>
   `<script src="/_telo/live-reload/client.js" data-generation="${generation}" async></script>`;
@@ -133,7 +134,7 @@ async function start(watchGeneration: string | undefined, moveBeforeRun?: string
     readPlainEncoded: (value: unknown) => value,
     createCancellationSource: () => createCancellationSource(new ManualClock(0)),
     rootContext: (opts?: { cancellation?: CancellationSource }) => opts!.cancellation!.context,
-    openSpan: async (base: InvokeContext) => ({ context: base, settle: async () => {} }),
+    ...recordingUnits(),
   } as never;
   const site = await createStatic({ kind: "Http.Static", metadata: { name: "site" }, root: STATIC_ROOT } as never, ctx);
   const server = await createServer(

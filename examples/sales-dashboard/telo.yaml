@@ -2,6 +2,7 @@ kind: Telo.Application
 metadata:
   name: SalesDashboard
   version: 1.0.0
+  purpose: example
   categories: [Visualization, Data, Storage]
   description: |
     Give an application a sales dashboard its users filter, save and receive as a PDF by email. Charts and figures read totals declared once, pressing a bar or brushing a range filters the others, anyone can build and save a dashboard of their own in the browser, and a report is mailed on a schedule or on demand.

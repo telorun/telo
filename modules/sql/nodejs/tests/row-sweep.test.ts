@@ -33,6 +33,7 @@ function harness(retention: number, removed: () => number | Promise<number> | Er
   const stops: Array<() => Promise<void>> = [];
   const ctx = {
     clock: HOST_CLOCK,
+    runDetached: (fn: () => Promise<unknown>) => void fn(),
     self: { ref: { kind: "Test.Owner" } },
     log: { warn: (message: string) => warnings.push(message) },
     effect: (_reason: string, body: () => Promise<{ result: unknown; inverse: () => Promise<void> }>) => ({

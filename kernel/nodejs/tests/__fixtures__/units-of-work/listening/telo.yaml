@@ -1,0 +1,20 @@
+kind: Telo.Library
+metadata: { name: Listening, version: 1.0.0 }
+secrets: { key: { type: string, default: library-secret } }
+exports: { kinds: [Probe, Server], resources: [libraryHandler] }
+---
+# Runs the function its caller hands it, with the context it was dispatched on.
+kind: Telo.Definition
+metadata: { name: Probe }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./probe.mjs#probe]
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: Server }
+extends: Telo.Service
+controllers: [pkg:telo/local/js?path=./probe.mjs#server]
+schema: { type: object, additionalProperties: false }
+---
+kind: Self.Probe
+metadata: { name: libraryHandler }

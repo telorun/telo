@@ -1,0 +1,93 @@
+kind: Telo.Application
+metadata:
+  name: ScheduleTickRecordsTest
+  version: 1.0.0
+  description: |
+    A due tick is one unit of work: one `scheduler.tick` record, `error` when its body
+    fails, and one root span with the body beneath it. A tick its gate skips is neither.
+imports: { Schedule: ../, Fs: ../../fs, Timer: ../../timer, Assert: ../../assert }
+logging:
+  level: debug
+  sinks:
+    # A literal path: `Telo.FileSink.destination` is not a CEL slot.
+    - { kind: Telo.FileSink, destination: /tmp/telo-scheduler-tick-records.jsonl, flush_interval: 20ms }
+tracing:
+  sinks:
+    - { sink: { kind: Telo.LogTraceSink, level: info } }
+targets: [!ref verify]
+---
+kind: Telo.Value
+metadata: { name: fine }
+value: { ok: true }
+---
+kind: Telo.Sequence
+metadata: { name: failing }
+steps:
+  - name: fetch
+    throw: { code: ERR_SYNC_FAILED, message: the supplier feed answered 503 }
+---
+kind: Telo.Sequence
+metadata: { name: verify }
+with:
+  - { kind: Schedule.Interval, metadata: { name: gatedSync }, every: 20ms, when: !cel "false", invoke: !ref fine }
+  - { kind: Schedule.Interval, metadata: { name: goodSync }, every: 50ms, invoke: !ref fine }
+  - { kind: Schedule.Interval, metadata: { name: supplierSync }, every: 50ms, invoke: !ref failing }
+targets:
+  - !ref gatedSync
+  - !ref goodSync
+  - !ref supplierSync
+steps:
+  # The sink appends to a fixed path: what an earlier run wrote is dropped first.
+  - name: reset
+    invoke: { kind: Fs.FileWrite }
+    inputs: { path: /tmp/telo-scheduler-tick-records.jsonl, content: "" }
+  - name: read
+    invoke: { kind: Fs.File }
+    inputs: { path: /tmp/telo-scheduler-tick-records.jsonl }
+  # The span is written after its record: once both schedules' spans are there, a tick
+  # of each has ended, and the gated schedule, more than twice as often, has been due.
+  - name: untilTicked
+    while: !cel "['goodSync tick', 'supplierSync tick'].exists(name, !steps.read.result.content.contains('\"msg\":\"' + name + '\"'))"
+    maxIterations: 500
+    do:
+      - name: pause
+        invoke: { kind: Timer.Delay }
+        inputs: { duration: 20ms, value: {} }
+      - name: read
+        invoke: { kind: Fs.File }
+        inputs: { path: /tmp/telo-scheduler-tick-records.jsonl }
+  - name: written
+    value: !cel "steps.read.result.content.split('\\n').filter(l, l.startsWith('{') && l.endsWith('}')).map(l, parseJson(l))"
+  - name: ticks
+    value: !cel "steps.written.result.filter(r, has(r.event_name) && r.event_name == 'scheduler.tick')"
+  - name: failedTick
+    value: !cel "steps.ticks.result.filter(r, r.resource.name == 'supplierSync')[0]"
+  - name: verifyFailed
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        msg: !cel "steps.failedTick.result.msg"
+        level: !cel "steps.failedTick.result.level"
+        outcome: !cel "steps.failedTick.result.attributes['telo.unit.outcome']"
+        type: !cel "steps.failedTick.result.attributes['error.type']"
+        err: !cel "steps.failedTick.result.err.type"
+      expected: { msg: Tick failed, level: ERROR, outcome: rejected, type: ERR_SYNC_FAILED, err: ERR_SYNC_FAILED }
+  - name: verifySucceeded
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.ticks.result.filter(r, r.resource.name == 'goodSync').map(r, [r.msg, r.level, r.attributes['telo.unit.outcome']])[0]"
+      expected: [Tick completed, DEBUG, ok]
+  - name: verifyGated
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.written.result.exists(r, r.msg == 'gatedSync tick' || (has(r.event_name) && r.event_name == 'scheduler.tick' && r.resource.name == 'gatedSync'))"
+      expected: false
+  - name: tickSpan
+    value: !cel "steps.written.result.filter(r, r.msg == 'supplierSync tick' && r.span_id == steps.failedTick.result.attributes['telo.unit.id'])[0]"
+  - name: verifySpan
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        root: !cel "!('telo.span.parent_span_id' in steps.tickSpan.result.attributes)"
+        dispatchBeneath: !cel "steps.written.result.exists(r, has(r.attributes) && 'telo.span.parent_span_id' in r.attributes && r.attributes['telo.span.parent_span_id'] == steps.tickSpan.result.span_id)"
+      expected: { root: true, dispatchBeneath: true }

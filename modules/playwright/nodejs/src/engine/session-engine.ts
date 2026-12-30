@@ -158,7 +158,8 @@ export class SessionEngine implements PlaywrightHost {
         if (!this.stopping) expiry.disarm = armBackground(this.ctx.clock, EXPIRY_INTERVAL_MS, run);
       });
     };
-    run();
+    // Detached: the loop outlives the call that starts it, so it belongs to no unit of work.
+    this.ctx.runDetached(async () => run());
   }
 
   private retire(id: string): void {
