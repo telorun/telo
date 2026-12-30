@@ -1,0 +1,43 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "MANIFEST_PARSE_FAILED",
+      "source": "telo-analyzer",
+      "message": "This key is already written earlier in the same mapping; a mapping holds each key once, so remove or rename one of the two.",
+      "data": {
+        "filePath": "telo.yaml"
+      },
+      "range": {
+        "start": {
+          "line": 4,
+          "character": 0
+        },
+        "end": {
+          "line": 4,
+          "character": 1
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "MANIFEST_PARSE_FAILED",
+      "source": "telo-analyzer",
+      "message": "This line is not indented to match the entries beside it; align it with its siblings, or indent it under the key it belongs to.",
+      "data": {
+        "filePath": "telo.yaml"
+      },
+      "range": {
+        "start": {
+          "line": 7,
+          "character": 0
+        },
+        "end": {
+          "line": 7,
+          "character": 1
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] telo.yaml: This key is already written earlier in the same mapping; a mapping holds each key once, so remove or rename one of the two.\ntelo.yaml: This line is not indented to match the entries beside it; align it with its siblings, or indent it under the key it belongs to.\n  [MANIFEST_PARSE_FAILED] This key is already written earlier in the same mapping; a mapping holds each key once, so remove or rename one of the two.\n  [MANIFEST_PARSE_FAILED] This line is not indented to match the entries beside it; align it with its siblings, or indent it under the key it belongs to."
+}

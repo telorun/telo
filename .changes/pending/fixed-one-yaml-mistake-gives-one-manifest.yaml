@@ -1,0 +1,14 @@
+units:
+  analyzer: Fixed
+  kernel: Fixed
+  cli: Fixed
+body: >-
+  One YAML mistake gives one `MANIFEST_PARSE_FAILED` at the mistake, where a stray space
+  or bracket gave dozens.
+
+
+  - An over-indented first entry and a stray closing bracket are named as such; separate
+  mistakes, such as two repeated keys, are still all reported.
+
+  - An import of a library that does not parse says so, with the file, line and column
+  of the cause.

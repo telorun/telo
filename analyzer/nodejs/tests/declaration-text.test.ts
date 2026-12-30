@@ -112,6 +112,7 @@ typed: [!!str 12, !!int "3", !!null ""]
     ["anchors and aliases", full((at) => `&a${at} x, *a${at}, `, "a: [", "1]")],
     ["an alias naming nothing after them", full((at) => `&a${at} x, `, "a: [", "*nope]")],
     ["repeated keys", full("a: 1\n")],
+    ["over-indented documents", full(" a: 1\nb: 2\n---\n")],
     ["distinct keys", full((at) => `k${at}: 1\n`)],
     ["tags", full("!t ", "a: ", "x")],
     ["tagged items", full("- !!omap [a: 1]\n")],

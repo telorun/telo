@@ -1,3 +1,7 @@
 # LF in every checkout, whatever `core.autocrlf` says: `!include-text` embeds a
 # file's bytes verbatim, and the repo's scripts parse text line by line.
 * text=auto eol=lf
+# Check-conformance rows whose files are not manifest text: their bytes are the case.
+analyzer/check-conformance/vectors/*-not-utf-8/** -text
+analyzer/check-conformance/vectors/*-utf-16/** -text
+analyzer/check-conformance/vectors/*-control-character/** -text

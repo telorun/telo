@@ -103,6 +103,19 @@ describe("cachePathForCanonical", () => {
   });
 });
 
+describe("LocalManifestCacheSource.read", () => {
+  it("refuses a cached copy that is not UTF-8, naming the copy", async () => {
+    const manifests = path.join(workdir, ".telo/cache/manifests");
+    const dir = await cacheTag(manifests, "telorun/type", "1.0.5", "");
+    await fs.writeFile(path.join(dir, "telo.yaml"), Buffer.from("# caf\xe9\n", "latin1"));
+
+    await expect(new LocalManifestCacheSource(workdir).read("oci://ghcr.io/telorun/type@1.0.5")).rejects.toMatchObject({
+      sourceFailure: "unreadable",
+      message: `${pathToFileURL(path.join(dir, "telo.yaml")).href} exists but cannot be read: the byte 0xE9 at line 1, column 6 is not UTF-8, and a manifest is UTF-8 text; save the file as UTF-8, or name the manifest if this is another file.`,
+    });
+  });
+});
+
 describe("LocalManifestCacheSource.supports", () => {
   it("matches an oci tag when its index entry names a cached copy", async () => {
     await cacheTag(path.join(workdir, ".telo/cache/manifests"), "telorun/type", "1.0.5", "kind: Telo.Library\n");

@@ -1498,6 +1498,10 @@ self-relative JSON Pointer into the asking instance's own declaration.
   levels, past which it is `SCHEMA_NESTING_EXCEEDED`. A text that does not read
   as one YAML document — YAML 1.2, without merge keys — is
   `MANIFEST_PARSE_FAILED`, as is an alias inside the value its own anchor names.
+  A stored text reports one structural error per document: each duplicated key,
+  plain-value colon, undefined escape and reserved character written before the
+  first error that loses the document's structure, then that error, and nothing
+  more about the document.
   Reading takes time in proportion to the text, whatever the text is.
 - **A rule that could not be checked is not a rule kept.** `telo check` warns
   where a rule of a dependency's kind spends its budget or fails, since a
@@ -2080,7 +2084,7 @@ codes cross unchanged and are not listed here.
 | `ERR_NEED_OBSERVATION_INVALID` | an observation at a slot that does not observe, one missing or extra member, or a version that is not semver; or an observing slot left unreported when the entry point its deadline names returns | `Need.Verify`, and that entry point: `Controller.Init`, `Controller.Run`, `Controller.Invoke` |
 | `ERR_LOCAL_REF_PENDING` / `ERR_CROSS_MODULE_REF_PENDING` | a listed translations catalog has not been created yet, or co-referrers are asked for before the application has initialized — a deferral the kernel's initialization retries, raised out of the entry point that asked | `Translations.Lookup`, `Ref.CoReferrers`, and that entry point: `Controller.Init` |
 | `ERR_LISTENER_CLAIMED` | the socket held for the port is already claimed by another holder | `Listener.Claim` |
-| `ERR_MANIFEST_READ_FAILED` | a manifest source of the answering kernel refused the operation; `data.error` says whether it was a source failure (with `sourceFailure`, `location`, `status`, `askedOf`) or an uncoded one, and a coded refusal crosses under its own code | `Manifest.Read` |
+| `ERR_MANIFEST_READ_FAILED` | a manifest source of the answering kernel refused the operation; `data.error` says whether it was a source failure (with `sourceFailure`, `location`, `status`, `askedOf`, `textProblem`) or an uncoded one, and a coded refusal crosses under its own code | `Manifest.Read` |
 | `ERR_NATIVE_FILE_UNAVAILABLE` | no `native:` entry of that name matches the host, its staged file could not be brought to its pin, or the file could not be opened by the dynamic linker (the error names the module, the entry's platform and the missing library) | `Native.File` |
 | `ERR_METRIC_INSTRUMENT_CONFLICT` | an instrument is created under a name another holds with another type or unit, or under the runtime's reserved `telo.` prefix | `Meter.Create` |
 

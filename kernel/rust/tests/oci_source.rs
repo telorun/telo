@@ -2,7 +2,8 @@
 
 mod support;
 
-use support::{regular, tar_gz, Layer, TestRegistry, LEGACY_LAYER};
+use support::{regular, tar_gz, Layer, TestRegistry, LEGACY_LAYER, MANIFEST_LAYER};
+use telo_analyzer::sources::integrity::sha256_base64url;
 use telo_analyzer::{parse_loaded_file, ManifestSource};
 use telo_kernel::bundle::files_integrity::PayloadFile;
 use telo_kernel::bundle::module_artifact::LayerFetcher;
@@ -35,6 +36,30 @@ fn refuses_a_manifest_whose_pin_does_not_match() {
         .expect("a mismatched pin is refused");
 
     assert!(err.to_string().contains("Integrity check failed for"), "{err}");
+}
+
+/// The pin is checked over the layer's own bytes, so bytes that are no text are refused
+/// as that, not as tampering.
+#[test]
+fn refuses_a_pinned_manifest_that_is_not_utf8_as_unreadable() {
+    let registry = TestRegistry::start(false);
+    let manifest = b"# caf\xe9\n";
+    let blob = registry.push_blob(tar_gz(&[regular("telo.yaml", manifest)]));
+    registry.push_manifest("aws/telo-s3", "1.2.0", &[(MANIFEST_LAYER, &blob)]);
+    let reference = format!("oci://{}/aws/telo-s3@1.2.0", registry.host());
+
+    let err = OciSource::default()
+        .read(&format!("{reference}#sha256-{}", sha256_base64url(manifest)))
+        .err()
+        .expect("a manifest that is not UTF-8 is refused");
+
+    assert_eq!(
+        err.to_string(),
+        format!(
+            "{reference} exists but cannot be read: the byte 0xE9 at line 1, column 6 is not UTF-8, and a manifest \
+             is UTF-8 text; save the file as UTF-8, or name the manifest if this is another file."
+        )
+    );
 }
 
 /// Every module published before layers is one blob carrying `telo.yaml` and its

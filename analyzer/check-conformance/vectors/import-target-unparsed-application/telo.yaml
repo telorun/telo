@@ -1,0 +1,4 @@
+# A file that is an application is the wrong import target, whether or not it parses.
+kind: Telo.Application
+metadata: { name: ApplicationImporter }
+imports: { Lib: ./app }

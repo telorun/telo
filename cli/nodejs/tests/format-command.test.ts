@@ -47,6 +47,14 @@ describe("telo format", () => {
     expect(process.exitCode).toBeUndefined();
   });
 
+  it("refuses a manifest that is not UTF-8 and leaves its bytes", async () => {
+    const bytes = Buffer.from("kind: Telo.Library\n# caf\xe9\ne:\n  - a\n", "latin1");
+    await fs.writeFile("telo.yaml", bytes);
+    expect(await run({ paths: ["telo.yaml"] })).toContain("telo.yaml:2:6: ");
+    expect(await fs.readFile("telo.yaml")).toEqual(bytes);
+    expect(process.exitCode).toBe(2);
+  });
+
   it("--check writes nothing and exits 1", async () => {
     await fs.writeFile("telo.yaml", UNFORMATTED);
     await run({ check: true });

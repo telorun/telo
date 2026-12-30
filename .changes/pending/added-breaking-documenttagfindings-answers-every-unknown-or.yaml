@@ -1,0 +1,4 @@
+units:
+  templating: Added
+body: "Breaking: `documentTagFindings` answers every unknown or misplaced tag of a
+  document and replaces `expansionTagMisuse`."

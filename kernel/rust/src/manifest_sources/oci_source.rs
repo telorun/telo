@@ -16,6 +16,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use telo_analyzer::sources::manifest_text::manifest_text_of;
 use telo_analyzer::sources::integrity::verify_integrity;
 use telo_analyzer::sources::oci_ref::{is_oci_ref, parse_oci_ref, OCI_SCHEME};
 use telo_analyzer::sources::source_failure::{ManifestSourceFailure, SourceFailureKind};
@@ -127,9 +128,7 @@ impl OciSource {
             };
             verify_integrity(&content, integrity, &served).map_err(|err| LoadError::Failed(err.message))?;
         }
-        let text = String::from_utf8(content).map_err(|err| {
-            LoadError::Failed(format!("OCI artifact {reference} carries a {DEFAULT_MANIFEST_FILENAME} that is not UTF-8: {err}"))
-        })?;
+        let text = manifest_text_of(content, location.clone()).map_err(LoadError::Source)?;
         self.served.borrow_mut().insert(location.clone(), manifest.digest);
         Ok(ReadManifest { text, source: location })
     }

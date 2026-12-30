@@ -1,0 +1,18 @@
+kind: Telo.Application
+metadata: { name: TagShape }
+---
+kind: Telo.Definition
+metadata: { name: Thing }
+extends: Telo.Operation
+schema:
+  type: object
+  properties:
+    labels: { type: array, items: { type: string } }
+    count: { type: integer }
+    headers: { type: object, additionalProperties: { type: string } }
+---
+kind: Self.Thing
+metadata: { name: thing }
+labels: !cel [a, b]
+count: !!int abc
+headers: { !literal accept: text/plain }

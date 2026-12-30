@@ -8,6 +8,7 @@ import { DependencyVerdictMemo } from "../src/dependency-verdicts.js";
 import { locateDiagnostic } from "../src/diagnostic-location.js";
 import { analyzeLoadedGraph } from "../src/graph-analysis.js";
 import { Loader } from "../src/manifest-loader.js";
+import { manifestTextOf } from "../src/sources/manifest-text.js";
 import { fileSourceFailure, ManifestSourceFailure } from "../src/sources/source-failure.js";
 import { TELO_RUNNING_SURFACE } from "../src/telo-version.js";
 import type { ManifestSource } from "../src/types.js";
@@ -37,8 +38,9 @@ const fileSource: ManifestSource = {
       throw fileSourceFailure(error, pathToFileURL(path).href);
     }
     const file = directory ? join(path, "telo.yaml") : path;
+    let bytes: Buffer;
     try {
-      return { text: readFileSync(file, "utf8"), source: pathToFileURL(file).href };
+      bytes = readFileSync(file);
     } catch (error) {
       const code = (error as { code?: unknown }).code;
       if (directory && (code === "ENOENT" || code === "ENOTDIR")) {
@@ -46,6 +48,8 @@ const fileSource: ManifestSource = {
       }
       throw fileSourceFailure(error, pathToFileURL(file).href);
     }
+    const source = pathToFileURL(file).href;
+    return { text: manifestTextOf(bytes, source), source };
   },
   resolveRelative: (base, relative) =>
     pathToFileURL(resolve(dirname(base.startsWith("file://") ? fileURLToPath(base) : base), relative)).href,

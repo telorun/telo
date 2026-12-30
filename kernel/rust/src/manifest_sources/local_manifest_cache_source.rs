@@ -18,6 +18,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
+use telo_analyzer::sources::manifest_text::manifest_text_of;
 use telo_analyzer::sources::integrity::{split_integrity, verify_integrity};
 use telo_analyzer::sources::oci_ref::{is_digest_spelled_tag, parse_oci_ref};
 use telo_analyzer::sources::source_failure::{file_source_failure, file_url};
@@ -269,9 +270,7 @@ impl ManifestSource for LocalManifestCacheSource {
         if let Some(integrity) = split.integrity {
             verify_integrity(&bytes, integrity, split.base).map_err(|err| LoadError::Failed(err.message))?;
         }
-        let text = String::from_utf8(bytes).map_err(|err| {
-            LoadError::Failed(format!("the cached manifest {} is not UTF-8: {err}", mapped.display()))
-        })?;
+        let text = manifest_text_of(bytes, file_url(&mapped)).map_err(LoadError::Source)?;
         Ok(ReadManifest {
             text,
             source: mapped.display().to_string(),
@@ -505,6 +504,23 @@ mod tests {
     use super::*;
     use crate::workspace_marker::WORKSPACE_FILENAME;
     use std::fs;
+
+    #[test]
+    fn refuses_a_cached_copy_that_is_not_utf8() {
+        let base = tempdir();
+        let digest = "ab".repeat(32);
+        let dir = base.join("oci").join("ghcr.io").join("acme").join("lib").join(format!("sha256-{digest}"));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("telo.yaml"), b"# caf\xe9\n").unwrap();
+        let refused = LocalManifestCacheSource::new(&base, base.clone())
+            .read(&format!("oci://ghcr.io/acme/lib@sha256:{digest}"))
+            .err()
+            .expect("refused");
+        assert_eq!(
+            refused.to_string(),
+            format!("{} exists but cannot be read: the byte 0xE9 at line 1, column 6 is not UTF-8, and a manifest is UTF-8 text; save the file as UTF-8, or name the manifest if this is another file.", file_url(&dir.join("telo.yaml")))
+        );
+    }
 
     /// Mirrors `kernel/nodejs/tests/cache-root.test.ts`. The two kernels share one
     /// marker and one precedence, so a divergence here is a workspace that exists

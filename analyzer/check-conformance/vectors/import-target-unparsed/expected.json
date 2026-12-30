@@ -1,0 +1,45 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "INVALID_IMPORT_TARGET",
+      "source": "telo-analyzer",
+      "message": "Cannot use import 'Lib' → './lib': Telo.Import target './lib' names no library until it parses: lib/telo.yaml, line 1, column 1: This document's first entry is indented past a later line at its top level; start every top-level entry of a document at the same column.",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "imports.Lib",
+        "sourceLine": 3
+      },
+      "range": {
+        "start": {
+          "line": 3,
+          "character": 16
+        },
+        "end": {
+          "line": 3,
+          "character": 21
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "MANIFEST_PARSE_FAILED",
+      "source": "telo-analyzer",
+      "message": "This document's first entry is indented past a later line at its top level; start every top-level entry of a document at the same column.",
+      "data": {
+        "filePath": "lib/telo.yaml"
+      },
+      "range": {
+        "start": {
+          "line": 0,
+          "character": 0
+        },
+        "end": {
+          "line": 0,
+          "character": 1
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_INVALID_IMPORT_TARGET] Telo.Import target './lib' names no library until it parses: lib/telo.yaml, line 1, column 1: This document's first entry is indented past a later line at its top level; start every top-level entry of a document at the same column.\n  [INVALID_IMPORT_TARGET] Cannot use import 'Lib' → './lib': Telo.Import target './lib' names no library until it parses: lib/telo.yaml, line 1, column 1: This document's first entry is indented past a later line at its top level; start every top-level entry of a document at the same column."
+}

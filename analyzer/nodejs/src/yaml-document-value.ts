@@ -265,15 +265,14 @@ class DocumentWalk {
       if (typeof value === "string") this.count("bytes", utf8Length(value));
     }
     if (typeof value === "bigint") return Number(value);
-    // A value of YAML's own binary and timestamp tags, as JSON holds it.
-    const { toJSON } = (value ?? {}) as { toJSON?: unknown };
-    return typeof toJSON === "function" ? toJSON.call(value) : value;
+    // A value of a tag no manifest reads (`!!binary`, `!!timestamp`, `!!merge`) loads as its written text.
+    const unread = typeof value === "symbol" || (typeof value === "object" && value !== null && !isTaggedSentinel(value));
+    return unread ? node.source : value;
   }
 
   /** The list or mapping of `node`, each member read as it is met; `hold` is
    *  handed the container an alias to it stands for. */
   private collection(node: YAMLMap | YAMLSeq, level: number, hold: (value: unknown) => void): unknown {
-    const type = (node.constructor as { readonly tag?: string }).tag;
     let levels = 0;
     const member = (value: unknown): unknown => {
       this.count("values", 1);
@@ -281,26 +280,14 @@ class DocumentWalk {
       levels = Math.max(levels, this.levels);
       return read;
     };
+    // A `!!set` loads as the mapping it is written as, a `!!omap` as its list of pairs.
     let out: unknown;
     if (isMap(node)) {
-      if (type === `${CORE}set`) {
-        const set = new Set<unknown>();
-        hold((out = set));
-        for (const { key } of node.items) set.add(member(key));
-      } else {
-        const map: Record<string, unknown> = {};
-        const tag = node.tag?.startsWith("!") ? node.tag.slice(1) : undefined;
-        hold(map);
-        for (const { key, value } of node.items) this.entry(map, key, () => member(value));
-        out = isExpansionTag(tag) && !this.bounds ? { [EXPANSION_MARKER]: tag, ...map } : map;
-      }
-    } else if (type === `${CORE}omap`) {
-      const ordered = new Map<unknown, unknown>();
-      hold((out = ordered));
-      for (const item of node.items as unknown[]) {
-        const key = member(isPair(item) ? item.key : item);
-        ordered.set(key, isPair(item) ? member(item.value) : undefined);
-      }
+      const map: Record<string, unknown> = {};
+      const tag = node.tag?.startsWith("!") ? node.tag.slice(1) : undefined;
+      hold(map);
+      for (const { key, value } of node.items) this.entry(map, key, () => member(value));
+      out = isExpansionTag(tag) && !this.bounds ? { [EXPANSION_MARKER]: tag, ...map } : map;
     } else {
       const list: unknown[] = [];
       hold((out = list));
@@ -369,6 +356,8 @@ function expressionsOf(engine: string, source: string): number {
 function keyText(node: unknown, value: unknown): string {
   if (value === null) return "";
   if (typeof value !== "object") return String(value);
+  // A tagged key is plain text.
+  if (isScalar(node) && isTaggedSentinel(value)) return node.source ?? "";
   if (isAlias(node)) return `*${node.source}`;
   if (!isMap(node) && !isSeq(node)) return String(isScalar(node) ? node.value : value);
   const bare = Object.assign(Object.create(Object.getPrototypeOf(node) as object), node, { anchor: undefined, tag: undefined }) as Node;

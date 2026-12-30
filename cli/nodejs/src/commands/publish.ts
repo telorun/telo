@@ -2,11 +2,12 @@ import * as fs from "fs";
 import { PackageURL } from "packageurl-js";
 import * as path from "path";
 import { fileURLToPath } from "url";
-import { DEFAULT_MANIFEST_FILENAME, DiagnosticSeverity, Loader, PUBLISH_BLOCKING_CODES, TELO_SURFACE_VERSION, analyzeLoadedGraph, declaringVersion, isBuiltinVocabularyRoot, isModuleKind, rangeAccepts, readModuleSources, readRequires, readRestrictions, splitIntegrity, upperBound, type AnalysisDiagnostic, type LoadedGraph } from "@telorun/analyzer";
+import { DEFAULT_MANIFEST_FILENAME, DiagnosticSeverity, Loader, PUBLISH_BLOCKING_CODES, TELO_SURFACE_VERSION, analyzeLoadedGraph, declaringVersion, isBuiltinVocabularyRoot, isModuleKind, rangeAccepts, readModuleSources, readRequires, readRestrictions, sourceFailureOf, splitIntegrity, upperBound, type AnalysisDiagnostic, type LoadedGraph } from "@telorun/analyzer";
 import { LocalFileSource, defaultTransportRegistry, resolveCacheRoot } from "@telorun/kernel";
 import { defaultCustomTags } from "@telorun/templating";
 import { parseAllDocuments } from "yaml";
 import { fetchManifestHash } from "../manifest-hash.js";
+import { readManifestFile } from "../manifest-file.js";
 import {
   PublishFailure,
   publishFailureReport,
@@ -538,10 +539,12 @@ async function publishOne(
 
   let content: string;
   try {
-    content = fs.readFileSync(filePath, "utf-8");
-  } catch {
-    outErrLine(log.err.error("error") + `  Cannot read file: ${filePath}`);
-    return refused("module_not_found", `Cannot read file: ${filePath}`);
+    content = readManifestFile(filePath);
+  } catch (err) {
+    const failure = sourceFailureOf(err);
+    const message = failure?.textProblem ? failure.message : `Cannot read file: ${filePath}`;
+    outErrLine(log.err.error("error") + `  ${message}`);
+    return refused(failure?.textProblem ? "manifest_invalid" : "module_not_found", message);
   }
 
   // The built-in vocabulary of a telo release is published as the release

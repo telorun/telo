@@ -1,0 +1,93 @@
+{
+  "location": "file:///ws/telo.yaml",
+  "vectors": [
+    {
+      "id": "plain",
+      "bytes": "613a09310d0a623a20c5bcc3b320f09f9880207fc2850a",
+      "text": "a:\t1\r\nb: żó 😀 \n"
+    },
+    {
+      "id": "with-byte-order-mark",
+      "bytes": "efbbbf613a20310a",
+      "text": "﻿a: 1\n"
+    },
+    {
+      "id": "utf-16-little-endian-mark",
+      "bytes": "fffe61003a00",
+      "problem": "utf-16",
+      "sentence": "file:///ws/telo.yaml exists but cannot be read: it starts with a UTF-16 byte order mark, and a manifest is UTF-8 text; save the file as UTF-8."
+    },
+    {
+      "id": "utf-16-big-endian-mark",
+      "bytes": "feff0061003a",
+      "problem": "utf-16",
+      "sentence": "file:///ws/telo.yaml exists but cannot be read: it starts with a UTF-16 byte order mark, and a manifest is UTF-8 text; save the file as UTF-8."
+    },
+    {
+      "id": "utf-16-without-mark",
+      "bytes": "61003a0020003100",
+      "problem": "control-character",
+      "sentence": "file:///ws/telo.yaml exists but cannot be read: it holds the control character U+0000 at line 1, column 2, which no manifest may hold; write it as an escape in a double-quoted value, or name the manifest if this is another file."
+    },
+    {
+      "id": "latin-1-after-multi-byte",
+      "bytes": "613a20310a623a20320a633a20c5bcf09f988020636166e90a",
+      "problem": "invalid-utf-8",
+      "sentence": "file:///ws/telo.yaml exists but cannot be read: the byte 0xE9 at line 3, column 11 is not UTF-8, and a manifest is UTF-8 text; save the file as UTF-8, or name the manifest if this is another file."
+    },
+    {
+      "id": "byte-order-mark-uncounted",
+      "bytes": "efbbbf6162e9",
+      "problem": "invalid-utf-8",
+      "sentence": "file:///ws/telo.yaml exists but cannot be read: the byte 0xE9 at line 1, column 3 is not UTF-8, and a manifest is UTF-8 text; save the file as UTF-8, or name the manifest if this is another file."
+    },
+    {
+      "id": "truncated-sequence",
+      "bytes": "613a20e282",
+      "problem": "invalid-utf-8",
+      "sentence": "file:///ws/telo.yaml exists but cannot be read: the byte 0xE2 at line 1, column 4 is not UTF-8, and a manifest is UTF-8 text; save the file as UTF-8, or name the manifest if this is another file."
+    },
+    {
+      "id": "overlong-form",
+      "bytes": "613a20c0af",
+      "problem": "invalid-utf-8",
+      "sentence": "file:///ws/telo.yaml exists but cannot be read: the byte 0xC0 at line 1, column 4 is not UTF-8, and a manifest is UTF-8 text; save the file as UTF-8, or name the manifest if this is another file."
+    },
+    {
+      "id": "surrogate",
+      "bytes": "613a20eda080",
+      "problem": "invalid-utf-8",
+      "sentence": "file:///ws/telo.yaml exists but cannot be read: the byte 0xED at line 1, column 4 is not UTF-8, and a manifest is UTF-8 text; save the file as UTF-8, or name the manifest if this is another file."
+    },
+    {
+      "id": "nul",
+      "bytes": "613a20310a623a2000",
+      "problem": "control-character",
+      "sentence": "file:///ws/telo.yaml exists but cannot be read: it holds the control character U+0000 at line 2, column 4, which no manifest may hold; write it as an escape in a double-quoted value, or name the manifest if this is another file."
+    },
+    {
+      "id": "form-feed",
+      "bytes": "0c0a613a20310a",
+      "problem": "control-character",
+      "sentence": "file:///ws/telo.yaml exists but cannot be read: it holds the control character U+000C at line 1, column 1, which no manifest may hold; write it as an escape in a double-quoted value, or name the manifest if this is another file."
+    },
+    {
+      "id": "elf-head",
+      "bytes": "7f454c4602010100b0",
+      "problem": "control-character",
+      "sentence": "file:///ws/telo.yaml exists but cannot be read: it holds the control character U+0002 at line 1, column 5, which no manifest may hold; write it as an escape in a double-quoted value, or name the manifest if this is another file."
+    },
+    {
+      "id": "png-head",
+      "bytes": "89504e470d0a1a0a",
+      "problem": "invalid-utf-8",
+      "sentence": "file:///ws/telo.yaml exists but cannot be read: the byte 0x89 at line 1, column 1 is not UTF-8, and a manifest is UTF-8 text; save the file as UTF-8, or name the manifest if this is another file."
+    },
+    {
+      "id": "gzip-head",
+      "bytes": "1f8b0800",
+      "problem": "control-character",
+      "sentence": "file:///ws/telo.yaml exists but cannot be read: it holds the control character U+001F at line 1, column 1, which no manifest may hold; write it as an escape in a double-quoted value, or name the manifest if this is another file."
+    }
+  ]
+}

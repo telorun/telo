@@ -1,0 +1,10 @@
+# A key written twice reads on, so it is reported beside the first misaligned line; nothing
+# written after that line is.
+kind: Telo.Application
+metadata: { name: FirstBreak }
+metadata: { name: FirstBreak }
+variables:
+  label: { type: string, env: PARCEL_LABEL }
+ size: { type: string, env: PARCEL_SIZE }
+ weight: { type: string, env: PARCEL_WEIGHT }
+kind: Telo.Application

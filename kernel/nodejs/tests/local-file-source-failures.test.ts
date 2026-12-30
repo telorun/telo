@@ -14,6 +14,8 @@ beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), "telo-file-source-"));
   await mkdir(join(root, "plain"));
   await writeFile(join(root, "plain", "notes.txt"), "no module here\n");
+  await mkdir(join(root, "latin-1"));
+  await writeFile(join(root, "latin-1", "telo.yaml"), Buffer.from("# caf\xe9\n", "latin1"));
   // A directory where the manifest file should be: it exists and cannot be read as one.
   await mkdir(join(root, "blocked", "telo.yaml"), { recursive: true });
 });
@@ -33,6 +35,14 @@ describe("LocalFileSource read failures", () => {
     await expect(source.read(join(root, "plain"))).rejects.toMatchObject({
       sourceFailure: "not-a-module",
       message: `${url("plain")} is not a module: it holds no telo.yaml.`,
+    });
+  });
+
+  it("refuses a manifest that is not UTF-8, saying where", async () => {
+    await expect(source.read(join(root, "latin-1"))).rejects.toMatchObject({
+      sourceFailure: "unreadable",
+      textProblem: { problem: "invalid-utf-8", value: 0xe9, line: 1, column: 6 },
+      message: `${url("latin-1", "telo.yaml")} exists but cannot be read: the byte 0xE9 at line 1, column 6 is not UTF-8, and a manifest is UTF-8 text; save the file as UTF-8, or name the manifest if this is another file.`,
     });
   });
 

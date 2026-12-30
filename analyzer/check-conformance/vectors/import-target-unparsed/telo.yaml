@@ -1,0 +1,4 @@
+# A library that does not parse is said to name no library until it does, with the cause.
+kind: Telo.Application
+metadata: { name: UnparsedImporter }
+imports: { Lib: ./lib }

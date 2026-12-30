@@ -37,6 +37,7 @@ import {
   type NormalizedDiagnostic,
 } from "@telorun/ide-support";
 import { findWorkspaceRoot } from "../workspace-marker.js";
+import { readManifestFile } from "../manifest-file.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { parseAllDocuments } from "yaml";
@@ -162,7 +163,7 @@ export function discoverModules(root: string, units: readonly ResolvedUnit[]): D
     if (!anchor) continue;
     const dir = path.join(root, anchor.dir);
     const manifestPath = path.join(dir, DEFAULT_MANIFEST_FILENAME);
-    const text = fs.readFileSync(manifestPath, "utf8");
+    const text = readManifestFile(manifestPath);
     const version = readManifestVersion(text);
     if (!version) continue;
     const registry = anchor.settings.registry;

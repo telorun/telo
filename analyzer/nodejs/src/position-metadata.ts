@@ -71,6 +71,13 @@ export function buildLineOffsets(text: string): number[] {
   return offsets;
 }
 
+/** `text`'s line table, built on the first read: one per text, shared by every
+ *  reader of a place in it. */
+export function lazyLineOffsets(text: string): () => number[] {
+  let offsets: number[] | undefined;
+  return () => (offsets ??= buildLineOffsets(text));
+}
+
 export function offsetToPosition(offset: number, lineOffsets: number[]): Position {
   let lo = 0;
   let hi = lineOffsets.length - 1;

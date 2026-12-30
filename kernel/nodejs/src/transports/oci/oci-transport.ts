@@ -2,6 +2,7 @@ import {
   DEFAULT_MANIFEST_FILENAME,
   IntegrityError,
   ManifestSourceFailure,
+  manifestTextOf,
   nestedOciRef,
   selectorKey,
   sha256Base64Url,
@@ -93,7 +94,7 @@ function declaredLayerIndex(manifest: string): Map<string, ArtifactLayer> {
 }
 
 /**
- * Pull only the **manifest layer** and return its verified `telo.yaml` text,
+ * Pull only the **manifest layer** and return its verified `telo.yaml` bytes,
  * the digest of the OCI manifest the reference resolved to, and every file the
  * layer carries — the manifests of the modules nested in the artifact among
  * them, each verified against its own import's pin when it is read.
@@ -141,13 +142,10 @@ async function pullManifestLayer(ref: string, client: OciPullClient): Promise<Ma
     );
   });
   const entries = await readTarGz(blob);
-  const files = new Map<string, string>();
+  const files = new Map<string, Uint8Array>();
   for (const entry of entries) {
     if ("link" in entry) continue;
-    files.set(
-      entry.name,
-      typeof entry.content === "string" ? entry.content : entry.content.toString("utf-8"),
-    );
+    files.set(entry.name, bytesOf(entry.content));
   }
 
   const teloEntry = entries.find((e) => e.name === DEFAULT_MANIFEST_FILENAME);
@@ -162,15 +160,18 @@ async function pullManifestLayer(ref: string, client: OciPullClient): Promise<Ma
         `it must be a regular file.`,
     );
   }
-  const manifestText =
-    typeof teloEntry.content === "string" ? teloEntry.content : teloEntry.content.toString("utf-8");
+  const manifestBytes = bytesOf(teloEntry.content);
 
   // Telo's inline hash is authoritative; the OCI content digest only corroborates.
   if (integrity) {
     const served = mirror === undefined ? ref : `${ref} (served by the mirror ${mirror})`;
-    await verifyIntegrity(new TextEncoder().encode(manifestText), integrity, served);
+    await verifyIntegrity(manifestBytes, integrity, served);
   }
-  return { text: manifestText, digest, files };
+  return { manifest: manifestBytes, digest, files };
+}
+
+function bytesOf(content: string | Uint8Array): Uint8Array {
+  return typeof content === "string" ? Buffer.from(content, "utf-8") : content;
 }
 
 /** Altered bytes as the integrity failure they are, naming the mirror that served
@@ -189,13 +190,14 @@ function digestRefusal(
  *  digest the reference resolved to, and every regular file the layer carries
  *  — the manifests of the modules shipped inside it among them. */
 interface ManifestLayerRead {
-  text: string;
+  /** The `telo.yaml` bytes as the layer holds them. */
+  manifest: Uint8Array;
   digest: string;
   files: ManifestLayerFiles;
 }
 
-/** An artifact's manifest layer, path → text. Immutable for a digest. */
-type ManifestLayerFiles = ReadonlyMap<string, string>;
+/** An artifact's manifest layer, path → bytes. Immutable for a digest. */
+type ManifestLayerFiles = ReadonlyMap<string, Uint8Array>;
 
 function artifactKey(host: string, repo: string, digest: string): string {
   return `${host}/${repo}@${digest}`;
@@ -273,11 +275,18 @@ export class OciTransport implements Transport {
         const { host, repo, reference } = parsed;
         const source = `${OCI_SCHEME}${host}/${repo}@${reference}`;
         try {
-          if (parsed.path !== undefined) return await this.readNested(parsed);
+          if (parsed.path !== undefined) {
+            const { bytes, ...nested } = await this.readNested(parsed);
+            return { text: manifestTextOf(bytes, nested.source), ...nested };
+          }
           const read = await pullManifestLayer(url, this.readClient(host, repo));
           this.servedDigests.set(source, read.digest);
           this.rememberManifestLayer(host, repo, read.digest, read.files);
-          return { text: read.text, source, artifact: { digest: read.digest, path: DEFAULT_MANIFEST_FILENAME } };
+          return {
+            text: manifestTextOf(read.manifest, source),
+            source,
+            artifact: { digest: read.digest, path: DEFAULT_MANIFEST_FILENAME },
+          };
         } catch (error) {
           throw ociSourceFailure(
             error,
@@ -299,7 +308,7 @@ export class OciTransport implements Transport {
    * against the import's pin. Reads the manifest layer alone: no payload layer
    * is fetched to read a manifest, the parent's or the nested module's.
    */
-  private async readNested(parsed: ParsedOciRef): Promise<ManifestRead> {
+  private async readNested(parsed: ParsedOciRef): Promise<Omit<ManifestRead, "text"> & { bytes: Uint8Array }> {
     const { host, repo, reference: digest, integrity } = parsed;
     const path = parsed.path!;
     const files = await this.manifestLayerOf(host, repo, digest);
@@ -313,9 +322,9 @@ export class OciTransport implements Transport {
         ),
       });
     }
-    const text = files.get(entry)!;
-    if (integrity) await verifyIntegrity(new TextEncoder().encode(text), integrity, label);
-    return { text, source: nestedOciRef({ host, repo, digest }, path), artifact: { digest, path: entry } };
+    const bytes = files.get(entry)!;
+    if (integrity) await verifyIntegrity(bytes, integrity, label);
+    return { bytes, source: nestedOciRef({ host, repo, digest }, path), artifact: { digest, path: entry } };
   }
 
   /** A nested module named by its parent as written beside its path. */
@@ -567,13 +576,14 @@ export class OciTransport implements Transport {
   async readPublished(ref: string): Promise<string> {
     const { host, repo, reference } = parseOciRef(ref);
     try {
-      return (await pullManifestLayer(ref, new OciPullClient(host, repo, parseOciMirrors(undefined)))).text;
+      const read = await pullManifestLayer(ref, new OciPullClient(host, repo, parseOciMirrors(undefined)));
+      return manifestTextOf(read.manifest, `${OCI_SCHEME}${host}/${repo}@${reference}`);
     } catch (error) {
       throw ociSourceFailure(error, `${OCI_SCHEME}${host}/${repo}@${reference}`);
     }
   }
 
-  /** Hashes the **UTF-8 encoding of the extracted `telo.yaml`**, which is what
+  /** Hashes the **bytes of the extracted `telo.yaml`**, which is what
    *  `pullManifestLayer` checks an inline `#sha256-…` pin against on the read
    *  path.
    *
@@ -585,9 +595,9 @@ export class OciTransport implements Transport {
     const parsed = parseOciRef(splitIntegrity(ref).base);
     const manifest =
       parsed.path !== undefined
-        ? (await this.readNested(parsed)).text
-        : (await pullManifestLayer(ref, this.readClient(parsed.host, parsed.repo))).text;
-    return `sha256-${await sha256Base64Url(new TextEncoder().encode(manifest))}`;
+        ? (await this.readNested(parsed)).bytes
+        : (await pullManifestLayer(ref, this.readClient(parsed.host, parsed.repo))).manifest;
+    return `sha256-${await sha256Base64Url(manifest)}`;
   }
 
   checkAuthoredAnnotations(annotations: Readonly<Record<string, string>>): void {

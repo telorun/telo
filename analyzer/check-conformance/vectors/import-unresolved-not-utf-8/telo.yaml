@@ -1,0 +1,3 @@
+kind: Telo.Application
+metadata: { name: NotUtf8App }
+imports: { Lib: ./lib }

@@ -72,13 +72,13 @@ describe("fail-loud validation", () => {
       label: makeTaggedSentinel("bogus", "1 + 1"),
     };
 
-    const unknownEngine = analyze([def, res]).filter((d) => d.code === "UNKNOWN_ENGINE");
-    expect(unknownEngine.length).toBe(1);
-    expect(unknownEngine[0].message).toContain("!bogus");
-    expect((unknownEngine[0].data as { path?: string }).path).toBe("label");
+    const unknownTag = analyze([def, res]).filter((d) => d.code === "TAG_UNKNOWN");
+    expect(unknownTag.length).toBe(1);
+    expect(unknownTag[0].message).toContain("!bogus");
+    expect((unknownTag[0].data as { path?: string }).path).toBe("label");
   });
 
-  it("does not report UNKNOWN_ENGINE for the built-in cel/literal engines", () => {
+  it("does not report TAG_UNKNOWN for the built-in cel/literal engines", () => {
     const def = {
       kind: "Telo.Definition",
       metadata: { name: "Thing", module: "test" },
@@ -91,6 +91,6 @@ describe("fail-loud validation", () => {
       label: makeTaggedSentinel("literal", "hello"),
     };
 
-    expect(analyze([def, res]).filter((d) => d.code === "UNKNOWN_ENGINE")).toEqual([]);
+    expect(analyze([def, res]).filter((d) => d.code === "TAG_UNKNOWN")).toEqual([]);
   });
 });

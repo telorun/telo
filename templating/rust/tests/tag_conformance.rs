@@ -2,7 +2,7 @@
 //! `../../nodejs/tests/tag-conformance.test.ts`.
 
 use serde_json::{json, Value};
-use telo_templating::{compose_yaml, document_to_json, expansion_tag_misuse, parse_native_path, parse_ref_source};
+use telo_templating::{compose_yaml, document_tag_findings, document_to_json, parse_native_path, parse_ref_source};
 
 fn vectors(file: &str) -> Vec<Value> {
     let path = format!("{}/../tag-conformance/{file}", env!("CARGO_MANIFEST_DIR"));
@@ -48,7 +48,7 @@ fn sentinels() {
     for row in vectors("sentinels.json") {
         let stream = compose_yaml(row["yaml"].as_str().unwrap());
         assert_eq!(stream.errors, vec![], "{}", row["name"]);
-        let misuse: Vec<&str> = expansion_tag_misuse(&stream.documents[0]).iter().map(|m| m.code).collect();
+        let misuse: Vec<&str> = document_tag_findings(&stream.documents[0]).expansion.iter().map(|m| m.code).collect();
         match row.get("refusal") {
             Some(refusal) => assert_eq!(misuse, vec![refusal["code"].as_str().unwrap()], "{}", row["name"]),
             None => {

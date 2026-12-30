@@ -1,0 +1,10 @@
+kind: Telo.Library
+metadata: { name: TaggedLib }
+---
+kind: Telo.Definition
+metadata: { name: Thing }
+extends: Telo.Operation
+schema:
+  type: object
+  properties:
+    label: { type: string, default: !cell "'a'" }

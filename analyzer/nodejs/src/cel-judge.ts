@@ -32,6 +32,7 @@ import { accessorFields, accessorProblems, misplacedPathMessage, readsOnlySelf }
 import { isDelegatedExpression } from "./delegated-binding.js";
 import { unsuppliedFunctionReason } from "./cel-environment-document.js";
 import type { AliasResolver } from "./alias-resolver.js";
+import { unknownTagMessage } from "./document-tag-refusal.js";
 import { auditFlagsOf, renderChain } from "./callable-flags.js";
 import { buildCelEnvironment, parseCelSource, valueBrandHint } from "./cel-environment.js";
 import { delegatedLoopBindings } from "./delegated-scope.js";
@@ -1076,9 +1077,10 @@ interface OccurrenceData {
 function unknownEngineDiagnostic(m: ResourceManifest, engineName: string, data: OccurrenceData): AnalysisDiagnostic {
   return {
     severity: DiagnosticSeverity.Error,
-    code: "UNKNOWN_ENGINE",
+    code: "TAG_UNKNOWN",
     source: SOURCE,
-    ...quotedAt(`${messageLead(m, data.resource.name)}no templating engine registered for '!${engineName}' at '`, `'.`, { ...data }),
+    message: `${messageLead(m, data.resource.name)}${unknownTagMessage(`!${engineName}`)}`,
+    data: { ...data },
   };
 }
 

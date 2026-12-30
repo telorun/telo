@@ -38,6 +38,7 @@ import {
 } from "./floor-propagation.js";
 import { writeFloor } from "./requires-text.js";
 import { requireModule, type DiscoveredModule, type Workspace } from "./workspace.js";
+import { readManifestFile } from "../manifest-file.js";
 
 /** The modules `telo release floor` measures: the named ones, else every module
  *  `telo release check` holds to its floor, an image's included. */
@@ -64,7 +65,7 @@ export async function measureAndWriteFloors(
   options: FloorOptions = {},
 ): Promise<FloorResult[]> {
   for (const module of selected) {
-    const { ceiling } = declaredFloor(fs.readFileSync(module.manifestPath, "utf8"));
+    const { ceiling } = declaredFloor(readManifestFile(module.manifestPath));
     if (ceiling) {
       throw new FloorMeasurementError(
         `${module.key}/telo.yaml: requires.telo declares an upper bound; requires.telo is a floor ` +
@@ -81,7 +82,7 @@ export async function measureAndWriteFloors(
 
   const originals = new Map<string, string>();
   const results = new Map<string, FloorResult>();
-  const texts = new Map(workspace.modules.map((m) => [m.key, fs.readFileSync(m.manifestPath, "utf8")]));
+  const texts = new Map(workspace.modules.map((m) => [m.key, readManifestFile(m.manifestPath)]));
   const floors = new Map<string, Floor>([...texts].map(([key, text]) => [key, declaredFloor(text).floor]));
   const restrictions = new Map([...texts].map(([key, text]) => [key, restrictionFloor(text)]));
   // What each sibling imposes, read off the floors as written so far.
@@ -105,12 +106,12 @@ export async function measureAndWriteFloors(
         level.map((m) => ({
           key: m.key,
           manifestPath: m.manifestPath,
-          text: fs.readFileSync(m.manifestPath, "utf8"),
+          text: readManifestFile(m.manifestPath),
         })),
         { probe, finals },
       );
       for (const module of level) {
-        const text = fs.readFileSync(module.manifestPath, "utf8");
+        const text = readManifestFile(module.manifestPath);
         const from = floors.get(module.key)!;
         const measurement = propagate(
           measurements.get(module.key)!,

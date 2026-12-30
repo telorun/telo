@@ -2,10 +2,8 @@ import {
   isMap,
   isScalar,
   isSeq,
-  visit,
   YAMLMap,
   type CollectionTag,
-  type Document,
   type Node,
   type Schema,
 } from "yaml";
@@ -130,42 +128,26 @@ export interface ExpansionTagMisuse {
   readonly range?: readonly [number, number];
 }
 
-/** Every misuse of an expansion tag in one parsed document — what no loaded
- *  tree can show, since a tag on a scalar or a sequence loads as the bare
- *  value. Reported at load by every loader. */
-export function expansionTagMisuse(document: Document): ExpansionTagMisuse[] {
-  const found: ExpansionTagMisuse[] = [];
-  const report = (node: Node, tag: ExpansionTag, message: string) => {
-    found.push({
-      tag,
-      code: expansionShapeCode(tag),
-      message,
-      ...(node.range ? { range: [node.range[0], node.range[1]] as const } : {}),
-    });
-  };
-  visit(document, (_key, node) => {
-    if (!isScalar(node) && !isSeq(node) && !isMap(node)) return;
-    const name = node.tag?.startsWith("!") ? node.tag.slice(1) : undefined;
-    if (!isExpansionTag(name)) return;
-    if (isMap(node)) {
-      const markerKey = node.items.find(
-        (pair) => isScalar(pair.key) && pair.key.value === EXPANSION_MARKER,
-      );
-      if (markerKey) {
-        report(
-          node,
-          name,
-          `'!${name}' holds a key '${EXPANSION_MARKER}', which is reserved for the tag's own marker. Remove it.`,
-        );
-      }
-      return;
-    }
-    report(
-      node,
-      name,
-      `'!${name}' is written on ${isSeq(node) ? "a sequence" : "a scalar"}; it takes a mapping ` +
-        `(${name === "for-each" ? "'{ in, as?, emit }'" : name === "if" ? "'{ if, then, else? }'" : "'{ switch, cases, default? }'"}).`,
-    );
+/** The misuse of an expansion tag at `node`, if it is one; asked of every node by
+ *  `documentTagFindings`. */
+export function expansionTagMisuseOf(node: Node): ExpansionTagMisuse | undefined {
+  if (!isScalar(node) && !isSeq(node) && !isMap(node)) return undefined;
+  const name = node.tag?.startsWith("!") ? node.tag.slice(1) : undefined;
+  if (!isExpansionTag(name)) return undefined;
+  const misuse = (message: string): ExpansionTagMisuse => ({
+    tag: name,
+    code: expansionShapeCode(name),
+    message,
+    ...(node.range ? { range: [node.range[0], node.range[1]] as const } : {}),
   });
-  return found;
+  if (isMap(node)) {
+    const markerKey = node.items.find((pair) => isScalar(pair.key) && pair.key.value === EXPANSION_MARKER);
+    return markerKey
+      ? misuse(`'!${name}' holds a key '${EXPANSION_MARKER}', which is reserved for the tag's own marker. Remove it.`)
+      : undefined;
+  }
+  return misuse(
+    `'!${name}' is written on ${isSeq(node) ? "a sequence" : "a scalar"}; it takes a mapping ` +
+      `(${name === "for-each" ? "'{ in, as?, emit }'" : name === "if" ? "'{ if, then, else? }'" : "'{ switch, cases, default? }'"}).`,
+  );
 }

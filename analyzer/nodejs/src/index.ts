@@ -1571,7 +1571,8 @@ export {
   sourceFailureOf,
   sourceFailureSentence,
 } from "./sources/source-failure.js";
-export type { SourceFailureKind } from "./sources/source-failure.js";
+export type { SourceFailureKind, ManifestTextProblem } from "./sources/source-failure.js";
+export { manifestTextOf } from "./sources/manifest-text.js";
 export {
   splitIntegrity,
   foldIntegrity,

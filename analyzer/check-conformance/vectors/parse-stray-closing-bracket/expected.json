@@ -1,0 +1,24 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "MANIFEST_PARSE_FAILED",
+      "source": "telo-analyzer",
+      "message": "This closing bracket closes nothing that is open; remove it, or write the '[' or '{' it should close.",
+      "data": {
+        "filePath": "telo.yaml"
+      },
+      "range": {
+        "start": {
+          "line": 4,
+          "character": 0
+        },
+        "end": {
+          "line": 4,
+          "character": 1
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] telo.yaml: This closing bracket closes nothing that is open; remove it, or write the '[' or '{' it should close.\n  [MANIFEST_PARSE_FAILED] This closing bracket closes nothing that is open; remove it, or write the '[' or '{' it should close."
+}

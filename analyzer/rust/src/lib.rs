@@ -133,6 +133,7 @@ pub mod document_findings;
 pub mod document_kind_refusal;
 pub mod document_name_refusal;
 pub mod document_schema_depth_refusal;
+pub mod document_tag_refusal;
 pub mod duplicate_names;
 pub mod entry_diagnostics;
 pub mod entry_ownership;

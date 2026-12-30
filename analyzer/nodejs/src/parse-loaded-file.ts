@@ -1,7 +1,7 @@
 import type { CelEnvironment } from "@telorun/cel";
 import { RuntimeError, type ResourceManifest } from "@telorun/sdk";
-import { siteEnvironment, type CelProgramSite } from "@telorun/templating";
-import type { Document, Node } from "yaml";
+import { documentTagFindings, siteEnvironment, type CelProgramSite } from "@telorun/templating";
+import { isMap, isSeq, type Document, type Node, type YAMLError } from "yaml";
 import { buildCelEnvironment } from "./cel-environment.js";
 import type { LoadedFile, ParseError } from "./loaded-types.js";
 import type { ParseCell } from "./parse-cell.js";
@@ -9,9 +9,10 @@ import { migrateManifests, NO_MIGRATIONS } from "./migrations/driver.js";
 import type { MigrationEntry } from "./migrations/types.js";
 import { documentKindRefusals } from "./document-kind-refusal.js";
 import { documentNameRefusals } from "./document-name-refusal.js";
+import { documentTagRefusals } from "./document-tag-refusal.js";
 import { documentSchemaDepthRefusals } from "./document-schema-depth-refusal.js";
 import { loaderExpansionRefusals } from "./loader-expansion-refusals.js";
-import { buildDocumentPositions, buildLineOffsets, offsetToPosition } from "./position-metadata.js";
+import { buildDocumentPositions, buildLineOffsets, lazyLineOffsets, offsetToPosition } from "./position-metadata.js";
 import { isKindExample } from "./kind-example.js";
 import { expandManifestFragments } from "./manifest-schemas.js";
 import { moduleCallNamesOfFile } from "./module-call-names.js";
@@ -67,13 +68,27 @@ export const PARSE_ERROR_MESSAGES = {
   invalidEscape:
     "A double-quoted value holds an escape sequence YAML does not define; write the backslash itself as `\\\\`, or use single quotes, inside which a backslash is literal.",
   reservedCharacter: "A plain value cannot start with '@' or '`', which YAML reserves; wrap the value in quotes.",
+  strayClosingBracket:
+    "This closing bracket closes nothing that is open; remove it, or write the '[' or '{' it should close.",
+  indentedFirstEntry:
+    "This document's first entry is indented past a later line at its top level; start every top-level entry of a document at the same column.",
   unreadable: "This is not valid YAML; check the indentation, quoting and brackets at this position.",
 } as const;
 
 export type ParseErrorKind = keyof typeof PARSE_ERROR_MESSAGES;
 
+/** The kinds after which the text still reads as written. Every other error loses the
+ *  document's structure, so what the parser says after it is not the author's. */
+const LOCAL_ERROR_KINDS: ReadonlySet<ParseErrorKind> = new Set([
+  "duplicateKey",
+  "plainValueColon",
+  "invalidEscape",
+  "reservedCharacter",
+]);
+
 /** The kind of one of the `yaml` package's errors, read from its code and, where one code
- *  covers several causes, its message. */
+ *  covers several causes, its message. `indentedFirstEntry` is read off the document too
+ *  ({@link indentedFirstEntryRange}). */
 function parseErrorKind(err: import("yaml").YAMLError): ParseErrorKind {
   const message = err.message;
   switch (err.code) {
@@ -99,9 +114,17 @@ function parseErrorKind(err: import("yaml").YAMLError): ParseErrorKind {
       return "unreadable";
     case "BAD_SCALAR_START":
       return message.includes("reserved character") ? "reservedCharacter" : "unreadable";
+    case "UNEXPECTED_TOKEN":
+      return /^Unexpected flow-(map|seq)-end token in YAML /.test(message) ? "strayClosingBracket" : "unreadable";
     default:
       return "unreadable";
   }
+}
+
+/** Whether `error` is `yaml`'s complaint about a tag whose name it could read,
+ *  which the tag refusals report at the node ({@link documentTagRefusals}). */
+function isToldAtTaggedNode({ code, message }: YAMLError): boolean {
+  return code === "TAG_RESOLVE_FAILED" && !/^(Verbatim tags|Could not resolve tag|URIError|The \S+ tag has no suffix)/.test(message);
 }
 
 function rangeOfNode(node: Node, text: string): import("./types.js").Range | undefined {
@@ -138,14 +161,61 @@ export interface ParsedYaml {
   readonly manifests: ReadonlyArray<ResourceManifest | null>;
 }
 
-/** What the parser refuses of `doc`. */
-export function documentErrors(doc: Document, documentIndex: number): ParseError[] {
-  return doc.errors.map((err) => {
-    const range = rangeFromLinePos(err.linePos);
-    return isNestedPastReading(err)
-      ? { documentIndex, code: SCHEMA_NESTING_EXCEEDED, message: NESTED_TOO_DEEP, range }
-      : { documentIndex, message: PARSE_ERROR_MESSAGES[parseErrorKind(err)], range };
+/** The extra spaces before the first entry of `doc`'s top level, when `error` is the
+ *  parser giving up on a later line at a lower column: the mistake is the first entry's
+ *  indentation, not the line the parser stopped at. A byte order mark is no indentation. */
+function indentedFirstEntryRange(
+  doc: Document,
+  error: YAMLError,
+  text: string,
+  linesOf: () => number[],
+): import("./types.js").Range | undefined {
+  const root = doc.contents;
+  if (error.code !== "UNEXPECTED_TOKEN" || !/^Unexpected \S+ at node end/.test(error.message)) return undefined;
+  if (!(isMap(root) || isSeq(root)) || root.flow || !root.range || error.pos[0] < root.range[1]) return undefined;
+  const lineOffsets = linesOf();
+  const { line } = offsetToPosition(root.range[0], lineOffsets);
+  const start = lineOffsets[line]! + (line === 0 && text.startsWith("\uFEFF") ? 1 : 0);
+  let end = start;
+  while (text[end] === " ") end++;
+  const column = rangeFromLinePos(error.linePos)?.start.character;
+  if (column === undefined || end - start <= column) return undefined;
+  return { start: offsetToPosition(start, lineOffsets), end: offsetToPosition(end, lineOffsets) };
+}
+
+/** What the parser refuses of `doc`, read from `text` (`linesOf` its line table): every local error written before
+ *  the first one that loses the document's structure, then that one, in the parser's
+ *  order. `broken` says there is such a one, after which nothing else is said of the
+ *  document. */
+export function documentErrors(
+  doc: Document,
+  documentIndex: number,
+  text: string,
+  linesOf: () => number[],
+): { errors: ParseError[]; broken: boolean } {
+  const read = doc.errors.filter((error) => !isToldAtTaggedNode(error)).map((error) => {
+    const kind = isNestedPastReading(error) ? undefined : parseErrorKind(error);
+    return { error, kind, local: kind !== undefined && LOCAL_ERROR_KINDS.has(kind) };
   });
+  // First by position in the text, the parser's order breaking a tie.
+  let lost: (typeof read)[number] | undefined;
+  for (const entry of read) {
+    if (!entry.local && (!lost || entry.error.pos[0] < lost.error.pos[0])) lost = entry;
+  }
+  const reported = lost
+    ? read.filter((entry) => entry === lost || (entry.local && entry.error.pos[0] < lost.error.pos[0]))
+    : read;
+  const errors = reported.map((entry): ParseError => {
+    const range = rangeFromLinePos(entry.error.linePos);
+    if (entry.kind === undefined) {
+      return { documentIndex, code: SCHEMA_NESTING_EXCEEDED, message: NESTED_TOO_DEEP, range };
+    }
+    const indented = entry === lost ? indentedFirstEntryRange(doc, entry.error, text, linesOf) : undefined;
+    return indented
+      ? { documentIndex, message: PARSE_ERROR_MESSAGES.indentedFirstEntry, range: indented }
+      : { documentIndex, message: PARSE_ERROR_MESSAGES[entry.kind], range };
+  });
+  return { errors, broken: lost !== undefined };
 }
 
 /** What a document nesting past the levels a validation follows is told. */
@@ -163,19 +233,29 @@ export function parseYamlText(text: string): ParsedYaml {
   const astDocuments = documents.map((doc) => documentToAst(doc, text));
   const positions = buildDocumentPositions(text, astDocuments);
 
-  const parseErrors: ParseError[] = documents.flatMap((doc, documentIndex) => documentErrors(doc, documentIndex));
+  const linesOf = lazyLineOffsets(text);
+  const parsed = documents.map((doc, documentIndex) => documentErrors(doc, documentIndex, text, linesOf));
+  const findings: ParseError[] = [];
   const manifests = documents.map((doc, documentIndex) => {
     const read = fileValueOf(doc);
     if ("failure" in read) {
-      parseErrors.push(aliasError(read.failure, documentIndex, text));
+      findings.push(aliasError(read.failure, documentIndex, text));
       return null;
     }
     return (read.value ?? null) as ResourceManifest | null;
   });
-  parseErrors.push(...documentKindRefusals(manifests, positions));
-  parseErrors.push(...documentNameRefusals(manifests, positions));
-  parseErrors.push(...documentSchemaDepthRefusals(manifests, positions));
-  parseErrors.push(...loaderExpansionRefusals(text, documents, manifests, positions));
+  // These run on a broken document too: each drops what no later reader can hold.
+  findings.push(...documentKindRefusals(manifests, positions));
+  findings.push(...documentNameRefusals(manifests, positions));
+  const tags = documents.map(documentTagFindings);
+  findings.push(...documentTagRefusals(text, tags.map(({ refusals }) => refusals)));
+  findings.push(...documentSchemaDepthRefusals(manifests, positions));
+  const misuses = tags.map(({ expansion }) => expansion);
+  findings.push(...loaderExpansionRefusals(text, misuses, manifests, positions));
+  const parseErrors = [
+    ...parsed.flatMap(({ errors }) => errors),
+    ...findings.filter(({ documentIndex }) => !parsed[documentIndex]?.broken),
+  ];
   return { documents, astDocuments, positions, parseErrors, manifests };
 }
 

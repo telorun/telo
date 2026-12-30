@@ -14,6 +14,7 @@ let closedOrigin: string;
 beforeAll(async () => {
   server = http.createServer((req, res) => {
     if (req.url === "/refused/telo.yaml") res.writeHead(503).end("unavailable");
+    else if (req.url === "/latin-1/telo.yaml") res.writeHead(200).end(Buffer.from("# caf\xe9\n", "latin1"));
     else res.writeHead(404).end("not here");
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -29,6 +30,13 @@ afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
 describe("HttpSource read failures", () => {
   const source = new HttpSource();
+
+  it("refuses a manifest that is not UTF-8, saying where", async () => {
+    await expect(source.read(`${origin}/latin-1`)).rejects.toMatchObject({
+      sourceFailure: "unreadable",
+      message: `${origin}/latin-1/telo.yaml exists but cannot be read: the byte 0xE9 at line 1, column 6 is not UTF-8, and a manifest is UTF-8 text; save the file as UTF-8, or name the manifest if this is another file.`,
+    });
+  });
 
   it("reads any other non-2xx reply as a refusal carrying its status", async () => {
     await expect(source.read(`${origin}/refused`)).rejects.toMatchObject({

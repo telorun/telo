@@ -21,6 +21,7 @@ pub mod engines;
 pub mod expansion_tags;
 pub mod registry;
 pub mod sentinel;
+pub mod tag_refusals;
 pub mod yaml_composer;
 pub mod yaml_cst;
 pub mod yaml_cst_parser;
@@ -69,9 +70,10 @@ pub use engines::r#ref::{parse_ref_source, ParsedRef, RefEngine, RefIndex, RefVe
 pub use engines::sql::{SqlEngine, SQL_ENGINE};
 pub use registry::TemplatingEngineRegistry;
 pub use expansion_tags::{
-    expansion_shape_code, expansion_tag_misuse, expansion_tag_of, is_expansion_tag, ExpansionTagMisuse, EXPANSION_MARKER, EXPANSION_TAGS,
+    expansion_shape_code, expansion_tag_of, is_expansion_tag, ExpansionTagMisuse, EXPANSION_MARKER, EXPANSION_TAGS,
     SPLICE_KEY,
 };
+pub use tag_refusals::{document_tag_findings, telo_tags, DocumentTagFindings, TagFinding, TagProblem, YAML_TAGS};
 pub use sentinel::{
     is_tagged_sentinel, make_tagged_sentinel, ref_sentinel_source, ref_sentinel_verdict,
     tagged_sentinel_parts, REF_ENGINE,

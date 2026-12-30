@@ -1,0 +1,27 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "IMPORT_UNRESOLVED",
+      "source": "telo-analyzer",
+      "message": "Cannot resolve import 'Lib' → './lib': lib/telo.yaml exists but cannot be read: it holds the control character U+0002 at line 3, column 5, which no manifest may hold; write it as an escape in a double-quoted value, or name the manifest if this is another file.",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "imports.Lib",
+        "sourceLine": 2,
+        "sourceFailure": "unreadable"
+      },
+      "range": {
+        "start": {
+          "line": 2,
+          "character": 16
+        },
+        "end": {
+          "line": 2,
+          "character": 21
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_IMPORT_UNRESOLVED] lib/telo.yaml exists but cannot be read: it holds the control character U+0002 at line 3, column 5, which no manifest may hold; write it as an escape in a double-quoted value, or name the manifest if this is another file.\n  [IMPORT_UNRESOLVED] Cannot resolve import 'Lib' → './lib': lib/telo.yaml exists but cannot be read: it holds the control character U+0002 at line 3, column 5, which no manifest may hold; write it as an escape in a double-quoted value, or name the manifest if this is another file."
+}

@@ -1,0 +1,5 @@
+# An alias inside the value its own anchor names would make the value hold itself.
+kind: Telo.Application
+metadata: { name: SelfContainingAlias }
+variables: &shared
+  label: { type: string, env: PARCEL_LABEL, default: *shared }

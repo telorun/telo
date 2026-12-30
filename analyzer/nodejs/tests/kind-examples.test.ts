@@ -108,7 +108,7 @@ schema:
       { kind: "Telo.Definition", metadata: { name: "Thing", module: "Lib" }, extends: "Telo.Value", schema: { examples: [makeTaggedSentinel("nope", "x")] } },
     ] as unknown as ResourceManifest[];
     const found = new StaticAnalyzer().analyze(withSyntheticPositions(manifests));
-    expect(found.map((d) => [d.code, (d.data as { path?: string }).path])).toEqual([["UNKNOWN_ENGINE", "schema.examples[0]"]]);
+    expect(found.map((d) => [d.code, (d.data as { path?: string }).path])).toEqual([["TAG_UNKNOWN", "schema.examples[0]"]]);
   });
 
   it("reaches every schema a kind document holds", async () => {

@@ -14,6 +14,7 @@
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
+use telo_analyzer::sources::manifest_text::manifest_text_of;
 use telo_analyzer::sources::source_failure::{file_source_failure, file_url, ManifestSourceFailure, SourceFailureKind};
 use telo_analyzer::{HostEntryKind, LoadError, ManifestSource, ReadManifest, DEFAULT_MANIFEST_FILENAME};
 use telorun_glob::{is_pruned, select_by_patterns, SelectOptions};
@@ -42,13 +43,14 @@ impl ManifestSource for LocalFileSource {
     }
 
     /// A path that does not exist is `not-found`, a directory holding no `telo.yaml`
-    /// `not-a-module`, anything else the OS refuses `unreadable`.
+    /// `not-a-module`, anything else the OS refuses, or content that is no manifest text,
+    /// `unreadable`.
     fn read(&self, path_or_url: &str) -> Result<ReadManifest, LoadError> {
         let path = Self::absolute(path_or_url)?;
         let metadata =
             std::fs::metadata(&path).map_err(|err| LoadError::Source(file_source_failure(&err, file_url(&path))))?;
         let file = if metadata.is_dir() { path.join(DEFAULT_MANIFEST_FILENAME) } else { path.clone() };
-        let text = std::fs::read_to_string(&file).map_err(|err| {
+        let bytes = std::fs::read(&file).map_err(|err| {
             let missing = matches!(err.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory);
             LoadError::Source(if metadata.is_dir() && missing {
                 ManifestSourceFailure::new(SourceFailureKind::NotAModule, file_url(&path))
@@ -56,6 +58,7 @@ impl ManifestSource for LocalFileSource {
                 file_source_failure(&err, file_url(&file))
             })
         })?;
+        let text = manifest_text_of(bytes, file_url(&file)).map_err(LoadError::Source)?;
         Ok(ReadManifest { text, source: file.display().to_string() })
     }
 
@@ -204,6 +207,18 @@ fn collect_files(directory: &Path, prefix: &str, out: &mut Vec<String>) -> std::
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn refuses_a_manifest_that_is_not_utf8() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let file = dir.path().canonicalize().expect("canonical").join("telo.yaml");
+        std::fs::write(&file, b"# caf\xe9\n").expect("write");
+        let refused = LocalFileSource.read(&file.display().to_string()).err().expect("refused");
+        assert_eq!(
+            refused.to_string(),
+            format!("{} exists but cannot be read: the byte 0xE9 at line 1, column 6 is not UTF-8, and a manifest is UTF-8 text; save the file as UTF-8, or name the manifest if this is another file.", file_url(&file))
+        );
+    }
 
     #[test]
     fn words_a_missing_path_and_a_directory_holding_no_manifest() {

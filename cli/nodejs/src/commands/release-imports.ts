@@ -15,6 +15,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { parseAllDocuments } from "yaml";
 import { createLogger, type Logger } from "../logger.js";
+import { readManifestFile } from "../manifest-file.js";
 import { outEmit, outErrLine, outLine, outProgress } from "../output.js";
 import { LocalImportPinner, type PendingCause } from "../release/local-import-pins.js";
 import type { RegistryRungs } from "../release/targets.js";
@@ -168,7 +169,7 @@ export async function rewriteManifestFile(
   const manifest = path.relative(process.cwd(), filePath);
   let content: string;
   try {
-    content = fs.readFileSync(filePath, "utf-8");
+    content = readManifestFile(filePath);
   } catch (err) {
     return {
       content: "",
