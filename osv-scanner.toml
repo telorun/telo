@@ -199,6 +199,46 @@ id = "GHSA-wp8c-jm64-5g84"
 effectiveUntil = 2027-03-20
 reason = "Fix only in a major: parse5 7.3.0 is held by cheerio (the documentation site's build, and @vscode/vsce in extension packaging) and jsdom 25 (tests, devDependencies); fixed in parse5 8.1.1, which the html module ships. Build- and test-time only, over Telo's own files, and nothing it parses ships. Ends when cheerio and jsdom move to parse5 8.1.1 or later."
 
+[[IgnoredVulns]]
+id = "GHSA-8qm5-hj8f-2jcg"
+effectiveUntil = 2027-03-20
+reason = "No fix exists: html-minifier-terser 6.1.0 and 7.2.0 are held by html-webpack-plugin 5 and Docusaurus 3 in the documentation site's build, and every release up to 8.0.0 is affected. Build-time only, over pages rendered from Telo's own files, never input from outside. Ends when html-minifier-terser ships a fix or Docusaurus and html-webpack-plugin stop using it."
+
+[[IgnoredVulns]]
+id = "GHSA-8hjf-fpv2-qp3w"
+effectiveUntil = 2027-03-20
+reason = "No fix exists: html-minifier-terser 6.1.0 and 7.2.0 are held by html-webpack-plugin 5 and Docusaurus 3 in the documentation site's build, and every release up to 8.0.0 is affected. Build-time only, over pages rendered from Telo's own files, never input from outside. Ends when html-minifier-terser ships a fix or Docusaurus and html-webpack-plugin stop using it."
+
+[[IgnoredVulns]]
+id = "GHSA-rhj3-8v7v-9x9v"
+effectiveUntil = 2027-03-20
+reason = "No fix exists: html-minifier-terser 6.1.0 and 7.2.0 are held by html-webpack-plugin 5 and Docusaurus 3 in the documentation site's build, and every release up to 8.0.0 is affected. Build-time only, over pages rendered from Telo's own files, never input from outside. Ends when html-minifier-terser ships a fix or Docusaurus and html-webpack-plugin stop using it."
+
+[[IgnoredVulns]]
+id = "GHSA-64vc-xmc6-68xc"
+effectiveUntil = 2027-03-20
+reason = "No fix exists: html-minifier-terser 6.1.0 and 7.2.0 are held by html-webpack-plugin 5 and Docusaurus 3 in the documentation site's build, and every release up to 8.0.0 is affected. Build-time only, over pages rendered from Telo's own files, never input from outside. Ends when html-minifier-terser ships a fix or Docusaurus and html-webpack-plugin stop using it."
+
+[[IgnoredVulns]]
+id = "GHSA-w94h-pxwq-2r67"
+effectiveUntil = 2027-03-20
+reason = "No fix exists: html-minifier-terser 6.1.0 and 7.2.0 are held by html-webpack-plugin 5 and Docusaurus 3 in the documentation site's build, and every release up to 8.0.0 is affected. Build-time only, over pages rendered from Telo's own files, never input from outside. Ends when html-minifier-terser ships a fix or Docusaurus and html-webpack-plugin stop using it."
+
+[[IgnoredVulns]]
+id = "GHSA-xwg2-h89f-j6f4"
+effectiveUntil = 2027-03-20
+reason = "No fix exists: html-minifier-terser 6.1.0 and 7.2.0 are held by html-webpack-plugin 5 and Docusaurus 3 in the documentation site's build, and every release from 5.0.0 to 8.0.0, the latest, is affected. Build-time only, over pages rendered from Telo's own files, never input from outside. Ends when html-minifier-terser ships a fix or Docusaurus and html-webpack-plugin stop using it."
+
+[[IgnoredVulns]]
+id = "GHSA-xj2w-hgmw-33h3"
+effectiveUntil = 2027-03-20
+reason = "No fix exists: html-minifier-terser 6.1.0 and 7.2.0 are held by html-webpack-plugin 5 and Docusaurus 3 in the documentation site's build, and every release up to 8.0.0 is affected. Build-time only, over pages rendered from Telo's own files, never input from outside. Ends when html-minifier-terser ships a fix or Docusaurus and html-webpack-plugin stop using it."
+
+[[IgnoredVulns]]
+id = "GHSA-fqqw-8w82-9whr"
+effectiveUntil = 2027-03-20
+reason = "No fix exists: html-minifier-terser 6.1.0 and 7.2.0 are held by html-webpack-plugin 5 and Docusaurus 3 in the documentation site's build, and every release up to 8.0.0 is affected. Build-time only, over pages rendered from Telo's own files, never input from outside. Ends when html-minifier-terser ships a fix or Docusaurus and html-webpack-plugin stop using it."
+
 # --- Rust (Cargo.lock) ---
 
 [[IgnoredVulns]]
