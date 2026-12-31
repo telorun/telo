@@ -10,10 +10,10 @@ metadata:
 # A library rather than a theme written inline at the application, so the
 # example's tests can check the very theme the `/brand` mount draws with.
 imports:
-  Ui: ../../../modules/ui
-  UiReact: ../../../modules/ui-react
-  Radix: ../../../modules/ui-react-radix
-  Font: ../../../modules/font
+  Ui: oci://ghcr.io/telorun/ui@0.25.1#sha256-HYoZveRbs0NU2VMYh8KwVDlCQw2Cg_5B9dCngHi8ebo
+  UiReact: oci://ghcr.io/telorun/ui-react@0.29.1#sha256-CtCsJLpzI-xjtwumTdRArXi8WeQOoMky5CgHJsTEYCk
+  Radix: oci://ghcr.io/telorun/ui-react-radix@0.25.1#sha256-03SKs6ipWHFjMPNh5iPh-_YwseqTw5_9lRIscr1Xt_I
+  Font: oci://ghcr.io/telorun/font@0.4.1#sha256-XByjB_NBVvC7QMfcB6v8c-YyvlNn09mKPDAkXVWfwis
 exports: { resources: [theme] }
 ---
 # Radix's thirteen controls under this library's own stylesheet and token values.

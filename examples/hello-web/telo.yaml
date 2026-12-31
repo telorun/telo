@@ -13,9 +13,9 @@ metadata:
 lang: en
 requires: { telo: ">=0.133.0" }
 imports:
-  Http: ../../modules/http-server
-  Ui: ../../modules/ui
-  UiReact: ../../modules/ui-react
+  Http: oci://ghcr.io/telorun/http-server@0.54.0#sha256-gWoBSDLRlM06_aHnk5VkCgiMyY92idkDNgHZt2rtAc4
+  Ui: oci://ghcr.io/telorun/ui@0.25.1#sha256-HYoZveRbs0NU2VMYh8KwVDlCQw2Cg_5B9dCngHi8ebo
+  UiReact: oci://ghcr.io/telorun/ui-react@0.29.1#sha256-CtCsJLpzI-xjtwumTdRArXi8WeQOoMky5CgHJsTEYCk
 ports: { http: { env: PORT, default: 8080, protocol: http } }
 needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 targets:

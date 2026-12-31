@@ -31,9 +31,9 @@ metadata:
     `answers-every-route.yaml`, `tables-and-filters.yaml`,
     `forms-and-actions.yaml` and `components-crud-themes.yaml`.
 imports:
-  App: ../../../modules/app
-  HttpClient: ../../../modules/http-client
-  Assert: ../../../modules/assert
+  App: oci://ghcr.io/telorun/app@0.12.1#sha256-wH6E93o9pdEsGmLb0x1S7uMdBUXr7GdtrqveTdKSAdE
+  HttpClient: oci://ghcr.io/telorun/http-client@0.30.0#sha256-xtS3fDpBsmyIZo7WgMoNlYLMldA3GcG225wKWN_rBwI
+  Assert: oci://ghcr.io/telorun/assert@0.26.2#sha256-FTuCbnqsYdPSL8wys7tsoOPJ_ohQNQCx0OPA1LUct3g
 variables:
   # The DIRECTORY each run's database goes in: a value supplied to the app must already be an absolute
   # host path. Named after the key it feeds, since `telo check` reads `variables` inside an

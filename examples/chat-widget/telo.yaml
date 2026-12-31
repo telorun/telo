@@ -21,28 +21,28 @@ metadata:
 requires: { telo: ">=0.133.0" }
 lang: en
 imports:
-  App: ../../modules/app
-  Http: ../../modules/http-server
-  HttpClient: ../../modules/http-client
-  Anthropic: ../../modules/anthropic
+  App: oci://ghcr.io/telorun/app@0.12.1#sha256-wH6E93o9pdEsGmLb0x1S7uMdBUXr7GdtrqveTdKSAdE
+  Http: oci://ghcr.io/telorun/http-server@0.54.0#sha256-gWoBSDLRlM06_aHnk5VkCgiMyY92idkDNgHZt2rtAc4
+  HttpClient: oci://ghcr.io/telorun/http-client@0.30.0#sha256-xtS3fDpBsmyIZo7WgMoNlYLMldA3GcG225wKWN_rBwI
+  Anthropic: oci://ghcr.io/telorun/anthropic@0.21.0#sha256-AgACec5Z2jByKIoDMr5aSk3ulUBwg3uJFL9CdR7m_ZU
   # Not `AiChat`: an alias equal to the module's own name makes its private kinds
   # unreachable until that analyzer defect is fixed.
-  Chat: ../../modules/ai-chat
-  AiConversationSql: ../../modules/ai-conversation-sql
-  RecordStreamSql: ../../modules/record-stream-sql
-  BlobFs: ../../modules/blob-fs
-  MediaType: ../../modules/media-type
-  SQLite: ../../modules/sqlite
-  KvStoreSql: ../../modules/kv-store-sql
-  CacheMemory: ../../modules/cache-memory
-  RateLimit: ../../modules/rate-limit
-  Scheduler: ../../modules/scheduler
-  Jose: ../../modules/jose
-  AuthBearer: ../../modules/auth-bearer
-  VisitorToken: ../../modules/visitor-token
-  Ui: ../../modules/ui
-  UiLucide: ../../modules/ui-lucide
-  UiReact: ../../modules/ui-react
+  Chat: oci://ghcr.io/telorun/ai-chat@0.18.0#sha256-ZixQ4JWn9HcJestRkAPKLprFNd5ne0xpbDrJAGqSiis
+  AiConversationSql: oci://ghcr.io/telorun/ai-conversation-sql@0.14.0#sha256-V86BICE7bTgbKZSlfiZUBot7AWdb-iI2UeOm1eUfPUE
+  RecordStreamSql: oci://ghcr.io/telorun/record-stream-sql@0.17.0#sha256-zgWHDBVx01i0qjvLD-s-X_FbvD2yqljGy9_2CPl5HBA
+  BlobFs: oci://ghcr.io/telorun/blob-fs@0.6.1#sha256-vC2v05MwMOFlpr5cC8TBemEc3N9zYXxFBKoCAQXQ3qo
+  MediaType: oci://ghcr.io/telorun/media-type@0.4.1#sha256-SPax5x-R_Lsdxo_M5UA3foWpEIBWw65QQnqNeMXBqig
+  SQLite: oci://ghcr.io/telorun/sqlite@0.21.0#sha256-vaXZyhF54P2VWCNRa7C7E5TOT994rzq08Ob9IF0QgYk
+  KvStoreSql: oci://ghcr.io/telorun/kv-store-sql@0.23.0#sha256-uLvByBELoPjWXtZN-QPR9HXc1aAlsTC7o_DVweWGQtk
+  CacheMemory: oci://ghcr.io/telorun/cache-memory@0.14.1#sha256-2nr5RJExSJIVQFCaiXzkdkumnjk2UjQA2f_IBN4DMj4
+  RateLimit: oci://ghcr.io/telorun/rate-limit@0.16.1#sha256-DYqEm1PHVpEd3KlZKfZAd6jqjc4D_q3wnGs1JTgqwBg
+  Scheduler: oci://ghcr.io/telorun/scheduler@0.15.0#sha256-TmvCVSjsvc9xUGEOcR1AyWxHsaBR5UGh8p57Zq1MJHY
+  Jose: oci://ghcr.io/telorun/jose@0.6.0#sha256-RuruyzbOCWBO-kgyTv7ZzzqLYBYWKTi62YZggbtSvk8
+  AuthBearer: oci://ghcr.io/telorun/auth-bearer@0.11.0#sha256-S7YPNc3vrobWsze_3i2rI3Qwfc1ljLjK3K6tvlXes5s
+  VisitorToken: oci://ghcr.io/telorun/visitor-token@0.2.0#sha256-3Fp6xwipHfCxxCsDrr1KgBFFOfcN9iJ_3ymKZQP45no
+  Ui: oci://ghcr.io/telorun/ui@0.25.1#sha256-HYoZveRbs0NU2VMYh8KwVDlCQw2Cg_5B9dCngHi8ebo
+  UiLucide: oci://ghcr.io/telorun/ui-lucide@0.22.1#sha256-OtgeKbhqdAUAkrONkYHou_lqEJrQN1Bl_MAvhtmQA-A
+  UiReact: oci://ghcr.io/telorun/ui-react@0.29.1#sha256-CtCsJLpzI-xjtwumTdRArXi8WeQOoMky5CgHJsTEYCk
 variables:
   stateDir:
     env: STATE_DIR

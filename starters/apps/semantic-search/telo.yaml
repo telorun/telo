@@ -44,16 +44,16 @@ metadata:
 requires: { telo: ">=0.128.0" }
 lang: en
 imports:
-  Http: ../../../modules/http-server
-  RateLimit: ../../../modules/rate-limit
-  CacheMemory: ../../../modules/cache-memory
-  Ui: ../../../modules/ui
-  UiReact: ../../../modules/ui-react
-  HttpClient: ../../../modules/http-client
-  OpenAI: ../../../modules/openai
-  Embedding: ../../../modules/embedding
-  VectorStoreMemory: ../../../modules/vector-store-memory
-  Console: ../../../modules/console
+  Http: oci://ghcr.io/telorun/http-server@0.54.0#sha256-gWoBSDLRlM06_aHnk5VkCgiMyY92idkDNgHZt2rtAc4
+  RateLimit: oci://ghcr.io/telorun/rate-limit@0.16.1#sha256-DYqEm1PHVpEd3KlZKfZAd6jqjc4D_q3wnGs1JTgqwBg
+  CacheMemory: oci://ghcr.io/telorun/cache-memory@0.14.1#sha256-2nr5RJExSJIVQFCaiXzkdkumnjk2UjQA2f_IBN4DMj4
+  Ui: oci://ghcr.io/telorun/ui@0.25.1#sha256-HYoZveRbs0NU2VMYh8KwVDlCQw2Cg_5B9dCngHi8ebo
+  UiReact: oci://ghcr.io/telorun/ui-react@0.29.1#sha256-CtCsJLpzI-xjtwumTdRArXi8WeQOoMky5CgHJsTEYCk
+  HttpClient: oci://ghcr.io/telorun/http-client@0.30.0#sha256-xtS3fDpBsmyIZo7WgMoNlYLMldA3GcG225wKWN_rBwI
+  OpenAI: oci://ghcr.io/telorun/openai@0.32.0#sha256-jM2704tAJ4UHyoUA-_GZXMo22xI6cdLoQcNmCXYnksk
+  Embedding: oci://ghcr.io/telorun/embedding@0.13.1#sha256-UfilWWrg4dBoUcqO1xdSO8V4lWgABJ_nQFAifHuKSZw
+  VectorStoreMemory: oci://ghcr.io/telorun/vector-store-memory@0.11.1#sha256-diLinZOmTrBHLYmTVa5NGq6eaRrmzrqjewjOGzA-ZTY
+  Console: oci://ghcr.io/telorun/console@0.21.1#sha256-3fBRm5z2vX1e3VODt_0E7d2xMgvP0eOPa5kmGByIcbo
 targets:
   - !ref indexCorpus
   - !ref server
