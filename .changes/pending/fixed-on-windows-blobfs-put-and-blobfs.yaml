@@ -1,4 +1,0 @@
-units:
-  modules/blob-fs: Fixed
-body: On Windows, `BlobFs.Put` and `BlobFs.Delete` of a key that many callers use at
-  once no longer fail with `EPERM` while others briefly hold its files open.

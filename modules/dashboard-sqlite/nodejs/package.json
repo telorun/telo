@@ -1,6 +1,6 @@
 {
   "name": "@telorun/dashboard-sqlite-build",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Build-only package for the dashboard-sqlite module's bundled controller. Never published: it declares the dependencies the bundler resolves and type-checks the source.",
   "license": "MIT",

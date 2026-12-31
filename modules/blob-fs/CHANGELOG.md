@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1 - 2026-12-31
+### Fixed
+* On Windows, `BlobFs.Put` and `BlobFs.Delete` of a key that many callers use at once no longer fail with `EPERM` while others briefly hold its files open.
+
 ## 0.6.0 - 2026-12-31
 ### Added
 * Of several processes saving one blob with one `ifMatch`, exactly one succeeds; breaking: upgrade every process on a root together.
