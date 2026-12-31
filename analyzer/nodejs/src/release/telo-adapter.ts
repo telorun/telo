@@ -20,6 +20,7 @@ import {
   type UnitLayers,
   type VersionFileHandler,
 } from "@telorun/release";
+import { InvalidAddressError, normalizeAddress } from "@telorun/service-address";
 import { PackageURL } from "packageurl-js";
 import { parseAllDocuments } from "yaml";
 import { defaultCustomTags } from "@telorun/templating";
@@ -116,6 +117,18 @@ function nearestAtOrAbove(
 /** Reads the versions of a module's own packages. */
 const shipped = new AdapterRegistry(SHIPPED_ADAPTERS);
 
+/** A `hubs` entry is spelled as any service address is. The reason quotes no
+ *  part of the entry, which may carry a credential. */
+function hubAddressRefusal(entry: string): string | undefined {
+  try {
+    normalizeAddress(entry);
+    return undefined;
+  } catch (error) {
+    if (!(error instanceof InvalidAddressError)) throw error;
+    return `is no hub address: ${error.message}.`;
+  }
+}
+
 export const teloAdapter: EcosystemAdapter = {
   ecosystem: TELO_ECOSYSTEM,
   anchorDescription: "a directory holding a telo.yaml whose module doc carries a metadata.version",
@@ -125,6 +138,17 @@ export const teloAdapter: EcosystemAdapter = {
       description:
         "Publish destination base. A module's ref is `<registry>/<its own directory name>`. Omitted at the anchor and under release.ecosystems.telo: --registry, then TELO_OCI_REGISTRY, then the base the module's ledger entry recorded.",
       examples: ["oci://ghcr.io/telorun"],
+    },
+    hubs: {
+      type: "string[]",
+      description:
+        "Addresses of the hubs a module is registered with, each https (http only for localhost) with no credentials; [] for none. At the anchor it replaces the list under release.ecosystems.telo. Omitted: TELO_HUB_URL, else https://telo.sh.",
+      examples: ["https://telo.sh"],
+      itemRefusal: hubAddressRefusal,
+    },
+    registerOnPublish: {
+      type: "boolean",
+      description: "Whether `telo publish` registers what it pushed with the module's hubs. Default false.",
     },
   },
   versionFile: { file: MODULE_MANIFEST },

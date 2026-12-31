@@ -79,7 +79,9 @@ release:
   # Per-ecosystem defaults: any key an ecosystem reads at an anchor may be set
   # here instead, and an anchor's own settings override it.
   ecosystems:
-    telo: { registry: oci://ghcr.io/acme }
+    # `hubs`: where a module is registered; `[]` for nowhere.
+    # `registerOnPublish`: whether `telo publish` registers what it pushed.
+    telo: { registry: oci://ghcr.io/acme, hubs: [https://telo.sh], registerOnPublish: false }
     docker: { registry: ghcr.io/acme }
     helm: { registry: oci://ghcr.io/acme/charts }
     pypi: { registry: https://pypi.org/simple }
@@ -216,6 +218,9 @@ read back from; with none the anchor has no destination, and its layer cannot be
 verified and keeps its recorded digest). A key none of the entry's ecosystems reads
 is `WORKSPACE_UNKNOWN_KEY`, naming the ecosystem.
 
+`telo` reads two more, about [hubs](#which-hubs-a-module-goes-to): `hubs` and
+`registerOnPublish`.
+
 ## Two rules to keep in mind
 
 **A declared list replaces its default; it never extends it.** Adding
@@ -230,6 +235,44 @@ key-wise, and an ecosystem key an anchor does not set falls back to
 `release.ecosystems.<ecosystem>`.** Below that, the adapter's own rungs apply —
 for `telo` only: `--registry`, `TELO_OCI_REGISTRY`, then the base the module's own
 ledger entry recorded.
+
+## Which hubs a module goes to
+
+A hub is where a published module is found through search. Two keys of the `telo`
+ecosystem say which hubs a module belongs on, under `release.ecosystems.telo` or
+at a unit's `telo` anchor:
+
+- **`hubs`** — a list of hub addresses, each `https`, or `http` on this machine,
+  with no credentials; anything else is `WORKSPACE_INVALID_VALUE` at that entry.
+  A list at the anchor replaces the outer one, and `[]` means the module goes to
+  no hub. Omitted: `TELO_HUB_URL`, else `https://telo.sh`.
+- **`registerOnPublish`** — whether `telo publish` registers the module after
+  pushing it; `false` by default. Only the push decides publish's exit status: a
+  registration that still fails after its retries is a warning. The whole step
+  takes at most 60 seconds, so a pipeline publishing many modules leaves the key
+  off and runs `telo module register --workspace` once at the end.
+
+```yaml
+release:
+  ecosystems:
+    telo:
+      registry: oci://ghcr.io/acme
+      hubs: [https://hub.acme.dev, https://telo.sh]
+      registerOnPublish: true
+  units:
+    - { path: modules/*, ecosystem: telo }
+    - path: modules/billing
+      ecosystem: { telo: { ".": { hubs: [] } } }
+```
+
+[`telo module register`](../../cli/README.md#registering-with-a-hub) reads `hubs`
+too, and says what `hubs: []` means for each way of running it.
+
+The keys say where modules go, not where authors look: `telo search` and
+`telo hub` never read them. A private fork that keeps a public `hubs` with
+`registerOnPublish: true` announces its refs there, so change `hubs` together
+with `registry`. An older telo refuses both keys, so upgrade telo before writing
+them.
 
 ## Where units publish
 
@@ -387,8 +430,11 @@ keyed by an application's workspace-relative path or an `oci://` repository
 name a `Telo.Application`.
 
 `deploy.controlPlane` is the address of the control plane: an https URL, which may
-carry a path; `http` is accepted for `localhost` only. A query, a fragment or
-credentials are refused, and a trailing slash is not part of the address.
+carry a path; `http` is accepted only where the host is the machine itself
+(`localhost`, `*.localhost`, `127.0.0.0/8`, `[::1]`). Credentials, a query, a
+fragment, a host ending in a dot, an empty path segment and `%2f` or `%5c` in the
+path are refused, and one trailing slash is not part of the address. A stage's
+`controlPlane` is held to the same rule.
 `project` is the project's id as the control plane printed it, never its name, and
 is absent until the first deploy has chosen or created one. A `project` without a
 `controlPlane` is refused, since an id means nothing without the control plane

@@ -242,7 +242,12 @@ describe("a publish inside a workspace with unresolved destinations elsewhere", 
     write("telo-workspace.yaml", "release:\n  registry: [unclosed\n");
     const a = write("mods/a/telo.yaml", library("A", "1.0.0"));
 
-    await expect(publishDryRun(`${REGISTRY}/a`, a)).rejects.toThrow();
+    const { report, stderr } = await publishDryRun(`${REGISTRY}/a`, a);
+
+    expect(report.ok).toBe(false);
+    expect(report.error.code).toBe("publish_failed");
+    expect(report.error.message).toContain("telo-workspace.yaml");
+    expect(stderr).toContain("telo-workspace.yaml");
   });
 });
 

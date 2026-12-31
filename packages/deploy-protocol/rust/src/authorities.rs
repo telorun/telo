@@ -2,8 +2,7 @@ use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use url::Url;
 
-use crate::address::InvalidAddressError;
-use crate::normalize_address;
+use crate::{normalize_address, InvalidAddressError};
 
 /// Where a host whose tokens carry a `ca` answers its certificates, below its address's origin.
 pub const CERTIFICATES_PATH: &str = "/.well-known/telo-ca.pem";

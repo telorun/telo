@@ -56,6 +56,16 @@ nothing infers it. A module lists no anchors for its own npm and Cargo packages:
 they are found from its controller locators' `local_path` and its `sources:`
 `build.cargo` crates, so moving a controller needs no marker change.
 
+Two more keys of the `telo` ecosystem say which hubs a module is registered
+with, `hubs`, and whether publishing does it, `registerOnPublish`; see
+[Which hubs a module goes to](./workspace-file.md#which-hubs-a-module-goes-to).
+Neither changes what a module ships, so neither moves a version. A pipeline that
+publishes many modules leaves `registerOnPublish` off and runs
+`telo module register --workspace` once at the end, so a hub that is down costs it
+one wait rather than one per module. A private fork that keeps a public `hubs`
+with `registerOnPublish: true` announces its refs there: change `hubs` together
+with `registry`.
+
 ## What moves a module
 
 The [three questions](./reading-a-plan.md#what-decides-a-bump) apply to modules as

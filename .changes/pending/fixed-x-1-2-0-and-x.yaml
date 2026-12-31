@@ -1,0 +1,4 @@
+units:
+  apps/hub: Fixed
+body: "`…/x@1.2.0` and `…/x` are one module, and a temporary module registry outage
+  answers `POST /register` with `503` instead of `400`."

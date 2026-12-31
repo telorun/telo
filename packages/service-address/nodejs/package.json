@@ -1,0 +1,51 @@
+{
+  "name": "@telorun/service-address",
+  "version": "0.1.0",
+  "description": "The one spelling of a service's address: https, or http on a loopback host, with no credentials, query, fragment or trailing slash, and the refusals. Dependency-free and browser-safe, pinned by vectors its Rust twin also runs.",
+  "keywords": [
+    "telo",
+    "url",
+    "address",
+    "normalization"
+  ],
+  "author": "Bartosz Pasiński <bartosz.pasinski@codenet.pl>",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/telorun/telo.git",
+    "directory": "packages/service-address/nodejs"
+  },
+  "homepage": "https://github.com/telorun/telo#readme",
+  "bugs": {
+    "url": "https://github.com/telorun/telo/issues"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "bun": "./src/index.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist/**",
+    "src/**"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.lib.json && node ../../../scripts/strip-shipped-javascript.mjs dist",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "prepack": "cp ../LICENSE . && cp ../README.md . && node ../../../scripts/rewrite-pack-links.mjs . --readme-from ../README.md",
+    "postpack": "node ../../../scripts/rewrite-pack-links.mjs . --restore && rm -f LICENSE && rm -f README.md"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "typescript": "^5.0.0",
+    "vitest": "^2.1.8"
+  }
+}

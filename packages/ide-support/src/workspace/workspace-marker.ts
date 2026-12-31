@@ -303,6 +303,10 @@ export function workspaceCompletions(
     if (at.path.length === 4 && at.path[0] === "deploy" && at.path[1] === "stages" && at.path[3] === "controlPlane") {
       return valuesFrom(DEPLOY_STAGE_KEYS.controlPlane!.examples);
     }
+    if (settingsOf?.key !== undefined) {
+      const setting = WORKSPACE_SCHEMA.release?.ecosystems?.[settingsOf.ecosystem]?.[settingsOf.key];
+      if (setting) return valuesFrom(setting.type === "boolean" ? ["true", "false"] : setting.examples);
+    }
     switch (at.path.join(".")) {
       case "release.units":
       case "release.units.path":

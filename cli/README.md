@@ -1,6 +1,6 @@
 # Telo CLI
 
-The Telo CLI is the command-line interface for the Telo kernel. It loads and runs YAML manifests on your local machine, watches them for changes during development, statically validates them with `telo check`, pre-installs controllers with `telo install`, refreshes `imports:` pins with `telo upgrade`, rewrites legacy spellings with `telo migrate`, formats manifests with `telo format`, lists what an application reads from the environment with `telo needs report`, writes its `.env` / `.env.local` with `telo env template`, ships an application as a single executable with `telo package`, and lists the built-in vocabulary with `telo builtins`, signs in to Telo Cloud, a runner or a control plane with `telo auth login`, deploys applications to a control plane with `telo deploy`, selects the files a change reaches with `telo changed`, plans version bumps for modules, packages, crates, images and charts with `telo release`, and publishes module artifacts to an OCI registry with `telo publish`.
+The Telo CLI is the command-line interface for the Telo kernel. It loads and runs YAML manifests on your local machine, watches them for changes during development, statically validates them with `telo check`, pre-installs controllers with `telo install`, refreshes `imports:` pins with `telo upgrade`, rewrites legacy spellings with `telo migrate`, formats manifests with `telo format`, lists what an application reads from the environment with `telo needs report`, writes its `.env` / `.env.local` with `telo env template`, ships an application as a single executable with `telo package`, and lists the built-in vocabulary with `telo builtins`, signs in to Telo Cloud, a runner or a control plane with `telo auth login`, and to hubs with `telo hub login`, deploys applications to a control plane with `telo deploy`, selects the files a change reaches with `telo changed`, plans version bumps for modules, packages, crates, images and charts with `telo release`, publishes module artifacts to an OCI registry with `telo publish`, and announces them to a hub with `telo module register`.
 
 For installation and a first run, see the [getting started guide](../docs/guides/getting-started.md).
 
@@ -30,8 +30,8 @@ A monorepo therefore keeps its cache at the workspace root, which matters when y
 
 - `0` — the command did its work.
 - `1` — the work failed: a manifest that does not load or that `telo check` refuses, an application argument the manifest does not declare, a name `telo builtins` does not know.
-- `2` — the invocation was refused before any work began, with the reason on stderr and nothing on stdout: an unknown flag, a missing argument or subcommand, a value outside an option's choices (`-o yaml`), `TELO_APP_CLI` set to anything but `1` or empty, a packaged application started with `TELO_APP_INFO`.
-- `75` — a temporary failure: the command failed only because a remote it needed could not be reached or answered `429` / `5xx`, so trying again later may work (`telo module manifest|versions|digest|sbom`, and `telo check`, `telo describe`, `telo needs report` and `telo env` when the only failures are remote imports that could not be read for that reason). The reason is still on stderr; the same failure with any other error beside it, or a `404`, a malformed reference or an integrity mismatch, exits `1`. `telo module versions --digests` prints the digests it read and exits `75` when some could not be read for that reason.
+- `2` — the invocation was refused before any work began, with the reason on stderr and nothing on stdout: an unknown flag, a missing argument or subcommand, a value outside an option's choices (`-o yaml`), `TELO_APP_CLI` set to anything but `1` or empty, a packaged application started with `TELO_APP_INFO`, `telo hub login` with no terminal, a malformed `TELO_HUB_API_KEY` (`telo hub status -o json` still writes its document), a `telo module register` that names nothing it can register.
+- `75` — a temporary failure: the command failed only because a remote it needed could not be reached or answered `429` / `5xx`, so trying again later may work (`telo module manifest|versions|digest|sbom`, `telo hub login|status`, `telo module register` when every failure is a rate limit, an unanswering hub or registry, or a `--wait` that ran out, and `telo check`, `telo describe`, `telo needs report` and `telo env` when the only failures are remote imports that could not be read for that reason). The reason is still on stderr; the same failure with any other error beside it, or a `404`, a malformed reference or an integrity mismatch, exits `1`. `telo module versions --digests` prints the digests it read and exits `75` when some could not be read for that reason.
 
 `telo run` and a packaged application exit with the application's own status; `2` there still means the CLI refused its own options before the manifest path. A closed stdout or stderr never changes that status: the application runs on, and what it writes there is lost. Any other command whose reader goes away (`telo describe … | head`) ends there. A first word that names no command is a manifest path, so `telo frobnicate` is a run of `./frobnicate`, and fails with `1`.
 
@@ -513,6 +513,17 @@ image for an architecture other than the build machine's.
 
 A version that is already published can be pushed again only when it produces an identical `telo.yaml`; a changed one is refused, because a published version's pin never moves.
 
+**Registering with a hub.** A release workspace module with [`registerOnPublish: true`](../docs/release/workspace-file.md#which-hubs-a-module-goes-to) is registered with its hubs after the push, as [`telo module register`](#registering-with-a-hub) would, with the same keys. The push alone decides the exit status and `ok`. A registration that fails is retried (at most 4 attempts, about 1, 2 and 4 seconds apart), and what still fails is a warning naming the command that redoes it:
+
+```console
+warning  published, but not registered with https://hub.acme.dev: no answer after 4 attempts.  hub_unavailable
+  run: telo module register oci://ghcr.io/acme/sql --hub-url https://hub.acme.dev
+```
+
+The whole step, all hubs together, takes at most 60 seconds: one status read 5 seconds, one registration 30 or what is left. A refused key, a rejected ref, a TLS failure and a rate limit longer than the time left are not retried; a rate-limited registration counts as one of the 4 attempts. A prerelease and a failed push register nothing, and `--dry-run` reads each status once. A missed registration heals at the module's next final publish, an identical one included. A pipeline publishing many modules leaves the key off and runs `telo module register --workspace` once at the end, so a hub that is down costs it one wait rather than one per module.
+
+Under `-o json` every entry of `modules` carries `registrations`, `[]` when nothing applies, each entry as [`telo module register`](#registering-with-a-hub) writes it.
+
 
 
 ---
@@ -650,6 +661,56 @@ telo module versions oci://ghcr.io/telorun/console
 telo module kinds oci://ghcr.io/telorun/console@<version>
 ```
 
+#### Registering with a hub
+
+`telo module register <refs or paths..>` announces published modules to a hub, so search finds them. A hub tracks every version by itself, so a module is registered once.
+
+```console
+$ telo module register oci://ghcr.io/jo/weather@1.0.0
+oci://ghcr.io/jo/weather: version 1.0.0 dropped; a hub tracks every version
+https://telo.sh (anonymous)
+  registered          oci://ghcr.io/jo/weather  https://telo.sh  pending
+```
+
+**Which modules.**
+
+- A ref is `oci://…` or `https://…`. A version or pin on an `oci://` ref, and a pin on an `https://` one, is dropped with a note. `http://` is refused.
+- A path is a directory or a `telo.yaml` of a release workspace, registered at the destination `telo publish` would push it to. Any other manifest does not record where it is published: pass its ref.
+- `--workspace` takes every module of the workspace at or above the working directory, applications included. It excludes refs and paths.
+- A module named by ref or path is sent to the hub, which judges it; its registry is not asked.
+- Under `--workspace`, the registry of a module the hub does not know is asked first. One it finds no final version of is left out as `unpublished`. One it denies access to (`401`, `403`) is left out as `unreadable`, with one warning, since it is either not published or private. Both exit `0`. A registry that cannot answer is a failure (`registry_unavailable`).
+
+**Which hubs.** The first of: `--hub-url` (repeatable); the module's [`hubs`](../docs/release/workspace-file.md#which-hubs-a-module-goes-to), at its anchor or under `release.ecosystems.telo`; `TELO_HUB_URL`; `https://telo.sh`. A ref equal to a workspace module's destination follows that module's `hubs`. A sign-in never selects a hub. Each hub is printed, with the credential it gets, before anything is sent.
+
+| A module with `hubs: []` | |
+| --- | --- |
+| `telo publish` | registers nothing |
+| `--workspace` | left out as `no-hub`, even with `--hub-url` |
+| named, by ref or path | exit 2 |
+| named, with `--hub-url` | registered |
+
+**Registering.** The status is read first and only what the hub does not know is registered, so a second run sends nothing and spends none of the rate limit. Hubs run side by side, each with its own requests (at most 4 at once), rate limit and key, and one failing never stops another. A lost connection, a timeout or a `5xx` gets at most 4 attempts with jittered backoff, within 2 minutes per request. A rate limit ends new registrations at that hub, the rest being `not-attempted`; an unreachable hub or a refused key ends that hub's work at once, and registrations already under way finish. One sent but never confirmed, cut short by Ctrl-C, by running out of time or by a rate limit, is `failed`, saying whether it was registered is unknown. A key goes only to the hub it belongs to, and a refused one is never retried anonymously ([`telo hub`](#telo-hub-subcommand)). Anonymous registration takes 5 modules per 10 minutes on `https://telo.sh`.
+
+| Option | |
+| --- | --- |
+| `--workspace` | Every module of the release workspace |
+| `--hub-url <address>` | The hub to register with; repeatable |
+| `--wait` | Stay until every module that was not left out is registered and indexed at every hub, waiting out rate limits (at least 1 s, longer each time in a row). An indexing failure then fails the run; a wait longer than the time left ends it at once. It does not promise that a particular version is indexed |
+| `--timeout <duration>` | How long `--wait` waits; `15m` by default |
+| `--dry-run` | Read statuses, register nothing; under `--workspace`, the same modules are left out. Excludes `--wait` |
+
+Exit status: 0 done; 1 a failure trying again will not fix; 75 only temporary failures; 2 the invocation was refused.
+
+`-o json` writes `{ ok, dryRun, hubs, registrations }`. `hubs[]` is `{ address, credential, retryAfter }`, `credential` `environment`, `sign-in` or null. `registrations[]` holds one entry per module and hub, `{ hub, ref, given, module, ok, outcome, indexing, error }`:
+
+| Member | |
+| --- | --- |
+| `given` | The arguments that named the module; `[]` under `--workspace` and in a publish |
+| `module` | Its workspace path, or null |
+| `outcome` | `registered`, `already-registered`, `would-register`, `unpublished`, `unreadable`, `no-hub`, `failed`, `not-attempted` |
+| `indexing` | `{ status, latestVersion, error }` as the hub last said, or null |
+| `error` | `{ code, message, temporary }`, or null; the codes are listed under [Registration failures](../docs/reference/diagnostics.md#registration-failures) |
+
 
 ---
 
@@ -737,7 +798,30 @@ Signs this machine in to Telo Cloud with one approval, at the accounts service `
 - `telo auth logout [<address>]` - Without an address, revokes the Cloud sign-in at accounts and forgets it on this machine; exits 1 with `ERR_SIGN_IN_REVOKE_FAILED` when accounts could not revoke it, and `-o json` writes `{ ok, signedIn: false, issuer, problem? }`. With an address, forgets the sign-in to that control plane on this machine and prints the `telo deploy tokens revoke …` command that ends the token itself; `-o json` writes `{ ok, address, signedIn: false }`.
 - `telo auth status` - Prints one line per control plane signed in to, each confirmed with it, then `Signed in to <issuer> as <username>` and the covered resources after confirming with accounts; exits 1 when signed out of Cloud or unconfirmed. `-o json` writes `{ ok, signedIn, issuer, account: { sub, username }, resources: { cloud }, verified, problem?, controlPlanes: [{ address, verified, role, problem? }] }`; `telo auth login -o json` writes the same document for Cloud.
 
+A hub is not signed in to here: `telo auth login` and `logout`, given a hub's address, name the [`telo hub`](#telo-hub-subcommand) command to run, and `telo auth status` adds `Hub sign-ins: telo hub status` on stderr when a hub key is kept.
+
 See [Sharing a local run](../docs/guides/sharing-a-local-run.md#signing-in).
+
+
+---
+
+### `telo hub <subcommand>`
+
+The API keys this machine holds for hubs. A hub's sign-in is a key its operator issues; several hubs are signed in to side by side, each keeping its own.
+
+- `telo hub login [address]` - Asks for the hub's API key at the terminal, hidden, confirms it with the hub and keeps it. Without an address it signs in to `TELO_HUB_URL`, else `https://telo.sh`, and the prompt names which; `telo-workspace.yaml` is never consulted. Without a terminal it exits 2: set `TELO_HUB_API_KEY` instead.
+- `telo hub logout [address]` - Forgets the key on this machine, with no request. It prints the key's public id (`apk_…`), since the key stays valid until the hub's operator revokes it.
+- `telo hub status` - Every hub with a key, in `TELO_HUB_API_KEY` or kept, each confirmed with it. An expired or revoked key is shown as a problem and kept.
+
+`TELO_HUB_API_KEY` holds `<address>=<key>` pairs separated by whitespace. A key goes only to the hub at that exact address: the variable's pair for it, else the kept sign-in. An address is `https`, or `http` on this machine, written with no trailing slash. No key is printed, no redirect is followed, and `TELO_EGRESS` applies. Kept keys are in `hub-credentials.json`, in telo's per-user state directory, readable by you alone.
+
+| `-o json` | Document |
+| --- | --- |
+| `login` | `{ ok, address, verified, principal, keyId, scopes, expiresAt }`; on failure `{ ok: false, address, problem: { code, message } }` |
+| `logout` | `{ ok, address, signedIn: false }` |
+| `status` | `{ ok, hubs: [{ address, credential, verified, principal, keyId, scopes, expiresAt, problem? }] }`, `credential` `environment` or `sign-in`; when the keys cannot be read, `{ ok: false, hubs: [], problem }` |
+
+A failure exits 1, or 75 when only a hub that did not answer is at fault. The codes are listed under [Hubs](../docs/reference/diagnostics.md#hubs).
 
 
 ---

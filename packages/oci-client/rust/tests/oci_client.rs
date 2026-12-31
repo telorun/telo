@@ -286,6 +286,28 @@ fn answers_a_bearer_challenge_with_a_token_got_with_the_endpoint_hosts_credentia
 }
 
 #[test]
+fn reports_a_busy_token_service_by_its_own_status_and_a_refusing_one_as_the_registrys_401() {
+    for (token_status, reported) in
+        [("429 Too Many Requests", 429), ("503 Service Unavailable", 503), ("403 Forbidden", 401)]
+    {
+        for made in THROUGH_MIRROR {
+            let own_host = Arc::new(Mutex::new(String::new()));
+            let realm = Arc::clone(&own_host);
+            let (host, _) = serve(move |request| {
+                if request.target.starts_with("/token") {
+                    return answer(token_status, b"");
+                }
+                let challenge = format!("www-authenticate: Bearer realm=\"http://{}/token\"", realm.lock().unwrap());
+                Answer { headers: vec![challenge], ..answer("401 Unauthorized", b"") }
+            });
+            own_host.lock().unwrap().push_str(&host);
+            let failed = made(&host, anonymous).find_tags().unwrap_err();
+            assert_eq!(failed.failure, Some(OciFailure::Reply { status: reported, read: RegistryRead::Tags }));
+        }
+    }
+}
+
+#[test]
 fn answers_a_basic_challenge_with_the_endpoint_hosts_credentials_and_reports_the_401_without_any() {
     for made in THROUGH_MIRROR {
         let (host, _) = serve(|request| {

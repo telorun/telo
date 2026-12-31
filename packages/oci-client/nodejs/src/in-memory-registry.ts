@@ -13,6 +13,11 @@ export interface RegistryRequest {
 export interface InMemoryRegistryOptions {
   /** Challenge every `/v2/` request for a bearer token, answered at `/token`. */
   bearer?: boolean;
+  /** What the token service answers instead of a token. Read with `bearer`. */
+  tokenStatus?: number;
+  /** Answer every `/v2/` request with this status, giving nothing out: after the
+   *  token with `bearer`, at once without. */
+  denyStatus?: 401 | 403;
 }
 
 /** An OCI distribution registry holding its content in memory, served over plain HTTP on
@@ -79,12 +84,15 @@ export async function startInMemoryRegistry(options: InMemoryRegistryOptions = {
       send(200, { "content-type": "application/json" }, JSON.stringify(value));
     const path = url.pathname;
 
-    if (options.bearer && path === "/token") return json({ token: TOKEN });
+    if (options.bearer && path === "/token") {
+      return options.tokenStatus === undefined ? json({ token: TOKEN }) : send(options.tokenStatus);
+    }
     if (options.bearer && path.startsWith("/v2/") && req.headers.authorization !== `Bearer ${TOKEN}`) {
       return send(401, {
         "www-authenticate": `Bearer realm="http://${req.headers.host}/token",service="in-memory-registry"`,
       });
     }
+    if (options.denyStatus !== undefined && path.startsWith("/v2")) return send(options.denyStatus);
     if (path === "/v2/" || path === "/v2") return json({});
 
     let match: RegExpMatchArray | null;

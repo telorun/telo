@@ -52,7 +52,6 @@ export {
   editDeployMarker,
   isExactTeloVersion,
   normalizeApplicationPath,
-  normalizeControlPlane,
   resolveDeployTarget,
   teloVersionFor,
 } from "./workspace-deploy.js";

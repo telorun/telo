@@ -64,6 +64,7 @@ release:
     - { path: packages/language-host, ecosystem: npm }
     - { path: packages/runner-protocol, ecosystem: npm }
     - { path: packages/share-tunnel, ecosystem: npm }
+    - { path: packages/service-address, ecosystem: { npm: nodejs, cargo: rust }, version: nodejs/package.json }
     - { path: packages/secret-seed, ecosystem: { npm: nodejs, cargo: rust }, version: nodejs/package.json }
     - { path: packages/release-signature, ecosystem: { npm: nodejs, cargo: rust }, version: nodejs/package.json }
     # Built from the repository root: its `Dockerfile.dockerignore` admits only what the image builds from.

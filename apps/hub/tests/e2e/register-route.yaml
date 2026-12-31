@@ -26,9 +26,11 @@ imports:
   Timer: ../../../../modules/timer
   HttpClient: ../../../../modules/http-client
   Assert: ../../../../modules/assert
+  Shell: ../../../../modules/shell
 targets:
   - !ref register_ValidRefSucceeds
   - !ref register_StatusReachesReady
+  - !ref register_CommandFindsItRegistered
   - !ref register_InvalidRefReturns400
   - !ref register_LocalPathRejected
   - !ref register_NonModuleRefused
@@ -110,6 +112,38 @@ steps:
               latestVersion: { type: string, minLength: 1 }
             required: [ref, status, versionsIngested, latestVersion]
         required: [status, body]
+---
+# The CLI against the real routes: a module the hub already holds is read, not
+# registered again, and `--wait` ends on the hub's own `ready`.
+kind: Telo.Sequence
+metadata: { name: register_CommandFindsItRegistered }
+steps:
+  - name: command
+    invoke:
+      kind: Shell.Command
+      metadata: { name: RunModuleRegister }
+      host: { kind: Shell.LocalHost }
+    inputs:
+      args: [bun, ./cli/nodejs/bin/telo.ts, module, register, "oci://ghcr.io/telorun/console",
+        --hub-url, "http://localhost:8040", --wait, --timeout, 2m, -o, json]
+      timeoutMs: 180000
+  - name: document
+    invoke: { kind: Yaml.Parse }
+    inputs:
+      text: !cel "steps.command.result.stdout"
+  - name: assert
+    inputs:
+      actual:
+        exitCode: !cel "steps.command.result.exitCode"
+        ok: !cel "steps.document.result.docs[0].ok"
+        registrations: !cel >-
+          steps.document.result.docs[0].registrations.map(r, [r.ref, r.outcome, r.indexing.status])
+      expected:
+        exitCode: 0
+        ok: true
+        registrations:
+          - ["oci://ghcr.io/telorun/console", already-registered, ready]
+    invoke: { kind: Assert.Equals }
 ---
 # Bounded: a cold ingest is a manifest read, a bucket put and an embedding call,
 # none of which the request path waits for any more. `outputs:` carries the LAST

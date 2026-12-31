@@ -65,6 +65,9 @@
     "prepack": "cp ../LICENSE ../README.md ../deploy-protocol-schema.json . && cp -r ../conformance . && node ../../../scripts/rewrite-pack-links.mjs . --staged-from ..",
     "postpack": "node ../../../scripts/rewrite-pack-links.mjs . --restore && rm -rf LICENSE README.md deploy-protocol-schema.json conformance"
   },
+  "dependencies": {
+    "@telorun/service-address": "workspace:*"
+  },
   "devDependencies": {
     "@types/node": "^20.0.0",
     "ajv": "^8.17.1",

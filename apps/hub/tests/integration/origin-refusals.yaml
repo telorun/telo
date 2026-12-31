@@ -420,6 +420,7 @@ steps:
           accepted: false
           rateLimited: false
           retryAfter: 0
+          unavailable: false
           error: >-
             the root document of oci://example.test/definition-first is
             Telo.Definition; only a Telo.Library or Telo.Application can be

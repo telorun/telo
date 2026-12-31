@@ -1,11 +1,11 @@
 import {
-  normalizeControlPlane,
   readWorkspaceConfig,
   resolveDeployTarget,
   type DeploySettings,
   type TeloSettings,
   type WorkspaceRead,
 } from "@telorun/analyzer";
+import { InvalidAddressError, normalizeAddress } from "@telorun/deploy-protocol";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { parseAllDocuments } from "yaml";
@@ -80,9 +80,14 @@ function readLink(file: string): DeploySettings {
   if (link === null || typeof link !== "object" || link.version !== DEPLOY_LINK_VERSION || typeof link.controlPlane !== "string" || typeof link.project !== "string") {
     throw new DeploySettingsError(file, [`must hold { "version": ${DEPLOY_LINK_VERSION}, "controlPlane", "project" }; link the directory again with \`telo deploy projects link\``]);
   }
-  const controlPlane = normalizeControlPlane(link.controlPlane);
-  if ("problem" in controlPlane) throw new DeploySettingsError(file, [`'controlPlane' (${link.controlPlane}) ${controlPlane.problem}`]);
-  return { controlPlane: controlPlane.url, project: link.project, stages: {} };
+  let controlPlane: string;
+  try {
+    controlPlane = normalizeAddress(link.controlPlane);
+  } catch (error) {
+    if (!(error instanceof InvalidAddressError)) throw error;
+    throw new DeploySettingsError(file, [`'controlPlane' is no control plane address: ${error.message}`]);
+  }
+  return { controlPlane, project: link.project, stages: {} };
 }
 
 /** The `telo:` block of the marker above `from`, with its directory; undefined outside a workspace. */

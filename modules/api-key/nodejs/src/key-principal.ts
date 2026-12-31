@@ -8,7 +8,7 @@ export function principalOf(key: StoredKey, via: string) {
     subject: key.owner.id,
     issuer: null,
     kind: key.owner.type === "user" ? "user" : "service",
-    claims: { apiKeyId: publicIdOf(key.id) },
+    claims: { apiKeyId: publicIdOf(key.id), expiresAt: key.expiresAt },
     scopes: [...key.scopes],
     roles: [] as string[],
     permissions: [] as string[],

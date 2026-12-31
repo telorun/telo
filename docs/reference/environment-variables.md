@@ -103,7 +103,8 @@ and the table of examples are in
 | `TELO_SHARE_CONTROL_PLANE` | `telo run --share`, `telo shares` | The control plane a share goes to when `--share-control-plane` / `--control-plane` names none, ahead of the only control plane this machine holds a non-loopback account sign-in to and the default `https://cp.telo.run`. Read by the share commands only. `TELO_RUNNER_URL`, which it replaces, is refused (exit 2) while sharing. See [Sharing a local run](../guides/sharing-a-local-run.md). |
 | `TELO_ACCOUNTS_URL` | `telo auth` | The accounts service `telo auth login` signs in to Telo Cloud with; default `https://accounts.telo.run`. A control plane names its own issuer, so sharing never reads it. |
 | `TELO_CLOUD_API_URL` | `telo auth login` | The Telo Cloud API a sign-in covers; default `https://console.telo.cloud/api`. |
-| `TELO_HUB_URL` | `telo search` | Hub to search; overridden by `--hub-url`. |
+| `TELO_HUB_URL` | `telo search`, `telo hub login\|logout`, `telo module register`, `telo publish` | The hub a command talks to when it names none, default `https://telo.sh`; empty counts as unset. Overridden by `--hub-url` or the address argument, and, for registering, by a release workspace's `hubs`. |
+| `TELO_HUB_API_KEY` | `telo hub status`, `telo module register`, `telo publish` | `<address>=<key>` pairs separated by whitespace, one per hub. A key goes only to the hub at that exact address, ahead of a sign-in kept by [`telo hub login`](../../cli/README.md#telo-hub-subcommand). A bare key, a malformed pair or plain `http` off this machine is `ERR_HUB_API_KEY_INVALID`. |
 | `DOCKER_CONFIG` | OCI pulls and pushes | Directory holding the `config.json` credentials for registries and mirrors are read from; default `~/.docker`. |
 | `TELO_DEBUG_UI_PATH`, `TELO_DEBUG_UI_URL`, `TELO_DEBUG_UI_VERSION` | `--inspect` | A local build of the inspection UI, the CDN base it is fetched from, or the version to fetch. Only an inspected run reads them. |
 

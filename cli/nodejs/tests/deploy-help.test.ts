@@ -28,7 +28,7 @@ function listed(help: string): string[] {
 describe("telo --help", () => {
   it("lists one command more than before, deploy, and neither machine command of the group", () => {
     const names = listed(printed(["--help"])).map((command) => command.split(" ")[1]);
-    expect(names).toEqual(["audit", "auth", "builtins", "cel", "changed", "check", "deploy", "describe", "env", "format", "install", "login", "logout", "migrate", "module", "needs", "package", "publish", "release", "run", "sbom", "search", "shares", "upgrade"]);
+    expect(names).toEqual(["audit", "auth", "builtins", "cel", "changed", "check", "deploy", "describe", "env", "format", "hub", "install", "login", "logout", "migrate", "module", "needs", "package", "publish", "release", "run", "sbom", "search", "shares", "upgrade"]);
     for (const help of [printed(["--help"]), printed(["deploy", "--help"])]) {
       expect(help).not.toMatch(/telo deploy (build|prepare)\b/);
     }

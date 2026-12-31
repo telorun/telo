@@ -145,6 +145,7 @@ impl EcosystemAdapter for HelmAdapter {
                 description: "OCI chart registry base the chart is pushed under, as `<registry>/<chart name>`.",
                 examples: &["oci://ghcr.io/acme/charts"],
                 entry: None,
+                item_refusal: None,
             },
         )]
     }

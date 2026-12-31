@@ -1384,4 +1384,5 @@ steps:
         cacheControl: "public, max-age=300"
         body:
           manifestCaches: ["http://127.0.0.1:9000/telo-manifests/", "https://manifests.acme.dev/"]
+          authorization: [{ type: api-key }]
     invoke: { kind: Assert.Equals }

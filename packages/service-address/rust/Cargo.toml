@@ -1,0 +1,16 @@
+[package]
+name = "telorun-service-address"
+version = "0.1.0"
+license = "MIT"
+edition = "2021"
+publish = false
+description = "The one spelling of a service's address for Rust: https, or http on a loopback host, with no credentials, query, fragment or trailing slash, and the refusals. The twin of @telorun/service-address, held to the same vectors."
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+url = "2"
+
+[dev-dependencies]
+serde_json = "1"

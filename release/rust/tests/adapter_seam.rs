@@ -5,6 +5,8 @@ use std::sync::Arc;
 
 use indexmap::IndexMap;
 use telorun_release::adapter::{AdapterRegistry, AnchorProbe, EcosystemAdapter, RecognizedPackage, VersionLocationSpec};
+use telorun_release::marker_reader::join_path;
+use telorun_release::marker_schema::{KeySchemas, KeyType, WorkspaceKeySchema};
 use telorun_release::release_settings::{read_release_marker, ReadReleaseOptions};
 use telorun_release::shipped_adapters;
 use telorun_release::units::{resolve_units, WorkspaceTree};
@@ -17,6 +19,16 @@ impl EcosystemAdapter for Fake {
     }
     fn anchor_description(&self) -> &'static str {
         "a directory holding a fake.json"
+    }
+    fn keys(&self) -> KeySchemas {
+        let hosts = WorkspaceKeySchema {
+            ty: KeyType::StringList,
+            description: "Where it is announced.",
+            examples: &[],
+            entry: None,
+            item_refusal: Some(|host| (!host.starts_with("https://")).then(|| "is no https address.".to_string())),
+        };
+        vec![("hosts", hosts)]
     }
     fn version_file(&self) -> Option<VersionLocationSpec> {
         Some(VersionLocationSpec { file: "fake.json".into(), pointer: None })
@@ -88,4 +100,29 @@ fn a_declared_version_resolves_and_the_package_file_is_not_written() {
 fn the_reason_for_no_layer_is_listed() {
     let (_, diagnostics, _) = resolve("{ path: svc, ecosystem: fake, version: VERSION }");
     assert!(diagnostics[0].1.starts_with("Unit 'svc' ships no layer: fake at `.` declares no build. Declare"));
+}
+
+#[test]
+fn a_key_refuses_a_single_string_of_its_list_at_that_entry() {
+    let mut adapters = shipped_adapters();
+    adapters.push(Arc::new(Fake));
+    let marker = "release:\n  ecosystems:\n    fake:\n      hosts: [https://a.test, b.test]\n  units:\n    - { path: svc, ecosystem: { fake: { '.': { hosts: [c.test] } } } }\n";
+    let read = read_release_marker(marker, "telo-workspace.yaml", &adapters, &ReadReleaseOptions::default()).expect("reads");
+    let found: Vec<(&str, String, &str)> =
+        read.diagnostics.iter().map(|d| (d.code, join_path(&d.path), d.message.as_str())).collect();
+    assert_eq!(
+        found,
+        vec![
+            (
+                "WORKSPACE_INVALID_VALUE",
+                "release.ecosystems.fake.hosts.1".to_string(),
+                "telo-workspace.yaml: 'release.ecosystems.fake.hosts' entry 1 is no https address."
+            ),
+            (
+                "WORKSPACE_INVALID_VALUE",
+                "release.units.0.ecosystem.fake...hosts.0".to_string(),
+                "telo-workspace.yaml: 'release.units.0.ecosystem.fake...hosts' entry 0 is no https address."
+            ),
+        ]
+    );
 }

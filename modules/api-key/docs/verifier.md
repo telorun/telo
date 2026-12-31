@@ -35,6 +35,7 @@ A source that fails (a database that cannot be reached) is a thrown `ERR_API_KEY
 | `org` | The owner's id for an organization-owned key, otherwise null. |
 | `scopes` | The key's scopes. |
 | `claims.apiKeyId` | The public id; it is the bucket to rate-limit by. |
+| `claims.expiresAt` | When the key ends, a timestamp; null when it does not. |
 | `via` | The verifier's name. |
 
 `issuer`, `sessionId`, `acr` and `authenticatedAt` are null, and `roles`, `permissions` and `amr` empty.

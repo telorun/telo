@@ -1,0 +1,43 @@
+{
+  "addresses": [
+    { "text": "https://telo.apps.example.com", "normalized": "https://telo.apps.example.com" },
+    { "text": "https://telo.apps.example.com/", "normalized": "https://telo.apps.example.com" },
+    { "text": "HTTPS://Telo.Apps.Example.com:443", "normalized": "https://telo.apps.example.com" },
+    { "text": "https://telo.apps.example.com:8443", "normalized": "https://telo.apps.example.com:8443" },
+    { "text": "https://console.telo.cloud/acme", "normalized": "https://console.telo.cloud/acme" },
+    { "text": "https://console.telo.cloud/acme/", "normalized": "https://console.telo.cloud/acme" },
+    { "text": "https://console.telo.cloud/teams/acme", "normalized": "https://console.telo.cloud/teams/acme" },
+    { "text": "https://console.telo.cloud/a/../acme", "normalized": "https://console.telo.cloud/acme" },
+    { "text": "https://console.telo.cloud/Acme", "normalized": "https://console.telo.cloud/Acme" },
+    { "text": "https://bücher.example", "normalized": "https://xn--bcher-kva.example" },
+    { "text": "http://localhost:8080", "normalized": "http://localhost:8080" },
+    { "text": "http://127.0.0.1:8080", "normalized": "http://127.0.0.1:8080" },
+    { "text": "http://[::1]:8080", "normalized": "http://[::1]:8080" },
+    { "text": "http://telo.deploy.localhost:8070", "normalized": "http://telo.deploy.localhost:8070" },
+    { "text": "telo.apps.example.com", "refused": true },
+    { "text": "", "refused": true },
+    { "text": "http://telo.apps.example.com", "refused": true },
+    { "text": "http://localhost.example.com", "refused": true },
+    { "text": "ftp://telo.apps.example.com", "refused": true },
+    { "text": "https://user:secret@telo.apps.example.com", "refused": true },
+    { "text": "https://telo.apps.example.com?x=1", "refused": true },
+    { "text": "https://telo.apps.example.com?", "refused": true },
+    { "text": "https://telo.apps.example.com#x", "refused": true },
+    { "text": "https://telo.apps.example.com.", "refused": true },
+    { "text": "https://console.telo.cloud/a//b", "refused": true },
+    { "text": "https://console.telo.cloud/a%2fb", "refused": true },
+    { "text": "https://:secret@telo.apps.example.com", "refused": true },
+    { "text": "https://telo.apps.example.com//", "refused": true },
+    { "text": "https://console.telo.cloud/acme//", "refused": true },
+    { "text": "https://console.telo.cloud/a%2Fb", "refused": true },
+    { "text": "https://console.telo.cloud/a%5cb", "refused": true },
+    { "text": "https://console.telo.cloud/a%5Cb", "refused": true }
+  ],
+  "same": [
+    { "left": "https://telo.apps.example.com", "right": "https://TELO.apps.example.com:443/", "same": true },
+    { "left": "https://console.telo.cloud/acme", "right": "https://console.telo.cloud/Acme", "same": false },
+    { "left": "https://console.telo.cloud/acme", "right": "https://console.telo.cloud", "same": false },
+    { "left": "https://telo.apps.example.com", "right": "https://telo.apps.example.com.evil.example", "same": false },
+    { "left": "not an address", "right": "not an address", "same": false }
+  ]
+}

@@ -20,6 +20,7 @@ members = [
     "packages/provisioner-protocol",
     "packages/release-signature/rust",
     "packages/secret-seed/rust",
+    "packages/service-address/rust",
     "sdk/rust",
     "sdk/rust/core",
     "sdk/rust/abi",

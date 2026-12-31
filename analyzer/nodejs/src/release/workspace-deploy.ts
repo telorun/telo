@@ -10,6 +10,7 @@
  * key must name an Application — takes an injected reader.
  */
 
+import { InvalidAddressError, normalizeAddress } from "@telorun/service-address";
 import { reportUnknownKeys, type MarkerReport, type WorkspaceDiagnostic } from "@telorun/release";
 import { isMap, isScalar, parseDocument } from "yaml";
 
@@ -262,24 +263,6 @@ export function teloVersionFor(telo: TeloSettings | undefined, app: string): Tel
 // deploy:
 // ---------------------------------------------------------------------------
 
-const LOOPBACK = /^(localhost|.+\.localhost|127(\.\d{1,3}){3}|\[::1\])$/;
-
-/** The control plane address in its one spelling, or the reason it has none. */
-export function normalizeControlPlane(written: string): { url: string } | { problem: string } {
-  let url: URL;
-  try {
-    url = new URL(written);
-  } catch {
-    return { problem: "is not a URL. Write the address, e.g. https://console.telo.cloud/acme" };
-  }
-  if (url.username !== "" || url.password !== "") return { problem: "carries credentials; a token is given at run time, never in the marker" };
-  if (written.includes("?") || written.includes("#")) return { problem: "carries a query or fragment" };
-  if (url.protocol !== "https:" && !(url.protocol === "http:" && LOOPBACK.test(url.hostname))) {
-    return { problem: url.protocol === "http:" ? "is plain http, which is allowed only for a loopback host (localhost, *.localhost, 127.0.0.0/8, [::1])" : "must be an https URL" };
-  }
-  return { url: `${url.origin}${url.pathname.replace(/\/+$/, "")}` };
-}
-
 export function readDeployBlock(raw: unknown, where: string, report: MarkerReport): DeploySettings | undefined {
   if (raw === undefined) return undefined;
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
@@ -342,12 +325,13 @@ function readControlPlane(raw: unknown, where: string, at: (string | number)[], 
     report("WORKSPACE_INVALID_VALUE", `${where}: '${at.join(".")}' must be the control plane's address, an https URL.`, at);
     return undefined;
   }
-  const normalized = normalizeControlPlane(raw);
-  if ("problem" in normalized) {
-    report("WORKSPACE_INVALID_VALUE", `${where}: '${at.join(".")}' (${raw}) ${normalized.problem}.`, at);
+  try {
+    return normalizeAddress(raw);
+  } catch (error) {
+    if (!(error instanceof InvalidAddressError)) throw error;
+    report("WORKSPACE_INVALID_VALUE", `${where}: '${at.join(".")}' is no control plane address: ${error.message}.`, at);
     return undefined;
   }
-  return normalized.url;
 }
 
 function readProject(raw: unknown, where: string, at: (string | number)[], report: MarkerReport): string | undefined {
@@ -405,10 +389,7 @@ export function editDeployMarker(text: string, edit: DeployMarkerEdit): string {
     throw new Error(`'${edit.telo}' is not an exact telo version.`);
   }
   const target = edit.deploy;
-  if (target?.controlPlane !== undefined) {
-    const n = normalizeControlPlane(target.controlPlane);
-    if ("problem" in n) throw new Error(`Control plane '${target.controlPlane}' ${n.problem}.`);
-  }
+  const controlPlane = target?.controlPlane === undefined ? undefined : normalizeAddress(target.controlPlane);
   if (target?.project !== undefined && !PROJECT_ID.test(target.project)) {
     throw new Error(`'${target.project}' is not a project id.`);
   }
@@ -426,9 +407,7 @@ export function editDeployMarker(text: string, edit: DeployMarkerEdit): string {
   }
   if (target) {
     const base = target.stage ? ["deploy", "stages", target.stage] : ["deploy"];
-    if (target.controlPlane !== undefined) {
-      out = setAtPath(out, [...base, "controlPlane"], (normalizeControlPlane(target.controlPlane) as { url: string }).url, false);
-    }
+    if (controlPlane !== undefined) out = setAtPath(out, [...base, "controlPlane"], controlPlane, false);
     if (target.project !== undefined) out = setAtPath(out, [...base, "project"], target.project, false);
   }
   return out;

@@ -15,6 +15,10 @@
 # - `oci://example.test/not-telo@0.119.0`: the built-in vocabulary, served at a
 #   ref other than the one the hub tracks it at.
 #
+# - `oci://example.test/pinned` (1.2.0): a library the hub registers.
+# - `oci://example.test/unreadable-for-now` (1.0.0): its versions only, since
+#   `versions-origin.sh` answers its manifest read.
+#
 # - `oci://example.test/with-candidate` (1.0.0-rc.1, 1.0.0): a final and its
 #   release candidate; the hub indexes finals only and drops a candidate it
 #   already indexed. Its manifests are never read.
@@ -56,8 +60,7 @@ metadata:
   description: >-
     Answers the hub's `telo module versions --json --digests` and `telo module
     manifest --json` reads with what is recorded for the requested ref.
-imports:
-  Console: ../../../../../../modules/console
+imports: { Console: ../../../../../../modules/console }
 variables:
   group: { type: string, arg: { position: 0 }, default: "" }
   verb: { type: string, arg: { position: 1 }, default: "" }
@@ -86,6 +89,10 @@ steps:
     value:
       oci://example.test/definition-first:
         - { version: 1.0.0, digest: sha256:definition-first-1.0.0 }
+      oci://example.test/pinned:
+        - { version: 1.2.0, digest: sha256:pinned-1.2.0 }
+      oci://example.test/unreadable-for-now:
+        - { version: 1.0.0, digest: sha256:unreadable-for-now-1.0.0 }
       oci://example.test/telo:
         - { version: 0.120.0-rc.1, digest: sha256:telo-0.120.0-rc.1 }
         - { version: 0.119.0, digest: sha256:telo-0.119.0 }
@@ -141,6 +148,17 @@ steps:
             version: 1.0.0
         integrity: sha256-2mcx3BNE8y0FfpWZw3YkM8Vh2cHgqS0b1Zk6nHnAq0Q
         kinds: [{ name: Greeter, role: Telo.Operation }]
+        runtime: { runtimes: {}, languages: [], portable: true, kinds: [] }
+      oci://example.test/pinned@1.2.0:
+        ref: oci://example.test/pinned@1.2.0
+        cacheKey: oci/example.test/pinned/1.2.0/telo.yaml
+        manifest: |
+          kind: Telo.Library
+          metadata:
+            name: Pinned
+            version: 1.2.0
+        integrity: sha256-Jm4pQ0cVdW2sX8yZ1aB3cD5eF7gH9iK0lM2nO4pQ6rS
+        kinds: []
         runtime: { runtimes: {}, languages: [], portable: true, kinds: [] }
       oci://example.test/definition-first@1.0.0:
         ref: oci://example.test/definition-first@1.0.0

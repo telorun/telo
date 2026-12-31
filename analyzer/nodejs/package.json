@@ -49,6 +49,7 @@
     "@telorun/cel": "workspace:*",
     "@telorun/glob": "workspace:*",
     "@telorun/release": "workspace:*",
+    "@telorun/service-address": "workspace:*",
     "@telorun/templating": "workspace:*",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",

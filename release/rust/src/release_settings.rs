@@ -137,7 +137,7 @@ pub fn read_release_block(
         single.insert(key.clone(), value.clone());
         report_unknown_keys(&single, &known, at_file, &at, report);
     }
-    let ignore = read_string_list(block.get("ignore"), at_file, &with(&at, "ignore"), report);
+    let ignore = read_string_list(block.get("ignore"), at_file, &with(&at, "ignore"), report, None);
     let max_bump = read_bump_level(block.get("maxBump"), at_file, &with(&at, "maxBump"), report);
     if matches!(block.get("tagFormat"), Some(Value::Null)) {
         invalid(report, format!("{at_file}: 'release.tagFormat' must be a string."), with(&at, "tagFormat"));
@@ -220,7 +220,7 @@ fn read_units(
         let payload = read_payload(fields.get("payload"), at_file, &with(&item_at, "payload"), report);
         let metafile = read_relative_file(fields.get("metafile"), at_file, &with(&item_at, "metafile"), report);
         let version_files = read_version_files(fields.get("versionFiles"), at_file, &with(&item_at, "versionFiles"), report);
-        let ignore = read_string_list(fields.get("ignore"), at_file, &with(&item_at, "ignore"), report);
+        let ignore = read_string_list(fields.get("ignore"), at_file, &with(&item_at, "ignore"), report, None);
         let max_bump = read_bump_level(fields.get("maxBump"), at_file, &with(&item_at, "maxBump"), report);
         let name = read_string(fields.get("name"), at_file, &with(&item_at, "name"), report);
         let tag_format = read_tag_format(fields.get("tagFormat"), at_file, &with(&item_at, "tagFormat"), report);
@@ -711,7 +711,7 @@ fn read_payload(raw: Option<&Value>, at_file: &str, at: &[PathSeg], report: &mut
     let raw = raw.filter(|v| !v.is_null())?;
     match raw {
         Value::Array(_) => {
-            let patterns = read_string_list(Some(raw), at_file, at, report)?;
+            let patterns = read_string_list(Some(raw), at_file, at, report, None)?;
             if patterns.is_empty() {
                 invalid(report, format!("{at_file}: '{}' is empty, so it selects no file.", join_path(at)), at.to_vec());
                 return None;
@@ -818,7 +818,7 @@ fn read_groups(raw: Option<&Value>, at_file: &str, at: &[PathSeg], report: &mut 
     let mut owner: IndexMap<UnitKey, String> = IndexMap::new();
     for (name, members) in map {
         let name_at = with(at, name.as_str());
-        let Some(list) = read_string_list(Some(members), at_file, &name_at, report) else {
+        let Some(list) = read_string_list(Some(members), at_file, &name_at, report, None) else {
             if members.is_null() {
                 invalid(report, format!("{at_file}: '{}' must be a list of unit keys.", join_path(&name_at)), name_at);
             }

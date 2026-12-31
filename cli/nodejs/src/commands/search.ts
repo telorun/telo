@@ -1,14 +1,9 @@
 import type { Argv } from "yargs";
+import { selectHubAddress } from "../hub/hub-address.js";
 import { createLogger, type Logger } from "../logger.js";
 import { output } from "../output.js";
 
-const DEFAULT_HUB_URL = "https://telo.sh";
-
 const errMsg = (err: unknown): string => (err instanceof Error ? err.message : String(err));
-
-function resolveHubUrl(explicit?: string): string {
-  return (explicit ?? process.env.TELO_HUB_URL ?? DEFAULT_HUB_URL).replace(/\/+$/, "");
-}
 
 interface KindHit {
   kind: string;
@@ -73,7 +68,7 @@ async function runSearch(argv: {
 }): Promise<void> {
   const log = createLogger(false);
   const out = output();
-  const hubUrl = resolveHubUrl(argv.hubUrl);
+  const hubUrl = selectHubAddress(argv.hubUrl, process.env).replace(/\/+$/, "");
   const body = await fetchSearch(hubUrl, argv.kinds ? "resources" : "modules", argv.query, log);
 
   // `--json` predates the global flag and stays as an alias for it: the hub's

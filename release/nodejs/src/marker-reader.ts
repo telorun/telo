@@ -127,7 +127,7 @@ function readPlainValue(
     case "boolean":
       return readBoolean(raw, where, at, report);
     case "string[]":
-      return readStringList(raw, where, at, report);
+      return readStringList(raw, where, at, report, schema.itemRefusal);
     case "entry[]":
       return readEntries(raw, schema, where, at, report);
     default:
@@ -278,6 +278,7 @@ export function readStringList(
   where: string,
   at: (string | number)[],
   report: MarkerReport,
+  itemRefusal?: (item: string) => string | undefined,
 ): readonly string[] | undefined {
   if (raw === undefined || raw === null) return undefined;
   if (!Array.isArray(raw)) {
@@ -291,6 +292,11 @@ export function readStringList(
         ...at,
         index,
       ]);
+      continue;
+    }
+    const refused = itemRefusal?.(item);
+    if (refused !== undefined) {
+      report("WORKSPACE_INVALID_VALUE", `${where}: '${at.join(".")}' entry ${index} ${refused}`, [...at, index]);
       continue;
     }
     out.push(item);

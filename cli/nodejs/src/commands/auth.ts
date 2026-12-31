@@ -1,9 +1,13 @@
 import type { Argv } from "yargs";
 
+import { normalizeAddress } from "@telorun/deploy-protocol";
 import { defaultDeployAccess, type DeployAccess } from "../deploy/control-plane-connection.js";
-import { controlPlaneStatuses, loginToControlPlane, logoutOfControlPlane, signInLine, type ControlPlaneSignInStatus } from "../deploy/control-plane-sign-in.js";
+import { controlPlaneStatuses, isSignInCode, loginToControlPlane, logoutOfControlPlane, signInLine, type ControlPlaneSignInStatus } from "../deploy/control-plane-sign-in.js";
 import { terminalPrompts } from "../deploy/deploy-prompts.js";
+import { DeployError } from "../deploy/deploy-error.js";
 import { reportFailure } from "../deploy/deploy-report.js";
+import { HubCredentialsFile } from "../hub/hub-credentials-file.js";
+import { answersAsHub } from "../hub/hub-sign-in.js";
 import { outErrLine, output } from "../output.js";
 import { defaultCliServices, type CliServices } from "../share/cli-services.js";
 import { SignInError } from "../sign-in/sign-in-error.js";
@@ -51,10 +55,18 @@ async function runControlPlaneLogin(target: string, deviceCode: boolean, access:
     outErrLine(signInLine(status));
     output().emit({ ok: true, ...status });
   } catch (error) {
-    reportFailure(error, { address: target.startsWith("tsc_") ? null : target, verified: false });
+    reportFailure(await namingHub(error, target, controller.signal), { address: target.startsWith("tsc_") ? null : target, verified: false });
   } finally {
     process.removeListener("SIGINT", onInterrupt);
   }
+}
+
+/** A refusal of an address that is no control plane, naming the command that signs in to it when it is a hub. */
+async function namingHub(error: unknown, target: string, signal: AbortSignal): Promise<unknown> {
+  if (!(error instanceof DeployError) || error.code !== "ERR_DEPLOY_CONTROL_PLANE_UNRECOGNIZED" || isSignInCode(target)) return error;
+  const address = normalizeAddress(target);
+  if (!(await answersAsHub(address, signal))) return error;
+  return new DeployError(error.code, `${address} is a hub, not a control plane; nothing was sent to it. Sign in with: telo hub login ${address}`, error.details);
 }
 
 /** Whether a sign-in is stored; `false` when the store cannot be read. */
@@ -74,6 +86,9 @@ export async function runAuthLogout(services: CliServices, address?: string, acc
       if (!result.forgotten) outErrLine(`Not signed in to ${result.address}; nothing to sign out of.`);
       else outErrLine(`Signed out of ${result.address} on this machine.`);
       for (const warning of result.warnings) outErrLine(`${output().stderr.warn("warning")}  ${warning}`);
+      if (!result.forgotten && (await answersAsHub(result.address))) {
+        outErrLine(`${result.address} is a hub; to forget its key: telo hub logout ${result.address}`);
+      }
       if (result.revoke) outErrLine(`  The token itself stays valid there until it is revoked: ${result.revoke}`);
       output().emit({ ok: true, address: result.address, signedIn: false });
     } catch (error) {
@@ -130,12 +145,25 @@ export async function runAuthStatus(services: CliServices, access: DeployAccess 
       for (const line of signInErrorLines(label, status.problem.code ?? undefined, status.problem.message)) outErrLine(line);
     }
     if (!status.signedIn) outErrLine("  run: telo auth login");
+    await pointToHubSignIns(access);
     if (!status.ok) process.exitCode = 1;
   } catch (error) {
     if (!(error instanceof SignInError)) throw error;
     fail(error);
   } finally {
     process.removeListener("SIGINT", onInterrupt);
+  }
+}
+
+/** Says that hub keys are listed elsewhere, when one is kept. The command's document and status are not theirs. */
+async function pointToHubSignIns(access: DeployAccess): Promise<void> {
+  if (!access.credentials) return;
+  try {
+    const { hubs } = await new HubCredentialsFile(access.credentials.directory).read();
+    if (Object.keys(hubs).length > 0) outErrLine("Hub sign-ins: telo hub status");
+  } catch (error) {
+    if (!(error instanceof Error)) throw error;
+    outErrLine(`${output().stderr.warn("warning")}  ${error.message}`);
   }
 }
 

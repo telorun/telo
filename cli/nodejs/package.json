@@ -64,6 +64,7 @@
     "@telorun/runner-protocol": "workspace:*",
     "@telorun/secret-seed": "workspace:*",
     "@telorun/sdk": "workspace:*",
+    "@telorun/service-address": "workspace:*",
     "@telorun/share-tunnel": "workspace:*",
     "@telorun/templating": "workspace:*",
     "packageurl-js": "^2.0.1",

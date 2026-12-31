@@ -60,6 +60,7 @@ routes:
             body:
               subject: !cel "request.principal.subject"
               apiKeyId: !cel "request.principal.claims.apiKeyId"
+              expiresAt: !cel "request.principal.claims.expiresAt"
 ---
 kind: HttpClient.Client
 metadata: { name: client }
@@ -226,8 +227,9 @@ steps:
       expected: [ERR_API_KEY_NOT_FOUND, ERR_API_KEY_SCOPE_UNKNOWN, ERR_API_KEY_LIFETIME_EXCEEDED]
 ---
 # What `ApiKey.Verifier` makes of stored keys on an HTTP mount: a live key and a
-# rotation's successor pass, a revoked, an expired and a mistyped one do not, and
-# a key's last use is recorded once.
+# rotation's successor pass, a revoked, an expired and a mistyped one do not, a
+# caller carries its key's expiry (null when it does not end), and a key's last
+# use is recorded once.
 kind: Telo.Sequence
 metadata: { name: verification }
 with:
@@ -293,6 +295,7 @@ steps:
         revoked: !cel "steps.revokedCall.result.status"
         expired: !cel "steps.expiredCall.result.status"
         successor: !cel "steps.successorCall.result.status"
+        expiries: !cel "[steps.liveCall.result.body.expiresAt, steps.successorCall.result.body.expiresAt]"
         usedOnce: !cel >-
           steps.afterFirstUse.result.keys.filter(k, k.id == steps.live.result.id)[0].lastUsedAt != null
           && steps.afterFirstUse.result.keys.filter(k, k.id == steps.live.result.id)[0].lastUsedAt
@@ -302,4 +305,5 @@ steps:
         revoked: 401
         expired: 401
         successor: 200
+        expiries: ["2999-01-01T00:00:00Z", null]
         usedOnce: true

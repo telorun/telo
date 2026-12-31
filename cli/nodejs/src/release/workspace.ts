@@ -14,6 +14,7 @@
  * whose settings it resolves.
  */
 
+import { normalizeAddress } from "@telorun/service-address";
 import {
   DEFAULT_MANIFEST_FILENAME,
   TELO_ECOSYSTEM,
@@ -53,6 +54,13 @@ export interface ModuleSettings {
   /** The authored registry base — the module anchor's own, else
    *  `release.ecosystems.telo`'s — before the flag / env / ledger rungs. */
   readonly registry?: string;
+  /** The hubs the module is registered with, each normalized: the module
+   *  anchor's own `hubs`, else `release.ecosystems.telo`'s. `[]` is none;
+   *  absent, the workspace names none. A refused entry is left out, so the
+   *  workspace's diagnostics are judged before these are acted on. */
+  readonly hubs?: readonly string[];
+  /** Whether `telo publish` registers the module. */
+  readonly registerOnPublish: boolean;
   readonly ignore: readonly string[];
 }
 
@@ -167,6 +175,7 @@ export function discoverModules(root: string, units: readonly ResolvedUnit[]): D
     const version = readManifestVersion(text);
     if (!version) continue;
     const registry = anchor.settings.registry;
+    const hubs = anchor.settings.hubs as readonly string[] | undefined;
     modules.push({
       key: unit.key,
       dir,
@@ -177,6 +186,8 @@ export function discoverModules(root: string, units: readonly ResolvedUnit[]): D
       settings: {
         entry: unit.entry.index,
         ...(typeof registry === "string" ? { registry } : {}),
+        ...(hubs !== undefined ? { hubs: [...new Set(hubs.map(normalizeAddress))] } : {}),
+        registerOnPublish: anchor.settings.registerOnPublish === true,
         ignore: unit.ignore,
       },
       unit,
