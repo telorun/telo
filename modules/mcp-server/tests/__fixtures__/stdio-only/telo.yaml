@@ -1,0 +1,35 @@
+# An application serving MCP over stdio and nothing else: records go to stderr, so stdout
+# carries the protocol alone.
+kind: Telo.Application
+metadata: { name: StdioDesk }
+imports: { Behaving: ../request-records/behaving, Mcp: ../../../, Timer: ../../../../timer }
+variables: { traced: { env: TRACED, type: boolean, default: false } }
+logging:
+  level: debug
+  sinks:
+    - { kind: Telo.ConsoleSink, destination: stderr, encoding: json }
+tracing:
+  sinks:
+    - { sink: { kind: Telo.LogTraceSink, level: info }, when: !cel "variables.traced" }
+targets: [!ref stdio]
+---
+kind: Mcp.StdioServer
+metadata: { name: stdio }
+serverInfo: { name: desk, version: 1.0.0 }
+tools: [!ref DeskTools]
+---
+kind: Mcp.Tools
+metadata: { name: DeskTools }
+entries:
+  - name: count_stock
+    description: Counts the stock, which takes a moment.
+    argumentsSchema: { type: object }
+    handler: { kind: Timer.Delay }
+    inputs: { duration: 200ms }
+    result: { content: [{ type: text, text: "3 left" }] }
+  - name: wait
+    description: Waits until it is cancelled.
+    argumentsSchema: { type: object }
+    handler: { kind: Behaving.Handler, does: waitForCancel }
+    inputs: {}
+    result: { content: [] }

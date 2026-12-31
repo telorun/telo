@@ -3,7 +3,7 @@
 kind: Telo.Library
 metadata: { name: Children, version: 1.0.0 }
 exports:
-  kinds: [BusyWait, Crash, Stubborn, PidHolder, TcpEcho, UdpEcho, PrintWatchGeneration, RunChild, ServiceChild, RequestChild, OrphanHolder, OrphanFlood, WriteOutput, CheckThenHold, ClockProbe, RelayChild]
+  kinds: [BusyWait, Crash, Stubborn, PidHolder, TcpEcho, UdpEcho, PrintWatchGeneration, RunChild, ServiceChild, RequestChild, OrphanHolder, OrphanFlood, WriteOutput, CheckThenHold, ClockProbe, InputProbe, SplitOutput, RelayChild]
 ---
 kind: Telo.Definition
 metadata: { name: BusyWait }
@@ -162,6 +162,18 @@ kind: Telo.Definition
 metadata: { name: ClockProbe }
 extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./nodejs/children.mjs#clockProbe]
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: InputProbe }
+extends: Telo.Task
+controllers: [pkg:telo/local/js?path=./nodejs/children.mjs#inputProbe]
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: SplitOutput }
+extends: Telo.Task
+controllers: [pkg:telo/local/js?path=./nodejs/children.mjs#splitOutput]
 schema: { type: object, additionalProperties: false }
 ---
 kind: Telo.Definition

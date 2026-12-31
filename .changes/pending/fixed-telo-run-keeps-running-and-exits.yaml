@@ -1,0 +1,4 @@
+units:
+  cli: Fixed
+body: "`telo run` keeps running and exits with the application's own status when whoever
+  reads its stdout or stderr goes away, instead of crashing with `EPIPE`."

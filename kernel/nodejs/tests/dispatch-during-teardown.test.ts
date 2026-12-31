@@ -36,7 +36,7 @@ function contextWith(...names: string[]): { ctx: EvaluationContext; events: Emit
     {},
     async (_owner, resource) => {
       const instance = { kind: resource.kind, invoke: async () => ({}) } as any;
-      bindEntryPoint(instance, "invoke");
+      bindEntryPoint(instance, "invoke", "Telo.Operation");
       return { resource, instance, ctx: {} };
     },
     new Set(),

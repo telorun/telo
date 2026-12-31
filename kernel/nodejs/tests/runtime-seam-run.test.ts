@@ -179,6 +179,42 @@ extends: Telo.Invokable
     });
   });
 
+  describe("— the child's input and output", () => {
+    const start = (fixture: string) =>
+      new KernelRuntimeSeam(new Kernel({ childCommand: CHILD_COMMAND, sources: [new LocalFileSource()], env: {} })).run(
+        join(fixtures, "runtime-child", fixture),
+        { isolation },
+      );
+    const drained = async (stream: AsyncIterable<string>) => {
+      let text = "";
+      for await (const chunk of stream) text += chunk;
+      return text;
+    };
+
+    it("reach it as the UTF-8 of the text written, wherever the writes divide it", async () => {
+      const run = await start("input-probe.yaml");
+      await run.stdin.write("\ud83d");
+      await run.stdin.write("\ude00\n");
+      await run.stdin.end();
+      expect(JSON.parse(await drained(run.stdout))).toEqual({ bytes: true, hex: "f09f98800a" });
+      expect(await run.exitCode).toBe(0);
+    });
+
+    it("end with U+FFFD when the text ends inside a character", async () => {
+      const run = await start("input-probe.yaml");
+      await run.stdin.write("a\ud83d");
+      await run.stdin.end();
+      expect(JSON.parse(await drained(run.stdout))).toEqual({ bytes: true, hex: "61efbfbd" });
+      expect(await run.exitCode).toBe(0);
+    });
+
+    it("come back whole when a write ends inside a character", async () => {
+      const run = await start("split-output.yaml");
+      expect(await drained(run.stdout)).toBe("€\ufffd");
+      expect(await run.exitCode).toBe(0);
+    });
+  });
+
   describe("— the child's ports", () => {
     it("are every declared port once the child's load succeeds, before its targets are dispatched", async () => {
       const fixture = join(dirname(fileURLToPath(import.meta.url)), "__fixtures__", "child-ports");

@@ -10,8 +10,10 @@ import {
 } from "@telorun/sdk";
 
 import {
+  cancelledRequestOf,
   describeRequest,
   isUnclaimed,
+  requestIdOf,
   responseFailure,
   responseOf,
   type McpFailure,
@@ -27,14 +29,24 @@ interface Pending {
   answered?: boolean;
 }
 
+/** Why a request ended unanswered, and at what level its record says so. */
+export interface Ending {
+  readonly reason: string;
+  readonly severity: number;
+}
+
+const CANCELLED: Ending = { reason: "mcp request cancelled", severity: SEVERITY.debug };
+const ID_REUSED: Ending = { reason: "mcp request id reused", severity: SEVERITY.debug };
+
 /**
  * The stdio server's units of work, one per JSON-RPC request (a notification is none):
  * opened when the request is read, settled with its `mcp.server.operation` record when
  * its response is handed to the transport, or when the request is cancelled or the
- * transport closes.
+ * connection closes, one still being opened then included.
  */
 export class StdioOperations implements RequestObserver {
   private readonly pending = new Map<RequestId, Pending>();
+  private ending?: Ending;
 
   constructor(
     private readonly ref: { kind: string; name: string },
@@ -45,21 +57,20 @@ export class StdioOperations implements RequestObserver {
   /** Answers what the server is handed before `message`: the end of an earlier request
    *  whose id it reuses, so that one's late answer is never sent. */
   async receive(message: JSONRPCMessage): Promise<JSONRPCMessage | undefined> {
-    const { id, method, params } = message as { id?: RequestId; method?: string; params?: unknown };
-    if (method === "notifications/cancelled") {
-      const cancelled = (params as { requestId?: RequestId } | undefined)?.requestId;
-      if (cancelled !== undefined) this.stop(cancelled, "mcp request cancelled");
-      return undefined;
-    }
-    if (method === undefined || id === undefined) return undefined;
+    const cancelled = cancelledRequestOf(message);
+    if (cancelled !== undefined) this.stop(cancelled, CANCELLED);
+    const id = requestIdOf(message);
+    if (id === undefined) return undefined;
+    const { method, params } = message as { method: string; params?: unknown };
     const cancellation = this.ctx.createCancellationSource();
     const { label, attributes } = describeRequest(this.surface, method, params);
     try {
       const unit = await this.ctx.openUnit({ ref: this.ref, label, attributes, cancellation });
       // A client reusing an id still in flight gives up on the earlier request.
       const reused = this.pending.has(id);
-      this.stop(id, "mcp request id reused");
+      this.stop(id, ID_REUSED);
       this.pending.set(id, { unit, cancellation });
+      if (this.ending) this.stop(id, this.ending);
       if (reused) return { jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: id } };
     } catch (error) {
       // The request is still served; it only has no record.
@@ -79,8 +90,10 @@ export class StdioOperations implements RequestObserver {
     this.settle(response.id, request, failure);
   }
 
-  closed(): void {
-    for (const id of [...this.pending.keys()]) this.stop(id, "mcp transport closed");
+  /** Ends every request, and each one still being opened as soon as it is open. */
+  closed(ending: Ending): void {
+    this.ending = ending;
+    for (const id of [...this.pending.keys()]) this.stop(id, ending);
   }
 
   serving(id: RequestId): ServedRequest {
@@ -100,12 +113,12 @@ export class StdioOperations implements RequestObserver {
   }
 
   /** A request ended from outside, unanswered. */
-  private stop(id: RequestId, reason: string): void {
+  private stop(id: RequestId, { reason, severity }: Ending): void {
     const request = this.pending.get(id);
     if (!request) return;
     request.cancellation.cancel(reason);
     this.pending.delete(id);
-    this.write(request, "cancelled", SEVERITY.debug, "Request cancelled");
+    this.write(request, "cancelled", severity, "Request cancelled");
   }
 
   private settle(id: RequestId, request: Pending, failure: McpFailure | undefined): void {

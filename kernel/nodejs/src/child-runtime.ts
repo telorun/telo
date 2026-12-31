@@ -36,6 +36,29 @@ export interface ChildRuntime {
   ): Promise<RuntimeCheckResult>;
 }
 
+/**
+ * What a run's caller writes to the child's stdin, as the UTF-8 of all of it: the first
+ * half of a surrogate pair ending one write is held back and starts the next, and any
+ * other lone surrogate is U+FFFD. One per run.
+ */
+export class ChildInputEncoder {
+  #held = "";
+
+  encode(text: string): Buffer {
+    const whole = this.#held + text;
+    const cut = /[\ud800-\udbff]$/.test(whole) ? whole.length - 1 : whole.length;
+    this.#held = whole.slice(cut);
+    return Buffer.from(whole.slice(0, cut));
+  }
+
+  /** What was held back, now that nothing follows it. */
+  end(): Buffer {
+    const rest = Buffer.from(this.#held);
+    this.#held = "";
+    return rest;
+  }
+}
+
 /** A child a {@link ChildRuntime} started: what its caller holds, and what the
  *  kernel that started it alone asks of it. */
 export interface ChildRun {

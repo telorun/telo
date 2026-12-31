@@ -1,0 +1,25 @@
+# An MCP server over stdio whose one tool takes an hour, logging to stderr and to a file
+# in the directory it is started from.
+kind: Telo.Application
+metadata: { name: ClosedOutput }
+imports: { Mcp: ../../../../../modules/mcp-server, Timer: ../../../../../modules/timer }
+logging:
+  sinks:
+    - { kind: Telo.ConsoleSink }
+    - { kind: Telo.FileSink, destination: ./run.jsonl }
+targets: [!ref server]
+---
+kind: Mcp.StdioServer
+metadata: { name: server }
+serverInfo: { name: slow, version: 1.0.0 }
+tools: [!ref Tools]
+---
+kind: Mcp.Tools
+metadata: { name: Tools }
+entries:
+  - name: wait
+    description: Takes an hour.
+    argumentsSchema: { type: object }
+    handler: { kind: Timer.Delay }
+    inputs: { duration: 1h }
+    result: { content: [] }

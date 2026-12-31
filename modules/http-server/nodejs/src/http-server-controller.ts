@@ -577,24 +577,29 @@ class HttpServer implements ResourceInstance {
   }
 
   /**
-   * The level a request's records must reach: its mount's `logging.level`, or none.
-   * Matched on the concrete URL, since that is what a mount prefix attaches to, the
-   * longest prefix first; the mount set is fixed, so it is built once.
+   * The level a request's records must reach: that of the mount serving its path, or none.
+   * Matched on the concrete path, since that is what a mount prefix attaches to, the
+   * longest prefix first whether its mount states a level or not; mounts sharing a prefix
+   * (told apart by hostname) use the most verbose. The mount set is fixed, so it is built
+   * once.
    *
    * A mount's `logging.level` exists because the import-scoped threshold (§12.2)
    * governs a whole module instance: one `Http.Server` is one resource in one
    * scope, so it cannot quieten `/health` while leaving `/api` alone. This can.
    */
   private mountLogFloor(): (url: string) => number {
-    const floors = this.activeMounts()
-      .flatMap((mount) => {
-        const level = mount.logging?.level;
-        if (!level) return [];
-        return [{ prefix: mount.path || "", floor: severityForLevel(level) }];
-      })
-      .sort((a, b) => b.prefix.length - a.prefix.length);
-    return (url) =>
-      floors.find(({ prefix }) => prefix === "" || url === prefix || url.startsWith(`${prefix}/`))?.floor ?? 0;
+    const floors = new Map<string, number>();
+    for (const mount of this.activeMounts()) {
+      const prefix = (mount.path ?? "").replace(/\/+$/, "");
+      const level = mount.logging?.level;
+      const floor = level ? severityForLevel(level) : 0;
+      floors.set(prefix, Math.min(floor, floors.get(prefix) ?? floor));
+    }
+    const longestFirst = [...floors].sort(([a], [b]) => b.length - a.length);
+    return (url) => {
+      const path = url.replace(/[?#].*$/s, "");
+      return longestFirst.find(([prefix]) => path === prefix || path.startsWith(`${prefix}/`))?.[1] ?? 0;
+    };
   }
 
   /**

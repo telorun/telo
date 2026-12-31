@@ -1,6 +1,7 @@
 import { Kernel, LocalFileSource } from "@telorun/kernel";
+import { ManualClock } from "@telorun/sdk";
 import net, { type AddressInfo } from "node:net";
-import { PassThrough } from "node:stream";
+import { PassThrough, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -21,6 +22,15 @@ const stdin = new PassThrough();
 let kernel: Kernel;
 let port: number;
 
+/** A stream keeping what is written to it. */
+const sink = (into: string[]) =>
+  new Writable({
+    write(chunk, _encoding, callback) {
+      into.push(String(chunk));
+      callback();
+    },
+  });
+
 async function freePort(): Promise<number> {
   const probe = net.createServer();
   await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
@@ -31,7 +41,6 @@ async function freePort(): Promise<number> {
 
 beforeAll(async () => {
   port = await freePort();
-  const sink = (into: string[]) => ({ write: (chunk: string) => (into.push(String(chunk)), true) }) as never;
   kernel = new Kernel({
     sources: [new LocalFileSource()],
     env: { PORT: String(port) },
@@ -181,6 +190,129 @@ describe("an Mcp.StdioServer request whose handler fails after its id was reused
       ["tools/call", "abandon", "DEBUG", "cancelled", "-", "-"],
       ["tools/call", "outlast", "DEBUG", "ok", "-", "-"],
     ]);
+  });
+});
+
+/** An application serving nothing but stdio, whose tool `wait` answers only when cancelled. */
+async function stdioOnly({ env = {}, stdout = sink([]), clock = new ManualClock(0) }: {
+  env?: Record<string, string>;
+  stdout?: Writable;
+  clock?: ManualClock;
+}) {
+  const stderr: string[] = [];
+  const input = new PassThrough();
+  const app = new Kernel({
+    sources: [new LocalFileSource()],
+    env,
+    stdin: input,
+    stdout,
+    stderr: sink(stderr),
+    clock,
+  });
+  await app.load(fileURLToPath(new URL("../../tests/__fixtures__/stdio-only/telo.yaml", import.meta.url)));
+  await app.boot();
+  await app.runTargets();
+  return {
+    app,
+    clock,
+    input,
+    send: (message: unknown) => input.write(`${JSON.stringify(message)}\n`),
+    spans: () => lines(stderr).filter((each) => each.event_name === "telo.span").map((each) => each.msg),
+    ended: () =>
+      lines(stderr)
+        .filter((each) => each.event_name === "mcp.server.operation")
+        .map(({ level, attributes }) => [
+          attributes["gen_ai.tool.name"] ?? attributes["mcp.method.name"],
+          level,
+          attributes["telo.unit.outcome"],
+          attributes["telo.cancellation.reason"] ?? "-",
+        ]),
+  };
+}
+
+describe("an Mcp.StdioServer request with id 0", () => {
+  it("is answered nothing once its client cancelled it", async () => {
+    const stdout: string[] = [];
+    const { app, input, send, ended } = await stdioOnly({ stdout: sink(stdout) });
+    send(call(0, "wait"));
+    send({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 0 } });
+    send({ jsonrpc: "2.0", id: 1, method: "ping" });
+    input.end();
+    await app.waitForIdle();
+    await app.teardown();
+    expect(lines(stdout).map((each) => each.id)).toEqual([1]);
+    expect(ended()).toEqual([
+      ["wait", "DEBUG", "cancelled", "mcp request cancelled"],
+      ["ping", "DEBUG", "ok", "-"],
+    ]);
+  });
+});
+
+describe("an Mcp.StdioServer whose connection closes", () => {
+  it("cuts what is unanswered a second after its input ended, and lets the application end", async () => {
+    const { app, clock, input, send, ended } = await stdioOnly({});
+    const armed = clock.timerCount();
+    send(call(1, "wait"));
+    input.end();
+    await until(() => clock.timerCount() > armed, "the drain to start");
+    clock.advance(999);
+    expect(ended()).toEqual([]);
+    clock.advance(1);
+    await app.waitForIdle();
+    expect(ended()).toEqual([["wait", "INFO", "cancelled", "client-disconnect"]]);
+    await app.teardown();
+  });
+
+  it("cuts them at once when nobody reads its output any more", async () => {
+    const stdout = new Writable({
+      write: (_chunk, _encoding, callback) => callback(Object.assign(new Error("write EPIPE"), { code: "EPIPE" })),
+    });
+    const { app, send, ended } = await stdioOnly({ stdout });
+    send(call(1, "wait"));
+    send({ jsonrpc: "2.0", id: 2, method: "ping" });
+    await app.waitForIdle();
+    expect(ended()).toEqual([
+      ["ping", "DEBUG", "ok", "-"],
+      ["wait", "INFO", "cancelled", "client-disconnect"],
+    ]);
+    await app.teardown();
+  });
+
+  it("closes at once when stopped while its ended input is being waited out", async () => {
+    const { app, clock, input, send, ended } = await stdioOnly({});
+    const armed = clock.timerCount();
+    send(call(1, "wait"));
+    input.end();
+    await until(() => clock.timerCount() > armed, "the drain to start");
+    await app.teardown();
+    expect(ended()).toEqual([["wait", "INFO", "cancelled", "client-disconnect"]]);
+  });
+
+  it("lets the application end when its input closes without ending", async () => {
+    const { app, input } = await stdioOnly({});
+    input.destroy();
+    await app.waitForIdle();
+    await app.teardown();
+  });
+
+  it("ends a request still being opened as the server stops, without serving it", async () => {
+    const { app, input, send, ended, spans } = await stdioOnly({ env: { TRACED: "true" } });
+    let open!: () => void;
+    const held = new Promise<void>((resolve) => (open = resolve));
+    const opening = new Promise<void>((resolve) =>
+      app.on("stdio.Requesting", () => {
+        resolve();
+        return held;
+      }),
+    );
+    send(call(1, "wait"));
+    await opening;
+    const stopped = app.teardown();
+    await until(() => input.listenerCount("data") === 0, "the connection to be closing");
+    open();
+    await stopped;
+    expect(ended()).toEqual([["wait", "DEBUG", "cancelled", "mcp transport closed"]]);
+    expect(spans().filter((name) => name.startsWith("invoke"))).toEqual([]);
   });
 });
 

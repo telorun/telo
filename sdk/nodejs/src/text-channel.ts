@@ -38,7 +38,8 @@ export interface TextChannel {
  * one, and appending it here would make "send half a line" unexpressible.
  */
 export interface TextChannelInput {
-  /** Resolves once the program has taken the text. Writing after {@link end}, or
+  /** Resolves once the program has taken the text. A child application reads the UTF-8 of
+   *  all the text written, wherever the writes divide it. Writing after {@link end}, or
    *  to a program that has exited, is an error rather than a silent no-op: the
    *  caller believed someone was listening. */
   write(text: string): Promise<void>;

@@ -1,6 +1,6 @@
 /**
  * One JSON-RPC request as a piece of work: what it is called, how a failure answering it
- * is classified, and the watch on a transport's messages both transports put on it.
+ * is classified, and what its messages say of it.
  */
 import type { Transport, TransportSendOptions } from "@modelcontextprotocol/sdk/shared/transport.js";
 import type { JSONRPCMessage, RequestId } from "@modelcontextprotocol/sdk/types.js";
@@ -91,47 +91,27 @@ export function responseFailure(
   return { error: new InvokeError(String(error.code), error.message), claimed: !answered };
 }
 
-/**
- * A transport whose messages are watched: `receive` sees each one before the server does,
- * in order, and `sent` each one as it is handed to the wire.
- */
+/** A transport whose outgoing messages are watched: `sent` sees each one as it is handed to
+ *  the wire. */
 export class ObservedTransport implements Transport {
   onclose?: () => void;
   onerror?: (error: Error) => void;
   onmessage?: Transport["onmessage"];
-  private inbox: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly inner: Transport,
-    private readonly watch: {
-      receive?(message: JSONRPCMessage): Promise<JSONRPCMessage | undefined | void>;
-      sent(message: JSONRPCMessage): void;
-      closed?(): void;
-    },
+    private readonly sent: (message: JSONRPCMessage) => void,
   ) {}
 
   async start(): Promise<void> {
-    this.inner.onmessage = (message, extra) => {
-      if (!this.watch.receive) {
-        this.onmessage?.(message, extra);
-        return;
-      }
-      this.inbox = this.inbox
-        .then(() => this.watch.receive!(message))
-        .then((first) => first && this.onmessage?.(first, extra))
-        .then(() => this.onmessage?.(message, extra))
-        .catch((error: unknown) => this.onerror?.(error as Error));
-    };
-    this.inner.onclose = () => {
-      this.watch.closed?.();
-      this.onclose?.();
-    };
+    this.inner.onmessage = (message, extra) => this.onmessage?.(message, extra);
+    this.inner.onclose = () => this.onclose?.();
     this.inner.onerror = (error) => this.onerror?.(error);
     await this.inner.start();
   }
 
   send(message: JSONRPCMessage, options?: TransportSendOptions): Promise<void> {
-    this.watch.sent(message);
+    this.sent(message);
     return this.inner.send(message, options);
   }
 
@@ -159,4 +139,16 @@ export function responseOf(
   };
   if (method !== undefined || id === undefined) return undefined;
   return { id, ...(error === undefined ? {} : { error }) };
+}
+
+/** The id of a JSON-RPC request; undefined for a notification and for a response. */
+export function requestIdOf(message: JSONRPCMessage): RequestId | undefined {
+  const { id, method } = message as { id?: RequestId; method?: string };
+  return method === undefined ? undefined : id;
+}
+
+/** The request a client's `notifications/cancelled` gives up on. */
+export function cancelledRequestOf(message: JSONRPCMessage): RequestId | undefined {
+  const { method, params } = message as { method?: string; params?: { requestId?: RequestId } };
+  return method === "notifications/cancelled" ? params?.requestId : undefined;
 }

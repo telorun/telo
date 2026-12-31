@@ -15,7 +15,7 @@ import type { Socket } from "node:net";
 import { openLinkListener, type LinkListener } from "./child-link-listener.js";
 import type { Readable } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
-import { childRefusalContext, type ChildPort, type ChildRun, type ChildRunCaller } from "./child-runtime.js";
+import { ChildInputEncoder, childRefusalContext, type ChildPort, type ChildRun, type ChildRunCaller } from "./child-runtime.js";
 import { childEnvironment } from "./durable-directories.js";
 import type { KernelListeners } from "./held-listeners.js";
 import { hostEnv } from "./host-env.js";
@@ -619,6 +619,7 @@ export function startChildRun(
     return child?.stdin ?? null;
   });
   let inputEnded = false;
+  const inputEncoder = new ChildInputEncoder();
   /** The watch generation the child was last told; none before its run is written. */
   let generation: string | undefined;
 
@@ -690,7 +691,7 @@ export function startChildRun(
       // Input first: a child parked on a read has no other reason to wake.
       if (!inputEnded) {
         inputEnded = true;
-        void input.then((stdin) => stdin?.end());
+        void input.then((stdin) => stdin?.end(inputEncoder.end()));
       }
       const disarmGrace = time.schedule(CHILD_TEARDOWN_GRACE_MS, () => {
         if (reported) return processLink.kill();
@@ -760,14 +761,14 @@ export function startChildRun(
         const stdin = await input;
         await new Promise<void>((resolve, reject) => {
           if (!stdin) return reject(new Error("the child application's input is closed"));
-          stdin.write(text, (err) => (err ? reject(err) : resolve()));
+          stdin.write(inputEncoder.encode(text), (err) => (err ? reject(err) : resolve()));
         });
       },
       end: async () => {
         if (inputEnded) return;
         inputEnded = true;
         const stdin = await input;
-        if (stdin) await new Promise<void>((resolve) => stdin.end(resolve));
+        if (stdin) await new Promise<void>((resolve) => stdin.end(inputEncoder.end(), resolve));
       },
     },
     exitCode,

@@ -864,6 +864,8 @@ export interface ResourceContext extends ControllerContext {
   onWatchGenerationChanged(listener: (generation: string) => void): () => void;
   readonly moduleContext: ModuleContext;
   readonly env: Record<string, string | undefined>;
+  /** The application's standard input. It yields bytes (`Uint8Array` chunks), whichever
+   *  isolation the application runs under; a chunk may end inside a character. */
   readonly stdin: NodeJS.ReadableStream;
   readonly stdout: NodeJS.WritableStream;
   readonly stderr: NodeJS.WritableStream;

@@ -144,6 +144,7 @@ export { Kernel, type KernelLoadOptions, type KernelOptions, type ResolvedPort }
 export type { ApplicationFiles } from "./child-application-files.js";
 export type { ReconcileOutcome } from "./reconcile.js";
 export { isChildProcess, runChildProcess } from "./child-process-entry.js";
+export { outliveStreamReaders, type StandardStreamOwner } from "./stream-readers.js";
 export { type ChildCommand } from "./child-process-run.js";
 export { CHILD_LINK_ADDRESS_ENV, CHILD_LINK_TOKEN_ENV } from "./runtime-link-address.js";
 export {

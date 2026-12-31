@@ -326,15 +326,13 @@ export class McpHttpEndpoint {
       moduleContext: this.ctx.moduleContext,
     });
 
-    const observed = new ObservedTransport(transport, {
-        // A response no handler reported on: an unknown method, invalid params, or a
-        // result the SDK itself refused.
-        sent: (message) => {
-          const response = responseOf(message);
-          const carried = response && record.requests.get(response.id);
-          if (!response?.error || !carried || carried.reported) return;
-          this.report(carried.trace, responseFailure(response.error, carried.answered === true));
-        },
+    const observed = new ObservedTransport(transport, (message) => {
+      // A response no handler reported on: an unknown method, invalid params, or a
+      // result the SDK itself refused.
+      const response = responseOf(message);
+      const carried = response && record.requests.get(response.id);
+      if (!response?.error || !carried || carried.reported) return;
+      this.report(carried.trace, responseFailure(response.error, carried.answered === true));
     });
     if (stateful) {
       observed.onclose = () => {

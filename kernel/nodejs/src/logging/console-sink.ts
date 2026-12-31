@@ -46,6 +46,14 @@ export class ConsoleSink implements LogSinkInstance {
   readonly #color: boolean;
   readonly #encodeBytes: BytesEncoder | undefined;
 
+  /** Told of a record its stream took and then failed to write; set by the pipeline the
+   *  sink is attached to. */
+  onWriteFailed: ((error: unknown) => void) | undefined;
+  // Shared by every record, so writing one allocates no closure.
+  readonly #written = (error?: Error | null): void => {
+    if (error) this.onWriteFailed?.(error);
+  };
+
   constructor(options: ConsoleSinkOptions) {
     this.sinkId = options.sinkId;
     this.level = options.level;
@@ -69,6 +77,7 @@ export class ConsoleSink implements LogSinkInstance {
       this.#pretty
         ? encodePrettyLine(record, { color: this.#color })
         : encodeJsonLine(record, { encodeBytes: this.#encodeBytes }),
+      this.#written,
     );
   }
 

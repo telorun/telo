@@ -230,7 +230,9 @@ than provide durability. Telo fails with a diagnostic naming the sink instead of
 silently giving you `drop_new` — the opposite of the guarantee you asked for.
 
 Every drop is counted. When drops stop, one `warn` record reports the count and
-the cause; nothing is ever discarded silently.
+the cause; nothing is ever discarded silently. A sink that stays unreachable is
+reported again only after new records are written to it, so an outage writes no
+warning a second into your other logs.
 
 ## Raising verbosity for one dependency
 
@@ -452,10 +454,19 @@ headers:
   authorization: !cel "'Bearer ' + secrets.collectorToken"
 ```
 
+**A reader that goes away never ends the application.** When whoever reads its stderr
+or stdout closes the pipe (`telo run ./telo.yaml | head`), the run goes on to its own
+end and status. The log lines a console sink could not write are counted in
+`telo.log.dropped` and `telo.sink.dropped`, and the first loss on stdout writes one
+`warn` record, `telo.stdout.reader_gone`, to the sinks still being read.
+
 An OTLP sink cannot be flushed synchronously — delivery is a network round-trip.
 A `fatal` record's flush is initiated but not awaited, so records held only there
 may be lost if the process dies immediately after. Use a file sink when you need
-audit durability.
+audit durability. It writes a `fatal` record before the logging call returns, and
+every other record at its next flush, at most `flush_interval` later (`1s` by
+default), so a process killed with `SIGKILL` can lose up to that much of them. An
+orderly shutdown loses nothing. Lower `flush_interval` to narrow the window.
 
 ## Reference
 

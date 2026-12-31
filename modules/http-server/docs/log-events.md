@@ -120,6 +120,12 @@ Request records of ordinary traffic are `info`, so **`warn` is how a mount goes 
 level rather than a boolean, so it also works in the other direction — put
 `debug` on one mount you are investigating and leave the rest at `info`.
 
+A request belongs to the mount with the longest `path` its own path is at or beneath,
+query string aside. That mount's level applies, and a mount that states none follows
+the scope threshold: under `/` at `warn`, an `/api` mount without a level still writes
+its records. Mounts sharing one `path`, split by `hostnames`, use the most verbose
+level among them.
+
 A **5xx from a quietened mount still surfaces**, because it is logged at `error`.
 That is what makes this safe to reach for on a health check: you stop hearing
 about the polling, not about the endpoint failing.

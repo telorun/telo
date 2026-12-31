@@ -1,0 +1,8 @@
+# A child writing a character to its standard output in two pieces, and half of another.
+kind: Telo.Application
+metadata: { name: SplitOutput, version: 1.0.0 }
+imports: { Children: ./lib }
+targets: [!ref writer]
+---
+kind: Children.SplitOutput
+metadata: { name: writer }

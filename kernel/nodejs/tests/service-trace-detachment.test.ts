@@ -48,10 +48,12 @@ describe("service trace detachment — a Service's run() does not leak its ambie
     const rootContext = (kernel as unknown as { rootContext: any }).rootContext;
 
     const echoes: Payload[] = [];
-    kernel.on("echo.Invoked", (e) => echoes.push(e.payload as Payload));
+    kernel.on("echo.Invoked", (e) => {
+      echoes.push(e.payload as Payload);
+    });
 
     const svc = deferredInvoker(rootContext);
-    bindEntryPoint(svc.instance, "start");
+    bindEntryPoint(svc.instance, "start", "Telo.Service");
     await rootContext.runResolved("Test.Service", "Srv", svc.instance, undefined);
     await svc.wait();
 
@@ -69,11 +71,15 @@ describe("service trace detachment — a Service's run() does not leak its ambie
 
     const runSpans: Payload[] = [];
     const echoes: Payload[] = [];
-    kernel.on("Run.Run", (e) => runSpans.push(e.payload as Payload));
-    kernel.on("echo.Invoked", (e) => echoes.push(e.payload as Payload));
+    kernel.on("Run.Run", (e) => {
+      runSpans.push(e.payload as Payload);
+    });
+    kernel.on("echo.Invoked", (e) => {
+      echoes.push(e.payload as Payload);
+    });
 
     const runnable = deferredInvoker(rootContext);
-    bindEntryPoint(runnable.instance, "run");
+    bindEntryPoint(runnable.instance, "run", "Telo.Task");
     await rootContext.runResolved("Test.Runnable", "Run", runnable.instance, undefined);
     await runnable.wait();
 
