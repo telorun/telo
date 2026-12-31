@@ -110,6 +110,25 @@ export async function replaceIndexFile(target: string, content: string): Promise
 }
 
 /**
+ * Replaces a cache file whole from code that cannot wait. An entry another
+ * process holds is left as it is: on Windows a rename over a file being read or
+ * replaced is refused (see {@link replaceFile}).
+ */
+export function replaceCacheFileSync(target: string, content: string | Uint8Array): void {
+  const partial = temporaryName(target);
+  try {
+    fs.writeFileSync(partial, content);
+    try {
+      fs.renameSync(partial, target);
+    } catch (err) {
+      if (!isReplaceContention(err) || !fs.existsSync(target)) throw err;
+    }
+  } finally {
+    fs.rmSync(partial, { force: true });
+  }
+}
+
+/**
  * Renames `partial`, a file holding `content`, over `target`. On Windows that
  * fails with `EPERM` / `EACCES` / `EBUSY` while another process replaces or
  * reads `target` — parallel kernels sharing one cache hit it on a cold start —

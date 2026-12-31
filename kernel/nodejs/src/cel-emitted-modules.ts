@@ -7,10 +7,11 @@ import {
 } from "@telorun/cel";
 import type { Logger } from "@telorun/sdk";
 import type { CelProgramSite } from "@telorun/templating";
-import { createHash, randomUUID } from "crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "fs";
+import { createHash } from "crypto";
+import { existsSync, mkdirSync, readFileSync } from "fs";
 import * as path from "path";
 import { pathToFileURL } from "url";
+import { replaceCacheFileSync } from "./cache-entries.js";
 
 /**
  * Load-time CEL compiled to JavaScript modules, under `<cache-root>/cel/`.
@@ -75,8 +76,8 @@ async function adoptGroup(
     return;
   }
   const module = environment.emittedModule(sources, store);
-  // An emitted module is on disk only once the store wrote it; a stale copy left beside a
-  // failed write is never imported.
+  // Nothing is adopted after a failed write. What runs is the text emitted here, never the
+  // file, so a copy another process holds there does not matter.
   if (module.emitted && !store.wrote(module.key)) return;
   const file = store.pathOf(module.key);
   let programs;
@@ -174,27 +175,19 @@ class FileModuleStore implements EmittedModuleStore {
   write(key: string, text: string): void {
     if (!this.writable) return;
     const file = this.pathOf(key);
-    const tmp = `${file}.${process.pid}.${randomUUID()}.tmp`;
     try {
       if (!this.directoryMade) {
         mkdirSync(this.directory, { recursive: true });
         this.directoryMade = true;
       }
-      writeFileSync(tmp, text);
-      renameSync(tmp, file);
+      replaceCacheFileSync(file, text);
       this.written.add(key);
     } catch (error) {
       // One report, then no more writes: the condition is the directory's, and every later
       // write would fail the same way.
       this.writable = false;
-      let cleanup = "";
-      try {
-        rmSync(tmp, { force: true });
-      } catch (removal) {
-        cleanup = `; the partial file ${tmp} could not be removed: ${messageOf(removal)}`;
-      }
       this.log.warn(
-        `telo: the emitted CEL module cache at ${this.directory} cannot be written; expressions run on the closure backend: ${messageOf(error)}${cleanup}`,
+        `telo: the emitted CEL module cache at ${this.directory} cannot be written; expressions run on the closure backend: ${messageOf(error)}`,
       );
     }
   }

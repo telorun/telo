@@ -58,6 +58,35 @@ describe("parsed YAML cache", () => {
     expect(cache.read(SOURCE, "a: 2")).toEqual(PARSE);
   });
 
+  // Windows refuses a rename over a file another process has open.
+  it("goes on writing, without a warning, after an entry was held open as it was replaced", async () => {
+    const cache = createParsedYamlCache(directory, { write: true, log })!;
+    cache.write(SOURCE, "a: 1", PARSE);
+    const [entry] = await fs.readdir(directory);
+    const held = await fs.open(path.join(directory, entry), "r");
+    try {
+      cache.write(SOURCE, "a: 2", PARSE);
+    } finally {
+      await held.close();
+    }
+    expect(warnings).toEqual([]);
+    expect(await fs.readdir(directory)).toEqual([entry]);
+
+    cache.write(SOURCE, "a: 3", PARSE);
+    expect(cache.read(SOURCE, "a: 3")).toEqual(PARSE);
+  });
+
+  it("reports a cache it cannot write, once", async () => {
+    const cache = createParsedYamlCache(directory, { write: true, log })!;
+    cache.write(SOURCE, "a: 1", PARSE);
+    await fs.rm(directory, { recursive: true });
+
+    cache.write(SOURCE, "a: 2", PARSE);
+    cache.write(SOURCE, "a: 3", PARSE);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("cannot be written");
+  });
+
   it("writes nothing when the cache is read-only", async () => {
     const cache = createParsedYamlCache(directory, { write: false, log })!;
     cache.write(SOURCE, "a: 1", PARSE);
