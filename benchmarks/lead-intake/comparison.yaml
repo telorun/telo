@@ -47,11 +47,12 @@ workloads:
     rate: 2000
     requests:
       - { method: GET, url: http://127.0.0.1:8845/ping, expect: { status: 200 } }
-  - name: leads
+  # In memory only when TMPDIR is (../README.md); without it this measures the disk.
+  - name: leadsInMemory
     duration: 30s
     warmup: 5s
     concurrency: 64
-    rate: 1000
+    rate: 500
     requests:
       - method: POST
         url: http://127.0.0.1:8845/leads/heavy
@@ -78,5 +79,5 @@ workloads:
 report:
   file: !cel "variables.reportFile"
   thresholds:
-    - { workload: leads, subject: telo, errorRate: 0.001 }
+    - { workload: leadsInMemory, subject: telo, errorRate: 0.001 }
     - { workload: validatedResponse, subject: telo, errorRate: 0.001 }

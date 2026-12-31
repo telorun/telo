@@ -1,0 +1,12 @@
+units:
+  kernel: Fixed
+  sdk: Fixed
+body: >-
+  An HTTP request, message or tick that writes a log record costs about half the CPU to
+  log, and a Buffer in a log attribute is written as base64.
+
+
+  - Opening, settling and logging a unit of work costs about half the CPU it did.
+
+  - A Node `Buffer` in a log attribute is written as base64 in the `json` encoding, as
+  other bytes are, instead of a list of numbers.

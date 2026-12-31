@@ -38,36 +38,71 @@ export interface FastifyLogger {
 }
 
 export function createFastifyTeloLogger(log: Logger): FastifyLogger {
-  const emit = (severity: number, args: unknown[]): void => {
-    if (!log.enabled(severity)) return;
-    const { message, attributes, error } = splitPinoArgs(args);
-    log.log(severity, message, attributes, error === undefined ? undefined : { error });
-  };
+  return new FastifyTeloLogger(() => log);
+}
 
-  return {
-    // Fastify reads `level` to decide whether to build a request-log object at
-    // all. Reporting the most verbose level Telo would accept keeps that gate
-    // aligned with the pipeline's own, which is the real threshold.
-    get level(): string {
-      for (const severity of [SEVERITY.trace, SEVERITY.debug, SEVERITY.info, SEVERITY.warn]) {
-        if (log.enabled(severity)) return severityText(severity).toLowerCase();
-      }
-      return log.enabled(SEVERITY.error) ? "error" : "silent";
-    },
-    set level(_value: string) {
-      // Fastify may try to set a level; the manifest is the only configuration
-      // source (D6), so this is deliberately inert.
-    },
-    fatal: (...args) => emit(SEVERITY.fatal, args),
-    error: (...args) => emit(SEVERITY.error, args),
-    warn: (...args) => emit(SEVERITY.warn, args),
-    info: (...args) => emit(SEVERITY.info, args),
-    debug: (...args) => emit(SEVERITY.debug, args),
-    trace: (...args) => emit(SEVERITY.trace, args),
-    silent: () => {},
-    // Fastify's per-request child logger maps onto §8.3's bound attributes.
-    child: (bindings) => createFastifyTeloLogger(log.with(normalizeBindings(bindings))),
-  };
+/** One per request, as Fastify's child logger, and most requests log nothing through it: its
+ *  methods are shared and its bindings are bound at the first record. */
+class FastifyTeloLogger implements FastifyLogger {
+  #resolve: (() => Logger) | undefined;
+  #resolved: Logger | undefined;
+
+  constructor(resolve: () => Logger) {
+    this.#resolve = resolve;
+  }
+
+  get #log(): Logger {
+    if (this.#resolved === undefined) {
+      this.#resolved = this.#resolve!();
+      this.#resolve = undefined;
+    }
+    return this.#resolved;
+  }
+
+  // Fastify reads `level` to decide whether to build a request-log object at
+  // all. Reporting the most verbose level Telo would accept keeps that gate
+  // aligned with the pipeline's own, which is the real threshold.
+  get level(): string {
+    for (const severity of [SEVERITY.trace, SEVERITY.debug, SEVERITY.info, SEVERITY.warn]) {
+      if (this.#log.enabled(severity)) return severityText(severity).toLowerCase();
+    }
+    return this.#log.enabled(SEVERITY.error) ? "error" : "silent";
+  }
+  set level(_value: string) {
+    // Fastify may try to set a level; the manifest is the only configuration
+    // source (D6), so this is deliberately inert.
+  }
+
+  #emit(severity: number, args: unknown[]): void {
+    if (!this.#log.enabled(severity)) return;
+    const { message, attributes, error } = splitPinoArgs(args);
+    this.#log.log(severity, message, attributes, error === undefined ? undefined : { error });
+  }
+
+  fatal(...args: unknown[]): void {
+    this.#emit(SEVERITY.fatal, args);
+  }
+  error(...args: unknown[]): void {
+    this.#emit(SEVERITY.error, args);
+  }
+  warn(...args: unknown[]): void {
+    this.#emit(SEVERITY.warn, args);
+  }
+  info(...args: unknown[]): void {
+    this.#emit(SEVERITY.info, args);
+  }
+  debug(...args: unknown[]): void {
+    this.#emit(SEVERITY.debug, args);
+  }
+  trace(...args: unknown[]): void {
+    this.#emit(SEVERITY.trace, args);
+  }
+  silent(): void {}
+
+  /** Fastify's per-request child logger maps onto §8.3's bound attributes. */
+  child(bindings: Parameters<FastifyLogger["child"]>[0]): FastifyLogger {
+    return new FastifyTeloLogger(() => this.#log.with(normalizeBindings(bindings)));
+  }
 }
 
 /**

@@ -4,6 +4,8 @@ type EventHandler = (payload?: any) => void | Promise<void>;
 
 export class EventBus {
   private handlers: Map<string, Set<EventHandler>> = new Map();
+  /** The subscribed patterns holding a `*`; every other one matches its own name alone. */
+  private wildcards: Set<string> = new Set();
 
   private validateEventName(event: string): void {
     if (
@@ -46,6 +48,7 @@ export class EventBus {
     const set = this.handlers.get(event) || new Set();
     set.add(handler);
     this.handlers.set(event, set);
+    if (event.includes("*")) this.wildcards.add(event);
   }
 
   once(event: string, handler: EventHandler): void {
@@ -66,6 +69,7 @@ export class EventBus {
     set.delete(handler);
     if (set.size === 0) {
       this.handlers.delete(event);
+      this.wildcards.delete(event);
     }
   }
 
@@ -94,11 +98,8 @@ export class EventBus {
   }
 
   hasHandlers(event: string): boolean {
-    for (const [pattern, set] of this.handlers.entries()) {
-      if (set.size > 0 && this.matchesPattern(pattern, event)) {
-        return true;
-      }
-    }
+    if (this.handlers.has(event)) return true;
+    for (const pattern of this.wildcards) if (this.matchesPattern(pattern, event)) return true;
     return false;
   }
 }

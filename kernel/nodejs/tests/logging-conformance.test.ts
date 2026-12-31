@@ -706,6 +706,37 @@ describe("vector 18 — encoding golden files", () => {
     expect(line).toContain('"attributes":{"alpha":{"bravo":3,"yankee":2},"zeta":1}');
   });
 
+  it("encodes an integer and bytes the same with the default byte encoding and a custom one", () => {
+    const attributes = {
+      zeta: [1n, { bytes: new Uint8Array([1, 2, 3]), big: 9007199254740993n }],
+      alpha: new Uint8Array([255]),
+      buffer: Buffer.from([1, 2, 3]),
+      nothing: null,
+    };
+    const line = encodeJson(baseRecord({ attributes }));
+    expect(line).toContain(
+      '"attributes":{"alpha":"/w==","buffer":"AQID","nothing":null,"zeta":[1,{"big":"9007199254740993","bytes":"AQID"}]}',
+    );
+    const custom = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
+    expect(encodeJson(baseRecord({ attributes }), { encodeBytes: custom })).toBe(line);
+  });
+
+  it("formats each record's own second, whatever order records come in", () => {
+    const second = 1_000_000_000n;
+    expect([0n, 1n, second, 5n, second + 42n].map(formatUnixNano)).toEqual([
+      "1970-01-01T00:00:00.000000000Z",
+      "1970-01-01T00:00:00.000000001Z",
+      "1970-01-01T00:00:01.000000000Z",
+      "1970-01-01T00:00:00.000000005Z",
+      "1970-01-01T00:00:01.000000042Z",
+    ]);
+  });
+
+  it("keeps attributes in the order given when a structured one stands between scalars", () => {
+    const { attributes } = normalizeAttributes({ b: 1, a: { x: "s" }, c: "t", d: undefined } as never);
+    expect(Object.entries(attributes!)).toEqual([["b", 1], ["a", { x: "s" }], ["c", "t"], ["d", null]]);
+  });
+
   it("renders the pretty layout of §11.2", () => {
     const line = encodePretty(golden, { color: false });
     // The time field is local-timezone, so it is asserted by shape; everything

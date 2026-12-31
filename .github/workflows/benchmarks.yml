@@ -61,6 +61,8 @@ jobs:
       - name: Run the lead-intake comparison
         env:
           REPORT_FILE: ${{ github.workspace }}/out/comparison.json
+          # The subjects' databases, in memory: see benchmarks/README.md.
+          TMPDIR: /dev/shm
         run: |
           mkdir -p out
           telo --version

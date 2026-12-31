@@ -29,13 +29,22 @@ export function encodeJsonLine(record: LogRecord, options: JsonEncodeOptions = {
 /** Encode one record as a JSON object, without the trailing newline — the shape
  *  the debug wire nests inside its `record` frame (§11.4). */
 export function encodeJson(record: LogRecord, options: JsonEncodeOptions = {}): string {
-  return JSON.stringify(toJsonProfile(record), makeReplacer(options.encodeBytes ?? base64Bytes));
+  if (options.encodeBytes !== undefined && options.encodeBytes !== base64Bytes) {
+    return JSON.stringify(toJsonProfile(record), makeReplacer(options.encodeBytes));
+  }
+  // `JSON.stringify` is several times slower with a replacer, so the values one would
+  // rewrite are rewritten while the attributes are sorted.
+  return JSON.stringify(profileOf(record, sortedPlain));
 }
 
 /** The §11.1 key profile as a plain object, in the recommended order. Exposed
  *  separately because the debug wire embeds the same profile rather than
  *  re-deriving it. */
 export function toJsonProfile(record: LogRecord): Record<string, unknown> {
+  return profileOf(record, sortKeysDeep);
+}
+
+function profileOf(record: LogRecord, sorted: (attributes: AnyValue) => unknown): Record<string, unknown> {
   const out: Record<string, unknown> = {
     time: formatUnixNano(record.timestamp),
     level: record.severityText.toUpperCase(),
@@ -58,7 +67,7 @@ export function toJsonProfile(record: LogRecord): Record<string, unknown> {
   // byte-identical across runtimes (§16 vector 18): attribute keys are arbitrary
   // user data with no natural order, and sorted is the only order both this
   // runtime and a Rust `BTreeMap`-backed one produce without extra config.
-  if (record.attributes !== undefined) out["attributes"] = sortKeysDeep(record.attributes);
+  if (record.attributes !== undefined) out["attributes"] = sorted(record.attributes);
   if (record.error !== undefined) out["err"] = errorProfile(record.error);
   if (record.eventName !== undefined) out["event_name"] = record.eventName;
   if (record.droppedAttributesCount) {
@@ -96,6 +105,21 @@ function sortKeysDeep(value: AnyValue): AnyValue {
   return sorted;
 }
 
+/** {@link sortKeysDeep} with each integer and byte string in its JSON form. */
+function sortedPlain(value: AnyValue): unknown {
+  if (typeof value === "bigint") return plainInteger(value);
+  if (value === null || typeof value !== "object") return value;
+  if (value instanceof Uint8Array) return base64Bytes(value);
+  if (Array.isArray(value)) return value.map(sortedPlain);
+  const sorted: Record<string, unknown> = {};
+  for (const key of Object.keys(value).sort()) sorted[key] = sortedPlain(value[key]!);
+  return sorted;
+}
+
+function plainInteger(value: bigint): number | string {
+  return value >= MIN_SAFE && value <= MAX_SAFE ? Number(value) : value.toString();
+}
+
 function makeReplacer(encodeBytes: BytesEncoder) {
   return function replacer(this: unknown, key: string, value: unknown): unknown {
     // Read the BigInt off the HOLDER, not off `value`: `BigInt.prototype.toJSON`
@@ -105,11 +129,10 @@ function makeReplacer(encodeBytes: BytesEncoder) {
     // degrades to a decimal string rather than to a wrong number, the same
     // reasoning OTLP gives for quoting its 64-bit fields.
     const source = bigIntAt(this, key);
-    if (source !== undefined) {
-      return source >= MIN_SAFE && source <= MAX_SAFE ? Number(source) : source.toString();
-    }
-    if (value instanceof Uint8Array) return encodeBytes(value);
-    return value;
+    if (source !== undefined) return plainInteger(source);
+    // Likewise a `Buffer`, whose own `toJSON` has already inlined its bytes.
+    const held = (this as Record<string, unknown>)[key];
+    return held instanceof Uint8Array ? encodeBytes(held) : value;
   };
 }
 

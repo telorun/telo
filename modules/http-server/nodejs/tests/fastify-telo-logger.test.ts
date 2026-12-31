@@ -58,6 +58,21 @@ describe("createFastifyTeloLogger", () => {
     expect(records).toEqual([{ severity: SEVERITY.info, message: "incoming request" }]);
   });
 
+  it("binds a child's attributes, and its parent's, to the records it writes", () => {
+    const written: unknown[] = [];
+    const bound = (held: object): Logger => ({
+      ...NOOP_LOGGER,
+      enabled: () => true,
+      log: (_severity, message) => void written.push({ message, held }),
+      with: (attributes) => bound({ ...held, ...attributes }),
+    });
+    const child = createFastifyTeloLogger(bound({})).child({ reqId: "r1" }).child({ route: "/a" });
+    child.info("one");
+    child.warn("two");
+    const held = { "httpserver.request_id": "r1", route: "/a" };
+    expect(written).toEqual([{ message: "one", held }, { message: "two", held }]);
+  });
+
   it("does not evaluate a suppressed call's message", () => {
     let built = false;
     const log: Logger = {
