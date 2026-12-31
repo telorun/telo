@@ -1,0 +1,4 @@
+units:
+  kernel: Fixed
+body: On Windows, applications starting at once over one `.telo/cache` no longer warn
+  that the parsed YAML or emitted CEL cache cannot be written, and go on using it.
