@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.0 - 2026-12-31
+### Fixed
+* A client that leaves mid-stream no longer writes an error record for the stream it abandoned.
+
 ## 0.14.0 - 2026-12-29
 ### Fixed
 * The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.

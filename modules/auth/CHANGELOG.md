@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.2 - 2026-12-31
+### Fixed
+* The `Auth.Principal` documentation says what `acr` states: a verifier whose credential is weaker than a sign-in names that with an absolute URI it owns.
+
 ## 0.5.1 - 2026-12-29
 ### Fixed
 * The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.

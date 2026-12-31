@@ -1,5 +1,66 @@
 # Changelog
 
+## 0.29.0 - 2026-12-31
+### Added
+* A form can enter one of several record shapes with `Ui.UnionField`, and field models are judged through named shapes.
+
+  - `Ui.UnionField` draws a chooser and the chosen variant's fields, and sends that variant alone.
+  - A variant whose model does not fix the discriminator to its key is `UI_UNION_VARIANT_MISMATCH`.
+  - A variant no shape of the property admits, or one over a property holding no object, is `UI_FIELD_MODEL_MISMATCH`.
+  - An object or repeater field over a property naming a shape it does not fit is refused by `telo check`, no longer only when the form is read.
+  - Object, repeater and union models may add members to a closed property declaring `patternProperties`; one fixing a member to a value the property excludes is refused.
+  - `allowBlank` on `Ui.InputField` sends an empty control as the empty text; over a property that cannot take it, it is `UI_FIELD_BLANK_UNSUPPORTED`.
+* A tab once chosen keeps what it holds while another is shown, everything hidden reads again when it is shown, and one rule says what a failed read leaves on the page.
+
+  - `Ui.Tabs` keeps a chosen tab's form input, listing page and component state; a tab never chosen still starts no request
+  - What a tab, `visible` or a folded `Ui.Collapsible` hides requests nothing and reads once when shown, its last answer drawn until the new one is in
+  - A field's options, a filter's values, a board's columns and the labels of chosen or related records stay through a failed read, and go at a 401, 403, 404 or 410
+  - Options, filter values and board columns read for another search or filter are no longer offered once the read for the new one fails
+  - `useHost().holdUnsaved(discard?)` ends as the component unmounts or the viewer leaves, `discard` running once as they do, and follows the path the application is on
+  - A component's prop declared `Ui.RequestTarget` arrives as the resolved, percent-encoded app-relative string, in a layout per record too
+  - A form's save answers 412 instead of overwriting a field someone else changed, a refused autosave waits for a press, and a field left alone is neither sent nor altered
+  - In a form with `parameters` over a stored record, a value the address gives is a change of the record: shown, kept through a read again, and sent
+  - Break: a component in a tab stays mounted while another tab is shown; read again when it is back in sight if it reads through `host.fetch`
+  - Break: a theme's `Tabs` control draws `children` in one panel it keeps mounted as the choice changes
+* An app can be shown on other sites, in a frame or from a corner button, and knows the host's signed-in user or gives each visitor an identity.
+
+  - Breaking: an app can be framed by its own origin only; list the other sites in `frameAncestors`, or write `"*"`
+  - `launcher: { page, label, icon? }` serves `_telo/ui/launcher.js`, a corner button another site adds with one script tag
+  - `data-token-provider` on that tag, or a frame named `telo:token-provider`, hands the page the host user's token, sent as `Authorization: Bearer`
+  - `visitor: { issue, claim? }` gives people who are not signed in a token kept across visits, and claims their conversations at sign-in
+  - A chat on a page holding a token fetches, saves and uploads attachments with it, those a reply's Markdown names included
+  - A message whose `messageContext` alone is refused is sent once more without it, and a send refused for its credential keeps the draft
+  - A framed page opens links the app does not serve in a new tab
+* An event stream that cannot be started is now the error of its request's record, and no longer a line of its own.
+* Pages draw `chart`, `fragment`, `collapsible` and `Ui.Grid` nodes, and forms kept in the address. The `time-series-chart` node and its `time-series-*` parts are gone.
+
+  - Charts are drawn as SVG, dense ones on a canvas, without `unsafe-eval`, and laid out again when the room, the font or the colour scheme changes.
+  - Pressing what stands for one row of a chart, or `Enter` on it, opens the chart's `to`; where it could also select, a menu asks which.
+  - A selection its query parameter does not take is refused above the chart as `ERR_UI_CHART_SELECTION_INVALID`, and the address stays as it was.
+  - The entries a chart's legend has no room for are listed below it, each beside its colour.
+  - Charts on one page that share a time axis mark the instant read on any of them.
+  - A theme styles the `chart-*` parts instead of `time-series-*`, and gives `color.chart-1` to `color.chart-8` instead of styling `data-series`.
+  - A `fragment` keeps its last nodes while it reads again, and shows in place of a node it cannot draw why.
+  - A `Ui.Grid` page is drawn as `grid` and `grid-cell` parts, a theme spacing its rows with `row-gap`.
+  - What a cell of a `Ui.Grid` holds sends nothing while the cell is over a screen from the window, and reads once as it comes near only if something was due.
+  - A query holding a chart keeps the chart's room while it loads, so nothing below it moves when the rows come.
+  - A component draws nodes it holds with the host's `draw(nodes)`, and has the page ask before it is left with `holdUnsaved()`.
+  - A form with `parameters` follows every change of the address and writes a change at once, typed text after a pause; its `form` part carries `data-parameters`.
+  - What the address asks for and a field does not take is ignored, and the field says so in its `field-warning`.
+  - A failed refresh keeps the last rows with the failure and `query-stale` beneath them; a 401, 403, 404 or 410 takes them off the page until an answer comes, a listing's records too.
+  - A theme also styles `collapsible`, `collapsible-heading`, `collapsible-toggle`, `collapsible-content`, `field-clear`, `form-reset` and `query-stale`.
+  - The application document's `pageAddresses` gives the address of each page and router by `<Module>.<name>`, `null` where several share one.
+  - A changed `Ui.Grid` is updated in place, so a cell that stays keeps its state and its rows.
+  - Content shown again after being hidden is read once, its last answer drawn meanwhile.
+  - A chart stands under its `title`, which stays while its rows load or fail and in full screen, and in one row with its menu.
+  - A period of minutes or hours moves on with the clock, and its arrows step it into the two instants before or after, shown with their times.
+  - What an answer names is loaded from the application's assets alone, and a component, drawing function or outline file that failed to load is asked for again where it is drawn next.
+  - A chart shows the value a form of the page starts its parameter with as selected, and clearing it writes an empty one.
+  - A form's period held by a preset's name is resolved again at each read of a query or listing naming the form, and as it is sent, so `today` is right after midnight.
+  - **Reset zoom** of a chart is offered only while both its parameters hold a place on the axis, not for a period chosen by its name.
+### Fixed
+* Choice fields say why their options failed, date range fields show their label, a result read only inside `Ui.Tabs` is drawn, and React no longer warns of a resized dependency list.
+
 ## 0.28.0 - 2026-12-29
 ### Added
 * A chat shows background tasks: their state on each call, a list with Stop, a line when the model is told, and it follows turns the server starts; texts chatTask*, parts chat-task*.

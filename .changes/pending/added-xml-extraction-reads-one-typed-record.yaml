@@ -1,4 +1,0 @@
-units:
-  modules/xml: Added
-body: "`Xml.Extraction` reads one typed record from a whole XML document by XPath,
-  sharing the `Xml.Field` shape with `Xml.Records`."

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0 - 2026-12-31
+### Added
+* A request the API refuses or fails, an unknown silence included, is reported on its request's record with the error, and no longer on a second line of its own.
+
 ## 0.7.0 - 2026-12-29
 ### Added
 * Breaking: an absolute `url` gets the `client`'s credential and headers only on that client's own origins; set its `baseUrl`, or list the server under its `credentialOrigins`.

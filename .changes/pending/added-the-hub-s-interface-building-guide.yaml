@@ -1,4 +1,0 @@
-units:
-  apps/hub: Added
-body: The hub's interface-building guide lists Ui.UnionField, the form field entering
-  one of several record shapes.

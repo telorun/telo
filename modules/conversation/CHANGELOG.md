@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0 - 2026-12-31
+### Added
+* A conversation can declare `messageContextType`, the type of the `messageContext` a `TurnRequest` carries beside the message.
+### Fixed
+* Field descriptions holding a comma are no longer cut off at it, so editor hover and completion show the whole sentence.
+
 ## 0.8.0 - 2026-12-29
 ### Added
 * The contract reports background tasks: Conversation.Task, the task event, the task-notification part, a cancel route and ERR_CONVERSATION_TASK_NOT_FOUND; ignore unknown part types.

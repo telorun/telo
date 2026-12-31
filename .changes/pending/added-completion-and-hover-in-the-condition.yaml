@@ -1,5 +1,0 @@
-units:
-  packages/ide-support: Added
-body: Completion and hover in the `condition:`, `groupBy:` and `message:` of a kind's
-  rule list the names the rule binds, and completion offers the keys of an
-  `x-telo-resource-rules` entry.

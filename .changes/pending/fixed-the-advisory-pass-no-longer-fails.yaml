@@ -1,3 +1,0 @@
-units:
-  apps/hub: Fixed
-body: The advisory pass no longer fails when a tracked version is dropped while it runs.

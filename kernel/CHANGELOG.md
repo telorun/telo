@@ -1,5 +1,56 @@
 # Changelog
 
+## 0.152.0 - 2026-12-31
+### Added
+* A document a user stored can no longer keep an application busy or fail it, and a controller can ask what a stored text holds and which kinds it may hold.
+
+  - Every expression of a document read by `ctx.prepareDeclaration` has a cost limit; past it, it is stopped with `ERR_EVALUATION_LIMIT_EXCEEDED`, a diagnostic while the document is prepared.
+  - A creation-time expression that fails, such as `string(1 / 0)`, is the diagnostic `ERR_EVALUATION_FAILED` at the expression, one for each failing declaration, where the call used to throw.
+  - A document past 256 KiB, 30,000 values, 5,000 expressions or 1,000 declarations is `PREPARED_LIMIT_EXCEEDED`, with `data` naming the limit, and one past 100 levels `SCHEMA_NESTING_EXCEEDED`.
+  - `ctx.readDeclaration(text)` answers the document a stored text writes, nothing of it judged, by the reading `ctx.prepareDeclaration` judges.
+  - `ctx.resolveDeclarationKinds(kind)` answers the kinds a stored document of `kind` may declare inline, exactly the ones `ctx.prepareDeclaration` accepts, each with its schema.
+  - A diagnostic `ctx.prepareDeclaration` or `ctx.runtime.check` answers about a rule of a kind names its code as `rule`, and so does one a refused load raises.
+  - A `.js` browser entry a controller resolved imports in Node beneath a `package.json` that says `"type": "commonjs"`, where it failed with `Unexpected token 'export'`.
+* A log line written while a request or message is handled names it in `telo.unit.id`, with tracing on or off, once the transport opens its work with `ctx.openUnit`.
+  - `ctx.openUnit` and its `settle` write one completion record per unit of work, with `telo.unit.outcome`, `telo.unit.duration` and `error.type`, and close its span with the same attributes.
+  - `ctx.setUnitAttributes` adds attributes to the completion record and span of the current unit; `error.type` and `telo.*` names are refused with `ERR_INVALID_VALUE`.
+  - `ctx.bindStream` keeps a stream read after its call returned in that call's context, so what its source logs or calls belongs to it.
+  - Breaking: `error.type` on spans, records and `telo.dispatch.duration` names the failure beneath `ERR_EXECUTION_FAILED`, such as `TypeError`; match on that type instead.
+  - Two kernels in one process, such as a test suite and its child applications, no longer export equal span ids.
+* An unbound or unused path variable in a value typed by `x-telo-value-schema-from` is refused, and so is a value a library types from a resource input that the resource supplied does not take.
+
+  - The path variable is refused at creation with `ERR_PATH_PARAMETER_UNBOUND` or `ERR_PATH_PARAMETER_UNUSED`.
+  - The import supplying the resource refuses the load with `ERR_MANIFEST_VALIDATION_FAILED`, as `telo check` reports it.
+  - `ctx.prepareDeclaration` reads which input raises a code from the contract a stand-in target holds, so a target writing its own `inputType` owes the code at every call.
+* Breaking: a manifest holding a tag Telo does not read, or bytes that are not UTF-8 text, is refused with the reason and the place.
+
+  - An unknown tag such as `!celll`, once read as plain text, is `TAG_UNKNOWN`, with the tags Telo reads or the closest one; it replaces `UNKNOWN_ENGINE`. Correct or remove the tag.
+  - YAML tags such as `!!set`, `!!binary` and `!!timestamp` are `TAG_UNKNOWN` too; write the plain value.
+  - A tag written where it cannot stand, such as `!cel` on a mapping or `!!int abc`, is `TAG_SHAPE_INVALID`.
+  - A manifest in UTF-16 or Latin-1, or holding a raw character below U+0020 other than tab and line breaks, cannot be read; save it as UTF-8.
+### Fixed
+* A part a kind writes inline runs by its own kind's rules, and a diagnostic of `ctx.prepareDeclaration` is one plain sentence.
+
+  - A part written inline in a body or `base:`, such as a mark of a chart, is evaluated as its kind says, where an expression over `row` used to fail at start with `no such variable`.
+  - A `message` of `ctx.prepareDeclaration` is the sentence true at its `pointer`, without the kind, name or tag `telo check` puts before it.
+  - A mapping of thousands of texts, empty ones too, takes a resource or stored document time in step with their number, where 4,000 took ten seconds.
+* An application run in a process of its own no longer fails at random on a busy machine with "The application that started this one closed its runtime link".
+* Applications sharing one module cache download a module once and no longer fail over it:
+
+  - An application started by another one (`App.Instance`, `Test.Suite`) saves the modules it fetched to the shared cache, and children starting at once share one download.
+  - On Windows, processes writing one cache entry at once no longer fail with `EPERM`.
+* One YAML mistake gives one `MANIFEST_PARSE_FAILED` at the mistake, where a stray space or bracket gave dozens.
+
+  - An over-indented first entry and a stray closing bracket are named as such; separate mistakes, such as two repeated keys, are still all reported.
+  - An import of a library that does not parse says so, with the file, line and column of the cause.
+* Text and bytes reach an application and leave it whole, and log lines its closed output lost are counted.
+  - A child application run with `isolation: none` reads bytes from its standard input, as one run with `isolation: process` does, so an MCP stdio server in it no longer hangs.
+  - A character split over two writes to a child application's input, or over two chunks of its output, arrives whole.
+  - A `Telo.ConsoleSink` counts the records its closed stream lost, in `telo.log.dropped` and `telo.sink.dropped`.
+  - `telo.sink.dropped` also counts the records a log sink failed to take by throwing.
+  - A child application run with `isolation: process` runs on when nobody reads its stdout or stderr, and logs `telo.stdout.reader_gone` once.
+  - A log sink whose destination stays down is reported in `telo.log.dropped` once per run of lost records, no longer every second.
+
 ## 0.151.0 - 2026-12-29
 ### Added
 * A `retry:` raises a failure of a code marked `retryable: false` at once, `self.name` in a kind's own CEL is its declared `name` field, and `transportFetch` is exported.

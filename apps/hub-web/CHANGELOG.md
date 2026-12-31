@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0 - 2026-12-31
+### Added
+* A Purpose filter (`?purpose=`) in the catalogue, with a count of the examples and starters a listing leaves out.
+  - Category and publisher lists follow the chosen purpose.
+  - A category or publisher that only examples or starters have opens under that purpose.
+  - A category the chosen purpose or type holds nothing of shows an empty listing instead of an error.
+
 ## 0.5.0 - 2026-12-23
 ### Added
 * Install the site from the hub-web Helm chart (oci://ghcr.io/telorun/charts/hub-web), with hubApiOrigin and an ingress or httpRoute host.

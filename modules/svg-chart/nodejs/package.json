@@ -1,6 +1,6 @@
 {
   "name": "@telorun/svg-chart",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "private": true,
   "description": "Telo svg-chart module — the controller of its kind and the drawing of a chart as SVG, reached by a dependent through `@telorun/svg-chart` (the module's `exports.code:` entry). Never published to npm: it ships inside the module artifact.",
   "license": "MIT",

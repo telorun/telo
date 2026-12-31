@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0 - 2026-12-31
+### Added
+* `Xml.Extraction` reads one typed record from a whole XML document by XPath, sharing the `Xml.Field` shape with `Xml.Records`.
+
 ## 0.3.1 - 2026-12-29
 ### Fixed
 * The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.

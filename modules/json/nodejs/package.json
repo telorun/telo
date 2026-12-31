@@ -1,6 +1,6 @@
 {
   "name": "@telorun/json",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "MIT",
   "private": true,
   "description": "Build-only package for the std/json module's bundled controller and the extraction code another module's controller imports through the module's exports.code specifier @telorun/json. Never published: both ship inside the module artifact.",

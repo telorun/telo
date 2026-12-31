@@ -1,4 +1,0 @@
-units:
-  modules/http-server: Fixed
-body: A mount's `logging.level` also covers its own `path` with a query string, and a
-  mount without one no longer takes the level of a mount above it.

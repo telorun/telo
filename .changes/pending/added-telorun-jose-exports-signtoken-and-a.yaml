@@ -1,4 +1,0 @@
-units:
-  modules/jose: Added
-body: "`@telorun/jose` exports `signToken`, and a `JoseKeySet` answers `settings()`: how
-  long a replaced key keeps verifying and how long a replica may still sign with it."

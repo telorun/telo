@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.25.0 - 2026-12-31
+### Added
+* `CheckTheme` checks the parts of charts, fragments and grids. A theme styling `time-series-*` parts styles the `chart-*` parts instead.
+  - `gap`, `grid` or `place-self` setting a property the renderer reserves is reported.
+  - `color.chart-1` to `color.chart-8` need a value in every theme.
+### Fixed
+* A vulnerability scan of the module no longer reports CVE-2026-162252 or CVE-2026-162253 in the `ws` it embeds.
+
 ## 0.24.0 - 2026-12-29
 ### Fixed
 * The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.
