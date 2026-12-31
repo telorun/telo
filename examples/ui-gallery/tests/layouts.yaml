@@ -7,8 +7,8 @@ metadata:
     page: posts as cards with a compact list, on a board by status and on a
     calendar, milestones on a timeline in a lane per status, the reporting
     lines as a tree, and a grid whose cells each say how many of twelve columns
-    they take. It then calls what those layouts call: a board move, a
-    timeline's read of one lane's period and its move, and the tree's roots
+    they take, and a row of figures in cards. It then calls what those
+    layouts call: a board move, a timeline's read of one lane's period and its move, and the tree's roots
     and children.
 imports:
   App: ../../../modules/app
@@ -44,7 +44,7 @@ steps:
   - name: page
     invoke: { kind: HttpClient.Request, client: !ref browser, url: "/_telo/ui/page?path=/layouts" }
   - name: listings
-    value: !cel "steps.page.result.body.children[0].children.filter(n, n.type == 'listing')"
+    value: !cel "steps.page.result.body.children[1].children.filter(n, n.type == 'listing')"
   - name: newEmployee
     invoke: { kind: HttpClient.Request, client: !ref browser, url: "/_telo/ui/page?path=/records/employees/new" }
 
@@ -63,7 +63,7 @@ steps:
         calendar: !cel "cel.bind(l, steps.listings.result[2].layout, [l.period, l.reads.span])"
         timeline: !cel "cel.bind(l, steps.listings.result[3].layout, [l.scale, l.reads.span, l.reads.groups.property, l.reads.groups.enum])"
         timelineMove: !cel "cel.bind(m, steps.listings.result[3].layout.move, [m.mutation.method, m.mutation.url.path.value, m.inputs])"
-        tree: !cel "cel.bind(l, steps.listings.result[4], [l.layout.reads.parent, l.relations.managerId.basePath, steps.newEmployee.result.body.children[0].fields.filter(f, f.property == 'managerId').map(f, f.type)])"
+        tree: !cel "cel.bind(l, steps.listings.result[4], [l.layout.reads.parent, l.relations.managerId.basePath, steps.newEmployee.result.body.children[1].fields.filter(f, f.property == 'managerId').map(f, f.type)])"
       expected:
         title: { lang: en, message: [Layouts] }
         layouts:
@@ -101,7 +101,7 @@ steps:
     invoke: { kind: Assert.Equals }
     inputs:
       actual: !cel >-
-        steps.page.result.body.children[0].children.filter(n, n.type == 'grid').map(g,
+        steps.page.result.body.children[1].children.filter(n, n.type == 'grid').map(g,
         g.cells.map(c, [c.columns, c.compactColumns, c.content.type, c.content.text.message[0]]))
       expected:
         - - [8, 12, text, Two thirds of a row]
@@ -109,6 +109,17 @@ steps:
           - [6, 6, badge, One half]
           - [6, 6, badge, The other half]
           - [12, 12, text, A whole row]
+
+  # A figure stands in a card, and a card can be one press.
+  - name: verifyCards
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel >-
+        steps.page.result.body.children[1].children.filter(n, n.type == 'columns').map(row,
+        row.children.map(c, [c.type, c.children.map(t, t.text.message[0]), c.press != null]))
+      expected:
+        - - [card, [Projects running, Three], false]
+          - [card, [Tasks, Open the tasks], true]
 
   # One lane's milestones overlapping a period, and the tree's two reads.
   - name: lane

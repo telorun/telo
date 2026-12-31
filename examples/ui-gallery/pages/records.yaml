@@ -76,7 +76,7 @@ content:
       text: >-
         The authors' own screen, generated from their collection. It reads the same address the posts' author
         filter and picker read, so an author added here is offered there at once.
-    - &authorsScreen { kind: CrudUi.Admin, source: !ref authorsSource }
+    - &authorsScreen { kind: CrudUi.Admin, source: !ref authorsSource, delete: true }
     - { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: records.yaml, anchor: authorsScreen } }
 
     # ---- Records that open in place ----
@@ -135,6 +135,7 @@ query:
   title: { type: string, minLength: 1 }
   status: { type: string, enum: [draft, review, published] }
 children:
+  - { kind: Ui.Text, text: New post, style: title }
   - kind: Ui.Form
     model: !ref PostDraft
     record: { source: !ref postsSource }
@@ -146,6 +147,7 @@ metadata: { name: postEditPage }
 path: /records/posts/{id}
 title: Edit post
 children:
+  - { kind: Ui.Text, text: Edit post, style: title }
   - kind: Ui.QueryView
     query:
       kind: Ui.Query
@@ -163,6 +165,7 @@ metadata: { name: recordsScreen }
 path: /records
 title: Related records
 children:
+  - { kind: Ui.Text, text: Related records, style: title }
   - !ref recordsPage
 ---
 # One post by the key in its address: the page a card opens in a drawer, the
@@ -183,7 +186,7 @@ children:
       - kind: Ui.Stack
         children:
           - kind: Ui.Text
-            style: heading
+            style: title
             text:
               text: "{$title}"
               values:

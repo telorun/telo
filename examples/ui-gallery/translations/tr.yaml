@@ -489,6 +489,11 @@ texts:
   - { text: "Layouts", translation: "Düzenler" }
   - { text: "As cards, or a list on a narrow screen", translation: "Kart olarak ya da dar ekranda liste olarak" }
   - { text: "The posts as cards, loading more as you reach the end. Below the breakpoint the same listing is a list: a layout says how records are drawn, and everything else is the listing's own.", translation: "Yazılar, sona ulaştıkça daha fazlasını yükleyen kartlar olarak. Kırılma noktasının altında aynı listeleme bir liste olur: düzen kayıtların nasıl çizildiğini söyler, geri kalan her şey listelemenin kendisine aittir." }
+  - { text: "Figures in cards", translation: "Kartlarda rakamlar" }
+  - { text: "A card frames a section or a figure. Its label is a text inside it, and pressing a card can open a page.", translation: "Bir kart, bir bölümü veya bir rakamı çerçeveler. Etiketi içindeki bir metindir ve karta basmak bir sayfa açabilir." }
+  - { text: "Projects running", translation: "Süren projeler" }
+  - { text: "Three", translation: "Üç" }
+  - { text: "Open the tasks", translation: "Görevleri aç" }
   - { text: "On a grid of twelve columns", translation: "On iki sütunluk bir ızgarada" }
   - { text: "Each cell says how many of the twelve columns it takes. Below the breakpoint a cell takes the whole row, unless it says how many columns it keeps there.", translation: "Her hücre on iki sütunun kaçını kapladığını söyler. Kırılma noktasının altında bir hücre, orada kaç sütun koruyacağını söylemedikçe satırın tamamını kaplar." }
   - { text: "Two thirds of a row", translation: "Satırın üçte ikisi" }

@@ -147,8 +147,7 @@ documentation.
 
 A [`Ui.OpenPage`](presses.md#uiopenpage) opens a page of the application over
 the current one, in any surface. What is drawn is the page's own content, the
-one a navigation to its address shows, titled by the page's `title`, else by
-the text naming what opened it. A page no router of the application holds draws the not-found
+one a navigation to its address shows, under [one title](#one-title). A page no router of the application holds draws the not-found
 page in the surface, as a link to it would.
 
 ```yaml
@@ -160,6 +159,32 @@ page in the surface, as a link to it would.
     pathParams: { id: ada }
     surface: { kind: Ui.Drawer, side: end, address: { name: author } }
 ```
+
+### One title
+
+A page writes its title as a `Ui.Text` of style `title`, and it is drawn once,
+where it is written: at the page's own address and in every surface, at the size
+of a surface's title. The surface draws a title of its own only where the
+delivered page holds no such text — the page's `title`, else the text naming
+what opened it. The search covers everything the page would show, tabs, nodes
+with a `visible` and a `Ui.QueryView`'s `content` included, but not its
+`loading` or `failure`.
+
+- While the page loads, the surface shows its close button and no title.
+- The surface is named for assistive technology by the first `title` text drawn
+  in its body: one under a false `visible`, on a tab not chosen or in a folded
+  section is skipped, and the name follows as they change. While none is drawn,
+  it is named by the page's `title`, else the opener's text, held out of sight.
+- What the surface draws is decided by the page's document, never by what is on
+  show: a page whose only title is hidden shows its body and the close button.
+  A title withheld by `when` is not in the document, so the surface draws one, as
+  it does when the page cannot be loaded. The built-in not-found page writes its
+  own heading.
+- With no title of its own, the surface's close button shares the row the body
+  opens with where that row is the first title, or a `Ui.Bar` holding it. A body
+  that opens with anything else starts under the button.
+- A surface holding no page — a confirmation, a prompt, a filter overlay, a
+  picker — keeps its title.
 
 **Placement against what opened it.**
 
@@ -181,7 +206,7 @@ documents alone:
   reloaded master-detail panel sits beside its listing;
 - a popover or an inline surface is at the declaring node itself, known only
   where that node is the pressed element (a `Ui.Link` or `Ui.Button`, a pressed
-  `Ui.Box`, `Ui.Stack` or `Ui.Columns`) outside every region binding `row`.
+  `Ui.Box`, `Ui.Stack`, `Ui.Card` or `Ui.Columns`) outside every region binding `row`.
 
 A listing's `create`, `edit` and `press`, and every per-record opener, have no
 such place. Where the place is not on screen — a notification, a listing's

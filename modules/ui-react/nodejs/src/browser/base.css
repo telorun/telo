@@ -88,12 +88,16 @@
   }
   [data-telo-part="page"],
   [data-telo-part="stack"],
+  [data-telo-part="card"],
   [data-telo-part="listing"],
   [data-telo-part="table"],
   [data-telo-part="form"],
   [data-telo-part="list"],
+  [data-telo-part="query"],
   [data-telo-part="collapsible"],
   [data-telo-part="collapsible-content"] { display: flex; flex-direction: column; }
+  /* The answer region of a write that has nothing to say takes no gap under the footer. */
+  [data-telo-part="form"] > div:not([data-telo-part]):empty { display: none; }
   /* A form writing to the page's address is a bar over what it narrows: its fields stand in a wrapping row. */
   [data-telo-part="form"][data-parameters="true"] { flex-direction: row; flex-wrap: wrap; align-items: flex-start; }
   /* What is said under a field wraps to the field instead of widening it. */
@@ -110,6 +114,10 @@
   [data-telo-part="box"] { display: block; }
   [data-telo-part="columns"] { display: flex; flex-wrap: wrap; align-items: flex-start; }
   [data-telo-part="column"] { flex: 1 1 0; min-width: 0; }
+  /* A column holding only a card is as tall as its row, and the card fills it. */
+  [data-telo-part="column"]:has(> [data-telo-part="card"]:only-child, > div:not([data-telo-part]):only-child > [data-telo-part="card"]:only-child) { display: flex; flex-direction: column; align-self: stretch; }
+  [data-telo-part="column"] > [data-telo-part="card"]:only-child:not([data-fill="true"]),
+  [data-telo-part="column"] > div:not([data-telo-part]):only-child > [data-telo-part="card"]:only-child:not([data-fill="true"]) { flex: 1 0 auto; }
   /* A grid of twelve tracks its cells fill in order. The column gap is capped at
      a share of the grid, so its eleven gaps never overflow a narrow one; a cell
      is as tall as its row. */
@@ -151,6 +159,10 @@
   [data-telo-part="image"],
   [data-telo-part="svg"] { max-width: 100%; height: auto; }
   :where(button)[data-telo-part] { display: inline-flex; align-items: center; justify-content: center; flex: none; white-space: nowrap; }
+  :where(button[data-telo-part]) { margin: 0; }
+
+  /* A button, a command, a badge and a link drawn as a button are as wide as what they hold, in whatever column they stand. */
+  :where([data-telo-part="button"], [data-telo-part="command"], [data-telo-part="badge"], [data-telo-part="link"][data-button]):not([data-fill="true"]) { width: fit-content; }
 
   /* A fragment's nodes stand in the room it is in as if they were written there. */
   [data-telo-part="fragment"] { display: contents; }
@@ -186,10 +198,11 @@
   [data-telo-part="chart-table"] { overflow: auto; max-height: calc(var(--telo-control-height-md) * 13); }
   [data-telo-part="chart"][data-fill="true"] > [data-telo-part="chart-table"] { flex: 1 1 0; max-height: none; }
 
-  [data-telo-part="table-frame"] { overflow-x: auto; }
+  /* A frame scrolling sideways keeps its height in a column short of room, which scrolls instead. */
+  [data-telo-part="table-frame"] { flex: none; overflow-x: auto; overflow-y: hidden; }
   /* Markdown: wide tables and long code lines scroll in their own frames. */
-  [data-telo-part="markdown-table-frame"] { overflow-x: auto; }
-  [data-telo-part="markdown-code-pre"] { overflow-x: auto; }
+  [data-telo-part="markdown-table-frame"] { flex: none; overflow-x: auto; overflow-y: hidden; }
+  [data-telo-part="markdown-code-pre"] { flex: none; overflow-x: auto; overflow-y: hidden; }
   [data-telo-part="markdown-code-header"] { display: flex; align-items: center; justify-content: space-between; }
   [data-telo-part="markdown"][data-state="loading"] > [data-telo-part="markdown-code-pre"] { white-space: pre-wrap; overflow-wrap: anywhere; }
   [data-telo-part="markdown-code-copy"] { margin-inline-start: auto; }
@@ -345,7 +358,8 @@
      line above the fold. */
   [data-telo-part="filters"] { display: flex; flex-wrap: wrap; align-items: flex-end; }
   [data-telo-part="filters"] > :not([data-telo-part="filter"], [data-telo-part="filter-chip"], [data-telo-part="filters-toggle"], [data-telo-part="filters-apply"], [data-telo-part="filters-reset"], [data-telo-part="listing-toolbar"]) { flex-basis: 100%; }
-  [data-telo-part="filters"] > [data-telo-part="listing-toolbar"] { margin-inline-start: auto; }
+  [data-telo-part="filters"] > [data-telo-part="listing-toolbar"],
+  [data-telo-part="filters-bar"] > [data-telo-part="listing-toolbar"] { margin-inline-start: auto; }
   [data-telo-part="filters-content"] { min-width: 0; }
   [data-telo-part="filters-bar"] { display: flex; flex-wrap: wrap; align-items: flex-end; min-width: 0; }
   [data-telo-part="filters-bar"][data-state="closed"] { display: none; }
@@ -409,7 +423,7 @@
   [data-telo-part="list-layout"],
   [data-telo-part="board-cards"],
   [data-telo-part="board-column"],
-  [data-telo-part="card"],
+  [data-telo-part="card-item"],
   [data-telo-part="board-card"],
   [data-telo-part="calendar-day"],
   [data-telo-part="calendar-event"],
@@ -425,7 +439,7 @@
   [data-telo-part="cards-layout"] { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--telo-width-md) * 0.6), 1fr)); }
   [data-telo-part="cards-layout"][data-size="sm"] { grid-template-columns: repeat(auto-fill, minmax(calc(var(--telo-width-sm) * 0.6), 1fr)); }
   [data-telo-part="cards-layout"][data-size="lg"] { grid-template-columns: repeat(auto-fill, minmax(calc(var(--telo-width-lg) * 0.6), 1fr)); }
-  [data-telo-part="board-layout"] { display: flex; align-items: flex-start; overflow-x: auto; }
+  [data-telo-part="board-layout"] { display: flex; flex: none; align-items: flex-start; overflow-x: auto; overflow-y: hidden; }
   [data-telo-part="board-column"] { flex: 0 0 calc(var(--telo-width-sm) * 0.9); }
   [data-telo-part="board-heading"] > :first-child,
   [data-telo-part="calendar-title"],
@@ -465,7 +479,7 @@
   [data-telo-part="main"][data-fill="true"] { min-height: 0; }
   [data-telo-part="page"][data-fill="true"] { height: 100%; overflow-y: auto; }
   [data-fill="true"] { flex-grow: 1; flex-shrink: 1; flex-basis: 0; }
-  :is([data-telo-part="page"][data-fill="true"], [data-surface="drawer"]) [data-fill="true"]:not([data-telo-part="chat"], :has([data-fill="true"]:not([hidden] *)), :is([data-surface="inline"], [data-surface="panel"], [data-telo-part="table-row"], [data-telo-part="list-item"], [data-telo-part="card"], [data-telo-part="board-card"], [data-telo-part="calendar-event"], [data-telo-part="timeline-bar"], [data-telo-part="tree-item"], [data-telo-part="grid-cell"], [data-telo-part="mutation-result"], [data-telo-part="mutation-failure"], [data-telo-part="listing-empty"], [data-telo-part="chat-header"], [data-telo-part="aside-actions"]) [data-fill="true"]) { overflow-y: auto; }
+  :is([data-telo-part="page"][data-fill="true"], [data-surface="drawer"]) [data-fill="true"]:not([data-telo-part="chat"], :has([data-fill="true"]:not([hidden] *)), :is([data-surface="inline"], [data-surface="panel"], [data-telo-part="table-row"], [data-telo-part="list-item"], [data-telo-part="card-item"], [data-telo-part="board-card"], [data-telo-part="calendar-event"], [data-telo-part="timeline-bar"], [data-telo-part="tree-item"], [data-telo-part="grid-cell"], [data-telo-part="mutation-result"], [data-telo-part="mutation-failure"], [data-telo-part="listing-empty"], [data-telo-part="chat-header"], [data-telo-part="aside-actions"]) [data-fill="true"]) { overflow-y: auto; }
   :is([data-telo-part="box"], [data-telo-part="query"], [data-telo-part="fragment"])[data-fill="true"] { display: flex; flex-direction: column; }
   [data-telo-part="grid-cell"][data-fill="true"] { display: flex; flex-direction: column; }
   [data-telo-part="columns"][data-fill="true"] { align-items: stretch; }

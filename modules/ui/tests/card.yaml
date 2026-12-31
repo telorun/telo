@@ -1,0 +1,53 @@
+kind: Telo.Application
+metadata:
+  name: UiCardTest
+  version: 1.0.0
+  description: |
+    A card reaches a renderer as a `card` node holding its children in order,
+    with its press, or null when none is written, and its style and condition. A
+    child that fills marks the card as filling, and a card switched off by
+    `when` is left out.
+imports: { Ui: ../, Probe: ./__fixtures__/probe, Assert: ../../assert }
+targets:
+  - !ref main
+---
+kind: Ui.View
+metadata: { name: page }
+content:
+  kind: Ui.Stack
+  children:
+    - kind: Ui.Card
+      style: muted
+      visible: !cel "clock.now != null"
+      press: { to: { kind: Ui.Navigate, href: /revenue }, label: Revenue }
+      children:
+        - { kind: Ui.Text, text: Revenue, style: muted }
+        - { kind: Ui.Text, text: "48 200", style: heading, fill: true }
+    - { kind: Ui.Card, children: [{ kind: Ui.Text, text: Plain }] }
+    - { kind: Ui.Card, when: false, children: [{ kind: Ui.Text, text: Gone }] }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: read
+    invoke: { kind: Probe.Read, source: !ref page }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.read.result.node.children"
+      expected:
+        - type: card
+          fill: true
+          style: muted
+          visible: { expression: clock.now != null }
+          press:
+            to: { type: navigate, href: { path: { value: /revenue }, pathParams: {}, queryParams: {} } }
+            label: { text: Revenue, context: null, lang: und, computed: false }
+          children:
+            - { type: text, fill: false, text: { text: Revenue, context: null, lang: und, computed: false }, style: muted }
+            - { type: text, fill: true, text: { text: "48 200", context: null, lang: und, computed: false }, style: heading }
+        - type: card
+          fill: false
+          press: null
+          children:
+            - { type: text, fill: false, text: { text: Plain, context: null, lang: und, computed: false } }

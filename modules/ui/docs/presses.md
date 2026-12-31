@@ -87,7 +87,7 @@ unknown kind is.
 | an [option source](field-kinds.md#option-sources) | `row`, the option's record |
 | a [navigation](navigation.md#entries--uinavigationitem) `link` entry | nothing: every value is fixed |
 | a call's or form's [`onSuccess`](mutation.md#after-a-success) and `onFailure`, as an [effect](#effects) | `result` and `input` in `onSuccess`, `error` and `input` in `onFailure`; a form's, `values` and `result` or `error`; a listing's `delete`, `row` (and `error`) |
-| a [press](#presses) on a `Ui.Box`, `Ui.Stack` or `Ui.Columns` | the roots of the tree it is in |
+| a [press](#presses) on a `Ui.Box`, `Ui.Stack`, `Ui.Card` or `Ui.Columns` | the roots of the tree it is in |
 | a [`Ui.Listing`'s press](listing.md#pressing-a-record), `edit` | `row`, `query` and `params` |
 | a [`Ui.Listing`'s `create`](listing.md#create-and-edit) | `values`, `query` and `params` |
 
@@ -113,8 +113,8 @@ field of a `base:` kind that reads one is marked delegated.
 
 A site drawing one text — a link, a menu item, a value, a column, a related
 record's label, an option, a navigation entry — takes `to` directly and is
-named by that text. A region holding several things — a `Ui.Box`, `Ui.Stack` or
-`Ui.Columns`, a listing's record — takes `press`, which holds the `to` and
+named by that text. A region holding several things — a `Ui.Box`, `Ui.Stack`,
+`Ui.Card` or `Ui.Columns`, a listing's record — takes `press`, which holds the `to` and
 the `label` naming the press. A pressed badge, image or SVG is a
 `Ui.Box` with `press` around it, and a pressed text is a `Ui.Link`.
 
@@ -163,7 +163,7 @@ press:
 listing's, `data` inside a query view — typed as that place types them, and
 `to` the roots bound where it is written, as every destination does. A press
 with no `label` is `SCHEMA_VIOLATION`, a misspelt value `CEL_UNKNOWN_FIELD`,
-and `press` on anything but a `Ui.Box`, `Ui.Stack` or `Ui.Columns` is
+and `press` on anything but a `Ui.Box`, `Ui.Stack`, `Ui.Card` or `Ui.Columns` is
 `SCHEMA_VIOLATION`.
 
 The links, buttons and controls inside a pressed region stay targets of their
@@ -198,7 +198,7 @@ and different `keepsSurface`.
 A press reaches a renderer as a `Ui.PressSpec`, `{ to, label }`: `to` its
 destination's spec and `label` the [text](texts.md#what-a-renderer-receives)
 as written — a text record, or with its `values` beside it as bindings. A
-`box`, `stack` and `columns` node carry it as `press`, and a `listing` node
+`box`, `stack`, `card` and `columns` node carry it as `press`, and a `listing` node
 carries `create`, `edit` and its record `press`; each is `null` when none is
 written (a listing's `press` is its `edit` when only that is written), and a
 listing's `label` is always filled.

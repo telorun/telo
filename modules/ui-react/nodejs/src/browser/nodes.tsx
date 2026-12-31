@@ -29,7 +29,7 @@ import { anchorRef } from "./node-anchors.js";
 import { Press, type PressSpec } from "./press.js";
 import { QueryNode } from "./query-node.js";
 import { RelatedContext, RelatedValue } from "./related-labels.js";
-import { EmbeddedContext, RecordLinkContext, RendererContext, RootsContext, underMount } from "./renderer-context.js";
+import { EmbeddedContext, RecordLinkContext, RendererContext, RootsContext, underMount, type Embedding } from "./renderer-context.js";
 import { NavbarNode, NavigationColumnNode, type NavbarNodeSpec, type NavigationColumnNodeSpec } from "./site-navigation.js";
 import { SplitNode, type SplitNodeSpec } from "./split-view.js";
 import { InSight } from "./sight.js";
@@ -158,7 +158,7 @@ const LEAVES = new Set(["text", "badge", "link", "image", "svg", "value", "time"
 const NO_BINDINGS: readonly Binding[] = [];
 
 /** One node, drawn as plain elements carrying the part it is. */
-function Drawn({ node, embedded }: { node: SpecNode; embedded: boolean }): ReactNode {
+function Drawn({ node, embedded }: { node: SpecNode; embedded: Embedding }): ReactNode {
   const store = useHostStore();
   const environment = useContext(RendererContext);
   const roots = useContext(RootsContext);
@@ -182,6 +182,18 @@ function Drawn({ node, embedded }: { node: SpecNode; embedded: boolean }): React
         <div ref={anchorRef(node)} data-telo-part={node.type} data-fill={fill} data-style={style}>
           {node.press != null && <Press press={node.press as PressSpec} />}
           <Nodes nodes={node.children} />
+        </div>
+      );
+    case "card":
+      return (
+        <div ref={anchorRef(node)} data-telo-part="card" data-fill={fill} data-style={style}>
+          {node.press != null && <Press press={node.press as PressSpec} />}
+          {(node.children as SpecNode[]).map((child, index) => (
+            // A listing or a list standing directly in a card draws no frame inside the card's.
+            <EmbeddedContext.Provider key={index} value={child.type === "listing" || child.type === "list" ? "card" : false}>
+              <Node node={child} />
+            </EmbeddedContext.Provider>
+          ))}
         </div>
       );
     case "bar":
@@ -332,6 +344,7 @@ function Drawn({ node, embedded }: { node: SpecNode; embedded: boolean }): React
           rowActionsDisplay={node.rowActionsDisplay as ActionsSetting}
           style={node.style}
           fill={node.fill === true}
+          embedded={embedded === "card"}
         />
       );
     case "query":
@@ -339,7 +352,7 @@ function Drawn({ node, embedded }: { node: SpecNode; embedded: boolean }): React
     case "fragment":
       return <FragmentNode node={node} />;
     case "listing":
-      return <Listing node={node} embedded={embedded} />;
+      return <Listing node={node} embedded={embedded !== false} />;
     case "form":
       return <Form node={node} />;
     case "button":
@@ -349,7 +362,7 @@ function Drawn({ node, embedded }: { node: SpecNode; embedded: boolean }): React
     case "component":
       return <ComponentNode node={node} />;
     case "chat":
-      return <ChatNode node={node as unknown as ChatNodeSpec} embedded={embedded} />;
+      return <ChatNode node={node as unknown as ChatNodeSpec} embedded={embedded === "split"} />;
     case "split":
       return <SplitNode node={node as unknown as SplitNodeSpec} />;
     case "chart":

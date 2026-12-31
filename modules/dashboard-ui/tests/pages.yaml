@@ -116,7 +116,8 @@ steps:
         # Each page links to what its answer permits, and draws nothing in their place until it does.
         creating: !cel "cel.bind(link, steps.list.result.body.children[1].content[0], [link.text, link.visible.expression, link.to.href.path.value])"
         actions: !cel "cel.bind(asked, steps.page.result.body.children[1], [[asked.loading, asked.failure], asked.content[0].start.map(link, [link.text.message[0], link.visible.expression, link.to.href.path.value])])"
-        editor: !cel "cel.bind(node, steps.editor.result.body.children[0], [node.export, node.props.dashboard.expression, node.props.texts.value.save])"
+        editorTitle: !cel "steps.editor.result.body.children[0].style"
+        editor: !cel "cel.bind(node, steps.editor.result.body.children[1], [node.export, node.props.dashboard.expression, node.props.texts.value.save])"
         served: !cel "[steps.mark, steps.outlines, steps.icon].map(s, s.result.status)"
       expected:
         saved: 201
@@ -126,5 +127,6 @@ steps:
         view: { type: fragment, fill: false, url: { path: { value: "/api/dashboards/{dashboard}/view" }, pathParams: { dashboard: { expression: params.dashboard, chain: { root: params, path: [dashboard] } } }, queryParams: {} } }
         creating: [{ lang: pl, message: [Nowy pulpit] }, data.permissions.create, /-/edit]
         actions: [[[], []], [[Change, data.permissions.edit, "/-/edit/{dashboard}"], [Copy, data.permissions.create, "/-/copy/{dashboard}"]]]
+        editorTitle: title
         editor: [DashboardEditor, params.dashboard, Zapisz]
         served: [200, 200, 200]

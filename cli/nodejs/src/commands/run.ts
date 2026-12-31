@@ -870,10 +870,9 @@ export async function run(given: RunArgv, services: CliServices = defaultCliServ
 
     // `--inspect` launches an inspector to look at the running app, so hold it
     // open even after a one-shot app goes idle — otherwise it exits before it can
-    // be inspected. The kernel hold keeps `start()` from resolving, but a pending
-    // `waitForIdle()` promise doesn't keep the event loop alive and the inspect
-    // server unrefs its socket — so ref a timer to keep the process up. SIGINT's
-    // `forceIdle()` resolves `start()`, then we clear the timer for a clean exit.
+    // be inspected. The kernel hold keeps `start()` from resolving; the timer keeps
+    // the process up through a boot nothing can finish, before the kernel waits on
+    // its holds. SIGINT's `forceIdle()` resolves `start()`, then we clear the timer.
     // (`--debug` is a fire-and-forget log; it keeps exiting on idle as before.)
     let inspectKeepAlive: ReturnType<typeof setInterval> | undefined;
     if (argv.inspect !== undefined) {

@@ -49,4 +49,10 @@ describe("telo run, with nothing left pending", () => {
     expect(stderr).toContain('"event_name":"background.task.abandoned"');
     expect(stderr).not.toContain(OUT_OF_WORK);
   }, 60_000);
+
+  it("keeps running while a resource holds the application open, though nothing else is pending", async () => {
+    const { stderr, status } = await run("held-open.yaml");
+    expect(stderr).not.toContain(OUT_OF_WORK);
+    expect(status).toBe(0);
+  }, 60_000);
 });

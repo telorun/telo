@@ -1,0 +1,16 @@
+units:
+  modules/ui: Added
+body: >-
+  `Ui.Card` draws a framed section, `style: stat` draws one large figure, and each key
+  drawing something when omitted says so in its description.
+
+
+  - `Ui.Card` takes `children`, `press`, `style`, `when`, `visible` and `fill`.
+
+  - `Ui.Text`, `Ui.Value` and `Ui.Time` take `style: stat`, such as for a KPI.
+
+  - Breaking: a stylesheet selecting a record of `Ui.CardLayout` writes
+  `data-telo-part="card-item"`; `card` is the `Ui.Card` element.
+
+  - Breaking: a layout component declares `ui_react_layouts-3`, not
+  `ui_react_layouts-2`.

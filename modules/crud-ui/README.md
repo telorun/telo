@@ -1,6 +1,6 @@
 # CrudUi
 
-A ready admin screen over a CRUD collection from one declaration: a filter bar, a paged listing, create and edit buttons opening the pages you declare, and a confirmed delete, generated from the collection's shapes and drawn by whichever `ui` renderer the application mounts.
+A ready admin screen over a CRUD collection from one declaration: a filter bar, a paged listing, create and edit buttons opening the pages you declare, and an optional confirmed delete (`delete: true`), generated from the collection's shapes and drawn by whichever `ui` renderer the application mounts.
 
 ## Why use this
 

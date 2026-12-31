@@ -78,6 +78,7 @@ path: /build
 title: Build a dashboard
 width: full
 children:
+  - { kind: Ui.Text, text: Build a dashboard, style: title }
   - { kind: DashboardUi.Editor, catalog: !ref catalog, basePath: /api/analytics }
 ```
 
@@ -92,6 +93,7 @@ path: /copy/{dashboard}
 title: Copy a dashboard
 width: full
 children:
+  - { kind: Ui.Text, text: Copy a dashboard, style: title }
   - { kind: DashboardUi.Editor, catalog: !ref catalog, basePath: /api/analytics, dashboard: !cel "params.dashboard", copy: true }
 ```
 

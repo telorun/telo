@@ -55,7 +55,8 @@ export class DashboardNodes {
     if (preview) await preview.budget.write((panel) => this.write(panel));
     // What a repeat holds is an answer of its own.
     else await reading.writeEach(open.outline.panels.filter(({ repeats }) => repeats.length === 0).map((place) => ({ place, repeat: {} })), (panel) => this.write(panel));
-    return this.finished([textNode(title as TextRecord, "heading"), ...(await this.controls()), ...(await this.grid(cells, "/cells", {}))]);
+    // A shown dashboard names its page; a draft previewed stands in the editor's page, which has a title of its own.
+    return this.finished([textNode(title as TextRecord, preview ? "heading" : "title"), ...(await this.controls()), ...(await this.grid(cells, "/cells", {}))]);
   }
 
   private async controls(): Promise<SpecNode[]> {

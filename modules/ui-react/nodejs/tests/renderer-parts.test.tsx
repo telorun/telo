@@ -68,7 +68,7 @@ describe("the styling contract", () => {
       expect(listed.filter((part) => !seen.has(part))).toEqual([]);
     });
     it("every record part a press covers, the table's first cell and the timeline's and tree's included, holding one", () => {
-      const records = ["list-item", "card", "board-card", "calendar-event", "timeline-bar", "tree-item", "table-cell"];
+      const records = ["list-item", "card-item", "board-card", "calendar-event", "timeline-bar", "tree-item", "table-cell"];
       expect(records.filter((part) => !pressed.has(part))).toEqual([]);
     });
     it("every part a state-qualified reservation reaches, carrying that state", () => {

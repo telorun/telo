@@ -73,6 +73,22 @@ steps:
   - name: sites
     invoke: { kind: HttpClient.Request, method: GET }
     inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/crawl/sites" }
+  # Each written title, and the delete the records screen asks for.
+  - name: recordsPage
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/_telo/ui/page?path=/records" }
+  - name: newSitePage
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/_telo/ui/page?path=/new-site" }
+  - name: verifyScreens
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        titles: !cel "[steps.recordsPage, steps.newSitePage].map(p, [p.result.body.children[0].style, p.result.body.children[0].text.message[0]])"
+        delete: !cel "steps.recordsPage.result.body.children.filter(c, c.type == 'filters').map(c, c.content.delete)"
+      expected:
+        titles: [[title, Collected records], [title, New site]]
+        delete: [{ onSuccess: [], onFailure: [] }]
   - name: items
     invoke: { kind: HttpClient.Request, method: GET }
     inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/items?limit=100" }

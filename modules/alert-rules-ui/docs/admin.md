@@ -21,6 +21,7 @@ metadata: { name: rulesPage }
 path: /rules
 title: Rules
 children:
+  - { kind: Ui.Text, text: Rules, style: title }
   - !ref rulesAdmin
 ```
 

@@ -221,7 +221,7 @@ steps:
           title: { lang: en, message: [Fixture Admin] }
           lang: en
           pages: [/, /done, /all, /variants, /new, /components, /layouts, /gallery, /todos/new, "/todos/{id}"]
-          stylesheets: [renderer.css, default-theme.css, tokens.css, ui.css]
+          stylesheets: [renderer.css, spacing.css, default-theme.css, tokens.css, ui.css]
           controlStylesheets:
             [
               checkbox.css, combobox.css, confirmation.css, date-input.css, date-range-input.css, date-time-input.css, dialog.css,
@@ -292,11 +292,11 @@ steps:
   - name: setSheet
     invoke: { kind: HttpClient.Request, responseType: text }
     inputs:
-      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '' + steps.themedApp.result.body.stylesheets[1]"
+      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '' + steps.themedApp.result.body.stylesheets[2]"
   - name: lookSheet
     invoke: { kind: HttpClient.Request, responseType: text }
     inputs:
-      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '' + steps.themedApp.result.body.stylesheets[3]"
+      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '' + steps.themedApp.result.body.stylesheets[4]"
   - name: look
     invoke: { kind: HttpClient.Request, responseType: text }
     inputs:
@@ -317,7 +317,7 @@ steps:
         lookLayer: !cel "steps.lookSheet.result.body.endsWith('/look.css\") layer(telo.theme);\\n')"
         look: !cel "steps.look.result.body"
       expected:
-        stylesheets: [renderer.css, controls.css, theme-tokens.css, look.css]
+        stylesheets: [renderer.css, spacing.css, controls.css, theme-tokens.css, look.css]
         setExports: [[Checkbox]]
         setModule: { name: true, status: 200, type: true }
         checkboxReplaced: true

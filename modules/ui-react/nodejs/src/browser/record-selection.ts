@@ -9,7 +9,7 @@ import { presentedAddress } from "./value-cell.js";
 const DRAWS_OWN_RECORDS = new Set(["list", "listing", "query", "form", "filters", "chat", "split", "component"]);
 
 /** Nodes a press is written on. */
-const PRESSABLE = new Set(["box", "stack", "columns"]);
+const PRESSABLE = new Set(["box", "stack", "columns", "card"]);
 
 /** A value's own address leads where a link moving to it does. */
 const moving = (address: string | undefined): Lead[] => (address === undefined ? [] : [{ type: "navigate", address }]);

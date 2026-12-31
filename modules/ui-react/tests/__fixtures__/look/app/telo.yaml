@@ -1,0 +1,33 @@
+# The default look on the pages of `Pages`, twice: as shipped, and under a brand that
+# sets its accent alone.
+kind: Telo.Application
+metadata: { name: UiLookApp, version: 1.0.0 }
+lang: en
+imports:
+  Http: ../../../../../http-server
+  Ui: ../../../../../ui
+  Pages: ../pages
+  UiReact: ../../../../
+ports: { http: { env: PORT, default: 0, protocol: http } }
+targets: [!ref server]
+---
+kind: UiReact.App
+metadata: { name: plain }
+title: Look
+theme: !ref UiReact.defaultTheme
+router: !ref Pages.router
+---
+kind: UiReact.App
+metadata: { name: branded }
+title: Branded look
+theme: !ref UiReact.defaultTheme
+tokens: { kind: Ui.DesignTokens, color.accent: "#157f3b" }
+router: !ref Pages.router
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { port: !cel "ports.http" }
+mounts:
+  - { path: /api, mount: !ref Pages.api }
+  - { path: /brand, mount: !ref branded }
+  - { path: /, mount: !ref plain }

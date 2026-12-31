@@ -25,7 +25,7 @@ children:
 | Field | | |
 | --- | --- | --- |
 | `path` | required | the page's address under the application's mount; a `{name}` segment is a [variable](#path-variables) |
-| `title` | | a text with no values: the document title while the page is shown, and what a [navigation](navigation.md) entry naming the page says unless it gives its own `text`. No heading is drawn for it — a page draws its heading as a node, a `Ui.Text` of style `title`. Omitted, the document is titled by the application alone, and an entry naming the page must give its own `text` |
+| `title` | | a text with no values: the document title while the page is shown, and what a [navigation](navigation.md) entry naming the page says unless it gives its own `text`. No heading is drawn for it — every page, a form page included, writes its heading as a node, a `Ui.Text` of style `title`; a page opened in a surface that writes none is [titled by the surface](surfaces.md#one-title) with this text. Omitted, the document is titled by the application alone, and an entry naming the page must give its own `text` |
 | `query` | | the query parameters the page's own nodes read, as [`Ui.QueryParameters`](conditions.md#query-parameters) |
 | `width` | | how wide its content is drawn, a `Ui.PageWidth`: `contained` or `full`; omitted, the application's, else `full` — see [Width](#width) |
 | `children` | required | the page's [nodes](nodes.md), top to bottom |
@@ -61,6 +61,7 @@ metadata: { name: plan }
 path: /plans/{id}
 title: Plan
 children:
+  - { kind: Ui.Text, text: Plan, style: title }
   - kind: Ui.QueryView
     query:
       kind: Ui.Query
@@ -192,6 +193,7 @@ pages:
     path: /help
     title: Help
     children:
+      - { kind: Ui.Text, text: Help, style: title }
       - { kind: Ui.Text, text: Ask in the team channel. }
 ```
 

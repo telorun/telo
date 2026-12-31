@@ -91,9 +91,9 @@ steps:
             DateInput, DateRangeInput, DateTimeInput, FileInput, NumberInput, OptionGroup, RangeCalendar, Slider, Switch, TagsInput, TextArea,
             TextInput, TimeInput,
           ]
-        stylesheets: [ renderer.css, ui-react-radix.css, theme-tokens.css, radix-theme.css, tokens.css, console.css ]
+        stylesheets: [ renderer.css, spacing.css, ui-react-radix.css, theme-tokens.css, radix-theme.css, tokens.css, console.css ]
         builtInSets: []
-        builtInStylesheets: [ renderer.css, default-theme.css, tokens.css, console.css ]
+        builtInStylesheets: [ renderer.css, spacing.css, default-theme.css, tokens.css, console.css ]
 
   # Everything else is the example's own: the application in either language,
   # and every page with its forms, fields, sources, validation models, kept

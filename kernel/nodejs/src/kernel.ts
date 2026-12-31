@@ -710,6 +710,8 @@ export class Kernel implements IKernel {
 
   private holdCount = 0;
   private idleResolvers: Array<() => void> = [];
+  /** Keeps the process up while `waitForIdle()` waits on a hold. */
+  private idleKeepAlive: ReturnType<typeof setInterval> | undefined;
   private idleForced = false;
   private _exitCode = 0;
   private rootContext!: ModuleContext;
@@ -3868,6 +3870,8 @@ export class Kernel implements IKernel {
   async teardown(): Promise<void> {
     if (this._isTornDown) return;
     this._isTornDown = true;
+    // A hold nobody released keeps the process up no longer, however the teardown ends.
+    this.dropIdleKeepAlive();
     this.readinessListener?.set("stopping");
 
     const earlyLoadsSettled = this.earlyControllerLoads.close();
@@ -4465,10 +4469,7 @@ export class Kernel implements IKernel {
       released = true;
       this.holdCount = Math.max(0, this.holdCount - 1);
       if (this.holdCount === 0) {
-        const resolvers = this.idleResolvers.splice(0);
-        for (const resolve of resolvers) {
-          resolve();
-        }
+        this.resolveIdle();
         void this.eventBus.emit("Kernel.Unblocked", { count: this.holdCount });
       }
     };
@@ -4480,8 +4481,21 @@ export class Kernel implements IKernel {
       return Promise.resolve();
     }
     return new Promise((resolve) => {
+      // A pending promise keeps no process alive, and what holds may not either: a server
+      // on a socket the kernel or the host holds has none of its own.
+      if (!this._isTornDown) this.idleKeepAlive ??= setInterval(() => {}, 2 ** 30);
       this.idleResolvers.push(resolve);
     });
+  }
+
+  private resolveIdle(): void {
+    this.dropIdleKeepAlive();
+    for (const resolve of this.idleResolvers.splice(0)) resolve();
+  }
+
+  private dropIdleKeepAlive(): void {
+    clearInterval(this.idleKeepAlive);
+    this.idleKeepAlive = undefined;
   }
 
   /**
@@ -4494,11 +4508,10 @@ export class Kernel implements IKernel {
    * inside `start()`.
    */
   forceIdle(): void {
-    const resolvers = this.idleResolvers.splice(0);
     // Nothing waiting yet (a signal between `Kernel.Started` and `start()` reaching its wait):
     // the next wait returns at once, or the stop is lost and the process never exits.
-    if (resolvers.length === 0) this.idleForced = true;
-    for (const resolve of resolvers) resolve();
+    if (this.idleResolvers.length === 0) this.idleForced = true;
+    this.resolveIdle();
   }
 
   hasEventHandlers(event: string): boolean {

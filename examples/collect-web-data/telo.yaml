@@ -156,6 +156,7 @@ router:
       path: /new-site
       title: New site
       children:
+        - { kind: Ui.Text, text: New site, style: title }
         - { kind: Ui.Text, text: "To collect records, add a page type on the Manage tab of the saved site and choose its handler: page keeps one record per matching page, rows one per entry of a field keyed rows." }
         - { kind: CrawlUi.SiteCreate, api: !ref crawlApi, basePath: /api/crawl }
     - kind: Ui.Page
@@ -175,6 +176,7 @@ router:
         - { kind: Ui.Text, text: "Everything collected so far, one row for each record: the site and page type, what was read, and the page it came from. Search looks inside the records and Site narrows to one site. Deleting a row removes that record until a later run collects it again.", style: muted }
         - kind: CrudUi.Admin
           source: !ref itemsSource
+          delete: true
           layout: { kind: Ui.TableLayout, columns: [site, pageType, data, url] }
 ---
 # Counted in this process: replicas sharing one allowance need a store they share.

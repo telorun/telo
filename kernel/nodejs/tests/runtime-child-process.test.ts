@@ -10,7 +10,7 @@ import { HostListeners } from "../src/host-listeners.js";
 import { Kernel } from "../src/kernel.js";
 import { LocalFileSource } from "../src/manifest-sources/local-file-source.js";
 import { MemorySource } from "../src/manifest-sources/memory-source.js";
-import { CHILD_OUTPUT_DRAIN_MS, CHILD_TEARDOWN_GRACE_MS } from "../src/child-process-run.js";
+import { CHILD_EXIT_GRACE_MS, CHILD_OUTPUT_DRAIN_MS, CHILD_TEARDOWN_GRACE_MS } from "../src/child-process-run.js";
 import { KernelRuntimeSeam } from "../src/runtime-seam.js";
 import { alive, killUnlessGone, pidIn, until } from "./process-observation.js";
 import { CHILD_COMMAND } from "./runtime-child-command.js";
@@ -208,6 +208,20 @@ describe("a child application in a process of its own", () => {
     expect(await run.exitCode).toBe(exitCode);
     expect(await stderr).toBe(formatRuntimeFailure(refusal, (source) => source));
   });
+
+  it("that reported how it ended but never exits is killed, and keeps its report", async () => {
+    const time = new ManualClock(Date.now());
+    const childCommand = { command: process.execPath, args: [fixture("rogue-child.mjs"), "never-exits"] };
+    const run = await new KernelRuntimeSeam(
+      new Kernel({ childCommand, sources: [new MemorySource()], env: {}, clock: time }),
+    ).run("memory://app", PROCESS);
+    const stderr = drained(run.stderr);
+    await until(() => (time.timerCount() > 0 ? true : undefined), 60_000, "the parent to bound the child's exit");
+    time.advance(CHILD_EXIT_GRACE_MS);
+    expect(await run.exitCode).toBe(0);
+    expect(await run.failure).toBeUndefined();
+    expect(await stderr).toBe("");
+  }, POLLING_TEST_MS);
 
   it("that does not finish its teardown is killed once the 30 s grace has passed", async () => {
     const scratch = mkdtempSync(join(tmpdir(), "telo-child-grace-"));

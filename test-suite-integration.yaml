@@ -15,10 +15,10 @@
 # TELO_HOST_CONTAINER_ENGINE_TOKEN when it asks for one; a runner session sets
 # both to the engine it serves.
 #
-# **An installed Google Chrome**: the `modules/playwright-local` and
-# `modules/playwright-server` tests, and `modules/crawl`'s that renders pages, which
-# start it with `executable: chrome`. GitHub's Ubuntu
-# runners come with it.
+# **An installed Google Chrome**: the `modules/playwright-local`,
+# `modules/playwright-server`, `modules/ui-react` and `modules/ui-react-radix`
+# tests, and `modules/crawl`'s that renders pages, which start it with
+# `executable: chrome`. GitHub's Ubuntu runners come with it.
 #
 # **A live vendor API**: the `openai-live-*` tests. They skip silently with no
 # OPENAI_API_KEY, so they satisfied the clean-checkout rule literally while in

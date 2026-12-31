@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -13,6 +14,7 @@ import { createPortal } from "react-dom";
 import type { CloseReason } from "../contract/ui-react-controls.js";
 import { useControl, useControls } from "./effective-controls.js";
 import { ErrorNode } from "./nodes.js";
+import { drawnTitle } from "./page-title.js";
 import type { ErrorSpec } from "./ui-error.js";
 import { useSay } from "./texts.js";
 
@@ -32,6 +34,8 @@ export interface SurfaceSpec {
 interface SurfaceProps {
   spec: SurfaceSpec;
   title: string;
+  /** Whether the surface draws `title` as its heading. Without one it is named by the first title drawn in its body, else by `title` held out of sight. */
+  heading?: boolean;
   /** What a popover is anchored to: the control that opened it. */
   anchor: RefObject<HTMLElement | null>;
   /** Where a surface in the page's flow is drawn, when that is not where this
@@ -129,7 +133,7 @@ export function useHeldInside(): { mark: (event: SyntheticEvent) => void; inside
  * surface is drawn takes into its body: it outlives a change of surface, with
  * everything entered in it.
  */
-export function Surface({ spec, title, anchor, container, onClose, children }: SurfaceProps) {
+export function Surface({ spec, title, heading = true, anchor, container, onClose, children }: SurfaceProps) {
   const id = useId();
   const dismiss = spec.dismiss ?? {};
   const [content] = useState(() => {
@@ -153,6 +157,7 @@ export function Surface({ spec, title, anchor, container, onClose, children }: S
   );
   const held = useHeldInside();
   const control = useControls();
+  const labelledBy = useBodyTitle(content, heading, id);
 
   // An overlay says why it would close; whether it does is this surface's policy.
   const closing = (open: boolean, reason?: CloseReason) => {
@@ -169,12 +174,16 @@ export function Surface({ spec, title, anchor, container, onClose, children }: S
     content,
   );
   const bodyPart = <div data-telo-part="surface-body" ref={take} />;
-  const header = (
+  const header = heading ? (
     <div data-telo-part="surface-header">
       <h2 data-telo-part="surface-title" id={id}>
         {title}
       </h2>
     </div>
+  ) : (
+    <span id={id} hidden>
+      {title}
+    </span>
   );
   let drawn: ReactNode;
   if (spec.type === "dialog" || spec.type === "drawer") {
@@ -185,7 +194,7 @@ export function Surface({ spec, title, anchor, container, onClose, children }: S
         {dismiss.closeButton && <CloseButton onClose={onClose} />}
       </>
     );
-    const shared = { open: true, modal: spec.modal !== false, labelledBy: id, attributes: attributes(spec), onOpenChange: closing };
+    const shared = { open: true, modal: spec.modal !== false, labelledBy, attributes: attributes(spec), onOpenChange: closing };
     if (spec.type === "dialog") {
       const Dialog = control("Dialog");
       drawn = <Dialog {...shared}>{inside}</Dialog>;
@@ -200,14 +209,15 @@ export function Surface({ spec, title, anchor, container, onClose, children }: S
   } else if (spec.type === "popover") {
     const Popover = control("Popover");
     drawn = (
-      <Popover open anchor={anchor.current} side={spec.side ?? "bottom"} align={spec.align} labelledBy={id} attributes={attributes(spec)} onOpenChange={closing}>
+      <Popover open anchor={anchor.current} side={spec.side ?? "bottom"} align={spec.align} labelledBy={labelledBy} attributes={attributes(spec)} onOpenChange={closing}>
         {header}
         {bodyPart}
       </Popover>
     );
   } else {
     const placed = (
-      <InPage spec={spec} title={title} onClose={onClose}>
+      <InPage spec={spec} labelledBy={labelledBy} onClose={onClose}>
+        {header}
         {bodyPart}
       </InPage>
     );
@@ -221,23 +231,31 @@ export function Surface({ spec, title, anchor, container, onClose, children }: S
   );
 }
 
-/** The header of a surface no primitive names. */
-function Placed({ title, id, children }: { title: string; id: string; children: ReactNode }) {
-  return (
-    <>
-      <div data-telo-part="surface-header">
-        <h2 data-telo-part="surface-title" id={id}>
-          {title}
-        </h2>
-      </div>
-      {children}
-    </>
-  );
+/**
+ * The id a surface is named by: `own`, its heading's or the one holding its
+ * title out of sight — or, where it draws no heading, that of the first title
+ * drawn in its body, followed as tabs, folds and conditions change it.
+ */
+function useBodyTitle(body: HTMLElement, heading: boolean, own: string): string {
+  const [written, setWritten] = useState<string>();
+  const given = useRef(0);
+  useLayoutEffect(() => {
+    if (heading) return;
+    const find = () => {
+      const title = drawnTitle(body);
+      if (title !== undefined && title.id === "") title.id = `${own}-written-${++given.current}`;
+      setWritten(title?.id);
+    };
+    find();
+    const observer = new MutationObserver(find);
+    observer.observe(body, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "style"] });
+    return () => observer.disconnect();
+  }, [body, heading, own]);
+  return heading ? own : (written ?? own);
 }
 
 /** A surface in the page's own flow: in line, or a panel beside the list. */
-function InPage({ spec, title, onClose, children }: { spec: SurfaceSpec; title: string; onClose: () => void; children: ReactNode }) {
-  const id = useId();
+function InPage({ spec, labelledBy, onClose, children }: { spec: SurfaceSpec; labelledBy: string; onClose: () => void; children: ReactNode }) {
   const element = useRef<HTMLElement>(null);
   const escapes = spec.dismiss?.escape === true;
   const close = useRef(onClose);
@@ -257,10 +275,8 @@ function InPage({ spec, title, onClose, children }: { spec: SurfaceSpec; title: 
     return () => section.removeEventListener("keydown", escape);
   }, [escapes]);
   return (
-    <section {...attributes(spec)} data-telo-part="surface" ref={element} tabIndex={-1} aria-labelledby={id}>
-      <Placed title={title} id={id}>
-        {children}
-      </Placed>
+    <section {...attributes(spec)} data-telo-part="surface" ref={element} tabIndex={-1} aria-labelledby={labelledBy}>
+      {children}
       {spec.dismiss?.closeButton && <CloseButton onClose={onClose} />}
     </section>
   );

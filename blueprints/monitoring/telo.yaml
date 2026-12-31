@@ -376,6 +376,7 @@ router:
       path: /alerts
       title: Alerts
       children:
+        - { kind: Ui.Text, text: Alerts, style: title }
         - { kind: AlertingUi.Admin, basePath: /api/alerting }
     - kind: Ui.Page
       metadata: { name: metricsPage }
@@ -383,12 +384,14 @@ router:
       title: Metrics
       query: { from: { type: string, format: date-time }, to: { type: string, format: date-time } }
       children:
+        - { kind: Ui.Text, text: Metrics, style: title }
         - { kind: MetricsUi.Explorer, basePath: /api/metrics }
     - kind: Ui.Page
       metadata: { name: rulesPage }
       path: /rules
       title: Rules
       children:
+        - { kind: Ui.Text, text: Rules, style: title }
         - kind: AlertRulesUi.Admin
           api: !ref rulesApi
           basePath: /api/rules

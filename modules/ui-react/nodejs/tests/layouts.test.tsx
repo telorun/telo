@@ -131,7 +131,7 @@ describe("a card layout", () => {
     await rendered.click(rendered.parts("row-edit")[0]);
     await rendered.enter(rendered.part("input"), "Still typing");
     await rendered.setNarrow(true);
-    expect(rendered.parts("card")).toHaveLength(2);
+    expect(rendered.parts("card-item")).toHaveLength(2);
     expect(rendered.part("cards-layout").getAttribute("data-size")).toBe("sm");
     expect((rendered.part("input") as HTMLInputElement).value).toBe("Still typing");
     expect(lists(rendered)).toHaveLength(1);
@@ -321,7 +321,7 @@ describe("a listing's record press", () => {
   });
 
   it("is placed by a component layout, which reports onOpen to run it", async () => {
-    const strip = { type: "component", module: { digest: "c".repeat(64), name: "layouts.js" }, export: "RecordStrip", abi: "ui_react_layouts-2", external: ["react"], stylesheets: [], props: { title: { value: "Tasks" } }, reads: {} };
+    const strip = { type: "component", module: { digest: "c".repeat(64), name: "layouts.js" }, export: "RecordStrip", abi: "ui_react_layouts-3", external: ["react"], stylesheets: [], props: { title: { value: "Tasks" } }, reads: {} };
     const listing = (more: Record<string, unknown>) => listOf({ layout: strip, ...more });
     rendered = await render({
       path: "/",
@@ -339,7 +339,7 @@ describe("a listing's record press", () => {
 
 describe("a component layout", () => {
   it("is given the records with their bound props, and reads the next page on the end it reports", async () => {
-    const strip = { type: "component", module: { digest: "c".repeat(64), name: "layouts.js" }, export: "RecordStrip", abi: "ui_react_layouts-2", external: ["react"], stylesheets: [], props: { title: { value: "Tasks" }, text: row("text") }, reads: {} };
+    const strip = { type: "component", module: { digest: "c".repeat(64), name: "layouts.js" }, export: "RecordStrip", abi: "ui_react_layouts-3", external: ["react"], stylesheets: [], props: { title: { value: "Tasks" }, text: row("text") }, reads: {} };
     rendered = await render({
       path: "/",
       loadModule: async () => fixtureLayouts,
@@ -353,7 +353,7 @@ describe("a component layout", () => {
   });
 
   it("is replaced by `value-error` where a prop it holds fixed fails, and lacks that prop for a record it fails over", async () => {
-    const strip = (props: Record<string, unknown>) => ({ type: "component", module: { digest: "c".repeat(64), name: "layouts.js" }, export: "RecordStrip", abi: "ui_react_layouts-2", external: ["react"], stylesheets: [], props, reads: {} });
+    const strip = (props: Record<string, unknown>) => ({ type: "component", module: { digest: "c".repeat(64), name: "layouts.js" }, export: "RecordStrip", abi: "ui_react_layouts-3", external: ["react"], stylesheets: [], props, reads: {} });
     const show = (props: Record<string, unknown>) =>
       render({ path: "/", loadModule: async () => fixtureLayouts, collections: { "/api/todos": todos }, pages: { "/": { title: "Todos", children: [listOf({ layout: strip(props) })] as never } } });
     rendered = await show({ title: expressionOf("1 / 0") });

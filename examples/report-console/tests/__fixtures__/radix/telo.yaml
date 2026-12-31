@@ -528,7 +528,7 @@ router:
                             - kind: Ui.Text
                               text: Time was logged, but no file was produced.
                               visible: !cel "size(result.files) == 0 && result.projectsInPeriod >= 1"
-                            - kind: Ui.Box
+                            - kind: Ui.Card
                               style: danger
                               visible: !cel "size(result.unpriced) > 0"
                               children:
@@ -538,7 +538,7 @@ router:
                                   columns:
                                     - content: { kind: Ui.Value, value: !cel "row.person" }
                                     - content: { kind: Ui.Value, value: !cel "row.hours" }
-                            - kind: Ui.Box
+                            - kind: Ui.Card
                               style: danger
                               visible: !cel "size(result.unassigned) > 0"
                               children:
@@ -548,7 +548,7 @@ router:
                                   columns:
                                     - content: { kind: Ui.Value, value: !cel "row.task" }
                                     - content: { kind: Ui.Value, value: !cel "row.hours" }
-                            - kind: Ui.Box
+                            - kind: Ui.Card
                               style: danger
                               visible: !cel "size(result.noCurrency) > 0"
                               children:

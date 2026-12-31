@@ -85,6 +85,7 @@ metadata: { name: newTaskPage }
 path: /tasks/new
 title: New task
 children:
+  - { kind: Ui.Text, text: New task, style: title }
   - kind: Ui.Form
     model: !ref Task
     record: { source: !ref tasksSource }
@@ -94,6 +95,7 @@ metadata: { name: taskPage }
 path: /tasks/{id}
 title: Task
 children:
+  - { kind: Ui.Text, text: Task, style: title }
   - kind: Ui.QueryView
     query:
       kind: Ui.Query
@@ -174,7 +176,7 @@ mounts:
             path: /
             title: Tasks
             children:
-              - { kind: CrudUi.Admin, source: !ref tasksSource }
+              - { kind: CrudUi.Admin, source: !ref tasksSource, delete: true }
           # The declaration under Presentation in `docs/admin.md`.
           - kind: Ui.Page
             path: /shown
@@ -194,6 +196,7 @@ mounts:
                     page: !ref taskPage
                     pathParams: { id: !cel "row.id" }
                     surface: { kind: Ui.Panel, address: { name: task } }
+                delete: true
                 paging: more
                 layout:
                   kind: Ui.TableLayout
@@ -211,6 +214,7 @@ mounts:
               - kind: CrudUi.Admin
                 source: !ref tasksSource
                 create: { to: { kind: Ui.OpenPage, page: !ref newTaskPage } }
+                delete: true
           - kind: Ui.Page
             path: /all
             title: Tasks
@@ -232,6 +236,7 @@ mounts:
                     pathParams: { id: !cel "row.id" }
                     surface: { kind: Ui.Panel, side: start, address: { name: task } }
                   label: Open task
+                delete: true
   - path: /written
     mount:
       kind: UiReact.App

@@ -503,6 +503,11 @@ texts:
   - { text: "Layouts", translation: "लेआउट" }
   - { text: "As cards, or a list on a narrow screen", translation: "कार्ड के रूप में, या सँकरी स्क्रीन पर सूची" }
   - { text: "The posts as cards, loading more as you reach the end. Below the breakpoint the same listing is a list: a layout says how records are drawn, and everything else is the listing's own.", translation: "पोस्ट कार्ड के रूप में, जो अंत तक पहुँचने पर और लोड करते हैं। ब्रेकपॉइंट से नीचे वही लिस्टिंग एक सूची होती है: लेआउट बताता है कि रिकॉर्ड कैसे बनते हैं, और बाकी सब लिस्टिंग का अपना होता है।" }
+  - { text: "Figures in cards", translation: "कार्ड में आँकड़े" }
+  - { text: "A card frames a section or a figure. Its label is a text inside it, and pressing a card can open a page.", translation: "कार्ड किसी खंड या आँकड़े को फ़्रेम करता है। उसका लेबल उसके भीतर का एक टेक्स्ट है, और कार्ड दबाने पर एक पेज खुल सकता है।" }
+  - { text: "Projects running", translation: "चालू परियोजनाएँ" }
+  - { text: "Three", translation: "तीन" }
+  - { text: "Open the tasks", translation: "कार्य खोलें" }
   - { text: "On a grid of twelve columns", translation: "बारह स्तंभों की ग्रिड पर" }
   - { text: "Each cell says how many of the twelve columns it takes. Below the breakpoint a cell takes the whole row, unless it says how many columns it keeps there.", translation: "हर सेल बताता है कि वह बारह में से कितने स्तंभ लेता है। ब्रेकपॉइंट से नीचे सेल पूरी पंक्ति लेता है, जब तक वह यह न बताए कि वहाँ वह कितने स्तंभ रखता है।" }
   - { text: "Two thirds of a row", translation: "पंक्ति का दो तिहाई" }

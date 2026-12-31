@@ -36,6 +36,7 @@ import abi from "./contract/abi.json" with { type: "json" };
 import layoutsContract from "./contract/layouts.json" with { type: "json" };
 import { AssetStore, entryAssets, sha256Hex, type AssetRef } from "./asset-store.js";
 import { CONTROL_MECHANICS, mechanicsFileName } from "./browser/controls/mechanics.js";
+import { SPACING_CSS } from "./browser/spacing.js";
 import { matchPage } from "./browser/page-route.js";
 import { HostedNodes, type SpecNode } from "./component-abi.js";
 import { holdsCurrent, servedDocument, SPEC_VERSION } from "./documents.js";
@@ -334,7 +335,8 @@ export class UiReactApp {
       tokens.set(instance, tokensSheet(provided, "tokens.css", this.owner, (css) => launched.tokens.set(instance, css)));
     }
 
-    const leading = [...stylesheets[RENDERER].map(urlOf), ...setSheets, ...themeSheets];
+    const spacing = urlOf(store.addBytes("spacing.css", "text/css", Buffer.from(SPACING_CSS)));
+    const leading = [...stylesheets[RENDERER].map(urlOf), spacing, ...setSheets, ...themeSheets];
     const trailing: string[] = [];
     for (const file of this.resource.stylesheets ?? []) {
       const bytes = await store.bytesOf(file);

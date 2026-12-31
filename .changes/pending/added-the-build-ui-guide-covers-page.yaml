@@ -1,0 +1,4 @@
+units:
+  apps/hub: Added
+body: "The `build-ui` guide covers page titles, `Ui.Card`, `style: stat`, an overview
+  page, what is drawn without being written, and `delete` on `CrudUi.Admin`."

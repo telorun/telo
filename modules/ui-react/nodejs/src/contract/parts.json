@@ -5,7 +5,7 @@
       "layout", "main", "page", "footer", "footer-content", "tab-bar"
     ],
     "structure": [
-      "box", "stack", "columns", "column", "grid", "grid-cell", "text", "badge", "link", "image", "svg", "value", "time", "list",
+      "box", "stack", "card", "columns", "column", "grid", "grid-cell", "text", "badge", "link", "image", "svg", "value", "time", "list",
       "list-heading", "list-empty", "query", "query-stale", "fragment", "bar", "bar-start", "bar-center", "bar-end", "command", "button", "press"
     ],
     "markdown": [
@@ -56,7 +56,7 @@
       "table-sort", "table-cell", "table-detail"
     ],
     "list-layout": ["list-layout", "list-item"],
-    "cards-layout": ["cards-layout", "card"],
+    "cards-layout": ["cards-layout", "card-item"],
     "board-layout": ["board-layout", "board-column", "board-heading", "board-cards", "board-card"],
     "calendar-layout": [
       "calendar-layout", "calendar-header", "calendar-prev", "calendar-title", "calendar-next", "calendar-period",
@@ -146,13 +146,13 @@
     "data-fill": {
       "values": ["true"],
       "on": [
-        "app", "layout", "main", "page", "box", "stack", "columns", "grid", "grid-cell", "text", "badge", "link", "image", "svg", "value", "time", "list", "bar",
+        "app", "layout", "main", "page", "box", "stack", "card", "columns", "grid", "grid-cell", "text", "badge", "link", "image", "svg", "value", "time", "list", "bar",
         "command", "button", "query", "fragment", "chart", "listing", "form", "filters", "component", "chat", "split", "aside", "split-content",
         "markdown", "navigation", "tabs", "tab-panel", "collapsible"
       ]
     },
     "data-record": { "values": ["true"], "on": ["link"] },
-    "data-selected": { "values": ["true"], "on": ["table-row", "list-item", "card", "board-card", "calendar-event", "timeline-bar", "tree-item"] },
+    "data-selected": { "values": ["true"], "on": ["table-row", "list-item", "card-item", "board-card", "calendar-event", "timeline-bar", "tree-item"] },
     "data-display": { "values": ["inline", "menu"], "on": ["row-actions"] },
     "data-align": { "values": ["start", "center", "end"], "on": ["surface", "markdown-table-header-cell", "markdown-table-cell", "table-header-cell", "table-cell", "toaster"] },
     "data-modal": { "values": ["true", "false"], "on": ["surface"] },
@@ -182,14 +182,15 @@
     { "part": "filters", "properties": ["display", "grid-template-columns"], "because": "a bar placed aside sits beside what it filters" },
     { "part": "surface-body", "properties": ["overflow-y", "min-height"], "because": "a surface's body scrolls while its header stays" },
     { "part": "form-actions", "properties": ["position", "bottom"], "because": "a form's actions stay at its surface's bottom edge" },
-    { "part": "table-frame", "properties": ["overflow-x"], "because": "a grid wider than its table scrolls in its frame" },
+    { "part": "table-frame", "properties": ["overflow-x", "overflow-y"], "because": "a grid wider than its table scrolls in its frame, and never up and down" },
     { "part": "fragment", "properties": ["display"], "because": "the nodes a fragment answers stand in the room it is in" },
     { "part": "chart-frame", "properties": ["position", "overflow"], "because": "a chart is laid out for the room its frame has, and its picture and tooltip are placed in it" },
     { "part": "chart-picture", "properties": ["position", "top", "left", "touch-action"], "because": "the picture lies over the canvas of a dense chart, and takes the gestures along the axis it brushes" },
     { "part": "chart-tooltip", "properties": ["position", "top", "left", "pointer-events"], "because": "the tooltip stands at the value read and never under the pointer" },
     { "part": "chart-table", "properties": ["overflow"], "because": "a chart's table scrolls in its own frame" },
-    { "part": "markdown-table-frame", "properties": ["overflow-x"], "because": "a table wider than the text scrolls in its frame" },
-    { "part": "markdown-code-pre", "properties": ["overflow-x"], "because": "a long line of code scrolls in its block, not the page" },
+    { "part": "markdown-table-frame", "properties": ["overflow-x", "overflow-y"], "because": "a table wider than the text scrolls in its frame, and never up and down" },
+    { "part": "markdown-code-pre", "properties": ["overflow-x", "overflow-y"], "because": "a long line of code scrolls in its block, not the page, and never up and down" },
+    { "part": "board-layout", "properties": ["overflow-x", "overflow-y"], "because": "columns wider than their board scroll in it, and never up and down" },
     { "part": "markdown-code-header", "properties": ["display"], "because": "a block's language and its copy control share one row" },
     { "part": "grid", "properties": ["display", "grid-template-columns", "grid-auto-flow", "column-gap", "align-items"], "because": "a grid's twelve tracks are filled in order, and its column gap never overflows a narrow grid" },
     { "part": "grid-cell", "properties": ["grid-column", "align-self", "order"], "because": "a cell takes the columns it is given, where it is written, at its row's height" },

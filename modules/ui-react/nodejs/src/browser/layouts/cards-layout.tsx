@@ -3,7 +3,7 @@ import { Empty, LevelEnd, LevelState, RecordEntry, SortControl, Windowed } from 
 
 /** Records as a grid of cards, each drawn with its content; `size` sets how wide a card is. */
 export function CardsLayout(props: LayoutProps) {
-  const draw = (record: LayoutRecord) => <RecordEntry key={record.key} part="card" record={record} />;
+  const draw = (record: LayoutRecord) => <RecordEntry key={record.key} part="card-item" record={record} />;
   return (
     <>
       <SortControl size={props.size} sort={props.sort} onSortChange={props.onSortChange} />

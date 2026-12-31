@@ -210,6 +210,7 @@ turns what it produces into a web application.
 | [`Ui.Defaults`](docs/defaults.md) | What an application sets for the presentation members an element leaves out: the application-wide control step and one entry per element. |
 | [`Ui.Element`](docs/elements.md) | The contract of anything that can stand in a node tree, from this module or another. |
 | [`Ui.Placement`](docs/elements.md#placing-an-element-uiplacement) | Places an element under a style, a condition or `fill` it does not take itself. |
+| [`Ui.Card`](docs/nodes.md#cards) | A padded, framed section: a KPI tile, a panel, a form with its heading, pressed as a whole where it says so. |
 | [`Ui.Box`, `Ui.Stack`, `Ui.Columns`, `Ui.Grid`, `Ui.Bar`, `Ui.Tabs`, `Ui.Collapsible`](docs/nodes.md) | Layout: a group, its children one under another or side by side, [cells of a twelve-column grid](docs/nodes.md#grid), a bar of three regions, content under tabs, [content under a title that folds it](docs/nodes.md#collapsible-content). |
 | [`Ui.Text`, `Ui.Badge`, `Ui.Link`, `Ui.Menu`, `Ui.Image`, `Ui.Svg`, `Ui.Markdown`](docs/nodes.md) | Content written in the manifest or read as Markdown. |
 | [`Ui.Value`, `Ui.Time`, `Ui.List`, `Ui.QueryView`](docs/nodes.md#values-and-lists) | Data on the page: one value, a date or a time, the rows of a list, and the answer of a query the others read. |
@@ -295,5 +296,6 @@ metadata: { name: newTodoPage }
 path: /todos/new
 title: New task
 children:
+  - { kind: Ui.Text, text: New task, style: title }
   - { kind: Ui.Form, model: !ref TodoInput, record: { source: !ref todosSource } }
 ```

@@ -16,14 +16,14 @@ describe("a listing's components", () => {
     const hosted = { abis: ["ui_react-1"], layoutAbis: [layouts.generation], specifiers: ["react"] };
     const strip = (abi: string) => ({ ...component("RecordStrip"), abi, reads: {} });
     const reported: string[] = [];
-    const refused = ["ui_react-1", "ui_react_layouts-1"].map((abi) => withUnhostedComponentsReplaced(listingNode({ layout: strip(abi) }), hosted, (error) => reported.push(error.code)));
-    const kept = withUnhostedComponentsReplaced(listingNode({ compact: strip("ui_react_layouts-2") }), hosted, (error) => reported.push(error.code));
+    const refused = ["ui_react-1", "ui_react_layouts-2"].map((abi) => withUnhostedComponentsReplaced(listingNode({ layout: strip(abi) }), hosted, (error) => reported.push(error.code)));
+    const kept = withUnhostedComponentsReplaced(listingNode({ compact: strip("ui_react_layouts-3") }), hosted, (error) => reported.push(error.code));
     expect(refused.map((node) => [node.type, node.code])).toEqual([
       ["error", "ERR_UI_COMPONENT_ABI_UNSUPPORTED"],
       ["error", "ERR_UI_COMPONENT_ABI_UNSUPPORTED"],
     ]);
-    expect(refused[1].message).toBe("The component 'RecordStrip' is built for ABI 'ui_react_layouts-1'; this application hosts 'ui_react_layouts-2' for a listing layout.");
-    expect([kept.type, kept.compact.abi]).toEqual(["listing", "ui_react_layouts-2"]);
+    expect(refused[1].message).toBe("The component 'RecordStrip' is built for ABI 'ui_react_layouts-2'; this application hosts 'ui_react_layouts-3' for a listing layout.");
+    expect([kept.type, kept.compact.abi]).toEqual(["listing", "ui_react_layouts-3"]);
     expect(reported).toEqual(["ERR_UI_COMPONENT_ABI_UNSUPPORTED", "ERR_UI_COMPONENT_ABI_UNSUPPORTED"]);
   });
 });

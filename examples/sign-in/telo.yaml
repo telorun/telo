@@ -571,6 +571,7 @@ router:
       width: contained
       title: New note
       children:
+        - { kind: Ui.Text, text: New note, style: title }
         - kind: Ui.Form
           model: !ref NoteText
           record: { source: !ref notesSource }
@@ -581,6 +582,7 @@ router:
       width: contained
       title: Note
       children:
+        - { kind: Ui.Text, text: Note, style: title }
         - kind: Ui.QueryView
           query:
             kind: Ui.Query

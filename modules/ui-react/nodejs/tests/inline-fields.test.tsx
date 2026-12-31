@@ -161,7 +161,7 @@ describe("an inline field whose write is refused", () => {
 describe("inline fields in a record", () => {
   it("draw in row-fields before the row actions, outside the menu the actions fold into", async () => {
     rendered = await show([record({ type: "cards", size: "md", fields: [field("isDone", "Done")] }, { rowActionsDisplay: "menu", edit: pressOpening("edit") })]);
-    const card = rendered.parts("card")[0];
+    const card = rendered.parts("card-item")[0];
     const parts = [...card.querySelectorAll('[data-telo-part="row-fields"], [data-telo-part="row-actions"]')].map((each) => each.getAttribute("data-telo-part"));
     expect([parts, card.querySelector('[data-telo-part="row-actions"] [data-telo-part="row-field"]')]).toEqual([["row-fields", "row-actions"], null]);
     expect(card.querySelectorAll('[data-telo-part="row-fields"] [role="checkbox"]')).toHaveLength(1);

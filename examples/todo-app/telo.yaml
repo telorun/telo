@@ -143,6 +143,7 @@ router:
         - { kind: Ui.Text, text: Todos, style: title }
         - kind: CrudUi.Admin
           source: !ref todosSource
+          delete: true
           # The bar shows only the filters chosen, as chips, kept in the address
           # and the browser.
           filters:
@@ -200,6 +201,7 @@ router:
       width: contained
       title: New todo
       children:
+        - { kind: Ui.Text, text: New todo, style: title }
         - kind: Ui.Form
           model: !ref NewTodo
           record: { source: !ref todosSource }
@@ -211,6 +213,7 @@ router:
       width: contained
       title: Todo
       children:
+        - { kind: Ui.Text, text: Todo, style: title }
         - kind: Ui.QueryView
           query:
             kind: Ui.Query

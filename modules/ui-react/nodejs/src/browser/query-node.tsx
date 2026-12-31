@@ -140,7 +140,7 @@ export function QueryNode({ node }: { node: SpecNode }) {
     <div data-telo-part="query" data-state={status} data-fill={fillAttribute(node)} data-style={styleAttribute(node.style)}>
       <ResponseWatchContext.Provider value={inside}>
         {data !== undefined && (
-          <div style={{ display: withdrawn ? "none" : "contents" }}>
+          <div hidden={withdrawn} style={{ display: withdrawn ? "none" : "contents" }}>
             <VisibleContext.Provider value={visible && !withdrawn}>
               <RootsContext.Provider value={contentRoots}>
                 <DrawnQueryContext.Provider value={drawnQuery}>

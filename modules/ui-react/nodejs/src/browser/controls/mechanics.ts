@@ -185,7 +185,7 @@ export const CONTROL_MECHANICS: Readonly<Partial<Record<ControlName, string>>> =
   Tabs: layer([
     "/* The tabs in a row above the chosen tab's panel. */",
     '[data-telo-part="tabs"] { display: flex; flex-direction: column; min-width: 0; }',
-    '[data-telo-part="tab-list"] { display: flex; flex-wrap: nowrap; align-items: stretch; overflow-x: auto; }',
+    '[data-telo-part="tab-list"] { display: flex; flex-wrap: nowrap; align-items: stretch; overflow-x: auto; overflow-y: hidden; }',
     '[data-telo-part="tab"] { flex: none; white-space: nowrap; }',
     '[data-telo-part="tab-panel"] { min-width: 0; }',
     "/* Filling, the shown panel passes the room on to what it holds. */",

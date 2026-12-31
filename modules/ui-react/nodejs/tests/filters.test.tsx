@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadFixtureComponents, render, type Rendered } from "./harness.js";
+import { loadFixtureComponents, render, wireText, type Rendered } from "./harness.js";
 import { dialogSurface, display, filterField, filtersNode, listingNode, pressOpening, recordPages, todos, todoSchema } from "./spec-nodes.js";
 
 let rendered: Rendered | undefined;
@@ -223,21 +223,45 @@ describe("a filter bar", () => {
     expect(drawn()).toEqual([]);
   });
 
-  it("draws the listing's `create` in the row of a folded bar, and still in the listing elsewhere", async () => {
-    const drawnIn = (r: Rendered) => r.part("listing-toolbar").parentElement!.getAttribute("data-telo-part");
-    const folded = { placement: { type: "collapsible", ...display, open: false }, fields: [done()] };
-    rendered = await show(folded);
-    expect([drawnIn(rendered), rendered.parts("listing-toolbar").length]).toEqual(["filters", 1]);
-    rendered.unmount();
-    rendered = await show({ placement: above(), fields: [done()] });
-    expect(drawnIn(rendered)).toBe("listing");
-    rendered.unmount();
-    rendered = await show(folded, { table: { visible: { value: true } } });
-    expect(drawnIn(rendered)).toBe("listing");
+  it.each([
+    ["above", above(), "filters-bar"],
+    ["a search box", { type: "searchBox", placeholder: wireText("Search") }, "filters-bar"],
+    ["a collapsible", { type: "collapsible", ...display, open: false }, "filters"],
+    ["an overlay", overlay(), "filters"],
+    ["an aside", { type: "aside", side: "start", ...display }, "listing"],
+  ])("puts the listing's `create` last in the row holding Reset under %s placement", async (_, placement, row) => {
+    rendered = await show({ placement, fields: [done()] });
+    const toolbar = rendered.part("listing-toolbar");
+    expect([toolbar.parentElement!.getAttribute("data-telo-part"), rendered.parts("listing-toolbar").length]).toEqual([row, 1]);
+    if (row !== "listing") {
+      expect(rendered.part("filters-reset").parentElement).toBe(toolbar.parentElement);
+      expect(toolbar.previousElementSibling).toBe(rendered.part("filters-reset"));
+    }
   });
 
-  it("places a panel its listing's `create` opens from a folded bar beside the listing", async () => {
-    rendered = await show({ placement: { type: "collapsible", ...display, open: false }, fields: [done()] }, { table: { create: pressOpening("create", panel("todo")) } });
+  it("moves `create` where nothing folds, and in a filling bar only where it does not fold; content under a condition keeps it", async () => {
+    const drawnIn = () => rendered!.part("listing-toolbar").parentElement!.getAttribute("data-telo-part");
+    const collapsible = { type: "collapsible", ...display, open: false };
+    const drawn = async (bar: Record<string, unknown>, table: Record<string, unknown> = {}) => {
+      rendered?.unmount();
+      rendered = await show({ fields: [done()], ...bar }, { table });
+      return drawnIn();
+    };
+    expect(await drawn({ placement: collapsible, fields: [done({ pinned: true })] })).toBe("filters");
+    expect(await drawn({ placement: above(), fill: true })).toBe("filters-bar");
+    expect(await drawn({ placement: collapsible, fill: true })).toBe("listing");
+    expect(await drawn({ placement: above() }, { visible: { value: true } })).toBe("listing");
+    // The placement drawn decides: `compact` below the breakpoint.
+    rendered?.unmount();
+    rendered = await show({ placement: { type: "aside", side: "start", ...display, compact: collapsible }, fields: [done()] }, { narrow: true });
+    expect(drawnIn()).toBe("filters");
+  });
+
+  it.each([
+    ["a folded bar", { type: "collapsible", ...display, open: false }],
+    ["the bar above", above()],
+  ])("places a panel its listing's `create` opens from %s beside the listing", async (_, placement) => {
+    rendered = await show({ placement, fields: [done()] }, { table: { create: pressOpening("create", panel("todo")) } });
     await rendered.click(rendered.part("listing-create"));
     const opened = rendered.parts("surface").find((part) => part.getAttribute("data-surface") === "panel")!;
     expect(opened.parentElement!.getAttribute("data-telo-part")).toBe("listing");

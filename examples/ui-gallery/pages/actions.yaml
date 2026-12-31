@@ -620,4 +620,5 @@ metadata: { name: actionsScreen }
 path: /actions
 title: Actions
 children:
+  - { kind: Ui.Text, text: Actions, style: title }
   - !ref actionsPage

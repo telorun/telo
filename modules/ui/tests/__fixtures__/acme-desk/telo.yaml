@@ -21,7 +21,7 @@ exports:
     - specifier: "@acme/wall"
       path: ./browser/wall.js
       source: ./src/wall.js
-      abi: ui_react_layouts-2
+      abi: ui_react_layouts-3
       external: [react]
       exports: [TileWall]
 ---

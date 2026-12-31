@@ -44,7 +44,7 @@ steps:
     invoke: { kind: HttpClient.Request, client: !ref browser, url: "/sidebar/_telo/ui/page?path=/sizes" }
 
   - name: rows
-    value: !cel "steps.page.result.body.children[0].children"
+    value: !cel "steps.page.result.body.children[1].children"
 
   # Each step's row holds a button, badge, menu and tabs, then a form and a filter bar over a listing.
   - name: verifySteps
@@ -53,7 +53,7 @@ steps:
       actual:
         title: !cel "steps.page.result.body.title"
         width: !cel "steps.page.result.body.width"
-        sidebarButtons: !cel "steps.sidebarPage.result.body.children[0].children.filter(n, n.type == 'columns').map(c, c.children[0].button.size)"
+        sidebarButtons: !cel "steps.sidebarPage.result.body.children[1].children.filter(n, n.type == 'columns').map(c, c.children[0].button.size)"
         sidebarWidth: !cel "steps.sidebarPage.result.body.width"
         nodes: !cel "steps.rows.result.filter(n, n.type == 'columns').map(c, c.children.map(n, n.type))"
         buttons: !cel "steps.rows.result.filter(n, n.type == 'columns').map(c, c.children[0].button.size)"

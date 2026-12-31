@@ -6128,7 +6128,7 @@ Where to start:
     `Ui.Listing`, `Ui.Form`, …) — is a `Telo.Component`: name it only where a
     `ui` or renderer slot holds it, never at a step, a target or a route. A
     node is a kind too: the nodes of a page, a layout region, a tab, a query
-    view or a list cell are **elements** — `Ui.Text`, `Ui.Box`, `Ui.Stack`,
+    view or a list cell are **elements** — `Ui.Text`, `Ui.Box`, `Ui.Stack`, `Ui.Card`,
     `Ui.Columns`, `Ui.Grid`, `Ui.Collapsible`, `Ui.Badge`, `Ui.Link`, `Ui.Menu`, `Ui.Tabs`, `Ui.Image`,
     `Ui.Svg`, `Ui.Value`, `Ui.Time`, `Ui.Markdown`, `Ui.List`, `Ui.Button`,
     `Ui.Bar`, `Ui.CommandButton`, `Ui.QueryView`, a `Ui.Listing`, a `Ui.Form`,
@@ -6142,7 +6142,15 @@ Where to start:
     `compactColumns` is the span on a narrow page); a condition or `fill` goes
     on a cell's `content`, and a grid takes no `press`. `Ui.Collapsible { text,
     children, open? }` folds content, folded at start unless `open`, and folded
-    content is not read. An element reads every root bound where
+    content is not read. `Ui.Card { children, press? }` is a padded, framed
+    section on the surface colour (a KPI tile, a panel); it has no `title` or
+    `footer` — a heading is a `Ui.Text`, a header row a `Ui.Bar` — and a listing
+    directly in it drops its own frame. A KPI's figure is `style: stat`, one
+    large number with tabular numerals, never `heading`: `Ui.Text`, `Ui.Value`
+    and `Ui.Time` alone take it (`Ui.TextStyle`), anywhere else it is
+    `SCHEMA_VIOLATION`; a muted text before or after is its label or note, and
+    live figures stand in one `Ui.QueryView` around the cards. `Ui.Box` is a
+    plain group with no padding. An element reads every root bound where
     it is placed (`data`, `row`, `params`, …) with nothing declared
     (`x-telo-context-from-referrer: "*"` on `Ui.Element`), so a library exports a
     KIND, never an instance, where an element reads such a root. An element kind
@@ -6162,7 +6170,7 @@ Where to start:
     `ERR_UI_DELIVERY_DEFERRED`.
   - `ui` is the vocabulary of a screen, with no browser code in it:
     `Ui.Listing` (the records of a collection, paged and sortable, with create
-    and edit presses and delete), `Ui.Form` (an object property is entered by a
+    and edit presses, and a confirmed delete only where `delete` is written), `Ui.Form` (an object property is entered by a
     `Ui.ObjectField` as a nested record over its own `model` and `fields`, a list or a map of records by a `Ui.RepeaterField` (`model` the row shape, `fields`, `groups` as on an object field; rows added, removed and moved, a map's rows also entering a key checked against `propertyNames`, each row sent whole with the members no nested field enters kept as read; a repeater may sit in a row), a map by a `Ui.KeyValueField` as key–value rows, a file or several by a `Ui.FileField` — `display: button | dropzone`, `mediaTypes` (`text/csv`, `image/*`; never `.csv`) and `maxBytes` checked in the browser, one file or a list by the model's property being a byte stream (`x-telo-type: { name: Telo.Stream, of: Telo.Bytes }`) or an array of them, never a `multiple` key; a file dropped anywhere on the window reaches the page's field; a `Ui.Mutation` whose input holds a file is sent as `multipart/form-data` automatically (one part per file, named by the property), a file is never kept in the address or a `state` store and never sits in `pathParams` / `queryParams`, a nested file is `SCHEMA_NOT_SERIALIZABLE`, the route's `maxBodyBytes` and the decoder's limits are set by hand at least as high as the field's), `Ui.Filters` (a filter bar over the listings
     inside it), `Ui.Mutation` (a write declared once — a request to a route — run from a
     button, a row, an annotation, a layout's `move` or a form), `Ui.Query` (a declared read, drawn by `Ui.QueryView`) and `Ui.View` (a
@@ -6187,7 +6195,7 @@ Where to start:
     column's content and `Ui.TableLayout` columns, a relation,
     `Ui.CollectionOptions`, a `Ui.NavigationLink` and each entry of an `onSuccess` effect list; `href` at
     those sites is refused. A region holding several
-    things — a `Ui.Box`, `Ui.Stack` or `Ui.Columns`, a `Ui.Listing`'s records, a
+    things — a `Ui.Box`, `Ui.Stack`, `Ui.Card` or `Ui.Columns`, a `Ui.Listing`'s records, a
     `CrudUi.Admin`'s rows — takes `press: { to, label }`, `label` a required
     text naming it (`{ text: "Open {$title}", values: { title: !cel
     "row.title" } }`); a pressed badge is a `Ui.Box` with `press`, a pressed text
@@ -6302,7 +6310,7 @@ Where to start:
     `Ui.TableLayout` (default), `Ui.ListLayout`, `Ui.CardLayout`,
     `Ui.BoardLayout` (`groups`), `Ui.CalendarLayout` and `Ui.TimelineLayout`
     (`span`), `Ui.TreeLayout` (`parent`), or `Ui.ComponentLayout` for a
-    component of your own (built for `ui_react_layouts-2`); `compact` is the layout below the narrow-screen
+    component of your own (built for `ui_react_layouts-3`); `compact` is the layout below the narrow-screen
     breakpoint, and a layout's `move` (a `Ui.Move`, a call without `label` and `result`) runs when a card,
     event or tree item is dragged. A table's `columns` list property names (read-only) and kinds under
     `Ui.TableColumn`: `Ui.ValueColumn` (`value`, `to?`), `Ui.ComponentColumn` (`cell`) and `Ui.FieldColumn`
@@ -6453,9 +6461,23 @@ Where to start:
     layout is drawn whole where the outer one draws the page. Pages sharing
     chrome stand in one router; a page with other chrome, such as a bare sign-in
     page, stands in a router of its own (a router with no `layout`, or one
-    mounted at `/` beside the chrome's). A page draws only its own children (its
-    `title` is the document title and navigation text, never a heading: put `{
-    kind: Ui.Text, style: title }`, the one `h1`, first). A layout's regions read
+    mounted at `/` beside the chrome's). A page draws only its own children, and **every page writes its
+    title**, form pages included: `{ kind: Ui.Text, text, style: title }`, the
+    one `h1`, first. The page's `title` key is the document title and navigation
+    text and draws no heading at the page's address; an opened surface shows it
+    (else the opener's label) as its title only when the page holds no text of
+    style `title`, so the written one is shown once. `Ui.Navbar.title` is the
+    application's name, never a page's.
+    **Drawn without being written**, with the key that changes each: Save on a
+    form with `record` or `onSubmit` (`onSubmit.label`, or `Ui.Translations`
+    `save`; `autosave` draws none); Cancel on a form in a surface (no key);
+    Reset on every filter bar (no key; a `Ui.Listing` with no `Ui.Filters` has
+    none); the pager and count (`paging`, `show: { count: false }`); the sort
+    control (`sort: { choosable: false }`); the create button's text
+    (`create.label`); filters, fields and columns taken from the model
+    (`fields`, `columns`, `CrudUi.Admin.filters.fields`); a dialog's, drawer's or
+    panel's close button (`dismiss.closeButton: false`); a chat's header with
+    New conversation and export (`header: []`). A layout's regions read
     `request` and withhold `params` / `query`. A `Ui.Pane` is an element
     naming a piece of chrome: it follows the request in a page or layout region
     and is drawn once, with none, inside a composite, whose regions withhold
@@ -6571,6 +6593,7 @@ Where to start:
     path: /tasks/{id}
     title: Task
     children:
+      - { kind: Ui.Text, text: Task, style: title }
       - kind: Ui.QueryView
         query:
           kind: Ui.Query
@@ -6590,6 +6613,7 @@ Where to start:
       title: { type: string, minLength: 1 }
       status: { type: string, enum: [open, done] }
     children:
+      - { kind: Ui.Text, text: New task, style: title }
       - kind: Ui.Form
         model: !ref NewTask
         record: { source: !ref tasksSource }
@@ -6618,7 +6642,8 @@ Where to start:
   - A screen over one SQL table's records is `crud` plus `crud-ui`: one
     `Crud.Collection` shared by `Crud.Api` (the API, `collection:`) and a
     `CrudUi.CollectionSource` (with its `relations`) that `CrudUi.Admin` (the whole screen, with
-    optional `layout`, `compact`, `paging`, `press` — what
+    a confirmed delete only under `delete: true` or `delete: { onSuccess,
+    onFailure }`, and optional `layout`, `compact`, `paging`, `press` — what
     pressing a row does — and `create` / `edit`, each a press to a page you
     write; it generates no form) reads. Hand-build from
     the `ui` kinds when the screen is anything more.

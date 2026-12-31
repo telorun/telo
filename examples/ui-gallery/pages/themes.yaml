@@ -16,21 +16,21 @@ content:
         pages are one set of views, placed by reference from all four, so only the look and the navigation differ.
     - kind: Ui.Columns
       children:
-        - kind: Ui.Box
+        - kind: Ui.Card
           children:
             - { kind: Ui.Text, text: At the root, style: subheading }
             - kind: Ui.Text
               text: >-
                 The built-in look, this example's own stylesheet over it, and a brand chosen for every request:
                 the Acme token set while a cookie asks for it, the theme's own values otherwise.
-        - kind: Ui.Box
+        - kind: Ui.Card
           children:
             - { kind: Ui.Text, text: Under /radix, style: subheading }
             - kind: Ui.Text
               text: >-
                 The Radix theme: its stylesheet and its thirteen controls — the choice lists, dialogs, drawers,
                 popovers, menus and tooltips — with the brand left to the theme.
-        - kind: Ui.Box
+        - kind: Ui.Card
           children:
             - { kind: Ui.Text, text: Under /brand, style: subheading }
             - kind: Ui.Text
@@ -38,7 +38,7 @@ content:
                 A theme of this example's own: Radix's controls under a stylesheet written here, with token values
                 of its own. The application's brand is one token set, which ships the Inter typeface the theme
                 names.
-        - kind: Ui.Box
+        - kind: Ui.Card
           children:
             - { kind: Ui.Text, text: Under /sidebar, style: subheading }
             - kind: Ui.Text
@@ -80,4 +80,5 @@ metadata: { name: themesScreen }
 path: /themes
 title: Themes
 children:
+  - { kind: Ui.Text, text: Themes, style: title }
   - !ref themesPage

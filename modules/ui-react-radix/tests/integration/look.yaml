@@ -1,0 +1,15 @@
+# The Radix theme, measured in Google Chrome.
+kind: Telo.Application
+metadata: { name: UiLookRadix, version: 1.0.0, description: The Radix look holds its spacing, titles, rows and accent. }
+imports: { App: ../../../app, Look: ../../../ui-react/tests/__fixtures__/look/suite }
+targets: [!ref test]
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - { kind: App.Instance, metadata: { name: site }, source: ../__fixtures__/look/telo.yaml, ports: { http: 0 } }
+targets: [!ref site]
+steps:
+  - name: look
+    invoke: !ref Look.check
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.site.status.ports.http }}" }

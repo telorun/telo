@@ -21,7 +21,7 @@ anything is.
 | [`Ui.Chat`](chat.md) | everything the chat draws, its button displays included |
 | [`Ui.Navbar`, `Ui.NavigationColumn`](navigation.md) | the navigation they draw |
 
-A `Ui.Box`, `Ui.Stack`, `Ui.Columns`, `Ui.Bar` or `Ui.QueryView`, a field kind and a plain `Ui.Link`
+A `Ui.Box`, `Ui.Stack`, `Ui.Card`, `Ui.Columns`, `Ui.Bar` or `Ui.QueryView`, a field kind and a plain `Ui.Link`
 take none: they draw no control of their own, and a `size` there is refused
 (`SCHEMA_VIOLATION`). A link drawn as a button takes its step from the button
 display it names.

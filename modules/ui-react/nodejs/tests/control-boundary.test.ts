@@ -6,6 +6,7 @@ import controls from "../src/contract/controls.json" with { type: "json" };
 import contract from "../src/contract/parts.json" with { type: "json" };
 import { CHART_TOKENS } from "../src/browser/chart/chart-surroundings.js";
 import { CONTROL_MECHANICS } from "../src/browser/controls/mechanics.js";
+import { SPACING_CSS } from "../src/browser/spacing.js";
 import { tokenProperty } from "../src/contract/token-property.js";
 
 /** A directory's TypeScript sources, as `/`-separated relative paths on every platform. */
@@ -128,11 +129,12 @@ const controlOnly = new Set(
 );
 
 describe("the base layer", () => {
-  const base = rules(readFileSync(new URL("../src/browser/base.css", import.meta.url), "utf8"), "telo.base");
+  const sheets = [readFileSync(new URL("../src/browser/base.css", import.meta.url), "utf8"), SPACING_CSS];
+  const base = sheets.flatMap((sheet) => rules(sheet, "telo.base"));
 
   it("names no part only a control draws, and no primitive's variable", () => {
     expect(base.flatMap((rule) => named(rule.selector)).filter((part) => controlOnly.has(part))).toEqual([]);
-    expect(readFileSync(new URL("../src/browser/base.css", import.meta.url), "utf8")).not.toContain("--radix-");
+    expect(sheets.join("")).not.toContain("--radix-");
   });
 
   it("declares every reserved property on its part, so the documented layout holds under an empty theme", () => {
@@ -204,6 +206,7 @@ describe("the --telo- custom properties", () => {
     const tokens = new Set(DESIGN_TOKENS.map(tokenProperty));
     const sheets: [string, string][] = [
       ["base.css", readFileSync(new URL("../src/browser/base.css", import.meta.url), "utf8")],
+      ["spacing", SPACING_CSS],
       ...Object.entries(CONTROL_MECHANICS).map(([control, css]) => [`${control} mechanics`, css as string] as [string, string]),
       ["default-theme.css", readFileSync(new URL("../../themes/default/default-theme.css", import.meta.url), "utf8")],
     ];
@@ -214,7 +217,7 @@ describe("the --telo- custom properties", () => {
   });
 
   it("the base layer and a chart's picture read are exactly the tokens the contract says the renderer reads", () => {
-    const base = readFileSync(new URL("../src/browser/base.css", import.meta.url), "utf8");
+    const base = readFileSync(new URL("../src/browser/base.css", import.meta.url), "utf8") + SPACING_CSS;
     const read = new Set([...[...base.matchAll(/var\((--telo-[\w-]+)/g)].map(([, property]) => property), ...CHART_TOKENS.map(tokenProperty)]);
     expect([...read].sort()).toEqual(contract.rendererTokens.map(tokenProperty).sort());
   });

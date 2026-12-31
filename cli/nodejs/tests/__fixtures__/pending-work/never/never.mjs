@@ -27,3 +27,16 @@ export const abandon = {
     };
   },
 };
+
+// Holds the application open with nothing else pending, as a server on a socket the kernel
+// holds does, and lets go from a timer that keeps no process alive.
+export const hold = {
+  async create(resource, ctx) {
+    return {
+      async run() {
+        const release = ctx.acquireHold("held open");
+        ctx.clock.schedule(200, release, { background: true });
+      },
+    };
+  },
+};

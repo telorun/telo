@@ -247,7 +247,7 @@ mounts:
 
 ## On a page of your own
 
-`DashboardUi.View` places one dashboard among other content. Give the page `width: full` where the grid should take the whole window:
+`DashboardUi.View` places one dashboard among other content. It draws the dashboard's title as the page's title (a `Ui.Text` of style `title`), so a page holding one writes none of its own. Give the page `width: full` where the grid should take the whole window:
 
 ```yaml
 kind: Ui.Page

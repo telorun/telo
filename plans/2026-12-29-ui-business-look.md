@@ -1,5 +1,5 @@
 ---
-status: draft
+status: done
 priority: high
 depends-on: []
 packages: [modules/ui, modules/ui-react, modules/ui-react-radix, modules/ui-react-conformance, modules/crud-ui, examples, starters, apps/hub, docs]
@@ -37,6 +37,10 @@ None.
 **Added**
 
 - `Ui.Card`: an element drawing a padded, framed section: `children` (required), `press`, `style`, `when`, `visible`, `fill`.
+- `stat` in `style` of `Ui.Text`, `Ui.Value` and `Ui.Time`: one large figure, such as a KPI.
+- `Ui.TextStyle`: the named shape those three take: the names every `style` takes, and `stat`.
+- `spacing.css`: a stylesheet every application serves after `renderer.css`, holding the spacing rules.
+- `--ui-react-flow-gap`, `--ui-react-heading-above`, `--ui-react-heading-below`, `--ui-react-subtitle-above`, `--ui-react-block-above`: the measures a theme gives the renderer's spacing rules.
 - `delete` on `CrudUi.Admin`: whether each record offers a confirmed delete, in the shape of `Ui.Listing.delete`; `false` when omitted.
 - `card` node type in the page document: what `Ui.Card` answers.
 
@@ -47,6 +51,7 @@ None.
 - `ui_react_layouts-3`: the generation of the listing layout contract, was `ui_react_layouts-2`, because of the renamed part.
 - `data-telo-part="surface-title"`: on an opened page, drawn only when the page holds no text of style `title`.
 - `data-telo-part="listing-toolbar"`: the create button joins the filter row under every placement that draws its controls above the content, not only folding ones.
+- `overflow-y` on `table-frame`, `markdown-table-frame`, `markdown-code-pre` and `board-layout`: reserved, so `CheckTheme` reports a theme declaring it (`overflow-x` too on `board-layout`).
 - `UiReact.defaultTheme`: new token values, light and dark, and new spacing.
 - `theme` of `ui-react-radix`: the same spacing.
 - `data-series` 1 to 7: fixed chart colours in both themes, no longer the status colours.
@@ -63,7 +68,7 @@ None.
 
 ## Impact
 
-**Performance**: None.
+**Performance**: the spacing rules add about 60 ms (about 15%) to the first style pass of a 1,000-row table.
 
 **Complexity**: one more element kind and part, one search of an opened page's document for its title, and a contrast test over both themes.
 
@@ -74,7 +79,9 @@ None.
 What the author writes is drawn once, where it is written, at the page's own address and in every surface. An opened surface draws `surface-title` only when the delivered page document holds no `Ui.Text` of style `title`. The search covers the whole tree the page would show, including tabs, nodes with a `visible` and the `content` of a `Ui.QueryView`, but not its `loading` or `failure`.
 
 - While the page document loads, the surface shows its close button and no title, so a generic title never flashes and disappears.
-- The surface is named for assistive technology by the drawn title. Until one is drawn, its name is the page's `title`, else the opener's label, neither of them shown.
+- The surface is named for assistive technology by the first text of style `title`, in document order, that is drawn in its own body. One under a false `visible`, an inactive tab or a fold is skipped, as is one of a nested surface, and the name follows as they change. While none is drawn, the name is the page's `title`, else the opener's label, held in an element with `hidden` that `aria-labelledby` points at.
+- Whether `surface-title` is drawn is decided by the document, never by what is visible: a page whose only title is hidden shows its body and the close button, so no second title appears and vanishes. A title withheld by `when` is not in the document, so `surface-title` is drawn, as it is when the document failed to load. The heading of the built-in not-found page counts as the title.
+- With no `surface-title`, the row holding the first title leaves room for the close button, a `Ui.Bar` included. A body that starts with anything else starts below the button, so it never covers content.
 - Inside a surface, a text of style `title` takes the size of a surface title.
 - Surfaces that hold no page (a confirmation, a prompt, a filter overlay, a picker) keep their title as today.
 
@@ -83,6 +90,10 @@ The guide then has one rule: every page writes its title, form pages included. `
 ### `Ui.Card`
 
 A card stacks its children with padding, a border, the surface colour and a small shadow. It has no `title` or `footer` key: a heading is a `Ui.Text`, a header row a `Ui.Bar`. A listing, table or list that is a direct child of a card drops its own frame, so there is no frame inside a frame. `press`, `style`, `when`, `visible` and `fill` mean what they mean on `Ui.Stack`. `Ui.Box` stays a plain group with no padding.
+
+### `stat`
+
+A KPI's number is a figure, not a heading. `style: stat` draws it at 1.5 times `font-size.xl` (30px), 1.2 times (24px) below `compactBelow`, in the heading typeface at weight 600 with tabular numerals. A `Ui.Text` of it is a paragraph; a heading name in the same list still picks the element. It sets no colour, so `muted`, `accent` or `success` combine with it, and it takes no heading space. A muted text directly before or after it is its label or note, 4px away; a muted `stat` is never a label or a subtitle. Everywhere else a `style` is written, `Ui.Placement`, badges and row and column rules included, `stat` is `SCHEMA_VIOLATION`.
 
 ### Spacing
 
@@ -98,13 +109,19 @@ The rules of the themes change; the `space.*` scale, the body size (14px) and `c
 | Card, dialog and drawer padding | 24px, 16px below `compactBelow` |
 | Main | 32px block, 24px inline |
 | Table cell | 10px block, 12px inline, 16px at the outer edges |
-| Application header | 56px |
+| Application header and footer | 48px |
 | Text of style `title` / `heading` | 24px / 18px, as ratios of `font-size.xl` / `font-size.lg` |
 | Navigation text | 14px |
 
+- **Where a heading takes its space.** Only a `Ui.Text` of style `heading` does; a `Ui.Value` of that style is a figure and never does. It takes it in a page, stack, card, box, surface body, query, tab panel, collapsible content and split content, and a fragment passes its container's on. It takes none in a form, a bar region, a column, a record or a header. The first drawn child gets nothing above; the last drawn child gets neither margin; one directly after a muted text that is itself the first drawn child, a KPI's label, gets nothing above. A child that is not drawn, and the element of a `press`, never count as a sibling.
+- A muted text directly after a title or a heading is its subtitle: 4px below it. After a heading the subtitle takes over the 12px below.
 - Buttons, commands, badges and links drawn as buttons keep their own width in every column container, unless they `fill`. This is layout, so it belongs to the renderer's base layer and holds under every theme.
 - A dialog's action footer takes the dialog's bottom corners.
-- The create button stands at the end of the filter row, and wraps under it only when the row has no room.
+- Cards side by side in one `Ui.Columns` are as tall as the tallest, where each is all its column holds.
+- 16px stand between a filter bar and what it filters.
+- A row that scrolls sideways never scrolls vertically, whatever the theme. A tab row draws its line inside itself, so no tab is pulled over its edge.
+- A table's header cells are 12px, semibold and muted. A surface's title is semibold, as every heading.
+- The create button is the last item of the row holding Reset, and wraps only when that row has no room. That is so under `Ui.AbovePlacement`, `Ui.SearchBoxPlacement`, `Ui.CollapsiblePlacement` and `Ui.OverlayPlacement`, whether or not anything folds. Under `Ui.AsidePlacement` the listing keeps its own toolbar. It moves only where the bar's content is directly a listing with `create` and no `visible`; a filling bar keeps it out of the row under the two folding placements. Summary chips stay a row of their own below. The placement drawn decides, `compact` included.
 
 The Radix theme gets the same spacing and keeps its own colours, apart from the chart series.
 
@@ -123,13 +140,14 @@ The Radix theme gets the same spacing and keeps its own colours, apart from the 
 | `color.accent-text` | `oklch(1 0 0)` | `oklch(0.17 0.03 264)` |
 | `color.danger` | `oklch(0.53 0.21 27)` | `oklch(0.70 0.19 22)` |
 | `color.warning` | `oklch(0.53 0.14 50)` | unchanged |
-| `color.success` | `oklch(0.50 0.12 165)` | unchanged |
+| `color.success` | `oklch(0.49 0.12 165)` | unchanged |
 
 - The current navigation entry, selected rows and focus rings use a tint of `color.accent`, so a brand that sets only its accent recolours them.
 - Cards carry `shadow.sm`; tables keep a border and no shadow.
 - Chart series 0 is the accent; 1 to 7 are teal, amber, violet, rose, sky, lime and slate, with a value per scheme. A status colour never stands for a series.
 - The font stack is the system's own. A brand sets `font.body` for a typeface.
-- The values above were chosen by estimate. A contrast test decides: 4.5:1 for text, on tinted fills too, and 3:1 for the borders of controls and for chart series, in both schemes and both themes. Where one fails, only its lightness moves. A control border that needs more contrast than `color.border` is derived from the tokens, so dividers stay light.
+- The values above were chosen by estimate. A contrast test decides: 4.5:1 for text, on tinted fills too, and 3:1 for the borders of controls and for chart series, in both schemes and both themes. Where one fails, only its lightness moves. A control border that needs more contrast than `color.border` is derived from the tokens, so dividers stay light. It is a blue grey just past 3:1, not darker.
+- Every derived fill (table heads, board columns, footers, segmented tracks) is tinted with the neutrals' hue and told apart from the background it stands on.
 
 ### What is drawn without being written
 
@@ -143,6 +161,7 @@ The `build-ui` guide gains one table, "Drawn without being written", listing eac
 
 - **The written title wins; the surface's is the fallback.** Rejected: `Ui.Page` drawing its `title`, as before 0.14.0, since `title` holds no data value and the heading is again one the manifest does not show; hiding the written title in a surface, which keeps the generic one and drops the specific one; moving the written title into the surface's header, which breaks one standing in a `Ui.Bar` and jumps when a query answers; a diagnostic, which makes every author manage our duplicate.
 - **A new kind, not a padded `Ui.Box`.** A box wraps every `press` and `visible` region, so padding it shifts all of them. Rejected: a `frame` key on `Ui.Box`, which elsewhere only sets an outline and would here also switch on padding and gaps.
+- **`stat` is the name**, Telo's own word for one large figure (`Visualization.Stat`). Rejected: `metric`, which means recorded telemetry; `figure`, which reads as an illustration; a name every `style` accepts, which would pass `telo check` and draw nothing.
 - **`Ui.Card` is the name**, the one Material, Ant, Bootstrap and shadcn use. The element takes the `card` part, and a layout's record becomes `card-item`, beside `list-item` and `tree-item`.
 - **Rules change, the token scale does not.** `space.*` also sizes chips and controls, so raising it inflates everything and still leaves headings evenly spaced. New tokens would be knobs every brand must learn.
 - **The default theme changes in place.** Rejected: a second theme, which leaves the dull one as what everyone gets.
@@ -168,8 +187,10 @@ Bookkeeping:
 - A confirmation, a prompt and a filter overlay keep their titles.
 - In the CRM below at 1280px and 390px wide: no text touches another, no button or badge spans the page, every KPI stands in a frame, and a heading is further from what precedes it than from what follows it.
 - A listing directly in a `Ui.Card` draws one frame, not two; `press` on a card makes it one press region; a button inside it stays a target of its own.
-- The create button stands in the filter row at 1280px, under `Ui.AbovePlacement` and `Ui.CollapsiblePlacement` alike.
+- The create button shares Reset's row at 1280px under all four placements that take it, and opening a `Ui.Panel` from it still finds its listing.
+- A KPI card shows its value 4px under its label, and no KPI is a heading; `stat` on a `Ui.Badge` is `SCHEMA_VIOLATION`; "€148,200" stays on one line at 390px in a half-width card; a heading after a hidden sibling gets no space above; switching tabs in a dialog renames it without drawing a title.
 - The corners of a dialog holding a form are round at the bottom.
+- With always-visible scrollbars, no tab row, table, code block or board shows a vertical one it does not need, under both themes and the gallery's brand; a tab row too long for its page scrolls sideways.
 - The contrast test passes for both themes in light and dark, and fails when `color.muted` is lightened to `oklch(0.70 0.02 264)`.
 - `CheckTheme` passes for both themes and the gallery's brand; a layout component declaring `ui_react_layouts-2` is refused with a message naming `ui_react_layouts-3`.
 - An application setting only `color.accent` recolours buttons, the current navigation entry, selected rows, focus rings and chart series 0.
@@ -204,11 +225,11 @@ pages:
           - kind: Ui.Card
             children:
               - { kind: Ui.Text, text: Revenue, style: muted }
-              - { kind: Ui.Text, text: "€48,200", style: heading }
+              - { kind: Ui.Text, text: "€48,200", style: stat }
           - kind: Ui.Card
             children:
               - { kind: Ui.Text, text: Active customers, style: muted }
-              - { kind: Ui.Text, text: "132", style: heading }
+              - { kind: Ui.Text, text: "132", style: stat }
       - { kind: Ui.Text, text: Latest customers, style: heading }
       - { kind: Ui.Listing, source: !ref customersSource, model: !ref Customer, pageSize: 5 }
   - kind: Ui.Page

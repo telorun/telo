@@ -329,6 +329,36 @@ source: memory://does-not-exist
       expect(resolved).toBe(true);
     });
 
+    /** Timers of the host keeping this process up. */
+    const liveTimers = () => process.getActiveResourcesInfo().filter((each) => each === "Timeout").length;
+
+    it("keeps the process up while a waiter waits on a hold, and no longer once the wait or the kernel ends", async () => {
+      const endings: Array<(kernel: Kernel, release: () => void) => unknown> = [
+        (_kernel, release) => release(),
+        (kernel) => kernel.forceIdle(),
+        (kernel) => kernel.teardown(),
+        async (kernel) => {
+          kernel.on("Kernel.Stopping", () => {
+            throw new Error("refused to stop");
+          });
+          await expect(kernel.teardown()).rejects.toThrow("refused to stop");
+          void kernel.waitForIdle();
+        },
+      ];
+      for (const end of endings) {
+        const { kernel } = makeKernel();
+        await kernel.load("memory://app");
+        await kernel.boot();
+        const release = kernel.acquireHold("test-hold");
+        const before = liveTimers();
+        void kernel.waitForIdle();
+        void kernel.waitForIdle();
+        expect(liveTimers()).toBe(before + 1);
+        await end(kernel, release);
+        expect(liveTimers()).toBe(before);
+      }
+    });
+
     it("does not throw when no waiters are pending", () => {
       const { kernel } = makeKernel();
       expect(() => kernel.forceIdle()).not.toThrow();

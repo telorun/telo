@@ -44,9 +44,9 @@ steps:
   - name: layouts
     invoke: { kind: HttpClient.Request, client: !ref browser, url: "/_telo/ui/page?path=/layouts" }
   - name: table
-    value: !cel "steps.tables.result.body.children[0].children.filter(n, n.type == 'listing' && n.layout.type == 'table' && n.layout.columns.exists(c, 'field' in c))[0]"
+    value: !cel "steps.tables.result.body.children[1].children.filter(n, n.type == 'listing' && n.layout.type == 'table' && n.layout.columns.exists(c, 'field' in c))[0]"
   - name: board
-    value: !cel "steps.layouts.result.body.children[0].children.filter(n, n.type == 'listing' && n.layout.type == 'board' && size(n.layout.fields) > 0)[0]"
+    value: !cel "steps.layouts.result.body.children[1].children.filter(n, n.type == 'listing' && n.layout.type == 'board' && size(n.layout.fields) > 0)[0]"
 
   # The table's columns: a read-only title, then a control per `field`, the priority's drawn only
   # while its row's task is not done.

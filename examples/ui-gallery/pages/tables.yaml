@@ -348,6 +348,7 @@ metadata: { name: newTaskPage }
 path: /tasks/new
 title: New task
 children:
+  - { kind: Ui.Text, text: New task, style: title }
   - kind: Ui.Form
     model: !ref TaskDraft
     record: { source: !ref tasksSource }
@@ -359,6 +360,7 @@ metadata: { name: createTaskPage }
 path: /tasks/create
 title: Create task
 children:
+  - { kind: Ui.Text, text: Create task, style: title }
   - kind: Ui.Form
     model: !ref TaskDraft
     record: { source: !ref tasksSource }
@@ -370,6 +372,7 @@ metadata: { name: taskPage }
 path: /tasks/{id}
 title: Task
 children:
+  - { kind: Ui.Text, text: Task, style: title }
   - kind: Ui.QueryView
     query:
       kind: Ui.Query
@@ -388,6 +391,7 @@ metadata: { name: taskQuickPage }
 path: /tasks/{id}/quick
 title: Quick edit
 children:
+  - { kind: Ui.Text, text: Quick edit, style: title }
   - kind: Ui.QueryView
     query:
       kind: Ui.Query
@@ -407,4 +411,5 @@ metadata: { name: tablesScreen }
 path: /tables
 title: Tables
 children:
+  - { kind: Ui.Text, text: Tables, style: title }
   - !ref tablesPage

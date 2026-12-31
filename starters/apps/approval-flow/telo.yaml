@@ -617,6 +617,7 @@ router:
       width: contained
       title: New request
       children:
+        - { kind: Ui.Text, text: New request, style: title }
         - kind: Ui.Form
           model: !ref NewRequest
           record: { source: !ref requestsSource }

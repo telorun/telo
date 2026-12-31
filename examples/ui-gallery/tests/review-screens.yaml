@@ -59,10 +59,10 @@ steps:
     invoke: { kind: HttpClient.Request, client: !ref browser, url: "/_telo/ui/page?path=/workers/a" }
   - name: nodes
     value:
-      bar: !cel "steps.inbox.result.body.children[1]"
-      detail: !cel "steps.review.result.body.children[1]"
-      reviewNodes: !cel "steps.review.result.body.children[1].content[0].children"
-      compareNodes: !cel "steps.compare.result.body.children[1].content[0].children"
+      bar: !cel "steps.inbox.result.body.children[2]"
+      detail: !cel "steps.review.result.body.children[2]"
+      reviewNodes: !cel "steps.review.result.body.children[2].content[0].children"
+      compareNodes: !cel "steps.compare.result.body.children[2].content[0].children"
       commands: !cel "steps.worker.result.body.children[2]"
 
   # The four pages, the inbox alone in the navigation; the inbox listing reads

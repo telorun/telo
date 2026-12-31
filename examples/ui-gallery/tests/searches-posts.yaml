@@ -48,9 +48,9 @@ steps:
     invoke: { kind: HttpClient.Request, client: !ref browser, url: "/_telo/ui/page?path=/search-releases" }
   - name: bars
     value:
-      box: !cel "steps.box.result.body.children[0]"
-      beside: !cel "steps.beside.result.body.children[0]"
-      releases: !cel "steps.releases.result.body.children[0]"
+      box: !cel "steps.box.result.body.children[1]"
+      beside: !cel "steps.beside.result.body.children[1]"
+      releases: !cel "steps.releases.result.body.children[1]"
 
   # Each bar's search and the placement that draws it. The first two keep
   # their state under one key, so one address opens either.

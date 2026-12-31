@@ -61,7 +61,7 @@ A reservation on **any part holding** a part holds on each part that part is a
 child of — every pressed node and record, and in a table the first
 `table-cell` of a pressed `table-row` — and one on the elements listed
 **after** a part holds on each of them after it inside the element holding it:
-a `link`, a `row-edit` or a control in a pressed card.
+a `link`, a `row-edit` or a control in a pressed card or record.
 
 | Part | While | Reserved | Because |
 | --- | --- | --- | --- |
@@ -69,14 +69,15 @@ a `link`, a `row-edit` or a control in a pressed card.
 | `filters` | — | `display`, `grid-template-columns` | a bar placed aside sits beside what it filters |
 | `surface-body` | — | `overflow-y`, `min-height` | a surface's body scrolls while its header stays |
 | `form-actions` | — | `position`, `bottom` | a form's actions stay at its surface's bottom edge |
-| `table-frame` | — | `overflow-x` | a grid wider than its table scrolls in its frame |
+| `table-frame` | — | `overflow-x`, `overflow-y` | a grid wider than its table scrolls in its frame, and never up and down |
 | `fragment` | — | `display` | the nodes a fragment answers stand in the room it is in |
 | `chart-frame` | — | `position`, `overflow` | a chart is laid out for the room its frame has, and its picture and tooltip are placed in it |
 | `chart-picture` | — | `position`, `top`, `left`, `touch-action` | the picture lies over the canvas of a dense chart, and takes the gestures along the axis it brushes |
 | `chart-tooltip` | — | `position`, `top`, `left`, `pointer-events` | the tooltip stands at the value read and never under the pointer |
 | `chart-table` | — | `overflow` | a chart's table scrolls in its own frame |
-| `markdown-table-frame` | — | `overflow-x` | a table wider than the text scrolls in its frame |
-| `markdown-code-pre` | — | `overflow-x` | a long line of code scrolls in its block, not the page |
+| `markdown-table-frame` | — | `overflow-x`, `overflow-y` | a table wider than the text scrolls in its frame, and never up and down |
+| `markdown-code-pre` | — | `overflow-x`, `overflow-y` | a long line of code scrolls in its block, not the page, and never up and down |
+| `board-layout` | — | `overflow-x`, `overflow-y` | columns wider than their board scroll in it, and never up and down |
 | `markdown-code-header` | — | `display` | a block's language and its copy control share one row |
 | `grid` | — | `display`, `grid-template-columns`, `grid-auto-flow`, `column-gap`, `align-items` | a grid's twelve tracks are filled in order, and its column gap never overflows a narrow grid |
 | `grid-cell` | — | `grid-column`, `align-self`, `order` | a cell takes the columns it is given, where it is written, at its row's height |
@@ -212,23 +213,55 @@ that apply them are reserved, sets the measure and the inset only through the
 tokens.
 
 The default theme, [`UiReact.defaultTheme`](theme.md#the-default-theme), is
-neutral: near-black text and primary buttons on white, hairline borders, 2rem
-controls. It reads the tokens this way:
+made for business screens: a faintly tinted page, white cards, tables and
+header on it, cool greys and an indigo-blue accent, 2rem controls. It reads the
+tokens this way:
 
-- `color.background` is the page; `color.surface` the header, controls,
-  surfaces and choice lists.
+- `color.background` is the page; `color.surface` the header, the sidebar,
+  cards, tables, controls, surfaces and choice lists.
 - `color.text` is text; `color.muted` secondary text, placeholders, hints and
   quiet icons.
-- `color.border` is every border and divider.
+- `color.border` is every divider and the edge of a card, a table and a button.
+  The border of a control that takes a value — an entry, a choice, a checkbox,
+  the track of a switch or a slider — is a stronger one, `color.muted` with more
+  of its own hue mixed into `color.surface`. Table heads, board columns, footers
+  and segmented tracks are filled with `color.border`'s hue, so a brand that
+  sets its neutrals moves both.
 - `color.accent` is the primary buttons, a checked checkbox and links, and
-  `color.accent-text` what is written on them.
+  `color.accent-text` what is written on them. Its tint marks the current
+  navigation entry, selected records and chosen days, and it rings what has the
+  focus, so setting this one token recolours all of them, and `color.chart-1`.
 - `color.danger` is invalid fields, error nodes and the destructive button;
   `color.warning` a field's warning.
 - `radius.sm` rounds list entries and tooltips; `radius.md` buttons, inputs,
-  the table frame, inline surfaces, panels and choice lists; `radius.lg` dialogs,
-  popovers and confirmations.
-- `font.body`, `font.heading` and `font.mono` are `Geist` and `Geist Mono`
-  when the viewer has them, and the system's faces otherwise.
+  cards, the table frame, inline surfaces, panels and choice lists; `radius.lg`
+  and `radius.xl` dialogs, popovers and confirmations.
+- `shadow.sm` lifts a card; a table has a border and no shadow.
+- `font.body`, `font.heading` and `font.mono` are the system's own faces. Set
+  them for a typeface.
+
+| Token | Light | Dark |
+| --- | --- | --- |
+| `color.background` | `oklch(0.985 0.003 264)` | `oklch(0.17 0.015 264)` |
+| `color.surface` | `oklch(1 0 0)` | `oklch(0.21 0.018 264)` |
+| `color.text` | `oklch(0.21 0.02 264)` | `oklch(0.96 0.005 264)` |
+| `color.muted` | `oklch(0.50 0.02 264)` | `oklch(0.72 0.02 264)` |
+| `color.border` | `oklch(0.91 0.008 264)` | `oklch(0.32 0.02 264)` |
+| `color.accent` | `oklch(0.50 0.19 264)` | `oklch(0.72 0.14 264)` |
+| `color.accent-text` | `oklch(1 0 0)` | `oklch(0.17 0.03 264)` |
+| `color.danger` | `oklch(0.53 0.21 27)` | `oklch(0.70 0.19 22)` |
+| `color.warning` | `oklch(0.53 0.14 50)` | `oklch(0.828 0.189 84.429)` |
+| `color.success` | `oklch(0.49 0.12 165)` | `oklch(0.765 0.177 163.223)` |
+
+`color.chart-1` is the accent; `chart-2` to `chart-8` are teal, amber, violet,
+rose, sky, lime and slate, with a value per scheme, in this theme and in
+`ui-react-radix`. No status colour stands for a series.
+
+**Contrast.** Under both themes, light and dark, text stands at 4.5:1 or more
+against what it is written on, tinted fills and accent and status fills
+included, and the borders of controls, the focus ring and the chart series at
+3:1 or more against the page and the surface. A brand that sets colours takes
+this over for the ones it sets.
 
 Hover fills, focus rings and tinted backgrounds are mixed from those tokens
 (the `--ui-react-derived-*` properties), so setting a token moves them with it.
@@ -236,11 +269,81 @@ The derived properties are the default theme's own and not part of the
 contract.
 
 The default theme follows the viewer's system setting: under
-`prefers-color-scheme: dark` it gives the colour and shadow tokens dark values
-— light text and primary buttons on near-black. A token the application's
-`tokens` set applies in both, so a token set that sets a surface or text
-colour should set the ones that must contrast with it too — or the
-application declares a theme of its own that styles both schemes.
+`prefers-color-scheme: dark` it gives the colour and shadow tokens dark values.
+A token the application's `tokens` set applies in both, so a token set that
+sets a surface or text colour should set the ones that must contrast with it
+too — or the application declares a theme of its own that styles both schemes.
+
+## Spacing
+
+Both themes space a screen alike, through the tokens (the sizes are under the
+default `space.*`, `font-size.*` and `control-height.*` values):
+
+| Where | Space |
+| --- | --- |
+| Between a page's children | 24px (`space.xl`) |
+| A `text` of style `heading` | 32px above, 12px below |
+| Inside a stack or a card | 12px between children |
+| Inside a surface body, a query or a form | 16px between children |
+| Blocks after the first in a box | 12px above; inline parts keep flowing (see below) |
+| Card, dialog and drawer padding | 24px, 16px below `compactBelow` |
+| `main` | 32px block, `space.page` inline |
+| Table cell | 10px block, 12px inline, 16px at the table's outer edges |
+| Application header and footer | 48px (`control-height.md` × 1.5) |
+| A text of style `title` / `heading` | 24px / 18px (`font-size.xl` × 1.2 / `font-size.lg` × 1.125) |
+| A figure of style `stat` | 30px, 24px below `compactBelow` (`font-size.xl` × 1.5 / × 1.2) |
+| A `stat` and its muted label or note | 4px (`space.xs`) |
+| A filter bar and what it filters | 16px (`space.lg`) |
+| A table's header cells | 12px (`font-size.sm`), semibold, muted |
+| Navigation text | 14px (`font-size.md`) |
+
+**Where a heading takes its space.** Only a `text` of style `heading` does; a
+`value` of that style is a figure and takes none. It takes it in a `page`,
+`stack`, `card`, `box`, `surface-body`, `query`, `tab-panel`,
+`collapsible-content` and `split-content`, and in a `fragment` as in whatever
+holds the fragment; in a form, a bar's region, a column, a record or a header
+it takes none. The first node drawn gets nothing above it, the last gets no
+margin, and one directly after a muted text that is itself the first — a
+figure's label — gets nothing above. A node that is not drawn, and a `press`,
+count as nothing. A muted text directly under a title or a heading is its
+subtitle, 4px below it, and takes over the space below a heading.
+
+**What directly follows what.** A subtitle, a figure's label or note and a box's
+next block are told by what stands directly before them: a node's `visible` and a
+`fragment` draw no box and are looked through, two deep, and up to three nodes
+not drawn may stand between.
+
+**Inline in a box.** A box stacks its blocks, 12px apart. A `badge`, a `button`, a `command`, a link
+drawn as a button, an `image`, an `svg` and a figure take the same distance from a
+block above them, under a heading or its subtitle too. A plain `link`, `value` or
+`time` is inline text, which takes no space above it and follows the block
+directly.
+
+**A figure.** `stat` on a `text`, a `value` or a `time` draws one large figure
+on a line of its own: the heading typeface, semibold, tabular numerals, and no
+colour, so `muted`, `accent` or `success` combine with it. It takes no heading
+space. A muted text directly before or after it is its label or note; a muted
+`stat` is never a label or a subtitle.
+
+**Scrolling rows.** A part that scrolls sideways never scrolls vertically, and
+the themes draw a tab row's line inside the row, with each tab's focus ring
+inside the tab. A table's frame, a `markdown` table or code block and a board
+keep their height in a column short of room, such as a filled `list`: what
+holds them scrolls.
+
+**Cards side by side.** In one `columns`, a column holding a `card` and nothing
+else is as tall as its row, and the card fills it, through a node's `visible`.
+A column holding anything else keeps the height of what it holds.
+
+A `button` node, a `command`, a `badge` and a link drawn as a button are as wide
+as what they hold in every column, unless they [fill](#filling).
+
+The base layer holds the rules; a theme gives the measures, as custom
+properties: `--ui-react-flow-gap` on each part whose children it spaces (the gap
+it draws there), and at `:root` `--ui-react-heading-above`,
+`--ui-react-heading-below`, `--ui-react-subtitle-above` and, for a box,
+`--ui-react-block-above`. A theme that sets none of them adds no space, and one
+that declares a margin on `text` draws its own instead.
 
 ## Filling
 
@@ -338,6 +441,7 @@ navigation text alone, so no part holds it.
 | --- | --- |
 | `box` | a `box` node |
 | `stack` | a `stack` node |
+| `card` | a `Ui.Card`: its children one under another in a padded, framed section; a `listing` or `list` that is its direct child draws no frame of its own (`data-embedded`) |
 | `columns` | a `columns` node |
 | `column` | one child of `columns` |
 | `grid` | a `grid` node: twelve equal tracks its cells fill in order, wrapping to a new row; no ARIA role — it is layout, not a data grid |
@@ -361,7 +465,7 @@ navigation text alone, so no part holds it.
 | `bar-end` | the bar's `end` nodes, at its end edge |
 | `command` | a `command` node: a `<button>` running a command of the place it is in — `data-command` names it, `data-button` how it is drawn — disabled while it cannot run, not drawn where it is not offered; a glyph alone is named by `aria-label` and a tooltip |
 | `button` | a `button` node: a `<button>` running its call, labelled with the call's label — `data-button` says how it is drawn, `data-state="submitting"` while its press is pending; once the call has answered, its `mutation-result` stands in its place, and a failure is its `mutation-failure` beside it |
-| `press` | what pressing a `box`, `stack` or `columns` node, or a listing's record, does: an empty `<a>` to its destination's address, named by `aria-label` exactly as its `label` is formatted, the first child of the element it covers — the node, the record's element, or in a table the row's first `table-cell` — spanning it; `aria-current="page"` while it leads to where the viewer is. Drawn only where its address resolves |
+| `press` | what pressing a `box`, `stack`, `card` or `columns` node, or a listing's record, does: an empty `<a>` to its destination's address, named by `aria-label` exactly as its `label` is formatted, the first child of the element it covers — the node, the record's element, or in a table the row's first `table-cell` — spanning it; `aria-current="page"` while it leads to where the viewer is. Drawn only where its address resolves |
 
 **A pressed node or record** is covered by its `press`: the base layer
 positions the element it covers as the press's containing block, stretches the
@@ -676,7 +780,7 @@ the [layout contract](layouts-abi.md) draws for a record.
 | Part | Is |
 | --- | --- |
 | `listing` | a listing, with everything belonging to it |
-| `listing-toolbar` | the row above the records. Under a filter bar that folds (`collapsible`, `overlay`) and holds the listing directly, it is a child of `filters`, at the end of the bar's first row — unless the bar is filled or the listing has `visible` |
+| `listing-toolbar` | the row above the records. Under a filter bar holding a listing with `create` directly and without `visible`, under any placement but `aside`, it is the last item of the row holding Reset, wrapping only when that row has no room: the last child of `filters-bar` (`above`, `searchBox`), or of `filters` itself, after `filters-reset` (`collapsible`, `overlay`, whether or not anything folds — unless the bar is filled) |
 | `listing-create` | the button running the listing's `create` press |
 | `listing-main` | the records and the pager together: what a panel sits beside |
 | `listing-empty` | where the records would be when the reads answer none: the listing's `empty` node |
@@ -747,7 +851,7 @@ near the viewport; a page out of view stands in at its height, with no part.
 | Part | Is |
 | --- | --- |
 | `cards-layout` | the records as a grid of cards, `data-size` how wide each is |
-| `card` | one record |
+| `card-item` | one record |
 
 ### Board layout
 
@@ -1043,11 +1147,26 @@ says which.
 | --- | --- |
 | `surface-overlay` | what covers the page behind a modal dialog or drawer, and behind a confirmation |
 | `surface` | the surface itself: a dialog, a drawer, a popover, an inline page, a panel, or a confirmation |
-| `surface-header` | its title, and a confirmation's description |
-| `surface-title` | its title: the page's title, else the label of what opened it (`Create`, `Edit`), `Filters` for a filter bar's overlay, the question for a confirmation — or the label of a row's operation that was refused without one |
+| `surface-header` | its title, and a confirmation's description; absent from an opened page that writes a title of its own, and while its document loads |
+| `surface-title` | its title. On an opened page, drawn only when the delivered page holds no text of style `title` anywhere it would show (tabs, nodes with a `visible` and a query's `content` included, its `loading` and `failure` not): the page's title, else the label of what opened it (`Create`, `Edit`). `Filters` for a filter bar's overlay, the question for a confirmation — or the label of a row's operation that was refused without one |
 | `surface-description` | what a confirmation says under its title; absent from a row operation's confirmation |
 | `surface-body` | what holds the opened page; it scrolls while the header and the form's actions stay. What it holds is drawn inside two wrapper elements with `display: contents`, so select a form in it as a descendant, not as a child |
 | `surface-close` | the button closing a page's surface, an icon |
+
+**One title.** A title the page writes is drawn once, where it is written, at the
+page's own address and in every surface, where it takes a surface title's size.
+The surface is then named for assistive technology by the first `title` text
+drawn in its body — one under a false `visible`, on a tab not chosen or in a
+folded section is skipped, and the name follows as they change. While none is
+drawn, and while the document loads, the name is the page's `title`, else the
+label of what opened it, held in a `hidden` element. A page whose only title is
+hidden shows its body and the close button. A title withheld by `when` is
+not in the document, and one a `fragment` answers later is not searched.
+
+**The close button with no `surface-title`.** Where the body opens with a title —
+the `title` text itself, or a `bar` holding it, through what draws no box and a
+`query` — that row leaves the button room beside it, and only that row. A body
+opening with anything else starts under the button.
 
 A form inside a surface fills its `surface-body`, so its `form-actions` stays
 at the surface's bottom edge — under a form shorter than the surface, and over
@@ -1143,13 +1262,13 @@ listed.
 | `data-size="…"` | a step, `xs`, `sm`, `md`, `lg` or `xl`: the size of the form, filters, listing, chat, navbar or navigation column the part is drawn in, and of every button, link button, chip and control part inside it — a button outside every sized element carries the application's `buttonSize`; a width, `sm`, `md`, `lg` or `full` — a dialog's, a drawer's or a panel's; `sm`, `md` or `lg` — how wide a card layout's cards are, or a split view's aside. A part carries one meaning, never both | `surface`, `cards-layout`, `aside`, `aside-toggle`, `badge`, `button`, `calendar-next`, `calendar-period`, `calendar-prev`, `cancel`, `chart-clear`, `chart-menu`, `chart-toolbar`, `collapsible-toggle`, `field-clear`, `form-reset`, `chat`, `chat-approval-toggle`, `chat-approve`, `chat-attach`, `chat-attachment-remove`, `chat-branch-next`, `chat-branch-previous`, `chat-continue`, `chat-copy`, `chat-edit`, `chat-reasoning-toggle`, `chat-regenerate`, `chat-reject`, `chat-retry`, `chat-send`, `chat-starter`, `chat-stop`, `chat-tool-preview`, `chat-tool-toggle`, `command`, `filter-chip`, `filter-remove`, `filters`, `filters-add`, `filters-apply`, `filters-reset`, `filters-toggle`, `form`, `link`, `listing`, `listing-create`, `listing-sort-option`, `load-more`, `markdown-code-copy`, `media-viewer-next`, `media-viewer-previous`, `media-viewer-zoom-in`, `media-viewer-zoom-out`, `media-viewer-zoom-reset`, `nav-column`, `nav-menu`, `navbar`, `options-more`, `pager-next`, `pager-prev`, `picker-trigger`, `range-all-toggle`, `range-make-default`, `range-next`, `range-pin`, `range-preset`, `range-previous`, `range-reset-default`, `range-trigger`, `record-create`, `record-move`, `retry`, `row-action`, `row-delete`, `row-edit`, `row-menu`, `search-token-remove`, `submit`, `summary-chip-remove`, `surface-close`, `table-sort`, `timeline-next`, `timeline-prev`, `timeline-scale`, `tree-toggle` |
 | `data-frame="…"` | `framed`, `flush`: a split view's aside, or a list layout, drawn as a bordered panel of its own spaced from its neighbours, or with no frame and no gap, set against its neighbour by a divider | `split`, `aside`, `list-layout` |
 | `data-display="…"` | `inline`, `menu`: a record's actions drawn as buttons, or folded into one menu button | `row-actions` |
-| `data-embedded="…"` | `true`, on a part that draws a frame of its own (an outer border, radius and background) while it is the direct content of a flush split view's aside or content — a listing's layout counting as its listing — so it draws none, the split's frame being the one panel | `chat`, `list-layout`, `table-frame`, `tree-layout`, `calendar-grid` |
+| `data-embedded="…"` | `true`, on a part that draws a frame of its own (an outer border, radius and background) while it is the direct content of a flush split view's aside or content, or — a listing or a `list` node — the direct child of a `card`; a listing's layout counts as its listing. It then draws none, the frame around it being the one panel. A `list` node is marked in a card alone and a `chat` in a split view alone | `chat`, `list-layout`, `table-frame`, `tree-layout`, `calendar-grid` |
 | `data-button="…"` | `text`, `icon`: a `link` node drawn as a button, by its text or by a glyph, absent on a link drawn inline; how a `command` or a `button` is drawn | `link`, `command`, `button` |
 | `data-command="…"` | `chat.exportTranscript`, `chat.copyTranscript`, `chat.stop`, `chat.newConversation`: the command a `command` part runs, so a look can choose its glyph | `command` |
-| `data-fill="…"` | `true`, while the part [fills](#filling) the room it is in | `app`, `layout`, `main`, `page`, `box`, `stack`, `columns`, `grid`, `grid-cell`, `text`, `badge`, `link`, `image`, `svg`, `value`, `time`, `list`, `bar`, `command`, `button`, `query`, `fragment`, `chart`, `listing`, `form`, `filters`, `component`, `chat`, `split`, `aside`, `split-content`, `markdown`, `navigation`, `tabs`, `tab-panel`, `collapsible` |
+| `data-fill="…"` | `true`, while the part [fills](#filling) the room it is in | `app`, `layout`, `main`, `page`, `box`, `stack`, `card`, `columns`, `grid`, `grid-cell`, `text`, `badge`, `link`, `image`, `svg`, `value`, `time`, `list`, `bar`, `command`, `button`, `query`, `fragment`, `chart`, `listing`, `form`, `filters`, `component`, `chat`, `split`, `aside`, `split-content`, `markdown`, `navigation`, `tabs`, `tab-panel`, `collapsible` |
 | `data-columns="…"` | `1` to `12`: how many of its grid's twelve columns a cell takes now | `grid-cell` |
 | `data-record="…"` | `true`: a link drawn from a record's own content — a layout's content, a column's, value's or time's `to` — and never from a relation's label, a call's answer or a form, nor for a `link` node in a list's cell, which looks as it does anywhere; absent otherwise | `link` |
-| `data-selected="…"` | `true`, while a link or press the record draws leads to where the viewer is — moving to the current location, with the same address and query, or opening the page open in a surface now — and never by a relation's label; absent otherwise | `table-row`, `list-item`, `card`, `board-card`, `calendar-event`, `timeline-bar`, `tree-item` |
+| `data-selected="…"` | `true`, while a link or press the record draws leads to where the viewer is — moving to the current location, with the same address and query, or opening the page open in a surface now — and never by a relation's label; absent otherwise | `table-row`, `list-item`, `card-item`, `board-card`, `calendar-event`, `timeline-bar`, `tree-item` |
 | `data-align="…"` | `start`, `center`, `end` — a popover's, along its side; a table column's alignment; where along its edge the toaster sits | `surface`, `markdown-table-header-cell`, `markdown-table-cell`, `table-header-cell`, `table-cell`, `toaster` |
 | `data-modal="…"` | `true`, `false` — a dialog's, a drawer's or a confirmation's | `surface` |
 | `data-sorted="…"` | `asc`, `desc` | `table-header-cell`, `listing-sort-option` |
@@ -1220,7 +1339,7 @@ to it. A
 `empty` when none holds a record, and `idle` otherwise.
 
 `data-style` is a space-separated list, so match one name with `~=`. A
-record's element — a `table-row`, `list-item`, `card`, `board-card`,
+record's element — a `table-row`, `list-item`, `card-item`, `board-card`,
 `calendar-event`, `timeline-bar` or `tree-item` — carries the listing's
 `rowStyle`, a cell its column's `style` (a `list` node's `table-row` and
 `table-cell` likewise carry its `rowStyle` and its column's), and a confirmation's

@@ -513,6 +513,11 @@ texts:
   - { text: "Layouts", translation: "Układy" }
   - { text: "As cards, or a list on a narrow screen", translation: "Jako karty albo lista na wąskim ekranie" }
   - { text: "The posts as cards, loading more as you reach the end. Below the breakpoint the same listing is a list: a layout says how records are drawn, and everything else is the listing's own.", translation: "Wpisy jako karty, które doczytują kolejne, gdy dojdziesz do końca. Poniżej punktu przełamania to samo zestawienie jest listą: układ mówi, jak rysowane są rekordy, a cała reszta należy do samego zestawienia." }
+  - { text: "Figures in cards", translation: "Liczby na kartach" }
+  - { text: "A card frames a section or a figure. Its label is a text inside it, and pressing a card can open a page.", translation: "Karta obramowuje sekcję lub liczbę. Jej etykieta to tekst w środku, a naciśnięcie karty może otworzyć stronę." }
+  - { text: "Projects running", translation: "Trwające projekty" }
+  - { text: "Three", translation: "Trzy" }
+  - { text: "Open the tasks", translation: "Otwórz zadania" }
   - { text: "On a grid of twelve columns", translation: "Na siatce dwunastu kolumn" }
   - { text: "Each cell says how many of the twelve columns it takes. Below the breakpoint a cell takes the whole row, unless it says how many columns it keeps there.", translation: "Każda komórka mówi, ile z dwunastu kolumn zajmuje. Poniżej progu szerokości komórka zajmuje cały wiersz, chyba że podaje, ile kolumn tam zachowuje." }
   - { text: "Two thirds of a row", translation: "Dwie trzecie wiersza" }

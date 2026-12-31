@@ -303,7 +303,10 @@ A record is one line: its content takes the room and the record's actions (butto
 ## `Ui.CardLayout`
 
 Records as a grid of cards, each drawn with `content`. A gallery is a card
-layout whose content holds a `Ui.Image`.
+layout whose content holds a `Ui.Image`. A renderer styles each record as the
+`card-item` part; `card` is the [`Ui.Card`](nodes.md#cards) element, a section
+of a screen. A listing that is a direct child of a `Ui.Card` draws no frame
+around its table or list, the card's being the one panel.
 
 | Field | | |
 | --- | --- | --- |

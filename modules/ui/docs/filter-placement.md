@@ -86,6 +86,17 @@ viewport, so a `Ui.AsidePlacement` always folds there: left out, its `compact`
 is exactly `{ kind: Ui.CollapsiblePlacement }`, folded to begin with. A
 `Ui.AbovePlacement` has no such default — a row above the content only wraps.
 
+## The create button
+
+Where a bar's `content` is directly a listing with `create` and no `visible`,
+the listing's create button is the last item of the row holding Reset, and
+wraps only when that row has no room. That holds under `Ui.AbovePlacement`,
+`Ui.SearchBoxPlacement`, `Ui.CollapsiblePlacement` and `Ui.OverlayPlacement`,
+whether or not anything folds. A bar with `fill` keeps it out of the row under
+the two folding placements. Under `Ui.AsidePlacement` the listing keeps its own
+toolbar. Summary chips stay a row of their own below. The placement drawn
+decides, `compact` included.
+
 ## The search box
 
 `Ui.SearchBoxPlacement` gathers the bar's controls into one search box above

@@ -243,4 +243,5 @@ path: /sizes
 title: Sizes
 width: contained
 children:
+  - { kind: Ui.Text, text: Sizes, style: title }
   - !ref sizesPage

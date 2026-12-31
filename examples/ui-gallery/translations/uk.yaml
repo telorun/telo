@@ -514,6 +514,11 @@ texts:
   - { text: "Layouts", translation: "Макети" }
   - { text: "As cards, or a list on a narrow screen", translation: "Картками або списком на вузькому екрані" }
   - { text: "The posts as cards, loading more as you reach the end. Below the breakpoint the same listing is a list: a layout says how records are drawn, and everything else is the listing's own.", translation: "Дописи картками, які довантажуються ще, коли ви доходите до кінця. Нижче точки перелому той самий перелік стає списком: макет каже, як малюються записи, а все інше належить самому переліку." }
+  - { text: "Figures in cards", translation: "Цифри на картках" }
+  - { text: "A card frames a section or a figure. Its label is a text inside it, and pressing a card can open a page.", translation: "Картка обрамляє розділ або число. Її підпис — це текст усередині, а натискання картки може відкрити сторінку." }
+  - { text: "Projects running", translation: "Поточні проєкти" }
+  - { text: "Three", translation: "Три" }
+  - { text: "Open the tasks", translation: "Відкрити завдання" }
   - { text: "On a grid of twelve columns", translation: "На сітці з дванадцяти стовпців" }
   - { text: "Each cell says how many of the twelve columns it takes. Below the breakpoint a cell takes the whole row, unless it says how many columns it keeps there.", translation: "Кожна комірка вказує, скільки з дванадцяти стовпців вона займає. Нижче контрольної точки комірка займає весь рядок, якщо не вказано, скільки стовпців вона там зберігає." }
   - { text: "Two thirds of a row", translation: "Дві третини рядка" }

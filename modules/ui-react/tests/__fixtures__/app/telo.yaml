@@ -118,6 +118,7 @@ metadata: { name: newTodoPage }
 path: /todos/new
 title: New todo
 children:
+  - { kind: Ui.Text, text: New todo, style: title }
   - !ref todoForm
 ---
 kind: Ui.Page
@@ -125,6 +126,7 @@ metadata: { name: todoPage }
 path: /todos/{id}
 title: Todo
 children:
+  - { kind: Ui.Text, text: Todo, style: title }
   - kind: Ui.QueryView
     query:
       kind: Ui.Query

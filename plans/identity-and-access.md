@@ -1,8 +1,8 @@
 ---
 status: approved
 priority: medium
-depends-on: [2026-11-05-inbound-authentication.md]
-packages: [modules/identity, modules/protection, modules/authz, modules/oauth-client]
+depends-on: [2026-12-30-accounts-and-sign-in.md]
+packages: [modules/identity, modules/accounts, modules/accounts-ui, modules/federation, modules/protection, modules/authz, modules/oauth-client]
 ---
 
 # Identity & access — roadmap
@@ -10,10 +10,11 @@ packages: [modules/identity, modules/protection, modules/authz, modules/oauth-cl
 ## Problem
 
 The inbound seam — the `auth` contracts, `authentication:` / `authorization:` on mounts, and
-the bearer, API-key, Basic and session verifiers — is its own plan. Everything past it is
-absent: users beyond a manifest-declared list, federation, strong factors, organizations,
-roles, an authorization server, enterprise protocols and the screens over them. An
-application that needs any of these has to leave Telo.
+the bearer, API-key, Basic and session verifiers — exists, and so do stored users and roles.
+Accounts, OpenID Connect sign-in and their screens are the accounts plan
+(`2026-12-30-accounts-and-sign-in.md`). Everything past them is absent: strong factors,
+organizations, an authorization server and enterprise protocols. An application that needs any
+of these has to leave Telo.
 
 The target is the whole identity-and-access surface a hosted identity platform offers — every
 authentication method, and everything around it: users, credentials, sessions, organizations,
@@ -65,25 +66,25 @@ None.
 
 | Module | Scope |
 | --- | --- |
-| `identity` (`Identity`), `identity-sql` | Grows beside the user sources, stores and `Identity.PasswordVerifier`, which the user-store plan ships. Profile (`userMetadata` / `appMetadata`, last login); identifier policies (email / phone / username) and verification state; linked identities (`provider`, `subject`) and account-linking rules; password policy (length, history, breach check through the HIBP range API); signup modes (open, invite-only, disabled); reset and change flows; search; import / export as NDJSON; GDPR export and erasure; lazy migration from a legacy store on first login |
+| `identity` (`Identity`), `identity-sql` | Grows beside the user record, external identities and search, which the accounts plan ships. Profile metadata (`userMetadata` / `appMetadata`, last login); phone identifiers and their verification; password history and breach check (HIBP range API); import / export as NDJSON; GDPR export and erasure; lazy migration from a legacy store on first login |
 | `identity-external` | Bring-your-own user store: `lookup:` and `verify:` step bodies against any system — the platform "custom database script" as declarative steps, statically checked |
-| `passwordless` | Magic-link login and email / SMS OTP login over `one-time`'s links and codes (single-use, TTL, bound to the requesting browser, which `one-time` provides). Email and phone verification, password reset and invitations reuse the same `one-time` sets |
+| `passwordless` | Magic-link login and email / SMS OTP login over `one-time`'s links and codes (single-use, TTL, bound to the requesting browser, which `one-time` provides), as further blocks of `Accounts.Realm`; phone verification |
 | `protection` | Grows beside `Protection.PasswordThrottle`, which ships with the seam. Suspicious-IP throttling (per-client lockout is the mount's `authentication.throttle`); breached-password refusal; `Captcha.Verify` abstract with Turnstile / reCAPTCHA / hCaptcha backends; IP and email-domain allow / deny lists; disposable-domain list; new-device and new-location signals consumed by MFA policy |
 | `audit` | Append-only auth events (login success and failure with reason, MFA, token issued and revoked, consent, administrative action, session revocation) with actor, target, IP and user agent; an audit table plus a `Telo.Sink` so events stream through the logging pipeline; retention; a query API |
 | Login hooks | `onSignup:` / `onLogin:` / `onTokenIssue:` step bodies on the login kinds |
 
-**Verify:** password login locks after N failures, a reset link works exactly once, one audit
-row per attempt. Example application: *web application with sessions, no organizations*.
+**Verify:** one audit row per sign-in attempt; a magic link signs in exactly once and only in the
+browser that asked for it.
 
 ## Phase 3 — federation and strong authentication
 
 | Module | Scope |
 | --- | --- |
-| `federation` (`Federation`) | OIDC relying party over `oauth-client`'s flows plus ID-token verification (`jose`, nonce, `at_hash`); claims → principal mapping; just-in-time provisioning; account linking; generic OAuth 2 providers (no OIDC, userinfo mapping); social presets as data (Google, Apple with its client-secret JWT, GitHub, Microsoft / Entra, Facebook, LinkedIn, X, Discord, GitLab, Slack); identifier-first login and home-realm routing by email domain; connections as manifest resources or as rows |
+| `federation` (`Federation`) | Grows beside `Federation.OpenIdProvider`, which the accounts plan ships. OAuth 2 providers without OpenID Connect (userinfo mapping); presets as data (Apple with its client-secret JWT, GitHub, Microsoft / Entra, Facebook, LinkedIn, X, Discord, GitLab, Slack); identifier-first login and home-realm routing by email domain; connections as rows |
 | `webauthn` (`WebAuthn`) | Passkeys / FIDO2 registration and assertion; credential store (counter, backup flags, transports); discoverable / usernameless login; attestation policy; usable as primary factor and as MFA factor |
 | `mfa` (`Mfa`) | TOTP / HOTP (RFC 6238 / 4226, provisioning URI); recovery codes; email / SMS OTP; WebAuthn factor; push abstract (vendor adapters later); policy — always, per organization, adaptive on `protection` signals; step-up through `acr_values` and `amr` on the principal, with policies requiring `mfa` in `amr`; trusted-device cookie; factor management |
 
-**Verify:** "Sign in with Google" creates and links a user; a passkey signs in without a
+**Verify:** a provider without OpenID Connect signs a user in; a passkey signs in without a
 password; a policy demanding MFA rejects a session that has none.
 
 ## Phase 4 — authorization, organizations, administration
@@ -93,9 +94,9 @@ password; a policy demanding MFA rejects a session that has none.
 | `authz` (`Authz`) | Grows beside the role sources, assignment sources and stores, `Authz.RbacPolicy` and `Authz.Authorize`, which the RBAC plan ships. Roles kept as rows (a role store under `Authz.RoleSource`); permissions per API / resource server; assignments to organization members; a permissions claim in tokens; row-level filters for `sql-repository` |
 | `authz-rebac` | Relation tuples with a schema (`viewer: user or editor`); check, expand, list-objects — the fine-grained-authorization equivalent |
 | `authz-opa`, `authz-cedar` | `Auth.Policy` over an external engine through `http-client` |
-| `organization` (`Organization`) | Organizations, members, member roles, invitations (accept flow over `passwordless`), organization-scoped connections (which login methods an organization allows; enterprise connection rows are self-service SSO), organization picker and domain routing at login, `org_id` and organization claims in tokens, branding data. Optional import |
-| `iam-management` | The management API: a library exporting `Http.Api` mounts configured through `resources:` inputs — users, organizations, roles, clients, connections, sessions, audit; delegated administration (organization admins scoped by `authz`); audited, time-boxed impersonation carried as an `act` claim. Screens follow in phase 7 |
-| `iam-account` | Self-service `/me` API: profile, password, factors, sessions and devices, connected applications and consents, data export and deletion. Screens follow in phase 7 |
+| `organization` (`Organization`) | Organizations, members, member roles, invitations (over the accounts plan's invitation flow), organization-scoped connections (which login methods an organization allows; enterprise connection rows are self-service SSO), organization picker and domain routing at login, `org_id` and organization claims in tokens, branding data. Optional import |
+| `accounts`, `accounts-ui` — administration | Grow beside the user administration the accounts plan ships: organizations, clients, connections and audit; delegated administration (organization admins scoped by `authz`); audited, time-boxed impersonation carried as an `act` claim. Screens follow in phase 7 |
+| `accounts`, `accounts-ui` — self-service | Grow beside the profile, password, session and connected-provider pages the accounts plan ships: factors, connected applications and consents, data export and deletion. Screens follow in phase 7 |
 
 **Verify:** two organizations, one user in both with different roles; a CEL policy and a ReBAC
 check answer the same question identically. Example application: *B2B SaaS with organizations,
@@ -143,16 +144,15 @@ serving other applications*; *MCP server protected by its own authorization serv
 
 ## Phase 7 — screens and production hardening
 
-- **Screens**, on the declarative UI renderer: `login-ui` (login, signup, MFA, consent,
-  device code, reset, invitation, organization picker) as an exported mount, branded through
-  variables and localized; management screens over `iam-management`; account screens over
-  `iam-account`.
+- **Screens** added to `accounts-ui`: MFA, consent, device code and organization picker on the
+  sign-in side; organizations, clients, connections and audit on the administration side; factors,
+  connected applications and data export on the account side. Branding through variables.
 - Horizontal scale: no in-process state anywhere, every store an abstract; key rotation and
   session sweep under `scheduler`; i18n of pages and messages.
 - A threat-model document per module; a security review of every verifier's failure mode
   (fail closed, constant time); load tests on the token and session paths.
 - Documentation and hub descriptions per module; the authoring-agent primer updated with the
-  seam and the profiles; the five example applications kept as tests.
+  seam and the profiles; the example applications kept as tests.
 
 ## Verification across the whole roadmap
 

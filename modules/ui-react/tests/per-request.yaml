@@ -68,11 +68,11 @@ steps:
   - name: blueCss
     invoke: { kind: HttpClient.Request, responseType: text }
     inputs:
-      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '' + steps.blue.result.body.stylesheets[2]"
+      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '' + steps.blue.result.body.stylesheets[3]"
   - name: redCss
     invoke: { kind: HttpClient.Request, responseType: text }
     inputs:
-      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '' + steps.red.result.body.stylesheets[2]"
+      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '' + steps.red.result.body.stylesheets[3]"
   - name: face
     invoke: { kind: HttpClient.Request, responseType: bytes }
     inputs:
@@ -82,8 +82,8 @@ steps:
     inputs:
       actual:
         digestsDiffer: !cel "steps.blue.result.body.digest != steps.red.result.body.digest"
-        stylesheetsDiffer: !cel "steps.blue.result.body.stylesheets[2] != steps.red.result.body.stylesheets[2]"
-        restShared: !cel "steps.blue.result.body.stylesheets[0] == steps.red.result.body.stylesheets[0] && steps.blue.result.body.stylesheets[3] == steps.red.result.body.stylesheets[3]"
+        stylesheetsDiffer: !cel "steps.blue.result.body.stylesheets[3] != steps.red.result.body.stylesheets[3]"
+        restShared: !cel "steps.blue.result.body.stylesheets[0] == steps.red.result.body.stylesheets[0] && steps.blue.result.body.stylesheets[4] == steps.red.result.body.stylesheets[4]"
         equalHeadersEqualDigest: !cel "steps.blue.result.body.digest == steps.blueAgain.result.body.digest"
         blueCss: !cel "steps.blueCss.result.body"
         redTokens: !cel "steps.redCss.result.body.substring(steps.redCss.result.body.indexOf('@layer'))"
@@ -188,7 +188,7 @@ steps:
           rest: { type: link, fill: false, text: { lang: en, message: [Back to todos] }, to: { type: navigate, href: { path: { value: / }, pathParams: {}, queryParams: {} } }, button: null }
         components: [columns, ERR_UI_COMPONENT_ABI_UNSUPPORTED, ERR_UI_COMPONENT_IMPORT_UNSUPPLIED, listing]
         hosted: [HostProbe, Counter]
-        layouts: [ui_react_layouts-2, ui_react_layouts-2, ERR_UI_COMPONENT_ABI_UNSUPPORTED]
+        layouts: [ui_react_layouts-3, ui_react_layouts-3, ERR_UI_COMPONENT_ABI_UNSUPPORTED]
         layoutProps:
           - { title: { value: Todos } }
           - { title: { value: Tasks }, text: { expression: row.text, chain: { root: row, path: [text] } } }
