@@ -375,6 +375,7 @@ steps:
           accepted: false
           rateLimited: false
           retryAfter: 0
+          unavailable: false
           error: >-
             the root document of oci://example.test/not-telo is Telo.Builtins, the
             built-in vocabulary of a telo release, which is tracked only at
@@ -538,6 +539,7 @@ steps:
         accepted: true
         rateLimited: false
         retryAfter: 0
+        unavailable: false
         error: ""
     invoke: { kind: Assert.Equals }
   - name: hits

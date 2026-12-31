@@ -30,6 +30,7 @@ impl EcosystemAdapter for DockerAdapter {
                     description: "Image repository base the image is pushed under, as `<registry>/<name>`.",
                     examples: &["ghcr.io/acme"],
                     entry: None,
+                    item_refusal: None,
                 },
             ),
             (
@@ -39,6 +40,7 @@ impl EcosystemAdapter for DockerAdapter {
                     description: "The image's name under its registry. Omitted: the anchor directory's own name.",
                     examples: &[],
                     entry: None,
+                    item_refusal: None,
                 },
             ),
             (
@@ -48,6 +50,7 @@ impl EcosystemAdapter for DockerAdapter {
                     description: "The build context, a workspace-relative directory ('.' the workspace root). Omitted: the anchor directory. Its ignore file is <Dockerfile>.dockerignore beside the Dockerfile, else the context's .dockerignore.",
                     examples: &["."],
                     entry: None,
+                    item_refusal: None,
                 },
             ),
         ]

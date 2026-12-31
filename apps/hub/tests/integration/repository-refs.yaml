@@ -1,0 +1,253 @@
+kind: Telo.Application
+metadata:
+  name: HubRepositoryRefsTest
+  version: 1.0.0
+  description: |
+    One repository is one module. An `oci://` ref is recorded and looked up
+    without its version:
+
+    - `registerAndValidate` (what `POST /register` runs) of `…/pinned@1.2.0` and
+      of `…/pinned` records one module, and the status (`GET /register/status`)
+      of either spelling answers it.
+    - The seed records a versioned and pinned ref as its repository too, and
+      leaves a digest ref as written.
+    - The boot's `replaceVersionedRefs` replaces a module recorded with a
+      version, its versions and its vectors, by its repository's record, and
+      changes nothing when run again.
+
+    The origin reads run the fixture `__fixtures__/recorded-origin`. The manifest
+    bucket and the embedder are never reached, and no ingest runs.
+
+    NEEDS A LIVE POSTGRES — a database `pnpm run test:e2e:hub` supplies from its
+    own stack through DB_HOST, DB_PORT, DB_USER, DB_PASSWORD and DB_NAME, never a
+    developer's database. Run only by the hub's own suite through that command.
+imports:
+  Sql: ../../../../modules/sql
+  Postgres: ../../../../modules/postgres
+  S3: oci://ghcr.io/telorun/s3@0.8.0#sha256-utdJQwmumCl0orYETnVY1oA7ytOZuik8syMIRZ1t_8o
+  Shell: ../../../../modules/shell
+  Embedding: ../../../../modules/embedding
+  OpenAI: ../../../../modules/openai
+  HttpClient: ../../../../modules/http-client
+  VectorStore: ../../../../modules/vector-store
+  VectorStoreMemory: ../../../../modules/vector-store-memory
+  RateLimit: ../../../../modules/rate-limit
+  CacheMemory: ../../../../modules/cache-memory
+  Assert: ../../../../modules/assert
+  Schema:
+    source: ../../hub-schema.yaml
+    resources: { connection: !ref db }
+  Ingest:
+    source: ../../hub-ingest.yaml
+    resources:
+      connection: !ref db
+      bucketPut: !ref putManifest
+      embedPassage: !ref embedPassage
+      vectorUpsert: !ref vectorUpsert
+      vectorRemove: !ref vectorRemove
+      shellHost: !ref localShell
+    variables: { teloCommand: [bun, ../../../../../cli/nodejs/bin/telo.ts, recorded-origin] }
+  Registry:
+    source: ../../hub-registry.yaml
+    resources:
+      connection: !ref db
+      rateLimit: !ref registerRateLimit
+      shellHost: !ref localShell
+      scheduleIngest: !ref Ingest.scheduleIngest
+    variables: { teloCommand: [bun, ../../../../../cli/nodejs/bin/telo.ts, recorded-origin] }
+  Catalog:
+    source: ../../hub-catalog.yaml
+    resources:
+      connection: !ref db
+      bucketGet: !ref getManifest
+variables:
+  dbHost: { env: DB_HOST, type: string, default: localhost }
+  dbPort: { env: DB_PORT, type: integer, default: 5432 }
+  dbUser: { env: DB_USER, type: string, default: postgres }
+  dbPassword: { env: DB_PASSWORD, type: string, default: postgres }
+  dbName: { env: DB_NAME, type: string, default: postgres }
+targets:
+  - !ref Schema.migrations
+  - !ref repositoryRefs
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access:
+  kind: Postgres.DatabaseAccess
+  fields:
+    url:
+      scheme: postgres
+      host: !cel "variables.dbHost"
+      port: !cel "variables.dbPort"
+      user: !cel "variables.dbUser"
+      password: !cel "variables.dbPassword"
+      path: !cel "'/' + variables.dbName"
+---
+kind: Shell.LocalHost
+metadata: { name: localShell }
+cwd: !module-path __fixtures__
+---
+kind: S3.Bucket
+metadata: { name: unusedBucket }
+bucketName: unused
+endpoint: http://127.0.0.1:1
+forcePathStyle: true
+accessKeyId: unused
+secretAccessKey: unused
+---
+kind: S3.Put
+metadata: { name: putManifest }
+bucketRef: !ref unusedBucket
+---
+kind: S3.Get
+metadata: { name: getManifest }
+bucketRef: !ref unusedBucket
+---
+kind: Embedding.Passage
+metadata: { name: embedPassage }
+model:
+  kind: OpenAI.EmbeddingModel
+  model: unused
+  request:
+    kind: HttpClient.Request
+    client: { kind: HttpClient.Client, baseUrl: http://127.0.0.1:1 }
+---
+kind: VectorStoreMemory.Store
+metadata: { name: vectorIndex }
+dimensions: 3
+metric: cosine
+---
+kind: VectorStore.Record
+metadata: { name: vectorUpsert }
+store: !ref vectorIndex
+---
+kind: VectorStore.Removal
+metadata: { name: vectorRemove }
+store: !ref vectorIndex
+---
+kind: VectorStore.Match
+metadata: { name: vectorMatch }
+store: !ref vectorIndex
+topK: 10
+---
+# Named rather than inline: a library's resource input takes only a `!ref`.
+kind: RateLimit.Guard
+metadata: { name: registerRateLimit }
+store: { kind: CacheMemory.Store }
+limit: 100
+window: 1m
+---
+kind: Sql.Query
+metadata: { name: query }
+connection: !ref db
+---
+kind: Sql.Command
+metadata: { name: exec }
+connection: !ref db
+---
+kind: Telo.Sequence
+metadata: { name: repositoryRefs }
+steps:
+  - name: reset
+    invoke: !ref exec
+    inputs:
+      sql: >-
+        DELETE FROM modules WHERE ref LIKE 'oci://example.test/pinned%'
+        OR ref LIKE 'oci://refs.example.test/%'
+
+  # Registration and status.
+  - name: versioned
+    invoke: !ref Registry.registerAndValidate
+    inputs: { ref: oci://example.test/pinned@1.2.0, clientIp: repository-refs }
+  - name: bare
+    invoke: !ref Registry.registerAndValidate
+    inputs: { ref: oci://example.test/pinned, clientIp: repository-refs }
+  - name: registered
+    invoke: !ref query
+    inputs: { sql: "SELECT ref FROM modules WHERE ref LIKE 'oci://example.test/pinned%'" }
+  - name: versionedStatus
+    invoke: !ref Catalog.registrationStatus
+    inputs: { ref: oci://example.test/pinned@1.2.0 }
+  - name: bareStatus
+    invoke: !ref Catalog.registrationStatus
+    inputs: { ref: oci://example.test/pinned }
+  - name: assertRegistration
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        answered: !cel "[steps.versioned.result.accepted, steps.versioned.result.ref, steps.bare.result.accepted, steps.bare.result.ref]"
+        recorded: !cel "steps.registered.result.rows"
+        status: !cel "[steps.versionedStatus.result.ref, steps.versionedStatus.result.status]"
+        same: !cel "steps.versionedStatus.result == steps.bareStatus.result"
+      expected:
+        answered: [true, oci://example.test/pinned, true, oci://example.test/pinned]
+        recorded: [{ ref: oci://example.test/pinned }]
+        status: [oci://example.test/pinned, pending]
+        same: true
+
+  # The seed.
+  - name: seed
+    invoke: !ref Registry.registerSeeds
+    inputs:
+      refs: [oci://refs.example.test/seeded@1.0.0#sha256-Jm4pQ0cVdW2sX8yZ1aB3cD5eF7gH9iK0lM2nO4pQ6rS, oci://refs.example.test:5000/acme/ported, oci://refs.example.test/digest@sha256:2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae]
+  - name: seeded
+    invoke: !ref query
+    inputs: { sql: "SELECT ref FROM modules WHERE ref LIKE 'oci://refs.example.test%' ORDER BY ref COLLATE \"C\"" }
+  - name: assertSeed
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.seeded.result.rows.map(r, r.ref)"
+      expected: [oci://refs.example.test/digest@sha256:2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae, oci://refs.example.test/seeded, oci://refs.example.test:5000/acme/ported]
+
+  # A module an earlier hub recorded with a version, with a version and a vector.
+  - name: earlier
+    invoke: !ref exec
+    inputs:
+      sql: >-
+        INSERT INTO modules (ref, transport, latest_version)
+        VALUES ('oci://refs.example.test/earlier@1.0.0', 'oci', '1.0.0')
+  - name: earlierVersion
+    invoke: !ref exec
+    inputs:
+      sql: >-
+        INSERT INTO module_versions (module_id, version, digest, manifest_key)
+        SELECT id, '1.0.0', 'sha256:earlier', 'earlier' FROM modules
+        WHERE ref = 'oci://refs.example.test/earlier@1.0.0'
+  - name: earlierModule
+    invoke: !ref query
+    inputs: { sql: "SELECT id::text AS id FROM modules WHERE ref = 'oci://refs.example.test/earlier@1.0.0'" }
+  - name: vector
+    invoke: !ref vectorUpsert
+    inputs:
+      items:
+        - id: k:earlier
+          vector: [1, 0, 0]
+          metadata: { module_id: !cel "string(steps.earlierModule.result.rows[0].id)" }
+  - name: replace
+    invoke: !ref Ingest.replaceVersionedRefs
+  - name: replaced
+    invoke: !ref query
+    inputs:
+      sql: &state >-
+        SELECT m.id::text AS id, m.ref,
+               (SELECT COUNT(*)::int FROM module_versions mv WHERE mv.module_id = m.id) AS versions
+        FROM modules m WHERE m.ref LIKE 'oci://refs.example.test/earlier%'
+  - name: again
+    invoke: !ref Ingest.replaceVersionedRefs
+  - name: unchanged
+    invoke: !ref query
+    inputs: { sql: *state }
+  - name: vectors
+    invoke: !ref vectorMatch
+    inputs: { vector: [1, 0, 0] }
+  - name: assertReplaced
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        replaced: !cel "steps.replaced.result.rows.map(r, [r.ref, string(r.versions)])"
+        unchanged: !cel "steps.unchanged.result.rows == steps.replaced.result.rows"
+        vectors: !cel "size(steps.vectors.result.matches)"
+      expected:
+        replaced: [[oci://refs.example.test/earlier, "0"]]
+        unchanged: true
+        vectors: 0

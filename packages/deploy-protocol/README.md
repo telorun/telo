@@ -23,7 +23,7 @@ A project, stage or app is addressed by its id or its **slug**. A slug holds no 
 
 ## 2. Addresses and discovery
 
-A control plane has one **address**: `https://host[:port][/path]`, `http` only where the host is the machine itself (`localhost`, `*.localhost`, `127.0.0.0/8`, `[::1]`). One spelling is used everywhere: lowercase host, no default port, no credentials, query, fragment, dot segment, empty path segment or trailing slash. Paths are compared exactly. An account of a hosted platform is the path of its address.
+A control plane has one **address**: `https://host[:port][/path]`, `http` only where the host is the machine itself (`localhost`, `*.localhost`, `127.0.0.0/8`, `[::1]`). One spelling is used everywhere: lowercase host, no default port, no credentials, query, fragment, dot segment, empty path segment or trailing slash. Paths are compared exactly. An account of a hosted platform is the path of its address. `@telorun/service-address` (crate `telorun-service-address`) implements this rule, and the protocol's packages export its `normalizeAddress`, `sameAddress` and `InvalidAddressError`.
 
 `GET /.well-known/telo-deploy`, the segment inserted **before** the address's path (RFC 8615, as RFC 9728 does it): `https://console.telo.cloud/acme` is discovered at `https://console.telo.cloud/.well-known/telo-deploy/acme`. No credential is sent. The answer is `Discovery`:
 

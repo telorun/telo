@@ -1389,6 +1389,19 @@ migrations:
             computed_at = EXCLUDED.computed_at;
         END
         $$
+  # The ref a module is recorded under. An `oci://` ref names a repository, whose
+  # versions the hub tracks itself, so a version (and its pin) is left off; a
+  # digest or a nested path is not a version and stays. `POST /register`, its
+  # status, the seed and the boot's replacement all read this one rule.
+  "20261231090000_AddModuleRepositoryRef":
+    statements:
+      - |
+        CREATE FUNCTION module_repository_ref(ref TEXT) RETURNS TEXT
+        LANGUAGE sql IMMUTABLE STRICT AS $$
+          SELECT CASE WHEN ref LIKE 'oci://%'
+                      THEN regexp_replace(ref, '@[A-Za-z0-9][A-Za-z0-9._+-]*(#sha256-[A-Za-z0-9_-]+)?$', '')
+                      ELSE ref END
+        $$
 ---
 # The `purpose` filter, judged once for every read that takes it. A value Telo
 # does not name and no module declares at its latest version is a bad argument

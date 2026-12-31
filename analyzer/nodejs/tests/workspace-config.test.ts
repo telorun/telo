@@ -236,3 +236,19 @@ describe("env defaults", () => {
     ]);
   });
 });
+
+describe("a telo anchor's hubs", () => {
+  it("refuses an entry that is no address or carries credentials at that entry, quoting none of it", () => {
+    const { diagnostics } = read(
+      "release:\n  ecosystems:\n    telo:\n      hubs: [https://telo.sh, hub.acme.test, 'https://u:sk_secret@hub.acme.test', http://hub.acme.test, http://localhost:8040]\n" +
+        "  units:\n    - { path: modules/*, ecosystem: { telo: { '.': { hubs: [], registerOnPublish: 'yes' } } } }\n",
+    );
+    expect(diagnostics.map((d) => [d.code, d.path.join(".")])).toEqual([
+      ["WORKSPACE_INVALID_VALUE", "release.ecosystems.telo.hubs.1"],
+      ["WORKSPACE_INVALID_VALUE", "release.ecosystems.telo.hubs.2"],
+      ["WORKSPACE_INVALID_VALUE", "release.ecosystems.telo.hubs.3"],
+      ["WORKSPACE_INVALID_VALUE", "release.units.0.ecosystem.telo...registerOnPublish"],
+    ]);
+    expect(diagnostics.map((d) => d.message).join()).not.toContain("sk_secret");
+  });
+});

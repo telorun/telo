@@ -1340,7 +1340,8 @@ steps:
     invoke: !ref query
     inputs:
       sql: >-
-        SELECT COALESCE(m.latest_version, '') AS "latestVersion",
+        SELECT q.ref, m.id IS NOT NULL AS known,
+               COALESCE(m.latest_version, '') AS "latestVersion",
                (SELECT COUNT(*)::int FROM version_ingest vi WHERE vi.module_id = m.id)
                  AS "versionsKnown",
                (SELECT COUNT(*)::int FROM module_versions mv WHERE mv.module_id = m.id)
@@ -1351,24 +1352,24 @@ steps:
                COALESCE((SELECT vi.last_error FROM version_ingest vi
                          WHERE vi.module_id = m.id AND vi.last_error <> ''
                          ORDER BY vi.completed_at DESC NULLS FIRST LIMIT 1), '') AS error
-        FROM modules m
-        WHERE m.ref = $1
+        FROM (SELECT module_repository_ref($1) AS ref) q
+        LEFT JOIN modules m ON m.ref = q.ref
       bindings:
         - !cel "inputs.ref"
 outputs:
-  ref: !cel "inputs.ref"
+  ref: !cel "steps.rows.result.rows[0].ref"
   # Order matters: an in-flight claim reads as progress even when an earlier
   # version failed, because the failure may be the one this attempt is fixing.
   # The claim keeps the last outcome, so `error` is that failure beside it.
   status: !cel >-
-    steps.rows.result.rows.size() == 0
+    !steps.rows.result.rows[0].known
       ? 'unknown'
       : (steps.rows.result.rows[0].inFlight > 0
           ? (steps.rows.result.rows[0].versionsIngested > 0 ? 'ingesting' : 'pending')
           : (steps.rows.result.rows[0].versionsIngested > 0
               ? 'ready'
               : (steps.rows.result.rows[0].error != '' ? 'failed' : 'pending')))
-  latestVersion: !cel "steps.rows.result.rows.size() > 0 ? steps.rows.result.rows[0].latestVersion : ''"
-  versionsKnown: !cel "steps.rows.result.rows.size() > 0 ? steps.rows.result.rows[0].versionsKnown : 0"
-  versionsIngested: !cel "steps.rows.result.rows.size() > 0 ? steps.rows.result.rows[0].versionsIngested : 0"
-  error: !cel "steps.rows.result.rows.size() > 0 ? steps.rows.result.rows[0].error : ''"
+  latestVersion: !cel "steps.rows.result.rows[0].latestVersion"
+  versionsKnown: !cel "steps.rows.result.rows[0].versionsKnown"
+  versionsIngested: !cel "steps.rows.result.rows[0].versionsIngested"
+  error: !cel "steps.rows.result.rows[0].error"

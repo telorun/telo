@@ -102,7 +102,7 @@ variables:
   # every `Telo.<Kind>` names. Registration is open, so at any other ref such a
   # root is refused: nobody else may publish "built-in" kinds.
   builtinsRef: { type: string, default: oci://ghcr.io/telorun/telo }
-exports: { resources: [ingestVersion, scheduleIngest, scheduleDueVersions, scheduleModule] }
+exports: { resources: [ingestVersion, scheduleIngest, scheduleDueVersions, scheduleModule, replaceVersionedRefs] }
 ---
 kind: Sql.Query
 metadata: { name: query }
@@ -1411,6 +1411,45 @@ steps:
               .filter(e, e.index % variables.embedBatchSize == 0)
               .map(e, slice(steps.kindRows.result.rows, e.index,
                 min([e.index + variables.embedBatchSize, size(steps.kindRows.result.rows)])))
+---
+# Run at boot: a module recorded under a ref naming a version is replaced by its
+# repository's record, which the reconcile pass then ingests. Vectors go first,
+# so a boot dying part-way leaves the rows for the next one to find.
+kind: Telo.Sequence
+metadata: { name: replaceVersionedRefs }
+steps:
+  - name: versioned
+    invoke: !ref query
+    inputs:
+      sql: SELECT id::text AS id FROM modules WHERE ref <> module_repository_ref(ref)
+  - name: replace
+    if: !cel "steps.versioned.result.rows.size() > 0"
+    then:
+      - name: purge
+        invoke:
+          kind: Run.Iteration
+          collection: !cel "inputs.ids"
+          steps:
+            - name: vectors
+              invoke: !ref vectorRemove
+              inputs:
+                metadataFilter:
+                  module_id: !cel "string(item)"
+        inputs:
+          ids: !cel "steps.versioned.result.rows.map(r, r.id)"
+      - name: swap
+        invoke: !ref exec
+        inputs:
+          sql: >-
+            WITH gone AS (
+              DELETE FROM modules WHERE ref <> module_repository_ref(ref) RETURNING ref
+            )
+            INSERT INTO modules (ref, transport)
+            SELECT DISTINCT module_repository_ref(ref), 'oci' FROM gone
+            ON CONFLICT (ref) DO NOTHING
+      - name: refresh
+        invoke: !ref exec
+        inputs: { sql: SELECT refresh_version_advisories() }
 ---
 # One reconcile pass: every registered module's versions are enumerated, each
 # version's digest resolved, and the ones that are due are claimed and scheduled.

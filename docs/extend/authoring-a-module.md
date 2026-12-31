@@ -511,7 +511,7 @@ The annotation belongs on a property of the input object itself, and each code i
 
 Publish refuses to ship changed bytes at an unchanged `metadata.version`: it compares each built layer's content digest against the one already published under that version. A bundle inlines its dependencies, so a fix in a shared library changes a module's bytes while touching no file the module owns — bumping the version is what makes that fix reach consumers.
 
-To make the module discoverable, register its ref with the [hub](https://hub.telo.run). See the [CLI reference](../../cli/README.md).
+To make the module discoverable, announce it to the [hub](https://hub.telo.run) once with [`telo module register oci://<host>/<repo>`](../../cli/README.md#registering-with-a-hub). The package must be one anyone can pull.
 
 ## See also
 

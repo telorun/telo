@@ -606,6 +606,16 @@ impl<'a> Exchange<'a> {
     /// The token service's whole answer.
     pub(crate) fn token(&mut self, body: &[u8]) -> Result<(), OciError> {
         let State::Token { realm, head } = &self.state else { return Ok(()) };
+        // A busy or failing token service is what the read failed with, not the 401 that led to it.
+        if head.status == 429 || head.status >= 500 {
+            return Err(classified(
+                format!(
+                    "OCI registry request to {} failed: the token service at {realm} answered {}",
+                    self.url, head.status_text
+                ),
+                OciFailure::Reply { status: head.status, read: self.read },
+            ));
+        }
         if !head.is_success() {
             let excerpt: String = String::from_utf8_lossy(body).chars().take(200).collect();
             let said = if excerpt.trim().is_empty() { String::new() } else { format!(": {}", excerpt.trim()) };

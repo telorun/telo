@@ -42,6 +42,9 @@ import type { BumpLevel, ParsedController } from "../publishers/interface.js";
 import { getPublisher } from "../publishers/registry.js";
 import type { CliRunner } from "../release/floor-measurement.js";
 import { workspaceAssignment, type RegistryRungs, type WorkspaceAssignment } from "../release/targets.js";
+import type { DiscoveredModule } from "../release/workspace.js";
+import { PublishRegistration, type PublishRegistrationContext } from "../hub/publish-registration.js";
+import { unreadablePackageHint, type Registration } from "../hub/registration.js";
 import { publishedTeloVersions, unpublishedRestrictionBound, verifyFloor } from "../release/verify-requires.js";
 
 // The manifest-text transforms moved to `bundle/manifest-text.ts` so `telo
@@ -505,6 +508,8 @@ type PublishOutcome =
       digest?: string;
       /** This version was already published with exactly these bytes. */
       identical: boolean;
+      /** The release workspace module that was pushed, and where to. */
+      released?: { module: DiscoveredModule; ref: string };
     }
   | { ok: false; error: PublishFailureReport };
 
@@ -573,7 +578,13 @@ async function publishOne(
 
   // A module of a release workspace publishes where the workspace assigns it,
   // decided before anything is built or pushed.
-  const assignment = workspaceAssignment(filePath, publishRegistryRungs());
+  let assignment: WorkspaceAssignment | null;
+  try {
+    assignment = workspaceAssignment(filePath, publishRegistryRungs());
+  } catch (err) {
+    outErrLine(log.err.error("error") + `  ${err instanceof Error ? err.message : String(err)}`);
+    return { ok: false, error: publishFailureReport(err) };
+  }
   if (assignment) {
     const refusal = refuseUnassignedDestination(assignment, destination, log);
     if (refusal) return refusal;
@@ -840,7 +851,7 @@ async function publishOne(
     }
   }
 
-  return pushManifest(destination, content, layers, partition, {
+  const outcome = await pushManifest(destination, content, layers, partition, {
     dryRun,
     authoredAnnotations,
     log,
@@ -848,6 +859,9 @@ async function publishOne(
     unattributed: payload.billOfMaterials.unattributed,
     beforePush: (version) => publishControllerPackages(controllers, filePath, version, skipControllers, dryRun, log),
   });
+  return outcome.ok && assignment
+    ? { ...outcome, released: { module: assignment.module, ref: assignment.destination! } }
+    : outcome;
 }
 
 /** What a push needs beyond the manifest and its layers. */
@@ -1032,6 +1046,25 @@ async function publishControllerPackages(
   return undefined;
 }
 
+/** A registration that failed is a warning with the command that redoes it;
+ *  it changes neither `ok` nor the exit status. */
+function printRegistrations(registrations: readonly Registration[], dryRun: boolean, log: Logger): void {
+  for (const { hub, ref, outcome, indexing, error, ok } of registrations) {
+    if (ok) {
+      const said = `${hub}  ${outcome.replace(/-/g, " ")}${indexing ? ` (${indexing.status})` : ""}`;
+      if (dryRun) stepDry(log, "register", said);
+      else stepOk(log, "register", said);
+      continue;
+    }
+    const where = hub ?? "a hub";
+    const what = dryRun ? `could not ask ${where} about ${ref}` : `published, but not registered with ${where}`;
+    const why = error ? `: ${error.message.replace(/\.$/, "")}.  ${log.err.dim(error.code)}` : ": cancelled.";
+    outErrLine(`${log.err.warn("warning")}  ${what}${why}`);
+    outErrLine(`  run: telo module register ${ref}${hub === null ? "" : ` --hub-url ${hub}`}`);
+    if (error?.code === "module_rejected") outErrLine(unreadablePackageHint(ref!));
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Destination-first positional — `telo publish <destination> <paths…>`. The
 // destination is an OCI repo (`oci://host/repo`); publishing over plain HTTP has
@@ -1059,6 +1092,8 @@ function classifyDestination(arg: string): DestinationKind {
 export interface PublishDeps {
   /** Reads the repositories a module's `vcs:` revisions are checked against. */
   readonly revisions?: CommitHistoryReader;
+  /** What registering on publish takes from its process. */
+  readonly registration?: PublishRegistrationContext;
 }
 
 export async function publish(argv: {
@@ -1122,6 +1157,7 @@ export async function publish(argv: {
   const failures: string[] = [];
   const annotations: Record<string, Record<string, string>> = {};
   const modules: Array<Record<string, unknown>> = [];
+  const registration = new PublishRegistration(deps.registration);
   for (const p of paths) {
     const filePath = path.resolve(process.cwd(), p);
     const relPath = path.relative(process.cwd(), filePath);
@@ -1139,6 +1175,10 @@ export async function publish(argv: {
     (outcome.ok ? published : failures).push(relPath);
     if (outcome.ok) {
       annotations[relPath] = outcome.annotations;
+      const registrations = outcome.released
+        ? await registration.register({ ...outcome.released, version: outcome.version, dryRun: argv.dryRun })
+        : [];
+      printRegistrations(registrations, argv.dryRun, log);
       modules.push({
         path: relPath,
         ok: true,
@@ -1146,10 +1186,11 @@ export async function publish(argv: {
         digest: outcome.digest ?? null,
         integrity: outcome.integrity,
         identical: outcome.identical,
+        registrations,
       });
     } else {
       failed = true;
-      modules.push({ path: relPath, ok: false, error: outcome.error });
+      modules.push({ path: relPath, ok: false, error: outcome.error, registrations: [] });
     }
   }
   outLine("");
@@ -1161,7 +1202,7 @@ export async function publish(argv: {
     failed: failures,
     annotations,
     // One entry per manifest, in the order given: a stable failure code, or the
-    // version, digest and integrity of what was pushed.
+    // version, digest, integrity and registrations of what was pushed.
     modules,
   });
   // `process.exitCode`, not `process.exit()`: the structured payload was just

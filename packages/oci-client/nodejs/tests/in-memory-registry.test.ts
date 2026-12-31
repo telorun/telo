@@ -1,7 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { OciClient, OciUnreachableError } from "../src/index.js";
-import { startInMemoryRegistry, type InMemoryRegistry } from "../src/in-memory-registry.js";
+import { OciClient, OciUnreachableError, registryReplyOf } from "../src/index.js";
+import {
+  startInMemoryRegistry,
+  type InMemoryRegistry,
+  type InMemoryRegistryOptions,
+} from "../src/in-memory-registry.js";
 import { registryContract } from "./registry-contract.js";
 
 let registry: InMemoryRegistry;
@@ -38,6 +42,21 @@ describe("in-memory registry", () => {
       expect(guarded.requests.some((request) => request.path.startsWith("/token"))).toBe(true);
     } finally {
       await guarded.close();
+    }
+  });
+
+  it.each<[string, InMemoryRegistryOptions, number]>([
+    ["its denial", { denyStatus: 403 }, 403],
+    ["its denial of a request carrying a token", { bearer: true, denyStatus: 401 }, 401],
+    ["its token service's status", { bearer: true, tokenStatus: 503 }, 503],
+  ])("answers a read with %s when told to", async (_, options, status) => {
+    const denying = await startInMemoryRegistry(options);
+    try {
+      const client = new OciClient(denying.host, "acme/tool", { credentials: async () => null });
+      const failure = await client.listTags().catch((error: unknown) => error);
+      expect(registryReplyOf(failure)).toEqual({ status, read: "tags" });
+    } finally {
+      await denying.close();
     }
   });
 

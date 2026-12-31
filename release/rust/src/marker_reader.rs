@@ -5,7 +5,7 @@
 
 use serde_json::{Map, Value};
 
-use crate::marker_schema::{KeyType, WorkspaceEntrySchema, WorkspaceKeySchema};
+use crate::marker_schema::{ItemRefusal, KeyType, WorkspaceEntrySchema, WorkspaceKeySchema};
 use crate::yaml::parse_json;
 
 pub const WORKSPACE_FILENAME: &str = "telo-workspace.yaml";
@@ -149,7 +149,7 @@ fn read_plain_value(
         KeyType::String => read_string(raw, at_file, at, report).map(Value::String),
         KeyType::Boolean => read_boolean(raw, at_file, at, report).map(Value::Bool),
         KeyType::StringList => {
-            read_string_list(raw, at_file, at, report).map(|list| Value::Array(list.into_iter().map(Value::String).collect()))
+            read_string_list(raw, at_file, at, report, schema.item_refusal).map(|list| Value::Array(list.into_iter().map(Value::String).collect()))
         }
         KeyType::EntryList => read_entries(raw, schema, at_file, at, report).map(|entries| {
             Value::Array(entries.into_iter().map(|entry| Value::Object(entry.fields)).collect())
@@ -298,7 +298,13 @@ pub fn read_boolean(raw: Option<&Value>, at_file: &str, at: &[PathSeg], report: 
     }
 }
 
-pub fn read_string_list(raw: Option<&Value>, at_file: &str, at: &[PathSeg], report: &mut MarkerReport<'_>) -> Option<Vec<String>> {
+pub fn read_string_list(
+    raw: Option<&Value>,
+    at_file: &str,
+    at: &[PathSeg],
+    report: &mut MarkerReport<'_>,
+    item_refusal: Option<ItemRefusal>,
+) -> Option<Vec<String>> {
     let raw = present(raw)?;
     let Value::Array(items) = raw else {
         report("WORKSPACE_INVALID_VALUE", format!("{at_file}: '{}' must be a list of strings.", join_path(at)), at.to_vec(), Severity::Error);
@@ -307,7 +313,15 @@ pub fn read_string_list(raw: Option<&Value>, at_file: &str, at: &[PathSeg], repo
     let mut out = Vec::new();
     for (index, item) in items.iter().enumerate() {
         match item {
-            Value::String(text) => out.push(text.clone()),
+            Value::String(text) => match item_refusal.and_then(|refusal| refusal(text)) {
+                Some(refused) => report(
+                    "WORKSPACE_INVALID_VALUE",
+                    format!("{at_file}: '{}' entry {index} {refused}", join_path(at)),
+                    with(at, index),
+                    Severity::Error,
+                ),
+                None => out.push(text.clone()),
+            },
             _ => report(
                 "WORKSPACE_INVALID_VALUE",
                 format!("{at_file}: '{}' entry {index} must be a string.", join_path(at)),

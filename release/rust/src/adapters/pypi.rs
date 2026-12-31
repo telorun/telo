@@ -343,6 +343,7 @@ impl EcosystemAdapter for PypiAdapter {
                 description: "Simple-API index base URL the distribution is published to and read back from, as `<registry>/<normalized name>`. Omitted: no read-back, and no destination.",
                 examples: &["https://pypi.org/simple"],
                 entry: None,
+                item_refusal: None,
             },
         )]
     }

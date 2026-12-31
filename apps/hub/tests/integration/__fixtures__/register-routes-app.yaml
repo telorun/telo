@@ -1,0 +1,176 @@
+# The body of `../register-routes.yaml`, which creates an empty database for it
+# and runs it there.
+kind: Telo.Application
+metadata: { name: HubRegisterRoutesApp, version: 1.0.0 }
+imports:
+  App: ../../../../../modules/app
+  Sql: ../../../../../modules/sql
+  Postgres: ../../../../../modules/postgres
+  ApiKey: ../../../../../modules/api-key
+  HttpClient: ../../../../../modules/http-client
+  Assert: ../../../../../modules/assert
+  Schema:
+    source: ../../../hub-schema.yaml
+    resources: { connection: !ref db }
+variables:
+  dbHost: { env: DB_HOST, type: string, default: localhost }
+  dbPort: { env: DB_PORT, type: integer, default: 5432 }
+  dbUser: { env: DB_USER, type: string, default: postgres }
+  dbPassword: { env: DB_PASSWORD, type: string, default: postgres }
+  dbName: { env: DB_NAME, type: string, default: postgres }
+  storageHost: { env: STORAGE_HOST, type: string, default: localhost }
+  storagePort: { env: STORAGE_PORT, type: integer, default: 9000 }
+targets:
+  # The schema as an earlier boot left it, with a module recorded with a version.
+  - !ref Schema.migrations
+  - name: earlier
+    invoke: !ref exec
+    inputs:
+      sql: >-
+        INSERT INTO modules (ref, transport)
+        VALUES ('oci://example.test/earlier@1.0.0', 'oci')
+  - !ref routes
+---
+kind: Postgres.DatabaseAccess
+metadata: { name: access }
+fields:
+  url:
+    scheme: postgres
+    host: !cel "variables.dbHost"
+    port: !cel "variables.dbPort"
+    user: !cel "variables.dbUser"
+    password: !cel "variables.dbPassword"
+    path: !cel "'/' + variables.dbName"
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access: !ref access
+---
+kind: Sql.Command
+metadata: { name: exec }
+connection: !ref db
+---
+kind: Telo.Sequence
+metadata: { name: routes }
+with:
+  - kind: App.Instance
+    metadata: { name: hub }
+    source: ../../../telo.yaml
+    ports: { http: 0 }
+    needs: { databaseAccess: !ref access }
+    variables:
+      bucketName: telo-register-routes-test
+      bucketEndpoint: !interpolate "http://${{ variables.storageHost }}:${{ variables.storagePort }}"
+      bucketForcePathStyle: true
+      embedderBaseUrl: http://127.0.0.1:1/v1
+      builtinsRef: oci://example.test/telo
+      seedRefs: []
+      trackEnabled: false
+      teloCommand: [sh, apps/hub/tests/integration/__fixtures__/versions-origin.sh, bun, cli/nodejs/bin/telo.ts, apps/hub/tests/integration/__fixtures__/recorded-origin]
+    secrets:
+      bucketAccessKeyId: telo-registry-access
+      bucketSecretAccessKey: telo-registry-secret
+targets:
+  - !ref hub
+steps:
+  # Known under its repository only once the boot has replaced the versioned row.
+  - name: earlier
+    invoke: { kind: HttpClient.Request, throwOnHttpError: false }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.hub.status.ports.http }}/register/status?ref=oci://example.test/earlier" }
+
+  - name: versionsDown
+    invoke: { kind: HttpClient.Request, throwOnHttpError: false, timeout: 60000 }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.hub.status.ports.http }}/register"
+      method: POST
+      body: { ref: oci://example.test/down }
+  - name: manifestDown
+    invoke: { kind: HttpClient.Request, throwOnHttpError: false, timeout: 60000 }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.hub.status.ports.http }}/register"
+      method: POST
+      body: { ref: oci://example.test/unreadable-for-now }
+  - name: refused
+    invoke: { kind: HttpClient.Request, throwOnHttpError: false, timeout: 60000 }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.hub.status.ports.http }}/register"
+      method: POST
+      body: { ref: oci://example.test/definition-first }
+
+  - name: lasting
+    invoke: { kind: ApiKey.Issue, store: !ref Schema.publisherKeys }
+    inputs: { owner: { type: organization, id: acme }, scopes: [register:unlimited] }
+  - name: ending
+    invoke: { kind: ApiKey.Issue, store: !ref Schema.publisherKeys }
+    inputs:
+      owner: { type: user, id: alice }
+      scopes: []
+      expiresAt: "2999-01-01T00:00:00Z"
+  - name: lastingAccess
+    invoke: { kind: HttpClient.Request }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.hub.status.ports.http }}/access"
+      headers: { Authorization: !cel "'Bearer ' + steps.lasting.result.key" }
+  - name: endingAccess
+    invoke: { kind: HttpClient.Request }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.hub.status.ports.http }}/access"
+      headers: { Authorization: !cel "'Bearer ' + steps.ending.result.key" }
+  - name: missing
+    invoke: { kind: HttpClient.Request, throwOnHttpError: false }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.hub.status.ports.http }}/access" }
+  # A key in the right format whose checksum fails.
+  - name: forged
+    invoke: { kind: HttpClient.Request, throwOnHttpError: false }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.hub.status.ports.http }}/access"
+      headers: { Authorization: Bearer telohub_0000000000000000000000000000000000000000000000000000000000000000000000 }
+  - name: loseKeys
+    invoke: !ref exec
+    inputs: { sql: ALTER TABLE api_keys RENAME TO api_keys_away }
+  - name: uncheckable
+    invoke: { kind: HttpClient.Request, throwOnHttpError: false }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.hub.status.ports.http }}/access"
+      headers: { Authorization: !cel "'Bearer ' + steps.lasting.result.key" }
+
+  - name: assert
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        earlier: !cel "[steps.earlier.result.status, steps.earlier.result.body.ref]"
+        versionsDown: !cel "[steps.versionsDown.result.status, steps.versionsDown.result.body]"
+        manifestDown: !cel "[steps.manifestDown.result.status, steps.manifestDown.result.body]"
+        refused: !cel "steps.refused.result.status"
+        lasting: !cel "[steps.lastingAccess.result.status, steps.lastingAccess.result.body]"
+        ending: !cel "[steps.endingAccess.result.status, steps.endingAccess.result.body]"
+        missing: !cel "[steps.missing.result.status, steps.missing.result.body]"
+        forged: !cel "[steps.forged.result.status, steps.forged.result.body.code]"
+        uncheckable: !cel "[steps.uncheckable.result.status, steps.uncheckable.result.body.code]"
+      expected:
+        earlier: [200, oci://example.test/earlier]
+        versionsDown:
+          - 503
+          - error: "the module registry is temporarily unavailable, try again: origin unreachable\n"
+        manifestDown:
+          - 503
+          - error: "the module registry is temporarily unavailable, try again: origin unreachable\n"
+        refused: 400
+        lasting:
+          - 200
+          - principal: { type: organization, id: acme }
+            keyId: !cel "steps.lasting.result.id"
+            scopes: [register:unlimited]
+            expiresAt: null
+        ending:
+          - 200
+          - principal: { type: user, id: alice }
+            keyId: !cel "steps.ending.result.id"
+            scopes: []
+            expiresAt: "2999-01-01T00:00:00Z"
+        missing:
+          - 401
+          - code: ERR_HTTP_UNAUTHENTICATED
+            error: "an API key is required: Authorization: Bearer <key>"
+        forged: [401, ERR_HTTP_UNAUTHENTICATED]
+        uncheckable: [503, ERR_HTTP_ACCESS_CHECK_UNAVAILABLE]

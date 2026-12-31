@@ -777,6 +777,34 @@ Reported by `telo deploy` and `telo auth login` / `logout` / `status` for a cont
 | `ERR_DEPLOY_PROMOTION_SOURCE_UNAVAILABLE` | The deployment a promotion copies has no telo resolved yet, or cannot be copied to the destination control plane. Promote once it has resolved, or name another source with `--from`. |
 | `ERR_DEPLOY_CA_SHA256_INVALID` | `TELO_DEPLOY_CA_SHA256` is not 64 lowercase hex digits. Refused before anything is sent, never quoting the value. Write the SHA-256 `sudo telo-control-plane ca show` prints. |
 
+### Hubs
+
+Reported by `telo hub` (and `ERR_HUB_API_KEY_INVALID` by `telo module register` and `telo publish` too), on stderr as `error  <message>  <code>` and under `-o json` as `problem: { code, message }`. No message quotes a key. See [`telo hub`](../../cli/README.md#telo-hub-subcommand).
+
+| Code | What it means and what to do |
+| --- | --- |
+| `ERR_HUB_UNRECOGNIZED` | The address serves no hub discovery document, or answers as something that is no hub. For a control plane, run `telo auth login <address>`. |
+| `ERR_HUB_UNREACHABLE` | The hub did not answer: a failed connection, a timeout, a `429` or a `5xx` (exit 75), or a TLS failure or a `TELO_EGRESS` refusal (exit 1). |
+| `ERR_HUB_SIGN_IN_UNSUPPORTED` | The hub announces no sign-in. Registering there still works, anonymously or with `TELO_HUB_API_KEY`. |
+| `ERR_HUB_API_KEY_INVALID` | `TELO_HUB_API_KEY` holds a bare key, a malformed pair, one hub twice or plain `http` off this machine (exit 2); or no sendable key was typed at `telo hub login`. |
+| `ERR_HUB_API_KEY_REFUSED` | The hub refused the key: unknown, expired or revoked. Ask its operator for a new one and run `telo hub login <address>`. |
+
+### Registration failures
+
+The `error.code` of an entry in `registrations`, written by [`telo module register`](../../cli/README.md#registering-with-a-hub) and `telo publish`. `error.temporary` says whether trying again later may succeed.
+
+| Code | Trying again | What it means and what to do |
+| --- | --- | --- |
+| `rate_limited` | may help | The hub limits requests from this address. Pass `--wait`, or use a key (`telo hub login`, `TELO_HUB_API_KEY`). |
+| `hub_unavailable` | may help | The hub did not answer, or answered `5xx`, after the last attempt, or a registration sent to it was never confirmed. A hub that cannot read the module's registry for now answers this way too. |
+| `indexing_timeout` | may help | The hub had not indexed the module when `--wait` ended. |
+| `module_rejected` | will not | The hub refused the ref: it is no readable Telo module there, or its package is not public. |
+| `api_key_refused` | will not | The hub refused the key, or no key could be read: a malformed `TELO_HUB_API_KEY` or an unreadable `hub-credentials.json` during a publish. |
+| `hub_answer_unexpected` | will not | The address answered as no hub does, or may not be reached (TLS, `TELO_EGRESS`); or, during a publish, `TELO_HUB_URL` is no hub address (the entry's `hub` is then null). |
+| `indexing_failed` | will not | Under `--wait`: the hub could not index the module. It reads it again by itself. |
+| `destination_unknown` | will not | The workspace does not say where the module is published: declare a `registry`. |
+| `registry_unavailable` | as `temporary` says | Under `--workspace` only: the module's registry could not say whether it is published. A registry that denies access is the outcome `unreadable`, not a failure. |
+
 ### Shutdown
 
 | Code | What it means and what to do |

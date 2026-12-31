@@ -37,6 +37,10 @@ export interface WorkspaceKeySchema {
   readonly examples?: readonly string[];
   /** For `entry[]`: what one entry is. */
   readonly entry?: WorkspaceEntrySchema;
+  /** For `string[]`: why one string of the list is refused, or `undefined` to
+   *  take it. The reason completes "'<key>' entry <n> …", and a refused string
+   *  is left out of the list. */
+  readonly itemRefusal?: (item: string) => string | undefined;
 }
 
 /** One entry of an `entry[]` list: a bare string stands for `key` alone. */

@@ -4,9 +4,10 @@ metadata:
   version: 1.0.0
   description: |
     `ApiKey.Verifier` over declared keys on an Http.Server mount: a key from
-    either of two sources, told apart by prefix, passes with its owner, scopes
-    and key id as `request.principal`; a key with one checksum character
-    changed, an unknown key and an expired one are each a 401.
+    either of two sources, told apart by prefix, passes with its owner, scopes,
+    key id and expiry (null when the key does not end) as `request.principal`;
+    a key with one checksum character changed, an unknown key and an expired
+    one are each a 401.
 imports:
   ApiKey: ../
   Http: ../../http-server
@@ -44,6 +45,7 @@ keys:
     digest: !cel "secrets.acmeDigest"
     owner: { type: organization, id: acme }
     scopes: [read, write]
+    expiresAt: "2999-01-01T00:00:00Z"
 ---
 kind: ApiKey.Verifier
 metadata: { name: keys }
@@ -63,6 +65,8 @@ routes:
               org: !cel "request.principal.org"
               scopes: !cel "request.principal.scopes"
               apiKeyId: !cel "request.principal.claims.apiKeyId"
+              expiresAt: !cel "request.principal.claims.expiresAt"
+              endsAfter2998: !cel "request.principal.claims.expiresAt != null && request.principal.claims.expiresAt > timestamp('2998-01-01T00:00:00Z')"
 ---
 kind: HttpClient.Client
 metadata: { name: client }
@@ -114,8 +118,8 @@ steps:
         unknown: !cel "steps.unknown.result.status"
         expired: !cel "steps.expired.result.status"
       expected:
-        user: { subject: alice, kind: user, org: null, scopes: [read], apiKeyId: apk_01tRy6czI6jAOLpZvq3hw1 }
-        organization: { subject: acme, kind: service, org: acme, scopes: [read, write], apiKeyId: apk_05gLuJsxsKBVB3UjnWB7o3 }
+        user: { subject: alice, kind: user, org: null, scopes: [read], apiKeyId: apk_01tRy6czI6jAOLpZvq3hw1, expiresAt: null, endsAfter2998: false }
+        organization: { subject: acme, kind: service, org: acme, scopes: [read, write], apiKeyId: apk_05gLuJsxsKBVB3UjnWB7o3, expiresAt: "2999-01-01T00:00:00Z", endsAfter2998: true }
         tampered: 401
         unknown: 401
         expired: 401

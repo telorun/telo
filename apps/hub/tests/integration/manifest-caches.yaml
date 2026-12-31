@@ -98,7 +98,7 @@ steps:
         unset:
           status: 200
           headers: { access-control-allow-origin: "*", cache-control: "public, max-age=300" }
-          body: { manifestCaches: [] }
+          body: { manifestCaches: [], authorization: [{ type: api-key }] }
         noScheme: { exitCode: 1, code: true, names: true }
         otherScheme: { exitCode: 1, code: true, names: true }
     invoke: { kind: Assert.Equals }

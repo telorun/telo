@@ -35,6 +35,6 @@ metadata: { name: apiKeys }
 sources: [!ref serviceKeys]
 ```
 
-Mount it with `authentication: { verifiers: [{ verifier: !ref apiKeys, from: { kind: Http.FromHeader, header: x-api-key } }] }`. The handler reads `request.principal`.
+Mount it with `authentication: { verifiers: [{ verifier: !ref apiKeys, from: { kind: Http.FromHeader, header: x-api-key } }] }`. The handler reads `request.principal`: the owner, the key's scopes, its id (`claims.apiKeyId`) and when it ends (`claims.expiresAt`, null when it does not).
 
 Docs: [key format](./docs/key-format.md) · [verifier](./docs/verifier.md) · [declared keys](./docs/declared-keys.md) · [operations](./docs/operations.md) · [store contract](./docs/store-contract.md)

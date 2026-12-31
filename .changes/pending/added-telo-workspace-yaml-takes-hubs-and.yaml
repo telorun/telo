@@ -1,0 +1,16 @@
+units:
+  analyzer: Added
+  packages/ide-support: Added
+body: >-
+  `telo-workspace.yaml` takes `hubs` and `registerOnPublish`, and control plane
+  addresses are held to the same rule as hub addresses.
+
+
+  - Both `telo` ecosystem keys are checked (`WORKSPACE_INVALID_VALUE`) and offered by
+  completion.
+
+  - Breaking: `deploy.controlPlane` and a stage's refuse a host ending in a dot, `%2f`
+  or `%5c` in the path and an empty path segment.
+
+  - Breaking: the `normalizeControlPlane` export is gone; use `normalizeAddress` of
+  `@telorun/service-address`.

@@ -1,0 +1,4 @@
+units:
+  packages/oci-client: Fixed
+body: A registry read whose token service answers `429` or `5xx` now fails with that
+  status, so it is retried as temporary, instead of failing as the registry's `401`.

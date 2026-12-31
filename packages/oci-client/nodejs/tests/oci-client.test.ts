@@ -153,6 +153,20 @@ describe("OciClient", () => {
     expect(seen.map(({ authorization }) => authorization)).toEqual([undefined, basic, "Bearer granted", "Bearer granted"]);
   });
 
+  it.each([
+    [429, 429],
+    [503, 503],
+    [401, 401],
+    [403, 401],
+  ])("reports a token service answering %i as a %i", async (tokenStatus, reported) => {
+    answer = ({ url }) =>
+      url.startsWith("/token")
+        ? { status: tokenStatus }
+        : { status: 401, headers: { "www-authenticate": `Bearer realm="http://${host}/token"` } };
+    const failure = await client().findTags().catch((error: unknown) => error);
+    expect(registryReplyOf(failure)).toEqual({ status: reported, read: "tags" });
+  });
+
   it("asks the endpoint for a further page of tags, whatever host the link spells", async () => {
     answer = ({ url, authorization }) => {
       if (authorization === undefined) return { status: 401, headers: { "www-authenticate": "Basic realm=x" } };

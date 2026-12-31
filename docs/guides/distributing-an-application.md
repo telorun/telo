@@ -184,19 +184,19 @@ ship a [packaged binary](./packaging-an-app.md). Start containers with
 ## Register with the hub
 
 The [hub](https://hub.telo.run) indexes a published application by its ref, as
-it indexes a library. Register it once — the form on hub.telo.run, or the open
-endpoint directly:
+it indexes a library. Register it once:
 
 ```sh
-curl -X POST https://telo.sh/register \
-  -H 'content-type: application/json' \
-  -d '{"ref": "oci://ghcr.io/acme/hello-app"}'
+telo module register oci://ghcr.io/acme/hello-app --wait
 ```
 
 The ref names the repository, not a version: the hub enumerates the versions
-itself, answers `202`, indexes the latest version in the background and picks up
-every later one on its own. `GET https://telo.sh/register/status?ref=…` says when
-it is `ready`.
+itself, indexes the latest one in the background and picks up every later one on
+its own. `--wait` stays until it is indexed. No account or key is needed for a few
+modules; see [`telo module register`](../../cli/README.md#registering-with-a-hub)
+for other hubs, keys and registering on publish. A hub reads a package as its
+registry serves it, usually to anyone, and a new GHCR package is private by
+default: the hub refuses it until you make it public.
 
 What the hub indexes for an application is its `metadata` — `description` is
 its search text and `categories` its facet, exactly as for a library — and its

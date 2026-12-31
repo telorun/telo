@@ -50,6 +50,7 @@ import { composeModuleDocument } from "../bill-of-materials/composed-document.js
 import { SBOM_INCOMPLETE } from "../bill-of-materials/incomplete-records.js";
 import { describeUnattributed, readArtifactBillOfMaterials } from "../bundle/module-bill-of-materials.js";
 import { ModulePayloadBuilder } from "../bundle/module-payload.js";
+import { moduleRegisterCommand } from "./module-register.js";
 import { ABI_OPTION, PLATFORM_OPTION, SBOM_DEFINITION, scopeOrRefuse } from "./sbom.js";
 
 const errMsg = (err: unknown): string => (err instanceof Error ? err.message : String(err));
@@ -838,9 +839,9 @@ function warnIncomplete(label: string, layers: readonly string[], unattributed: 
 export function moduleCommand(yargs: Argv): Argv {
   return yargs.command(
     "module <subcommand>",
-    "Inspect modules across transports (local path, registry, OCI, direct URL)",
+    "Inspect modules (local path, OCI, direct URL) and register published ones with hubs",
     (y) =>
-      y
+      moduleRegisterCommand(y)
         .command(
           "versions <ref>",
           "List a module's versions, newest first (one entry for a local path or direct URL)",
@@ -964,7 +965,7 @@ export function moduleCommand(yargs: Argv): Argv {
         )
         .demandCommand(
           1,
-          "Specify a module subcommand (versions | manifest | digest | resources | sbom | kinds)",
+          "Specify a module subcommand (register | versions | manifest | digest | resources | sbom | kinds)",
         ),
     () => {},
   );

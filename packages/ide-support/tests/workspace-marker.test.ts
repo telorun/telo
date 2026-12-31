@@ -119,6 +119,17 @@ describe("marker completion", () => {
     expect(workspaceCompletions(text, { line: 3, character: 6 }).map((i) => i.label)).toEqual(["registry", "name", "context"]);
   });
 
+  it("offers hubs and registerOnPublish, documented, in the telo ecosystem's settings, and values for each", () => {
+    const keys = workspaceCompletions("release:\n  ecosystems:\n    telo:\n      \n", { line: 3, character: 6 });
+    expect(keys.map((i) => i.label)).toEqual(["registry", "hubs", "registerOnPublish"]);
+    expect(keys.every((i) => i.documentation)).toBe(true);
+
+    const mark = "release:\n  ecosystems:\n    telo:\n      registerOnPublish: \n";
+    expect(workspaceCompletions(mark, { line: 3, character: 25 }).map((i) => i.label)).toEqual(["true", "false"]);
+    const list = "release:\n  ecosystems:\n    telo: { hubs: [] }\n";
+    expect(workspaceCompletions(list, { line: 2, character: 19 }).map((i) => i.label)).toEqual(["https://telo.sh"]);
+  });
+
   it("offers an entry's own keys inside a units entry", () => {
     const text = "release:\n  units:\n    - path: vendor/aws/*\n      \n";
     const items = workspaceCompletions(text, { line: 3, character: 6 });

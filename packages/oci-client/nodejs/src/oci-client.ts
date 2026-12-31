@@ -142,7 +142,9 @@ export class OciClient {
     }
   }
 
-  /** Send a request, answering a 401's challenge and retrying once. */
+  /** Send a request, answering a 401's challenge and retrying once. A token
+   *  service that is busy or failing (429, 5xx) is the reply, so the failure
+   *  reads as temporary rather than as the registry's 401. */
   private async authedFetch(url: string, init: RequestInit, scope: string): Promise<Response> {
     const authorized = (authorization?: string): RequestInit => {
       const headers = new Headers(init.headers);
@@ -157,6 +159,10 @@ export class OciClient {
     if (!challenge) return res;
     const authorization = await this.authorize(challenge, scope);
     if (!authorization) return res;
+    if (typeof authorization !== "string") {
+      await res.body?.cancel();
+      return authorization;
+    }
     this.authorizationByScope.set(scope, authorization);
     // Drain the 401 body so the connection can be reused.
     await res.text().catch(() => {});
@@ -164,12 +170,13 @@ export class OciClient {
   }
 
   /** The `Authorization` answering a challenge: the host's own credentials for a
-   *  basic one, a token for a bearer one; `null` when neither can be had. */
-  private async authorize(header: string, scope: string): Promise<string | null> {
+   *  basic one, a token for a bearer one; `null` when neither can be had, and the
+   *  token service's reply when it could not say. */
+  private async authorize(header: string, scope: string): Promise<string | Response | null> {
     const challenge = parseRegistryChallenge(header);
     if (challenge.scheme === "basic") return this.basicAuthorization();
     const token = await this.fetchToken(challenge.params, scope);
-    return token === null ? null : `Bearer ${token}`;
+    return typeof token === "string" ? `Bearer ${token}` : token;
   }
 
   private async basicAuthorization(): Promise<string | null> {
@@ -179,7 +186,7 @@ export class OciClient {
 
   /** Exchange a bearer challenge for a token, authenticating to the token
    *  service with the endpoint host's credentials when available (else anonymous). */
-  private async fetchToken(params: Record<string, string>, scope: string): Promise<string | null> {
+  private async fetchToken(params: Record<string, string>, scope: string): Promise<string | Response | null> {
     if (!params.realm) return null;
     const tokenUrl = new URL(params.realm);
     if (params.service) tokenUrl.searchParams.set("service", params.service);
@@ -189,6 +196,11 @@ export class OciClient {
     const basic = await this.basicAuthorization();
     if (basic) headers.set("authorization", basic);
     const res = await this.send(tokenUrl.href, { headers }, "token");
+    if (res.status === 429 || res.status >= 500) {
+      await res.body?.cancel();
+      const service = `${tokenUrl.origin}${tokenUrl.pathname}`;
+      return new Response(null, { status: res.status, statusText: `${res.statusText} from the token service at ${service}` });
+    }
     if (!res.ok) return null;
     const body = (await res.json()) as { token?: string; access_token?: string };
     return body.token ?? body.access_token ?? null;

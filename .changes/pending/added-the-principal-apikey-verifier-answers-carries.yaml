@@ -1,0 +1,4 @@
+units:
+  modules/api-key: Added
+body: "The principal `ApiKey.Verifier` answers carries `claims.expiresAt`: when the key
+  ends, or null when it does not."

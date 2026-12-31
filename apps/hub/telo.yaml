@@ -180,6 +180,8 @@ secrets:
 targets:
   # Migrations first: every read below is written against tables this creates.
   - !ref Schema.migrations
+  # Before the seed: a module an earlier hub recorded with a version is listed once.
+  - !ref Ingest.replaceVersionedRefs
   # The built-in vocabulary, before the seed and unconditionally: a SEED_REFS without
   # it would admit the ref and never index it.
   - name: registerBuiltins
@@ -382,10 +384,19 @@ openapi:
 mounts:
   - path: /health
     mount: !ref health
+    authentication: { anonymous: allow }
   - path: /mcp
     mount: !ref mcpHttp
+    authentication: { anonymous: allow }
   - path: /
     mount: !ref publicApi
+    authentication: { anonymous: allow }
+  - path: /
+    mount: !ref accessApi
+    authentication:
+      verifiers:
+        - verifier: !ref publisherKeyVerifier
+          from: { kind: Http.FromAuthorization, schemes: [Bearer] }
 ---
 kind: Http.Api
 metadata: { name: health }
@@ -1051,7 +1062,10 @@ routes:
             ref:
               type: string
               minLength: 1
-              description: "Module ref to register (e.g. oci://ghcr.io/acme/telo-s3 or https://host/path/telo.yaml)."
+              description: >-
+                Module ref to register (e.g. oci://ghcr.io/acme/telo-s3 or
+                https://host/path/telo.yaml). A version on an `oci://` ref is
+                ignored: every version of the repository is tracked.
           required: [ref]
     authentication:
       verifiers:
@@ -1081,6 +1095,13 @@ routes:
               registered: true
               ref: !cel "result.ref"
               status: pending
+      # The module's registry could not be read for now: trying again may help.
+      - status: 503
+        when: !cel "result.unavailable"
+        content:
+          application/json:
+            body:
+              error: !cel "result.error"
       - status: 400
         content:
           application/json:
@@ -1124,7 +1145,7 @@ routes:
         query:
           type: object
           properties:
-            ref: { type: string, description: "Module ref exactly as submitted to /register." }
+            ref: { type: string, description: "Module ref as submitted to /register; a version on an `oci://` ref is ignored." }
           required: [ref]
     handler: !ref Catalog.registrationStatus
     inputs:
@@ -1155,7 +1176,9 @@ routes:
   - request: { path: /.well-known/telo-hub, method: GET }
     handler:
       kind: Telo.Value
-      value: !cel "{'manifestCaches': variables.manifestCaches.map(url, url.endsWith('/') ? url : url + '/')}"
+      value: !cel >-
+        {'manifestCaches': variables.manifestCaches.map(url, url.endsWith('/') ? url : url + '/'),
+         'authorization': [{'type': 'api-key'}]}
     returns:
       - status: 200
         headers: { Cache-Control: "public, max-age=300" }
@@ -1163,6 +1186,7 @@ routes:
           application/json:
             body:
               manifestCaches: !cel "result.manifestCaches"
+              authorization: !cel "result.authorization"
 
   - request: { path: /health, method: GET }
     handler: { kind: Telo.Value, value: { status: ok } }
@@ -1172,6 +1196,50 @@ routes:
           application/json:
             body:
               status: !cel "result.status"
+---
+# A router of its own, so the mount denies anonymous callers and
+# `request.principal` is never null here.
+kind: Http.Api
+metadata: { name: accessApi }
+routes:
+  # Who a publisher's API key belongs to and what it grants, for a client to
+  # confirm a key before using it. Writes nothing to the index.
+  - request: { path: /access, method: GET }
+    returns:
+      - status: 200
+        content:
+          application/json:
+            body:
+              principal:
+                type: !cel "request.principal.org != null ? 'organization' : request.principal.kind"
+                id: !cel "request.principal.subject"
+              keyId: !cel "request.principal.claims.apiKeyId"
+              scopes: !cel "request.principal.scopes"
+              expiresAt: !cel "request.principal.claims.expiresAt"
+    catches:
+      - status: 401
+        when: !cel "error.code == 'ERR_HTTP_UNAUTHENTICATED'"
+        content:
+          application/json:
+            body:
+              code: !cel "error.code"
+              error: !cel >-
+                error.data.reason == 'absent'
+                  ? 'an API key is required: Authorization: Bearer <key>'
+                  : 'API key refused (' + error.data.reason + ')'
+      - status: 503
+        when: !cel "error.code == 'ERR_HTTP_ACCESS_CHECK_UNAVAILABLE'"
+        content:
+          application/json:
+            body:
+              code: !cel "error.code"
+              error: the API key could not be checked
+      - status: 500
+        content:
+          application/json:
+            body:
+              code: !cel "error.code"
+              error: the API key could not be checked
 ---
 # ── MCP surface ───────────────────────────────────────────────────────────────
 

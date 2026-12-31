@@ -1,0 +1,4 @@
+units:
+  packages/deploy-protocol: Added
+body: The address helpers are those of the new `@telorun/service-address`, so
+  `InvalidAddressError` is one class whichever package it is imported from.

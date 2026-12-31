@@ -23,6 +23,7 @@ import { deployCommand, deployMachine, isDeployMachineInvocation } from "./comma
 import { describeCommand } from "./commands/describe.js";
 import { envCommand } from "./commands/env.js";
 import { formatCommand } from "./commands/format.js";
+import { hubCommand } from "./commands/hub.js";
 import { installCommand } from "./commands/install.js";
 import { migrateCommand } from "./commands/migrate.js";
 import { moduleCommand } from "./commands/module.js";
@@ -59,6 +60,7 @@ function commandTable(applicationArgs: readonly string[], services: CliServices)
     describe: describeCommand,
     env: envCommand,
     format: formatCommand,
+    hub: hubCommand,
     install: installCommand,
     login: loginCommand(services),
     logout: logoutCommand(services),

@@ -4,7 +4,7 @@ use std::fmt;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::address::normalize_address;
+use crate::normalize_address;
 use crate::base64url::{decode_base64url, encode_base64url};
 
 /// What a control plane issues.

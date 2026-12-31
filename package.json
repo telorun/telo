@@ -56,7 +56,6 @@
     "publication-commit": "node scripts/publication-commit.mjs",
     "release-status": "node scripts/release-runs.mjs status",
     "publish-modules": "node scripts/publish-modules.mjs",
-    "register-modules": "node scripts/register-modules.mjs",
     "version-release": "node scripts/release-version.mjs",
     "publish-packages": "node scripts/publish-packages.mjs"
   },

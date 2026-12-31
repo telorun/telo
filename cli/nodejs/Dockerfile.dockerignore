@@ -25,6 +25,7 @@
 !packages/runner-protocol
 !packages/share-tunnel
 !packages/secret-seed/nodejs
+!packages/service-address/nodejs
 !packages/osv
 !packages/debug-ui
 !packages/glob/nodejs

@@ -1,0 +1,4 @@
+units:
+  packages/oci-client: Added
+body: "`startInMemoryRegistry` takes `denyStatus` and `tokenStatus`, so a test can have
+  its registry deny access or its token service fail."

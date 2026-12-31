@@ -32,7 +32,8 @@ mod generated {
     pub mod shapes;
 }
 
-pub use address::{discovery_url, normalize_address, same_address, shares_origin, InvalidAddressError};
+pub use address::{discovery_url, shares_origin};
+pub use telorun_service_address::{normalize_address, same_address, InvalidAddressError};
 pub use authorities::{certificates_url, read_certificates, CERTIFICATES_PATH, MAX_CERTIFICATES_BYTES};
 pub use base64url::{decode_base64url, encode_base64url};
 pub use deployment_status::is_finished;

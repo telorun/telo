@@ -51,7 +51,13 @@ pub struct WorkspaceKeySchema {
     pub examples: &'static [&'static str],
     /// For `entry[]`: what one entry is.
     pub entry: Option<WorkspaceEntrySchema>,
+    /// For `string[]`: why one string of the list is refused, or `None` to take
+    /// it. The reason completes "'<key>' entry <n> …", and a refused string is
+    /// left out of the list.
+    pub item_refusal: Option<ItemRefusal>,
 }
+
+pub type ItemRefusal = fn(&str) -> Option<String>;
 
 /// One entry of an `entry[]` list: a bare string stands for `key` alone.
 #[derive(Debug, Clone)]
@@ -78,7 +84,7 @@ pub struct WorkspaceBlockSchema {
 }
 
 const fn key(ty: KeyType, description: &'static str, examples: &'static [&'static str]) -> WorkspaceKeySchema {
-    WorkspaceKeySchema { ty, description, examples, entry: None }
+    WorkspaceKeySchema { ty, description, examples, entry: None, item_refusal: None }
 }
 
 fn ignore() -> WorkspaceKeySchema {

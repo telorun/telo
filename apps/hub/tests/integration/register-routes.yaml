@@ -1,0 +1,72 @@
+kind: Telo.Application
+metadata:
+  name: HubRegisterRoutesTest
+  version: 1.0.0
+  description: |
+    The hub's routes a registering client calls, on a hub booted for the test
+    against an origin that can be out of reach:
+
+    - Boot replaces a module recorded with a version by its repository's record.
+    - `POST /register` answers 503 when the module's registry is temporarily
+      unavailable, for the versions read and for the manifest read, and 400 for
+      a ref that will not register.
+    - `GET /access` answers a publisher's key with its owner, id, scopes and
+      expiry (null when it does not end), 401 for a missing or refused key, and
+      503 when the key cannot be checked.
+
+    Boots the hub in a database (`hub_register_routes`) and a bucket of its own;
+    the test's body is `__fixtures__/register-routes-app.yaml`.
+    NEEDS A LIVE POSTGRES (DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME) and
+    an S3 storage (STORAGE_HOST, STORAGE_PORT), which `pnpm run test:e2e:hub`
+    supplies from its own stack, and `bun` on the PATH. Run only by the hub's
+    own suite through that command.
+imports:
+  Shell: ../../../../modules/shell
+  Sql: ../../../../modules/sql
+  Postgres: ../../../../modules/postgres
+  Assert: ../../../../modules/assert
+variables:
+  dbHost: { env: DB_HOST, type: string, default: localhost }
+  dbPort: { env: DB_PORT, type: integer, default: 5432 }
+  dbUser: { env: DB_USER, type: string, default: postgres }
+  dbPassword: { env: DB_PASSWORD, type: string, default: postgres }
+  dbName: { env: DB_NAME, type: string, default: postgres }
+targets:
+  - !ref test
+---
+kind: Shell.LocalHost
+metadata: { name: localShell }
+env: { DB_NAME: hub_register_routes }
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access:
+  kind: Postgres.DatabaseAccess
+  fields:
+    url:
+      scheme: postgres
+      host: !cel "variables.dbHost"
+      port: !cel "variables.dbPort"
+      user: !cel "variables.dbUser"
+      password: !cel "variables.dbPassword"
+      path: !cel "'/' + variables.dbName"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: dropDatabase
+    inputs: { sql: DROP DATABASE IF EXISTS hub_register_routes WITH (FORCE) }
+    invoke: { kind: Sql.Command, connection: !ref db }
+  - name: createDatabase
+    inputs: { sql: CREATE DATABASE hub_register_routes }
+    invoke: { kind: Sql.Command, connection: !ref db }
+  - name: run
+    inputs:
+      args: [bun, cli/nodejs/bin/telo.ts, run, apps/hub/tests/integration/__fixtures__/register-routes-app.yaml]
+      timeoutMs: 420000
+    invoke: { kind: Shell.Command, host: !ref localShell }
+  - name: assert
+    inputs:
+      actual: !cel "steps.run.result.exitCode == 0 ? '' : steps.run.result.stdout + steps.run.result.stderr"
+      expected: ""
+    invoke: { kind: Assert.Equals }

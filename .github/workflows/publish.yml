@@ -6,7 +6,8 @@ name: Publish
 # refuses on it as its first step.
 #
 # Every release — a candidate, final, patch, module or packages release — runs, in
-# order: the unit tags and npm (`release`), modules (`publish-modules`), the
+# order: the unit tags and npm (`release`), modules (`publish-modules`, which
+# `register-modules` then announces to the hub), the
 # publication commit and every tag of the release (`publication`), the artifact check
 # (`artifact-check`), then starts everything built from the tag as runs of their own: the
 # standalone CLI (which signs the telo release, publishes it and dispatches its Record
@@ -317,6 +318,58 @@ jobs:
         env:
           CANDIDATES: ${{ needs.release.outputs.candidates }}
         run: node scripts/release-channel.mjs modules-tag
+
+  # Every published module of the release workspace is announced to the public hub,
+  # so a new one is found by search with no manual step; the hub is sent only the
+  # modules it does not know. No job needs this one, so a stopped hub holds up no
+  # other job but leaves the run failed, which recovery re-runs. Skipped for
+  # candidates, which a hub does not index.
+  register-modules:
+    name: Register modules with the hub
+    runs-on: ubuntu-latest
+    needs: [release, publish-modules]
+    if: ${{ needs.publish-modules.result == 'success' && needs.release.outputs.candidates != 'true' }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check
+        run: node scripts/release-branch.mjs publish-check --ref "$GITHUB_REF_NAME"
+
+      - name: Build the CLI
+        run: pnpm --filter '@telorun/cli...' run build
+
+      # The registry is asked about each module the hub does not know.
+      - name: Log in to GHCR
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The secret holds `https://telo.sh=<key>`; a key goes only to the hub it names.
+      - name: Register the modules
+        env:
+          TELO_HUB_API_KEY: ${{ secrets.TELO_HUB_API_KEY }}
+          TELO_OCI_REGISTRY: ${{ vars.TELO_OCI_REGISTRY }}
+        run: node ./cli/nodejs/bin/telo.mjs module register --workspace
 
   # The built-in vocabulary of every telo release, `<registry>/telo@<version>`.
   #

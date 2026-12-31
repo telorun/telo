@@ -139,19 +139,25 @@ being linearized into a chain.
 | the whole catalogue (sitemaps) | `GET /modules?after=…&limit=…` (every ref `/module` answers for, paged by `seq`) |
 | register a module | `POST /register` (`{ ref }` → validate + schedule, `202`; open, an API key skips the rate limit) |
 | poll a registration | `GET /register/status?ref=` |
+| confirm an API key | `GET /access` (`Authorization: Bearer <key>`; changes nothing in the index) |
 | MCP tools (`search_resources`, `get_kinds`, `list_libraries`, `get_module_manifest`, `get_module`, `list_module_versions`, `find_implementations`, `find_instances`, `find_dependents`, `list_categories`, `suggest_module_refs`, and the guide tools `guide_build_ui`, `guide_write_integration_tests`, `guide_design_library`) | `POST /mcp` |
-| the manifest caches this hub announces | `GET /.well-known/telo-hub` (`{ "manifestCaches": [...] }`; anonymous, any origin, `Cache-Control: public, max-age=300`) |
+| the hub's discovery document | `GET /.well-known/telo-hub` (`{ "manifestCaches": [...], "authorization": [{ "type": "api-key" }] }`; anonymous, any origin, `Cache-Control: public, max-age=300`) |
 | liveness | `GET /health` |
 
 **The discovery document.** A browser editor reads `oci://` imports from a static
 manifest cache, not from the hub, and learns where those caches are from
 `GET /.well-known/telo-hub` under the hub's own address, so a user sets one
-address, the hub's. The document has one member, `manifestCaches`: the operator's
+address, the hub's. Its `manifestCaches` member is the operator's
 `MANIFEST_CACHES` in the order given, each entry ending in `/` (added when
 missing), `[]` when none is set. A client tries the caches in order and moves to
 the next only on a 404 or 410, so list your own cache first. Add a public cache after it only if your users import public modules your hub does not track: the path of any module missing from your cache, private ones included, is then requested from the public one. Each entry must be reachable from users'
 browsers, and over https when the editor is served over https. `MANIFEST_BUCKET_ENDPOINT` is the address the
 hub *writes* to and is never announced.
+
+Its `authorization` member lists the ways to sign in, each an object with a
+`type`. The hub has one, `api-key`: a [publisher's key](#publisher-api-keys),
+sent as `Authorization: Bearer <key>`. A client ignores members and types it
+does not know.
 
 ```
 $ curl -i https://hub.acme.dev/.well-known/telo-hub
@@ -159,7 +165,7 @@ HTTP/1.1 200 OK
 Access-Control-Allow-Origin: *
 Cache-Control: public, max-age=300
 
-{"manifestCaches":["https://manifests.acme.dev/"]}
+{"manifestCaches":["https://manifests.acme.dev/"],"authorization":[{"type":"api-key"}]}
 ```
 
 **Every keyed HTTP read has an MCP twin.** `get_module` mirrors `GET /module`,
@@ -933,6 +939,16 @@ docker compose up -d hub
 curl "http://localhost:8040/search/resources?q=delay"
 ```
 
+Fill it with the published modules of a release workspace:
+
+```sh
+telo module register --workspace --hub-url http://localhost:8040
+```
+
+Anonymous registration stops at the rate limit; add `--wait`, or a
+[publisher key](#publisher-api-keys) in
+`TELO_HUB_API_KEY="http://localhost:8040=telohub_…"`.
+
 The dev service mounts the repo and runs the **workspace** CLI, not the one
 baked into the image — so the stack exercises the code in your tree. That is
 also what lets the manifest declare a `requires: telo:` floor naming a release
@@ -950,6 +966,13 @@ pnpm run telo apps/hub/telo.yaml
 
 ## Registration
 
+A module is one repository. An `oci://` ref is read without its version (and
+its `#sha256-…` pin) by the seed, `POST /register` and `GET /register/status`,
+since the hub tracks every version itself: `oci://ghcr.io/acme/s3@1.2.0` and
+`oci://ghcr.io/acme/s3` are one module. An `https://` ref is read as written. At
+boot, a module recorded with a version is replaced by its repository's record,
+which the reconcile pass then indexes.
+
 Modules enter the index two ways:
 
 - **Curated seed** — the `SEED_REFS` JSON array, registered idempotently on boot.
@@ -963,8 +986,8 @@ Modules enter the index two ways:
      requests get a `429` with `Retry-After`. Rejected refs still consume budget,
      so hammering junk is not free. A publisher sending an [API
      key](#publisher-api-keys) skips it.
-  2. **Shape gate** — the ref must look like a remote module ref: `<ns>/<name>`,
-     `oci://<host>/<path>`, or `https://<host>/<path>`. This is a security
+  2. **Shape gate** — the ref must look like a remote module ref:
+     `oci://<host>/<path>` (a version tag allowed) or `https://<host>/<path>`. This is a security
      boundary, not a nicety: the CLI resolves a path-like or cwd-resolvable ref
      as a **local** manifest read off disk, short-circuiting before any egress
      check, so an ungated `/etc/passwd` would make this endpoint a filesystem
@@ -978,13 +1001,16 @@ Modules enter the index two ways:
      or Telo.Application can be registered".
   4. **Insert, then schedule the latest version** — the row is written and the
      latest version is claimed and handed to a durable run, and the response is
-     `202`. The request path never ingests: a `200` used to mean *searchable*,
+     `202` with `{ "registered": true, "ref", "status": "pending" }`, `ref` being
+     the ref recorded. The request path never ingests: a `200` used to mean *searchable*,
      and once indexing is asynchronous that is a lie. The reconcile pass
      backfills older versions; only the latest is embedded/searched anyway.
 
   The row is inserted *before* the schedule, so even if scheduling fails the
-  module stays registered and the reconcile pass claims it. A malformed,
-  unreachable, or non-module ref returns `400` with the reason; a server-side
+  module stays registered and the reconcile pass claims it. A malformed or
+  non-module ref returns `400` with the reason in `error`. A module registry that
+  is temporarily unavailable (unreachable, timing out, answering `429` or `5xx`)
+  returns `503` with an `error` saying to try again, and records nothing. A server-side
   fault returns only the error **code** (this endpoint is anonymous — raw
   messages can carry host paths or upstream detail). There is **no moderation
   queue**; the hub never vouches for content (trust lives at host +
@@ -995,7 +1021,8 @@ from the **rows**, which are the authoritative record of what has been ingested 
 not from the durable run, whose id carries a version, a digest and an attempt a
 client does not hold, and of which a ref has one per version. It reports
 `pending` (recorded, nothing indexed yet), `ingesting` (some versions in, more
-arriving), `ready`, `failed`, or `unknown`.
+arriving), `ready`, `failed`, or `unknown` (with a `404`). Its `ref` is the ref
+the module is recorded under.
 
 The reconcile pass remains the **reconciler**: it picks up new versions,
 re-pushed digests, and any module whose first ingest failed.
@@ -1007,13 +1034,28 @@ cross-origin.
 ### Publisher API keys
 
 A publisher that registers more than the per-address budget allows — a CI job
-publishing many modules — sends a key:
+publishing many modules — sends a key. A person signs in once with
+`telo hub login <address>`, a pipeline sets `TELO_HUB_API_KEY="<address>=<key>"`,
+and `telo module register` sends it; by hand it is:
 
 ```sh
 curl -X POST https://<hub>/register \
   -H "Authorization: Bearer telohub_…" \
   -H "content-type: application/json" -d '{"ref":"oci://ghcr.io/acme/s3"}'
 ```
+
+A key is confirmed, before it is used, with `GET /access`, which registers
+nothing:
+
+```sh
+$ curl https://<hub>/access -H "Authorization: Bearer telohub_…"
+{"principal":{"type":"organization","id":"acme"},"keyId":"apk_…","scopes":["register:unlimited"],"expiresAt":null}
+```
+
+`principal.type` is `user`, `service` or `organization`; `expiresAt` is null
+when the key does not end. A missing or refused key is `401` with
+`WWW-Authenticate: Bearer`, and a key that cannot be checked is `503`, each with
+`code` and `error`.
 
 A key granting `register:unlimited` skips the rate limit and spends none of the
 address's budget; every other step runs as for an anonymous call. A key that is
