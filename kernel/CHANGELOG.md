@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.152.1 - 2026-12-31
+### Fixed
+* On Windows, applications starting at once over one `.telo/cache` no longer warn that the parsed YAML or emitted CEL cache cannot be written, and go on using it.
+
 ## 0.152.0 - 2026-12-31
 ### Added
 * A document a user stored can no longer keep an application busy or fail it, and a controller can ask what a stored text holds and which kinds it may hold.

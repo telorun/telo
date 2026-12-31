@@ -1,6 +1,6 @@
 {
   "name": "@telorun/semantic-layer-metrics-build",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Telo semantic-layer-metrics module — a dataset over a metrics source, its measures being metrics expressions. Never published: it ships inside the module artifact as a pkg:telo/local/js bundle.",
   "license": "MIT",
