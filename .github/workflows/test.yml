@@ -713,17 +713,20 @@ jobs:
       # and a starter both import PUBLISHED modules: a red run here can mean the
       # release sequence is behind rather than that the code is wrong, and that
       # signal must not make a red module suite ambiguous.
+      #
+      # In a process each, as in the Node job: one example loading holds a shared thread past
+      # another test's request timeout.
       - name: Run the example test suites (bun)
         if: needs.select.outputs.platform_suites == 'true'
-        run: pnpm run telo ./examples/test-suite.yaml
+        run: pnpm run telo ./examples/test-suite.yaml --isolation process
 
       - name: Run the starter test suites (bun)
         if: needs.select.outputs.platform_suites == 'true'
-        run: pnpm run telo ./starters/test-suite.yaml
+        run: pnpm run telo ./starters/test-suite.yaml --isolation process
 
       - name: Run the blueprint test suites (bun)
         if: needs.select.outputs.platform_suites == 'true'
-        run: pnpm run telo ./blueprints/test-suite.yaml
+        run: pnpm run telo ./blueprints/test-suite.yaml --isolation process
 
       - name: Save staged module files
         if: always() && steps.staged.outputs.key != '' && steps.staged.outputs.cache-hit != 'true'

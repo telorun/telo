@@ -534,13 +534,13 @@ jobs:
         run: pnpm run check apps/*/telo.yaml
 
       - name: Run the example test suites
-        run: pnpm run telo ./examples/test-suite.yaml
+        run: pnpm run telo ./examples/test-suite.yaml --isolation process
 
       - name: Run the starter test suites
-        run: pnpm run telo ./starters/test-suite.yaml
+        run: pnpm run telo ./starters/test-suite.yaml --isolation process
 
       - name: Run the blueprint test suites
-        run: pnpm run telo ./blueprints/test-suite.yaml
+        run: pnpm run telo ./blueprints/test-suite.yaml --isolation process
 
       - name: Save staged module files
         if: always() && steps.staged.outputs.key != '' && steps.staged.outputs.cache-hit != 'true'
