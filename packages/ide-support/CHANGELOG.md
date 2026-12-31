@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.152.0 - 2026-12-31
+### Added
+* Completion and hover in the `condition:`, `groupBy:` and `message:` of a kind's rule list the names the rule binds, and completion offers the keys of an `x-telo-resource-rules` entry.
+
 ## 0.151.0 - 2026-12-29
 ### Added
 * Completion offers, and hover names the kind binding, every root a field reads through `x-telo-context-from-referrer: "*"`, in resources written inline too.

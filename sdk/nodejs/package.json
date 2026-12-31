@@ -1,6 +1,6 @@
 {
   "name": "@telorun/sdk",
-  "version": "0.151.1",
+  "version": "0.152.0",
   "description": "Telo SDK - Public API for Telo module authors.",
   "keywords": [
     "telo",

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.7.0 - 2026-12-31
+### Added
+* PDFs are laid out in worker threads, headers and footers number pages, missing glyphs are reported, and `ERR_INVALID_FONT` is now `ERR_FONT_FACE_MISSING`.
+
+  - A long document no longer stops the application, and a step `timeout` now ends its drawing.
+  - `ERR_RENDER_LIMIT_EXCEEDED` past 300 s or 1,024 MiB, `ERR_RENDER_OVERLOADED` past 100 waiting calls.
+  - `@telorun/pdfmake` exports `openPdfRenderer` for controllers that draw PDFs.
+  - `header` and `footer` read `page` and `pageCount`.
+  - The answer adds `missingCharacters`, also logged as a warning.
+  - `telo check` refuses a `fonts` family without faces as `FONT_FACE_MISSING`.
+  - Write `ERR_FONT_FACE_MISSING` where `ERR_INVALID_FONT` was written.
+  - A `style` that `styles` lacks, and three `pageMargins`, are now refused.
+  - One `pageMargins` value now applies to all four sides.
+
 ## 0.6.1 - 2026-12-29
 ### Fixed
 * The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.

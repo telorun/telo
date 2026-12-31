@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.12.0 - 2026-12-31
+### Added
+* Every conversation has an `owner`, and `AiConversation.Transfer` moves all of one owner's conversations to another, answering `{ count }`.
+
+  - Breaking: `Create` and `List` require `owner`; write `{ issuer, subject }`, `null` for none, or `all` on `List` for every conversation
+  - Breaking: a store must implement `transfer({ from, to })` and take the owner in `create` and `list`; one without `transfer` is refused at boot with `ERR_REF_UNRESOLVED`
+  - `AiConversation.Header` names its `owner`, and `AiConversation.Owner` is the shape to type one with
+### Fixed
+* Field descriptions holding a comma are no longer cut off at it, so editor hover and completion show the whole sentence.
+
 ## 0.11.0 - 2026-12-29
 ### Added
 * AiConversation.CreateTask, SettleTask, ReadTask and PendingTasks record background tasks; a custom store must add createTask, settleTask, readTask and pendingTasks, and take notifiedTasks.

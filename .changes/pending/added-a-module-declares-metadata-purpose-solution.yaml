@@ -1,6 +1,0 @@
-units:
-  analyzer: Added
-  sdk: Added
-body: A module declares `metadata.purpose` (`solution`, `example`, `starter` or your
-  own) and `telo check` warns `METADATA_UNKNOWN_VALUE` on a near-miss such as
-  `starters`.

@@ -1,5 +1,0 @@
-units:
-  modules/html: Added
-body: "`Html.Extraction` is a `Codec.Extraction`. Breaking: `@telorun/html` no longer
-  exports `isExtraction`; use `isExtraction` from `@telorun/codec` and
-  `createHtmlExtraction`."

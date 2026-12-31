@@ -1,4 +1,0 @@
-units:
-  modules/playwright: Fixed
-body: The journal expiry pass no longer logs its warnings under the trace of the request
-  that happened to start it.

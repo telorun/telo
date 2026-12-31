@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.43.0 - 2026-12-31
+### Added
+* A `purpose` filter on the hub's reads; modules whose `metadata.purpose` is `example` or `starter` are now left out by default.
+  - `purpose` on `/search/*`, `/refs`, `/categories`, `/publishers`, `search_resources`, `list_categories` and `suggest_module_refs` selects modules by their declared purpose.
+  - `solution`, `example` and `starter` are always accepted; another undeclared value is refused with `ERR_UNKNOWN_PURPOSE`.
+  - `/search/modules` counts the examples and starters it left out as `hidden.purpose`.
+  - The `400` for an unknown category or purpose carries its `code`.
+* The build-ui guide covers charts, dashboards, filters kept in a page's address, Ui.Grid and Ui.Collapsible; the design-library guide says a part written inline in a kind's body follows its own kind.
+* The `guide_build_ui` guide covers private conversations, `conversation: latest`, `messageContext` and showing a chat on another site.
+* The hub's interface-building guide lists Ui.UnionField, the form field entering one of several record shapes.
+* The interface-building guide shows a custom component with an address as a property and unsaved input held by `holdUnsaved()`, and the library guide shows a code only one input raises.
+
+  - The library guide says a child kind setting that input itself cannot be supplied to a library input of its parent kind.
+### Fixed
+* The advisory pass no longer fails when a tracked version is dropped while it runs.
+
 ## 0.42.0 - 2026-12-29
 ### Added
 * The build-ui and design-library guides show every node and navigation entry as a kind and say how a library exports its own element.

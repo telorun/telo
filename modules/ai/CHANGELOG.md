@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.44.0 - 2026-12-31
+### Added
+* A text part can be marked `kind: message-context`, for what a client reported beside a person's message; it is the one mark without a `toolCallId`.
+### Fixed
+* `telo check` refuses a wrong `textTools` name or argument on an agent whose tools hold a `!cel`, instead of skipping the rules with `RESOURCE_RULE_SKIPPED`.
+
 ## 0.43.0 - 2026-12-29
 ### Added
 * An agent can hand parts of its task to subagents, ones its model writes itself and named Ai.Subagent specialists.

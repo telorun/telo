@@ -5,7 +5,7 @@
 kind: Telo.Library
 metadata:
   name: AgentApp
-  version: 0.20.1
+  version: 0.21.0
   license: MIT
   description: >-
     A complete AI assistant from one declaration: pick a model, write the
@@ -20,7 +20,7 @@ requires:
   # 0.121.0: `history` declares `entry: file`, which 0.120.1 rejects as
   # X_TELO_TYPE_ARGUMENT_UNKNOWN (verified by execution).
   # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
-  telo: ">=unreleased"
+  telo: ">=0.152.0"
 imports:
   Http: ../../modules/http-server
   Ai: ../../modules/ai

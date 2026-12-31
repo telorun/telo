@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: McpServer
-  version: "0.31.0"
+  version: "0.32.0"
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Transport, AI]
@@ -10,11 +10,11 @@ metadata:
     existing resources as callable tools, readable resources and fetchable prompts,
     then serve them either over standard input and output for a locally spawned
     server, or over HTTP with optional per-session state.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.152.0" }
 restrictions:
   - requires: { telo: ">=0.131.0" }
     reason: "The endpoint imports `errorValueOf` from the SDK for its error event, so a 0.129.0 runtime fails to load the controller; also its controllers return revertible effect chains from `init()` / `run()`, which kernels before 0.82.0 do not unwind."
-  - requires: { telo: ">=unreleased" }
+  - requires: { telo: ">=0.152.0" }
     reason: The servers open a unit of work per request (ctx.openUnit) and put attributes on it (ctx.setUnitAttributes), which kernels before this release lack.
 # The server kind an endpoint's referrer rules read.
 imports: { Http: ../http-server }

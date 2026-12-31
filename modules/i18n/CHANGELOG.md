@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 - 2026-12-31
+### Added
+* Code writes numbers, dates and times in the viewer's language with `compileNumberFormat` and `compileDateTimeFormat` from `@telorun/i18n`.
+  - A kind can hold an `I18n.NumberFormat` (`unit`, `decimals`, `compact`, `suffix`), which `compileNumberFormat` writes.
+  - `compileDateTimeFormat` writes an instant in a time zone as one of the `DateTimeFields` sets.
+
 ## 0.4.1 - 2026-12-29
 ### Fixed
 * The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.

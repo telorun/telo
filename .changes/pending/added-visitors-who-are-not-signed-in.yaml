@@ -1,5 +1,0 @@
-units:
-  modules/visitor-token: Added
-body: "Visitors who are not signed in keep one identity: `VisitorToken.Issue` mints and
-  renews a signed token under a budget, `VisitorToken.Verifier` accepts it and
-  `VisitorToken.isVisitor` recognises them."

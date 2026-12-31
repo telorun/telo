@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.54.0 - 2026-12-31
+### Added
+* Each request is one unit of work: one `http.server.request` record saying how it ended, and `telo.unit.id` on every line logged while it was handled.
+  - Breaking: `httpserver.request_id` leaves request records; search by `telo.unit.id`.
+  - Breaking: `http.server.request.duration` is now `telo.unit.duration`, in seconds.
+  - Breaking: `http.server.request.span_failed` is gone; a failure after the record is `http.server.request.failed_after_close`.
+  - Breaking: the separate records of an unclaimed failure and of a failed reply stream are gone; the error is on `http.server.request`.
+  - A request whose client left now writes its record too.
+  - A `HEAD` on a streaming route ends at the headers and closes the stream.
+  - `Log.setUnitAttributes` fields appear on the request's record and span.
+### Fixed
+* A mount's `logging.level` also covers its own `path` with a query string, and a mount without one no longer takes the level of a mount above it.
+* A vulnerability scan of the module no longer reports CVE-2026-162274 or CVE-2026-162277 in the `glob` it embeds for serving static files; neither flaw was reachable.
+
 ## 0.53.0 - 2026-12-29
 ### Fixed
 * The server takes less memory: `Http.Reference` no longer holds its browser bundle, and the controller is ASCII code with no comment.

@@ -1,4 +1,0 @@
-units:
-  modules/ai: Added
-body: "A text part can be marked `kind: message-context`, for what a client reported
-  beside a person's message; it is the one mark without a `toolCallId`."

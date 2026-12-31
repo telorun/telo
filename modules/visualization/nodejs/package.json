@@ -1,6 +1,6 @@
 {
   "name": "@telorun/visualization",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Telo visualization module — the controllers of its kinds, reached by a dependent through `@telorun/visualization` (the module's `exports.code:` entry) on a server and in a browser. Never published to npm: it ships inside the module artifact.",
   "license": "MIT",
