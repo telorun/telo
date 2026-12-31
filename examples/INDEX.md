@@ -397,7 +397,7 @@ telo https://raw.githubusercontent.com/telorun/telo/stable/examples/support-inbo
 
 ## AI
 
-Language-model applications: a chat with tools, semantic search over documents and an agent that draws.
+Language-model applications: a chat with tools, a support chat on another site, semantic search over documents and an agent that draws.
 
 ### I want to chat with an assistant that can look things up
 
@@ -422,6 +422,28 @@ ANTHROPIC_API_KEY='your-secret-value' telo https://raw.githubusercontent.com/tel
 - [ChatExampleTest](./chat/tests/answers-a-message.yaml) — Runs `examples/chat` against a stand-in for Anthropic's API, reached through the example's `ANTHROPIC_BASE_URL`: the page is a split view holding a listing of conversations beside the chat that follows the page's address, the chat offers the uploads the model accepts with each type's tighter bound, a sent message is answered part by part over the event stream and stored as a transcript, and the conversation is listed as the collection contract asks. The stand-ins also stand for the hub's MCP endpoint, reached through the example's `HUB_MCP_URL`, and check the key the example's client sends and that the model is offered the example's own tools and the hub's, in one set. With an allowance of one message, the next message is a 429 with `Retry-After` and starts no turn, however its address is spelled, while a turn can still be stopped and a file uploaded.
 - [ChatExampleResearchTest](./chat/tests/delivers-research-later.yaml) — Runs `examples/chat` against a stand-in for Anthropic's API and the Telo hub. Asked for research, the assistant starts it in the background and its turn ends; it answers a second question while the researcher's model call is still held by the stand-in; and once the test lets that call return, a turn nobody sent delivers the report.
 - [ChatExampleSubagentsTest](./chat/tests/splits-a-question.yaml) — Runs `examples/chat` against a stand-in for Anthropic's API and the Telo hub. Asked to compare two subjects, the assistant hands each to a subagent, which is offered the lookup tool but neither `save_note`, `research_topic` nor `run_subagent`, and answers the person from both reports.
+
+### I want a support chat on my website where each customer sees only their own conversations
+
+Labels: `AI` · `UI`
+
+A support chat over Claude on another site: a shop's product page carries a
+corner button that opens the chat, the chat knows which product the page
+shows, each visitor and signed-in customer reads only their own
+conversations, and a conversation begun before signing in follows the
+customer into their account. A stand-in shop ships beside it.
+
+```sh title="chat-widget/telo.yaml"
+ANTHROPIC_API_KEY='your-secret-value' telo https://raw.githubusercontent.com/telorun/telo/stable/examples/chat-widget/telo.yaml
+```
+
+[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Fstable%2Fexamples%2Fchat-widget%2Ftelo.yaml) · [View `chat-widget/telo.yaml` on GitHub →](./chat-widget/telo.yaml) · [Read the walkthrough →](./chat-widget/README.md)
+
+**Tests** — each test is an application of its own:
+
+- [ChatWidgetKeepsVisitorsApartTest](./chat-widget/tests/keeps-visitors-apart.yaml) — Runs `examples/chat-widget` against a stand-in for Anthropic's API, which is offered the product the shop's page reports. Two visitors each list only their own conversations and a caller with no token is answered 401. Once the allowance of one message is spent, the next is a 429 with `Retry-After`. A visitor who signs in as Alice claims the conversation: Alice reads it, the visitor no longer does, and claiming again moves nothing.
+- [ChatWidgetOnTheShopPageTest](./chat-widget/tests/shows-the-chat-on-the-shop.yaml) — Runs `examples/chat-widget`: the shop's product page loads the chat's launcher with the product and a token function, the launcher script is served, and the chat's pages may be framed by their own origin and the shop alone.
+- [ChatWidgetShopSignInTest](./chat-widget/tests/signs-in-at-the-shop.yaml) — Runs `examples/chat-widget`. Nobody signed in gets a null chat token, a customer's session gets one the chat accepts as a `Bearer`, and once the session has ended the same cookie is answered 401.
 
 ### I want to answer questions from my own documents
 

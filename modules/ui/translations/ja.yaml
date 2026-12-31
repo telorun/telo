@@ -152,6 +152,7 @@ messages:
   chatBranchNext: "次のバージョン"
   chatBranchPosition: "{$position} / {$total}"
   chatExport: "Markdown としてエクスポート"
+  chatNewConversation: "新しい会話"
   chatReasoning: "推論"
   chatThinking: "考え中…"
   chatShowDetails: "詳細を表示"

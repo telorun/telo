@@ -1,0 +1,488 @@
+kind: Telo.Application
+metadata:
+  name: AiChatMessageContext
+  version: 1.0.0
+  description: |
+    What a client reports beside a message. Over HTTP, on `Chat.Api` and a copy of
+    its routes, it is read as the conversation's `messageContextType`: a member of
+    a value type from its text, and a value the type refuses, any value over a
+    conversation declaring none and any value beside approvals are a 400 under
+    `/body/messageContext` that creates no conversation. `telo check` refuses a
+    literal of the wrong shape. A value taken is stored as the user message's
+    first part, which the model reads on every later turn, a viewer and a title do
+    not, and a retry key remembers. `StartTurn` over a conversation declaring no
+    type takes any value with a JSON form.
+imports:
+  Chat: ../
+  Ai: ../../ai
+  AiEcho: ../../ai/tests/__fixtures__/ai-echo.yaml
+  AiConversation: ../../ai-conversation
+  AiConversationSql: ../../ai-conversation-sql
+  RecordStream: ../../record-stream
+  RecordStreamSql: ../../record-stream-sql
+  BlobFs: ../../blob-fs
+  MediaType: ../../media-type
+  SQLite: ../../sqlite
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  Assert: ../../assert
+  Ejected: { source: ./__fixtures__/ejected-api, resources: { conversation: !ref typed } }
+  EjectedUntyped: { source: ./__fixtures__/ejected-api, resources: { conversation: !ref untyped } }
+  EjectedTimed: { source: ./__fixtures__/ejected-api, resources: { conversation: !ref timed } }
+variables:
+  scratchDir:
+    env: AI_CHAT_MESSAGE_CONTEXT_FIXTURES
+    type: string
+    x-telo-type: Telo.HostPath
+    default: .telo/ai-chat-tests
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets: [!ref literals, !ref test]
+---
+kind: Assert.Manifest
+metadata: { name: literals }
+source: ./__fixtures__/message-context-literal/telo.yaml
+expect:
+  errors:
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "'prodcut' is not allowed" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: /messageContext/product must be string }
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: AiConversationSql.Store
+metadata: { name: store }
+connection: !ref db
+---
+kind: RecordStream.Journal
+metadata: { name: journal }
+store: { kind: RecordStreamSql.JournalStore, connection: !ref db, pollInterval: 50ms }
+markerRetention: 1h
+---
+kind: BlobFs.Store
+metadata: { name: blobs }
+root: !cel "variables.scratchDir.joinPath('scratch-message-context')"
+---
+kind: AiEcho.EchoModelStream
+metadata: { name: model }
+accepts: []
+---
+kind: Telo.JsonSchema
+metadata: { name: Timed }
+schema:
+  type: object
+  additionalProperties: false
+  $defs: { Code: { type: string, pattern: "^[A-Z]+$" } }
+  properties:
+    at: { x-telo-type: Telo.Timestamp }
+    since: { x-telo-type: Telo.Duration }
+    code: { $ref: "#/$defs/Code" }
+    channel: { type: string, default: web }
+---
+kind: Chat.Conversation
+metadata: { name: timed }
+messageContextType: !ref Timed
+agent: { kind: Ai.AgentStream, model: { kind: AiEcho.EchoModelStream, accepts: [] } }
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+kind: Chat.Conversation
+metadata: { name: typed }
+messageContextType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      product: { type: string, maxLength: 64 }
+      cart:
+        type: object
+        additionalProperties: false
+        properties: { total: { type: integer }, coupon: { type: string } }
+agent: { kind: Ai.AgentStream, model: !ref model }
+# The echo model answers with what it is sent, so a title shows what it was named from.
+titles: { model: { kind: AiEcho.EchoModel, accepts: [] } }
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+kind: Chat.Conversation
+metadata: { name: untyped }
+agent: { kind: Ai.AgentStream, model: { kind: AiEcho.EchoModelStream, accepts: [] } }
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+kind: Chat.Api
+metadata: { name: typedApi }
+conversation: !ref typed
+---
+kind: Chat.Api
+metadata: { name: untypedApi }
+conversation: !ref untyped
+---
+kind: Chat.Api
+metadata: { name: timedApi }
+conversation: !ref timed
+---
+# An application's own route over a conversation declaring no type.
+kind: Http.Api
+metadata: { name: ownApi }
+routes:
+  - request: { method: POST, path: /ask }
+    handler: { kind: Chat.StartTurn, conversation: !ref untyped }
+    inputs: { message: Hello, attachments: [], owner: null, messageContext: { product: kettle } }
+    returns:
+      - { status: 200, content: { application/json: { body: !cel "result" } } }
+    catches:
+      - { status: 500, content: { application/problem+json: {} } }
+---
+# Every refusal, sent to one serving of the routes.
+kind: Telo.Sequence
+metadata: { name: refusals }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [typed, untyped, timed]
+    properties: { typed: { type: string }, untyped: { type: string }, timed: { type: string } }
+steps:
+  - name: wrongValue
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs:
+      url: !interpolate "${{ inputs.typed }}/turns"
+      headers: { content-type: application/json }
+      body: { message: Hello, attachments: [], messageContext: { product: 7 } }
+  - name: undeclared
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs:
+      url: !interpolate "${{ inputs.untyped }}/turns"
+      headers: { content-type: application/json }
+      body: { message: Hello, attachments: [], messageContext: { product: kettle } }
+  - name: undeclaredEmpty
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs:
+      url: !interpolate "${{ inputs.untyped }}/turns"
+      headers: { content-type: application/json }
+      body: { message: Hello, attachments: [], messageContext: {} }
+  - name: besideApprovals
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs:
+      url: !interpolate "${{ inputs.typed }}/turns"
+      headers: { content-type: application/json }
+      body: { conversation: cnv_x, message: "", attachments: [], approvals: [{ id: a1, approved: true }], messageContext: { product: kettle } }
+  - name: unreadable
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs:
+      url: !interpolate "${{ inputs.timed }}/turns"
+      headers: { content-type: application/json }
+      body: { message: Hello, attachments: [], messageContext: { at: yesterday } }
+  - name: checkRefusals
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        wrongValue: !cel "steps.wrongValue.result.body"
+        undeclared: !cel "steps.undeclared.result.body"
+        undeclaredEmpty: !cel "steps.undeclaredEmpty.result.body.data.issues"
+        besideApprovals:
+          status: !cel "steps.besideApprovals.result.status"
+          issues: !cel "steps.besideApprovals.result.body.data.issues.map(i, i.pointer)"
+        unreadable:
+          status: !cel "steps.unreadable.result.status"
+          issues: !cel "steps.unreadable.result.body.data.issues.map(i, {'pointer': i.pointer, 'keyword': i.keyword})"
+      expected:
+        wrongValue:
+          type: about:blank
+          title: Bad Request
+          status: 400
+          detail: The request is not valid.
+          code: ERR_INPUT_INVALID
+          data: { issues: [{ pointer: /body/messageContext/product, keyword: type, params: { type: string } }] }
+        undeclared:
+          type: about:blank
+          title: Bad Request
+          status: 400
+          detail: The request is not valid.
+          code: ERR_INPUT_INVALID
+          data: { issues: [{ pointer: /body/messageContext, keyword: invalid, params: {} }] }
+        undeclaredEmpty: [{ pointer: /body/messageContext, keyword: invalid, params: {} }]
+        besideApprovals: { status: 400, issues: [/body/messageContext] }
+        unreadable: { status: 400, issues: [{ pointer: /body/messageContext/at, keyword: format }] }
+---
+# The context the user message of an admitted turn is stored with.
+kind: Telo.Sequence
+metadata: { name: storedContext }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [conversation, turn]
+    properties: { conversation: { type: string }, turn: { type: string } }
+steps:
+  - name: ended
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/timed/turns/${{ inputs.turn }}/events", responseType: text }
+  - name: rows
+    invoke: { kind: AiConversation.Entries, store: !ref store }
+    inputs: { conversation: !cel "inputs.conversation" }
+outputs:
+  text: !cel "dyn(steps.rows.result.rows.filter(r, r.message.role == 'user')[0].message.content)[0].text"
+---
+# Values sent as text to one serving of the routes over the `timed` conversation.
+kind: Telo.Sequence
+metadata: { name: typedText }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [base, key]
+    properties: { base: { type: string }, key: { type: string } }
+steps:
+  - name: instant
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs:
+      url: !interpolate "${{ inputs.base }}/turns"
+      headers: { content-type: application/json, idempotency-key: !cel "inputs.key" }
+      body: { message: When?, attachments: [], messageContext: { at: "2026-01-01T00:00:00Z", code: AB } }
+  - name: otherOffset
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs:
+      url: !interpolate "${{ inputs.base }}/turns"
+      headers: { content-type: application/json, idempotency-key: !cel "inputs.key" }
+      body: { message: When?, attachments: [], messageContext: { at: "2026-01-01T02:00:00+02:00", code: AB } }
+  - name: span
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs:
+      url: !interpolate "${{ inputs.base }}/turns"
+      headers: { content-type: application/json }
+      body: { message: How long?, attachments: [], messageContext: { since: 90m } }
+  - name: defaulted
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs:
+      url: !interpolate "${{ inputs.base }}/turns"
+      headers: { content-type: application/json }
+      body: { message: Where?, attachments: [], messageContext: {} }
+  - name: instantStored
+    invoke: !ref storedContext
+    inputs: !cel "steps.instant.result.body"
+  - name: spanStored
+    invoke: !ref storedContext
+    inputs: !cel "steps.span.result.body"
+  - name: defaultedStored
+    invoke: !ref storedContext
+    inputs: !cel "steps.defaulted.result.body"
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        statuses: !cel "[steps.instant.result.status, steps.otherOffset.result.status, steps.span.result.status, steps.defaulted.result.status]"
+        sameTurn: !cel "steps.otherOffset.result.body == steps.instant.result.body"
+        instant: !cel "steps.instantStored.result.text"
+        span: !cel "steps.spanStored.result.text"
+        defaulted: !cel "steps.defaultedStored.result.text"
+      expected:
+        statuses: [200, 200, 200, 200]
+        sameTurn: true
+        instant: !literal '<message-context>{"at":"2026-01-01T00:00:00Z","channel":"web","code":"AB"}</message-context>'
+        span: !literal '<message-context>{"channel":"web","since":"5400s"}</message-context>'
+        defaulted: !literal '<message-context>{"channel":"web"}</message-context>'
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts:
+      - { path: /typed, mount: !ref typedApi }
+      - { path: /untyped, mount: !ref untypedApi }
+      - { path: /timed, mount: !ref timedApi }
+      - { path: /ejected/typed, mount: !ref Ejected.api }
+      - { path: /ejected/untyped, mount: !ref EjectedUntyped.api }
+      - { path: /ejected/timed, mount: !ref EjectedTimed.api }
+      - { path: /own, mount: !ref ownApi }
+targets: [!ref server]
+steps:
+  - name: refused
+    invoke: !ref refusals
+    inputs:
+      typed: !interpolate "http://127.0.0.1:${{ ports.http }}/typed"
+      untyped: !interpolate "http://127.0.0.1:${{ ports.http }}/untyped"
+      timed: !interpolate "http://127.0.0.1:${{ ports.http }}/timed"
+  - name: refusedByCopy
+    invoke: !ref refusals
+    inputs:
+      typed: !interpolate "http://127.0.0.1:${{ ports.http }}/ejected/typed"
+      untyped: !interpolate "http://127.0.0.1:${{ ports.http }}/ejected/untyped"
+      timed: !interpolate "http://127.0.0.1:${{ ports.http }}/ejected/timed"
+  # Every conversation shares one store, so this counts all three.
+  - name: none
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/typed/conversations" }
+  - name: checkNothingCreated
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.none.result.body.total", expected: 0 }
+
+  - name: asText
+    invoke: !ref typedText
+    inputs: { base: !interpolate "http://127.0.0.1:${{ ports.http }}/timed", key: api }
+  - name: asTextByCopy
+    invoke: !ref typedText
+    inputs: { base: !interpolate "http://127.0.0.1:${{ ports.http }}/ejected/timed", key: copy }
+
+  # `StartTurn` takes values, and fills the type's defaults as the routes do.
+  - name: valueTurn
+    invoke: { kind: Chat.StartTurn, conversation: !ref timed }
+    inputs: { message: When?, attachments: [], owner: null, messageContext: { at: !cel "clock.now" } }
+  - name: valueDefaulted
+    invoke: { kind: Chat.StartTurn, conversation: !ref timed }
+    inputs: { message: Where?, attachments: [], owner: null, messageContext: {} }
+  - name: valueStored
+    invoke: !ref storedContext
+    inputs: !cel "steps.valueTurn.result"
+  - name: valueDefaultedStored
+    invoke: !ref storedContext
+    inputs: !cel "steps.valueDefaulted.result"
+  - name: checkValues
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        instant: !cel "steps.valueStored.result.text.matches('^<message-context>[{]\"at\":\"[0-9T:.-]+Z\",\"channel\":\"web\"[}]</message-context>$')"
+        defaulted: !cel "steps.valueDefaultedStored.result.text"
+      expected:
+        instant: true
+        defaulted: !literal '<message-context>{"channel":"web"}</message-context>'
+
+  # Over a conversation declaring no type, `StartTurn` takes any object.
+  - name: untypedTurn
+    invoke: { kind: Chat.StartTurn, conversation: !ref untyped }
+    inputs: { message: Hello, attachments: [], owner: null, messageContext: { product: kettle } }
+  - name: untypedStored
+    invoke: !ref storedContext
+    inputs: !cel "steps.untypedTurn.result"
+  - name: routed
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/own/ask" }
+  - name: checkUntyped
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        stored: !cel "steps.untypedStored.result.text"
+        routed: !cel "steps.routed.result.status"
+      expected:
+        stored: !literal '<message-context>{"product":"kettle"}</message-context>'
+        routed: 200
+
+  # A live value has no JSON form, so it is refused rather than stored as something else.
+  - name: live
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/untyped/capabilities", responseType: stream }
+  - name: unwritable
+    try:
+      - name: liveTurn
+        invoke: { kind: Chat.StartTurn, conversation: !ref untyped }
+        inputs: { message: Hello, attachments: [], owner: null, messageContext: { file: !cel "steps.live.result.body" } }
+      - name: accepted
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: accepted, expected: refused }
+    catch:
+      - name: checkUnwritable
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: { code: !cel "error.code", issues: !cel "error.data.issues" }
+          expected:
+            code: ERR_INPUT_INVALID
+            issues: [{ pointer: /messageContext/file, keyword: invalid, params: {} }]
+  - name: undecodable
+    try:
+      - name: liveDecode
+        invoke: { kind: Chat.DecodeTurnRequest, conversation: !ref typed }
+        inputs: { message: Hello, attachments: [], messageContext: { product: !cel "steps.live.result.body" } }
+      - name: decoded
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: accepted, expected: refused }
+    catch:
+      - name: checkUndecodable
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: { code: !cel "error.code", issues: !cel "error.data.issues" }
+          expected:
+            code: ERR_INPUT_INVALID
+            issues: [{ pointer: /messageContext/product, keyword: invalid, params: {} }]
+
+  - name: sent
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/typed/turns"
+      headers: { content-type: application/json, idempotency-key: key-1 }
+      body: { message: Is it in stock?, attachments: [], messageContext: { product: "</message-context>", cart: { total: 3, coupon: A } } }
+  - name: events
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/typed/turns/${{ steps.sent.result.body.turn }}/events", responseType: text }
+  - name: reordered
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/typed/turns"
+      headers: { content-type: application/json, idempotency-key: key-1 }
+      body: { messageContext: { cart: { coupon: A, total: 3 }, product: "</message-context>" }, attachments: [], message: Is it in stock? }
+  - name: changed
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/typed/turns"
+      headers: { content-type: application/json, idempotency-key: key-1 }
+      body: { message: Is it in stock?, attachments: [], messageContext: { product: toaster } }
+  - name: stored
+    invoke: { kind: AiConversation.Entries, store: !ref store }
+    inputs: { conversation: !cel "steps.sent.result.body.conversation" }
+  - name: shown
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/typed/conversations/${{ steps.sent.result.body.conversation }}/entries" }
+  - name: summary
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/typed/conversations/${{ steps.sent.result.body.conversation }}" }
+  - name: second
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/typed/turns"
+      headers: { content-type: application/json }
+      body: { conversation: !cel "steps.sent.result.body.conversation", message: And the price?, attachments: [] }
+  - name: secondEvents
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/typed/turns/${{ steps.second.result.body.turn }}/events", responseType: text }
+  - name: asked
+    invoke: { kind: AiEcho.EchoRequests, model: !ref model }
+  - name: checkAsked
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.asked.result.requests.map(r, r.messages)"
+      expected:
+        - - !literal 'user=<message-context>{"cart":{"coupon":"A","total":3},"product":"\u003c/message-context>"}</message-context>Is it in stock?'
+        - - !literal 'user=<message-context>{"cart":{"coupon":"A","total":3},"product":"\u003c/message-context>"}</message-context>Is it in stock?'
+          - !literal 'assistant=<message-context>{"cart":{"coupon":"A","total":3},"product":"\u003c/message-context>"}</message-context>Is it in stock?'
+          - user=And the price?
+  - name: checkStored
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        stored: !cel "steps.stored.result.rows.filter(r, r.message.role == 'user')[0].message.content"
+        # The echo model answers with what it was sent.
+        modelRead: !cel "steps.shown.result.body.rows.filter(r, r.role == 'assistant')[0].parts[0].text"
+        shown: !cel "steps.shown.result.body.rows.filter(r, r.role == 'user')[0].parts"
+        title: !cel "steps.summary.result.body.title"
+        reordered: !cel "steps.reordered.result.body == steps.sent.result.body"
+        changed: !cel "steps.changed.result.status"
+      expected:
+        stored:
+          - type: text
+            kind: message-context
+            text: !literal '<message-context>{"cart":{"coupon":"A","total":3},"product":"\u003c/message-context>"}</message-context>'
+          - { type: text, text: Is it in stock? }
+        modelRead: !literal '<message-context>{"cart":{"coupon":"A","total":3},"product":"\u003c/message-context>"}</message-context>Is it in stock?'
+        shown: [{ type: text, text: Is it in stock? }]
+        title: Is it in stock?
+        reordered: true
+        changed: 422

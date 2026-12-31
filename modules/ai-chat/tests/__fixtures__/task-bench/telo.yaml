@@ -47,14 +47,14 @@ inputType:
 steps:
   - name: summary
     invoke: !ref read
-    inputs: { id: !cel "inputs.conversation" }
+    inputs: { owner: null, id: !cel "inputs.conversation" }
   - name: untilQuiet
     while: !cel "steps.summary.result.running || size(steps.summary.result.tasks) > 0"
     do:
       - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
       - name: summary
         invoke: !ref read
-        inputs: { id: !cel "inputs.conversation" }
+        inputs: { owner: null, id: !cel "inputs.conversation" }
 outputs:
   turn: !cel "steps.summary.result.turn"
 ---
@@ -69,7 +69,7 @@ steps:
   - { name: unseen, value: 0 }
   - name: summary
     invoke: !ref read
-    inputs: { id: !cel "inputs.conversation" }
+    inputs: { owner: null, id: !cel "inputs.conversation" }
   - name: untilFollowed
     while: !cel "steps.summary.result.turn == inputs.since || steps.summary.result.running || size(steps.summary.result.tasks) > 0"
     do:
@@ -78,7 +78,7 @@ steps:
       - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 2ms } }
       - name: summary
         invoke: !ref read
-        inputs: { id: !cel "inputs.conversation" }
+        inputs: { owner: null, id: !cel "inputs.conversation" }
 outputs:
   turn: !cel "steps.summary.result.turn"
   unseen: !cel "steps.unseen.result"
@@ -93,7 +93,7 @@ steps:
   - &summary
     name: summary
     invoke: !ref read
-    inputs: { id: !cel "inputs.conversation" }
+    inputs: { owner: null, id: !cel "inputs.conversation" }
   - name: untilEnded
     while: !cel "steps.summary.result.turn == inputs.since || steps.summary.result.running"
     do:
@@ -113,7 +113,7 @@ steps:
   - &entries
     name: entries
     invoke: { kind: AiChat.ConversationEntries, conversation: !ref chat }
-    inputs: !cel "{'id': inputs.conversation, 'limit': 100, ?'through': inputs.?through}"
+    inputs: !cel "{'id': inputs.conversation, 'owner': null, 'limit': 100, ?'through': inputs.?through}"
   - &tasks
     name: tasks
     value: !cel "flatten(reverse(steps.entries.result.rows).map(r, has(r.toolCalls) ? r.toolCalls.filter(c, has(c.task)).map(c, c.task) : []))"
@@ -135,7 +135,7 @@ inputType:
 steps:
   - name: entries
     invoke: { kind: AiChat.ConversationEntries, conversation: !ref chat }
-    inputs: !cel "{'id': inputs.conversation, 'limit': 100, ?'through': inputs.?through}"
+    inputs: !cel "{'id': inputs.conversation, 'owner': null, 'limit': 100, ?'through': inputs.?through}"
 outputs:
   rows: !cel "reverse(steps.entries.result.rows)"
   # One word per entry: what each holds, in order.

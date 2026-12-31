@@ -1,0 +1,67 @@
+# Four applications on one server: one other sites may frame and launch, with
+# visitors; one any site may frame; one only its own origin may; and one with a
+# launcher and no frameAncestors.
+kind: Telo.Application
+metadata: { name: UiEmbeddingFixtureApp, version: 1.0.0 }
+requires: { telo: ">=0.129.0" }
+lang: en
+imports: { Http: ../../../../http-server, Ui: ../../../../ui, UiReact: ../../../ }
+ports: { http: { env: PORT, default: 0, protocol: http } }
+variables:
+  shopOrigins: { env: SHOP_ORIGINS, type: array, items: { type: string }, default: ["https://shop.example.com", "http://localhost:4000"] }
+translations:
+  catalogs:
+    - !ref Ui.polishTranslations
+    - { kind: Telo.TextTranslations, lang: pl, texts: [{ text: Chat with us, translation: Napisz do nas }] }
+targets:
+  - !ref server
+---
+kind: UiReact.App
+metadata: { name: listed }
+title: Support
+theme: !ref UiReact.defaultTheme
+tokens: { kind: Ui.DesignTokens, color.accent: "#1d4ed8" }
+frameAncestors: !cel "variables.shopOrigins"
+visitor: { issue: /api/visitor, claim: /api/account/claim }
+launcher:
+  page: !ref support
+  label: Chat with us
+  icon: { kind: Ui.FileIcon, file: !module-path ./bubble.svg }
+router:
+  kind: Ui.PageRouter
+  pages:
+    - kind: Ui.Page
+      metadata: { name: support }
+      path: /support
+      children: []
+---
+kind: UiReact.App
+metadata: { name: anywhere }
+title: Open
+theme: !ref UiReact.defaultTheme
+frameAncestors: "*"
+router: { kind: Ui.PageRouter, pages: [{ kind: Ui.Page, path: /, children: [] }] }
+---
+kind: UiReact.App
+metadata: { name: own }
+title: Own
+theme: !ref UiReact.defaultTheme
+router: { kind: Ui.PageRouter, pages: [{ kind: Ui.Page, path: /, children: [] }] }
+---
+kind: UiReact.App
+metadata: { name: launched }
+title: Launched
+theme: !ref UiReact.defaultTheme
+launcher: { page: !ref launchedPage, label: Ask }
+router:
+  kind: Ui.PageRouter
+  pages: [{ kind: Ui.Page, metadata: { name: launchedPage }, path: /, children: [] }]
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { port: !cel "ports.http" }
+mounts:
+  - { path: /, mount: !ref listed }
+  - { path: /anywhere, mount: !ref anywhere }
+  - { path: /own, mount: !ref own }
+  - { path: /launched, mount: !ref launched }

@@ -198,13 +198,17 @@ For a media part:
 - `name` is the part's file name (`report.pdf`), for a model that shows or needs one.
 
 A part a caller sends may also carry `cacheBreakpoint` (see
-[Prompt-cache breakpoints](#prompt-cache-breakpoints)). A text part may carry
-`kind: text-tool-result` with the `toolCallId` it answers, which is how an agent records
-a [text call](./ai-agent.md#text-tools)'s result, or `kind: task-notification` with
-`toolCallId` and `taskId`, which is how it tells the end of a
-[background task](./background-tasks.md); `toolCallId` is required beside `kind`, and
-none of the three is legal on another part. A provider sends such a part as plain text. A part
-carries nothing else: there is no per-part provider directive.
+[Prompt-cache breakpoints](#prompt-cache-breakpoints)). A text part may carry a `kind`
+marking it as something other than a person's words:
+
+| `kind` | Also carries | The text is |
+| --- | --- | --- |
+| `text-tool-result` | `toolCallId`, the call it answers | a [text call](./ai-agent.md#text-tools)'s result, recorded by an agent |
+| `task-notification` | `toolCallId` and `taskId` | the end of a [background task](./background-tasks.md), told by an agent |
+| `message-context` | neither | what a client reported beside the message, stored ahead of the person's text |
+
+`kind`, `toolCallId` and `taskId` are legal on no other part. A provider sends a marked
+part as plain text. A part carries nothing else: there is no per-part provider directive.
 
 ```yaml
 messages:

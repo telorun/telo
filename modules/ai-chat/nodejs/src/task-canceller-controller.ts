@@ -1,9 +1,12 @@
-import type { InvokeContext, ResourceContext, ResourceInstance } from "@telorun/sdk";
+import { taskNotFound, type ConversationOwner } from "@telorun/ai-conversation";
+import { isInvokeError, type InvokeContext, type ResourceContext, type ResourceInstance } from "@telorun/sdk";
 import type { TaskRecord } from "./branch-tasks.js";
+import { ERR_CONVERSATION_NOT_FOUND } from "./chat-refusals.js";
+import { ownedHeader } from "./conversation-ownership.js";
 import { operationsOf, type OperationCall } from "./operation-call.js";
 import { reconciled } from "./pending-tasks.js";
 
-const SLOTS = ["readTask", "settleTask", "journalRead", "journalCancel"] as const;
+const SLOTS = ["read", "readTask", "settleTask", "journalRead", "journalCancel"] as const;
 
 interface CancellerResource extends Record<string, unknown> {
   metadata: { name: string; module?: string };
@@ -19,8 +22,15 @@ class TaskCanceller implements ResourceInstance {
     this.ops = operationsOf(ctx, resource, "AiChat.CancelTask", SLOTS);
   }
 
-  async invoke(inputs: { conversation: string; id: string }, ctx?: InvokeContext) {
-    const { conversation, id } = inputs;
+  async invoke(inputs: { conversation: string; id: string; owner: ConversationOwner | null }, ctx?: InvokeContext) {
+    const { conversation, id, owner } = inputs;
+    try {
+      await ownedHeader(this.ops.read, conversation, owner, ctx);
+    } catch (err) {
+      // Another owner's task reads as the conversation having none of that id.
+      if (isInvokeError(err) && err.code === ERR_CONVERSATION_NOT_FOUND) throw taskNotFound(id, conversation);
+      throw err;
+    }
     const task: TaskRecord = await this.ops.readTask.invoke({ conversation, id }, ctx);
     if (task.state === "running") {
       const { outcome } = await this.ops.journalCancel.invoke({ key: id }, ctx);

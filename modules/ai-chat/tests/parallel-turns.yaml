@@ -94,10 +94,10 @@ steps:
     inputs: { sql: !sql "CREATE TABLE tool_log (phase TEXT)" }
   - name: first
     invoke: !ref startTurn
-    inputs: { message: alpha, attachments: [] }
+    inputs: { owner: null, message: alpha, attachments: [] }
   - name: second
     invoke: !ref startTurn
-    inputs: { message: beta, attachments: [] }
+    inputs: { owner: null, message: beta, attachments: [] }
   - name: firstEvents
     invoke: !ref turnEvents
     inputs: { turn: !cel "steps.first.result.turn" }
@@ -112,10 +112,10 @@ steps:
     inputs: { input: !cel "steps.secondEvents.result.output" }
   - name: firstEntries
     invoke: !ref conversationEntries
-    inputs: { id: !cel "steps.first.result.conversation" }
+    inputs: { owner: null, id: !cel "steps.first.result.conversation" }
   - name: secondEntries
     invoke: !ref conversationEntries
-    inputs: { id: !cel "steps.second.result.conversation" }
+    inputs: { owner: null, id: !cel "steps.second.result.conversation" }
   - name: log
     invoke: !ref query
     inputs: { sql: !sql "SELECT phase FROM tool_log ORDER BY rowid" }

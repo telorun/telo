@@ -1,13 +1,17 @@
+import { resolveConversationStore } from "@telorun/ai-conversation";
 import {
   InvokeError,
   durationNanos,
   integerInput,
   isCelDuration,
+  toPlainJson,
   type ResourceContext,
   type ResourceInstance,
 } from "@telorun/sdk";
+import { inputInvalid, refusedUnder } from "./chat-refusals.js";
 import { conversationSpec, type ConversationSpec } from "./conversation-spec.js";
 import { ConversationTitler } from "./conversation-titles.js";
+import { messageContextSchema, refuseUnwritable } from "./message-context.js";
 import { OperationCall } from "./operation-call.js";
 
 /** The schema's `default:` values, which never reach a controller; the module's
@@ -25,8 +29,11 @@ export const DEFAULT_TASK_LIMITS: TaskLimits = { maxUnattendedTurns: 10, timeout
 const NANOS_PER_MILLISECOND = 1_000_000n;
 
 interface ConversationResource {
+  kind: string;
   metadata: { name: string; module?: string };
   agent?: unknown;
+  store?: unknown;
+  messageContextType?: unknown;
   attachments?: { maxBytes?: unknown; maxPerMessage?: unknown; pendingRetention?: unknown };
   titles?: { model?: unknown };
   tasks?: { maxUnattendedTurns?: unknown; timeout?: unknown };
@@ -43,6 +50,9 @@ export interface TaskLimits {
 /** What the endpoint's own operations read beside the spec it provides. */
 export interface ChatEndpoint {
   provide(): Promise<ConversationSpec>;
+  /** A context a client sent as plain JSON, held to the declared type and holding
+   *  the values it names; refused when the conversation declares none. */
+  readMessageContext(context: unknown): unknown;
   /** How long an upload no message has sent is kept, in milliseconds. */
   pendingRetentionMs(): number;
   taskLimits(): TaskLimits;
@@ -52,6 +62,7 @@ export interface ChatEndpoint {
 
 export const isChatEndpoint = (candidate: unknown): candidate is ChatEndpoint =>
   typeof (candidate as ChatEndpoint | null)?.provide === "function" &&
+  typeof (candidate as ChatEndpoint | null)?.readMessageContext === "function" &&
   typeof (candidate as ChatEndpoint | null)?.pendingRetentionMs === "function" &&
   typeof (candidate as ChatEndpoint | null)?.taskLimits === "function";
 
@@ -91,12 +102,13 @@ const isPublishing = (candidate: unknown): candidate is PublishingInstance =>
 /**
  * AiChat.Conversation — publishes the `Conversation.Spec` of a chat endpoint over
  * an agent, and holds the retention of uploads no message has sent and the bounds
- * of background tasks. The other
- * slots (store, journal, blobs, detector) are read by the operations through
- * the template crossing rule; this controller dispatches nothing.
+ * of background tasks. The slots (store, journal, blobs, detector) are read by
+ * the operations through the template crossing rule; this controller dispatches
+ * nothing.
  */
 class ChatConversation implements ResourceInstance, ChatEndpoint {
   private spec?: ConversationSpec;
+  private contextSchema?: Record<string, unknown>;
   private readonly retentionMs: number;
   private readonly limits: TaskLimits;
   private readonly titles?: ConversationTitler;
@@ -104,7 +116,7 @@ class ChatConversation implements ResourceInstance, ChatEndpoint {
   constructor(
     private readonly resource: ConversationResource,
     private readonly label: string,
-    ctx: ResourceContext,
+    private readonly ctx: ResourceContext,
   ) {
     this.retentionMs = pendingRetentionOf(resource.attachments?.pendingRetention, label);
     this.limits = taskLimitsOf(resource.tasks, label);
@@ -121,11 +133,34 @@ class ChatConversation implements ResourceInstance, ChatEndpoint {
     return this.limits;
   }
 
+  readMessageContext(context: unknown): unknown {
+    if (!this.contextSchema) {
+      throw inputInvalid("The conversation declares no 'messageContextType', so it takes no context from a client.", [
+        { pointer: "/messageContext" },
+      ]);
+    }
+    refuseUnwritable(context);
+    try {
+      // A copy in plain form: decoding writes in place, and the caller's value stays its own.
+      const plain = structuredClone(toPlainJson(context));
+      return this.ctx.readPlainEncoded(plain, this.contextSchema, { validated: false });
+    } catch (err) {
+      throw refusedUnder("/messageContext", err);
+    }
+  }
+
   titler(): ConversationTitler | undefined {
     return this.titles;
   }
 
   async init(ctx: ResourceContext): Promise<void> {
+    // The operations reach the store through the template; a store lacking part
+    // of the contract is refused here, naming the endpoint.
+    resolveConversationStore(ctx, this.resource.store, () => `${this.resource.kind}/${this.resource.metadata.name}: 'store'`);
+    const { messageContextType } = this.resource;
+    if (messageContextType !== undefined && messageContextType !== null) {
+      this.contextSchema = messageContextSchema(messageContextType, ctx, this.label);
+    }
     const agent = ctx.resolveRef(this.resource.agent, isPublishing, () => `${this.label}: 'agent'`, "Ai.AgentStream");
     const accepts = (await agent.snapshot()).accepts;
     if (!Array.isArray(accepts)) {

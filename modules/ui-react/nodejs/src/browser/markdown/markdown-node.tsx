@@ -16,6 +16,16 @@ const MarkdownView = lazy(() => import("./markdown-view.js"));
 /** Which images a text may draw: any that passes the address rule, or only those at an app-relative address (the chat's transcript, whose text is not the author's). */
 export type MarkdownImages = "any" | "app-relative";
 
+/** An image a text names, its address past the address rule. */
+export interface ImageToDraw {
+  src: string;
+  alt: string;
+  title?: string;
+}
+
+/** How a text's holder draws one image; undefined for one the renderer draws itself, loaded by address. */
+export type DrawImage = (image: ImageToDraw) => ReactNode | undefined;
+
 /** A control to draw on the block of the text holding `line`, a 1-based source line. */
 export interface MarkdownAnnotation {
   line: unknown;
@@ -33,12 +43,14 @@ export function Markdown({
   images = "any",
   fill = false,
   annotations = [],
+  drawImage,
 }: {
   source: string;
   style?: Style;
   images?: MarkdownImages;
   fill?: boolean;
   annotations?: readonly MarkdownAnnotation[];
+  drawImage?: DrawImage;
 }) {
   const pending = (
     <div data-telo-part="markdown" data-state="loading" data-fill={fill ? "true" : undefined} data-style={styleAttribute(style)}>
@@ -48,7 +60,7 @@ export function Markdown({
   );
   return (
     <Suspense fallback={pending}>
-      <MarkdownView source={source} style={style} images={images} fill={fill} annotations={annotations} />
+      <MarkdownView source={source} style={style} images={images} fill={fill} annotations={annotations} drawImage={drawImage} />
     </Suspense>
   );
 }

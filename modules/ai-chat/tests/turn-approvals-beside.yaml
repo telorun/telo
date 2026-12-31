@@ -157,16 +157,17 @@ metadata: { name: live }
 steps:
   - name: asking
     invoke: !ref startOneGated
-    inputs: { message: pay, attachments: [] }
+    inputs: { owner: null, message: pay, attachments: [] }
   - name: asked
     invoke: !ref finished
     inputs: { turn: !cel "steps.asking.result.turn" }
   - name: pending
     invoke: !ref entries
-    inputs: { id: !cel "steps.asking.result.conversation" }
+    inputs: { owner: null, id: !cel "steps.asking.result.conversation" }
   - name: decided
     invoke: !ref startOneGated
     inputs:
+      owner: null
       conversation: !cel "steps.asking.result.conversation"
       message: ""
       attachments: []
@@ -176,7 +177,7 @@ steps:
     inputs: { turn: !cel "steps.decided.result.turn" }
   - name: after
     invoke: !ref entries
-    inputs: { id: !cel "steps.asking.result.conversation" }
+    inputs: { owner: null, id: !cel "steps.asking.result.conversation" }
   - name: check
     invoke: { kind: Assert.Equals }
     inputs:
@@ -201,16 +202,17 @@ metadata: { name: reloaded }
 steps:
   - name: asking
     invoke: !ref startOneGated
-    inputs: { message: pay, attachments: [] }
+    inputs: { owner: null, message: pay, attachments: [] }
   - name: asked
     invoke: !ref finished
     inputs: { turn: !cel "steps.asking.result.turn" }
   - name: pending
     invoke: !ref entries
-    inputs: { id: !cel "steps.asking.result.conversation" }
+    inputs: { owner: null, id: !cel "steps.asking.result.conversation" }
   - name: decided
     invoke: !ref startOneGated
     inputs:
+      owner: null
       conversation: !cel "steps.asking.result.conversation"
       parent: !cel "steps.pending.result.rows.filter(r, has(r.toolCalls))[0].id"
       message: ""
@@ -221,7 +223,7 @@ steps:
     inputs: { turn: !cel "steps.decided.result.turn" }
   - name: after
     invoke: !ref entries
-    inputs: { id: !cel "steps.asking.result.conversation" }
+    inputs: { owner: null, id: !cel "steps.asking.result.conversation" }
   - name: check
     invoke: { kind: Assert.Equals }
     inputs:
@@ -242,16 +244,17 @@ metadata: { name: twoStored }
 steps:
   - name: asking
     invoke: !ref startTwoUngated
-    inputs: { message: pay, attachments: [] }
+    inputs: { owner: null, message: pay, attachments: [] }
   - name: asked
     invoke: !ref finished
     inputs: { turn: !cel "steps.asking.result.turn" }
   - name: pending
     invoke: !ref entries
-    inputs: { id: !cel "steps.asking.result.conversation" }
+    inputs: { owner: null, id: !cel "steps.asking.result.conversation" }
   - name: decided
     invoke: !ref startTwoUngated
     inputs:
+      owner: null
       conversation: !cel "steps.asking.result.conversation"
       parent: !cel "steps.pending.result.rows.filter(r, has(r.toolResults) && r.toolResults[0].id == 'call_1')[0].id"
       message: ""
@@ -262,7 +265,7 @@ steps:
     inputs: { turn: !cel "steps.decided.result.turn" }
   - name: after
     invoke: !ref entries
-    inputs: { id: !cel "steps.asking.result.conversation" }
+    inputs: { owner: null, id: !cel "steps.asking.result.conversation" }
   - name: check
     invoke: { kind: Assert.Equals }
     inputs:
@@ -284,18 +287,19 @@ metadata: { name: refused }
 steps:
   - name: asking
     invoke: !ref startOneGated
-    inputs: { message: pay, attachments: [] }
+    inputs: { owner: null, message: pay, attachments: [] }
   - name: asked
     invoke: !ref finished
     inputs: { turn: !cel "steps.asking.result.turn" }
   - name: pending
     invoke: !ref entries
-    inputs: { id: !cel "steps.asking.result.conversation" }
+    inputs: { owner: null, id: !cel "steps.asking.result.conversation" }
   - name: unnamedAttempt
     try:
       - name: unnamedTry
         invoke: !ref startOneGated
         inputs:
+          owner: null
           conversation: !cel "steps.asking.result.conversation"
           message: hello
           attachments: []
@@ -307,6 +311,7 @@ steps:
       - name: namingAskingTry
         invoke: !ref startOneGated
         inputs:
+          owner: null
           conversation: !cel "steps.asking.result.conversation"
           parent: !cel "steps.pending.result.rows.filter(r, has(r.toolCalls))[0].id"
           message: hello
@@ -319,6 +324,7 @@ steps:
       - name: namingResultTry
         invoke: !ref startOneGated
         inputs:
+          owner: null
           conversation: !cel "steps.asking.result.conversation"
           parent: !cel "steps.pending.result.rows.filter(r, has(r.toolResults) && r.toolResults[0].id == 'call_1')[0].id"
           message: hello
@@ -328,10 +334,10 @@ steps:
       - { name: namingResult, value: !cel "error.code + ' ' + error.data.issues.map(i, i.pointer).join(',')" }
   - name: after
     invoke: !ref entries
-    inputs: { id: !cel "steps.asking.result.conversation" }
+    inputs: { owner: null, id: !cel "steps.asking.result.conversation" }
   - name: edited
     invoke: !ref startOneGated
-    inputs: { conversation: !cel "steps.asking.result.conversation", parent: null, message: pay again, attachments: [] }
+    inputs: { owner: null, conversation: !cel "steps.asking.result.conversation", parent: null, message: pay again, attachments: [] }
   - name: editedEvents
     invoke: !ref finished
     inputs: { turn: !cel "steps.edited.result.turn" }
@@ -356,18 +362,19 @@ metadata: { name: twoGated }
 steps:
   - name: asking
     invoke: !ref startBothGated
-    inputs: { message: pay, attachments: [] }
+    inputs: { owner: null, message: pay, attachments: [] }
   - name: asked
     invoke: !ref finished
     inputs: { turn: !cel "steps.asking.result.turn" }
   - name: pending
     invoke: !ref entries
-    inputs: { id: !cel "steps.asking.result.conversation" }
+    inputs: { owner: null, id: !cel "steps.asking.result.conversation" }
   - name: partialAttempt
     try:
       - name: partialTry
         invoke: !ref startBothGated
         inputs:
+          owner: null
           conversation: !cel "steps.asking.result.conversation"
           message: ""
           attachments: []
@@ -378,6 +385,7 @@ steps:
   - name: decided
     invoke: !ref startBothGated
     inputs:
+      owner: null
       conversation: !cel "steps.asking.result.conversation"
       message: ""
       attachments: []
@@ -389,7 +397,7 @@ steps:
     inputs: { turn: !cel "steps.decided.result.turn" }
   - name: after
     invoke: !ref entries
-    inputs: { id: !cel "steps.asking.result.conversation" }
+    inputs: { owner: null, id: !cel "steps.asking.result.conversation" }
   - name: check
     invoke: { kind: Assert.Equals }
     inputs:
@@ -409,6 +417,7 @@ metadata: { name: wentPast }
 steps:
   - name: created
     invoke: { kind: AiConversation.Create, store: !ref store }
+    inputs: { owner: null }
   - name: admitted
     invoke: { kind: AiConversation.Admit, store: !ref store }
     inputs: { conversation: !cel "steps.created.result.id", version: !cel "steps.created.result.version", turn: trn_seed, attachments: [], expiredBefore: !cel "timestamp('1970-01-01T00:00:00Z')" }
@@ -441,13 +450,14 @@ steps:
     inputs: { conversation: !cel "steps.created.result.id", parent: !cel "steps.later.result.id", turn: trn_seed, message: { role: assistant, content: fine } }
   - name: next
     invoke: !ref startOneGated
-    inputs: { conversation: !cel "steps.created.result.id", message: next, attachments: [] }
+    inputs: { owner: null, conversation: !cel "steps.created.result.id", message: next, attachments: [] }
   - name: nextEvents
     invoke: !ref finished
     inputs: { turn: !cel "steps.next.result.turn" }
   - name: decided
     invoke: !ref startOneGated
     inputs:
+      owner: null
       conversation: !cel "steps.created.result.id"
       parent: !cel "steps.reply.result.id"
       message: ""
@@ -458,7 +468,7 @@ steps:
     inputs: { turn: !cel "steps.decided.result.turn" }
   - name: after
     invoke: !ref entries
-    inputs: { id: !cel "steps.created.result.id" }
+    inputs: { owner: null, id: !cel "steps.created.result.id" }
   - name: check
     invoke: { kind: Assert.Equals }
     inputs:
@@ -477,6 +487,7 @@ metadata: { name: marked }
 steps:
   - name: created
     invoke: { kind: AiConversation.Create, store: !ref store }
+    inputs: { owner: null }
   - name: admitted
     invoke: { kind: AiConversation.Admit, store: !ref store }
     inputs: { conversation: !cel "steps.created.result.id", version: !cel "steps.created.result.version", turn: trn_seed, attachments: [], expiredBefore: !cel "timestamp('1970-01-01T00:00:00Z')" }
@@ -507,6 +518,7 @@ steps:
   - name: decided
     invoke: !ref startOneGated
     inputs:
+      owner: null
       conversation: !cel "steps.created.result.id"
       message: ""
       attachments: []
@@ -516,7 +528,7 @@ steps:
     inputs: { turn: !cel "steps.decided.result.turn" }
   - name: after
     invoke: !ref entries
-    inputs: { id: !cel "steps.created.result.id" }
+    inputs: { owner: null, id: !cel "steps.created.result.id" }
   - name: check
     invoke: { kind: Assert.Equals }
     inputs:
@@ -531,6 +543,7 @@ metadata: { name: secondRequest }
 steps:
   - name: created
     invoke: { kind: AiConversation.Create, store: !ref store }
+    inputs: { owner: null }
   - name: admitted
     invoke: { kind: AiConversation.Admit, store: !ref store }
     inputs: { conversation: !cel "steps.created.result.id", version: !cel "steps.created.result.version", turn: trn_seed, attachments: [], expiredBefore: !cel "timestamp('1970-01-01T00:00:00Z')" }
@@ -555,6 +568,7 @@ steps:
   - name: decided
     invoke: !ref startOneGated
     inputs:
+      owner: null
       conversation: !cel "steps.created.result.id"
       message: ""
       attachments: []
@@ -564,10 +578,11 @@ steps:
     inputs: { turn: !cel "steps.decided.result.turn" }
   - name: pending
     invoke: !ref entries
-    inputs: { id: !cel "steps.created.result.id" }
+    inputs: { owner: null, id: !cel "steps.created.result.id" }
   - name: second
     invoke: !ref startOneGated
     inputs:
+      owner: null
       conversation: !cel "steps.created.result.id"
       message: ""
       attachments: []

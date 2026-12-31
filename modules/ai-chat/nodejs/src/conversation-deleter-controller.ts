@@ -1,4 +1,6 @@
+import type { ConversationOwner } from "@telorun/ai-conversation";
 import { Stream, isInvokeError, type InvokeContext, type ResourceContext, type ResourceInstance } from "@telorun/sdk";
+import { ownedHeader } from "./conversation-ownership.js";
 import { operationsOf, type OperationCall } from "./operation-call.js";
 import { deletionKey, pendingRows } from "./pending-tasks.js";
 
@@ -25,8 +27,8 @@ class ConversationDeleter implements ResourceInstance {
     this.ops = operationsOf(ctx, resource, "AiChat.DeleteConversation", SLOTS);
   }
 
-  async invoke(inputs: { id: string }, ctx?: InvokeContext) {
-    const header = await this.ops.read.invoke({ conversation: inputs.id }, ctx);
+  async invoke(inputs: { id: string; owner: ConversationOwner | null }, ctx?: InvokeContext) {
+    const header = await ownedHeader(this.ops.read, inputs.id, inputs.owner, ctx);
     const remove = async () => {
       if (header.turn !== null && header.turn !== undefined) {
         await this.ops.journalCancel.invoke({ key: String(header.turn) }, ctx);

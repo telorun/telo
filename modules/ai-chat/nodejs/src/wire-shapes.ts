@@ -1,6 +1,7 @@
 import { formatTimestamp, integerInput, isCelTimestamp } from "@telorun/sdk";
 import { isNotification, type TaskRecord } from "./branch-tasks.js";
 import { ATTACHMENT_SCHEME, attachmentUrl } from "./chat-ids.js";
+import { isMessageContext } from "./message-context.js";
 
 /** A `Conversation.Part`. */
 export type WirePart =
@@ -18,8 +19,10 @@ export function wireUrl(uri: string, conversation: string): string {
 }
 
 /** An `Ai.ContentPart` as a `Conversation.Part`; a part that carries nothing a
- *  viewer draws (a tool call, which an entry carries as `toolCalls`) is none. */
+ *  viewer draws (a tool call, which an entry carries as `toolCalls`, or a
+ *  message's context) is none. */
 export function wirePart(part: Record<string, any>, conversation: string): WirePart | undefined {
+  if (isMessageContext(part)) return undefined;
   switch (part.type) {
     case "text":
     case "reasoning":

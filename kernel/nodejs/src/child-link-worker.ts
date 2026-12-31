@@ -160,7 +160,8 @@ export class ChildLinkTransport implements LinkTransport {
     const signal = new Int32Array(this.flag);
     Atomics.store(signal, 0, 0);
     this.worker.postMessage({ t: "sync", frame, id }, [frame.buffer as ArrayBuffer]);
-    Atomics.wait(signal, 0, 0);
+    // The mark is the answer, never the wake: the one for the answer before may arrive only now.
+    while (Atomics.load(signal, 0) === 0) Atomics.wait(signal, 0, 0);
     const reply = receiveMessageOnPort(this.replies.port1);
     const frameBytes = reply?.message as Uint8Array | null | undefined;
     return frameBytes ? new Uint8Array(frameBytes.buffer, frameBytes.byteOffset, frameBytes.byteLength) : undefined;

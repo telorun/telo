@@ -63,7 +63,20 @@ describe("ai-chat against the manifests it serves", () => {
   it("takes exactly the conversation contract's turn request beside the idempotency key", () => {
     const own = structuredClone(named(chatDocs, "StartTurn").inputType.schema);
     delete own.properties.idempotencyKey;
+    // Only the invocable knows whose type the context is held to; a wire shape names none.
+    delete own.properties.messageContext["x-telo-value-schema-from"];
+    // The owner is the caller's, and no wire shape carries it.
+    delete own.properties.owner;
+    own.required = own.required.filter((key: string) => key !== "owner");
     expect(own).toEqual(named(conversationDocs, "TurnRequest").schema);
+  });
+
+  it("decodes the contract's turn request, answering the same shape", () => {
+    const { inputType, outputType } = named(chatDocs, "DecodeTurnRequest");
+    expect(inputType.schema).toEqual({ $ref: "telo:Conversations/TurnRequest" });
+    const answered = structuredClone(outputType.schema);
+    delete answered.properties.messageContext["x-telo-value-schema-from"];
+    expect(answered).toEqual(named(conversationDocs, "TurnRequest").schema);
   });
 
   it("holds the api's request bodies equal to the contract's shapes", () => {

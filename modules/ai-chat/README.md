@@ -1,5 +1,7 @@
 # AI Chat
 
+**Without `authentication:` on the mount every caller shares one set of conversations.** With it, `Chat.Api` serves each caller only their own: a conversation is owned by the principal's issuer and subject.
+
 A chat endpoint over a streaming AI agent: the conversation contract (`conversation`
 module) served over an `Ai.AgentStream`, storing conversations through
 `ai-conversation`, each turn's events in a `record-stream` journal and uploaded files
@@ -7,6 +9,9 @@ in a `blob` store.
 
 ## Why use this
 
+- **Each caller's conversations are their own** — behind `authentication:`, someone
+  else's conversation reads as absent, and an application's own staff route lists
+  everyone's or moves them between owners through the store.
 - **Resumable turns on any replica** — a turn's events are journaled as they happen,
   so a reader on any replica replays them from any position and follows the turn live.
 - **Stopped from anywhere** — a cancel reaches the turn's writer through the journal,
@@ -22,6 +27,8 @@ in a `blob` store.
   time limit, is stopped from any replica, and says so when its replica died.
 - **Conversations name themselves** — with `titles`, a small model writes a short
   title for an untitled conversation as its turn ends; a rename is never overwritten.
+- **The model knows what the person is looking at** — a message may carry a context,
+  typed by the conversation, that the model reads and no viewer sees.
 - **Served as the conversation contract** — one mount gives a `Ui.Chat` page, or any
   client of the contract, its routes, problems and uploads.
 - **Attachments the model can read** — an upload is detected from its bytes, held to
@@ -36,6 +43,7 @@ in a `blob` store.
 | Kind | Purpose |
 | --- | --- |
 | `Chat.Conversation` | The endpoint: its agent, store, journal, file store and detector, and the bounds on what a message carries and on background tasks. Publishes its `Conversation.Spec`. |
+| `Chat.DecodeTurnRequest` | Reads a turn request a client sent as JSON, its message context as the values the conversation's type names; run it before `Chat.StartTurn` in a transport of your own. |
 | `Chat.StartTurn` | Starts a turn; answers `{ conversation, turn }` at once while the reply is recorded. |
 | `Chat.TurnEvents` | A turn's events from a position, then live until it ends. |
 | `Chat.CancelTurn` | Stops a running turn from any replica. |
@@ -56,6 +64,11 @@ The module's name is `AiChat`; import it under another alias (`Chat` here) — a
 Every operation kind takes one field, `conversation` — the `Chat.Conversation` it
 works on — and knows no transport: an HTTP mount, a queue worker or a test sequence
 calls them alike. `Chat.Api` is the HTTP transport over them.
+
+`StartTurn`, `CancelTask`, `ListConversations`, `ReadConversation`,
+`ConversationEntries`, `UpdateConversation`, `DeleteConversation` and
+`GetAttachment` take a required `owner`: `{ issuer, subject }`, or `null` for the
+conversations without one ([whose conversations](docs/history.md#whose-conversations)).
 
 The conversation contract's shapes (`Chat.Spec`, `Chat.TurnStarted`, `Chat.ConversationSummary`, `Chat.ConversationPage`, `Chat.EntryPage`, `Chat.Attachment`) are re-exported, so typing against them needs no import of `conversation`.
 
@@ -81,7 +94,7 @@ metadata: { name: ask }
 steps:
   - name: started
     invoke: { kind: Chat.StartTurn, conversation: !ref conversation }
-    inputs: { message: Hello, attachments: [] }
+    inputs: { owner: null, message: Hello, attachments: [] }
   - name: events
     invoke: { kind: Chat.TurnEvents, conversation: !ref conversation }
     inputs: { turn: !cel "steps.started.result.turn" }

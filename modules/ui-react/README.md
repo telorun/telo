@@ -143,6 +143,10 @@ by a React renderer this module ships prebuilt.
   plain text — with highlighted code blocks and a copy button, from a chunk
   fetched only when a page draws one; the items a server names in it carry
   [controls](docs/markdown.md#annotations) on the blocks they start on.
+- **On other sites too.** A page is [framed or opened from a corner
+  button](docs/embedding.md) by the sites `frameAncestors` lists, told who is
+  signed in by the host page, and gives everyone else a visitor identity that
+  lasts across visits.
 - **A chat, drawn from what the endpoint offers.** A [`chat` node](docs/chat.md)
   is a full client of the conversation contract — streamed replies, reasoning,
   tool calls, approvals, attachments, branches, background tasks and the turns the
@@ -170,7 +174,7 @@ by a React renderer this module ships prebuilt.
 | --- | --- |
 | [`UiReact.defaultTheme`](docs/theme.md#the-default-theme) | The built-in look: every part styled, light and dark. |
 
-Also: [what it serves](docs/urls.md), [Markdown](docs/markdown.md), [the chat](docs/chat.md), [charts](docs/chart.md),
+Also: [showing it on another site](docs/embedding.md), [what it serves](docs/urls.md), [Markdown](docs/markdown.md), [the chat](docs/chat.md), [charts](docs/chart.md),
 [the styling contract](docs/styling.md),
 [the controls contract](docs/controls-abi.md) every text box, choice, list,
 overlay and glyph is drawn under, [the component ABI](docs/component-abi.md),

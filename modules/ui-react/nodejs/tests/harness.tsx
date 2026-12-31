@@ -5,6 +5,7 @@ export { uiText, uiTexts, wireText };
 import { createRoot, type Root } from "react-dom/client";
 import { createCollection } from "../../tests/__fixtures__/collection-api/collection.mjs";
 import { App } from "../src/browser/app.js";
+import type { Embedding } from "../src/browser/identity.js";
 import type { ControlsField } from "../src/browser/effective-controls.js";
 import type { SpecNode } from "../src/browser/nodes.js";
 import { matchPage } from "../src/browser/page-route.js";
@@ -237,6 +238,10 @@ export async function render(options: {
   serverClock?: () => string;
   /** The `Date` header of every answer, which the page does not read; none when not given. */
   serverDate?: () => string;
+  /** What frames the page; nothing when not given. */
+  embedding?: Embedding;
+  /** Where the page reports; the console when not given. */
+  report?: (message: string) => void;
 }): Promise<Rendered> {
   serverClock = options.serverClock;
   serverDate = options.serverDate;
@@ -393,7 +398,7 @@ export async function render(options: {
   };
   await act(async () => {
     root = createRoot(container);
-    root.render(<App prefix={prefix} bundle={BUNDLE} reload={() => reloads++} loadModule={options.loadModule} />);
+    root.render(<App prefix={prefix} bundle={BUNDLE} reload={() => reloads++} loadModule={options.loadModule} embedding={options.embedding} report={options.report} />);
   });
   await settle();
 

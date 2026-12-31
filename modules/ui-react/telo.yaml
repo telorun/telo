@@ -217,7 +217,73 @@ schema:
         answers at its own address. Omitted, a heading and a sentence naming
         the address are drawn in the layout of the application's own router.
       x-telo-ref: { kind: Ui.Page, use: schema }
+    frameAncestors:
+      title: Frame ancestors
+      description: >-
+        The sites allowed to show the application in a frame, besides its own:
+        a list of exact origins such as `https://shop.example.com`, or `"*"`
+        for any. Omitted, only its own origin may.
+      type: [string, array]
+      pattern: "^[*]$"
+      minItems: 1
+      items: { type: string, pattern: "^https?://[a-z0-9.-]+(:[0-9]+)?$" }
+      x-telo-eval: compile
+    visitor:
+      title: Visitor
+      description: >-
+        How a person who is not signed in gets an identity that lasts across
+        visits: the application's own routes issuing a visitor token and,
+        after sign-in, claiming what that visitor held.
+      type: object
+      additionalProperties: false
+      required: [issue]
+      properties:
+        issue:
+          title: Issue
+          description: >-
+            The app-relative address answering `POST { token }` with `{ token,
+            subject, expiresAt }`.
+          type: string
+          pattern: "^[^{}]*$"
+          $ref: "telo://Ui/AppRelativeReference"
+        claim:
+          title: Claim
+          description: >-
+            The app-relative address answering `POST { visitorToken }` under
+            the signed-in user's token.
+          type: string
+          pattern: "^[^{}]*$"
+          $ref: "telo://Ui/AppRelativeReference"
+    launcher:
+      title: Launcher
+      description: >-
+        A corner button other sites add with one script tag, opening one of the
+        application's pages in a window over their page.
+      type: object
+      additionalProperties: false
+      required: [page, label]
+      properties:
+        page:
+          title: Page
+          description: The page the window shows, one with a fixed path.
+          x-telo-ref: { kind: Ui.Page, use: schema }
+        label:
+          title: Label
+          description: What the button and the window are called.
+          $ref: "telo://manifest#/$defs/Text"
+          x-telo-text-values: {}
+          x-telo-eval: compile
+        icon:
+          title: Icon
+          description: The button's glyph; a speech bubble when omitted.
+          x-telo-ref: { kind: Ui.Icon, use: dependency }
   x-telo-resource-rules:
+    - resolve: [/launcher/page]
+      condition: !cel "!has(self.launcher) || !has(self.launcher.page.path) || !self.launcher.page.path.contains('{')"
+      code: UI_LAUNCHER_PAGE_HAS_PARAMETERS
+      message: !interpolate >-
+        opens a page whose path has the variable `${{ self.launcher.page.path.split('{')[1].split('}')[0] }}`,
+        which the launcher cannot fill. Name a page with a fixed path.
     # Pages stand in routers mounted to any depth, which no pointer from the
     # application reaches, so the walk through the router decides.
     - reachable: { kind: Ui.Page, use: schema, through: [dependency, call] }

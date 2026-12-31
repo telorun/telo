@@ -26,6 +26,18 @@ metadata:
     and the conversation operations it supports, published as its reading so a
     client can draw only the controls the endpoint offers.
 extends: Telo.Provider
+schema:
+  type: object
+  properties:
+    messageContextType:
+      title: Message context type
+      description: >-
+        The shape of the context a message carries beside its text, inline or a
+        `!ref` to a named type. It travels as plain JSON, a timestamp or a
+        duration as its text, so a live value (a stream) is refused anywhere in
+        it. Omitted, the endpoint takes no context from a client.
+      x-telo-ref: { kind: Telo.Type, use: schema }
+      x-telo-serializable: true
 ---
 # What an endpoint accepts on a message. Absent from a spec when it takes none.
 kind: Telo.JsonSchema
@@ -346,8 +358,14 @@ schema:
           id: { type: string, minLength: 1 }
           approved: { type: boolean }
           reason: { type: string }
+    messageContext:
+      description: >-
+        What the client reports beside the message, held to the conversation's
+        `messageContextType`; a client's is refused where the conversation
+        declares none. Never sent with approvals.
+      type: object
   if: { required: [approvals] }
-  then: { properties: { message: { type: string, const: "" }, attachments: { type: array, maxItems: 0 } } }
+  then: { properties: { message: { type: string, const: "" }, attachments: { type: array, maxItems: 0 }, messageContext: false } }
 ---
 kind: Telo.JsonSchema
 metadata: { name: TurnStarted }

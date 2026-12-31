@@ -1,5 +1,5 @@
 ---
-status: draft
+status: done
 priority: high
 depends-on: [2026-11-12-visitor-token.md]
 packages: [modules/ui, modules/ui-react, modules/conversation, modules/ai, modules/ai-chat, modules/ai-conversation, modules/ai-conversation-sql, examples/chat-widget, apps/hub, docs]
@@ -37,7 +37,8 @@ None.
 - `Content-Security-Policy: frame-ancestors …` on the app's shell.
 - `telo.ui:<mount>:visitor`: the browser storage key holding the visitor token.
 - `telo.ui:<app origin and mount>:launcher`: the session storage key, on the host site, holding whether the launcher's window is open.
-- `UI_LAUNCHER_PAGE_PARAMETERIZED`: the launcher's page has a path variable, which nothing can fill (a `RESOURCE_RULE_VIOLATED` rule).
+- `UI_LAUNCHER_PAGE_HAS_PARAMETERS`: the launcher's page has a path variable, which nothing can fill (a `RESOURCE_RULE_VIOLATED` rule).
+- `ERR_UI_LAUNCHER_PAGE_HAS_PARAMETERS`: the start is refused for the same fault where `telo check` cannot see the page's path.
 
 `ui`:
 - `Ui.Chat.messageContext`: a map of values sent with every message, typed by the conversation's `messageContextType`.
@@ -54,7 +55,8 @@ None.
 - `kind: message-context` on a text part of `Ai.ContentPart`, the one mark carrying no `toolCallId`.
 
 `ai-chat`:
-- `messageContext` input of `Chat.StartTurn`, typed by the conversation's `messageContextType`; over a conversation declaring none, every call passing it is `ERR_INPUT_INVALID` at `/messageContext`.
+- `messageContext` input of `Chat.StartTurn`, typed by the conversation's `messageContextType`; over a conversation declaring none, any object with a JSON form.
+- `Chat.DecodeTurnRequest`: reads a `Conversations.TurnRequest` as a client sent it, answering it with `messageContext` holding the values its type names; a value the type refuses, or any context over a conversation declaring no type, is `ERR_INPUT_INVALID` at `/messageContext`.
 - `owner` input, required and nullable, on `StartTurn`, `CancelTask`, `ListConversations`, `ReadConversation`, `ConversationEntries`, `UpdateConversation`, `DeleteConversation` and `GetAttachment`.
 
 `ai-conversation`:
@@ -69,6 +71,7 @@ None.
 - `UiReact.App` without `frameAncestors` can be framed by its own origin only.
 - `Ui.Chat`'s default header also offers `newConversation` when `conversation` names no parameter.
 - A reused `idempotency-key` with another `messageContext` is `ERR_IDEMPOTENCY_KEY_CONFLICT`, as with another message.
+- An `idempotency-key` is its owner's own: the same key sent by another owner is another request.
 - `Chat.Api` serves each caller only their own conversations; anyone else's reads as absent.
 - `AiConversation.Store`: `create` and `list` take the owner, and a store without `transfer` is refused at a `store` slot.
 - `AiConversationSql.Store` tables: schema version 5, holding each conversation's owner. Existing conversations become unowned.
@@ -147,11 +150,11 @@ A support team still sees every conversation: `AiConversation.List` with `owner:
 
 **`conversation: latest`** reads the caller's most recent unarchived conversation and opens it, or starts a new one when there is none. With `visitor` declared and no credential yet it starts a new one without asking, so opening a widget mints nobody. Where the address cannot start a new conversation, the default header does: it offers `newConversation` beside the export whenever `conversation` names no parameter, and the choice holds in memory until the first message. Two tabs of one person open the same conversation.
 
-**Attachments are fetched with the credential.** A browser loads media by address and cannot send `Authorization`, so when the page holds a token it fetches images, audio and video near the viewport itself and releases them when they leave the page. Files, and the viewer's original, are saved to disk and never opened as a page, because an HTML or SVG file would run as the app. An app signed in by cookie keeps plain addresses.
+**Attachments are fetched with the credential.** A browser loads media by address and cannot send `Authorization`, so when the page holds a token it fetches images, audio and video near the viewport itself and releases them when they leave the page. Files, and the viewer's original, are saved to disk and never opened as a page, because an HTML or SVG file would run as the app. An app signed in by cookie keeps plain addresses. A Markdown image in a reply is fetched the same way when its address is an attachment of the chat's own endpoint; any other is loaded by address, without a credential.
 
-**Context reaches the model inside the user's message.** The conversation names a `messageContextType`, `Ui.Chat.messageContext` binds its properties over the page's `query` and `params`, and each send carries the current values. The endpoint holds them to the type, refusing with `ERR_INPUT_INVALID`, a 400 at `/body/messageContext`; it refuses the same way any context sent to a conversation declaring no type, or beside `approvals`, which has no message to attach it to. A send resuming approvals carries no context.
+**Context reaches the model inside the user's message.** The conversation names a `messageContextType`, `Ui.Chat.messageContext` binds its properties over the page's `query` and `params`, and each send carries the current values. The endpoint holds them to the type, refusing with `ERR_INPUT_INVALID`, a 400 at `/body/messageContext`; it refuses the same way any context a client sends to a conversation declaring no type, or beside `approvals`, which has no message to attach it to. A send resuming approvals carries no context. A member of a Telo value type travels as its text, a timestamp as RFC 3339 and a duration as `5400s`: `Chat.Api` reads the request with `Chat.DecodeTurnRequest` before it starts the turn, and a transport of the application's own does the same.
 
-An application calling `Chat.StartTurn` itself has its `messageContext` checked against the type by `telo check`. Over a conversation declaring no type, `telo check` reports nothing and every call is refused with `ERR_INPUT_INVALID` at `/messageContext`, before a conversation is created. As for every kind, that code is the runtime's and not in `StartTurn`'s `throws:`: a route may name it in `catches`, and one that does not answers 500. A route names it, as a 400, only where its own request schema admits a context the type refuses.
+An application calling `Chat.StartTurn` itself has its `messageContext` checked against the type by `telo check`. Over a conversation declaring no type any object with a JSON form is accepted and stored unchecked, as an absent type means for every value typed by `x-telo-value-schema-from`; only a client's request is refused there.
 
 The page sends what its bindings hold and judges none of it; a binding that holds nothing leaves its property out, and with none left no context is sent. The person typing cannot fix a host's value, so a 400 whose every issue points at `/body/messageContext` or beneath it is not shown to them: the page reports the refused properties in the console and sends the message once more without the context, under a new `idempotency-key`. Try again then repeats that second request, never the refused one. While loaded, the page does not send a context equal to the one last refused, so a bad value costs one refused request, not one per message. An author who wants the good properties kept beside a bad one declares the same limits on the page's `query`, where a bad value reads as absent.
 
@@ -177,7 +180,7 @@ The endpoint writes it once, as it admits the message: compact JSON, members in 
 - **`messageContext`, not `context`.** On an agent `context` is data for tools that never reaches the model.
 - **Context in the user's message, not the system prompt.** A runtime system prompt replaces the agent's own, breaks prompt caching on every message, and promotes host data to instructions.
 - **The endpoint alone judges the context.** A check in the page would disagree with it on every schema keyword the browser's evaluator lacks, and would need the type on the wire.
-- **Only `Ui.Chat` is checked for a missing type.** There the mistake is silent: the page resends without the context. A `StartTurn` caller is refused at the first call. Rejected: one rule for both, since no annotation reads what a route or a step passes against a type that is absent.
+- **A client's context needs a declared type; an application's own does not.** The author calling `StartTurn` is trusted, a client is not. A `Ui.Chat` is a client, so `telo check` refuses its context there, where the page would otherwise resend without it silently. Rejected: refusing `StartTurn` too, which passes `telo check` and fails on every call.
 - **The owner is judged where a caller enters, not in every store method.** Expiry, tasks and turn writes have no caller and would have to invent one. A client never names an owner.
 - **Listing everyone's is written `owner: all`, never by leaving `owner` out.** Leaving it out would make a forgotten key a leak; no way at all would hide what anonymous visitors asked from the people answering them.
 - **Page documents never carry a visitor token.** An expired one would answer 401 on the page itself, and viewing a page must mint nobody.
@@ -185,6 +188,8 @@ The endpoint writes it once, as it admits the message: compact JSON, members in 
 - **Claiming is a route of the application, not of `Chat.Api`.** Only the application knows both identities. Without a claim, a visitor who signs in mid-chat loses the conversation.
 - **`latest` asks the server; no conversation id is stored in the browser.** A stored id goes stale at expiry, sign-out or a user switch and leaves the chat stuck on "not found".
 - **Attachments are fetched, not signed or cookie-authorised.** Signed addresses need a key, an expiry and an anonymous route; a cookie needs a second verifier.
+- **A reply's text never directs the credential anywhere but at an attachment.** A model chose the address, so fetching any image under the mount would let an injected prompt call the app's routes as the user.
+- **A client's context is decoded by an operation, not inside `StartTurn`.** `StartTurn` takes values, and a computed value is never decoded. Rejected: a type limited to plain JSON, which a queue's or a broadcast's message type is not.
 - **A conversation's owner is its own data, independent of the data-ownership plan.** A transfer changes it, so it is not a property of the calling context.
 
 Bookkeeping:
@@ -220,7 +225,7 @@ Bookkeeping:
 - A `frameAncestors` entry with a path or a trailing slash is refused, by `telo check` when literal and at creation when computed.
 - An image attached by a visitor is drawn, an attached HTML file is saved and never rendered.
 - In a `Ui.Chat`, a misspelt context key, a wrongly typed value and a context over a conversation declaring no type each fail `telo check`, as does a launcher naming a page with a path variable.
-- A route calling `Chat.StartTurn` with `messageContext` over a conversation declaring no type passes `telo check`; a request is a 500 with `ERR_INPUT_INVALID` at `/messageContext` and creates no conversation, and a 400 once the route's `catches` names the code. With a type declared, a misspelt or wrongly typed literal there fails `telo check` as `CONTRACT_INPUTS_MISMATCH`.
+- A route calling `Chat.StartTurn` with `messageContext` over a conversation declaring no type passes `telo check`, answers 200 and stores the context. With a type declared, a misspelt or wrongly typed literal there fails `telo check` as `CONTRACT_INPUTS_MISMATCH`.
 - A 65-character `?product=` sends no context and no request is refused. With the limit on `messageContextType` alone, the first message makes two requests, a 400 and then a 200 without context under another key, the second message makes one, the console has one report and the person sees no error. A type using `oneOf` or `format: email` behaves the same. When the second request's answer is lost, Try again starts one turn in total.
 - A 400 with an issue outside `/body/messageContext` is shown and not resent. One key sent with two different contexts is a 422.
 - With `latest` and no `header`, New conversation shows an empty chat whose first message creates a second conversation, which reopening then shows. With `conversation: { parameter }` the default header is unchanged.
@@ -897,12 +902,12 @@ The `chat` node `Ui.Chat` provides for the page, before the app fills in its siz
 }
 ```
 
-The conversation's type is judged as part of the call's input contract, whose issues say `invalid` for a wrong type. Such a context is refused with a 400 naming `/body/messageContext/product`:
+The endpoint reads the context against the conversation's type. One of a wrong type is refused with a 400 naming `/body/messageContext/product`:
 
 ```console
 $ curl -s https://chat.example.com/api/chat/turns -H "authorization: Visitor $V" -H 'content-type: application/json' \
     -d '{"message":"Hello","attachments":[],"messageContext":{"product":7}}'
-{"type":"about:blank","title":"Bad Request","status":400,"detail":"The request is not valid.","code":"ERR_INPUT_INVALID","data":{"issues":[{"pointer":"/body/messageContext/product","keyword":"invalid","params":{}}]}}
+{"type":"about:blank","title":"Bad Request","status":400,"detail":"The request is not valid.","code":"ERR_INPUT_INVALID","data":{"issues":[{"pointer":"/body/messageContext/product","keyword":"type","params":{"type":"string"}}]}}
 ```
 
 Sent to a conversation that declares no `messageContextType`, the same field is refused:
@@ -925,7 +930,7 @@ $ curl -s -o /dev/null -w '%{http_code}\n' https://chat.example.com/api/chat/tur
 422
 ```
 
-Two mistakes `telo check` refuses, by the rules `UI_CHAT_MESSAGE_CONTEXT_UNDECLARED` and `UI_LAUNCHER_PAGE_PARAMETERIZED`. In the After application, delete `messageContextType:` from the conversation; or change the page's `path` to `/{topic}`:
+Two mistakes `telo check` refuses, by the rules `UI_CHAT_MESSAGE_CONTEXT_UNDECLARED` and `UI_LAUNCHER_PAGE_HAS_PARAMETERS`. In the After application, delete `messageContextType:` from the conversation; or change the page's `path` to `/{topic}`:
 
 ```console
 $ telo check ./telo.yaml

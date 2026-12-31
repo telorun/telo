@@ -71,6 +71,7 @@ steps:
           stop: { type: text, size: md }
         composer: { actions: inside }
         conversation: { parameter: conversation }
+        messageContext: null
         invalidates: [{ path: { value: /api/chat/conversations }, pathParams: {}, queryParams: {} }]
         size: md
         fill: false
@@ -90,7 +91,7 @@ steps:
         send: !cel "steps.polishApp.result.body.texts.sets['Ui.Translations'].chatSend"
         position: !cel "steps.polishApp.result.body.texts.sets['Ui.Translations'].chatBranchPosition"
       expected:
-        translated: 71
+        translated: 72
         message: { lang: pl, message: [Wiadomość] }
         send: { lang: pl, message: [Wyślij] }
         position: { lang: pl, message: [{ placeholder: position }, " z ", { placeholder: total }] }

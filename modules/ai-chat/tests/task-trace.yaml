@@ -122,7 +122,7 @@ steps:
   - { name: foreground, invoke: !ref Bench.release, inputs: { key: foreground, payload: found } }
   - name: asked
     invoke: { kind: Chat.StartTurn, conversation: !ref traceChat }
-    inputs: { message: go, attachments: [] }
+    inputs: { owner: null, message: go, attachments: [] }
   - name: askedEvents
     invoke: !ref Bench.finished
     inputs: { turn: !cel "steps.asked.result.turn" }

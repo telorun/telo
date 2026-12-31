@@ -6,7 +6,8 @@ A store failure that carries no code of its own is raised as `ERR_CONVERSATION_U
 
 ## Shapes
 
-- **Header** — `id`, `title` (string or null), `archived`, `turn` (the latest admitted turn id, null before the first), `version` (starts at 1, +1 per `Update` and `Admit`), `createdAt`, `updatedAt` (timestamps; `updatedAt` also moves with every `Append`, `RecordApproval` and `CreateTask`).
+- **Owner** (`AiConversation.Owner`) — `{ issuer, subject }`: `issuer` a string or null, `subject` a string. A null issuer is a value of its own, equal only to null.
+- **Header** — `id`, `owner` (an Owner, or null for a conversation without one), `title` (string or null), `archived`, `turn` (the latest admitted turn id, null before the first), `version` (starts at 1, +1 per `Update`, `Admit` and `Transfer`), `createdAt`, `updatedAt` (timestamps; `updatedAt` also moves with every `Append`, `RecordApproval` and `CreateTask`).
 - **Siblings** — `position` (1-based), `count`, `previous`, `next` (neighbouring entry ids in append order, null at the ends). Roots are siblings of each other.
 - **Entry row** — `id`, `parent` (null for a root), `sequence` (append order within the conversation, unique, never a timestamp), `depth` (a root is 1), `turn` (the turn that appended it), `createdAt`, `message` (an `Ai.Message`), `siblings`, and on `Entries` rows `approvals` and `tasks`.
 - **Approval** — `id`, `toolCallId`, `requestedAt`, `decision`: null while pending, else `{ approved, reason?, decidedAt, turn }` (the deciding turn).
@@ -17,9 +18,10 @@ A store failure that carries no code of its own is raised as `ERR_CONVERSATION_U
 
 | Operation | Inputs | Output | Codes |
 | --- | --- | --- | --- |
-| `Create` | `title?`, `id?` (a caller-minted `cnv_…` id; an existing one answers its header unchanged) | Header | — |
+| `Create` | `owner` (an Owner or null), `title?`, `id?` (a caller-minted `cnv_…` id; an existing one answers its header unchanged, its owner included) | Header | — |
+| `Transfer` | `from`, `to` (each an Owner) | `{ count }` | — |
 | `Read` | `conversation` | Header | `ERR_CONVERSATION_NOT_FOUND` |
-| `List` | `query?` (title contains, case-insensitive), `archived?` (true lists only archived ones, false only active ones, absent both), `direction?` (`desc` newest first, the default, or `asc`), `limit?` (1–500, 50), `cursor?` (valid only for the direction it was read in) | `{ rows: Header[], total, next }` | `ERR_CONVERSATION_CURSOR_INVALID` |
+| `List` | `owner` (an Owner; null for the conversations without one; `all` for every one), `query?` (title contains, case-insensitive), `archived?` (true lists only archived ones, false only active ones, absent both), `direction?` (`desc` newest first, the default, or `asc`), `limit?` (1–500, 50), `cursor?` (valid only for the direction it was read in) | `{ rows: Header[], total, next }` | `ERR_CONVERSATION_CURSOR_INVALID` |
 | `Entries` | `conversation`, `through?`, `limit?` (1–500, 50), `cursor?` | `{ rows: EntryRow[], total, next }` | `NOT_FOUND`, `ERR_CONVERSATION_ENTRY_NOT_FOUND`, `CURSOR_INVALID` |
 | `Append` | `conversation`, `parent` (entry id or null for a root), `turn`, `message`, `attachments?` (ids bound with the entry) | the entry (with `siblings`) | `NOT_FOUND`, `ENTRY_NOT_FOUND` (parent), `ERR_CONVERSATION_CONFLICT`, `ERR_CONVERSATION_MESSAGE_NOT_STORABLE`, `ERR_CONVERSATION_ATTACHMENT_NOT_FOUND` |
 | `Update` | `conversation`, `version`, and at least one of `title`, `archived` | new Header | `NOT_FOUND`, `ERR_CONVERSATION_CONFLICT` |
@@ -37,6 +39,8 @@ A store failure that carries no code of its own is raised as `ERR_CONVERSATION_U
 
 ## Rules
 
+- **Owners.** `Create` and `List` require `owner`, so leaving it out is refused (`CONTRACT_INPUTS_MISMATCH` at `telo check`) and never means everyone's. The other operations take a conversation id and do not judge its owner: whoever serves callers reads the header and compares it, as [`ai-chat`](https://hub.telo.run/module/oci/ghcr.io/telorun/ai-chat/) does.
+- **Transfer.** One atomic write moves every conversation of `from` to `to`, their files with them, and answers how many moved; a repeat answers 0, as does `from` equal to `to`. Each moved header gets a new `version` and keeps its `updatedAt` and `turn`, so a turn being written goes on and finishes.
 - **Turn fence.** `Admit` admits a turn and supersedes the previous one. `Append`, `RecordApproval` and `CreateTask` must name the header's current turn; any other, or a conversation with no admitted turn, is `ERR_CONVERSATION_CONFLICT`. The store keeps no claim and no expiry: whether a turn is alive is judged by its journal key.
 - **Version.** `Update` and `Admit` are conditional on `version`; of two at one version exactly one succeeds. `Append` is not, so a rename during a turn does not refuse its appends.
 - **Attachments.** A file is registered before its bytes are stored. Registered pending, it belongs to no conversation, and the first write that makes a conversation refer to it binds it, in the same transaction: `Admit` for the files a turn's message names, `Append` for those its entry carries, `SettleTask` for those a task's content refers to. Either may name a pending file or one the conversation already holds; `Admit` also refuses a pending file registered before `expiredBefore`, so an expired upload is refused whether or not an expiry pass has run. Any other is `ERR_CONVERSATION_ATTACHMENT_NOT_FOUND` and the whole write is rolled back. Registered with `binding`, a file a running turn produces is its conversation's from the start, fenced on that turn as `Append` is — a superseded turn registers nothing — so it is readable as soon as its bytes are stored and no expiry pass reaches it. A caller-supplied `id` that already exists answers its record only while it is unreleased and as the call would have left it, and is `ERR_CONVERSATION_ATTACHMENT_NOT_FOUND` otherwise, so an id never answers another conversation's file. `Delete` removes the conversation's tasks and releases its files in its own transaction, after which every one reads as not found. `ExpireAttachments` releases expired pending files and returns released ones; the caller removes their bytes, then `ForgetAttachments` deletes their records.

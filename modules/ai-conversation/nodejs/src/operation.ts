@@ -8,7 +8,7 @@ import {
   type ResourceInstance,
 } from "@telorun/sdk";
 import { ERR_CONVERSATION_UNAVAILABLE } from "./conversation-errors.js";
-import { isConversationStore, type ConversationStore } from "./conversation-store-contract.js";
+import { resolveConversationStore, type ConversationStore } from "./conversation-store-contract.js";
 
 export interface OperationResource {
   metadata: { name: string; module?: string };
@@ -32,13 +32,17 @@ class StoreOperation implements ResourceInstance {
     this.describe = `${kind} "${resource.metadata.name}"`;
   }
 
+  /** Refuses at boot a store that lacks part of the contract. */
+  async init(): Promise<void> {
+    this.store();
+  }
+
+  private store(): ConversationStore {
+    return resolveConversationStore(this.ctx, this.resource.store, () => `${this.describe}: 'store'`);
+  }
+
   async invoke(inputs: unknown, invokeCtx?: InvokeContext): Promise<unknown> {
-    const store = this.ctx.resolveRef(
-      this.resource.store,
-      isConversationStore,
-      () => `${this.describe}: 'store'`,
-      "AiConversation.Store",
-    );
+    const store = this.store();
     try {
       return await this.work(store, inputs, invokeCtx);
     } catch (err) {

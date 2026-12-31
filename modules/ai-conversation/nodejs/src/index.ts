@@ -9,6 +9,7 @@ export type {
   AttachmentBinding,
   AttachmentRecord,
   ConversationHeader,
+  ConversationOwner,
   ConversationStore,
   CreateRequest,
   CreateTaskRequest,
@@ -25,15 +26,17 @@ export type {
   StoredEntry,
   TaskEndState,
   TaskRecord,
+  TransferRequest,
   UpdateRequest,
 } from "./conversation-store-contract.js";
-export { isConversationStore } from "./conversation-store-contract.js";
+export { isConversationStore, resolveConversationStore, sameOwner } from "./conversation-store-contract.js";
 export * from "./conversation-errors.js";
 export { mintAttachmentId, mintConversationId, mintEntryId } from "./conversation-id.js";
 
 // Controller entry points, selected by each kind's PURL fragment.
 export {
   Create,
+  Transfer,
   Read,
   List,
   Entries,

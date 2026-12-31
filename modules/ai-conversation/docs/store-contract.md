@@ -1,14 +1,15 @@
 # Store contract
 
-A backend provides a kind extending `AiConversation.Store` whose instance has these methods. A store is recognised by its methods, never by having imported this module's code; `@telorun/ai-conversation` offers the TypeScript types, the coded-error constructors (`conflict`, `conversationNotFound`, `entryNotFound`, `toolCallNotFound`, `taskNotFound`, `cursorInvalid`, `attachmentNotFound`) and the id minting as a convenience. Each method takes the invocation context last.
+A backend provides a kind extending `AiConversation.Store` whose instance has these methods. A store is recognised by its methods, never by having imported this module's code; `@telorun/ai-conversation` offers the TypeScript types, the coded-error constructors (`conflict`, `conversationNotFound`, `entryNotFound`, `toolCallNotFound`, `taskNotFound`, `cursorInvalid`, `attachmentNotFound`), `sameOwner` and the id minting as a convenience. Each method takes the invocation context last.
 
 | Method | Contract |
 | --- | --- |
-| `create({ id, title? })` | Insert a header: version 1, not archived, no turn. An `id` that already exists answers its header unchanged. |
+| `create({ id, owner, title? })` | Insert a header of `owner` (`{ issuer, subject }` or null): version 1, not archived, no turn. An `id` that already exists answers its header unchanged. |
 | `read(id)` | The header, else `ERR_CONVERSATION_NOT_FOUND`. |
-| `list({ query?, archived?, direction, limit, cursor? })` | Headers ordered by `updatedAt` then id, newest first for `desc` and oldest first for `asc`; an absent `archived` lists both kinds; `total` is the number of matches; an unreadable cursor is `ERR_CONVERSATION_CURSOR_INVALID`. |
+| `list({ owner, query?, archived?, direction, limit, cursor? })` | The headers of `owner` — those without one for null, every header for `all` — ordered by `updatedAt` then id, newest first for `desc` and oldest first for `asc`; an absent `archived` lists both kinds; `total` is the number of matches; an unreadable cursor is `ERR_CONVERSATION_CURSOR_INVALID`. |
 | `update({ conversation, version, title?, archived? })` | One write conditional on the version; bumps it and `updatedAt`. Stale: `ERR_CONVERSATION_CONFLICT`; unknown: `NOT_FOUND`. |
 | `admit({ conversation, version, turn, attachments, expiredBefore })` | One atomic write: the header write `update` makes, conditional on the version, setting `turn`; then each named attachment bound to the conversation (rule below). A row that does not qualify rolls the whole write back with `ERR_CONVERSATION_ATTACHMENT_NOT_FOUND`, `data: { attachment }`. |
+| `transfer({ from, to })` | One atomic write moving every conversation of `from` to `to` and answering `{ count }`; 0 when `from` has none. Each moved header's `version` is raised; `updatedAt`, `turn`, entries, tasks and attachments are untouched, so a turn being written goes on. |
 | `delete(id)` | Remove header, entries, approvals and tasks, and release the conversation's attachments, atomically. |
 | `entries({ conversation, through?, limit, cursor? })` | A branch page as described in [operations](./operations.md). Each page must cost a bounded number of index reads whatever the conversation's size; one index on (conversation, parent, sequence) answers siblings and the latest-appended child. |
 | `append({ conversation, id, parent, turn, message, attachments, notifiedTasks })` | Atomically: fence on the header's current turn, assign the next sequence, compute depth from the parent, refuse a parent with an undecided approval, bind each attachment (rule below, without the cutoff), insert, and mark each id of `notifiedTasks` as told by this entry when it is this conversation's task, ended and not yet told; any other id marks nothing. Not conditional on the version. |
@@ -21,6 +22,12 @@ A backend provides a kind extending `AiConversation.Store` whose instance has th
 | `readAttachment(id)` | The record `{ id, conversation, name, createdAt, boundAt }`, `conversation` and `boundAt` null while pending. Unknown or released: `ERR_CONVERSATION_ATTACHMENT_NOT_FOUND`. |
 | `expireAttachments({ expiredBefore, limit })` | Release up to `limit` pending rows registered before `expiredBefore`, then answer `{ ids }`: up to `limit` released rows. |
 | `forgetAttachments({ ids })` | Delete the named rows, released ones only. |
+
+## Owners
+
+A header carries `owner`, `{ issuer, subject }` or null. Two owners are equal when both members are: a null `issuer` equals only a null one, which a SQL backend compares with `IS NULL`. A store filters `list` and `transfer` by it and judges nothing else: no other method takes an owner.
+
+A store lacking `transfer`, or any other method, is refused where a `store` slot names it, with `ERR_REF_UNRESOLVED` naming what is missing. `resolveConversationStore` is that resolution for a controller.
 
 ## Tasks
 

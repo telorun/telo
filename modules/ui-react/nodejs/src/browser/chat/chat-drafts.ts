@@ -25,6 +25,7 @@ export const sentFile = (file: Pending): SentFile => ({
   name: file.name,
   image: file.image,
   ...(file.url ? { url: file.url } : {}),
+  ...(file.attachment?.mediaType ? { mediaType: file.attachment.mediaType } : {}),
   ...(file.preview ? { preview: file.preview } : {}),
 });
 
@@ -74,6 +75,14 @@ export class Drafts {
     this.changed();
   }
 
+  /** A change to one file, in whichever draft holds it by now. */
+  patchFile(file: number, change: Partial<Pending>): void {
+    for (const [key, draft] of this.drafts) {
+      if (!draft.files.some((each) => each.key === file)) continue;
+      return this.patch(key, () => ({ ...draft, files: draft.files.map((each) => (each.key === file ? { ...each, ...change } : each)) }));
+    }
+  }
+
   /** The draft of a conversation that was just given its id. */
   move(from: string, to: string): void {
     const draft = this.drafts.get(from);
@@ -97,7 +106,7 @@ export class Drafts {
       ...(files[at]?.url ? { url: files[at].url } : {}),
       status: "done",
       percent: 100,
-      attachment: { id, mediaType: "", size: 0 },
+      attachment: { id, mediaType: files[at]?.mediaType ?? "", size: 0 },
     }));
     const after: Draft = { ...before, message: [message, before.message].filter(Boolean).join("\n\n"), files: [...kept, ...before.files] };
     this.drafts.set(key, after);

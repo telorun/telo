@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { HOST_TOKEN_UNAVAILABLE } from "../identity.js";
 import { useSight } from "../sight.js";
 import { useReloadEvery } from "../timed-reload.js";
 import { applyEvent, emptyTurn, entryNotifications, partName, withTasks, type LiveTurn, type SentFile } from "./chat-blocks.js";
 import { joinPages, needsMore, prepend, type BranchView } from "./chat-branch.js";
+import type { MessageContext } from "./chat-message-context.js";
 import { ChatApi, ChatFailure, type ChatEvent, type ConversationSummary, type Entry, type Task, type TurnEndReason, type TurnRequest } from "./chat-protocol.js";
 import { TASK_READ_INTERVAL_MS, mergeTasks, reportedOnCall, sameTasks } from "./chat-tasks.js";
 
@@ -63,6 +65,8 @@ export interface Outgoing {
   files?: SentFile[];
   /** Absent: the latest branch continues. Null: a new root. */
   parent?: string | null;
+  /** A message sent before, resent from the transcript: there is nothing of the writer's to give back. */
+  resent?: boolean;
 }
 
 /** A request sent for a message, under its idempotency key. */
@@ -105,12 +109,13 @@ const delay = (ms: number, signal: AbortSignal) =>
 
 const newKey = () => (typeof crypto?.randomUUID === "function" ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
-const requestOf = (conversation: string | undefined, { parent, message, attachments }: Outgoing, approvals?: TurnRequest["approvals"]): TurnRequest => ({
+const requestOf = (conversation: string | undefined, { parent, message, attachments }: Outgoing, approvals?: TurnRequest["approvals"], messageContext?: MessageContext): TurnRequest => ({
   ...(conversation === undefined ? {} : { conversation }),
   ...(parent === undefined ? {} : { parent }),
   message,
   attachments,
   ...(approvals === undefined ? {} : { approvals }),
+  ...(messageContext === undefined ? {} : { messageContext }),
 });
 
 /** What a held message goes as: the request no answer came for, else `next`, under its last key while it is unchanged. */
@@ -135,6 +140,10 @@ export interface SessionHooks {
   ended: (conversation: string) => void;
   /** A message was not taken: it goes back to its conversation's draft. Answers what takes it out again. */
   returned: (conversation: string | undefined, message: Outgoing) => () => void;
+  /** The context a message sent now carries. */
+  messageContext: () => MessageContext | undefined;
+  /** Whether a refusal is of that context alone, so the message goes again without it. */
+  contextRefused: (context: MessageContext, failure: ChatFailure) => boolean;
 }
 
 /**
@@ -213,6 +222,28 @@ export function useChatSession(api: ChatApi, hooks: SessionHooks) {
   page.current = hooks;
 
   const entries = view.entries;
+
+  /** The request a message goes as now. */
+  const requestNow = (conversation: string | undefined, outgoing: Outgoing, approvals?: TurnRequest["approvals"]) =>
+    requestOf(conversation, outgoing, approvals, approvals === undefined ? page.current.messageContext() : undefined);
+
+  /**
+   * Starts the turn `sent` asks for. A refusal of its message context alone is not the sender's to fix: the message goes
+   * once more without it under a new key, and `sent` becomes that request, which is what may be tried again.
+   */
+  const startTurn = useCallback(
+    async (sent: Sent) => {
+      try {
+        return await api.startTurn(sent.request, sent.key);
+      } catch (error) {
+        const { messageContext, ...bare } = sent.request;
+        if (!(error instanceof ChatFailure) || messageContext === undefined || !page.current.contextRefused(messageContext, error)) throw error;
+        Object.assign(sent, { request: bare, key: newKey(), unknown: false });
+        return api.startTurn(sent.request, sent.key);
+      }
+    },
+    [api],
+  );
 
   /** The branch through `through` (else the latest), read newest first until it joins what is drawn. */
   const readBranch = useCallback(
@@ -519,17 +550,16 @@ export function useChatSession(api: ChatApi, hooks: SessionHooks) {
   );
 
   const send = useCallback(
-    async (outgoing: Outgoing, approvals?: TurnRequest["approvals"], waited?: Held, againKey?: string) => {
+    async (outgoing: Outgoing, approvals?: TurnRequest["approvals"], waited?: Held, again?: Sent) => {
       const resumed = approvals !== undefined;
       const continues = waited?.continues ?? outgoing.parent === viewRef.current.entries.at(-1)?.id;
       const target = current.current.conversation;
-      const next = requestOf(target, outgoing, approvals);
-      const sent = waited ? releasedAs(waited, next) : { request: next, key: againKey ?? newKey(), unknown: false };
+      const sent = waited ? releasedAs(waited, requestNow(target, outgoing, approvals)) : again ?? { request: requestNow(target, outgoing, approvals), key: newKey(), unknown: false };
 
       /** Gives the message back to its conversation's draft, the failure and Try again with it. */
-      const putBack = (failure: ChatFailure, key: string | undefined) => {
-        const takeBack = page.current.returned(target, outgoing);
-        const retryIt = () => (takeBack(), void send(outgoing, undefined, undefined, key));
+      const putBack = (failure: ChatFailure, again: Sent | undefined) => {
+        const takeBack = outgoing.resent ? () => {} : page.current.returned(target, outgoing);
+        const retryIt = () => (takeBack(), void send(outgoing, undefined, undefined, again));
         if (current.current.conversation === target) {
           setFailure(failure);
           retry.current = retryIt;
@@ -550,7 +580,7 @@ export function useChatSession(api: ChatApi, hooks: SessionHooks) {
         const listed = tasksRef.current.length > 0;
         let started: { conversation: string; turn: string };
         try {
-          started = await api.startTurn(sent.request, sent.key);
+          started = await startTurn(sent);
         } catch (error) {
           if (waited && target !== undefined) releasing.current.delete(target);
           if (!(error instanceof ChatFailure)) throw error;
@@ -591,7 +621,7 @@ export function useChatSession(api: ChatApi, hooks: SessionHooks) {
           dispatch({ type: "reset" });
           setPhase("idle");
           if (running) return sync.current();
-          if (!kept) return putBack(error, keySpent(error) ? undefined : sent.key);
+          if (!kept) return putBack(error, keySpent(error) ? undefined : sent);
           setFailure(error);
           retry.current = () => release.current(target);
           return;
@@ -606,7 +636,7 @@ export function useChatSession(api: ChatApi, hooks: SessionHooks) {
             if (behindServer) {
               // One message waits per conversation: another one goes back to the draft rather than replacing it.
               const waiting = holding.current.get(target);
-              if (waiting && waiting.outgoing !== outgoing) putBack(error, keySpent(error) ? undefined : sent.key);
+              if (waiting && waiting.outgoing !== outgoing) putBack(error, keySpent(error) ? undefined : sent);
               else hold(target, { outgoing, continues });
               if (left()) return wake(target);
               setPhase("idle");
@@ -618,16 +648,19 @@ export function useChatSession(api: ChatApi, hooks: SessionHooks) {
             shown = unread;
           }
         }
-        if (!left()) {
-          setPhase("idle");
+        if (!left()) setPhase("idle");
+        // With nobody to send it as, the message stays in its draft, to be sent once somebody is.
+        const unsigned = !outgoing.resent && (shown.status === 401 || shown.code === HOST_TOKEN_UNAVAILABLE);
+        if (!resumed && (left() || unsigned)) putBack(shown, keySpent(error) ? undefined : sent);
+        else if (!left()) {
           setFailure(shown);
           retry.current = () => void attempt();
-        } else if (!resumed) putBack(shown, keySpent(error) ? undefined : sent.key);
+        }
       };
 
       await attempt();
     },
-    [api, attach, follow, watch, wake, readSummary, takeSummary, hold, serverStarted],
+    [api, startTurn, attach, follow, watch, wake, readSummary, takeSummary, hold, serverStarted],
   );
 
   release.current = (id: string) => {
@@ -648,8 +681,8 @@ export function useChatSession(api: ChatApi, hooks: SessionHooks) {
     // Sent behind another conversation's view; a refusal keeps it held, to be sent and reported when its own is opened.
     releasing.current.add(id);
     const { parent, ...message } = outgoing;
-    const sent = releasedAs(waiting, requestOf(id, continues ? message : outgoing));
-    void api.startTurn(sent.request, sent.key).then(
+    const sent = releasedAs(waiting, requestNow(id, continues ? message : outgoing));
+    void startTurn(sent).then(
       (started) => {
         releasing.current.delete(id);
         hold(id, undefined);

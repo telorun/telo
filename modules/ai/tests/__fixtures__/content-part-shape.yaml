@@ -73,3 +73,9 @@ steps:
       messages:
         - role: user
           content: [{ type: text, text: ended, taskId: tsk_1 }]
+  - name: contextNamingCall
+    invoke: !ref echo
+    inputs:
+      messages:
+        - role: user
+          content: [{ type: text, text: "<message-context>{}</message-context>", kind: message-context, toolCallId: call_1 }]

@@ -2,7 +2,7 @@ import { InvokeError, isInvokeError } from "@telorun/sdk";
 import type { SqlNames } from "./sql-names.js";
 
 /** The schema version this module writes. Version 0 is any state before a version is recorded: no tables, or the tables with no version row. */
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 export const ERR_CONVERSATION_SCHEMA_NEWER = "ERR_CONVERSATION_SCHEMA_NEWER";
 export const ERR_CONVERSATION_SCHEMA_OUTDATED = "ERR_CONVERSATION_SCHEMA_OUTDATED";
@@ -13,7 +13,8 @@ interface Migration {
   readonly statements: (n: SqlNames) => string[];
 }
 
-/** Idempotent, so it also adopts tables present before a version was recorded. */
+/** Version 1 is idempotent, so it also adopts tables present before a version was
+ *  recorded. Every step runs in the one transaction that records the version. */
 const MIGRATIONS: readonly Migration[] = [
   {
     to: 1,
@@ -97,6 +98,16 @@ const MIGRATIONS: readonly Migration[] = [
       `CREATE INDEX IF NOT EXISTS ${n.tasksUntoldIndex} ON ${n.tasks} (conversation_id, told_entry_id, started_at)`,
     ],
   },
+  {
+    // A null `owner_subject` is a conversation without an owner, which every one
+    // stored before this version is.
+    to: 5,
+    statements: (n) => [
+      `ALTER TABLE ${n.conversations} ADD COLUMN owner_issuer TEXT`,
+      `ALTER TABLE ${n.conversations} ADD COLUMN owner_subject TEXT`,
+      `CREATE INDEX IF NOT EXISTS ${n.conversationsOwnerIndex} ON ${n.conversations} (owner_subject, owner_issuer, updated_at, id)`,
+    ],
+  },
 ];
 
 export interface SchemaExecutor {
@@ -138,11 +149,10 @@ export async function ensureSchema(
     }
     return;
   }
-  // Every statement is idempotent, so two instances starting on an empty
-  // database may collide on the DDL (PostgreSQL refuses a concurrent
-  // `CREATE … IF NOT EXISTS` of one name with a unique violation): the loser
-  // runs the pass again, now over what the winner created. Its own failure is
-  // not retried.
+  // Two instances starting together may collide on the DDL (PostgreSQL refuses a
+  // concurrent `CREATE … IF NOT EXISTS` of one name, and a column added twice):
+  // the loser rolls back and runs the pass again, now from the version the winner
+  // recorded. Its own failure is not retried.
   try {
     await createAndMigrate(exec, n, describe);
   } catch (err) {

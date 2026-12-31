@@ -1,0 +1,4 @@
+units:
+  kernel: Fixed
+body: An application run in a process of its own no longer fails at random on a busy
+  machine with "The application that started this one closed its runtime link".

@@ -1,0 +1,171 @@
+kind: Telo.Application
+metadata:
+  name: AiChatOwnersTransfer
+  version: 1.0.0
+  description: |
+    A conversation moved while its reply is being written goes to its new owner,
+    the reply finishing. A background task of an owned conversation ends and the
+    server's own turn tells of it, the conversation is titled, and an expiry pass
+    removes the files of a deleted one: none of them has a caller.
+imports:
+  Chat: ../
+  Bench: { source: ./__fixtures__/task-bench, resources: { chat: !ref plain, gate: !ref gate } }
+  Ai: ../../ai
+  AiEcho: ../../ai/tests/__fixtures__/ai-echo.yaml
+  AiConversationSql: ../../ai-conversation-sql
+  RecordStream: ../../record-stream
+  RecordStreamSql: ../../record-stream-sql
+  Rendezvous: ../../rendezvous
+  BlobFs: ../../blob-fs
+  MediaType: ../../media-type
+  SQLite: ../../sqlite
+  Timer: ../../timer
+  Assert: ../../assert
+variables:
+  scratchDir:
+    env: AI_CHAT_OWNERS_FIXTURES
+    type: string
+    x-telo-type: Telo.HostPath
+    default: .telo/ai-chat-tests
+targets: [!ref movedWhileReplying, !ref unattendedWork]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: AiConversationSql.Store
+metadata: { name: store }
+connection: !ref db
+---
+kind: RecordStream.Journal
+metadata: { name: journal }
+store: { kind: RecordStreamSql.JournalStore, connection: !ref db, pollInterval: 50ms }
+markerRetention: 1h
+---
+kind: BlobFs.Store
+metadata: { name: blobs }
+root: !cel "variables.scratchDir.joinPath('scratch-owners')"
+---
+kind: Rendezvous.MemoryPoint
+metadata: { name: gate }
+payloadType: { kind: Telo.JsonSchema, schema: { type: string } }
+---
+kind: Chat.Conversation
+metadata: { name: plain }
+agent: { kind: Ai.AgentStream, model: { kind: AiEcho.EchoModelStream, accepts: [] } }
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+kind: Ai.Tools
+metadata: { name: tools }
+tools:
+  - name: hold
+    tool: { kind: Rendezvous.Await, point: !ref gate, timeout: 60s }
+    parameters: { type: object, additionalProperties: false, required: [key], properties: { key: { type: string } } }
+  - name: tick
+    tool: { kind: Telo.Sequence, steps: [{ name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 50ms } }] }
+    parameters: { type: object, additionalProperties: false, properties: {} }
+---
+kind: Chat.Conversation
+metadata: { name: held }
+agent:
+  kind: Ai.AgentStream
+  model:
+    kind: AiEcho.EchoModelStream
+    accepts: []
+    replies:
+      - { text: "", toolCalls: [{ id: call_1, name: hold, arguments: { key: reply } }] }
+      - { text: finished after all }
+  toolProviders: [{ provider: !ref tools }]
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+kind: Chat.Conversation
+metadata: { name: working }
+agent:
+  kind: Ai.AgentStream
+  model:
+    kind: AiEcho.EchoModelStream
+    accepts: [{ type: image, mediaTypes: [image/png], maxBytes: 100 }]
+    replies:
+      - { text: "", toolCalls: [{ id: call_1, name: tick, arguments: { run_in_background: true } }] }
+      - { text: on it }
+      - { text: it is done }
+  toolProviders: [{ provider: !ref tools, background: { include: [tick] } }]
+titles: { model: { kind: AiEcho.EchoModel } }
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+kind: Telo.Sequence
+metadata: { name: movedWhileReplying }
+steps:
+  - name: asked
+    invoke: { kind: Chat.StartTurn, conversation: !ref held }
+    inputs: { owner: { issuer: null, subject: visitor }, message: go, attachments: [] }
+  - name: moved
+    invoke: { kind: AiConversationSql.Transfer, store: !ref store }
+    inputs: { from: { issuer: null, subject: visitor }, to: { issuer: https://id.example.com, subject: ann } }
+  - name: again
+    invoke: { kind: AiConversationSql.Transfer, store: !ref store }
+    inputs: { from: { issuer: null, subject: visitor }, to: { issuer: https://id.example.com, subject: ann } }
+  - name: release
+    invoke: !ref Bench.release
+    inputs: { key: reply, payload: go }
+  - name: reply
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.asked.result.turn" }
+  - name: theirs
+    invoke: { kind: Chat.ConversationEntries, conversation: !ref held }
+    inputs: { owner: { issuer: https://id.example.com, subject: ann }, id: !cel "steps.asked.result.conversation" }
+  - name: left
+    invoke: { kind: Chat.ListConversations, conversation: !ref held }
+    inputs: { owner: { issuer: null, subject: visitor } }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        moved: !cel "[steps.moved.result.count, steps.again.result.count]"
+        text: !cel "steps.reply.result.text"
+        stored: !cel "steps.theirs.result.rows[0].parts.filter(p, p.type == 'text').map(p, p.?text.orValue(''))"
+        left: !cel "steps.left.result.total"
+      expected: { moved: [1, 0], text: finished after all, stored: [finished after all], left: 0 }
+---
+kind: Telo.Sequence
+metadata: { name: unattendedWork }
+steps:
+  - { name: owner, value: { issuer: null, subject: worker } }
+  - name: file
+    invoke: { kind: Chat.PutAttachment, conversation: !ref working }
+    inputs: { content: !include-bytes __fixtures__/dot.png, declaredMediaType: image/png }
+  - name: asked
+    invoke: { kind: Chat.StartTurn, conversation: !ref working }
+    inputs: { owner: { issuer: null, subject: worker }, message: go, attachments: [!cel "steps.file.result.id"] }
+  - name: summary
+    invoke: { kind: Chat.ReadConversation, conversation: !ref working }
+    inputs: { owner: { issuer: null, subject: worker }, id: !cel "steps.asked.result.conversation" }
+  # Until the turn the server starts for the ended task is over.
+  - name: untilTold
+    while: !cel "steps.summary.result.turn == steps.asked.result.turn || steps.summary.result.running || size(steps.summary.result.tasks) > 0"
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+      - name: summary
+        invoke: { kind: Chat.ReadConversation, conversation: !ref working }
+        inputs: { owner: { issuer: null, subject: worker }, id: !cel "steps.asked.result.conversation" }
+  - name: deleted
+    invoke: { kind: Chat.DeleteConversation, conversation: !ref working }
+    inputs: { owner: { issuer: null, subject: worker }, id: !cel "steps.asked.result.conversation" }
+  - name: pass
+    invoke: { kind: Chat.AttachmentExpiry, conversation: !ref working }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        titled: !cel "steps.summary.result.title != null"
+        removed: !cel "steps.pass.result.count"
+      expected: { titled: true, removed: 1 }

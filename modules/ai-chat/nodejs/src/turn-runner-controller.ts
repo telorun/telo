@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { ConversationOwner } from "@telorun/ai-conversation";
 import {
   InvokeError,
   Stream,
@@ -14,6 +15,7 @@ import {
   type ResourceInstance,
 } from "@telorun/sdk";
 import type { TaskRecord } from "./branch-tasks.js";
+import { canonicalJson } from "./canonical-json.js";
 import { mintId } from "./chat-ids.js";
 import {
   ERR_CONVERSATION_CONFLICT,
@@ -23,6 +25,7 @@ import {
   turnRunning,
 } from "./chat-refusals.js";
 import { isChatEndpoint, type ChatEndpoint } from "./conversation-controller.js";
+import { requireOwner } from "./conversation-ownership.js";
 import { titleIfUntitled } from "./conversation-titles.js";
 import { TASK_READ_MS } from "./ended-tasks.js";
 import { operationsOf } from "./operation-call.js";
@@ -68,31 +71,28 @@ interface TurnStarted {
   turn: string;
 }
 
-/** The canonical text of a JSON value: keys sorted, so equal requests digest alike. */
-function canonical(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
-  if (value && typeof value === "object") {
-    const entries = Object.entries(value as Record<string, unknown>)
-      .filter(([, v]) => v !== undefined)
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join(",")}}`;
-  }
-  return JSON.stringify(value);
-}
-
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 
 /** A request's fingerprint; an absent parent and a null one differ. */
 function fingerprintOf(request: TurnRequest): string {
   return sha256(
-    canonical({
+    canonicalJson({
       conversation: request.conversation,
       ...(Object.hasOwn(request, "parent") ? { parent: request.parent } : {}),
       message: request.message,
       attachments: request.attachments,
       approvals: request.approvals,
+      messageContext: request.messageContext,
     }),
   );
+}
+
+/** Where an idempotency key is kept on the journal: each owner's keys are its
+ *  own, so another's key never answers its conversation. Callers without an
+ *  owner share one set, under the key alone. */
+function idempotencyKeyOf(owner: ConversationOwner | null, key: string): string {
+  if (owner === null) return `idempotency/${sha256(key)}`;
+  return `idempotency/${sha256(canonicalJson(owner))}/${sha256(key)}`;
 }
 
 const codeOf = (err: unknown) => (isInvokeError(err) ? err.code : undefined);
@@ -171,8 +171,7 @@ class TurnRunner implements ResourceInstance {
     ctx: InvokeContext,
   ): AsyncGenerator<Intent, TurnStarted> {
     const isNew = request.conversation === undefined;
-    const endpoint = this.endpoint();
-    const spec = await endpoint.provide();
+    const spec = await this.endpoint().provide();
     const expiredBefore = this.expiredBefore();
     let turn = ids.turn;
     for (let round = 0; round < ADMISSION_ROUNDS; round++) {
@@ -183,8 +182,10 @@ class TurnRunner implements ResourceInstance {
         ? await planTurn(this.ops, request, ids.conversation, isNew, expiredBefore, spec, ctx)
         : undefined;
       const header = isNew
-        ? await this.ops.create.invoke({ id: ids.conversation }, ctx)
+        ? await this.ops.create.invoke({ id: ids.conversation, owner: request.owner }, ctx)
         : await this.ops.read.invoke({ conversation: ids.conversation }, ctx);
+      // Before anything of the conversation is told, a running turn's id above all.
+      requireOwner(header, ids.conversation, request.owner);
       if (await this.isOpen(header.turn, ctx)) throw turnRunning(ids.conversation, header.turn);
       // Read before the branch, which then shows a task whose runner died as ended.
       if (!isNew) await this.pendingTasks(ids.conversation, ctx);
@@ -291,7 +292,7 @@ class TurnRunner implements ResourceInstance {
 
   /** Admission under an idempotency key kept on the turn journal. */
   private async idempotent(request: TurnRequest, key: string, ctx: InvokeContext): Promise<TurnStarted> {
-    const idemKey = `idempotency/${sha256(key)}`;
+    const idemKey = idempotencyKeyOf(request.owner, key);
     const fingerprint = fingerprintOf(request);
     const reused = () =>
       idempotencyConflict(`The idempotency key was first sent with a different request; send this one under a new key.`);

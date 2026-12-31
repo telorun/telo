@@ -105,7 +105,7 @@ metadata: { name: waitsForTheDecision }
 steps:
   - name: asked
     invoke: { kind: Chat.StartTurn, conversation: !ref askingChat }
-    inputs: { message: go, attachments: [] }
+    inputs: { owner: null, message: go, attachments: [] }
   - name: first
     invoke: !ref Bench.finished
     inputs: { turn: !cel "steps.asked.result.turn" }
@@ -116,6 +116,7 @@ steps:
   - name: deciding
     invoke: { kind: Chat.StartTurn, conversation: !ref askingChat }
     inputs:
+      owner: null
       conversation: !cel "steps.asked.result.conversation"
       message: ""
       attachments: []
@@ -164,7 +165,7 @@ metadata: { name: approvedStartsOnce }
 steps:
   - name: asked
     invoke: { kind: Chat.StartTurn, conversation: !ref gatedChat }
-    inputs: { message: go, attachments: [] }
+    inputs: { owner: null, message: go, attachments: [] }
   - { name: releaseUngated, invoke: !ref Bench.release, inputs: { key: foreground, payload: found } }
   - name: first
     invoke: !ref Bench.finished
@@ -172,6 +173,7 @@ steps:
   - name: deciding
     invoke: { kind: Chat.StartTurn, conversation: !ref gatedChat }
     inputs:
+      owner: null
       conversation: !cel "steps.asked.result.conversation"
       message: ""
       attachments: []
@@ -230,7 +232,7 @@ steps:
         try:
           - name: started
             invoke: { kind: Chat.StartTurn, conversation: !ref racedChat }
-            inputs: { conversation: !cel "inputs.conversation", message: and you, attachments: [] }
+            inputs: { owner: null, conversation: !cel "inputs.conversation", message: and you, attachments: [] }
           - { name: sent, value: true }
         catch:
           - name: refused
@@ -258,7 +260,7 @@ collection: [1, 2, 3, 4, 5]
 steps:
   - name: asked
     invoke: { kind: Chat.StartTurn, conversation: !ref racedChat }
-    inputs: { message: go, attachments: [] }
+    inputs: { owner: null, message: go, attachments: [] }
   - name: first
     invoke: !ref Bench.finished
     inputs: { turn: !cel "steps.asked.result.turn" }

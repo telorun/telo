@@ -20,7 +20,7 @@ const codeOf = (promise: Promise<unknown>) => promise.then(() => "bound", (err) 
 
 /** A conversation with an admitted turn, at version 2. */
 async function conversation(s: Store, id: string) {
-  await s.create({ id });
+  await s.create({ id, owner: null });
   return s.admit({ conversation: id, version: 1, turn: `trn_${id}`, attachments: [], expiredBefore: longAgo });
 }
 

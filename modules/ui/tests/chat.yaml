@@ -5,9 +5,12 @@ metadata:
   description: |
     A chat composite carries what its conversation endpoint offers, where the
     endpoint is served and every presentation member — written, or filled by ui:
-    every switch on, a header bar holding the export command, no placeholder, no
-    starters, buttons drawn as text, the composer's buttons inside the message
-    box, the selection kept in memory and nothing refreshed. A written header's
+    every switch on, a header bar holding the new conversation and export
+    commands, no placeholder, no starters, buttons drawn as text, the composer's
+    buttons inside the message box, the selection kept in memory, no message
+    context and nothing refreshed. `latest` travels as itself and keeps both
+    commands, a parameter leaves the export command alone, and a message context
+    travels as its bindings, unevaluated. A written header's
     nodes read the open conversation and the chat's commands as bindings, and
     `header: []` draws none. A switch only travels with the node: the spec stays
     whatever the endpoint offers. An icon button travels as a glyph whose file is
@@ -28,6 +31,9 @@ attachments:
   accepts: [{ type: image, mediaTypes: [image/png], maxBytes: 1048576 }]
   maxPerMessage: 4
 operations: [branch, cancel]
+messageContextType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { product: { type: string }, channel: { type: string } } }
 ---
 kind: Ui.ConversationSource
 metadata: { name: source }
@@ -37,6 +43,17 @@ basePath: /api/chat
 kind: Ui.Chat
 metadata: { name: plain }
 source: !ref source
+---
+kind: Ui.Chat
+metadata: { name: recent }
+source: !ref source
+conversation: latest
+messageContext: { product: !cel "query.product", channel: web }
+---
+kind: Ui.Chat
+metadata: { name: addressed }
+source: !ref source
+conversation: { parameter: conversation }
 ---
 kind: Ui.Chat
 metadata: { name: written }
@@ -71,6 +88,10 @@ steps:
     invoke: { kind: Probe.Read, source: !ref plain }
   - name: written
     invoke: { kind: Probe.Read, source: !ref written }
+  - name: recent
+    invoke: { kind: Probe.Read, source: !ref recent }
+  - name: addressed
+    invoke: { kind: Probe.Read, source: !ref addressed }
   - name: iconed
     invoke: { kind: Probe.Read, source: !ref iconed }
   - name: plainIs
@@ -92,6 +113,11 @@ steps:
             center: []
             end:
               - type: command
+                command: { root: chat, path: [newConversation] }
+                text: { set: Ui.Translations, key: chatNewConversation }
+                button: { type: text, size: null }
+                fill: false
+              - type: command
                 command: { root: chat, path: [exportTranscript] }
                 text: { set: Ui.Translations, key: chatExport }
                 button: { type: text, size: null }
@@ -109,6 +135,7 @@ steps:
           stop: { type: text, size: null }
         composer: { actions: inside }
         conversation: null
+        messageContext: null
         invalidates: []
         fill: false
   - name: writtenIs
@@ -150,12 +177,27 @@ steps:
           stop: { type: text, size: null }
         composer: { actions: inside }
         conversation: { parameter: conversation }
+        messageContext: null
         invalidates:
           - { path: { value: /api/chat/conversations }, pathParams: {}, queryParams: {} }
           - path: { value: "/api/chat/conversations/{id}" }
             pathParams: { id: { expression: conversation.id, chain: { root: conversation, path: [id] } } }
             queryParams: {}
         fill: false
+  - name: recentIs
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "[steps.recent.result.node.conversation, steps.recent.result.node.messageContext, steps.recent.result.node.header[0].end.map(node, node.command.path[0])]"
+      expected:
+        - latest
+        - product: { expression: query.product, chain: { root: query, path: [product] } }
+          channel: { value: web }
+        - [newConversation, exportTranscript]
+  - name: addressedIs
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.addressed.result.node.header[0].end.map(node, node.command.path[0])"
+      expected: [exportTranscript]
   - name: iconedIs
     invoke: { kind: Assert.Equals }
     inputs:

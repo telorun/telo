@@ -30,7 +30,7 @@ imports:
   Stream: ../stream
   OctetCodec: ../octet-codec
 exports:
-  kinds: [Api, Conversation, StartTurn, TurnEvents, CancelTurn, CancelTask, ListConversations, ReadConversation, ConversationEntries, UpdateConversation, DeleteConversation, PutAttachment, GetAttachment, AttachmentExpiry, Capabilities]
+  kinds: [Api, Conversation, StartTurn, DecodeTurnRequest, TurnEvents, CancelTurn, CancelTask, ListConversations, ReadConversation, ConversationEntries, UpdateConversation, DeleteConversation, PutAttachment, GetAttachment, AttachmentExpiry, Capabilities]
 ---
 kind: Telo.Definition
 metadata:
@@ -176,8 +176,13 @@ inputType:
   schema:
     type: object
     additionalProperties: false
-    required: [message, attachments]
+    required: [message, attachments, owner]
     properties:
+      owner:
+        description: Whose conversation the turn runs on, and a new one's owner; null for none.
+        anyOf:
+          - { type: "null" }
+          - { $ref: "telo:AiConversation/Owner" }
       conversation: { description: The conversation to continue; absent starts one., type: string, minLength: 1 }
       parent:
         description: >-
@@ -205,13 +210,20 @@ inputType:
             id: { type: string, minLength: 1 }
             approved: { type: boolean }
             reason: { type: string }
+      messageContext:
+        description: >-
+          What the client reports beside the message, held to the conversation's
+          `messageContextType`; a client's is refused where the conversation
+          declares none. Never sent with approvals.
+        type: object
+        x-telo-value-schema-from: /conversation/messageContextType
       idempotencyKey:
         description: Makes a retried send answer the turn the first one started.
         type: string
         minLength: 1
         maxLength: 255
     if: { required: [approvals] }
-    then: { properties: { message: { type: string, const: "" }, attachments: { type: array, maxItems: 0 } } }
+    then: { properties: { message: { type: string, const: "" }, attachments: { type: array, maxItems: 0 }, messageContext: false } }
 outputType: { kind: Telo.JsonSchema, schema: { $ref: "telo:Conversations/TurnStarted" } }
 schema:
   type: object
@@ -272,6 +284,73 @@ resources:
     journalCancel: !ref journalCancel
     runTask: !ref runTask
 invoke: !ref runner
+---
+kind: Telo.Definition
+metadata:
+  name: DecodeTurnRequest
+  description: >-
+    Reads a turn request a client sent as JSON, answering it with its message
+    context holding the values the conversation's `messageContextType` names: a
+    timestamp or a duration written as text becomes that value. A context the type
+    refuses, or any context where the conversation declares no type, is invalid
+    input at `/messageContext`.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/ai-chat.mjs&local_path=./nodejs/src/index.ts#TurnRequestDecoderController]
+inputType: { kind: Telo.JsonSchema, schema: { $ref: "telo:Conversations/TurnRequest" } }
+# `Conversations.TurnRequest` restated, so the context carries the conversation's
+# type; the module's unit test holds the two equal.
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [message, attachments]
+    properties:
+      conversation: { description: The conversation to continue; absent starts one., type: string, minLength: 1 }
+      parent:
+        description: >-
+          The entry the message follows; absent continues the latest branch, null starts a new root.
+        anyOf:
+          - { type: string, minLength: 1 }
+          - { type: "null" }
+      message: { description: The user's text; may be empty when resuming with approvals., type: string }
+      attachments:
+        description: Ids returned by the attachment upload.
+        type: array
+        uniqueItems: true
+        items: { type: string, minLength: 1 }
+      approvals:
+        description: >-
+          Decisions that resume a turn which ended with reason approval; beside them
+          the message is empty and no attachment is sent.
+        type: array
+        minItems: 1
+        items:
+          type: object
+          additionalProperties: false
+          required: [id, approved]
+          properties:
+            id: { type: string, minLength: 1 }
+            approved: { type: boolean }
+            reason: { type: string }
+      messageContext:
+        description: >-
+          What the client reports beside the message, held to the conversation's
+          `messageContextType`; a client's is refused where the conversation
+          declares none. Never sent with approvals.
+        type: object
+        x-telo-value-schema-from: /conversation/messageContextType
+    if: { required: [approvals] }
+    then: { properties: { message: { type: string, const: "" }, attachments: { type: array, maxItems: 0 }, messageContext: false } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [conversation]
+  properties:
+    conversation:
+      title: Conversation
+      description: The chat endpoint the request is for.
+      x-telo-ref: { kind: Self.Conversation, use: dependency }
 ---
 # Not exported: the code behind StartTurn. Admission, idempotency, the detached
 # run and the part-to-event mapping; it holds the running turns and tasks.
@@ -454,8 +533,13 @@ inputType:
   schema:
     type: object
     additionalProperties: false
-    required: [conversation, id]
+    required: [conversation, id, owner]
     properties:
+      owner:
+        description: Whose conversation it must be; null for one without an owner.
+        anyOf:
+          - { type: "null" }
+          - { $ref: "telo:AiConversation/Owner" }
       conversation: { type: string, minLength: 1 }
       id: { type: string, pattern: "^tsk_[0-9A-Za-z]{22}$" }
 outputType:
@@ -475,11 +559,12 @@ schema:
       description: The chat endpoint whose task is stopped.
       x-telo-ref: { kind: Self.Conversation, use: dependency }
 resources:
+  - { kind: AiConversation.Read, metadata: { name: read }, store: !cel "self.conversation.store" }
   - { kind: AiConversation.ReadTask, metadata: { name: readTask }, store: !cel "self.conversation.store" }
   - { kind: AiConversation.SettleTask, metadata: { name: settleTask }, store: !cel "self.conversation.store" }
   - { kind: RecordStream.JournalRead, metadata: { name: journalRead }, journal: !cel "self.conversation.journal" }
   - { kind: RecordStream.JournalCancel, metadata: { name: journalCancel }, journal: !cel "self.conversation.journal" }
-  - { kind: Self.TaskCanceller, metadata: { name: canceller }, readTask: !ref readTask, settleTask: !ref settleTask, journalRead: !ref journalRead, journalCancel: !ref journalCancel }
+  - { kind: Self.TaskCanceller, metadata: { name: canceller }, read: !ref read, readTask: !ref readTask, settleTask: !ref settleTask, journalRead: !ref journalRead, journalCancel: !ref journalCancel }
 invoke: !ref canceller
 ---
 # Not exported: the code behind CancelTask.
@@ -492,8 +577,9 @@ controllers: [pkg:telo/local/js?path=./nodejs/ai-chat.mjs&local_path=./nodejs/sr
 schema:
   type: object
   additionalProperties: false
-  required: [readTask, settleTask, journalRead, journalCancel]
+  required: [read, readTask, settleTask, journalRead, journalCancel]
   properties:
+    read: { x-telo-ref: { kind: AiConversation.Read, use: call } }
     readTask: { x-telo-ref: { kind: AiConversation.ReadTask, use: call } }
     settleTask: { x-telo-ref: { kind: AiConversation.SettleTask, use: call } }
     journalRead: { x-telo-ref: { kind: RecordStream.JournalRead, use: call } }
@@ -517,7 +603,13 @@ inputType:
   schema:
     type: object
     additionalProperties: false
+    required: [owner]
     properties:
+      owner:
+        description: Whose conversations are listed; null lists those without an owner.
+        anyOf:
+          - { type: "null" }
+          - { $ref: "telo:AiConversation/Owner" }
       titleContains: { type: string, description: "Lists only conversations whose title contains this text, ignoring case." }
       archived: { type: boolean, description: True lists only archived conversations and false only active ones; absent lists both. }
       sort: { enum: [updatedAt, -updatedAt], description: "The order of last activity: `-updatedAt`, the default, lists the newest first." }
@@ -572,8 +664,14 @@ inputType:
   schema:
     type: object
     additionalProperties: false
-    required: [id]
-    properties: { id: { type: string, minLength: 1 } }
+    required: [id, owner]
+    properties:
+      id: { type: string, minLength: 1 }
+      owner:
+        description: Whose conversation it must be; null for one without an owner.
+        anyOf:
+          - { type: "null" }
+          - { $ref: "telo:AiConversation/Owner" }
 outputType: { kind: Telo.JsonSchema, schema: { $ref: "telo:Conversations/ConversationSummary" } }
 schema:
   type: object
@@ -629,8 +727,13 @@ inputType:
   schema:
     type: object
     additionalProperties: false
-    required: [id]
+    required: [id, owner]
     properties:
+      owner:
+        description: Whose conversation it must be; null for one without an owner.
+        anyOf:
+          - { type: "null" }
+          - { $ref: "telo:AiConversation/Owner" }
       id: { type: string, minLength: 1 }
       through: { type: string, minLength: 1, description: An entry the branch passes through. }
       limit: { type: integer, minimum: 1, maximum: 500 }
@@ -646,9 +749,10 @@ schema:
       description: The chat endpoint the conversation belongs to.
       x-telo-ref: { kind: Self.Conversation, use: dependency }
 resources:
+  - { kind: AiConversation.Read, metadata: { name: read }, store: !cel "self.conversation.store" }
   - { kind: AiConversation.Entries, metadata: { name: entries }, store: !cel "self.conversation.store" }
   - { kind: AiConversation.ReadTask, metadata: { name: readTask }, store: !cel "self.conversation.store" }
-  - { kind: Self.EntryReader, metadata: { name: reader }, entries: !ref entries, readTask: !ref readTask }
+  - { kind: Self.EntryReader, metadata: { name: reader }, read: !ref read, entries: !ref entries, readTask: !ref readTask }
 invoke: !ref reader
 ---
 # Not exported: the code behind ConversationEntries.
@@ -661,8 +765,9 @@ controllers: [pkg:telo/local/js?path=./nodejs/ai-chat.mjs&local_path=./nodejs/sr
 schema:
   type: object
   additionalProperties: false
-  required: [entries, readTask]
+  required: [read, entries, readTask]
   properties:
+    read: { x-telo-ref: { kind: AiConversation.Read, use: call } }
     entries: { x-telo-ref: { kind: AiConversation.Entries, use: call } }
     readTask: { x-telo-ref: { kind: AiConversation.ReadTask, use: call } }
 ---
@@ -684,8 +789,13 @@ inputType:
   schema:
     type: object
     additionalProperties: false
-    required: [id]
+    required: [id, owner]
     properties:
+      owner:
+        description: Whose conversation it must be; null for one without an owner.
+        anyOf:
+          - { type: "null" }
+          - { $ref: "telo:AiConversation/Owner" }
       id: { type: string, minLength: 1 }
       title: { type: string }
       archived: { type: boolean }
@@ -742,8 +852,14 @@ inputType:
   schema:
     type: object
     additionalProperties: false
-    required: [id]
-    properties: { id: { type: string, minLength: 1 } }
+    required: [id, owner]
+    properties:
+      id: { type: string, minLength: 1 }
+      owner:
+        description: Whose conversation it must be; null for one without an owner.
+        anyOf:
+          - { type: "null" }
+          - { $ref: "telo:AiConversation/Owner" }
 outputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false } }
 schema:
   type: object
@@ -871,8 +987,13 @@ inputType:
   schema:
     type: object
     additionalProperties: false
-    required: [conversation, id]
+    required: [conversation, id, owner]
     properties:
+      owner:
+        description: Whose conversation it must be; null for one without an owner.
+        anyOf:
+          - { type: "null" }
+          - { $ref: "telo:AiConversation/Owner" }
       conversation: { type: string, minLength: 1 }
       id: { type: string, pattern: "^att_[0-9A-Za-z]{22}$" }
 outputType:
@@ -895,13 +1016,23 @@ schema:
       description: The chat endpoint the file was uploaded to.
       x-telo-ref: { kind: Self.Conversation, use: dependency }
 resources:
+  - { kind: AiConversation.Read, metadata: { name: read }, store: !cel "self.conversation.store" }
   - { kind: AiConversation.ReadAttachment, metadata: { name: readAttachment }, store: !cel "self.conversation.store" }
   - { kind: Blob.Get, metadata: { name: blobGet }, store: !cel "self.conversation.blobs" }
   - kind: Telo.Sequence
     metadata: { name: run }
     inputType:
       kind: Telo.JsonSchema
-      schema: { type: object, required: [conversation, id], properties: { conversation: { type: string }, id: { type: string } } }
+      schema:
+        type: object
+        required: [conversation, id, owner]
+        properties:
+          conversation: { type: string }
+          id: { type: string }
+          owner:
+            anyOf:
+              - { type: "null" }
+              - { $ref: "telo:AiConversation/Owner" }
     steps:
       - name: record
         invoke: !ref readAttachment
@@ -914,6 +1045,30 @@ resources:
               code: ERR_CONVERSATION_ATTACHMENT_NOT_FOUND
               message: !interpolate "Conversation '${{ inputs.conversation }}' holds no attachment '${{ inputs.id }}'."
               data: { attachment: !cel "inputs.id" }
+      # Another owner's conversation holds nothing for this caller.
+      - name: conversation
+        try:
+          - name: header
+            invoke: !ref read
+            inputs: { conversation: !cel "inputs.conversation" }
+          - name: othersOwn
+            if: !cel "steps.header.result.owner != inputs.owner"
+            then:
+              - name: notTheirs
+                throw:
+                  code: ERR_CONVERSATION_ATTACHMENT_NOT_FOUND
+                  message: !interpolate "Conversation '${{ inputs.conversation }}' holds no attachment '${{ inputs.id }}'."
+                  data: { attachment: !cel "inputs.id" }
+        catch:
+          - name: deleted
+            if: !cel "error.code == 'ERR_CONVERSATION_NOT_FOUND'"
+            then:
+              - name: noConversation
+                throw:
+                  code: ERR_CONVERSATION_ATTACHMENT_NOT_FOUND
+                  message: !interpolate "Conversation '${{ inputs.conversation }}' holds no attachment '${{ inputs.id }}'."
+                  data: { attachment: !cel "inputs.id" }
+          - { name: unread, rethrow: {} }
       # The record was read and the bytes are not there: removed meanwhile, or a
       # produced file's put has not finished or failed.
       - name: read
@@ -1024,7 +1179,8 @@ metadata:
     a background task,
     listing, reading, renaming, archiving and deleting conversations, paging
     their branching transcripts, uploading files and reading each back under its
-    conversation. Every failure is a problem document.
+    conversation. Each signed-in caller reaches only their own conversations.
+    Every failure is a problem document.
 extends: Telo.Mount
 schema:
   type: object
@@ -1040,6 +1196,7 @@ schema:
 mount: !ref api
 resources:
   - { kind: Self.Capabilities, metadata: { name: capabilities }, conversation: !cel "self.conversation" }
+  - { kind: Self.DecodeTurnRequest, metadata: { name: decodeTurnRequest }, conversation: !cel "self.conversation" }
   - { kind: Self.StartTurn, metadata: { name: startTurn }, conversation: !cel "self.conversation" }
   - { kind: Self.TurnEvents, metadata: { name: turnEvents }, conversation: !cel "self.conversation" }
   - { kind: Self.CancelTurn, metadata: { name: cancelTurn }, conversation: !cel "self.conversation" }
@@ -1057,11 +1214,20 @@ resources:
     metadata: { name: attachmentBytes }
     inputType:
       kind: Telo.JsonSchema
-      schema: { type: object, required: [conversation, id], properties: { conversation: { type: string }, id: { type: string } } }
+      schema:
+        type: object
+        required: [conversation, id, owner]
+        properties:
+          conversation: { type: string }
+          id: { type: string }
+          owner:
+            anyOf:
+              - { type: "null" }
+              - { $ref: "telo:AiConversation/Owner" }
     steps:
       - name: file
         invoke: !ref getAttachment
-        inputs: { conversation: !cel "inputs.conversation", id: !cel "inputs.id" }
+        inputs: { conversation: !cel "inputs.conversation", id: !cel "inputs.id", owner: !cel "inputs.owner" }
     outputs:
       output: !cel "steps.file.result.content"
   - kind: Http.Api
@@ -1147,10 +1313,41 @@ resources:
                       id: { type: string, minLength: 1 }
                       approved: { type: boolean }
                       reason: { type: string }
+                messageContext:
+                  description: >-
+                    What the client reports beside the message, held to the conversation's
+                    `messageContextType`; a client's is refused where the conversation
+                    declares none. Never sent with approvals.
+                  type: object
               if: { required: [approvals] }
-              then: { properties: { message: { type: string, const: "" }, attachments: { type: array, maxItems: 0 } } }
-        handler: !ref startTurn
-        inputs: !cel "merge(request.body, 'idempotency-key' in request.headers ? {'idempotencyKey': request.headers['idempotency-key']} : {})"
+              then: { properties: { message: { type: string, const: "" }, attachments: { type: array, maxItems: 0 }, messageContext: false } }
+        # The context arrives as JSON and is read as the conversation's type before the turn starts.
+        handler:
+          kind: Telo.Sequence
+          inputType:
+            kind: Telo.JsonSchema
+            schema:
+              type: object
+              required: [request, key, owner]
+              properties:
+                request: { type: object }
+                key: { type: object }
+                owner:
+                  anyOf:
+                    - { type: "null" }
+                    - { $ref: "telo:AiConversation/Owner" }
+          steps:
+            - { name: decoded, invoke: !ref decodeTurnRequest, inputs: !cel "inputs.request" }
+            - name: started
+              invoke: !ref startTurn
+              inputs: !cel "merge(merge(steps.decoded.result, inputs.key), {'owner': inputs.owner})"
+          outputs:
+            conversation: !cel "steps.started.result.conversation"
+            turn: !cel "steps.started.result.turn"
+        inputs:
+          request: !cel "request.body"
+          key: !cel "'idempotency-key' in request.headers ? {'idempotencyKey': request.headers['idempotency-key']} : {}"
+          owner: !cel "request.principal == null ? null : {'issuer': request.principal.issuer, 'subject': request.principal.subject}"
         returns:
           - { status: 200, content: { application/json: { body: !cel "result" } } }
 
@@ -1221,7 +1418,10 @@ resources:
                 conversationId: { type: string }
                 taskId: { type: string, pattern: "^tsk_[0-9A-Za-z]{22}$" }
         handler: !ref cancelTask
-        inputs: { conversation: !cel "request.params.conversationId", id: !cel "request.params.taskId" }
+        inputs:
+          conversation: !cel "request.params.conversationId"
+          id: !cel "request.params.taskId"
+          owner: !cel "request.principal == null ? null : {'issuer': request.principal.issuer, 'subject': request.principal.subject}"
         returns:
           - { status: 200, content: { application/json: { body: !cel "result" } } }
 
@@ -1244,13 +1444,13 @@ resources:
                 cursor: { type: string, description: The `next` of the previous page. }
         handler: !ref listConversations
         inputs: !cel >-
-          compact({
+          merge(compact({
             'titleContains': 'title.contains' in request.query ? request.query['title.contains'] : null,
             'archived': 'archived' in request.query ? request.query.archived : null,
             'sort': 'sort' in request.query ? request.query.sort : null,
             'limit': 'limit' in request.query ? request.query.limit : null,
             'cursor': 'cursor' in request.query ? request.query.cursor : null
-          })
+          }), {'owner': request.principal == null ? null : {'issuer': request.principal.issuer, 'subject': request.principal.subject}})
         returns:
           - { status: 200, content: { application/json: { body: !cel "result" } } }
 
@@ -1262,7 +1462,9 @@ resources:
           schema:
             params: { type: object, required: [conversationId], properties: { conversationId: { type: string } } }
         handler: !ref readConversation
-        inputs: { id: !cel "request.params.conversationId" }
+        inputs:
+          id: !cel "request.params.conversationId"
+          owner: !cel "request.principal == null ? null : {'issuer': request.principal.issuer, 'subject': request.principal.subject}"
         returns:
           - { status: 200, content: { application/json: { body: !cel "result" } } }
 
@@ -1281,12 +1483,12 @@ resources:
                 cursor: { type: string, description: The `next` of the previous page. }
         handler: !ref conversationEntries
         inputs: !cel >-
-          compact({
+          merge(compact({
             'id': request.params.conversationId,
             'through': 'through' in request.query ? request.query.through : null,
             'limit': 'limit' in request.query ? request.query.limit : null,
             'cursor': 'cursor' in request.query ? request.query.cursor : null
-          })
+          }), {'owner': request.principal == null ? null : {'issuer': request.principal.issuer, 'subject': request.principal.subject}})
         returns:
           - { status: 200, content: { application/json: { body: !cel "result" } } }
 
@@ -1304,7 +1506,11 @@ resources:
               minProperties: 1
               properties: { title: { type: string }, archived: { type: boolean } }
         handler: !ref updateConversation
-        inputs: !cel "merge({'id': request.params.conversationId}, request.body)"
+        inputs: !cel >-
+          merge(
+            {'id': request.params.conversationId, 'owner': request.principal == null ? null : {'issuer': request.principal.issuer, 'subject': request.principal.subject}},
+            request.body
+          )
         returns:
           - { status: 200, content: { application/json: { body: !cel "result" } } }
 
@@ -1316,7 +1522,9 @@ resources:
           schema:
             params: { type: object, required: [conversationId], properties: { conversationId: { type: string } } }
         handler: !ref deleteConversation
-        inputs: { id: !cel "request.params.conversationId" }
+        inputs:
+          id: !cel "request.params.conversationId"
+          owner: !cel "request.principal == null ? null : {'issuer': request.principal.issuer, 'subject': request.principal.subject}"
         returns:
           - { status: 204 }
 
@@ -1392,7 +1600,10 @@ resources:
                 conversationId: { type: string }
                 attachmentId: { type: string, pattern: "^att_[0-9A-Za-z]{22}$" }
         handler: !ref attachmentBytes
-        inputs: { conversation: !cel "request.params.conversationId", id: !cel "request.params.attachmentId" }
+        inputs:
+          conversation: !cel "request.params.conversationId"
+          id: !cel "request.params.attachmentId"
+          owner: !cel "request.principal == null ? null : {'issuer': request.principal.issuer, 'subject': request.principal.subject}"
         returns:
           - status: 200
             mode: stream

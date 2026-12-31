@@ -102,7 +102,7 @@ fixture application that lists every translation you ship.
 
 A kind showing these texts names the set with `x-telo-text-keys` on its
 schema root: `Ui.Listing` and `Ui.Chat`, which fill `empty` and the default
-header's `chatExport`, name `[Self.Translations]` (a query view's `loading` is
+header's `chatNewConversation` and `chatExport`, name `[Self.Translations]` (a query view's `loading` is
 filled by `ui` too), and a renderer's application names `[Ui.Translations]` to
 receive the messages of every served language.
 
@@ -252,6 +252,7 @@ receive the messages of every served language.
 | `chatBranchNext` | Next version |
 | `chatBranchPosition` | {$position} of {$total} |
 | `chatExport` | Export as Markdown |
+| `chatNewConversation` | New conversation |
 | `chatReasoning` | Reasoning |
 | `chatThinking` | Thinking… |
 | `chatShowDetails` | Show details |

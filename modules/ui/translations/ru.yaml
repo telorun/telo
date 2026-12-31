@@ -224,6 +224,7 @@ messages:
   chatBranchNext: "Следующая версия"
   chatBranchPosition: "{$position} из {$total}"
   chatExport: "Экспортировать в Markdown"
+  chatNewConversation: "Новый разговор"
   chatReasoning: "Рассуждения"
   chatThinking: "Думает…"
   chatShowDetails: "Показать подробности"

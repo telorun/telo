@@ -126,7 +126,7 @@ steps:
       approvals: [{ id: a1, approved: false, reason: Not now }]
   - name: messageTurnRequest
     invoke: !ref checkTurn
-    inputs: { message: Hello, attachments: [a1] }
+    inputs: { message: Hello, attachments: [a1], messageContext: { product: kettle } }
   - name: rootTurnRequest
     invoke: !ref checkTurn
     inputs: { conversation: c1, parent: null, message: Again, attachments: [] }

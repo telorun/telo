@@ -19,12 +19,13 @@ async function forModel(ops: TurnOperations, message: Record<string, any>, ctx: 
   return { ...message, content: await loadedContent(ops.blobGet, message.content, ctx) };
 }
 
-/** The user message a turn appends: its text, then its attachments by reference. */
-function userMessage(text: string, media: Array<Record<string, unknown>>): Record<string, unknown> {
-  if (media.length === 0) return { role: "user", content: text };
+/** The user message a turn appends: its context, its text, then its attachments
+ *  by reference. */
+function userMessage(text: string, { context, media }: TurnPlan): Record<string, unknown> {
+  if (context === undefined && media.length === 0) return { role: "user", content: text };
   return {
     role: "user",
-    content: [...(text.length > 0 ? [{ type: "text", text }] : []), ...media],
+    content: [...(context ? [context] : []), ...(text.length > 0 ? [{ type: "text", text }] : []), ...media],
   };
 }
 
@@ -78,7 +79,7 @@ export async function* turnRecords(
     messages.push(message);
   }
   if (text !== undefined) {
-    const message = userMessage(text, plan.media);
+    const message = userMessage(text, plan);
     const stored = await ops.append.invoke({ conversation, parent: last, turn, message, attachments: plan.attachments }, ctx);
     last = stored.id;
     messages.push(await forModel(ops, message, ctx));

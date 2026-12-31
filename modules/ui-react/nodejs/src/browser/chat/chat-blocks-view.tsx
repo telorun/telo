@@ -1,5 +1,5 @@
 import { useButtonStep, useStep } from "../control-size.js";
-import { Fragment, createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { useControl } from "../effective-controls.js";
 import { useHostStore } from "../host.js";
 import { linkAddress } from "../link-address.js";
@@ -10,8 +10,9 @@ import { errorSpec, type ErrorSpec } from "../ui-error.js";
 import { ChatButton } from "./chat-buttons.js";
 import { EntryOwnerContext, useEntryState } from "./chat-entry-state.js";
 import { partName, type Block } from "./chat-blocks.js";
+import { AttachedFile, useCameNear, useMediaContent } from "./chat-media.js";
 import { TASK_STATE_TEXTS, TaskNotifications } from "./chat-tasks-view.js";
-import { Thumbnail, ViewerContext, entryPictureId, livePictureId, useChatMediaSource } from "./chat-pictures.js";
+import { Thumbnail, ViewerContext, entryPictureId, livePictureId, useChatMediaSource, useReplyImage } from "./chat-pictures.js";
 import type { TaskState, Usage } from "./chat-protocol.js";
 
 /** What the chat's presentation lets its parts draw. */
@@ -147,6 +148,7 @@ function Reasoning({ slot, text, streaming }: { slot: string; text: string; stre
   const step = useStep();
   const say = useSay();
   const { id, open, toggle } = useDisclosure(slot, streaming);
+  const drawImage = useReplyImage();
   return (
     <section data-telo-part="chat-reasoning" data-state={open ? "open" : "closed"}>
       <button data-telo-part="chat-reasoning-toggle" data-size={step} type="button" aria-expanded={open} aria-controls={id} onClick={toggle}>
@@ -154,7 +156,7 @@ function Reasoning({ slot, text, streaming }: { slot: string; text: string; stre
       </button>
       {open && (
         <div data-telo-part="chat-reasoning-body" id={id}>
-          <Markdown source={text} images="app-relative" />
+          <Markdown source={text} images="app-relative" drawImage={drawImage} />
         </div>
       )}
     </section>
@@ -281,25 +283,27 @@ type MediaPart = { type: "image" | "audio" | "video" | "file"; url: string; medi
 
 /** A media part, drawn only from an app-relative address — a relative reference resolves under the endpoint's `basePath`. Any other is its name. A picture is a thumbnail that opens the viewer. */
 function MediaView({ part, id }: { part: MediaPart; id: string }) {
-  const say = useSay();
   const open = useContext(ViewerContext);
   const name = partName(part);
   const src = useChatMediaSource()(part.url);
   if (src === undefined) return <span data-telo-part="chat-attachment">{name}</span>;
   switch (part.type) {
     case "image":
-      return <Thumbnail part="chat-image" src={src} name={name} onOpen={() => open(id)} />;
+      return <Thumbnail part="chat-image" src={src} name={name} mediaType={part.mediaType} onOpen={() => open(id)} />;
     case "audio":
-      return <audio data-telo-part="chat-media" src={src} controls preload="none" aria-label={name} />;
     case "video":
-      return <video data-telo-part="chat-media" src={src} controls preload="none" aria-label={name} />;
+      return <Player kind={part.type} src={src} name={name} mediaType={part.mediaType} />;
     default:
-      return (
-        <a data-telo-part="chat-attachment" href={src} download={name}>
-          {say("chatAttachmentOpen", { name })}
-        </a>
-      );
+      return <AttachedFile src={src} name={name} />;
   }
+}
+
+/** Audio or video with the browser's own controls. */
+function Player({ kind: Tag, src, name, mediaType }: { kind: "audio" | "video"; src: string; name: string; mediaType: string }) {
+  const element = useRef<HTMLMediaElement>(null);
+  const content = useMediaContent(src, Tag, useCameNear(element), mediaType);
+  if (content.failure) return <ErrorNode error={content.failure} />;
+  return <Tag ref={element as RefObject<HTMLVideoElement>} data-telo-part="chat-media" src={content.src} controls preload="none" aria-label={name} />;
 }
 
 type Citation = { type: "citation"; url: string; title?: string; quote?: string };
@@ -350,13 +354,14 @@ export function BlockList({
   const show = useContext(ShowContext);
   const say = useSay();
   const owner = useContext(EntryOwnerContext);
+  const drawImage = useReplyImage();
   const citations: Citation[] = [];
   const drawn = blocks.map((block, at) => {
     const last = at === blocks.length - 1;
     const index = offset + at;
     switch (block.kind) {
       case "text":
-        return <Markdown key={index} source={block.text} images="app-relative" />;
+        return <Markdown key={index} source={block.text} images="app-relative" drawImage={drawImage} />;
       case "reasoning":
         return show.reasoning ? <Reasoning key={index} slot={`reasoning:${index}`} text={block.text} streaming={streaming && last} /> : null;
       case "tool":

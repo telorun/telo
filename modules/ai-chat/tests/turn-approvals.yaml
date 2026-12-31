@@ -76,7 +76,7 @@ metadata: { name: test }
 steps:
   - name: asking
     invoke: !ref startTurn
-    inputs: { message: pay, attachments: [] }
+    inputs: { owner: null, message: pay, attachments: [] }
   - name: askingEvents
     invoke: !ref turnEvents
     inputs: { turn: !cel "steps.asking.result.turn" }
@@ -85,10 +85,11 @@ steps:
     inputs: { input: !cel "steps.askingEvents.result.output" }
   - name: pending
     invoke: !ref entries
-    inputs: { id: !cel "steps.asking.result.conversation" }
+    inputs: { owner: null, id: !cel "steps.asking.result.conversation" }
   - name: decided
     invoke: !ref startTurn
     inputs:
+      owner: null
       conversation: !cel "steps.asking.result.conversation"
       message: ""
       attachments: []
@@ -101,7 +102,7 @@ steps:
     inputs: { input: !cel "steps.decidedEvents.result.output" }
   - name: after
     invoke: !ref entries
-    inputs: { id: !cel "steps.asking.result.conversation" }
+    inputs: { owner: null, id: !cel "steps.asking.result.conversation" }
   - name: check
     invoke: { kind: Assert.Equals }
     inputs:

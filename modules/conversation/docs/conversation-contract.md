@@ -28,6 +28,25 @@ a turn and of `through` in the entries. The task cancel route belongs to
 [background tasks](#background-tasks): an endpoint that reports a task serves it,
 whatever the spec lists. Every other route is served whatever the spec lists.
 
+## What a conversation declares
+
+`Conversation.Conversation` has one optional field of its own,
+`messageContextType`: the type, inline or a `!ref` to a named one, of the context a
+message carries beside its text. It travels as plain JSON: a member of a Telo
+value type travels as its text (a timestamp as RFC 3339, a duration as `5400s`)
+and the endpoint reads it as that value. Only a live value, such as a stream, is
+refused. Every kind extending `Conversation.Conversation` takes it. Omitted, the
+endpoint takes no context from a client.
+
+```yaml
+messageContextType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties: { product: { type: string, maxLength: 64 } }
+```
+
 ## The spec
 
 `Conversation.Spec` is what an endpoint offers before any event arrives:
@@ -39,7 +58,7 @@ whatever the spec lists. Every other route is served whatever the spec lists.
 
 ## Starting a turn
 
-`POST /turns` with `{ conversation?, parent?, message, attachments, approvals? }`:
+`POST /turns` with `{ conversation?, parent?, message, attachments, approvals?, messageContext? }`:
 
 - `conversation` continues a conversation; absent, one is started.
 - `parent` is the entry the message follows. A conversation is a forest:
@@ -67,6 +86,11 @@ whatever the spec lists. Every other route is served whatever the spec lists.
   every one, else `ERR_INPUT_INVALID` at `/body/approvals`. An endpoint that does
   not offer `branch` still accepts the entry holding the calls as `parent` beside
   `approvals`.
+- `messageContext` is what the client reports beside the message, an object held to
+  the conversation's `messageContextType`. A value the type refuses, any value over a
+  conversation declaring none, and any value beside `approvals` is
+  `ERR_INPUT_INVALID` at `/body/messageContext` or beneath it. The entry a viewer
+  reads does not show it.
 
 The answer is `{ conversation, turn }`. A turn already running on the
 conversation is a 409 `ERR_CONVERSATION_TURN_RUNNING`.
@@ -75,7 +99,7 @@ An `idempotency-key` header (1–255 characters) makes a retried send start one
 turn: a send repeating a key answers the `{ conversation, turn }` the first one
 started. A send whose first attempt was refused is attempted again. A key reused
 with a different body — another `conversation`, `parent`, `message`,
-`attachments` or `approvals` — is a 422 `ERR_IDEMPOTENCY_KEY_CONFLICT`, and so is
+`attachments`, `approvals` or `messageContext` — is a 422 `ERR_IDEMPOTENCY_KEY_CONFLICT`, and so is
 a key the endpoint has stopped remembering: send a new key. How long a key is
 remembered is the endpoint's own retention of ended turns. A malformed header is
 `ERR_INPUT_INVALID` at `/headers/idempotency-key`. Nothing but the results of the

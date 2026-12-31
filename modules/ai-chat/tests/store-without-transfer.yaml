@@ -1,0 +1,15 @@
+kind: Telo.Application
+metadata:
+  name: AiChatStoreWithoutTransfer
+  version: 1.0.0
+  description: |
+    A conversation store lacking `transfer` is refused at the endpoint's `store`
+    slot when the application starts, naming the method: it would ignore the
+    owner and list everyone's conversations.
+imports: { Assert: ../../assert }
+targets: [!ref refused]
+---
+kind: Assert.Manifest
+metadata: { name: refused }
+source: ./__fixtures__/partial-store/telo.yaml
+expect: { runFails: "does not implement transfer()." }

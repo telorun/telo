@@ -2,11 +2,10 @@ import { useStep } from "../control-size.js";
 import { anchorRef } from "../node-anchors.js";
 import { resolveRefresh, segment, type AddressWire } from "../address-wire.js";
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent } from "react";
-import { fillAttribute, styleAttribute, type Style } from "../bindings.js";
+import { fillAttribute, styleAttribute, type Binding, type Style } from "../bindings.js";
 import { CommandsContext, type Command, type CommandHandler } from "../command-node.js";
 import { useControl } from "../effective-controls.js";
 import { useHost, useHostStore } from "../host.js";
-import { MediaViewer } from "../media-viewer.js";
 import { ErrorNode, Loading, Nodes, type SpecNode } from "../nodes.js";
 import { RendererContext, RootsContext } from "../renderer-context.js";
 import { useSay, type WireText } from "../texts.js";
@@ -19,7 +18,10 @@ import { EditForm } from "./chat-edit-form.js";
 import { EMPTY_DRAFT, NEW_DRAFT, discard, useDrafts } from "./chat-drafts.js";
 import { EntryOwnerContext, EntryStateContext } from "./chat-entry-state.js";
 import { BasePathContext, Thumbnail, ViewerContext, entryPictures, livePictures, sentPictures, sentSource, sentPictureId, useMediaSource, type Picture } from "./chat-pictures.js";
+import { contextRefused, messageContextOf } from "./chat-message-context.js";
 import { ChatApi, type ChatSpec, type Entry, type TurnEndReason } from "./chat-protocol.js";
+import { useLatestConversation } from "./chat-latest.js";
+import { ChatMediaViewer } from "./chat-media.js";
 import { useChatSession } from "./chat-session.js";
 import { useChangesInSight, useReturned, useSight } from "../sight.js";
 import { TASK_NOTIFICATION_TEXTS } from "./chat-tasks.js";
@@ -38,8 +40,10 @@ export interface ChatNodeSpec {
   show: ChatShow;
   buttons: ChatButtons;
   composer: { actions: "inside" | "outside" };
-  /** The page query parameter that names the conversation shown; null keeps the choice in memory. */
-  conversation: { parameter: string } | null;
+  /** The page query parameter that names the conversation shown, or `latest`; null keeps the choice in memory. */
+  conversation: { parameter: string } | "latest" | null;
+  /** What every message is sent with, over `query` and `params`; null sends none. */
+  messageContext: Record<string, Binding> | null;
   /** Requests read again when a send is admitted and when a turn ends, over `conversation.id`. */
   invalidates: AddressWire[];
   style?: Style;
@@ -98,7 +102,7 @@ function MessageView({
   /** Kept by the chat, so the entry stays drawn while it is edited. */
   editing: boolean;
   setEditing: (editing: boolean) => void;
-  onResend: (source: Entry, message: string, attachments: string[], files: SentFile[]) => void;
+  onResend: (source: Entry, message: string, attachments: string[], files: SentFile[], resent?: boolean) => void;
   onSwitch: (leaf: string) => void;
   onDecide: Decide;
 }) {
@@ -155,7 +159,7 @@ function MessageView({
             which="regenerate"
             part="chat-regenerate"
             text={say("chatRegenerate")}
-            onClick={() => onResend(source as Entry, messageText(entryBlocks(source as Entry)), entryAttachments(source as Entry), [])}
+            onClick={() => onResend(source as Entry, messageText(entryBlocks(source as Entry)), entryAttachments(source as Entry), [], true)}
           />
         )}
         {branching && siblings.count > 1 && (
@@ -199,7 +203,7 @@ export function ChatNode({ node, embedded = false }: { node: ChatNodeSpec; embed
   sayRef.current = say;
   const api = useMemo(() => new ChatApi(() => hostRef.current, prefix, node.basePath, (key, values) => sayRef.current(key, values)), [prefix, node.basePath]);
   const drafts = useDrafts();
-  const parameter = node.conversation?.parameter;
+  const parameter = typeof node.conversation === "object" ? node.conversation?.parameter : undefined;
   const invalidates = useRef(node.invalidates);
   invalidates.current = node.invalidates;
   const refresh = (conversation: string) => {
@@ -208,6 +212,7 @@ export function ChatNode({ node, embedded = false }: { node: ChatNodeSpec; embed
       if (invalidated !== undefined) store.notifyRefresh(invalidated);
     }
   };
+  const roots = useContext(RootsContext);
   const session = useChatSession(api, {
     admitted: refresh,
     ended: refresh,
@@ -217,6 +222,8 @@ export function ChatNode({ node, embedded = false }: { node: ChatNodeSpec; embed
       // The created conversation takes the place of the entry the chat was opened at.
       if (parameter !== undefined) hostRef.current.navigate(withParameter(hostRef.current.location, parameter, id), { replace: true });
     },
+    messageContext: () => messageContextOf(store.queries, node.basePath, node.messageContext, roots),
+    contextRefused: (context, failure) => contextRefused(store.queries, node.basePath, context, failure, store.report),
   });
   const operations = node.spec.operations;
   const branching = operations.includes("branch");
@@ -245,6 +252,17 @@ export function ChatNode({ node, embedded = false }: { node: ChatNodeSpec; embed
   }, [parameter, named, sight.inView, sight.returns, running, session.loading]);
   const openId = session.conversation;
   const openAt = openId === undefined ? undefined : `${node.basePath}/conversations/${segment(openId)}`;
+  const latestRead = useLatestConversation({
+    api,
+    wanted: node.conversation === "latest",
+    inView: sight.inView,
+    unidentified: () => store.identity.unidentified(),
+    open: (id) => {
+      // What was typed before the answer came goes with the conversation it opens.
+      drafts.move(NEW_DRAFT, id);
+      session.open(id);
+    },
+  });
   useChangesInSight(openAt === undefined ? undefined : (listener) => host.onChanged(openAt, listener), () => void (latest.current.running || latest.current.written()), [openAt]);
   const waiting = live !== undefined && live.blocks.some((block) => block.kind === "approval" && !block.decision);
 
@@ -303,9 +321,9 @@ export function ChatNode({ node, embedded = false }: { node: ChatNodeSpec; embed
     void session.send({ message, attachments, files, parent: entries[entries.length - 1]?.id });
   };
 
-  const resend = (source: Entry, message: string, attachments: string[], files: SentFile[]) => {
+  const resend = (source: Entry, message: string, attachments: string[], files: SentFile[], resent?: boolean) => {
     transcriptWindow.follow();
-    void session.send({ message, attachments, files, parent: source.parent });
+    void session.send({ message, attachments, files, parent: source.parent, resent });
   };
 
   /** The pictures of the conversation loaded so far, in the order the transcript draws them: the stored entries, then the live turn. */
@@ -373,6 +391,8 @@ export function ChatNode({ node, embedded = false }: { node: ChatNodeSpec; embed
 
   /** A new conversation in place of the one shown: the parameter cleared by a new history entry, else the selection held in memory; with none open, the draft is discarded. */
   const newConversation = () => {
+    // Chosen before the latest conversation is read: what is typed is already a new one's.
+    if (latestRead.unsettled) return latestRead.settle();
     if (session.conversation === undefined) {
       for (const file of fresh.files) discard(file);
       return drafts.patch(NEW_DRAFT, () => EMPTY_DRAFT);
@@ -396,7 +416,8 @@ export function ChatNode({ node, embedded = false }: { node: ChatNodeSpec; embed
   };
 
   const empty = entries.length === 0 && live === undefined;
-  const state = failure ? "error" : session.loading ? "loading" : running ? "submitting" : empty ? "empty" : "idle";
+  const loading = session.loading || (latestRead.unsettled && !latestRead.failure);
+  const state = failure || latestRead.failure ? "error" : loading ? "loading" : running ? "submitting" : empty ? "empty" : "idle";
   const note = live?.end ?? ended;
   const noteKey = note === undefined ? undefined : END_NOTES[note];
   const canCancel = operations.includes("cancel");
@@ -405,7 +426,7 @@ export function ChatNode({ node, embedded = false }: { node: ChatNodeSpec; embed
     exportTranscript: { offered: true, enabled: transcribed },
     copyTranscript: { offered: true, enabled: transcribed },
     stop: { offered: canCancel, enabled: running },
-    newConversation: { offered: true, enabled: session.conversation !== undefined || drafted },
+    newConversation: { offered: true, enabled: session.conversation !== undefined || drafted || latestRead.unsettled },
   };
   const handlers: Record<string, CommandHandler> = {
     "chat.exportTranscript": { run: exportTranscript, glyph: "export" },
@@ -426,7 +447,7 @@ export function ChatNode({ node, embedded = false }: { node: ChatNodeSpec; embed
           {node.header.length > 0 && (
             <header data-telo-part="chat-header">
               {/* An open conversation whose record is not read yet holds nothing, so no condition over it holds. */}
-              <RootsContext.Provider value={{ conversation: session.conversation === undefined ? null : (session.summary ?? undefined), chat: commands }}>
+              <RootsContext.Provider value={{ conversation: latestRead.unsettled ? undefined : session.conversation === undefined ? null : (session.summary ?? undefined), chat: commands }}>
                 <CommandsContext.Provider value={handlers}>
                   <Nodes nodes={node.header} />
                 </CommandsContext.Provider>
@@ -452,7 +473,8 @@ export function ChatNode({ node, embedded = false }: { node: ChatNodeSpec; embed
             }}
             onKeyDown={moveBetweenMessages}
           >
-            {empty && !session.loading && <p data-telo-part="chat-empty" role="presentation">{say("chatEmpty")}</p>}
+            {latestRead.unsettled && !latestRead.failure && <Loading role="presentation" />}
+            {empty && !loading && !latestRead.failure && <p data-telo-part="chat-empty" role="presentation">{say("chatEmpty")}</p>}
             {transcriptWindow.drawn.map(({ index, style }) => {
               const placed = { index, measure: transcriptWindow.measure, style };
               if (index < firstEntry) return <Loading key="earlier" role="presentation" ref={placed.measure} index={index} style={style} />;
@@ -496,7 +518,7 @@ export function ChatNode({ node, embedded = false }: { node: ChatNodeSpec; embed
                             {file.name}
                           </span>
                         ) : (
-                          <Thumbnail key={index} part="chat-image" src={src} name={file.name} onOpen={() => setViewing(sentPictureId(index))} />
+                          <Thumbnail key={index} part="chat-image" src={src} name={file.name} mediaType={file.mediaType} onOpen={() => setViewing(sentPictureId(index))} />
                         );
                       })}
                     </div>
@@ -565,6 +587,14 @@ export function ChatNode({ node, embedded = false }: { node: ChatNodeSpec; embed
                 )}
               </p>
             )}
+            {latestRead.failure && (
+              <>
+                <ErrorNode error={{ type: "error", code: latestRead.failure.code, message: latestRead.failure.message }} />
+                <button data-telo-part="chat-retry" data-size={step} type="button" onClick={latestRead.retry}>
+                  {say("chatRetry")}
+                </button>
+              </>
+            )}
             {failure && (
               <>
                 <ErrorNode error={{ type: "error", code: failure.code, message: failure.message }} />
@@ -585,7 +615,7 @@ export function ChatNode({ node, embedded = false }: { node: ChatNodeSpec; embed
             spec={node.spec}
             placeholder={node.placeholder}
             starters={node.starters}
-            running={running || waiting || session.unavailable || session.held !== undefined}
+            running={running || waiting || session.unavailable || session.held !== undefined || latestRead.unsettled}
             canStop={canCancel && running}
             empty={empty}
             actions={node.composer.actions}
@@ -594,7 +624,7 @@ export function ChatNode({ node, embedded = false }: { node: ChatNodeSpec; embed
           />
         </div>
       </section>
-      {viewedAt >= 0 && <MediaViewer items={pictures} index={viewedAt} onIndex={(next) => setViewing(pictures[next].id)} onClose={() => setViewing(undefined)} />}
+      {viewedAt >= 0 && <ChatMediaViewer items={pictures} index={viewedAt} onIndex={(next) => setViewing(pictures[next].id)} onClose={() => setViewing(undefined)} />}
       </ViewerContext.Provider>
       </BasePathContext.Provider>
       </ButtonsContext.Provider>

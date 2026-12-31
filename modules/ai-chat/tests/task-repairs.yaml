@@ -7,7 +7,8 @@ metadata:
     started task's call is given its start answer, any other is recorded as
     interrupted. A turn that died before storing anything leaves its tasks to the
     next one. A stopped turn's task still starts the turn that tells of it, and
-    `maxUnattendedTurns` counts that turn until a person writes again.
+    `maxUnattendedTurns` counts that turn until a person writes again, a message
+    carrying a context included.
 
 imports:
   Chat: ../
@@ -116,6 +117,7 @@ inputType:
 steps:
   - name: created
     invoke: { kind: AiConversation.Create, store: !ref store }
+    inputs: { owner: null }
   - name: admitted
     invoke: { kind: AiConversation.Admit, store: !ref store }
     inputs: { conversation: !cel "steps.created.result.id", version: !cel "steps.created.result.version", turn: trn_seed, attachments: [], expiredBefore: !cel "timestamp('1970-01-01T00:00:00Z')" }
@@ -173,7 +175,7 @@ steps:
     inputs: { conversation: !cel "steps.seed.result.conversation", turn: trn_seed, id: apr_1, entry: !cel "steps.seed.result.entry", toolCallId: call_2 }
   - name: decided
     invoke: { kind: Chat.StartTurn, conversation: !ref echoing }
-    inputs: { conversation: !cel "steps.seed.result.conversation", message: "", attachments: [], approvals: [{ id: apr_1, approved: true }] }
+    inputs: { owner: null, conversation: !cel "steps.seed.result.conversation", message: "", attachments: [], approvals: [{ id: apr_1, approved: true }] }
   - name: events
     invoke: !ref Bench.finished
     inputs: { turn: !cel "steps.decided.result.turn" }
@@ -206,7 +208,7 @@ steps:
     inputs: { toolCalls: [{ id: call_1, name: counted, arguments: { key: unanswered } }] }
   - name: next
     invoke: { kind: Chat.StartTurn, conversation: !ref echoing }
-    inputs: { conversation: !cel "steps.seed.result.conversation", message: and now, attachments: [] }
+    inputs: { owner: null, conversation: !cel "steps.seed.result.conversation", message: and now, attachments: [] }
   - name: events
     invoke: !ref Bench.finished
     inputs: { turn: !cel "steps.next.result.turn" }
@@ -250,7 +252,7 @@ steps:
     inputs: { key: trn_dead }
   - name: next
     invoke: { kind: Chat.StartTurn, conversation: !ref echoing }
-    inputs: { conversation: !cel "steps.seed.result.conversation", message: hello, attachments: [] }
+    inputs: { owner: null, conversation: !cel "steps.seed.result.conversation", message: hello, attachments: [] }
   - name: events
     invoke: !ref Bench.finished
     inputs: { turn: !cel "steps.next.result.turn" }
@@ -264,6 +266,7 @@ steps:
 kind: Chat.Conversation
 metadata: { name: bounded }
 tasks: { maxUnattendedTurns: 1 }
+messageContextType: { kind: Telo.JsonSchema, schema: { type: object } }
 agent:
   kind: Ai.AgentStream
   model:
@@ -289,7 +292,7 @@ metadata: { name: aStoppedTurnIsFollowed }
 steps:
   - name: asked
     invoke: { kind: Chat.StartTurn, conversation: !ref bounded }
-    inputs: { message: go, attachments: [] }
+    inputs: { owner: null, message: go, attachments: [] }
   - { name: runs, value: { count: 0 } }
   - name: untilAllRun
     while: !cel "steps.runs.result.count < 3"
@@ -329,7 +332,7 @@ steps:
   # A person writes: told of it, and the count starts again.
   - name: person
     invoke: { kind: Chat.StartTurn, conversation: !ref bounded }
-    inputs: { conversation: !cel "steps.asked.result.conversation", message: go on, attachments: [] }
+    inputs: { owner: null, conversation: !cel "steps.asked.result.conversation", message: go on, attachments: [], messageContext: { page: cart } }
   - name: personEvents
     invoke: !ref Bench.finished
     inputs: { turn: !cel "steps.person.result.turn" }

@@ -1,0 +1,270 @@
+kind: Telo.Application
+metadata:
+  name: Shop
+  version: 1.0.0
+  description: |
+    A stand-in shop for the chat widget: a product page carrying the chat's
+    launcher, a cookie session for one of two fixed users, a route answering the
+    chat a short token for whoever is signed in, and the key that token is checked
+    against.
+
+    It authenticates nobody: anyone may sign in as either user.
+lang: en
+requires: { telo: ">=0.133.0" }
+imports:
+  Http: ../../../modules/http-server
+  HttpDispatch: ../../../modules/http-dispatch
+  Session: ../../../modules/session
+  Jose: ../../../modules/jose
+  Scheduler: ../../../modules/scheduler
+  KvStoreSql: ../../../modules/kv-store-sql
+  SQLite: ../../../modules/sqlite
+variables:
+  origin: { env: SHOP_URL, type: string, default: "http://127.0.0.1:8081", description: "The shop's own address; an https one makes the session cookie Secure." }
+  chatUrl: { env: CHAT_URL, type: string, default: "http://127.0.0.1:8080", description: The chat's address. }
+  dbFile:
+    env: DB_FILE
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: file }
+    default: .data/chat-widget/shop.sqlite
+ports: { http: { env: PORT, protocol: http, default: 8081 } }
+needs:
+  keyWrap: { kind: Telo.GeneratedSecretKey, parameters: { bytes: 32, encoding: base64url }, env: { key: SHOP_KEY_WRAP } }
+targets:
+  - !ref rotation
+  - !ref server
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: !cel "variables.dbFile"
+---
+kind: Session.Sessions
+metadata: { name: sessions }
+store: { kind: KvStoreSql.Store, connection: !ref db, table: shop_sessions }
+name: shop
+idleTimeout: 1800s
+absoluteLifetime: 43200s
+---
+kind: Session.Verifier
+metadata: { name: sessionVerifier }
+sessions: !ref sessions
+---
+kind: HttpDispatch.UnprefixedCookie
+metadata: { name: sessionCookie }
+name: shop-session
+secure: !cel "variables.origin.startsWith('https:')"
+---
+kind: Http.FromCookie
+metadata: { name: fromSessionCookie }
+cookie: !ref sessionCookie
+scheme: Session
+---
+kind: Jose.KeySet
+metadata: { name: chatKeys }
+store: { kind: KvStoreSql.Store, connection: !ref db, table: shop_keys }
+name: chat
+wrapKey: !cel "resources.keyWrap.key"
+rotation: { every: 168h, retireAfter: 24h }
+---
+kind: Scheduler.Cron
+metadata: { name: rotation }
+cron: "0 3 * * *"
+invoke: { kind: Jose.Rotate, keys: !ref chatKeys }
+---
+# The product page. The launcher asks `getChatToken` who is signed in, and the
+# buttons say when that changes without a page load.
+kind: Http.Api
+metadata: { name: pages }
+routes:
+  - request: { path: /, method: GET }
+    returns:
+      - status: 200
+        headers: { Cache-Control: no-store }
+        content:
+          text/html:
+            body: !interpolate |
+              <!doctype html>
+              <html lang="en">
+              <head>
+              <meta charset="utf-8">
+              <meta name="viewport" content="width=device-width, initial-scale=1">
+              <title>Kettle</title>
+              <style>body { font: 16px/1.5 system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; }</style>
+              </head>
+              <body>
+              <h1>Kettle</h1>
+              <p>1.7 litres, stainless steel. Switches itself off when the water boils. 2 years of warranty.</p>
+              <p id="who">Checking who is signed in</p>
+              <p>
+                <button type="button" id="alice">Sign in as Alice</button>
+                <button type="button" id="bob">Sign in as Bob</button>
+                <button type="button" id="out">Sign out</button>
+              </p>
+              <script>
+                // Null when nobody is signed in (401: the session has ended); any other failure is an error, not a sign-out.
+                async function getChatToken() {
+                  const response = await fetch("/chat-token");
+                  if (response.status === 401) return null;
+                  if (!response.ok) throw new Error(`chat token: ${response.status}`);
+                  return (await response.json()).token;
+                }
+                async function showUser() {
+                  const response = await fetch("/session");
+                  const user = response.ok ? (await response.json()).user : "";
+                  document.getElementById("who").textContent = user ? `Signed in as ${user}` : "Not signed in";
+                }
+                // Only when the user changed without a page load, never on a refreshed token.
+                function onUserChanged() {
+                  showUser();
+                  dispatchEvent(new Event("telo:user-changed"));
+                }
+                async function signIn(user) {
+                  const response = await fetch(`/sign-in/${user}`, { method: "POST" });
+                  if (response.ok) onUserChanged();
+                }
+                async function signOut() {
+                  const response = await fetch("/session", { method: "DELETE" });
+                  // 401: the session had already ended.
+                  if (response.ok || response.status === 401) onUserChanged();
+                }
+                document.getElementById("alice").addEventListener("click", () => signIn("alice"));
+                document.getElementById("bob").addEventListener("click", () => signIn("bob"));
+                document.getElementById("out").addEventListener("click", signOut);
+                showUser();
+              </script>
+              <script src="${{ variables.chatUrl }}/_telo/ui/launcher.js?product=kettle"
+                      data-token-provider="getChatToken" async></script>
+              </body>
+              </html>
+---
+# The stand-in sign-in: a real shop checks a password or an identity provider's
+# token here, and starts the session for whoever passed.
+kind: Http.Api
+metadata: { name: signInApi }
+routes:
+  - request:
+      path: "/{user}"
+      method: POST
+      schema: { params: { type: object, required: [user], properties: { user: { enum: [alice, bob] } } } }
+    handler: { kind: Session.Start, sessions: !ref sessions }
+    inputs:
+      principal:
+        subject: !cel "request.params.user"
+        issuer: null
+        kind: user
+        claims: {}
+        scopes: []
+        roles: []
+        permissions: []
+        org: null
+        amr: [stand-in]
+        acr: null
+        sessionId: null
+        authenticatedAt: null
+        via: login
+    returns:
+      - status: 204
+        cookies: [{ cookie: !ref sessionCookie, value: !cel "result.token" }]
+    catches:
+      - when: !cel "error.code in ['ERR_SESSION_CONTENDED', 'ERR_SESSION_STORE_UNAVAILABLE']"
+        status: 503
+      - when: !cel "error.code == 'ERR_SESSION_STORE_INCONSISTENT'"
+        status: 500
+---
+# Who is signed in (`""` for nobody), and signing out.
+kind: Http.Api
+metadata: { name: sessionApi }
+routes:
+  - request: { path: /, method: GET }
+    returns:
+      - status: 200
+        content: { application/json: { body: { user: !cel "request.principal != null ? request.principal.subject : ''" } } }
+  - request: { path: /, method: DELETE }
+    inputs:
+      sessionId: !cel "request.principal != null ? request.principal.sessionId : null"
+      subject: !cel "request.principal != null ? request.principal.subject : null"
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema: { type: object, required: [sessionId, subject], properties: { sessionId: { type: [string, "null"] }, subject: { type: [string, "null"] } } }
+      steps:
+        - name: signedIn
+          if: !cel "inputs.sessionId != null && inputs.subject != null"
+          then:
+            - name: end
+              invoke: { kind: Session.End, sessions: !ref sessions }
+              inputs: { sessionId: !cel "inputs.sessionId", subject: !cel "inputs.subject" }
+    returns:
+      - status: 204
+        cookies: [{ cookie: !ref sessionCookie, maxAge: 0s }]
+    catches:
+      - when: !cel "error.code in ['ERR_SESSION_CONTENDED', 'ERR_SESSION_STORE_UNAVAILABLE']"
+        status: 503
+---
+# The chat's token: ten minutes, for the chat alone. A session that has ended is
+# refused with 401 by the mount before this runs.
+kind: Http.Api
+metadata: { name: chatTokenApi }
+routes:
+  - request: { path: /, method: GET }
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema: { type: object, required: [user], properties: { user: { type: string } } }
+      steps:
+        - name: signedIn
+          if: !cel "inputs.user != ''"
+          then:
+            - name: signed
+              invoke:
+                kind: Jose.Sign
+                keys: !ref chatKeys
+                type: at+jwt
+                # The names the chat accepts: who signs, and for whom.
+                issuer: https://shop.acme.test
+                audience: https://chat.acme.test/
+                expiresIn: 10m
+              inputs: { subject: !cel "inputs.user" }
+            - { name: token, value: !cel "steps.signed.result.token" }
+          else:
+            - { name: token, value: !cel "null" }
+      outputs: { token: !cel "steps.token.result" }
+    inputs: { user: !cel "request.principal != null ? request.principal.subject : ''" }
+    returns:
+      - status: 200
+        headers: { Cache-Control: no-store }
+        content: { application/json: { body: { token: !cel "result.token" } } }
+    catches:
+      - when: !cel "error.code == 'ERR_JOSE_KEYSET_UNAVAILABLE'"
+        status: 503
+---
+kind: Http.Api
+metadata: { name: keysApi }
+routes:
+  - request: { path: /jwks.json, method: GET }
+    handler: { kind: Jose.PublicKeys, keys: !ref chatKeys }
+    returns:
+      - { status: 200, content: { application/json: { body: !cel "result" } } }
+    catches:
+      - when: !cel "error.code in ['ERR_JOSE_KEYSET_UNAVAILABLE', 'ERR_JOSE_REMOTE_KEYS_UNREACHABLE']"
+        status: 503
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { port: !cel "ports.http" }
+mounts:
+  - { path: /sign-in, mount: !ref signInApi, authentication: { anonymous: allow } }
+  - path: /session
+    mount: !ref sessionApi
+    authentication:
+      anonymous: allow
+      verifiers: [{ verifier: !ref sessionVerifier, from: !ref fromSessionCookie }]
+  - path: /chat-token
+    mount: !ref chatTokenApi
+    authentication:
+      anonymous: allow
+      verifiers: [{ verifier: !ref sessionVerifier, from: !ref fromSessionCookie }]
+  - { path: /.well-known, mount: !ref keysApi, authentication: { anonymous: allow } }
+  - { path: /, mount: !ref pages, authentication: { anonymous: allow } }

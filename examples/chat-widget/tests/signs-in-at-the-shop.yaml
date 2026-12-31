@@ -1,0 +1,99 @@
+kind: Telo.Application
+metadata:
+  name: ChatWidgetShopSignInTest
+  version: 1.0.0
+  description: >-
+    Runs `examples/chat-widget`. Nobody signed in gets a null chat token, a
+    customer's session gets one the chat accepts as a `Bearer`, and once the
+    session has ended the same cookie is answered 401.
+imports:
+  App: ../../../modules/app
+  HttpClient: ../../../modules/http-client
+  Assert: ../../../modules/assert
+variables:
+  # The DIRECTORY each run's state goes in, anchored at the working directory;
+  # a run keeps its own subdirectory, since a database outlives the test.
+  stateRoot:
+    env: CHAT_WIDGET_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports:
+  chat: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  shop: { env: TELO_TEST_SHOP_PORT, protocol: http, default: 0 }
+targets: [!ref test]
+---
+kind: HttpClient.Client
+metadata: { name: browser }
+throwOnHttpError: false
+maxRedirects: 0
+---
+kind: HttpClient.Request
+metadata: { name: visit }
+client: !ref browser
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ../telo.yaml
+    variables:
+      stateDir: !cel "variables.stateRoot.joinPath('chat-widget-' + uuidv4())"
+    secrets: { anthropicApiKey: test-key }
+    needs:
+      visitorKeyWrap: { key: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA }
+      shopKeyWrap: { key: EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE }
+    ports: { http: !cel "ports.chat", shop: !cel "ports.shop" }
+targets: [!ref app]
+steps:
+  - name: nobody
+    invoke: !ref visit
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.shop }}/chat-token"
+  - name: signedIn
+    invoke: !ref visit
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.shop }}/sign-in/alice"
+      method: POST
+  - name: who
+    invoke: !ref visit
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.shop }}/session"
+      headers: { cookie: !cel "steps.signedIn.result.headers['set-cookie'].split(';')[0]" }
+  - name: token
+    invoke: !ref visit
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.shop }}/chat-token"
+      headers: { cookie: !cel "steps.signedIn.result.headers['set-cookie'].split(';')[0]" }
+  - name: accepted
+    invoke: !ref visit
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.chat }}/api/chat/conversations"
+      headers: { authorization: !cel "'Bearer ' + steps.token.result.body.token" }
+  - name: signedOut
+    invoke: !ref visit
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.shop }}/session"
+      method: DELETE
+      headers: { cookie: !cel "steps.signedIn.result.headers['set-cookie'].split(';')[0]", origin: !interpolate "http://127.0.0.1:${{ ports.shop }}" }
+  - name: ended
+    invoke: !ref visit
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.shop }}/chat-token"
+      headers: { cookie: !cel "steps.signedIn.result.headers['set-cookie'].split(';')[0]" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        nobody: !cel "[steps.nobody.result.status, steps.nobody.result.body.token]"
+        who: !cel "steps.who.result.body.user"
+        accepted: !cel "steps.accepted.result.status"
+        signedOut: !cel "steps.signedOut.result.status"
+        ended: !cel "steps.ended.result.status"
+      expected:
+        nobody: [200, null]
+        who: alice
+        accepted: 200
+        signedOut: 204
+        ended: 401

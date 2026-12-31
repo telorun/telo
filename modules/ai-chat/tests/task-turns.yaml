@@ -104,13 +104,13 @@ metadata: { name: aTaskOutlivesItsTurn }
 steps:
   - name: asked
     invoke: { kind: Chat.StartTurn, conversation: !ref chat }
-    inputs: { message: go, attachments: [] }
+    inputs: { owner: null, message: go, attachments: [] }
   - name: first
     invoke: !ref Bench.finished
     inputs: { turn: !cel "steps.asked.result.turn" }
   - name: meanwhile
     invoke: { kind: Chat.ReadConversation, conversation: !ref chat }
-    inputs: { id: !cel "steps.asked.result.conversation" }
+    inputs: { owner: null, id: !cel "steps.asked.result.conversation" }
   - name: release
     invoke: !ref Bench.release
     inputs: { key: idle, payload: "1885" }
@@ -205,13 +205,13 @@ metadata: { name: toldInARunningTurn }
 steps:
   - name: asked
     invoke: { kind: Chat.StartTurn, conversation: !ref busyChat }
-    inputs: { message: go, attachments: [] }
+    inputs: { owner: null, message: go, attachments: [] }
   - name: first
     invoke: !ref Bench.finished
     inputs: { turn: !cel "steps.asked.result.turn" }
   - name: again
     invoke: { kind: Chat.StartTurn, conversation: !ref busyChat }
-    inputs: { conversation: !cel "steps.asked.result.conversation", message: and meanwhile, attachments: [] }
+    inputs: { owner: null, conversation: !cel "steps.asked.result.conversation", message: and meanwhile, attachments: [] }
   - name: release
     invoke: !ref Bench.release
     inputs: { key: busy, payload: written }
@@ -256,13 +256,13 @@ metadata: { name: severalStartOneTurn }
 steps:
   - name: asked
     invoke: { kind: Chat.StartTurn, conversation: !ref heldChat }
-    inputs: { message: go, attachments: [] }
+    inputs: { owner: null, message: go, attachments: [] }
   - name: first
     invoke: !ref Bench.finished
     inputs: { turn: !cel "steps.asked.result.turn" }
   - name: again
     invoke: { kind: Chat.StartTurn, conversation: !ref heldChat }
-    inputs: { conversation: !cel "steps.asked.result.conversation", message: and meanwhile, attachments: [] }
+    inputs: { owner: null, conversation: !cel "steps.asked.result.conversation", message: and meanwhile, attachments: [] }
   - { name: one, invoke: !ref Bench.release, inputs: { key: one, payload: first } }
   - { name: two, invoke: !ref Bench.release, inputs: { key: two, payload: second } }
   - name: bothEnded
@@ -270,7 +270,7 @@ steps:
     inputs: { conversation: !cel "steps.asked.result.conversation", count: 2 }
   - name: cancelled
     invoke: { kind: Chat.CancelTask, conversation: !ref heldChat }
-    inputs: { conversation: !cel "steps.asked.result.conversation", id: !cel "steps.bothEnded.result.tasks[0].id" }
+    inputs: { owner: null, conversation: !cel "steps.asked.result.conversation", id: !cel "steps.bothEnded.result.tasks[0].id" }
   - { name: reply, invoke: !ref Bench.release, inputs: { key: reply, payload: now } }
   - name: after
     invoke: !ref Bench.followed

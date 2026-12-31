@@ -151,12 +151,12 @@ metadata: { name: aTurnEndsAfterItsSubagents }
 steps:
   - name: asked
     invoke: { kind: Chat.StartTurn, conversation: !ref chat }
-    inputs: { message: go, attachments: [] }
+    inputs: { owner: null, message: go, attachments: [] }
   - { name: named, invoke: !ref untilWaiting, inputs: { key: named } }
   - { name: general, invoke: !ref untilWaiting, inputs: { key: general } }
   - name: meanwhile
     invoke: { kind: Chat.ReadConversation, conversation: !ref chat }
-    inputs: { id: !cel "steps.asked.result.conversation" }
+    inputs: { owner: null, id: !cel "steps.asked.result.conversation" }
   - { name: releaseNamed, invoke: !ref Bench.release, inputs: { key: named, payload: "1817" } }
   - { name: releaseGeneral, invoke: !ref Bench.release, inputs: { key: general, payload: "1873" } }
   - name: finished
@@ -164,11 +164,11 @@ steps:
     inputs: { turn: !cel "steps.asked.result.turn" }
   - name: after
     invoke: { kind: Chat.ReadConversation, conversation: !ref chat }
-    inputs: { id: !cel "steps.asked.result.conversation" }
+    inputs: { owner: null, id: !cel "steps.asked.result.conversation" }
   # The next message is admitted and its turn is the only other one.
   - name: next
     invoke: { kind: Chat.StartTurn, conversation: !ref chat }
-    inputs: { conversation: !cel "steps.asked.result.conversation", message: thanks, attachments: [] }
+    inputs: { owner: null, conversation: !cel "steps.asked.result.conversation", message: thanks, attachments: [] }
   - name: nextFinished
     invoke: !ref Bench.finished
     inputs: { turn: !cel "steps.next.result.turn" }
@@ -207,7 +207,7 @@ metadata: { name: stoppingCancelsBoth }
 steps:
   - name: asked
     invoke: { kind: Chat.StartTurn, conversation: !ref chat }
-    inputs: { message: stop, attachments: [] }
+    inputs: { owner: null, message: stop, attachments: [] }
   - { name: named, invoke: !ref untilWaiting, inputs: { key: named-stop } }
   - { name: general, invoke: !ref untilWaiting, inputs: { key: general-stop } }
   - name: cancel
@@ -234,14 +234,14 @@ metadata: { name: aSubagentAsksNothing }
 steps:
   - name: asked
     invoke: { kind: Chat.StartTurn, conversation: !ref chat }
-    inputs: { message: keep, attachments: [] }
+    inputs: { owner: null, message: keep, attachments: [] }
   - name: finished
     invoke: !ref Bench.finished
     inputs: { turn: !cel "steps.asked.result.turn" }
   # A conversation with an approval waiting would refuse this message.
   - name: next
     invoke: { kind: Chat.StartTurn, conversation: !ref chat }
-    inputs: { conversation: !cel "steps.asked.result.conversation", message: thanks, attachments: [] }
+    inputs: { owner: null, conversation: !cel "steps.asked.result.conversation", message: thanks, attachments: [] }
   - name: nextFinished
     invoke: !ref Bench.finished
     inputs: { turn: !cel "steps.next.result.turn" }

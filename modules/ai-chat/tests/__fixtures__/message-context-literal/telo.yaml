@@ -1,0 +1,49 @@
+# A call of StartTurn whose literal context is not the conversation's type: one
+# member misspelt, another of the wrong type.
+kind: Telo.Application
+metadata: { name: MessageContextLiteral, version: 1.0.0 }
+imports:
+  Chat: ../../..
+  Ai: ../../../../ai
+  AiEcho: ../../../../ai/tests/__fixtures__/ai-echo.yaml
+  AiConversationSql: ../../../../ai-conversation-sql
+  RecordStream: ../../../../record-stream
+  RecordStreamSql: ../../../../record-stream-sql
+  BlobFs: ../../../../blob-fs
+  MediaType: ../../../../media-type
+  SQLite: ../../../../sqlite
+variables:
+  blobDir: { env: AI_CHAT_MESSAGE_CONTEXT_BLOBS, type: string, x-telo-type: Telo.HostPath, default: .telo/ai-chat-tests }
+targets: [!ref misspelt, !ref mistyped]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Chat.Conversation
+metadata: { name: chat }
+messageContextType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties: { product: { type: string } }
+agent: { kind: Ai.AgentStream, model: { kind: AiEcho.EchoModelStream, accepts: [] } }
+store: { kind: AiConversationSql.Store, connection: !ref db }
+journal: { kind: RecordStream.Journal, store: { kind: RecordStreamSql.JournalStore, connection: !ref db }, markerRetention: 1h }
+blobs: { kind: BlobFs.Store, root: !cel "variables.blobDir" }
+detector: { kind: MediaType.Detector }
+---
+kind: Telo.Sequence
+metadata: { name: misspelt }
+steps:
+  - name: start
+    invoke: { kind: Chat.StartTurn, conversation: !ref chat }
+    inputs: { owner: null, message: hi, attachments: [], messageContext: { prodcut: kettle } }
+---
+kind: Telo.Sequence
+metadata: { name: mistyped }
+steps:
+  - name: start
+    invoke: { kind: Chat.StartTurn, conversation: !ref chat }
+    inputs: { owner: null, message: hi, attachments: [], messageContext: { product: 7 } }

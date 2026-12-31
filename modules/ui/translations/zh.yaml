@@ -152,6 +152,7 @@ messages:
   chatBranchNext: "下一个版本"
   chatBranchPosition: "第 {$position} 个,共 {$total} 个"
   chatExport: "导出为 Markdown"
+  chatNewConversation: "新对话"
   chatReasoning: "推理"
   chatThinking: "思考中…"
   chatShowDetails: "显示详情"

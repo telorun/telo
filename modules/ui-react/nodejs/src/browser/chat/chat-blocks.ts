@@ -32,6 +32,8 @@ export interface SentFile {
   image: boolean;
   /** The server's address for it, once it is known. */
   url?: string;
+  /** The type the server recorded for it. */
+  mediaType?: string;
   /** A local object URL for the picture, which the turn shows until the entry is read back and which is revoked with it. */
   preview?: string;
 }

@@ -33,7 +33,13 @@ describe("a tool's result as message content", () => {
     expect(toToolContent(marked[0])).toEqual([marked[0]]);
   });
 
+  it("carries a message context part, the one mark that names no call", () => {
+    const part = { type: "text", text: "<message-context>{}</message-context>", kind: "message-context" };
+    expect(toToolContent([part])).toEqual([part]);
+  });
+
   it.each([
+    ["a message context naming a call", { type: "text", text: "hi", kind: "message-context", toolCallId: "c1" }],
     ["a cache breakpoint on a part a model produces", { type: "reasoning", text: "hm", cacheBreakpoint: true }],
     ["a cache breakpoint that is not a boolean", { type: "text", text: "hi", cacheBreakpoint: "yes" }],
     ["neither bytes nor a URI", { type: "image", mediaType: "image/png" }],

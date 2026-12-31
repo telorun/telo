@@ -116,7 +116,7 @@ metadata: { name: anotherBranch }
 steps:
   - name: first
     invoke: { kind: Chat.StartTurn, conversation: !ref branching }
-    inputs: { message: first, attachments: [] }
+    inputs: { owner: null, message: first, attachments: [] }
   - name: firstEvents
     invoke: !ref Bench.finished
     inputs: { turn: !cel "steps.first.result.turn" }
@@ -128,7 +128,7 @@ steps:
   # A second root: its turn runs while the first branch's task ends.
   - name: second
     invoke: { kind: Chat.StartTurn, conversation: !ref branching }
-    inputs: { conversation: !cel "steps.first.result.conversation", parent: null, message: second, attachments: [] }
+    inputs: { owner: null, conversation: !cel "steps.first.result.conversation", parent: null, message: second, attachments: [] }
   - { name: endFirst, invoke: !ref Bench.release, inputs: { key: first, payload: one } }
   - name: firstEnded
     invoke: !ref Bench.ended
@@ -139,7 +139,7 @@ steps:
     inputs: { turn: !cel "steps.second.result.turn" }
   - name: stop
     invoke: { kind: Chat.CancelTask, conversation: !ref branching }
-    inputs: { conversation: !cel "steps.first.result.conversation", id: !cel "steps.secondEvents.result.events.filter(e, e.type == 'task')[0].task.id" }
+    inputs: { owner: null, conversation: !cel "steps.first.result.conversation", id: !cel "steps.secondEvents.result.events.filter(e, e.type == 'task')[0].task.id" }
   - name: idle
     invoke: !ref Bench.quiet
     inputs: { conversation: !cel "steps.first.result.conversation" }
@@ -149,7 +149,7 @@ steps:
 
   - name: back
     invoke: { kind: Chat.StartTurn, conversation: !ref branching }
-    inputs: { conversation: !cel "steps.first.result.conversation", parent: !cel "steps.leaf.result", message: and, attachments: [] }
+    inputs: { owner: null, conversation: !cel "steps.first.result.conversation", parent: !cel "steps.leaf.result", message: and, attachments: [] }
   - name: backEvents
     invoke: !ref Bench.finished
     inputs: { turn: !cel "steps.back.result.turn" }
@@ -177,7 +177,7 @@ metadata: { name: editedAfterTheTelling }
 steps:
   - name: first
     invoke: { kind: Chat.StartTurn, conversation: !ref branching }
-    inputs: { message: first, attachments: [] }
+    inputs: { owner: null, message: first, attachments: [] }
   - name: firstEvents
     invoke: !ref Bench.finished
     inputs: { turn: !cel "steps.first.result.turn" }
@@ -187,7 +187,7 @@ steps:
   - { name: leaf, value: !cel "steps.firstBranch.result.rows[size(steps.firstBranch.result.rows) - 1].id" }
   - name: between
     invoke: { kind: Chat.StartTurn, conversation: !ref branching }
-    inputs: { conversation: !cel "steps.first.result.conversation", message: between, attachments: [] }
+    inputs: { owner: null, conversation: !cel "steps.first.result.conversation", message: between, attachments: [] }
   - name: betweenEvents
     invoke: !ref Bench.finished
     inputs: { turn: !cel "steps.between.result.turn" }
@@ -201,13 +201,13 @@ steps:
 
   - name: edited
     invoke: { kind: Chat.StartTurn, conversation: !ref branching }
-    inputs: { conversation: !cel "steps.first.result.conversation", parent: !cel "steps.leaf.result", message: edited, attachments: [] }
+    inputs: { owner: null, conversation: !cel "steps.first.result.conversation", parent: !cel "steps.leaf.result", message: edited, attachments: [] }
   - name: editedEvents
     invoke: !ref Bench.finished
     inputs: { turn: !cel "steps.edited.result.turn" }
   - name: next
     invoke: { kind: Chat.StartTurn, conversation: !ref branching }
-    inputs: { conversation: !cel "steps.first.result.conversation", message: next, attachments: [] }
+    inputs: { owner: null, conversation: !cel "steps.first.result.conversation", message: next, attachments: [] }
   - name: nextEvents
     invoke: !ref Bench.finished
     inputs: { turn: !cel "steps.next.result.turn" }
@@ -217,7 +217,7 @@ steps:
 
   - name: back
     invoke: { kind: Chat.StartTurn, conversation: !ref branching }
-    inputs: { conversation: !cel "steps.first.result.conversation", parent: !cel "steps.original.result.rows[size(steps.original.result.rows) - 1].id", message: back, attachments: [] }
+    inputs: { owner: null, conversation: !cel "steps.first.result.conversation", parent: !cel "steps.original.result.rows[size(steps.original.result.rows) - 1].id", message: back, attachments: [] }
   - name: backEvents
     invoke: !ref Bench.finished
     inputs: { turn: !cel "steps.back.result.turn" }

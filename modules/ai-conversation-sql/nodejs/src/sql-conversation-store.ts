@@ -11,6 +11,7 @@ import {
   type ApprovalRecord,
   type AttachmentRecord,
   type ConversationHeader,
+  type ConversationOwner,
   type ConversationStore,
   type CreateRequest,
   type CreateTaskRequest,
@@ -26,6 +27,7 @@ import {
   type Siblings,
   type StoredEntry,
   type TaskRecord,
+  type TransferRequest,
   type UpdateRequest,
 } from "@telorun/ai-conversation";
 import {
@@ -91,6 +93,19 @@ function millisOf(value: CelTimestamp): number {
 
 function parentOf(value: unknown): string | null {
   return value === ROOT ? null : (value as string);
+}
+
+/** Appends the predicate selecting one owner's rows, or the unowned ones. A null
+ *  is compared with `IS NULL`: `= NULL` matches nothing. */
+function ownedBy(s: Statement, owner: ConversationOwner | null): void {
+  if (owner === null) {
+    // Both columns, so SQLite reads the owner index in listing order.
+    s.sql("owner_subject IS NULL AND owner_issuer IS NULL");
+    return;
+  }
+  s.sql("owner_subject = ").value(owner.subject);
+  if (owner.issuer === null) s.sql(" AND owner_issuer IS NULL");
+  else s.sql(" AND owner_issuer = ").value(owner.issuer);
 }
 
 function escapeLike(text: string): string {
@@ -191,11 +206,15 @@ class SqlConversationStore implements ResourceInstance, ConversationStore {
   // --- headers -----------------------------------------------------------
 
   private static readonly HEADER_COLUMNS =
-    "id, title, archived, turn, version, created_at, updated_at";
+    "id, owner_issuer, owner_subject, title, archived, turn, version, created_at, updated_at";
 
   private header(row: Row): ConversationHeader {
     return {
       id: row.id as string,
+      owner:
+        row.owner_subject === null || row.owner_subject === undefined
+          ? null
+          : { issuer: (row.owner_issuer as string | null) ?? null, subject: row.owner_subject as string },
       title: (row.title as string | null) ?? null,
       archived: int(row.archived) !== 0,
       turn: (row.turn as string | null) ?? null,
@@ -208,8 +227,12 @@ class SqlConversationStore implements ResourceInstance, ConversationStore {
   async create(request: CreateRequest): Promise<ConversationHeader> {
     const now = this.nowMs();
     const s = this.statement();
-    s.sql(`INSERT INTO ${this.n().conversations} (id, title, archived, turn, version, next_sequence, created_at, updated_at) VALUES (`)
+    s.sql(`INSERT INTO ${this.n().conversations} (id, owner_issuer, owner_subject, title, archived, turn, version, next_sequence, created_at, updated_at) VALUES (`)
       .value(request.id)
+      .sql(", ")
+      .value(request.owner?.issuer ?? null)
+      .sql(", ")
+      .value(request.owner?.subject ?? null)
       .sql(", ")
       .value(request.title ?? null)
       .sql(", 0, NULL, 1, 0, ")
@@ -244,6 +267,20 @@ class SqlConversationStore implements ResourceInstance, ConversationStore {
     const [row] = await this.query(s);
     if (row) return this.header(row);
     throw await this.versionConflict(this.query, request.conversation, request.version);
+  }
+
+  async transfer(request: TransferRequest): Promise<{ count: number }> {
+    // The version moves so a rename or an admission read under the old owner
+    // conflicts; `turn` does not, so a turn being written goes on.
+    const s = this.statement()
+      .sql(`UPDATE ${this.n().conversations} SET version = version + 1, owner_issuer = `)
+      .value(request.to.issuer)
+      .sql(", owner_subject = ")
+      .value(request.to.subject)
+      .sql(" WHERE ");
+    ownedBy(s, request.from);
+    s.sql(" RETURNING id");
+    return { count: (await this.query(s)).length };
   }
 
   private async versionConflict(query: Query, conversation: string, version: number): Promise<Error> {
@@ -432,6 +469,10 @@ class SqlConversationStore implements ResourceInstance, ConversationStore {
   async list(request: ListRequest): Promise<Page<ConversationHeader>> {
     const filter = (s: Statement) => {
       s.sql(" WHERE 1 = 1");
+      if (request.owner !== "all") {
+        s.sql(" AND ");
+        ownedBy(s, request.owner);
+      }
       if (request.archived !== undefined) s.sql(" AND archived = ").value(request.archived ? 1 : 0);
       if (request.query !== undefined && request.query !== "") {
         s.sql(" AND LOWER(title) LIKE LOWER(").value(`%${escapeLike(request.query)}%`).sql(") ESCAPE '\\'");

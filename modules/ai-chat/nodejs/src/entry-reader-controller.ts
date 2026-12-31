@@ -1,10 +1,12 @@
+import type { ConversationOwner } from "@telorun/ai-conversation";
 import { isInvokeError, type InvokeContext, type ResourceContext, type ResourceInstance } from "@telorun/sdk";
 import type { TaskRecord } from "./branch-tasks.js";
 import { ERR_CONVERSATION_TASK_NOT_FOUND } from "./chat-refusals.js";
+import { ownedHeader } from "./conversation-ownership.js";
 import { operationsOf, type OperationCall } from "./operation-call.js";
 import { toldTasks, wireEntry } from "./wire-shapes.js";
 
-const SLOTS = ["entries", "readTask"] as const;
+const SLOTS = ["read", "entries", "readTask"] as const;
 
 interface EntryReaderResource extends Record<string, unknown> {
   metadata: { name: string; module?: string };
@@ -18,7 +20,11 @@ class EntryReader implements ResourceInstance {
     this.ops = operationsOf(ctx, resource, "AiChat.ConversationEntries", SLOTS);
   }
 
-  async invoke(inputs: { id: string; through?: string; limit?: unknown; cursor?: string }, ctx?: InvokeContext) {
+  async invoke(
+    inputs: { id: string; owner: ConversationOwner | null; through?: string; limit?: unknown; cursor?: string },
+    ctx?: InvokeContext,
+  ) {
+    await ownedHeader(this.ops.read, inputs.id, inputs.owner, ctx);
     const page = await this.ops.entries.invoke(
       {
         conversation: inputs.id,

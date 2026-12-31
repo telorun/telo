@@ -1,0 +1,259 @@
+kind: Telo.Application
+metadata:
+  name: AiChatApiOwners
+  version: 1.0.0
+  description: |
+    `Chat.Api` serves each caller their own conversations: over another caller's,
+    each of the seven operations naming one answers the not-found code it has for
+    an absent one, and changes nothing. A turn's events are followed by its id
+    alone, and an idempotency key one caller sent answers no one else's turn.
+imports:
+  Chat: ../
+  Ai: ../../ai
+  AiEcho: ../../ai/tests/__fixtures__/ai-echo.yaml
+  AiConversationSql: ../../ai-conversation-sql
+  AuthBearer: ../../auth-bearer
+  RecordStream: ../../record-stream
+  RecordStreamSql: ../../record-stream-sql
+  BlobFs: ../../blob-fs
+  MediaType: ../../media-type
+  SQLite: ../../sqlite
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  Assert: ../../assert
+variables:
+  scratchDir:
+    env: AI_CHAT_API_FIXTURES
+    type: string
+    x-telo-type: Telo.HostPath
+    default: .telo/ai-chat-tests
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets: [!ref test]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: AiConversationSql.Store
+metadata: { name: store }
+connection: !ref db
+---
+kind: Chat.Conversation
+metadata: { name: chat }
+agent:
+  kind: Ai.AgentStream
+  model:
+    kind: AiEcho.EchoModelStream
+    accepts: [{ type: image, mediaTypes: [image/png], maxBytes: 100 }]
+store: !ref store
+journal:
+  kind: RecordStream.Journal
+  store: { kind: RecordStreamSql.JournalStore, connection: !ref db, pollInterval: 50ms }
+  markerRetention: 1h
+blobs: { kind: BlobFs.Store, root: !cel "variables.scratchDir.joinPath('scratch-api-owners')" }
+detector: { kind: MediaType.Detector }
+---
+kind: Chat.PutAttachment
+metadata: { name: upload }
+conversation: !ref chat
+---
+kind: AuthBearer.DeclaredTokens
+metadata: { name: tokens }
+tokens:
+  - { token: token-of-ann-000000, subject: ann }
+  - { token: token-of-bob-000000, subject: bob }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts:
+      - path: /chat
+        mount: { kind: Chat.Api, conversation: !ref chat }
+        authentication:
+          anonymous: allow
+          verifiers:
+            - { verifier: !ref tokens, from: { kind: Http.FromAuthorization, schemes: [Bearer] } }
+  - { kind: HttpClient.Request, metadata: { name: get } }
+  - { kind: HttpClient.Request, metadata: { name: post }, method: POST }
+targets: [!ref server]
+steps:
+  - { name: base, value: !interpolate "http://127.0.0.1:${{ ports.http }}/chat" }
+  - name: ann
+    value: { authorization: Bearer token-of-ann-000000, content-type: application/json, idempotency-key: one-key }
+  - name: bob
+    value: { authorization: Bearer token-of-bob-000000, content-type: application/json, idempotency-key: one-key }
+  - name: file
+    invoke: !ref upload
+    inputs: { content: !include-bytes __fixtures__/dot.png, declaredMediaType: image/png }
+
+  - name: annTurn
+    invoke: !ref post
+    inputs:
+      url: !interpolate "${{ steps.base.result }}/turns"
+      headers: !cel "steps.ann.result"
+      body: { message: hi, attachments: [!cel "steps.file.result.id"] }
+  # Followed by the turn's id alone.
+  - name: annEvents
+    invoke: !ref get
+    inputs:
+      url: !interpolate "${{ steps.base.result }}/turns/${{ steps.annTurn.result.body.turn }}/events"
+      headers: !cel "steps.bob.result"
+      responseType: text
+  - name: annReplay
+    invoke: !ref post
+    inputs:
+      url: !interpolate "${{ steps.base.result }}/turns"
+      headers: !cel "steps.ann.result"
+      body: { message: hi, attachments: [!cel "steps.file.result.id"] }
+  # The same key and, but for the file only ann's conversation holds, the same body.
+  - name: bobSameKey
+    invoke: !ref post
+    inputs:
+      url: !interpolate "${{ steps.base.result }}/turns"
+      headers: !cel "steps.bob.result"
+      body: { message: hi, attachments: [] }
+  - name: bobEvents
+    invoke: !ref get
+    inputs:
+      url: !interpolate "${{ steps.base.result }}/turns/${{ steps.bobSameKey.result.body.turn }}/events"
+      responseType: text
+  - name: anonTurn
+    invoke: !ref post
+    inputs:
+      url: !interpolate "${{ steps.base.result }}/turns"
+      headers: { content-type: application/json, idempotency-key: one-key }
+      body: { message: hi, attachments: [] }
+  - name: anonEvents
+    invoke: !ref get
+    inputs:
+      url: !interpolate "${{ steps.base.result }}/turns/${{ steps.anonTurn.result.body.turn }}/events"
+      responseType: text
+
+  # A background task of ann's, which no journal key runs.
+  - name: tasked
+    invoke: { kind: AiConversationSql.Create, store: !ref store }
+    inputs: { owner: { issuer: null, subject: ann } }
+  - name: admitted
+    invoke: { kind: AiConversationSql.Admit, store: !ref store }
+    inputs: { conversation: !cel "steps.tasked.result.id", version: 1, turn: trn_1, attachments: [], expiredBefore: !cel "timestamp('1970-01-01T00:00:00Z')" }
+  - name: asked
+    invoke: { kind: AiConversationSql.Append, store: !ref store }
+    inputs:
+      conversation: !cel "steps.tasked.result.id"
+      parent: null
+      turn: trn_1
+      message: { role: assistant, content: "", toolCalls: [{ id: call_1, name: research, arguments: {} }] }
+  - name: task
+    invoke: { kind: AiConversationSql.CreateTask, store: !ref store }
+    inputs: { id: tsk_0000000000000000000001, conversation: !cel "steps.tasked.result.id", turn: trn_1, entry: !cel "steps.asked.result.id", toolCallId: call_1, name: research }
+
+  - { name: conversation, value: !interpolate "${{ steps.base.result }}/conversations/${{ steps.annTurn.result.body.conversation }}" }
+  - { name: attachment, value: !interpolate "${{ steps.conversation.result }}/attachments/${{ steps.file.result.id }}" }
+  - { name: cancel, value: !interpolate "${{ steps.base.result }}/conversations/${{ steps.tasked.result.id }}/tasks/tsk_0000000000000000000001/cancel" }
+
+  # Bob over ann's: the eight operations.
+  - name: startOnHers
+    invoke: !ref post
+    inputs:
+      url: !interpolate "${{ steps.base.result }}/turns"
+      headers: { authorization: Bearer token-of-bob-000000, content-type: application/json }
+      body: { conversation: !cel "steps.annTurn.result.body.conversation", message: hi, attachments: [] }
+  - name: cancelHers
+    invoke: !ref post
+    inputs: { url: !cel "steps.cancel.result", headers: { authorization: Bearer token-of-bob-000000 } }
+  - name: bobList
+    invoke: !ref get
+    inputs: { url: !interpolate "${{ steps.base.result }}/conversations", headers: !cel "steps.bob.result" }
+  - name: readHers
+    invoke: !ref get
+    inputs: { url: !cel "steps.conversation.result", headers: !cel "steps.bob.result" }
+  - name: entriesOfHers
+    invoke: !ref get
+    inputs: { url: !interpolate "${{ steps.conversation.result }}/entries", headers: !cel "steps.bob.result" }
+  - name: renameHers
+    invoke: { kind: HttpClient.Request, method: PATCH }
+    inputs: { url: !cel "steps.conversation.result", headers: !cel "steps.bob.result", body: { title: taken } }
+  - name: deleteHers
+    invoke: { kind: HttpClient.Request, method: DELETE }
+    inputs: { url: !cel "steps.conversation.result", headers: { authorization: Bearer token-of-bob-000000 } }
+  - name: fileOfHers
+    invoke: !ref get
+    inputs: { url: !cel "steps.attachment.result", headers: !cel "steps.bob.result" }
+  # A caller with no principal is another owner too.
+  - name: anonymousRead
+    invoke: !ref get
+    inputs: { url: !cel "steps.conversation.result" }
+  - name: refused
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        start: !cel "[steps.startOnHers.result.status, steps.startOnHers.result.body.code]"
+        cancel: !cel "[steps.cancelHers.result.status, steps.cancelHers.result.body.code]"
+        read: !cel "[steps.readHers.result.status, steps.readHers.result.body.code]"
+        entries: !cel "[steps.entriesOfHers.result.status, steps.entriesOfHers.result.body.code]"
+        rename: !cel "[steps.renameHers.result.status, steps.renameHers.result.body.code]"
+        delete: !cel "[steps.deleteHers.result.status, steps.deleteHers.result.body.code]"
+        file: !cel "[steps.fileOfHers.result.status, steps.fileOfHers.result.body.code]"
+        anonymous: !cel "[steps.anonymousRead.result.status, steps.anonymousRead.result.body.code]"
+      expected:
+        start: [404, ERR_CONVERSATION_NOT_FOUND]
+        cancel: [404, ERR_CONVERSATION_TASK_NOT_FOUND]
+        read: [404, ERR_CONVERSATION_NOT_FOUND]
+        entries: [404, ERR_CONVERSATION_NOT_FOUND]
+        rename: [404, ERR_CONVERSATION_NOT_FOUND]
+        delete: [404, ERR_CONVERSATION_NOT_FOUND]
+        file: [404, ERR_CONVERSATION_ATTACHMENT_NOT_FOUND]
+        anonymous: [404, ERR_CONVERSATION_NOT_FOUND]
+
+  - name: annList
+    invoke: !ref get
+    inputs: { url: !interpolate "${{ steps.base.result }}/conversations", headers: !cel "steps.ann.result" }
+  - name: anonymousList
+    invoke: !ref get
+    inputs: { url: !interpolate "${{ steps.base.result }}/conversations" }
+  - name: annRead
+    invoke: !ref get
+    inputs: { url: !cel "steps.conversation.result", headers: !cel "steps.ann.result" }
+  - name: annEntries
+    invoke: !ref get
+    inputs: { url: !interpolate "${{ steps.conversation.result }}/entries", headers: !cel "steps.ann.result" }
+  - name: annFile
+    invoke: !ref get
+    inputs: { url: !cel "steps.attachment.result", headers: !cel "steps.ann.result", responseType: text }
+  - name: annRename
+    invoke: { kind: HttpClient.Request, method: PATCH }
+    inputs: { url: !cel "steps.conversation.result", headers: !cel "steps.ann.result", body: { title: mine } }
+  - name: annCancel
+    invoke: !ref post
+    inputs: { url: !cel "steps.cancel.result", headers: { authorization: Bearer token-of-ann-000000 } }
+  - name: annDelete
+    invoke: { kind: HttpClient.Request, method: DELETE }
+    inputs: { url: !cel "steps.conversation.result", headers: { authorization: Bearer token-of-ann-000000 } }
+  - name: served
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        replayed: !cel "steps.annReplay.result.body == steps.annTurn.result.body"
+        anothersKey: !cel "steps.bobSameKey.result.body.conversation != steps.annTurn.result.body.conversation"
+        anonymousKey: !cel "!(steps.anonTurn.result.body.conversation in [steps.annTurn.result.body.conversation, steps.bobSameKey.result.body.conversation])"
+        followed: !cel "steps.annEvents.result.status"
+        bob: !cel "steps.bobList.result.body.rows.map(r, r.id) == [steps.bobSameKey.result.body.conversation]"
+        anonymous: !cel "steps.anonymousList.result.body.rows.map(r, r.id) == [steps.anonTurn.result.body.conversation]"
+        ann: !cel "steps.annList.result.body.total"
+        statuses: !cel "[steps.annRead.result.status, steps.annEntries.result.status, steps.annFile.result.status, steps.annRename.result.status, steps.annCancel.result.status, steps.annDelete.result.status]"
+        title: !cel "steps.annRead.result.body.title"
+        noOwnerOnTheWire: !cel "!has(steps.annRead.result.body.owner) && !has(steps.annList.result.body.rows[0].owner)"
+      expected:
+        replayed: true
+        anothersKey: true
+        anonymousKey: true
+        followed: 200
+        bob: true
+        anonymous: true
+        ann: 2
+        statuses: [200, 200, 200, 200, 200, 204]
+        title: null
+        noOwnerOnTheWire: true

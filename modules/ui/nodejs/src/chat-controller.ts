@@ -4,6 +4,7 @@ import { addressSpec, type AddressConfig } from "./address-spec.js";
 import { mergeAssets, ResolvedOnce, type AssetFile, type Resolved, type SpecNode } from "./composite.js";
 import { isConversationSource } from "./conversation-source.js";
 import type { RootSchemas } from "./element.js";
+import type { Binding } from "./row-binding.js";
 import { resolveElements } from "./prepared-elements.js";
 import { uiText } from "./spec-texts.js";
 
@@ -15,6 +16,9 @@ const COMMANDS = ["exportTranscript", "copyTranscript", "stop", "newConversation
 const MESSAGE_BUTTONS: readonly string[] = ["copy", "edit", "regenerate"];
 type ButtonKey = (typeof BUTTONS)[number];
 
+/** Which conversation is shown: the one a page query parameter names, or the caller's latest. */
+type ConversationChoice = "latest" | { parameter: string };
+
 type ChatResource = RuntimeResource & {
   source: unknown;
   header?: unknown[] | null;
@@ -23,19 +27,39 @@ type ChatResource = RuntimeResource & {
   show?: Partial<Record<(typeof SWITCHES)[number], boolean | null>> | null;
   buttons?: Partial<Record<ButtonKey, unknown>> | null;
   composer?: { actions?: "inside" | "outside" | null } | null;
-  conversation?: { parameter: string } | null;
+  conversation?: ConversationChoice | null;
+  messageContext?: Record<string, Binding> | null;
   invalidates?: AddressConfig[] | null;
   size?: string | null;
 };
 
-/** The header drawn when the author writes none: a bar whose end holds the export command, drawn by its text (a command's default display). */
-const DEFAULT_HEADER: SpecNode = {
-  type: "bar",
-  start: [],
-  center: [],
-  end: [{ type: "command", command: { root: "chat", path: ["exportTranscript"] }, text: uiText("chatExport"), button: { type: "text", size: null }, fill: false }],
+/** A command of the default header, drawn by its text (a command's default display). */
+const headerCommand = (command: (typeof COMMANDS)[number], text: ReturnType<typeof uiText>): SpecNode => ({
+  type: "command",
+  command: { root: "chat", path: [command] },
+  text,
+  button: { type: "text", size: null },
   fill: false,
-};
+});
+
+/**
+ * The header drawn when the author writes none: a bar whose end holds the export
+ * command. Where the address cannot start a new conversation — no parameter names
+ * one — the command that does comes before it.
+ */
+function defaultHeader(conversation: ConversationChoice | null): SpecNode {
+  const addressed = conversation !== null && conversation !== "latest";
+  return {
+    type: "bar",
+    start: [],
+    center: [],
+    end: [
+      ...(addressed ? [] : [headerCommand("newConversation", uiText("chatNewConversation"))]),
+      headerCommand("exportTranscript", uiText("chatExport")),
+    ],
+    fill: false,
+  };
+}
 
 const isStarterObject = (starter: unknown): starter is { prompt: unknown; onChoose?: "send" | "fill" } =>
   typeof starter === "object" && starter !== null && "prompt" in starter;
@@ -71,7 +95,7 @@ class Chat extends ResolvedOnce {
 
   /** The header's nodes over its two roots and the ones around the chat, and the files they need. */
   private async header(owner: string, around: RootSchemas): Promise<{ nodes: SpecNode[]; assets: AssetFile[] }> {
-    if (this.resource.header == null) return { nodes: [DEFAULT_HEADER], assets: [] };
+    if (this.resource.header == null) return { nodes: [defaultHeader(this.resource.conversation ?? null)], assets: [] };
     const roots: RootSchemas = {
       ...around,
       conversation: { $ref: canonicalTypeSchemaId("Conversations", "ConversationSummary") },
@@ -108,7 +132,11 @@ class Chat extends ResolvedOnce {
         },
         buttons,
         composer: { actions: resource.composer?.actions ?? "inside" },
-        conversation: resource.conversation == null ? null : { parameter: resource.conversation.parameter },
+        conversation:
+          resource.conversation == null || resource.conversation === "latest"
+            ? (resource.conversation ?? null)
+            : { parameter: resource.conversation.parameter },
+        messageContext: resource.messageContext ?? null,
         invalidates: (resource.invalidates ?? []).map((target, index) => addressSpec(target, this.ctx, `${owner} invalidates[${index}]`)),
         size: resource.size ?? null,
       },

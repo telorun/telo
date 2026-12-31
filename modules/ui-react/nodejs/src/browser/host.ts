@@ -10,8 +10,15 @@ import { QueryReads } from "./query-reads.js";
 import type { WireText } from "./texts.js";
 import { PreferenceBoard } from "./preference-board.js";
 import { ToastBoard, type ToastTone, type ToastWire } from "./toasts.js";
+import { browserEnvironment, PageIdentity, readEmbedding, type Embedding, type IdentityEnvironment } from "./identity.js";
 
 export type { Host, HostLocation };
+
+/** What a page's requests are sent with, and where it reports what its reader cannot fix: the browser's own where not given. */
+export interface PageEnvironment {
+  fetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+  report?: IdentityEnvironment["report"];
+}
 
 /** An app-relative reference, resolved. */
 export interface Target {
@@ -49,6 +56,11 @@ interface Channels {
   preferences: PreferenceBoard;
   /** What looks at the application's state before each request it sends. */
   beforeRequest: Set<() => void>;
+  /** Who the application's requests are sent as. */
+  identity: PageIdentity;
+  environment: Required<PageEnvironment>;
+  /** Opens an address in a new tab, where the page is framed. */
+  openTab?: (href: string) => void;
 }
 
 /** The history entry an opening added: the query key of what it opened, none
@@ -106,13 +118,16 @@ export class HostStore {
   /**
    * `prefix` is the mount path with no trailing slash; empty at the root. With
    * `memory`, the store keeps its location in memory, starting `at` it, and
-   * tells and hears what `shares` does; otherwise it follows the browser's.
+   * tells and hears what `shares` does; otherwise it follows the browser's,
+   * in the surroundings `embedding` describes, over what `environment` gives.
    */
   constructor(
     readonly prefix: string,
     memory?: { at: HostLocation; shares: HostStore },
+    embedding?: Embedding,
+    environment?: PageEnvironment,
   ) {
-    this.channels = memory?.shares.channels ?? this.ownChannels();
+    this.channels = memory?.shares.channels ?? this.ownChannels(embedding ?? readEmbedding(), environment);
     this.queries = memory?.shares.queries ?? new QueryReads(this.fetch, this.onChanged, this.channels.validators);
     if (memory) {
       this.host = this.hostAt(memory.at);
@@ -126,16 +141,27 @@ export class HostStore {
   }
 
   /** What one application's stores share, made by the application's own. */
-  private ownChannels(): Channels {
+  private ownChannels(embedding: Embedding, given: PageEnvironment | undefined): Channels {
     const validators = new Validators();
+    const browser = browserEnvironment(embedding);
+    const environment: Required<PageEnvironment> = { fetch: (input, init) => globalThis.fetch(input, init), report: browser.report, ...given };
     const order = new WriteOrder({ announce: (path) => this.notifyRefresh(path), readsSettled: (path) => validators.settled(path) });
-    return { changes: new Map(), kept: new Set(), rereads: new Map(), writes: new Map(), validators, order, toasts: new ToastBoard(), preferences: new PreferenceBoard(), beforeRequest: new Set() };
+    return { changes: new Map(), kept: new Set(), rereads: new Map(), writes: new Map(), validators, order, toasts: new ToastBoard(), preferences: new PreferenceBoard(), beforeRequest: new Set(), identity: new PageIdentity(this.prefix, { ...browser, ...environment }), environment, ...(embedding.openTab === undefined ? {} : { openTab: embedding.openTab }) };
   }
 
   /** The order every write of the application is sent in, which a page opened over it shares. */
   get order(): WriteOrder {
     return this.channels.order;
   }
+
+  /** Who the application's requests are sent as: whether it holds a token, and
+   *  `authorized` for a request `fetch` cannot make. `fetch` sends every other. */
+  get identity(): PageIdentity {
+    return this.channels.identity;
+  }
+
+  /** Report what the page's reader cannot fix. */
+  readonly report = (message: string): void => this.channels.environment.report(message);
 
   /** The application's toasts, which a page opened over it posts into too. */
   get toasts(): ToastBoard {
@@ -487,10 +513,16 @@ export class HostStore {
     return target;
   }
 
-  /** Load another document in place of this one: an address outside the
-   *  application, or one of it no page declares. */
+  /** Whether the page is framed, so what the application does not serve opens in a new tab. */
+  get framed(): boolean {
+    return this.channels.openTab !== undefined;
+  }
+
+  /** Load another document: an address outside the application, or one of it no
+   *  page declares. In place of this one, or in a new tab when framed. */
   leave(href: string): void {
-    window.location.assign(href);
+    if (this.channels.openTab) this.channels.openTab(href);
+    else window.location.assign(href);
   }
 
   /** The address of a reference inside this application, for the renderer's own
@@ -516,6 +548,27 @@ export class HostStore {
     return () => this.channels.beforeRequest.delete(listener);
   };
 
+  /** `input` sent as the platform sends it, with the page's credential when it is the application's own. */
+  private readonly send = (input: RequestInfo | URL, init: RequestInit | undefined, address: string): Promise<Response> => {
+    const headers = init?.headers ?? (input instanceof Request ? input.headers : undefined);
+    // A caller that wrote its own credential keeps it.
+    if (new Headers(headers).has("authorization")) return this.channels.environment.fetch(input, { credentials: "same-origin", ...init });
+    let body = init?.body;
+    return this.channels.identity.authorized(address, async (authorization) => {
+      if (authorization === undefined) return this.channels.environment.fetch(input, { credentials: "same-origin", ...init });
+      // A stream can be read once, and a refused request is sent again.
+      if (body instanceof ReadableStream) body = await new Response(body).arrayBuffer();
+      const credentialed = new Headers(headers);
+      credentialed.set("authorization", authorization);
+      return this.channels.environment.fetch(input instanceof Request ? input.clone() : input, {
+        credentials: "same-origin",
+        ...init,
+        ...(body === undefined ? {} : { body }),
+        headers: credentialed,
+      });
+    });
+  };
+
   /** Requests go through the validators: a write carries the `If-Match` kept for a read of its path, an answer's `ETag` is kept while a node reads the path, and a refused precondition tells the readers of its path. */
   private readonly fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     for (const listener of [...this.channels.beforeRequest]) listener();
@@ -531,7 +584,7 @@ export class HostStore {
       if (!headers.has("if-match")) headers.set("if-match", kept);
       sent = { ...init, headers };
     }
-    const response = await (sameOrigin ? globalThis.fetch(input, { credentials: "same-origin", ...sent }) : globalThis.fetch(input, sent));
+    const response = await (sameOrigin ? this.send(input, sent, url.href) : this.channels.environment.fetch(input, sent));
     if (path !== undefined) {
       this.channels.validators.answered(method, path, response.status, response.headers.get("etag"));
       if (response.status === 412) this.notifyChanged(path);
