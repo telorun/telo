@@ -205,7 +205,8 @@ function compareCommand() {
   const [command, ...args] = teloCommand();
   const run = spawnSync(command, [...args, "run", manifest], {
     stdio: "inherit",
-    env: { ...process.env, REPORT_FILE: join(directory, "comparison.json") },
+    // State in memory, as in the nightly comparison.
+    env: { ...process.env, TMPDIR: "/dev/shm", REPORT_FILE: join(directory, "comparison.json") },
   });
   process.exit(run.status ?? 1);
 }

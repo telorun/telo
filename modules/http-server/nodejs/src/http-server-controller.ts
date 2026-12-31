@@ -72,6 +72,7 @@ import {
   requestBodyTooLarge,
 } from "./request-body-limit.js";
 import { createFastifyTeloLogger } from "./fastify-telo-logger.js";
+import { RequestSlot } from "./request-slot.js";
 import { mergeResponseMedia, OPENAPI_VERSION } from "./openapi-document.js";
 import { publishSpecServerUrlPolicy } from "./openapi-spec-servers.js";
 import { HostRoutes, publishHostRoutes } from "./host-routes.js";
@@ -273,14 +274,13 @@ class HttpServer implements ResourceInstance {
   /** The origin of each mount's first `Telo.PublicUrl`, read at init. */
   private mountOrigins = new Map<HttpMount, string>();
   private readonly malformedTargets = new MalformedTargets();
-  private readonly requestTraces = new WeakMap<
-    FastifyRequest,
+  private readonly requestTraces = new RequestSlot<
     RequestTrace & { principal: Readonly<Record<string, unknown>> | null }
   >();
-  private readonly requestIntakes = new WeakMap<FastifyRequest, RequestIntake>();
+  private readonly requestIntakes = new RequestSlot<RequestIntake>();
   /** Bodies the access stage read for a source that reads the body; each is its request's payload. */
   private readonly bufferedBodies = new WeakMap<FastifyRequest, Buffer>();
-  private readonly requestConnections = new WeakMap<FastifyRequest, RequestConnection>();
+  private readonly requestConnections = new RequestSlot<RequestConnection>();
   private readonly requestScope: RequestScope<FastifyRequest> = {
     forRequest: (request) => {
       const trace = this.requestTraces.get(request);
@@ -595,6 +595,7 @@ class HttpServer implements ResourceInstance {
       const floor = level ? severityForLevel(level) : 0;
       floors.set(prefix, Math.min(floor, floors.get(prefix) ?? floor));
     }
+    if ([...floors.values()].every((floor) => floor === 0)) return () => 0;
     const longestFirst = [...floors].sort(([a], [b]) => b.length - a.length);
     return (url) => {
       const path = url.replace(/[?#].*$/s, "");

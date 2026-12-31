@@ -18,7 +18,7 @@ The [`benchmark` module](../../modules/benchmark/README.md) provides the tools (
 
 ## Comparison: Telo against Node
 
-One API, a lead-intake service, is specified in prose and implemented twice: as a Telo application, and in Node with Fastify and better-sqlite3, the libraries Telo runs on. `Benchmark.Comparison` starts each implementation itself and measures, for every workload (`ping` with no CEL; `leads`, a mix of heavy writes with about 80 CEL expressions, reads and rejected requests; and `validatedResponse`, a read whose response is held to a declared schema before it is sent):
+One API, a lead-intake service, is specified in prose and implemented twice: as a Telo application, and in Node with Fastify and better-sqlite3, the libraries Telo runs on. `Benchmark.Comparison` starts each implementation itself and measures, for every workload (`ping` with no CEL; `leadsInMemory`, a mix of heavy writes with about 80 CEL expressions, reads and rejected requests, its database held in memory so that the disk is not what is measured; and `validatedResponse`, a read whose response is held to a declared schema before it is sent):
 
 - **Throughput** at a fixed concurrency.
 - **Latency (p50, p99) at a fixed rate**, the same for every subject.

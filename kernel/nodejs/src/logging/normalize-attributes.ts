@@ -99,10 +99,24 @@ export function normalizeAttributes(
   const kept = keys.length > limits.attributeCount ? limits.attributeCount : keys.length;
   droppedCount += keys.length - kept;
 
+  // Most records hold scalars alone; the traversal starts at the first value that is not one.
+  let first = 0;
+  let held: unknown;
+  for (; first < kept; first += 1) {
+    const key = keys[first]!;
+    const value = input[key];
+    if (typeof value === "string") root[key] = scrubString(value, secrets, censor, limits.valueLength);
+    else if (typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value))) root[key] = value;
+    else {
+      held = value;
+      break;
+    }
+  }
+
   const stack: Task[] = [];
-  for (let i = kept - 1; i >= 0; i -= 1) {
+  for (let i = kept - 1; i >= first; i -= 1) {
     const key = keys[i]!;
-    stack.push({ source: input[key], parent: root, key, depth: 1, ancestors: [] });
+    stack.push({ source: i === first ? held : input[key], parent: root, key, depth: 1, ancestors: [] });
   }
 
   while (stack.length > 0) {

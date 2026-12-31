@@ -111,13 +111,20 @@ export function unixNanoFromMillis(epochMillis: number): bigint {
   return BigInt(Math.round(epochMillis)) * NANOS_PER_MS;
 }
 
+// The last second formatted: records come in time order, many to a second.
+let formattedSecond: bigint | undefined;
+let formattedText = "";
+
 /**
  * RFC 3339, UTC, nanosecond precision, `Z` suffix — the `time` key of the `json`
  * encoding (§11.1).
  */
 export function formatUnixNano(timestamp: bigint): string {
   const seconds = timestamp / NANOS_PER_SECOND;
-  const nanos = timestamp - seconds * NANOS_PER_SECOND;
-  const isoSeconds = new Date(Number(seconds) * 1000).toISOString().slice(0, 19);
-  return `${isoSeconds}.${nanos.toString().padStart(9, "0")}Z`;
+  const nanos = Number(timestamp - seconds * NANOS_PER_SECOND);
+  if (seconds !== formattedSecond) {
+    formattedText = new Date(Number(seconds) * 1000).toISOString().slice(0, 19);
+    formattedSecond = seconds;
+  }
+  return `${formattedText}.${String(nanos).padStart(9, "0")}Z`;
 }

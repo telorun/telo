@@ -44,11 +44,11 @@ const WORKLOADS = `workloads:
     rate: 2000
     requests:
       - { method: GET, url: "http://127.0.0.1:${PORT}/ping", expect: { status: 200 } }
-  - name: leads
+  - name: leadsInMemory
     duration: 30s
     warmup: 5s
     concurrency: 64
-    rate: 1000
+    rate: 500
     requests:
       - method: POST
         url: "http://127.0.0.1:${PORT}/leads/heavy"

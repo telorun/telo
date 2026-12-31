@@ -43,7 +43,7 @@ interface UnitState {
   readonly span: BegunSpan | undefined;
   readonly opening: Record<string, unknown>;
   /** What was set while it was open, each value redacted by who set it. */
-  readonly set: Map<string, LogAttributes[string]>;
+  set: Map<string, LogAttributes[string]> | undefined;
   dropped: number;
 }
 
@@ -66,7 +66,7 @@ export class UnitsOfWork {
     const unit: UnitState = {
       id, opener, startTime, context, span,
       opening: written(opts.attributes),
-      set: new Map(),
+      set: undefined,
       dropped: 0,
     };
     this.#open.set(id, unit);
@@ -99,10 +99,11 @@ export class UnitsOfWork {
     const unit = context.unit === undefined ? undefined : this.#open.get(context.unit);
     if (!unit) return;
     const { limits } = this.logging.pipeline;
+    const set = (unit.set ??= new Map());
     for (const [name, value] of Object.entries(this.#redacted(setter, written(attributes), { ...limits, ...ANY_COUNT }))) {
       // No more names are ever held than the record has room for.
-      if (!unit.set.has(name) && unit.set.size >= limits.attributeCount) unit.dropped += 1;
-      else unit.set.set(name, value);
+      if (!set.has(name) && set.size >= limits.attributeCount) unit.dropped += 1;
+      else set.set(name, value);
     }
   }
 
@@ -143,41 +144,53 @@ export class UnitsOfWork {
   #attributesOf(unit: UnitState, outcome: SpanOutcome, detail: UnitSettleDetail, endTime: bigint): LogAttributes {
     const { pipeline } = this.logging;
     const { scope } = unit.opener;
-    const { attributeCount, collectionElements } = pipeline.limits;
     const settling = written(detail.attributes);
+    const own = pipeline.normalizeFor(
+      scope,
+      { ...unit.opening, ...settling, ...decidedBy(unit.context, outcome, detail) } as LogAttributesInput,
+      { ...pipeline.limits, ...ANY_COUNT },
+    ).attributes!;
+    // With nothing set and nothing to cut, the transport's own map is the record's.
+    const attributes =
+      unit.set === undefined && Object.keys(own).length <= pipeline.limits.attributeCount
+        ? own
+        : this.#mergedWithSet(unit, own, settling);
+    attributes[UNIT_ID_ATTRIBUTE] = unit.id;
+    attributes["telo.unit.outcome"] = outcome;
+    attributes["telo.unit.duration"] = Number(endTime - unit.startTime) / NANOS_PER_SECOND;
+    // Last, whoever gave them: the `pretty` encoding prints attributes in this order.
+    for (const name of [ERROR_TYPE, CANCELLATION_REASON]) {
+      const value = own[name];
+      if (value === undefined) continue;
+      delete attributes[name];
+      attributes[name] = value;
+    }
+    return pipeline.redactFor(scope, attributes);
+  }
+
+  /** `own` and what was set while the unit was open, cut to the record's count. */
+  #mergedWithSet(unit: UnitState, own: LogAttributes, settling: Record<string, unknown>): LogAttributes {
+    const { pipeline } = this.logging;
+    const { attributeCount, collectionElements } = pipeline.limits;
+    const given = unit.set ?? new Map<string, LogAttributes[string]>();
     // The transport's own are kept first, so a handler never pushes the status off its record.
-    const names = new Set([...Object.keys(unit.opening), ...Object.keys(settling), ...unit.set.keys()]);
+    const names = new Set([...Object.keys(unit.opening), ...Object.keys(settling), ...given.keys()]);
     const kept = new Set([...names].slice(0, attributeCount));
     unit.dropped += names.size - kept.size;
 
     const unbounded = { ...pipeline.limits, ...ANY_COUNT };
-    const own = pipeline.normalizeFor(
-      scope,
-      { ...unit.opening, ...settling, ...decidedBy(unit.context, outcome, detail) } as LogAttributesInput,
-      unbounded,
-    ).attributes!;
     // Cut where they were set, their truncation marks included, so only scrubbed here.
-    const set = pipeline.normalizeFor(scope, Object.fromEntries(unit.set), {
+    const set = pipeline.normalizeFor(unit.opener.scope, Object.fromEntries(given), {
       ...unbounded,
       collectionElements: collectionElements + 1,
       valueLength: undefined,
     }).attributes!;
 
     const merged: LogAttributes = {};
-    for (const [from, given] of [[own, unit.opening], [set, set], [own, settling]] as const) {
-      for (const name of Object.keys(given)) if (kept.has(name)) merged[name] = from[name]!;
+    for (const [from, named] of [[own, unit.opening], [set, set], [own, settling]] as const) {
+      for (const name of Object.keys(named)) if (kept.has(name)) merged[name] = from[name]!;
     }
-    // Written with the runtime's own, whoever gave them.
-    delete merged[ERROR_TYPE];
-    delete merged[CANCELLATION_REASON];
-    return pipeline.redactFor(scope, {
-      ...merged,
-      [UNIT_ID_ATTRIBUTE]: unit.id,
-      "telo.unit.outcome": outcome,
-      "telo.unit.duration": Number(endTime - unit.startTime) / NANOS_PER_SECOND,
-      ...(ERROR_TYPE in own ? { [ERROR_TYPE]: own[ERROR_TYPE]! } : {}),
-      ...(CANCELLATION_REASON in own ? { [CANCELLATION_REASON]: own[CANCELLATION_REASON]! } : {}),
-    });
+    return merged;
   }
 
   #redacted(scope: ScopeConfig, attributes: Record<string, unknown>, limits?: AttributeLimits): LogAttributes {
@@ -216,5 +229,7 @@ function decidedBy(
 
 /** `attributes` without its undefined members: an attribute not known is not given. */
 function written(attributes: Record<string, unknown> | undefined): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(attributes ?? {}).filter(([, value]) => value !== undefined));
+  const given: Record<string, unknown> = {};
+  for (const [name, value] of Object.entries(attributes ?? {})) if (value !== undefined) given[name] = value;
+  return given;
 }

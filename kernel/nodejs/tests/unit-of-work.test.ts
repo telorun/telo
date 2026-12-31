@@ -446,3 +446,36 @@ describe("bindStream", () => {
     expect(bound[Symbol.asyncIterator]().throw).toBeUndefined();
   });
 });
+
+describe("the order of a completion record's attributes", () => {
+  it("ends with why the unit failed, whoever named it and whatever was set", async () => {
+    const app = await boot();
+    const orders: string[][] = [];
+    app.kernel.logging.pipeline.attach({
+      sinkId: "orders",
+      level: SEVERITY.trace,
+      syncFlushable: true,
+      write: (record) => void (record.eventName === DONE.eventName && orders.push(Object.keys(record.attributes!))),
+      flush: async () => {},
+      flushSync: () => {},
+      close: async () => {},
+    } satisfies LogSinkInstance);
+    for (const set of [false, true]) {
+      for (const given of [{}, { "error.type": "Given" }]) {
+        const unit = await app.open({ attributes: { "acme.queue": "orders" } });
+        if (set) app.listener.setUnitAttributes(unit.context, { "acme.tenant": "a" });
+        await unit.settle("failed", {
+          attributes: { ...given, "acme.attempt": 1 },
+          error: new TypeError("broken"),
+          completionRecord: DONE,
+        });
+      }
+    }
+    await app.kernel.teardown();
+
+    const runtime = ["telo.unit.id", "telo.unit.outcome", "telo.unit.duration", "error.type"];
+    const plain = ["acme.queue", "acme.attempt", ...runtime];
+    const withSet = ["acme.queue", "acme.tenant", "acme.attempt", ...runtime];
+    expect(orders).toEqual([plain, plain, withSet, withSet]);
+  });
+});
