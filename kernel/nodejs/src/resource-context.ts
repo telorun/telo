@@ -152,7 +152,7 @@ import { stampRuleCallNames } from "./type-rule-condition.js";
 import { policyFingerprint } from "./runtime-registry.js";
 import { runsChildApplication, type ChildHolder } from "./child-applications.js";
 import { KernelRuntimeSeam } from "./runtime-seam.js";
-import { describeValue, SchemaValidator } from "./schema-validator.js";
+import { describeValue, orNestingExceeded, SchemaValidator } from "./schema-validator.js";
 import { inboundRefusalData } from "./schema-value-issues.js";
 import { readTextEncoded } from "./text-encoded-values.js";
 import { withHolderInputs } from "./holder-inputs.js";
@@ -436,7 +436,16 @@ export class ResourceContextImpl implements ResourceContext {
     // be rewritten on every boot. Compiling through the kernel's validator is
     // still what keeps one engine in the process — its formats, its `x-telo-*`
     // keywords, its non-strict mode.
-    return this.validator.compile(schema, { persist: false });
+    const validator = this.judging(() => this.validator.compile(schema, { persist: false }));
+    return {
+      validate: (data: any) => this.judging(() => validator.validate(data)),
+      isValid: (data: any) => this.judging(() => validator.isValid(data)),
+    };
+  }
+
+  /** `run`, judging a value against a schema a controller handed over. */
+  private judging<T>(run: () => T): T {
+    return orNestingExceeded(() => `[${this.metadata.name}]`, "the value", run);
   }
 
   readPlainEncoded(
@@ -666,6 +675,10 @@ export class ResourceContextImpl implements ResourceContext {
   }
 
   validateSchema(value: any, schema: any) {
+    this.judging(() => this.judgeAgainst(value, schema));
+  }
+
+  private judgeAgainst(value: any, schema: any): void {
     const { ajv, effective, validate } = compiledValidateSchema(schema);
     // A BigInt-normalized view: AJV reads `integer` as `typeof == "number"`, so a
     // CEL integer (int64) would be rejected at a slot it satisfies. This validator

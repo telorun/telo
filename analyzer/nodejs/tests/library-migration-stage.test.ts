@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { parseManifestDocuments } from "../src/yaml-ast.js";
-import { observeDefinitionRegistrations } from "../src/definition-registration.js";
+import { AnalysisRegistry } from "../src/analysis-registry.js";
+import { observeDefinitionRegistrations, registerDefinitions } from "../src/definition-registration.js";
+import { collectModuleDocuments, declarationPlaneOf } from "../src/flatten-for-analyzer.js";
 import { analyzeLoadedGraph } from "../src/graph-analysis.js";
 import { readLibraryMigrations } from "../src/library-migrations/declaration.js";
 import { applyMigrationRule } from "../src/library-migrations/rule-application.js";
+import { runLibraryMigrationStage, takeLibraryMigrationCopies } from "../src/library-migrations/stage.js";
+import type { LoadedFile } from "../src/loaded-types.js";
 import { Loader } from "../src/manifest-loader.js";
 import type { ManifestSource } from "../src/types.js";
 
@@ -474,4 +478,132 @@ ${children}
     const found = diagnostics.filter((d) => d.code === "SCHEMA_VIOLATION");
     expect(found.map((d) => (d.data as { path?: string }).path)).toEqual(["children[0].ref.text"]);
   });
+});
+
+// The stage alone, over shapes placed in the graph's own copies: an analysis of the
+// same graph reads each of them by other walks as well, and copies what it is given.
+describe("the named shapes the library migration stage reads", () => {
+  interface Shape {
+    readonly name: string;
+    readonly schema: object;
+    readonly extends?: string[];
+    /** Told each time the stage looks at what the document is called. */
+    readonly looked?: () => void;
+  }
+
+  /** What stops each `[shape, value]` from being migrated, in the order written; `value.old` moves to `value.moved`. */
+  async function migrated(shapes: readonly Shape[], values: readonly (readonly [shape: string, value: object])[]) {
+    const read = [...new Set(values.map(([shape]) => shape))];
+    const rules = read.map((name) => ({ rewrite: `Self.${name}`, match: { type: "object", required: ["old"] }, move: { "/old": "/moved" } }));
+    const properties = Object.fromEntries(read.map((name) => [name, { $ref: `telo://Self/${name}` }]));
+    const graph = await load({
+      "/lib/telo.yaml": `kind: Telo.Library
+metadata: { name: Lib }
+lang: en
+migrations: ${JSON.stringify({ LIB_OLD_MOVED: { reason: "Old is moved.", rules } })}
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+extends: Telo.Provider
+schema: ${JSON.stringify({ type: "object", properties })}
+`,
+      "/app/telo.yaml": [
+        "kind: Telo.Application\nmetadata: { name: App }\nlang: en\nimports: { L: ../lib/telo.yaml }",
+        ...values.map(([shape, value], at) => `kind: L.Holder\nmetadata: { name: r${at} }\n${shape}: ${JSON.stringify(value)}`),
+      ].join("\n---\n"),
+    });
+    const registry = new AnalysisRegistry();
+    const pending = takeLibraryMigrationCopies(graph)!;
+    registerDefinitions(declarationPlaneOf(graph).manifests, registry, collectModuleDocuments(graph));
+    const library = [...graph.modules.values()].find((mod) => mod !== graph.entry)!.owner as { manifests: LoadedFile["manifests"] };
+    for (const { name, looked, ...shape } of shapes) {
+      (library.manifests as unknown[]).push({
+        kind: "Telo.JsonSchema",
+        get metadata() {
+          looked?.();
+          return { name };
+        },
+        ...shape,
+      });
+    }
+    const { findings } = runLibraryMigrationStage(graph, pending, registry._context().definitions!);
+    return values.map((_, at) => {
+      const found = findings.filter((finding) => finding.at.document === at + 1);
+      expect(found).toHaveLength(1);
+      return found[0]!.code === "MIGRATION_FAILED" ? found[0]!.cause : undefined;
+    });
+  }
+
+  it("fold alike in a cycle of `extends`, whichever is read first", async () => {
+    // Each shape's own member, and one per other shape that all but it declare: the winner of the rest.
+    const shape = (name: string, parents: string[]) => ({
+      name,
+      extends: parents,
+      schema: {
+        additionalProperties: false,
+        properties: {
+          moved: {},
+          [`of${name}`]: {},
+          ...Object.fromEntries(["A", "B", "C"].filter((other) => other !== name).map((other) => [`beside${other}`, { const: name }])),
+        },
+      },
+    });
+    const cycles = [
+      { shapes: [shape("A", ["B"]), shape("B", ["A"])], winners: { A: "B", B: "A" } },
+      { shapes: [shape("A", ["B"]), shape("B", ["C"]), shape("C", ["A"])], winners: { A: "B", B: "C", C: "A" } },
+      { shapes: [shape("A", ["B", "C"]), shape("B", ["C"]), shape("C", ["A"])], winners: { A: "C", B: "C", C: "A" } },
+    ];
+    for (const { shapes, winners } of cycles) {
+      const names = shapes.map(({ name }) => name);
+      const value = (name: string, winner: string) => [
+        name,
+        { old: 1, [`beside${name}`]: winner, ...Object.fromEntries(names.map((other) => [`of${other}`, 1])) },
+      ] as const;
+      for (let first = 0; first < names.length; first++) {
+        const order = [...names.slice(first), ...names.slice(0, first)];
+        for (const read of [order, [...order].reverse()]) {
+          const values = read.map((name) => value(name, (winners as Record<string, string>)[name]!));
+          expect(await migrated(shapes, values), `read in the order ${read}`).toEqual(read.map(() => undefined));
+        }
+      }
+    }
+  });
+
+  it("fold a long chain, and are looked for by name", async () => {
+    const chain = (links: number, looked?: () => void): Shape[] =>
+      Array.from({ length: links }, (_, i) => ({
+        name: `S${i}`,
+        looked,
+        schema: i === links - 1 ? { additionalProperties: false, properties: { same: {}, moved: {} } } : { properties: { same: { const: i } } },
+        ...(i === links - 1 ? {} : { extends: [`S${i + 1}`] }),
+      }));
+    const values = [["S0", { old: 1, same: 0 }], ["S0", { old: 1, same: 1 }], ["S0", { old: 1, other: 1 }]] as const;
+    const answers = [
+      undefined,
+      "the result fails the current schema at /same: /same must be equal to constant",
+      "the result fails the current schema at /other: / must NOT have additional properties ('other' is not allowed)",
+    ];
+    let before: number | undefined;
+    for (const links of [250, 500, 1_000]) {
+      let looked = 0;
+      expect(await migrated(chain(links, () => looked++), values)).toEqual(answers);
+      if (before !== undefined) expect(looked).toBeLessThanOrEqual(2.5 * before);
+      before = looked;
+    }
+    expect(await migrated(chain(10_000), values)).toEqual(answers);
+  }, 60_000); // A hang guard: ten thousand documents are looked through.
+
+  it("are inlined along a long chain of references", async () => {
+    const links = 10_000;
+    const shapes = Array.from({ length: links }, (_, i) => ({
+      name: `S${i}`,
+      schema:
+        i === links - 1
+          ? { type: "object", properties: { end: { type: "string" } } }
+          : { type: "object", properties: { moved: {}, next: { $ref: `telo://Self/S${i + 1}` } } },
+    }));
+    expect(
+      await migrated(shapes, [["S0", { old: 1, next: { next: {} } }], ["S0", { old: 1, next: { next: 5 } }]]),
+    ).toEqual([undefined, "the result fails the current schema at /next/next: /next/next must be object"]);
+  }, 60_000); // A hang guard: a schema of ten thousand definitions is compiled.
 });

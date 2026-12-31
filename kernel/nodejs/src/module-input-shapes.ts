@@ -14,24 +14,22 @@ export function registerModuleInputShapes(
   validator: Pick<SchemaValidator, "getSchema" | "addSchema">,
   shapeOf: (id: string) => Record<string, any> | undefined,
 ): void {
-  const visit = (node: unknown): void => {
-    if (node === null || typeof node !== "object") return;
-    if (Array.isArray(node)) {
-      for (const item of node) visit(item);
-      return;
-    }
+  // Read in document order, a shape before what is written beside its reference: the
+  // first registration of an id stands.
+  const pending: unknown[] = [moduleDoc?.secrets, moduleDoc?.variables];
+  while (pending.length > 0) {
+    const node = pending.pop();
+    if (node === null || typeof node !== "object") continue;
+    for (const value of Object.values(node).reverse()) pending.push(value);
+    if (Array.isArray(node)) continue;
     const ref = (node as { $ref?: unknown }).$ref;
     const id = typeof ref === "string" ? ref.split("#")[0]! : undefined;
-    if (id && parseCanonicalTypeSchemaId(id) && !validator.getSchema(id)) {
-      const shape = shapeOf(id);
-      if (shape) {
-        validator.addSchema(id, shape);
-        visit(shape);
-      }
-    }
-    for (const value of Object.values(node)) visit(value);
-  };
-  for (const block of ["variables", "secrets"]) visit(moduleDoc?.[block]);
+    if (!id || !parseCanonicalTypeSchemaId(id) || validator.getSchema(id)) continue;
+    const shape = shapeOf(id);
+    if (!shape) continue;
+    validator.addSchema(id, shape);
+    pending.push(shape);
+  }
 }
 
 /** How an import validates and binds its library's entries. */
@@ -76,36 +74,40 @@ export function importInputShapes(
 ): ImportInputShapes {
   const reached = new Map<string, Record<string, any>>();
   const unresolved = new Map<string, { ref: string; id: string }>();
-  /** `authored` is the node at the same place as written, while the walk is
-   *  inside the entry rather than a shape it reached. */
-  const visit = (node: unknown, authored: unknown, missing: (ref: string, id: string) => void): void => {
-    if (node === null || typeof node !== "object") return;
-    const at = (key: string | number) =>
-      authored !== null && typeof authored === "object" ? (authored as Record<string | number, unknown>)[key] : undefined;
-    if (Array.isArray(node)) {
-      node.forEach((item, index) => visit(item, at(index), missing));
-      return;
-    }
-    const ref = (node as { $ref?: unknown }).$ref;
-    const id = typeof ref === "string" ? ref.split("#")[0]! : undefined;
-    if (id && parseCanonicalTypeSchemaId(id) && !reached.has(id)) {
+  /** Reads an entry and every shape it reaches, in document order, answering the first
+   *  reference no shape is held for. `authored` is the node at the same place as
+   *  written, while the walk is inside the entry rather than a shape it reached. */
+  const read = (entry: unknown, writtenEntry: unknown): { ref: string; id: string } | undefined => {
+    let missing: { ref: string; id: string } | undefined;
+    const pending = [{ node: entry, authored: writtenEntry }];
+    while (pending.length > 0) {
+      const { node, authored } = pending.pop()!;
+      if (node === null || typeof node !== "object") continue;
+      const at = (key: string) =>
+        authored !== null && typeof authored === "object" ? (authored as Record<string, unknown>)[key] : undefined;
+      for (const [key, value] of Object.entries(node).reverse()) {
+        if (!DATA_KEYS.has(key)) pending.push({ node: value, authored: at(key) });
+      }
+      if (Array.isArray(node)) continue;
+      const ref = (node as { $ref?: unknown }).$ref;
+      const id = typeof ref === "string" ? ref.split("#")[0]! : undefined;
+      if (!id || !parseCanonicalTypeSchemaId(id) || reached.has(id)) continue;
       const shape = shapeOf(id);
       if (shape) {
         reached.set(id, shape);
-        visit(shape, undefined, missing);
+        pending.push({ node: shape, authored: undefined });
       } else {
         const writtenRef = at("$ref");
-        missing(authoredSchemaRef(node) ?? (typeof writtenRef === "string" ? writtenRef : (ref as string)), id);
+        missing ??= { ref: authoredSchemaRef(node) ?? (typeof writtenRef === "string" ? writtenRef : (ref as string)), id };
       }
     }
-    for (const [key, value] of Object.entries(node)) if (!DATA_KEYS.has(key)) visit(value, at(key), missing);
+    return missing;
   };
   for (const block of ["variables", "secrets"] as const) {
     const writtenBlock = written[block] as Record<string, unknown> | undefined;
     for (const [name, entry] of Object.entries(declared[block])) {
-      visit(entry, writtenBlock?.[name], (ref, id) => {
-        if (!unresolved.has(`${block}.${name}`)) unresolved.set(`${block}.${name}`, { ref, id });
-      });
+      const missing = read(entry, writtenBlock?.[name]);
+      if (missing) unresolved.set(`${block}.${name}`, missing);
     }
   }
   const refuseUnresolved = (block: "variables" | "secrets", supplied: Record<string, unknown>) => {

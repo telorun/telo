@@ -9,8 +9,7 @@
  * Browser-safe: no Node built-ins.
  */
 import { canonicalTypeSchemaId } from "@telorun/sdk";
-import { stronglyConnected } from "./strongly-connected.js";
-import { foldTypeExtends } from "./type-field-schema.js";
+import { extendingFold, writtenParents } from "./type-field-schema.js";
 
 /** One named shape: the module that declares it, its name, its own schema and
  *  its `extends` field as written. */
@@ -22,77 +21,23 @@ export interface NamedShapeDeclaration {
 }
 
 /**
- * The folded schema of each shape in `declarations`, by canonical id — the
- * shape's own schema object itself when it extends nothing that resolves. A
- * parent that resolves to nothing is left out, as `foldTypeExtends` leaves out
- * any parent it cannot resolve. A shape is merged over what each of its parents
- * folds to, in written order.
- *
- * The shapes of an `extends` cycle each hold what every one of them declares or
- * inherits, so one of them is a single merge over a walk from it, its last
- * written parent first: each shape of the cycle enters it once, as its own schema,
- * and a parent outside the cycle as what it folds to. Where two declare one member
- * or keyword the shape met first wins, the shape itself before any. So an answer is
- * the same whichever is read first, and costs the shapes and the `extends` entries
- * it reads; reading each shape of a cycle walks the cycle once per shape.
+ * The folded schema of each shape in `declarations`, by module and name
+ * ({@link extendingFold}) — the shape's own schema object itself when it extends
+ * nothing that resolves. A parent that resolves to nothing is left out.
  */
 export function foldedNamedShapes(
   declarations: Iterable<NamedShapeDeclaration>,
 ): (module: string, name: string) => Record<string, any> | undefined {
   const { byId, parentIds } = shapeIndex(declarations);
-  const known = new Map<string, Record<string, any>>();
-  let groups: Map<string, number> | undefined;
-
-  const parentsOf = (id: string): string[] => parentIds(byId.get(id)!).filter((parent) => byId.has(parent));
-  /** The shapes the fold of `id` is merged over, the last winning. */
-  const mergedOver = (id: string, groupOf: Map<string, number>): string[] => {
-    const parents = parentsOf(id);
-    const group = groupOf.get(id);
-    if (!parents.some((parent) => groupOf.get(parent) === group)) return parents;
-    const met = new Set([id]);
-    const queue = parents;
-    while (queue.length > 0) {
-      const at = queue.pop()!;
-      if (met.has(at)) continue;
-      met.add(at);
-      if (groupOf.get(at) === group) queue.push(...parentsOf(at));
-    }
-    met.delete(id);
-    return [...met].reverse();
-  };
-
+  const fold = extendingFold<NamedShapeDeclaration>({
+    identityOf: (shape) => shape,
+    parentsOf: (shape) => parentIds(shape).flatMap((id) => byId.get(id) ?? []),
+    schemaOf: (shape) => shape.schema,
+  });
   return (module, name) => {
-    const start = canonicalTypeSchemaId(module, name);
-    if (!byId.has(start)) return undefined;
-    const groupOf = (groups ??= extendingGroups([...byId.keys()], parentsOf));
-    const open: { id: string; over?: string[] }[] = [{ id: start }];
-    for (let at = open.at(-1); at; at = open.at(-1)) {
-      const { id } = at;
-      if (known.has(id)) {
-        open.pop();
-        continue;
-      }
-      const over = (at.over ??= mergedOver(id, groupOf));
-      const inCycle = (other: string) => groupOf.get(other) === groupOf.get(id);
-      const unread = over.filter((other) => !inCycle(other) && !known.has(other));
-      if (unread.length > 0) {
-        open.push(...unread.map((other) => ({ id: other })));
-        continue;
-      }
-      open.pop();
-      const schemaOf = (other: unknown) => (inCycle(other as string) ? byId.get(other as string)!.schema : known.get(other as string));
-      known.set(id, foldTypeExtends(byId.get(id)!.schema, over, schemaOf));
-    }
-    return known.get(start);
+    const shape = byId.get(canonicalTypeSchemaId(module, name));
+    return shape && fold(shape);
   };
-}
-
-/** The group of each shape of `ids`: two are of one exactly when each extends the
- *  other, at any distance. */
-function extendingGroups(ids: readonly string[], parentsOf: (id: string) => string[]): Map<string, number> {
-  const indexOf = new Map(ids.map((id, at) => [id, at]));
-  const component = stronglyConnected(ids.map((id) => parentsOf(id).map((parent) => indexOf.get(parent)!)));
-  return new Map(ids.map((id, at) => [id, component[at]!]));
 }
 
 /**
@@ -144,10 +89,7 @@ function shapeIndex(declarations: Iterable<NamedShapeDeclaration>): {
     const modules = modulesByName.get(parent);
     return modules?.size === 1 ? canonicalTypeSchemaId([...modules][0]!, parent) : undefined;
   };
-  const parentIds = ({ module, extends: written }: NamedShapeDeclaration): string[] => {
-    if (!written) return [];
-    const parents = Array.isArray(written) ? written : [written];
-    return parents.map((parent) => parentId(parent, module)).filter((id) => id !== undefined);
-  };
+  const parentIds = ({ module, extends: written }: NamedShapeDeclaration): string[] =>
+    writtenParents(written).map((parent) => parentId(parent, module)).filter((id) => id !== undefined);
   return { byId, parentIds };
 }

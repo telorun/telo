@@ -49,17 +49,29 @@ const ONE = new Set([
 const MAP = new Set(["properties", "patternProperties", "dependentSchemas", "$defs", "definitions", "dependencies"]);
 const LIST = new Set(["allOf", "anyOf", "oneOf", "prefixItems"]);
 
+/** A schema being built, asking for each entry of the result's `$defs` where it first
+ *  names one: the entry is built before the schema goes on, so entries are named in the
+ *  order a reader meets them. */
+type Building<T> = Generator<{ readonly key: string; readonly entry: Building<Schema> }, T, void>;
+
 /** `node` with every schema it holds mapped by `child` and every other
  *  keyword's value copied; `skip` names keywords left out. */
-function mapSubschemas(node: Schema, child: (value: unknown) => unknown, skip: ReadonlySet<string>): Schema {
+function* mapSubschemas(node: Schema, child: (value: unknown) => Building<unknown>, skip: ReadonlySet<string>): Building<Schema> {
   const out: Schema = {};
+  const each = function* (list: readonly unknown[]): Building<unknown[]> {
+    const mapped: unknown[] = [];
+    for (const value of list) mapped.push(yield* child(value));
+    return mapped;
+  };
   for (const [key, value] of Object.entries(node)) {
     if (skip.has(key)) continue;
-    if (ONE.has(key) || (key === "items" && !Array.isArray(value))) out[key] = child(value);
-    else if (LIST.has(key) || key === "items") out[key] = Array.isArray(value) ? value.map(child) : value;
+    if (ONE.has(key) || (key === "items" && !Array.isArray(value))) out[key] = yield* child(value);
+    else if (LIST.has(key) || key === "items") out[key] = Array.isArray(value) ? yield* each(value) : value;
     else if (MAP.has(key) && isSchema(value)) {
       // A `dependencies` entry may be a list of names, which is data.
-      out[key] = Object.fromEntries(Object.entries(value).map(([name, v]) => [name, Array.isArray(v) ? [...v] : child(v)]));
+      const map: [string, unknown][] = [];
+      for (const [name, v] of Object.entries(value)) map.push([name, Array.isArray(v) ? [...v] : yield* child(v)]);
+      out[key] = Object.fromEntries(map);
     } else out[key] = structuredClone(value);
   }
   return out;
@@ -71,14 +83,18 @@ const namesShape = (ref: string): boolean => schemaReferenceParts(ref).shape !==
 
 /** Every local `#/$defs/<from>` reference in `schema` renamed to `<to>`. */
 export function renameDefinitions(schema: unknown, renames: ReadonlyMap<string, string>): unknown {
-  if (!isSchema(schema)) return schema;
-  const out = mapSubschemas(schema, (value) => renameDefinitions(value, renames), new Set());
-  if (typeof out.$ref === "string" && out.$ref.startsWith("#/$defs/")) {
-    const [head, ...rest] = out.$ref.slice("#/$defs/".length).split("/");
-    const to = renames.get(unescapeSegment(head!));
-    if (to !== undefined) out.$ref = ["#/$defs", escapeSegment(to), ...rest].join("/");
+  function* renamed(node: unknown): Building<unknown> {
+    if (!isSchema(node)) return node;
+    const out = yield* mapSubschemas(node, renamed, new Set());
+    if (typeof out.$ref === "string" && out.$ref.startsWith("#/$defs/")) {
+      const [head, ...rest] = out.$ref.slice("#/$defs/".length).split("/");
+      const to = renames.get(unescapeSegment(head!));
+      if (to !== undefined) out.$ref = ["#/$defs", escapeSegment(to), ...rest].join("/");
+    }
+    return out;
   }
-  return out;
+  // It names no entry, so it is built in one step.
+  return renamed(schema).next().value;
 }
 
 const escapeSegment = (segment: string): string => segment.replace(/~/g, "~0").replace(/\//g, "~1");
@@ -162,43 +178,76 @@ export class MergePatchSchema {
 
   /** The schema of a member of a patch: its patch, or `null`. */
   member(node: unknown, document: Schema | undefined): unknown {
-    return orNull(this.patch(node, document));
+    return this.built(this.memberOf(node, document));
   }
 
   /** The schema of a patch of a value of `node`. */
   patch(node: unknown, document: Schema | undefined): unknown {
+    return this.built(this.patchOf(node, document));
+  }
+
+  /** `node` as written, `default` removed at every depth and every local
+   *  reference copied into the result's `$defs`. */
+  whole(node: unknown, document: Schema | undefined): Schema {
+    return this.built(this.wholeOf(node, document));
+  }
+
+  /** What `building` builds, each entry it asks for built on the way. */
+  private built<T>(building: Building<T>): T {
+    const entries: { readonly key: string; readonly entry: Building<Schema> }[] = [];
+    for (;;) {
+      const at = entries.at(-1);
+      const next = (at?.entry ?? building).next();
+      if (!next.done) {
+        this.definitions[next.value.key] = {};
+        entries.push(next.value);
+      } else if (at) {
+        this.definitions[at.key] = next.value as Schema;
+        entries.pop();
+      } else return next.value as T;
+    }
+  }
+
+  private *memberOf(node: unknown, document: Schema | undefined): Building<unknown> {
+    return orNull(yield* this.patchOf(node, document));
+  }
+
+  private *patchOf(node: unknown, document: Schema | undefined): Building<unknown> {
     if (!isSchema(node)) return node;
-    if (replacedWhole(node)) return this.whole(node, document);
+    if (replacedWhole(node)) return yield* this.wholeOf(node, document);
     const object = isObjectNode(node);
     const out: Schema = {};
     for (const [key, value] of Object.entries(node)) {
       if (NEVER_KEPT.has(key) || (object && DROPPED_FROM_OBJECT.has(key))) continue;
       switch (key) {
         case "$ref": {
-          const ref = typeof value === "string" ? this.reference(value, document, "patch") : undefined;
+          const ref = typeof value === "string" ? yield* this.reference(value, document, "patch") : undefined;
           if (ref !== undefined) out.$ref = ref;
           break;
         }
         case "properties":
         case "patternProperties":
-          if (isSchema(value)) out[key] = Object.fromEntries(Object.entries(value).map(([name, v]) => [name, this.member(v, document)]));
+          if (isSchema(value)) {
+            const members: [string, unknown][] = [];
+            for (const [name, v] of Object.entries(value)) members.push([name, yield* this.memberOf(v, document)]);
+            out[key] = Object.fromEntries(members);
+          }
           break;
         case "additionalProperties":
         case "unevaluatedProperties":
-          out[key] = typeof value === "boolean" ? value : this.member(value, document);
+          out[key] = typeof value === "boolean" ? value : yield* this.memberOf(value, document);
           break;
         case "anyOf":
         case "oneOf":
         case "allOf":
           break;
         default:
-          out[key] = this.whole({ [key]: value }, document)[key];
+          out[key] = (yield* this.wholeOf({ [key]: value }, document))[key];
       }
     }
-    const patches = (list: unknown): unknown[] | undefined =>
-      Array.isArray(list) ? list.map((branch) => this.patch(branch, document)) : undefined;
-    const unions = [patches(node.anyOf), patches(node.oneOf)].filter((u): u is unknown[] => u !== undefined);
-    const parts = patches(node.allOf) ?? [];
+    const unions: unknown[][] = [];
+    for (const list of [node.anyOf, node.oneOf]) if (Array.isArray(list)) unions.push(yield* this.patchesOf(list, document));
+    const parts = Array.isArray(node.allOf) ? yield* this.patchesOf(node.allOf, document) : [];
     // Two unions on one node both hold, so each becomes a part.
     if (unions.length === 1) out.anyOf = unions[0];
     else parts.push(...unions.map((anyOf) => ({ anyOf })));
@@ -206,13 +255,17 @@ export class MergePatchSchema {
     return out;
   }
 
-  /** `node` as written, `default` removed at every depth and every local
-   *  reference copied into the result's `$defs`. */
-  whole(node: unknown, document: Schema | undefined): Schema {
+  private *patchesOf(list: readonly unknown[], document: Schema | undefined): Building<unknown[]> {
+    const patches: unknown[] = [];
+    for (const branch of list) patches.push(yield* this.patchOf(branch, document));
+    return patches;
+  }
+
+  private *wholeOf(node: unknown, document: Schema | undefined): Building<Schema> {
     if (!isSchema(node)) return node as Schema;
-    const out = mapSubschemas(node, (value) => this.whole(value, document), NEVER_KEPT);
+    const out = yield* mapSubschemas(node, (value) => this.wholeOf(value, document), NEVER_KEPT);
     if (typeof node.$ref === "string" && !namesShape(node.$ref)) {
-      const ref = this.reference(node.$ref, document, "whole");
+      const ref = yield* this.reference(node.$ref, document, "whole");
       if (ref === undefined) delete out.$ref;
       else out.$ref = ref;
     }
@@ -220,7 +273,7 @@ export class MergePatchSchema {
   }
 
   /** The result-local reference to what `ref` names, its entry built once. */
-  private reference(ref: string, document: Schema | undefined, mode: "patch" | "whole"): string | undefined {
+  private *reference(ref: string, document: Schema | undefined, mode: "patch" | "whole"): Building<string | undefined> {
     const target = resolveSchemaReference(ref, document, this.shapes);
     if (!target) return undefined;
     const name = this.nameOf(ref, document, target);
@@ -231,8 +284,8 @@ export class MergePatchSchema {
     if (key === undefined) {
       key = this.freshKey(copy ? name : `${name}Patch`);
       keys.set(target.node, key);
-      this.definitions[key] = {};
-      this.definitions[key] = (copy ? this.whole(target.node, target.document) : this.patch(target.node, target.document)) as Schema;
+      const entry = copy ? this.wholeOf(target.node, target.document) : (this.patchOf(target.node, target.document) as Building<Schema>);
+      yield { key, entry };
     }
     return `#/$defs/${escapeSegment(key)}`;
   }

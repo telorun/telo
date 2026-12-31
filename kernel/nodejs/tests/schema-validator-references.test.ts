@@ -54,4 +54,28 @@ describe("the kernel's validator over references", () => {
     const held = shapes.compile({ type: "object", properties: { held: { $ref: "telo:Acme/N0" } } });
     expect([held.isValid({ held: { size: 1 } }), held.isValid({ held: { size: "x" } })]).toEqual([true, false]);
   });
+
+  it("answers shapes of a derived validator that lead back to themselves, each with every fragment they reach together", () => {
+    const fragment = { type: "string" };
+    const linked = (to: string, own?: string) => ({
+      type: "object",
+      properties: { size: { type: "integer" }, next: { $ref: `telo:Acme/${to}` } },
+      ...(own ? { $defs: { [own]: fragment } } : {}),
+    });
+    const shapes: Record<string, object> = {
+      "telo:Acme/Self": linked("Self"),
+      "telo:Acme/A": linked("B", "telo:Text"),
+      "telo:Acme/B": linked("A", "telo:Clock"),
+    };
+    const derived = new SchemaValidator().withShapes((id) => shapes[id]);
+    const both = { "telo:Clock": fragment, "telo:Text": fragment };
+    expect(Object.keys(shapes).map((id) => derived.getSchema(id))).toEqual([
+      shapes["telo:Acme/Self"],
+      { ...shapes["telo:Acme/A"], $defs: both },
+      { ...shapes["telo:Acme/B"], $defs: both },
+    ]);
+    const held = derived.compile({ type: "object", properties: { self: { $ref: "telo:Acme/Self" }, a: { $ref: "telo:Acme/A" } } });
+    const valid = (size: unknown) => [{ self: { next: { size } } }, { a: { next: { size } } }].map((value) => held.isValid(value));
+    expect([valid(1), valid("x")]).toEqual([[true, true], [false, false]]);
+  });
 });

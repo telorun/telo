@@ -212,9 +212,17 @@ const declaringSchemas = new WeakMap<object, boolean>();
 function declaresHostPathCheck(schema: Record<string, any>, external?: ExternalSchemaResolver): boolean {
   const known = declaringSchemas.get(schema);
   if (known !== undefined) return known;
+  const declares = findHostPathCheck(schema, external);
+  declaringSchemas.set(schema, declares);
+  return declares;
+}
+
+function findHostPathCheck(schema: Record<string, any>, external?: ExternalSchemaResolver): boolean {
   const seen = new Set<object>();
-  const visit = (node: unknown): boolean => {
-    if (!node || typeof node !== "object" || seen.has(node)) return false;
+  const pending: unknown[] = [schema];
+  while (pending.length > 0) {
+    const node = pending.pop();
+    if (!node || typeof node !== "object" || seen.has(node)) continue;
     seen.add(node);
     if (!Array.isArray(node)) {
       const record = node as Record<string, unknown>;
@@ -225,15 +233,12 @@ function declaresHostPathCheck(schema: Record<string, any>, external?: ExternalS
       ) {
         return true;
       }
-      if (typeof record.$ref === "string" && !record.$ref.startsWith("#") && visit(external?.(record.$ref))) {
-        return true;
-      }
+      const ref = record.$ref;
+      if (typeof ref === "string" && !ref.startsWith("#")) pending.push(external?.(ref));
     }
-    return Object.values(node).some(visit);
-  };
-  const declares = visit(schema);
-  declaringSchemas.set(schema, declares);
-  return declares;
+    for (const value of Object.values(node)) pending.push(value);
+  }
+  return false;
 }
 
 /** The code a mismatch is refused under. */

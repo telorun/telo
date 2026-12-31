@@ -26,19 +26,38 @@ const memo = new WeakMap<object, Schema>();
 export function plainFormSchema(schema: Schema): Schema {
   const known = memo.get(schema);
   if (known) return known;
-  // A node met again beneath itself is left as written.
-  memo.set(schema, schema);
-  const plain = plainSchemaNode(schema, (sub) => (isSchema(sub) ? plainFormSchema(sub) : sub));
-  if (plain !== schema) {
-    inheritSchemaPlace(plain, schema);
-    if (isDeclaredDocument(schema)) declaredDocument(plain);
-    for (const [key, value] of Object.entries(plain)) {
-      if (isSchema(value) && isSchema(schema[key])) inheritSchemaPlace(value, schema[key]);
+  const open: { readonly node: Schema; readonly beneath: Schema[] }[] = [];
+  const enter = (node: Schema): void => {
+    // A node met again beneath itself is left as written.
+    memo.set(node, node);
+    const beneath: Schema[] = [];
+    plainSchemaNode(node, (sub) => {
+      if (isSchema(sub)) beneath.push(sub);
+      return sub;
+    });
+    open.push({ node, beneath: beneath.reverse() });
+  };
+  enter(schema);
+  for (let at = open.at(-1); at; at = open.at(-1)) {
+    const next = at.beneath.pop();
+    if (next) {
+      if (!memo.has(next)) enter(next);
+      continue;
     }
+    open.pop();
+    const { node } = at;
+    const plain = plainSchemaNode(node, (sub) => (isSchema(sub) ? memo.get(sub) : sub));
+    if (plain !== node) {
+      inheritSchemaPlace(plain, node);
+      if (isDeclaredDocument(node)) declaredDocument(plain);
+      for (const [key, value] of Object.entries(plain)) {
+        if (isSchema(value) && isSchema(node[key])) inheritSchemaPlace(value, node[key]);
+      }
+    }
+    memo.set(node, plain);
+    memo.set(plain, plain);
   }
-  memo.set(schema, plain);
-  memo.set(plain, plain);
-  return plain;
+  return memo.get(schema)!;
 }
 
 /** What {@link unspelledValueType} answers for a reference slot, when asked about one. */
@@ -57,26 +76,26 @@ export function unspelledValueType(
   options: { readonly references?: boolean } = {},
   seen: Set<object> = new Set(),
 ): string | undefined {
-  if (!isSchema(schema) || seen.has(schema)) return undefined;
-  seen.add(schema);
-  if (options.references && schema["x-telo-ref"] !== undefined) return UNSPELLED_REFERENCE;
-  const entry = valueTypeOf(schema);
-  if (entry) {
-    const standIn = valueTypePlaceholder(schema);
-    const spelled = !entry.live && (standIn === undefined || literalSpellingRefusal(standIn) === undefined);
-    return spelled ? undefined : (readValueTypeSlot(schema)?.name ?? entry.name);
-  }
-  if (typeof schema.$ref === "string" && !schema.$ref.startsWith("#")) {
-    const found = unspelledValueType(shapeOf(schema.$ref), shapeOf, options, seen);
-    if (found) return found;
-  }
-  for (const [key, value] of Object.entries(schema)) {
-    if (DATA.has(key) || key.startsWith("x-")) continue;
-    const children = SCHEMA_MAPS.has(key) && isSchema(value) ? Object.values(value) : Array.isArray(value) ? value : [value];
-    for (const child of children) {
-      const found = unspelledValueType(child, shapeOf, options, seen);
-      if (found) return found;
+  // The next to read is the last.
+  const pending: unknown[] = [schema];
+  while (pending.length > 0) {
+    const node = pending.pop();
+    if (!isSchema(node) || seen.has(node)) continue;
+    seen.add(node);
+    if (options.references && node["x-telo-ref"] !== undefined) return UNSPELLED_REFERENCE;
+    const entry = valueTypeOf(node);
+    if (entry) {
+      const standIn = valueTypePlaceholder(node);
+      const spelled = !entry.live && (standIn === undefined || literalSpellingRefusal(standIn) === undefined);
+      if (spelled) continue;
+      return readValueTypeSlot(node)?.name ?? entry.name;
     }
+    const beneath: unknown[] = typeof node.$ref === "string" && !node.$ref.startsWith("#") ? [shapeOf(node.$ref)] : [];
+    for (const [key, value] of Object.entries(node)) {
+      if (DATA.has(key) || key.startsWith("x-")) continue;
+      beneath.push(...(SCHEMA_MAPS.has(key) && isSchema(value) ? Object.values(value) : Array.isArray(value) ? value : [value]));
+    }
+    pending.push(...beneath.reverse());
   }
   return undefined;
 }

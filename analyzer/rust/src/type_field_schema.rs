@@ -7,8 +7,8 @@
 //! through to another form.
 //!
 //! The fold keeps its work on the heap and costs the shapes and the `extends` entries it reads. As in
-//! `named_shape_extends`, the shapes of a cycle are each one merge over a walk from it, where Node
-//! folds one once per way to it without repeating a name: the one that wins each member is the same.
+//! `named_shape_extends`, the shapes of a cycle are each one merge over a walk from it, and a shape is
+//! known by its declaration, in whichever spelling a parent names it.
 
 use std::cell::{OnceCell, RefCell};
 use std::collections::{HashMap, HashSet};
@@ -96,9 +96,9 @@ struct Extending {
 }
 
 /// What a value names, before its `extends` is read.
-enum Named {
-    /// A declaration's shape, by what a chain leading back to it is recognized by.
-    Declared { path: String, own: Value, extends: Option<Value> },
+enum Named<'a> {
+    /// A declaration's shape.
+    Declared { declaration: &'a Value, own: Value, extends: Option<Value> },
     /// An inline declaration's.
     Inline { own: Value, extends: Option<Value> },
     None,
@@ -228,24 +228,24 @@ impl<'a, 'w> TypeFields<'a, 'w> {
         Ok((self.world.canonical_field)(declaration, "schema"))
     }
 
-    fn declared(&self, declaration: &Value, path: &str) -> Result<Named, TypeFieldUnread> {
+    fn declared(&self, declaration: &'a Value) -> Result<Named<'a>, TypeFieldUnread> {
         Ok(match self.declared_shape(declaration)? {
-            Some(own) => Named::Declared { path: path.to_string(), own, extends: (self.world.canonical_field)(declaration, "extends") },
+            Some(own) => Named::Declared { declaration, own, extends: (self.world.canonical_field)(declaration, "extends") },
             None => Named::None,
         })
     }
 
     /// What a name nothing here declares names: nothing, or not read while a declaration left whole
     /// may declare it.
-    fn missing(&self, name: &str) -> Result<Named, TypeFieldUnread> {
+    fn missing(&self, name: &str) -> Result<Named<'a>, TypeFieldUnread> {
         (self.world.undrawn)(name).map_or(Ok(Named::None), |why| Err(TypeFieldUnread::UndrawnNames(why)))
     }
 
     /// The first shape of `candidates`.
-    fn first_shape(&self, candidates: Vec<&'a Value>, path: &str) -> Result<Named, TypeFieldUnread> {
+    fn first_shape(&self, candidates: Vec<&'a Value>) -> Result<Named<'a>, TypeFieldUnread> {
         for candidate in candidates {
             count_walk_steps(1);
-            match self.declared(candidate, path)? {
+            match self.declared(candidate)? {
                 Named::None => {}
                 found => return Ok(found),
             }
@@ -253,11 +253,11 @@ impl<'a, 'w> TypeFields<'a, 'w> {
         Ok(Named::None)
     }
 
-    fn by_name(&self, name: &str, within: Option<&ScopeSite>) -> Result<Named, TypeFieldUnread> {
+    fn by_name(&self, name: &str, within: Option<&ScopeSite>) -> Result<Named<'a>, TypeFieldUnread> {
         let names = self.declarations.names();
         match names.scope_member(name, within) {
-            Some(member) => self.declared(member, name),
-            None => match self.first_shape(names.declarations_of(name), name)? {
+            Some(member) => self.declared(member),
+            None => match self.first_shape(names.declarations_of(name))? {
                 Named::None => self.missing(name),
                 found => Ok(found),
             },
@@ -265,7 +265,7 @@ impl<'a, 'w> TypeFields<'a, 'w> {
     }
 
     /// What `value` names or holds, a name read inside `within`.
-    fn named(&self, value: &Value, within: Option<&ScopeSite>) -> Result<Named, TypeFieldUnread> {
+    fn named(&self, value: &Value, within: Option<&ScopeSite>) -> Result<Named<'a>, TypeFieldUnread> {
         if !truthy(Some(value)) {
             return Ok(Named::None);
         }
@@ -287,7 +287,7 @@ impl<'a, 'w> TypeFields<'a, 'w> {
         if let Some(name) = written {
             if reference_binding_of(value).is_some() {
                 let bound = bound_declaration(value, self.declarations);
-                return bound.map_or_else(|| self.missing(name), |bound| self.declared(bound, name));
+                return bound.map_or_else(|| self.missing(name), |bound| self.declared(bound));
             }
             // It names its scope's member first, whatever module-level id stands beside it.
             let local = value.get("alias").is_none_or(|alias| alias == "Self");
@@ -299,7 +299,7 @@ impl<'a, 'w> TypeFields<'a, 'w> {
         if let Some((id, (module, name))) = id.and_then(|id| Some((id, parse_canonical_type_schema_id(id)?))) {
             let owned = |m: &&Value| m.pointer("/metadata/module").and_then(Value::as_str) == Some(module);
             let declared = names.declarations_of(name).into_iter().filter(owned).collect();
-            return Ok(match self.first_shape(declared, id)? {
+            return Ok(match self.first_shape(declared)? {
                 Named::None => match self.declarations.shapes().and_then(|shapes| shapes(id)) {
                     Some(registered) => Named::Inline { own: registered.clone(), extends: None },
                     None => self.missing(name)?,
@@ -328,30 +328,34 @@ impl<'a, 'w> TypeFields<'a, 'w> {
 
     fn folded(&self, value: &Value, within: Option<&ScopeSite>) -> Result<Option<Value>, TypeFieldUnread> {
         let mut shapes: Vec<Extending> = Vec::new();
+        // What each name and id met names, and each declaration's shape.
         let mut by_path: HashMap<String, Option<usize>> = HashMap::new();
+        let mut by_declaration: HashMap<*const Value, usize> = HashMap::new();
         let mut enter = |shapes: &mut Vec<Extending>, value: &Value| -> Result<Option<usize>, TypeFieldUnread> {
             count_walk_steps(1);
-            // A name or an id met before is what it was.
             let path = value.as_str().or_else(|| value.get("$ref")?.as_str().filter(|_| !is_resolved_reference(value)));
             if let Some(known) = path.and_then(|path| by_path.get(path)) {
                 return Ok(*known);
             }
-            let (own, extends, path) = match self.named(value, within)? {
-                Named::Declared { path, own, extends } => (own, extends, Some(path)),
-                Named::Inline { own, extends } => (own, extends, None),
-                Named::None => {
-                    by_path.extend(path.map(|path| (path.to_string(), None)));
-                    return Ok(None);
+            let next = shapes.len();
+            let (at, held) = match self.named(value, within)? {
+                Named::Declared { declaration, own, extends } => {
+                    let at = *by_declaration.entry(declaration).or_insert(next);
+                    (Some(at), Some((own, extends)).filter(|_| at == next))
                 }
+                Named::Inline { own, extends } => (Some(next), Some((own, extends))),
+                Named::None => (None, None),
             };
-            let written = match extends {
-                Some(Value::Array(parents)) => parents,
-                Some(single) if truthy(Some(&single)) => vec![single],
-                _ => Vec::new(),
-            };
-            shapes.push(Extending { own, written, parents: Vec::new() });
-            by_path.extend(path.map(|path| (path, Some(shapes.len() - 1))));
-            Ok(Some(shapes.len() - 1))
+            if let Some((own, extends)) = held {
+                let written = match extends {
+                    Some(Value::Array(parents)) => parents,
+                    Some(single) if truthy(Some(&single)) => vec![single],
+                    _ => Vec::new(),
+                };
+                shapes.push(Extending { own, written, parents: Vec::new() });
+            }
+            by_path.extend(path.map(|path| (path.to_string(), at)));
+            Ok(at)
         };
         if enter(&mut shapes, value)?.is_none() {
             return Ok(None);
@@ -493,6 +497,23 @@ mod tests {
         };
         assert_eq!(folded(json!("A")), json!(["AcmeB", "AcmeA"]));
         assert_eq!(folded(json!({ "kind": "Telo.JsonSchema", "extends": "B", "schema": { "required": ["own"] } })), json!(["AcmeA", "AcmeB", "own"]));
+    }
+
+    /// A shape is known by its declaration, in whichever spelling a parent names it.
+    #[test]
+    fn a_shape_enters_a_cycle_once_however_it_is_named() {
+        let titled = |name: &str, extends: Value| json!({ "kind": "Telo.JsonSchema", "metadata": { "name": name, "module": "Acme" }, "extends": extends, "schema": { "allOf": [name] } });
+        let id = json!({ "$ref": "telo:Acme/A" });
+        let bound = json!({ "__ref": true, "kind": "Telo.JsonSchema", "name": "A", "bound": { "module": "Acme" } });
+        for back in [&id, &bound] {
+            let declarations = [titled("A", json!(["B"])), titled("B", json!([back]))];
+            for start in [&json!("A"), &id, &bound] {
+                match resolved(&declarations, start) {
+                    TypeField::Shape(schema) => assert_eq!(schema["allOf"], json!(["B", "A"]), "{start} through {back}"),
+                    other => panic!("{other:?}"),
+                }
+            }
+        }
     }
 
     /// A shape its kind derives (3d-17) is not read, where a declaration of another role holds none.

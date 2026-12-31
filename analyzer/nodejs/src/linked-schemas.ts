@@ -46,8 +46,8 @@ import { refSentinelTarget } from "./ref-sentinel-target.js";
 import { withCanonicalAnnotationKinds } from "./resolve-schema-ref-kinds.js";
 import { navigateJsonPointer } from "./schema-compat.js";
 import { readSchemaFrom } from "./schema-from-sites.js";
-import { schemaReferenceParts } from "./schema-reference.js";
-import { foldTypeExtends } from "./type-field-schema.js";
+import { schemaReferenceParts, walkDepthFirst } from "./schema-reference.js";
+import { extendingFold, foldTypeExtends, writtenParents } from "./type-field-schema.js";
 
 type Schema = Record<string, any>;
 
@@ -84,6 +84,14 @@ interface LinkedTarget {
 interface LinkedDocument {
   readonly schema: Schema;
   readonly targets: ReadonlyMap<string, LinkedTarget>;
+}
+
+/** A named shape as it is written, linked: its own schema, what that names, and the
+ *  shapes its `extends` names — read once a document first folds them. */
+interface LinkedShape {
+  readonly schema: Schema | undefined;
+  readonly targets: ReadonlyMap<string, LinkedTarget>;
+  parents?: readonly LinkedTarget[];
 }
 
 const LINKED_KEY = "telo-linked:";
@@ -184,6 +192,12 @@ export class SchemaLinker {
   private readonly targets = new Map<string, LinkedTarget | null>();
   private readonly takenKeys = new Set<string>();
   private readonly documents = new Map<string, LinkedDocument>();
+  private readonly shapes = new Map<LinkedTarget, LinkedShape>();
+  private readonly folded = extendingFold<LinkedTarget>({
+    identityOf: (target) => target,
+    parentsOf: (target) => this.shapeOf(target).parents ?? [],
+    schemaOf: (target) => this.shapeOf(target).schema,
+  });
   /** Each kind document's copy whose own schema is linked, with what it names. */
   private readonly kinds = new Map<string, ResourceDefinition>();
   private readonly kindTargets = new WeakMap<object, ReadonlyMap<string, LinkedTarget>>();
@@ -255,19 +269,13 @@ export class SchemaLinker {
   }
 
   /** The instance `name` of `module`, or the one it re-exports under that name. */
-  private instance(
-    name: string,
-    module: SchemaModule,
-    seen: ReadonlySet<string> = new Set(),
-  ): { document: Schema; module: SchemaModule } | undefined {
-    const document = module.declaration(name);
-    if (document) return { document: document as Schema, module };
-    if (seen.has(module.id)) return undefined;
-    for (const entry of module.exportedResources ?? []) {
-      const dot = entry.indexOf(".");
-      if (dot === -1 || entry.slice(dot + 1) !== name) continue;
-      const owner = module.imports.get(entry.slice(0, dot));
-      if (owner) return this.instance(name, owner, new Set(seen).add(module.id));
+  private instance(name: string, module: SchemaModule): { document: Schema; module: SchemaModule } | undefined {
+    const seen = new Set<string>();
+    for (let at: SchemaModule | undefined = module; at; at = reexportedFrom(name, at)) {
+      const document = at.declaration(name);
+      if (document) return { document: document as Schema, module: at };
+      if (seen.has(at.id)) return undefined;
+      seen.add(at.id);
     }
     return undefined;
   }
@@ -288,7 +296,12 @@ export class SchemaLinker {
     if (!schema) return undefined;
     const targets = new Map<string, LinkedTarget>();
     const own = this.externalized(schema, module, true, targets) as Schema;
-    const folded = inline ? this.foldedShape(own, value.extends, module, targets, new Set()) : own;
+    const folded = inline
+      ? foldTypeExtends(own, value.extends, (parent) => {
+          const target = this.shapeParent(parent, module);
+          return target && this.foldedShape(target, targets);
+        })
+      : own;
     return { ref: "#", document: { ...folded, $defs: { ...folded.$defs, ...this.hoisted(targets) } } };
   }
 
@@ -353,10 +366,7 @@ export class SchemaLinker {
       document = { schema: relocated(kind.schema, target), targets: kind.targets };
     } else {
       const targets = new Map<string, LinkedTarget>();
-      const written = declaration as Schema;
-      const own = this.externalized(written.schema, target.module, true, targets) as Schema;
-      const schema = this.foldedShape(own, written.extends, target.module, targets, new Set([target.key]));
-      document = { schema: relocated(schema, target), targets };
+      document = { schema: relocated(this.foldedShape(target, targets) as Schema, target), targets };
     }
     this.documents.set(target.key, document);
     return document;
@@ -382,25 +392,48 @@ export class SchemaLinker {
     return { schema, targets };
   }
 
-  private foldedShape(
-    own: Schema,
-    parents: unknown,
-    module: SchemaModule,
-    targets: Map<string, LinkedTarget>,
-    open: ReadonlySet<string>,
-  ): Schema {
-    return foldTypeExtends(own, parents, (parent) => {
-      const target = typeof parent === "string" ? this.shapeParent(parent, module) : undefined;
-      if (!target || open.has(target.key)) return undefined;
-      const declaration = target.module.declaration(target.name) as Schema;
-      const schema = this.externalized(declaration.schema, target.module, true, targets) as Schema;
-      return this.foldedShape(schema, declaration.extends, target.module, targets, new Set(open).add(target.key));
+  /** The shape `target` with its parents folded, `targets` gaining what its own and
+   *  its parents' schemas name. */
+  private foldedShape(target: LinkedTarget, targets: Map<string, LinkedTarget>): Schema | undefined {
+    const met = new Set<LinkedTarget>();
+    const linker = this;
+    walkDepthFirst<{ node: LinkedTarget }>({ node: target }, function* ({ node }) {
+      if (met.has(node)) return;
+      met.add(node);
+      const shape = linker.shapeOf(node);
+      for (const [key, named] of shape.targets) targets.set(key, named);
+      if (shape.parents) {
+        for (const parent of shape.parents) yield { node: parent };
+        return;
+      }
+      // A target takes its key when first named, so one parent is read whole before the next is named.
+      const parents: LinkedTarget[] = [];
+      for (const written of writtenParents((node.module.declaration(node.name) as Schema).extends)) {
+        const parent = linker.shapeParent(written, node.module);
+        if (!parent) continue;
+        parents.push(parent);
+        yield { node: parent };
+      }
+      shape.parents = parents;
     });
+    return this.folded(target);
+  }
+
+  private shapeOf(target: LinkedTarget): LinkedShape {
+    let shape = this.shapes.get(target);
+    if (!shape) {
+      const targets = new Map<string, LinkedTarget>();
+      const declaration = target.module.declaration(target.name) as Schema;
+      const schema = this.externalized(declaration.schema, target.module, true, targets) as Schema | undefined;
+      this.shapes.set(target, (shape = { schema, targets }));
+    }
+    return shape;
   }
 
   /** A shape's `extends` entry: `<Module>.<Name>`, or the declaring module's own
    *  name, else the one shape of that name any module it reaches declares. */
-  private shapeParent(parent: string, module: SchemaModule): LinkedTarget | undefined {
+  private shapeParent(parent: unknown, module: SchemaModule): LinkedTarget | undefined {
+    if (typeof parent !== "string") return undefined;
     const dot = parent.indexOf(".");
     if (dot !== -1) {
       const owner = this.moduleNamed(parent.slice(0, dot), module);
@@ -585,6 +618,17 @@ export class SchemaLinker {
       }
     }
   }
+}
+
+/** The module `module` re-exports the instance `name` from. */
+function reexportedFrom(name: string, module: SchemaModule): SchemaModule | undefined {
+  for (const entry of module.exportedResources ?? []) {
+    const dot = entry.indexOf(".");
+    if (dot === -1 || entry.slice(dot + 1) !== name) continue;
+    const owner = module.imports.get(entry.slice(0, dot));
+    if (owner) return owner;
+  }
+  return undefined;
 }
 
 /** `schema` as it reads once hoisted as `target`: its own local pointers start

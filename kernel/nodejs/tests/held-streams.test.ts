@@ -163,6 +163,22 @@ describe("a walk for held streams", () => {
     expect(visited).toHaveLength(1);
   });
 
+  it.each([
+    ["33 references away", 32, 33, [{ type: "integer" }]],
+    ["no reference ends in", 2, 1, [undefined]],
+  ])("reads the item type a stream declares %s", (_where, links, last, expected) => {
+    const shapes = new Map<string, Record<string, unknown>>();
+    for (let i = 1; i <= links; i++) shapes.set(`telo:Acme/S${i}`, { $ref: `telo:Acme/S${i === links ? last : i + 1}` });
+    shapes.set("telo:Acme/S33", { "x-telo-type": { name: "Telo.Stream", of: { type: "integer" } } });
+    const guide = { schema: { type: "object", properties: { output: { $ref: "telo:Acme/S1" } } }, resolveRef: (id: string) => shapes.get(id) };
+    const items: unknown[] = [];
+    replaceStreams({ output: counted([1]).stream }, guide, (stream, _held, itemGuide) => {
+      items.push(itemGuide?.schema);
+      return stream;
+    });
+    expect(items).toEqual(expected);
+  });
+
   it("enters an open contract and finds a stream at an undeclared path", () => {
     const schema = { type: "object", additionalProperties: true };
     const visited: unknown[] = [];

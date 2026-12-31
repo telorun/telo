@@ -7,5 +7,9 @@ import { configDefaults, defineConfig } from "vitest/config";
  */
 export default defineConfig({
   resolve: { conditions: ["source"] },
-  test: { exclude: [...configDefaults.exclude, "**/*.corpus.test.ts"] },
+  test: {
+    // A process has the call stack a host's main thread has, which the deep-chain tests are about; a worker thread's is its own.
+    pool: "forks",
+    exclude: [...configDefaults.exclude, "**/*.corpus.test.ts"],
+  },
 });

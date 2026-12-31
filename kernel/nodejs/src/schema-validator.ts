@@ -1,5 +1,6 @@
 import { DataValidator, isCompiledValue, NOOP_LOGGER, RuntimeError, TypeRule, type Logger } from "@telorun/sdk";
 import type { ValidateFunction } from "ajv";
+import * as AjvResolve from "ajv/dist/compile/resolve.js";
 import standaloneCodeMod from "ajv/dist/standalone/index.js";
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
@@ -11,11 +12,14 @@ import {
   ARRAY_APPLICATOR_KEYWORDS_VERSION,
   assertValueDepth,
   createAjv,
+  isHoistedFragmentDefKey,
+  isValidationOverflow,
   judgeSchemaFindings,
   ManifestRootSchema,
   SCHEMA_REFERENCE_COMPILE_VERSION,
   type SchemaAjv,
   schemaIssues,
+  schemaNestingExceededMessage,
   SchemaNodeValidator,
   schemaWithTagsAsText,
   TELO_FORMATS,
@@ -25,6 +29,7 @@ import {
   type OwnValuePositions,
   type SchemaNodeFindings,
   type TeloFormatEntry,
+  VALIDATION_UNFINISHED,
   valueTypeDefaultFiller,
   schemaIfJudgement,
   withReachedFragmentDefs,
@@ -80,6 +85,20 @@ export class SchemaValidationError extends RuntimeError {
     super("ERR_RESOURCE_SCHEMA_VALIDATION_FAILED", message);
   }
 }
+
+/** `run`, which validates `place` of the declaration `label` names: where that nests
+ *  past the engine's stack, a refusal saying so, since no value was judged. It carries
+ *  a diagnostic, so a dispatch it leaves keeps its code. */
+export function orNestingExceeded<T>(label: () => string, place: string, run: () => T): T {
+  try {
+    return run();
+  } catch (error) {
+    if (!isValidationOverflow(error)) throw error;
+    const code = "ERR_SCHEMA_NESTING_EXCEEDED";
+    const message = schemaNestingExceededMessage(label(), place, VALIDATION_UNFINISHED);
+    throw new RuntimeError(code, message, [{ code, message }]);
+  }
+}
 import {
   isTaggedSentinel,
 } from "@telorun/templating";
@@ -115,6 +134,7 @@ function registerOnce(ajv: SchemaAjv, name: string, schema: object): void {
 // rewrites it. Normalise once.
 const standaloneCode: (...args: any[]) => string =
   (standaloneCodeMod as any).default ?? (standaloneCodeMod as any);
+const { getFullPath, normalizeId, resolveUrl } = ((AjvResolve as any).default ?? AjvResolve) as typeof AjvResolve;
 
 /** How a standalone-compiled validator, read back off disk, gets the
  *  `ajv/dist/runtime/...`, `ajv-formats/...` and `@telorun/sdk` modules it names
@@ -168,10 +188,12 @@ const VALUE_TYPE_DIGEST = createHash("sha256")
 export function formatVocabularyDigest(entries: readonly TeloFormatEntry[]): string {
   return createHash("sha256").update(JSON.stringify(entries)).digest("hex").slice(0, 16);
 }
+/** What the cache key is taken over. Bump it with any change to that. */
+const CACHE_KEY_VERSION = 2;
 export const VALIDATOR_RUNTIME_TAG =
   `ajv@${AJV_VERSION}+ajv-formats@${AJV_FORMATS_VERSION}+re2js@${RE2JS_VERSION}+value-types@${VALUE_TYPE_DIGEST}` +
   `+formats@${formatVocabularyDigest([...TELO_FORMATS.values()])}` +
-  `+references@${SCHEMA_REFERENCE_COMPILE_VERSION}+array-keywords@${ARRAY_APPLICATOR_KEYWORDS_VERSION}`;
+  `+cache-key@${CACHE_KEY_VERSION}+references@${SCHEMA_REFERENCE_COMPILE_VERSION}+array-keywords@${ARRAY_APPLICATOR_KEYWORDS_VERSION}`;
 
 /** Whether a compiled validator may be persisted or read back at all. */
 function validatorCacheKeyable(report: (message: string) => void): boolean {
@@ -266,6 +288,53 @@ function stripTeloAnnotations(value: unknown, nameKeyed = false): unknown {
   return out;
 }
 
+const documentDigests = new WeakMap<object, string>();
+
+/** The digest of a registered document's text, taken once however many keys name it. */
+function documentDigest(document: object): string {
+  let digest = documentDigests.get(document);
+  if (digest === undefined) {
+    digest = createHash("sha256").update(JSON.stringify(document)).digest("hex");
+    documentDigests.set(document, digest);
+  }
+  return digest;
+}
+
+/** The names of the documents `document` itself references, each once. */
+function referencedNames(document: object): Set<string> {
+  const names = new Set<string>();
+  const pending = [document];
+  while (pending.length > 0) {
+    for (const [key, value] of Object.entries(pending.pop()!)) {
+      if (value && typeof value === "object") pending.push(value);
+      else if (key !== "$ref" || typeof value !== "string") continue;
+      else if (!value.startsWith("#")) names.add(value.split("#")[0]!);
+    }
+  }
+  names.delete("");
+  return names;
+}
+
+/** Every document `schema` reaches by `$ref`, by the name it is reached under;
+ *  `documentOf` answers one, asked once per name. A question costs what its schema
+ *  reaches, so compiling each of n chained shapes walks n reaches. */
+function reachedDocuments(schema: object, documentOf: (name: string) => object | undefined): Map<string, object> {
+  const reached = new Map<string, object>();
+  const asked = new Set<string>();
+  const pending = [schema];
+  while (pending.length > 0) {
+    for (const name of referencedNames(pending.pop()!)) {
+      if (asked.has(name)) continue;
+      asked.add(name);
+      const document = documentOf(name);
+      if (!document) continue;
+      reached.set(name, document);
+      pending.push(document);
+    }
+  }
+  return reached;
+}
+
 /** A compiled validator whose depth count may take the positions of values
  *  validated on their own. */
 interface CountedValidator extends DataValidator {
@@ -305,6 +374,11 @@ export class SchemaValidator {
   /** Route cache diagnostics through the kernel's logger. */
   setLogger(log: Logger): void {
     this.log = log;
+  }
+
+  /** Where they go, for whoever compiles through this validator for its cache alone. */
+  get logger(): Logger {
+    return this.log;
   }
 
   /** The `standalone` mirror the cache is written from: it adopts each schema a
@@ -409,12 +483,62 @@ export class SchemaValidator {
     if (!base) return this.rawSchemas.get(name);
     const own = base.shapes(name);
     if (!own) return base.parent.rawSchema(name);
-    let adopted = base.adopted.get(own);
-    if (!adopted) {
-      adopted = withReachedFragmentDefs(own as Record<string, any>, (id) => this.rawSchema(id) as Record<string, any> | undefined);
-      base.adopted.set(own, adopted);
+    if (!base.adopted.has(own)) this.adoptShapes(own, own);
+    return base.adopted.get(own);
+  }
+
+  /**
+   * Adopts every shape of this derived validator's own that `schema` reaches, `own`
+   * among them: each carries the hoisted fragments of all it reaches, as
+   * `withReachedFragmentDefs` answers it. They are read from the documents holding
+   * them back to what refers there, so shapes leading to one another are answered
+   * together and each document is read once.
+   */
+  private adoptShapes(schema: object, own?: object): void {
+    const { parent, shapes, adopted } = this.base!;
+    const adopting = new Set(own ? [own] : []);
+    /** The documents reached, each with those referring to it. */
+    const referrers = new Map<object, object[]>([[schema, []]]);
+    const complete = new Set<object>();
+    const named = new Map<string, object | undefined>();
+    const documentOf = (name: string): object | undefined => {
+      const shape = shapes(name);
+      if (!shape) return parent.rawSchema(name);
+      const known = adopted.get(shape);
+      (known ? complete : adopting).add(known ?? shape);
+      return known ?? shape;
+    };
+    for (const document of referrers.keys()) {
+      if (complete.has(document)) continue;
+      for (const name of referencedNames(document)) {
+        if (!named.has(name)) named.set(name, documentOf(name));
+        const target = named.get(name);
+        if (!target) continue;
+        const known = referrers.get(target);
+        if (known) known.push(document);
+        else referrers.set(target, [document]);
+      }
     }
-    return adopted;
+    const carried = new Map<object, Map<string, unknown>>();
+    for (const document of referrers.keys()) {
+      for (const [key, body] of Object.entries((document as { $defs?: object }).$defs ?? {})) {
+        if (!isHoistedFragmentDefKey(key)) continue;
+        const pending = [document];
+        while (pending.length > 0) {
+          const at = pending.pop()!;
+          let holds = carried.get(at);
+          if (!holds) carried.set(at, (holds = new Map()));
+          if (holds.has(key)) continue;
+          holds.set(key, body);
+          for (const referrer of referrers.get(at)!) pending.push(referrer);
+        }
+      }
+    }
+    for (const shape of adopting) {
+      const $defs = (shape as { $defs?: object }).$defs ?? {};
+      const added = [...(carried.get(shape) ?? [])].filter(([key]) => !Object.hasOwn($defs, key));
+      adopted.set(shape, added.length === 0 ? shape : { ...shape, $defs: { ...$defs, ...Object.fromEntries(added) } });
+    }
   }
 
   /** Whether `schema` reaches, by `$ref`, a shape this derived validator
@@ -424,22 +548,12 @@ export class SchemaValidator {
     if (!base) return false;
     const known = this.reachesOwnMemo.get(schema);
     if (known !== undefined) return known;
-    const seen = new Set<string>();
-    const visit = (node: unknown): boolean => {
-      if (Array.isArray(node)) return node.some(visit);
-      if (!node || typeof node !== "object") return false;
-      for (const [key, value] of Object.entries(node)) {
-        if (key === "$ref" && typeof value === "string") {
-          const name = value.split("#")[0];
-          if (!name || seen.has(name)) continue;
-          seen.add(name);
-          if (base.shapes(name)) return true;
-          if (visit(this.rawSchema(name))) return true;
-        } else if (visit(value)) return true;
-      }
-      return false;
-    };
-    const reaches = visit(schema);
+    let reaches = false;
+    reachedDocuments(schema, (name) => {
+      reaches ||= base.shapes(name) !== undefined;
+      // Once one is met, nothing further is read.
+      return reaches ? undefined : base.parent.rawSchema(name);
+    });
     this.reachesOwnMemo.set(schema, reaches);
     return reaches;
   }
@@ -551,19 +665,54 @@ export class SchemaValidator {
     return this.rawSchema(name);
   }
 
-  /** `schema` compiled on a mirror of the primary instance, a reference only
-   *  the primary holds adopted from it first. */
+  /** `schema` compiled once on a mirror of the primary instance, every document it
+   *  reaches adopted from it first. A reference the primary does not hold either is
+   *  AJV's to refuse. */
   private compileOnMirror(mirror: SchemaAjv, schema: object): ValidateFunction {
-    const adopted = new Set<string>();
-    for (;;) {
+    this.adoptOnMirror(mirror, schema);
+    return mirror.compile(schema) as ValidateFunction;
+  }
+
+  /** Holds on `mirror` every document `schema` reaches, a reference read from the base
+   *  AJV reads it from. One the mirror holds is still walked: what it reaches may have
+   *  been registered since. */
+  private adoptOnMirror(mirror: SchemaAjv, schema: object): void {
+    const { opts, schemas, refs } = mirror as unknown as {
+      opts: { uriResolver: Parameters<typeof resolveUrl>[0] };
+      schemas: Record<string, unknown>;
+      refs: Record<string, unknown>;
+    };
+    const resolved = (baseId: string, ref: string): string | undefined => {
       try {
-        return mirror.compile(schema) as ValidateFunction;
-      } catch (error) {
-        const missing = (error as { missingSchema?: unknown } | null)?.missingSchema;
-        const holder = typeof missing === "string" && !adopted.has(missing) ? this.primaryHolder(missing) : undefined;
-        if (!holder) throw error;
-        adopted.add(missing as string);
-        mirror.addSchema(holder.document, holder.name, undefined, false);
+        return resolveUrl(opts.uriResolver, baseId, ref);
+      } catch {
+        // No url is read from it: AJV raises why, should it meet it.
+        return undefined;
+      }
+    };
+    const asked = new Set<string>([""]);
+    const walked = new Set<object>([schema]);
+    const pending: { readonly node: object; readonly outer: string }[] = [{ node: schema, outer: "" }];
+    while (pending.length > 0) {
+      const { node, outer } = pending.pop()!;
+      const { $id } = node as { $id?: unknown };
+      const baseId = typeof $id === "string" ? normalizeId(resolved(outer, $id) ?? outer) : outer;
+      for (const [key, value] of Object.entries(node)) {
+        if (value && typeof value === "object") {
+          pending.push({ node: value, outer: baseId });
+          continue;
+        }
+        const url = key === "$ref" && typeof value === "string" ? resolved(baseId, value) : undefined;
+        if (url === undefined) continue;
+        const id = normalizeId(getFullPath(opts.uriResolver, url));
+        if (asked.has(id)) continue;
+        asked.add(id);
+        const holder = this.primaryHolder(id);
+        if (!holder || walked.has(holder.document)) continue;
+        const { name, document } = holder;
+        walked.add(document);
+        if (!schemas[name] && !refs[name]) mirror.addSchema(document, name, undefined, false);
+        pending.push({ node: document, outer: name });
       }
     }
   }
@@ -657,6 +806,8 @@ export class SchemaValidator {
       if (cached) return cached;
     }
 
+    // Asked together, so what they share is walked once for all of them.
+    if (this.base) this.adoptShapes(schema);
     const sanitized = this.canonicalSchema(schema);
     const referenced = this.referencedSchemas(sanitized);
     // A derived validator registers what it reaches as it first compiles it.
@@ -672,7 +823,7 @@ export class SchemaValidator {
           // Keyed by the content compiled: an entry keyed by a later
           // registration's content is never read.
           references: "compiled",
-          referenced,
+          referenced: referenced.map(([name, document]) => [name, documentDigest(document)]),
         }),
       )
       .digest("hex")
@@ -757,25 +908,10 @@ export class SchemaValidator {
    *  content and not only the reference's text — the content the instance
    *  compiles against, which keeps the first of two registrations under one id. */
   private referencedSchemas(schema: object): [string, object][] {
-    const reached = new Map<string, object>();
-    const visit = (node: unknown): void => {
-      if (Array.isArray(node)) return node.forEach(visit);
-      if (!node || typeof node !== "object") return;
-      for (const [key, value] of Object.entries(node)) {
-        if (key === "$ref" && typeof value === "string") {
-          const name = value.split("#")[0];
-          const raw = name ? this.rawSchema(name) : undefined;
-          const target = raw && (this.registeredDocument(name) ?? raw);
-          if (target && !reached.has(name)) {
-            reached.set(name, target);
-            visit(target);
-          }
-        } else {
-          visit(value);
-        }
-      }
-    };
-    visit(schema);
+    const reached = reachedDocuments(schema, (name) => {
+      const raw = this.rawSchema(name);
+      return raw && (this.registeredDocument(name) ?? raw);
+    });
     return [...reached].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   }
 

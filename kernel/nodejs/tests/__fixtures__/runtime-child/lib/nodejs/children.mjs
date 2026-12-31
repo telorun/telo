@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, renameSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
 // Spins on the thread until its marker file exists, looking for it every 50 ms: a
@@ -318,7 +318,9 @@ export const checkThenHold = {
     return {
       async run() {
         const result = await ctx.runtime.check(resource.source, isolationOf(resource));
-        writeFileSync(resource.resultFile, JSON.stringify({ pid: process.pid, result }));
+        // Whoever waits for the file reads it once it exists, so it appears whole.
+        writeFileSync(`${resource.resultFile}.partial`, JSON.stringify({ pid: process.pid, result }));
+        renameSync(`${resource.resultFile}.partial`, resource.resultFile);
         return ctx.effect("kernel hold", async () => ({ result: undefined, inverse: ctx.acquireHold("check holder") }));
       },
     };

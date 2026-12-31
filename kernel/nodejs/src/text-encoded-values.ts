@@ -26,40 +26,53 @@ interface Node {
 }
 
 export function readTextEncoded(value: unknown, schema: Schema, lookup: TextShapeLookup): unknown {
-  return read(value, [{ schema, root: schema }], lookup, new Set());
+  return read(value, [{ schema, root: schema }], lookup);
 }
 
-function read(value: unknown, nodes: readonly Node[], lookup: TextShapeLookup, entered: Set<Schema>): unknown {
-  const parts = nodes.flatMap((node) => conjuncts(node, lookup, entered));
+function read(value: unknown, nodes: readonly Node[], lookup: TextShapeLookup): unknown {
+  const parts = conjuncts(nodes, lookup);
   let current = value;
   for (const part of parts) current = coerce(current, part.schema);
   if (Array.isArray(current)) {
-    return current.map((item, index) => read(item, parts.flatMap((part) => itemNodes(part, index)), lookup, new Set()));
+    return current.map((item, index) => read(item, parts.flatMap((part) => itemNodes(part, index)), lookup));
   }
   if (current !== null && typeof current === "object") {
     const out: Record<string, unknown> = {};
     for (const key of Object.keys(current)) {
       const member = (current as Record<string, unknown>)[key];
-      out[key] = read(member, parts.flatMap((part) => memberNodes(part, key)), lookup, new Set());
+      out[key] = read(member, parts.flatMap((part) => memberNodes(part, key)), lookup);
     }
     return out;
   }
   return current;
 }
 
-/** A node as the conjunction it is: itself, its `$ref` target and its `allOf`
- *  members, and of a union the first branch whose type reads the value. */
-function conjuncts(node: Node, lookup: TextShapeLookup, entered: Set<Schema>): Node[] {
-  const { schema } = node;
-  if (!schema || typeof schema !== "object" || entered.has(schema)) return [];
-  entered.add(schema);
-  const out: Node[] = [node];
-  if (typeof schema.$ref === "string") {
-    const target = resolveRef(schema.$ref, node.root, lookup);
-    if (target) out.push(...conjuncts(target, lookup, entered));
-  }
-  if (Array.isArray(schema.allOf)) {
-    for (const part of schema.allOf) out.push(...conjuncts({ schema: part, root: node.root }, lookup, entered));
+/** Whether a schema is the conjunction of itself alone. */
+const standsAlone = (schema: Schema): boolean => typeof schema.$ref !== "string" && !Array.isArray(schema.allOf);
+
+/** Each of `nodes` as the conjunction it is: itself, then all its `$ref` target is, then
+ *  all each `allOf` member is, one schema once. Read for every value of a request, so a
+ *  single node standing alone is answered as given. */
+function conjuncts(nodes: readonly Node[], lookup: TextShapeLookup): readonly Node[] {
+  if (nodes.length === 0 || (nodes.length === 1 && standsAlone(nodes[0]!.schema))) return nodes;
+  const out: Node[] = [];
+  const entered = new Set<Schema>();
+  /** What is still to read, the next last. */
+  const pending = [...nodes].reverse();
+  while (pending.length > 0) {
+    const node = pending.pop()!;
+    const { schema, root } = node;
+    if (!schema || typeof schema !== "object" || entered.has(schema)) continue;
+    entered.add(schema);
+    out.push(node);
+    if (standsAlone(schema)) continue;
+    if (Array.isArray(schema.allOf)) {
+      for (let i = schema.allOf.length - 1; i >= 0; i--) pending.push({ schema: schema.allOf[i], root });
+    }
+    if (typeof schema.$ref === "string") {
+      const target = resolveRef(schema.$ref, root, lookup);
+      if (target) pending.push(target);
+    }
   }
   return out;
 }

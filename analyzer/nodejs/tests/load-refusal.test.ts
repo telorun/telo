@@ -1,12 +1,13 @@
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { RuntimeError } from "@telorun/sdk";
 import { describe, expect, it } from "vitest";
 import { AnalysisRegistry } from "../src/analysis-registry.js";
 import { registerLoadedGraph, type RegisteredGraph } from "../src/graph-registration.js";
 import { StaticAnalyzer } from "../src/analyzer.js";
 import { ROOT } from "./configuration-corpus.js";
-import { loadRefusal } from "../src/load-refusal.js";
+import { entryFailureRefusal, loadRefusal } from "../src/load-refusal.js";
 import { Loader } from "../src/manifest-loader.js";
 import { ManifestSourceFailure } from "../src/sources/source-failure.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic, type ManifestSource } from "../src/types.js";
@@ -25,6 +26,19 @@ function memorySource(files: Record<string, string>): ManifestSource {
     resolveRelative: (base: string, relative: string) => new URL(relative, `file://${base}`).pathname,
   };
 }
+
+/** The Rust rows are `entry_failure_refusal`'s in `analyzer/rust/src/load_refusal.rs`. */
+describe("entryFailureRefusal", () => {
+  const platformError = Object.assign(new Error("ENOENT: no such file or directory, open '/ws/telo.yaml'"), { code: "ENOENT" });
+  it.each([
+    ["a source failure", new ManifestSourceFailure("not-found", "file:///ws/telo.yaml", { cause: platformError }), "ERR_MANIFEST_READ_FAILED"],
+    ["a Telo runtime error, under its own code", new RuntimeError("ERR_EGRESS_DENIED", "egress to x.test is denied"), "ERR_EGRESS_DENIED"],
+    ["an error with a platform code, never that code", platformError, "ERR_MANIFEST_READ_FAILED"],
+    ["a plain error", new Error("No source found for: ftp://x.test/a"), "ERR_MANIFEST_READ_FAILED"],
+  ])("refuses %s in its own words, carrying nothing", (_, error, code) => {
+    expect(entryFailureRefusal(error)).toEqual({ code, message: error.message, carried: [] });
+  });
+});
 
 describe("loadRefusal", () => {
   it("raises an import failure whose error is no Telo runtime error under the diagnostic's code", async () => {

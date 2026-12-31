@@ -162,87 +162,122 @@ const SCALAR_TYPES = new Set(["string", "number", "integer", "boolean", "null"])
 /**
  * True when no value the schema admits can hold a stream: every object closed
  * (`additionalProperties: false`), every array's items so, and no stream type
- * anywhere. Anything the reading cannot decide counts as open.
+ * anywhere. Anything the reading cannot decide counts as open, a schema leading
+ * back to itself included.
  */
-export function holdsNoLiveValue(schema: unknown, guide: WalkGuide, visiting = new Set<object>()): boolean {
-  if (schema === false) return true;
-  if (!schema || typeof schema !== "object" || Array.isArray(schema)) return false;
-  const node = schema as Record<string, unknown>;
-  const memo = closedSchemas.get(node);
-  if (memo !== undefined) return memo;
-  if (visiting.has(node)) return false;
-  visiting.add(node);
-  const answer = decideClosed(node, guide, visiting);
-  visiting.delete(node);
-  closedSchemas.set(node, answer);
-  return answer;
+export function holdsNoLiveValue(schema: unknown, guide: WalkGuide): boolean {
+  const known = isSchemaNode(schema) ? closedSchemas.get(schema) : undefined;
+  if (known !== undefined) return known;
+  /** The nodes being read, each with the parts it needs closed and are not read yet. */
+  const reading: { readonly node: object; readonly parts: unknown[] }[] = [];
+  const places = new Map<object, number>();
+  /** One part that is not closed opens every node being read. Only the outermost
+   *  `count` are remembered: a node beneath the one a cycle closed on is read again
+   *  from itself, should it be asked. */
+  const opened = (count: number): false => {
+    for (const { node } of reading.slice(0, count)) closedSchemas.set(node, false);
+    return false;
+  };
+  let part = schema;
+  for (;;) {
+    if (isSchemaNode(part)) {
+      const closed = closedSchemas.get(part);
+      if (closed === false) return opened(reading.length);
+      if (closed === undefined) {
+        const place = places.get(part);
+        if (place !== undefined) return opened(place + 1);
+        const parts = closedWhen(part, guide);
+        places.set(part, reading.length);
+        reading.push({ node: part, parts: parts ?? [] });
+        if (!parts) return opened(reading.length);
+      }
+    } else if (part !== false) return opened(reading.length);
+    for (let last = reading.at(-1); last?.parts.length === 0; last = reading.at(-1)) {
+      closedSchemas.set(last.node, true);
+      reading.pop();
+    }
+    if (reading.length === 0) return true;
+    part = reading.at(-1)!.parts.pop();
+  }
 }
 
-function decideClosed(node: Record<string, unknown>, guide: WalkGuide, visiting: Set<object>): boolean {
+const isSchemaNode = (schema: unknown): schema is Record<string, unknown> =>
+  schema !== null && typeof schema === "object" && !Array.isArray(schema);
+
+/** The parts of `node` that must each be closed for it to be; undefined where it is
+ *  not, whatever they are. */
+function closedWhen(node: Record<string, unknown>, guide: WalkGuide): unknown[] | undefined {
   if (typeof node.$ref === "string") {
     const target = guide.resolveRef(node.$ref);
-    return target !== undefined && holdsNoLiveValue(target, guide, visiting);
+    return target && [target];
   }
-  if ("x-telo-stream" in node) return false;
+  if ("x-telo-stream" in node) return undefined;
   const typed = node["x-telo-type"];
   if (typed !== undefined) {
     const name = typeof typed === "string" ? typed : (typed as { name?: unknown } | null)?.name;
-    return name !== "Telo.Stream";
+    return name === "Telo.Stream" ? undefined : [];
   }
+  const parts: unknown[] = [];
   for (const key of ["anyOf", "oneOf", "allOf"] as const) {
     const branches = node[key];
     if (Array.isArray(branches)) {
-      if (!branches.every((branch) => holdsNoLiveValue(branch, guide, visiting))) return false;
-      if (node.type === undefined && node.properties === undefined) return true;
+      for (const branch of branches) parts.push(branch);
+      if (node.type === undefined && node.properties === undefined) return parts;
     }
   }
-  if ("not" in node || "if" in node || "patternProperties" in node || "dependencies" in node) return false;
-  if ("const" in node || Array.isArray(node.enum)) return true;
+  if ("not" in node || "if" in node || "patternProperties" in node || "dependencies" in node) return undefined;
+  if ("const" in node || Array.isArray(node.enum)) return parts;
   const types = Array.isArray(node.type) ? node.type : node.type === undefined ? [] : [node.type];
-  if (types.length > 0 && types.every((type) => SCALAR_TYPES.has(type as string))) return true;
+  if (types.length > 0 && types.every((type) => SCALAR_TYPES.has(type as string))) return parts;
   if (types.includes("object") || node.properties !== undefined) {
-    if (node.additionalProperties !== false) return false;
-    const properties = (node.properties ?? {}) as Record<string, unknown>;
-    if (!Object.values(properties).every((property) => holdsNoLiveValue(property, guide, visiting))) return false;
-    return types.every((type) => type === "object" || SCALAR_TYPES.has(type as string));
+    if (node.additionalProperties !== false) return undefined;
+    for (const property of Object.values(node.properties ?? {})) parts.push(property);
+    return types.every((type) => type === "object" || SCALAR_TYPES.has(type as string)) ? parts : undefined;
   }
   if (types.includes("array")) {
     const items = node.items;
     if (Array.isArray(items)) {
-      return node.additionalItems === false && items.every((item) => holdsNoLiveValue(item, guide, visiting));
+      if (node.additionalItems !== false) return undefined;
+      for (const item of items) parts.push(item);
+      return parts;
     }
-    if (!holdsNoLiveValue(items, guide, visiting)) return false;
-    return types.every((type) => type === "array" || SCALAR_TYPES.has(type as string));
+    parts.push(items);
+    return types.every((type) => type === "array" || SCALAR_TYPES.has(type as string)) ? parts : undefined;
   }
-  return false;
+  return undefined;
 }
 
+/** `schema` with every `$ref` it is followed to its end; undefined where one names
+ *  nothing or leads back to itself. */
 function resolved(schema: unknown, guide: WalkGuide): Record<string, unknown> | undefined {
   let node = schema;
-  for (let hops = 0; hops < 32 && node && typeof node === "object"; hops++) {
+  let met: Set<unknown> | undefined;
+  while (node && typeof node === "object") {
     const ref = (node as { $ref?: unknown }).$ref;
     if (typeof ref !== "string") return node as Record<string, unknown>;
+    if ((met ??= new Set()).has(node)) return undefined;
+    met.add(node);
     node = guide.resolveRef(ref);
   }
   return undefined;
 }
 
-function propertySchema(schema: unknown, key: string, guide: WalkGuide): unknown {
-  const node = resolved(schema, guide);
+/** The schema of a member of a value at `node`, {@link resolved}. */
+function propertySchema(node: Record<string, unknown> | undefined, key: string): unknown {
   if (!node) return undefined;
   const declared = (node.properties as Record<string, unknown> | undefined)?.[key];
   if (declared !== undefined) return declared;
   return typeof node.additionalProperties === "object" ? node.additionalProperties : undefined;
 }
 
-function itemSchema(schema: unknown, guide: WalkGuide): unknown {
-  const items = resolved(schema, guide)?.items;
+function itemSchema(node: Record<string, unknown> | undefined): unknown {
+  const items = node?.items;
   return items && typeof items === "object" && !Array.isArray(items) ? items : undefined;
 }
 
 /** The item type of a stream-typed node, `{ name: Telo.Stream, of }`. */
-function streamItemSchema(schema: unknown, guide: WalkGuide): unknown {
-  const typed = resolved(schema, guide)?.["x-telo-type"];
+function streamItemSchema(node: Record<string, unknown> | undefined): unknown {
+  const typed = node?.["x-telo-type"];
   return typed && typeof typed === "object" ? (typed as { of?: unknown }).of : undefined;
 }
 
@@ -266,16 +301,16 @@ function walk(
 ): unknown {
   if (typeof value !== "object" || value === null) return value;
   if (guide && schema !== undefined && holdsNoLiveValue(schema, guide)) return value;
+  const node = guide && resolved(schema, guide);
   if (value instanceof Stream) {
-    const itemGuide = guide && schema !== undefined
-      ? { schema: streamItemSchema(schema, guide), resolveRef: guide.resolveRef }
-      : undefined;
-    return visit(value, heldStreamOf(value), itemGuide?.schema === undefined ? undefined : itemGuide);
+    const items = streamItemSchema(node);
+    return visit(value, heldStreamOf(value), guide && items !== undefined ? { schema: items, resolveRef: guide.resolveRef } : undefined);
   }
   if (path.has(value)) return value;
   if (Array.isArray(value)) {
     path.add(value);
-    const items = guide && schema !== undefined ? itemSchema(schema, guide) : undefined;
+    // Followed once for every item.
+    const items = guide && resolved(itemSchema(node), guide);
     let copy: unknown[] | undefined;
     for (let i = 0; i < value.length; i++) {
       const next = walk(value[i], items, guide, visit, path);
@@ -303,7 +338,7 @@ function walk(
   let copy: Record<string, unknown> | undefined;
   for (const key of Object.keys(value)) {
     const entry = (value as Record<string, unknown>)[key];
-    const next = walk(entry, guide && schema !== undefined ? propertySchema(schema, key, guide) : undefined, guide, visit, path);
+    const next = walk(entry, propertySchema(node, key), guide, visit, path);
     if (next === entry) continue;
     copy ??= { ...(value as Record<string, unknown>) };
     copy[key] = next;

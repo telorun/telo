@@ -2,6 +2,9 @@
 //! outside the positions it resolves, is never read. Mirrors
 //! `../../nodejs/src/validate-include-placement.ts`.
 //!
+//! Judged over the analyzed set, where every inline declaration is a document of its own: an embed
+//! in one written inside a module document is that resource's, and is read.
+//!
 //! The tags resolve when the resource owning them is created, so a module document — a
 //! `Telo.Application`, a `Telo.Library` — has no moment at which the file would be read, and
 //! nothing else would report it. A `Telo.Import` is created, but only the values it hands its
@@ -15,6 +18,7 @@
 //! A document with no `metadata.name` is reported with an empty name, as Node's diagnostic
 //! carries `name: ""` in its `data.resource`.
 
+use serde_json::Value;
 use telo_templating::{is_include_engine, walk_cel_expressions, MODULE_PATH_ENGINE};
 
 use crate::import_stamps::stamped_need_parameters_paths;
@@ -23,7 +27,6 @@ use crate::inline_imports::{carried_import_paths, IMPORT};
 use crate::need_type::{is_at_or_beneath_path, need_parameters_paths};
 use crate::system_kinds::{is_module_document, APPLICATION, LIBRARY};
 use crate::types::{kind_of, name_of, AnalysisDiagnostic, DiagnosticData, DiagnosticResource};
-use crate::validate_requires::SourcedDocument;
 use crate::kind_spelling::printed_kind_in;
 
 /// Docs that resolve no tag outside the positions [`resolved_positions`] names: the module
@@ -61,12 +64,13 @@ pub(crate) fn never_read_reason(kind: &str) -> String {
     }
 }
 
-pub fn validate_include_placement(documents: &[SourcedDocument]) -> Vec<AnalysisDiagnostic> {
+/// `manifests` as flattened: each names its file in `metadata.source`.
+pub fn validate_include_placement(manifests: &[Value]) -> Vec<AnalysisDiagnostic> {
     let mut out = Vec::new();
-    for document in documents {
-        let manifest = document.manifest;
+    for manifest in manifests {
         let Some(kind) = kind_of(manifest).filter(|kind| is_never_instantiated(kind)) else { continue };
         let name = name_of(manifest).unwrap_or_default();
+        let file_path = manifest.pointer("/metadata/source").and_then(Value::as_str);
         let resolved = resolved_positions(manifest);
         walk_cel_expressions(manifest, "", &mut |source, path, engine_name| {
             let embed = is_include_engine(engine_name);
@@ -88,7 +92,7 @@ pub fn validate_include_placement(documents: &[SourcedDocument]) -> Vec<Analysis
                 format!("{subject}: `!{engine_name} {source}` at '{path}' is never read — {reason}, and {remedy}"),
                 DiagnosticData {
                     resource: Some(DiagnosticResource { kind: kind.to_string(), name: name.to_string() }),
-                    file_path: Some(document.source.to_string()),
+                    file_path: file_path.map(str::to_string),
                     path: Some(path.to_string()),
                     ..Default::default()
                 },
@@ -105,8 +109,7 @@ mod tests {
     use telo_templating::{make_tagged_sentinel, INCLUDE_TEXT_ENGINE};
 
     fn judge(manifest: &Value) -> Vec<(String, String)> {
-        let documents = [SourcedDocument { manifest, module: None, source: "file:///demo/telo.yaml" }];
-        validate_include_placement(&documents)
+        validate_include_placement(std::slice::from_ref(manifest))
             .into_iter()
             .map(|d| (d.code.unwrap(), d.data.unwrap().path.unwrap()))
             .collect()

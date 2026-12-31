@@ -37,7 +37,7 @@ use crate::sources::oci_ref::is_oci_ref;
 use crate::system_kinds::is_module_document;
 use crate::types::{
     kind_of, name_of, AnalysisDiagnostic, DiagnosticData, DiagnosticFix, DiagnosticResource, DiagnosticSeverity,
-    HostEntryKind, LoadError, ManifestSource, ANALYZER_SOURCE,
+    HostEntryKind, ManifestSource, ANALYZER_SOURCE,
 };
 use crate::validate_include_placement::is_never_instantiated;
 use crate::kind_spelling::printed_kind_in;
@@ -114,11 +114,11 @@ pub fn found_head_of(value: &Value) -> Option<Vec<u8>> {
 
 /// The module-file diagnostics of every module `graph` reaches from its entry through path and
 /// http(s) imports, each claim's stamps written on its tagged value. `source_for` is the source
-/// reading a location — the first one supporting it. A listing that fails is the load's error.
+/// reading a location — the first one supporting it.
 pub fn collect_local_module_file_diagnostics<'s>(
     graph: &mut LoadedGraph,
     source_for: &dyn Fn(&str) -> Option<&'s dyn ManifestSource>,
-) -> Result<Vec<AnalysisDiagnostic>, LoadError> {
+) -> Vec<AnalysisDiagnostic> {
     let mut out = Vec::new();
     let mut seen: HashSet<String> = HashSet::from([graph.root_source.clone()]);
     let mut queue: VecDeque<String> = VecDeque::from([graph.root_source.clone()]);
@@ -127,7 +127,7 @@ pub fn collect_local_module_file_diagnostics<'s>(
         let Some(module) = graph.modules.get_mut(&next) else { continue };
         let remote = http_manifest_url(&module.owner.requested_url);
         let base = remote.unwrap_or_else(|| module.owner.source.clone());
-        out.extend(collect_module_file_diagnostics(module, source_for(&base), &base, &contained)?);
+        out.extend(collect_module_file_diagnostics(module, source_for(&base), &base, &contained));
         let module = &graph.modules[&next];
         for file in module.files() {
             for edge in graph.import_edges.get(&file.source).into_iter().flat_map(|edges| edges.values()) {
@@ -146,7 +146,7 @@ pub fn collect_local_module_file_diagnostics<'s>(
             }
         }
     }
-    Ok(out)
+    out
 }
 
 /// One step from a value to a member of it.
@@ -187,8 +187,8 @@ pub fn collect_module_file_diagnostics(
     source: Option<&dyn ManifestSource>,
     base: &str,
     contained: &[String],
-) -> Result<Vec<AnalysisDiagnostic>, LoadError> {
-    let Some(source) = source else { return Ok(Vec::new()) };
+) -> Vec<AnalysisDiagnostic> {
+    let Some(source) = source else { return Vec::new() };
     let mut out = Vec::new();
     let mut staged: Option<Vec<String>> = None;
     for file_index in 0..=module.partials.len() {
@@ -209,7 +209,7 @@ pub fn collect_module_file_diagnostics(
             let range = file.positions.get(claim.index).and_then(|p| p.position_index.get(&claim.at)).copied();
             let absolute = source.locate(base, &claim.relative);
             let remote = absolute.as_deref().is_some_and(|a| a.starts_with("http://") || a.starts_with("https://"));
-            let Some(answered) = source.entry_at(base, &claim.relative) else { return Ok(Vec::new()) };
+            let Some(answered) = source.entry_at(base, &claim.relative) else { return Vec::new() };
             let looked_up = match staged_entry(staged, &claim.relative) {
                 Some(entry) => Ok(Some(entry)),
                 None => answered,
@@ -262,7 +262,7 @@ pub fn collect_module_file_diagnostics(
                 }
                 continue;
             }
-            let hint = near_miss(source, base, &claim.relative, &claim.written)?;
+            let hint = near_miss(source, base, &claim.relative, &claim.written);
             // A URL cannot be listed, so a claim that may name a directory cannot be told from a
             // missing file there: it is advice, and the runtime still refuses it.
             let unverifiable = remote && claim.directory;
@@ -319,7 +319,7 @@ pub fn collect_module_file_diagnostics(
             }
         }
     }
-    Ok(out)
+    out
 }
 
 fn file_at(module: &LoadedModule, index: usize) -> &LoadedFile {
@@ -454,28 +454,33 @@ fn staged_entry(staged: &[String], relative: &str) -> Option<HostEntryKind> {
 }
 
 /// What the directory the claim points into says about it: that the directory itself is
-/// missing, or the one entry a typo most plausibly meant — offered as a fix replacing the path,
-/// kept in the author's `./` spelling. Nothing when the source cannot list, or no entry is close
-/// enough to name.
+/// missing or could not be listed, or the one entry a typo most plausibly meant — offered as a fix
+/// replacing the path, kept in the author's `./` spelling. Nothing when the source cannot list, or
+/// no entry is close enough to name.
 fn near_miss(
     source: &dyn ManifestSource,
     base: &str,
     relative: &str,
     written: &str,
-) -> Result<Option<Hint>, LoadError> {
+) -> Option<Hint> {
     let slash = relative.rfind('/');
     let directory = slash.map_or("", |slash| &relative[..slash]);
-    let Some(listing) = source.list_directory(base, if directory.is_empty() { "." } else { directory }) else {
-        return Ok(None);
-    };
-    let Some(entries) = listing? else {
-        return Ok(Some(Hint { text: format!("The directory '{directory}/' does not exist."), replacement: None }));
+    let listed = if directory.is_empty() { "." } else { directory };
+    let entries = match source.list_directory(base, listed)? {
+        Ok(Some(entries)) => entries,
+        Ok(None) => {
+            return Some(Hint { text: format!("The directory '{directory}/' does not exist."), replacement: None });
+        }
+        Err(error) => {
+            let text = format!("The directory '{listed}/' could not be listed: {error}.");
+            return Some(Hint { text, replacement: None });
+        }
     };
     let file_name = slash.map_or(relative, |slash| &relative[slash + 1..]);
-    let Some(meant) = nearest_name(file_name, entries.iter().map(String::as_str)) else { return Ok(None) };
+    let meant = nearest_name(file_name, entries.iter().map(String::as_str))?;
     let path = if directory.is_empty() { meant.to_string() } else { format!("{directory}/{meant}") };
     let replacement = if written.trim().starts_with("./") { format!("./{path}") } else { path };
-    Ok(Some(Hint { text: format!("Did you mean '{replacement}'?"), replacement: Some(replacement) }))
+    Some(Hint { text: format!("Did you mean '{replacement}'?"), replacement: Some(replacement) })
 }
 
 /// None while the `sources:` block does not read, since the kernel then resolves nothing either.
@@ -499,7 +504,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::types::{DiagnosticSeverity, ReadManifest};
+    use crate::types::{DiagnosticSeverity, LoadError, ReadManifest};
     use crate::{load_graph, ManifestLoader};
 
     /// Manifests by path, plus the paths that exist, so the existence question is answered
@@ -574,6 +579,10 @@ mod tests {
         }
 
         fn list_directory(&self, base: &str, relative: &str) -> Option<Result<Option<Vec<String>>, LoadError>> {
+            let path = Disk::at(base, relative);
+            if self.failing.contains(&path) {
+                return Some(Err(LoadError::Failed(format!("EACCES: permission denied, scandir '{path}'"))));
+            }
             let listing = self.listing.as_ref()?;
             Some(Ok(listing.get(&Disk::at(base, relative)).cloned()))
         }
@@ -744,5 +753,33 @@ mod tests {
         let (message, fix, _) = report(None);
         assert!(!message.contains("does not exist") && !message.contains("Did you mean"), "{message}");
         assert_eq!(fix, None);
+    }
+
+    #[test]
+    fn a_failed_listing_costs_only_the_suggestion_and_the_next_claim_is_read() {
+        let app = "kind: Telo.Application\nmetadata: { name: App, version: 1.0.0 }\n---\nkind: Acme.Agent\nmetadata: { name: author }\nsystem: !include-text ./prompts/primer.md\nnotes: !include-text ./absent.txt\n";
+        let mut disk = Disk::new(&[("/app/telo.yaml", app)], &[]);
+        disk.failing = HashSet::from(["/app/prompts".to_string(), "/app/.".to_string()]);
+        let missing = |path: &str, directory: &str, listed: &str| {
+            format!("Acme.Agent/author: `!include-text ./{path}` names '{path}', and there is nothing there (/app/{path}). The directory '{directory}/' could not be listed: EACCES: permission denied, scandir '{listed}'. The path is relative to the module root — the directory holding telo.yaml. Create it or correct the path; if it exists in your checkout, whatever copied the module here left it out (an ignore file, a COPY step).")
+        };
+        let found: Vec<_> = graph_of(disk, "/app/telo.yaml")
+            .module_file_diagnostics
+            .iter()
+            .map(|d| {
+                let data = d.data.as_ref().unwrap();
+                assert!(data.fix.is_none());
+                (d.code.clone().unwrap(), d.severity, data.path.clone().unwrap(), d.message.clone())
+            })
+            .collect();
+        let error = Some(DiagnosticSeverity::Error);
+        let code = || "INCLUDE_FILE_NOT_FOUND".to_string();
+        assert_eq!(
+            found,
+            [
+                (code(), error, "system".to_string(), missing("prompts/primer.md", "prompts", "/app/prompts")),
+                (code(), error, "notes".to_string(), missing("absent.txt", ".", "/app/.")),
+            ]
+        );
     }
 }

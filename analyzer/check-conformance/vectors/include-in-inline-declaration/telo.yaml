@@ -1,0 +1,27 @@
+kind: Telo.Application
+metadata: { name: Acme }
+targets:
+  - invoke:
+      kind: Self.Read
+      shapes:
+        kind: Self.Shapes
+        data: !include-text ./notes.txt
+    inputs: { output: !include-text ./notes.txt }
+---
+kind: Telo.Definition
+metadata: { name: Read }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-read?local_path=./rust#read"]
+schema:
+  type: object
+  properties:
+    shapes: { x-telo-ref: { kind: Self.Shapes, use: dependency } }
+---
+kind: Telo.Definition
+metadata: { name: Shapes }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-shapes?local_path=./rust#shapes"]
+schema:
+  type: object
+  properties:
+    data: { type: string }

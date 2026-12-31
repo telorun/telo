@@ -100,11 +100,8 @@ impl KernelError {
     }
 }
 
-impl From<telo_analyzer::LoadError> for KernelError {
-    fn from(err: telo_analyzer::LoadError) -> Self {
-        match err {
-            telo_analyzer::LoadError::Unsupported(message) => Self::new("ERR_UNSUPPORTED_MANIFEST_FEATURE", message),
-            other => Self::new("ERR_MANIFEST_LOAD_FAILED", other.to_string()),
-        }
+impl From<telo_analyzer::LoadRefusal> for KernelError {
+    fn from(refusal: telo_analyzer::LoadRefusal) -> Self {
+        Self::new(refusal.code, refusal.message).with_diagnostics(refusal.diagnostics)
     }
 }

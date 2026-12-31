@@ -24,10 +24,12 @@ use crate::metadata_stamps::METADATA_RESERVED_FIELD;
 use crate::schema_validation::SCHEMA_NESTING_EXCEEDED;
 use crate::requires_gate::UndecidedHold;
 use crate::system_kinds::LIBRARY;
-use crate::types::{kind_of, AnalysisDiagnostic, DiagnosticSeverity};
+use crate::types::{kind_of, AnalysisDiagnostic, DiagnosticSeverity, LoadError};
 
 /// The code a construct this build cannot read is refused under.
 pub const UNSUPPORTED_MANIFEST_FEATURE: &str = "ERR_UNSUPPORTED_MANIFEST_FEATURE";
+/// The code an entry whose manifest could not be read is refused under.
+pub const MANIFEST_READ_FAILED: &str = "ERR_MANIFEST_READ_FAILED";
 const MANIFEST_VALIDATION_FAILED: &str = "ERR_MANIFEST_VALIDATION_FAILED";
 /// The bind checks' codes — the Node analyzer's `validate-port-binds.ts`.
 const PORT_LOOPBACK_BIND: &str = "PORT_LOOPBACK_BIND";
@@ -159,6 +161,20 @@ pub fn load_refusal<H: LoadRefusalHost>(
     Ok(None)
 }
 
+/// The refusal of a load whose entry module could not be read, which leaves no graph to judge: the
+/// error's own message, as `ERR_MANIFEST_READ_FAILED`. A construct this build cannot read keeps the
+/// code it has everywhere; no other error of this build carries one, as a Telo runtime error may in
+/// Node.
+pub fn entry_failure_refusal(error: &LoadError) -> LoadRefusal {
+    let code = match error {
+        LoadError::Unsupported(_) => UNSUPPORTED_MANIFEST_FEATURE,
+        LoadError::UnsupportedSource(_) | LoadError::Source(_) | LoadError::Failed(_) | LoadError::Io { .. } => {
+            MANIFEST_READ_FAILED
+        }
+    };
+    LoadRefusal { code: code.to_string(), message: error.to_string(), diagnostics: Vec::new() }
+}
+
 /// `found`, raised under the runtime twin of `code` with each finding naming its file, beside
 /// `others`.
 fn own_code_refusal(
@@ -220,5 +236,41 @@ fn located(d: &AnalysisDiagnostic) -> String {
     match d.data.as_ref().and_then(|data| data.file_path.as_deref()) {
         Some(file) => format!("{file}: {}", d.message),
         None => d.message.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sources::source_failure::{ManifestSourceFailure, SourceFailureKind};
+
+    fn refused(error: LoadError) -> (String, String) {
+        let refusal = entry_failure_refusal(&error);
+        assert!(refusal.diagnostics.is_empty());
+        (refusal.code, refusal.message)
+    }
+
+    /// The Node rows are `entryFailureRefusal`'s in `../../nodejs/tests/load-refusal.test.ts`; the
+    /// errors are this build's, so the coded one is a construct it cannot read.
+    #[test]
+    fn an_entry_that_could_not_be_read_is_one_code_in_the_errors_own_words() {
+        let read_failed = |message: &str| ("ERR_MANIFEST_READ_FAILED".to_string(), message.to_string());
+        assert_eq!(
+            refused(LoadError::Source(ManifestSourceFailure::new(SourceFailureKind::NotFound, "file:///ws/telo.yaml"))),
+            read_failed("nothing exists at file:///ws/telo.yaml.")
+        );
+        assert_eq!(
+            refused(LoadError::Io { path: "telo.yaml".into(), message: "No such file or directory (os error 2)".into() }),
+            read_failed("failed to read `telo.yaml`: No such file or directory (os error 2)")
+        );
+        assert_eq!(refused(LoadError::Failed("Integrity check failed".into())), read_failed("Integrity check failed"));
+        assert_eq!(
+            refused(LoadError::UnsupportedSource("ftp://x.test/a".into())),
+            read_failed("No source found for: ftp://x.test/a")
+        );
+        assert_eq!(
+            refused(LoadError::Unsupported("a nested artifact".into())),
+            ("ERR_UNSUPPORTED_MANIFEST_FEATURE".to_string(), "a nested artifact".to_string())
+        );
     }
 }

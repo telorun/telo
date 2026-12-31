@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Loader } from "../src/manifest-loader.js";
-import { diagnosticFix, type ManifestSource } from "../src/types.js";
+import { DiagnosticSeverity, diagnosticFix, type ManifestSource } from "../src/types.js";
 
 /** An in-memory source over manifests plus a set of paths that exist, so the
  *  loader's existence question is answered without a filesystem. */
@@ -312,6 +312,37 @@ describe("what a missing file's directory says about it", () => {
     const { message, fix } = await report({});
     expect(message).toContain("The directory 'prompts/' does not exist.");
     expect(fix).toBeUndefined();
+  });
+
+  it("costs only the suggestion when a listing fails, and reads on", async () => {
+    const entry = `${embed("./prompts/primer.md")}\nnotes: !include-text ./absent.txt\n`;
+    const unlistable: ManifestSource = {
+      ...listing({}),
+      ...source({ "/app/telo.yaml": entry }, []),
+      async listDirectory(base, relative) {
+        throw new Error(`EACCES: permission denied, scandir '${base.slice(0, base.lastIndexOf("/") + 1) + relative}'`);
+      },
+    };
+    const found = (await new Loader([unlistable]).loadGraph("/app/telo.yaml")).moduleFileDiagnostics;
+    const missing = (path: string, directory: string, listed: string) =>
+      `Ai.Agent/author: \`!include-text ./${path}\` names '${path}', and there is nothing there (/app/${path}). ` +
+      `The directory '${directory}/' could not be listed: EACCES: permission denied, scandir '${listed}'. ` +
+      "The path is relative to the module root — the directory holding telo.yaml. " +
+      "Create it or correct the path; if it exists in your checkout, whatever copied the module here left it out (an ignore file, a COPY step).";
+    expect(found.map(({ code, severity, message, data }) => ({ code, severity, message, data }))).toEqual([
+      {
+        code: "INCLUDE_FILE_NOT_FOUND",
+        severity: DiagnosticSeverity.Error,
+        message: missing("prompts/primer.md", "prompts", "/app/prompts"),
+        data: { resource: { kind: "Ai.Agent", name: "author" }, filePath: "/app/telo.yaml", path: "system" },
+      },
+      {
+        code: "INCLUDE_FILE_NOT_FOUND",
+        severity: DiagnosticSeverity.Error,
+        message: missing("absent.txt", ".", "/app/."),
+        data: { resource: { kind: "Ai.Agent", name: "author" }, filePath: "/app/telo.yaml", path: "notes" },
+      },
+    ]);
   });
 
   it("reports the plain finding when the source cannot list", async () => {

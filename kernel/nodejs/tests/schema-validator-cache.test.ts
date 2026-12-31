@@ -92,6 +92,17 @@ describe("SchemaValidator disk cache", () => {
     expect(using("acme:work").isValid({ at: 1 })).toBe(false);
   });
 
+  it("reaches a document through a reference relative to the $id above it, and refuses one no document answers", () => {
+    const v = new SchemaValidator();
+    v.setCacheDir(workdir);
+    v.addSchema("http://acme.test/size.json", { type: "integer" });
+    v.addSchema("telo:Probe/Broken", { type: "object", properties: { n: { $ref: "telo:Probe/Absent" } } });
+    const at = (schema: object) => v.compile({ type: "object", properties: { at: schema } });
+    const beneath = at({ $id: "http://acme.test/at.json", type: "object", properties: { size: { $ref: "size.json" } } });
+    expect([beneath.isValid({ at: { size: 1 } }), beneath.isValid({ at: { size: "x" } })]).toEqual([true, false]);
+    expect(() => at({ $ref: "telo:Probe/Broken" })).toThrow("can't resolve reference telo:Probe/Absent from id telo:Probe/Broken");
+  });
+
   it("writes a standalone .cjs file per compiled schema", async () => {
     const v = new SchemaValidator();
     v.setCacheDir(workdir);
@@ -484,14 +495,17 @@ describe("SchemaValidator disk cache", () => {
     });
   });
 
-  it("does not serve a validator cached before references were compiled ahead of their schema", async () => {
+  it.each([
+    ["references were compiled ahead of their schema", /\+references@\d+/],
+    ["the key held a digest of each shape", /\+cache-key@\d+/],
+  ])("does not serve a validator cached before %s", async (_change, version) => {
     const schema = { type: "object", properties: { size: { type: "integer" } } };
     const fileOf = (runtime: string) =>
       `${createHash("sha256")
         .update(JSON.stringify({ runtime, schema, references: "compiled", referenced: [] }))
         .digest("hex")
         .slice(0, 32)}.cjs`;
-    const previous = fileOf(VALIDATOR_RUNTIME_TAG.replace(/\+references@\d+/, ""));
+    const previous = fileOf(VALIDATOR_RUNTIME_TAG.replace(version, ""));
     const body = "module.exports = () => true;\n";
     await fs.writeFile(path.join(workdir, previous), `// sha256:${createHash("sha256").update(body).digest("hex")}\n${body}`);
 

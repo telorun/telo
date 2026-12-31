@@ -218,12 +218,21 @@ export function effectiveAuthorSchema(
   def: ResourceDefinition | undefined,
   resolve: DefResolver,
   shapes?: NamedShapeLookup,
-  seen: ReadonlySet<ResourceDefinition> = new Set(),
 ): Record<string, any> {
-  const own = (body(def).schema ?? {}) as Record<string, any>;
-  const parent = resolveParent(def, resolve);
-  if (!parent || (def && seen.has(def)) || foldsNoSchema(parent)) return own;
-  const parentSchema = effectiveAuthorSchema(parent, resolve, shapes, new Set(seen).add(def!));
+  const ownOf = (at: ResourceDefinition | undefined) => (body(at).schema ?? {}) as Record<string, any>;
+  const [root, ...children] = foldedChain(def, resolve);
+  let folded = ownOf(root);
+  for (const child of children) folded = authorSchemaOver(child, folded, ownOf(child), shapes);
+  return folded;
+}
+
+/** `own`, the schema `def` writes, over what its parent's folds to. */
+function authorSchemaOver(
+  def: ResourceDefinition | undefined,
+  parentSchema: Record<string, any>,
+  own: Record<string, any>,
+  shapes: NamedShapeLookup | undefined,
+): Record<string, any> {
   if (body(def).base) return withInheritedUndeclaredRoots(own, withRootShape(parentSchema, shapes), shapes);
   const merged = withJoinedRootContext(mergeTypeSchemas([parentSchema, own]) as Record<string, any>, [parentSchema, own]);
   for (const annotation of RULE_ANNOTATIONS) {
@@ -233,6 +242,21 @@ export function effectiveAuthorSchema(
   if (hasTextKeys(own)) merged[TEXT_KEYS_ANNOTATION] = own[TEXT_KEYS_ANNOTATION];
   else delete merged[TEXT_KEYS_ANNOTATION];
   return merged;
+}
+
+/** The definitions a fold along `extends` merges, the root-most first and `def`
+ *  last. A chain closing on itself starts at the definition it closes on, which so
+ *  stands in it twice. */
+function foldedChain(def: ResourceDefinition | undefined, resolve: DefResolver): (ResourceDefinition | undefined)[] {
+  const chain = [def];
+  const seen = new Set<ResourceDefinition | undefined>();
+  for (let at = def; ; ) {
+    const parent = resolveParent(at, resolve);
+    if (!parent || seen.has(at) || foldsNoSchema(parent)) return chain.reverse();
+    seen.add(at);
+    chain.push(parent);
+    at = parent;
+  }
 }
 
 /**
@@ -447,14 +471,13 @@ export function mappingFieldFor(direction: ContractDirection): "inputs" | "resul
 export function effectiveStatusSchema(
   def: ResourceDefinition | undefined,
   resolve: DefResolver,
-  seen: ReadonlySet<ResourceDefinition> = new Set(),
 ): Record<string, any> | undefined {
-  const own = body(def).status;
-  const parent = resolveParent(def, resolve);
-  if (!parent || (def && seen.has(def)) || foldsNoSchema(parent)) return own;
-  const parentStatus = effectiveStatusSchema(parent, resolve, new Set(seen).add(def!));
-  if (body(def).base) return parentStatus;
-  if (!parentStatus) return own;
-  if (!own) return parentStatus;
-  return mergeTypeSchemas([parentStatus, own]) as Record<string, any>;
+  const [root, ...children] = foldedChain(def, resolve);
+  let folded = body(root).status;
+  for (const child of children) {
+    const own = body(child).status;
+    if (body(child).base) continue;
+    folded = folded && own ? (mergeTypeSchemas([folded, own]) as Record<string, any>) : folded || own;
+  }
+  return folded;
 }
