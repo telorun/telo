@@ -3,6 +3,7 @@ import { fileURLToPath } from "url";
 import { afterEach, describe, expect, it } from "vitest";
 import { Kernel } from "../src/kernel.js";
 import { LocalFileSource } from "../src/manifest-sources/local-file-source.js";
+import { MemorySource } from "../src/manifest-sources/memory-source.js";
 
 /**
  * A refused `passes` is refused when its kind registers: kind documents
@@ -128,6 +129,66 @@ describe("the kernel's passes refusal", () => {
     expect(await createInScope(dial({ shape: "2/shape" }))).toBeUndefined();
     expect(await createInScope(wrapped({}, "/shape"))).toBeUndefined();
     expect(await createInScope(hub("1/hub/extra"))).toBeUndefined();
+  }, 60_000);
+});
+
+/** `Tick` extends `Event`, so the two hold one `$ref`, naming a different `Payload` in each. */
+const extendedContract = (branches: string[]) => `kind: Telo.Application
+metadata: { name: App }
+---
+kind: Telo.JsonSchema
+metadata: { name: Event }
+schema:
+  type: object
+  allOf: [{ $ref: "#/$defs/Payload" }]
+  $defs: { Payload: { type: object, properties: { record: { type: object } } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Tick }
+extends: Event
+schema:
+  type: object
+  $defs: { Payload: { type: object, properties: { at: { type: string } } } }
+---
+kind: Telo.Definition
+metadata: { name: Knob }
+extends: Telo.Operation
+inputType:
+  type: object
+  additionalProperties: false
+  anyOf: [${branches.map((name) => `{ $ref: telo://Self/${name} }`).join(", ")}]
+schema: { type: object, additionalProperties: false, properties: {} }
+resources: [{ kind: Telo.Value, metadata: { name: one }, value: 1 }]
+invoke: !ref one
+---
+kind: Telo.Definition
+metadata: { name: Dial }
+extends: Telo.Operation
+inputType: { type: object, properties: { record: { type: object } } }
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    knob: { x-telo-ref: { kind: Self.Knob, use: call, passes: { record: { inputs: /record } } } }
+resources: [{ kind: Telo.Value, metadata: { name: one }, value: 1 }]
+invoke: !ref one
+---
+kind: Self.Knob
+metadata: { name: knob }
+---
+kind: Self.Dial
+metadata: { name: dial }
+knob: !ref knob
+`;
+
+describe("a member a slot kind's contract declares through a shape and one extending it", () => {
+  it.each([["Tick", "Event"], ["Event", "Tick"]])("boots with %s first", async (...branches) => {
+    const source = new MemorySource();
+    source.set("app", extendedContract(branches));
+    const kernel = new Kernel({ sources: [source], env: {} });
+    kernels.push(kernel);
+    await kernel.load("memory://app");
+    await expect(kernel.boot()).resolves.toBeUndefined();
   }, 60_000);
 });
 

@@ -16,6 +16,7 @@ use std::rc::Rc;
 use serde_json::{json, Value};
 use telo_analyzer::analyzer::written_shape_reader;
 use telo_analyzer::graph_registration::register_graph_declarations;
+use telo_analyzer::load_refusal::{entry_failure_refusal, MANIFEST_READ_FAILED};
 use telo_analyzer::sources::oci_ref::is_oci_ref;
 use telo_analyzer::value_schema_walk::PathSegment;
 use telo_analyzer::{
@@ -227,10 +228,10 @@ fn load_env(entry: &str) -> Result<LoadEnv, KernelError> {
         legacy_manifests_dir: legacy_manifests_dir_fallback(&entry_dir, &manifests_dir),
         manifests_dir,
     };
-    let graph = load_graph(&loader, entry)?;
+    let graph = load_graph(&loader, entry).map_err(|err| entry_failure_refusal(&err))?;
     let refusal = load_refusal(&graph, entry, &mut StaticPreflight { loader: &loader, graph: &graph })?;
     if let Some(refusal) = refusal {
-        return Err(KernelError::new(refusal.code, refusal.message).with_diagnostics(refusal.diagnostics));
+        return Err(refusal.into());
     }
     Ok(LoadEnv {
         loader,
@@ -260,7 +261,7 @@ impl LoadRefusalHost for StaticPreflight<'_> {
 
 fn cwd_unreadable(what: &str, err: std::io::Error) -> KernelError {
     KernelError::new(
-        "ERR_MANIFEST_LOAD_FAILED",
+        MANIFEST_READ_FAILED,
         format!("Cannot resolve {what}: the working directory cannot be read: {err}"),
     )
 }

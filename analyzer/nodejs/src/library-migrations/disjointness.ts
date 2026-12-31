@@ -24,7 +24,7 @@
  */
 import type { NamedShapeLookup } from "../eval-paths.js";
 import { isRefSlot } from "../ref-slot.js";
-import { resolveSchemaReference } from "../schema-reference.js";
+import { OpenNodes, resolveSchemaReference, ROOT_PATH, SharedPaths, walkDepthFirst, type NodeVisit, type PathId } from "../schema-reference.js";
 import {
   isMigrationMap,
   matchTypes,
@@ -106,9 +106,12 @@ export interface DisjointnessOptions {
   readonly injectedRootKeys?: ReadonlySet<string>;
 }
 
+/** Notes in the order they were made, those of a verdict another is made of held whole. */
+type Notes = readonly (OverlapNote | Notes)[];
+
 interface Verdict {
   readonly refused: boolean;
-  readonly notes: readonly OverlapNote[];
+  readonly notes: Notes;
 }
 
 const REFUSED: Verdict = { refused: true, notes: [] };
@@ -189,82 +192,144 @@ function childPointer(pointer: string, key: string): string {
   return `${pointer}/${key.replace(/~/g, "~0").replace(/\//g, "~1")}`;
 }
 
+/** The match every value satisfies. */
+const ANYTHING: Shape = { match: {} };
+
+/** Where a schema node is read; the pointer is empty exactly at the root. */
 interface Place {
   readonly pointer: string;
   readonly root: boolean;
 }
 
+/** One question of the proof: whether `node`, written in `document`, refuses `shape` at `at`. */
+interface Asked {
+  readonly node: unknown;
+  readonly document: Schema | undefined;
+  readonly shape: Shape;
+  readonly at: Place;
+}
+
+/** A question being answered, asking what it rests on. */
+type Answering = Generator<Asked, Verdict, Verdict>;
+
+interface Frame {
+  readonly answering: Answering;
+  readonly depth: number;
+  /** The node in its document with the shape it is read against, open until it is answered. */
+  readonly open: PathId | undefined;
+  readonly question: PathId;
+  /** How deep the least deep question stands that was met again at or beneath this one. */
+  closes: number;
+}
+
+/** What a reference slot says of `shape`: it accepts a tagged value or a declaration. */
+function slotVerdict(shape: Shape, at: Place): Verdict {
+  // A declaration is a map holding `kind`, so a map without it is neither that nor a `!ref`.
+  const classes = shapeClasses(shape);
+  if (classes.size > 0 && [...classes].every((c) => c === "object") && isAbsent(shape, "kind")) return REFUSED;
+  return { refused: false, notes: [{ kind: "reference-slot", pointer: at.pointer || "/" }] };
+}
+
+/** Each of `values` must be refused. */
+function* refusesEach(node: Schema, document: Schema | undefined, values: readonly unknown[], at: Place): Answering {
+  for (const value of values) {
+    const verdict = yield { node, document, shape: { value }, at };
+    if (!verdict.refused) return verdict;
+  }
+  return REFUSED;
+}
+
+/** The questions of one rule, each answered once unless its answer rests on itself. */
 class Proof {
-  private readonly open = new Map<object, Set<unknown>>();
+  private readonly open = new OpenNodes<PathId, Frame>();
+  private readonly keys = new SharedPaths<unknown>();
+  private readonly answers = new Map<PathId, Verdict>();
 
   constructor(private readonly options: DisjointnessOptions) {}
 
   refuses(node: unknown, document: Schema | undefined, shape: Shape, at: Place): Verdict {
-    if (node === false) return REFUSED;
-    if (!isSchema(node)) return ACCEPTED;
-    if (isRefSlot(node)) {
-      // A declaration is a map holding `kind`, so a map without it is neither that nor a `!ref`.
-      const classes = shapeClasses(shape);
-      if (classes.size > 0 && [...classes].every((c) => c === "object") && isAbsent(shape, "kind")) return REFUSED;
-      return { refused: false, notes: [{ kind: "reference-slot", pointer: at.pointer || "/" }] };
-    }
-
-    const values = "match" in shape ? pinnedValues(shape) : undefined;
-    if (values !== undefined) {
-      // A pinned match is the values it pins: each one must be refused.
-      for (const value of values) {
-        const verdict = this.refuses(node, document, { value }, at);
-        if (!verdict.refused) return verdict;
+    const frames: Frame[] = [];
+    const ask = (asked: Asked): Verdict | undefined => {
+      if (asked.node === false) return REFUSED;
+      if (!isSchema(asked.node)) return ACCEPTED;
+      if (isRefSlot(asked.node)) return slotVerdict(asked.shape, asked.at);
+      const { node: asker, document: within, shape: held, at: place } = asked;
+      // A shape and one extending it share objects, which say something else in each document.
+      const located = this.keys.extend(this.keys.extend(ROOT_PATH, asker), within);
+      const read = this.keys.extend(located, "match" in held ? held.match : held.value);
+      const question = this.keys.extend(read, place.pointer);
+      const known = this.answers.get(question);
+      if (known) return known;
+      // A pinned match is the values it pins, each opened as it is read.
+      const values = "match" in held ? pinnedValues(held) : undefined;
+      const answering = values ? refusesEach(asker, within, values, place) : this.refusesNode(asker, within, held, place);
+      const frame: Frame = { answering, depth: frames.length, open: values ? undefined : read, question, closes: Infinity };
+      if (!values && !this.open.enter(read, frame)) {
+        const from = frames.at(-1)!;
+        from.closes = Math.min(from.closes, this.open.enteredWith(read)!.depth);
+        return ACCEPTED;
       }
-      return REFUSED;
-    }
+      frames.push(frame);
+      return undefined;
+    };
 
-    let shapes = this.open.get(node);
-    if (!shapes) this.open.set(node, (shapes = new Set()));
-    const key = "match" in shape ? shape.match : shape.value;
-    if (shapes.has(key)) return ACCEPTED;
-    shapes.add(key);
-    try {
-      return this.refusesNode(node, document, shape, at);
-    } finally {
-      shapes.delete(key);
+    let verdict = ask({ node, document, shape, at });
+    for (let frame = frames.at(-1); frame; frame = frames.at(-1)) {
+      const next = frame.answering.next(verdict!);
+      if (!next.done) {
+        verdict = ask(next.value);
+        continue;
+      }
+      verdict = next.value;
+      frames.pop();
+      if (frame.open !== undefined) this.open.leave(frame.open);
+      if (frame.closes > frame.depth) this.answers.set(frame.question, verdict);
+      const from = frames.at(-1);
+      if (from) from.closes = Math.min(from.closes, frame.closes);
     }
+    return verdict!;
   }
 
-  private refusesNode(node: Schema, document: Schema | undefined, shape: Shape, at: Place): Verdict {
-    const notes: OverlapNote[] = [];
+  private *refusesNode(node: Schema, document: Schema | undefined, shape: Shape, at: Place): Answering {
+    const notes: (OverlapNote | Notes)[] = [];
     if (typeof node.$ref === "string") {
       const target = resolveSchemaReference(node.$ref, document ?? node, this.options.lookup);
       if (target) {
-        const verdict = this.refuses(target.node, target.document, shape, at);
+        const verdict = yield { node: target.node, document: target.document, shape, at };
         if (verdict.refused) return REFUSED;
-        notes.push(...verdict.notes);
+        notes.push(verdict.notes);
       }
     }
     if (Array.isArray(node.allOf)) {
       for (const part of node.allOf) {
-        const verdict = this.refuses(part, document, shape, at);
+        const verdict = yield { node: part, document, shape, at };
         if (verdict.refused) return REFUSED;
-        notes.push(...verdict.notes);
+        notes.push(verdict.notes);
       }
     }
     for (const keyword of ["anyOf", "oneOf"] as const) {
       const branches = node[keyword];
       if (!Array.isArray(branches) || branches.length === 0) continue;
-      const accepting = branches.map((branch) => this.refuses(branch, document, shape, at)).find((v) => !v.refused);
+      let accepting: Verdict | undefined;
+      for (const branch of branches) {
+        const verdict = yield { node: branch, document, shape, at };
+        if (verdict.refused) continue;
+        accepting = verdict;
+        break;
+      }
       if (!accepting) return REFUSED;
-      notes.push(...accepting.notes);
+      notes.push(accepting.notes);
     }
-    const own = this.ownRefuses(node, document, shape, at);
+    const own = yield* this.ownRefuses(node, document, shape, at);
     if (own.refused) return REFUSED;
-    notes.push(...own.notes);
+    notes.push(own.notes);
     for (const keyword of UNJUDGED_KEYWORDS) {
       if (node[keyword] !== undefined) notes.push({ kind: "unjudged", keyword, pointer: at.pointer || "/" });
     }
     return { refused: false, notes };
   }
 
-  private ownRefuses(node: Schema, document: Schema | undefined, shape: Shape, at: Place): Verdict {
+  private *ownRefuses(node: Schema, document: Schema | undefined, shape: Shape, at: Place): Answering {
     const allowed = classesOfType(node.type);
     const classes = [...shapeClasses(shape)].filter((cls) => !allowed || allowed.has(cls));
     if (classes.length === 0) return REFUSED;
@@ -278,17 +343,12 @@ class Proof {
       return REFUSED;
     }
 
-    const notes: OverlapNote[] = [];
     for (const cls of classes) {
-      if (cls === "object") {
-        const verdict = this.objectRefuses(node, document, shape, at);
-        if (!verdict.refused) return { refused: false, notes: [...notes, ...verdict.notes] };
-      } else if (cls === "array") {
-        const verdict = this.arrayRefuses(node, document, shape, at);
-        if (!verdict.refused) return { refused: false, notes: [...notes, ...verdict.notes] };
-      } else {
-        return ACCEPTED;
-      }
+      if (cls !== "object" && cls !== "array") return ACCEPTED;
+      const verdict = yield* cls === "object"
+        ? this.objectRefuses(node, document, shape, at)
+        : this.arrayRefuses(node, document, shape, at);
+      if (!verdict.refused) return verdict;
     }
     return REFUSED;
   }
@@ -311,8 +371,8 @@ class Proof {
     return "open";
   }
 
-  private objectRefuses(node: Schema, document: Schema | undefined, shape: Shape, at: Place): Verdict {
-    const notes: OverlapNote[] = [];
+  private *objectRefuses(node: Schema, document: Schema | undefined, shape: Shape, at: Place): Answering {
+    const notes: (OverlapNote | Notes)[] = [];
     const required = requiredKeys(shape);
     for (const key of required) {
       if (isAbsent(shape, key)) return REFUSED;
@@ -323,10 +383,10 @@ class Proof {
         continue;
       }
       if (member === "accepted") continue;
-      const inner = memberShape(shape, key) ?? { match: {} };
-      const verdict = this.refuses(member.node, document, inner, { pointer: childPointer(at.pointer, key), root: false });
+      const inner = memberShape(shape, key) ?? ANYTHING;
+      const verdict = yield { node: member.node, document, shape: inner, at: { pointer: childPointer(at.pointer, key), root: false } };
       if (verdict.refused) return REFUSED;
-      notes.push({ kind: "declared", key, pointer: at.pointer }, ...verdict.notes);
+      notes.push({ kind: "declared", key, pointer: at.pointer }, verdict.notes);
     }
     const declaredRequired = Array.isArray(node.required) ? (node.required as unknown[]) : [];
     for (const key of declaredRequired) {
@@ -337,20 +397,20 @@ class Proof {
       const member = this.memberSchema(node, key, at);
       if (member === "refused") return REFUSED;
       if (typeof member !== "object") continue;
-      const verdict = this.refuses(member.node, document, inner, { pointer: childPointer(at.pointer, key), root: false });
+      const verdict = yield { node: member.node, document, shape: inner, at: { pointer: childPointer(at.pointer, key), root: false } };
       if (verdict.refused) return REFUSED;
-      notes.push(...verdict.notes);
+      notes.push(verdict.notes);
     }
     return { refused: false, notes };
   }
 
-  private arrayRefuses(node: Schema, document: Schema | undefined, shape: Shape, at: Place): Verdict {
+  private *arrayRefuses(node: Schema, document: Schema | undefined, shape: Shape, at: Place): Answering {
     if (!("value" in shape) || !Array.isArray(shape.value) || !isSchema(node.items)) return ACCEPTED;
-    const notes: OverlapNote[] = [];
+    const notes: Notes[] = [];
     for (const [index, item] of shape.value.entries()) {
-      const verdict = this.refuses(node.items, document, { value: item }, { pointer: `${at.pointer}/${index}`, root: false });
+      const verdict = yield { node: node.items, document, shape: { value: item }, at: { pointer: `${at.pointer}/${index}`, root: false } };
       if (verdict.refused) return REFUSED;
-      notes.push(...verdict.notes);
+      notes.push(verdict.notes);
     }
     return { refused: false, notes };
   }
@@ -420,26 +480,37 @@ export function matchOverlap(
     const branches = root.node[keyword];
     if (!Array.isArray(branches)) continue;
     for (const [index, branch] of branches.entries()) {
-      const branchVerdict = new Proof(options).refuses(branch, root.document, { match }, at);
+      const branchVerdict = proof.refuses(branch, root.document, { match }, at);
       if (branchVerdict.refused) continue;
       return {
         branch: describeBranch(branch, root.document, options.lookup, { keyword, index }),
-        notes: dedupeNotes(branchVerdict.notes),
+        notes: distinctNotes(branchVerdict.notes),
       };
     }
   }
-  return { branch: describeBranch(root.node, root.document, options.lookup, undefined), notes: dedupeNotes(verdict.notes) };
+  return { branch: describeBranch(root.node, root.document, options.lookup, undefined), notes: distinctNotes(verdict.notes) };
 }
 
-function dedupeNotes(notes: readonly OverlapNote[]): OverlapNote[] {
-  const seen = new Set<string>();
-  return notes.filter((note) => {
-    const key = JSON.stringify(note);
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+/** Each note once, in the order it was first made. */
+function distinctNotes(notes: Notes): OverlapNote[] {
+  const met = new Set<Notes>();
+  const distinct = new Map<string, OverlapNote>();
+  const open = [notes[Symbol.iterator]()];
+  for (let at = open.at(-1); at; at = open.at(-1)) {
+    const next = at.next();
+    if (next.done) open.pop();
+    else if (isNotes(next.value)) {
+      if (!met.has(next.value)) open.push(next.value[Symbol.iterator]());
+      met.add(next.value);
+    } else {
+      const key = JSON.stringify(next.value);
+      if (!distinct.has(key)) distinct.set(key, next.value);
+    }
+  }
+  return [...distinct.values()];
 }
+
+const isNotes = (note: OverlapNote | Notes): note is Notes => Array.isArray(note);
 
 /** Every schema node `segments` reach from `node`, through references, unions,
  *  `allOf`, `properties`, `additionalProperties` and `items`. */
@@ -449,27 +520,36 @@ export function schemaNodesAt(
   segments: readonly string[],
   lookup: NamedShapeLookup,
 ): Schema[] {
-  const found: Schema[] = [];
-  const visit = (current: unknown, doc: Schema, depth: number, guard: Set<object>): void => {
-    if (!isSchema(current) || guard.has(current)) return;
-    const nextGuard = new Set(guard).add(current);
-    if (depth === segments.length && !found.includes(current)) found.push(current);
-    if (typeof current.$ref === "string") {
-      const target = resolveSchemaReference(current.$ref, doc, lookup);
-      if (target) visit(target.node, target.document, depth, nextGuard);
-    }
-    for (const keyword of ["allOf", "anyOf", "oneOf"]) {
-      if (Array.isArray(current[keyword])) for (const part of current[keyword]) visit(part, doc, depth, nextGuard);
-    }
-    if (depth === segments.length) return;
+  const found = new Set<Schema>();
+  const places = new SharedPaths<unknown>();
+  interface NodeAt extends NodeVisit {
+    readonly node: Schema;
+    readonly document: Schema;
+  }
+  const visit = (current: unknown, doc: Schema, depth: number): NodeAt[] =>
+    // A node is read again at each segment it is reached for.
+    isSchema(current) ? [{ node: current, document: doc, value: depth, place: places.extend(places.extend(ROOT_PATH, depth), doc) }] : [];
+  const [start] = visit(node, document, 0);
+  if (!start) return [];
+  walkDepthFirst(start, ({ node: current, document: doc, value }) => {
+    const depth = value as number;
+    if (depth === segments.length) found.add(current);
+    const target = typeof current.$ref === "string" ? resolveSchemaReference(current.$ref, doc, lookup) : undefined;
+    const next = [
+      ...(target ? visit(target.node, target.document, depth) : []),
+      ...["allOf", "anyOf", "oneOf"].flatMap((keyword) =>
+        Array.isArray(current[keyword]) ? (current[keyword] as unknown[]).flatMap((part) => visit(part, doc, depth)) : [],
+      ),
+    ];
+    if (depth === segments.length) return next;
     const segment = segments[depth]!;
     if (isSchema(current.properties) && Object.prototype.hasOwnProperty.call(current.properties, segment)) {
-      visit(current.properties[segment], doc, depth + 1, new Set());
-    } else if (isSchema(current.additionalProperties)) {
-      visit(current.additionalProperties, doc, depth + 1, new Set());
+      next.push(...visit(current.properties[segment], doc, depth + 1));
+    } else {
+      next.push(...visit(current.additionalProperties, doc, depth + 1));
     }
-    if (/^\d+$/.test(segment) && isSchema(current.items)) visit(current.items, doc, depth + 1, new Set());
-  };
-  visit(node, document, 0, new Set());
-  return found;
+    if (/^\d+$/.test(segment)) next.push(...visit(current.items, doc, depth + 1));
+    return next;
+  });
+  return [...found];
 }

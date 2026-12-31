@@ -13,8 +13,19 @@ import {
 import { appendConcreteKey, getRefIdentity } from "@telorun/sdk";
 import { declaredShapeOf } from "./derived-shape.js";
 import { answersCaller, entryPointOf } from "./role-roster.js";
-import { resolveSchemaReference, type NamedShapeLookup } from "./schema-reference.js";
-import { reachBoundary } from "./schema-carve.js";
+import {
+  LeadsBack,
+  OpenNodes,
+  resolveSchemaReference,
+  ROOT_PATH,
+  SharedPaths,
+  walkDepthFirst,
+  type DepthFirstVisit,
+  type NamedShapeLookup,
+  type NodeVisit,
+  type PathId,
+} from "./schema-reference.js";
+import { currentCarveContext, reachBoundary } from "./schema-carve.js";
 import { AliasResolver, moduleScopedDefResolver, type ModuleScopes } from "./alias-resolver.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
 import { isResolvedReference } from "./resolved-reference.js";
@@ -36,7 +47,7 @@ import type { ConditionJudge } from "./schema-comparison.js";
 import { valueDerivedSlot } from "./value-derived-contract.js";
 import { membersSlotOf } from "./members-value-slot.js";
 import { resolveRefIn } from "./schema-compat.js";
-import { markReach } from "./schema-mark-reach.js";
+import { chainNodes, followToMark, markReach, type NodeReading, type NodeReadings } from "./schema-mark-reach.js";
 import { isTypeKind, resolveTypeFieldToSchema } from "./type-field-schema.js";
 import { resolveContractValueSchemas, valueSchemaFromReads, type ValueSchemaHost } from "./value-schema-slot.js";
 import { namedContractShape, type NamedContractShape } from "./validate-value-schema-location.js";
@@ -494,6 +505,12 @@ function contractRefTarget(
  *
  * Structural (returns a new object, never mutates), and shared so the analyzer
  * and the kernel exempt the same set.
+ *
+ * A node standing open is not entered again, so how a node leading back to itself
+ * is stripped turns on the way to it, and its answer is not kept. Any other node
+ * meets none of the nodes open above it: it is stripped once per document it is
+ * read in, and its copy is one object wherever it is reached, so nothing may
+ * write into the copy.
  */
 export function withLiveValuesSkipped(
   schema: Record<string, any>,
@@ -504,91 +521,174 @@ export function withLiveValuesSkipped(
    *  the live value is traversed after all. */
   resolveRef?: (ref: string) => Record<string, any> | undefined,
 ): Record<string, any> {
-  return stripLive(schema, [], resolveRef, schema);
+  interface Strip {
+    readonly node: unknown;
+    readonly document: Record<string, any> | undefined;
+  }
+  interface Frame extends Strip {
+    readonly node: object;
+    readonly steps: Generator<Strip, unknown, any>;
+  }
+  const frames: Frame[] = [];
+  const open = new Set<object>();
+  const nodes = new SharedPaths<unknown>();
+  const placeOf = ({ node, document }: Strip): PathId => nodes.extend(nodes.extend(ROOT_PATH, node), document);
+  const stripped = new Map<PathId, unknown>();
+  /** What each node the walk can reach leads to, in every document it is read in,
+   *  whether what it references stands open or not. By the node alone, as `open`
+   *  is: one object is met open whichever document it was read in. */
+  const readEdges = (): Map<object, object[]> => {
+    const edges = new Map<object, object[]>();
+    const read = new Set<PathId>();
+    const pending: Strip[] = [{ node: schema, document: schema }];
+    for (let at = pending.pop(); at; at = pending.pop()) {
+      const { node, document } = at;
+      if (!node || typeof node !== "object" || isLiveSlot(node) || read.has(placeOf(at))) continue;
+      read.add(placeOf(at));
+      const { $ref: ref, properties, $defs, items, allOf, anyOf, oneOf } = node as Record<string, any>;
+      const followed = typeof ref === "string" ? contractRefTarget(ref, document, resolveRef) : undefined;
+      const beneath = Array.isArray(node)
+        ? node
+        : [...Object.values(properties ?? {}), ...Object.values($defs ?? {}), items, allOf, anyOf, oneOf];
+      const next: Strip[] = beneath.map((child) => ({ node: child, document }));
+      if (followed) next.push({ node: followed.target, document: followed.document });
+      const to = edges.get(node) ?? [];
+      edges.set(node, to);
+      for (const child of next) {
+        if (!child.node || typeof child.node !== "object") continue;
+        to.push(child.node);
+        pending.push(child);
+      }
+    }
+    return edges;
+  };
+  let edges: Map<object, object[]> | undefined;
+  const leadsBack = new LeadsBack<object>();
+
+  function* strip({ node, document }: Strip & { readonly node: object }): Generator<Strip, unknown, any> {
+    if (Array.isArray(node)) {
+      const items: unknown[] = [];
+      for (const item of node) items.push(yield { node: item, document });
+      return items.some((item, index) => item !== node[index]) ? items : node;
+    }
+    const schema = node as Record<string, any>;
+
+    // Follow a whole-document reference to SEE the annotations behind it, but
+    // return the original node when nothing behind it was stripped. Substituting
+    // the resolved target unconditionally would break schema identity — the
+    // compiled-validator cache is keyed on it — and would move the target out of
+    // the document whose `$defs` its own internal `$ref`s resolve against.
+    const followed = typeof schema.$ref === "string" ? contractRefTarget(schema.$ref, document, resolveRef) : undefined;
+    if (followed && (followed.target === schema || !open.has(followed.target))) {
+      const { target } = followed;
+      const behind = yield { node: target, document: followed.document };
+      if (behind === target) return schema;
+      const { $ref: _ref, ...siblings } = schema;
+      return Object.keys(siblings).length > 0 ? { ...behind, ...siblings } : behind;
+    }
+
+    // A live value one level down (a property, an item, a branch, a nested
+    // object) is as live as one at the root, and walking it with AJV is the same
+    // defect.
+    //
+    // `properties` and `$defs` are MAPS of schemas, not schemas — descending into
+    // them as if they were would visit nothing, since a map has none of the
+    // keywords this walk looks for.
+    let changed = false;
+    const result: Record<string, any> = { ...schema };
+    for (const key of ["properties", "$defs"] as const) {
+      const map = schema[key] as Record<string, any> | undefined;
+      if (!map || typeof map !== "object") continue;
+      let mapChanged = false;
+      const next: Record<string, any> = {};
+      for (const [name, child] of Object.entries(map)) {
+        next[name] = yield { node: child, document };
+        if (next[name] !== child) mapChanged = true;
+      }
+      if (mapChanged) {
+        result[key] = next;
+        changed = true;
+      }
+    }
+    for (const key of ["items", "allOf", "anyOf", "oneOf"] as const) {
+      const child = schema[key];
+      if (child === undefined) continue;
+      const next = yield { node: child, document };
+      if (next !== child) {
+        result[key] = next;
+        changed = true;
+      }
+    }
+    return changed ? result : schema;
+  }
+
+  /** The answer for a node where it is known, or its frame opened. */
+  const enter = (strips: Strip): unknown => {
+    const { node, document } = strips;
+    if (!node || typeof node !== "object") return node;
+    if (!Array.isArray(node)) {
+      if (open.has(node)) return node;
+      // The one rule. An empty schema leaves the node DECLARED but unconstrained,
+      // rather than deleted: deleting a property would force `additionalProperties:
+      // false` open, and a closed contract would stop rejecting unknown keys the
+      // moment it grew a stream — trading one exemption for a hole across the whole
+      // shape. `required` is untouched for the same reason: a live value IS present,
+      // it is only not walked.
+      if (isLiveSlot(node as Record<string, any>)) return {};
+      const known = stripped.get(placeOf(strips));
+      if (known !== undefined) return known;
+      open.add(node);
+    }
+    frames.push({ node, document, steps: strip({ node, document }) });
+    return undefined;
+  };
+
+  let answer = enter({ node: schema, document: schema });
+  for (let at = frames.at(-1); at; at = frames.at(-1)) {
+    const next = at.steps.next(answer);
+    if (!next.done) {
+      answer = enter(next.value);
+      continue;
+    }
+    answer = next.value;
+    frames.pop();
+    if (Array.isArray(at.node)) continue;
+    open.delete(at.node);
+    edges ??= readEdges();
+    if (!leadsBack.answer(at.node, (node) => node, (node) => edges!.get(node) ?? [])) stripped.set(placeOf(at), answer);
+  }
+  return answer as Record<string, any>;
 }
 
-function stripLive(
+/** One visit of a walk over a contract, at the path its node stands at. */
+interface ContractVisit extends NodeVisit {
+  readonly path: PathId;
+  readonly document: Record<string, any> | undefined;
+}
+
+/** The visit of `node` at `path`, or none where it is no schema. */
+function contractVisit(
+  paths: SharedPaths<unknown>,
   node: unknown,
-  // A PATH-scoped guard, not a global memo: a schema object reached twice from
-  // different parents must be stripped twice (a global `seen` would hand the
-  // second parent the unstripped original), while a cycle must still terminate.
-  path: readonly object[],
-  resolveRef: RefResolver | undefined,
+  path: PathId,
   document: Record<string, any> | undefined,
-): any {
-  if (Array.isArray(node)) {
-    let changed = false;
-    const items = node.map((item) => {
-      const next = stripLive(item, path, resolveRef, document);
-      if (next !== item) changed = true;
-      return next;
-    });
-    return changed ? items : node;
-  }
-  if (!node || typeof node !== "object") return node;
-  let schema = node as Record<string, any>;
-  if (path.includes(schema)) return schema;
+): ContractVisit[] {
+  return node && typeof node === "object" ? [{ node, path, document, place: paths.extend(path, document) }] : [];
+}
 
-  // The one rule. An empty schema leaves the node DECLARED but unconstrained,
-  // rather than deleted: deleting a property would force `additionalProperties:
-  // false` open, and a closed contract would stop rejecting unknown keys the
-  // moment it grew a stream — trading one exemption for a hole across the whole
-  // shape. `required` is untouched for the same reason: a live value IS present,
-  // it is only not walked.
-  if (isLiveSlot(schema)) return {};
-
-  // Follow a whole-document reference to SEE the annotations behind it, but
-  // return the original node when nothing behind it was stripped. Substituting
-  // the resolved target unconditionally would break schema identity — the
-  // compiled-validator cache is keyed on it — and would move the target out of
-  // the document whose `$defs` its own internal `$ref`s resolve against.
-  if (typeof schema.$ref === "string") {
-    const followed = contractRefTarget(schema.$ref, document, resolveRef);
-    if (followed && !path.includes(followed.target)) {
-      const { target } = followed;
-      const stripped = stripLive(target, [...path, schema], resolveRef, followed.document);
-      if (stripped === target) return node;
-      const { $ref: _ref, ...siblings } = schema;
-      return Object.keys(siblings).length > 0 ? { ...stripped, ...siblings } : stripped;
-    }
-  }
-  const here = [...path, schema];
-
-  // Recurse: a live value one level down (a property, an item, a branch, a
-  // nested object) is as live as one at the root, and walking it with AJV is the
-  // same defect. Each is neutralized by the single rule above when the walk
-  // reaches it.
-  //
-  // `properties` and `$defs` are MAPS of schemas, not schemas — descending into
-  // them as if they were would visit nothing, since a map has none of the
-  // keywords this walk looks for.
-  let changed = false;
-  const result: Record<string, any> = { ...schema };
-  for (const key of ["properties", "$defs"] as const) {
-    const map = schema[key] as Record<string, any> | undefined;
-    if (!map || typeof map !== "object") continue;
-    let mapChanged = false;
-    const next: Record<string, any> = {};
-    for (const [name, child] of Object.entries(map)) {
-      const stripped = stripLive(child, here, resolveRef, document);
-      if (stripped !== child) mapChanged = true;
-      next[name] = stripped;
-    }
-    if (mapChanged) {
-      result[key] = next;
-      changed = true;
-    }
-  }
-  for (const key of ["items", "allOf", "anyOf", "oneOf"] as const) {
-    const child = schema[key];
-    if (child === undefined) continue;
-    const next = stripLive(child, here, resolveRef, document);
-    if (next !== child) {
-      result[key] = next;
-      changed = true;
-    }
-  }
-  return changed ? result : schema;
+/** The node of `visit` read with what the `$ref` it writes names, its own keywords
+ *  winning, and the document that lies in; undefined where that is nothing, or
+ *  stands open. */
+function referencedContractNode(
+  { node, document }: Pick<ContractVisit, "node" | "document">,
+  resolveRef: RefResolver | undefined,
+  hold: DepthFirstVisit["hold"],
+): { s: Record<string, any>; document: Record<string, any> | undefined } | undefined {
+  const s = node as Record<string, any>;
+  if (typeof s.$ref !== "string" || (!resolveRef && !s.$ref.startsWith("#"))) return { s, document };
+  const followed = contractRefTarget(s.$ref, document, resolveRef);
+  if (!followed || (followed.target !== node && !hold(followed.target))) return undefined;
+  return { s: { ...followed.target, ...s, $ref: undefined }, document: followed.document };
 }
 
 /** Every property path in `schema` that can receive a `default:` — the paths a
@@ -596,7 +696,8 @@ function stripLive(
  *  must be copied before AJV's `useDefaults` runs. A flat shallow copy would not
  *  do: `useDefaults` writes at every level it finds a default, so a nested
  *  default would mutate the structure the caller still holds. Bounded by the
- *  schema's defaults rather than by the size of the payload. */
+ *  schema's defaults rather than by the size of the payload. Each path once, where
+ *  the walk first meets it. */
 export function defaultBearingPaths(
   schema: Record<string, any>,
   /** See {@link withLiveValuesSkipped} — a contract kept in `$ref` form
@@ -604,47 +705,28 @@ export function defaultBearingPaths(
    *  it would report none, leaving the caller's data shared where a fill lands. */
   resolveRef?: (ref: string) => Record<string, any> | undefined,
 ): string[][] {
-  const out: string[][] = [];
-
-  // Path-scoped, for the same reason as the stream walk: a shared subschema
-  // reached from two parents contributes a path under each.
-  const walk = (
-    node: unknown,
-    path: string[],
-    chain: readonly object[],
-    within: Record<string, any> | undefined,
-  ): void => {
-    if (!node || typeof node !== "object") return;
-    let s = node as Record<string, any>;
-    let document = within;
-    if (chain.includes(s)) return;
-    const here = [...chain, node as object];
-    if (typeof s.$ref === "string" && (resolveRef || s.$ref.startsWith("#"))) {
-      const followed = contractRefTarget(s.$ref, document, resolveRef);
-      if (!followed || chain.includes(followed.target)) return;
-      here.push(followed.target);
-      s = { ...followed.target, ...s, $ref: undefined };
-      document = followed.document;
-    }
-
-    if ("default" in s && path.length > 0) out.push(path);
-
-    const properties = s.properties as Record<string, any> | undefined;
-    if (properties) {
-      for (const [key, child] of Object.entries(properties)) {
-        walk(child, [...path, key], here, document);
-      }
-    }
-    for (const branch of ["allOf", "anyOf", "oneOf"] as const) {
-      const list = s[branch];
-      if (Array.isArray(list)) for (const child of list) walk(child, path, here, document);
-    }
-    if (s.items) walk(s.items, [...path, "[]"], here, document);
-  };
-
-  walk(schema, [], [], schema);
-  return out;
+  const paths = new SharedPaths<unknown>();
+  const bearing = new Set<PathId>();
+  walkDepthFirst(contractVisit(paths, schema, ROOT_PATH, schema)[0]!, (visit, reading) => {
+    const entered = referencedContractNode(visit, resolveRef, reading.hold);
+    if (!entered) return undefined;
+    const { s, document } = entered;
+    const { path } = visit;
+    if ("default" in s && path !== ROOT_PATH) bearing.add(path);
+    return [
+      ...Object.entries((s.properties ?? {}) as Record<string, unknown>).flatMap(([key, child]) =>
+        contractVisit(paths, child, paths.extend(path, key), document),
+      ),
+      ...contractBranches(s).flatMap((child) => contractVisit(paths, child, path, document)),
+      ...contractVisit(paths, s.items, paths.extend(path, "[]"), document),
+    ];
+  });
+  return [...bearing].map((path) => paths.segments(path) as string[]);
 }
+
+/** The branches of a node's compositions, in the order the walks read them. */
+const contractBranches = (s: Record<string, any>): unknown[] =>
+  (["allOf", "anyOf", "oneOf"] as const).flatMap((key) => (Array.isArray(s[key]) ? s[key] : []));
 
 /**
  * Whether a contract reaches a slot of a value type declaring `members` (`Telo.Url`)
@@ -656,29 +738,26 @@ export function reachesMembersSlot(
   schema: Record<string, any>,
   resolveRef?: (ref: string) => Record<string, any> | undefined,
 ): boolean {
-  const walk = (node: unknown, chain: readonly object[], within: Record<string, any> | undefined): boolean => {
-    if (!node || typeof node !== "object" || chain.includes(node)) return false;
-    let s = node as Record<string, any>;
-    let document = within;
-    const here = [...chain, node as object];
-    if (typeof s.$ref === "string" && (resolveRef || s.$ref.startsWith("#"))) {
-      const followed = contractRefTarget(s.$ref, document, resolveRef);
-      if (!followed || chain.includes(followed.target)) return false;
-      here.push(followed.target);
-      s = { ...followed.target, ...s, $ref: undefined };
-      document = followed.document;
+  const paths = new SharedPaths<unknown>();
+  let reached = false;
+  walkDepthFirst(contractVisit(paths, schema, ROOT_PATH, schema)[0]!, (visit, reading) => {
+    const entered = referencedContractNode(visit, resolveRef, reading.hold);
+    if (!entered) return undefined;
+    const { s, document } = entered;
+    if (membersSlotOf(s)) {
+      reached = true;
+      reading.end();
+      return undefined;
     }
-    if (membersSlotOf(s)) return true;
-    const children: unknown[] = [
+    return [
       ...Object.values((s.properties ?? {}) as Record<string, unknown>),
       ...Object.values((s.patternProperties ?? {}) as Record<string, unknown>),
       s.additionalProperties,
       s.items,
-      ...(["allOf", "anyOf", "oneOf"] as const).flatMap((key) => (Array.isArray(s[key]) ? s[key] : [])),
-    ];
-    return children.some((child) => walk(child, here, document));
-  };
-  return walk(schema, [], schema);
+      ...contractBranches(s),
+    ].flatMap((child) => contractVisit(paths, child, ROOT_PATH, document));
+  });
+  return reached;
 }
 
 /**
@@ -690,6 +769,10 @@ export function reachesMembersSlot(
  * `properties`, inside list items and through `allOf`; the descent into values
  * that are present follows a `$ref`. Copy-on-write; `onFill` names each path a
  * default was written at.
+ *
+ * A part of the contract several ways lead to at one value is read there again only
+ * where something it reads was written since it was last read and wrote nothing, or
+ * where it leads back to itself.
  */
 export function withContractDefaults(
   value: unknown,
@@ -697,71 +780,178 @@ export function withContractDefaults(
   resolveRef?: (ref: string) => Record<string, any> | undefined,
   onFill?: (path: string) => void,
 ): unknown {
-  type Entered = { s: Record<string, any>; document: Record<string, any> | undefined };
-  const deref = (
-    node: unknown,
-    chain: readonly object[],
-    document: Record<string, any> | undefined,
-  ): Entered | undefined => {
-    if (!node || typeof node !== "object" || chain.includes(node)) return undefined;
-    const s = node as Record<string, any>;
-    if (typeof s.$ref !== "string" || (!resolveRef && !s.$ref.startsWith("#"))) {
-      return { s, document };
-    }
-    const followed = contractRefTarget(s.$ref, document, resolveRef);
-    if (!followed || chain.includes(followed.target)) return undefined;
-    return { s: { ...followed.target, ...s, $ref: undefined }, document: followed.document };
+  /** One place in the value, kept while the walk returns to it. */
+  interface Position {
+    readonly path: string;
+    readonly pointer: string;
+    readonly beneath: Map<string | number, Position>;
+    /** How often what stands here was written into, and how often where a node read before may see it. */
+    written: number;
+    seen: number;
+    /** The one node what stands here was read against, or that there are several. */
+    readBy: PathId | "several" | undefined;
+    /** Each node read here that wrote nothing, and `seen` as it was. */
+    readonly settled: Map<PathId, number>;
+  }
+  interface Fill {
+    readonly data: unknown;
+    readonly node: unknown;
+    readonly document: Record<string, any> | undefined;
+    readonly at: Position;
+  }
+  interface Frame extends Fill {
+    readonly node: object;
+    readonly read: PathId;
+    readonly depth: number;
+    readonly written: number;
+    steps: Generator<Fill, unknown, any>;
+    /** How deep the least deep node stands that was met again at or beneath this one. */
+    closes: number;
+  }
+  const frames: Frame[] = [];
+  const open = new OpenNodes<object, Frame>();
+  const nodes = new SharedPaths<unknown>();
+  const readAs = (node: unknown, document: unknown): PathId => nodes.extend(nodes.extend(ROOT_PATH, node), document);
+  const position = (path: string, pointer: string): Position => ({
+    path,
+    pointer,
+    beneath: new Map(),
+    written: 0,
+    seen: 0,
+    readBy: undefined,
+    settled: new Map(),
+  });
+
+  // The containers this walk made, written into again rather than copied — unless a door
+  // records what stands at its boundaries as the walk passes them.
+  const made = currentCarveContext() ? undefined : new Set<object>();
+  const owned = <T extends object>(container: T): T => {
+    if (made?.has(container)) return container;
+    const copy = (Array.isArray(container) ? [...container] : { ...container }) as T;
+    made?.add(copy);
+    return copy;
   };
 
-  const fill = (
-    data: unknown,
+  /** What stands at `key` of `out` read against `node`, `next` where it is filled, and `out` with the answer. */
+  function* member(
+    out: object,
+    key: string | number,
+    next: unknown,
     node: unknown,
-    path: string,
-    pointer: string,
-    chain: readonly object[],
-    within: Record<string, any> | undefined,
-  ): unknown => {
-    const entered = deref(node, chain, within);
-    if (!entered) return data;
+    document: Record<string, any> | undefined,
+    at: Position,
+    beneath: Position,
+  ): Generator<Fill, object, any> {
+    const { written: before, seen } = beneath;
+    const filled = yield { data: next, node, document, at: beneath };
+    const held = (out as Record<string | number, unknown>)[key];
+    if (filled === held && beneath.written === before) return out;
+    at.written++;
+    // A node read here before sees a member it found missing, or one it read whose own members it would
+    // see; a boundary's stand-in reads whatever its fill names, so in a door every write is seen.
+    if (!made || beneath.seen !== seen || (held === undefined && beneath.readBy === "several")) at.seen++;
+    if (filled === held) return out;
+    const written = owned(out) as Record<string | number, unknown>;
+    written[key] = filled;
+    return written;
+  }
+  /** The place `key` of `at`, read against `node`. */
+  const placeBeneath = (
+    at: Position,
+    key: string | number,
+    node: unknown,
+    document: Record<string, any> | undefined,
+  ): Position => {
+    let beneath = at.beneath.get(key);
+    if (!beneath) {
+      beneath =
+        typeof key === "number"
+          ? position(`${at.path}[${key}]`, `${at.pointer}/${key}`)
+          : position(appendConcreteKey(at.path, key), `${at.pointer}/${key.replace(/~/g, "~0").replace(/\//g, "~1")}`);
+      at.beneath.set(key, beneath);
+    }
+    const read = readAs(node, document);
+    beneath.readBy = beneath.readBy === undefined || beneath.readBy === read ? read : "several";
+    return beneath;
+  };
+
+  function* fill(frame: Frame): Generator<Fill, unknown, any> {
+    const { at } = frame;
+    const entered = referencedContractNode(frame, resolveRef, (target) => {
+      const opened = open.enteredWith(target);
+      if (opened) frame.closes = Math.min(frame.closes, opened.depth);
+      return !opened;
+    });
+    if (!entered) return frame.data;
     const { s, document } = entered;
-    const here = [...chain, node as object];
     // A boundary's stand-in in a door filling its fill: written where the
     // validator reaches it, before what the node holds beside it.
-    let out = reachBoundary(s, data, pointer, value);
+    let out = reachBoundary(s, frame.data, at.pointer, value);
+    if (out !== frame.data) {
+      at.written++;
+      at.seen++;
+    }
     if (Array.isArray(s.allOf)) {
-      for (const member of s.allOf) out = fill(out, member, path, pointer, here, document);
+      for (const part of s.allOf) out = yield { data: out, node: part, document, at };
     }
 
     const properties = s.properties as Record<string, unknown> | undefined;
     if (properties && isPlainRecord(out)) {
       for (const [key, child] of Object.entries(properties)) {
-        const at = appendConcreteKey(path, key);
-        const current = (out as Record<string, unknown>)[key];
-        let next = current;
-        if (current === undefined) {
+        const beneath = placeBeneath(at, key, child, document);
+        let next = (out as Record<string, unknown>)[key];
+        if (next === undefined) {
           // The property's OWN schema, as a validator reads it: a default on the
           // node a `$ref` names is not the property's.
           if (!child || typeof child !== "object" || !("default" in child)) continue;
-          onFill?.(at);
+          onFill?.(beneath.path);
           next = structuredClone((child as Record<string, unknown>).default);
         }
-        next = fill(next, child, at, `${pointer}/${key.replace(/~/g, "~0").replace(/\//g, "~1")}`, here, document);
-        if (next !== current) out = { ...(out as Record<string, unknown>), [key]: next };
+        out = yield* member(out as object, key, next, child, document, at, beneath);
       }
     }
     if (s.items && !Array.isArray(s.items) && Array.isArray(out)) {
-      let moved = false;
-      const items = out.map((item, index) => {
-        const next = fill(item, s.items, `${path}[${index}]`, `${pointer}/${index}`, here, document);
-        if (next !== item) moved = true;
-        return next;
-      });
-      if (moved) out = items;
+      for (let index = 0; index < (out as unknown[]).length; index++) {
+        const item = (out as unknown[])[index];
+        out = yield* member(out as object, index, item, s.items, document, at, placeBeneath(at, index, s.items, document));
+      }
     }
     return out;
+  }
+
+  /** What stands there where the node adds nothing to it, or its frame opened. */
+  const enter = ({ data, node, document, at }: Fill): unknown => {
+    if (!node || typeof node !== "object") return data;
+    const opened = open.enteredWith(node);
+    if (opened) {
+      const from = frames.at(-1)!;
+      from.closes = Math.min(from.closes, opened.depth);
+      return data;
+    }
+    const read = readAs(node, document);
+    if (at.settled.get(read) === at.seen) return data;
+    const frame: Frame = { data, node, document, at, read, depth: frames.length, written: at.written, steps: undefined!, closes: Infinity };
+    frame.steps = fill(frame);
+    open.enter(node, frame);
+    frames.push(frame);
+    return undefined;
   };
 
-  return fill(value, schema, "", "", [], schema);
+  let answer = enter({ data: value, node: schema, document: schema, at: position("", "") });
+  for (let frame = frames.at(-1); frame; frame = frames.at(-1)) {
+    const next = frame.steps.next(answer);
+    if (!next.done) {
+      answer = enter(next.value);
+      continue;
+    }
+    answer = next.value;
+    frames.pop();
+    open.leave(frame.node);
+    if (frame.closes > frame.depth && frame.at.written === frame.written) frame.at.settled.set(frame.read, frame.at.seen);
+    const from = frames.at(-1);
+    if (from) from.closes = Math.min(from.closes, frame.closes);
+  }
+  return answer;
 }
 
 function isPlainRecord(value: unknown): boolean {
@@ -788,7 +978,12 @@ function isPlainRecord(value: unknown): boolean {
  *  Bounded by the schema's declarations exactly as {@link defaultBearingPaths}
  *  is: a contract marking nothing walks nothing at dispatch. The key is kept and
  *  only the value replaced, per the logging spec §14 — a payload that silently
- *  loses a key reads as a value that was never produced. */
+ *  loses a key reads as a value that was never produced. Each path once, where the
+ *  walk first meets it.
+ *
+ *  A `$ref` is followed wherever it leads — a document-local `$defs` entry, a named
+ *  shape — and holds together with what is written beside it, each read in the document
+ *  it is written in: a mark either of them writes is read. */
 export function sensitivePaths(
   schema: Record<string, any>,
   resolveRef?: (ref: string) => Record<string, any> | undefined,
@@ -796,74 +991,70 @@ export function sensitivePaths(
    *  how `telo check` tells a mark a contract reads from one nothing does. */
   reached?: Set<object>,
 ): string[][] {
-  const out: string[][] = [];
+  const paths = new SharedPaths<unknown>();
+  const sensitive = new Set<PathId>();
   const reach = markReach(schema, resolveRef, "x-telo-sensitive");
+  const readings: NodeReadings = new Map();
+  const told = new Set<NodeReading>();
+  interface MarkVisit extends ContractVisit {
+    readonly document: Record<string, any>;
+    /** Whether the node is what a `$ref` names, its marks read where that is written. */
+    readonly referenced: boolean;
+  }
+  const visit = (node: unknown, path: PathId, document: Record<string, any>, referenced = false): MarkVisit[] =>
+    reach(node, document)
+      ? contractVisit(paths, node, path, document).map((at) => ({
+          ...at,
+          document,
+          value: document,
+          referenced,
+          place: referenced ? paths.extend(at.place as PathId, referenced) : at.place,
+        }))
+      : [];
 
-  // A `$ref` is followed wherever it leads — a document-local `$defs` entry
-  // against the document the reference sits in, a named shape through
-  // `resolveRef` — so a mark is read wherever the contract reaches it.
-  const walk = (
-    node: unknown,
-    path: string[],
-    root: Record<string, any>,
-    chain: readonly object[],
-  ): void => {
-    if (!node || typeof node !== "object") return;
-    if (!reach(node, root)) return;
-    if (chain.includes(node)) return;
-    const written: object[] = [node];
-    let s = node as Record<string, any>;
-    let document = root;
-    while (typeof s.$ref === "string") {
-      const { schema: target, root: targetRoot } = resolveRefIn(s, document, resolveRef);
-      if (target === s || written.includes(target) || chain.includes(target)) break;
-      written.push(target);
-      const siblings: Record<string, any> = { ...s };
-      delete siblings.$ref;
-      s = { ...target, ...siblings };
-      document = targetRoot;
-    }
-    // A live value is never walked into, stripped or not, so a schema read
-    // before and after `withLiveValuesSkipped` reaches the same marks.
-    if (isLiveSlot(s)) return;
-    const here = [...chain, ...written];
+  /** Lists the mark `visit`'s node reads, if any; whether the walk stops at it. */
+  const stops = ({ node, path, document, referenced }: MarkVisit): boolean => {
+    if (referenced) return false;
+    const reading = followToMark(node, document, resolveRef, readings);
+    // A live value is never walked into, stripped or not.
+    if (isLiveSlot(reading.said)) return true;
 
     // A marked node is redacted WHOLE, so there is nothing below it to mark:
     // descending would emit paths into a value that is already gone. The EMPTY
     // path is legal and means the whole value — a contract whose entire output
     // is the secret is the simplest shape there is, and refusing it silently
     // (which `path.length > 0` did) left exactly that case unredacted.
-    if (s["x-telo-sensitive"] === true) {
-      if (reached) for (const o of written) if ((o as any)["x-telo-sensitive"] === true) reached.add(o);
-      out.push(path);
-      return;
-    }
-
-    const properties = s.properties as Record<string, any> | undefined;
-    if (properties) {
-      for (const [key, child] of Object.entries(properties)) {
-        walk(child, [...path, key], document, here);
-      }
-    }
+    if (reading.said["x-telo-sensitive"] !== true) return false;
+    if (reached) for (const o of chainNodes(reading, told)) if ((o as any)["x-telo-sensitive"] === true) reached.add(o);
+    sensitive.add(path);
+    return true;
+  };
+  const beneath = ({ node, path, document }: MarkVisit): MarkVisit[] => {
+    const s = node as Record<string, any>;
+    const target = resolveRefIn(s, document, resolveRef);
+    const { additionalProperties, patternProperties } = s;
     // A map whose VALUES are secrets — `additionalProperties: {x-telo-sensitive}`
     // — is the shape a headers or query bag takes, and it carries no property
     // names to walk. `{}` is the wildcard segment, the `[]` precedent one axis
     // over.
-    for (const key of ["additionalProperties", "patternProperties"] as const) {
-      const node = s[key];
-      if (!node || typeof node !== "object") continue;
-      if (key === "additionalProperties") walk(node, [...path, "{}"], document, here);
-      else for (const child of Object.values(node)) walk(child, [...path, "{}"], document, here);
-    }
-    for (const branch of ["allOf", "anyOf", "oneOf"] as const) {
-      const list = s[branch];
-      if (Array.isArray(list)) for (const child of list) walk(child, path, document, here);
-    }
-    if (s.items) walk(s.items, [...path, "[]"], document, here);
+    const values = paths.extend(path, "{}");
+    return [
+      ...(target.schema === s && target.root === document ? [] : visit(target.schema, path, target.root, true)),
+      ...Object.entries((s.properties ?? {}) as Record<string, unknown>).flatMap(([key, child]) => visit(child, paths.extend(path, key), document)),
+      ...visit(additionalProperties, values, document),
+      ...(patternProperties && typeof patternProperties === "object"
+        ? Object.values(patternProperties).flatMap((child) => visit(child, values, document))
+        : []),
+      ...contractBranches(s).flatMap((child) => visit(child, path, document)),
+      ...visit(s.items, paths.extend(path, "[]"), document),
+    ];
   };
 
-  walk(schema, [], schema, []);
-  return out;
+  const [start] = visit(schema, ROOT_PATH, schema);
+  if (!start) return [];
+  // A node met open is read as well, and only not descended into again.
+  walkDepthFirst(start, (at) => (stops(at) ? undefined : beneath(at)), stops);
+  return [...sensitive].map((path) => paths.segments(path) as string[]);
 }
 
 /** The scalar form a declared node's value takes at runtime. `int64`, `uint64`
@@ -906,31 +1097,25 @@ export interface DeclaredScalarPath {
  *  scalar walks nothing at dispatch. A union counts when it names exactly one of
  *  the two — `["integer", "null"]` is still the integer branch, while
  *  `["integer", "number"]` fixes nothing and is left alone. A map's values are
- *  the `*` segment, emitted only for an object declaring no names or patterns. */
+ *  the `*` segment, emitted only for an object declaring no names or patterns.
+ *
+ *  A path is listed once per form it is fixed in, where the walk LAST meets it:
+ *  the forms of one path are applied in turn, so of two branches fixing it in two
+ *  the last is what the value is left in. */
 export function declaredScalarPaths(
   schema: Record<string, any>,
   resolveRef?: (ref: string) => Record<string, any> | undefined,
 ): DeclaredScalarPath[] {
-  const out: DeclaredScalarPath[] = [];
+  const paths = new SharedPaths<unknown>();
+  const last = new Map<PathId, { readonly path: PathId; readonly form: DeclaredScalarForm }>();
 
-  const walk = (
-    node: unknown,
-    path: string[],
-    chain: readonly object[],
-    within: Record<string, any> | undefined,
-  ): void => {
-    if (!node || typeof node !== "object") return;
-    let s = node as Record<string, any>;
-    let document = within;
-    if (chain.includes(s)) return;
-    const here = [...chain, node as object];
-    if (typeof s.$ref === "string" && (resolveRef || s.$ref.startsWith("#"))) {
-      const followed = contractRefTarget(s.$ref, document, resolveRef);
-      if (!followed || chain.includes(followed.target)) return;
-      here.push(followed.target);
-      s = { ...followed.target, ...s, $ref: undefined };
-      document = followed.document;
-    }
+  // Read backwards, a node after what it leads to and that from its end: what is
+  // met first is what a walk forwards meets last.
+  walkDepthFirst(contractVisit(paths, schema, ROOT_PATH, schema)[0]!, function* (visit, reading) {
+    const entered = referencedContractNode(visit, resolveRef, reading.hold);
+    if (!entered) return;
+    const { s, document } = entered;
+    const { path } = visit;
 
     const entry = valueTypeOf(s);
     // An `instance` representation replaces the JSON layer: it is its own
@@ -938,33 +1123,23 @@ export function declaredScalarPaths(
     // that is a plain container to walk.
     if (entry && entry.representation === "instance") return;
 
+    // A map's values: only where no declared name or pattern could claim a key
+    // with another schema, since a path names no exceptions.
+    if (!s.properties && !s.patternProperties) yield* contractVisit(paths, s.additionalProperties, paths.extend(path, "*"), document);
+    yield* contractVisit(paths, s.items, paths.extend(path, "[]"), document);
+    for (const child of contractBranches(s).reverse()) yield* contractVisit(paths, child, path, document);
+    for (const [key, child] of Object.entries((s.properties ?? {}) as Record<string, unknown>).reverse()) {
+      yield* contractVisit(paths, child, paths.extend(path, key), document);
+    }
+
     // A `json` value type is read through the CEL type it carries — its
     // `celType`, else its base's — so `Telo.Uint64` is a uint slot.
     const celType = entry ? celScalarTypeOf(entry) : undefined;
     const form =
       celType !== undefined ? CEL_SCALAR_FORMS[celType]?.form : scalarFormOf(s.type);
-    if (form && path.length > 0) out.push({ path, form });
-
-    const properties = s.properties as Record<string, any> | undefined;
-    if (properties) {
-      for (const [key, child] of Object.entries(properties)) {
-        walk(child, [...path, key], here, document);
-      }
-    }
-    for (const branch of ["allOf", "anyOf", "oneOf"] as const) {
-      const list = s[branch];
-      if (Array.isArray(list)) for (const child of list) walk(child, path, here, document);
-    }
-    if (s.items) walk(s.items, [...path, "[]"], here, document);
-    // A map's values: only where no declared name or pattern could claim a key
-    // with another schema, since a path names no exceptions.
-    if (!properties && !s.patternProperties && s.additionalProperties && typeof s.additionalProperties === "object") {
-      walk(s.additionalProperties, [...path, "*"], here, document);
-    }
-  };
-
-  walk(schema, [], [], schema);
-  return out;
+    if (form && path !== ROOT_PATH) last.set(paths.extend(path, form), { path, form });
+  });
+  return [...last.values()].reverse().map(({ path, form }) => ({ path: paths.segments(path) as string[], form }));
 }
 
 /**

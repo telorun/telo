@@ -177,38 +177,47 @@ pub fn effective_author_schema_over<'r, 'd>(
     schema_of: &dyn Fn(&Definition<'d>) -> Option<Value>,
     shape_of: &dyn Fn(&str) -> Option<Value>,
 ) -> Value {
-    fn fold<'r, 'd>(
-        definition: &Definition<'d>,
-        resolve: &DefResolver<'_, 'r, 'd>,
-        schema_of: &dyn Fn(&Definition<'d>) -> Option<Value>,
-        shape_of: &dyn Fn(&str) -> Option<Value>,
-        seen: &mut HashSet<String>,
-    ) -> Value {
-        let own = schema_of(definition).filter(|schema| !schema.is_null()).unwrap_or_else(|| Value::Object(Map::new()));
-        let parent = folding_parent(definition, resolve);
-        let Some(parent) = parent.filter(|_| !seen.contains(&definition.key())) else { return own };
-        seen.insert(definition.key());
-        let parent_schema = fold(parent, resolve, schema_of, shape_of, seen);
-        if truthy(definition.document().get("base")) {
-            return with_inherited_undeclared_roots(own, &with_root_shape(parent_schema, shape_of), shape_of);
-        }
-        let mut merged = with_joined_root_context(merge_type_schemas(&[&parent_schema, &own]), &[&parent_schema, &own]);
-        for annotation in RULE_ANNOTATIONS {
-            if let Some(joined) = join_inherited_rules(parent_schema.get(annotation), own.get(annotation)) {
-                merged.insert(annotation.to_string(), joined);
-            }
-        }
-        match own.as_object().and_then(|own| own.get(TEXT_KEYS_ANNOTATION)) {
-            Some(text_keys) => {
-                merged.insert(TEXT_KEYS_ANNOTATION.to_string(), text_keys.clone());
-            }
-            None => {
-                merged.shift_remove(TEXT_KEYS_ANNOTATION);
-            }
-        }
-        Value::Object(merged)
+    let own_of = |at: &Definition<'d>| schema_of(at).filter(|schema| !schema.is_null()).unwrap_or_else(|| Value::Object(Map::new()));
+    let (root, children) = folded_chain(definition, resolve);
+    children.into_iter().fold(own_of(root), |parent_schema, child| author_schema_over(child, parent_schema, own_of(child), shape_of))
+}
+
+/// `own`, the schema `definition` writes, over what its parent's folds to.
+fn author_schema_over(definition: &Definition, parent_schema: Value, own: Value, shape_of: &dyn Fn(&str) -> Option<Value>) -> Value {
+    if truthy(definition.document().get("base")) {
+        return with_inherited_undeclared_roots(own, &with_root_shape(parent_schema, shape_of), shape_of);
     }
-    fold(definition, resolve, schema_of, shape_of, &mut HashSet::new())
+    let mut merged = with_joined_root_context(merge_type_schemas(&[&parent_schema, &own]), &[&parent_schema, &own]);
+    for annotation in RULE_ANNOTATIONS {
+        if let Some(joined) = join_inherited_rules(parent_schema.get(annotation), own.get(annotation)) {
+            merged.insert(annotation.to_string(), joined);
+        }
+    }
+    match own.as_object().and_then(|own| own.get(TEXT_KEYS_ANNOTATION)) {
+        Some(text_keys) => {
+            merged.insert(TEXT_KEYS_ANNOTATION.to_string(), text_keys.clone());
+        }
+        None => {
+            merged.shift_remove(TEXT_KEYS_ANNOTATION);
+        }
+    }
+    Value::Object(merged)
+}
+
+/// The definitions a fold along `extends` merges: the root-most, then each laid over what stands
+/// before it, `definition` last. A chain closing on itself starts at the definition it closes on,
+/// which so stands in it twice.
+fn folded_chain<'c, 'r: 'c, 'd>(definition: &'c Definition<'d>, resolve: &DefResolver<'_, 'r, 'd>) -> (&'c Definition<'d>, Vec<&'c Definition<'d>>) {
+    let mut children = Vec::new();
+    let mut seen = HashSet::new();
+    let mut at = definition;
+    while let Some(parent) = folding_parent(at, resolve).filter(|_| !seen.contains(&at.key())) {
+        seen.insert(at.key());
+        children.push(at);
+        at = parent;
+    }
+    children.reverse();
+    (at, children)
 }
 
 /// The parent's required fields a merge-form child leaves on its own author surface: inherited, and
@@ -252,25 +261,19 @@ pub fn author_schema_chain<'r, 'd>(definition: &'r Definition<'d>, resolve: &Def
 /// nothing its own — `None` when nothing in the chain declares one. A synthesized kind declares
 /// none.
 pub fn effective_status_schema<'r, 'd>(definition: &Definition<'d>, resolve: &DefResolver<'_, 'r, 'd>) -> Option<Value> {
-    fn fold<'r, 'd>(definition: &Definition<'d>, resolve: &DefResolver<'_, 'r, 'd>, seen: &mut HashSet<String>) -> Option<Value> {
-        let own = if definition.synthesized().is_some() { None } else { definition.document().get("status").cloned() };
-        let Some(parent) = folding_parent(definition, resolve).filter(|_| !seen.contains(&definition.key())) else { return own };
-        seen.insert(definition.key());
-        let parent_status = fold(parent, resolve, seen);
-        if truthy(definition.document().get("base")) {
+    let own_of = |at: &Definition<'d>| if at.synthesized().is_some() { None } else { at.document().get("status").cloned() };
+    let present = |value: &Option<Value>| truthy(value.as_ref());
+    let (root, children) = folded_chain(definition, resolve);
+    children.into_iter().fold(own_of(root), |parent_status, child| {
+        if truthy(child.document().get("base")) {
             return parent_status;
         }
-        let present = |value: &Option<Value>| value.as_ref().is_some_and(|value| truthy(Some(value)));
-        if !present(&parent_status) {
-            return own;
+        match (parent_status, own_of(child)) {
+            (parent_status, own) if !present(&parent_status) => own,
+            (parent_status, own) if !present(&own) => parent_status,
+            (parent_status, own) => Some(Value::Object(merge_type_schemas(&[&parent_status?, &own?]))),
         }
-        if !present(&own) {
-            return parent_status;
-        }
-        let (parent_status, own) = (parent_status.expect("present"), own.expect("present"));
-        Some(Value::Object(merge_type_schemas(&[&parent_status, &own])))
-    }
-    fold(definition, resolve, &mut HashSet::new())
+    })
 }
 
 /// `Object.keys` of a schema's `properties`, in own-property order.
@@ -364,5 +367,62 @@ mod tests {
         assert_eq!(role_of(defs.resolve("m.Loop"), &defs), None);
         assert_eq!(role_of(defs.resolve("m.Orphan"), &defs), None);
         assert_eq!(role_of(None, &defs), None);
+    }
+
+    /// The author and status schemas of `name`, one of `kinds`.
+    fn folded(kinds: &[Value], name: &str) -> [Value; 2] {
+        let mut defs = DefinitionRegistry::new();
+        for doc in kinds {
+            defs.register(kind_declaration_of(doc).unwrap().declared_in(Some("m"), None));
+        }
+        let resolve = |kind: &str| defs.resolve(kind);
+        let definition = defs.resolve(name).expect("declared");
+        let author = effective_author_schema(definition, &resolve, &|definition| definition.schema().cloned());
+        [author, effective_status_schema(definition, &resolve).expect("declared along the chain")]
+    }
+
+    /// Twin of `../../nodejs/tests/extends-resolution.test.ts`: a `base:` child keeps its own schema
+    /// and its parent's status, and a chain closing on itself starts at the kind it closes on.
+    #[test]
+    fn folds_what_each_kind_writes_over_its_parents() {
+        let kind = |name: &str, extends: Value, base: Value| {
+            let schema = json!({ "required": [name], "allOf": [name] });
+            json!({ "kind": "Telo.Definition", "metadata": { "name": name }, "extends": extends, "base": base, "schema": schema, "status": schema })
+        };
+        let kinds = [
+            kind("Root", json!(null), json!(null)),
+            kind("Mapped", json!("m.Root"), json!({})),
+            kind("Child", json!("m.Mapped"), json!(null)),
+            kind("A", json!("m.B"), json!(null)),
+            kind("B", json!("m.A"), json!(null)),
+            kind("Out", json!("m.A"), json!(null)),
+        ];
+        let expected = [
+            ("m.Mapped", json!(["Mapped"]), json!(["Root"])),
+            ("m.Child", json!(["Mapped", "Child"]), json!(["Root", "Child"])),
+            ("m.A", json!(["A", "B", "A"]), json!(["A", "B", "A"])),
+            ("m.Out", json!(["A", "B", "A", "Out"]), json!(["A", "B", "A", "Out"])),
+        ];
+        for (name, author, status) in expected {
+            assert_eq!(folded(&kinds, name).map(|schema| schema["allOf"].clone()), [author, status], "{name}");
+        }
+    }
+
+    #[test]
+    fn folds_a_long_chain_of_kinds() {
+        const LINKS: usize = 10_000;
+        crate::reference_chains::on_a_default_stack(|| {
+            let kinds: Vec<Value> = (0..LINKS)
+                .map(|at| {
+                    let mut declared = json!({ "properties": { "same": { "const": at } } });
+                    if at == LINKS - 1 {
+                        declared["properties"]["end"] = json!({});
+                    }
+                    json!({ "kind": "Telo.Definition", "metadata": { "name": format!("K{at}") }, "extends": format!("m.K{}", at + 1), "schema": declared, "status": declared })
+                })
+                .collect();
+            let expected = json!({ "type": "object", "properties": { "same": { "const": 0 }, "end": {} } });
+            assert_eq!(folded(&kinds, "m.K0"), [expected.clone(), expected]);
+        });
     }
 }

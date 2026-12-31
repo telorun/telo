@@ -819,6 +819,7 @@ controller protocol's `Attempt.Open` / `Attempt.Close`, with its first one.
 | `ERR_OUTPUT_INVALID`        | a result did not satisfy the resolved `outputType`        |
 | `ERR_CONTRACT_UNRESOLVABLE` | a declared contract resolved to no schema at all          |
 | `ERR_VALUE_SCHEMA_FROM_INVALID` | a kind's `x-telo-value-schema-from` names a location nothing can be written at (§2.4); raised at registration |
+| `ERR_SCHEMA_NESTING_EXCEEDED` | validating against the contract nests past the engine's stack; nothing was judged. Outside the ambient union (§5.2) |
 
 A declared contract that cannot be resolved — a named type that never registered
 — MUST raise rather than degrade to "unvalidated". Silently disabling

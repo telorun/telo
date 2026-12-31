@@ -110,6 +110,26 @@ schema:
     expect(await marks(`exports:\n  resources: [Turn]\n${shape}`)).toEqual([]);
   });
 
+  it("is read beside a $ref to a named shape, through a pointer into the contract's own $defs", async () => {
+    expect(
+      await marks(`---
+kind: Telo.JsonSchema
+metadata:
+  name: Named
+schema:
+  type: object
+  properties:
+    name: { type: string }
+${probe(`  kind: Telo.JsonSchema
+  schema:
+    $ref: telo://Self/Named
+    properties:
+      key: { $ref: "#/$defs/Secret" }
+    $defs:
+      Secret: { type: string, x-telo-sensitive: true }`)}`),
+    ).toEqual([]);
+  });
+
   it("is read from a named shape a contract uses", async () => {
     expect(
       await marks(`---

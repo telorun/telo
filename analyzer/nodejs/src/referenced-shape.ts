@@ -19,9 +19,11 @@
  *    nothing rather than a guess.
  *
  * A reference already being expanded is left as written, which keeps a
- * recursive shape finite and reads as a node that says nothing.
+ * recursive shape finite and reads as a node that says nothing. What is already
+ * being expanded is told by the node AND the document it is reached in, as one
+ * object read in two documents names two things.
  */
-import { resolveSchemaReference } from "./schema-reference.js";
+import { OpenNodes, ROOT_PATH, SharedPaths, resolveSchemaReference, type PathId } from "./schema-reference.js";
 import { REFERENCE_KEYS, type ExternalSchemaResolver } from "./schema-compat.js";
 
 type Schema = Record<string, any>;
@@ -97,11 +99,25 @@ const referenceBeneath = new WeakMap<Schema, boolean>();
 
 /** True when `node`, or any schema beneath it, is a reference. */
 function holdsReference(node: Schema): boolean {
-  const known = referenceBeneath.get(node);
-  if (known !== undefined) return known;
-  const holds = typeof node.$ref === "string" || childSchemas(node).some(holdsReference);
-  referenceBeneath.set(node, holds);
-  return holds;
+  const open: { readonly node: Schema; readonly beneath: Schema[] }[] = [];
+  /** What is known of `at`, which is opened where nothing is. */
+  const enter = (at: Schema): boolean | undefined => {
+    const known = typeof at.$ref === "string" || referenceBeneath.get(at);
+    if (known === undefined) open.push({ node: at, beneath: childSchemas(at) });
+    return known;
+  };
+  let holds = enter(node);
+  for (let at = open.at(-1); at && !holds; at = open.at(-1)) {
+    const next = at.beneath.pop();
+    if (next) {
+      holds = enter(next);
+      continue;
+    }
+    referenceBeneath.set(at.node, false);
+    open.pop();
+  }
+  for (const at of open) referenceBeneath.set(at.node, true);
+  return holds === true;
 }
 
 /** What is written beside a reference: the node without the reference itself. */
@@ -122,41 +138,20 @@ function referenced(
   return target ? { schema: target.node, root: target.document } : undefined;
 }
 
-function expand(
-  node: unknown,
-  enclosingRoot: Schema | undefined,
-  external: ExternalSchemaResolver | undefined,
-  open: ReadonlySet<Schema>,
-): unknown {
-  if (!isSchema(node) || !holdsReference(node)) return node;
-  const { root } = declaredAt(node, enclosingRoot);
-  if (typeof node.$ref === "string") {
-    const target = referenced(node, root, external);
-    if (!target || open.has(target.schema)) return node;
-    const named = expand(
-      target.schema,
-      target.root,
-      external,
-      new Set(open).add(target.schema),
-    ) as Schema;
-    // The reference's own keys go; a `title` or `description` beside it stays.
-    const siblings = Object.entries(node).filter(([key]) => !REFERENCE_KEYS.has(key));
-    return siblings.length === 0 ? named : { ...named, ...Object.fromEntries(siblings) };
-  }
-  const beneath = (value: unknown) => expand(value, root, external, open);
-  const out: Schema = {};
-  for (const [key, value] of Object.entries(node)) {
-    if (SCHEMA_KEYS.has(key)) {
-      out[key] = Array.isArray(value) ? value.map(beneath) : beneath(value);
-    } else if (SCHEMA_LIST_KEYS.has(key) && Array.isArray(value)) {
-      out[key] = value.map(beneath);
-    } else if ((SCHEMA_MAP_KEYS.has(key) || key === VALUE_TYPE_KEY) && isSchema(value)) {
-      out[key] = Object.fromEntries(Object.entries(value).map(([k, v]) => [k, beneath(v)]));
-    } else {
-      out[key] = value;
-    }
-  }
-  return out;
+/** A node to expand, and the root of the document it is reached in. */
+interface Reached {
+  readonly node: unknown;
+  readonly root: Schema | undefined;
+}
+
+interface Expansion extends Reached {
+  readonly node: Schema;
+  readonly depth: number;
+  /** `node` and `root` as one. */
+  readonly key: PathId;
+  steps: Generator<Reached, unknown, unknown>;
+  /** How deep the least deep expansion stands that was met again at or beneath this one. */
+  closes: number;
 }
 
 /**
@@ -164,11 +159,88 @@ function expand(
  * names. `root` is the root of the document that declares `schema` — `schema`
  * itself for a whole document, undefined where that is not known; a schema
  * holding no reference is returned as it is.
+ *
+ * What does not lead back to itself is expanded once and is one object wherever it
+ * is reached, so nothing may write into the answer.
  */
 export function shapeNamedBy(
   schema: Schema,
   root: Schema | undefined,
   external?: ExternalSchemaResolver,
 ): Schema {
-  return expand(schema, root, external, new Set()) as Schema;
+  const descent: Expansion[] = [];
+  /** A node and the document it is reached in, as one key. */
+  const keys = new SharedPaths<Schema | undefined>();
+  const keyOf = (node: Schema, within: Schema | undefined): PathId => keys.extend(keys.extend(ROOT_PATH, node), within);
+  /** What a reference on the way is followed to: met again, it is left as written. */
+  const followed = new OpenNodes<PathId, Expansion>();
+  const expanding = new OpenNodes<PathId, Expansion>();
+  const expanded = new Map<PathId, unknown>();
+
+  function* expand(at: Expansion): Generator<Reached, unknown, unknown> {
+    const { node } = at;
+    const { root: within } = declaredAt(node, at.root);
+    if (typeof node.$ref === "string") {
+      const target = referenced(node, within, external);
+      if (!target) return node;
+      const key = keyOf(target.schema, target.root);
+      if (!followed.enter(key, at)) {
+        // It stands beneath the reference followed to it, which it does not lead back to.
+        at.closes = Math.min(at.closes, followed.enteredWith(key)!.depth + 0.5);
+        return node;
+      }
+      const named = (yield { node: target.schema, root: target.root }) as Schema;
+      followed.leave(key);
+      // The reference's own keys go; a `title` or `description` beside it stays.
+      const siblings = Object.entries(node).filter(([key]) => !REFERENCE_KEYS.has(key));
+      return siblings.length === 0 ? named : { ...named, ...Object.fromEntries(siblings) };
+    }
+    const out: Schema = {};
+    for (const [key, value] of Object.entries(node)) {
+      if ((SCHEMA_KEYS.has(key) || SCHEMA_LIST_KEYS.has(key)) && Array.isArray(value)) {
+        const list: unknown[] = [];
+        for (const each of value) list.push(yield { node: each, root: within });
+        out[key] = list;
+      } else if (SCHEMA_KEYS.has(key)) {
+        out[key] = yield { node: value, root: within };
+      } else if ((SCHEMA_MAP_KEYS.has(key) || key === VALUE_TYPE_KEY) && isSchema(value)) {
+        const map: [string, unknown][] = [];
+        for (const [name, each] of Object.entries(value)) map.push([name, yield { node: each, root: within }]);
+        out[key] = Object.fromEntries(map);
+      } else {
+        out[key] = value;
+      }
+    }
+    return out;
+  }
+
+  /** The answer for a node where it is known, or its expansion opened. */
+  const enter = ({ node, root: enclosing }: Reached): unknown => {
+    if (!isSchema(node) || !holdsReference(node)) return node;
+    const key = keyOf(node, enclosing);
+    const known = expanded.get(key);
+    if (known !== undefined) return known;
+    const at: Expansion = { node, root: enclosing, key, depth: descent.length, steps: undefined!, closes: Infinity };
+    at.steps = expand(at);
+    if (!expanding.enter(key, at)) at.closes = expanding.enteredWith(key)!.depth;
+    descent.push(at);
+    return undefined;
+  };
+
+  let answer = enter({ node: schema, root });
+  for (let at = descent.at(-1); at; at = descent.at(-1)) {
+    const next = at.steps.next(answer);
+    if (!next.done) {
+      answer = enter(next.value);
+      continue;
+    }
+    answer = next.value;
+    descent.pop();
+    if (expanding.enteredWith(at.key) === at) expanding.leave(at.key);
+    // What was met again beneath it was left as written there, and need not be elsewhere.
+    if (at.closes > at.depth) expanded.set(at.key, answer);
+    const from = descent.at(-1);
+    if (from) from.closes = Math.min(from.closes, at.closes);
+  }
+  return answer as Schema;
 }

@@ -20,7 +20,7 @@ import { givenInputs } from "./entry-call.js";
 import { ancestorChain, hasOwnControllerOrTemplate, type DefResolver } from "./extends-resolution.js";
 import type { ContractScope } from "./invocation-contract.js";
 import { recordingReads } from "./read-ledger.js";
-import { resolveSchemaReference, type NamedShapeLookup } from "./schema-reference.js";
+import { OpenNodes, resolveSchemaReference, ROOT_PATH, SharedPaths, type NamedShapeLookup, type PathId } from "./schema-reference.js";
 import { resolveTypeFieldToSchema } from "./type-field-schema.js";
 
 type Schema = Record<string, any>;
@@ -72,33 +72,75 @@ export interface InputContractScope {
 function membersOf(definition: ResourceDefinition, { contracts: scope, shapes }: InputContractScope): ContractMembers | undefined {
   const contract = resolveTypeFieldToSchema(inputTypeOf(definition), scope.declarationsFor(definition));
   if (!contract) return undefined;
-  const read = (node: unknown, document: Schema | undefined, seen: readonly unknown[]): ContractMembers | undefined => {
-    if (!isSchema(node) || seen.includes(node)) return undefined;
-    const names = new Set<string>();
-    let closed = node.additionalProperties === false && node.patternProperties === undefined;
+  interface Part {
+    readonly node: unknown;
+    readonly document: Schema | undefined;
+  }
+  interface Frame {
+    readonly place: PathId;
+    readonly depth: number;
+    readonly steps: Generator<Part, boolean, boolean>;
+    /** How deep the least deep part stands that was met again at or beneath this one. */
+    closes: number;
+  }
+  const names = new Set<string>();
+  const frames: Frame[] = [];
+  // A part is open in its document: a shape and one extending it share objects, which say something else in each.
+  const places = new SharedPaths<unknown>();
+  const open = new OpenNodes<PathId, Frame>();
+  const known = new Map<PathId, boolean>();
+
+  /** Whether a part refuses every member it does not name, the names of all it is made of taken. */
+  function* refusesOthers(node: Schema, document: Schema | undefined): Generator<Part, boolean, boolean> {
     for (const [name, member] of Object.entries(isSchema(node.properties) ? node.properties : {})) if (member !== false) names.add(name);
-    const within = [...seen, node];
-    const take = (part: ContractMembers | undefined) => part?.names.forEach((name) => names.add(name));
+    let closed = node.additionalProperties === false && node.patternProperties === undefined;
     if (typeof node.$ref === "string") {
       const target = resolveSchemaReference(node.$ref, document, shapes);
-      const named = target && read(target.node, target.document, within);
-      take(named);
-      closed ||= named?.closed === true;
+      if (target && (yield target)) closed = true;
     }
-    for (const part of Array.isArray(node.allOf) ? node.allOf : []) {
-      const each = read(part, document, within);
-      take(each);
-      closed ||= each?.closed === true;
-    }
+    for (const part of Array.isArray(node.allOf) ? node.allOf : []) if (yield { node: part, document }) closed = true;
     for (const key of ["anyOf", "oneOf"] as const) {
       if (!Array.isArray(node[key]) || node[key].length === 0) continue;
-      const branches = (node[key] as unknown[]).map((branch) => read(branch, document, within));
-      branches.forEach(take);
-      closed ||= branches.every((branch) => branch?.closed === true);
+      let every = true;
+      for (const branch of node[key] as unknown[]) if (!(yield { node: branch, document })) every = false;
+      closed ||= every;
     }
-    return { names, closed };
+    return closed;
+  }
+
+  /** The answer for a part where it is known, or its frame opened. */
+  const enter = ({ node, document }: Part): boolean => {
+    if (!isSchema(node)) return false;
+    const place = places.extend(places.extend(ROOT_PATH, node), document);
+    const opened = open.enteredWith(place);
+    if (opened) {
+      const from = frames.at(-1)!;
+      from.closes = Math.min(from.closes, opened.depth);
+      return false;
+    }
+    const answered = known.get(place);
+    if (answered !== undefined) return answered;
+    const frame: Frame = { place, depth: frames.length, steps: refusesOthers(node, document), closes: Infinity };
+    open.enter(place, frame);
+    frames.push(frame);
+    return false;
   };
-  return read(contract, contract, []);
+
+  let closed = enter({ node: contract, document: contract });
+  for (let frame = frames.at(-1); frame; frame = frames.at(-1)) {
+    const next = frame.steps.next(closed);
+    if (!next.done) {
+      closed = enter(next.value);
+      continue;
+    }
+    closed = next.value;
+    frames.pop();
+    open.leave(frame.place);
+    if (frame.closes > frame.depth) known.set(frame.place, closed);
+    const from = frames.at(-1);
+    if (from) from.closes = Math.min(from.closes, frame.closes);
+  }
+  return { names, closed };
 }
 
 /** The inputs `definition` leaves out of an ancestor's contract, by name: its

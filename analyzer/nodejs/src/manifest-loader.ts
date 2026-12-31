@@ -628,18 +628,19 @@ export class Loader {
    *  each module the entry loads, whatever else was read in `unloaded` — and
    *  `importEdges` mapping each importing file's PascalCase aliases to their
    *  target's canonical source. */
-  async loadGraph(entryUrl: string, options?: LoadOptions): Promise<LoadedGraph> {
-    return this.loadGraphWith(entryUrl, options, true);
+  /** `entry` is a URL, or the entry module where the caller has read it, under the same options. */
+  async loadGraph(entry: string | LoadedModule, options?: LoadOptions): Promise<LoadedGraph> {
+    return this.loadGraphWith(entry, options, true);
   }
 
   /** `loadGraph`, following the entry's child applications only when asked: a
    *  child's graph is loaded for its declarations, never for children of its own. */
   private async loadGraphWith(
-    entryUrl: string,
+    entryOrUrl: string | LoadedModule,
     options: LoadOptions | undefined,
     followApplications: boolean,
   ): Promise<LoadedGraph> {
-    const entry = await this.loadModule(entryUrl, options);
+    const entry = typeof entryOrUrl === "string" ? await this.loadModule(entryOrUrl, options) : entryOrUrl;
     const rootSource = entry.owner.source;
 
     // The built-in vocabulary is read, never run or checked as a module: the

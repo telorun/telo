@@ -347,9 +347,10 @@ export async function collectModuleFileDiagnostics(
 
 /**
  * What the directory the claim points into says about it: that the directory
- * itself is missing, or the one entry a typo most plausibly meant — offered as
- * a fix replacing the path, kept in the author's `./` spelling. Nothing when
- * the source cannot list, or no entry is close enough to name.
+ * itself is missing or could not be listed, or the one entry a typo most
+ * plausibly meant — offered as a fix replacing the path, kept in the author's
+ * `./` spelling. Nothing when the source cannot list, or no entry is close
+ * enough to name.
  */
 async function nearMiss(
   source: ManifestSource,
@@ -360,7 +361,13 @@ async function nearMiss(
   if (!source.listDirectory) return undefined;
   const slash = relative.lastIndexOf("/");
   const directory = slash === -1 ? "" : relative.slice(0, slash);
-  const entries = await source.listDirectory(ownerSource, directory || ".");
+  let entries: string[] | undefined;
+  try {
+    entries = await source.listDirectory(ownerSource, directory || ".");
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    return { text: `The directory '${directory || "."}/' could not be listed: ${reason}.` };
+  }
   if (!entries) return { text: `The directory '${directory}/' does not exist.` };
   const meant = nearestName(relative.slice(slash + 1), entries);
   if (!meant) return undefined;

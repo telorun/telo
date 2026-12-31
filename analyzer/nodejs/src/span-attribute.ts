@@ -21,7 +21,8 @@
 
 import { isLiveSlot } from "@telorun/sdk";
 import { resolveRefIn, type ExternalSchemaResolver } from "./schema-compat.js";
-import { markReach } from "./schema-mark-reach.js";
+import { chainNodes, followToMark, markReach, type NodeReading, type NodeReadings } from "./schema-mark-reach.js";
+import { ROOT_PATH, SharedPaths, walkDepthFirst, type NodeVisit, type PathId } from "./schema-reference.js";
 
 export const X_TELO_SPAN_ATTRIBUTE = "x-telo-span-attribute";
 
@@ -37,6 +38,9 @@ export const RUNTIME_SPAN_ATTRIBUTES: readonly string[] = [
   "telo.resource.kind",
   "telo.resource.name",
 ];
+
+/** The keywords describing any number of values. */
+const COLLECTIONS = ["additionalProperties", "patternProperties", "items"] as const;
 
 const SCALAR_TYPES = new Set(["string", "integer", "number", "boolean", "null"]);
 
@@ -152,28 +156,55 @@ export function describeSpanAttributeProblem(problem: SpanAttributeProblem): str
  *
  * A mark is reached through `properties` alone — a union branch at the same
  * position counts — following `$ref` wherever it leads: a document-local
- * `$defs` entry (resolved against the document the reference sits in), a named
- * shape (through `resolveRef`, whose target becomes the document), and the
- * siblings beside a `$ref`, which override the target's. A live value is not
- * walked. Problems with the mark itself — its name, a non-scalar node, a node
+ * `$defs` entry (resolved against the document the reference sits in) or a named
+ * shape (through `resolveRef`, whose target becomes the document). A `$ref` and the
+ * keywords beside it hold together, each read in the document it is written in: of
+ * what they say of the node itself the nearest wins, but a sensitive mark on either
+ * holds, and what lies beneath is what both write. A live value is not walked. Problems with the mark itself — its name, a non-scalar node, a node
  * beside `x-telo-sensitive: true` — belong to the mark; a mark reached at the
  * contract root or through an array item or a map value is a problem of the
  * property that reaches it, reported once per such property.
+ *
+ * An attribute is listed once per path and name, where the walk last meets it — of
+ * two paths carrying one name, the last holding a value is the one a span shows —
+ * and a problem once per node, path and message, where it is first met.
  */
 export function spanAttributePaths(
   schema: Record<string, any>,
   resolveRef?: ExternalSchemaResolver,
 ): SpanAttributeReading {
-  const attributes: SpanAttributePath[] = [];
+  const paths = new SharedPaths<unknown>();
   const problems: SpanAttributeProblem[] = [];
+  const problemsAt = new Map<object, Set<string>>();
+  const attributes = new Map<PathId, { readonly path: PathId; readonly name: string }>();
   const reached = new Set<object>();
   const reachReported = new Set<object>();
+  const readings: NodeReadings = new Map();
+  const told = new Set<NodeReading>();
 
   interface Reach {
-    node: object;
-    path: string[];
+    readonly node: object;
+    readonly path: PathId;
   }
+  interface MarkVisit extends NodeVisit, Reach {
+    readonly document: Record<string, any>;
+    /** The property a collection was entered through, once one has been. */
+    readonly collection: Reach | undefined;
+    /** Set where the node is what a `$ref` names, its marks read where that is written:
+     *  the node writing it, or {@link anyReferrer} where nothing beneath asks which. */
+    readonly referrer: Reach | undefined;
+  }
+  const anyReferrer: Reach = { node: {}, path: ROOT_PATH };
 
+  const written = (path: PathId): string[] => paths.segments(path) as string[];
+  const markProblem = (code: SpanAttributeProblem["code"], node: object, path: PathId, message: string): void => {
+    let reported = problemsAt.get(node);
+    if (!reported) problemsAt.set(node, (reported = new Set()));
+    const key = `${path} ${message}`;
+    if (reported.has(key)) return;
+    reported.add(key);
+    problems.push({ code, at: "mark", node, path: written(path), message });
+  };
   const reachProblem = (reach: Reach, reason: "root" | "collection"): void => {
     if (reachReported.has(reach.node)) return;
     reachReported.add(reach.node);
@@ -181,81 +212,115 @@ export function spanAttributePaths(
       code: "SPAN_ATTRIBUTE_MISPLACED",
       at: "reach",
       node: reach.node,
-      path: reach.path,
+      path: written(reach.path),
       message: spanAttributeReachProblem(reason),
     });
   };
 
   const reach = markReach(schema, resolveRef, X_TELO_SPAN_ATTRIBUTE);
-
-  const walk = (
+  const visits = (
     node: unknown,
-    path: string[],
-    root: Record<string, any>,
-    // The property a collection was entered through, once one has been.
+    path: PathId,
+    document: Record<string, any>,
     collection: Reach | undefined,
-    chain: readonly object[],
-  ): void => {
-    if (!node || typeof node !== "object" || Array.isArray(node)) return;
-    if (!reach(node, root)) return;
-    if (chain.includes(node)) return;
-    const written: object[] = [node];
-    let s = node as Record<string, any>;
-    let document = root;
-    while (typeof s.$ref === "string") {
-      const { schema: target, root: targetRoot } = resolveRefIn(s, document, resolveRef);
-      if (target === s || written.includes(target) || chain.includes(target)) break;
-      written.push(target);
-      const siblings: Record<string, any> = { ...s };
-      delete siblings.$ref;
-      s = { ...target, ...siblings };
-      document = targetRoot;
-    }
-    if (isLiveSlot(s)) return;
-    const here = [...chain, ...written];
+    referrer?: Reach,
+  ): MarkVisit[] =>
+    node && typeof node === "object" && !Array.isArray(node) && reach(node, document)
+      ? [
+          {
+            node,
+            path,
+            document,
+            value: document,
+            collection,
+            referrer,
+            place: paths.extend(paths.extend(paths.extend(path, document), collection?.node), referrer?.node),
+          },
+        ]
+      : [];
 
-    const owner = written.find((o) => Object.hasOwn(o, X_TELO_SPAN_ATTRIBUTE));
-    if (owner) {
-      for (const o of written) if (Object.hasOwn(o, X_TELO_SPAN_ATTRIBUTE)) reached.add(o);
-      const value = s[X_TELO_SPAN_ATTRIBUTE];
-      const nameProblem = spanAttributeNameProblem(value);
-      if (nameProblem) {
-        problems.push({ code: "SPAN_ATTRIBUTE_INVALID", at: "mark", node: owner, path, message: nameProblem });
-      }
-      let placed = false;
-      if (collection) reachProblem(collection, "collection");
-      else if (path.length === 0) reachProblem({ node, path }, "root");
-      else {
-        const nodeProblem = spanAttributeNodeProblem(s);
-        if (nodeProblem) {
-          problems.push({ code: "SPAN_ATTRIBUTE_MISPLACED", at: "mark", node: owner, path, message: nodeProblem });
-        } else placed = true;
-      }
-      if (placed && !nameProblem) attributes.push({ path, name: value as string });
-    }
+  /** What `visit`'s node says of itself, unless its marks are read where it is referenced. */
+  const read = ({ node, document, referrer }: MarkVisit): NodeReading | undefined =>
+    referrer ? undefined : followToMark(node, document, resolveRef, readings);
 
-    const properties = s.properties as Record<string, any> | undefined;
-    if (properties && typeof properties === "object") {
-      for (const [key, child] of Object.entries(properties)) {
-        walk(child, [...path, key], document, collection, here);
-      }
-    }
-    for (const branch of ["allOf", "anyOf", "oneOf"] as const) {
-      const list = s[branch];
-      if (Array.isArray(list)) for (const child of list) walk(child, path, document, collection, here);
-    }
-    const entered = collection ?? { node, path };
-    if (s.additionalProperties && typeof s.additionalProperties === "object") {
-      walk(s.additionalProperties, [...path, "{}"], document, entered, here);
-    }
-    if (s.patternProperties && typeof s.patternProperties === "object") {
-      for (const child of Object.values(s.patternProperties)) {
-        walk(child, [...path, "{}"], document, entered, here);
-      }
-    }
-    for (const child of [s.items].flat()) walk(child, [...path, "[]"], document, entered, here);
+  const beneath = (visit: MarkVisit): MarkVisit[] => {
+    const { node, path, document, collection } = visit;
+    const said = read(visit)?.said;
+    if (said && isLiveSlot(said)) return [];
+    const s = node as Record<string, any>;
+    const target = resolveRefIn(s, document, resolveRef);
+    const referrer = visit.referrer ?? (!collection && COLLECTIONS.some((key) => Object.hasOwn(said!, key)) ? { node, path } : anyReferrer);
+    const entered = collection ?? visit.referrer ?? { node, path };
+    const { properties, additionalProperties, patternProperties } = s;
+    return [
+      ...(target.schema === s && target.root === document ? [] : visits(target.schema, path, target.root, collection, referrer)),
+      ...(properties && typeof properties === "object"
+        ? Object.entries(properties).flatMap(([key, child]) => visits(child, paths.extend(path, key), document, collection))
+        : []),
+      ...(["allOf", "anyOf", "oneOf"] as const).flatMap((branch) =>
+        Array.isArray(s[branch]) ? (s[branch] as unknown[]).flatMap((child) => visits(child, path, document, collection)) : [],
+      ),
+      ...visits(additionalProperties, paths.extend(path, "{}"), document, entered),
+      ...(patternProperties && typeof patternProperties === "object"
+        ? Object.values(patternProperties).flatMap((child) => visits(child, paths.extend(path, "{}"), document, entered))
+        : []),
+      ...[s.items].flat().flatMap((child) => visits(child, paths.extend(path, "[]"), document, entered)),
+    ];
   };
 
-  walk(schema, [], schema, undefined, []);
-  return { attributes, problems, reached };
+  /** The nearest node of a marked chain writing the mark, whose name is the one read. */
+  const ownerOf = (reading: NodeReading): object => {
+    let at = reading;
+    while (!Object.hasOwn(at.node, X_TELO_SPAN_ATTRIBUTE)) at = at.next!;
+    return at.node;
+  };
+
+  const tellProblems = (visit: MarkVisit): void => {
+    const reading = read(visit);
+    if (!reading || !Object.hasOwn(reading.said, X_TELO_SPAN_ATTRIBUTE) || isLiveSlot(reading.said)) return;
+    for (const o of chainNodes(reading, told)) if (Object.hasOwn(o, X_TELO_SPAN_ATTRIBUTE)) reached.add(o);
+    const { path, collection } = visit;
+    const nameProblem = spanAttributeNameProblem(reading.said[X_TELO_SPAN_ATTRIBUTE]);
+    if (nameProblem) markProblem("SPAN_ATTRIBUTE_INVALID", ownerOf(reading), path, nameProblem);
+    if (collection) reachProblem(collection, "collection");
+    else if (path === ROOT_PATH) reachProblem(visit, "root");
+    else {
+      const nodeProblem = spanAttributeNodeProblem(reading.said);
+      if (nodeProblem) markProblem("SPAN_ATTRIBUTE_MISPLACED", ownerOf(reading), path, nodeProblem);
+    }
+  };
+
+  const listAttribute = (visit: MarkVisit): void => {
+    const said = read(visit)?.said;
+    if (!said || visit.collection || visit.path === ROOT_PATH || isLiveSlot(said)) return;
+    const name = said[X_TELO_SPAN_ATTRIBUTE];
+    if (spanAttributeNameProblem(name) !== undefined || spanAttributeNodeProblem(said) !== undefined) return;
+    attributes.set(paths.extend(visit.path, name), { path: visit.path, name });
+  };
+
+  const [start] = visits(schema, ROOT_PATH, schema, undefined);
+  if (!start) return { attributes: [], problems, reached };
+  walkDepthFirst(
+    start,
+    (visit) => {
+      tellProblems(visit);
+      return beneath(visit);
+    },
+    tellProblems,
+  );
+  // Read backwards, a node after what it leads to and that from its end: what is met
+  // first is what the walk above meets last.
+  walkDepthFirst(
+    start,
+    function* (visit) {
+      yield* beneath(visit).reverse();
+      listAttribute(visit);
+    },
+    listAttribute,
+  );
+  return {
+    attributes: [...attributes.values()].reverse().map(({ path, name }) => ({ path: written(path), name })),
+    problems,
+    reached,
+  };
 }

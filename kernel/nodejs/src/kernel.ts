@@ -104,6 +104,7 @@ import {
   type RegisteredGraph,
   type JudgedLoad,
   type ManifestAnalysis,
+  entryFailureRefusal,
   loadRefusal,
   parseFindingsRefusal,
   undeclaredListenerPortsIn,
@@ -200,6 +201,7 @@ import {
   ResourceManifest,
   stampRefIdentity,
   RuntimeError,
+  type RuntimeErrorCode,
   RuntimeEvent,
   type BootTarget,
   type CancellationSource,
@@ -1537,7 +1539,7 @@ export class Kernel implements IKernel {
       writeCache &&= judgeCacheRoot(options.cacheDir, this.logging.kernelLogger());
       this.attachParseCache(options.cacheDir, writeCache);
     }
-    const sourceUrl = await this.loader.resolveEntryPoint(url);
+    const sourceUrl = await this.readEntry(() => this.loader.resolveEntryPoint(url));
     this._entryUrl = sourceUrl;
     // Resolve the `.telo` cache root ONCE and thread it to every consumer
     // (validators, analysis stamp, npm install root) — no consumer re-derives
@@ -1632,6 +1634,20 @@ export class Kernel implements IKernel {
     this.loaded.declarations = declarationsOf(produced.manifests, []);
     this.rootContext.setAnalysisView(this.loaded.view);
     await this.installManifests(produced.manifests, options?.inputResolver);
+  }
+
+  /** What `read` reads of the entry module, its failure raised as the load refusal
+   *  rule decides, the original its cause. */
+  private async readEntry<T>(read: () => Promise<T>): Promise<T> {
+    try {
+      return await read();
+    } catch (error) {
+      // Without `diagnostics`: an empty list would have a child report the one failure twice.
+      const { code, message } = entryFailureRefusal(error);
+      const refused = new RuntimeError(code as RuntimeErrorCode, message);
+      refused.cause = error;
+      throw refused;
+    }
   }
 
   /** Keep every manifest `graph` was read from in the manifest cache, so the next
@@ -2455,7 +2471,11 @@ export class Kernel implements IKernel {
     // `desugarImports` expands each module's inline `imports:` map into synthetic
     // Telo.Import manifests before discovery walks the graph, so inline imports
     // resolve identically to authored Telo.Import docs.
-    const analysisGraph = await this.loader.loadGraph(sourceUrl, { desugarImports: true, migrate: true });
+    const reading = { desugarImports: true, migrate: true };
+    // The entry module on its own first, so nothing the walk throws is refused as an
+    // unreadable entry; the walk starts from what was read.
+    const entry = await this.readEntry(() => this.loader.loadModule(sourceUrl, reading));
+    const analysisGraph = await this.loader.loadGraph(entry, reading);
     // Recorded before the first refusal below: the graph is what a renderer
     // resolves a static failure's `origin` against, and a parse error or a
     // failed import is exactly the failure that most needs to name a line.

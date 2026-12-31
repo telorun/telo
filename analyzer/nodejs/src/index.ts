@@ -22,6 +22,7 @@ export {
 export { collectApplicationSources, type ApplicationSourceRecords } from "./child-application.js";
 export { assembleGraphDiagnostics, compromisedFiles, partitionAnalysisDiagnostics } from "./graph-diagnostics.js";
 export {
+  entryFailureRefusal,
   importFailureRefusal,
   loadRefusal,
   migrationFailureRefusal,

@@ -105,7 +105,7 @@ use crate::placement::{CarriedCover, FindingPlace, OriginIndex, Placement, Place
 use crate::assemble_analyzed_set::{assemble_analyzed_set, register_named_shape_schemas, AnalyzedDeclaration, AnalyzedSet, NamedShapeRegistration};
 use crate::definition_reference_reach::{DefinitionReferenceReach, ReachUnread};
 use crate::scoped_import_index::{scoped_import_index, ScopedImportIndex, ScopedImportReading};
-use crate::normalize_inline_resources::NormalizeScope;
+use crate::normalize_inline_resources::{normalize_inline_resources, NormalizeScope};
 use crate::own_checks::declaration_kind_findings::declaration_kind_findings as own_kind_findings;
 use crate::own_checks::own_check_world::{KindSchema, OwnCheckWorld, OwnSchemaUnread, ValidatedKinds};
 use crate::own_checks::own_schema_checks::own_schema_checks;
@@ -268,7 +268,7 @@ fn registered_analysis(
     diagnostics.extend(in_family("kindDocuments", referrer_rule_declaration_findings(graph, registration)));
     diagnostics.extend(value_unknown_findings(graph, registered));
     diagnostics.extend(task_argument_findings(graph, registered));
-    diagnostics.extend(validate_include_placement(documents));
+    diagnostics.extend(include_placement_findings(registered, analyzed.as_ref(), &reach));
     diagnostics.extend(in_family("moduleDocuments", library_block_diagnostics(documents)));
     diagnostics.extend(in_family("moduleDocuments", application_reexport_diagnostics(documents)));
     let gated = unreadable_module_refusals(unreadable_files);
@@ -835,15 +835,32 @@ fn analyzed_set(graph: &LoadedGraph, registration: &DefinitionRegistration, reac
     Some(assembled_set(registration, reach, flattened.to_vec()))
 }
 
+/// The placement of file embeds over the analyzed set. Where that is not assembled (a choice or a
+/// repeat, 3e-19), Node still judges each configuration with its inline declarations drawn out, so
+/// they are drawn out here too; what stands in a construct is covered by `outside_expansions`.
+fn include_placement_findings(registered: &RegisteredGraph, analyzed: Option<&AnalyzedSet>, reach: &DefinitionReferenceReach) -> Vec<AnalysisDiagnostic> {
+    match analyzed {
+        Some(analyzed) => validate_include_placement(&analyzed.roots),
+        None => {
+            let scope = normalize_scope(&registered.registration, reach);
+            validate_include_placement(&normalize_inline_resources(registered.flattened.clone(), &scope).roots)
+        }
+    }
+}
+
 /// The analyzed set of `manifests`, the registration's kinds and aliases reading them.
 fn assembled_set(registration: &DefinitionRegistration, reach: &DefinitionReferenceReach, manifests: Vec<Value>) -> AnalyzedSet {
-    let scope = NormalizeScope {
+    assemble_analyzed_set(manifests, &normalize_scope(registration, reach))
+}
+
+/// What Phase 2 reads an inline declaration's holder with.
+fn normalize_scope<'a, 'w, 'd>(registration: &'w DefinitionRegistration<'d>, reach: &'a DefinitionReferenceReach<'w, 'd>) -> NormalizeScope<'a, 'w, 'd> {
+    NormalizeScope {
         defs: &registration.registry,
         aliases: &registration.aliases,
         aliases_by_module: &registration.aliases_by_module,
         reach,
-    };
-    assemble_analyzed_set(manifests, &scope)
+    }
 }
 
 /// The named shapes of the analyzed set — each declaration canonical in its module, its `extends`
@@ -1081,6 +1098,15 @@ mod tests {
     /// Two libraries sharing one `metadata.name`, each with its own exported kind.
     const SHARED_CLIENT: &str = "kind: Telo.Library\nmetadata: { name: Shared, version: 1.0.0 }\nexports: { kinds: [Client] }\n---\nkind: Telo.Definition\nmetadata: { name: Client }\nextends: Telo.Operation\n";
     const SHARED_SERVER: &str = "kind: Telo.Library\nmetadata: { name: Shared, version: 1.0.0 }\nexports: { kinds: [Server] }\n---\nkind: Telo.Definition\nmetadata: { name: Server }\nextends: Telo.Operation\n";
+
+    /// A choice anywhere in the entry module leaves no analyzed set here (3e-19); an inline
+    /// declaration is still its own resource.
+    #[test]
+    fn reads_an_embed_in_an_inline_declaration_beside_a_choice() {
+        let own = "kind: Telo.Application\nmetadata: { name: Acme }\ntargets:\n  - invoke: { kind: Self.Read, data: !include-text ./notes.txt }\n    inputs: { output: !include-text ./notes.txt }\n---\nkind: Telo.Definition\nmetadata: { name: Read }\nextends: Telo.Operation\nschema: { type: object, properties: { data: { type: string } } }\n---\nkind: Self.Read\nmetadata: { name: chosen }\ndata: !if { if: true, then: a, else: b }\n";
+        let paths: Vec<_> = findings(&[("/app/telo.yaml", own)], "INCLUDE_OUTSIDE_RESOURCE").into_iter().filter_map(|d| d.data?.path).collect();
+        assert_eq!(paths, ["targets[0].inputs.output"]);
+    }
 
     /// Each of two same-named libraries is judged by its own kinds and its own `exports.kinds`,
     /// and every message names it by its name.

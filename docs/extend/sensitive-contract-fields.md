@@ -39,7 +39,8 @@ value that was never produced.
 
 **Only where a contract reaches it** — a node `inputType` / `outputType` reaches
 through `properties`, `items`, `additionalProperties` / `patternProperties` or a union
-branch, following `$ref` into a `$defs` entry or a named shape. It is read from a
+branch, following `$ref` into a `$defs` entry or a named shape. A mark written beside
+a `$ref` and a mark in the shape it names both count. It is read from a
 *data* schema rather than from a kind's own `schema:`, because a contract is what the
 kernel binds and validates at dispatch.
 

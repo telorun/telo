@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { check } from "../src/commands/check.js";
 import { Output, installOutput } from "../src/output.js";
-import { defaultTransportRegistry } from "@telorun/kernel";
+import { defaultTransportRegistry, Kernel } from "@telorun/kernel";
 import { EXIT_TEMPORARY } from "../src/exit-status.js";
 import { ManifestSourceFailure, type GraphLoadError } from "@telorun/analyzer";
 import { diagnosticsStatus, failureStatus } from "../src/temporary-failure.js";
@@ -124,4 +124,16 @@ describe("exit status of `telo check` over an import the host answers with an er
   it.each(["http", "oci"] as const)("is 1 over %s when the host answers 404", async (scheme) => {
     expect(await statusOfCheck(404, scheme)).toBe(1);
   });
+});
+
+it("is 75 for an entry whose host cannot be reached, read along the load refusal's cause", async () => {
+  const closed = createServer();
+  await new Promise<void>((resolve) => closed.listen(0, "127.0.0.1", resolve));
+  const { port } = closed.address() as AddressInfo;
+  await new Promise<void>((resolve) => closed.close(() => resolve()));
+  const refused = await new Kernel({ env: {}, sources: [] })
+    .load(`http://127.0.0.1:${port}/telo.yaml`, { cacheDir: null })
+    .catch((e: unknown) => e);
+  expect(refused).toMatchObject({ code: "ERR_MANIFEST_READ_FAILED" });
+  expect(failureStatus(refused)).toBe(EXIT_TEMPORARY);
 });

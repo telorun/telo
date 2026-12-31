@@ -3,6 +3,7 @@ import { fileURLToPath } from "url";
 import { describe, expect, it } from "vitest";
 import { Kernel } from "../src/kernel.js";
 import { LocalFileSource } from "../src/manifest-sources/local-file-source.js";
+import { MemorySource } from "../src/manifest-sources/memory-source.js";
 
 /**
  * `x-telo-sensitive` on a contract field.
@@ -115,6 +116,104 @@ describe("x-telo-sensitive contract fields", () => {
     // `forceRefresh` is not auth material and is marked by nothing, so the start
     // span keeps saying what was asked for.
     expect(payloads[0]?.inputs).toEqual({ forceRefresh: true });
+
+    await kernel.teardown();
+  });
+
+  it("redacts what a shape holding a stream marks, with properties written beside the reference to it", async () => {
+    const memory = new MemorySource();
+    memory.set(
+      "app",
+      `kind: Telo.Application
+metadata: { name: App }
+---
+kind: Telo.JsonSchema
+metadata: { name: Upload }
+schema:
+  type: object
+  properties:
+    body: { x-telo-type: Telo.Stream }
+    token: { type: string, x-telo-sensitive: true }
+---
+kind: Telo.Sequence
+metadata: { name: upload }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    $ref: telo://Self/Upload
+    properties:
+      note: { type: string }
+steps: [{ name: one, value: 1 }]
+`,
+    );
+    const kernel = new Kernel({ sources: [memory], env: {} });
+    await kernel.load("memory://app");
+    await kernel.boot();
+    kernel.setTracing(true);
+    let payload: Payload;
+    kernel.on("upload.Invoking", (event) => {
+      payload = event.payload as Payload;
+    });
+
+    await kernel.invoke("Telo.Sequence.upload", { token: "t0ken-value", note: "keep" });
+
+    expect(payload?.inputs).toEqual({ token: "[redacted]", note: "keep" });
+
+    await kernel.teardown();
+  });
+
+  // `Login` shares `Creds`'s `key` schema and names by `Key` what leads back to it, in `Creds`.
+  const login = (direct: string): string => `kind: Telo.Application
+metadata: { name: App }
+---
+kind: Telo.JsonSchema
+metadata: { name: Creds }
+schema:
+  type: object
+  properties:
+    key: { $ref: "#/$defs/Key" }
+  $defs:
+    Key: { type: string, x-telo-sensitive: true }
+---
+kind: Telo.JsonSchema
+metadata: { name: Login }
+extends: Creds
+schema:
+  type: object
+  properties: { user: { type: string } }
+  $defs:
+    Key: { $ref: "telo://Self/Creds#/properties/key" }
+---
+kind: Telo.Sequence
+metadata: { name: login }
+inputType: !ref Login
+steps: [{ name: one, value: 1 }]
+${direct}`;
+  const DIRECT = `---
+kind: Telo.Sequence
+metadata: { name: direct }
+inputType: !ref Creds
+steps: [{ name: one, value: 1 }]
+`;
+
+  it.each([
+    ["alone", ""],
+    ["beside a contract using that shape", DIRECT],
+  ])("redacts a mark a chain reads through one schema in two documents, the contract %s", async (_, direct) => {
+    const memory = new MemorySource();
+    memory.set("app", login(direct));
+    const kernel = new Kernel({ sources: [memory], env: {} });
+    await kernel.load("memory://app");
+    await kernel.boot();
+    kernel.setTracing(true);
+    let payload: Payload;
+    kernel.on("login.Invoking", (event) => {
+      payload = event.payload as Payload;
+    });
+
+    await kernel.invoke("Telo.Sequence.login", { key: "s3cret", user: "u" });
+
+    expect(payload?.inputs).toEqual({ key: "[redacted]", user: "u" });
 
     await kernel.teardown();
   });

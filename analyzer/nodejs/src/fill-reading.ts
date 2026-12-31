@@ -17,7 +17,7 @@
  */
 import { schemaPattern } from "@telorun/sdk";
 import { boundaryCarveOf, SCHEMA_CARVE_KEYWORD, type BoundaryFill, type FillEntry } from "./schema-carve.js";
-import { resolveSchemaReference, schemaReferenceParts } from "./schema-reference.js";
+import { ROOT_PATH, SharedPaths, resolveSchemaReference, schemaReferenceParts, type PathId } from "./schema-reference.js";
 
 type Schema = Record<string, any>;
 type Keys = readonly (string | number)[];
@@ -63,6 +63,12 @@ const MEMBER_SET = new Set([
 
 const isSchema = (value: unknown): value is Schema => !!value && typeof value === "object" && !Array.isArray(value);
 
+/** `read`, asked at most once. */
+function lazily<T>(read: () => T): () => T {
+  let held: { readonly value: T } | undefined;
+  return () => (held ??= { value: read() }).value;
+}
+
 interface Entered {
   readonly node: Schema;
   readonly doc: Schema | undefined;
@@ -93,51 +99,77 @@ export function fillReadingAt(
   const documents = new Map<string, Schema>();
   // Each stand-in's carve, read now: a door's own tokens answer only in it.
   const carves = new Map<unknown, string>();
-  const collect = (node: unknown, seen: Set<object>): void => {
-    if (!node || typeof node !== "object" || seen.has(node)) return;
-    seen.add(node);
-    if (Array.isArray(node)) {
-      for (const item of node) collect(item, seen);
-      return;
-    }
-    const ref = (node as Schema).$ref;
-    if (typeof ref === "string") {
-      const { shape } = schemaReferenceParts(ref);
-      if (shape !== undefined && !documents.has(shape)) {
-        const found = lookup(shape);
-        if (isSchema(found)) {
-          documents.set(shape, found);
-          collect(found, seen);
+  const collect = (start: object): void => {
+    const seen = new Set<object>();
+    const pending: unknown[] = [start];
+    while (pending.length > 0) {
+      const node = pending.pop();
+      if (!node || typeof node !== "object" || seen.has(node)) continue;
+      seen.add(node);
+      if (Array.isArray(node)) {
+        for (const item of node) pending.push(item);
+        continue;
+      }
+      const { $ref: ref, [SCHEMA_CARVE_KEYWORD]: token } = node as Schema;
+      if (typeof ref === "string") {
+        const { shape } = schemaReferenceParts(ref);
+        if (shape !== undefined && !documents.has(shape)) {
+          const found = lookup(shape);
+          if (isSchema(found)) {
+            documents.set(shape, found);
+            pending.push(found);
+          }
         }
       }
+      const carve = token === undefined ? undefined : boundaryCarveOf(token);
+      if (carve !== undefined) carves.set(token, carve);
+      for (const [key, value] of Object.entries(node)) if (key !== SCHEMA_CARVE_KEYWORD) pending.push(value);
     }
-    const token = (node as Schema)[SCHEMA_CARVE_KEYWORD];
-    const carve = token === undefined ? undefined : boundaryCarveOf(token);
-    if (carve !== undefined) carves.set(token, carve);
-    for (const [key, value] of Object.entries(node)) if (key !== SCHEMA_CARVE_KEYWORD) collect(value, seen);
   };
-  collect(schema, new Set());
-  if (document && document !== schema) collect(document, new Set());
+  collect(schema);
+  if (document && document !== schema) collect(document);
   const resolve = (id: string) => documents.get(id);
 
+  /** A node in a document: a shape and one extending it share objects, which say something else in each. */
+  const nodes = new SharedPaths<unknown>();
+  const placeOf = ({ node, doc }: Entered): PathId => nodes.extend(nodes.extend(ROOT_PATH, node), doc);
+  /** What reads the value a node reads beside it: what its `$ref` names, its compositions and conditions. */
+  const besides = ({ node, doc }: Entered): Entered[] => {
+    const target = typeof node.$ref === "string" ? resolveSchemaReference(node.$ref, doc, resolve) : undefined;
+    return [
+      ...(target ? [{ node: target.node, doc: target.document }] : []),
+      ...[
+        ...["allOf", "anyOf", "oneOf"].flatMap((keyword) => (Array.isArray(node[keyword]) ? (node[keyword] as unknown[]) : [])),
+        ...["not", "if", "then", "else"].map((keyword) => node[keyword] as unknown),
+        ...["dependentSchemas", "dependencies"].flatMap((keyword) => (isSchema(node[keyword]) ? Object.values(node[keyword]) : [])),
+      ].flatMap((each) => (isSchema(each) ? [{ node: each, doc }] : [])),
+    ];
+  };
+  /** What reads the members and items of the value a node reads. */
+  const beneath = ({ node, doc }: Entered): Entered[] =>
+    [
+      ...(isSchema(node.properties) ? Object.values(node.properties) : []),
+      ...(isSchema(node.patternProperties) ? Object.values(node.patternProperties) : []),
+      node.additionalProperties,
+      ...(Array.isArray(node.items) ? node.items : [node.items]),
+      ...(Array.isArray(node.prefixItems) ? node.prefixItems : []),
+      node.additionalItems,
+      node.contains,
+    ].flatMap((each: unknown) => (isSchema(each) ? [{ node: each, doc }] : []));
+
   const expand = (entries: readonly Entered[]): Entered[] => {
+    const seen = new Set<PathId>();
+    // The next to read is the last.
+    const pending = [...entries].reverse();
     const out: Entered[] = [];
-    const seen = new Set<object>();
-    const add = (node: unknown, doc: Schema | undefined): void => {
-      if (!isSchema(node) || seen.has(node)) return;
-      seen.add(node);
-      out.push({ node, doc });
-      if (typeof node.$ref === "string") {
-        const target = resolveSchemaReference(node.$ref, doc, resolve);
-        if (target) add(target.node, target.document);
-      }
-      for (const keyword of ["allOf", "anyOf", "oneOf"]) if (Array.isArray(node[keyword])) for (const member of node[keyword]) add(member, doc);
-      for (const keyword of ["not", "if", "then", "else"]) add(node[keyword], doc);
-      for (const keyword of ["dependentSchemas", "dependencies"]) {
-        if (isSchema(node[keyword])) for (const member of Object.values(node[keyword])) add(member, doc);
-      }
-    };
-    for (const entry of entries) add(entry.node, entry.doc);
+    for (let entry = pending.pop(); entry; entry = pending.pop()) {
+      if (!isSchema(entry.node)) continue;
+      const place = placeOf(entry);
+      if (seen.has(place)) continue;
+      seen.add(place);
+      out.push(entry);
+      pending.push(...besides(entry).reverse());
+    }
     return out;
   };
   const descend = (entries: readonly Entered[], key: string | number): Entered[] => {
@@ -197,33 +229,37 @@ export function fillReadingAt(
     );
   const readsItself = (entries: readonly Entered[]) =>
     entries.some(({ node }) => Object.keys(node).some((key) => !APPLICATORS.has(key) && !ANNOTATIONS.has(key)));
-  /** Whether anything at or beneath a node reads. */
-  const beneathMemo = new Map<object, boolean>();
-  const readsBeneath = (entries: readonly Entered[], skip: string | undefined): boolean => {
-    if (readsItself(entries) || otherBoundary(entries, skip)) return true;
-    for (const { node, doc } of entries) {
-      const known = beneathMemo.get(node);
-      if (known !== undefined) {
-        if (known) return true;
-        continue;
+  /** Every node of the holder at or beneath which something reads. */
+  const readers = lazily((): ReadonlySet<PathId> => {
+    const entries = [...rootSet];
+    const heldBy = new Map<PathId, PathId[]>(entries.map((entry) => [placeOf(entry), []]));
+    for (const entry of entries) {
+      for (const next of [...besides(entry), ...beneath(entry)]) {
+        const place = placeOf(next);
+        let holders = heldBy.get(place);
+        if (!holders) {
+          heldBy.set(place, (holders = []));
+          entries.push(next);
+        }
+        holders.push(placeOf(entry));
       }
-      // A node reached again on its own way down reads nothing more there.
-      beneathMemo.set(node, false);
-      const children: unknown[] = [
-        ...(isSchema(node.properties) ? Object.values(node.properties) : []),
-        ...(isSchema(node.patternProperties) ? Object.values(node.patternProperties) : []),
-        node.additionalProperties,
-        ...(Array.isArray(node.items) ? node.items : [node.items]),
-        ...(Array.isArray(node.prefixItems) ? node.prefixItems : []),
-        node.additionalItems,
-        node.contains,
-      ];
-      const found = children.some((child) => isSchema(child) && readsBeneath(expand([{ node: child, doc }]), undefined));
-      beneathMemo.set(node, found);
-      if (found) return true;
     }
-    return false;
-  };
+    const reading = entries.filter((entry) => readsItself([entry]) || otherBoundary([entry], undefined)).map(placeOf);
+    const found = new Set(reading);
+    for (const place of reading) {
+      for (const holder of heldBy.get(place)!) {
+        if (found.has(holder)) continue;
+        found.add(holder);
+        reading.push(holder);
+      }
+    }
+    return found;
+  });
+  /** Whether anything at or beneath a node reads. */
+  const readsBeneath = (entries: readonly Entered[], skip: string | undefined): boolean =>
+    readsItself(entries) ||
+    otherBoundary(entries, skip) ||
+    entries.some((entry) => beneath(entry).some((each) => readers().has(placeOf(each))));
 
   const rootSet = expand([{ node: schema, doc: document }]);
   // The path to the boundary: what reads above it, and the schema at it.

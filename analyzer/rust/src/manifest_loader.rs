@@ -428,7 +428,7 @@ pub fn load_graph<P: ImportTargetPort>(port: &P, entry_url: &str) -> Result<Load
     // Rewrite always, report locally: every file was migrated, and only the entry's own report.
     graph.migration_diagnostics =
         graph.entry().files().flat_map(|file| file.migrations.diagnostics.iter().cloned()).collect();
-    graph.module_file_diagnostics = collect_local_module_file_diagnostics(&mut graph, &|url| port.source_for(url))?;
+    graph.module_file_diagnostics = collect_local_module_file_diagnostics(&mut graph, &|url| port.source_for(url));
     graph.metadata_diagnostics = metadata_stamp_diagnostics(&graph);
     refuse_deep_shape_schemas(&mut graph);
     Ok(graph)

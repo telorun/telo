@@ -254,7 +254,7 @@ The copies are content entries. An artifact's manifests sit under the OCI manife
 | `ERR_INVALID_VALUE` | `isolation` is neither `none` nor `process` |
 | `ERR_CONTROLLER_HOST_INCOMPATIBLE` | `isolation: process` asked of a kernel with no `childCommand`; a child speaks another generation |
 | `ERR_CHILD_PROCESS_EXITED` | a child's process ended without `Runtime.Exited` and without the parent refusing its frame, did not finish its teardown within 30 s of a cancel, or could not be started; a checker ended before answering, wherever the check was asked |
-| `ERR_MANIFEST_READ_FAILED` | a manifest source of the parent refused an operation (§7) |
+| `ERR_MANIFEST_READ_FAILED` | a manifest source of the parent refused an operation (§7); also what a load is refused with when its entry manifest cannot be read, a child's `failure.code` included, where it carries no `data` |
 | `ERR_CONTROLLER_PROTOCOL_VIOLATION` | an end refused a frame (§3), or a message reconciling an in-process child came out of its order (§4); a run whose child's frame the parent refused before `Runtime.Exited` settles with it |
 
 `ERR_CONTROLLER_HOST_INCOMPATIBLE` for a missing `childCommand` has no static twin: whether a host can start a process is a fact of the host, which `telo check` cannot see. An `isolation` value outside the two is `SCHEMA_VIOLATION` statically, on every kind typing its field with `telo://manifest#/$defs/RuntimeIsolation`.

@@ -1,3 +1,4 @@
+import { mergeTypeSchemas } from "@telorun/sdk";
 import { describe, expect, it } from "vitest";
 import { StaticAnalyzer } from "../src/analyzer.js";
 import { collectModuleDocuments, flattenForAnalyzer } from "../src/flatten-for-analyzer.js";
@@ -27,6 +28,19 @@ describe("a contract declaring a member", () => {
     ["nowhere, closed", { type: "object", additionalProperties: false, properties: { other: {} } }, false],
   ])("is read %s", (_, contract, declares) => {
     expect(contractDeclaresMember(contract, "time", lookup)).toBe(declares);
+  });
+
+  it.each([["Tick", "Event"], ["Event", "Tick"]])("through a reference a shape shares with one extending it, with %s first", (...order) => {
+    // Merged, the two hold one `$ref` object, naming a different `Payload` in each.
+    const event = {
+      type: "object",
+      allOf: [{ $ref: "#/$defs/Payload" }],
+      $defs: { Payload: { type: "object", properties: { record: {} } } },
+    };
+    const tick = mergeTypeSchemas([event, { type: "object", $defs: { Payload: { type: "object", properties: { at: {} } } } }]);
+    const shared: Record<string, Record<string, any>> = { "telo:Lib/Event": event, "telo:Lib/Tick": tick };
+    const contract = { anyOf: order.map((name) => ({ $ref: `telo:Lib/${name}` })) };
+    expect(contractDeclaresMember(contract, "record", (id) => shared[id])).toBe(true);
   });
 
   it("is undecided where a reference on the way cannot be followed", () => {

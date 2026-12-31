@@ -41,17 +41,17 @@ function placed(node: Schema, document: Schema | undefined, lookup: NamedShapeLo
   return followSchemaReferences(node, document, lookup) as Placed;
 }
 
-function memberOf(at: Placed, name: string, lookup: NamedShapeLookup | undefined, seen: Set<object>): Placed | undefined {
-  if (seen.has(at.node)) return undefined;
-  seen.add(at.node);
-  const properties = at.node.properties;
-  if (isSchema(properties) && isSchema(properties[name])) {
-    return placed(properties[name] as Schema, at.document, lookup);
-  }
-  for (const part of Array.isArray(at.node.allOf) ? (at.node.allOf as unknown[]) : []) {
-    if (!isSchema(part)) continue;
-    const found = memberOf(placed(part, at.document, lookup), name, lookup, seen);
-    if (found) return found;
+function memberOf(start: Placed, name: string, lookup: NamedShapeLookup | undefined): Placed | undefined {
+  const seen = new Set<object>();
+  const pending = [() => start];
+  for (let next = pending.pop(); next; next = pending.pop()) {
+    const { node, document } = next();
+    if (seen.has(node)) continue;
+    seen.add(node);
+    const properties = node.properties;
+    if (isSchema(properties) && isSchema(properties[name])) return placed(properties[name] as Schema, document, lookup);
+    const parts = Array.isArray(node.allOf) ? (node.allOf as unknown[]).filter(isSchema) : [];
+    for (const part of parts.reverse()) pending.push(() => placed(part, document, lookup));
   }
   return undefined;
 }
@@ -75,7 +75,7 @@ export function schemaAtTypePath(
       at = element ? placed(element, at.document, lookup) : undefined;
       continue;
     }
-    at = memberOf(at, segment, lookup, new Set());
+    at = memberOf(at, segment, lookup);
   }
   return at?.node;
 }

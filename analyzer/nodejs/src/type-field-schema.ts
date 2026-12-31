@@ -16,6 +16,7 @@ import { kindRole, type DefResolver } from "./extends-resolution.js";
 import { kindDeclarationOf } from "./kind-declaration.js";
 import { isResolvedReference } from "./resolved-reference.js";
 import { withJoinedRootContext } from "./root-context-inheritance.js";
+import { referenceGroups } from "./schema-reference.js";
 import { referenceLookup, scopeReadAt, type ReferenceName } from "./scoped-name-resolver.js";
 
 interface KindIndex {
@@ -95,139 +96,214 @@ export function isTypeKind(kind: unknown, declarations: DeclarationRequests): bo
   return (index.byName.get(kind.slice(kind.lastIndexOf(".") + 1)) ?? []).some(index.isType);
 }
 
+/** A shape a value of a type field names or holds, before its `extends` is read. */
+interface NamedShape {
+  /** What tells it from every other: the declaration named, or this value where none is. */
+  readonly identity: object;
+  readonly schema: Record<string, any>;
+  /** What writes its `extends`, read once per shape; none for one that has none. */
+  readonly written?: { readonly extends?: unknown };
+}
+
 /**
- * Resolve a type field value (string name, inline type, or raw schema) to a JSON Schema.
- * - String: look up the named type by name (Telo.JsonSchema resources)
- * - Object with `kind` + `schema`: inline type definition → return the `schema`
- * - Object with `type` or `properties`: raw JSON Schema, return as-is
- */
-/**
- * The schema a type field holds or names. `reader` is the declaration the field
- * is written in: a name written in a scope member reads its scope first, where
- * a member shadows a module-level type of the same name.
+ * The schema a type field holds or names, its `extends` parents folded in as the
+ * runtime `type` controller folds them ({@link extendingFold}):
+ * - a string: the named type of that name;
+ * - a reference, or a canonical `$ref`: the shape it names;
+ * - an object with `kind` + `schema`: an inline type declaration;
+ * - an object with `type` or `properties`: a raw JSON Schema, as it is.
+ *
+ * `reader` is the declaration the field is written in: a name written in a scope
+ * member reads its scope first, where a member shadows a module-level type of the
+ * same name.
  */
 export function resolveTypeFieldToSchema(
   value: unknown,
   declarations: DeclarationRequests,
   reader?: Record<string, any>,
-  ancestry: ReadonlySet<string> = new Set(),
 ): Record<string, any> | undefined {
+  const shape = namedShapeOf(value, declarations, reader);
+  if (!shape?.written?.extends) return shape?.schema;
+  return extendingFold<NamedShape>({
+    identityOf: (at) => at.identity,
+    parentsOf: (at) =>
+      writtenParents(at.written?.extends).flatMap((parent) => namedShapeOf(parent, declarations, reader) ?? []),
+    schemaOf: (at) => at.schema,
+  })(shape);
+}
+
+function namedShapeOf(
+  value: unknown,
+  declarations: DeclarationRequests,
+  reader: Record<string, any> | undefined,
+): NamedShape | undefined {
   if (!value) return undefined;
+  const declared = (declaration: Record<string, any> | undefined): NamedShape | undefined => {
+    if (!declaration || !isTypeKind(declaration.kind, declarations)) return undefined;
+    const schema = declaredShapeOf(declaration, declarations);
+    return schema && { identity: declaration, schema, written: declaration };
+  };
+  const firstDeclared = (candidates: readonly Record<string, any>[]): NamedShape | undefined => {
+    for (const candidate of candidates) {
+      const shape = declared(candidate);
+      if (shape) return shape;
+    }
+    return undefined;
+  };
+  const held = (schema: Record<string, any>, written?: Record<string, any>): NamedShape => ({ identity: {}, schema, written });
 
-  if (typeof value === "string") {
-    // Cycle guard: a type already on the resolution path can't extend back into it.
-    if (ancestry.has(value)) return undefined;
-    // Named type reference — find a Telo.Type resource by name
-    const isShape = (m: Record<string, any>): boolean =>
-      isTypeKind(m.kind, declarations) && declaredShapeOf(m, declarations) !== undefined;
-    const names = declarations.names;
-    const member = names.scopeMember(value, scopeReadAt(reader));
-    const typeManifest = (
-      member ? (isShape(member) ? member : undefined) : names.declarationsOf(value).find(isShape)
-    ) as Record<string, any> | undefined;
-    if (!typeManifest) return undefined;
-    return applyExtends(
-      declaredShapeOf(typeManifest, declarations)!,
-      typeManifest.extends,
-      declarations,
-      new Set(ancestry).add(value),
-      reader,
-    );
+  const names = declarations.names;
+  const byName = (name: string): NamedShape | undefined => {
+    const member = names.scopeMember(name, scopeReadAt(reader));
+    return member ? declared(member) : firstDeclared(names.declarationsOf(name));
+  };
+  if (typeof value === "string") return byName(value);
+  if (typeof value !== "object") return undefined;
+
+  const obj = value as Record<string, any>;
+  // A reference written in a scope member names its scope's member first,
+  // whatever module-level id the canonical pass stamped beside it.
+  const written = isResolvedReference(value) ? value : undefined;
+  if (written?.bound) return declared(boundDeclaration(written, declarations));
+  if (
+    written &&
+    (written.alias === undefined || written.alias === "Self") &&
+    names.scopeMember(written.name, scopeReadAt(reader))
+  ) {
+    return byName(written.name);
   }
-
-  if (typeof value === "object" && value !== null) {
-    const obj = value as Record<string, any>;
-    // A reference written in a scope member names its scope's member first,
-    // whatever module-level id the canonical pass stamped beside it.
-    const written = isResolvedReference(value) ? value : undefined;
-    if (written?.bound) {
-      const bound = boundDeclaration(written, declarations);
-      const boundShape = bound && isTypeKind(bound.kind, declarations) ? declaredShapeOf(bound, declarations) : undefined;
-      if (!bound || !boundShape) return undefined;
-      return applyExtends(boundShape, bound.extends, declarations, new Set(ancestry).add(written.name), reader);
-    }
-    if (
-      written &&
-      (written.alias === undefined || written.alias === "Self") &&
-      declarations.names.scopeMember(written.name, scopeReadAt(reader))
-    ) {
-      return resolveTypeFieldToSchema(written.name, declarations, reader, ancestry);
-    }
-    // A canonical, module-scoped id — what `resolveSchemaTypeRefs` normalizes
-    // both the reference tag and the legacy `telo://` authority form into.
-    //
-    // This is the ALIAS-AWARE path, and it is why the canonical form exists:
-    // the id names the OWNING MODULE, so two libraries declaring a shape of the
-    // same name stay distinct. The bare-name lookup below cannot do that — it
-    // matches the first manifest with that `metadata.name` in a flattened list,
-    // which is how an alias got silently dropped.
-    const canonical = parseCanonicalTypeSchemaId(obj.$ref);
-    if (canonical) {
-      if (ancestry.has(obj.$ref)) return undefined;
-      const owned = declarations.names
+  // A canonical, module-scoped id — what `resolveSchemaTypeRefs` normalizes
+  // both the reference tag and the legacy `telo://` authority form into.
+  //
+  // This is the ALIAS-AWARE path, and it is why the canonical form exists:
+  // the id names the OWNING MODULE, so two libraries declaring a shape of the
+  // same name stay distinct. The bare-name lookup below cannot do that — it
+  // matches the first manifest with that `metadata.name` in a flattened list,
+  // which is how an alias got silently dropped.
+  const canonical = parseCanonicalTypeSchemaId(obj.$ref);
+  if (canonical) {
+    const owned = firstDeclared(
+      names
         .declarationsOf(canonical.typeName)
-        .find(
-          (m) =>
-            (m.metadata as { module?: unknown }).module === canonical.moduleName &&
-            isTypeKind(m.kind, declarations) &&
-            declaredShapeOf(m, declarations) !== undefined,
-        ) as Record<string, any> | undefined;
-      if (owned) {
-        return applyExtends(
-          declaredShapeOf(owned, declarations)!,
-          owned.extends,
-          declarations,
-          new Set(ancestry).add(obj.$ref),
-          reader,
-        );
-      }
-      // A shape no declaration of the set carries — one an analysis extracted
-      // from a library's export — answered by the host holding its shapes.
-      const registered = declarations.shapes?.(obj.$ref);
-      if (registered) return registered;
-      // A module this analysis holds nothing of: the id names a shape it cannot
-      // see, never one of the same name in another module.
-      return undefined;
-    }
-    // Inline type resource: { kind: "Telo.JsonSchema", schema: {...} }
-    if (obj.schema && typeof obj.schema === "object") {
-      return applyExtends(obj.schema as Record<string, any>, obj.extends, declarations, ancestry, reader);
-    }
-    // Raw JSON Schema (has type or properties, or names a value type — a
-    // stream's contract is `{ x-telo-type: { name: Telo.Stream, of } }` alone)
-    if (obj.type || obj.properties || obj[X_TELO_TYPE] !== undefined) {
-      return obj;
-    }
-    // Named type reference resolved from a `!ref` → { kind, name }. Reached only
-    // where the canonical rewrite could not run (a scope whose aliases are not in
-    // hand); resolves by bare name, as it always has.
-    if (isResolvedReference(obj)) {
-      return resolveTypeFieldToSchema(obj.name, declarations, reader, ancestry);
-    }
+        .filter((m) => (m.metadata as { module?: unknown }).module === canonical.moduleName),
+    );
+    if (owned) return owned;
+    // A shape no declaration of the set carries — one an analysis extracted
+    // from a library's export — answered by the host holding its shapes. A
+    // module this analysis holds nothing of answers nothing: the id names a
+    // shape it cannot see, never one of the same name in another module.
+    const registered = declarations.shapes?.(obj.$ref);
+    return registered && held(registered);
   }
+  // Inline type resource: { kind: "Telo.JsonSchema", schema: {...} }
+  if (obj.schema && typeof obj.schema === "object") return held(obj.schema as Record<string, any>, obj);
+  // Raw JSON Schema (has type or properties, or names a value type — a
+  // stream's contract is `{ x-telo-type: { name: Telo.Stream, of } }` alone)
+  if (obj.type || obj.properties || obj[X_TELO_TYPE] !== undefined) return held(obj);
+  // Named type reference resolved from a `!ref` → { kind, name }. Reached only
+  // where the canonical rewrite could not run (a scope whose aliases are not in
+  // hand); resolves by bare name, as it always has.
+  return isResolvedReference(obj) ? byName(obj.name) : undefined;
+}
 
-  return undefined;
+/** What a fold of `extends` reads of the shapes it folds. */
+export interface ExtendingShapes<S> {
+  /** What tells one shape from another: its declaration, never a spelling it is
+   *  reached by, since one shape may be named in several. */
+  identityOf(shape: S): unknown;
+  /** Its `extends` parents that resolve, in written order. Read once per shape. */
+  parentsOf(shape: S): readonly S[];
+  /** Its own schema, read when a fold reaches it; undefined adds nothing. */
+  schemaOf(shape: S): Record<string, any> | undefined;
 }
 
 /**
- * Fold a `Telo.JsonSchema`'s `extends` parents into its own schema, matching the
- * runtime `type` controller exactly — both call the shared `mergeTypeSchemas`, so
- * static analysis and runtime validation can never disagree on a type's effective
- * shape. Without this the analyzer would see only a child type's own properties
- * and reject valid access to an inherited field with a false `CEL_UNKNOWN_FIELD`.
- * `ancestry` carries the resolution path for cycle detection (siblings share it
- * unmutated, so diamond inheritance still re-includes a shared grandparent).
+ * The folded schema of each shape asked for — its own schema itself when it
+ * extends nothing. A shape is merged over what each of its parents folds to, in
+ * written order, as the kernel's type controller merges them, so static analysis
+ * and a run never disagree on what a type holds. A shape several ways lead to
+ * enters once per way.
+ *
+ * The shapes of an `extends` cycle each hold what every one of them declares or
+ * inherits, so one of them is a single merge over a walk from it, its last
+ * written parent first: each shape of the cycle enters it once, as its own schema,
+ * and a parent outside the cycle as what it folds to. Where two declare one member
+ * or keyword the shape met first wins, the shape itself before any. So an answer is
+ * the same whichever is read first, and reads each shape and each `extends` entry
+ * it leads to once; reading each shape of a cycle walks the cycle once per shape.
+ * What it merges is its size: shapes each adding members are as many answers, each
+ * holding all it inherits.
+ *
+ * One fold answers a shape with one object, however often it is asked and wherever
+ * it is a parent: a reader never writes into it.
  */
-function applyExtends(
-  ownSchema: Record<string, any>,
-  extendsField: unknown,
-  declarations: DeclarationRequests,
-  ancestry: ReadonlySet<string>,
-  reader: Record<string, any> | undefined,
-): Record<string, any> {
-  return foldTypeExtends(ownSchema, extendsField, (parent) =>
-    resolveTypeFieldToSchema(parent, declarations, reader, ancestry),
-  );
+export function extendingFold<S>(shapes: ExtendingShapes<S>): (shape: S) => Record<string, any> | undefined {
+  const { identityOf, schemaOf } = shapes;
+  const parents = new Map<unknown, readonly S[]>();
+  /** Two shapes are of one group exactly when each extends the other, at any distance. */
+  const groups = new Map<unknown, number>();
+  const folded = new Map<unknown, Record<string, any> | undefined>();
+
+  const parentsOf = (shape: S): readonly S[] => {
+    const identity = identityOf(shape);
+    let known = parents.get(identity);
+    if (!known) parents.set(identity, (known = shapes.parentsOf(shape)));
+    return known;
+  };
+  /** Groups `start` and every shape it extends. */
+  const group = (start: S): void => {
+    if (groups.has(identityOf(start))) return;
+    const numbered = groups.size;
+    // A shape grouped already extends none that is not.
+    const reached = referenceGroups(start, identityOf, (at) => parentsOf(at).filter((parent) => !groups.has(identityOf(parent))));
+    for (const [identity, at] of reached) groups.set(identity, numbered + at);
+  };
+  const sameGroup = (a: S, b: S): boolean => groups.get(identityOf(a)) === groups.get(identityOf(b));
+  /** The shapes the fold of `shape` is merged over, the last winning. */
+  const mergedOver = (shape: S): readonly S[] => {
+    if (!parentsOf(shape).some((parent) => sameGroup(parent, shape))) return parentsOf(shape);
+    const met = new Set([identityOf(shape)]);
+    const over: S[] = [];
+    const queue = [...parentsOf(shape)];
+    while (queue.length > 0) {
+      const at = queue.pop()!;
+      if (met.has(identityOf(at))) continue;
+      met.add(identityOf(at));
+      over.push(at);
+      if (sameGroup(at, shape)) for (const parent of parentsOf(at)) queue.push(parent);
+    }
+    return over.reverse();
+  };
+
+  return (start) => {
+    group(start);
+    const open: { shape: S; over?: readonly S[] }[] = [{ shape: start }];
+    for (let at = open.at(-1); at; at = open.at(-1)) {
+      const { shape } = at;
+      if (folded.has(identityOf(shape))) {
+        open.pop();
+        continue;
+      }
+      const over = (at.over ??= mergedOver(shape));
+      const unread = over.filter((other) => !sameGroup(other, shape) && !folded.has(identityOf(other)));
+      if (unread.length > 0) {
+        for (const other of unread) open.push({ shape: other });
+        continue;
+      }
+      open.pop();
+      // An own schema that is none adds nothing to the merge, and is the answer beside no parent.
+      const own = schemaOf(shape) as Record<string, any>;
+      const schemaMerged = (other: S) => (sameGroup(other, shape) ? schemaOf(other) : folded.get(identityOf(other)));
+      folded.set(identityOf(shape), foldTypeExtends(own, over, (other) => schemaMerged(other as S)));
+    }
+    return folded.get(identityOf(start));
+  };
+}
+
+/** The entries an `extends` field writes. */
+export function writtenParents(extendsField: unknown): readonly unknown[] {
+  if (!extendsField) return [];
+  return Array.isArray(extendsField) ? extendsField : [extendsField];
 }
 
 /** A shape's own schema with each `extends` parent `resolveParent` resolves
@@ -239,10 +315,8 @@ export function foldTypeExtends(
   extendsField: unknown,
   resolveParent: (parent: unknown) => Record<string, any> | undefined,
 ): Record<string, any> {
-  if (!extendsField) return ownSchema;
-  const parents = Array.isArray(extendsField) ? extendsField : [extendsField];
   const resolved: Record<string, any>[] = [];
-  for (const parent of parents) {
+  for (const parent of writtenParents(extendsField)) {
     const parentSchema = resolveParent(parent);
     if (parentSchema) resolved.push(parentSchema);
   }

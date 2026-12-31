@@ -4,7 +4,7 @@
 //! (`followSchemaReferences`). `isPointerReference` has no reader here. [`ReachedShapes`] has no
 //! twin in Node, whose lookups answer a document held by the registry.
 //!
-//! What every walk crossing references shares is here too, without a Node twin: a walk keeps its
+//! What every walk crossing references shares is here too, as in Node: a walk keeps its
 //! work on the heap, so [`OpenNodes`] holds what is open on its descent and [`SharedPaths`] the
 //! paths its results keep, [`ComposedSchemas`] the nodes it composes on its way. A walk skipping a
 //! node it visited before asks [`ReferenceGraph`] which nodes lead to each other ([`LeadsBack`]), or

@@ -40,7 +40,7 @@ import { refSentinelTarget } from "../ref-sentinel-target.js";
 import { schemaReferenceParts } from "../schema-reference.js";
 import { kindRole, MAPPING_ROOT } from "../extends-resolution.js";
 import { resolveModuleReferences, type ResolvedModuleReference } from "./reference-resolution.js";
-import { foldTypeExtends } from "../type-field-schema.js";
+import { extendingFold, writtenParents } from "../type-field-schema.js";
 import { renderValuePath, schemaReachGate, walkValueSchema, type ValuePath } from "../value-schema-walk.js";
 import {
   handOverRules,
@@ -270,6 +270,14 @@ interface Candidate extends TypeTarget {
   readonly alsoDeclaration?: boolean;
 }
 
+/** A named shape as its module declares it. */
+interface DeclaredShape {
+  readonly id: string;
+  readonly module: LoadedModule;
+  readonly schema: object;
+  readonly extends?: unknown;
+}
+
 /** Why a node could not be migrated. */
 class NodeFailure {
   constructor(
@@ -277,6 +285,16 @@ class NodeFailure {
     readonly code: string,
     readonly cause: string,
   ) {}
+}
+
+/** The ids of the named shapes the references in `node` name, in written order. */
+function* shapeIdsIn(node: unknown): Generator<string, void> {
+  if (!node || typeof node !== "object") return;
+  for (const [key, child] of Object.entries(node)) {
+    const shape = key === "$ref" && typeof child === "string" ? schemaReferenceParts(child).shape : undefined;
+    if (shape !== undefined) yield shape;
+    else yield* shapeIdsIn(child);
+  }
 }
 
 /** One module's walk: its candidates, and their fixpoints. */
@@ -339,17 +357,74 @@ class ModuleStage {
    * declaring module's imports.
    */
   namedShape(id: string): Record<string, any> | undefined {
-    if (this.shapes.has(id)) return this.shapes.get(id) ?? undefined;
-    this.shapes.set(id, null);
-    const parsed = parseCanonicalTypeSchemaId(id);
-    const mod = parsed ? [...this.graph.modules.values()].find((m) => moduleIdentityOf(this.graph, m) === parsed.moduleName) : undefined;
-    const doc = mod
-      ? filesOf(mod)
-          .flatMap((f) => f.manifests)
-          .find((m) => m?.metadata?.name === parsed!.typeName && this.declaresShape(m, mod))
-      : undefined;
-    const schema = (doc as { schema?: unknown } | undefined)?.schema;
-    if (!mod || !schema || typeof schema !== "object") return undefined;
+    let read = this.shapes.get(id);
+    if (read === undefined) {
+      const declared = this.declaredShape(id);
+      read = (declared && this.folded(declared)) ?? null;
+      this.shapes.set(id, read);
+      if (read) this.shapeIds.set(read, id);
+    }
+    return read ?? undefined;
+  }
+
+  private readonly folded = extendingFold<DeclaredShape>({
+    identityOf: (shape) => shape.id,
+    parentsOf: (shape) =>
+      writtenParents(shape.extends).flatMap((parent) => {
+        const id = this.parentId(parent, shape.module);
+        return (id !== undefined && this.declaredShape(id)) || [];
+      }),
+    schemaOf: (shape) => this.canonicalShapeSchema(shape),
+  });
+
+  private readonly declaredShapes = new Map<string, DeclaredShape | null>();
+
+  private declaredShape(id: string): DeclaredShape | undefined {
+    let known = this.declaredShapes.get(id);
+    if (known === undefined) {
+      const parsed = parseCanonicalTypeSchemaId(id);
+      const module = parsed ? this.moduleOfIdentity(parsed.moduleName) : undefined;
+      const doc = module && this.documentsNamed(module, parsed!.typeName).find((m) => this.declaresShape(m, module));
+      const { schema, extends: parents } = (doc ?? {}) as { schema?: unknown; extends?: unknown };
+      known = module && schema && typeof schema === "object" ? { id, module, schema, extends: parents } : null;
+      this.declaredShapes.set(id, known);
+    }
+    return known ?? undefined;
+  }
+
+  private modulesByIdentity: Map<string | undefined, LoadedModule> | undefined;
+
+  private moduleOfIdentity(identity: string): LoadedModule | undefined {
+    if (!this.modulesByIdentity) {
+      this.modulesByIdentity = new Map();
+      for (const mod of this.graph.modules.values()) {
+        const held = moduleIdentityOf(this.graph, mod);
+        if (!this.modulesByIdentity.has(held)) this.modulesByIdentity.set(held, mod);
+      }
+    }
+    return this.modulesByIdentity.get(identity);
+  }
+
+  private readonly documentsByName = new Map<LoadedModule, Map<unknown, ResourceManifest[]>>();
+
+  /** `mod`'s documents of the name `name`, in the order they are written. */
+  private documentsNamed(mod: LoadedModule, name: string): readonly ResourceManifest[] {
+    let byName = this.documentsByName.get(mod);
+    if (!byName) {
+      this.documentsByName.set(mod, (byName = new Map()));
+      for (const doc of filesOf(mod).flatMap((file) => file.manifests)) {
+        const held = doc?.metadata?.name;
+        if (!doc || held === undefined) continue;
+        const same = byName.get(held);
+        if (same) same.push(doc);
+        else byName.set(held, [doc]);
+      }
+    }
+    return byName.get(name) ?? [];
+  }
+
+  /** The schema `shape` writes, every reference in it canonical. */
+  private canonicalShapeSchema({ schema, module: mod }: DeclaredShape): Record<string, any> {
     const canonical = (node: unknown): unknown => {
       if (Array.isArray(node)) return node.map(canonical);
       if (!node || typeof node !== "object") return node;
@@ -373,26 +448,22 @@ class ModuleStage {
       }
       return out;
     };
-    const parentId = (parent: unknown): string | undefined => {
-      const ref = refSentinelTarget(parent);
-      const written = ref ? (ref.alias ? `${ref.alias}.${ref.name}` : ref.name) : parent;
-      if (typeof written !== "string") return undefined;
-      const typeRef = parseTeloTypeRef(written);
-      const dot = written.lastIndexOf(".");
-      const alias = typeRef ? typeRef.authority : dot > 0 ? written.slice(0, dot) : undefined;
-      const name = typeRef ? typeRef.typeName : dot > 0 ? written.slice(dot + 1) : written;
-      const own = alias === undefined || alias === "Self" || alias === moduleNameOf(mod);
-      const target = own ? mod : exportOwner(this.graph, mod, alias!, name);
-      const module = target ? moduleIdentityOf(this.graph, target) : undefined;
-      return module ? canonicalTypeSchemaId(module, name) : undefined;
-    };
-    const read = foldTypeExtends(canonical(schema) as Record<string, any>, (doc as { extends?: unknown }).extends, (parent) => {
-      const parent_ = parentId(parent);
-      return parent_ ? this.namedShape(parent_) : undefined;
-    });
-    this.shapes.set(id, read);
-    this.shapeIds.set(read, id);
-    return read;
+    return canonical(schema) as Record<string, any>;
+  }
+
+  /** The id of the shape `parent`, an `extends` entry written in `mod`, names. */
+  private parentId(parent: unknown, mod: LoadedModule): string | undefined {
+    const ref = refSentinelTarget(parent);
+    const written = ref ? (ref.alias ? `${ref.alias}.${ref.name}` : ref.name) : parent;
+    if (typeof written !== "string") return undefined;
+    const typeRef = parseTeloTypeRef(written);
+    const dot = written.lastIndexOf(".");
+    const alias = typeRef ? typeRef.authority : dot > 0 ? written.slice(0, dot) : undefined;
+    const name = typeRef ? typeRef.typeName : dot > 0 ? written.slice(dot + 1) : written;
+    const own = alias === undefined || alias === "Self" || alias === moduleNameOf(mod);
+    const target = own ? mod : exportOwner(this.graph, mod, alias!, name);
+    const module = target ? moduleIdentityOf(this.graph, target) : undefined;
+    return module ? canonicalTypeSchemaId(module, name) : undefined;
   }
 
   /** The named shape each document {@link namedShape} returned reads. */
@@ -416,31 +487,41 @@ class ModuleStage {
   selfContained(schema: Record<string, any>): Record<string, any> {
     const known = this.contained.get(schema);
     if (known) return known;
-    const defs: Record<string, unknown> = {};
+    /** Each shape reached by its id, under the `$defs` key it is inlined at. */
     const keys = new Map<string, string>();
+    /** Each document reached with where it stands, one after those it leads to first. */
+    const inlined: { readonly shape: Record<string, any>; readonly key?: string }[] = [];
+    const open: { shape: Record<string, any>; key?: string; ids: Iterator<string> }[] = [{ shape: schema, ids: shapeIdsIn(schema) }];
+    for (let at = open.at(-1); at; at = open.at(-1)) {
+      const next = at.ids.next();
+      if (next.done) {
+        inlined.push(at);
+        open.pop();
+        continue;
+      }
+      const shape = keys.has(next.value) ? undefined : this.namedShape(next.value);
+      if (!shape) continue;
+      const key = `__libraryMigrationShape${keys.size}`;
+      keys.set(next.value, key);
+      open.push({ shape, key, ids: shapeIdsIn(shape) });
+    }
     // A shape's own `#…` references are rebased to where it is inlined.
-    const inline = (node: unknown, base: string): unknown => {
-      if (Array.isArray(node)) return node.map((item) => inline(item, base));
+    const rebased = (node: unknown, base: string): unknown => {
+      if (Array.isArray(node)) return node.map((item) => rebased(item, base));
       if (!node || typeof node !== "object") return node;
       const out: Record<string, unknown> = {};
       for (const [key, child] of Object.entries(node)) {
         const parts = key === "$ref" && typeof child === "string" ? schemaReferenceParts(child) : undefined;
-        const shape = parts?.shape !== undefined ? this.namedShape(parts.shape) : undefined;
-        if (shape) {
-          let local = keys.get(parts!.shape!);
-          if (!local) {
-            local = `__libraryMigrationShape${keys.size}`;
-            keys.set(parts!.shape!, local);
-            defs[local] = inline(shape, `/$defs/${local}`);
-          }
-          out[key] = `#/$defs/${local}${parts!.pointer.slice(1)}`;
-        } else if (key === "$ref" && typeof child === "string" && child.startsWith("#") && base !== "") {
-          out[key] = `#${base}${child.slice(1)}`;
-        } else out[key] = inline(child, base);
+        const local = parts?.shape !== undefined ? keys.get(parts.shape) : undefined;
+        if (local) out[key] = `#/$defs/${local}${parts!.pointer.slice(1)}`;
+        else if (parts && parts.shape === undefined && base !== "") out[key] = `#${base}${parts.pointer.slice(1)}`;
+        else out[key] = rebased(child, base);
       }
       return out;
     };
-    const body = inline(schema, "") as Record<string, any>;
+    const defs: Record<string, unknown> = {};
+    for (const { shape, key } of inlined) if (key) defs[key] = rebased(shape, `/$defs/${key}`);
+    const body = rebased(schema, "") as Record<string, any>;
     const out = keys.size === 0 ? schema : { ...body, $defs: { ...(body.$defs ?? {}), ...defs } };
     this.contained.set(schema, out);
     return out;

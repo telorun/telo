@@ -17,6 +17,7 @@ import {
   resolveContractValueSchemas,
   type ProjectionFailure,
   type DefResolver,
+  isValidationOverflow,
   reachesMembersSlot,
   withLiveValuesSkipped,
   isResolvedReference,
@@ -34,6 +35,7 @@ import {
  *  twin of `SPAN_ATTRIBUTE_INVALID` / `SPAN_ATTRIBUTE_MISPLACED`. */
 export const ERR_SPAN_ATTRIBUTE_INVALID = "ERR_SPAN_ATTRIBUTE_INVALID";
 import { invokeUnderAttempt, runUnderAttempt, type AttemptedCall } from "./attempt-dispatch.js";
+import { orNestingExceeded } from "./schema-validator.js";
 import { schemaRefusalData } from "./schema-value-issues.js";
 import { typeReferenceKey } from "./type-field-schema.js";
 import type { WalkGuide } from "./held-streams.js";
@@ -271,14 +273,15 @@ export function resolveBoundContract(
     paths = defaultBearingPaths(stripped, factory.resolveRef);
     members = reachesMembersSlot(stripped, factory.resolveRef) ? stripped : undefined;
     scalars = declaredScalarPaths(stripped, factory.resolveRef);
-    // Read off the STRIPPED schema like the other two, so a marked node behind a
-    // live value is not reported: nothing walks into a stream to redact it.
-    sensitive = sensitivePaths(stripped, factory.resolveRef);
+    // Both marks are read before live values are stripped: a shape stripped of one loses
+    // its own fields, marks included, to those written beside its `$ref`. Neither walk
+    // enters a live value.
+    sensitive = sensitivePaths(projected, factory.resolveRef);
     // Refused rather than skipped: a mark the runtime cannot read is a span
     // attribute an author expects and a trace will never carry. `telo check`
     // runs this same walk over the same contract, but reports only for the
     // entry's own modules, so a dependency's contract is refused here.
-    const marks = spanAttributePaths(stripped, factory.resolveRef);
+    const marks = spanAttributePaths(projected, factory.resolveRef);
     if (marks.problems.length > 0) {
       throw new InvokeError(
         ERR_SPAN_ATTRIBUTE_INVALID,
@@ -574,12 +577,20 @@ export function bindContract(instance: ResourceInstance, binding: ContractBindin
   // members and are built here, in both directions, as at creation; one that does not
   // build is the direction's ambient violation, the type's entry carried. A built one
   // joins no redaction set: every observability writer censors it by the value rule.
-  const built = (contract: BoundContract, value: unknown): unknown => {
-    const build = contract.buildMembers(value);
-    if (build.refusals.length > 0) {
-      throw membersContractViolation(contract.direction, describeTarget, build.refusals);
-    }
-    return build.value;
+  // Where a side's schema leads past the engine's stack nothing was judged, so the
+  // value is not said to be wrong.
+  const judged = (contract: BoundContract, handed: () => unknown): unknown => {
+    const { direction } = contract;
+    return orNestingExceeded(describeTarget, direction === "inputType" ? "its inputs" : "its result", () => {
+      const { value, refusals } = contract.buildMembers(handed());
+      if (refusals.length > 0) throw membersContractViolation(direction, describeTarget, refusals);
+      try {
+        contract.validate(value);
+      } catch (error) {
+        throw isValidationOverflow(error) ? error : contractViolation(direction, describeTarget, error);
+      }
+      return value;
+    });
   };
 
   if (typeof instance.invoke === "function") {
@@ -611,24 +622,13 @@ export function bindContract(instance: ResourceInstance, binding: ContractBindin
         // whatever the call site produced and must accept both, which is what
         // `bigint-schema-view.ts` documents. Where the resource evaluates CEL over
         // these inputs, its context reads them normalized (`withTypedInputs`).
-        effective = copyForDefaults(inputs, input.defaultPaths());
-        effective = built(input, effective);
-        try {
-          input.validate(effective);
-        } catch (error) {
-          throw contractViolation("inputType", describeTarget, error);
-        }
+        effective = judged(input, () => copyForDefaults(inputs, input.defaultPaths()));
       }
       const produced = attempted
         ? await invokeUnderAttempt(attempted, effective, rest[0] as InvokeContext | undefined, (ctx) => original(effective, ctx, ...rest.slice(1)))
         : await original(effective, ...rest);
       if (output) {
-        const result = built(output, produced);
-        try {
-          output.validate(result);
-        } catch (error) {
-          throw contractViolation("outputType", describeTarget, error);
-        }
+        const result = judged(output, () => produced);
         // AFTER validation, not before: the validator fills declared defaults,
         // and a default written as a plain YAML number is exactly the leaf that
         // has to come out normalized too. Validation itself is indifferent to
@@ -648,12 +648,7 @@ export function bindContract(instance: ResourceInstance, binding: ContractBindin
     instance.run = ((invokeCtx?: unknown, ...rest: unknown[]) => {
       let effective: unknown;
       if (input) {
-        effective = built(input, {});
-        try {
-          input.validate(effective);
-        } catch (error) {
-          throw contractViolation("inputType", describeTarget, error);
-        }
+        effective = judged(input, () => ({}));
       }
       const run = (ctx: unknown) => (input ? original(ctx, effective) : original(ctx, ...rest));
       return attempted ? runUnderAttempt(attempted, effective, invokeCtx as InvokeContext | undefined, run) : run(invokeCtx);
@@ -663,12 +658,8 @@ export function bindContract(instance: ResourceInstance, binding: ContractBindin
   if (output && typeof instance.provide === "function") {
     const original = instance.provide.bind(instance) as (...args: unknown[]) => Promise<unknown>;
     instance.provide = async (...args: unknown[]) => {
-      const result = built(output, await original(...args));
-      try {
-        output.validate(result);
-      } catch (error) {
-        throw contractViolation("outputType", describeTarget, error);
-      }
+      const produced = await original(...args);
+      const result = judged(output, () => produced);
       return normalizeDeclaredScalars(result, output.scalarPaths());
     };
   }

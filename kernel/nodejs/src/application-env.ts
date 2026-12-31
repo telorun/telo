@@ -11,6 +11,7 @@ import {
   effectiveAuthorSchema,
   inputValueTypeName,
   isGeneratedSecretType,
+  isValidationOverflow,
   readApplicationArguments,
   readApplicationPorts,
   SECRET_SEED_HOST_VALUE,
@@ -20,8 +21,10 @@ import {
   membersSlotOf,
   decodePlainLiterals,
   quoteKind,
+  schemaNestingExceededMessage,
   schemaNestingExceededSentence,
   unfinishedValidationOf,
+  VALIDATION_UNFINISHED,
   type KindSpelling,
 } from "@telorun/analyzer";
 import type {
@@ -872,6 +875,18 @@ export function collectDeclaredEnvKeys(manifest: Record<string, any>): string[] 
   return keys;
 }
 
+/** Says, where the warm pass could not compile `place` of the declaration `label` names,
+ *  that it nests past the engine's stack. Any other failure is the analysis's or the
+ *  runtime's to report. */
+function reportUnwarmed(validator: SchemaValidator, label: string, place: string, error: unknown): void {
+  if (!isValidationOverflow(error)) return;
+  validator.logger.warn(schemaNestingExceededMessage(label, place, VALIDATION_UNFINISHED), {
+    "telo.diagnostic.code": "ERR_SCHEMA_NESTING_EXCEEDED",
+  });
+}
+
+const declarationLabel = (m: Record<string, any>): string => `${m.kind}/${m.metadata?.name ?? "<unnamed>"}`;
+
 /**
  * Build-time cache warm: compile — but do NOT validate — the residual schema
  * for every `variables` / `secrets` / `ports` entry the runtime
@@ -884,28 +899,29 @@ export function collectDeclaredEnvKeys(manifest: Record<string, any>): string[] 
  *
  * Mirrors `resolveApplicationEnv` exactly: same `residualEntrySchema` per
  * variable/secret and the same `PORT_RESIDUAL_SCHEMA`, so the cache keys
- * match byte-for-byte. Compile failures are swallowed — a genuinely broken
- * schema surfaces through the normal analysis/runtime path, not here.
+ * match byte-for-byte. A broken schema surfaces through the normal
+ * analysis/runtime path, not here; one nesting past the engine is logged.
  */
 export function precompileApplicationEnvSchemas(
   manifest: Record<string, any>,
   validator: SchemaValidator,
 ): void {
-  const compile = (schema: Record<string, unknown>): void => {
+  const compile = (schema: Record<string, unknown>, place: string): void => {
     try {
       validator.compile(schema as any);
-    } catch {
-      // Broken schemas are reported by analysis / runtime, not the warm pass.
+    } catch (error) {
+      reportUnwarmed(validator, declarationLabel(manifest), place, error);
     }
   };
-  for (const block of [manifest.variables, manifest.secrets]) {
+  for (const name of ["variables", "secrets"] as const) {
+    const block = manifest[name];
     if (!block || typeof block !== "object" || Array.isArray(block)) continue;
-    for (const entry of Object.values(block as Record<string, EnvEntry>)) {
+    for (const [key, entry] of Object.entries(block as Record<string, EnvEntry>)) {
       if (!entry || typeof entry !== "object") continue;
-      compile(residualEntrySchema(entry as Record<string, unknown>));
+      compile(residualEntrySchema(entry as Record<string, unknown>), `'${name}.${key}'`);
     }
   }
-  if (readApplicationPorts(manifest).length > 0) compile(PORT_RESIDUAL_SCHEMA);
+  if (readApplicationPorts(manifest).length > 0) compile(PORT_RESIDUAL_SCHEMA, "'ports'");
 }
 
 /**
@@ -959,8 +975,8 @@ export async function precompileTypeSchemas(
         if ((await createJsonSchemaType(m as unknown as ResourceManifest, ctx)) === null) {
           deferred.push(m);
         }
-      } catch {
-        // A broken type surfaces through analysis / runtime, not the warm pass.
+      } catch (error) {
+        reportUnwarmed(validator, declarationLabel(m), "its schema", error);
       }
     }
     if (deferred.length === pending.length) break;
@@ -982,8 +998,8 @@ export async function precompileTypeSchemas(
  * cache the runtime reads, keyed identically because the same schema object is
  * fed to the same `validator.compile`. Every kind is bakeable now that the
  * manifest is the sole config contract — a controller can no longer supply a
- * schema the warm cannot see. Compile failures are swallowed; a genuinely
- * broken schema surfaces through analysis / runtime, not here.
+ * schema the warm cannot see. A broken schema surfaces through analysis /
+ * runtime, not here; one nesting past the engine is logged.
  *
  * `resolverFor` bakes the INHERITANCE-RESOLVED schema too. A `base:`-less
  * `extends` child is validated at runtime against `merge(parent, own)` — a
@@ -1004,12 +1020,12 @@ export function precompileDefinitionSchemas(
   validator: SchemaValidator,
   resolverFor?: (def: Record<string, any>) => DefResolver,
 ): void {
-  const compile = (schema: unknown): void => {
-    if (!schema || typeof schema !== "object") return;
+  const compile = (m: Record<string, any>, place: string, schemaOf: () => unknown): void => {
     try {
-      validator.compile(schema as any);
-    } catch {
-      // Broken schemas are reported by analysis / runtime, not the warm pass.
+      const schema = schemaOf();
+      if (schema && typeof schema === "object") validator.compile(schema as any);
+    } catch (error) {
+      reportUnwarmed(validator, declarationLabel(m), place, error);
     }
   };
   const lookup = (name: string) => validator.getSchema(name);
@@ -1020,32 +1036,26 @@ export function precompileDefinitionSchemas(
   // runtime type registry (a bare name, a `{kind, name}` ref) resolves to
   // nothing here — named types register when their resources initialize, long
   // after the warm — so it is skipped rather than baked wrong.
-  const compileContract = (declared: unknown): void => {
+  const compileContract = (m: Record<string, any>, direction: "inputType" | "outputType"): void => {
+    const declared = m?.[direction];
     if (declared === undefined || declared === null) return;
-    try {
+    compile(m, `its ${direction}`, () => {
       const schema = resolveTypeFieldSchema(declared, lookup);
-      if (!schema) return;
-      compile(withLiveValuesSkipped(schema, (ref) => lookup(ref) as any));
-    } catch {
-      // An unresolvable contract is a dispatch-time error, not a warm failure.
-    }
+      return schema && withLiveValuesSkipped(schema, (ref) => lookup(ref) as any);
+    });
   };
   for (const m of manifests) {
     // A per-instance contract overrides the kind's, so a resource declaring its
     // own narrowing is what the runtime compiles for that instance.
-    compileContract(m?.inputType);
-    compileContract(m?.outputType);
+    compileContract(m, "inputType");
+    compileContract(m, "outputType");
     if (m?.kind !== "Telo.Definition") continue;
-    compile(m.schema);
+    compile(m, "its schema", () => m.schema);
     if (resolverFor && m.extends) {
       // The schema the runtime validates an instance against is the registry's
       // effective one; folding with `effectiveAuthorSchema`, its computation,
       // keeps the two cache keys identical.
-      try {
-        compile(effectiveAuthorSchema(m as unknown as ResourceDefinition, resolverFor(m)));
-      } catch {
-        // An unresolvable parent is a diagnostic elsewhere; the warm just skips.
-      }
+      compile(m, "its schema with what it inherits", () => effectiveAuthorSchema(m as unknown as ResourceDefinition, resolverFor(m)));
     }
   }
 }

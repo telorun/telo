@@ -55,6 +55,7 @@ export interface LoadRefusalHost {
 const MANIFEST_VALIDATION_FAILED = "ERR_MANIFEST_VALIDATION_FAILED";
 const PORT_BIND_CODES: ReadonlySet<string> = new Set([PORT_LOOPBACK_BIND, PORT_LOCAL_BIND_EXPOSED]);
 const MIGRATION_FAILED = "MIGRATION_FAILED";
+const MANIFEST_READ_FAILED = "ERR_MANIFEST_READ_FAILED";
 
 /**
  * The refusal of a load of `graph` from `entryUrl`, or `undefined` when it
@@ -158,6 +159,20 @@ export function importFailureRefusal(errors: readonly GraphLoadError[], entrySou
     code: first.error instanceof RuntimeError ? first.error.code : runtimeCodeOf(String(diagnostics[0]!.code)),
     message: first.error.message,
     carried: diagnostics.map((diagnostic) => ({ diagnostic })),
+  };
+}
+
+/**
+ * The refusal of an entry module that could not be read, so no graph was loaded:
+ * `error`'s own message, under its own code when it is a Telo `RuntimeError`, else
+ * `ERR_MANIFEST_READ_FAILED` — a platform error's code (`ENOENT`) is not Telo's.
+ * Only what reading the entry's own files threw is handed here.
+ */
+export function entryFailureRefusal(error: unknown): LoadRefusal {
+  return {
+    code: error instanceof RuntimeError ? error.code : MANIFEST_READ_FAILED,
+    message: error instanceof Error ? error.message : String(error),
+    carried: [],
   };
 }
 

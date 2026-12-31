@@ -34,7 +34,7 @@ import type { ReachSite } from "./reach-sites.js";
 import { isInjectedDeclaration } from "./resource-input.js";
 import { isTargetStandIn } from "./target-stand-in.js";
 import { isResolvedReference } from "./resolved-reference.js";
-import { followSchemaReferences, resolveSchemaReference, type NamedShapeLookup } from "./schema-reference.js";
+import { ROOT_PATH, SharedPaths, resolveSchemaReference, type NamedShapeLookup, type PathId } from "./schema-reference.js";
 import { asking, type ConditionJudge, type Judgement } from "./schema-comparison.js";
 import { targetLabel, type ReferenceOutputIssue } from "./validate-reference-output.js";
 import { pointerSegments } from "./text-slot.js";
@@ -58,25 +58,35 @@ export function contractDeclaresMember(
   name: string,
   lookup: NamedShapeLookup | undefined,
   document: Schema | undefined = contract,
-  seen: Set<object> = new Set(),
 ): boolean | undefined {
-  const { node, document: within } = followSchemaReferences(contract, document, lookup);
-  if (typeof node.$ref === "string") return undefined;
-  if (seen.has(node)) return false;
-  seen.add(node);
-  if (isSchema(node.properties) && isSchema(node.properties[name])) return true;
-  if (isSchema(node.patternProperties)) {
-    for (const pattern of Object.keys(node.patternProperties)) if (safeRegExp(pattern)?.test(name)) return true;
-  }
   let unread = false;
-  for (const key of ["allOf", "anyOf", "oneOf"] as const) {
-    if (!Array.isArray(node[key])) continue;
-    for (const part of node[key] as unknown[]) {
-      if (!isSchema(part)) continue;
-      const declares = contractDeclaresMember(part, name, lookup, within, seen);
-      if (declares === true) return true;
-      if (declares === undefined) unread = true;
+  const nodes = new SharedPaths<Schema | undefined>();
+  const placeOf = (node: Schema, within: Schema | undefined): PathId => nodes.extend(nodes.extend(ROOT_PATH, node), within);
+  const seen = new Set<PathId>();
+  const pending = [{ node: contract, document }];
+  for (let at = pending.pop(); at; at = pending.pop()) {
+    let { node, document: within } = at;
+    let place = placeOf(node, within);
+    const chain = new Set<PathId>();
+    while (typeof node.$ref === "string" && !seen.has(place)) {
+      seen.add(place);
+      chain.add(place);
+      const target = resolveSchemaReference(node.$ref, within, lookup);
+      if (!target) break;
+      node = target.node;
+      within = target.document;
+      place = placeOf(node, within);
     }
+    // A reference named nothing, or its chain closed: followed before, it said so then.
+    if (chain.has(place)) unread = true;
+    if (seen.has(place)) continue;
+    seen.add(place);
+    if (isSchema(node.properties) && isSchema(node.properties[name])) return true;
+    if (isSchema(node.patternProperties)) {
+      for (const pattern of Object.keys(node.patternProperties)) if (safeRegExp(pattern)?.test(name)) return true;
+    }
+    const parts = (["allOf", "anyOf", "oneOf"] as const).flatMap((key) => (Array.isArray(node[key]) ? (node[key] as unknown[]) : []));
+    for (const part of parts.reverse()) if (isSchema(part)) pending.push({ node: part, document: within });
   }
   return unread ? undefined : false;
 }

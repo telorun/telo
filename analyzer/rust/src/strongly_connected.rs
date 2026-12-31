@@ -1,5 +1,4 @@
-//! Tarjan's algorithm. Mirrors `../../nodejs/src/strongly-connected.ts`, on the heap where Node's
-//! recurses.
+//! Tarjan's algorithm, on the heap. Mirrors `../../nodejs/src/strongly-connected.ts`.
 
 /// The component index of each node of `adjacency`. A component is numbered after every other
 /// component its nodes lead to.

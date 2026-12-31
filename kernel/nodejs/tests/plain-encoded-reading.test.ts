@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ResourceContextImpl } from "../src/resource-context.js";
+import { readTextEncoded } from "../src/text-encoded-values.js";
 
 /** `ctx.readPlainEncoded` with `validated: false`: the value judged by the runtime's
  *  one validator, its defaults filled, text read into its declared types when it
@@ -61,6 +62,11 @@ describe("ctx.readPlainEncoded", () => {
       name: "12",
       page: 1n,
     });
+  });
+
+  it("reads text by what a slot references before what it composes beside the reference", () => {
+    const schema = { $ref: "#/$defs/count", allOf: [{ type: "array" }], $defs: { count: { type: "number" } } };
+    expect(readTextEncoded("5", schema, () => undefined)).toEqual([5]);
   });
 
   it("refuses text no declared type reads, at its place", () => {
