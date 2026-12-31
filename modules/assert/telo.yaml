@@ -131,7 +131,7 @@ metadata:
   name: Manifest
   description: >-
     Checks a manifest file without running it and asserts the diagnostics or load
-    failure it is expected to produce; optionally runs it, under a 120-second bound,
+    failure it is expected to produce; optionally runs it, under a 300-second bound,
     and asserts it exits cleanly, fails with a given message, or prints given output.
 extends: Telo.Task
 controllers: [pkg:telo/local/js?path=./nodejs/assert.mjs&local_path=./nodejs/src/index.ts#Manifest]
