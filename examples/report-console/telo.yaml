@@ -14,11 +14,11 @@ metadata:
 requires: { telo: ">=0.133.0" }
 lang: en
 imports:
-  Http: ../../modules/http-server
-  HttpDispatch: ../../modules/http-dispatch
-  DataModel: ../../modules/data-model
-  Ui: ../../modules/ui
-  UiReact: ../../modules/ui-react
+  Http: oci://ghcr.io/telorun/http-server@0.54.0#sha256-gWoBSDLRlM06_aHnk5VkCgiMyY92idkDNgHZt2rtAc4
+  HttpDispatch: oci://ghcr.io/telorun/http-dispatch@0.26.0#sha256-CIpcDYG9cRPzhlDIAQF0tcrKCTWAhm6iS9rxgOw8zJI
+  DataModel: oci://ghcr.io/telorun/data-model@0.7.1#sha256-NjwjPucn_BadmoJTd4bPHkA2holvDzkKDzQ0DTY5TMY
+  Ui: oci://ghcr.io/telorun/ui@0.25.0#sha256-tqwfcRvsaVsOHtJEuHk0iAmtBBkZGmITSqvSHKoatkE
+  UiReact: oci://ghcr.io/telorun/ui-react@0.29.0#sha256-CygzP-S7GxMLGTe_RKR621ZU7Gi2olymAfJ4Kqa4KD4
 # The backend the screen calls — stub routes answering fixture data — and the
 # Polish translation, each in a file of its own.
 include: [./stub-api.yaml, ./polish.yaml]

@@ -10,7 +10,7 @@ metadata:
     another stands a server up inside the test and calls the route over the
     network. Each test is its own application, so nothing leaks between them.
 requires: { telo: ">=0.133.0" }
-imports: { Api: ./api, Http: ../../modules/http-server }
+imports: { Api: ./api, Http: oci://ghcr.io/telorun/http-server@0.54.0#sha256-gWoBSDLRlM06_aHnk5VkCgiMyY92idkDNgHZt2rtAc4 }
 targets:
   - !ref server
   - name: openDocs

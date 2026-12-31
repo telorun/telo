@@ -12,20 +12,20 @@ metadata:
 lang: en
 requires: { telo: ">=unreleased" }
 imports:
-  Http: ../../modules/http-server
-  SQLite: ../../modules/sqlite
-  Authz: ../../modules/authz
-  SemanticLayer: ../../modules/semantic-layer
-  SemanticLayerSql: ../../modules/semantic-layer-sql
-  Visualization: ../../modules/visualization
-  Dashboards: ../../modules/dashboard
-  DashboardSqlite: ../../modules/dashboard-sqlite
-  DashboardUi: ../../modules/dashboard-ui
-  DashboardPdf: ../../modules/dashboard-pdf
-  Mail: ../../modules/mail
-  Schedule: ../../modules/scheduler
-  Ui: ../../modules/ui
-  UiReact: ../../modules/ui-react
+  Http: oci://ghcr.io/telorun/http-server@0.54.0#sha256-gWoBSDLRlM06_aHnk5VkCgiMyY92idkDNgHZt2rtAc4
+  SQLite: oci://ghcr.io/telorun/sqlite@0.21.0#sha256-vaXZyhF54P2VWCNRa7C7E5TOT994rzq08Ob9IF0QgYk
+  Authz: oci://ghcr.io/telorun/authz@0.6.1#sha256-eU9WNYIaNG_RrTJvhfW8uyX5thltFblyZpZmatlYzFA
+  SemanticLayer: oci://ghcr.io/telorun/semantic-layer@0.2.0#sha256-Yi1YmDg-onsHoKuJeWkFEwx10SmL2rzdKxsW1RW_8uU
+  SemanticLayerSql: oci://ghcr.io/telorun/semantic-layer-sql@0.2.0#sha256-UEwc4EFh9eNPQAHaEKKgECy9Gqy1O8psyg8QfY0LhlI
+  Visualization: oci://ghcr.io/telorun/visualization@0.2.0#sha256-P5eT6Rhr-d20gsS0W-3mKn_Mqro6g3GPbBDGmqeYrUw
+  Dashboards: oci://ghcr.io/telorun/dashboard@0.2.0#sha256-Z0TvaBklP07bVEgMxeCjtyzNKo2kgMDuNkp3BvMZHKQ
+  DashboardSqlite: oci://ghcr.io/telorun/dashboard-sqlite@0.2.0#sha256-Pk1EMhGEF0Rne-E2TI9P7O3TysIrGtEblyiBAQ4plKU
+  DashboardUi: oci://ghcr.io/telorun/dashboard-ui@0.2.0#sha256-XzjivU6PH2Kn1i_qbnbvefjjbnIIv108jUJ9ndrSlLc
+  DashboardPdf: oci://ghcr.io/telorun/dashboard-pdf@0.2.0#sha256-mOx9WVrgS7kxNG2Fj75PHo_67n3aZq6fYwmtRreVol0
+  Mail: oci://ghcr.io/telorun/mail@0.5.2#sha256-gGnGu3GCwkjTT5-3ypzTvILafORXVfGqCwfyR5O2QbU
+  Schedule: oci://ghcr.io/telorun/scheduler@0.15.0#sha256-TmvCVSjsvc9xUGEOcR1AyWxHsaBR5UGh8p57Zq1MJHY
+  Ui: oci://ghcr.io/telorun/ui@0.25.0#sha256-tqwfcRvsaVsOHtJEuHk0iAmtBBkZGmITSqvSHKoatkE
+  UiReact: oci://ghcr.io/telorun/ui-react@0.29.0#sha256-CygzP-S7GxMLGTe_RKR621ZU7Gi2olymAfJ4Kqa4KD4
 targets:
   - !ref migrate
   - !ref saveNorth

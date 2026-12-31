@@ -13,14 +13,14 @@ requires:
   # 0.133.0: `Telo.OpenUrl`.
   telo: ">=0.133.0"
 imports:
-  Http: ../../modules/http-server
-  Ui: ../../modules/ui
-  UiReact: ../../modules/ui-react
-  SQLite: ../../modules/sqlite
-  Collection: ../../modules/collection
-  Schedule: ../../modules/scheduler
-  Fs: ../../modules/fs
-  Csv: ../../modules/csv-codec
+  Http: oci://ghcr.io/telorun/http-server@0.54.0#sha256-gWoBSDLRlM06_aHnk5VkCgiMyY92idkDNgHZt2rtAc4
+  Ui: oci://ghcr.io/telorun/ui@0.25.0#sha256-tqwfcRvsaVsOHtJEuHk0iAmtBBkZGmITSqvSHKoatkE
+  UiReact: oci://ghcr.io/telorun/ui-react@0.29.0#sha256-CygzP-S7GxMLGTe_RKR621ZU7Gi2olymAfJ4Kqa4KD4
+  SQLite: oci://ghcr.io/telorun/sqlite@0.21.0#sha256-vaXZyhF54P2VWCNRa7C7E5TOT994rzq08Ob9IF0QgYk
+  Collection: oci://ghcr.io/telorun/collection@0.10.1#sha256-Gy4fyz0Q572-2r8kHEJkRs55mjZX8IrgP_gpkrrP8Zc
+  Schedule: oci://ghcr.io/telorun/scheduler@0.15.0#sha256-TmvCVSjsvc9xUGEOcR1AyWxHsaBR5UGh8p57Zq1MJHY
+  Fs: oci://ghcr.io/telorun/fs@0.17.2#sha256-A01iAcFEKhOd9SG4LoA-TbdW1cxjZA3ErB881EiW5JE
+  Csv: oci://ghcr.io/telorun/csv-codec@0.3.0#sha256-NHVSH9yFFhmGaE8RAKCj85WZbw-OQiTAAMXorVgJiCA
 targets:
   - !ref migrate
   - name: firstReport

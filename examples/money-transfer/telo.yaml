@@ -11,12 +11,12 @@ requires:
   # 0.133.0: `Telo.OpenUrl`.
   telo: ">=0.133.0"
 imports:
-  Crud: ../../modules/crud
-  DataModel: ../../modules/data-model
-  Http: ../../modules/http-server
-  SQLite: ../../modules/sqlite
-  Ui: ../../modules/ui
-  UiReact: ../../modules/ui-react
+  Crud: oci://ghcr.io/telorun/crud@0.48.0#sha256-Tb3NbXc-GZjJdJ1RmgB6fccshlvFRk9frBIy-_1MR4Q
+  DataModel: oci://ghcr.io/telorun/data-model@0.7.1#sha256-NjwjPucn_BadmoJTd4bPHkA2holvDzkKDzQ0DTY5TMY
+  Http: oci://ghcr.io/telorun/http-server@0.54.0#sha256-gWoBSDLRlM06_aHnk5VkCgiMyY92idkDNgHZt2rtAc4
+  SQLite: oci://ghcr.io/telorun/sqlite@0.21.0#sha256-vaXZyhF54P2VWCNRa7C7E5TOT994rzq08Ob9IF0QgYk
+  Ui: oci://ghcr.io/telorun/ui@0.25.0#sha256-tqwfcRvsaVsOHtJEuHk0iAmtBBkZGmITSqvSHKoatkE
+  UiReact: oci://ghcr.io/telorun/ui-react@0.29.0#sha256-CygzP-S7GxMLGTe_RKR621ZU7Gi2olymAfJ4Kqa4KD4
 targets:
   - !ref migrate
   - !ref server

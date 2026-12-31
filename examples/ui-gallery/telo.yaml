@@ -14,19 +14,19 @@ metadata:
 requires: { telo: ">=0.133.0" }
 lang: en
 imports:
-  Http: ../../modules/http-server
-  HttpDispatch: ../../modules/http-dispatch
-  SQLite: ../../modules/sqlite
-  Crud: ../../modules/crud
-  CrudUi: ../../modules/crud-ui
-  DataModel: ../../modules/data-model
-  Font: ../../modules/font
-  I18n: ../../modules/i18n
-  Ui: ../../modules/ui
-  UiReact: ../../modules/ui-react
-  Radix: ../../modules/ui-react-radix
-  UiLucide: ../../modules/ui-lucide
-  TextDiff: ../../modules/text-diff
+  Http: oci://ghcr.io/telorun/http-server@0.54.0#sha256-gWoBSDLRlM06_aHnk5VkCgiMyY92idkDNgHZt2rtAc4
+  HttpDispatch: oci://ghcr.io/telorun/http-dispatch@0.26.0#sha256-CIpcDYG9cRPzhlDIAQF0tcrKCTWAhm6iS9rxgOw8zJI
+  SQLite: oci://ghcr.io/telorun/sqlite@0.21.0#sha256-vaXZyhF54P2VWCNRa7C7E5TOT994rzq08Ob9IF0QgYk
+  Crud: oci://ghcr.io/telorun/crud@0.48.0#sha256-Tb3NbXc-GZjJdJ1RmgB6fccshlvFRk9frBIy-_1MR4Q
+  CrudUi: oci://ghcr.io/telorun/crud-ui@0.20.0#sha256--jYV2_tyK2P4Gw5nhgddKuLU103le5573U6HCS3LwWU
+  DataModel: oci://ghcr.io/telorun/data-model@0.7.1#sha256-NjwjPucn_BadmoJTd4bPHkA2holvDzkKDzQ0DTY5TMY
+  Font: oci://ghcr.io/telorun/font@0.4.1#sha256-XByjB_NBVvC7QMfcB6v8c-YyvlNn09mKPDAkXVWfwis
+  I18n: oci://ghcr.io/telorun/i18n@0.5.0#sha256-vTBBUybNbt0bgN8-xrzdxs4PN6it8JSPHeMqkuyZCAM
+  Ui: oci://ghcr.io/telorun/ui@0.25.0#sha256-tqwfcRvsaVsOHtJEuHk0iAmtBBkZGmITSqvSHKoatkE
+  UiReact: oci://ghcr.io/telorun/ui-react@0.29.0#sha256-CygzP-S7GxMLGTe_RKR621ZU7Gi2olymAfJ4Kqa4KD4
+  Radix: oci://ghcr.io/telorun/ui-react-radix@0.25.0#sha256-EyGKnFPe9ARjPLR8O0UvNpiNW7ST6Dxblue7dfMyMGE
+  UiLucide: oci://ghcr.io/telorun/ui-lucide@0.22.0#sha256-UkG3rBAGmhtIYWBHgMv2MiecuYzJnk1G5bStbMzpVC8
+  TextDiff: oci://ghcr.io/telorun/text-diff@0.5.1#sha256-voVZAv6Ue6QU_dpRt5qrs-w3SuiWeNQUXDTGn6pDw8o
   # Two libraries of the example's own: its browser components, and the theme
   # the `/brand` mount draws with.
   Components: ./components

@@ -15,16 +15,16 @@ requires:
   # 0.133.0: `Telo.OpenUrl`.
   telo: ">=0.133.0"
 imports:
-  Http: ../../modules/http-server
-  HttpClient: ../../modules/http-client
-  Crypto: ../../modules/crypto
-  AuthSignature: ../../modules/auth-signature
-  Ui: ../../modules/ui
-  UiReact: ../../modules/ui-react
-  SQLite: ../../modules/sqlite
-  Idempotency: ../../modules/idempotency
-  KvStore: ../../modules/kv-store-memory
-  Schedule: ../../modules/scheduler
+  Http: oci://ghcr.io/telorun/http-server@0.54.0#sha256-gWoBSDLRlM06_aHnk5VkCgiMyY92idkDNgHZt2rtAc4
+  HttpClient: oci://ghcr.io/telorun/http-client@0.30.0#sha256-xtS3fDpBsmyIZo7WgMoNlYLMldA3GcG225wKWN_rBwI
+  Crypto: oci://ghcr.io/telorun/crypto@0.3.2#sha256-xNGXcnhX4IQxIY4XIQXW9267BFKcYqUEILf2ICensCE
+  AuthSignature: oci://ghcr.io/telorun/auth-signature@0.4.2#sha256-wjSWRyHrM3HjW6PuvDIM8v0BkoVsLUrB-aJflp9mQPo
+  Ui: oci://ghcr.io/telorun/ui@0.25.0#sha256-tqwfcRvsaVsOHtJEuHk0iAmtBBkZGmITSqvSHKoatkE
+  UiReact: oci://ghcr.io/telorun/ui-react@0.29.0#sha256-CygzP-S7GxMLGTe_RKR621ZU7Gi2olymAfJ4Kqa4KD4
+  SQLite: oci://ghcr.io/telorun/sqlite@0.21.0#sha256-vaXZyhF54P2VWCNRa7C7E5TOT994rzq08Ob9IF0QgYk
+  Idempotency: oci://ghcr.io/telorun/idempotency@0.16.1#sha256-tyX_kOcu1t1O7owAgsrudJrDC7PHw-s3AwGmlyjReOM
+  KvStore: oci://ghcr.io/telorun/kv-store-memory@0.10.1#sha256-K50oSKPpWAsr151JyYu4EpjT-2a71hPn_RmmcJ3sLAc
+  Schedule: oci://ghcr.io/telorun/scheduler@0.15.0#sha256-TmvCVSjsvc9xUGEOcR1AyWxHsaBR5UGh8p57Zq1MJHY
 targets:
   - !ref migrate
   - !ref server
