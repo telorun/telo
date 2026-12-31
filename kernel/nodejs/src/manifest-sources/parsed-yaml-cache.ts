@@ -5,9 +5,10 @@ import {
 } from "@telorun/analyzer";
 import type { Logger } from "@telorun/sdk";
 import { createHash } from "crypto";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "fs";
+import { mkdirSync, readFileSync } from "fs";
 import * as path from "path";
 import { deserialize, serialize } from "v8";
+import { replaceCacheFileSync } from "../cache-entries.js";
 import {
   readCacheKeyVersion,
   readCheckoutFingerprint,
@@ -97,7 +98,6 @@ export function createParsedYamlCache(
     write(source, text, parse) {
       if (!writable) return;
       const file = entryPath(source);
-      const tmp = `${file}.${process.pid}.tmp`;
       try {
         if (!directoryMade) {
           mkdirSync(directory, { recursive: true });
@@ -108,8 +108,8 @@ export function createParsedYamlCache(
           manifests: parse.manifests,
           positions: parse.positions,
         };
-        writeFileSync(tmp, serialize(entry));
-        renameSync(tmp, file);
+        // An entry another process holds is left to it; a later load replaces a stale one.
+        replaceCacheFileSync(file, serialize(entry));
       } catch (error) {
         // One report, then no more writes: the condition is the directory's,
         // and every later write would fail the same way.

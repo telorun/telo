@@ -4,10 +4,11 @@ import type { Clock } from "@telorun/sdk";
 import { KEPT_LONGEST } from "./blob-layout.js";
 
 /** How often a step is tried again, and how long the first wait is; each wait
- *  doubles up to the longest. Some four seconds in all. */
-const TRIES = 10;
+ *  doubles up to the longest. Some four seconds in all. The longest is short: on a
+ *  busy name each try may meet another short hold, so tries count, not the wait. */
+const TRIES = 45;
 const FIRST_WAIT_MS = 10;
-const LONGEST_WAIT_MS = 1000;
+const LONGEST_WAIT_MS = 100;
 
 /** What a system answers for a moment only: Windows while another process holds
  *  the name or something beneath it open, macOS for a rename under contention.
