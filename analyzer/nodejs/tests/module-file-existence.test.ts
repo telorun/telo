@@ -178,6 +178,19 @@ describe("INCLUDE_FILE_NOT_FOUND at load", () => {
     expect(graph.moduleFileDiagnostics).toEqual([]);
   });
 
+  it("leaves an application run from a registry to its publish, though a cached copy serves it as a file", async () => {
+    const entry = "oci://registry.example/app@1.0.0";
+    const files = { [entry]: withPrompt("./primer.md").replace("Telo.Library", "Telo.Application") };
+    const base = source(files, []);
+    const fromCache: ManifestSource = {
+      ...base,
+      read: async (url) => ({ ...(await base.read(url)), source: "/cache/app/telo.yaml" }),
+    };
+    const graph = await new Loader([fromCache]).loadGraph(entry, { desugarImports: true });
+    expect(graph.entry.owner.source).toBe("/cache/app/telo.yaml");
+    expect(graph.moduleFileDiagnostics).toEqual([]);
+  });
+
   it("asks the origin of a library imported by URL, since nothing publishes it", async () => {
     const files = {
       "/app/telo.yaml": importing("https://registry.example/chat/telo.yaml"),

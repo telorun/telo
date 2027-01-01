@@ -723,6 +723,9 @@ export class Kernel implements IKernel {
    *  undefined before the application first initialized. */
   private coReferrersWithdrawn: string | undefined;
   private _entryUrl?: string;
+  /** What the entry is read by: a remote entry's ref as requested, since a copy the manifest
+   *  cache serves reads as a local file; any other entry's canonical URL. */
+  private _entryRef?: string;
   /** Root Application `ports:` resolved in `load()` — integer + declared protocol,
    *  transport and exposure per name. Surfaced via {@link getResolvedPorts} so a host can advertise where
    *  the running app is reachable. */
@@ -1543,6 +1546,8 @@ export class Kernel implements IKernel {
     }
     const sourceUrl = await this.readEntry(() => this.loader.resolveEntryPoint(url));
     this._entryUrl = sourceUrl;
+    const entryRef = isRemoteEntry(url) ? url : sourceUrl;
+    this._entryRef = entryRef;
     // Resolve the `.telo` cache root ONCE and thread it to every consumer
     // (validators, analysis stamp, npm install root) — no consumer re-derives
     // it or reads the env independently. A caller (the CLI) may pass `cacheDir`
@@ -1550,8 +1555,7 @@ export class Kernel implements IKernel {
     const cacheRoot =
       options?.cacheDir !== undefined
         ? options.cacheDir
-        : // A remote entry served from the cache reads as a file there; its own ref names the root.
-          resolveCacheRoot(isRemoteEntry(url) ? url : sourceUrl);
+        : resolveCacheRoot(entryRef);
     if (options?.cacheDir === undefined) {
       writeCache &&= judgeCacheRoot(cacheRoot, this.logging.kernelLogger());
       this.attachParseCache(cacheRoot, writeCache);
@@ -1623,7 +1627,7 @@ export class Kernel implements IKernel {
       analyzeOnly: false,
       ...(options?.analysisKey !== undefined ? { analysisKey: options.analysisKey } : {}),
     };
-    const produced = await this.produceManifests(sourceUrl, {
+    const produced = await this.produceManifests(entryRef, sourceUrl, {
       manifestsDir,
       analysisDir,
       writeCache,
@@ -1724,9 +1728,10 @@ export class Kernel implements IKernel {
     if (this._isTornDown) throwInvalidState("reconcile", "kernel has been torn down");
     if (!this._isBooted) throwInvalidState("reconcile", "boot() has not completed");
     const entryUrl = this._entryUrl;
+    const entryRef = this._entryRef;
     const previousGraph = this.loaded.graph;
     const produceOptions = this._produceOptions;
-    if (!entryUrl || !previousGraph || !produceOptions) {
+    if (!entryUrl || !entryRef || !previousGraph || !produceOptions) {
       throwInvalidState("reconcile", "load() has not been called");
     }
     if (this.reconciling) {
@@ -1742,7 +1747,7 @@ export class Kernel implements IKernel {
     this.loader.holdParses();
     const validator = this.sharedSchemaValidator;
     validator.hold();
-    const outcome = this.loads.replacing(() => this.reconcileLocked(entryUrl, previousGraph, produceOptions, gate));
+    const outcome = this.loads.replacing(() => this.reconcileLocked(entryRef, entryUrl, previousGraph, produceOptions, gate));
     this.reconciling = outcome.then(
       () => undefined,
       () => undefined,
@@ -1817,6 +1822,7 @@ export class Kernel implements IKernel {
   }
 
   private async reconcileLocked(
+    entryRef: string,
     entryUrl: string,
     previousGraph: LoadedGraph,
     produceOptions: NonNullable<Kernel["_produceOptions"]>,
@@ -1850,13 +1856,18 @@ export class Kernel implements IKernel {
       // file the previous graph read is dropped before it is asked for again.
       for (const source of [...graphFileSources(previousGraph), ...this.childApplications.filesRead, ...this.filesReadBeside]) this.loader.forget(source);
       this.filesReadBeside.clear();
-      const produced = await this.produceManifests(entryUrl, produceOptions);
+      const produced = await this.produceManifests(entryRef, entryUrl, produceOptions);
       if (!produced) throwInvalidState("reconcile", "produced no manifests");
       const halted = async (reason: string): Promise<ReconcileOutcome> => {
         dropped();
         await children.discard();
         return { reinitialized: [], removed: [], restartRequired: reason };
       };
+      // A remote entry's moving ref reached another copy: the root context and everything keyed
+      // by its source are of the copy that runs. The source alone also differs once a first load
+      // has been cached, holding the same text.
+      const [was, is] = [previousGraph.entry.owner, produced.graph.entry.owner];
+      if (was.source !== is.source && was.text !== is.text) return halted("the application document changed");
 
       const { order: prepared, diagnostics, cycleError } = this.analyzer.prepare(produced.manifests, this.registry);
       if (diagnostics.length > 0) {
@@ -2454,6 +2465,7 @@ export class Kernel implements IKernel {
    * module instantiation and target wiring.
    */
   private async produceManifests(
+    entryRef: string,
     sourceUrl: string,
     opts: {
       manifestsDir: string | undefined;
@@ -2476,7 +2488,7 @@ export class Kernel implements IKernel {
     const reading = { desugarImports: true, migrate: true };
     // The entry module on its own first, so nothing the walk throws is refused as an
     // unreadable entry; the walk starts from what was read.
-    const entry = await this.readEntry(() => this.loader.loadModule(sourceUrl, reading));
+    const entry = await this.readEntry(() => this.loader.loadModule(entryRef, reading));
     const analysisGraph = await this.loader.loadGraph(entry, reading);
     // Recorded before the first refusal below: the graph is what a renderer
     // resolves a static failure's `origin` against, and a parse error or a
@@ -2785,7 +2797,7 @@ export class Kernel implements IKernel {
     // and then never execute.
     // The library migration stage ran over the analysis load; its record for the
     // entry is replayed on a copy of this compiled load.
-    const loaded = await this.loader.loadModule(sourceUrl, { compile: true, desugarImports: true, migrate: true });
+    const loaded = await this.loader.loadModule(entryRef, { compile: true, desugarImports: true, migrate: true });
     const lm = withLibraryMigrations(loaded, libraryMigrationRecordOf(analysisGraph, loaded.owner.source));
     await this.celModules?.adopt(lm);
     const runtimeManifests = flattenLoadedModule(lm);

@@ -60,7 +60,7 @@ This event signifies that a resource has successfully allocated its underlying s
 
   **What it will not narrow**, each returning `restartRequired` with nothing touched:
 
-  - **The application document changed** (`the application document changed`), its `imports:` and the files its needs name included.
+  - **The application document changed** (`the application document changed`), its `imports:` and the files its needs name included. An application run from `oci://` or `http(s)://` whose ref now reaches another copy answers the same, whatever in it changed.
   - **The application document is bound early to what did** (`the application document is in the impact set`) — a boot entry's `when:` reads a changed resource, one entry reads the result of another whose shape changed, or its `variables:` or `secrets:` name a shape that changed. `targets`, `variables` / `secrets` / `ports` / `logging` resolve once for the whole application. An entry that only starts a changed target does not reach the document. So is what a context opened for no resource read ([evaluation context](./evaluation-context.md) §5.5).
 
   **Signatures are taken at load time, not at reconcile time.** The kernel registers the very manifest objects it loaded, and resolving a reference writes a live instance into one — a boot target's `!ref` above all. A signature taken later renders those slots opaque and reports a change that never happened, which on the application document means escalating every reconciliation there is.

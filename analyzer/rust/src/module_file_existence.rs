@@ -1,11 +1,12 @@
 //! File-claim diagnostics for the entry and every module it reaches through a filesystem-path
 //! import or an `http(s)://` import, transitively. Mirrors `../../nodejs/src/module-file-existence.ts`.
 //!
-//! A registry import is skipped: its files were verified when it was published, and its assets
-//! layer is fetched lazily, so asking the disk would be wrong. A path import is never published
-//! on its own — this is the only point at which anything checks its files before a resource
-//! embedding one is created. A module read over HTTP has no publish step either, so its files are
-//! asked of its origin (no Rust host reads one yet; the rule is kept whole).
+//! A module read from a registry — an import, or the entry itself — is skipped: its files were
+//! verified when it was published, and its assets layer is fetched lazily, so asking the disk
+//! holding its cached manifest would be wrong. A path import is never published on its own — this
+//! is the only point at which anything checks its files before a resource embedding one is
+//! created. A module read over HTTP has no publish step either, so its files are asked of its
+//! origin (no Rust host reads one yet; the rule is kept whole).
 //!
 //! What a claim names needs a filesystem, which the analyzer never touches, so the question is
 //! put to the module's own [`ManifestSource`] (`entry_at`); a source that cannot answer reports
@@ -125,9 +126,11 @@ pub fn collect_local_module_file_diagnostics<'s>(
     let contained = declared_contained_entries(graph);
     while let Some(next) = queue.pop_front() {
         let Some(module) = graph.modules.get_mut(&next) else { continue };
-        let remote = http_manifest_url(&module.owner.requested_url);
-        let base = remote.unwrap_or_else(|| module.owner.source.clone());
-        out.extend(collect_module_file_diagnostics(module, source_for(&base), &base, &contained));
+        if !is_oci_ref(&module.owner.requested_url) {
+            let remote = http_manifest_url(&module.owner.requested_url);
+            let base = remote.unwrap_or_else(|| module.owner.source.clone());
+            out.extend(collect_module_file_diagnostics(module, source_for(&base), &base, &contained));
+        }
         let module = &graph.modules[&next];
         for file in module.files() {
             for edge in graph.import_edges.get(&file.source).into_iter().flat_map(|edges| edges.values()) {
@@ -702,6 +705,15 @@ mod tests {
             Disk::new(&[("/app/telo.yaml", &registry), ("oci://registry.example/chat@1.0.0", &chat)], &[]),
             "/app/telo.yaml",
         );
+        assert!(graph.errors.is_empty());
+        assert!(graph.module_file_diagnostics.is_empty());
+    }
+
+    #[test]
+    fn leaves_an_application_read_from_a_registry_to_its_publish() {
+        let entry = "oci://registry.example/app@1.0.0";
+        let app = with_prompt("./primer.md").replace("Telo.Library", "Telo.Application");
+        let graph = graph_of(Disk::new(&[(entry, &app)], &[]), entry);
         assert!(graph.errors.is_empty());
         assert!(graph.module_file_diagnostics.is_empty());
     }
