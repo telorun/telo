@@ -33,7 +33,8 @@ use crate::kind_declaration::{Definition, Synthesized};
 use crate::manifest_schemas::expanded_for_reach;
 use crate::module_alias_scope::module_alias_scope;
 use crate::named_shape_reader::{NamedShapeReader, ShapeAnswer, Unread};
-use crate::reach_sites::{drives_sites, reach_sites, site_ref_entry};
+use crate::reach_sites::{drives_sites, reach_sites, site_ref_entry, EnclosingDefault};
+use crate::ref_slot::RefSlotUses;
 use crate::reference_field_map::SlotValueBranches;
 use crate::reference_reach::pattern_text;
 use crate::schema_from_sites::read_schema_from;
@@ -93,6 +94,10 @@ pub struct Site {
     pub inline: bool,
     /// The first `inputs:` pointer a slot here writes.
     pub inputs: Option<String>,
+    /// What the slots here do with the target.
+    pub uses: RefSlotUses,
+    /// The default the schema declares for the selector of [`uses`](Self::uses)' case map.
+    pub selector_default: EnclosingDefault,
     pub steps: Vec<StepSlot>,
     pub scopes: Vec<Value>,
     pub schema_from: Vec<SiteSchemaFrom>,
@@ -363,6 +368,8 @@ impl<'w, 'd> DefinitionReferenceReach<'w, 'd> {
                 context: entry.context.cloned(),
                 inline: entry.inline,
                 inputs: entry.inputs.map(str::to_string),
+                uses: entry.uses,
+                selector_default: entry.selector_default,
                 steps: site.steps.clone(),
                 scopes: site.scopes.clone(),
                 schema_from: site

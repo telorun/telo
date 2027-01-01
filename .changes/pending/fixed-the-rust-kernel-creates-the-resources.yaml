@@ -1,0 +1,17 @@
+units:
+  kernel: Fixed
+body: >-
+  The Rust kernel creates the resources of each module in the order the Node kernel
+  does, one set per import.
+
+
+  - It creates unnamed inline declarations and runs a step written inline in `targets:`.
+
+
+  - It refuses a library whose resources wait for each other with
+  `ERR_CIRCULAR_DEPENDENCY`, and a kind giving one field two evaluation modes with
+  `ERR_EVAL_MODE_BRANCH_CONFLICT`.
+
+
+  - It refuses a resource whose inline declarations it cannot read with
+  `ERR_UNSUPPORTED_MANIFEST_FEATURE`, where it silently left them out.

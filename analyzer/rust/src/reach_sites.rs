@@ -3,7 +3,8 @@
 //! over one configuration — schema and data in tandem, recursion unrolled as deep as the data
 //! goes, static schema-from anchors and named shapes expanded — each reference site with what
 //! `isValueAtSlot` reads of its slots; `siteRefEntry` as far as inline extraction, own-value
-//! positions and the reference verdicts read it — and the argument maps a kind's own slots pair with
+//! positions, the reference verdicts and the call graph read it, a use case map's selector default
+//! included (`enclosingDefault`) — and the argument maps a kind's own slots pair with
 //! the property each pointer names (`declaredArgumentMaps`). The positions above a slot
 //! (`reachPositions`) are owed to 3c-9, the object enclosing a concrete slot (`enclosingProperty`,
 //! `feedingSlots`, `fedMembers`) to 3c-10, `drivenSites` to 3c-12 and the reach conditioned on varying
@@ -25,6 +26,7 @@ use crate::reference_reach::{
     expansions_at, reach_of_schema, Expansion, PatternSegment, BranchChoice, ReachIdentity, SchemaFromResolver, SchemaReach,
     ShapeResolver,
 };
+use crate::ref_slot::{ref_slot_uses, RefSlotUses};
 use crate::reference_field_map::SlotValueBranches;
 use crate::manifest_schemas::expanded_manifest_document;
 use crate::schema_reference::{count_walk_steps, follow_schema_references, PathId, SharedPaths};
@@ -43,6 +45,40 @@ pub struct ReachRef<'s, 'v> {
     pub inputs: Option<&'s str>,
     /// What `isValueAtSlot` reads of the slot here.
     pub branches: SlotValueBranches<'s, 'v>,
+    /// The schema node declaring it.
+    node: &'s Value,
+    /// The reach recording it, and where there: its path and its place among that path's slots.
+    entered: Rc<Entered<'s>>,
+    recorded: (usize, usize),
+}
+
+/// The `default:` a schema declares for a property of the object enclosing a slot.
+#[derive(Debug, Clone, PartialEq)]
+pub enum EnclosingDefault {
+    Declared(Value),
+    /// None is declared.
+    Absent,
+    /// The object, or what the property is, is declared where this reader does not follow: a slot at
+    /// the root of a named shape, a property that is a reference (3c-10).
+    Unread,
+}
+
+impl ReachRef<'_, '_> {
+    /// `enclosingDefault`: the default of the property `pointer` names relative to the object
+    /// enclosing this slot.
+    fn enclosing_default(&self, pointer: &str) -> EnclosingDefault {
+        let reach = &self.entered.reach;
+        let path = &reach.paths[self.recorded.0];
+        let enclosing = reach.enclosing_declarations(path.pattern, &path.refs[self.recorded.1]);
+        let Some(property) = property_of_enclosing(&enclosing, reach.document, pointer) else { return EnclosingDefault::Absent };
+        let nested = pointer.matches('/').count() > 1;
+        match property.default {
+            Some(default) => EnclosingDefault::Declared(default.clone()),
+            None if enclosing.is_empty() || (nested && !property.declared) => EnclosingDefault::Unread,
+            None if property.node.is_some_and(|node| node.get("$ref").is_some()) => EnclosingDefault::Unread,
+            None => EnclosingDefault::Absent,
+        }
+    }
 }
 
 /// An `x-telo-schema-from` slot at a concrete site.
@@ -70,17 +106,31 @@ pub struct ReachSite<'s, 'v> {
 
 /// One entry standing for every slot at a site, as inline extraction, own-value positions and the
 /// reference verdicts read it: the kinds its slots declare, the first `x-telo-context` and the first
-/// `inputs:` pointer a slot declares, and whether any slot opts a system kind's inline declaration in.
+/// `inputs:` pointer a slot declares, whether any slot opts a system kind's inline declaration in, and
+/// what the slots do with the target.
 pub struct SiteRefEntry<'a> {
     pub kinds: IndexSet<&'a str>,
     pub context: Option<&'a Value>,
     pub inline: bool,
     pub inputs: Option<&'a str>,
+    /// What its slots do with the target: their uses, and the first case map.
+    pub uses: RefSlotUses,
+    /// The default of that case map's selector, the first a slot's enclosing object declares.
+    pub selector_default: EnclosingDefault,
 }
 
 /// `siteRefEntry`, as far as it is read here.
 pub fn site_ref_entry<'a>(site: &'a ReachSite) -> SiteRefEntry<'a> {
+    let mut uses = RefSlotUses::default();
+    for slot in site.refs.iter().filter_map(|r| ref_slot_uses(r.node)) {
+        uses.uses.extend(slot.uses.into_iter().filter(|use_| !uses.uses.contains(use_)).collect::<Vec<_>>());
+        uses.cases = uses.cases.or(slot.cases);
+    }
+    let defaults = uses.cases.iter().flat_map(|cases| site.refs.iter().map(|r| r.enclosing_default(&cases.by)));
+    let selector_default = defaults.reduce(|found, next| if found == EnclosingDefault::Absent { next } else { found });
     SiteRefEntry {
+        uses,
+        selector_default: selector_default.unwrap_or(EnclosingDefault::Absent),
         kinds: site.refs.iter().flat_map(|r| &r.kinds).map(String::as_str).collect(),
         context: site.refs.iter().find_map(|r| r.context),
         inline: site.refs.iter().any(|r| r.inline),
@@ -448,7 +498,7 @@ impl<'s, 'v> SiteWalk<'_, 's, 'v> {
                     building.site.steps.push(step.clone());
                 }
             }
-            for entry in &path.refs {
+            for (slot, entry) in path.refs.iter().enumerate() {
                 if !self.site_at(at).from.insert(from(Item::Slot(entry.node))) {
                     continue;
                 }
@@ -456,6 +506,9 @@ impl<'s, 'v> SiteWalk<'_, 's, 'v> {
                     (alternative.node, self.members_of(alternative.diverging, reach, path.pattern, prefix, at))
                 });
                 let slot = ReachRef {
+                    node: entry.node,
+                    entered: entered.clone(),
+                    recorded: (index, slot),
                     kinds: entry.kinds.clone(),
                     field_keys: self.declared.segments(entered.declared[path.pattern.index()]),
                     context: entry.context,

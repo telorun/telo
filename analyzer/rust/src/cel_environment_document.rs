@@ -1,7 +1,7 @@
 //! The `Telo.CelEnvironment` document. A PARTIAL twin of
 //! `../../nodejs/src/cel-environment-document.ts`: only the document's kind and its test, which
-//! the kind-declaration reader asks. Reading the environment it declares is owed to the slice
-//! that registers evaluation environments, with the rest of that file.
+//! the kind-declaration reader asks. Reading the environment it declares, with the rest of that file, is
+//! owed to slice 47, which types the fields delegated to one.
 
 use serde_json::Value;
 

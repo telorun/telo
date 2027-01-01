@@ -1,0 +1,22 @@
+kind: Telo.Library
+metadata: { name: Collecting }
+resources:
+  collector: { kind: Self.Collector }
+exports:
+  kinds: [Collector, Member]
+  resources: [member]
+---
+kind: Telo.Definition
+metadata: { name: Member }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-member?local_path=./rust#member"]
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: Collector }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-collector?local_path=./rust#collector"]
+schema: { type: object, properties: { members: { type: array, items: { x-telo-ref: { kind: Self.Member, use: dependency } } } } }
+---
+kind: Self.Member
+metadata: { name: member }

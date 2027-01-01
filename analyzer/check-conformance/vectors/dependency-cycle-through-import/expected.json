@@ -1,0 +1,29 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "DEPENDENCY_CYCLE",
+      "source": "telo-analyzer",
+      "message": "Circular dependency detected:\n  Lib.Collector (Collecting.Collector) \"collector\"\n    → Telo.Import \"Lib\"\n    → Lib.Collector (Collecting.Collector) \"collector\"\nImport 'Lib' initializes after the resources it is handed, and an instance it exports exists only once it has initialized — so a resource handed to it cannot hold one of its exports. Move what is exported into a module that borrows nothing from the importer.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Import",
+          "name": "Lib"
+        },
+        "filePath": "telo.yaml",
+        "path": "metadata.name"
+      },
+      "range": {
+        "start": {
+          "line": 3,
+          "character": 2
+        },
+        "end": {
+          "line": 3,
+          "character": 5
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [DEPENDENCY_CYCLE] Circular dependency detected:\n  Lib.Collector (Collecting.Collector) \"collector\"\n    → Telo.Import \"Lib\"\n    → Lib.Collector (Collecting.Collector) \"collector\"\nImport 'Lib' initializes after the resources it is handed, and an instance it exports exists only once it has initialized — so a resource handed to it cannot hold one of its exports. Move what is exported into a module that borrows nothing from the importer."
+}

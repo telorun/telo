@@ -1,0 +1,63 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "DEPENDENCY_CYCLE",
+      "source": "telo-analyzer",
+      "message": "Circular dependency detected:\n  Telo.Application \"App\"\n    → Telo.Application \"App\"",
+      "data": {
+        "resource": {
+          "kind": "Telo.Application",
+          "name": "App"
+        },
+        "filePath": "telo.yaml",
+        "path": "metadata.name"
+      },
+      "range": {
+        "start": {
+          "line": 1,
+          "character": 18
+        },
+        "end": {
+          "line": 1,
+          "character": 21
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "REFERENCE_KIND_MISMATCH",
+      "source": "telo-analyzer",
+      "message": "Telo.Application/App: reference at 'targets[0]' → 'Telo.Application' extends 'Telo.Template', not 'Telo.Executable' or 'Telo.Service' — 'Telo.Executable' takes a 'Telo.Operation' or a 'Telo.Task'",
+      "data": {
+        "resource": {
+          "kind": "Telo.Application",
+          "name": "App"
+        },
+        "filePath": "telo.yaml",
+        "path": "targets[0]",
+        "quotedPlace": [
+          {
+            "before": "Telo.Application/App: reference at '",
+            "after": "' → 'Telo.Application' extends 'Telo.Template', not 'Telo.Executable' or 'Telo.Service' — 'Telo.Executable' takes a 'Telo.Operation' or a 'Telo.Task'",
+            "place": "targets[0]",
+            "from": 0,
+            "path": "targets[0]",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 2,
+          "character": 15
+        },
+        "end": {
+          "line": 2,
+          "character": 18
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [DEPENDENCY_CYCLE] Circular dependency detected:\n  Telo.Application \"App\"\n    → Telo.Application \"App\"\n  [REFERENCE_KIND_MISMATCH] Telo.Application/App: reference at 'targets[0]' → 'Telo.Application' extends 'Telo.Template', not 'Telo.Executable' or 'Telo.Service' — 'Telo.Executable' takes a 'Telo.Operation' or a 'Telo.Task'"
+}

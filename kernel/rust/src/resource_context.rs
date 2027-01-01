@@ -1,7 +1,8 @@
 //! The kernel's side of a resource's construction: resolve the kind, load its
-//! controller, validate the document against the kind's schema, refuse a host
-//! path it holds that is relative or names the wrong kind of entry, bind the
-//! invocation contract, and hand the manifest to the controller.
+//! controller, validate the document against the kind's schema, refuse one whose
+//! references are not all read, refuse a host path it holds that is relative or
+//! names the wrong kind of entry, bind the invocation contract, and hand the
+//! manifest to the controller.
 //! Mirrors `../../nodejs/src/resource-context.ts`.
 //!
 //! The Node `ResourceContext` is also the object a controller calls back into.
@@ -24,13 +25,14 @@ use telo_analyzer::value_depth::{max_value_depth, nests_past_value_depth};
 use crate::controller_loader::ControllerLoader;
 use crate::controller_loaders::native_abi::host_vtable;
 use crate::controller_registry::Definition;
-use crate::controllers::module::module_references::{ModuleReach, OwnValues};
+use crate::controllers::module::module_references::{undecided_holder, ModuleReach, OwnValues};
 use crate::error::KernelError;
 use crate::evaluation_context::ResourceInstance;
 use crate::host_paths::{refuse_mismatched_host_paths, refuse_relative_host_paths};
 use crate::invocation_contract_binding::InvocationContract;
 
-/// Build one resource instance from its document.
+/// Build one resource instance from its document; `undecided` is why its references are not all read,
+/// where they are not.
 pub fn create_resource(
     definition: Rc<Definition>,
     manifest: &Value,
@@ -38,12 +40,16 @@ pub fn create_resource(
     module: &str,
     loader: &ControllerLoader,
     reach: &ModuleReach,
+    undecided: Option<&str>,
 ) -> Result<Rc<ResourceInstance>, KernelError> {
     refuse_unhosted_role(&definition, name)?;
 
     refuse_text_fields(&definition, name)?;
     refuse_relative_host_path_literals(&definition, manifest, name)?;
     validate_against_kind_schema(&definition, manifest, name, reach)?;
+    if let Some(reason) = undecided {
+        return Err(undecided_holder(&resource_label(&definition, manifest, name), reason));
+    }
     refuse_misplaced_host_paths(&definition, manifest, name)?;
 
     let contract = InvocationContract::resolve(&definition.manifest, manifest)?;

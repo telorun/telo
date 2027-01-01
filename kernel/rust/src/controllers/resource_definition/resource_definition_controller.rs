@@ -13,6 +13,10 @@ use std::rc::Rc;
 use serde_json::Value;
 
 use telo_analyzer::role_roster::{extends_not_declarable_problem, is_role, is_roster_entry, kind_role_missing_message, roles_under};
+use telo_analyzer::eval_mode_branch_conflict::{conflict_shape, eval_mode_branch_conflict_message, EVAL_MODE_BRANCH_CONFLICT};
+use telo_analyzer::eval_paths::eval_mode_branch_conflicts;
+use telo_analyzer::kind_eval_sites::{as_registered, EvalSiteSchemas};
+use telo_analyzer::runtime_code_of;
 use telo_analyzer::validate_ref_slots::slot_role_problems;
 use telo_analyzer::template_dispatch_role::{kind_implementation_missing, template_dispatch_role_problems};
 
@@ -69,6 +73,24 @@ pub fn refuse_slot_role_problems(document: &Value, name: &str, role_of: &dyn Fn(
         Some(problem) => Err(KernelError::new(format!("ERR_{}", problem.code), format!("{} (at '{}')", problem.message, problem.path))),
         None => Ok(()),
     }
+}
+
+/// A union whose branches give one property two eval meanings, in the kind's own schema or in a named
+/// shape it reaches, refused as the Node kernel's registration refuses it: an eval-site walk reads
+/// every branch at one path before a value picks one. `schema` is the one the load registered for the
+/// kind. One reading a schema this kernel does not derive is not judged.
+pub fn refuse_eval_mode_branch_conflict(name: &str, schema: &Value, schemas: &EvalSiteSchemas) -> Result<(), KernelError> {
+    let refused = schemas.reading(&as_registered(schema), |schema, lookup| {
+        eval_mode_branch_conflicts(schema, lookup).first().map(|conflict| {
+            let kind = format!("Telo.Definition '{name}'");
+            let subject = match conflict_shape(conflict) {
+                Some(shape) => format!("{kind} reaches the named shape '{}' ({}), which", shape.name, shape.id),
+                None => kind,
+            };
+            KernelError::new(runtime_code_of(EVAL_MODE_BRANCH_CONFLICT), eval_mode_branch_conflict_message(conflict, &subject))
+        })
+    });
+    refused.ok().flatten().map_or(Ok(()), Err)
 }
 
 pub fn register_definition(

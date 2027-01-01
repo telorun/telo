@@ -299,6 +299,15 @@ steps:
       - { name: paged, invoke: !ref sharedPaged }
       - { name: polls, value: !cel "steps.polls.result + 1" }
   - { name: settle, invoke: { kind: Timer.Delay }, inputs: { duration: 400ms } }
+  # A dispatcher stopped before it records a delivery leaves it claimed, ahead of the next scenario's.
+  - { name: log, invoke: { kind: Alerting.ListNotifications, manager: !ref sharedManager } }
+  - { name: polls, value: 0 }
+  - name: untilRecorded
+    while: !cel "size(steps.log.result.notifications.filter(n, n.state == 'sent')) < 2 && steps.polls.result < 300"
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+      - { name: log, invoke: { kind: Alerting.ListNotifications, manager: !ref sharedManager } }
+      - { name: polls, value: !cel "steps.polls.result + 1" }
   - { name: finalPaged, invoke: !ref sharedPaged }
   - name: onceEach
     invoke: { kind: Assert.Equals }
@@ -307,7 +316,8 @@ steps:
       expected: { calls: 2, accepted: [{ alerts: [a] }, { alerts: [a, b] }] }
 ---
 # Eight claims that lapse unsettled are eight calls; the ninth claim fails the notification
-# without a call. Each claim is taken at an instant past the previous claim's lease.
+# without a call. Each claim is taken at an instant past the previous claim's lease, the first
+# past the 30s lease a dispatcher stopped mid-flush leaves on the group.
 kind: Telo.Sequence
 metadata: { name: lapsedClaimsAreAttempts }
 steps:
@@ -317,7 +327,7 @@ steps:
     inputs: { alerts: [{ labels: { alertname: Down, service: c }, endsAt: "2999-01-01T00:00:00Z" }] }
   - name: first
     invoke: { kind: Fixture.Dispatch, manager: !ref sharedManager }
-    inputs: { at: !cel "clock.now + duration('1s')", flush: true, crash: true }
+    inputs: { at: !cel "clock.now + duration('31s')", flush: true, crash: true }
   - { name: laps, value: 1 }
   - name: lapsing
     while: !cel "steps.laps.result < 8"
@@ -325,7 +335,7 @@ steps:
     do:
       - name: lapsed
         invoke: { kind: Fixture.Dispatch, manager: !ref sharedManager }
-        inputs: { at: !cel "clock.now + duration(string(130 * steps.laps.result + 1) + 's')", crash: true }
+        inputs: { at: !cel "clock.now + duration(string(130 * steps.laps.result + 31) + 's')", crash: true }
       - { name: laps, value: !cel "steps.laps.result + 1" }
   - name: ninth
     invoke: { kind: Fixture.Dispatch, manager: !ref sharedManager }

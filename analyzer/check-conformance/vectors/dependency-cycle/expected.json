@@ -1,0 +1,77 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "DEPENDENCY_CYCLE",
+      "source": "telo-analyzer",
+      "message": "Circular dependency detected:\n  Self.Link (LoopApp.Link) \"itself\"\n    → Self.Link (LoopApp.Link) \"itself\"",
+      "data": {
+        "resource": {
+          "kind": "Self.Link",
+          "name": "itself"
+        },
+        "filePath": "telo.yaml",
+        "path": "metadata.name"
+      },
+      "range": {
+        "start": {
+          "line": 52,
+          "character": 18
+        },
+        "end": {
+          "line": 52,
+          "character": 24
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "DEPENDENCY_CYCLE",
+      "source": "telo-analyzer",
+      "message": "Circular dependency detected:\n  Self.Link (LoopApp.Link) \"second\"\n    → Self.Link (LoopApp.Link) \"third\"\n    → Self.Link (LoopApp.Link) \"first\"\n    → Self.Link (LoopApp.Link) \"second\"",
+      "data": {
+        "resource": {
+          "kind": "Self.Link",
+          "name": "second"
+        },
+        "filePath": "telo.yaml",
+        "path": "metadata.name"
+      },
+      "range": {
+        "start": {
+          "line": 36,
+          "character": 18
+        },
+        "end": {
+          "line": 36,
+          "character": 24
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "DEPENDENCY_CYCLE",
+      "source": "telo-analyzer",
+      "message": "Circular dependency detected:\n  Self.Meter (LoopApp.Meter) \"inlet\"\n    → Self.Meter (LoopApp.Meter) \"outlet\"\n    → Self.Meter (LoopApp.Meter) \"inlet\"",
+      "data": {
+        "resource": {
+          "kind": "Self.Meter",
+          "name": "inlet"
+        },
+        "filePath": "telo.yaml",
+        "path": "metadata.name"
+      },
+      "range": {
+        "start": {
+          "line": 58,
+          "character": 18
+        },
+        "end": {
+          "line": 58,
+          "character": 23
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [DEPENDENCY_CYCLE] Circular dependency detected:\n  Self.Link (LoopApp.Link) \"second\"\n    → Self.Link (LoopApp.Link) \"third\"\n    → Self.Link (LoopApp.Link) \"first\"\n    → Self.Link (LoopApp.Link) \"second\"\n  [DEPENDENCY_CYCLE] Circular dependency detected:\n  Self.Link (LoopApp.Link) \"itself\"\n    → Self.Link (LoopApp.Link) \"itself\"\n  [DEPENDENCY_CYCLE] Circular dependency detected:\n  Self.Meter (LoopApp.Meter) \"inlet\"\n    → Self.Meter (LoopApp.Meter) \"outlet\"\n    → Self.Meter (LoopApp.Meter) \"inlet\""
+}

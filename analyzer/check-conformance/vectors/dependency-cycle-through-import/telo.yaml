@@ -1,0 +1,8 @@
+kind: Telo.Application
+metadata: { name: ImportLoopApp }
+imports:
+  Lib: { source: ./lib, resources: { collector: !ref collector } }
+---
+kind: Lib.Collector
+metadata: { name: collector }
+members: [!ref Lib.member]

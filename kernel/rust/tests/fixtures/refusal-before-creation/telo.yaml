@@ -1,0 +1,16 @@
+kind: Telo.Application
+metadata:
+  name: RefusalBeforeCreation
+  version: 1.0.0
+  description: |
+    A reference naming nothing, written after a library and a resource that
+    cannot be created: every module is declared, its references judged, before
+    the first creation, so the reference is what refuses the load.
+imports: { Broken: ./broken }
+---
+kind: Broken.Greet
+metadata: { name: earlier }
+---
+kind: Broken.Greet
+metadata: { name: later }
+data: { of: !ref nowhere }

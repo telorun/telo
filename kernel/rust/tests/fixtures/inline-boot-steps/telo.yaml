@@ -1,0 +1,13 @@
+kind: Telo.Application
+metadata:
+  name: InlineBootSteps
+  version: 1.0.0
+  description: |
+    Boot steps each declaring the operation they invoke: the declaration is a
+    resource of the application, created at load, and the step dispatches it.
+imports: { Console: ../../../../../modules/console }
+targets:
+  - { name: greet, invoke: { kind: Console.WriteLine }, inputs: { output: a named step } }
+  - { invoke: { kind: Console.WriteLine }, inputs: { output: an unnamed step } }
+  - { invoke: { kind: Console.WriteLine, metadata: { name: writer } }, inputs: { output: a named declaration } }
+  - { invoke: !ref writer, inputs: { output: a reference to it } }

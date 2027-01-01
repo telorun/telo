@@ -1,0 +1,45 @@
+kind: Telo.Application
+metadata: { name: BranchModeApp }
+imports: { Library: ./library }
+---
+kind: Telo.Definition
+metadata: { name: Card }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-card?local_path=./rust#card"]
+schema:
+  type: object
+  $defs: { Text: { type: string, x-telo-eval: compile } }
+  properties:
+    content:
+      oneOf:
+        - { type: object, properties: { kind: { const: bound }, text: { $ref: "#/$defs/Text" } } }
+        - { type: object, properties: { kind: { const: plain }, text: { type: string } } }
+    rows:
+      anyOf:
+        - { type: array, items: { type: object, x-telo-context: { properties: { row: { type: object } } } } }
+        - { type: array, items: { type: object } }
+    alike:
+      oneOf:
+        - { type: object, properties: { kind: { const: first }, text: { $ref: "#/$defs/Text" } } }
+        - { type: object, properties: { kind: { const: second }, text: { type: string, x-telo-eval: compile } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Text }
+schema: { type: object, properties: { text: { type: string } } }
+---
+# Each union's runtime branch names the shape, bare or inside an anyOf; the shape's text is not a region.
+kind: Telo.Definition
+metadata: { name: Shaped }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-shaped?local_path=./rust#shaped"]
+schema:
+  type: object
+  properties:
+    body:
+      oneOf:
+        - { x-telo-eval: runtime, $ref: "telo://Self/Text" }
+        - { x-telo-eval: runtime, type: object, properties: { text: { type: string, x-telo-context: { type: object, properties: { item: { type: string } } } } } }
+    wrapped:
+      oneOf:
+        - { x-telo-eval: runtime, anyOf: [{ $ref: "telo://Self/Text" }] }
+        - { x-telo-eval: runtime, type: object, properties: { text: { type: string, x-telo-context: { type: object, properties: { item: { type: string } } } } } }

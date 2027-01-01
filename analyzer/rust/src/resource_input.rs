@@ -1,8 +1,8 @@
 //! A library's `resources:` block — the instances it requires from whoever imports it. A
 //! PARTIAL twin of `../../nodejs/src/resource-input.ts`: the block's reader, the kind-only
 //! stand-in declared behind each entry and its markers, and a library's `lifecycle:`, which the
-//! module documents and flatten read. The values an import supplies, the stand-ins' readings and
-//! the checks on both are owed to 3b-7c with the resource inputs.
+//! module documents and flatten read, and the values an import supplies, which order the import. The
+//! stand-ins' readings and the checks on both are owed to 3b-7c with the resource inputs.
 
 use serde_json::{Map, Value};
 
@@ -69,6 +69,11 @@ pub fn injected_declarations(module_doc: &Value, own_module: Option<&str>, sourc
             Value::Object(out)
         })
         .collect()
+}
+
+/// The values an import supplies for its target's declared inputs, keyed by entry name.
+pub fn read_supplied_resources(import: &Value) -> Option<&Map<String, Value>> {
+    import.get("resources")?.as_object()
 }
 
 /// Whether a module document declares `lifecycle: shared` — a library singleton every import

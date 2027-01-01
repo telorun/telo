@@ -1,0 +1,70 @@
+kind: Telo.Application
+metadata: { name: LoopApp }
+targets: [!ref flow]
+---
+kind: Telo.Definition
+metadata: { name: Link }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-link?local_path=./rust#link"]
+schema:
+  type: object
+  properties:
+    next: { x-telo-ref: { kind: Self.Link, use: dependency } }
+    others: { type: array, items: { x-telo-ref: { kind: Self.Link, use: dependency } } }
+    like:
+      x-telo-ref:
+        kind: Self.Link
+        use: { by: /shape, cases: { "true": schema, "false": dependency } }
+    shape: { type: boolean, default: true }
+---
+kind: Telo.Definition
+metadata: { name: Meter }
+extends: Telo.Provider
+controllers: ["pkg:cargo/acme-meter?local_path=./rust#meter"]
+schema: { type: object, properties: { base: { type: integer } } }
+status: { type: object, properties: { level: { type: integer } } }
+---
+# Leads into the loop at its second member, where a search from the first declaration enters it.
+kind: Self.Link
+metadata: { name: head }
+others: [!ref last, !ref second]
+---
+kind: Self.Link
+metadata: { name: first }
+next: !ref second
+---
+kind: Self.Link
+metadata: { name: second }
+next: !ref third
+---
+kind: Self.Link
+metadata: { name: third }
+others: [!ref last, !ref first]
+---
+kind: Self.Link
+metadata: { name: last }
+---
+# A slot naming a declaration to read its shape waits for nothing, as the schema's default says.
+kind: Self.Link
+metadata: { name: shape }
+like: !ref shape
+---
+kind: Self.Link
+metadata: { name: itself }
+like: !ref itself
+shape: false
+---
+# Each reads, as it is created, what the other reports.
+kind: Self.Meter
+metadata: { name: inlet }
+base: !cel "resources.outlet.status.level"
+---
+kind: Self.Meter
+metadata: { name: outlet }
+base: !cel "resources.inlet.status.level"
+---
+# A step runs once everything exists, so calling what holds the sequence is no loop.
+kind: Telo.Sequence
+metadata: { name: flow }
+steps:
+  - { name: again, when: !cel "false", invoke: !ref flow }

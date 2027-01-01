@@ -32,6 +32,11 @@ pub struct ResourceInstance {
     pub handle: ControllerHandle,
 }
 
+/// The refusal of a second resource named `name` in one module.
+pub fn duplicate_resource(name: &str) -> KernelError {
+    KernelError::new("ERR_DUPLICATE_RESOURCE", format!("Resource '{name}' is already registered"))
+}
+
 #[derive(Default)]
 pub struct EvaluationContext {
     resources: RefCell<HashMap<String, Rc<ResourceInstance>>>,
@@ -41,7 +46,7 @@ impl EvaluationContext {
     pub fn set_resource(&self, instance: Rc<ResourceInstance>) -> Result<(), KernelError> {
         let mut resources = self.resources.borrow_mut();
         if resources.contains_key(&instance.name) {
-            return Err(KernelError::new("ERR_DUPLICATE_RESOURCE", format!("Resource '{}' is already registered", instance.name)));
+            return Err(duplicate_resource(&instance.name));
         }
         resources.insert(instance.name.clone(), instance);
         Ok(())

@@ -1,0 +1,12 @@
+kind: Telo.Library
+metadata: { name: Broken, version: 1.0.0, description: A greeting whose controller this kernel cannot host. }
+exports: { kinds: [Greet] }
+---
+kind: Telo.Definition
+metadata: { name: Greet, description: A greeting. }
+extends: Telo.Operation
+controllers: [pkg:npm/unbuilt-greeter?local_path=./unbuilt#Greeter]
+schema: { type: object, properties: { data: { type: object } } }
+---
+kind: Self.Greet
+metadata: { name: greeter }

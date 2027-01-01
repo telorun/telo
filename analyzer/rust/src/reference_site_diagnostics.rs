@@ -248,6 +248,14 @@ impl<'a, 'd> ReferenceSiteScope<'a, 'd> {
         self.set.undrawn_name(name).or_else(|| self.unread_inline_names.get(name).copied())
     }
 
+    /// Each declaration a library writes inline in one left whole, by its module and name, and why: what
+    /// it leads to is in no set.
+    pub(crate) fn undrawn_declarations(&self) -> Vec<(&'a str, &'a str, &'a HolderUnread)> {
+        let mut undrawn: Vec<_> = self.unread_inlines.iter().map(|((module, name), unread)| (*module, *name, &unread.why)).collect();
+        undrawn.sort_by_key(|(module, name, _)| (*module, *name));
+        undrawn
+    }
+
     /// Refuses to judge a reference standing at `keys` of `r` that this analysis does not read.
     pub fn read_reference(&self, r: &Value, keys: &[PathSegment], value: &Value) -> Result<(), SiteUnread> {
         let unread = self.set.reference_unread_at(r, keys, value).or_else(|| {

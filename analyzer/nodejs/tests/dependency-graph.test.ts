@@ -1,7 +1,15 @@
 import type { ResourceManifest } from "@telorun/sdk";
 import { makeTaggedSentinel } from "@telorun/templating";
 import { describe, expect, it } from "vitest";
-import { buildDependencyGraph, formatCycle } from "../src/dependency-graph.js";
+import {
+  BOOLEAN_LOGIC,
+  buildDependencyGraph,
+  dependencyLoops,
+  findCycle,
+  firstLoops,
+  formatCycle,
+  ONE_READING,
+} from "../src/dependency-graph.js";
 import { AliasResolver } from "../src/alias-resolver.js";
 import { DefinitionRegistry } from "../src/definition-registry.js";
 
@@ -458,5 +466,67 @@ describe("buildDependencyGraph — a reference through an import alias", () => {
     );
     expect(cycle).toBeUndefined();
     expect(order!.map((n) => n.name)).toEqual(["Lib", "member"]);
+  });
+});
+
+describe("a long loop", () => {
+  const ids = (nodes: number) => Array.from({ length: nodes }, (_, i) => `n${i}`);
+
+  /** `nodes` nodes each depending on the next, the last on the one halfway; `read` is told of each
+   *  arc read. */
+  function graph(nodes: number, read: () => void = () => {}) {
+    const keys = ids(nodes);
+    const arcs = new Map(
+      keys.map((id, i) => {
+        const to = keys[i + 1] ?? keys[Math.floor(nodes / 2)]!;
+        return [id, [Object.defineProperty({ held: true }, "to", { get: () => (read(), to) }) as { to: string; held: boolean }]];
+      }),
+    );
+    return { nodes: keys, present: () => true, arcs: (id: string) => arcs.get(id)! };
+  }
+
+  /** The loop such a graph holds: its second half, closed. */
+  const loopOf = (nodes: number) => [...ids(nodes).slice(Math.floor(nodes / 2)), `n${Math.floor(nodes / 2)}`];
+
+  it("is found whole by both searches", () => {
+    const nodes = 10_000;
+    const loop = loopOf(nodes).join();
+    const loops = firstLoops(BOOLEAN_LOGIC, graph(nodes));
+    expect(loops.map((found) => found.keys.join() === loop)).toEqual([true]);
+    const deps = new Map(ids(nodes).map((id, i) => [id, new Set([`n${i + 1 < nodes ? i + 1 : nodes / 2}`])]));
+    expect(findCycle(ids(nodes), deps).join() === loop).toBe(true);
+    const component = new Set(loopOf(nodes));
+    expect(findCycle(component, deps, component).join() === loop).toBe(true);
+  });
+
+  it("is reported from its boot order, one loop beside another", () => {
+    const nodes = 10_000;
+    const linkDef = {
+      kind: "Telo.Definition",
+      metadata: { name: "Link", module: "test" },
+      extends: "Telo.Operation",
+      schema: { type: "object", properties: { dep: { "x-telo-ref": { kind: "test.Link", use: "dependency" } } } },
+    };
+    const ring = (prefix: string) =>
+      Array.from({ length: nodes / 2 }, (_, i) => ({
+        kind: "test.Link",
+        metadata: { name: `${prefix}${i}` },
+        dep: ref(`${prefix}${(i + 1) % (nodes / 2)}`),
+      }));
+    const { cycles } = buildDependencyGraph([...ring("a"), ...ring("b")] as unknown as ResourceManifest[], registryOf(linkDef));
+    expect(cycles!.map((cycle) => [cycle.length, cycle[0]!.name, cycle[cycle.length - 1]!.name])).toEqual([
+      [nodes / 2 + 1, "a0", "a0"],
+      [nodes / 2 + 1, "b0", "b0"],
+    ]);
+  });
+
+  it("is searched for by reading each arc a bounded number of times", () => {
+    let before: number | undefined;
+    for (const nodes of [250, 500, 1_000]) {
+      let read = 0;
+      expect(dependencyLoops(BOOLEAN_LOGIC, graph(nodes, () => read++), ONE_READING)).toHaveLength(1);
+      if (before !== undefined) expect(read).toBeLessThanOrEqual(2.5 * before);
+      before = read;
+    }
   });
 });

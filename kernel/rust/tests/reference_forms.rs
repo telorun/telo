@@ -149,6 +149,13 @@ fn refuses_a_form_where_its_slots_are_not_read() {
                 format!("`Self.Server (Goods.Server)/server`: field `{field}` holds `{form}`, which this kernel cannot tell from other data: that is told by the schema of a kind this kernel does not derive")
             );
         }
-        load("front: { kind: Self.Named, name: house }").expect("a kind declaring `name` holds a declaration there");
+        // A kind declaring `name` is not told it holds `{ kind, name }`; the declaration is one this
+        // kernel cannot draw out, so its holder is refused rather than created without it.
+        let err = load("front: { kind: Self.Named, name: house }").expect_err("load must fail");
+        assert_eq!(err.code, "ERR_UNSUPPORTED_MANIFEST_FEATURE", "{err}");
+        assert_eq!(
+            err.message,
+            "`Self.Server (Goods.Server)/server`: this kernel cannot tell every declaration it holds or refers to: its kind's schema is one this kernel does not derive"
+        );
     }
 }

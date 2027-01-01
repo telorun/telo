@@ -38,6 +38,7 @@ An `expansions` row:
 ## Runners
 
 - `analyzer/nodejs/tests/eval-mode-conformance.test.ts` — every `modes` row through `celEvalModeAt`, the one reader every eval-site consumer of the analyzer and the Node kernel asks.
+- `analyzer/rust/tests/eval_mode_conformance.rs` — every `modes` row through `cel_eval_mode_at`, its twin.
 - `kernel/nodejs/tests/eval-mode-conformance.test.ts` — every `expansions` row through the Node kernel's creation-time expansion (`EvaluationContext.expandCreationFields`), used by `create()`, prepared declarations and boot entries.
 
-The Rust analyzer and kernel compute no eval sites and host no CEL; a Rust analyzer or kernel that reads eval sites runs both row kinds (`kernel/rust/README.md`).
+The Rust kernel hosts no CEL, so no Rust runner reads the `expansions` rows; one does once the Rust expression engine expands a resource (`kernel/rust/README.md`).

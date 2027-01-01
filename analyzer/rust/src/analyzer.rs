@@ -27,7 +27,8 @@
 //! kind-document stages (`document_findings`: `extends:`, a `base:` mapping
 //! (`validate_base_mapping`)
 //! and a kind's implementation, and a co-referrer call, a `completedWhen` or `outputTo`
-//! sibling and what each `use: call` slot's call passes — `kind_annotation_findings`, a
+//! sibling, what each `use: call` slot's call passes and a union giving one property two eval
+//! meanings — `kind_annotation_findings`, a
 //! dependency's at the entry's import reaching it), the slot declarations of the entry's own kind
 //! documents and named shapes (each `x-telo-ref`'s own refusals, a reference constraint naming no
 //! kind — `x-telo-ref` and its siblings, `schema_annotation_diagnostics` — `observes`,
@@ -37,7 +38,8 @@
 //! over the entry's kind documents (`validate_referrer_rules`), the literals of the entry's
 //! top-level declarations it refuses (`known_values`), what the entry's template bodies dispatch
 //! to (`validate_template_body`) and the arguments its calls pass a task
-//! (`validate_step_inputs`). Each is a refusal the Rust kernel
+//! (`validate_step_inputs`), the expressions of the entry's declarations nothing evaluates
+//! (`cel_judge`), and the resources and imports that wait for each other (`dependency_graph`). Each is a refusal the Rust kernel
 //! makes; Node's other passes have no twin yet,
 //! so an analysis here reports a subset of Node's and never a diagnostic Node does not make.
 //!
@@ -67,6 +69,10 @@ use crate::kind_declaration::is_kind_document;
 use crate::named_shape_reader::{NamedShapeDeclarationAt, NamedShapeReader, Unread};
 use crate::holder_members::unwrap_input_contract;
 use crate::annotation_declarations::annotation_declaration_findings;
+use crate::call_graph::{build_call_graph, CallGraphWorld, ResourceGraphNode};
+use crate::cel_judge::{hands_values_on, non_eval_field_findings};
+use crate::dependency_graph::{build_dependency_graph, format_cycle, scoped_cycles};
+use crate::inline_imports::IMPORT;
 use crate::known_values::value_unknown_findings;
 use crate::validate_step_inputs::task_argument_findings;
 use crate::validate_template_body::body_target_findings;
@@ -78,6 +84,7 @@ use crate::validate_extends::KindDocument;
 use crate::declared_definition::{declared_definition_of, importers_by_module_of, DeclaredDefinition, DeclaredDefinitionScope};
 use crate::extends_resolution::{effective_contract_field, role_of, DefResolver};
 use crate::kind_annotation_findings::own_effective_schema;
+use crate::kind_eval_sites::KindEvalSites;
 use crate::kind_declaration::{kind_declaration_of, Definition, ABSTRACT_KIND, DEFINITION_KIND};
 use crate::observing_slot::{observes_problems, OBSERVES_CODE};
 use crate::module_alias_scope::{definition_in_scope, TELO_BUILTIN_MODULE};
@@ -133,7 +140,7 @@ use crate::value_depth::{held_values, landing_options};
 use crate::document_schema_depth_refusal::written_documents;
 use crate::validate_identifier_names::validate_identifier_names;
 use crate::duplicate_names::duplicate_name_diagnostics;
-use crate::reference_site_diagnostics::ReferenceSiteScope;
+use crate::reference_site_diagnostics::{error_at, ReferenceSiteScope};
 use crate::validate_reference_forms::{validate_instance_reference_forms, FormPlaces};
 use crate::scope_members::ScopeMembers;
 use crate::validate_references::{validate_references, ReferenceFindings};
@@ -226,6 +233,8 @@ fn registered_analysis(
     diagnostics.extend(declaration_kind_findings(graph, registered, analyzed.as_ref(), &reach, &shapes));
     if let (Some(analyzed), Some(members)) = (analyzed.as_ref(), members.as_ref()) {
         diagnostics.extend(reference_findings(graph, registered, analyzed, members, &shapes).diagnostics);
+        diagnostics.extend(cel_findings(registered, analyzed, members, &shapes));
+        diagnostics.extend(cycle_findings(registered, analyzed, members, &shapes));
     }
     diagnostics.extend(validate_identifier_names(graph));
     diagnostics.extend(validate_untagged_interpolation(graph));
@@ -324,6 +333,63 @@ fn reference_findings<'g>(
     found.extend(validate_scope_reach(&scope, &reach, &registration.root_modules));
     found.extend(named_shape_reference_findings(&scope, &LibraryDeclarations::of(graph), shapes, &registration.root_modules));
     found
+}
+
+/// What is refused of an expression before it is typed, over the analyzed set.
+fn cel_findings<'g>(
+    registered: &RegisteredGraph<'g>,
+    analyzed: &AnalyzedSet,
+    members: &ScopeMembers,
+    shapes: &NamedShapeReader<'_, '_, 'g>,
+) -> Vec<AnalysisDiagnostic> {
+    let RegisteredGraph { registration, unread_inlines, .. } = registered;
+    let DefinitionRegistration { registry, aliases, aliases_by_module, root_modules, .. } = registration;
+    let scope = ReferenceSiteScope::of(unread_inlines, analyzed, members, registry, aliases, aliases_by_module);
+    non_eval_field_findings(&scope, &KindEvalSites::new(registry, shapes), root_modules)
+}
+
+/// The static half of `ERR_CIRCULAR_DEPENDENCY`: each loop of the graph a load orders its boot by, then
+/// each among one scope's members. One with no participant in the entry's own modules is a dependency's,
+/// its own verdict's to report.
+///
+/// Nothing is said where an edge of the set is not read: one anywhere may close a loop of its own or
+/// change which loop is found first. Nor of a loop of imports alone where a declaration's kind hands its
+/// values on to others: Node's graph holds those, standing before every import (3d-18).
+fn cycle_findings<'g>(
+    registered: &RegisteredGraph<'g>,
+    analyzed: &AnalyzedSet,
+    members: &ScopeMembers,
+    shapes: &NamedShapeReader<'_, '_, 'g>,
+) -> Vec<AnalysisDiagnostic> {
+    let RegisteredGraph { registration, unread_inlines, .. } = registered;
+    let DefinitionRegistration { registry, aliases, aliases_by_module, root_modules, .. } = registration;
+    let scope = ReferenceSiteScope::of(unread_inlines, analyzed, members, registry, aliases, aliases_by_module);
+    let reach = DefinitionReferenceReach::new(registry, aliases, aliases_by_module, shapes);
+    let world = CallGraphWorld { scope: &scope, reach: &reach };
+    let graph = build_call_graph(world);
+    let mut gaps = graph.gaps.clone();
+    if !gaps.is_empty() {
+        return Vec::new();
+    }
+    let dependencies = build_dependency_graph(world, &graph, &KindEvalSites::new(registry, shapes), &mut gaps);
+    if !gaps.is_empty() {
+        return Vec::new();
+    }
+    let is_import = |node: &Value| kind_of(node) == Some(IMPORT);
+    let hands_on = |node: &ResourceGraphNode| {
+        let kind = kind_of(node.manifest).unwrap_or_default();
+        definition_in_scope(registry, kind, metadata_text(node.manifest, "module"), aliases, aliases_by_module)
+            .is_some_and(|definition| hands_values_on(definition, registry))
+    };
+    let imports_alone = |cycle: &[&Value]| cycle.iter().all(|node| is_import(node)) && graph.nodes.iter().any(hands_on);
+    let boot = dependencies.cycles.into_iter().filter(|cycle| !imports_alone(cycle));
+    let found = boot.chain(scoped_cycles(&graph)).filter_map(|cycle| {
+        let own: Vec<&Value> = cycle.iter().copied().filter(|node| is_entry_owned(metadata_text(node, "module"), root_modules)).collect();
+        // A loop through an import is reported at the import.
+        let anchor = own.iter().find(|node| is_import(node)).or(own.first())?;
+        Some(error_at(anchor, "metadata.name", "DEPENDENCY_CYCLE", format_cycle(&cycle)))
+    });
+    in_family("cycles", found.collect())
 }
 
 /// The report of a named shape declared inside another declaration whose schema nests past the depth a
@@ -1095,6 +1161,29 @@ mod tests {
         findings(files, code).into_iter().map(|d| d.message).collect()
     }
 
+    /// Two resources holding each other, beside one whose kind points a field at a need type's schema,
+    /// which is not derived here, so what that one references is not read: `rest` is what it writes besides.
+    fn loop_beside_an_unread_holder(rest: &str) -> Vec<String> {
+        let app = format!(
+            "kind: Telo.Application\nmetadata: {{ name: App }}\n---\nkind: Telo.Definition\nmetadata: {{ name: Link }}\nextends: Telo.Operation\nschema:\n  type: object\n  properties:\n    place: {{ x-telo-schema-from: Telo.DurableDirectory/properties/fields }}\n    note: {{ type: string, x-telo-eval: compile }}\n    next: {{ x-telo-ref: {{ kind: Telo.Operation, use: dependency }} }}\n---\nkind: Telo.Sequence\nmetadata: {{ name: one }}\ntargets: [!ref two]\nsteps: []\n---\nkind: Telo.Sequence\nmetadata: {{ name: two }}\ntargets: [!ref one]\nsteps: []\n---\nkind: Self.Link\nmetadata: {{ name: unread }}\nplace: {{ path: /var/lib/acme }}\n{rest}\n"
+        );
+        messages(&[("/app/telo.yaml", Box::leak(app.into_boxed_str()))], "DEPENDENCY_CYCLE")
+    }
+
+    /// An edge that is not read may change which loop is found, so none is named beside one.
+    #[test]
+    fn names_no_loop_beside_a_declaration_whose_references_are_not_read() {
+        for rest in ["next: !ref one", "next: { kind: Self.Link }", "note: !cel \"string(resources.one.status.count)\""] {
+            assert_eq!(loop_beside_an_unread_holder(rest), Vec::<String>::new(), "{rest}");
+        }
+    }
+
+    #[test]
+    fn names_a_loop_beside_an_unread_declaration_that_holds_only_data() {
+        let found = loop_beside_an_unread_holder("note: !cel \"resources.one.name\"");
+        assert_eq!(found, ["Circular dependency detected:\n  Telo.Sequence \"one\"\n    → Telo.Sequence \"two\"\n    → Telo.Sequence \"one\""]);
+    }
+
     /// Two libraries sharing one `metadata.name`, each with its own exported kind.
     const SHARED_CLIENT: &str = "kind: Telo.Library\nmetadata: { name: Shared, version: 1.0.0 }\nexports: { kinds: [Client] }\n---\nkind: Telo.Definition\nmetadata: { name: Client }\nextends: Telo.Operation\n";
     const SHARED_SERVER: &str = "kind: Telo.Library\nmetadata: { name: Shared, version: 1.0.0 }\nexports: { kinds: [Server] }\n---\nkind: Telo.Definition\nmetadata: { name: Server }\nextends: Telo.Operation\n";
@@ -1411,7 +1500,7 @@ mod tests {
     }
 
     /// A kind whose references name only each other is refused once, as the cycle it is, and
-    /// nothing is said of its resources.
+    /// no value of its resources is held to its schema.
     #[test]
     fn refuses_a_kind_whose_references_name_only_each_other() {
         let schema = format!("{{ type: object, properties: {{ part: {{ $ref: '#/$defs/A' }}, count: {{ type: integer }} }}, {PAIR} }}");
@@ -1436,7 +1525,8 @@ mod tests {
     }
 
     /// A schema naming itself through two branches ends every walk of a value held to it: read a
-    /// hop at a time, two branches double the readings at each one. The wait is a hang guard.
+    /// hop at a time, two branches double the readings at each one. An expression there is refused as
+    /// well: the recursion declares no place that evaluates it. The wait is a hang guard.
     #[test]
     fn finishes_at_a_schema_recursing_in_place_through_two_branches() {
         let (done, answered) = std::sync::mpsc::channel();
@@ -1458,7 +1548,13 @@ mod tests {
         });
         for _ in 0..15 {
             let (case, codes) = answered.recv_timeout(std::time::Duration::from_secs(120)).expect("the analysis of each case finishes");
-            let expected: &[&str] = if case.contains("name: other") { &["SCHEMA_IN_PLACE_CYCLE", "INVALID_REFERENCE_FORM"] } else { &["SCHEMA_IN_PLACE_CYCLE"] };
+            let expected: &[&str] = if case.contains("name: other") {
+                &["SCHEMA_IN_PLACE_CYCLE", "INVALID_REFERENCE_FORM"]
+            } else if case.contains("!cel") {
+                &["SCHEMA_IN_PLACE_CYCLE", "CEL_IN_NON_EVAL_FIELD"]
+            } else {
+                &["SCHEMA_IN_PLACE_CYCLE"]
+            };
             assert_eq!(codes, expected, "{case}");
         }
     }

@@ -1,0 +1,54 @@
+kind: Telo.Application
+metadata: { name: LiteralFieldApp }
+lang: !cel "'en'"
+---
+kind: Telo.CelEnvironment
+metadata: { name: Renderer }
+---
+kind: Telo.Definition
+metadata: { name: Board }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-board?local_path=./rust#board"]
+schema:
+  type: object
+  properties:
+    size: { type: integer }
+    title: { type: string, x-telo-eval: compile }
+    prénom: { type: string, x-telo-eval: compile }
+    shown: { x-telo-eval: { mode: delegated, environment: Self.Renderer } }
+    labels:
+      type: object
+      additionalProperties:
+        type: object
+        properties: { text: { type: string, x-telo-eval: runtime }, order: { type: string } }
+---
+kind: Self.Board
+metadata: { name: board }
+size: !cel "1 + 1"
+title: !cel "'Board'"
+prénom: !cel "'a'"
+shown: !sql "SELECT ${{ 1 }}"
+labels:
+  first.label:
+    text: !interpolate "${{ 1 }}"
+    order: !interpolate "${{ 1 }}"
+---
+kind: Telo.Value
+metadata: { name: read, description: !cel "'computed'" }
+value: !cel "1"
+---
+# Recurses in place through the two branches of its union, so nothing it declares is ever a place an
+# expression is evaluated at.
+kind: Telo.Definition
+metadata: { name: Looping }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-looping?local_path=./rust#looping"]
+schema:
+  type: object
+  properties: { b: { $ref: "#/$defs/D" } }
+  $defs:
+    D: { oneOf: [{ $ref: "#/$defs/D" }, { $ref: "#/$defs/D" }] }
+---
+kind: Self.Looping
+metadata: { name: looping }
+b: !cel "1"

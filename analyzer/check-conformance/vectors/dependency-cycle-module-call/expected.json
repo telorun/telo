@@ -1,0 +1,29 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "DEPENDENCY_CYCLE",
+      "source": "telo-analyzer",
+      "message": "Circular dependency detected:\n  Telo.Function \"ping\"\n    → Telo.Function \"pong\"\n    → Telo.Function \"ping\"",
+      "data": {
+        "resource": {
+          "kind": "Telo.Function",
+          "name": "ping"
+        },
+        "filePath": "telo.yaml",
+        "path": "metadata.name"
+      },
+      "range": {
+        "start": {
+          "line": 4,
+          "character": 18
+        },
+        "end": {
+          "line": 4,
+          "character": 22
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [DEPENDENCY_CYCLE] Circular dependency detected:\n  Telo.Function \"ping\"\n    → Telo.Function \"pong\"\n    → Telo.Function \"ping\""
+}

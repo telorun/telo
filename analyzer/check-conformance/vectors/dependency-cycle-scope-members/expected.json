@@ -1,0 +1,53 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "DEPENDENCY_CYCLE",
+      "source": "telo-analyzer",
+      "message": "Circular dependency detected:\n  Self.Link (ScopeLoopApp.Link) \"first\"\n    → Self.Link (ScopeLoopApp.Link) \"second\"\n    → Self.Link (ScopeLoopApp.Link) \"first\"",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "flow"
+        },
+        "filePath": "telo.yaml",
+        "path": "with[0].metadata.name"
+      },
+      "range": {
+        "start": {
+          "line": 19,
+          "character": 41
+        },
+        "end": {
+          "line": 19,
+          "character": 46
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "DEPENDENCY_CYCLE",
+      "source": "telo-analyzer",
+      "message": "Circular dependency detected:\n  Self.Link (ScopeLoopApp.Link) \"own\"\n    → Self.Link (ScopeLoopApp.Link) \"own\"",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "flow"
+        },
+        "filePath": "telo.yaml",
+        "path": "with[2].with[0].metadata.name"
+      },
+      "range": {
+        "start": {
+          "line": 24,
+          "character": 45
+        },
+        "end": {
+          "line": 24,
+          "character": 48
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [DEPENDENCY_CYCLE] Circular dependency detected:\n  Self.Link (ScopeLoopApp.Link) \"first\"\n    → Self.Link (ScopeLoopApp.Link) \"second\"\n    → Self.Link (ScopeLoopApp.Link) \"first\"\n  [DEPENDENCY_CYCLE] Circular dependency detected:\n  Self.Link (ScopeLoopApp.Link) \"own\"\n    → Self.Link (ScopeLoopApp.Link) \"own\""
+}

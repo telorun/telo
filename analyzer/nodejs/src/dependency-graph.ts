@@ -240,36 +240,69 @@ export function dependencyLoops<T>(
 export function firstLoops<T>(logic: LoopLogic<T>, graph: HeldDependencies<T>): HeldLoop<T>[] {
   const known = new Set(graph.nodes);
   const visited = new Map<string, T>();
-  const stack: string[] = [];
+  const open = new OpenPath<{ readonly held: T; readonly considered: Map<string, T>; readonly arcs: Iterator<{ readonly to: string; readonly held: T }> }>();
   const out: HeldLoop<T>[] = [];
   let found = logic.FALSE;
-  const search = (key: string, held: T): void => {
+  const enter = (key: string, held: T): void => {
     visited.set(key, logic.or(visited.get(key) ?? logic.FALSE, held));
-    stack.push(key);
-    const considered = new Map<string, T>();
-    for (const arc of graph.arcs(key)) {
-      if (!known.has(arc.to)) continue;
-      let at = logic.and(logic.and(held, arc.held), logic.not(found));
-      const before = considered.get(arc.to);
-      if (before !== undefined) at = logic.and(at, logic.not(before));
-      if (logic.isFalse(at)) continue;
-      considered.set(arc.to, before === undefined ? at : logic.or(before, at));
-      const start = stack.indexOf(arc.to);
-      if (start >= 0) {
-        out.push({ keys: [...stack.slice(start), arc.to], held: at });
-        found = logic.or(found, at);
+    open.enter(key, { held, considered: new Map(), arcs: graph.arcs(key)[Symbol.iterator]() });
+  };
+  for (const root of graph.nodes) {
+    const rootHeld = logic.and(logic.and(graph.present(root), logic.not(visited.get(root) ?? logic.FALSE)), logic.not(found));
+    if (!logic.isFalse(rootHeld)) enter(root, rootHeld);
+    for (let at = open.last(); at !== undefined; at = open.last()) {
+      const { held, considered, arcs } = at;
+      const { value: arc } = arcs.next();
+      if (arc === undefined) {
+        open.leave();
         continue;
       }
-      const fresh = logic.and(at, logic.not(visited.get(arc.to) ?? logic.FALSE));
-      if (!logic.isFalse(fresh)) search(arc.to, fresh);
+      if (!known.has(arc.to)) continue;
+      let follows = logic.and(logic.and(held, arc.held), logic.not(found));
+      const before = considered.get(arc.to);
+      if (before !== undefined) follows = logic.and(follows, logic.not(before));
+      if (logic.isFalse(follows)) continue;
+      considered.set(arc.to, before === undefined ? follows : logic.or(before, follows));
+      const loop = open.loopTo(arc.to);
+      if (loop) {
+        out.push({ keys: loop, held: follows });
+        found = logic.or(found, follows);
+        continue;
+      }
+      const fresh = logic.and(follows, logic.not(visited.get(arc.to) ?? logic.FALSE));
+      if (!logic.isFalse(fresh)) enter(arc.to, fresh);
     }
-    stack.pop();
-  };
-  for (const key of graph.nodes) {
-    const held = logic.and(logic.and(graph.present(key), logic.not(visited.get(key) ?? logic.FALSE)), logic.not(found));
-    if (!logic.isFalse(held)) search(key, held);
   }
   return out;
+}
+
+/** The nodes open on a depth-first search's current descent, each once, with what the search holds of
+ *  each. */
+class OpenPath<F> {
+  private readonly keys: string[] = [];
+  private readonly frames: F[] = [];
+  private readonly positions = new Map<string, number>();
+
+  enter(key: string, frame: F): void {
+    this.positions.set(key, this.keys.length);
+    this.keys.push(key);
+    this.frames.push(frame);
+  }
+
+  last(): F | undefined {
+    return this.frames[this.frames.length - 1];
+  }
+
+  leave(): void {
+    this.positions.delete(this.keys.pop()!);
+    this.frames.pop();
+  }
+
+  /** The descent from `key` on and `key` again, or undefined when it is not open. */
+  loopTo(key: string): string[] | undefined {
+    const start = this.positions.get(key);
+    return start === undefined ? undefined : [...this.keys.slice(start), key];
+  }
 }
 
 /** The boot order's nodes, in order, and what each depends on, in the order
@@ -563,40 +596,26 @@ export function findCycle(
   deps: ReadonlyMap<string, ReadonlySet<string>>,
   within?: ReadonlySet<string>,
 ): string[] {
-  type State = "unvisited" | "visiting" | "visited";
-  const state = new Map<string, State>();
-  for (const key of keys) state.set(key, "unvisited");
-
-  const stack: string[] = [];
-
-  function dfs(key: string): string[] | null {
-    state.set(key, "visiting");
-    stack.push(key);
-
-    for (const dep of deps.get(key) ?? []) {
+  const unvisited = new Set(keys);
+  const open = new OpenPath<Iterator<string>>();
+  const enter = (key: string): void => {
+    unvisited.delete(key);
+    open.enter(key, (deps.get(key) ?? []).values());
+  };
+  for (const root of unvisited) {
+    enter(root);
+    for (let at = open.last(); at !== undefined; at = open.last()) {
+      const { value: dep, done } = at.next();
+      if (done) {
+        open.leave();
+        continue;
+      }
       if (within && !within.has(dep)) continue;
-      if (state.get(dep) === "visiting") {
-        const start = stack.indexOf(dep);
-        return [...stack.slice(start), dep];
-      }
-      if (state.get(dep) === "unvisited") {
-        const result = dfs(dep);
-        if (result) return result;
-      }
-    }
-
-    stack.pop();
-    state.set(key, "visited");
-    return null;
-  }
-
-  for (const [key, s] of state) {
-    if (s === "unvisited") {
-      const result = dfs(key);
-      if (result) return result;
+      const loop = open.loopTo(dep);
+      if (loop) return loop;
+      if (unvisited.has(dep)) enter(dep);
     }
   }
-
   return [];
 }
 
