@@ -106,7 +106,7 @@ export class LibraryLoads {
     refuseMalformedLibrary(scope, analysisHost, alias, moduleName);
     const { manifests, view } = libraryDeclarations(scope, libraryChoices(scope, context.needPath), context.needPath, inputs, analysisHost);
     const document = manifests.find((manifest) => isModuleKind(manifest.kind))!;
-    const omitted = readResourceInputs(document).filter((input) => input.optional && inputs.needs?.get(input.name) === null);
+    const omitted = readResourceInputs(document).filter((input) => input.optional && !inputs.suppliedResources?.has(input.name));
     refuseOmittedInputs(this.analyzer, manifests, scope.registry, new Set(omitted.map(({ name }) => name)), alias, moduleName);
     const order = libraryInitOrder(this.analyzer, manifests, scope.registry, moduleName) ?? [];
     return { ...declarationsOf(manifests, order), scope, view, documentSignature: declarationSignature(document) };
@@ -144,6 +144,7 @@ function decidedBy({ inputNames }: ImportChoices, inputs: LibraryInstance["input
       of(inputNames.variables, (name) => inputs.variables[name]),
       of(inputNames.secrets, (name) => inputs.secrets[name]),
       of(inputNames.needs, (name) => inputs.needs?.get(name)),
+      of(inputNames.resources, (name) => inputs.suppliedResources?.has(name) === true),
     ],
     (_key, value) => (typeof value === "bigint" ? `${value}n` : value),
   );

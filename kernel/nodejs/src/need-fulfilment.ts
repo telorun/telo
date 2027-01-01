@@ -13,7 +13,8 @@ import { refuseUnusableDirectories } from "./durable-directories.js";
  * so a module bound to it publishes the values directly rather than mirroring a
  * reading that can never change.
  *
- * A fulfilment is read by field (`resources.<need>.<field>`), or whole through
+ * A fulfilment is read by field (`needs.<need>.<field>`, or `resources.<name>.<field>`
+ * where the module writes it as a resource), or whole through
  * `ctx.resolveNeed`, and is never handed to a controller as an instance:
  * `ctx.resolveRef` refuses it and Phase-5 injection leaves its reference in place.
  */

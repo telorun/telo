@@ -1,0 +1,14 @@
+# A need is host configuration, never written into an expression handed over.
+kind: Telo.Library
+metadata: { name: NeedsRootDelegatedLib, version: 1.0.0, description: Fixture library whose card reads a need where its evaluator holds none. }
+needs: { store: { kind: Self.Access } }
+imports: { Deleg: ../../../delegated/kinds }
+---
+kind: Telo.NeedType
+metadata: { name: Access, description: Where a store is reached. }
+fields: { url: { type: string } }
+required: [url]
+---
+kind: Deleg.Card
+metadata: { name: needy }
+body: { title: !cel "needs.store.url" }

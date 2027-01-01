@@ -1,0 +1,23 @@
+kind: Telo.Library
+metadata: { name: SuppliedNeedCounts, version: 1.0.0, description: Counts rows on a database server. }
+imports: { Types: ../access }
+needs: { db: { kind: Types.Access } }
+exports: { kinds: [Report] }
+---
+kind: Telo.Definition
+metadata: { name: Count, description: Answers a whole number. }
+extends: Telo.Operation
+schema: { type: object, additionalProperties: false, properties: { n: { type: integer } } }
+resources: [{ kind: Telo.Value, metadata: { name: main }, value: !cel "self.n" }]
+invoke: !ref main
+---
+# What the instance counts stands as a number on a server alone.
+kind: Telo.Definition
+metadata: { name: Report, description: "Answers the count on a server, and one elsewhere." }
+extends: Telo.Operation
+schema: { type: object, additionalProperties: false, properties: { count: {} } }
+resources:
+  - kind: Self.Count
+    metadata: { name: main }
+    n: !if { if: !cel "needs.db.url.scheme == 'postgres'", then: !cel "self.count", else: 1 }
+invoke: !ref main

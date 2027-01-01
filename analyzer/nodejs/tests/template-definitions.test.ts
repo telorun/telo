@@ -4,6 +4,8 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { AnalysisRegistry } from "../src/analysis-registry.js";
 import { StaticAnalyzer } from "../src/analyzer.js";
+import { readChoices } from "../src/choice-reading.js";
+import { choiceScopeOf } from "../src/choice-scope.js";
 import { readExpansionSites } from "../src/expansion-sites.js";
 import { collectModuleDocuments, flattenForAnalyzer } from "../src/flatten-for-analyzer.js";
 import { assembleGraphDiagnostics } from "../src/graph-diagnostics.js";
@@ -202,6 +204,7 @@ describe("the definition-check model", () => {
       const ctx = registry._context();
       const templates = readTemplateDefinitions({
         manifests: flat,
+        choices: readChoices(flat, [], choiceScopeOf(flat, registry)),
         reading: readExpansionSites(flat, [], ctx.definitions!, ctx.aliases, ctx.aliasesByModule, true),
         registry: ctx.definitions!,
         aliases: ctx.aliases!,
@@ -262,6 +265,7 @@ describe("a template definition's own dimensions", () => {
     const ctx = registry._context();
     const templates = readTemplateDefinitions({
       manifests: flat,
+      choices: readChoices(flat, [], choiceScopeOf(flat, registry)),
       reading: readExpansionSites(flat, [], ctx.definitions!, ctx.aliases, ctx.aliasesByModule, true),
       registry: ctx.definitions!,
       aliases: ctx.aliases!,

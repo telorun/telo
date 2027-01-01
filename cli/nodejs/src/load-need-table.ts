@@ -89,12 +89,13 @@ export async function loadNeedTable(
   }
   const { manifests, registry: analysis } = analyzed;
   const declarations = manifests.filter((m) => !isExpansionSentinel(m));
+  const libraries = collectModuleDocuments(graph);
   const choices = readChoices(
     declarations,
     manifests.filter(isExpansionSentinel),
-    choiceScopeOf(declarations, analysis, undefined, table),
+    choiceScopeOf(declarations, analysis, undefined, table, libraries),
   );
-  const requirements = inputRequirements(manifests, choices, table, collectModuleDocuments(graph));
+  const requirements = inputRequirements(manifests, choices, table, libraries);
   const dimensions = requirementDimensions(requirements, root, table.environment);
   return { input, entryPath, graph, root, table, requirements, dimensions, needType: scope.needType };
 }

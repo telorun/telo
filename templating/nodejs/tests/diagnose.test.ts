@@ -17,9 +17,19 @@ describe("a rejected read", () => {
       celEnv: typed,
     });
     expect(diagnostics).toEqual([
-      { code: "CEL_UNKNOWN_FIELD", message: '"dbb" is not declared here (declared: db)' },
+      { code: "CEL_UNKNOWN_FIELD", message: '"dbb" is not declared here (declared: db)', unknownMember: ["variables", "dbb"] },
     ]);
   });
+
+  it.each(["variables.dbb", "variables.?dbb", "variables['dbb']", "has(variables.dbb)", "variables.dbb.host"])(
+    "carries the unknown member's chain however it is spelled: %s",
+    (expression) => {
+      const typed = buildCelEnvironment();
+      typed.registerVariable("variables", { fields: { db: "string" } });
+      const { diagnostics } = analyzeCelExpression(expression, { celEnv: typed });
+      expect(diagnostics.map((d) => d.unknownMember)).toEqual([["variables", "dbb"]]);
+    },
+  );
 });
 
 describe("call form classification", () => {

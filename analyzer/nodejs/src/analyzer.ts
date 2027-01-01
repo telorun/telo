@@ -529,6 +529,7 @@ import { moduleIdentityOfDocument } from "./module-identity.js";
 import { optionalInputReferenceMessage, optionalInputReferences } from "./optional-input-references.js";
 import { isKindDocument, kindDeclarationOf } from "./kind-declaration.js";
 import { isKindExample } from "./kind-example.js";
+import { needReadingsOf, type NeedReadings } from "./need-readings.js";
 import { needTypeOf } from "./need-type.js";
 import { keyedTranslationsOf } from "./keyed-translations.js";
 import { importNeedsSlotSchema, needTableDiagnostics, registeredNeedTable } from "./validate-needs.js";
@@ -632,6 +633,8 @@ import { libraryBlockDiagnostics } from "./validate-library-blocks.js";
 import { applicationReexportDiagnostics } from "./reexport-selection.js";
 import { validateLibraryBrowserExports } from "./validate-library-browser-exports.js";
 import { validateLibraryScopedKindDocuments, validateScopedKindMembers, type KindDocumentKind } from "./validate-scoped-kind-documents.js";
+import { openBodyReads, type NeededRead, type RunningDeclaration } from "./open-body-reads.js";
+import type { OpenRead } from "./open-reads.js";
 import { entryImports, importAnchoredDiagnostic, importReach, reachedInstances, type ImportReach } from "./reaching-import.js";
 import { textSlotAccessorProblems } from "./text-slot-accessor.js";
 import { textValuesProblems } from "./text-values.js";
@@ -676,15 +679,22 @@ import { diagnosticIdentity, writtenPlaceOf } from "./diagnostic-identity.js";
 import { expandChoices, relocatePath, type ChoiceExpansion } from "./choice-expansion.js";
 import { withNarrowedLiterals } from "./narrowed-literals.js";
 import {
+  bodyChoiceSources,
   branchesOf,
+  ownChoicesOf,
+  ownChoiceSources,
   pathOf as choicePathOf,
   readChoices,
   STAND_IN,
   type ChoiceReading,
   type ConfigurationDiagnostic,
   type Decisions,
+  type HeldReadValue,
+  type ReadValue,
   type UnreachableBranch,
+  type WrittenExpression,
 } from "./choice-reading.js";
+import type { ModuleRead } from "./decision-reads.js";
 import {
   EVERYWHERE,
   expandUnion,
@@ -723,6 +733,7 @@ import {
   narrowingAt,
   narrowingOfReads,
   type InputReads,
+  readValueInAt,
   valueInAt,
   type DoorCare,
   type DoorForwards,
@@ -747,7 +758,7 @@ import {
 import { TypedEnvironments } from "./typed-environments.js";
 import { SiteContexts } from "./site-contexts.js";
 import { ConditionedNameIndex } from "./conditioned-name-index.js";
-import { declarationOf, listResolution, namesResolution, resolveReferenceOutcome } from "./reference-resolution.js";
+import { declarationOf, listResolution, namesResolution, resolveReferenceOutcome, type NameResolution } from "./reference-resolution.js";
 import { NOT_AN_INPUT, resourceInputBinding } from "./resource-input-binding.js";
 import { listRequests, type DeclarationRequests, type EntryHolder, type ForwardEntry, type ReferringSlot } from "./declaration-requests.js";
 import { entryCallBy } from "./entry-call.js";
@@ -794,7 +805,7 @@ import { ModuleUnion } from "./settled-module.js";
 import type { VaryingShapes } from "./varying-shapes.js";
 import { createResolveCtx, resolveRefManifest, resolveThrowsUnion, type ResolveCtx } from "./resolve-throws-union.js";
 import { consumerExpansionPass, type HeldRefusal, type LibraryExpansion, type NestedConsumer } from "./consumer-expansion-findings.js";
-import { consumerBody, reportLead } from "./template-consumer-expansion.js";
+import { consumerBody, reportLead, type ConsumerLift } from "./template-consumer-expansion.js";
 import { selfForwardMarker } from "./template-consumer-expansion.js";
 import {
   ABSENT,
@@ -1281,6 +1292,10 @@ type ViewEvaluation = (view: ConditionedView, place: ViewPlace) => boolean;
 function nestedBodiesAt(setup: KeySetup, witness: World, shapes: NamedShapeLookup): { readonly bodyAs: BodyAs; readonly read: ReadonlySet<string> } {
   const { space } = setup.union;
   const read = new Set<string>();
+  const atWitness = (outcomes: ReturnType<ChoiceReading["readOutcomes"]>) => {
+    for (const { condition } of outcomes ?? []) for (const key of space.readBy(condition)) read.add(key);
+    return outcomes?.find(({ condition }) => space.holds(condition, witness.assignment));
+  };
   const consumers = readTemplateConsumers({
     manifests: [],
     names: namesResolution([]),
@@ -1289,11 +1304,8 @@ function nestedBodiesAt(setup: KeySetup, witness: World, shapes: NamedShapeLooku
     aliases: setup.aliases,
     aliasesByModule: setup.aliasesByModule,
     rootModules: new Set(setup.rootModules),
-    decidedValue: (holder, source) => {
-      const outcomes = setup.choices.valueOutcomes(holder, source, space);
-      for (const { condition } of outcomes ?? []) for (const key of space.readBy(condition)) read.add(key);
-      return outcomes?.find(({ condition }) => space.holds(condition, witness.assignment));
-    },
+    decidedValue: (holder, source) => atWitness(setup.choices.partialOutcomes(holder, source, space)),
+    decidedRead: (runner, each) => atWitness(setup.choices.readOutcomes(runner, each, space)),
   });
   return { read, bodyAs: (entry, runner) => consumers.expansionOf(entry, runner)?.expansion.definition as ResourceDefinition | undefined };
 }
@@ -1308,6 +1320,21 @@ function celVerdictOf(
   return { diagnostics: placed(found.filter((d) => !foundUnplaced(d))), unplaced: placed(unplaced) };
 }
 
+/** Every value an expression or a template body's read takes, each with the
+ *  configurations giving it, or the open reads it depends on there; undefined
+ *  before the configurations are known. */
+interface ConfigurationValues {
+  valueOutcomes(holder: ResourceManifest, source: string): readonly HeldReadValue[] | undefined;
+  readOutcomes(runner: ResourceManifest, read: ModuleRead): readonly HeldReadValue[] | undefined;
+}
+
+/** What of a module document declares nothing by the kinds it names: what it
+ *  asks for or hands on. */
+const NAMES_KINDS_ALONE: ReadonlySet<string> = new Set(["kind", "metadata", "imports", "needs", "resources", "exports"]);
+
+/** What is asked before the configurations are known: what is read, no value. */
+const UNDECIDED_VALUES: ConfigurationValues = { valueOutcomes: () => undefined, readOutcomes: () => undefined };
+
 /** The entry's consumers expanded over every configuration at once, the
  *  consumers written inside a declaration of the union, and the expansion read
  *  where `holds` says (at a branch no configuration takes, its witness),
@@ -1319,6 +1346,10 @@ interface LiftedConsumers {
   /** Each library instance `entries` reach, its own consumers expanded over
    *  the entry's configurations. */
   libraries(entries: readonly HeldEntryImport[]): LibraryExpansion[];
+  /** What the bodies the entry's declarations and each library instance
+   *  `entries` reach run need of what an import binds openly, and the
+   *  expressions read on the way. */
+  openReads(entries: readonly HeldEntryImport[]): ReturnType<typeof openBodyReads>;
 }
 
 /** `manifests` and each imported library's `callsCoReferrers` holders and
@@ -1395,6 +1426,8 @@ interface KeySetup {
   /** Each declaring module's globals, built once, a key's narrowed entries laid
    *  over them. */
   readonly globalsOverlays: ModuleGlobalsOverlays;
+  /** What each module document's `needs` reads as, built once. */
+  readonly needReadings: NeedReadings;
   /** Whether a check's reads of a module input agree across the ways its
    *  dimensions decide it. */
   readonly inputAgreement: DecidedInputAgreement;
@@ -2303,7 +2336,7 @@ function rootsReadBy(expressions: readonly { readonly engine: string; readonly s
       const parsed = parseCelSource(expression);
       for (const chain of parsed ? extractAccessChains(parsed.root) : []) {
         const [head, name] = chain;
-        if (head === "variables" || head === "secrets" || head === "resources") {
+        if (head === "variables" || head === "secrets" || head === "needs" || head === "resources") {
           if (name === undefined || name === INDEX_SEGMENT) inputsRead.whole.add(head);
           else inputsRead.entries.add(`${head}.${name}`);
         }
@@ -8621,6 +8654,8 @@ export class StaticAnalyzer {
       let callGraphOfTables: ConditionedCallGraph | undefined;
       // What the consumers' expansion refuses, which covers what else is found there.
       let consumerPass: ReturnType<typeof consumerExpansionPass> | undefined;
+      /** What the bodies some declaration runs need of what an import binds openly. */
+      let neededReads: readonly NeededRead[] = [];
       let throwsRead: ThrowsReading | undefined;
       const passTables: Record<UnionPassName, PassTable> | undefined = solution
         ? (() => {
@@ -8667,7 +8702,7 @@ export class StaticAnalyzer {
             const presentResource = (name: string): Condition =>
               space.some(
                 choices.dimensions
-                  .filter((d) => d.input === "resources" && d.needPath?.length === 1 && d.needPath[0] === name)
+                  .filter((d) => (d.input === "needs" && d.needPath?.length === 1 && d.needPath[0] === name) || (d.input === "resources" && d.name === name))
                   .map((d) => space.literal(d.key, d.values.filter((v) => v !== ABSENT && v !== null && v !== undefined))),
               );
             const callGraph = (callGraphOfTables = inAnalysisStage("callGraph", () => conditionedCallGraph({
@@ -8883,6 +8918,16 @@ export class StaticAnalyzer {
               ),
               consumerExpansion: inAnalysisStage("pass:consumerExpansion", () => {
                 const consumers = liftedConsumers!;
+                const entries = heldEntryImports(
+                  union!,
+                  new Set(rootModules),
+                  (keySetup!.scopedImportIndex ??= scopedImportIndex(
+                    union!.declarations,
+                    (holder) => scopeFieldsOf(defs, holder, aliases, aliasesByModule),
+                    space,
+                  )),
+                );
+                if (choices.readsOpenBinding([])) neededReads = consumers.openReads(entries).needed;
                 const nested = [...consumers.nested.values()].map((n) => n.declaration);
                 consumerPass = consumerExpansionPass({
                   union: union!,
@@ -8904,17 +8949,7 @@ export class StaticAnalyzer {
                           .map((d) => d.manifest),
                       ),
                     ),
-                  libraries: consumers.libraries(
-                    heldEntryImports(
-                      union!,
-                      new Set(rootModules),
-                      (keySetup!.scopedImportIndex ??= scopedImportIndex(
-                        union!.declarations,
-                        (holder) => scopeFieldsOf(defs, holder, aliases, aliasesByModule),
-                        space,
-                      )),
-                    ),
-                  ),
+                  libraries: consumers.libraries(entries),
                 });
                 return consumerPass.table;
               }),
@@ -9563,6 +9598,11 @@ export class StaticAnalyzer {
         if (found.configurations && condition === FALSE) continue;
         placedFindings.push({ diagnostic: found.diagnostic, condition });
       }
+      for (const { open, condition } of neededReads) {
+        const diagnostic = choices.bindingRefusal(open);
+        const held = space.and(universe, condition);
+        if (diagnostic && held !== FALSE) placedFindings.push({ diagnostic, condition: held });
+      }
       // Labelled already: held wherever the merge reads it.
       const labelled = new Set(labelledBodyFindings);
       for (const diagnostic of labelledBodyFindings) placedFindings.push({ diagnostic, condition: universe });
@@ -9725,12 +9765,16 @@ export class StaticAnalyzer {
         this.holdForwardViews(
           one,
           scopeRegistry,
-          (holder, source) => {
-            const decided = choices.valueIn(holder, source, assignment);
-            return decided && [{ value: decided.value, condition: TRUE }];
+          {
+            valueOutcomes: (holder, source) => [{ ...choices.valueIn(holder, source, assignment), condition: TRUE }],
+            readOutcomes: (runner, read) => {
+              const decided = choices.readValueIn(runner, read, assignment);
+              return decided && [{ ...decided, condition: TRUE }];
+            },
           },
           this.runNestedConsumers(one, scopeRegistry),
           options?.moduleDocuments,
+          choices,
         );
         return one.views.map((view) => ({ view, projected: one.project(view.manifest, {}) }));
       },
@@ -9766,9 +9810,13 @@ export class StaticAnalyzer {
     const held = this.holdForwardViews(
       union,
       registry,
-      (holder, source) => choices.valueOutcomes(holder, source, space),
+      {
+        valueOutcomes: (holder, source) => choices.partialOutcomes(holder, source, space),
+        readOutcomes: (runner, read) => choices.readOutcomes(runner, read, space),
+      },
       nested.map((n) => n.declaration),
       libraries,
+      choices,
     );
     return {
       union,
@@ -9778,6 +9826,7 @@ export class StaticAnalyzer {
         nested: new Map(nested.map((n) => [n.declaration.manifest, n])),
         expandIn: held.expandIn,
         libraries: held.libraries,
+        openReads: held.openReads,
       },
     };
   }
@@ -9922,14 +9971,14 @@ export class StaticAnalyzer {
   private liftedConsumerReaders(
     union: ConditionedExpansion,
     registry: AnalysisRegistry,
-    valueOutcomes: (
-      holder: ResourceManifest,
-      source: string,
-    ) => readonly { readonly value: unknown; readonly condition: Condition }[] | undefined,
+    values: ConfigurationValues,
     /** The consumers written beneath its declarations, each held in it. */
     nested: readonly ConditionedDeclaration[],
     /** The imported libraries' documents. */
     libraries: AnalysisOptions["moduleDocuments"],
+    /** How a library instance's own choices are decided; undefined before the
+     *  configurations are known, every option of each then standing. */
+    choices: ChoiceReading | undefined,
   ): {
     shapes: NamedShapeLookup;
     targetsOf: (
@@ -9939,6 +9988,8 @@ export class StaticAnalyzer {
     ) => readonly { declaration: ResourceManifest | undefined; holding: Holding; module?: string }[] | undefined;
     expandLifted: LiftedConsumers["expandIn"];
     expandLibraries: LiftedConsumers["libraries"];
+    openReads: LiftedConsumers["openReads"];
+    documentsAt: (module: string, path: readonly string[]) => { readonly manifests: readonly ResourceManifest[] } | undefined;
   } {
     const ctx = registry._context();
     const defs = ctx.definitions!;
@@ -9992,18 +10043,28 @@ export class StaticAnalyzer {
       if (!step) bySource.set(source, (step = {}));
       return step;
     };
-    /** Every value `source`, written in `holder`, takes, each where it holds. */
-    const liftedValueOutcomes = (holder: ResourceManifest, source: string) => {
-      const outcomes = valueOutcomes(holder, source);
+    /** Every value what `text` names in `holder` takes, each where it holds. */
+    const lifted = (holder: ResourceManifest, text: string, outcomes: ReturnType<ConfigurationValues["readOutcomes"]>) => {
       if (!outcomes) return undefined;
       // Decided by a dimension: a step of its own, so a forced witness
       // reads it by its condition.
-      const sentinel = syntheticStep(holder, source) as ChoiceStep["sentinel"];
-      return outcomes.map(({ value, condition }, i): { value: unknown; holding: Holding } => ({
-        value,
+      const sentinel = syntheticStep(holder, text) as ChoiceStep["sentinel"];
+      return outcomes.map(({ condition, ...found }, i): ReadValue & { holding: Holding } => ({
+        ...found,
         holding: condition === TRUE ? EVERYWHERE : { condition, path: [{ sentinel, branch: String(i), taken: condition }] },
       }));
     };
+    const liftedValues: Pick<ConsumerLift, "valueOutcomes" | "readOutcomes"> = {
+      valueOutcomes: (holder, source) => lifted(holder, source, values.valueOutcomes(holder, source)),
+      readOutcomes: (runner, read) => lifted(runner, `read ${JSON.stringify(read)}`, values.readOutcomes(runner, read)),
+    };
+    /** What a reference the entry's own declaration holds names. */
+    const entryTargets: ConsumerLift["declarationsAt"] = (value, at) =>
+      targetsOf(value, at.holder, declaringScopeOf(at.holder))?.map((t) => ({
+        declaration: t.declaration,
+        module: t.declaration ? moduleOfManifest(t.declaration) : undefined,
+        holding: t.holding,
+      }));
     /** The consumers expanded over every configuration at once — where
      *  `holds` says, at a branch no configuration takes, only there. */
     const expandLifted = (holds?: (holding: Holding) => boolean, only?: ReadonlySet<ResourceManifest>) => readTemplateConsumers({
@@ -10016,18 +10077,14 @@ export class StaticAnalyzer {
       aliasesByModule,
       rootModules,
       decidedValue: () => undefined,
+      decidedRead: () => undefined,
       ...(only ? { only } : {}),
       lift: {
         space,
         ...(holds ? { holds } : {}),
         presence: (consumer) => (declared.get(consumer) ?? nestedDeclared.get(consumer))?.condition ?? TRUE,
-        declarationsAt: (value, at) =>
-          targetsOf(value, at.holder, declaringScopeOf(at.holder))?.map((t) => ({
-            declaration: t.declaration,
-            module: t.declaration ? moduleOfManifest(t.declaration) : undefined,
-            holding: t.holding,
-          })),
-        valueOutcomes: liftedValueOutcomes,
+        declarationsAt: entryTargets,
+        ...liftedValues,
         emitted: (value, instance, forwards, self) =>
           self
             ? selfForwardMarker(value, self)
@@ -10037,6 +10094,64 @@ export class StaticAnalyzer {
         writtenAt: (consumer) => union.placeOf(consumer).at,
       },
     });
+    /** The documents of one library instance, each stamped with it, and what a
+     *  name written in them reaches. */
+    const stamped = new Map<string, { readonly manifests: readonly ResourceManifest[]; readonly names: NameResolution } | undefined>();
+    const documentsAt = (module: string, path: readonly string[]) => {
+      const key = `${module}\0${path.join("/")}`;
+      if (!stamped.has(key)) {
+        const written = (libraries ?? []).find((d) => d.module === module)?.manifests.map(
+          (m) => ({ ...m, metadata: { ...m.metadata, importPath: path } }) as unknown as ResourceManifest,
+        );
+        stamped.set(key, written && { manifests: written, names: namesResolution(written) });
+      }
+      return stamped.get(key);
+    };
+    type Supplied = readonly { readonly declaration: ResourceManifest; readonly holding: Holding }[];
+    const supplied = new Map<string, Supplied>();
+    // A resource input names what its importer supplied: each declaration of
+    // the analysed modules of that name, where it holds.
+    const resourceInputs = resourceInputBinding<Supplied>(
+      manifests,
+      {
+        inModule: (name, module, importPath) => {
+          if (!rootModules.has(module) || importPath !== undefined) return undefined;
+          const key = `${module}\0${name}`;
+          let found = supplied.get(key);
+          if (!found) {
+            found = names.locate("local", name, module, undefined).flatMap(({ outcome, condition }) => {
+              const declaration = declarationOf(outcome);
+              return declaration ? [{ declaration, holding: { condition, path: declared.get(declaration)?.path ?? [] } }] : [];
+            });
+            supplied.set(key, found);
+          }
+          return found.length > 0 ? found : undefined;
+        },
+      },
+      aliases,
+      aliasesByModule,
+    );
+    /** What a reference a library instance's document holds names. */
+    const libraryTargets: ConsumerLift["declarationsAt"] = (value, at) => {
+      const reference = isResolvedReference(value) ? value : refSentinelTarget(value);
+      if (!reference) return undefined;
+      const module = moduleOfManifest(at.holder);
+      if (reference.alias === undefined || reference.alias === "Self") {
+        const bound = resourceInputs.bound(reference.name, module, importPathOf(at.holder));
+        if (bound !== NOT_AN_INPUT) {
+          return bound
+            ? bound.map(({ declaration, holding }) => ({ declaration, module: moduleOfManifest(declaration), borrowed: true as const, holding }))
+            : [{ declaration: undefined, module: undefined, undecided: true as const, holding: EVERYWHERE }];
+        }
+      }
+      const own = documentsAt(module!, importPathOf(at.holder) ?? []);
+      if (!own) return [{ declaration: undefined, module: undefined, holding: EVERYWHERE }];
+      const scope = moduleAliasScope(at.holder.metadata, aliases, aliasesByModule);
+      const declaration = declarationOf(
+        resolveReferenceOutcome(own.names, reference, module, (alias) => scope?.moduleForAlias(alias), undefined, at.holder),
+      );
+      return [{ declaration, module: declaration ? moduleOfManifest(declaration) : undefined, holding: EVERYWHERE }];
+    };
     /**
      * Each imported library's own declarations of another library's templated
      * kind, expanded over the entry's configurations: a value chained to the
@@ -10050,42 +10165,15 @@ export class StaticAnalyzer {
       const documentsOf = libraries ?? [];
       if (!documentsOf.some((d) => d.manifests.some(holdsTemplateConstructs))) return [];
       const instances = reachedInstances(manifests, rootModules, entries);
-      type Supplied = readonly { readonly declaration: ResourceManifest; readonly holding: Holding }[];
-      const supplied = new Map<string, Supplied>();
-      // A resource input names what its importer supplied: each declaration of
-      // the analysed modules of that name, where it holds.
-      const resourceInputs = resourceInputBinding<Supplied>(
-        manifests,
-        {
-          inModule: (name, module, importPath) => {
-            if (!rootModules.has(module) || importPath !== undefined) return undefined;
-            const key = `${module}\0${name}`;
-            let found = supplied.get(key);
-            if (!found) {
-              found = names.locate("local", name, module, undefined).flatMap(({ outcome, condition }) => {
-                const declaration = declarationOf(outcome);
-                return declaration ? [{ declaration, holding: { condition, path: declared.get(declaration)?.path ?? [] } }] : [];
-              });
-              supplied.set(key, found);
-            }
-            return found.length > 0 ? found : undefined;
-          },
-        },
-        aliases,
-        aliasesByModule,
-      );
       const out: LibraryExpansion[] = [];
       for (const documents of documentsOf) {
         if (rootModules.has(documents.module)) continue;
         for (const instance of instances) {
           if (instance.module !== documents.module) continue;
-          const instanceManifests = documents.manifests.map(
-            (m) => ({ ...m, metadata: { ...m.metadata, importPath: instance.path } }) as unknown as ResourceManifest,
-          );
-          const own = namesResolution(instanceManifests);
+          const at = documentsAt(documents.module, instance.path)!;
           const expanded = readTemplateConsumers({
-            manifests: instanceManifests,
-            names: own,
+            manifests: at.manifests,
+            names: at.names,
             registry: defs,
             shapes,
             aliases,
@@ -10093,27 +10181,11 @@ export class StaticAnalyzer {
             rootModules,
             consumerModules: new Set([documents.module]),
             decidedValue: () => undefined,
+            decidedRead: () => undefined,
             lift: {
               space,
-              declarationsAt: (value, at) => {
-                const reference = isResolvedReference(value) ? value : refSentinelTarget(value);
-                if (!reference) return undefined;
-                const module = moduleOfManifest(at.holder);
-                if (reference.alias === undefined || reference.alias === "Self") {
-                  const bound = resourceInputs.bound(reference.name, module, importPathOf(at.holder));
-                  if (bound !== NOT_AN_INPUT) {
-                    return bound
-                      ? bound.map(({ declaration, holding }) => ({ declaration, module: moduleOfManifest(declaration), borrowed: true as const, holding }))
-                      : [{ declaration: undefined, module: undefined, undecided: true as const, holding: EVERYWHERE }];
-                  }
-                }
-                const scope = moduleAliasScope(at.holder.metadata, aliases, aliasesByModule);
-                const declaration = declarationOf(
-                  resolveReferenceOutcome(own, reference, module, (alias) => scope?.moduleForAlias(alias), undefined, at.holder),
-                );
-                return [{ declaration, module: declaration ? moduleOfManifest(declaration) : undefined, holding: EVERYWHERE }];
-              },
-              valueOutcomes: liftedValueOutcomes,
+              declarationsAt: libraryTargets,
+              ...liftedValues,
               emitted: (value) => value,
               writtenAt: () => [],
             },
@@ -10143,7 +10215,59 @@ export class StaticAnalyzer {
       }
       return out;
     };
-    return { shapes, targetsOf, expandLifted, expandLibraries };
+    /** What the bodies the entry's declarations and each library instance's run
+     *  need of what the imports bind openly. */
+    const openReads = (entries: readonly HeldEntryImport[]) => {
+      const documents: RunningDeclaration[] = [];
+      const undecided = new Map<ExpansionSentinel, readonly { readonly open: readonly OpenRead[]; readonly condition: Condition }[]>();
+      for (const instance of reachedInstances(manifests, rootModules, entries)) {
+        const own = (documentsAt(instance.module, instance.path)?.manifests ?? []).filter(
+          (m) => isExpansionSentinel(m) || !(isModuleKind(m.kind) || isKindDocumentOrImport(m) || isInjectedDeclaration(m)),
+        );
+        const present = instance.entries.reduce<Condition>((held, { holding }) => space.or(held, holding.condition), FALSE);
+        const decided = choices?.decisionsIn(own, space);
+        for (const [sentinel, open] of decided?.undecided ?? []) undecided.set(sentinel, open);
+        // Where nothing decides a choice each of its options may stand.
+        const standing = new Map(
+          ownChoicesOf(own).map(({ sentinel, tag }) => {
+            const open = decided?.undecided.get(sentinel)?.reduce<Condition>((held, { condition }) => space.or(held, condition), FALSE) ?? (decided ? FALSE : TRUE);
+            const taken = decided?.branches.get(sentinel);
+            const branches = [...branchesOf({ sentinel, tag }).map(([branch]) => branch), null];
+            return [sentinel, new Map(branches.map((branch) => [branch, space.or(taken?.get(branch) ?? FALSE, open)]))] as const;
+          }),
+        );
+        for (const { manifest, condition, path } of expandUnion(own, space, standing).declarations) {
+          documents.push({ manifest, holding: { condition: space.and(present, condition), path } });
+        }
+      }
+      // What a module document itself declares inline: a boot step's target, a sink.
+      for (const { manifest: m, condition, path } of union.declarations) {
+        if (!isModuleKind(m.kind)) continue;
+        const inline = Object.fromEntries(Object.entries(m).filter(([key]) => !NAMES_KINDS_ALONE.has(key)));
+        const manifest = { ...inline, metadata: { module: moduleIdentityOfDocument(m) } } as unknown as ResourceManifest;
+        documents.push({ manifest, holding: { condition, path } });
+      }
+      const isRoot = (m: ResourceManifest) => rootModules.has(moduleOfManifest(m) ?? "") || moduleOfManifest(m) === undefined;
+      return openBodyReads({
+        registry: defs,
+        shapes,
+        aliases,
+        aliasesByModule,
+        rootModules,
+        running: [...union.declarations, ...nested]
+          .filter(({ manifest: m }) => isRoot(m) && !(isModuleKind(m.kind) || isKindDocumentOrImport(m) || isInjectedDeclaration(m) || isForwardedDeclaration(m)))
+          .map(({ manifest, condition, path }) => ({ manifest, holding: { condition, path } })),
+        documents,
+        lift: {
+          space,
+          declarationsAt: (value, at, consumer) => (isRoot(at.holder) ? entryTargets : libraryTargets)(value, at, consumer),
+          ...liftedValues,
+          undecidedAt: (sentinel) => undecided.get(sentinel) ?? [],
+          ...(choices ? {} : { everyOption: true as const }),
+        },
+      });
+    };
+    return { shapes, targetsOf, expandLifted, expandLibraries, openReads, documentsAt };
   }
 
   /**
@@ -10156,15 +10280,13 @@ export class StaticAnalyzer {
   private holdForwardViews(
     union: ConditionedExpansion,
     registry: AnalysisRegistry,
-    valueOutcomes: (
-      holder: ResourceManifest,
-      source: string,
-    ) => readonly { readonly value: unknown; readonly condition: Condition }[] | undefined,
+    values: ConfigurationValues,
     /** The consumers written beneath its declarations, each held in it. */
     nested: readonly ConditionedDeclaration[],
     /** The imported libraries' documents, whose named shapes a view reads. */
     libraries: AnalysisOptions["moduleDocuments"],
-  ): { evaluated: ViewEvaluation; consumers: TemplateConsumers; expandIn: LiftedConsumers["expandIn"]; libraries: LiftedConsumers["libraries"] } {
+    choices: ChoiceReading,
+  ): { evaluated: ViewEvaluation; consumers: TemplateConsumers } & Pick<LiftedConsumers, "expandIn" | "libraries" | "openReads"> {
     const ctx = registry._context();
     const defs = ctx.definitions!;
     const aliases = ctx.aliases!;
@@ -10174,7 +10296,7 @@ export class StaticAnalyzer {
     const rootModules = new Set(
       manifests.filter((m) => isModuleKind(m.kind)).map((m) => moduleIdentityOfDocument(m) as string),
     );
-    const { shapes, targetsOf, expandLifted, expandLibraries } = this.liftedConsumerReaders(union, registry, valueOutcomes, nested, libraries);
+    const { shapes, targetsOf, expandLifted, expandLibraries, openReads } = this.liftedConsumerReaders(union, registry, values, nested, libraries, choices);
     const sites = new WeakMap<object, Map<string, Set<string>>>();
     const consumers = expandLifted();
     const built = buildForwardViews({
@@ -10207,7 +10329,7 @@ export class StaticAnalyzer {
       shapes,
       aliases,
       scopes: { aliasesByModule, rootModules },
-      bodyOf: (consumer, runner) => consumerBody(consumers.expansionOf(consumer, runner)),
+      bodyOf: (consumer, runner, standing) => consumerBody(consumers.expansionOf(consumer, runner, standing)),
       bindingOf: consumers.bindingOf,
       taken: new Set(
         [...manifests, ...nested.map((d) => d.manifest)].flatMap((m) => (typeof m.metadata?.name === "string" ? [m.metadata.name] : [])),
@@ -10292,7 +10414,7 @@ export class StaticAnalyzer {
       const outer = view.upstream as ConditionedView;
       return linksOf.has(outer) && evaluatedBefore(outer, { ...place, unionKeys: parseKeys(upstreamPath) });
     };
-    return { evaluated: evaluatedBefore, consumers, expandIn: expandLifted, libraries: expandLibraries };
+    return { evaluated: evaluatedBefore, consumers, expandIn: expandLifted, libraries: expandLibraries, openReads };
   }
 
   /** What the analysis over every configuration reads first: the set's
@@ -10313,17 +10435,17 @@ export class StaticAnalyzer {
     // written: no configuration moves one.
     const expansion = readExpansionSites(declarations, documents, ctx.definitions!, ctx.aliases!, ctx.aliasesByModule ?? new Map());
     const refused = refusedSentinels(expansion);
-    const consumerReads = this.consumerReadsOf(manifests, written, refused, registry, options?.moduleDocuments);
-    if (written.sites.length === 0 && consumerReads.length === 0 && written.dimensions.length === 0) {
+    const { consumerReads, bodyReads, ownChoiceReads, openReads } = this.expansionReadsOf(manifests, written, refused, registry, options?.moduleDocuments);
+    // A body's choices read the module's inputs and needs in the scope too.
+    if (written.sites.length === 0 && consumerReads.length === 0 && bodyReads.length === 0 && bodyChoiceSources(declarations).length === 0) {
       return { choices: written, registry, refused, expansion };
     }
-    const choices = readChoices(
-      declarations,
-      documents,
-      choiceScopeOf(manifests, registry, [], registeredNeedTable(manifests, registry, options?.moduleDocuments)),
-      consumerReads,
-      refused,
-    );
+    const scope = choiceScopeOf(manifests, registry, [], registeredNeedTable(manifests, registry, options?.moduleDocuments), options?.moduleDocuments);
+    const reading = (reads: readonly WrittenExpression[]) => readChoices(declarations, documents, scope, reads, refused, bodyReads);
+    let choices = reading(consumerReads);
+    // Where an import binds a value openly, which bodies need it is read through
+    // every body some declaration runs, over what each decision on the way reads.
+    if (choices.readsOpenBinding(ownChoiceReads)) choices = reading([...consumerReads, ...ownChoiceReads, ...openReads()]);
     return { choices, registry, refused, expansion };
   }
 
@@ -10333,18 +10455,27 @@ export class StaticAnalyzer {
    * as written with every option of every choice kept, through the binding a
    * body decision reads a consumer through: a value a choice of the consumer
    * decides in each of its options, a consumer some choice declares wherever
-   * it is written. What the reads amount to is the choice reading's to say.
+   * it is written — and every body choice of an imported library, in each
+   * instance of it. What the reads amount to is the choice reading's to say.
    */
-  private consumerReadsOf(
+  private expansionReadsOf(
     manifests: ResourceManifest[],
     written: ChoiceReading,
     refused: ReadonlySet<unknown>,
     registry: AnalysisRegistry,
     libraries: AnalysisOptions["moduleDocuments"],
-  ): { readonly holder: ResourceManifest; readonly source: string }[] {
+  ): {
+    readonly consumerReads: readonly WrittenExpression[];
+    readonly bodyReads: readonly WrittenExpression[];
+    /** What the choices of each library instance's own declarations read. */
+    readonly ownChoiceReads: readonly WrittenExpression[];
+    /** What the decisions of every body some declaration runs, at any depth,
+     *  read of declarations no body wrote. */
+    openReads(): readonly WrittenExpression[];
+  } {
     const templated = manifests.some(holdsTemplateConstructs);
     const dependencyTemplated = (libraries ?? []).some((d) => d.manifests.some(holdsTemplateConstructs));
-    if (!templated && !dependencyTemplated) return [];
+    if (!templated && !dependencyTemplated) return { consumerReads: [], bodyReads: [], ownChoiceReads: [], openReads: () => [] };
     // Every option of every choice, each holding everywhere.
     const everyOption = new Map<ExpansionSentinel, ReadonlyMap<string | null, Condition>>(
       written.sites.map((site) => [site.sentinel, new Map(branchesOf(site).map(([branch]) => [branch, TRUE]))]),
@@ -10358,8 +10489,11 @@ export class StaticAnalyzer {
     );
     drawOutNamedInlines(may, namedInlineScopeOf(registry));
     const nested = this.liftedNestedConsumers(may, registry, true);
-    const readers = this.liftedConsumerReaders(may, registry, () => undefined, nested.map((n) => n.declaration), libraries);
+    const readers = this.liftedConsumerReaders(may, registry, UNDECIDED_VALUES, nested.map((n) => n.declaration), libraries, undefined);
     const reads = templated ? [...readers.expandLifted().reads] : [];
+    const bodyReads: WrittenExpression[] = [];
+    const ownChoiceReads: WrittenExpression[] = [];
+    let entries: readonly HeldEntryImport[] = [];
     if (dependencyTemplated) {
       const ctx = registry._context();
       const rootModules = new Set(
@@ -10370,9 +10504,18 @@ export class StaticAnalyzer {
         (holder) => scopeFieldsOf(ctx.definitions!, holder, ctx.aliases!, ctx.aliasesByModule ?? new Map()),
         NO_CHOICE_SPACE,
       );
-      for (const { expanded } of readers.expandLibraries(heldEntryImports(may, rootModules, scoped))) reads.push(...expanded.reads);
+      entries = heldEntryImports(may, rootModules, scoped);
+      for (const { expanded } of readers.expandLibraries(entries)) reads.push(...expanded.reads);
+      const choosing = new Map((libraries ?? []).map((d) => [d.module, bodyChoiceSources(d.manifests)]));
+      const instances = reachedInstances(may.declarations.map((d) => d.manifest), rootModules, entries);
+      for (const { module, path } of instances) {
+        for (const { holder, source } of choosing.get(module) ?? []) {
+          bodyReads.push({ holder: { ...holder, metadata: { ...holder.metadata, importPath: [...path] } } as ResourceManifest, source });
+        }
+        ownChoiceReads.push(...ownChoiceSources(readers.documentsAt(module, path)?.manifests ?? []));
+      }
     }
-    return reads;
+    return { consumerReads: reads, bodyReads, ownChoiceReads, openReads: () => readers.openReads(entries).reads };
   }
 
   /** What every key's environment reads, built once per analysis. */
@@ -10504,6 +10647,11 @@ export class StaticAnalyzer {
         return moduleBases;
       },
       globalsOverlays,
+      needReadings: needReadingsOf(defs, aliases, {
+        aliasesByModule,
+        rootModules,
+        libraries: libraryDeclarations(options?.moduleDocuments ?? []),
+      }),
       inputAgreement: new DecidedInputAgreement(globalsOverlays, choices),
       kindsAndImports,
       writtenRefusals: new Set(expansion?.diagnostics ?? []),
@@ -10682,6 +10830,7 @@ export class StaticAnalyzer {
             aliasesByModule,
             rootModules,
             decidedValue: valueInAt(setup.choices, scope.witness),
+            decidedRead: readValueInAt(setup.choices, scope.witness),
           })
         : undefined;
     const forwardViews =
@@ -10694,7 +10843,7 @@ export class StaticAnalyzer {
             defs,
             aliases,
             { aliasesByModule, rootModules },
-            (consumer, runner) => consumerBody(consumers?.expansionOf(consumer, runner)),
+            (consumer, runner, standing) => consumerBody(consumers?.expansionOf(consumer, runner, standing)),
             consumers?.bindingOf,
             viewShapes,
           );
@@ -11445,6 +11594,7 @@ export class StaticAnalyzer {
       key.inputsRead ? narrowingOfReads(narrowingAt(setup.choices, witness), key.inputsRead) : narrowingAt(setup.choices, witness),
       bodyResources,
       setup.globalsOverlays,
+      setup.needReadings,
     );
     const moduleManifest =
       requests.moduleDocuments().find((mm) => mm.kind === "Telo.Application") ??
@@ -13472,6 +13622,7 @@ export class StaticAnalyzer {
           aliasesByModule,
           rootModules,
           decidedValue: () => undefined,
+          decidedRead: () => undefined,
         })
       : undefined;
     // What each consumer's expansion refuses: over every configuration it is
@@ -13537,6 +13688,7 @@ export class StaticAnalyzer {
             rootModules,
             consumerModules: new Set([documents.module]),
             decidedValue: () => undefined,
+            decidedRead: () => undefined,
             resourceInputs,
           });
           for (const d of dependencyConsumers.diagnostics) {
@@ -13560,7 +13712,7 @@ export class StaticAnalyzer {
           defs,
           aliases,
           { aliasesByModule, rootModules },
-          (consumer, runner) => consumerBody(consumers?.expansionOf(consumer, runner)),
+          (consumer, runner, standing) => consumerBody(consumers?.expansionOf(consumer, runner, standing)),
           consumers?.bindingOf,
           viewShapes,
         );
@@ -14213,6 +14365,8 @@ export class StaticAnalyzer {
       scopedResources,
       undefined,
       bodyResources,
+      undefined,
+      needReadingsOf(defs, aliases, moduleScopes),
     );
     // What an import hands a library's host-path input, read against the
     // importer's own declarations — the library resolves nothing it is given.
@@ -15376,6 +15530,7 @@ export class StaticAnalyzer {
       ? readTemplateDefinitions({
           manifests: declarations,
           reading: positions,
+          choices,
           registry: ctx.definitions!,
           aliases: ctx.aliases!,
           aliasesByModule: ctx.aliasesByModule ?? new Map(),

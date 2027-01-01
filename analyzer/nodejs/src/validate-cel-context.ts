@@ -134,7 +134,7 @@ export const PARAMETERS_FROM_ANNOTATION = "x-telo-context-parameters-from";
 /**
  * True when a context node is a PARAMETER SCOPE — the annotation sits on the
  * node itself. Such a scope REPLACES the kernel globals (`variables`, `secrets`,
- * `resources`, `ports`, `module`) and every per-site binding (`steps`, `inputs`,
+ * `needs`, `resources`, `ports`, `module`) and every per-site binding (`steps`, `inputs`,
  * `error`) rather than extending them: what it evaluates depends on its
  * arguments alone, which is what lets it be typed from its signature and
  * evaluated with nothing else bound.

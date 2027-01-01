@@ -1,0 +1,35 @@
+kind: Telo.Library
+metadata: { name: SuppliedNeedChosen, version: 1.0.0, description: Counts rows on the database it chooses. }
+variables: { local: { type: boolean } }
+imports:
+  Types: ../access
+  Whole: { source: ../counts, needs: { db: !ref whole } }
+  Field: { source: ../counts, needs: { db: !ref field } }
+exports: { kinds: [WholeReport, FieldReport] }
+---
+# The fulfilment handed over, chosen whole.
+!if
+metadata: { name: whole }
+if: !cel "variables.local"
+then: { kind: Types.Access, fields: { url: "sqlite://local/orders" } }
+else: { kind: Types.Access, fields: { url: "postgres://server/orders" } }
+---
+# The fulfilment handed over, one of its fields chosen.
+kind: Types.Access
+metadata: { name: field }
+fields:
+  url: !if { if: !cel "variables.local", then: "sqlite://local/orders", else: "postgres://server/orders" }
+---
+kind: Telo.Definition
+metadata: { name: WholeReport, description: Answers the count on the database chosen whole. }
+extends: Telo.Operation
+schema: { type: object, additionalProperties: false, properties: { count: {} } }
+resources: [{ kind: Whole.Report, metadata: { name: main }, count: !cel "self.count" }]
+invoke: !ref main
+---
+kind: Telo.Definition
+metadata: { name: FieldReport, description: Answers the count on the database whose address is chosen. }
+extends: Telo.Operation
+schema: { type: object, additionalProperties: false, properties: { count: {} } }
+resources: [{ kind: Field.Report, metadata: { name: main }, count: !cel "self.count" }]
+invoke: !ref main

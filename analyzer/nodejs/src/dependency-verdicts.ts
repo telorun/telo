@@ -4,7 +4,7 @@ import { AnalysisRegistry } from "./analysis-registry.js";
 import { StaticAnalyzer } from "./analyzer.js";
 import { flattenForAnalyzer } from "./flatten-for-analyzer.js";
 import { registerLoadedGraph } from "./graph-registration.js";
-import { importsOfLibrary, libraryDocumentOf, reachableByImports } from "./dependency-configurations.js";
+import { importsOfLibrary, importedLibraryOf, reachableByImports } from "./dependency-configurations.js";
 import { assembleEntryDiagnostics } from "./entry-diagnostics.js";
 import { defectIdentity, writtenPlaceOf } from "./diagnostic-identity.js";
 import { collectFilePositions } from "./diagnostic-location.js";
@@ -146,7 +146,7 @@ export async function analyzeDependencies(
   options: DependencyAnalysisOptions = {},
 ): Promise<DependencyAnalysis> {
   const origins = moduleOrigins(graph);
-  const libraries = [...graph.modules.keys()].filter((source) => source !== graph.rootSource && libraryDocumentOf(graph, source));
+  const libraries = [...graph.modules.keys()].filter((source) => source !== graph.rootSource && importedLibraryOf(graph, source));
   if (libraries.length === 0) return { diagnostics: [], verdicts: [] };
 
   const entryManifests = options.entryManifests ?? flattenForAnalyzer(graph);
@@ -177,11 +177,11 @@ export async function analyzeDependencies(
     const origin = origins.get(source)!;
     // The reach is keyed by identity; the verdict, kept across graphs, names the library.
     const reachedThrough = reach.of(moduleIdentitiesOf(graph).identityOf(source) ?? verdict.module);
-    const libraryDoc = libraryDocumentOf(graph, source);
+    const library = importedLibraryOf(graph, source);
     const imports = importsOfLibrary(graph, source);
     const diagnostics: AnalysisDiagnostic[] = [];
     for (const d of verdict.diagnostics) {
-      if (!reachableByImports(d, libraryDoc, imports)) continue;
+      if (!reachableByImports(d, library, imports)) continue;
       if (RULE_EXERCISE_CODES.has(String(d.code))) continue;
       if (origin === "editable") {
         diagnostics.push(d);
@@ -432,7 +432,7 @@ function judgeLibrary(
     { moduleDocuments, positions: collectFilePositions(graph), applicationSources, ...(hostVersions ? { hostVersions } : {}) },
     registration,
   );
-  const module = libraryDocumentOf(graph, graph.rootSource)!.metadata!.name as string;
+  const module = importedLibraryOf(graph, graph.rootSource)!.document.metadata.name as string;
   return {
     format: VERDICT_FORMAT,
     module,

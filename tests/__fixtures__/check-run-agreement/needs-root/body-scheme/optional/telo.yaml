@@ -1,0 +1,22 @@
+# A body testing whether its need is there beside a read of its scheme.
+kind: Telo.Library
+metadata: { name: NeedsRootBodyOptionalScheme, version: 1.0.0, description: Fixture library whose template body chooses by its optional need's presence and scheme. }
+needs: { db: { kind: Self.Access, optional: true } }
+exports: { kinds: [Report, Access] }
+---
+kind: Telo.NeedType
+metadata: { name: Access, description: Where a database is reached. }
+fields: { url: { x-telo-type: { name: Telo.Url, scheme: { enum: [postgres, sqlite] } } } }
+required: [url]
+---
+kind: Telo.Definition
+metadata: { name: Report }
+extends: Telo.Operation
+schema: { type: object, additionalProperties: false }
+resources:
+  - kind: Telo.Value
+    metadata: { name: main }
+    value:
+      server: !if { if: !cel "needs.db != null && needs.db.url.scheme == 'postgres'", then: one, else: none }
+      local: !if { if: !cel "needs.db == null || needs.db.url.scheme == 'sqlite'", then: every, else: none }
+invoke: !ref main

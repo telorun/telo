@@ -1,0 +1,11 @@
+kind: Telo.Application
+metadata: { name: SuppliedNeedComputed, version: 1.0.0 }
+variables: { host: { type: string, env: HOST, default: local } }
+imports:
+  Dialects:
+    source: ./dialects
+    needs:
+      db: { url: !interpolate "sqlite://${{ variables.host }}/orders" }
+targets:
+  - { name: kind, invoke: { kind: Dialects.Dialect } }
+  - { name: exported, invoke: !ref Dialects.dialect }

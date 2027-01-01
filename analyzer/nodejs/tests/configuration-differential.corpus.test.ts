@@ -122,7 +122,7 @@ const inPresenceRead = (d: AnalysisDiagnostic): boolean => PRESENCE_READ_FAMILIE
  *  not when `c` proves an optional input or need present. */
 const inPlainOracleAt = (d: AnalysisDiagnostic, c: Assignment): boolean =>
   inPassOracle(d) &&
-  !(inPresenceRead(d) && Object.entries(c).some(([key, value]) => key.startsWith("resources.") && value === "present"));
+  !(inPresenceRead(d) && Object.entries(c).some(([key, value]) => (key.startsWith("needs.") || key.startsWith("resources.")) && value === "present"));
 
 const NESTED_FORMS: readonly NestedForm[] = ["inline", "with"];
 

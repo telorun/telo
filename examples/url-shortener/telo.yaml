@@ -11,9 +11,7 @@ metadata:
     and an admin route lists the links. Runs on a SQLite file with no other
     infrastructure.
 requires:
-  # 0.118.0: `site` is a `Telo.PublicUrl` need, a kind an older analyzer does not
-  # declare.
-  # 0.129.0: the `ui-react` renderer.
+  # 0.118.0: the `Telo.PublicUrl` need; 0.129.0: the `ui-react` renderer;
   # 0.133.0: `Telo.OpenUrl`.
   telo: ">=0.133.0"
 lang: en
@@ -48,7 +46,7 @@ targets:
   - name: openApp
     invoke: !ref openApp
     inputs:
-      url: !cel "trimSuffix(string(resources.site != null ? resources.site.url : resources.server.status.localUrl), '/') + '/ui'"
+      url: !cel "trimSuffix(string(needs.site != null ? needs.site.url : resources.server.status.localUrl), '/') + '/ui'"
 ---
 kind: SQLite.Schema
 metadata: { name: setupDb }
@@ -103,7 +101,7 @@ routes:
             body:
               ok: true
               code: !cel "result.code"
-              shortUrl: !cel "trimSuffix(string(resources.site != null ? resources.site.url : resources.server.status.localUrl), '/') + '/' + result.code"
+              shortUrl: !cel "trimSuffix(string(needs.site != null ? needs.site.url : resources.server.status.localUrl), '/') + '/' + result.code"
 ---
 # What the web form posts to: only the URL, the code is generated.
 kind: Http.Api
@@ -133,7 +131,7 @@ routes:
           application/json:
             body:
               code: !cel "result.code"
-              shortUrl: !cel "trimSuffix(string(resources.site != null ? resources.site.url : resources.server.status.localUrl), '/') + '/' + result.code"
+              shortUrl: !cel "trimSuffix(string(needs.site != null ? needs.site.url : resources.server.status.localUrl), '/') + '/' + result.code"
 ---
 kind: Telo.JsonSchema
 metadata: { name: ShortenRequest }

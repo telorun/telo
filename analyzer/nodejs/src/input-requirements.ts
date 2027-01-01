@@ -54,6 +54,7 @@ import {
   entriesOfBlocks,
   memberOfValue,
   needDimensionKey,
+  needPresenceDimension,
   PRESENT,
   agreesWith,
   type Assignment,
@@ -71,7 +72,7 @@ import { ConditionSpace, FALSE, TRUE, type Condition } from "./presence-conditio
 import { addressNeedPorts, PUBLIC_URL_HOST_VALUES, PUBLIC_URL_TYPE } from "./public-address.js";
 import { refSentinelTarget } from "./ref-sentinel-target.js";
 import { isResolvedReference } from "./resolved-reference.js";
-import { readResourceInputs, readSuppliedResources } from "./resource-input.js";
+import { readSuppliedResources } from "./resource-input.js";
 import { scopedImportMembers, scopeHoldersOf } from "./scoped-import-identity.js";
 import { isScopeMemberDeclaration } from "./scope-members.js";
 
@@ -98,8 +99,8 @@ export interface InputRequirements {
   requiredIn(input: Pick<InputRequirement, "block" | "name">, assignment: Assignment): boolean;
 }
 
-type Block = "variables" | "secrets" | "ports" | "resources";
-const BLOCKS: ReadonlySet<string> = new Set(["variables", "secrets", "ports", "resources"]);
+type Block = "variables" | "secrets" | "ports" | "needs";
+const BLOCKS: ReadonlySet<string> = new Set(["variables", "secrets", "ports", "needs"]);
 
 /** What one module's documents read, each with the configurations it is read
  *  in: entries by block (`*` for the whole record), and the names its `!ref`s
@@ -181,18 +182,10 @@ export function requirementDimensionsOf(choices: ChoiceReading, needTable: NeedT
   const keys = new Set(dimensions.map((d) => d.key));
   for (const entry of needTable?.environment ?? []) {
     if (entry.path.length < 2 || !entry.need.optional) continue;
-    const key = needDimensionKey(entry.path);
-    if (keys.has(key)) continue;
-    keys.add(key);
-    dimensions.push({
-      key,
-      input: "resources",
-      name: entry.path.join("."),
-      projection: "presence",
-      needPath: entry.path,
-      values: [PRESENT, ABSENT],
-      declaration: {},
-    });
+    const dimension = needPresenceDimension(entry.path);
+    if (keys.has(dimension.key)) continue;
+    keys.add(dimension.key);
+    dimensions.push(dimension);
   }
   return dimensions;
 }
@@ -237,7 +230,7 @@ export function inputRequirements(
 
   // The application's own inputs.
   const dimensionInputs = new Set(
-    choices.dimensions.filter((d) => d.input !== "resources").map((d) => `${d.input}.${d.name}`),
+    choices.dimensions.filter((d) => d.input !== "needs" && d.input !== "resources").map((d) => `${d.input}.${d.name}`),
   );
   const addressPorts = new Set(root ? addressNeedPorts(root) : []);
   for (const block of ["variables", "secrets", "ports"] as const) {
@@ -300,7 +293,7 @@ export function inputRequirements(
       "needs",
       need.name,
       space.some([
-        readOf(space, read, "resources", need.name),
+        readOf(space, read, "needs", need.name),
         read.refs.get(need.name) ?? FALSE,
         ...(translated.forwarded.get(need.name) ?? []),
       ]),
@@ -427,15 +420,13 @@ function importRequirements(
           : { segments: [...instance, ...path.segments], rooted: false };
 
     // Each library dimension as the importer reads it.
-    const resourceInputs = new Set(readResourceInputs(libraryDoc).map((input) => input.name));
     const suppliedResources = readSuppliedResources(importDoc);
     const translate = (dimension: Dimension): { key: string } | { fact: unknown } | undefined => {
       if (dimension.input === "resources") {
         // A resource input's presence is whether the import supplies it.
-        const input = dimension.needPath?.length === 1 ? dimension.needPath[0]! : undefined;
-        if (input !== undefined && resourceInputs.has(input)) {
-          return { fact: Object.hasOwn(suppliedResources, input) ? PRESENT : ABSENT };
-        }
+        return { fact: Object.hasOwn(suppliedResources, dimension.name) ? PRESENT : ABSENT };
+      }
+      if (dimension.input === "needs") {
         const nested = library.nested.get(dimension.key);
         if (nested) {
           const key = keyOf(below(nested));
@@ -562,7 +553,7 @@ function libraryRequirement(documents: ModuleDocuments, context: RequirementCont
     nested.set(key, item.path);
     dimensions.push({
       key,
-      input: "resources",
+      input: "needs",
       name: item.path.segments.join("."),
       projection: "presence",
       values: [PRESENT, ABSENT],
@@ -586,7 +577,7 @@ function libraryRequirement(documents: ModuleDocuments, context: RequirementCont
     const condition = imported.opaque.has(need.name)
       ? TRUE
       : space.some([
-          readOf(space, reads, "resources", need.name),
+          readOf(space, reads, "needs", need.name),
           reads.refs.get(need.name) ?? FALSE,
           ...(imported.forwarded.get(need.name) ?? []),
         ]);
@@ -651,7 +642,7 @@ export function requirementDimensions(
   const moduleDoc = (root ?? {}) as Record<string, any>;
   return requirements.dimensions.map((dimension) => {
     let env: string[] = [];
-    if (dimension.input === "resources") {
+    if (dimension.input === "needs") {
       const entry = environment.find((e) => e.path.join(".") === dimension.name);
       if (entry) {
         env =
@@ -659,7 +650,7 @@ export function requirementDimensions(
             ? [entry.fields?.[dimension.field!]?.env].filter((name): name is string => typeof name === "string")
             : presenceEnvNames(entry);
       }
-    } else {
+    } else if (dimension.input !== "resources") {
       const declared = moduleDoc[dimension.input]?.[dimension.name];
       if (typeof declared?.env === "string") env = [declared.env];
     }

@@ -19,7 +19,7 @@ import type { WrittenFile } from "../written-declarations.js";
 
 /** Root CEL scopes whose members are declared as a block on the module doc, so
  *  `variables.port` navigates to `variables:` and then to its `port:` entry. */
-const DECLARATION_SCOPES = new Set(["variables", "secrets", "ports"]);
+const DECLARATION_SCOPES = new Set(["variables", "secrets", "ports", "needs"]);
 
 /** `resources.<name>` is a local instance; `resources.<Alias>.<name>` is an
  *  imported module's exported one. A local name wins over an import alias, so a
@@ -48,7 +48,7 @@ function resolveResourceChain(
 
 /** Resolve the CEL identifier under the cursor to where it is declared.
  *
- *  `variables` / `secrets` / `ports` navigate to their block on the module doc,
+ *  `variables` / `secrets` / `ports` / `needs` navigate to their block on the module doc,
  *  and their member to that block's entry. `resources` navigates through the
  *  same instance lookup a `!ref` uses. Anything else (a step result, a handler
  *  scope like `request`, a member of a resolved value) has no manifest

@@ -76,7 +76,7 @@ targets:
   - name: openShop
     invoke: !ref openShop
     inputs:
-      url: !cel "resources.shop != null ? trimSuffix(string(resources.shop.url), '/') : 'http://127.0.0.1:' + string(ports.shop)"
+      url: !cel "needs.shop != null ? trimSuffix(string(needs.shop.url), '/') : 'http://127.0.0.1:' + string(ports.shop)"
 ---
 # The site the chat is shown on. Its own cookie sign-in says who the customer is.
 kind: App.Instance
@@ -84,8 +84,8 @@ metadata: { name: shopSite }
 source: ./shop
 ports: { http: !cel "ports.shop" }
 variables:
-  origin: !cel "resources.shop != null ? trimSuffix(string(resources.shop.url), '/') : 'http://127.0.0.1:' + string(ports.shop)"
-  chatUrl: !cel "resources.site != null ? trimSuffix(string(resources.site.url), '/') : 'http://127.0.0.1:' + string(ports.http)"
+  origin: !cel "needs.shop != null ? trimSuffix(string(needs.shop.url), '/') : 'http://127.0.0.1:' + string(ports.shop)"
+  chatUrl: !cel "needs.site != null ? trimSuffix(string(needs.site.url), '/') : 'http://127.0.0.1:' + string(ports.http)"
   dbFile: !cel "variables.stateDir.joinPath('shop.sqlite')"
 needs: { keyWrap: !ref shopKeyWrap }
 ---
@@ -152,7 +152,7 @@ kind: Jose.KeySet
 metadata: { name: visitorKeys }
 store: { kind: KvStoreSql.Store, connection: !ref db, table: support_keys }
 name: visitors
-wrapKey: !cel "resources.visitorKeyWrap.key"
+wrapKey: !cel "needs.visitorKeyWrap.key"
 rotation: { every: 168h, retireAfter: 744h }
 ---
 kind: Scheduler.Cron
@@ -174,7 +174,7 @@ kind: AuthBearer.Jwt
 metadata: { name: shopTokens }
 keys:
   kind: Jose.RemoteKeySet
-  url: !cel "(resources.shop != null ? trimSuffix(string(resources.shop.url), '/') : 'http://127.0.0.1:' + string(ports.shop)) + '/.well-known/jwks.json'"
+  url: !cel "(needs.shop != null ? trimSuffix(string(needs.shop.url), '/') : 'http://127.0.0.1:' + string(ports.shop)) + '/.well-known/jwks.json'"
 issuer: https://shop.acme.test
 algorithms: [ES256]
 audience: https://chat.acme.test/
@@ -283,8 +283,8 @@ title: Support
 theme: !ref UiReact.defaultTheme
 # The shop may show the chat; no other site may. A shop on this machine is reached by either name.
 frameAncestors: !cel >-
-  resources.shop != null
-  ? [trimSuffix(string(resources.shop.url), '/')]
+  needs.shop != null
+  ? [trimSuffix(string(needs.shop.url), '/')]
   : ['http://127.0.0.1:' + string(ports.shop), 'http://localhost:' + string(ports.shop)]
 visitor: { issue: /api/visitor, claim: /api/account/claim }
 launcher:

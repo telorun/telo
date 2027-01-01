@@ -230,6 +230,11 @@ program.evaluate({ request: { query: {} } });              // 25n
 - `evaluateToValue` answers the error value instead of throwing, for a caller that carries errors
   itself. A namespaced call is dispatched through `namespaceFunction`, supplied per evaluation; one
   nothing binds is `unbound_function`.
+- **An evaluation can run with values missing from what it knows.** Bind `celUnknown([source])` where a
+  value is not known, and `environment.compilePartial(source).evaluate(activation)` answers `{ value }`
+  where the expression does not depend on it (`false && x`, in either order) and otherwise
+  `{ unknown }`, every source it depends on. An unknown is not an absent value: `has()` and `.?` answer
+  unknown too.
 - **An evaluation can be bounded by cost, not by time.** Hand it `costBudget: new CelCostBudget(n)`
   and it is charged one abstract unit per name read, member read, call and comprehension element,
   plus, for a function whose work grows with its arguments, their size as its signature declares

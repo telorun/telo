@@ -24,7 +24,7 @@ import {
   type ValueTypeBinding,
   type ValueTypeEntry,
 } from "@telorun/sdk";
-import { isTaggedSentinel } from "@telorun/templating";
+import { isExpansionSentinel, isTaggedSentinel } from "@telorun/templating";
 
 /** A slot whose value type declares members, read off its schema node. */
 export interface MembersSlot {
@@ -176,6 +176,46 @@ export function readMembersValue(
   return {
     refusal: `it is ${describeKind(value)}, where ${slot.entry.name} is written as text or as an object of its members`,
   };
+}
+
+/**
+ * What a value AS WRITTEN at the slot builds: as {@link readMembersValue}, but each member
+ * holding an expression or an expansion stood in for and named in `computed`. `refusal` is why
+ * its literal parts are no value of the slot, the slot's arguments included.
+ */
+export function readWrittenMembers(
+  slot: MembersSlot,
+  written: unknown,
+): { readonly value?: unknown; readonly refusal?: string; readonly computed: ReadonlySet<string> } {
+  const members = isCelRecord(written) ? (written as Record<string, unknown>) : {};
+  const computed = new Set(Object.keys(members).filter((member) => isComputed(members[member])));
+  let built: ReturnType<typeof readMembersValue>;
+  if (computed.size === 0) built = readMembersValue(slot, written);
+  else {
+    const standIn = slot.binding.placeholder?.() as Record<string, unknown> | undefined;
+    built = slot.codec.compose(
+      Object.fromEntries(
+        Object.entries(members).flatMap(([member, value]) => {
+          const given = computed.has(member) ? standIn?.[member] : value;
+          return given === undefined ? [] : [[member, given]];
+        }),
+      ),
+    );
+  }
+  if ("refusal" in built) return { refusal: built.refusal, computed };
+  const { value } = built;
+  const literal = Object.fromEntries(
+    Object.keys(slot.entry.members!).flatMap((member) => (computed.has(member) ? [] : [[member, (value as Record<string, unknown>)[member]]])),
+  );
+  const refusal = boundArgumentRefusal(slot, literal);
+  return { value, computed, ...(refusal === undefined ? {} : { refusal }) };
+}
+
+/** Whether a member as written is an expression, a choice, or holds one. */
+function isComputed(value: unknown): boolean {
+  if (isExpression(value) || isExpansionSentinel(value)) return true;
+  if (Array.isArray(value)) return value.some(isComputed);
+  return isCelRecord(value) && Object.values(value).some(isComputed);
 }
 
 /**

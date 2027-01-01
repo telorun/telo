@@ -170,8 +170,8 @@ logging:
 `Telo.ConsoleSink` and `Telo.FileSink` are kernel built-ins — no import needed.
 
 To attach a sink only under a condition, write the entry as `{ sink, when }`. The
-condition is resolved once at startup, with `variables`, `secrets` and `ports`
-in scope; `false` leaves the sink unattached:
+condition is resolved once at startup, with `variables`, `secrets`, `ports` and
+`needs` in scope; `false` leaves the sink unattached:
 
 ```yaml
 logging:

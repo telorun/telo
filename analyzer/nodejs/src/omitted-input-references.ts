@@ -154,10 +154,10 @@ export function omittedInputFindings(manifests: readonly ResourceManifest[], doc
     const library = scope.library(target);
     const meaningOf = (key: string): TranslationMeaning | undefined => {
       const dimension = library.dimensions.find((d) => d.key === key)!;
+      if (dimension.input === "needs") return undefined;
       if (dimension.input === "resources") {
-        const input = dimension.needPath?.length === 1 ? dimension.needPath[0]! : undefined;
-        if (input === undefined || !meta.optionalResources!.includes(input)) return undefined;
-        return { fact: omitted.has(input) ? ABSENT : PRESENT };
+        if (!meta.optionalResources!.includes(dimension.name)) return undefined;
+        return { fact: omitted.has(dimension.name) ? ABSENT : PRESENT };
       }
       if (dimension.projection !== "whole") return undefined;
       const written = (imp as Record<string, any>)[dimension.input]?.[dimension.name];

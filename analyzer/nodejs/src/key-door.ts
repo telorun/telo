@@ -37,7 +37,8 @@ import {
   type ConditionedExpansion,
   type World,
 } from "./conditioned-expansion.js";
-import type { ChoiceReading, StandInConstruct } from "./choice-reading.js";
+import type { ChoiceReading, ReadValue, StandInConstruct } from "./choice-reading.js";
+import type { ModuleRead } from "./decision-reads.js";
 import type { ConditionedNameIndex } from "./conditioned-name-index.js";
 import {
   isModuleInstanceDeclaration,
@@ -710,7 +711,7 @@ export function narrowingAt(choices: ChoiceReading, witness: World): InputNarrow
 }
 
 /** The inputs a key's expressions read: each block read whole, and each entry
- *  read by name (`variables.flag`, `resources.databaseAccess`). */
+ *  read by name (`variables.flag`, `needs.databaseAccess`). */
 export interface InputReads {
   readonly whole: ReadonlySet<string>;
   readonly entries: ReadonlySet<string>;
@@ -733,7 +734,7 @@ export function narrowingOfReads(narrowing: InputNarrowing, reads: InputReads): 
       secrets: entries("secrets", decided.secrets),
       ...(decided.chains ? { chains: new Map([...decided.chains].filter(([chain]) => read(chain))) } : {}),
       ...(decided.present ? { present: new Set([...decided.present].filter(read)) } : {}),
-      ...(decided.needs ? { needs: new Map([...decided.needs].filter(([need]) => read(`resources.${need}`))) } : {}),
+      ...(decided.needs ? { needs: new Map([...decided.needs].filter(([need]) => read(`needs.${need}`))) } : {}),
     };
   };
 }
@@ -743,6 +744,15 @@ export function narrowingOfReads(narrowing: InputNarrowing, reads: InputReads): 
 export function valueInAt(
   choices: ChoiceReading,
   witness: World,
-): (holder: ResourceManifest, source: string) => { value: unknown } | undefined {
+): (holder: ResourceManifest, source: string) => ReadValue {
   return (holder, source) => choices.valueIn(holder, source, witness.assignment);
+}
+
+/** What a read a template body makes of its module's inputs or needs finds at a
+ *  witness, as {@link valueInAt} reads an expression. */
+export function readValueInAt(
+  choices: ChoiceReading,
+  witness: World,
+): (runner: ResourceManifest, read: ModuleRead) => ReadValue | undefined {
+  return (runner, read) => choices.readValueIn(runner, read, witness.assignment);
 }

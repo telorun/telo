@@ -32,7 +32,7 @@ import { EvaluationContext, servingHolder, type StartedFrom } from "./evaluation
 import type { DispatchCaller } from "./failure-location.js";
 import { startBootEntries } from "./boot-entries.js";
 import { ModuleFunctionTable, splitQualifiedCall } from "./module-functions.js";
-import type { NeedFulfilment } from "./need-fulfilment.js";
+import { isNeedFulfilment, type NeedFulfilment } from "./need-fulfilment.js";
 import { Holder } from "./holder.js";
 import { moduleScopeId } from "./module-scope-id.js";
 import { builtFor } from "./runtime-reads.js";
@@ -100,10 +100,10 @@ export class KindNotExportedError extends Error {
 
 /**
  * Persistent, module-scoped context. Reserved CEL namespaces:
- * variables, secrets, resources, ports (Application-only).
+ * variables, secrets, needs, resources, ports (Application-only).
  *
  * Unlike the base EvaluationContext, ModuleContext is stateful and mutable:
- * variables/secrets/resources accumulate during multi-pass initialization and
+ * variables/secrets/needs/resources accumulate during multi-pass initialization and
  * the context record is rebuilt on each mutation. Import aliases are tracked
  * here for alias-prefixed kind resolution (e.g. MyImport.Http.Route).
  *
@@ -114,6 +114,8 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
   private _variables: Record<string, unknown>;
   private _secrets: Record<string, unknown>;
   private _resources: Record<string, unknown>;
+  /** The module's own needs, each its fulfilment's fields or null. */
+  private _needs: Record<string, unknown> = {};
   /** Resolved inbound ports (`ports.<name>` → integer). Application-only:
    *  populated on the root context from the Application's `ports` block;
    *  imported child modules keep this empty. */
@@ -264,6 +266,10 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
 
   get secrets(): Record<string, unknown> {
     return this._secrets;
+  }
+
+  get needs(): Record<string, unknown> {
+    return this._needs;
   }
 
   get resources(): Record<string, unknown> {
@@ -742,7 +748,7 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
 
   /**
    * Evaluate a function body with its parameters and nothing else in scope — no
-   * `variables`, `secrets`, `resources`, `ports`, `module`, `steps` or
+   * `variables`, `secrets`, `needs`, `resources`, `ports`, `module`, `steps` or
    * `request` — plus this module's dispatch table, which is how the body reaches
    * the functions its module can call. A body depending on its arguments alone
    * is what lets it be typed from its signature and rebuilt precisely by its call
@@ -917,16 +923,31 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
     return {
       variables: this._variables,
       secrets,
+      needs: this.maskedNeeds(),
       resources: this._resources,
       ports: this._ports,
       module: this._module,
     };
   }
 
+  /** `needs` with each sensitive field masked as a secret is. */
+  private maskedNeeds(): Record<string, unknown> {
+    return Object.fromEntries(
+      Object.entries(this._needs).map(([name, fields]) => {
+        const bound = this.resourceInstances.get(name)?.instance;
+        if (!isNeedFulfilment(bound)) return [name, fields];
+        const masked = { ...bound.fields };
+        for (const field of bound.sensitiveFields) if (field in masked) masked[field] = "[secret]";
+        return [name, masked];
+      }),
+    );
+  }
+
   private _rebuildContext(): void {
     const contextOver = (resources: Record<string, unknown>): Record<string, unknown> => ({
       variables: this._variables,
       secrets: this._secrets,
+      needs: this._needs,
       resources,
       ports: this._ports,
       module: this._module,
@@ -986,12 +1007,11 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
   /**
    * Bind a need this module declares to the fulfilment that satisfies it, or —
    * for an optional need nothing supplies, or one the running configuration
-   * does not require (`unrequired`) — to nothing, so `resources.<need>` reads
-   * `null`.
+   * does not require (`unrequired`) — to nothing, so `needs.<need>` reads `null`.
    *
    * Borrowed, never owned: a fulfilment belongs to whoever supplied it, so this
    * context never tears it down. Its reading is its fields, fixed once it
-   * exists, so it is published here directly rather than mirrored. Returns the
+   * exists, so it is set here directly rather than mirrored. Returns the
    * inverse, for the reason {@link adoptBorrowedResource} does.
    */
   bindNeed(
@@ -1003,27 +1023,38 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
     if (binding === null) {
       this.absentNeeds.add(name);
       if (unrequired) this.unrequiredNeeds.add(name);
-      this._resources = { ...this._resources, [name]: null };
-      this._rebuildContext();
+      this.setNeed(name, null);
       return () => {
         this.boundNeeds.delete(name);
         this.absentNeeds.delete(name);
         this.unrequiredNeeds.delete(name);
-        this.clearPublishedReading(name);
+        this.clearNeed(name);
       };
     }
     this.resourceInstances.set(name, { resource: binding.manifest, instance: binding.fulfilment });
     this.borrowedResources.add(name);
     this.declaredManifests.set(name, binding.manifest);
     this.addRedactedValues(binding.fulfilment.sensitiveValues);
-    this.setResource(name, binding.fulfilment.snapshot());
+    this.setNeed(name, binding.fulfilment.snapshot());
     return () => {
       this.boundNeeds.delete(name);
       this.borrowedResources.delete(name);
       this.resourceInstances.delete(name);
       this.declaredManifests.delete(name);
-      this.clearPublishedReading(name);
+      this.clearNeed(name);
     };
+  }
+
+  private setNeed(name: string, fields: Record<string, unknown> | null): void {
+    this._needs = { ...this._needs, [name]: fields };
+    this._rebuildContext();
+  }
+
+  private clearNeed(name: string): void {
+    const next = { ...this._needs };
+    delete next[name];
+    this._needs = next;
+    this._rebuildContext();
   }
 
   /** Whether `name` is a need of this module — its place in the need table is

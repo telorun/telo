@@ -8,6 +8,7 @@
 export const KERNEL_ROOTS: readonly string[] = [
   "variables",
   "secrets",
+  "needs",
   "resources",
   "ports",
   "request",

@@ -1,0 +1,30 @@
+# The body reads the needs of the module defining it, and its own entry named
+# like one under `resources`.
+kind: Telo.Library
+metadata: { name: NeedsRootBody, version: 1.0.0, description: Fixture library whose template body reads its module's needs. }
+needs:
+  store: { kind: Self.Access, optional: true }
+  cache: { kind: Self.Access, optional: true }
+exports: { kinds: [Report, Access] }
+---
+kind: Telo.NeedType
+metadata: { name: Access, description: Where a store is reached. }
+fields: { url: { type: string } }
+required: [url]
+---
+kind: Telo.Definition
+metadata: { name: Report }
+extends: Telo.Operation
+schema: { type: object, additionalProperties: false }
+resources:
+  - { kind: Self.Access, metadata: { name: store }, fields: { url: "store://entry" } }
+  - kind: Telo.Value
+    metadata: { name: main }
+    value:
+      entry: !cel "resources.store.url"
+      store: !if
+        if: !cel "needs.store != null"
+        then: !cel "needs.store.url"
+        else: none
+      cache: !cel "needs.cache == null ? 'none' : needs.cache.url"
+invoke: !ref main

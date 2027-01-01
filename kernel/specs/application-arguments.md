@@ -184,11 +184,14 @@ is created. A need the configuration does not require, with nothing set, is boun
 nothing; one set only in part is still `ERR_NEED_PARTIALLY_SUPPLIED`.
 
 Requiredness is reported as `requiredWhen`: a list of partial assignments keyed by
-dimension path (`variables.<name>`, `secrets.<name>[.<member>]`, `resources.<need path>`),
+dimension path (`variables.<name>`, `secrets.<name>[.<member>]`, `needs.<need path>`, or
+`resources.<input>` for a library's optional resource input),
 present only when some but not every configuration requires the entry — `telo module
 manifest --json` gives one per Application input beside its `required`, with the
 `dimensions` its keys name (`{ key, values, env }`, `env` the environment variables the
-value is read from), and `telo needs report` one per need.
+value is read from), and `telo needs report` one per need. A dimension key is a label
+compared only with the `dimensions` of its own document; its spelling may differ between telo
+releases.
 
 ## 5. Usage
 

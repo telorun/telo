@@ -183,9 +183,10 @@ export interface TracePayload {
   /** Structured span attributes (e.g. `{ method, path }`) — map to OTel attributes. */
   attributes?: Record<string, unknown>;
   /** On a trace's *root* span: a redacted snapshot of the CEL root scope available
-   *  to the trace — `{ variables, secrets (masked), resources, ports }`. Lets a
-   *  consumer see what data the execution could reference. Wire-encoded like any
-   *  payload value; secret values are masked at the source. */
+   *  to the trace — `{ variables, secrets (masked), needs (sensitive fields
+   *  masked), resources, ports, module }`. Lets a consumer see what data the
+   *  execution could reference. Wire-encoded like any payload value; secret
+   *  values are masked at the source. */
   context?: Record<string, unknown>;
 }
 

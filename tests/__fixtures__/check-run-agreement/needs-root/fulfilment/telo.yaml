@@ -1,0 +1,13 @@
+# A need replaced by a fulfilment this module writes: its readers move to `resources`.
+kind: Telo.Application
+metadata: { name: NeedsRootFulfilment, version: 1.0.0 }
+imports: { Mailer: { source: ../mailer, variables: { linked: true, baseUrl: !cel "string(needs.store.path)" } } }
+targets: [!ref reader]
+---
+kind: Telo.DurableDirectory
+metadata: { name: store }
+fields: { path: /srv/store }
+---
+kind: Telo.Value
+metadata: { name: reader }
+value: !cel "string(needs.store.path)"

@@ -37,6 +37,7 @@ import {
   describeClauses,
   needDimensionKey,
   PRESENT,
+  resourceInputDimension,
   type Assignment,
   type Dimension,
 } from "./configuration-dimensions.js";
@@ -307,7 +308,7 @@ export class LibraryValues {
     const out = new Map<string, Dimension>();
     for (const entry of writtenImports(manifests)) {
       for (const dimension of this.suppliedBy(entry)?.dimensions.values() ?? []) {
-        if (dimension.input === "resources") continue;
+        if (dimension.input === "needs" || dimension.input === "resources") continue;
         const written = (entry as unknown as Record<string, Record<string, unknown> | undefined>)[dimension.input]?.[dimension.name];
         for (const { input, name } of inputChains(written)) {
           const key = dimension.projection === "member" ? `${input}.${name}.${dimension.member}` : `${input}.${name}`;
@@ -460,7 +461,7 @@ const NO_TRAIL: ProjectionTrail = new Map();
 
 /** Where a library holds `value`, given that the input typing it is supplied. */
 function whereSupplied({ space, dimensions }: LibraryConfigurations, { condition, crossing }: OwnValue): Condition {
-  const key = needDimensionKey([crossing.input]);
+  const { key } = resourceInputDimension(crossing.input);
   return dimensions.has(key) ? space.restrict(condition, { [key]: PRESENT }) : condition;
 }
 
@@ -663,10 +664,12 @@ function importMeaning(
   blockOf: (block: string) => unknown,
   keys: ReadonlySet<string>,
 ): TranslationMeaning | undefined {
-  if (dimension.input !== "resources") return suppliedInputMeaning(dimension, blockOf(dimension.input), keys);
+  if (dimension.input === "resources") {
+    return inputs.has(dimension.name) ? { fact: Object.hasOwn(readSuppliedResources(entry), dimension.name) ? PRESENT : ABSENT } : undefined;
+  }
+  if (dimension.input !== "needs") return suppliedInputMeaning(dimension, blockOf(dimension.input), keys);
   const [name, ...below] = dimension.needPath ?? [];
   if (name === undefined || below.length > 0) return undefined;
-  if (inputs.has(name)) return { fact: Object.hasOwn(readSuppliedResources(entry), name) ? PRESENT : ABSENT };
   const needs = blockOf("needs");
   const written = needs && typeof needs === "object" ? (needs as Record<string, unknown>)[name] : undefined;
   if (written === undefined) return undefined;

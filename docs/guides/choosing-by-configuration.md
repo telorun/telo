@@ -35,7 +35,7 @@ variables:
     default: /var/lib/notes/notes.db
 --- !if
 metadata: { name: db }
-if: !cel "resources.databaseAccess != null"
+if: !cel "needs.databaseAccess != null"
 then:
   kind: Postgres.Connection
   access: !ref databaseAccess
@@ -98,10 +98,10 @@ closed domain — these are the **dimensions**:
 |---|---|---|
 | The whole value of a `variables:` entry declared `enum`, `const` or `type: boolean` | `variables.dialect` | the listed values |
 | A member a value type's argument closes | `secrets.databaseUrl.scheme`, where the entry is `x-telo-type: { name: Telo.Url, scheme: { enum: [postgres, sqlite] } }` | the listed values |
-| Presence | `secrets.openaiApiKey != null`, `resources.databaseAccess != null` | `present`, `absent` |
+| Presence | `secrets.openaiApiKey != null`, `needs.databaseAccess != null` | `present`, `absent` |
 
 A dimension is keyed by the path it is read at — `variables.dialect`,
-`secrets.databaseUrl.scheme`, `resources.databaseAccess` — and that key is what
+`secrets.databaseUrl.scheme`, `needs.databaseAccess` — and that key is what
 `telo check`, the editor and `telo needs report` use.
 
 Anything else is `BRANCH_UNDECIDABLE`: another member of the URL (`.host`), an
@@ -126,9 +126,19 @@ application, exactly as one written outside a body: `variables.verbose` is one
 dimension whoever reads it, a body finding under it is labelled by it, `within`
 accepts it, an input read only in the branch it chooses is required only where
 that branch is taken, and the studio's picker lists it. A library's body reads
-its input through the import's binding: a literal fixes it, a bare
-`variables.<name>` makes it the importer's dimension, and with any other
-expression the body is checked for every value the choice can take.
+its inputs and needs through the import reaching it, as a choice in a
+declaration the library exports does: a literal (`url: "sqlite://local/app.db"`)
+fixes the choice for that import, a bare chain such as `variables.<name>` makes it
+the importer's dimension, and an expression over values decided before boot is
+evaluated in each configuration. A binding nothing decides before boot, such as
+`url: !interpolate "postgres://${{ variables.host }}/orders"`, is refused only where
+a choice needs it: `BRANCH_UNDECIDABLE` at the import, once, in the configurations
+where a choice some instance reaches depends on `needs.db.url.scheme`. A condition
+that is settled without it — `self.report && needs.db.url.scheme == 'postgres'`
+with `report: false`, in either order — is decided, a choice inside a branch not
+taken is not read, and a kind nothing instantiates asks for nothing. The library's
+own check, which sees no import, judges the body for every value the choice can
+take.
 
 ## Absence
 

@@ -162,7 +162,7 @@ export function moduleNamesEnvironment(
  *    reads), else the declaring module's block — the manifest's own when it
  *    is a module doc, else its `moduleGlobals` stamp, else
  *    `rootModuleManifest`'s; `map` (dyn) when none declares one.
- *  - `resources`: the context's record of readings, else `map`.
+ *  - `needs` / `resources`: the context's record of readings, else `map`.
  *  - `ports` / `module`: from the module doc.
  *  - every other name the context declares, `steps` as its closed record.
  *
@@ -231,8 +231,10 @@ export function buildTypedCelEnvironment(
     env.registerVariable("ports", "map");
   }
 
-  if (isSchemaNode(context.resources)) registerBinding(env, "resources", context.resources);
-  else env.registerVariable("resources", "map");
+  for (const name of ["needs", "resources"] as const) {
+    if (isSchemaNode(context[name])) registerBinding(env, name, context[name]);
+    else env.registerVariable(name, "map");
+  }
 
   // `module` — the declaring module's own `metadata`, so a manifest reads its
   // version instead of restating it. A resource forwarded from an imported
@@ -266,7 +268,7 @@ export function buildTypedCelEnvironment(
 
 /** The globals registered from the module above, never from the context's
  *  own copy of them. */
-const KERNEL_GLOBALS_REGISTERED: ReadonlySet<string> = new Set(["variables", "secrets", "ports", "resources", "module"]);
+const KERNEL_GLOBALS_REGISTERED: ReadonlySet<string> = new Set(["variables", "secrets", "needs", "ports", "resources", "module"]);
 
 const isSchemaNode = (value: unknown): value is Record<string, any> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
@@ -343,6 +345,10 @@ function registerConfigNamespace(
   env.registerVariable(name, "map");
 }
 
+/** Why an import's inputs read no resource, and the way around it. */
+const IMPORT_INPUT_REASON = "an import's variables and secrets are configuration, evaluated before any resource exists";
+export const IMPORT_INPUT_REPAIR = "pass the value through a variable of the importing module";
+
 /** The bindings an import's `variables:` / `secrets:` withhold, as a context schema:
  *  those inputs are configuration, evaluated before any resource exists. `ports` is
  *  withheld only where the importing module declares none — an Application's ports
@@ -355,10 +361,7 @@ export function importInputWithheld(importer: unknown): { schema: Record<string,
       properties: Object.fromEntries(
         names.map((name) => [
           name,
-          {
-            [CONTEXT_WITHHELD]:
-              "an import's variables and secrets are configuration, evaluated before any resource exists; pass the value through a variable of the importing module",
-          },
+          { [CONTEXT_WITHHELD]: `${IMPORT_INPUT_REASON}; ${IMPORT_INPUT_REPAIR}` },
         ]),
       ),
     },
@@ -369,18 +372,22 @@ export function importInputWithheld(importer: unknown): { schema: Record<string,
 /** CEL environment for the `variables:`/`secrets:` expressions on a `Telo.Import`.
  *
  *  Import inputs are a config-only contract: their expressions are evaluated
- *  against the IMPORTING module's `variables`/`secrets`, never the import's own
- *  values map nor the imported child's. An Application's `ports` are typed as
+ *  against the IMPORTING module's `variables`/`secrets`/`needs`, never the
+ *  import's own values map nor the imported child's. `needs` is the module's
+ *  record as the site reads it, open without one. An Application's `ports` are typed as
  *  its CEL scope types them; `resources`, and `ports` of a module declaring none,
  *  are withheld bindings ({@link importInputWithheld}): typed `dyn`, every read
  *  refused by the withheld-read check alone. */
 export function buildImportInputCelEnvironment(
   baseEnv: CelEnvironment,
   moduleManifest: ResourceManifest | undefined,
+  needs: Record<string, any> | undefined,
   resolver?: SchemaTypeResolver,
 ): CelEnvironment {
   const env = baseEnv.clone({ resolveSchemaType: resolver ?? celSchemaResolver(baseEnv, undefined) });
   const mod = moduleManifest as Record<string, unknown> | undefined;
+  if (needs) registerBinding(env, "needs", needs);
+  else env.registerVariable("needs", "map");
   registerConfigNamespace(env, moduleInputBlock(mod, "variables"), "variables");
   registerConfigNamespace(env, moduleInputBlock(mod, "secrets"), "secrets");
   const ports = readApplicationPorts(mod);

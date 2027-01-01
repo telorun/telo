@@ -35,7 +35,7 @@ targets:
   - name: openDashboard
     invoke: !ref openUrl
     inputs:
-      url: !interpolate "${{ resources.site != null ? resources.site.url : resources.server.status.localUrl }}/sales-overview"
+      url: !interpolate "${{ needs.site != null ? needs.site.url : resources.server.status.localUrl }}/sales-overview"
 ports:
   http: { env: PORT, protocol: http, default: 8080 }
   mailbox: { env: MAILBOX_PORT, protocol: http, default: 8081 }

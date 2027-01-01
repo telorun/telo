@@ -492,7 +492,7 @@ A library's inputs are its public contract. Give each a `type`, a
   `needs: { databaseAccess: { kind: Fx.DatabaseAccess, version?, features?, optional?, parameters? } }` — a stated `version` / `features` must reach a reference slot that `observes` it (`NEED_CONSTRAINT_UNVERIFIED`).
   Prefer a need over `variables` / `secrets` here: it is typed, an importer that does not use it writes nothing, and a sensitive
   field is redacted wherever it reaches. Inside, read it by field —
-  `resources.databaseAccess.url` — or hand it whole to a slot taking its need
+  `needs.databaseAccess.url` — or hand it whole to a slot taking its need
   type (`!ref databaseAccess`). The importer
   supplies it whole (`needs: { databaseAccess: !ref <its own need or
   fulfilment> }`) or field by field (`needs: { databaseAccess: { url: … } }`);
@@ -509,7 +509,7 @@ A library's inputs are its public contract. Give each a `type`, a
   own, naming a port, and forwards it whole — anything else is
   `NEED_ROOT_SUPPLY_REQUIRED`. A library that keeps files across restarts
   declares a `Telo.DurableDirectory` need (`size`, `access`) and reads it as
-  `resources.<need>.path` — never a data directory as a variable; one
+  `needs.<name>.path` — never a data directory as a variable; one
   directory forwarded to two needs is `NEED_DIRECTORY_FORWARDED_TWICE`. Never name a router like a need: they share one
   namespace.
 - **`lifecycle`** — `isolated` (the default) gives every import declaration

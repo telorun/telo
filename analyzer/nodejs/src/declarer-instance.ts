@@ -96,7 +96,11 @@ export function declarerAtInstance(
   const module = (declarer.metadata as { module?: unknown } | undefined)?.module;
   if (typeof module !== "string" || rootModules.has(module) || importPathOf(declarer) !== undefined) return declarer;
   const path = instanceThroughKind(subject, module, aliases, aliasesByModule);
-  if (path === undefined) return declarer;
+  return path === undefined ? declarer : readAt(declarer, path);
+}
+
+/** `declarer` stamped with the instance at `path`, one object per instance. */
+function readAt(declarer: ResourceManifest, path: readonly string[]): ResourceManifest {
   let byPath = atInstance.get(declarer);
   if (!byPath) atInstance.set(declarer, (byPath = new Map()));
   const key = path.join("/");
@@ -172,6 +176,31 @@ export function* kindDocumentsAlong(
     yield { definition, document, standing };
     kind = (document as { extends?: unknown }).extends;
   }
+}
+
+/**
+ * `definition`, one `subject` is of — its kind, or a parent along `extends` —
+ * as read in the instance of its module the written names lead to, like
+ * {@link declarerAtInstance}: through the alias each `kind:` and `extends:` is
+ * written with, so a library two imports reach, or a kind another re-exports,
+ * is told apart.
+ */
+export function definitionAtInstance(
+  definition: ResourceManifest,
+  subject: ResourceManifest,
+  rootModules: ReadonlySet<string>,
+  defs: Parameters<typeof kindDocumentsAlong>[2],
+  tables: ImportTables,
+): ResourceManifest {
+  const moduleOf = (m: ResourceManifest) => (m.metadata as { module?: string } | undefined)?.module;
+  const declaring = moduleOf(definition);
+  if (declaring === undefined || rootModules.has(declaring) || importPathOf(definition) !== undefined) return definition;
+  const module = moduleOf(subject);
+  const own = module === undefined || rootModules.has(module);
+  for (const along of kindDocumentsAlong(subject, { module, path: importPathOf(subject) ?? (own ? [] : undefined) }, defs, tables)) {
+    if ((along.definition as unknown) === definition) return along.standing.path ? readAt(definition, along.standing.path) : definition;
+  }
+  return definition;
 }
 
 /** Where the module declaring the named shape `typeName`, reached through

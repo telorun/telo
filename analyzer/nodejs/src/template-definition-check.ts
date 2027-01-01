@@ -10,8 +10,8 @@
  *    the schema closes there — an `enum` / `const` / boolean at a `self.` path,
  *    at a binding's element (`each.value.mode`), past a reference into the
  *    referenced kind's own schema;
- *  - a module input read is the application's own configuration dimension of
- *    it (`ChoiceReading.inputRead`), never the definition's: every way of
+ *  - a read of a module input or a need is the application's own configuration
+ *    dimension of it (`ChoiceReading.inputRead`), never the definition's: every way of
  *    deciding the body reads it at the configuration's value;
  *  - every other read a consumer can decide (an open `self.` path, a binding's
  *    `key` / `index`, a module call) makes its leaf of the condition an ATOM,
@@ -20,7 +20,8 @@
  *    open selector is one atom ranging over the case keys of every switch on
  *    that selector, and "another value";
  *  - a read no consumer can decide (`request`, `inputs`, `steps`, `ports`, a
- *    resource's published state) is `BRANCH_UNDECIDABLE` at the template.
+ *    resource's published state) is `BRANCH_UNDECIDABLE` at the template, and so
+ *    is a need read under `resources` where no entry of the body has its name.
  *
  * The body is read ONCE, lifted over those dimensions (`lift`): each choice an
  * option per branch under the condition it is taken in, each repeat one
@@ -59,7 +60,6 @@ import {
   declarationBranchProblem,
   describeBranch,
   evaluate,
-  readChoices,
   staticTypeProblem,
   valueTypeProblem,
   type ChoiceReading,
@@ -79,6 +79,7 @@ import { findBindingSites } from "./cel-bindings.js";
 import { checkName, CEL_RESERVED_WORDS } from "./identifier-name.js";
 import { buildKernelGlobalsIndex, mergeKernelGlobalsIntoContext } from "./kernel-globals.js";
 import { isModuleKind } from "./module-kinds.js";
+import { needReadingsOf } from "./need-readings.js";
 import { bodyResourcesFor } from "./template-body-resources.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
 import { moduleCallNamesByModule, moduleCallNamesOf } from "./module-call-names.js";
@@ -132,6 +133,7 @@ const RESERVED_GLOBALS = new Set([
   "self",
   "variables",
   "secrets",
+  "needs",
   "ports",
   "module",
   "resources",
@@ -248,9 +250,10 @@ export interface TemplateDefinitionInputs {
   readonly registry: DefinitionRegistry;
   readonly aliases: AliasResolver;
   readonly aliasesByModule: Map<string, AliasResolver>;
-  /** The configuration reading a body choice's module input is read through;
-   *  without one, `manifests`' own. */
-  readonly choices?: ChoiceReading;
+  /** The configuration reading a body choice's module input or need is read
+   *  through, in the scope `registry` belongs to: a need's fields are its
+   *  type's. */
+  readonly choices: ChoiceReading;
   /** The modules whose definitions are the analysis's own to report, as
    *  {@link isEntryOwned} reads them; without it, those whose module document
    *  `manifests` holds. */
@@ -313,8 +316,7 @@ interface Choice {
 /** Read every template definition `inputs.manifests` holds. */
 export function readTemplateDefinitions(inputs: TemplateDefinitionInputs): TemplateDefinitions {
   const { manifests, reading, registry, aliases, aliasesByModule } = inputs;
-  const inputReading =
-    inputs.choices ?? readChoices(manifests.filter((m) => !isExpansionSentinel(m)), manifests.filter(isExpansionSentinel));
+  const inputReading = inputs.choices;
   const diagnostics: AnalysisDiagnostic[] = [];
   const refused: { holder: ResourceManifest; path: string }[] = [];
   const rootModules = new Set<string>();
@@ -330,6 +332,8 @@ export function readTemplateDefinitions(inputs: TemplateDefinitionInputs): Templ
     undefined,
     undefined,
     bodyResourcesFor(registry, aliases, { aliasesByModule, rootModules }),
+    undefined,
+    needReadingsOf(registry, aliases, { aliasesByModule, rootModules }),
   );
   const callNames = moduleCallNamesByModule(manifests);
 
@@ -429,6 +433,7 @@ export function readTemplateDefinitions(inputs: TemplateDefinitionInputs): Templ
     ) as Record<string, any> | undefined;
     const moduleMetadata = (moduleDoc?.metadata ?? {}) as Record<string, unknown>;
 
+    let bodyNames: Set<string> | undefined;
     const live = sites.filter((site) => site.refusal === undefined);
     const positions = new Map<unknown, ExpansionSite>(live.map((site) => [site.value, site]));
     const keysOf = (site: ExpansionSite) => parseKeys(site.path);
@@ -1189,8 +1194,8 @@ export function readTemplateDefinitions(inputs: TemplateDefinitionInputs): Templ
       }
       // A read no consumer can decide is the one report: typing it against a
       // context that holds no such name would only say it is undefined.
-      const openReads = classify(source, inScope).undecidable;
-      if (openReads.length > 0) {
+      const openReads = classify(source, inScope);
+      if (openReads.undecidable.length > 0 || openReads.misread.length > 0) {
         undecidable(at, label, what, openReads);
         return standIn();
       }
@@ -1206,10 +1211,6 @@ export function readTemplateDefinitions(inputs: TemplateDefinitionInputs): Templ
 
       if (tag === "switch") {
         const reads = classify(source, inScope);
-        if (reads.undecidable.length > 0) {
-          undecidable(at, label, what, reads.undecidable);
-          return standIn();
-        }
         const cases = Object.keys(((sentinel as Record<string, unknown>).cases as Record<string, unknown>) ?? {});
         if (reads.open) {
           const key = canonicalSource(source) ?? source.trim();
@@ -1258,15 +1259,9 @@ export function readTemplateDefinitions(inputs: TemplateDefinitionInputs): Templ
       if ("parseError" in shaped) return standIn();
       const leaves = leavesOf(shaped.shape);
       const leafReads = new Map<string, ReturnType<typeof classify>>();
-      const undecidableReads: string[] = [];
       for (const leaf of leaves) {
         const reads = classify(leaf.source, inScope);
         leafReads.set(leaf.source, reads);
-        undecidableReads.push(...reads.undecidable);
-      }
-      if (undecidableReads.length > 0) {
-        undecidable(at, label, what, undecidableReads);
-        return standIn();
       }
       const keysRead = new Set<string>();
       for (const leaf of leaves) {
@@ -1305,24 +1300,51 @@ export function readTemplateDefinitions(inputs: TemplateDefinitionInputs): Templ
       };
     }
 
-    function undecidable(at: (string | number)[], label: string, what: string, reads: readonly string[]): void {
+    /** The names the body's own entries and families take under `resources`. */
+    function entryNames(): ReadonlySet<string> {
+      if (bodyNames) return bodyNames;
+      bodyNames = new Set();
+      const entries = (definition as { resources?: unknown }).resources;
+      for (const entry of Array.isArray(entries) ? entries : []) {
+        const name = (entry as { metadata?: { name?: unknown } } | null)?.metadata?.name;
+        if (typeof name === "string") bodyNames.add(name);
+      }
+      for (const loop of familyLoops()) if (loop.chain.length === 1 && typeof loop.name === "string") bodyNames.add(loop.name);
+      return bodyNames;
+    }
+
+    function undecidable(
+      at: (string | number)[],
+      label: string,
+      what: string,
+      reads: Pick<ReturnType<typeof classify>, "undecidable" | "misread">,
+    ): void {
       refuse(at.slice(0, -1));
+      const open = [...new Set(reads.undecidable)].map((r) => `'${r}'`).join(", ");
+      const why = [
+        ...(open ? [`it reads ${open}, which no consumer's manifest can decide`] : []),
+        ...[...new Set(reads.misread)].map((misread) => `it reads ${misread}`),
+      ];
       report("BRANCH_UNDECIDABLE", at,
-        `The ${what} of ${label} is decided when an instance is created, before it runs, but it reads ` +
-          `${[...new Set(reads)].map((r) => `'${r}'`).join(", ")}, which no consumer's manifest can decide. ` +
+        `The ${what} of ${label} is decided when an instance is created, before it runs, but ${why.join("; ")}. ` +
           `A template's choice reads 'self', a loop's binding, a declaration a reference names, ` +
-          `'module.<field>' or the module's own inputs.`);
+          `'module.<field>' or the module's own inputs and needs.`);
     }
 
     /** What an expression's reads are: dimensions, open reads a consumer can
-     *  decide, and reads no consumer can. */
+     *  decide, reads no consumer can, and reads of a need under `resources`. */
     function classify(
       source: string,
       inScope: readonly LoopBinding[],
-    ): { dimensions: TemplateDimension[]; open: boolean; undecidable: string[] } {
+    ): { dimensions: TemplateDimension[]; open: boolean; undecidable: string[]; misread: string[] } {
       const expression = readDecisionExpression(source);
-      const out = { dimensions: [] as TemplateDimension[], open: false, undecidable: [] as string[] };
+      const out = { dimensions: [] as TemplateDimension[], open: false, undecidable: [] as string[], misread: [] as string[] };
       for (const read of expression.reads) {
+        const misread = inputReading.misreadNeed(definition, read, entryNames());
+        if (misread !== undefined) {
+          out.misread.push(misread);
+          continue;
+        }
         if (read.class === "module") {
           out.dimensions.push({ key: read.chain, values: [moduleMetadata[read.field]], kind: "closed" });
           continue;

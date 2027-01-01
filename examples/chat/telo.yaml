@@ -51,7 +51,7 @@ targets:
   - name: openChat
     invoke: !ref openChat
     inputs:
-      url: !cel "resources.site != null ? resources.site.url : resources.server.status.localUrl"
+      url: !cel "needs.site != null ? needs.site.url : resources.server.status.localUrl"
 ports: { http: { env: PORT, protocol: http, default: 8080 } }
 needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 variables:

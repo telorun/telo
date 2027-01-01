@@ -1,0 +1,4 @@
+units:
+  apps/hub: Added
+body: "Breaking: the authoring guides write a need read as `needs.<name>`, not
+  `resources.<name>`, as the telo that refuses the old spelling requires."

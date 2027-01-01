@@ -273,8 +273,11 @@ function mismatches(loaded: Loaded): string[] {
     for (const place of placesNoEntryHolds(d.message, loaded.manifests)) out.push(`${at}: writes ${place}, which the body entry it names does not hold`);
     if (declaration === undefined) continue;
     const recorded = new Set((texts ?? []).map((t) => t.carried));
+    // A chain of the very expression reported is its CEL echoed, even where it also spells a
+    // place of the declaration (`needs.site`, `variables.x`).
+    const reported = typeof path === "string" ? expressionText(valueAt(declaration, parseKeys(path))) : "";
     for (const place of writtenPlaces(d.message.split(BODY_ENTRY)[0]!, declaration)) {
-      if (!recorded.has(place)) out.push(`${at}: writes ${place} with no recorded quote`);
+      if (!recorded.has(place) && !reported.includes(place)) out.push(`${at}: writes ${place} with no recorded quote`);
     }
   }
   return out;

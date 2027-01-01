@@ -71,11 +71,11 @@ describe("input requirements", () => {
     expect(await requirements("needs/presence.yaml")).toEqual({
       "variables.expected": "never",
       "needs.a": "never",
-      "needs.b": [{ "resources.a": "absent" }],
+      "needs.b": [{ "needs.a": "absent" }],
     });
     expect(await requirements("needs/database.yaml")).toEqual({
       "needs.databaseAccess": "never",
-      "needs.data": [{ "resources.databaseAccess": "absent" }],
+      "needs.data": [{ "needs.databaseAccess": "absent" }],
     });
   });
 
@@ -91,14 +91,14 @@ describe("input requirements", () => {
   it("translate a library's requirement through its import", async () => {
     expect(await requirements("needs/notes-app.yaml")).toEqual({
       "needs.Notes.databaseAccess": "never",
-      "needs.Notes.data": [{ "resources.Notes.databaseAccess": "absent" }],
+      "needs.Notes.data": [{ "needs.Notes.databaseAccess": "absent" }],
     });
   });
 
   it("translate a library's requirement through every import level", async () => {
     expect(await requirements("needs/shelf-app.yaml")).toEqual({
       "needs.Shelf.Notes.databaseAccess": "never",
-      "needs.Shelf.Notes.data": [{ "resources.Shelf.Notes.databaseAccess": "absent" }],
+      "needs.Shelf.Notes.data": [{ "needs.Shelf.Notes.databaseAccess": "absent" }],
     });
   });
 
@@ -148,12 +148,12 @@ describe("the dimensions a requirement is decided over", () => {
   it("name the environment variables each one is read from", async () => {
     const { derived, root, table } = await derive("needs/database.yaml");
     expect(requirementDimensions(derived, root, table.environment)).toEqual([
-      { key: "resources.databaseAccess", values: ["present", "absent"], env: ["DATABASE_URL"] },
+      { key: "needs.databaseAccess", values: ["present", "absent"], env: ["DATABASE_URL"] },
     ]);
     const library = await derive("needs/notes-app.yaml");
     expect(requirementDimensions(library.derived, library.root, library.table.environment)).toEqual([
       {
-        key: "resources.Notes.databaseAccess",
+        key: "needs.Notes.databaseAccess",
         values: ["present", "absent"],
         env: ["TELO_NEED_NOTES__DATABASE_ACCESS__URL"],
       },

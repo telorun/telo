@@ -1,0 +1,12 @@
+kind: Telo.Application
+metadata: { name: SuppliedNeedComputedPrivate, version: 1.0.0 }
+variables: { host: { type: string, env: HOST, default: local } }
+imports:
+  Console: ../../../../modules/console
+  Private:
+    source: ./private
+    needs:
+      db: { url: !interpolate "sqlite://${{ variables.host }}/orders" }
+targets:
+  - { name: dialect, invoke: !ref Private.dialect }
+  - { invoke: { kind: Console.WriteLine }, inputs: { output: !cel "steps.dialect.result.name" } }

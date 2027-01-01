@@ -2,6 +2,9 @@ import { childNodes, type CelCheckDiagnostic, type CelNode, type SchemaDependenc
 import { membersOf } from "@telorun/sdk";
 import { memberReadPath, plainDottedChain } from "./analyze.js";
 
+/** A verdict worded, with the chain of the unknown member it refuses. */
+export type WordedVerdict = CelCheckDiagnostic & { readonly unknownMember?: readonly string[] };
+
 /**
  * The engine's verdicts as a site reports them: one finding per member read,
  * worded from the read as written and from the schema node the verdict names.
@@ -12,13 +15,14 @@ import { memberReadPath, plainDottedChain } from "./analyze.js";
  * its whole chain with the members the node declares, unless it is declared
  * absent; a nullable read off a plain chain by the chain and the member read off it; a member
  * read off a stream by the stream and how to read one. Any other verdict, and
- * one whose read or node cannot be named, keeps the engine's own words.
+ * one whose read or node cannot be named, keeps the engine's own words. An
+ * unknown member carries the chain of its read, whichever words say it.
  */
 export function wordedVerdicts(
   source: string,
   ast: CelNode,
   diagnostics: readonly CelCheckDiagnostic[],
-): CelCheckDiagnostic[] {
+): WordedVerdict[] {
   const groups = new Map<string, CelCheckDiagnostic[]>();
   for (const diagnostic of diagnostics) {
     const key = `${diagnostic.code}\0${diagnostic.range[0]}:${diagnostic.range[1]}`;
@@ -29,9 +33,12 @@ export function wordedVerdicts(
   let reads: ReturnType<typeof memberReads> | undefined;
   const selectAt = (range: readonly [number, number]) => (reads ??= memberReads(ast)).selects.get(`${range[0]}:${range[1]}`);
   const indexAt = (range: readonly [number, number]) => (reads ??= memberReads(ast)).indexes.get(`${range[0]}:${range[1]}`);
-  const out: CelCheckDiagnostic[] = [];
+  const keyAt = (range: readonly [number, number]) => (reads ??= memberReads(ast)).keys.get(`${range[0]}:${range[1]}`);
+  const out: WordedVerdict[] = [];
   for (const group of groups.values()) {
     const first = group[0]!;
+    const refused = first.code === "CEL_UNKNOWN_FIELD" ? (selectAt(first.range) ?? keyAt(first.range)) : undefined;
+    const unknownMember = refused && writtenChain(refused);
     const select = first.code === "CEL_TYPE_ERROR" ? undefined : selectAt(first.range);
     const index = first.code === "CEL_NULLABLE_ACCESS" && !select ? indexAt(first.range) : undefined;
     const streamRead = first.code === "CEL_TYPE_ERROR" && isStream(first.schemaNode) ? selectAt(first.range) : undefined;
@@ -44,17 +51,32 @@ export function wordedVerdicts(
             ? streamReadMessage(source, streamRead)
             : undefined;
     if (message !== undefined) {
-      out.push({ ...first, message });
+      out.push({ ...first, message, ...(unknownMember ? { unknownMember } : {}) });
       continue;
     }
     const seen = new Set<string>();
     for (const diagnostic of group) {
       if (seen.has(diagnostic.message)) continue;
       seen.add(diagnostic.message);
-      out.push(diagnostic);
+      out.push(unknownMember ? { ...diagnostic, unknownMember } : diagnostic);
     }
   }
   return out;
+}
+
+/** The root name and the members a read names, optional and literal-indexed
+ *  reads included; undefined where it starts at no root or a member is computed. */
+function writtenChain(node: CelNode): string[] | undefined {
+  if (node.kind === "ident") return [node.name];
+  const member =
+    node.kind === "select"
+      ? node.field
+      : node.kind === "index" && node.index.kind === "literal" && node.index.literal.type === "string"
+        ? node.index.literal.value
+        : undefined;
+  if (member === undefined) return undefined;
+  const parent = writtenChain((node as Extract<CelNode, { kind: "select" | "index" }>).operand);
+  return parent && [...parent, member];
 }
 
 /** `'<chain>' is not defined (available: …)`, the members each branch's node
@@ -135,11 +157,15 @@ function nodeAt(located: SchemaDependency | undefined): Record<string, any> | un
 function memberReads(ast: CelNode) {
   const selects = new Map<string, Extract<CelNode, { kind: "select" }>>();
   const indexes = new Map<string, Extract<CelNode, { kind: "index" }>>();
+  const keys = new Map<string, Extract<CelNode, { kind: "index" }>>();
   const visit = (node: CelNode): void => {
     if (node.kind === "select") selects.set(`${node.fieldRange[0]}:${node.fieldRange[1]}`, node);
-    if (node.kind === "index") indexes.set(`${node.range[0]}:${node.range[1]}`, node);
+    if (node.kind === "index") {
+      indexes.set(`${node.range[0]}:${node.range[1]}`, node);
+      keys.set(`${node.index.range[0]}:${node.index.range[1]}`, node);
+    }
     for (const child of childNodes(node)) visit(child);
   };
   visit(ast);
-  return { selects, indexes };
+  return { selects, indexes, keys };
 }

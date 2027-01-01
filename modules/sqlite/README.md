@@ -31,7 +31,7 @@ inputs:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `file` | `:memory:` or `Telo.HostPath` (`entry: file`) | no | Absolute database file path, usually read from a variable declared `x-telo-type: Telo.HostPath` (which resolves a relative value against the working directory); the parent directory is auto-created. A relative literal is refused (`HOST_PATH_RELATIVE`), and so is a path naming a directory (`HOST_PATH_ENTRY_MISMATCH`) — for a database inside a directory, join it: `resources.data.path.joinPath('app.db')`. Omit, or use `:memory:`, for an in-memory database. |
+| `file` | `:memory:` or `Telo.HostPath` (`entry: file`) | no | Absolute database file path, usually read from a variable declared `x-telo-type: Telo.HostPath` (which resolves a relative value against the working directory); the parent directory is auto-created. A relative literal is refused (`HOST_PATH_RELATIVE`), and so is a path naming a directory (`HOST_PATH_ENTRY_MISMATCH`) — for a database inside a directory, join it: `needs.data.path.joinPath('app.db')`. Omit, or use `:memory:`, for an in-memory database. |
 
 ### Keeping the database in a durable directory
 
@@ -46,7 +46,7 @@ needs:
 ---
 kind: SQLite.Connection
 metadata: { name: db }
-file: !cel "resources.data.path.joinPath('app.db')"
+file: !cel "needs.data.path.joinPath('app.db')"
 ```
 
 Keep the need's `access` at its default, `single-writer`: SQLite relies on its

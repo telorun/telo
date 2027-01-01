@@ -32,7 +32,7 @@ fields:
 kind: Self.Probe
 metadata: { name: reader }
 fields:
-  value: !cel "string(resources.${need}.url)"
+  value: !cel "string(needs.${need}.url)"
 `;
 
 const TEMPLATES = {

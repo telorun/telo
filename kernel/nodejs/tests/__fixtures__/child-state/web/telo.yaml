@@ -1,9 +1,7 @@
 kind: Telo.Application
 metadata: { name: Web, version: 1.0.0 }
-imports:
-  Console: ../../../../../../modules/console
-needs:
-  data: { kind: Telo.DurableDirectory }
+imports: { Console: ../../../../../../modules/console }
+needs: { data: { kind: Telo.DurableDirectory } }
 targets:
   - !ref report
 ---
@@ -13,4 +11,4 @@ steps:
   - name: say
     invoke: { kind: Console.WriteLine }
     inputs:
-      output: !interpolate "data=${{ string(resources.data.path) }}"
+      output: !interpolate "data=${{ string(needs.data.path) }}"

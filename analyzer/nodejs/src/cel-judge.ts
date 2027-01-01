@@ -34,7 +34,7 @@ import { unsuppliedFunctionReason } from "./cel-environment-document.js";
 import type { AliasResolver } from "./alias-resolver.js";
 import { unknownTagMessage } from "./document-tag-refusal.js";
 import { auditFlagsOf, renderChain } from "./callable-flags.js";
-import { buildCelEnvironment, parseCelSource, valueBrandHint } from "./cel-environment.js";
+import { IMPORT_INPUT_REPAIR, buildCelEnvironment, parseCelSource, valueBrandHint } from "./cel-environment.js";
 import { delegatedLoopBindings } from "./delegated-scope.js";
 import { unrunStepReadMessage } from "./step-run-order.js";
 import { chainNodeOf, slotOriginsOf, type SlotOrigin } from "./cel-slot-origin.js";
@@ -43,6 +43,7 @@ import { accessChains, readSourcesOf } from "./cel-access-chains.js";
 import { siteReadsOf, LOCATION_SEPARATOR,
   sourcesAt, type CelScopeResolver, type CelSiteRef, type ReferrerLink, type ReferrerVariant } from "./cel-scope.js";
 import { inheritsAfterCreation } from "./context-undeclared-roots.js";
+import { misplacedReadMessage, withheldResourcesReason } from "./need-hint.js";
 import { withheldMessage, withheldNodes, withheldOnChain, withheldReason, type WithheldNode } from "./context-withheld.js";
 import { reportCelSiteJudgement } from "./cel-site-judgements.js";
 import type { CelOccurrenceFacts } from "./cel-site-solve.js";
@@ -327,8 +328,8 @@ export class CelJudge {
   /**
    * Record what the site being judged reads of other declarations: the bindings
    * its expressions name as they are typed there — whatever derived each — and
-   * what every `resources.<name>` it reads publishes. The module's own inputs
-   * and identity are its document's.
+   * what every `resources.<name>` it reads publishes. The module's own inputs,
+   * needs and identity are its document's.
    */
   private recordSiteReads(
     m: ResourceManifest,
@@ -903,6 +904,11 @@ export class CelJudge {
         return variant && sourcesAt(variant, location)?.some((source) => source.application) ? marked : ownCheckAlone(marked);
       };
       const withheld = regionNames.size > 0 ? withheldNodes(effectiveContext, regionNames) : [];
+      /** `node`, its reason naming each need the expression reads under it. */
+      const namingNeeds = (node: WithheldNode): WithheldNode =>
+        node.location.length === 1 && node.location[0] === "resources"
+          ? { ...node, reason: withheldResourcesReason(node.reason, IMPORT_INPUT_REPAIR, trees, effectiveContext?.properties) }
+          : node;
       if (withheld.length > 0) {
         const reported = new Set<WithheldNode>();
         for (const expression of expressions) {
@@ -926,7 +932,7 @@ export class CelJudge {
                   path,
                   holder.keys,
                 )
-              : { message: `${stem}${withheldMessage(node, withholderOf(variant, node))}` };
+              : { message: `${stem}${withheldMessage(namingNeeds(node), withholderOf(variant, node))}` };
             const refusal: AnalysisDiagnostic = {
               severity: DiagnosticSeverity.Error,
               code: node.location.length === 1 || delegated && node.location[0] === "variables" ? "CEL_UNKNOWN_IDENTIFIER" : "CEL_UNKNOWN_FIELD",
@@ -987,6 +993,13 @@ export class CelJudge {
         }
       }
 
+      /** What an unknown member of `needs` or `resources` is, where the other
+       *  root holds it; an import alias is a name of its own. */
+      const misplacedRead = ([root, name]: readonly [string, string]): string | undefined =>
+        siteModuleNames.has(name)
+          ? undefined
+          : misplacedReadMessage(root, name, effectiveContext?.properties, w.kernelGlobals.forResource(m, path).properties);
+
       let overSelf: ReadonlySet<string> | undefined;
       /** Whether the engine says it with nothing but `self` in scope. */
       const saidOverSelf = ({ code, message }: { readonly code?: string; readonly message: string }): boolean => {
@@ -1029,16 +1042,17 @@ export class CelJudge {
           // `CEL` would misattribute the first one that does. The position is
           // `data.path`, which every host anchors on — quoted in the text it
           // would name a generated path wherever the value was extracted.
+          const misplaced = f.unknownMember?.length === 2 ? misplacedRead(f.unknownMember as [string, string]) : undefined;
           diagnostics.push(placedAlone(f, {
             severity: f.severity === "warning" ? DiagnosticSeverity.Warning : DiagnosticSeverity.Error,
             code: f.code,
             source: SOURCE,
             message:
-              `${messageLead(m, resource.name, engineName)}${f.message}` +
+              `${messageLead(m, resource.name, engineName)}${misplaced ?? f.message}` +
               (f.code === "CEL_TYPE_ERROR" ? valueBrandHint(result.readCheckedTypes) : "") +
               (f.code === "CEL_UNKNOWN_IDENTIFIER" ? environmentHint(w.defs, typedEnv, expressions, siteModuleNames, delegatedTo) : "") +
               (f.code === "CEL_UNKNOWN_IDENTIFIER" ? creationFieldHint(siteRef, expressions, siteModuleNames) : "") +
-              (f.code === "CEL_UNKNOWN_FIELD"
+              (f.code === "CEL_UNKNOWN_FIELD" && !misplaced
                 ? w.scopeMemberClause(m as unknown as ResourceManifest, path, f.message) +
                   ownNameHint(m, path, effectiveContext, expressions, f.message)
                 : ""),

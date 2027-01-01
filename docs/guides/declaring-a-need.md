@@ -38,19 +38,23 @@ needs:
 
 ## Reading a need
 
-Inside the library a need is a declaration like any other resource, in the
-module's one namespace (`DUPLICATE_RESOURCE_NAME`). Its fields are read in CEL:
+A need shares the module's one namespace (`DUPLICATE_RESOURCE_NAME`), and its
+fields are read in CEL under `needs`, as `variables` and `secrets` are read under
+their own blocks:
 
 ```yaml
 kind: Telo.Value
 metadata: { name: describe }
 value:
-  url: !cel "resources.databaseAccess.url"
-  cache: !cel "resources.cache == null ? 'none' : resources.cache.url"
+  url: !cel "needs.databaseAccess.url"
+  cache: !cel "needs.cache == null ? 'none' : needs.cache.url"
 ```
 
-`resources.<need>` is typed from the need type's fields and closed, so a field
-the type does not declare is `CEL_UNKNOWN_FIELD`. An optional need is nullable,
+`needs.<name>` is in scope wherever `variables` is, an import's `variables:` and
+`secrets:` included. It holds the module's own `needs:` entries alone, typed from
+each need type's fields and closed, so a name or a field nobody declares is
+`CEL_UNKNOWN_FIELD`; `resources.<name>` for a need is refused, naming
+`needs.<name>`. An optional need is nullable,
 and reading one unguarded is `CEL_NULLABLE_ACCESS`. A need is never handed to a
 controller as an instance (`ctx.resolveRef` on one is `ERR_REF_UNRESOLVED`): it is
 read by field, or taken whole at a reference slot of a kind that consumes it,
@@ -62,7 +66,7 @@ present.
 
 ## Choosing by whether a need is supplied
 
-An optional need's presence can decide a choice: `!cel "resources.<need> != null"`
+An optional need's presence can decide a choice: `!cel "needs.<name> != null"`
 (or `== null`) in an `!if` condition is a dimension of the configurations the
 application is checked in, `present` or `absent`. Inside the branch that proves it
 present the need is non-null — its fields read with no guard, and a `!ref` to it is
@@ -71,26 +75,28 @@ legal:
 ```yaml
 --- !if
 metadata: { name: store }
-if: !cel "resources.databaseAccess != null"
+if: !cel "needs.databaseAccess != null"
 then:
   kind: Postgres.Connection
   access: !ref databaseAccess
 else:
   kind: SQLite.Connection
-  file: !cel "resources.data.path.joinPath('app.db')"
+  file: !cel "needs.data.path.joinPath('app.db')"
 ```
 
 A member a need type's field binds to a closed argument is a dimension too:
-`!cel "resources.databaseAccess.url.scheme"` where the field's `Telo.Url` declares
+`!cel "needs.databaseAccess.url.scheme"` where the field's `Telo.Url` declares
 `scheme: { enum: [...] }`. Any other member (`…url.host`) is decided only at boot,
 so a condition reading it is `BRANCH_UNDECIDABLE`.
 
-The dimension is keyed by the need's path whoever reads it: `resources.databaseAccess`
-for a module's own need, `resources.Orders.databaseAccess` in an application
+The dimension is keyed by the need's path whoever reads it: `needs.databaseAccess`
+for a module's own need, `needs.Orders.databaseAccess` in an application
 importing the library as `Orders` and leaving the need to its environment — the
-key `telo check`'s labels (`(when resources.Orders.databaseAccess is absent)`),
+key `telo check`'s labels (`(when needs.Orders.databaseAccess is absent)`),
 `Kernel.Starting` and the needs report use. An import supplying the need — a
-fulfilment, or field by field — makes it present in every configuration; one
+fulfilment, or field by field — makes it present in every configuration, with
+every field its type requires, and what it supplies
+[decides the choices reading it](#supplying-a-need-at-the-import); one
 forwarding an optional need of the application whole makes it that need's
 dimension. The kernel reads the need from the environment before it expands the
 documents, so a partial supply is `ERR_NEED_PARTIALLY_SUPPLIED` before anything
@@ -104,7 +110,7 @@ is required in exactly the configurations its fields' reads, its `!ref`s or an
 import forwarding it reach — a library's need where the library's own documents
 reach it, through every import between it and the application — and one no
 configuration reaches is never required. `telo needs report` gives each need's
-`requiredWhen` (`[{ "resources.databaseAccess": "absent" }]`) with the
+`requiredWhen` (`[{ "needs.databaseAccess": "absent" }]`) with the
 `dimensions` it is keyed by, and `telo run <app> --help` says `required when
 DATABASE_URL is unset`.
 
@@ -148,6 +154,18 @@ Every field the type requires must be there (`NEED_SLOT_MISMATCH`) and no other
 (`NEED_FIELD_UNDECLARED`); a literal of the wrong type is `SCHEMA_VIOLATION`, an
 expression of the wrong type `CEL_TYPE_ERROR`.
 
+A field is a binding like any other of the import's. Where a choice the library
+exports, or one in the body of a kind something instantiates, reads a member of it
+(`!switch { switch: !cel "needs.databaseAccess.url.scheme", … }`), a literal
+decides that choice for this import and `!cel "secrets.databaseUrl"` or
+`!cel "needs.main.url"` makes it the importer's own dimension. A computed field
+like the one above is `BRANCH_UNDECIDABLE` at
+`imports.Orders.needs.databaseAccess.url` where such a choice is reached and
+depends on it; where none does — the kind is never instantiated, or a literal
+settles the choice without it — the field may be computed. A choice in a
+declaration the library keeps to itself is decided when the import is created, so
+a computed field serves it.
+
 **Whole** — a `!ref` to a need, or to a fulfilment, of the importer:
 
 ```yaml
@@ -186,9 +204,20 @@ fields:
 ```
 
 Each field is a literal or a startup expression, like any other provider's
-field. It is read the same way a need is (`resources.archiveDatabase.url`) and
-supplies a need whole (`databaseAccess: !ref archiveDatabase`). It cannot be a
-boot target — nothing starts it.
+field. It is a resource, so it is read under `resources`
+(`resources.archiveDatabase.url`), and it supplies a need whole
+(`databaseAccess: !ref archiveDatabase`). It cannot be a boot target — nothing
+starts it.
+
+Replacing a need with a fulfilment of your own changes its reads: they move from
+`needs.<name>` to `resources.<name>`, because the module now creates the value in
+init order. `!ref` uses do not change, and `telo check` refuses each old read at
+its own line. A read in an import's `variables:` or `secrets:` has no
+`resources` spelling, since those are evaluated before any resource exists: pass
+the value through a variable of the importing module, or have the library declare
+a need and supply it with `!ref`. For a value that may be either a need or a
+fulfilment, give the library a `needs:` entry rather than a `variables:` input:
+`!ref` supplies it whichever it is.
 
 ## What nobody supplies
 
@@ -282,7 +311,7 @@ needs:
 ---
 kind: SQLite.Connection
 metadata: { name: db }
-file: !cel "resources.data.path.joinPath('app.db')"
+file: !cel "needs.data.path.joinPath('app.db')"
 ```
 
 `size` is the least the application needs (default `1Gi`) and `access` is

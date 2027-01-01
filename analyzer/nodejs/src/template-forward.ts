@@ -61,6 +61,7 @@ import { finishedFill, schemaDefaults, type SchemaDefaults } from "./schema-defa
 import { schemaIfJudgement, shapeNodeValidator } from "./schema-if-judgement.js";
 import type { NamedShapeLookup } from "./schema-reference.js";
 import { boundReference, isResolvedReference, resolvedReference, type ReferenceBinding, type ResolvedReference } from "./resolved-reference.js";
+import { definitionAtInstance } from "./declarer-instance.js";
 import { importPathOf, importPathThrough } from "./scoped-name-resolver.js";
 import { printedKindFor } from "./kind-spelling.js";
 import { plainSelfPath } from "./template-self-forward.js";
@@ -563,9 +564,9 @@ export function buildTemplateForwardViews(
   scopes: { aliasesByModule: Map<string, AliasResolver>; rootModules: ReadonlySet<string> },
   /** The body a consumer's kind runs, as that consumer expands it — a body
    *  holding an expansion construct; absent, the body as written. */
-  bodyOf?: (consumer: ResourceManifest, runner: ResourceDefinition) => ConsumerBody | undefined,
+  bodyOf?: ForwardViewInput["bodyOf"],
   /** What a holder gives its runner's body: its views' binding. */
-  bindingOf?: (holder: ResourceManifest, runner: ResourceDefinition) => ViewBinding,
+  bindingOf?: ForwardViewInput["bindingOf"],
   /** The named shapes a schema `$ref` names; the registry's when absent. */
   shapes?: NamedShapeLookup,
 ): TemplateForwardViews {
@@ -942,11 +943,12 @@ export interface ForwardViewInput {
   readonly aliases: AliasResolver;
   readonly scopes: { aliasesByModule: Map<string, AliasResolver>; rootModules: ReadonlySet<string> };
   /** The body a consumer's kind runs, as that consumer expands it — a body
-   *  holding an expansion construct; absent, the body as written. */
-  readonly bodyOf?: (consumer: ResourceManifest, runner: ResourceDefinition) => ConsumerBody | undefined;
+   *  holding an expansion construct; absent, the body as written. `standing`
+   *  is, for a view, the entry it stands for as its body writes it. */
+  readonly bodyOf?: (consumer: ResourceManifest, runner: ResourceDefinition, standing?: ResourceManifest) => ConsumerBody | undefined;
   /** What a holder — a consumer, or a view one template further out — gives
    *  the expressions its runner's body reads: its views' binding. */
-  readonly bindingOf?: (holder: ResourceManifest, runner: ResourceDefinition) => ViewBinding;
+  readonly bindingOf?: (holder: ResourceManifest, runner: ResourceDefinition, standing?: ResourceManifest) => ViewBinding;
   /** Names a view may not take. */
   readonly taken: ReadonlySet<string>;
 }
@@ -960,6 +962,9 @@ interface Holder {
   /** True for a view built from a view: its moved values carry their root
    *  consumer's places, everything else is written nowhere. */
   readonly isView: boolean;
+  /** For a view written by a body whose expansion refused a choice or repeat:
+   *  what its own bodies hold is that refusal's consequence too. */
+  readonly incomplete?: true;
   /** The templated definitions already expanded above this one — a body whose
    *  entry is a kind on this chain would expand forever. */
   readonly chain: ReadonlySet<ResourceDefinition>;
@@ -970,6 +975,9 @@ interface Holder {
   readonly drawn?: DrawnEntries;
   /** For a view, who wrote what it holds. */
   readonly writer?: ViewWriter;
+  /** For a view, the entry it stands for: its kind as the body writes it, in
+   *  the instance of the body's module its holder reaches. */
+  readonly standing?: ResourceManifest;
 }
 
 /** A reference to the view of each declaration a holder's `base:` mappings
@@ -1083,7 +1091,7 @@ export function buildForwardViews(input: ForwardViewInput): BuiltViews {
     let above: unknown;
     for (const mapper of mappers) {
       if (holdsMappingResources(mapper)) {
-        out.push({ holder: { ...holder, mapper, drawn }, runner: mapper, body: mapper as unknown as ResourceManifest, base: above, emitted: [], incomplete: false });
+        out.push({ holder: { ...holder, mapper, drawn }, runner: mapper, body: mapper as unknown as ResourceManifest, base: above, emitted: [], incomplete: holder.incomplete === true });
       }
       const { base } = mapper as { base?: unknown };
       above = above === undefined ? base : composedBase(above, base);
@@ -1092,14 +1100,14 @@ export function buildForwardViews(input: ForwardViewInput): BuiltViews {
     if (runner) {
       const own = out.length > 0 ? above : (holder.definition as { base?: unknown }).base;
       const mapped = runner !== holder.definition && own != null;
-      const expanded = mapped ? undefined : input.bodyOf?.(holder.manifest, runner);
+      const expanded = mapped ? undefined : input.bodyOf?.(holder.manifest, runner, holder.standing);
       out.push({
         holder: { ...holder, drawn },
         runner,
         body: expanded?.definition ?? hoistedTemplateBody(runner as unknown as ResourceManifest),
         base: runner === holder.definition ? undefined : own,
         emitted: expanded?.emitted ?? [],
-        incomplete: expanded?.refused === true,
+        incomplete: holder.incomplete === true || expanded?.refused === true,
       });
     }
     return out;
@@ -1117,7 +1125,10 @@ export function buildForwardViews(input: ForwardViewInput): BuiltViews {
       const calls = (dispatches.get(entry.name) ?? []).filter(({ key }) => key === "invoke");
       return calls.length === 0 ? {} : { call: { definition: runner, dispatches: calls, inputs: (body as { inputs?: unknown }).inputs } };
     };
-    const binding = holder.mapper ? undefined : input.bindingOf?.(holder.manifest, runner);
+    const binding = holder.mapper ? undefined : input.bindingOf?.(holder.manifest, runner, holder.standing);
+    const { metadata: writtenIn } = definitionAtInstance(
+      runner as unknown as ResourceManifest, holder.standing ?? holder.manifest, scopes.rootModules, registry, { aliases, aliasesByModule: scopes.aliasesByModule },
+    );
     const instances = entries.flatMap((entry) => {
       const holding = meet(space, holder.holding, entry.holding);
       if (holding.condition === FALSE && !holder.root.unreachable) return [];
@@ -1180,7 +1191,9 @@ export function buildForwardViews(input: ForwardViewInput): BuiltViews {
           root: holder.root,
           holding,
           isView: true,
+          ...(incomplete ? { incomplete: true as const } : {}),
           writer,
+          standing: { kind: entry.writtenKind, metadata: writtenIn } as ResourceManifest,
           chain: new Set([...holder.chain, entry.definition]),
         });
       }

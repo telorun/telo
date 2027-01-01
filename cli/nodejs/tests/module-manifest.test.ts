@@ -489,7 +489,7 @@ fields:
       required: derived.required,
       requiredWhen: derived.requiredWhen,
     });
-    expect(data.requiredWhen).toEqual([{ "resources.databaseAccess": "absent" }]);
+    expect(data.requiredWhen).toEqual([{ "needs.databaseAccess": "absent" }]);
   });
 
   it("prints no payload for an Application its analysis refuses, naming the refusal", async () => {

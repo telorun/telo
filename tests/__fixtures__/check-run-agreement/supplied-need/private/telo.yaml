@@ -1,0 +1,14 @@
+kind: Telo.Library
+metadata: { name: SuppliedNeedPrivate, version: 1.0.0, description: Keeps its choice on a need to itself. }
+imports: { Types: ../access }
+needs: { db: { kind: Types.Access } }
+exports: { resources: [dialect] }
+---
+kind: Telo.Value
+metadata: { name: chosen }
+value: !switch { switch: !cel "needs.db.url.scheme", cases: { postgres: PostgreSQL, sqlite: SQLite } }
+---
+kind: Telo.Sequence
+metadata: { name: dialect }
+steps: [{ name: read, invoke: !ref chosen }]
+outputs: { name: !cel "string(steps.read.result)" }

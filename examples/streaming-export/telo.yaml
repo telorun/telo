@@ -29,7 +29,7 @@ targets:
   - name: openUi
     invoke: !ref openUi
     inputs:
-      url: !cel "resources.site != null ? resources.site.url : resources.server.status.localUrl"
+      url: !cel "needs.site != null ? needs.site.url : resources.server.status.localUrl"
 ports: { http: { env: PORT, protocol: http, default: 8080 } }
 needs:
   site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } }
@@ -37,7 +37,7 @@ needs:
 ---
 kind: SQLite.Connection
 metadata: { name: db }
-file: !cel "resources.state.path.joinPath('accounts.db')"
+file: !cel "needs.state.path.joinPath('accounts.db')"
 ---
 kind: SQLite.Table
 metadata: { name: accounts }
@@ -82,17 +82,9 @@ outputType:
         type: array
         items: { type: object, properties: { name: { type: string }, plan: { type: string } } }
 ---
-# The parts of an uploaded body, as a resource.
-#
-# NAMED AT MODULE LEVEL RATHER THAN INLINE AT THE ROUTE, and that is a runtime
-# limitation rather than a preference — worth saying plainly, because everything
-# else in this file is the shape you would choose. An inline `{ kind: … }`
-# declaration whose kind comes from an imported module is created inside the
-# route's own scope, where the import alias that named the kind is not in reach,
-# so it fails at dispatch (`ERR_RESOURCE_NOT_INVOKABLE`) rather than at
-# `telo check`. Declaring it here creates it in the module scope that does have
-# the alias. When that is fixed the inline form is the one to prefer: this
-# resource is used exactly once.
+# Module level, not inline at the route: an inline kind from an import is
+# created where the alias is out of reach, so it fails at dispatch
+# (`ERR_RESOURCE_NOT_INVOKABLE`) although `telo check` passes.
 kind: Multipart.Decoder
 metadata: { name: uploadDecoder }
 ---

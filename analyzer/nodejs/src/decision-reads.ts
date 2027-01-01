@@ -2,9 +2,10 @@
  * What a value decided before boot reads — an `!if`'s condition, a `!switch`'s
  * selector, an import binding feeding one — each name classified by the one
  * decidability rule: a module input read through one of the three projections
- * (its whole value, a member, or its presence) — or a name in the module's
- * `resources` record read through presence or a field's member, which only a
- * need makes decidable — a `module.<field>`, a module
+ * (its whole value, a member, or its presence), one of the module's needs or a
+ * field of one read through the same three, the presence of a name in its
+ * `resources` record, which only a resource input makes decidable, a
+ * `module.<field>`, a module
  * function call (its arguments classified as reads of their own; a body sees
  * only its parameters, so the call reads nothing else), or an open read nothing
  * before boot can know. Whether an input read is a dimension is the module's
@@ -20,10 +21,10 @@ import { wrapCelAst, type CelNode } from "./cel-ast.js";
 /** The two module-input namespaces a projection reads. */
 export type InputBlock = "variables" | "secrets";
 
-/** What a projection reads: a module input, or a module's `resources` record —
- *  where only a need's presence and a member of one of its fields can be
- *  decided before boot. */
-export type ReadBlock = InputBlock | "resources";
+/** What a projection reads: a module input, one of the module's needs — where
+ *  only its presence and a member of one of its fields can be decided before
+ *  boot — or its `resources` record, where only a resource input's presence can. */
+export type ReadBlock = InputBlock | "needs" | "resources";
 
 /** How a read reaches its input. */
 export type Projection = "whole" | "member" | "presence";
@@ -33,8 +34,9 @@ export interface InputRead {
   readonly input: ReadBlock;
   readonly name: string;
   readonly projection: Projection;
-  /** For a `resources` read: the field whose member a `member` projection reads
-   *  (`resources.databaseAccess.url.scheme`). */
+  /** For a `needs` read: the field read whole or by presence
+   *  (`needs.databaseAccess.url`), or whose member a `member` projection reads
+   *  (`needs.databaseAccess.url.scheme`). */
   readonly field?: string;
   /** The member read, for a `member` projection. */
   readonly member?: string;
@@ -49,8 +51,23 @@ export type DecisionRead =
   /** A module function call (`Self.isProd(…)`), by its qualified name. */
   | { readonly class: "call"; readonly qualified: string }
   /** A read nothing before boot can know: a resource's published state, a
-   *  port, a request, an input read past a projection. */
-  | { readonly class: "open"; readonly chain: string };
+   *  port, a request, an input read past a projection. `through` is the plain
+   *  chain holding all it takes — for one past an optional member or an index,
+   *  up to the name that is written (`self.?debug` through `self.debug`). */
+  | { readonly class: "open"; readonly chain: string; readonly named?: NamedRead; readonly through: readonly string[] };
+
+/** A read of what the module itself is given before boot: an input, a need, or
+ *  a `module.<field>`. */
+export type ModuleRead = Extract<DecisionRead, { class: "input" | "module" }>;
+
+/** What an open read names beneath its root, however it is spelled
+ *  (`resources.site.url`, `resources.?site`, `resources["site"]`). */
+export interface NamedRead {
+  readonly root: string;
+  readonly name: string;
+  /** The root and the name as the expression spells them. */
+  readonly written: string;
+}
 
 export interface DecisionExpression {
   readonly source: string;
@@ -59,7 +76,32 @@ export interface DecisionExpression {
   readonly parseError?: string;
 }
 
+/** What an open read takes of a module input or a need, as the read of it that
+ *  holds all of that; undefined where it names neither. */
+export function inputReadThrough(read: Extract<DecisionRead, { class: "open" }>): InputRead | undefined {
+  const [root, name, third, fourth] = read.through;
+  if (name === undefined) return undefined;
+  const { length } = read.through;
+  if (INPUT_BLOCKS.has(root!)) {
+    return {
+      input: root as InputBlock,
+      name,
+      ...(length === 3 ? { projection: "member" as const, member: third!, chain: `${root}.${name}.${third}` } : { projection: "whole" as const, chain: `${root}.${name}` }),
+    };
+  }
+  if (root !== NEEDS) return undefined;
+  return {
+    input: NEEDS,
+    name,
+    ...(third !== undefined ? { field: third } : {}),
+    ...(length === 4
+      ? { projection: "member" as const, member: fourth!, chain: read.through.join(".") }
+      : { projection: "whole" as const, chain: read.through.slice(0, 3).join(".") }),
+  };
+}
+
 const INPUT_BLOCKS: ReadonlySet<string> = new Set(["variables", "secrets"]);
+const NEEDS = "needs";
 const RESOURCES = "resources";
 
 /** Every name `source` reads, classified. */
@@ -102,30 +144,55 @@ function classifyChain(chain: readonly string[], bound: ReadonlySet<string>, rea
       });
       return;
     }
-    reads.push({ class: "open", chain: text });
+    reads.push({ class: "open", chain: text, through: chain });
     return;
   }
   if (root === "module") {
     reads.push({ class: "module", field: rest[0] ?? "", chain: text });
     return;
   }
-  // A member of a field of a resource the module names — decided only when the
-  // name is a need (`resources.databaseAccess.url.scheme`).
-  if (root === RESOURCES && rest.length === 3) {
+  if (root === NEEDS && rest.length >= 1 && rest.length <= 3) {
+    const [name, field, member] = rest as [string, string | undefined, string | undefined];
     reads.push({
       class: "input",
-      read: { input: RESOURCES, name: rest[0]!, projection: "member", field: rest[1]!, member: rest[2]!, chain: text },
+      read: {
+        input: NEEDS,
+        name,
+        projection: member === undefined ? "whole" : "member",
+        ...(field !== undefined ? { field } : {}),
+        ...(member !== undefined ? { member } : {}),
+        chain: text,
+      },
     });
     return;
   }
-  reads.push({ class: "open", chain: text });
+  reads.push({ class: "open", chain: text, through: chain, ...named(root!, rest[0], `${root}.${rest[0]}`) });
 }
 
-/** A bare chain whose presence `== null` / `!= null` tests: a module input, or
- *  a name in the module's `resources` record. */
+const named = (root: string, name: string | undefined, written: string): { named?: NamedRead } =>
+  name === undefined ? {} : { named: { root, name, written } };
+
+/** The member an optional member or an index names, when it is written. */
+function memberPast(node: Extract<CelNode, { kind: "member" | "index" }>): readonly string[] {
+  if (node.kind === "member") return [node.property];
+  return node.index.kind === "literal" && typeof node.index.value === "string" ? [node.index.value] : [];
+}
+
+/** What a read past an optional member or an index names beneath its root. */
+function namedPast(node: Extract<CelNode, { kind: "member" | "index" }>, base: readonly string[]): { named?: NamedRead } {
+  const root = base[0]!;
+  if (base.length > 1) return named(root, base[1], `${root}.${base[1]}`);
+  if (node.kind === "member") return named(root, node.property, `${root}.?${node.property}`);
+  const index = node.index.kind === "literal" && typeof node.index.value === "string" ? node.index.value : undefined;
+  return named(root, index, `${root}[${node.optional ? "?" : ""}${JSON.stringify(index)}]`);
+}
+
+/** A bare chain whose presence `== null` / `!= null` tests: a module input, a
+ *  need or a field of one, or a name in the module's `resources` record. */
 function isPresenceSubject(chain: readonly string[] | undefined, bound: ReadonlySet<string>): boolean {
-  if (!chain || chain.length !== 2 || bound.has(chain[0]!)) return false;
-  return INPUT_BLOCKS.has(chain[0]!) || chain[0] === RESOURCES;
+  if (!chain || bound.has(chain[0]!)) return false;
+  if (chain[0] === NEEDS) return chain.length === 2 || chain.length === 3;
+  return chain.length === 2 && (INPUT_BLOCKS.has(chain[0]!) || chain[0] === RESOURCES);
 }
 
 function visit(node: CelNode, reads: DecisionRead[], bound: ReadonlySet<string>): void {
@@ -143,7 +210,12 @@ function visit(node: CelNode, reads: DecisionRead[], bound: ReadonlySet<string>)
       const base = node.kind === "member" ? node.target : node.target;
       const baseChain = chainOf(base);
       if (baseChain && !bound.has(baseChain[0]!)) {
-        reads.push({ class: "open", chain: `${baseChain.join(".")}${node.kind === "member" ? `.?${node.property}` : "[…]"}` });
+        reads.push({
+          class: "open",
+          chain: `${baseChain.join(".")}${node.kind === "member" ? `.?${node.property}` : "[…]"}`,
+          ...namedPast(node, baseChain),
+          through: [...baseChain, ...memberPast(node)],
+        });
       } else {
         visit(base, reads, bound);
       }
@@ -166,6 +238,7 @@ function visit(node: CelNode, reads: DecisionRead[], bound: ReadonlySet<string>)
               input: subjectChain![0] as ReadBlock,
               name: subjectChain![1]!,
               projection: "presence",
+              ...(subjectChain!.length === 3 ? { field: subjectChain![2]! } : {}),
               chain: subjectChain!.join("."),
             },
           });

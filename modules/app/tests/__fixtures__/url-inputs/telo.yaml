@@ -20,4 +20,4 @@ steps:
   - name: line
     invoke: { kind: Console.WriteLine }
     inputs:
-      output: !interpolate "${{ variables.endpoint.host }} ${{ resources.access.url.host }}"
+      output: !interpolate "${{ variables.endpoint.host }} ${{ needs.access.url.host }}"

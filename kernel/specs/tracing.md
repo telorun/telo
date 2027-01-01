@@ -51,7 +51,7 @@ tracing:
 declaration or a `!ref` to one declared elsewhere — or `{ sink, when }`, where
 `sink` is such a sink and `when` a boolean (default `true`). `when` MUST evaluate to a boolean. A runtime MUST refuse any other result at load, naming the entry's `when` (`ERR_MANIFEST_VALIDATION_FAILED`), and MUST NOT coerce it. The entry shape is
 `logging.sinks`' (`logging.md` §12.1), one schema for both lists. The block is
-evaluated once at load with `variables`, `secrets` and `ports` in scope, as
+evaluated once at load with `variables`, `secrets`, `ports` and `needs` in scope, as
 `logging:` is; a module call there is `FUNCTION_CALL_UNBOUND`, since no module's
 functions are bound at load.
 

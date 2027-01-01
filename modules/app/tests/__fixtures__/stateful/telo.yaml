@@ -6,12 +6,8 @@ metadata:
     A child application for the App.Instance needs tests: it declares a durable
     directory, writes a marker file into it and exits, so a test reads back where
     the directory it was handed lies.
-imports:
-  Fs: ../../../../fs
-needs:
-  state:
-    kind: Telo.DurableDirectory
-    env: { path: STATEFUL_STATE_DIR }
+imports: { Fs: ../../../../fs }
+needs: { state: { kind: Telo.DurableDirectory, env: { path: STATEFUL_STATE_DIR } } }
 targets:
   - !ref record
 ---
@@ -21,7 +17,5 @@ steps:
   - name: write
     invoke:
       kind: Fs.FileWrite
-      cwd: !cel "resources.state.path"
-    inputs:
-      path: marker.txt
-      content: written by the child
+      cwd: !cel "needs.state.path"
+    inputs: { path: marker.txt, content: written by the child }

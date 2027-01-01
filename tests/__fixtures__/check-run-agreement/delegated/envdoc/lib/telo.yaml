@@ -1,7 +1,7 @@
 # Environments that declare what no evaluator can supply.
 kind: Telo.Library
 metadata: { name: DelegatedEnvDocLib, version: 1.0.0, description: Fixture library with malformed evaluation environments. }
-exports: { resources: [BadClock, BadRequest, BadSecrets, BadLibrary, BadVersion] }
+exports: { resources: [BadClock, BadRequest, BadSecrets, BadNeeds, BadLibrary, BadVersion] }
 ---
 kind: Telo.CelEnvironment
 metadata: { name: BadClock }
@@ -11,15 +11,15 @@ context:
 ---
 kind: Telo.CelEnvironment
 metadata: { name: BadRequest }
-context:
-  type: object
-  properties: { request: { type: object } }
+context: { type: object, properties: { request: { type: object } } }
 ---
 kind: Telo.CelEnvironment
 metadata: { name: BadSecrets }
-context:
-  type: object
-  properties: { secrets: { type: object } }
+context: { type: object, properties: { secrets: { type: object } } }
+---
+kind: Telo.CelEnvironment
+metadata: { name: BadNeeds }
+context: { type: object, properties: { needs: { type: object } } }
 ---
 kind: Telo.CelEnvironment
 metadata: { name: BadLibrary }

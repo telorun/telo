@@ -135,6 +135,7 @@ the single most useful table on the page:
 | --- | --- | --- |
 | `variables.<n>`, `secrets.<n>` | anywhere in the module | the module's declared inputs |
 | `ports.<n>` | anywhere in the root application | its `ports:` block |
+| `needs.<n>.<field>` | anywhere in the declaring module, an import's `variables:` / `secrets:` included | its [`needs:`](./declaring-a-need.md) block |
 | `module.<field>` | anywhere in the declaring module | that module doc's own `metadata` |
 | `resources.<n>.<field>` | anywhere, after that resource publishes | what its author configured |
 | `resources.<n>.status.<field>` | only in fields that resolve *after* it has run | what it observed at runtime |
@@ -276,7 +277,7 @@ steps:
 ```
 
 A binding may not shadow a name already in scope — `inputs`, `steps`, `error`,
-`variables`, `secrets`, `resources`, `ports`. `telo check` says so
+`variables`, `secrets`, `resources`, `ports`, `needs`. `telo check` says so
 (`BINDING_NAME_RESERVED`) rather than leaving you with a name that silently
 never resolves.
 

@@ -1,26 +1,19 @@
 kind: Telo.Application
-metadata:
-  name: TraceContextApp
-  version: 1.0.0
-variables:
-  greeting:
-    env: TRACE_CTX_GREETING
-    type: string
-    default: hello
+metadata: { name: TraceContextApp, version: 1.0.0 }
+variables: { greeting: { env: TRACE_CTX_GREETING, type: string, default: hello } }
 secrets:
-  apiKey:
-    env: TRACE_CTX_API_KEY
-    type: string
-    default: super-secret-value
+  apiKey: { env: TRACE_CTX_API_KEY, type: string, default: super-secret-value }
+needs: { access: { kind: Self.Access }, spare: { kind: Self.Access, optional: true } }
+---
+kind: Telo.NeedType
+metadata: { name: Access }
+fields: { url: { type: string }, token: { type: string, x-telo-sensitive: true } }
+required: [url, token]
 ---
 kind: Telo.Value
-metadata:
-  name: echo
+metadata: { name: echo }
 inputType:
   kind: Telo.JsonSchema
-  schema:
-    type: object
-    properties:
-      value: { type: integer }
+  schema: { type: object, properties: { value: { type: integer } } }
 value:
   echoed: !cel "inputs.value"

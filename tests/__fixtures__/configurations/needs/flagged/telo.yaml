@@ -14,5 +14,5 @@ metadata: { name: store }
 if: !cel "variables.flag"
 then:
   kind: Kinds.Labelled
-  label: !cel "string(resources.data.path.joinPath('store.db'))"
+  label: !cel "string(needs.data.path.joinPath('store.db'))"
 else: { kind: Kinds.Labelled, label: memory }

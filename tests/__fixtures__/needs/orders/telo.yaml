@@ -3,21 +3,15 @@ metadata:
   name: Orders
   version: 0.0.0
   description: Needs a database, and a cache it runs without.
-imports:
-  Fx: ../types
+imports: { Fx: ../types }
 needs:
-  databaseAccess:
-    kind: Fx.DatabaseAccess
-    parameters: { extensions: [pgvector] }
-  cache:
-    kind: Fx.DatabaseAccess
-    optional: true
-exports:
-  resources: [describe]
+  databaseAccess: { kind: Fx.DatabaseAccess, parameters: { extensions: [pgvector] } }
+  cache: { kind: Fx.DatabaseAccess, optional: true }
+exports: { resources: [describe] }
 ---
 kind: Telo.Value
 metadata: { name: describe }
 value:
-  url: !cel "resources.databaseAccess.url"
-  schema: !cel "has(resources.databaseAccess.schema) ? resources.databaseAccess.schema : 'public'"
-  cache: !cel "resources.cache == null ? 'none' : resources.cache.url"
+  url: !cel "needs.databaseAccess.url"
+  schema: !cel "has(needs.databaseAccess.schema) ? needs.databaseAccess.schema : 'public'"
+  cache: !cel "needs.cache == null ? 'none' : needs.cache.url"

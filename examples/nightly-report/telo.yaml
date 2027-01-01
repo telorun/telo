@@ -31,7 +31,7 @@ targets:
   - name: openUi
     invoke: !ref openUi
     inputs:
-      url: !cel "resources.site != null ? resources.site.url : resources.server.status.localUrl"
+      url: !cel "needs.site != null ? needs.site.url : resources.server.status.localUrl"
 ports: { http: { env: PORT, protocol: http, default: 8044 } }
 needs:
   site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } }
@@ -41,7 +41,7 @@ variables: { reportCron: { env: REPORT_CRON, type: string, default: "0 3 * * *" 
 # Orders and the reports built from them share one file in the state directory, so reports survive a restart.
 kind: SQLite.Connection
 metadata: { name: db }
-file: !cel "resources.state.path.joinPath('nightly-report.db')"
+file: !cel "needs.state.path.joinPath('nightly-report.db')"
 ---
 kind: SQLite.Schema
 metadata: { name: migrate }
@@ -108,7 +108,7 @@ steps:
   - name: write
     invoke: { kind: Fs.FileWrite }
     inputs:
-      path: !cel "resources.state.path.joinPath('reports').joinPath('latest.csv')"
+      path: !cel "needs.state.path.joinPath('reports').joinPath('latest.csv')"
       createParents: true
       content: !cel "steps.csv.result.text"
   - name: remember

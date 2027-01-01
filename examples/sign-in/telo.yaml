@@ -68,7 +68,7 @@ targets:
   - name: openUi
     invoke: !ref openUi
     inputs:
-      url: !cel "resources.site != null ? resources.site.url : resources.server.status.localUrl"
+      url: !cel "needs.site != null ? needs.site.url : resources.server.status.localUrl"
 ---
 # The provider the sign-in goes through when `PROVIDER_URL` names none.
 kind: App.Instance
@@ -118,12 +118,12 @@ scheme: Session
 kind: HttpDispatch.UnprefixedCookie
 metadata: { name: sessionCookie }
 name: notes-session
-secure: !cel "resources.site != null && resources.site.url.scheme == 'https'"
+secure: !cel "needs.site != null && needs.site.url.scheme == 'https'"
 ---
 kind: HttpDispatch.UnprefixedCookie
 metadata: { name: stateCookie }
 name: notes-state
-secure: !cel "resources.site != null && resources.site.url.scheme == 'https'"
+secure: !cel "needs.site != null && needs.site.url.scheme == 'https'"
 ---
 # Checks the returned state against the one this browser was sent away with, then
 # trades the code for the user and starts a session.
@@ -205,7 +205,7 @@ routes:
   # the browser reaches the provider at.
   - request: { path: /login, method: GET }
     inputs:
-      callback: &callbackUrl !cel "(resources.site != null && lower(resources.site.url.host) == request.host ? trimSuffix(string(resources.site.url), '/') : 'http://' + request.headers.host) + '/auth/callback'"
+      callback: &callbackUrl !cel "(needs.site != null && lower(needs.site.url.host) == request.host ? trimSuffix(string(needs.site.url), '/') : 'http://' + request.headers.host) + '/auth/callback'"
     handler:
       kind: Telo.Value
       inputType: { kind: Telo.JsonSchema, schema: { type: object, required: [callback], properties: { callback: { type: string } } } }
@@ -213,7 +213,7 @@ routes:
     returns:
       - status: 302
         headers:
-          Location: !interpolate "${{ variables.providerUrl != '' ? variables.providerUrl : resources.provider != null ? trimSuffix(string(resources.provider.url), '/') : 'http://127.0.0.1:' + string(ports.provider) }}/authorize?response_type=code&client_id=${{ urlEncode(variables.clientId) }}&redirect_uri=${{ urlEncode(result.callback) }}&state=${{ result.state }}&response_mode=${{ variables.responseMode }}"
+          Location: !interpolate "${{ variables.providerUrl != '' ? variables.providerUrl : needs.provider != null ? trimSuffix(string(needs.provider.url), '/') : 'http://127.0.0.1:' + string(ports.provider) }}/authorize?response_type=code&client_id=${{ urlEncode(variables.clientId) }}&redirect_uri=${{ urlEncode(result.callback) }}&state=${{ result.state }}&response_mode=${{ variables.responseMode }}"
         cookies: [{ cookie: !ref stateCookie, value: !cel "result.state" }]
         content: { text/html: { body: "<p>Redirecting to the provider</p>" } }
   - request: { path: /callback, method: GET }

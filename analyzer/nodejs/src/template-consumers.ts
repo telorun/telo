@@ -20,6 +20,9 @@ import { moduleScopedDefResolver, type AliasResolver } from "./alias-resolver.js
 import { listRequests } from "./declaration-requests.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
 import { readExpansionSites, type ExpansionSite } from "./expansion-sites.js";
+import { definitionAtInstance } from "./declarer-instance.js";
+import type { ReadValue, WrittenExpression } from "./choice-reading.js";
+import type { ModuleRead } from "./decision-reads.js";
 import { controllerBearingAncestor, hasOwnControllerOrTemplate } from "./extends-resolution.js";
 import { isForwardedDeclaration } from "./forwarded-declaration.js";
 import { definitionInScope, moduleAliasScope } from "./module-alias-scope.js";
@@ -54,11 +57,11 @@ export interface TemplateConsumers {
   readonly diagnostics: readonly AnalysisDiagnostic[];
   /** Every expression a decision reads in a consumer's own values: the
    *  configuration reading takes their dimensions. */
-  readonly reads: readonly { readonly holder: ResourceManifest; readonly source: string }[];
+  readonly reads: readonly WrittenExpression[];
   /** Each value refused as computed or undecided: what else is found there is
    *  its consequence. */
   readonly refused: readonly { readonly holder: ResourceManifest; readonly path: string }[];
-  /** The refusals whose value is chained to an input no configuration decides. */
+  /** The refusals whose value no configuration decides. */
   readonly open: ReadonlySet<AnalysisDiagnostic>;
   /** LIFTED: every report, each where it holds relative to its consumer. */
   readonly held: readonly HeldReport[];
@@ -67,11 +70,13 @@ export interface TemplateConsumers {
   /** The body `holder` runs as it expands it: a consumer's expansion, or — for
    *  a view a body entry of one makes — that of the declaration the view is,
    *  whose refusals are the entry's own to report. Nothing for a body holding no
-   *  construct, or one no reading of `holder` decides. */
-  expansionOf(holder: ResourceManifest, runner: ResourceDefinition): ConsumerExpansion | undefined;
+   *  construct, or one no reading of `holder` decides. `standing` is the
+   *  declaration a view stands for, as the body writes it: which instance of
+   *  its module the runner is read in. */
+  expansionOf(holder: ResourceManifest, runner: ResourceDefinition, standing?: ResourceManifest): ConsumerExpansion | undefined;
   /** What `holder` — a consumer, or a view a body entry of one makes — gives
    *  each expression `runner`'s body reads, read as the expansion reads it. */
-  bindingOf(holder: ResourceManifest, runner: ResourceDefinition): ViewBinding;
+  bindingOf(holder: ResourceManifest, runner: ResourceDefinition, standing?: ResourceManifest): ViewBinding;
 }
 
 export interface TemplateConsumerInputs {
@@ -86,8 +91,11 @@ export interface TemplateConsumerInputs {
   readonly aliasesByModule: Map<string, AliasResolver>;
   readonly rootModules: ReadonlySet<string>;
   /** The value `source`, written in `holder`, has in the configuration being
-   *  analysed — undefined when the configuration does not decide it. */
-  readonly decidedValue: (holder: ResourceManifest, source: string) => { value: unknown } | undefined;
+   *  analysed, as the expansion's own `decidedValue` seam answers. */
+  readonly decidedValue: (holder: ResourceManifest, source: string) => ReadValue | undefined;
+  /** What `read`, one the body of `runner` makes of its own module's inputs or
+   *  needs, finds there, as the expansion's own `decidedRead` seam answers. */
+  readonly decidedRead: (runner: ResourceManifest, read: ModuleRead) => ReadValue | undefined;
   /** Whether a consumer's `targets:` are judged on its expansion (those of a
    *  dependency's template; the entry's own are judged at the definition). */
   readonly judgesTargets?: (runner: ResourceDefinition) => boolean;
@@ -148,6 +156,8 @@ export function readTemplateConsumers(inputs: TemplateConsumerInputs): TemplateC
     emitted: (value, instance, forward, self) =>
       forward ? forwardMarker(forward) : self ? selfForwardMarker(value, self) : value,
     decidedValue: (holder, source) => inputs.decidedValue(holder, source),
+    decidedRead: inputs.decidedRead,
+    runnerAt: (runner, standing) => definitionAtInstance(runner, standing, rootModules, registry, { aliases, aliasesByModule }),
     ...(inputs.lift ? { lift: inputs.lift } : {}),
     judgesTargets:
       inputs.judgesTargets ??
@@ -189,11 +199,11 @@ export function readTemplateConsumers(inputs: TemplateConsumerInputs): TemplateC
   // What a view's expansion records is its body entry's own to report.
   let viewExpander: ReturnType<typeof expanderOf> | undefined;
   const viewExpansions = new Map<ResourceManifest, Map<ResourceDefinition, ConsumerExpansion>>();
-  const viewExpansionOf = (view: ResourceManifest, runner: ResourceDefinition): ConsumerExpansion => {
+  const viewExpansionOf = (view: ResourceManifest, runner: ResourceDefinition, standing?: ResourceManifest): ConsumerExpansion => {
     let byRunner = viewExpansions.get(view);
     if (!byRunner) viewExpansions.set(view, (byRunner = new Map()));
     let expansion = byRunner.get(runner);
-    if (!expansion) byRunner.set(runner, (expansion = (viewExpander ??= expanderOf()).expand(view, runner, sitesOf(runner))));
+    if (!expansion) byRunner.set(runner, (expansion = (viewExpander ??= expanderOf()).expand(view, runner, sitesOf(runner), standing)));
     return expansion;
   };
   return {
@@ -204,13 +214,13 @@ export function readTemplateConsumers(inputs: TemplateConsumerInputs): TemplateC
     open: expander.records.open,
     held: expander.records.held,
     targets: expander.records.targets,
-    expansionOf: (holder, runner) => {
+    expansionOf: (holder, runner, standing) => {
       const known = expansions.get(holder);
       if (known || manifestsRead.has(holder) || !holdsTemplateConstructs(runner as unknown as ResourceManifest)) return known;
-      const expansion = viewExpansionOf(holder, runner);
-      return expansion.refused ? undefined : expansion;
+      const expansion = viewExpansionOf(holder, runner, standing);
+      return expansion.refused && expansion.bound.length === 0 ? undefined : expansion;
     },
-    bindingOf: (holder, runner) => expander.binding(holder, runner),
+    bindingOf: (holder, runner, standing) => expander.binding(holder, runner, standing),
   };
 }
 

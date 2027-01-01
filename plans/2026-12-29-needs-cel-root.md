@@ -1,5 +1,5 @@
 ---
-status: draft
+status: done
 priority: medium
 depends-on: []
 packages: [analyzer, kernel, cli, packages/ide-support, ide/vscode, modules, examples, benchmarks, apps/hub, docs]
@@ -83,7 +83,7 @@ None.
 - `variables:` / `secrets:` of an `imports:` entry — their expressions may read `needs`.
 - `CEL_UNKNOWN_FIELD` — for `resources.<need>` names `needs.<need>`. For `needs.<resource>` it names `resources.<resource>` where `resources` is readable, and elsewhere says why it is not.
 - `CEL_UNKNOWN_IDENTIFIER` — for `resources.<need>` in an import's `variables:` / `secrets:` names `needs.<need>`.
-- `BRANCH_UNDECIDABLE` — for `resources.<need>`, in a condition or in an import value a library's choice reads, names `needs.<need>` and `needs.<need> != null`; also raised for it in a template body's condition. Its list of what a choice may read gives `needs.<name> != null` for an optional need and `resources.<name> != null` for an optional resource input.
+- `BRANCH_UNDECIDABLE` — for `resources.<need>`, in a condition or in an import value a library's choice reads, names `needs.<need>` and `needs.<need> != null`; also raised for it in a template body's condition. Its list of what a choice may read gives `needs.<name> != null` for an optional need and `resources.<name> != null` for an optional resource input. Reported at `imports.<Alias>.needs.<need>.<field>` for a computed supply, once and labelled with the configurations needing it, where a choice that is reached depends on it: an exported declaration's, or one in a template body some declaration runs, at any depth. No longer raised for a literal one, nor for a computed one no reached choice needs; the same holds for `variables:` and `secrets:`.
 - `NEED_OPTIONAL_REFERENCED`, `CALLABLE_DEFINITION_INVALID`, `ERR_REF_UNRESOLVED` — where their text advises reading a need, it names `needs.<need>`.
 - `BINDING_NAME_RESERVED` — also refuses a binding named `needs`.
 - `Telo.CelEnvironment` — a `context` entry named `needs` is `SCHEMA_VIOLATION`, as `secrets` is.
@@ -172,6 +172,7 @@ mounts:
 - It is newly readable in an import's `variables:` and `secrets:`, in applications and libraries. When that value decides a choice inside the library, the need's presence is a dimension there, as an optional secret's is.
 - It is withheld where `secrets` is: delegated fields and stored documents.
 - A template body reads the needs of the module that defines the kind. No `with:` member or body entry can hide a need, and `resources.<name>` there always means the member or entry.
+- Whatever an import supplies for a need is a binding, read by the same rule as its `variables:` / `secrets:` binding in every choice the importer's analysis holds: a template body's, and an exported declaration's. A computed one is a value not known: a choice settled without it is decided, and only one depending on it is refused.
 - The Rust half does not change: its analyzer checks no CEL root, and its kernel refuses `needs:`.
 
 **Sensitive fields.** A sensitive need field passed to an import's input is treated exactly as `secrets.<x>` passed there. No rule is added. Here a library passes its own need, a generated key, to a library that asks for a plain secret:
@@ -209,7 +210,7 @@ metadata: { name: seal }
 inputType:
   kind: Telo.JsonSchema
   schema: { type: object, properties: { text: { type: string } }, required: [text], additionalProperties: false }
-value: !cel "hmac(inputs.text, secrets.signingKey, 'sha256')"
+value: !cel "hmac('sha256', secrets.signingKey, inputs.text)"
 ```
 
 **The old spelling is refused, with the new one named.** A complete application holding each mistake:
@@ -255,7 +256,7 @@ broken.yaml:19:14  error  Telo.Application/Broken: The condition of '!if' is dec
 The hint has one reader, used by the field check and the choice check. It works from the expression, so it covers `.?site`, `["site"]`, `has(…)` and deeper reads, and stays silent where `needs` is not readable or a template body's own entry has the name.
 
 - An import value that a library's choice reads, such as `linked` in the Problem, gets both `CEL_UNKNOWN_IDENTIFIER` and `BRANCH_UNDECIDABLE`, each naming `needs.site`; one edit clears both.
-- In a template body, a null test on an unknown `resources.<name>` passes today and fails at the consumer. For a need's name, the library's own check refuses it.
+- In a template body, a null test on an unknown `resources.<name>` passes today and silently takes the absent branch. For a need's name, the library's own check refuses it.
 
 A message advises `resources.<name>` only where `resources` is readable. In an import's inputs it repeats that site's own refusal, so `needs.greeting` there is `CEL_UNKNOWN_FIELD`: "'needs.greeting' is not defined: 'greeting' is a resource, and 'resources' is not available here: an import's variables and secrets are configuration, evaluated before any resource exists; pass the value through a variable of the importing module".
 
@@ -295,7 +296,7 @@ context:
 ```console
 $ telo check ./menus.yaml
 menus.yaml:20:13  error  Telo.Definition/Announcement: A '!for-each' binds 'needs', but 'needs' is a name CEL reads in every expression here. Name the binding with 'as:', choosing a name nothing in scope already reads.  BINDING_NAME_RESERVED
-menus.yaml:28:49  error  Telo.CelEnvironment/Browser: /context/properties/needs is not allowed here  SCHEMA_VIOLATION
+menus.yaml:28:47  error  Telo.CelEnvironment/Browser: /context/properties/needs is not allowed here  SCHEMA_VIOLATION
 
 2 errors
 ```
@@ -386,6 +387,10 @@ targets:
 - A hub page for a version stored with `resources.…` keys shows the same "required when" sentence as before.
 - Replacing a need with a fulfilment without editing its readers fails at each one: a resource field is told to write `resources.<name>`, and an import's input is told that `resources` is not available there. An import that supplies the library's need with `!ref` needs no edit.
 - An application pinned to the previous `crawl-sqlite` gets a `telo check` warning at the import and fails at start; after `telo upgrade` it starts.
+- A library imported twice, with `url: "postgres://…"` and `url: "sqlite://…"`, decides each import's choices by its own literal, in a template body and in an exported declaration; a fulfilment handed over with `!ref` decides like a literal. A library finding in the `postgres` branch is not reported at a `sqlite` import, and `telo needs report` lists no dimension for the need.
+- `url: !interpolate "sqlite://${{ variables.host }}/y"` gives exactly one `BRANCH_UNDECIDABLE`, at `imports.Lib.needs.db.url`, and the run fails with it. With the choice private to the library it passes and runs.
+- With a body choosing by `self.flag && needs.db.url.scheme == 'postgres'` (either operand first, or the second in a nested `!if`), a computed `url` passes `telo check` and runs for an instance with `flag: false`, and is refused once at the import for one with `flag: true`.
+- `url: !cel "secrets.databaseUrl"` makes `secrets.databaseUrl.scheme` the only dimension. A supply behind `!if` takes each option's branch, its findings labelled by the importer's variable. A supplied optional need is present even where its field is computed.
 - In the editor, `needs.` completes and hovers, go-to-definition on `needs.site` reaches its entry from a partial too, rename there makes no edit, and `needs` is coloured like `variables`.
 
 ## Bookkeeping

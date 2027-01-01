@@ -647,6 +647,9 @@ describe("the per-site model's boundary", () => {
       // A dependency's references to an optional input an import omits, held
       // in the library's own space and carried into the importer's.
       "omitted-input-references.ts",
+      // What the bodies an application's declarations run need of an import's
+      // open bindings, over every configuration: a pass carrying conditions.
+      "open-body-reads.ts",
       // Every option a document writes, as views a pass reads.
       "option-views.ts",
       // Where a declaration's own checks are cut into sites.

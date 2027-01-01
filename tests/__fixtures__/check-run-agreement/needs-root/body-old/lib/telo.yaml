@@ -1,0 +1,17 @@
+kind: Telo.Library
+metadata: { name: NeedsRootBodyOld, version: 1.0.0, description: Fixture library whose template body tests its need under `resources`. }
+needs: { store: { kind: Telo.DurableDirectory, optional: true } }
+exports: { kinds: [Report] }
+---
+kind: Telo.Definition
+metadata: { name: Report }
+extends: Telo.Operation
+schema: { type: object, additionalProperties: false }
+resources:
+  - kind: Telo.Value
+    metadata: { name: main }
+    value: !if
+      if: !cel "resources.store != null"
+      then: stored
+      else: none
+invoke: !ref main

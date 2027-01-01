@@ -8,5 +8,5 @@ kind: Telo.Sequence
 metadata: { name: report }
 steps:
   - name: path
-    value: !cel "string(resources.storage.path)"
+    value: !cel "string(needs.storage.path)"
 outputs: { path: !cel "steps.path.result" }

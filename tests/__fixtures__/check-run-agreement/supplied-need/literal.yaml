@@ -1,0 +1,22 @@
+kind: Telo.Application
+metadata: { name: SuppliedNeedLiteral, version: 1.0.0 }
+imports:
+  Console: ../../../../modules/console
+  Types: ./access
+  File: { source: ./dialects, needs: { db: { url: "sqlite://local/orders" } } }
+  Server: { source: ./dialects, needs: { db: { url: "postgres://server/orders" } } }
+  Handed: { source: ./dialects, needs: { db: !ref orders } }
+targets:
+  - { name: file, invoke: { kind: File.Dialect } }
+  - { name: fileExported, invoke: !ref File.dialect }
+  - { name: server, invoke: { kind: Server.Dialect } }
+  - { name: serverExported, invoke: !ref Server.dialect }
+  - { name: handed, invoke: { kind: Handed.Dialect } }
+  - { name: handedExported, invoke: !ref Handed.dialect }
+  - invoke: { kind: Console.WriteLine }
+    inputs:
+      output: !cel "[steps.file, steps.fileExported, steps.server, steps.serverExported, steps.handed, steps.handedExported].map(s, string(s.result)).join(' ')"
+---
+kind: Types.Access
+metadata: { name: orders }
+fields: { url: "sqlite://local/handed" }

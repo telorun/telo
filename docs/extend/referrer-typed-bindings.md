@@ -146,7 +146,7 @@ columns:
 ```
 
 **What travels.** Only a root bound by an `x-telo-context` region covering the
-slot the resource stands in. `variables`, `secrets`, `ports`, `resources`,
+slot the resource stands in. `variables`, `secrets`, `ports`, `needs`, `resources`,
 `module`, `self`, `steps`, `clock` and what a `Telo.CelEnvironment` supplies
 never do, so a library's own resource always reads its own module's values. At a
 `!path` or delegated field `request` and `inputs` do not travel either.

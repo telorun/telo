@@ -1,0 +1,28 @@
+kind: Telo.Application
+metadata: { name: NeedsRootBroken, version: 1.0.0 }
+ports: { http: { env: PORT, default: 8080, protocol: http } }
+needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
+imports:
+  Mailer:
+    source: ./mailer
+    variables: { linked: true, baseUrl: !cel "string(resources.site.url)" }
+  Other:
+    source: ./mailer
+    variables: { linked: true, baseUrl: !cel "string(needs.greeting)" }
+targets:
+  - !ref greeting
+  - invoke: { kind: Telo.OpenUrl }
+    inputs: { url: !cel "needs.site.url" }
+---
+kind: Telo.Value
+metadata: { name: greeting }
+value: Hello
+---
+kind: Telo.Value
+metadata: { name: reader }
+value:
+  need: !cel "string(resources.site.url)"
+  resource: !cel "needs.greeting"
+  neither: !cel "needs.typo"
+  presence: !if { if: !cel "resources.site != null", then: linked, else: plain }
+  neitherPresence: !if { if: !cel "resources.nope != null", then: linked, else: plain }

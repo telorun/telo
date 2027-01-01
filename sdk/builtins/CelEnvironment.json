@@ -55,6 +55,7 @@
             "properties": {
               "variables": false,
               "secrets": false,
+              "needs": false,
               "resources": false,
               "ports": false,
               "request": false,

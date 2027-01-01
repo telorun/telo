@@ -23,7 +23,7 @@ targets:
   - name: openUi
     invoke: !ref openUi
     inputs:
-      url: !cel "resources.site != null ? resources.site.url : resources.server.status.localUrl"
+      url: !cel "needs.site != null ? needs.site.url : resources.server.status.localUrl"
 ports: { http: { env: PORT, protocol: http, default: 8055 } }
 needs:
   site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } }
@@ -31,7 +31,7 @@ needs:
 ---
 kind: SQLite.Connection
 metadata: { name: db }
-file: !cel "resources.state.path.joinPath('ledger.db')"
+file: !cel "needs.state.path.joinPath('ledger.db')"
 ---
 kind: SQLite.Schema
 metadata: { name: migrate }

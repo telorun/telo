@@ -1397,6 +1397,23 @@ per environment (`DEFAULT_COMPILED_CACHE_CAPACITY`), compiled patterns (`PATTERN
 site's resolved overloads (`CALL_SITE_CACHE_CAPACITY`). Each is keyed on text an author's input decides,
 so an unbounded one is a memory leak with that input as its key.
 
+## Partial evaluation: a value that is not known
+
+`environment.compilePartial(source)` (`partial-evaluation.ts`) evaluates over an activation some of whose
+values are `celUnknown(sources)` — at a name, or at any depth of a map or list — and answers the value, or
+every source the answer depends on: cel-spec's partial evaluation. **An unknown is never an absent value**:
+`has()`, `.?` and an index over one answer unknown. `&&`, `||`, `all` and `exists` answer what a known
+operand decides, whichever side it is on; a conditional reads the branch its condition takes; everything
+else is unknown where what it reads is. An operand that fails keeps its own error, since no value of the
+unknown would save it, except under `&&` / `||` / `all` / `exists`, where the unknown could still decide.
+`notNull: true` names a value known only to be one, so a comparison with `null` is decided.
+
+It is the closure backend's `Compiler` with its branching steps refined, and a lowering of its own: an
+ordinary program tests for none of it, and the emitter has no such mode. `unknownWithin` is the one walk
+saying what of an operand is not known, and `UnknownRead` how much of its operands an operation reads — a
+new operation over a container decides there. `tests/partial-evaluation.test.ts` holds a decided answer to
+the ordinary evaluation of every completion.
+
 ## The JS emitter, its key and its one store seam
 
 The second backend compiles a tree to **JavaScript source** (`js-emitter.ts`), as one module for a set of
@@ -1657,6 +1674,7 @@ filter is a result waiting to be re-derived by hand.
 - What an expression reads, and which namespaced functions it calls → `src/root-references.ts`,
   `src/qualified-calls.ts`, with the binding forms in `src/comprehension-bindings.ts`
 - Which words are refused where → `src/reserved-words.ts`
+- Evaluating where some values are not known → `src/partial-evaluation.ts`
 - A dotted declaration, an absolute name → `src/declared-chain.ts` (the one split, read by the checker
   and the backend), `qualifiedVariableType` in `src/checker.ts`
 - The count of the types the whole-type walks visit, which the cost gates read → `src/type-visits.ts`

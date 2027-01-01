@@ -1,0 +1,16 @@
+units:
+  analyzer: Added
+  kernel: Added
+  cli: Added
+  templating: Added
+  sdk: Added
+body: >-
+  Breaking: a module reads its own needs as `needs.<name>`, not `resources.<name>`;
+  rewrite those reads and run `telo upgrade` for imported modules that declare needs.
+
+  - An import's `variables:` and `secrets:` can now read `needs.<name>`.
+
+  - A need's dimension key is `needs.<need path>` in the needs report, `telo describe`,
+  module manifest JSON and `telo check` labels.
+
+  - A binding or a `Telo.CelEnvironment` context entry named `needs` is now refused.

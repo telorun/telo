@@ -2,7 +2,7 @@
  * What deciding a choice needs from the declarations a manifest set registers:
  * whether a module call a condition makes can run before boot, the table it
  * runs through, what level of name a branch's kind declares, and which need a
- * `resources.<name>` read reaches.
+ * `needs.<name>` read reaches.
  *
  * A condition may call a module function only where the analyzer can run it —
  * the rule a rule condition follows, read through the same derived flags: a
@@ -27,15 +27,9 @@ import { moduleCallNamesByModule, moduleCallNamesOf } from "./module-call-names.
 import { ModuleFunctionIndex, plainCallables, type FunctionReader } from "./module-function-index.js";
 import { isModuleKind } from "./module-kinds.js";
 import { needTypeOf, readNeeds, type NeedTypeShape } from "./need-type.js";
+import type { ModuleDocuments } from "./module-documents.js";
 import type { NeedTable, NeedTableEntry } from "./need-table.js";
 import { moduleIdentityOfDocument } from "./module-identity.js";
-
-/** What a `resources.<name>` read of a need reaches: the need the environment
- *  or the importer is read for, or a supply at an import (a fulfilment, or a
- *  field-by-field supply), present whatever the environment holds. */
-export type NeedReach =
-  | { readonly kind: "reached"; readonly need: ReachedNeed }
-  | { readonly kind: "supplied" };
 
 export interface ChoiceScope {
   /** Why a call to `qualified` written in `caller`'s module cannot be decided
@@ -49,23 +43,33 @@ export interface ChoiceScope {
   /** The level of name a declaration of `kind`, written in `module`, carries;
    *  undefined when the kind does not resolve. */
   nameLevel(kind: string, module: string | undefined): NameLevel | undefined;
-  /** The need `name` of `module` reaches — the instance at `instancePath`
-   *  where the module is imported several times — or undefined when `name` is
-   *  no need of it. */
-  needOf(module: string, instancePath: readonly string[] | undefined, name: string): NeedReach | undefined;
+  /** The need `name` of `module` — of the instance at `instancePath` where the
+   *  module is imported several times — as the environment or the importer is
+   *  read for it where nothing supplies it, or undefined when `name` is no need
+   *  of it. What an import writes for it is the choice reading's to read. */
+  needOf(module: string, instancePath: readonly string[] | undefined, name: string): ReachedNeed | undefined;
+  /** Whether `kind`, written in `module`, is a need type itself, whose resource
+   *  writes the fields it hands over. */
+  isNeedType(kind: string, module: string | undefined): boolean;
+  /** Every declaration of an imported library, none where its documents are
+   *  not at hand. */
+  declarationsOf(module: string): readonly ResourceManifest[];
 }
 
 /** The scope a manifest set's choices are decided in, read off `registry` once
  *  it holds the set's definitions and alias tables. `related` is a wider set
  *  the dependencies' forwarded declarations are read from, where `manifests`
  *  is one module's own documents. `needTable` is the need table of the whole
- *  application, through which a dependency's need is read; the set's own
- *  modules' needs are read off their documents. */
+ *  application, through which a dependency's need is read — without it, off
+ *  what its import is stamped with; the set's own modules' needs are read off
+ *  their documents. `libraries` is the whole documents of each imported
+ *  library. */
 export function choiceScopeOf(
   set: readonly ResourceManifest[],
   registry: AnalysisRegistry,
   related: readonly ResourceManifest[] = [],
   needTable?: NeedTable,
+  libraries: readonly ModuleDocuments[] = [],
 ): ChoiceScope {
   const manifests = [...set, ...related.filter((m) => isForwardedDeclaration(m) && !set.includes(m))];
   const ctx = registry._context();
@@ -96,17 +100,30 @@ export function choiceScopeOf(
   for (const m of manifests) {
     if (isModuleKind(m.kind) && moduleIdentityOfDocument(m) !== undefined) moduleDocs.set(moduleIdentityOfDocument(m)!, m);
   }
-  const fieldsOf = (shape: NeedTypeShape | undefined) =>
-    (shape?.fields ?? {}) as Readonly<Record<string, Record<string, unknown>>>;
+  const reached = (path: readonly string[], optional: boolean, shape: NeedTypeShape | undefined): ReachedNeed => ({
+    path,
+    optional,
+    fields: shape?.fields ?? {},
+    required: shape?.required ?? [],
+  });
+  /** What each imported module's needs are stamped as on an import of it. */
+  type StampedNeeds = Readonly<Record<string, { readonly kind: string; readonly optional?: boolean }>>;
+  let stampedNeeds: ReadonlyMap<string, StampedNeeds> | undefined;
+  const importsByTarget = () =>
+    (stampedNeeds ??= new Map(
+      manifests.flatMap((m) => {
+        const meta = m.metadata as { resolvedModule?: string; requiredNeeds?: StampedNeeds } | undefined;
+        return m.kind === "Telo.Import" && meta?.resolvedModule && meta.requiredNeeds ? [[meta.resolvedModule, meta.requiredNeeds] as const] : [];
+      }),
+    ));
   const byPath = new Map<string, NeedTableEntry>();
   for (const entry of needTable?.entries ?? []) byPath.set(entry.path.join("."), entry);
   /** The entry a dependency's need is at: by its instance's path, or the one
-   *  path its module's need has. */
+   *  path its module's need has — a shared library's, whichever import of it
+   *  the instance is named through. */
   const entryOf = (module: string, instancePath: readonly string[] | undefined, name: string) => {
-    if (instancePath) {
-      const entry = byPath.get([...instancePath, name].join("."));
-      return entry?.moduleName === module ? entry : undefined;
-    }
+    const entry = instancePath && byPath.get([...instancePath, name].join("."));
+    if (entry?.moduleName === module) return entry;
     const found = (needTable?.entries ?? []).filter((e) => e.moduleName === module && e.need.name === name);
     return new Set(found.map((e) => e.path.join("."))).size === 1 ? found[0] : undefined;
   };
@@ -142,28 +159,16 @@ export function choiceScopeOf(
     needOf(module, instancePath, name) {
       if (rootModules.has(module)) {
         const need = readNeeds(moduleDocs.get(module)).find((n) => n.name === name);
-        if (!need) return undefined;
-        const shape = needTypeOf(resolveDef.in(need.kind, module));
-        return { kind: "reached", need: { path: [name], optional: need.optional, fields: fieldsOf(shape) } };
+        return need && reached([name], need.optional, needTypeOf(resolveDef.in(need.kind, module)));
       }
-      let entry = entryOf(module, instancePath, name);
-      if (!entry) return undefined;
-      // A need forwarded whole is the need it is forwarded from, up to the one
-      // the environment or the importer is read for.
-      const seen = new Set<NeedTableEntry>();
-      while (entry.supply === "whole" && entry.forwardedFrom && !seen.has(entry)) {
-        seen.add(entry);
-        const next = byPath.get(entry.forwardedFrom.join("."));
-        if (!next) break;
-        entry = next;
-      }
-      if (entry.supply !== "environment" && entry.supply !== "importer") return { kind: "supplied" };
-      const shape = entry.need.type ? needTypeOf(defs.resolve(entry.need.type)) : undefined;
-      return {
-        kind: "reached",
-        need: { path: entry.path, optional: entry.need.optional, fields: fieldsOf(shape) },
-      };
+      const entry = entryOf(module, instancePath, name);
+      if (entry) return reached(entry.path, entry.need.optional, entry.need.type ? needTypeOf(defs.resolve(entry.need.type)) : undefined);
+      if (needTable) return undefined;
+      const stamped = importsByTarget().get(module)?.[name];
+      return stamped && reached([...(instancePath ?? [module]), name], stamped.optional === true, needTypeOf(resolveDef.in(stamped.kind, module)));
     },
+    isNeedType: (kind, module) => needTypeOf(resolveDef.in(kind, module)) !== undefined,
+    declarationsOf: (module) => libraries.find((library) => library.module === module)?.manifests ?? [],
   };
 }
 

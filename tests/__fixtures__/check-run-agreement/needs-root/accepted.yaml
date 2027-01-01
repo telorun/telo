@@ -1,0 +1,16 @@
+kind: Telo.Application
+metadata: { name: NeedsRootNewsletter, version: 1.0.0 }
+ports: { http: { env: PORT, default: 8080, protocol: http } }
+needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
+imports:
+  Console: ../../../../modules/console
+  Mailer:
+    source: ./mailer
+    variables:
+      linked: !cel "needs.site != null"
+      baseUrl: !cel "needs.site != null ? string(needs.site.url) : ''"
+targets:
+  - name: footer
+    invoke: !ref Mailer.footer
+  - invoke: { kind: Console.WriteLine }
+    inputs: { output: !cel "steps.footer.result" }

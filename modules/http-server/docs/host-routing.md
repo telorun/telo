@@ -34,7 +34,7 @@ mounts:
   `listen.port` / `listen.address`. There is no migration: edit the manifest.
 - `baseUrl:` is gone. The server's schema is closed, so writing it is a
   `SCHEMA_VIOLATION`. An absolute link is built from the address need
-  (`resources.site.url`), never from a fixed value.
+  (`needs.site.url`), never from a fixed value.
 
 Once the socket listens, `resources.<server>.status.localUrl` holds the socket's
 own URL, a `Telo.Url`: `https` under `listen.tls`, otherwise `http`; a wildcard address
@@ -60,7 +60,7 @@ needs:
 
 | Need type | Field | Parameters |
 | --- | --- | --- |
-| `Telo.PublicUrl` | `url`, an `http` / `https` origin — host and optional port, no path, query, fragment or credentials (`resources.site.url.host` is its host) | `port` (required at the root), `primary`, `customDomains` |
+| `Telo.PublicUrl` | `url`, an `http` / `https` origin — host and optional port, no path, query, fragment or credentials (`needs.site.url.host` is its host) | `port` (required at the root), `primary`, `customDomains` |
 | `Telo.PublicHostPattern` | `pattern`, a pattern origin: `https://*.tenants.example`, `https://*-tenants.example` | `port` (required at the root) |
 
 Both are declared by the kernel; their rules — supply through the root only,
@@ -446,7 +446,7 @@ mounts:
 
 - `tenantApi`'s routes read the tenant as `request.host.split('.')[0]`.
   `siteApi` builds a tenant's link as
-  `resources.tenants.pattern.replace('*', tenantId)`.
+  `needs.tenants.pattern.replace('*', tenantId)`.
 - **Host:** `TELO_NEED_TENANTS__PATTERN=https://*.tenants.shop.example`, every
   match routed to `http`.
 - **Locally:** `TELO_NEED_TENANTS__PATTERN=http://*.tenants.localhost:8080`, so

@@ -116,7 +116,7 @@ export function callableReferenceNotDataMessage(
         return (
           `${quote(last)} is a need: it is supplied when the application loads, from outside the ` +
           `manifest, so there is no configuration to hand over. Read its fields in a compile-eval ` +
-          `field instead (\`resources.${last}.<field>\`)`
+          `field instead (\`needs.${last}.<field>\`)`
         );
       case "module":
         return (

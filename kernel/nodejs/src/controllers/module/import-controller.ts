@@ -214,12 +214,11 @@ export async function create(
     ctx,
   );
 
-  // A resource input's presence is read as a need's is: by name, `null` when
-  // this import omits it.
-  const presence = new Map<string, Record<string, unknown> | null>([
-    ...[...needBindings].map(([name, binding]) => [name, binding?.fulfilment.fields ?? null] as const),
-    ...readResourceInputs(libraryDocument).map((input) => [input.name, borrowed.has(input.name) ? {} : null] as const),
-  ]);
+  // What decides the presence of a need and of an optional resource input.
+  const supplied = {
+    needs: new Map([...needBindings].map(([name, binding]) => [name, binding?.fulfilment.fields ?? null] as const)),
+    suppliedResources: new Set(borrowed.keys()),
+  };
   // The library's identity keys every table; its name is what a message shows.
   const moduleIdentity = scope.identity;
   const libraryName = libraryDocument.metadata.name as string;
@@ -227,7 +226,7 @@ export async function create(
     scope,
     choices,
     needPath,
-    { variables: dimensionInputs.variables, secrets: dimensionInputs.secrets, needs: presence },
+    { variables: dimensionInputs.variables, secrets: dimensionInputs.secrets, ...supplied },
     ctx.libraryAnalysisHost(),
   );
   const moduleManifest = libraryDocumentOf(manifests);
@@ -405,7 +404,7 @@ export async function create(
   }
 
   // Each need is bound under its name the same way, before the library's
-  // resources register: `!ref <need>` resolves, `resources.<need>.<field>`
+  // resources register: `!ref <need>` resolves, `needs.<need>.<field>`
   // reads, and a resource named like a need fails as the duplicate it is.
   if (needBindings.size > 0) {
     await ctx
@@ -544,7 +543,7 @@ export async function create(
     moduleName: libraryName,
     moduleIdentity,
     context: childCtx,
-    inputs: { variables: importVariables, secrets: importSecrets, needs: presence },
+    inputs: { variables: importVariables, secrets: importSecrets, ...supplied },
     exportEntries,
     kindEntries,
     reexports: scope.reexports,

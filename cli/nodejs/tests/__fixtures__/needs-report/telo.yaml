@@ -1,7 +1,5 @@
 kind: Telo.Application
-metadata:
-  name: Shop
-  version: 1.0.0
+metadata: { name: Shop, version: 1.0.0 }
 imports:
   Types: ./types
   # Supplied by nothing: read from its derived names.
@@ -9,19 +7,13 @@ imports:
   # Supplied at the import: not read from the environment, so not listed.
   Archive:
     source: ./orders
-    needs:
-      databaseAccess:
-        url: postgres://archive.internal/archive
+    needs: { databaseAccess: { url: postgres://archive.internal/archive } }
 needs:
-  sessionKey:
-    kind: Types.SigningKey
-    env: { value: SESSION_KEY }
-  audit:
-    kind: Types.DatabaseAccess
-    optional: true
+  sessionKey: { kind: Types.SigningKey, env: { value: SESSION_KEY } }
+  audit: { kind: Types.DatabaseAccess, optional: true }
 ---
 # Reads the session key, so every configuration requires it.
 kind: Types.SigningKey
 metadata: { name: session }
 fields:
-  value: !cel "resources.sessionKey.value"
+  value: !cel "needs.sessionKey.value"

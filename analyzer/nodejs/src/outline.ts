@@ -777,7 +777,7 @@ function needInput(
     fields,
     type: entry.need.type === undefined ? entry.need.kind : canonicalKindName(entry.need.type, moduleName),
     required: !entry.need.optional,
-    readBy: entry.path.length === 1 ? readBy(`resources\0${entry.path[0]}`) : [],
+    readBy: entry.path.length === 1 ? readBy(`needs\0${entry.path[0]}`) : [],
   };
 }
 
@@ -802,8 +802,8 @@ function typeOf(schema: Record<string, unknown>): { type?: string } {
 }
 
 /** Every field of the entry module's resources, and of its module doc, whose
- *  expressions read an input: `variables.<x>`, `secrets.<x>`, `ports.<x>`, or
- *  `resources.<x>` for a need or a resource input. */
+ *  expressions read an input: `variables.<x>`, `secrets.<x>`, `ports.<x>`,
+ *  `needs.<x>`, or `resources.<x>` for a resource input. */
 function readsOf(
   sources: OutlineSources,
   manifestOf: ReadonlyMap<string, ResourceManifest>,
@@ -821,7 +821,7 @@ function readsOf(
     walkCelExpressions(manifest, "", (source, path, engine) => {
       for (const chain of celExpressionsOf(engine, source).flatMap((x) => accessChains(x, names))) {
         if (chain.length < 2) continue;
-        if (!["variables", "secrets", "ports", "resources"].includes(chain[0]!)) continue;
+        if (!["variables", "secrets", "ports", "needs", "resources"].includes(chain[0]!)) continue;
         const key = `${chain[0]}\0${chain[1]}`;
         const mark = `${key}\0${resource}\0${path}`;
         if (seen.has(mark)) continue;

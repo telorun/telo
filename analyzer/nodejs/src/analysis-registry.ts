@@ -721,7 +721,7 @@ export class AnalysisRegistry {
         libraries: this.libraries.current,
       },
       this.libraries.documents ?? [],
-      (set, needTable) => choiceScopeOf(set, this, undefined, needTable),
+      (set, needTable) => choiceScopeOf(set, this, undefined, needTable, this.libraries.documents),
       (expanded) => this.forConfiguration(expanded),
       instances,
     );

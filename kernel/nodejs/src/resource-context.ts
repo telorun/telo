@@ -1177,7 +1177,7 @@ export class ResourceContextImpl implements ResourceContext {
     //    about what a name means inside a scope.
     //
     // A need's fulfilment is never an instance a controller holds: it is read by
-    // field (`resources.<need>.<field>`), so a reference reaching one is refused
+    // field (`needs.<need>.<field>`), so a reference reaching one is refused
     // here, whichever shape it arrives in.
     const normalized = isRefSentinel(value) ? this.ensureKindRef(value) : value;
     // An inline declaration is no reference, whatever fields it holds — a
@@ -1194,7 +1194,8 @@ export class ResourceContextImpl implements ResourceContext {
           "ERR_REF_UNRESOLVED",
           `${describe()} references a need's fulfilment (need type ${quoteKind(candidate.type, this.moduleContext as unknown as KindSpelling)}), which is ` +
             `never handed to a controller as an instance. Read its fields through CEL — ` +
-            `\`resources.<need>.<field>\` — instead.`,
+            `\`needs.<need>.<field>\`, or \`resources.<name>.<field>\` for a fulfilment the module ` +
+            `writes — instead.`,
         );
       }
       return guard(candidate);

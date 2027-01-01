@@ -2296,24 +2296,27 @@ export class CelScopeResolver {
     } else if (m.kind === "Telo.Import" && !importNeeds) {
       // A `Telo.Import`'s variables/secrets are a config-only contract evaluated
       // in the IMPORTING module's scope, so they type from the owning module doc
-      // and drop `resources`/`env`, making a reference to either an error.
+      // — its needs as the site's configuration reads them — and drop
+      // `resources`/`env`, making a reference to either an error.
       const owner = declarations
         .moduleDocuments()
         .find((mm) => (mm.metadata as { name?: string } | undefined)?.name === metadata?.module) as
         | Record<string, any>
         | undefined;
       const withheld = importInputWithheld(owner);
+      const needs = owner && (contextSchema?.properties?.needs as Record<string, any> | undefined);
       typing = {
         typing: "import",
         variables: owner?.variables,
         secrets: owner?.secrets,
+        needs,
         ports: owner?.ports,
         metadata: owner?.metadata,
       };
-      build = () => buildImportInputCelEnvironment(celEnv, owner as ResourceManifest | undefined, resolver);
+      build = () => buildImportInputCelEnvironment(celEnv, owner as ResourceManifest | undefined, needs, resolver);
       scopeContext = {
         type: "object",
-        properties: { ...(contextSchema?.properties ?? {}), ...withheld.schema.properties },
+        properties: { ...(contextSchema?.properties ?? {}), needs: needs ?? {}, ...withheld.schema.properties },
       };
       withheldBindings = withheld.names;
     } else {

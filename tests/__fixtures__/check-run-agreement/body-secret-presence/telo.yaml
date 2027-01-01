@@ -1,0 +1,34 @@
+# A body's choice on a secret the environment may leave unset: the application's
+# own, and a library's the import forwards it to.
+kind: Telo.Application
+metadata: { name: BodySecretPresence, version: 1.0.0 }
+secrets: { token: { env: TOKEN, type: string, default: null } }
+imports:
+  Console: ../../../../modules/console
+  Lib: { source: ./lib, secrets: { token: !cel "secrets.token" } }
+targets:
+  - !ref modes
+---
+kind: Telo.Definition
+metadata: { name: Mode }
+extends: Telo.Operation
+schema: { type: object, additionalProperties: false }
+resources:
+  - kind: Telo.Value
+    metadata: { name: main }
+    value: !if { if: !cel "secrets.token != null", then: signed, else: anonymous }
+invoke: !ref main
+---
+{ kind: Self.Mode, metadata: { name: own } }
+---
+{ kind: Lib.Mode, metadata: { name: forwarded } }
+---
+kind: Telo.Sequence
+metadata: { name: modes }
+steps:
+  - { name: own, invoke: !ref own }
+  - { name: forwarded, invoke: !ref forwarded }
+  - name: print
+    invoke: { kind: Console.WriteLine }
+    inputs: { output: !cel "json([steps.own.result, steps.forwarded.result])" }
+outputs: { own: !cel "steps.own.result", forwarded: !cel "steps.forwarded.result" }

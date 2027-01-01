@@ -63,7 +63,7 @@ kind: Jose.KeySet
 metadata: { name: chatKeys }
 store: { kind: KvStoreSql.Store, connection: !ref db, table: shop_keys }
 name: chat
-wrapKey: !cel "resources.keyWrap.key"
+wrapKey: !cel "needs.keyWrap.key"
 rotation: { every: 168h, retireAfter: 24h }
 ---
 kind: Scheduler.Cron

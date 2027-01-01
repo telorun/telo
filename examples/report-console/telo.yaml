@@ -31,7 +31,7 @@ targets:
   - name: openApp
     invoke: !ref openApp
     inputs:
-      url: !cel "resources.site != null ? resources.site.url : resources.server.status.localUrl"
+      url: !cel "needs.site != null ? needs.site.url : resources.server.status.localUrl"
 ports: { http: { env: PORT, protocol: http, default: 8140 } }
 needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 ---

@@ -60,7 +60,7 @@ kind extending it, that each name read is the placing one's
   request.headers`. It holds the request the element is drawn for, and null where
   the tree is resolved once. Placed, the same field is typed by the placement and
   needs no guard.
-- `variables`, `secrets`, `resources` and `self` never travel: an element reads
+- `variables`, `secrets`, `needs`, `resources` and `self` never travel: an element reads
   its own module's.
 - A tree drawn over roots of its own, such as a form's answer, reads those alone,
   and a name from outside is refused with that reason.

@@ -367,6 +367,8 @@
   ],
   "modules/ui/tests/__fixtures__/variable-composites/telo.yaml": [],
   "modules/ui/tests/variable-composites.yaml": [],
+  "tests/__fixtures__/check-run-agreement/body-secret-presence/lib/telo.yaml": [],
+  "tests/__fixtures__/check-run-agreement/body-secret-presence/telo.yaml": [],
   "tests/__fixtures__/check-run-agreement/callable-data/template-lifted/telo.yaml": [
     {
       "code": "CALLABLE_REFERENCE_NOT_DATA",
@@ -404,7 +406,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/check-run-agreement/configurations/choices/telo.yaml",
       "path": "steps[0].value.if",
-      "message": "Telo.Sequence/sequence: The condition of '!if' is decided before boot, but 'variables.name' is not declared 'enum', 'const' or 'type: boolean', so its value is open. A choice reads only literals, 'module.<field>', a call to a module function written in CEL, the whole value of a 'variables:' entry declared 'enum', 'const' or 'type: boolean', a member its declaration binds to an 'enum' or 'const' argument, an input's presence ('… != null', for an entry declaring 'default: null'), the presence of an optional need or resource input ('resources.<name> != null'), or a member its need type's field binds to an 'enum' or 'const' argument."
+      "message": "Telo.Sequence/sequence: The condition of '!if' is decided before boot, but 'variables.name' is not declared 'enum', 'const' or 'type: boolean', so its value is open. A choice reads only literals, 'module.<field>', a call to a module function written in CEL, the whole value of a 'variables:' entry declared 'enum', 'const' or 'type: boolean', a member its declaration binds to an 'enum' or 'const' argument, an input's presence ('… != null', for an entry declaring 'default: null'), the presence of an optional need ('needs.<name> != null') or resource input ('resources.<name> != null'), or a member its need type's field binds to an 'enum' or 'const' argument."
     },
     {
       "code": "BRANCH_CONDITION_INVALID",
@@ -456,7 +458,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/check-run-agreement/configurations/needs/optional-app.yaml",
       "path": "",
-      "message": "Imported library 'NeedReferencedByBranch', reached through import 'Lib': Kinds.Consumer/outside: 'access' references need 'access', which is optional and may be absent. A reference slot holds a fulfilment for the resource's whole life — reference it only where an '!if' proves it present ('resources.access != null'), read its fields through a guarded CEL expression, forward it to a need that is itself optional, or make it required. The repair is the library's — import a version of it that resolves this."
+      "message": "Imported library 'NeedReferencedByBranch', reached through import 'Lib': Kinds.Consumer/outside: 'access' references need 'access', which is optional and may be absent. A reference slot holds a fulfilment for the resource's whole life — reference it only where an '!if' proves it present ('needs.access != null'), read its fields through a guarded CEL expression, forward it to a need that is itself optional, or make it required. The repair is the library's — import a version of it that resolves this."
     }
   ],
   "tests/__fixtures__/check-run-agreement/configurations/needs/optional-lib/telo.yaml": [
@@ -465,10 +467,10 @@
       "severity": 1,
       "file": "tests/__fixtures__/check-run-agreement/configurations/needs/optional-lib/telo.yaml",
       "path": "access",
-      "message": "Kinds.Consumer/outside: 'access' references need 'access', which is optional and may be absent. A reference slot holds a fulfilment for the resource's whole life — reference it only where an '!if' proves it present ('resources.access != null'), read its fields through a guarded CEL expression, forward it to a need that is itself optional, or make it required. (when resources.access is absent)",
+      "message": "Kinds.Consumer/outside: 'access' references need 'access', which is optional and may be absent. A reference slot holds a fulfilment for the resource's whole life — reference it only where an '!if' proves it present ('needs.access != null'), read its fields through a guarded CEL expression, forward it to a need that is itself optional, or make it required. (when needs.access is absent)",
       "configurations": [
         {
-          "resources.access": "absent"
+          "needs.access": "absent"
         }
       ]
     }
@@ -479,10 +481,10 @@
       "severity": 1,
       "file": "tests/__fixtures__/check-run-agreement/configurations/needs/outside-branch.yaml",
       "path": "access",
-      "message": "Kinds.Consumer/outside: 'access' references need 'a', which is optional and may be absent. A reference slot holds a fulfilment for the resource's whole life — reference it only where an '!if' proves it present ('resources.a != null'), read its fields through a guarded CEL expression, forward it to a need that is itself optional, or make it required. (when resources.a is absent)",
+      "message": "Kinds.Consumer/outside: 'access' references need 'a', which is optional and may be absent. A reference slot holds a fulfilment for the resource's whole life — reference it only where an '!if' proves it present ('needs.a != null'), read its fields through a guarded CEL expression, forward it to a need that is itself optional, or make it required. (when needs.a is absent)",
       "configurations": [
         {
-          "resources.a": "absent"
+          "needs.a": "absent"
         }
       ]
     }
@@ -751,7 +753,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/check-run-agreement/library-input-configuration-shape/undecidable/telo.yaml",
       "path": "if",
-      "message": "!if/read: The condition of '!if' is decided before boot, but 'variables.config' is typed by 'telo://Self/Config', a named shape that differs between configurations, so its value is not settled before boot. A choice reads only literals, 'module.<field>', a call to a module function written in CEL, the whole value of a 'variables:' entry declared 'enum', 'const' or 'type: boolean', a member its declaration binds to an 'enum' or 'const' argument, an input's presence ('… != null', for an entry declaring 'default: null'), the presence of an optional need or resource input ('resources.<name> != null'), or a member its need type's field binds to an 'enum' or 'const' argument."
+      "message": "!if/read: The condition of '!if' is decided before boot, but 'variables.config' is typed by 'telo://Self/Config', a named shape that differs between configurations, so its value is not settled before boot. A choice reads only literals, 'module.<field>', a call to a module function written in CEL, the whole value of a 'variables:' entry declared 'enum', 'const' or 'type: boolean', a member its declaration binds to an 'enum' or 'const' argument, an input's presence ('… != null', for an entry declaring 'default: null'), the presence of an optional need ('needs.<name> != null') or resource input ('resources.<name> != null'), or a member its need type's field binds to an 'enum' or 'const' argument."
     }
   ],
   "tests/__fixtures__/check-run-agreement/metadata-stamp-nested/choice-lib/telo.yaml": [
@@ -774,6 +776,78 @@
   ],
   "tests/__fixtures__/check-run-agreement/need-supply-choice/supply-off.yaml": [],
   "tests/__fixtures__/check-run-agreement/need-supply-choice/supply-on.yaml": [],
+  "tests/__fixtures__/check-run-agreement/needs-root/body-old/lib/telo.yaml": [
+    {
+      "code": "BRANCH_UNDECIDABLE",
+      "severity": 1,
+      "file": "tests/__fixtures__/check-run-agreement/needs-root/body-old/lib/telo.yaml",
+      "path": "resources[0].value.if",
+      "message": "Telo.Definition/Report: The condition of '!if' is decided when an instance is created, before it runs, but it reads 'resources.store', and 'store' is a need — write 'needs.store' ('needs.store != null' tests its presence). A template's choice reads 'self', a loop's binding, a declaration a reference names, 'module.<field>' or the module's own inputs and needs."
+    }
+  ],
+  "tests/__fixtures__/check-run-agreement/needs-root/body-scheme/lib/telo.yaml": [],
+  "tests/__fixtures__/check-run-agreement/needs-root/body-scheme/optional/telo.yaml": [],
+  "tests/__fixtures__/check-run-agreement/needs-root/body/lib/telo.yaml": [],
+  "tests/__fixtures__/check-run-agreement/needs-root/broken.yaml": [
+    {
+      "code": "CEL_UNKNOWN_IDENTIFIER",
+      "severity": 1,
+      "file": "tests/__fixtures__/check-run-agreement/needs-root/broken.yaml",
+      "path": "variables.baseUrl",
+      "message": "Telo.Import/Mailer: !cel: 'resources' is not available here: an import's variables and secrets are configuration, evaluated before any resource exists; 'site' is a need — write 'needs.site'"
+    },
+    {
+      "code": "CEL_UNKNOWN_FIELD",
+      "severity": 1,
+      "file": "tests/__fixtures__/check-run-agreement/needs-root/broken.yaml",
+      "path": "variables.baseUrl",
+      "message": "Telo.Import/Other: !cel: 'needs.greeting' is not defined: 'greeting' is a resource, and 'resources' is not available here: an import's variables and secrets are configuration, evaluated before any resource exists; pass the value through a variable of the importing module"
+    },
+    {
+      "code": "CEL_NULLABLE_ACCESS",
+      "severity": 1,
+      "file": "tests/__fixtures__/check-run-agreement/needs-root/broken.yaml",
+      "path": "targets[1].inputs.url",
+      "message": "Telo.Application/NeedsRootBroken: !cel: 'needs.site' may be null — guard it (e.g. 'needs.site != null && …' or 'needs.site == null ? … : needs.site.url') before accessing '.url'"
+    },
+    {
+      "code": "CEL_UNKNOWN_FIELD",
+      "severity": 1,
+      "file": "tests/__fixtures__/check-run-agreement/needs-root/broken.yaml",
+      "path": "value.need",
+      "message": "Telo.Value/reader: !cel: 'resources.site' is not defined: 'site' is a need — write 'needs.site'"
+    },
+    {
+      "code": "CEL_UNKNOWN_FIELD",
+      "severity": 1,
+      "file": "tests/__fixtures__/check-run-agreement/needs-root/broken.yaml",
+      "path": "value.resource",
+      "message": "Telo.Value/reader: !cel: 'needs.greeting' is not defined: 'greeting' is a resource — write 'resources.greeting'"
+    },
+    {
+      "code": "CEL_UNKNOWN_FIELD",
+      "severity": 1,
+      "file": "tests/__fixtures__/check-run-agreement/needs-root/broken.yaml",
+      "path": "value.neither",
+      "message": "Telo.Value/reader: !cel: 'needs.typo' is not defined (available: site)"
+    },
+    {
+      "code": "BRANCH_UNDECIDABLE",
+      "severity": 1,
+      "file": "tests/__fixtures__/check-run-agreement/needs-root/broken.yaml",
+      "path": "value.presence.if",
+      "message": "Telo.Value/reader: The condition of '!if' is decided before boot, but it reads 'resources.site', and 'site' is a need — write 'needs.site' ('needs.site != null' tests its presence). A choice reads only literals, 'module.<field>', a call to a module function written in CEL, the whole value of a 'variables:' entry declared 'enum', 'const' or 'type: boolean', a member its declaration binds to an 'enum' or 'const' argument, an input's presence ('… != null', for an entry declaring 'default: null'), the presence of an optional need ('needs.<name> != null') or resource input ('resources.<name> != null'), or a member its need type's field binds to an 'enum' or 'const' argument."
+    },
+    {
+      "code": "BRANCH_UNDECIDABLE",
+      "severity": 1,
+      "file": "tests/__fixtures__/check-run-agreement/needs-root/broken.yaml",
+      "path": "value.neitherPresence.if",
+      "message": "Telo.Value/reader: The condition of '!if' is decided before boot, but it reads 'resources.nope', which is not known before boot. A choice reads only literals, 'module.<field>', a call to a module function written in CEL, the whole value of a 'variables:' entry declared 'enum', 'const' or 'type: boolean', a member its declaration binds to an 'enum' or 'const' argument, an input's presence ('… != null', for an entry declaring 'default: null'), the presence of an optional need ('needs.<name> != null') or resource input ('resources.<name> != null'), or a member its need type's field binds to an 'enum' or 'const' argument."
+    }
+  ],
+  "tests/__fixtures__/check-run-agreement/needs-root/mailer/telo.yaml": [],
+  "tests/__fixtures__/check-run-agreement/open-binding/reports/telo.yaml": [],
   "tests/__fixtures__/check-run-agreement/own-fill-boundary-choice.yaml": [
     {
       "code": "SCHEMA_VIOLATION",
@@ -802,6 +876,10 @@
       ]
     }
   ],
+  "tests/__fixtures__/check-run-agreement/supplied-need/chosen/telo.yaml": [],
+  "tests/__fixtures__/check-run-agreement/supplied-need/counts/telo.yaml": [],
+  "tests/__fixtures__/check-run-agreement/supplied-need/dialects/telo.yaml": [],
+  "tests/__fixtures__/check-run-agreement/supplied-need/private/telo.yaml": [],
   "tests/__fixtures__/check-run-agreement/template-answer/refused.yaml": [
     {
       "code": "TEMPLATE_TARGET_MISMATCH",
@@ -870,7 +948,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/check-run-agreement/template-init/undecidable-lib/telo.yaml",
       "path": "resources[0].value.if",
-      "message": "Telo.Definition/Reads: The condition of '!if' is decided when an instance is created, before it runs, but it reads 'resources.other.x', which no consumer's manifest can decide. A template's choice reads 'self', a loop's binding, a declaration a reference names, 'module.<field>' or the module's own inputs."
+      "message": "Telo.Definition/Reads: The condition of '!if' is decided when an instance is created, before it runs, but it reads 'resources.other.x', which no consumer's manifest can decide. A template's choice reads 'self', a loop's binding, a declaration a reference names, 'module.<field>' or the module's own inputs and needs."
     }
   ],
   "tests/__fixtures__/check-run-agreement/text-parameters/choice.yaml": [
@@ -1697,7 +1775,12 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/consumer-library-open.yaml",
       "path": "imports.Dep.variables.mode",
-      "message": "Import 'Dep' binds a value a choice of the library decides on before boot, but 'variables.mode' is not declared 'enum', 'const' or 'type: boolean', so its value is open. Bind it to a literal, or to an expression reading only inputs whose values are decided before boot (an 'enum', 'const' or boolean variable, a member an 'enum' argument binds, a presence test)."
+      "message": "Import 'Dep' binds a value a choice of the library decides on before boot, but 'variables.mode' is not declared 'enum', 'const' or 'type: boolean', so its value is open. Bind it to a literal, or to an expression reading only inputs whose values are decided before boot (an 'enum', 'const' or boolean variable, a member an 'enum' argument binds, a presence test). (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
     }
   ],
   "tests/__fixtures__/configurations/consumer-library-scoped-choice.yaml": [
@@ -2105,14 +2188,14 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/decisions.yaml",
       "path": "steps[1].value.if",
-      "message": "Telo.Sequence/main: The condition of '!if' is decided before boot, but 'variables.label' is not declared 'enum', 'const' or 'type: boolean', so its value is open. A choice reads only literals, 'module.<field>', a call to a module function written in CEL, the whole value of a 'variables:' entry declared 'enum', 'const' or 'type: boolean', a member its declaration binds to an 'enum' or 'const' argument, an input's presence ('… != null', for an entry declaring 'default: null'), the presence of an optional need or resource input ('resources.<name> != null'), or a member its need type's field binds to an 'enum' or 'const' argument."
+      "message": "Telo.Sequence/main: The condition of '!if' is decided before boot, but 'variables.label' is not declared 'enum', 'const' or 'type: boolean', so its value is open. A choice reads only literals, 'module.<field>', a call to a module function written in CEL, the whole value of a 'variables:' entry declared 'enum', 'const' or 'type: boolean', a member its declaration binds to an 'enum' or 'const' argument, an input's presence ('… != null', for an entry declaring 'default: null'), the presence of an optional need ('needs.<name> != null') or resource input ('resources.<name> != null'), or a member its need type's field binds to an 'enum' or 'const' argument."
     },
     {
       "code": "BRANCH_UNDECIDABLE",
       "severity": 1,
       "file": "tests/__fixtures__/configurations/decisions.yaml",
       "path": "steps[2].value.if",
-      "message": "Telo.Sequence/main: The condition of '!if' is decided before boot, but 'secrets.databaseUrl.host' is not a member its declaration binds to an 'enum' or 'const' argument. A choice reads only literals, 'module.<field>', a call to a module function written in CEL, the whole value of a 'variables:' entry declared 'enum', 'const' or 'type: boolean', a member its declaration binds to an 'enum' or 'const' argument, an input's presence ('… != null', for an entry declaring 'default: null'), the presence of an optional need or resource input ('resources.<name> != null'), or a member its need type's field binds to an 'enum' or 'const' argument."
+      "message": "Telo.Sequence/main: The condition of '!if' is decided before boot, but 'secrets.databaseUrl.host' is not a member its declaration binds to an 'enum' or 'const' argument. A choice reads only literals, 'module.<field>', a call to a module function written in CEL, the whole value of a 'variables:' entry declared 'enum', 'const' or 'type: boolean', a member its declaration binds to an 'enum' or 'const' argument, an input's presence ('… != null', for an entry declaring 'default: null'), the presence of an optional need ('needs.<name> != null') or resource input ('resources.<name> != null'), or a member its need type's field binds to an 'enum' or 'const' argument."
     },
     {
       "code": "BRANCH_NOT_EXHAUSTIVE",
@@ -2131,7 +2214,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/decisions.yaml",
       "path": "steps[4].value.if",
-      "message": "Telo.Sequence/main: The condition of '!if' is decided before boot, but 'variables.label' is not declared 'enum', 'const' or 'type: boolean', so its value is open. A choice reads only literals, 'module.<field>', a call to a module function written in CEL, the whole value of a 'variables:' entry declared 'enum', 'const' or 'type: boolean', a member its declaration binds to an 'enum' or 'const' argument, an input's presence ('… != null', for an entry declaring 'default: null'), the presence of an optional need or resource input ('resources.<name> != null'), or a member its need type's field binds to an 'enum' or 'const' argument."
+      "message": "Telo.Sequence/main: The condition of '!if' is decided before boot, but 'variables.label' is not declared 'enum', 'const' or 'type: boolean', so its value is open. A choice reads only literals, 'module.<field>', a call to a module function written in CEL, the whole value of a 'variables:' entry declared 'enum', 'const' or 'type: boolean', a member its declaration binds to an 'enum' or 'const' argument, an input's presence ('… != null', for an entry declaring 'default: null'), the presence of an optional need ('needs.<name> != null') or resource input ('resources.<name> != null'), or a member its need type's field binds to an 'enum' or 'const' argument."
     },
     {
       "code": "BRANCH_CASE_KEY_INVALID",
@@ -3594,7 +3677,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/need-table-choice.yaml",
       "path": "access.then",
-      "message": "Kinds.Consumer/user: 'access' references need 'a', which is optional and may be absent. A reference slot holds a fulfilment for the resource's whole life — reference it only where an '!if' proves it present ('resources.a != null'), read its fields through a guarded CEL expression, forward it to a need that is itself optional, or make it required. (when variables.flag1 is true)",
+      "message": "Kinds.Consumer/user: 'access' references need 'a', which is optional and may be absent. A reference slot holds a fulfilment for the resource's whole life — reference it only where an '!if' proves it present ('needs.a != null'), read its fields through a guarded CEL expression, forward it to a need that is itself optional, or make it required. (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -6060,7 +6143,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/stand-in.yaml",
       "path": "switch",
-      "message": "!switch/db: The selector of '!switch' is decided before boot, but 'variables.name' is not declared 'enum', 'const' or 'type: boolean', so its value is open. A choice reads only literals, 'module.<field>', a call to a module function written in CEL, the whole value of a 'variables:' entry declared 'enum', 'const' or 'type: boolean', a member its declaration binds to an 'enum' or 'const' argument, an input's presence ('… != null', for an entry declaring 'default: null'), the presence of an optional need or resource input ('resources.<name> != null'), or a member its need type's field binds to an 'enum' or 'const' argument."
+      "message": "!switch/db: The selector of '!switch' is decided before boot, but 'variables.name' is not declared 'enum', 'const' or 'type: boolean', so its value is open. A choice reads only literals, 'module.<field>', a call to a module function written in CEL, the whole value of a 'variables:' entry declared 'enum', 'const' or 'type: boolean', a member its declaration binds to an 'enum' or 'const' argument, an input's presence ('… != null', for an entry declaring 'default: null'), the presence of an optional need ('needs.<name> != null') or resource input ('resources.<name> != null'), or a member its need type's field binds to an 'enum' or 'const' argument."
     },
     {
       "code": "BRANCH_NOT_EXHAUSTIVE",
@@ -7107,7 +7190,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/undecidable-reads.yaml",
       "path": "value.if",
-      "message": "Telo.Value/picked: The condition of '!if' is decided before boot, but it reads 'ports.http', which is not known before boot, and 'secrets.url.host' is not a member its declaration binds to an 'enum' or 'const' argument. A choice reads only literals, 'module.<field>', a call to a module function written in CEL, the whole value of a 'variables:' entry declared 'enum', 'const' or 'type: boolean', a member its declaration binds to an 'enum' or 'const' argument, an input's presence ('… != null', for an entry declaring 'default: null'), the presence of an optional need or resource input ('resources.<name> != null'), or a member its need type's field binds to an 'enum' or 'const' argument."
+      "message": "Telo.Value/picked: The condition of '!if' is decided before boot, but it reads 'ports.http', which is not known before boot, and 'secrets.url.host' is not a member its declaration binds to an 'enum' or 'const' argument. A choice reads only literals, 'module.<field>', a call to a module function written in CEL, the whole value of a 'variables:' entry declared 'enum', 'const' or 'type: boolean', a member its declaration binds to an 'enum' or 'const' argument, an input's presence ('… != null', for an entry declaring 'default: null'), the presence of an optional need ('needs.<name> != null') or resource input ('resources.<name> != null'), or a member its need type's field binds to an 'enum' or 'const' argument."
     }
   ],
   "tests/__fixtures__/configurations/undefined-kind-choice.yaml": [

@@ -76,7 +76,7 @@ stays readable. Inside a templated kind's body, an expression an emitted item ho
 reads the bindings of the loops around it (`src.key`, `src.index`, `src.value.title`) the
 same way: each read is written in as the literal of that member's value, a binding read
 whole is `CEL_UNKNOWN_IDENTIFIER`, and so is a read reaching a resource or reference the
-value holds. Everything else the kernel holds — `secrets`, `resources`,
+value holds. Everything else the kernel holds — `secrets`, `needs`, `resources`,
 `ports`, `request`, `inputs`, `steps`, `self`, `module` — is
 `CEL_UNKNOWN_IDENTIFIER`, and no environment can admit it.
 

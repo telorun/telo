@@ -12,4 +12,4 @@ steps:
   - name: say
     invoke: { kind: Console.WriteLine }
     inputs:
-      output: !interpolate "child-same=${{ resources.sessionKey.key == 'XacUU0uLA5MaU3rISFBnkp_Mvy4SviSTdS3mSAeCvjo' }}"
+      output: !interpolate "child-same=${{ needs.sessionKey.key == 'XacUU0uLA5MaU3rISFBnkp_Mvy4SviSTdS3mSAeCvjo' }}"

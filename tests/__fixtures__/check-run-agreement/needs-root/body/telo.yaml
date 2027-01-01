@@ -1,0 +1,29 @@
+# Its own need shares a name with the library's, which the body never reads. Each
+# import of the library decides its own instances' choices by its own supply.
+kind: Telo.Application
+metadata: { name: NeedsRootBodyApp, version: 1.0.0 }
+needs: { cache: { kind: Lib.Access, optional: true } }
+imports:
+  Console: ../../../../../modules/console
+  Lib: { source: ./lib, needs: { store: { url: "store://main" } } }
+  Bare: ./lib
+targets:
+  - { name: report, invoke: { kind: Lib.Report } }
+  - { name: supplied, invoke: !ref supplied }
+  - { name: bare, invoke: !ref bare }
+  - { name: inSteps, invoke: !ref inSteps }
+  - invoke: { kind: Console.WriteLine }
+    inputs: { output: !cel "json(steps.report.result)" }
+  - invoke: { kind: Console.WriteLine }
+    inputs: { output: !cel "json([steps.supplied.result.store, steps.bare.result.store, steps.inSteps.result])" }
+---
+{ kind: Lib.Report, metadata: { name: supplied } }
+---
+{ kind: Bare.Report, metadata: { name: bare } }
+---
+kind: Telo.Sequence
+metadata: { name: inSteps }
+steps:
+  - { name: supplied, invoke: { kind: Lib.Report } }
+  - { name: bare, invoke: { kind: Bare.Report } }
+outputs: { stores: !cel "[steps.supplied.result.store, steps.bare.result.store]" }

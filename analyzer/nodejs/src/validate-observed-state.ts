@@ -382,7 +382,6 @@ export function analyzedKind(
   kinds: Pick<DefinitionRegistry, "effectiveKindOf">,
   kind: string,
   module?: string,
-  optionalNeed = false,
   optionalInput = false,
 ): AnalyzedResource {
   const definition = resolve.in(kind, module);
@@ -391,7 +390,7 @@ export function analyzedKind(
   const role = effective?.role;
   const needType = needTypeOf(definition);
   const reading = needType
-    ? needReadingSchema(needType, optionalNeed)
+    ? needReadingSchema(needType, false)
     : optionalInput
       ? optionalInputReading(status)
       : undefined;
@@ -438,10 +437,9 @@ export function* observedDeclarations(
     scope: AnalyzedResource["scope"],
     module?: string,
     forwardedFrom?: string,
-    optionalNeed = false,
     optionalInput = false,
   ): AnalyzedResource => {
-    const read = analyzedKind(resolve, defs, kind, module, optionalNeed, optionalInput);
+    const read = analyzedKind(resolve, defs, kind, module, optionalInput);
     return {
       ...read,
       ...(scope ? { scoped: true, scope } : {}),
@@ -452,7 +450,8 @@ export function* observedDeclarations(
   for (const manifest of declarations.published()) {
     const kind = manifest.kind as string | undefined;
     const name = manifest.metadata?.name as string | undefined;
-    if (!kind || !name || isSystemDocument(manifest)) continue;
+    // A need is read under `needs`, never here.
+    if (!kind || !name || isSystemDocument(manifest) || injectedNeedOf(manifest)) continue;
     const module = manifest.metadata?.module as string | undefined;
     // A scope member is named only inside its scope, filed under its address.
     const member = scopeMemberOf(manifest);
@@ -496,7 +495,6 @@ export function* observedDeclarations(
           undefined,
           module,
           forwardedFrom,
-          injectedNeedOf(manifest)?.optional === true,
           isOptionalResourceInput(manifest),
         ),
         manifest,

@@ -6,21 +6,14 @@ metadata:
   name: Orders
   version: 0.0.0
   description: Test fixture exporting a resource chosen by an optional need's presence.
-imports:
-  Kinds: ../kinds
-needs:
-  databaseAccess:
-    kind: Kinds.Access
-    optional: true
-exports:
-  resources: [db]
+imports: { Kinds: ../kinds }
+needs: { databaseAccess: { kind: Kinds.Access, optional: true } }
+exports: { resources: [db] }
 --- !if
 metadata: { name: db }
-if: !cel "resources.databaseAccess != null"
+if: !cel "needs.databaseAccess != null"
 then:
   kind: Kinds.Consumer
   access: !ref databaseAccess
   label: need
-else:
-  kind: Kinds.Labelled
-  label: fallback
+else: { kind: Kinds.Labelled, label: fallback }

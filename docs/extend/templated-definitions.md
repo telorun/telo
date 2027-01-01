@@ -413,11 +413,15 @@ targets:
   a violation. It reads `self`, a loop's binding, a declaration a reference names
   (as written, its kind's defaults filled, in the module that wrote the
   reference, or what an importer supplied for a resource input, as for a
-  repeat's source), `module.<field>` or the module's own inputs. At a `resources:` entry the tag
+  repeat's source), `module.<field>` or the module's own inputs and needs. At a `resources:` entry the tag
   carries the entry's `metadata` and each branch is one unnamed declaration, so
   the entry's name is the same whatever is chosen. A value the consumer
   computes, or one read across a reference into another module's declaration
-  (an export it imports), is `BRANCH_UNDECIDABLE` at the consumer's value.
+  (an export it imports), is not known before boot. Where the choice depends on
+  it, it is `BRANCH_UNDECIDABLE` at the consumer's value — and for an input or a
+  need an import computes, once at that import. Where it does not
+  (`self.report && variables.detailed` with `report: false`), the choice is
+  decided, and a choice inside a branch not taken is not read at all.
 
 ```yaml
 resources:
@@ -462,7 +466,9 @@ emitted item is created once per element, named by where it is written and the e
 the expansion refuses (a choice reading anything nothing before boot decides, a
 computed source, an integer-like key, a `targets:` list naming no entry in this
 instance) is refused together, under the codes `telo check` reports, as one
-failed start. A dependency's own declaration of another library's templated
+failed start. An entry of a templated kind is expanded in turn by what the body
+gives it, and what its choices need of a computed import is refused at that
+import too. A dependency's own declaration of another library's templated
 kind is expanded the same way, its choices decided through the import's bindings,
 and refused at the `imports:` entry that brings it in.
 

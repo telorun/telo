@@ -1,0 +1,7 @@
+kind: Telo.Application
+metadata: { name: NeedsRootBodySchemeApp, version: 1.0.0 }
+imports: { Lib: ./lib, Optional: ./optional }
+---
+{ kind: Lib.Dialect, metadata: { name: dialect } }
+---
+{ kind: Optional.Report, metadata: { name: report } }

@@ -1,0 +1,8 @@
+kind: Telo.Library
+metadata: { name: SuppliedNeedAccess, version: 1.0.0, description: A database address a library asks for. }
+exports: { kinds: [Access] }
+---
+kind: Telo.NeedType
+metadata: { name: Access, description: The address of a database. }
+fields: { url: { x-telo-type: { name: Telo.Url, scheme: { enum: [postgres, sqlite] } } } }
+required: [url]

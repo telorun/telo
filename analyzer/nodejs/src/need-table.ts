@@ -622,7 +622,7 @@ function optionalNeedReferenceMessage(kind: string, name: string, path: string, 
     `${kind}/${name}: '${path}' references need ` +
     `'${need}', which is optional and may be absent. A reference slot holds ` +
     `a fulfilment for the resource's whole life — reference it only where an '!if' proves it ` +
-    `present ('resources.${need} != null'), read its fields through a guarded CEL ` +
+    `present ('needs.${need} != null'), read its fields through a guarded CEL ` +
     `expression, forward it to a need that is itself optional, or make it required.`
   );
 }

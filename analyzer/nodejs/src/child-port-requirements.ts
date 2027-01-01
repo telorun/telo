@@ -28,7 +28,7 @@ function readRequiredPorts(child: LoadedGraph): ReadonlySet<string> {
   const root = manifests.find((m) => m.kind === "Telo.Application");
   const table = resolveNeedTable(needGraphFromLoadedGraph(child, needGraphScopeOf(registry, moduleIdentityOfDocument(root))));
   const declarations = manifests.filter((m) => !isExpansionSentinel(m));
-  const choices = readChoices(declarations, manifests.filter(isExpansionSentinel), choiceScopeOf(declarations, registry, undefined, table));
+  const choices = readChoices(declarations, manifests.filter(isExpansionSentinel), choiceScopeOf(declarations, registry, undefined, table, moduleDocuments));
   const out = new Set<string>();
   for (const input of inputRequirements(manifests, choices, table, moduleDocuments).inputs) {
     if (input.block === "ports" && input.required && !input.requiredWhen) out.add(input.name);

@@ -825,7 +825,7 @@ export {
   type Location as ExpansionLocation,
 } from "./template-consumer-expansion.js";
 export { readDecisionExpression, type DecisionExpression, type DecisionRead } from "./decision-reads.js";
-export { choiceScopeOf, type ChoiceScope, type NeedReach } from "./choice-scope.js";
+export { choiceScopeOf, type ChoiceScope } from "./choice-scope.js";
 export {
   ABSENT,
   admitsAbsence,
