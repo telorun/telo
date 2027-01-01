@@ -5,6 +5,7 @@ export const ERR_CONVERSATION_TURN_NOT_FOUND = "ERR_CONVERSATION_TURN_NOT_FOUND"
 export const ERR_CONVERSATION_CONFLICT = "ERR_CONVERSATION_CONFLICT";
 export const ERR_CONVERSATION_NOT_FOUND = "ERR_CONVERSATION_NOT_FOUND";
 export const ERR_CONVERSATION_TASK_NOT_FOUND = "ERR_CONVERSATION_TASK_NOT_FOUND";
+export const ERR_CONVERSATION_SUBAGENT_RUN_NOT_FOUND = "ERR_CONVERSATION_SUBAGENT_RUN_NOT_FOUND";
 export const ERR_IDEMPOTENCY_KEY_CONFLICT = "ERR_IDEMPOTENCY_KEY_CONFLICT";
 
 /** A refused request: one issue per refused member, its pointer relative to the
@@ -45,6 +46,14 @@ export function turnNotFound(turn: string): InvokeError {
     `No turn '${turn}' is known, or it is past retention; read the conversation's entries instead.`,
     { turn },
   );
+}
+
+/** One answer for every run a caller may not read, so it names nothing. */
+export function subagentRunNotFound(): InvokeError {
+  const detail = "The conversation has no subagent run with this id.";
+  return new InvokeError(ERR_CONVERSATION_SUBAGENT_RUN_NOT_FOUND, detail, undefined, {
+    displayMessage: { text: detail, context: null, lang: "en", computed: false },
+  });
 }
 
 export function conflictAfterRetries(conversation: string): InvokeError {

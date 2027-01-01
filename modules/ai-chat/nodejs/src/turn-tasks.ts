@@ -8,7 +8,8 @@ import { wireTask } from "./wire-shapes.js";
 
 /** What a turn does with the tasks its run asks for: this process's part. */
 export interface TaskControl {
-  start(task: StartedTask, entry: string, ctx: InvokeContext): Promise<TaskRecord>;
+  /** `context` is the caller data of the turn that starts it, which its tool reads. */
+  start(task: StartedTask, entry: string, context: unknown, ctx: InvokeContext): Promise<TaskRecord>;
   cancel(id: string, ctx: InvokeContext): Promise<void>;
   /** The conversation's pending tasks as they stand. */
   pending(ctx: InvokeContext): Promise<TaskRecord[]>;
@@ -57,8 +58,8 @@ export class TurnTasks {
   }
 
   /** Records and starts a task the run handed over; the event a client is sent. */
-  async started(task: StartedTask, entry: string) {
-    const record = await this.control.start(task, entry, this.ctx);
+  async started(task: StartedTask, entry: string, context: unknown) {
+    const record = await this.control.start(task, entry, context, this.ctx);
     this.ended.await(task.id, task.toolCall);
     return eventOf(record);
   }

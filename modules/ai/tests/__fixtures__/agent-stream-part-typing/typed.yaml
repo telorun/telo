@@ -1,11 +1,8 @@
 # A handler reading the records of an agent stream, typed by the exported part
 # shape: its declared fields check clean.
 kind: Telo.Application
-metadata:
-  name: AgentStreamPartTyped
-  version: 1.0.0
-imports:
-  Ai: ../../../
+metadata: { name: AgentStreamPartTyped, version: 1.0.0 }
+imports: { Ai: ../../../ }
 ---
 kind: Telo.Sequence
 metadata: { name: persistTurn }
@@ -31,3 +28,9 @@ steps:
       interrupt: !cel "inputs.records[0].interrupt"
       decision: !cel "inputs.records[0].approvalDecision.decision"
       denied: !cel "inputs.records[0].toolResult.denied"
+      code: !cel "inputs.records[0].toolResult.code"
+      model: !cel "inputs.records[0].model"
+      origin: !cel "inputs.records[0].origin"
+      subagent: !cel "inputs.records[0].subagentRun.parentId"
+      subagentError: !cel "inputs.records[0].subagentRun.error.code"
+      subagentUsage: !cel "inputs.records[0].subagentPart.usage.totalTokens"

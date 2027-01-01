@@ -6963,10 +6963,10 @@ schema:
       type: object
       additionalProperties: false
       properties:
-        reasoning: { title: Reasoning, description: "The model's reasoning, drawn unless `false`.", type: boolean, default: true }
+        reasoning: { title: Reasoning, description: "The model's reasoning, a subagent's included, drawn unless `false`.", type: boolean, default: true }
         toolDetail:
           title: Tool detail
-          description: The arguments and result of each tool call, drawn unless `false`.
+          description: The arguments and result of each tool call, and what a subagent it started did, drawn unless `false`.
           type: boolean
           default: true
         usage: { title: Usage, description: "Token usage under each reply, drawn unless `false`.", type: boolean, default: true }
@@ -12070,6 +12070,8 @@ keys:
     message: "Running…"
     description: "Shown while a tool call has no result yet."
   chatToolFailed: { message: "Failed", description: "Shown when a tool call ended in an error." }
+  chatToolInterrupted: { message: "Interrupted", description: "Shown on a tool call that stopped before it was answered." }
+  chatToolSteps: { message: "Steps", description: "Titles what a subagent did, inside the card of the call that started it." }
   chatToolArguments: { message: "Arguments", description: "Titles the arguments of a tool call." }
   chatToolResult: { message: "Result", description: "Titles the result of a tool call." }
   chatTaskRunning:

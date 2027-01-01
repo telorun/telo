@@ -121,6 +121,9 @@ with:
                   event: response.output_text.done
                   data: {"type":"response.output_text.done","text":"Paris"}
 
+                  event: response.output_item.done
+                  data: {"type":"response.output_item.done","item":{"id":"msg_1","type":"message","role":"assistant","phase":"commentary","content":[{"type":"output_text","text":"Paris"}]}}
+
                   event: response.output_item.added
                   data: {"type":"response.output_item.added","output_index":2,"item":{"id":"fc_1","type":"function_call","status":"in_progress","call_id":"call_xyz","name":"get_weather","arguments":""}}
 
@@ -182,8 +185,14 @@ steps:
             # Module-qualified: a resource name is module-scoped, so two libraries
             # each declaring a model would otherwise mint the same tag.
             resource: OpenaiResponsesStreamParts.streaming
-            items:
-              - { id: rs_1, type: reasoning, encrypted_content: OPAQUE, summary: [] }
+            # Every turn that reasoned, its items in order; a call's arguments
+            # are the message's to hold.
+            turns:
+              - ordinal: 0
+                items:
+                  - { id: rs_1, type: reasoning, encrypted_content: OPAQUE, summary: [] }
+                  - { id: msg_1, type: message, role: assistant, phase: commentary, content: [{ type: output_text, text: Paris }] }
+                  - { id: fc_1, type: function_call, status: completed, call_id: call_xyz, name: get_weather }
         - type: finish
           usage: { promptTokens: 11, completionTokens: 5, totalTokens: 16 }
           finishReason: tool-calls

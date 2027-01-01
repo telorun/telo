@@ -1,0 +1,20 @@
+# Calls a dispatcher without the `badge` its handler needs; the handler skips
+# what only running it says, which turns out to be events.
+kind: Telo.Application
+metadata: { name: ValueSchemaWhenNotComputed, version: 1.0.0 }
+imports: { Kinds: ./kinds }
+variables: { skipped: { env: SKIPPED, type: string, default: event } }
+targets:
+  - invoke: !ref dispatcher
+    inputs: { context: { note: x } }
+---
+kind: Kinds.Dispatcher
+metadata: { name: dispatcher }
+handlers:
+  audit:
+    skip: [!cel "variables.skipped"]
+    handler:
+      kind: Kinds.Handler
+      contextType:
+        kind: Telo.JsonSchema
+        schema: { type: object, required: [badge], properties: { badge: { type: integer } } }

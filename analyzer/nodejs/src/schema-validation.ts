@@ -62,6 +62,8 @@ import { schemaIfJudgement, shapeNodeValidator } from "./schema-if-judgement.js"
 import { countValidatorCompile, dropAfterJudgement, keepsValidator } from "./validator-cache.js";
 import type { ComparisonVerdict, ValueComparison } from "./schema-comparison.js";
 import { assertValidationAllowed } from "./reader-extent.js";
+import type { NamedShapeLookup } from "./schema-reference.js";
+import { expansionTagOf } from "@telorun/templating";
 
 const Ajv = (AjvModule as any).default ?? AjvModule;
 
@@ -454,10 +456,28 @@ export function compileErrorWithoutShapes(condition: unknown): string | undefine
   return typeof check === "function" ? undefined : check.error;
 }
 
+const NO_SHAPES: NamedShapeLookup = () => undefined;
+let openJudge: ReturnType<typeof schemaIfJudgement> | undefined;
+
+/** Whether `value` passes `condition`, no named shape held; undefined where a
+ *  value not known yet — an expression or an unexpanded choice, anywhere in it —
+ *  leaves it open, or `condition` does not compile. */
+export function judgementWithoutShapes(value: unknown, condition: Record<string, any>): boolean | undefined {
+  if (compileErrorWithoutShapes(condition) !== undefined) return undefined;
+  openJudge ??= schemaIfJudgement(shapeNodeValidator(NO_SHAPES), { unknown: (part) => expansionTagOf(part) !== undefined });
+  const verdict = openJudge({ schema: condition, root: condition }, value, []);
+  return typeof verdict === "boolean" ? verdict : undefined;
+}
+
 /** The no-shapes judge: `comparison`'s value as written against its schema,
  *  with no named shape held — how a modifier default's `if` decides an entry. */
 export function judgeWithoutShapes(comparison: ValueComparison): ComparisonVerdict {
   assertValidationAllowed("a value judged with no named shape");
+  if (comparison.unknown === "open" && typeof comparison.schema === "object") {
+    const verdict = judgementWithoutShapes(comparison.value, comparison.schema);
+    if (verdict === undefined) return { verdict: "uncompiled" };
+    return verdict ? { verdict: "accepts", filled: [] } : { verdict: "refuses", issues: [], filled: [] };
+  }
   const check = conditionCheckOf(comparison.schema);
   if (typeof check !== "function") return { verdict: "uncompiled" };
   const outcome = check(comparison.value);

@@ -50,6 +50,17 @@ kind: Ai.Subagent
 metadata: { name: overreaching }
 description: Wants what the agent decides.
 model: !ref complete
-toolProviders: [{ provider: !ref discovered }]
+toolProviders: [{ provider: !ref discovered, background: {} }]
 maxDepth: 2
 maxPerRun: 2
+---
+kind: Ai.Subagent
+metadata: { name: listShaped }
+description: Answers a list.
+structuredOutput: { schema: { kind: Telo.JsonSchema, schema: { type: array, items: { type: string } } } }
+---
+kind: Ai.Subagent
+metadata: { name: misread }
+description: Reads a member its answer does not have.
+structuredOutput: { schema: { kind: Telo.JsonSchema, schema: { type: object, properties: { summary: { type: string } } } } }
+result: !cel "result.sumary"

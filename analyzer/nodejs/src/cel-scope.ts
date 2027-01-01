@@ -94,10 +94,9 @@ import { isPartial, partialObject } from "./context-partial.js";
 import {
   nullableWhenHolds,
   readNullableWhen,
-  schemaAtData,
   withNull,
-  type DataToken,
 } from "./context-nullable-when.js";
+import { schemaAtData, type DataToken } from "./schema-at-data.js";
 import { entryPointOf, takesCallInputs } from "./role-roster.js";
 import { MAPPING_ROOT, mappingPlaceOf, type ContractDirection } from "./extends-resolution.js";
 import {

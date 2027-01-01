@@ -7,6 +7,8 @@ export interface SqlNames {
   readonly approvals: string;
   readonly attachments: string;
   readonly tasks: string;
+  readonly subagentRuns: string;
+  readonly subagentEntries: string;
   /** Unquoted names of the indexes, for DDL. */
   readonly entriesSequenceIndex: string;
   readonly entriesBranchIndex: string;
@@ -19,6 +21,10 @@ export interface SqlNames {
   readonly tasksIdIndex: string;
   readonly tasksCallIndex: string;
   readonly tasksUntoldIndex: string;
+  readonly subagentRunsIdIndex: string;
+  readonly subagentRunsCallIndex: string;
+  readonly subagentEntriesPlaceIndex: string;
+  readonly subagentEntriesConversationIndex: string;
 }
 
 /** A table prefix reaches SQL as part of an identifier, so it is held to a plain identifier. */
@@ -40,6 +46,8 @@ export function namesOf(prefix: string, quote: (name: string) => string): SqlNam
     approvals: `${prefix}approvals`,
     attachments: `${prefix}attachments`,
     tasks: `${prefix}tasks`,
+    subagentRuns: `${prefix}subagent_runs`,
+    subagentEntries: `${prefix}subagent_entries`,
   };
   return {
     schema: quote(raw.schema),
@@ -48,6 +56,8 @@ export function namesOf(prefix: string, quote: (name: string) => string): SqlNam
     approvals: quote(raw.approvals),
     attachments: quote(raw.attachments),
     tasks: quote(raw.tasks),
+    subagentRuns: quote(raw.subagentRuns),
+    subagentEntries: quote(raw.subagentEntries),
     entriesSequenceIndex: quote(`${prefix}entries_sequence`),
     entriesBranchIndex: quote(`${prefix}entries_branch`),
     approvalsCallIndex: quote(`${prefix}approvals_call`),
@@ -59,6 +69,10 @@ export function namesOf(prefix: string, quote: (name: string) => string): SqlNam
     tasksIdIndex: quote(`${prefix}tasks_public_id`),
     tasksCallIndex: quote(`${prefix}tasks_call`),
     tasksUntoldIndex: quote(`${prefix}tasks_untold`),
+    subagentRunsIdIndex: quote(`${prefix}subagent_runs_public_id`),
+    subagentRunsCallIndex: quote(`${prefix}subagent_runs_call`),
+    subagentEntriesPlaceIndex: quote(`${prefix}subagent_entries_place`),
+    subagentEntriesConversationIndex: quote(`${prefix}subagent_entries_conversation`),
     raw,
   };
 }

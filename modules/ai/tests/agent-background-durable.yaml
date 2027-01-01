@@ -58,10 +58,12 @@ steps:
             tools: [{ name: work, tool: !ref stubborn, parameters: { type: object } }]
     inputs: { prompt: go }
 ---
+# The wait is a hang guard only. A suite's tests share one event loop, so beside
+# tests that check large manifests each turn of this run takes seconds.
 kind: Durable.Result
 metadata: { name: outcome }
 journal: !ref journal
-wait: 30s
+wait: 10m
 ---
 kind: Telo.Sequence
 metadata: { name: test }

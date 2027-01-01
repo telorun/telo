@@ -56,13 +56,13 @@ export function entryPictures(entry: Entry, source: MediaSource): Picture[] {
   });
 }
 
-/** The pictures among the blocks of the live turn. */
-export function livePictures(blocks: readonly Block[], source: MediaSource): Picture[] {
+/** The pictures among the blocks of the live turn, or of a subagent run's steps, each under the id `idOf` its place. */
+export function livePictures(blocks: readonly Block[], source: MediaSource, idOf: (index: number) => string = livePictureId): Picture[] {
   return blocks.flatMap((block, index) => {
     if (block.kind !== "part" || block.part.type !== "image") return [];
     const media = block.part as { url: string; name?: string; mediaType?: string };
     const src = source(media.url);
-    return src === undefined ? [] : [{ id: livePictureId(index), src, name: partName(media), mediaType: media.mediaType }];
+    return src === undefined ? [] : [{ id: idOf(index), src, name: partName(media), mediaType: media.mediaType }];
   });
 }
 

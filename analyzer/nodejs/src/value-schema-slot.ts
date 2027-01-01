@@ -32,12 +32,15 @@ import {
   declarationContractOf,
   declarationValuesAt,
   PROJECTION_FROM,
+  readPlaceAt,
   type DeclarationValue,
   type ProjectionScope,
+  type ProjectionTrail,
 } from "./schema-projection.js";
 import { schemaSynthesisFor, type SchemaSynthesis, type SynthesisHost } from "./synthesized-schema.js";
 import { schemaAtTypePath } from "./type-path.js";
-import type { NamedShapeLookup } from "./schema-reference.js";
+import { followSchemaReferences, type NamedShapeLookup } from "./schema-reference.js";
+import { conditionJudgement, valueConditionProblem, type ValueCondition, type ValueConditionGrammar } from "./value-condition.js";
 import {
   enclosingKeys,
   fieldPlace,
@@ -65,9 +68,26 @@ export type RelativeValueSchemaMember =
   | { readonly up: number; readonly key: true }
   | { readonly up: number; readonly pointer: readonly string[] };
 
+/** One condition of a location's `when`: what the value at `segments`, read from
+ *  the declaration the location is read from, must pass. */
+export interface LocationCondition extends ValueCondition {
+  /** As written, for a message. */
+  readonly pointer: string;
+  readonly segments: readonly string[];
+  /** How many leading segments it shares with the location: a `*` among them is
+   *  the element the location stands on. */
+  readonly shared: number;
+}
+
 /** One location as read — or why it cannot be — with the location as written. */
 export type ValueSchemaLocation =
-  | { readonly raw: unknown; readonly segments: readonly string[]; readonly member?: ValueSchemaMember }
+  | {
+      readonly raw: unknown;
+      readonly segments: readonly string[];
+      readonly member?: ValueSchemaMember;
+      /** The location asks for a type only where every one of them holds. */
+      readonly when?: readonly LocationCondition[];
+    }
   | { readonly raw: unknown; readonly invalid: string };
 
 const decodeSegment = (segment: string) => segment.replace(/~1/g, "/").replace(/~0/g, "~");
@@ -116,13 +136,56 @@ export function readValueSchemaMember(raw: unknown): ValueSchemaMember | undefin
   return { up, pointer: parsed[2]!.slice(1).split("/").map(decodeSegment) };
 }
 
+/** The segments of a JSON Pointer from the declaration's root, or undefined where
+ *  `raw` is none or one of its segments is empty. */
+function pointerSegments(raw: unknown): string[] | undefined {
+  if (typeof raw !== "string" || !raw.startsWith("/")) return undefined;
+  const segments = raw.slice(1).split("/").map(decodeSegment);
+  return segments.some((segment) => segment.length === 0) ? undefined : segments;
+}
+
+const CONDITION_GRAMMAR: ValueConditionGrammar = {
+  reads: (at) => pointerSegments(at) !== undefined,
+  at: "a JSON Pointer from the declaration's root ('/options/mode')",
+  makes: "the condition hold",
+};
+
+/** The `when` of the location `segments`, or why it is none. */
+function readLocationConditions(
+  raw: unknown,
+  segments: readonly string[],
+): { readonly when: readonly LocationCondition[] } | { readonly invalid: string } {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return { invalid: "`when` is a list of at least one condition, each '{ at, matches, absent }'." };
+  }
+  const when: LocationCondition[] = [];
+  for (const [index, written] of raw.entries()) {
+    const problem = valueConditionProblem(written, CONDITION_GRAMMAR);
+    if (problem) return { invalid: `\`when[${index}]\`: ${problem}.` };
+    const { at, matches, absent } = written as { at: string; matches?: Record<string, any>; absent: boolean };
+    const own = pointerSegments(at)!;
+    let shared = 0;
+    while (shared < own.length && own[shared] === segments[shared]) shared++;
+    if (own.includes("*", shared)) {
+      return {
+        invalid:
+          `\`when[${index}]\`: 'at' (\`${at}\`) holds a '*' past the part it shares with \`from\`, so it names no ` +
+          `one value: a '*' both hold is the same element, and any other segment names one field.`,
+      };
+    }
+    when.push({ pointer: at, segments: own, shared, matches, absent });
+  }
+  return { when };
+}
+
 /**
  * Every location an annotation names, in written order, relative to the
  * declaration. A location is a bare field name, or a JSON Pointer from its root
- * in which a `*` segment ranges over every item of a list; or `{ from, member }`,
- * the same location and the member of each reached type the value must satisfy.
- * A list names several, every type each reaches holding at once; a single
- * location is a list of one. Undefined when the annotation is absent.
+ * in which a `*` segment ranges over every item of a list or value of a map; or
+ * `{ from, member?, when? }`, the same location with the member of each reached
+ * type the value must satisfy and the conditions it asks for anything under. A list names several, every type each reaches holding at
+ * once; a single location is a list of one. Undefined when the annotation is
+ * absent.
  */
 export function readValueSchemaLocations(raw: unknown): ValueSchemaLocation[] | undefined {
   if (raw === undefined) return undefined;
@@ -145,16 +208,19 @@ export function readValueSchemaLocations(raw: unknown): ValueSchemaLocation[] | 
 /** One location as written, a list element or the whole annotation. */
 function readValueSchemaLocation(raw: unknown): ValueSchemaLocation {
   if (raw !== null && typeof raw === "object" && !Array.isArray(raw)) {
-    const { from, member, ...rest } = raw as Record<string, unknown>;
+    const { from, member, when, ...rest } = raw as Record<string, unknown>;
     const extra = Object.keys(rest);
     if (extra.length > 0) {
-      return { raw, invalid: `'${VALUE_SCHEMA_ANNOTATION}' takes \`from\` and \`member\`; '${extra[0]}' is neither.` };
+      return { raw, invalid: `'${VALUE_SCHEMA_ANNOTATION}' takes \`from\`, \`member\` and \`when\`; '${extra[0]}' is none of them.` };
     }
     if (from === undefined) {
       return { raw, invalid: `'${VALUE_SCHEMA_ANNOTATION}' in its object form names a location under \`from\`.` };
     }
     const location = readValueSchemaLocation(from);
     if ("invalid" in location) return { raw, invalid: location.invalid };
+    const conditions = when === undefined ? undefined : readLocationConditions(when, location.segments);
+    if (conditions && "invalid" in conditions) return { raw, invalid: conditions.invalid };
+    if (conditions && member === undefined) return { raw, segments: location.segments, ...conditions };
     const read = readValueSchemaMember(member);
     if (!read) {
       return {
@@ -166,7 +232,7 @@ function readValueSchemaLocation(raw: unknown): ValueSchemaLocation {
           `from the root of the declaration holding the type ('/key').`,
       };
     }
-    return { raw, segments: location.segments, member: read };
+    return { raw, segments: location.segments, member: read, ...conditions };
   }
   if (typeof raw !== "string" || raw.length === 0) {
     return {
@@ -182,12 +248,25 @@ function readValueSchemaLocation(raw: unknown): ValueSchemaLocation {
   return { raw, segments };
 }
 
+/** `segments` of a location beneath the path `base`, a `*` written as the
+ *  eval-path wildcard. */
+export function locationPath(segments: readonly string[], base = ""): string {
+  return segments.reduce((out, segment) => {
+    if (segment === "*") return out ? `${out}.*` : "*";
+    return /^(0|[1-9]\d*)$/.test(segment) ? `${out}[${segment}]` : appendConcreteKey(out, segment);
+  }, base);
+}
+
 /** The annotation written, or one of its locations, as a message quotes it. */
 export function describeValueSchemaLocation(raw: unknown): string {
   if (Array.isArray(raw)) return `[${raw.map(describeValueSchemaLocation).join(", ")}]`;
   if (raw !== null && typeof raw === "object") {
-    const { from, member } = raw as Record<string, unknown>;
-    return `{ from: ${String(from)}, member: ${String(member)} }`;
+    const { from, member, when } = raw as Record<string, unknown>;
+    const conditions = Array.isArray(when) ? when.map((each) => String((each as { at?: unknown } | null)?.at)) : undefined;
+    return (
+      `{ from: ${String(from)}${when !== undefined && member === undefined ? "" : `, member: ${String(member)}`}` +
+      `${when === undefined ? "" : `, when: ${conditions ? `[${conditions.join(", ")}]` : String(when)}`} }`
+    );
   }
   return String(raw);
 }
@@ -214,6 +293,9 @@ export interface ValueSchemaReach {
   /** The type a synthesizing node computed: one self-contained document, so a
    *  contract holds it in place rather than by a reference into its root. */
   readonly synthesized?: true;
+  /** Every place a location names this type at, each `*` over its items or values
+   *  resolved (`handlers.audit.handler.contextType`). */
+  readonly askedAt: readonly string[];
 }
 
 /** Every type the locations `from` names reach from `declaration`, each with its
@@ -228,9 +310,54 @@ export function valueSchemaTypes(
   const reaches: ValueSchemaReach[] = [];
   for (const location of readValueSchemaLocations(from) ?? []) {
     if ("invalid" in location) continue;
-    addReachedTypes(reaches, declarationValuesAt(declaration, location.segments, host.scope), location.member, host);
+    const values = declarationValuesAt(declaration, location.segments, host.scope);
+    addReachedTypes(reaches, values, location.member, host, whereHolding(declaration, location.when, values, host));
   }
   return reaches;
+}
+
+/** The values among `values`, which a location carrying `when` reached from
+ *  `declaration`, it asks for a type at: every one where it carries none. `trail`
+ *  names the import each library on the way was entered through. */
+export function whereHolding(
+  declaration: Record<string, any>,
+  when: readonly LocationCondition[] | undefined,
+  values: readonly DeclarationValue[],
+  host: ValueSchemaHost,
+  trail?: ProjectionTrail,
+): ReadonlySet<DeclarationValue> | undefined {
+  if (!when) return undefined;
+  return new Set(
+    values.filter((found) =>
+      // Each is judged whatever another said: which conditions are asked never
+      // depends on a verdict (`withConditions`).
+      when.map((condition) => conditionHolds(declaration, condition, found.matched ?? [], host, trail)).every((held) => held === true),
+    ),
+  );
+}
+
+/** Whether `condition` holds at the element `matched` stands on; undefined where
+ *  the value it reads is not known here. */
+function conditionHolds(
+  declaration: Record<string, any>,
+  condition: LocationCondition,
+  matched: readonly (string | number)[],
+  host: ValueSchemaHost,
+  trail: ProjectionTrail | undefined,
+): boolean | undefined {
+  const keys = condition.segments.map((segment, i) => (i < condition.shared ? (matched[i] ?? segment) : segment));
+  const found = readPlaceAt(declaration, keys, host.scope, trail);
+  if (!found) return undefined;
+  let value: unknown;
+  if ("type" in found) {
+    const type = host.typeSchemaOf(found.type, found.holder);
+    if (!type || typeof type !== "object") return undefined;
+    value = schemaAtTypePath(type, found.tail, host.shapes ?? shapeLookupOf(host, found.holder));
+  } else value = found.value;
+  return conditionJudgement(condition, value, (present, schema) => {
+    const { verdict } = host.scope.conditions({ kind: "value", value: present, schema, shapes: "none", unknown: "open" });
+    return verdict === "accepts" ? true : verdict === "refuses" ? false : undefined;
+  });
 }
 
 /** The types the values one location reached name, each with that location's
@@ -250,6 +377,8 @@ function addReachedTypes(
   values: readonly DeclarationValue[],
   member: ValueSchemaMember | undefined,
   host: ValueSchemaHost,
+  /** The values a type is asked for at; every one when absent. */
+  asking?: ReadonlySet<DeclarationValue>,
 ): void {
   for (const found of values) {
     // A value at a node carrying `x-telo-synthesized-schema` — a reference
@@ -270,9 +399,17 @@ function addReachedTypes(
         ? absoluteMemberName(found.declaration ?? found.holder, member.absolute, host.scope)
         : undefined;
     if (member && "absolute" in member && memberName === undefined) continue;
-    if (reaches.some((r) => r.schema === schema && r.member === member && r.memberName === memberName)) continue;
+    // Read whatever the conditions said, for the reason `whereHolding` judges each.
+    if (asking && !asking.has(found)) continue;
+    const place = found.matched ? [locationPath(found.typeTail ?? [], concretePathOf(found.matched))] : [];
+    const known = reaches.findIndex((r) => r.schema === schema && r.member === member && r.memberName === memberName);
+    if (known >= 0) {
+      reaches[known] = { ...reaches[known]!, askedAt: [...new Set([...reaches[known]!.askedAt, ...place])] };
+      continue;
+    }
     reaches.push({
       schema,
+      askedAt: place,
       member,
       ...(memberName !== undefined ? { memberName } : {}),
       ...(synthesized !== undefined && schema === synthesized ? { synthesized: true } : {}),
@@ -453,6 +590,11 @@ export function resolveContractValueSchemas(
   // or the property its key names — at a fixed key that property. A map's
   // values are typed on the map (`mapConjuncts`); a member any other place names
   // is data, unknown to a contract, and contributes nothing.
+  const askedAt = new Map<object, readonly string[]>();
+  const asked = (conjunct: Record<string, any> | undefined, reach: ValueSchemaReach): Record<string, any> | undefined => {
+    if (conjunct && reach.askedAt.length > 0) askedAt.set(conjunct, [...new Set([...(askedAt.get(conjunct) ?? []), ...reach.askedAt])]);
+    return conjunct;
+  };
   const conjunct = (
     { schema: type, member, memberName, synthesized }: ValueSchemaReach,
     key: string | undefined,
@@ -475,7 +617,10 @@ export function resolveContractValueSchemas(
     mapValueSchemas(map).flatMap(({ value, pattern }) =>
       valueSchemaTypes(declaration, value[VALUE_SCHEMA_ANNOTATION], host)
         .filter(({ member }) => member !== undefined && "key" in member && member.up === 0)
-        .map(({ schema: type }) => keyedMapSchema(type, map, pattern, (name) => refTo(type, memberPointerOf(type, name))))
+        .map((reach) => {
+          const { schema: type } = reach;
+          return asked(keyedMapSchema(type, map, pattern, (name) => refTo(type, memberPointerOf(type, name))), reach);
+        })
         .filter((c): c is Record<string, any> => c !== undefined),
     );
   const typed = (node: Record<string, any>, key?: string): Record<string, any> => {
@@ -501,7 +646,7 @@ export function resolveContractValueSchemas(
     }
     const conjuncts = [
       ...valueSchemaTypes(declaration, node[VALUE_SCHEMA_ANNOTATION], host)
-        .map((reach) => conjunct(reach, key))
+        .map((reach) => asked(conjunct(reach, key), reach))
         .filter((c): c is Record<string, any> => c !== undefined),
       ...mapConjuncts(node),
     ];
@@ -514,10 +659,81 @@ export function resolveContractValueSchemas(
   };
 
   const root = typed(schema);
+  if (askedAt.size > 0) contractDemands.set(root, askedAt);
   if (reached.size === 0) return root;
   const defs: Record<string, any> = { ...(isSchemaNode(root.$defs) ? root.$defs : {}) };
   for (const [type, key] of reached) defs[key] = rebasedType(type as Record<string, any>, key);
-  return { ...root, $defs: defs };
+  const contract = { ...root, $defs: defs };
+  contractDemands.set(contract, askedAt);
+  return contract;
+}
+
+/** Per contract {@link resolveContractValueSchemas} typed: each conjunct it added,
+ *  and the places of the declaration asking for it. */
+const contractDemands = new WeakMap<object, ReadonlyMap<object, readonly string[]>>();
+
+/**
+ * The places of the declaration a contract is bound to whose types ask for the
+ * member `missing` names, a JSON Pointer into the value the contract judges —
+ * none for a member the contract itself requires, or a contract typed from
+ * nothing. `shapes` answers the named shapes a type references.
+ */
+export function placesAskingFor(
+  contract: Record<string, any>,
+  missing: string,
+  shapes: NamedShapeLookup | undefined,
+): string[] {
+  const demands = contractDemands.get(contract);
+  if (!demands) return [];
+  const keys = missing.split("/").slice(1).map(decodeSegment);
+  const member = keys.pop();
+  if (member === undefined) return [];
+  interface At {
+    readonly node: Record<string, any>;
+    readonly document: Record<string, any> | undefined;
+    readonly asked: readonly string[];
+  }
+  // A node with every node that holds of the same value: what it references and
+  // each part of it.
+  const holding = (from: readonly At[]): At[] => {
+    const out: At[] = [];
+    // Once per place asking: one shape may be required through several types.
+    const seen = new Map<object, Set<readonly string[]>>();
+    const visit = ({ node: written, document, asked: inherited }: At): void => {
+      const asked = demands.get(written) ?? inherited;
+      const followed = followSchemaReferences(written, document, shapes);
+      const at: At = { node: followed.node, document: followed.document, asked };
+      const known = seen.get(at.node) ?? new Set();
+      if (known.has(asked)) return;
+      seen.set(at.node, known.add(asked));
+      out.push(at);
+      for (const keyword of ["allOf", "anyOf", "oneOf"] as const) {
+        const parts = at.node[keyword];
+        if (Array.isArray(parts)) for (const node of parts) if (isSchemaNode(node)) visit({ node, document: at.document, asked });
+      }
+    };
+    for (const at of from) visit(at);
+    return out;
+  };
+  let here = holding([{ node: contract, document: contract, asked: [] }]);
+  for (const key of keys) {
+    here = holding(
+      here.flatMap(({ node, document, asked }) => {
+        const below = isSchemaNode(node.properties) ? node.properties[key] : undefined;
+        const next = isSchemaNode(below) ? [below] : [...schemasBelow(node, key), ...(isSchemaNode(node.items) ? [node.items] : [])];
+        return next.map((each) => ({ node: each, document, asked }));
+      }),
+    );
+  }
+  const requiring = here.filter(({ node }) => Array.isArray(node.required) && node.required.includes(member));
+  return [...new Set(requiring.flatMap(({ asked }) => asked))];
+}
+
+/** The sentence a refusal of a missing member appends about the places asking for
+ *  it, `of` naming the declaration holding them; undefined where none is known. */
+export function askedForSentence(member: string, places: readonly string[], of?: string): string | undefined {
+  if (places.length === 0) return undefined;
+  return `'${member}' is asked for at ${places.map((place) => `'${place}'`).join(", ")}${of ? ` of ${of}` : ""}.`;
 }
 
 /**
@@ -790,18 +1006,7 @@ function locationHolderSchemas(
     if (node["x-telo-schema-from"] !== undefined || typeof node.$ref === "string") return;
     const here = [...seen, node];
     const [segment, ...tail] = rest;
-    if (segment === "*") {
-      if (node.items && typeof node.items === "object") walk(node.items, root, definition, tail, []);
-    } else {
-      const property = (node.properties as Record<string, unknown> | undefined)?.[segment!];
-      if (property !== undefined) walk(property, root, definition, tail, []);
-      if (node.additionalProperties && typeof node.additionalProperties === "object") {
-        walk(node.additionalProperties, root, definition, tail, []);
-      }
-      for (const pattern of Object.values((node.patternProperties ?? {}) as Record<string, unknown>)) {
-        walk(pattern, root, definition, tail, []);
-      }
-    }
+    for (const below of schemasBelow(node, segment!)) walk(below, root, definition, tail, []);
     for (const key of ["allOf", "anyOf", "oneOf"] as const) {
       const branches = node[key];
       if (Array.isArray(branches)) for (const branch of branches) walk(branch, root, definition, rest, here);
@@ -809,6 +1014,17 @@ function locationHolderSchemas(
   };
   walk(schema, schema, undefined, segments, []);
   return out;
+}
+
+/** The schemas a location's `segment` reads beneath `node`: the property it
+ *  names and a map's value schemas; for `*`, a list's items, or every value of a
+ *  map — an object declaring value schemas, its fixed properties among them. */
+function schemasBelow(node: Record<string, any>, segment: string): Record<string, any>[] {
+  const properties = (node.properties ?? {}) as Record<string, unknown>;
+  const mapped = [node.additionalProperties, ...Object.values((node.patternProperties ?? {}) as Record<string, unknown>)].filter(isSchemaNode);
+  if (segment !== "*") return [properties[segment], ...mapped].filter(isSchemaNode);
+  if (mapped.length === 0) return [node.items].filter(isSchemaNode);
+  return [node.items, ...Object.values(properties), ...mapped].filter(isSchemaNode);
 }
 
 function holdsOnlyStrings(node: Record<string, any>): boolean {
@@ -819,12 +1035,14 @@ function holdsOnlyStrings(node: Record<string, any>): boolean {
 }
 
 /**
- * Whether a kind's schema can hold a value at `segments`: every segment up to
- * the first reference slot names a declared property (a map's value schema, a
- * list's items for `*`), through local `$ref`s and union branches. Past a
- * reference slot the location continues in another declaration, whose kind the
- * schema does not fix; a node typed from elsewhere (`x-telo-schema-from`, a
- * non-local `$ref`) is likewise not this schema's to refuse.
+ * Whether a kind's schema can hold a value at `segments`, the first naming a
+ * field — the declaration itself is no map a `*` ranges over: every segment up to
+ * the first reference slot names a declared property or a map's value schema
+ * (for `*`, a list's items or a map's values), through local `$ref`s and union
+ * branches. Past a reference slot the location continues in another declaration,
+ * whose kind the schema does not fix; a node typed from elsewhere
+ * (`x-telo-schema-from`, a non-local `$ref`) is likewise not this schema's to
+ * refuse.
  */
 export function schemaReachesLocation(
   schema: Record<string, any>,
@@ -838,24 +1056,14 @@ export function schemaReachesLocation(
     if (typeof node.$ref === "string") return true;
     const here = [...seen, node];
     const [segment, ...tail] = rest;
-    if (segment === "*") {
-      if (node.items && typeof node.items === "object" && reaches(node.items, tail, [])) return true;
-    } else {
-      const property = (node.properties as Record<string, unknown> | undefined)?.[segment!];
-      if (property !== undefined && reaches(property, tail, [])) return true;
-      const additional = node.additionalProperties;
-      if (additional && typeof additional === "object" && reaches(additional, tail, [])) return true;
-      for (const pattern of Object.values((node.patternProperties ?? {}) as Record<string, unknown>)) {
-        if (reaches(pattern, tail, [])) return true;
-      }
-    }
+    if (schemasBelow(node, segment!).some((below) => reaches(below, tail, []))) return true;
     for (const key of ["allOf", "anyOf", "oneOf"] as const) {
       const branches = node[key];
       if (Array.isArray(branches) && branches.some((branch) => reaches(branch, rest, here))) return true;
     }
     return false;
   };
-  return reaches(schema, segments, []);
+  return segments[0] !== "*" && reaches(schema, segments, []);
 }
 
 /** A node with its document-local `$ref` chain followed. */
@@ -895,7 +1103,7 @@ export interface ValueSchemaMap {
 }
 
 /** The top-level fields of a declaration a reading of `slot` starts in: the
- *  value's, each location's and each member's. */
+ *  value's, each location's with its conditions', and each member's. */
 export function valueSchemaSlotFields(slot: ValueSchemaSlot): { readonly value: string; readonly read: ReadonlySet<string> } | undefined {
   const [first] = scopeTokens(slot.scope) ?? [];
   if (first === undefined || typeof first === "object") return undefined;
@@ -903,6 +1111,7 @@ export function valueSchemaSlotFields(slot: ValueSchemaSlot): { readonly value: 
   for (const location of readValueSchemaLocations(slot.from) ?? []) {
     if ("invalid" in location) continue;
     read.add(location.segments[0]!);
+    for (const condition of location.when ?? []) read.add(condition.segments[0]!);
     if (location.member && "pointer" in location.member) read.add(location.member.pointer[0]!);
   }
   return { value: String(first), read };
@@ -1143,17 +1352,17 @@ export const schemaFromReads: ReadReporter = ({ value, at }) => {
   return [{ kind: "reference", keys, transitive: false, reads: schemaFromTarget(`/${expr.slice(slash + 1)}`) }];
 };
 
-/** What `x-telo-value-schema-from` reads: every location it names — a field of
- *  the resource or a pointer crossing its references. */
+/** What `x-telo-value-schema-from` reads: every location it names and every
+ *  condition it asks under — a field of the resource or a pointer crossing its
+ *  references. */
 export const valueSchemaFromReads: ReadReporter = ({ value }) => {
-  const locations = Array.isArray(value) ? value : [value];
   const out: ReadPlace[] = [];
-  for (const location of locations) {
-    const from = typeof location === "string" ? location : (location as { from?: unknown } | undefined)?.from;
-    const keys = fieldPlace([], from);
-    if (!keys) continue;
-    const pointer = (from as string).startsWith("/") ? (from as string) : `/${from as string}`;
-    out.push({ kind: "reference", keys: keys.slice(0, 1), transitive: true, reads: pointerReads([pointer]) });
+  for (const location of readValueSchemaLocations(value) ?? []) {
+    if ("invalid" in location) continue;
+    for (const segments of [location.segments, ...(location.when ?? []).map((condition) => condition.segments)]) {
+      const pointer = `/${segments.map(pointerSegment).join("/")}`;
+      out.push({ kind: "reference", keys: fieldPlace([], pointer)!.slice(0, 1), transitive: true, reads: pointerReads([pointer]) });
+    }
   }
   return out;
 };

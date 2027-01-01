@@ -227,7 +227,7 @@ steps:
       expected:
         ended: [stop]
         shape: [user, calls, user, result, assistant]
-        result: [{ id: call_1, result: "Error: This call was interrupted before it returned. It is unknown whether its work took effect. Do not call it again unless the user asks." }]
+        result: [{ id: call_1, result: "Error: This call was interrupted before it returned. It is unknown whether its work took effect. Do not call it again unless the user asks.", isError: true }]
         runs: 0
 ---
 # A turn admitted over the ended task, whose key ended with nothing stored.

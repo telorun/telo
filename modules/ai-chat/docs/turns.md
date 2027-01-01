@@ -146,7 +146,8 @@ turn, and an output the turn leaves unread is released when it ends:
    An attachment may be named while it is pending (uploaded within
    `attachments.pendingRetention`, sent by no turn) or once this conversation holds
    it; its record is read from the store and its type and size from the file store.
-4. The branch from its root to the entry the turn follows — plus the new message — is
+4. The conversation's [`inputs`](conversation.md#what-the-agent-is-passed) are
+   evaluated. The branch from its root to the entry the turn follows — plus the new message — is
    the agent's `messages`, each attachment loaded into a `data` part from the file
    store; the decisions are its `approvals`. A deciding turn follows the last settling
    entry beneath the asking entry, and appends there.
@@ -155,7 +156,8 @@ turn, and an output the turn leaves unread is released when it ends:
    a stop, a crash — is never run again: the agent stores
    `Error: This call was interrupted before it returned. …` as its result.
 5. Each agent part becomes its event (below) and is journaled. Each `message` part is
-   appended to the store as it commits, after every event before it was journaled.
+   appended to the store as it commits, after every event before it was journaled;
+   a subagent's are stored [with its run](#subagents).
    Media bytes the agent produces — in a `content-part`, a tool result or a message —
    are kept as a new attachment first, since a stored message holds none: registered
    bound to the turn's conversation, then stored, so a `content` event's `url` reads
@@ -178,19 +180,43 @@ model, so a long branch of large files costs that much per turn.
 | `content-part` | `content` (`part`; media bytes kept as an attachment) |
 | `tool-call-delta` | `tool-call-delta` (`id`, `name`, `argumentsDelta`) |
 | `tool-call` | `tool-call` (`id`, `name`, `arguments`) |
-| `tool-result` | `tool-result` (`id`, `result` — the tool's output, else what the model was told — `isError`) |
+| `tool-result` | `tool-result` (`id`, `result` — what the model was told, its media as attachment addresses — `isError`) |
 | `step-finish` | `step-usage` (`usage`) |
 | `tool-approval-request` | `approval-request` (`id` minted `apr_…`, `toolCallId`, `name`, `arguments`) |
 | `tool-approval-decision` | `approval-decision` (`id`, `approved`, `reason`); a `defer` emits none — the request that follows names the call |
 | `task-start` | `task` (`task`, `running`), once the task is recorded and before its tool starts |
 | `message` telling of ended tasks | one `task` per task told (`task`, its final state, no result), before the message is stored |
 | `finish` | `turn-end` — `approval` for `interrupt: approval`, `limit` for `limit: max-steps`, else the finish reason (`stop`, `length`, `content-filter`; any other is `stop`) |
-| any other `message`, `task-cancel`, `provider-state` | none |
+| `subagent-start` | `subagent-start` (`subagentRun`: `id`, `name`, `toolCallId`, `parentId?`) |
+| `subagent-part` | `step-usage` for a `step-finish`; else `subagent-event` (`subagentRunId`, `event`), or none |
+| any other `message`, `task-cancel`, `provider-state`, `subagent-finish` | none |
 
 Usage is `{ inputTokens, outputTokens, totalTokens, reasoningTokens, cachedInputTokens }`,
-each present when the model reported it. A `step-usage` is one model call of the turn's own; the `turn-end`'s usage also counts every call of the run's subagents (`ai/docs/ai-agent.md`).
+each present when the model reported it. A `step-usage` is one model call, a subagent's at any depth included, so they add up to the `turn-end`'s usage.
 
-A `run_subagent` call is a `tool-call` and a `tool-result` like any other: a subagent adds no event of its own, and `Chat.CancelTurn` stops every subagent with the turn. A call inside a subagent that needs approval never raises an `approval-request` — the agent's `approver` decides it, or it is denied.
+A call that starts a subagent (`ai/docs/ai-agent.md`) is a `tool-call` and a `tool-result` like any other, and `Chat.CancelTurn` stops every subagent with the turn. A call inside a subagent that needs approval never raises an `approval-request` — the agent's `approver` decides it, or it is denied.
+
+A call the model wrote in its text (`textTools`) is a `tool-call` too, announced before any call of its reply runs; one needing approval is asked about and decided as any other.
+
+## Subagents
+
+Unless the conversation sets [`showSubagentWork: false`](conversation.md#subagent-work),
+what a subagent does is sent and stored:
+
+- **Live**, its `text-delta`, `reasoning-delta`, `content`, `tool-call-delta`,
+  `tool-call` and `tool-result` events arrive inside `subagent-event`, runs of
+  every depth side by side. Its approver's decisions are not events.
+- **Stored**, each `assistant` and `tool` message of the run, and each message
+  answering its text calls, is appended by `AiConversation.AppendSubagentEntry`
+  under the entry holding the call that started it, as it commits and after its
+  events were journaled. Media is kept as the turn's own is. A stopped turn, or one
+  whose writer died, keeps every message stored so far.
+- **A background tool** a subagent inherits answers its call twice: with the
+  started task, then, as it ends, with its outcome, each a `tool-result` and a
+  stored `tool` message.
+
+Neither the subagent's `prompt` nor its `system` is sent or stored. The model is
+never sent a run's messages.
 
 ## Background tasks
 
@@ -204,7 +230,8 @@ A task is a row in the store, naming its call, and a journal key named by its id
 1. The key is claimed, then the row created on the entry holding the call; the tool
    starts only once the row exists.
 2. The tool runs (`Ai.RunTask`) apart from the turn: stopping the turn leaves it
-   running. Its `execute_tool` span is in a trace of its own under
+   running. It reads the `context` the conversation's `inputs` gave the turn that
+   started it. Its `execute_tool` span is in a trace of its own under
    `background task <tool>`, carries `ai.tool.background` and ends with the task; the
    span in the turn's trace covers the start alone.
 3. The result settles the row, media it holds kept as files of the conversation in the

@@ -30,15 +30,15 @@ const REASONS = {
  * the run: a tool failure under `onToolError: throw`, a failed approval ask, a
  * cancellation, a durable suspension.
  */
-export function runToolCalls<R, E = never>(
-  calls: readonly ToolCall[],
+export function runToolCalls<R, E = never, C extends ToolCall = ToolCall>(
+  calls: readonly C[],
   limit: number,
   ctx: InvokeContext | undefined,
   clock: Clock,
   dispatch: (
-    call: ToolCall,
+    call: C,
     ctx: InvokeContext | undefined,
-    report: (event: E) => void,
+    report: (event: E) => Promise<void>,
   ) => Promise<R>,
   reports = false,
 ): AsyncGenerator<BoundedStep<R, E>> {

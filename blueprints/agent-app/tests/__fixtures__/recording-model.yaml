@@ -28,7 +28,7 @@ resources:
     metadata: { name: reply }
     steps:
       - name: conversation
-        value: !cel "inputs.messages.filter(m, m.role != 'system').map(m, {'role': string(m.role), 'content': string(m.content)})"
+        value: !cel "inputs.messages.filter(m, m.role != 'system').map(m, {'role': string(m.role), 'content': cel.bind(c, m.content, type(c) == list ? join(c.filter(p, p.type == 'text').map(p, p.text), '') : string(c))})"
       - name: record
         invoke: { kind: SQLite.Command, connection: !cel "self.log" }
         inputs:

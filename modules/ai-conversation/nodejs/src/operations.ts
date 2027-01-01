@@ -96,6 +96,34 @@ export const Append = operation("AiConversation.Append", async (store, inputs, c
   );
 });
 
+export const AppendSubagentEntry = operation("AiConversation.AppendSubagentEntry", async (store, inputs, ctx) => {
+  refuseBytes(inputs.message, "The message");
+  return store.appendSubagentEntry(
+    {
+      conversation: inputs.conversation,
+      id: mintEntryId(),
+      turn: inputs.turn,
+      run: inputs.run,
+      entry: inputs.entry,
+      message: inputs.message,
+      attachments: idsOf(inputs.attachments),
+    },
+    ctx,
+  );
+});
+
+export const SubagentEntries = operation("AiConversation.SubagentEntries", (store, inputs, ctx) =>
+  store.subagentEntries(
+    {
+      conversation: inputs.conversation,
+      id: inputs.id,
+      limit: limitOf(inputs.limit),
+      ...(inputs.cursor === undefined ? {} : { cursor: inputs.cursor }),
+    },
+    ctx,
+  ),
+);
+
 export const CreateTask = operation("AiConversation.CreateTask", (store, inputs, ctx) =>
   store.createTask(
     {

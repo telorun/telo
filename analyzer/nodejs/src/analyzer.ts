@@ -6442,8 +6442,9 @@ function callInputFinding(m: ResourceManifest, issue: StepInputIssue): OwnFindin
             : issue.omitted
               ? `${messageLead(m, name)}the call at '${issue.path}' writes no 'inputs:', so ${issue.targetLabel} is sent ` +
                 `the default ${JSON.stringify(issue.omitted.default)} its argument map declares, which does not satisfy ` +
-                `its declared inputType: ${issue.message}. Write 'inputs:' at '${issue.omitted.inputsPath}' with the arguments it needs.`
-              : `${messageLead(m, name)}inputs at '${issue.path}' do not satisfy ${issue.targetLabel}'s declared inputType: ${issue.message}`,
+                `its declared inputType: ${issue.message}. Write 'inputs:' at '${issue.omitted.inputsPath}' with the arguments it needs.${issue.askedFor ? ` ${issue.askedFor}` : ""}`
+              : `${messageLead(m, name)}inputs at '${issue.path}' do not satisfy ${issue.targetLabel}'s declared inputType: ` +
+                `${issue.message}${issue.askedFor ? `. ${issue.askedFor}` : ""}`,
         data: {
           resource: { kind: m.kind, name: name ?? "" },
           filePath: (m.metadata as { source?: string } | undefined)?.source,

@@ -9,14 +9,14 @@ metadata:
     The contract between a chat server and a chat client: what an endpoint offers
     before any message (attachment types and size limits, supported conversation
     operations), the streamed events a reply arrives as (text, reasoning, tool
-    calls, approvals, background tasks, usage, errors), the transcript entries a viewer reads back,
+    calls, subagent steps, approvals, background tasks, usage, errors), the transcript entries a viewer reads back,
     and the routes and problems that carry them. Servers and clients agree on it
     without importing each other.
 requires: { telo: ">=0.133.0" }
 imports: { DataModel: ../data-model }
 exports:
   kinds: [Conversation]
-  resources: [conversations, Spec, AttachmentOffer, Operations, Event, Entry, TurnRequest, TurnStarted, ConversationSummary, ConversationPage, EntryPage, ConversationPatch, Attachment, Part, Usage, Problem, Task]
+  resources: [conversations, Spec, AttachmentOffer, Operations, Event, ReplyEvent, SubagentRun, Entry, TurnRequest, TurnStarted, ConversationSummary, ConversationPage, EntryPage, ConversationPatch, Attachment, Part, Usage, Problem, Task]
 ---
 kind: Telo.Abstract
 metadata:
@@ -168,10 +168,24 @@ schema:
         name: { type: string, minLength: 1 }
         state: { type: string, enum: [completed, failed, cancelled] }
 ---
-# A closed union on `type`. The contract grows only by adding event types; a
-# client ignores a type it does not know.
+# A subagent's run: `toolCallId` is the call that started it, in the run that made
+# the call, `parentId` that run when a subagent's run made it.
 kind: Telo.JsonSchema
-metadata: { name: Event }
+metadata: { name: SubagentRun }
+schema:
+  type: object
+  additionalProperties: false
+  required: [id, name, toolCallId]
+  properties:
+    id: { type: string, minLength: 1 }
+    name: { description: The name the subagent is listed under., type: string, minLength: 1 }
+    toolCallId: { description: The tool call that started it., type: string, minLength: 1 }
+    parentId: { description: "The subagent run that made that call; absent when the reply itself did.", type: string, minLength: 1 }
+---
+# The events a reply is written in, and the only ones a `subagent-event` carries.
+# A closed union on `type`.
+kind: Telo.JsonSchema
+metadata: { name: ReplyEvent }
 schema:
   oneOf:
     - type: object
@@ -210,6 +224,14 @@ schema:
         id: { description: The tool call this answers., type: string, minLength: 1 }
         result: {}
         isError: { type: boolean }
+---
+# A closed union on `type`. The contract grows only by adding event types; a
+# client ignores a type it does not know.
+kind: Telo.JsonSchema
+metadata: { name: Event }
+schema:
+  oneOf:
+    - { $ref: "telo:Conversations/ReplyEvent" }
     - type: object
       additionalProperties: false
       required: [type, id, toolCallId, name, arguments]
@@ -256,6 +278,19 @@ schema:
         code: { type: string, minLength: 1 }
         detail: { type: string }
         data: { type: object }
+    - type: object
+      additionalProperties: false
+      required: [type, subagentRun]
+      properties:
+        type: { const: subagent-start }
+        subagentRun: { description: A subagent's run that began., $ref: "telo:Conversations/SubagentRun" }
+    - type: object
+      additionalProperties: false
+      required: [type, subagentRunId, event]
+      properties:
+        type: { const: subagent-event }
+        subagentRunId: { description: The run the event belongs to., type: string, minLength: 1 }
+        event: { description: One event of that run., $ref: "telo:Conversations/ReplyEvent" }
 ---
 # One transcript entry as a viewer reads it.
 kind: Telo.JsonSchema
@@ -292,6 +327,9 @@ schema:
           id: { type: string, minLength: 1 }
           name: { type: string, minLength: 1 }
           arguments: { type: object }
+          subagentRun:
+            description: The subagent run the call started; absent when it started none.
+            $ref: "telo:Conversations/SubagentRun"
           approval:
             description: Absent when the call needed no decision.
             type: object

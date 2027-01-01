@@ -1,18 +1,18 @@
 import {
   modelFailureFromError,
   modelResponseInvalid,
-  modelToolArgumentsInvalid,
+  readToolArguments,
   type StreamPart,
+  type ToolArguments,
 } from "@telorun/ai";
 import type { InvokeContext } from "@telorun/sdk";
 import { readSseRecords } from "@telorun/sse-codec";
 import { reportedFailure, vendorErrorOf } from "./anthropic-failure.js";
-import type { Block, MessagesResource } from "./messages-request.js";
+import type { Block, MessagesRequest } from "./messages-request.js";
 import {
   mapFinishReason,
   mapUsage,
   namedBlock,
-  providerStateOf,
   toolCallOf,
   type MessagesUsage,
 } from "./messages-response.js";
@@ -159,7 +159,7 @@ function mergeUsage(into: Record<string, unknown>, reported: unknown): void {
  */
 export async function* streamParts(
   body: AsyncIterable<unknown>,
-  resource: MessagesResource,
+  stateAfter: MessagesRequest["stateAfter"],
   label: string,
   ctx: InvokeContext | undefined,
 ): AsyncGenerator<StreamPart> {
@@ -178,35 +178,31 @@ export async function* streamParts(
     return entry;
   };
 
-  /** Close a block. Only here is the input text it was sent whole JSON, so
-   *  only here does it become the block's `input` — on any block that was sent
-   *  one, so the carried state holds what a buffered answer would. A tool call
-   *  the caller runs is complete here, and is the one block reported as a call. */
+  /** Close a block. Only here is the input text it was sent whole, so only here
+   *  is it read — on any block that was sent one. A tool call the caller runs is
+   *  complete here, and is the one block reported as a call; one whose input
+   *  cannot be read is reported saying why. */
   function* close(entry: OpenBlock): Generator<StreamPart> {
     entry.open = false;
     const { block } = entry;
     const isToolCall = block.type === "tool_use";
+    let read: ToolArguments | undefined;
     if (entry.json.trim() !== "") {
-      try {
-        block.input = JSON.parse(entry.json);
-      } catch (err) {
-        if (!isToolCall) {
+      if (isToolCall) {
+        read = readToolArguments(entry.json);
+      } else {
+        try {
+          block.input = JSON.parse(entry.json);
+        } catch (err) {
           throw modelResponseInvalid(
             `${label}: the stream carries a '${String(block.type)}' block whose input is not ` +
               `valid JSON, so the answer cannot be read: ${entry.json.slice(0, 200)}`,
             { cause: err },
           );
         }
-        const name = typeof block.name === "string" && block.name !== "" ? block.name : "(unnamed)";
-        throw modelToolArgumentsInvalid(
-          `${label}: the model asked for tool '${name}' with arguments that are not valid JSON: ` +
-            `${entry.json.slice(0, 200)}`,
-          { tool: name },
-          { cause: err },
-        );
       }
     }
-    if (isToolCall) yield { type: "tool-call", toolCall: toolCallOf(block, label) };
+    if (isToolCall) yield { type: "tool-call", toolCall: toolCallOf(block, read) };
   }
 
   /** The end of an accepted answer: blocks still open are closed in order,
@@ -216,10 +212,7 @@ export async function* streamParts(
     for (const entry of ordered) {
       if (entry.open) yield* close(entry);
     }
-    const state = providerStateOf(
-      ordered.map((entry) => entry.block),
-      resource,
-    );
+    const state = stateAfter(ordered.map((entry) => entry.block));
     if (state) yield { type: "provider-state", providerState: state };
     yield {
       type: "finish",

@@ -1,0 +1,144 @@
+# What `telo check` refuses of the tools two and three levels down, and what it
+# leaves alone because the subagent at fault could never start.
+kind: Telo.Application
+metadata: { name: SubagentsBeneathRefused, version: 1.0.0 }
+imports: { Ai: ../../.., AiEcho: ../ai-echo.yaml, Notes: ../note-agents }
+variables: { depth: { env: DEPTH, type: integer, default: 3 } }
+---
+kind: Ai.Tools
+metadata: { name: reading }
+tools:
+  - { name: read, tool: { kind: Telo.Value, value: text }, parameters: { type: object } }
+  - { name: read_project, tool: { kind: Telo.Value, value: text }, parameters: { type: object } }
+---
+kind: Ai.Tools
+metadata: { name: ownRead }
+tools: [{ name: read, tool: { kind: Telo.Value, value: text }, parameters: { type: object } }]
+---
+kind: Ai.Tools
+metadata: { name: writing }
+tools: [{ name: write, tool: { kind: Telo.Value, value: text }, parameters: { type: object } }]
+---
+kind: AiEcho.EchoToolProvider
+metadata: { name: discovered }
+advertises: [find]
+---
+kind: Ai.Subagent
+metadata: { name: reader }
+description: Reads with its own tool.
+toolProviders: [{ provider: !ref ownRead }]
+---
+kind: Ai.Subagent
+metadata: { name: typed }
+description: Takes a page.
+parameters: { type: object }
+---
+# Two levels down, over the agent's `read`: an own tool, a library's own tool from a
+# provider it does not export, and a typed subagent. The others settle it.
+kind: Ai.Subagent
+metadata: { name: editor }
+description: Edits.
+types:
+  reader: { subagent: !ref reader }
+  project: { subagent: !ref Notes.projectReader, tools: { include: [read_project] } }
+  keeper: { subagent: { kind: Ai.Subagent, description: Keeps., toolProviders: [{ provider: { kind: Ai.Tools, tools: [{ name: read_project, tool: { kind: Telo.Value, value: x }, parameters: { type: object } }] } }] } }
+  read: { subagent: !ref typed }
+  ownAlone: { subagent: { kind: Ai.Subagent, description: Reads., tools: { exclude: [read] }, toolProviders: [{ provider: !ref ownRead }] }, tools: { include: [read] } }
+  prefixed: { subagent: { kind: Ai.Subagent, description: Reads., toolProviders: [{ provider: !ref ownRead, prefix: own_ }] } }
+  unknown: { subagent: { kind: Ai.Subagent, description: Finds., toolProviders: [{ provider: !ref discovered }] } }
+---
+# Three levels down: `leaf` inherits `read` from `middle`, which brought it, and
+# `read` from the agent beneath `plain`.
+kind: Ai.Subagent
+metadata: { name: chief }
+description: Leads.
+types:
+  middle: { subagent: { kind: Ai.Subagent, description: Reads., tools: { exclude: [read] }, toolProviders: [{ provider: !ref ownRead }], types: { leaf: { subagent: !ref reader }, read: { subagent: !ref typed } } } }
+  plain: { subagent: { kind: Ai.Subagent, description: Passes on., types: { leaf: { subagent: !ref reader }, read: { subagent: !ref typed } } } }
+---
+kind: Ai.Agent
+metadata: { name: agent }
+model: { kind: AiEcho.EchoModel }
+toolProviders: [{ provider: !ref reading }]
+subagents:
+  types:
+    editor: { subagent: !ref editor }
+    chief: { subagent: !ref chief }
+    withheld: { subagent: !ref editor, tools: { exclude: [read, read_project] } }
+    emptied: { subagent: !ref chief, tools: { include: [] } }
+    leafless: { subagent: !ref editor, tools: { exclude: [run_subagent] } }
+    settled: { subagent: { kind: Ai.Subagent, description: Passes on., types: { plain: { subagent: !ref reader, tools: { exclude: [read] } }, ends: { subagent: !ref chief, tools: { exclude: [run_subagent] } } } } }
+---
+kind: Ai.AgentStream
+metadata: { name: stream }
+model: { kind: AiEcho.EchoModelStream }
+toolProviders: [{ provider: !ref ownRead }]
+subagents: { types: { manager: { subagent: { kind: Ai.Subagent, description: Manages., types: { reader: { subagent: !ref reader } } } } } }
+---
+# One below the level of each fault, by either limit.
+kind: Ai.Agent
+metadata: { name: shallow }
+model: { kind: AiEcho.EchoModel }
+toolProviders: [{ provider: !ref reading }]
+subagents: { maxDepth: 1, types: { editor: { subagent: !ref editor }, misspelled: { subagent: !ref misspelled } } }
+---
+kind: Ai.Agent
+metadata: { name: two }
+model: { kind: AiEcho.EchoModel }
+toolProviders: [{ provider: !ref reading }]
+subagents: { maxDepth: 2, types: { chief: { subagent: !ref chief }, misspelledBelow: { subagent: !ref misspelledBelow } } }
+---
+# With one start, nothing beneath a listed subagent starts; what `offers` is given it
+# is given all the same.
+kind: Ai.Agent
+metadata: { name: once }
+model: { kind: AiEcho.EchoModel }
+toolProviders: [{ provider: !ref reading }]
+subagents: { maxPerRun: 1, types: { chief: { subagent: !ref chief }, misspelled: { subagent: !ref misspelled }, own: { subagent: { kind: Ai.Subagent, description: Passes on., types: { reader: { subagent: !ref reader } } } }, offers: { subagent: { kind: Ai.Subagent, description: Passes on., types: { read: { subagent: !ref typed } } } } } }
+---
+kind: Ai.Agent
+metadata: { name: twice }
+model: { kind: AiEcho.EchoModel }
+toolProviders: [{ provider: !ref reading }]
+subagents: { maxPerRun: 2, types: { misspelledBelow: { subagent: !ref misspelledBelow }, plain: { subagent: { kind: Ai.Subagent, description: Passes on., types: { plain: { subagent: { kind: Ai.Subagent, description: Passes on., types: { leaf: { subagent: !ref reader } } } } } } } } }
+---
+kind: Ai.Subagent
+metadata: { name: misspelledBelow }
+description: Passes on.
+types:
+  writer:
+    subagent:
+      kind: Ai.Subagent
+      description: Writes.
+      toolProviders: [{ provider: !ref writing }]
+      types:
+        entry: { subagent: !ref typed, tools: { exclude: [wirte] } }
+        helper: { subagent: { kind: Ai.Subagent, description: Helps., tools: { include: [wrote] } } }
+---
+kind: Ai.Agent
+metadata: { name: selects }
+model: { kind: AiEcho.EchoModel }
+toolProviders: [{ provider: !ref reading }]
+subagents:
+  types:
+    misspelled: { subagent: !ref misspelled }
+    misspelledBelow: { subagent: !ref misspelledBelow }
+    right: { subagent: { kind: Ai.Subagent, description: Writes., toolProviders: [{ provider: !ref writing }], types: { all: { subagent: { kind: Ai.Subagent, description: Reads., tools: { include: [write] }, toolProviders: [{ provider: !ref ownRead, prefix: own_ }] }, tools: { include: [read, write, own_read] } } } } }
+    leafless: { subagent: !ref misspelled, tools: { exclude: [run_subagent] } }
+    untold: { subagent: { kind: Ai.Subagent, description: Finds., toolProviders: [{ provider: !ref discovered }], types: { any: { subagent: !ref typed, tools: { exclude: [fnid] } } } } }
+---
+# A subagent's own `tools` select among what it inherits, never its own tools.
+kind: Ai.Subagent
+metadata: { name: misspelled }
+description: Writes.
+types:
+  entry: { subagent: { kind: Ai.Subagent, description: Writes., toolProviders: [{ provider: !ref writing }] }, tools: { include: [wirte] } }
+  itself: { subagent: { kind: Ai.Subagent, description: Writes., tools: { exclude: [write] }, toolProviders: [{ provider: !ref writing }] } }
+---
+# A limit computed at run time leaves what lies beneath to the run, and the agent's
+# own list to the check.
+kind: Ai.Agent
+metadata: { name: computed }
+model: { kind: AiEcho.EchoModel }
+toolProviders: [{ provider: !ref reading }]
+subagents: { maxDepth: !cel "variables.depth", types: { editor: { subagent: !ref editor }, misspelledBelow: { subagent: !ref misspelledBelow }, reader: { subagent: !ref reader } } }

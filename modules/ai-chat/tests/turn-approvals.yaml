@@ -122,6 +122,6 @@ steps:
         request: { toolCallId: true, name: transfer, arguments: { amount: 500 } }
         askEnded: approval
         pending: true
-        firstResumed: { type: tool-result, id: echo-call-1, result: { sent: 500 } }
+        firstResumed: { type: tool-result, id: echo-call-1, result: '{"sent":500}' }
         resumeEnded: stop
         decision: [{ approved: true }]

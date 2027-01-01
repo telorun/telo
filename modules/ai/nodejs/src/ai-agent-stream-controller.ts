@@ -1,7 +1,7 @@
 import { acceptedByModel } from "./accepted-content.js";
 import type { InvokeContext, OpenSpan, ResourceContext, ResourceInstance } from "@telorun/sdk";
 import { logCompletion } from "./completion-log.js";
-import { addUsage, tokenCounts, withTokenQuantity } from "./usage.js";
+import { addUsage, RunUsage, tokenCounts, withTokenQuantity } from "./usage.js";
 import {
   chatAttributes,
   modelNameOf,
@@ -21,12 +21,12 @@ import {
 } from "@telorun/sdk";
 import {
   assembleTools,
-  assertUniqueCallId,
   buildInitialMessages,
+  callsOfReply,
   checkApprovalNames,
   dispatchToolCall,
   mergeAgentOptions,
-  normalizeToolCall,
+  refuseBrokenCall,
   type AssembledTools,
   type ToolProviderEntry,
 } from "./agent-tools.js";
@@ -39,10 +39,12 @@ import {
   type RunTasks,
   type TaskRunner,
 } from "./background-tasks.js";
+import { markedForCache } from "./cache-mark.js";
 import { ContentResolution, type ContentResolverConfig } from "./content-resolution.js";
-import { Conversation, pendingWork, type PendingCalls, type PendingWork } from "./conversation.js";
-import { Delegation, newRunTree, withDelegation, type RunTree } from "./delegation.js";
-import { interruptedCalls, recordInterrupted } from "./interrupted-calls.js";
+import { Conversation, pendingWork, type PendingWork } from "./conversation.js";
+import { Delegation, newRunTree, withDelegation } from "./delegation.js";
+import { ReplyParts, stepFinish } from "./model-parts.js";
+import { interruptedCalls, recordInterrupted, type InterruptedCalls } from "./interrupted-calls.js";
 import {
   conclusionRequest,
   MAX_STEPS_LIMIT,
@@ -51,6 +53,7 @@ import {
   type StepBudgetConfig,
 } from "./step-budget.js";
 import { subagentLimits, type SubagentLimits, type SubagentsConfig } from "./subagent-config.js";
+import { SubagentContexts } from "./subagent-context.js";
 import { checkSubagentTools } from "./subagent-tools.js";
 import {
   Approver,
@@ -163,6 +166,8 @@ class AiAgentStream
 
   private readonly subagentLimits: SubagentLimits | undefined;
 
+  private readonly subagentContexts: SubagentContexts | undefined;
+
   constructor(
     private readonly resource: AiAgentStreamResource,
     private readonly ctx: ResourceContext,
@@ -173,6 +178,8 @@ class AiAgentStream
     this.maxBackgroundTasks = backgroundTaskLimit(resource.maxBackgroundTasks, label);
     this.budget = stepBudget(resource, label);
     this.subagentLimits = resource.subagents && subagentLimits(resource.subagents, label);
+    this.subagentContexts =
+      this.subagentLimits && new SubagentContexts(resource.subagents, this.subagentLimits, ctx, label);
     checkApprovalNames(resource.toolProviders, label);
     checkTextToolTags(resource.textTools, label);
   }
@@ -224,6 +231,7 @@ class AiAgentStream
       this.resource.approver && new Approver(this.resource.approver, this.ctx, label);
 
     const initial = buildInitialMessages(inputs, this.resource, label);
+    this.subagentContexts?.check(inputs.context ?? {});
     // Refused here, from the input alone, so a bad `approvals` fails the CALL.
     const deriveTextCalls = (text: string) => this.textCallsOf(text);
     // A run whose caller holds its tasks, given no decision, runs no call an
@@ -255,33 +263,40 @@ class AiAgentStream
     // stream is read; nor does one with an interrupted call to record or an ended
     // task to tell, whose messages the consumer is given before the model reads them.
     const agent: AgentSpanIdentity = { kind: "Ai.AgentStream", name };
-    const tree = newRunTree();
+    const spent = new RunUsage();
     const delegation =
       this.resource.subagents &&
-      Delegation.ofRun({
-        settings: {
-          ctx: this.ctx,
-          label,
-          agent,
-          onToolError: this.resource.onToolError ?? "feedback",
-          maxToolResultBytes: this.maxToolResultBytes,
-          maxParallelTools: this.maxParallelTools,
-          maxBackgroundTasks: this.maxBackgroundTasks,
-          context: inputs.context ?? {},
-          deriveTextCalls,
+      Delegation.ofRun(
+        {
+          settings: {
+            ctx: this.ctx,
+            label,
+            agent,
+            onToolError: this.resource.onToolError ?? "feedback",
+            maxToolResultBytes: this.maxToolResultBytes,
+            maxParallelTools: this.maxParallelTools,
+            maxBackgroundTasks: this.maxBackgroundTasks,
+            context: inputs.context ?? {},
+          },
+          config: this.resource.subagents,
+          limits: this.subagentLimits!,
+          tree: newRunTree(),
+          model,
+          options: mergedOptions,
+          maxSteps: this.budget.maxSteps,
+          initial,
+          approver,
+          resolver: this.resource.resolver,
+          reported: true,
         },
-        config: this.resource.subagents,
-        limits: this.subagentLimits!,
-        tree,
-        tools: assembled,
-        model,
-        options: mergedOptions,
-        maxSteps: this.budget.maxSteps,
-        initial,
-        approver,
-        resolver: this.resource.resolver,
-        recordsTextCalls: this.resource.textTools !== undefined,
-      });
+        spent,
+        assembled,
+        {
+          callsOf: deriveTextCalls,
+          declared: this.resource.textTools !== undefined,
+          applies: (this.resource.textTools ?? []).length > 0,
+        },
+      );
     const tools = withDelegation(assembled, delegation);
     const agentSpan = await openAgentSpan(this.ctx, ctx, agent);
     const spans: CallSpans = { agentSpan, agent, modelName: modelNameOf(model), label };
@@ -331,7 +346,7 @@ class AiAgentStream
             inputs.context ?? {},
             approver,
             tasks,
-            tree,
+            spent,
             delegation,
             spans,
             first,
@@ -404,7 +419,8 @@ class AiAgentStream
     providerState: unknown,
   ): ModelInvokeInput {
     return {
-      messages: conversation.forModel(),
+      messages:
+        tools.toolDefs.length > 0 ? markedForCache(conversation.forModel()) : conversation.forModel(),
       options,
       ...(tools.toolDefs.length > 0 ? { tools: tools.toolDefs } : {}),
       ...(providerState === undefined ? {} : { providerState }),
@@ -446,6 +462,11 @@ class AiAgentStream
    * each start and stop by a `task-start` or `task-cancel` part, tells those the
    * caller reports as ended, and never waits.
    *
+   * The parts of a subagent's run arrive between its call and that call's
+   * `tool-result`, at any depth side by side; the subagent waits for the reader. A
+   * run that fails or is cancelled first hands on what they still report until its
+   * tools have returned.
+   *
    * Cancellation is re-checked after every part, between calls and before each
    * tool, and the invocation's cancellation reaches every model call and every
    * running tool — so a cancelled turn ends with `ERR_INVOKE_CANCELLED`. A call interrupted
@@ -458,7 +479,7 @@ class AiAgentStream
    */
   private async *runLoop(
     conversation: Conversation,
-    interrupted: PendingCalls | undefined,
+    interrupted: InterruptedCalls | undefined,
     pending: PendingWork,
     options: Record<string, unknown>,
     tools: AssembledTools,
@@ -466,7 +487,7 @@ class AiAgentStream
     context: Record<string, unknown>,
     approver: Approver | undefined,
     tasks: RunTasks,
-    tree: RunTree,
+    spent: RunUsage,
     delegation: Delegation | undefined,
     spans: CallSpans,
     first: OpenedCall | undefined,
@@ -491,7 +512,7 @@ class AiAgentStream
       delegation,
     };
 
-    // The run's own calls, which its span reports; `tree.usage` adds its subagents'.
+    // The run's own calls, which its span reports; `spent` adds its subagents'.
     const usage: Usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
     let finishReason: FinishReason = "stop";
     // Carried across calls, opaque throughout.
@@ -508,7 +529,7 @@ class AiAgentStream
     async function* interrupt(waiting: ToolCall[]): AsyncGenerator<AgentStreamPart> {
       for (const toolCall of waiting) yield { type: "tool-approval-request", toolCall };
       yield* tasks.tellAll(conversation);
-      const total = withTokenQuantity({ ...tree.usage });
+      const total = withTokenQuantity({ ...spent.total });
       logCompletion(self.ctx.log, "Agent stream interrupted for tool approval", total, "tool-calls", {
         "ai.agent.steps": calls,
       });
@@ -562,12 +583,8 @@ class AiAgentStream
 
         finishReason = turn.finish.finishReason;
         addUsage(usage, turn.finish.usage);
-        addUsage(tree.usage, turn.finish.usage);
-        yield {
-          type: "step-finish",
-          usage: withTokenQuantity(turn.finish.usage),
-          finishReason: turn.finish.finishReason,
-        };
+        spent.add(turn.finish.usage);
+        yield stepFinish(this.resource.model, turn.finish.usage, finishReason);
         ctx?.cancellation.throwIfCancelled();
 
         // Derived once the reply has finished: the blocks are decided from the
@@ -578,7 +595,7 @@ class AiAgentStream
         if (turn.toolCalls.length === 0 && textCalls.length === 0) {
           yield await conversation.append({ role: "assistant", content: turn.text });
           if (yield* tasks.tellAfterReply(conversation)) continue;
-          const total = withTokenQuantity({ ...tree.usage });
+          const total = withTokenQuantity({ ...spent.total });
           // Reported on the same terms as the buffered agent: the aggregate across
           // every call, since a per-call figure understates a run that looped.
           logCompletion(this.ctx.log, "Agent stream finished", total, finishReason, {
@@ -589,10 +606,14 @@ class AiAgentStream
           return;
         }
 
+        // Announced before any call of the reply runs.
+        for (const { toolCall } of textCalls) yield { type: "tool-call", toolCall, origin: "text" };
+        const toolCalls = callsOfReply(turn.toolCalls, finishReason);
         yield await conversation.append({
           role: "assistant",
           content: turn.text,
-          ...(turn.toolCalls.length > 0 ? { toolCalls: turn.toolCalls } : {}),
+          ...(toolCalls.length > 0 ? { toolCalls } : {}),
+          ...(textCalls.length > 0 ? { textCalls: textCalls.map((call) => call.toolCall) } : {}),
         });
 
         // With onToolError: "throw", dispatch throws — and the throw PROPAGATES,
@@ -600,8 +621,8 @@ class AiAgentStream
         // step all see it; none of them could see a data part. Results are
         // reported as each completes; the next call is given them in the order
         // they were asked for.
-        if (turn.toolCalls.length > 0) {
-          const waiting = yield* settleToolCalls(settlement, turn.toolCalls, new Map(), conversation);
+        if (toolCalls.length > 0) {
+          const waiting = yield* settleToolCalls(settlement, toolCalls, new Map(), conversation);
           if (waiting.length > 0) {
             yield* interrupt(waiting);
             return;
@@ -647,13 +668,9 @@ class AiAgentStream
         );
         finishReason = turn.finish.finishReason;
         addUsage(usage, turn.finish.usage);
-        addUsage(tree.usage, turn.finish.usage);
-        yield {
-          type: "step-finish",
-          usage: withTokenQuantity(turn.finish.usage),
-          finishReason: turn.finish.finishReason,
-        };
-        const total = withTokenQuantity({ ...tree.usage });
+        spent.add(turn.finish.usage);
+        yield stepFinish(this.resource.model, turn.finish.usage, finishReason);
+        const total = withTokenQuantity({ ...spent.total });
         logCompletion(this.ctx.log, "Agent stream concluded at maxSteps", total, finishReason, {
           "ai.agent.steps": calls,
           "ai.agent.max_steps": maxSteps,
@@ -665,7 +682,7 @@ class AiAgentStream
       }
       // `onMaxSteps: "return"` — the terminal finish is marked by `limit`. The
       // buffered agent warns here for the same reason.
-      const total = withTokenQuantity({ ...tree.usage });
+      const total = withTokenQuantity({ ...spent.total });
       this.ctx.log.warn("Agent stream stopped at maxSteps without converging", {
         "ai.agent.max_steps": maxSteps,
         "gen_ai.usage.input_tokens": total.promptTokens,
@@ -705,21 +722,35 @@ class AiAgentStream
   ): Promise<EndedTask> {
     const { name } = this.resource.metadata;
     const { dispatch } = await this.tools();
+    const call = task.toolCall;
+    const label = `Ai.AgentStream "${name}"`;
+    const agent: AgentSpanIdentity = { kind: "Ai.AgentStream", name };
     const ended = await runTask(
       task,
       (taskCtx) =>
-        dispatchToolCall(
-          withoutRunInBackground(task.toolCall),
-          dispatch,
-          "feedback",
-          this.maxToolResultBytes,
-          `Ai.AgentStream "${name}"`,
-          this.ctx,
-          { kind: "Ai.AgentStream", name },
-          taskCtx,
-          context,
-          true,
-        ),
+        call.argumentsError === undefined
+          ? dispatchToolCall(
+              withoutRunInBackground(call),
+              dispatch,
+              "feedback",
+              this.maxToolResultBytes,
+              label,
+              this.ctx,
+              agent,
+              taskCtx,
+              context,
+              true,
+            )
+          : refuseBrokenCall(
+              call,
+              "feedback",
+              this.maxToolResultBytes,
+              label,
+              this.ctx,
+              agent,
+              taskCtx,
+              true,
+            ),
       ctx,
       this.maxToolResultBytes,
     );
@@ -778,51 +809,26 @@ class AiAgentStream
       providerState: unknown;
     }
   > {
-    const toolCalls: ToolCall[] = [];
+    const reply = new ReplyParts(spans.label, withholdToolCalls);
     let text = "";
     let finish: { usage: Usage; finishReason: FinishReason } | undefined;
     let providerState: unknown;
     try {
-      for await (const part of output) {
+      for await (const sent of output) {
         // A `finish` is recorded whatever the cancellation state: the call it
         // closes completed and was billed, so its usage must still be reported.
-        if (part.type === "finish") {
-          finish = { usage: tokenCounts(part.usage), finishReason: part.finishReason };
+        if (sent.type === "finish") {
+          finish = { usage: tokenCounts(sent.usage), finishReason: sent.finishReason };
           continue;
         }
         ctx?.cancellation.throwIfCancelled();
-        if (part.type === "text-delta") {
-          text += part.delta;
-          yield part;
-        } else if (part.type === "tool-call") {
-          if (withholdToolCalls) continue;
-          const call = normalizeToolCall(part.toolCall);
-          assertUniqueCallId(call, toolCalls, spans.label);
-          toolCalls.push(call);
-          yield { type: "tool-call", toolCall: call };
-        } else if (part.type === "tool-call-delta") {
-          if (withholdToolCalls) continue;
-          // The id is the model's to assign: a consumer joins a delta to its
-          // call by it, so one without it can be joined to nothing.
-          if (!part.toolCallId) {
-            throw new InvokeError(
-              "ERR_CONTRACT_VIOLATION",
-              `${spans.label}: the model's stream carried a 'tool-call-delta' with no 'toolCallId'. Every delta names the id of the 'tool-call' that completes it.`,
-            );
-          }
-          yield part;
-        } else if (part.type === "provider-state") {
-          // Forwarded so a caller can keep it for its next run, and kept for the
-          // next call, which is what lets reasoning survive the loop.
-          providerState = part.providerState;
-          yield part;
-        } else {
-          // Anything else the vocabulary carries — reasoning deltas, completed
-          // content parts — is the model's output and is forwarded verbatim.
-          // A model FAILURE is not here at all: it rejects the iteration, and
-          // that rejection propagates out of this generator to the caller.
-          yield part;
-        }
+        const part = reply.read(sent);
+        if (!part) continue;
+        if (part.type === "text-delta") text += part.delta;
+        // Forwarded so a caller can keep it for its next run, and kept for the next
+        // call, which is what lets reasoning survive the loop.
+        if (part.type === "provider-state") providerState = part.providerState;
+        yield part;
       }
       if (!finish) {
         // Interrupted before its finish: the call reports no step-finish.
@@ -835,7 +841,7 @@ class AiAgentStream
       await chatSpan.settle("ok", {
         attributes: chatAttributes(finish.usage, finish.finishReason),
       });
-      return { toolCalls, text, finish, providerState };
+      return { toolCalls: reply.toolCalls, text, finish, providerState };
     } catch (err) {
       await settleFailure(chatSpan, err);
       throw err;

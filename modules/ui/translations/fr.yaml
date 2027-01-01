@@ -221,6 +221,8 @@ messages:
   chatToolCall: "Outil : {$name}"
   chatToolRunning: "En cours…"
   chatToolFailed: "Échec"
+  chatToolInterrupted: "Interrompu"
+  chatToolSteps: "Étapes"
   chatToolArguments: "Arguments"
   chatToolResult: "Résultat"
   chatTaskRunning: "En cours en arrière-plan"

@@ -74,12 +74,14 @@ Both kinds take the same fields.
 
 ## Reasoning across a tool loop
 
-Reasoning comes back **encrypted** and is replayed on the next request. That is what lets a model keep its chain of thought across the turns of a tool loop, and it is handled for you: the provider reports it as the contract's `providerState`, `Ai.Agent` / `Ai.AgentStream` carry it to the next turn, and the provider replays it.
+Reasoning comes back **encrypted** and is replayed on later requests. That is what lets a model keep its chain of thought across the turns of a tool loop, and it is handled for you: the provider reports it as the contract's `providerState`, `Ai.Agent` / `Ai.AgentStream` carry it to the next turn, and the provider replays it.
+
+The state holds **every turn of the run** that reasoned, not only the newest: each turn's output items in their order, a message with its `phase`, and a `function_call` without its arguments, which the assistant message holds. So the `input` of each request begins with the `input` of the one before, which is what the endpoint's own cache reads; a cache hit is not guaranteed.
 
 The state is **tagged with the dialect, the model and the declaring resource**. The
 resource is part of it because a model id alone is not identity: two resources can name
 the same model over different accounts — a direct endpoint and a gateway — and an opaque
-item minted by one is refused by the other. A transcript legitimately moves between models — a variable changed between deployments, an app declaring both pairs — and an item minted elsewhere is meaningless here, so a state whose tag does not match is dropped. The cost is one turn's reasoning; replaying a foreign item is a 400.
+item minted by one is refused by the other. A transcript legitimately moves between models — a variable changed between deployments, an app declaring both pairs — and an item minted elsewhere is meaningless here, so a state whose tag does not match is dropped. The cost is that reasoning; replaying a foreign item is a 400.
 
 Nothing needs to be asked for: the encrypted reasoning arrives under default settings, with no `include` and no `store` flag.
 
@@ -99,12 +101,12 @@ The translation from the provider-neutral contract:
 | `tools` | flat — `{type: function, name, description, parameters}` |
 | `toolChoice` | `tool_choice` (`auto` \| `none`), sent only beside `tools`; `none` keeps the tools declared and forbids a new call |
 | `responseFormat` | `text.format`, and the VALUE is reshaped too — see below |
-| `providerState` | the reasoning items, spliced in **before** the output of the newest assistant message |
+| `providerState` | each carried turn's items, in place of the assistant message it is |
 
 Two details are load-bearing:
 
 - **A tool call carries `call_id` AND `id`, and they are different values.** The contract's `ToolCall.id` is the `call_id` — the value a `function_call_output` answers. Keying on the item's own `id` produces a request the endpoint accepts and answers wrongly.
-- **The reasoning items' position matters.** The endpoint requires a reasoning item to precede what it reasoned its way to, and the contract hands state over out-of-band, so the position is reconstructed: immediately before the newest assistant message's output — its text, then its function calls. That holds inside a tool loop and across runs alike, so a run that ended in plain text replays as reasoning, then that text, then whatever the user said next. The state is never appended: a reasoning item left as the last input is continued from, and the model answers the previous turn again instead of the messages after it. A state with no assistant output to precede is dropped.
+- **A carried turn stands where it happened.** The endpoint requires a reasoning item to precede what it reasoned its way to, and the contract hands state over out-of-band, so each turn is found again: by its call ids, or by its text where it made none (turns that read alike in the order they happened). Its items replace what would be rebuilt from that message, each `function_call` given the message's arguments — `{}` for a call with `argumentsError`. A turn the conversation no longer holds is ignored and dropped from the state.
 
 **`responseFormat` differs in shape, not only in key.** The contract value is `{ name?, description?, schema }` (an `Ai.ResponseFormat`). It is sent flat — `text.format: {type: json_schema, name, description?, schema, strict?}` — and nested on the chat kinds (`{type, json_schema: {name, schema, strict?}}`); each API refuses the other's form (`Missing required parameter: 'text.format.name'` one way, `'response_format.json_schema'` the other), so each kind builds its own from the one value and swapping providers under `Ai.Model` does not turn into a 400. `name` defaults to `response`; `strict` is set only for a schema its strict mode accepts (closed objects listing every property as required).
 
@@ -143,15 +145,15 @@ Media in a **tool result** rides the tool result itself. A tool that answered wi
 
 ## What comes back
 
-The buffered kind reads the `output` array: `message` items become `text` (and `refusal`) content parts, `function_call` items become `toolCalls`, `reasoning` items become `providerState` — plus a `reasoning` content part when a summary was asked for.
+The buffered kind reads the `output` array: `message` items become `text` (and `refusal`) content parts, `function_call` items become `toolCalls`, and a turn holding a `reasoning` item, a message with a `phase` or an item of another type is kept in `providerState` — plus a `reasoning` content part when a summary was asked for. A call whose arguments cannot be read carries `argumentsError` in place of `arguments` and fails nothing.
 
-The endpoint reports no `finish_reason`. It reports a run status, so:
+The endpoint reports no `finish_reason`. It reports a run status, so — the first row that holds, which makes a cut-off reply say so even when it holds calls:
 
 | Observed | `finishReason` |
 | -------- | -------------- |
-| the turn asked for tools | `tool-calls` |
 | `incomplete_details.reason: max_output_tokens` | `length` |
 | `incomplete_details.reason: content_filter` | `content-filter` |
+| the turn asked for tools | `tool-calls` |
 | `status: completed` | `stop` |
 | anything else | `other` |
 
@@ -174,14 +176,16 @@ Named events, not positional deltas, and no `[DONE]` sentinel:
 | `response.output_item.added` (a `function_call`) | nothing — it announces the call, and is where its `call_id` and name are learned |
 | `response.function_call_arguments.delta` | `{type: tool-call-delta, toolCallId, toolName, delta}` |
 | `response.output_item.done` (a `function_call`) | `{type: tool-call, toolCall}` |
-| `response.output_item.done` (a `reasoning` item) | collected, emitted once as `{type: provider-state, providerState}` |
+| `response.output_item.done` (any item) | kept for the turn's state, emitted once as `{type: provider-state, providerState}` |
 | `response.completed` / `.incomplete` | `{type: finish, usage, finishReason}` |
 
 Lifecycle frames (`response.created`, `.in_progress`, `.content_part.*`, the `.done` twin of every delta) carry nothing the contract reports and are passed over — the vocabulary grows, and an unknown frame is not an error.
 
 **A tool call's arguments arrive as they are written.** An argument delta names only its output *item* (`item_id`), not the call, so each is reported under the `call_id` the item's `added` event announced — the same value its `tool-call` part carries as `toolCall.id` and a later `function_call_output` answers. A call's `delta`s join to its argument JSON. Deltas for an item whose `call_id` or name is not yet known are held and released as one once it is, at the latest immediately before the `tool-call`; a call the endpoint never names — no `call_id` and no item id — gets a generated `call_<uuid>`, on its deltas and the call alike.
 
-**A turn that calls a tool emits no text delta at all**, so a consumer must not wait for text to know a turn is under way.
+**A call the reply was cut off inside** never gets its `done` event. It is reported when the stream ends, from the arguments written so far, with `argumentsError` where they do not parse. A turn whose text was not all finished as `message` items is not carried.
+
+**A turn that calls a tool may emit no text delta at all**, so a consumer must not wait for text to know a turn is under way.
 
 **A stream fails by rejecting.** `finish` is the only terminator; a mid-stream `error` or `response.failed` frame raises the failure its error names — `ERR_MODEL_RATE_LIMITED` for `rate_limit_exceeded`, `ERR_MODEL_UNAVAILABLE` when it names nothing known — carrying the provider's own words. Parts already emitted still reach the consumer. Rejecting is what makes the failure reachable from a manifest — a `catch:` can name it, which a data part never could.
 
@@ -192,7 +196,7 @@ This kind raises only the failures [`Ai.Model` declares](https://hub.telo.run/mo
 | Code | On this API |
 | ---- | ---- |
 | `ERR_MODEL_CONTENT_UNSUPPORTED` | A well-formed content part this API cannot carry — see [the table above](#content-parts). Raised by the call, before any request; `error.data` is `{ partType, scheme?, mediaType? }`. |
-| `ERR_MODEL_TOOL_ARGUMENTS_INVALID` | The model asked for a tool with arguments that are not a JSON object, or the endpoint sent them as anything but JSON text; `error.data.tool` names it. |
+| `ERR_MODEL_TOOL_ARGUMENTS_INVALID` | Not raised for a call the answer holds, which carries `argumentsError` instead. |
 | `ERR_MODEL_REQUEST_REJECTED` | Beside the endpoint's own refusals: the request could not be built (`cause` holds the original). |
 | `ERR_MODEL_RESPONSE_INVALID` | A 2xx body that is not a JSON object or carries no `output` list; on the streaming kind, a malformed or oversized frame, a body that breaks mid-stream, or a stream that ends with no terminal event — an interrupted answer is reported as interrupted rather than as a clean stop. On both: a member of the answer or of a frame has the wrong shape (`output`, an item's `content` or `summary`, a frame's `item` or `response`), or it could not be read for any other reason (`cause` holds the original). |
 | `ERR_INVALID_REFERENCE` | `request` did not resolve to a live `Http.Request` — a ref slot on a `with:`-scoped resource is not an injection site. |

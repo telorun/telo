@@ -80,6 +80,26 @@ export function wireTask(record: TaskRecord): Record<string, unknown> {
   };
 }
 
+/** Whether a message is the one an agent writes to answer a reply's text calls. */
+export const isTextResults = (message: Record<string, any>): boolean =>
+  message.role === "user" && Array.isArray(message.content) && message.content.some(isTextResult);
+
+const isTextResult = (part: Record<string, any>) => part.type === "text" && part.kind === "text-tool-result";
+
+/** The results a message carries: a tool message's own, or one per text call. */
+function resultsOf(message: Record<string, any>, conversation: string) {
+  const result = (id: string, content: unknown, failed: unknown) => ({
+    id,
+    result: wireToolResult(content, conversation),
+    ...(failed === true ? { isError: true } : {}),
+  });
+  if (message.role === "tool") return [result(message.toolCallId, message.content, message.error)];
+  if (!isTextResults(message)) return [];
+  return (message.content as Array<Record<string, any>>)
+    .filter(isTextResult)
+    .map((part) => result(part.toolCallId, part.text, part.error));
+}
+
 /** The ids of the ended tasks a stored entry tells of. */
 export function toldTasks(row: Record<string, any>): string[] {
   const { content } = row.message;
@@ -118,18 +138,30 @@ interface Approval {
   decision: { approved: boolean; reason?: string } | null;
 }
 
-/** A stored entry row of `conversation` as a `Conversation.Entry`. A tool
- *  message is an assistant entry carrying its result, since a viewer draws it
- *  with the call; so is one telling of ended tasks, which `tasks` holds by id. */
+interface SubagentRun {
+  id: string;
+  name: string;
+  toolCallId: string;
+  parentId?: string;
+}
+
+/** A stored entry row of `conversation` as a `Conversation.Entry`. A message
+ *  carrying results, a tool's or those of text calls, is an assistant entry, since
+ *  a viewer draws each with its call; so is one telling of ended tasks, which
+ *  `tasks` holds by id. A call names its subagent's run where `subagentWork` is
+ *  shown. */
 export function wireEntry(
   row: Record<string, any>,
   conversation: string,
   tasks: ReadonlyMap<string, TaskRecord> = new Map(),
+  subagentWork = true,
 ): Record<string, unknown> {
   const message = row.message as Record<string, any>;
   const siblings = row.siblings as Record<string, unknown>;
   const approvals = (row.approvals ?? []) as Approval[];
   const started = (row.tasks ?? []) as TaskRecord[];
+  const runs = subagentWork ? ((row.subagentRuns ?? []) as SubagentRun[]) : [];
+  const results = resultsOf(message, conversation);
   const entry: Record<string, unknown> = {
     id: row.id,
     parent: row.parent ?? null,
@@ -140,21 +172,31 @@ export function wireEntry(
       previous: siblings.previous ?? null,
       next: siblings.next ?? null,
     },
-    role: message.role === "user" && toldTasks(row).length === 0 ? "user" : "assistant",
-    parts: message.role === "tool" ? [] : wireParts(message.content, conversation, tasks),
+    role: message.role === "user" && toldTasks(row).length === 0 && results.length === 0 ? "user" : "assistant",
+    parts: results.length > 0 ? [] : wireParts(message.content, conversation, tasks),
     createdAt: wireInstant(row.createdAt),
   };
-  if (message.role === "tool") {
-    entry.toolResults = [{ id: message.toolCallId, result: wireToolResult(message.content, conversation) }];
-  }
-  if (Array.isArray(message.toolCalls) && message.toolCalls.length > 0) {
-    entry.toolCalls = message.toolCalls.map((call: Record<string, any>) => {
+  if (results.length > 0) entry.toolResults = results;
+  const calls = [...(message.toolCalls ?? []), ...(message.textCalls ?? [])] as Array<Record<string, any>>;
+  if (calls.length > 0) {
+    entry.toolCalls = calls.map((call) => {
       const approval = approvals.find((a) => a.toolCallId === call.id);
       const task = started.find(({ toolCallId }) => toolCallId === call.id);
+      const run = runs.find(({ toolCallId }) => toolCallId === call.id);
       return {
         id: call.id,
         name: call.name,
         arguments: call.arguments ?? {},
+        ...(run
+          ? {
+              subagentRun: {
+                id: run.id,
+                name: run.name,
+                toolCallId: run.toolCallId,
+                ...(run.parentId === undefined ? {} : { parentId: run.parentId }),
+              },
+            }
+          : {}),
         ...(approval
           ? {
               approval: {

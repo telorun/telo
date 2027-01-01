@@ -350,19 +350,29 @@ describe("a success the endpoint did not make good on", () => {
     expect((await outcome("responses", run(null))).code).toBe("ERR_MODEL_UNAVAILABLE");
   });
 
-  it("raises a tool call whose arguments are not a JSON object under its own code", async () => {
+  it("reports a tool call whose arguments are not a JSON object beside its sibling and the usage", async () => {
     const answer = {
       choices: [
         {
-          message: { tool_calls: [{ id: "c1", function: { name: "lookup", arguments: "[1" } }] },
-          finish_reason: "tool_calls",
+          message: {
+            tool_calls: [
+              { id: "c1", function: { name: "lookup", arguments: "[1" } },
+              { id: "c2", function: { name: "lookup", arguments: "[1]" } },
+              { id: "c3", function: { name: "lookup", arguments: "{}" } },
+            ],
+          },
+          finish_reason: "length",
         },
       ],
+      usage: { prompt_tokens: 3, completion_tokens: 4, total_tokens: 7 },
     };
-    expect(await outcome("chat", ok(JSON.stringify(answer)))).toMatchObject({
-      code: "ERR_MODEL_TOOL_ARGUMENTS_INVALID",
-      data: { tool: "lookup" },
-    });
+    const result = await outcome("chat", ok(JSON.stringify(answer)));
+    expect(result.toolCalls).toStrictEqual([
+      { id: "c1", name: "lookup", argumentsError: expect.stringMatching(/^not valid JSON: /) },
+      { id: "c2", name: "lookup", argumentsError: "not a JSON object" },
+      { id: "c3", name: "lookup", arguments: {} },
+    ]);
+    expect(result).toMatchObject({ finishReason: "length", usage: { totalTokens: 7 } });
   });
 });
 
@@ -548,11 +558,10 @@ describe("an answer whose members have the wrong shape", () => {
   it.each<[Kind, unknown]>([
     ["chat", chatAnswer({ tool_calls: [{ id: "c1", function: { name: "lookup", arguments: 5 } }] })],
     ["responses", { status: "completed", output: [{ type: "function_call", call_id: "c1", name: "lookup", arguments: 5 }] }],
-  ])("%s raises tool arguments that are not text under their own code", async (kind, body) => {
-    expect(await outcome(kind, ok(body))).toMatchObject({
-      code: "ERR_MODEL_TOOL_ARGUMENTS_INVALID",
-      data: { tool: "lookup" },
-    });
+  ])("%s reports tool arguments that are not text as unreadable", async (kind, body) => {
+    expect((await outcome(kind, ok(body))).toolCalls).toStrictEqual([
+      { id: "c1", name: "lookup", argumentsError: "not JSON text" },
+    ]);
   });
 });
 

@@ -120,7 +120,7 @@ resources:
             .map(p, has(p.uri) ? p.uri : p.data.base64()))).join(' ')
       - name: recorded
         invoke: !ref record
-        inputs: { sql: !sql "INSERT INTO requests (about, media) VALUES (${{ string(inputs.messages[0].content) }}, ${{ steps.media.result }})" }
+        inputs: { sql: !sql "INSERT INTO requests (about, media) VALUES (${{ cel.bind(c, inputs.messages[0].content, type(c) == list ? c[0].text : string(c)) }}, ${{ steps.media.result }})" }
       - name: told
         value: !cel "size(flatten(inputs.messages.filter(m, type(m.content) == list).map(m, m.content.filter(p, has(p.kind)))))"
       - name: answer

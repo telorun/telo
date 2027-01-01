@@ -1,0 +1,174 @@
+kind: Telo.Application
+metadata:
+  name: AiChatTextCalls
+  version: 1.0.0
+  description: |
+    Failed and text calls as a chat serves them: a failed call is marked live and
+    stored, a text call stands on its reply with its result beside it rather than
+    as something the person wrote, one that needs approval waits and runs, two
+    identical replies keep their own decisions, and a call with unreadable
+    arguments is served with empty ones.
+imports:
+  Chat: ../
+  Bench: { source: ./__fixtures__/task-bench, resources: { chat: !ref chat, gate: !ref gate } }
+  Ai: ../../ai
+  AiEcho: ../../ai/tests/__fixtures__/ai-echo.yaml
+  AiConversationSql: ../../ai-conversation-sql
+  RecordStream: ../../record-stream
+  RecordStreamSql: ../../record-stream-sql
+  Rendezvous: ../../rendezvous
+  BlobFs: ../../blob-fs
+  MediaType: ../../media-type
+  SQLite: ../../sqlite
+  Assert: ../../assert
+variables:
+  scratchDir:
+    env: AI_CHAT_TEXT_CALLS_FIXTURES
+    type: string
+    x-telo-type: Telo.HostPath
+    default: .telo/ai-chat-tests
+targets: [!ref test]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: AiConversationSql.Store
+metadata: { name: store }
+connection: !ref db
+---
+kind: RecordStream.Journal
+metadata: { name: journal }
+store: { kind: RecordStreamSql.JournalStore, connection: !ref db, pollInterval: 50ms }
+markerRetention: 1h
+---
+kind: BlobFs.Store
+metadata: { name: blobs }
+root: !cel "variables.scratchDir.joinPath('scratch-text-calls')"
+---
+kind: Rendezvous.MemoryPoint
+metadata: { name: gate }
+payloadType: { kind: Telo.JsonSchema, schema: { type: string } }
+---
+kind: Telo.Sequence
+metadata: { name: broken }
+steps:
+  - { name: refuse, throw: { code: ERR_BROKEN, message: the disk is full. } }
+---
+kind: Chat.Conversation
+metadata: { name: chat }
+agent:
+  kind: Ai.AgentStream
+  model:
+    kind: AiEcho.EchoModelStream
+    accepts: []
+    scripts:
+      fail:
+        - { text: "```write\nalpha\n```", toolCalls: [{ id: c1, name: broken }, { id: c2, name: broken, argumentsError: "not valid JSON" }] }
+        - { text: done }
+      twice:
+        - { text: "```ask\nbeta\n```" }
+        - { text: "```ask\nbeta\n```" }
+        - { text: done }
+  textTools:
+    - { tags: [write], tool: broken, arguments: {} }
+    - tags: [ask]
+      tool: confirm
+      arguments: { body: !cel "blocks.map(b, b.body).join('+')" }
+  toolProviders:
+    - provider:
+        kind: Ai.Tools
+        tools:
+          - name: broken
+            tool: !ref broken
+            parameters: { type: object, additionalProperties: false, properties: {} }
+          - name: confirm
+            tool: !ref broken
+            approval: true
+            parameters: { type: object, additionalProperties: false, required: [body], properties: { body: { type: string } } }
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+# Each entry as its role, its calls with their decision and its results.
+kind: Telo.Sequence
+metadata: { name: transcript }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [conversation], properties: { conversation: { type: string } } }
+steps:
+  - { name: branch, invoke: !ref Bench.branch, inputs: { conversation: !cel "inputs.conversation" } }
+outputs:
+  roles: !cel "steps.branch.result.rows.map(r, r.role)"
+  calls: !cel >-
+    flatten(steps.branch.result.rows.filter(r, has(r.toolCalls)).map(r, r.toolCalls.map(c,
+      {'name': c.name, 'arguments': c.arguments,
+       'approval': has(c.approval) ? (c.approval.decision == null ? 'waiting' : 'approved') : 'none'})))
+  # A reply's results land as their calls finish, so they are compared sorted.
+  results: !cel >-
+    sort(flatten(steps.branch.result.rows.filter(r, has(r.toolResults)).map(r, r.toolResults.map(t,
+      (has(t.isError) ? 'failed ' : 'ok ') + string(t.result)))))
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: failed
+    invoke: { kind: Chat.StartTurn, conversation: !ref chat }
+    inputs: { owner: null, message: fail, attachments: [] }
+  - { name: failedFinished, invoke: !ref Bench.finished, inputs: { turn: !cel "steps.failed.result.turn" } }
+  - { name: failedTranscript, invoke: !ref transcript, inputs: { conversation: !cel "steps.failed.result.conversation" } }
+  - name: checkFailed
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        live: !cel "sort(steps.failedFinished.result.events.filter(e, e.type == 'tool-result').map(e, (has(e.isError) ? 'failed ' : 'ok ') + string(e.result)))"
+        announced: !cel "steps.failedFinished.result.events.filter(e, e.type == 'tool-call').map(e, e.name)"
+        roles: !cel "steps.failedTranscript.result.roles"
+        calls: !cel "steps.failedTranscript.result.calls"
+        stored: !cel "steps.failedTranscript.result.results"
+      expected:
+        live: !cel "steps.failedTranscript.result.results"
+        announced: [broken, broken, broken]
+        # One message is the person's: the text call's result is the assistant's.
+        roles: [user, assistant, assistant, assistant, assistant, assistant]
+        calls:
+          - { name: broken, arguments: {}, approval: none }
+          - { name: broken, arguments: {}, approval: none }
+          - { name: broken, arguments: {}, approval: none }
+        stored:
+          - "failed Error: the arguments of 'broken' are not valid JSON. The call did not run. Make it again: whole, and shorter if it was cut off."
+          - "failed Error: the disk is full."
+          - "failed broken (write):\nError: the disk is full."
+  - name: asked
+    invoke: { kind: Chat.StartTurn, conversation: !ref chat }
+    inputs: { owner: null, message: twice, attachments: [] }
+  - { name: askedFinished, invoke: !ref Bench.finished, inputs: { turn: !cel "steps.asked.result.turn" } }
+  - name: approved
+    invoke: { kind: Chat.StartTurn, conversation: !ref chat }
+    inputs:
+      owner: null
+      conversation: !cel "steps.asked.result.conversation"
+      message: ""
+      attachments: []
+      approvals: !cel "steps.askedFinished.result.events.filter(e, e.type == 'approval-request').map(e, {'id': e.id, 'approved': true})"
+  - { name: approvedFinished, invoke: !ref Bench.finished, inputs: { turn: !cel "steps.approved.result.turn" } }
+  - { name: decidedTranscript, invoke: !ref transcript, inputs: { conversation: !cel "steps.asked.result.conversation" } }
+  - name: checkApproval
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        asked: !cel "steps.askedFinished.result.events.filter(e, e.type in ['tool-call', 'approval-request', 'turn-end']).map(e, e.type == 'turn-end' ? e.reason : e.type)"
+        resumed: !cel "steps.approvedFinished.result.events.filter(e, e.type in ['tool-result', 'approval-request', 'turn-end']).map(e, e.type == 'turn-end' ? e.reason : e.type)"
+        roles: !cel "steps.decidedTranscript.result.roles"
+        calls: !cel "steps.decidedTranscript.result.calls"
+        results: !cel "steps.decidedTranscript.result.results"
+      expected:
+        asked: [tool-call, approval-request, approval]
+        resumed: [tool-result, approval-request, approval]
+        roles: [user, assistant, assistant, assistant]
+        calls:
+          - { name: confirm, arguments: { body: "beta\n" }, approval: approved }
+          - { name: confirm, arguments: { body: "beta\n" }, approval: waiting }
+        results:
+          - "failed confirm (ask):\nError: the disk is full."

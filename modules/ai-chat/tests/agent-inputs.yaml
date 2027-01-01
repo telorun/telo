@@ -1,0 +1,242 @@
+kind: Telo.Application
+metadata:
+  name: AiChatAgentInputs
+  version: 1.0.0
+  description: |
+    What a chat passes its agent beside the messages: facts evaluated once per
+    turn over the branch as stored, a message's context left out of what the
+    person wrote, reaching a subagent's prompt, read by a
+    background tool as the turn that started it had them, and a failing
+    expression ending the turn before any model call. What the chat supplies
+    itself is refused, and a fact the agent requires must be passed.
+imports:
+  Chat: ../
+  Bench: { source: ./__fixtures__/task-bench, resources: { chat: !ref background, gate: !ref gate } }
+  Ai: ../../ai
+  AiEcho: ../../ai/tests/__fixtures__/ai-echo.yaml
+  AiConversationSql: ../../ai-conversation-sql
+  RecordStream: ../../record-stream
+  RecordStreamSql: ../../record-stream-sql
+  Rendezvous: ../../rendezvous
+  BlobFs: ../../blob-fs
+  MediaType: ../../media-type
+  SQLite: ../../sqlite
+  Stream: ../../stream
+  Assert: ../../assert
+variables:
+  scratchDir:
+    env: AI_CHAT_AGENT_INPUTS_FIXTURES
+    type: string
+    x-telo-type: Telo.HostPath
+    default: .telo/ai-chat-tests
+targets: [!ref test]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: AiConversationSql.Store
+metadata: { name: store }
+connection: !ref db
+---
+kind: RecordStream.Journal
+metadata: { name: journal }
+store: { kind: RecordStreamSql.JournalStore, connection: !ref db, pollInterval: 50ms }
+markerRetention: 1h
+---
+kind: BlobFs.Store
+metadata: { name: blobs }
+root: !cel "variables.scratchDir.joinPath('scratch-agent-inputs')"
+---
+kind: Rendezvous.MemoryPoint
+metadata: { name: gate }
+payloadType: { kind: Telo.JsonSchema, schema: { type: string } }
+---
+# Answers with what it was last told, so a subagent's answer is its prompt.
+kind: AiEcho.EchoModelStream
+metadata: { name: echo }
+accepts: []
+---
+kind: Chat.Conversation
+metadata: { name: chat }
+agent:
+  kind: Ai.AgentStream
+  model:
+    kind: AiEcho.EchoModelStream
+    accepts: [{ type: image, mediaTypes: [image/png] }]
+    scripts:
+      hello:
+        - { text: "```note\nwords of the agent\n```" }
+        - { text: noted }
+        - { text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: now, subagent_type: relay } }] }
+        - { text: done }
+  textTools:
+    - tags: [note]
+      tool: take_note
+      arguments: { text: !cel "blocks.map(b, b.body).join('+')" }
+  toolProviders:
+    - provider:
+        kind: Ai.Tools
+        tools:
+          - name: take_note
+            tool: { kind: Telo.Value, value: kept }
+            parameters: { type: object, additionalProperties: false, required: [text], properties: { text: { type: string } } }
+  subagents:
+    types:
+      relay:
+        subagent:
+          kind: Ai.Subagent
+          description: Repeats the requests.
+          model: !ref echo
+          contextType:
+            kind: Telo.JsonSchema
+            schema: { type: object, required: [requests], properties: { requests: { type: array, items: { type: string } } } }
+          prompt: !interpolate "${{ join(context.requests, ' + ') }}"
+messageContextType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { page: { type: string } } }
+# A message with files or a context is a list of parts; a part an agent wrote
+# carries a `kind`, as the context does.
+inputs:
+  context:
+    requests: !cel >-
+      messages.filter(m, m.role == 'user' && (type(m.content) == string || !m.content.exists(p, has(p.kind) && p.kind != 'message-context')))
+        .map(m, type(m.content) == string ? string(m.content)
+          : join(m.content.filter(p, p.type == 'text' && !has(p.kind)).map(p, p.text), '\n'))
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+kind: Ai.Tools
+metadata: { name: remembering }
+contextType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [code], properties: { code: { type: string } } }
+tools:
+  - name: remember
+    tool:
+      kind: Telo.Value
+      inputType: { kind: Telo.JsonSchema, schema: { type: object, required: [code], properties: { code: { type: string } } } }
+      value: !cel "inputs.code"
+    parameters: { type: object, additionalProperties: false, properties: {} }
+    inputs: { code: !cel "context.code" }
+---
+kind: Chat.Conversation
+metadata: { name: background }
+agent:
+  kind: Ai.AgentStream
+  model:
+    kind: AiEcho.EchoModelStream
+    accepts: []
+    replies:
+      - { text: "", toolCalls: [{ id: call_1, name: remember, arguments: { run_in_background: true } }] }
+      - { text: on it }
+  toolProviders: [{ provider: !ref remembering, background: { include: [remember] } }]
+inputs: { context: { code: !cel "conversation.id + ':' + string(size(messages))" } }
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+kind: AiEcho.EchoModelStream
+metadata: { name: unasked }
+accepts: []
+---
+kind: AiEcho.EchoRequests
+metadata: { name: asked }
+model: !ref unasked
+---
+kind: Chat.Conversation
+metadata: { name: failing }
+agent: { kind: Ai.AgentStream, model: !ref unasked }
+inputs: { context: { role: !cel "string(messages[5].role)" } }
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+kind: Chat.PutAttachment
+metadata: { name: upload }
+conversation: !ref chat
+---
+kind: Assert.Manifest
+metadata: { name: ownedByTheChat }
+source: ./__fixtures__/agent-inputs-owned/telo.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: "'prompt' is not allowed" }
+    - { code: SCHEMA_VIOLATION, message: "'messages' is not allowed" }
+---
+kind: Assert.Manifest
+metadata: { name: nothingPassed }
+source: ./__fixtures__/agent-inputs-missing/telo.yaml
+expect:
+  errors:
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "writes no 'inputs:'" }
+---
+kind: Assert.Manifest
+metadata: { name: factMissing }
+source: ./__fixtures__/agent-inputs-partial/telo.yaml
+expect:
+  errors:
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "/context is missing required property 'account'" }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - { name: owned, invoke: !ref ownedByTheChat }
+  - { name: nothing, invoke: !ref nothingPassed }
+  - { name: missing, invoke: !ref factMissing }
+  - name: first
+    invoke: { kind: Chat.StartTurn, conversation: !ref chat }
+    inputs: { owner: null, message: hello, attachments: [] }
+  - name: firstFinished
+    invoke: { kind: Chat.TurnEvents, conversation: !ref chat }
+    inputs: { turn: !cel "steps.first.result.turn" }
+  - { name: firstEvents, invoke: { kind: Stream.Collect }, inputs: { input: !cel "steps.firstFinished.result.output" } }
+  - name: file
+    invoke: !ref upload
+    inputs: { content: !include-bytes __fixtures__/dot.png, declaredMediaType: image/png, name: dot.png }
+  - name: second
+    invoke: { kind: Chat.StartTurn, conversation: !ref chat }
+    inputs: { owner: null, conversation: !cel "steps.first.result.conversation", message: here is a file, attachments: !cel "[steps.file.result.id]", messageContext: { page: catalog } }
+  - name: secondFinished
+    invoke: { kind: Chat.TurnEvents, conversation: !ref chat }
+    inputs: { turn: !cel "steps.second.result.turn" }
+  - { name: secondEvents, invoke: { kind: Stream.Collect }, inputs: { input: !cel "steps.secondFinished.result.output" } }
+  - name: started
+    invoke: { kind: Chat.StartTurn, conversation: !ref background }
+    inputs: { owner: null, message: go, attachments: [] }
+  - { name: startedFinished, invoke: !ref Bench.finished, inputs: { turn: !cel "steps.started.result.turn" } }
+  # The task ends and a turn the server starts tells of it.
+  - { name: quiet, invoke: !ref Bench.quiet, inputs: { conversation: !cel "steps.started.result.conversation" } }
+  - { name: told, invoke: !ref Bench.finished, inputs: { turn: !cel "steps.quiet.result.turn" } }
+  - { name: branch, invoke: !ref Bench.branch, inputs: { conversation: !cel "steps.started.result.conversation" } }
+  - name: broken
+    invoke: { kind: Chat.StartTurn, conversation: !ref failing }
+    inputs: { owner: null, message: go, attachments: [] }
+  - name: brokenFinished
+    invoke: { kind: Chat.TurnEvents, conversation: !ref failing }
+    inputs: { turn: !cel "steps.broken.result.turn" }
+  - { name: brokenEvents, invoke: { kind: Stream.Collect }, inputs: { input: !cel "steps.brokenFinished.result.output" } }
+  - { name: requests, invoke: !ref asked }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        prompt: !cel "steps.secondEvents.result.items.filter(f, f.event.type == 'tool-result').map(f, f.event.result)"
+        task: !cel "flatten(steps.branch.result.rows.filter(r, has(r.toolCalls)).map(r, r.toolCalls.map(c, c.task.result))) == [steps.started.result.conversation + ':1']"
+        told: !cel "[steps.quiet.result.turn != steps.started.result.turn, steps.told.result.events.filter(e, e.type == 'turn-end')[0].reason == 'stop']"
+        failed: !cel "steps.brokenEvents.result.items.map(f, f.event.type)"
+        code: !cel "steps.brokenEvents.result.items[0].event.code"
+        ended: !cel "steps.brokenEvents.result.items[1].event.reason"
+        requests: !cel "size(steps.requests.result.requests)"
+      expected:
+        prompt: ["hello + here is a file"]
+        task: true
+        told: [true, true]
+        failed: [error, turn-end]
+        code: ERR_TURN_FAILED
+        ended: failed
+        requests: 0

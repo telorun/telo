@@ -1,0 +1,19 @@
+# Calls the desk without the `ticket`, the `badge` and the `shelf` its helpers
+# need: this library's own `telo check` reports the call, and the kernel refuses
+# it when it is dispatched.
+kind: Telo.Library
+metadata:
+  name: ValueSchemaContextMapCall
+  version: 1.0.0
+  description: >-
+    Fixture library calling an imported resource without the caller data its
+    helpers need.
+imports: { Desk: ../desk }
+exports: { resources: [callWithout] }
+---
+kind: Telo.Sequence
+metadata: { name: callWithout }
+steps:
+  - name: call
+    invoke: !ref Desk.desk
+    inputs: { context: { note: x } }

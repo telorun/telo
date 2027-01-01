@@ -15,6 +15,8 @@ import {
   describeProjectionFailure,
   resolveSchemaProjections,
   resolveContractValueSchemas,
+  askedForSentence,
+  placesAskingFor,
   type ProjectionFailure,
   type DefResolver,
   isValidationOverflow,
@@ -100,6 +102,9 @@ export interface ContractValidatorFactory {
 export interface BoundContract {
   direction: ContractDirection;
   validate(value: unknown): void;
+  /** The places of the bound declaration whose types ask for the member at
+   *  `pointer`, a JSON Pointer into the value. */
+  placesAskingFor(pointer: string): string[];
   /** Paths a default can be written to — how far the caller's value must be
    *  copied before validation runs. Empty when the contract declares none. */
   defaultPaths(): string[][];
@@ -321,6 +326,7 @@ export function resolveBoundContract(
   return {
     direction,
     validate: (value: unknown) => resolve().validate(value),
+    placesAskingFor: (pointer: string) => placesAskingFor(shape().projected, pointer, factory.resolveRef),
     defaultPaths: () => {
       resolve();
       return paths ?? [];
@@ -443,6 +449,7 @@ export function contractViolation(
   direction: ContractDirection,
   describeTarget: () => string,
   cause: unknown,
+  askingFor: (pointer: string) => string[],
 ): Error {
   // A type's CEL `rules:` raise the author's OWN code — that is the whole point
   // of declaring one, and the legacy type module documents rule codes as catchable.
@@ -462,11 +469,15 @@ export function contractViolation(
   const detail = cause instanceof Error ? cause.message : String(cause);
   // The input the refusal is about, for the dispatch exit to locate.
   const issues = (cause as { issues?: unknown } | null)?.issues;
-  const first = Array.isArray(issues) ? (issues[0] as { pointer?: unknown } | undefined)?.pointer : undefined;
-  const inputPointer = direction === "inputType" && typeof first === "string" ? first : undefined;
+  const first = Array.isArray(issues) ? (issues[0] as { pointer?: unknown; missingProperty?: unknown } | undefined) : undefined;
+  const inputPointer = direction === "inputType" && typeof first?.pointer === "string" ? first.pointer : undefined;
+  const asked =
+    typeof first?.pointer === "string" && typeof first.missingProperty === "string"
+      ? askedForSentence(first.missingProperty, askingFor(first.pointer))
+      : undefined;
   return new InvokeError(
     CONTRACT_ERROR[direction],
-    `${describeTarget()}: ${side} do not satisfy the declared ${direction}: ${detail}`,
+    `${describeTarget()}: ${side} do not satisfy the declared ${direction}: ${detail}${asked ? `. ${asked}` : ""}`,
     schemaRefusalData(cause),
     { cause, ...(inputPointer !== undefined ? { inputPointer } : {}) },
   );
@@ -587,7 +598,7 @@ export function bindContract(instance: ResourceInstance, binding: ContractBindin
       try {
         contract.validate(value);
       } catch (error) {
-        throw isValidationOverflow(error) ? error : contractViolation(direction, describeTarget, error);
+        throw isValidationOverflow(error) ? error : contractViolation(direction, describeTarget, error, contract.placesAskingFor);
       }
       return value;
     });

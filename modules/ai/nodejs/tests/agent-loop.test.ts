@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import { create as createAgent } from "../src/ai-agent-controller.js";
 import { create as createAgentStream } from "../src/ai-agent-stream-controller.js";
 import { create as createTools } from "../src/ai-tools-controller.js";
+import { contentToText } from "../src/content.js";
 import type {
   AgentStreamPart,
   AiToolProviderInstance,
@@ -257,6 +258,20 @@ describe("the agent loop", () => {
     expect(streamed.parts.find((p) => p.type === "tool-result")).toMatchObject({ toolResult: expected });
   });
 
+  it("rejects a broken call under `onToolError: throw` only after its reply's step-finish", async () => {
+    const { buffered, streamed } = await runBoth(
+      [{ tools: [{ name: "work", argumentsError: "not a JSON object" }] }],
+      provider(async () => "ok"),
+      undefined,
+      undefined,
+      { onToolError: "throw" },
+    );
+    const failure = { code: "ERR_MODEL_TOOL_ARGUMENTS_INVALID", data: { tool: "work" } };
+    expect(buffered.error).toMatchObject(failure);
+    expect(streamed.error).toMatchObject(failure);
+    expect(streamed.parts.map((part) => part.type)).toEqual(["tool-call", "step-finish", "message"]);
+  });
+
   it("bounds a failed tool's error result by maxToolResultBytes in both agents", async () => {
     const { buffered, bufferedSeen, streamed, streamSeen } = await runBoth(
       toolThenAnswer,
@@ -268,7 +283,8 @@ describe("the agent loop", () => {
     );
     const content =
       "Error: di\n[truncated: 7 of 16 bytes cut; a tool result passes at most 9 bytes to the model]";
-    const fed = (seen: Seen) => seen.inputs[1]!.messages.find((m: Message) => m.role === "tool")!.content;
+    const fed = (seen: Seen) =>
+      contentToText(seen.inputs[1]!.messages.find((m: Message) => m.role === "tool")!.content);
     expect(buffered.result!.toolResults[0]).toMatchObject({ content, error: true });
     expect(streamed.parts.find((p) => p.type === "tool-result")).toMatchObject({
       toolResult: { content, error: true },

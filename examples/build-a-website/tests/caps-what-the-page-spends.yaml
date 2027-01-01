@@ -1,0 +1,85 @@
+kind: Telo.Application
+metadata:
+  name: BuildAWebsiteBoundsTest
+  version: 1.0.0
+  description: >-
+    Runs `examples/build-a-website` against a stand-in for Anthropic's API. With
+    an allowance of one message, the next is a 429 with `Retry-After`; a message
+    request over 16 KiB is a 413 and starts no conversation.
+imports:
+  App: ../../../modules/app
+  Server: ../../../modules/http-server
+  HttpClient: ../../../modules/http-client
+  Assert: ../../../modules/assert
+  StandIn: ./__fixtures__/stand-in
+variables:
+  stateRoot:
+    env: BUILD_A_WEBSITE_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets: [!ref test]
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Server
+    metadata: { name: stub }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /v1, mount: !ref StandIn.anthropic }]
+  - kind: App.Instance
+    metadata: { name: site }
+    source: ../telo.yaml
+    variables:
+      stateDir: !cel "variables.stateRoot.joinPath('bounds-state-' + uuidv4())"
+      siteDir: !cel "variables.stateRoot.joinPath('bounds/site')"
+      anthropicUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
+      messageLimit: 1
+    secrets: { anthropicApiKey: test-key }
+    ports: { http: 0 }
+  - kind: App.Instance
+    metadata: { name: roomy }
+    source: ../telo.yaml
+    variables:
+      stateDir: !cel "variables.stateRoot.joinPath('bounds-roomy-state-' + uuidv4())"
+      siteDir: !cel "variables.stateRoot.joinPath('bounds/site')"
+      anthropicUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
+    secrets: { anthropicApiKey: test-key }
+    ports: { http: 0 }
+targets: [!ref stub, !ref site, !ref roomy]
+steps:
+  - name: api
+    value: !interpolate "http://127.0.0.1:${{ resources.site.status.ports.http }}/api/chat"
+  - name: asked
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs:
+      url: !interpolate "${{ steps.api.result }}/turns"
+      headers: { content-type: application/json }
+      body: { message: A one-page site for my bakery, attachments: [] }
+  - name: spent
+    invoke: { kind: HttpClient.Request, method: POST, throwOnHttpError: false }
+    inputs:
+      url: !interpolate "${{ steps.api.result }}/turns"
+      headers: { content-type: application/json }
+      body: { message: And another page, attachments: [] }
+  # An instance of its own, so the allowance cannot answer in place of the limit on size.
+  - name: tooLong
+    invoke: { kind: HttpClient.Request, method: POST, throwOnHttpError: false }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.roomy.status.ports.http }}/api/chat/turns"
+      headers: { content-type: application/json }
+      body: !cel "{'message': join(range(1700).map(i, 'ten bytes!'), ''), 'attachments': []}"
+  - name: conversations
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.roomy.status.ports.http }}/api/chat/conversations" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        first: !cel "steps.asked.result.status"
+        spent: !cel "[string(steps.spent.result.status), steps.spent.result.body.code]"
+        retryAfter: !cel "int(steps.spent.result.headers['retry-after']) > 0"
+        tooLong: !cel "steps.tooLong.result.status"
+        started: !cel "steps.conversations.result.body.total"
+      expected: { first: 200, spent: ["429", ERR_MESSAGES_SPENT], retryAfter: true, tooLong: 413, started: 0 }

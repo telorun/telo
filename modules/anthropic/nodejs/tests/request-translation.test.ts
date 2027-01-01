@@ -161,7 +161,8 @@ describe("the request", () => {
             { id: "toolu_2", name: "render", arguments: {} },
           ],
         },
-        { role: "tool", toolCallId: "toolu_1", content: "plain result" },
+        // A record's own fields, which no model is sent.
+        { role: "tool", toolCallId: "toolu_1", content: "plain result", error: true },
         {
           role: "tool",
           toolCallId: "toolu_2",
@@ -172,7 +173,15 @@ describe("the request", () => {
             { type: "reasoning", text: "left out" },
           ],
         },
-        { role: "user", content: "thanks" },
+        {
+          role: "assistant",
+          content: "Fenced.",
+          textCalls: [{ id: "block_1", name: "write", arguments: {} }],
+        },
+        {
+          role: "user",
+          content: [{ type: "text", kind: "text-tool-result", toolCallId: "block_1", text: "failed", error: true }],
+        },
       ],
     });
 
@@ -205,7 +214,8 @@ describe("the request", () => {
           },
         ],
       },
-      { role: "user", content: [text("thanks")] },
+      { role: "assistant", content: [text("Fenced.")] },
+      { role: "user", content: [text("failed")] },
     ]);
   });
 

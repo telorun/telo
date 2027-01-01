@@ -15,6 +15,8 @@
  * recognise the contract accepts.
  */
 
+import type { ToolCall } from "./types.js";
+
 /** Marks the request from its start through this part as a prefix the caller
  *  expects to send again unchanged. A hint: a provider may honour fewer than it
  *  is given, or none, and the answer is the same either way. Legal on the parts a
@@ -32,6 +34,8 @@ export type TextPart = {
   kind?: "text-tool-result" | "task-notification" | "message-context";
   toolCallId?: string;
   taskId?: string;
+  /** On a `text-tool-result` part, the call failed. */
+  error?: boolean;
 } & CacheMarker;
 
 /** A system prompt: plain text, or text parts when one of them carries a cache
@@ -61,10 +65,7 @@ export type ImagePart = MediaPart & { type: "image" };
 export type ReasoningPart = { type: "reasoning"; text: string };
 export type RefusalPart = { type: "refusal"; text: string };
 export type CitationPart = { type: "citation"; citation: Record<string, unknown> };
-export type ToolCallPart = {
-  type: "tool-call";
-  toolCall: { id: string; name: string; arguments: Record<string, unknown> };
-};
+export type ToolCallPart = { type: "tool-call"; toolCall: ToolCall };
 
 export type ContentPart =
   | TextPart
@@ -103,15 +104,20 @@ export const DECLARED_KEYS: Record<string, (v: unknown) => boolean> = {
   name: (v) => typeof v === "string",
   toolCall: (v) =>
     isRecord(v) &&
-    Object.keys(v).every((key) => key === "id" || key === "name" || key === "arguments") &&
+    Object.keys(v).every(
+      (key) => key === "id" || key === "name" || key === "arguments" || key === "argumentsError",
+    ) &&
     typeof v.id === "string" &&
     typeof v.name === "string" &&
-    isRecord(v.arguments),
+    (v.argumentsError === undefined
+      ? isRecord(v.arguments)
+      : v.arguments === undefined && typeof v.argumentsError === "string"),
   citation: isRecord,
   cacheBreakpoint: (v) => typeof v === "boolean",
   kind: (v) => v === "text-tool-result" || v === "task-notification" || v === "message-context",
   toolCallId: (v) => typeof v === "string" && v.length > 0,
   taskId: (v) => typeof v === "string" && v.length > 0,
+  error: (v) => typeof v === "boolean",
 };
 
 /** No key outside the declared set, and every key present holding what it may. */
@@ -124,7 +130,12 @@ function holdsDeclaredKeys(part: Record<string, unknown>): boolean {
 
 /** Whether a part carries a text part's mark, or a piece of one. */
 function isMarked(part: Record<string, unknown>): boolean {
-  return part.kind !== undefined || part.toolCallId !== undefined || part.taskId !== undefined;
+  return (
+    part.kind !== undefined ||
+    part.toolCallId !== undefined ||
+    part.taskId !== undefined ||
+    part.error !== undefined
+  );
 }
 
 /** A media part: a media type, and exactly one of bytes or an absolute URI. */
@@ -154,6 +165,7 @@ export function isContentPart(v: unknown): v is ContentPart {
     if (v.toolCallId !== undefined) return false;
   } else if (v.kind !== undefined && v.toolCallId === undefined) return false;
   if ((v.kind === "task-notification") !== (v.taskId !== undefined)) return false;
+  if (v.error !== undefined && v.kind !== "text-tool-result") return false;
   switch (v.type) {
     case "text":
       return v.text !== undefined;

@@ -416,6 +416,33 @@ conversations, or a query of one, at an invalidated path reads again.
   it cannot be reopened the viewer is told and offered Try again. An event or a
   part of a type this renderer does not know is ignored.
 
+## Tool calls
+
+A call is a card naming the tool: "Running…" until it is answered, "Failed" when
+the answer is an error, and "Interrupted" when it was stored without an answer and
+no turn runs (never on an entry still waiting for a decision). A call that was
+denied is not marked as failed. Cards are told apart by their place, so two calls
+sharing an id each show their own result. A reply's text calls are cards like any
+other, and their results draw no message of their own.
+
+## Subagents
+
+A call that started a subagent run holds the run's steps between its arguments and
+its result, drawn as a reply is, a run inside a run as a card among them.
+
+- The card opens by itself while the run works and folds once the call is
+  answered, unless the viewer opened or closed it.
+- While the turn runs the steps are drawn from its events. Afterwards they are
+  read when the card is opened, from
+  `<basePath>/conversations/<id>/subagent-runs/<run id>/entries`, every page of
+  it, under the same host `fetch` as the rest of the chat.
+- A read that fails shows the error and Try again in the card.
+- `show.toolDetail: false` leaves the card its name and status; `show.reasoning`
+  covers the steps' reasoning.
+- The Markdown export holds the call and its answer, not the steps.
+
+An endpoint that reports no subagent run draws ordinary cards.
+
 ## Styling
 
 Every drawn element is a `chat-…` [part](styling.md#chat), styled by both

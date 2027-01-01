@@ -1,0 +1,90 @@
+kind: Telo.Application
+metadata:
+  name: OpenaiLiveSubagentCache
+  version: 1.0.0
+  description: |
+    Live check that a reasoning model reads a subagent's growing conversation from
+    the cache over a chain of calls, its reasoning replayed on every step: a later
+    step reads more than the second one did. The endpoint places its own cache marks
+    and promises no single hit. Skips silently when OPENAI_API_KEY is unset.
+secrets: { openaiApiKey: { env: OPENAI_API_KEY, type: string, default: "" } }
+imports: { OpenAI: ../../, Http: ../../../http-client, Stream: ../../../stream, Assert: ../../../assert }
+targets:
+  - !ref liveSubagentCache
+---
+kind: Http.Client
+metadata: { name: openaiClient }
+baseUrl: https://api.openai.com/v1
+timeout: 120000
+credential:
+  kind: Http.BearerToken
+  token: !cel "secrets.openaiApiKey"
+---
+kind: Http.Request
+metadata: { name: openaiRequest }
+client: !ref openaiClient
+---
+kind: OpenAI.ResponsesModelStream
+metadata: { name: reasoning }
+model: gpt-5-nano
+request: !ref openaiRequest
+reasoning: { effort: low }
+---
+# Each box holds enough text for the cache to count it.
+kind: Telo.Value
+metadata: { name: shelf }
+inputType: { kind: Telo.JsonSchema, schema: { type: object, required: [box], properties: { box: { type: string } } } }
+value: !cel >-
+  (inputs.box == 'red' ? 'A note: open the blue box next. ' :
+  inputs.box == 'blue' ? 'A note: open the green box next. ' :
+  inputs.box == 'green' ? 'A note: open the grey box next. ' :
+  inputs.box == 'grey' ? 'A note: open the white box next. ' :
+  inputs.box == 'white' ? 'The number 7331. There is no further box. ' : 'Empty. ') +
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(a, [0, 1].map(b, 'The box is lined with old ledger pages nobody needs to read. ').join('')).join('')
+---
+kind: OpenAI.AgentStream
+metadata: { name: desk }
+model: !ref reasoning
+system: Start the subagent you are asked for, once, with the task as given. Then repeat its answer.
+subagents:
+  tools: { include: [] }
+  types:
+    opener:
+      subagent:
+        kind: OpenAI.Subagent
+        description: Opens boxes.
+        system: You open boxes with open_box, one at a time.
+        maxSteps: 10
+        contextType: { kind: Telo.JsonSchema, schema: { type: object, required: [reference], properties: { reference: { type: string } } } }
+        prompt: !interpolate "${{ context.reference }}\n\n${{ arguments.prompt }}"
+        toolProviders:
+          - provider:
+              kind: OpenAI.Tools
+              tools:
+                - name: open_box
+                  description: Opens one box, by its colour, and tells what is in it.
+                  parameters: { type: object, additionalProperties: false, required: [box], properties: { box: { type: string } } }
+                  tool: !ref shelf
+---
+kind: Telo.Sequence
+metadata: { name: liveSubagentCache }
+steps:
+  - name: guardEnv
+    if: !cel "secrets.openaiApiKey != ''"
+    then:
+      # About three times the 2,048 tokens below which a hit may not be reported.
+      - name: reference
+        value: !cel "'Reference ' + uuidv4() + '. ' + [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(a, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(b, [0, 1, 2, 3].map(c, 'The archive keeps one ledger line for every parcel that leaves the northern depot. ').join('')).join('')).join('')"
+      - name: chain
+        invoke: !ref desk
+        inputs: { prompt: "Ask the opener: open the red box and follow the notes, one box at a time, until you find a number. Report it.", context: { reference: !cel "steps.reference.result" } }
+      - { name: parts, invoke: { kind: Stream.Collect }, inputs: { input: !cel "steps.chain.result.output" } }
+      - name: cached
+        value: !cel "steps.parts.result.items.filter(p, p.type == 'subagent-part' && p.subagentPart.type == 'step-finish').map(p, p.subagentPart.usage.?cachedPromptTokens.orValue(0))"
+      - name: assertReads
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual:
+            fiveSteps: !cel "size(steps.cached.result) >= 5"
+            grew: !cel "steps.cached.result.exists(i, tokens, i > 1 && tokens > steps.cached.result[1])"
+          expected: { fiveSteps: true, grew: true }

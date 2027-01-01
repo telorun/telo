@@ -60,7 +60,7 @@ The API sends an answer as events that build it one content block at a time. The
 | a thinking block's `thinking_delta` | `reasoning-delta` |
 | an `input_json_delta` of a `tool_use` block | `tool-call-delta` — `toolCallId` and `toolName` are the call's own, `delta` the next fragment of its argument JSON |
 | an `input_json_delta` of any other block | no part — the block is not a call the caller runs; its input is carried in `provider-state` |
-| a tool call's block closing | `tool-call` — `{ id, name, arguments }`, the arguments parsed once the text is whole |
+| a tool call's block closing | `tool-call` — `{ id, name, arguments }`, the arguments parsed once the text is whole, or `argumentsError` in their place when it cannot be |
 | the answer completing, when it needs carrying | `provider-state` |
 | the answer completing | `finish` — `usage` and `finishReason` |
 
@@ -89,13 +89,13 @@ Reading goes on after the stop reason, up to `message_stop` or the end of the bo
 | ends with neither | `ERR_MODEL_RESPONSE_INVALID` |
 | breaks while being read, even after a stop reason | `ERR_MODEL_RESPONSE_INVALID` (a cancellation stays a cancellation) |
 
-**A content block still open when the answer completes is closed there**, in block order, before `provider-state` and `finish`. A text or thinking block is closed as it stands. A tool call is judged exactly as at its own close: argument text that is whole JSON yields the `tool-call`; text that is cut short is `ERR_MODEL_TOOL_ARGUMENTS_INVALID`. No call is ever emitted with partial arguments.
+**A content block still open when the answer completes is closed there**, in block order, before `provider-state` and `finish`. A text or thinking block is closed as it stands. A tool call is read exactly as at its own close: argument text that is whole JSON yields the `tool-call` with `arguments`; text that is cut short — a reply that reached `maxTokens` inside it — yields it with `argumentsError`. No call is ever emitted with partial arguments.
 
 ### Thinking across a tool loop
 
-`provider-state` is emitted under the buffered kind's test: exactly when the finished answer holds a block whose type is neither `text` nor `tool_use`. It carries every block of the answer in order, assembled to the form a complete answer has — a thinking block with its whole text and its signature, a tool call and any other block that was sent input with that input parsed — tagged with the API, the model and the declaring resource. An answer of text and tool calls alone emits none.
+`provider-state` is emitted under the buffered kind's test and holds what [the buffered kind's state holds](messages-model.md#thinking-across-a-tool-loop): every turn of the run that thought, each block assembled to the form a complete answer has — a thinking block with its whole text and its signature, a tool call without its input, any other block that was sent input with that input parsed. A run whose answers were all text and tool calls emits none.
 
-`Ai.AgentStream` hands that state to the next model call, where it is replayed under [the three tests the buffered kind applies](messages-model.md#thinking-across-a-tool-loop). A state produced by one of the two kinds is not the other's: the tag names the resource.
+`Ai.AgentStream` hands that state to the next model call, where it is replayed under [the rules the buffered kind applies](messages-model.md#thinking-across-a-tool-loop). A state produced by one of the two kinds is not the other's: the tag names the resource.
 
 ## What rejects the call, and what rejects the iteration
 
@@ -121,8 +121,9 @@ A route's `catches:` or a `try:` step around the call can answer these.
 | The body broke while it was being read | `ERR_MODEL_RESPONSE_INVALID`, the transport's error kept as the cause |
 | The answer could not be read for any other reason | `ERR_MODEL_RESPONSE_INVALID`, the original kept as the cause |
 | A block that is not a tool call was sent input text that is not valid JSON once the block closes | `ERR_MODEL_RESPONSE_INVALID` |
-| A tool call whose argument text is not valid JSON when its block closes or the answer completes, or is not a JSON object | `ERR_MODEL_TOOL_ARGUMENTS_INVALID`, `error.data.tool` naming it |
 | `request` is not a live `Http.Request` | `ERR_INVALID_REFERENCE` |
+
+A tool call whose argument text is not a JSON object rejects nothing: it is a `tool-call` part with `argumentsError`.
 
 The parts yielded before a failure still reach the consumer. A cancelled call is `ERR_INVOKE_CANCELLED`, never one of the model codes.
 

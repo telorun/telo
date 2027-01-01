@@ -21,7 +21,8 @@
 import { isCompiledValue } from "@telorun/sdk";
 import { isTaggedSentinel } from "@telorun/templating";
 import { TYPING_ANNOTATIONS } from "./context-from-referrer.js";
-import { holderPointerTarget, type DataToken } from "./context-nullable-when.js";
+import { holderPointerTarget } from "./context-nullable-when.js";
+import type { DataToken } from "./schema-at-data.js";
 import { readRelativePointer, type RelativePointer, type SchemaLevel } from "./element-from-item.js";
 import type { NamedShapeLookup } from "./eval-paths.js";
 import { readPathTemplate } from "./path-params-slot.js";

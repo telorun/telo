@@ -1,0 +1,250 @@
+# What a stream reports of the subagents its run starts, at every depth.
+kind: Telo.Application
+metadata:
+  name: SubagentsStreamTest
+  version: 1.0.0
+  description: |
+    Each subagent's run is a `subagent-start`, a `subagent-part` per part and one
+    `subagent-finish`, all ahead of the result of the call that started it. Deeper runs
+    arrive flat, a failed run says what ended it, a refused start reports no run, and
+    an agent mounted as a tool stays silent.
+imports: { Ai: ../, AiEcho: ./__fixtures__/ai-echo.yaml, Stream: ../../stream, Assert: ../../assert }
+targets:
+  - !ref everyDepthIsReportedFlat
+  - !ref everyCallOfARunIsReported
+  - !ref aFailedRunSaysWhatEndedIt
+  - !ref aRefusedStartReportsNoRun
+  - !ref anAgentMountedAsAToolStaysSilent
+---
+# A part as one line: a subagent's opens with the name it runs under.
+kind: Telo.Function
+metadata: { name: lineOf }
+params: [{ name: part, schema: !ref Ai.AgentStreamPart }]
+returns: { schema: { type: string } }
+body: !cel >-
+  part.type == 'subagent-part' ? part.subagentRun.name + ' ' + part.subagentPart.type
+    : part.type.startsWith('subagent-') ? part.subagentRun.name + ' ' + part.type + ' ' + part.subagentRun.state
+    : part.type
+---
+kind: AiEcho.EchoToolProvider
+metadata: { name: tools }
+advertises: [work]
+---
+# The coordinator and the general subagent stream; the named ones are buffered.
+kind: AiEcho.EchoModelStream
+metadata: { name: streamed }
+model: main-1
+scripts:
+  go: [{ text: "", toolCalls: [{ id: c1, name: build_page, arguments: { page: index.html } }] }, { text: "it is\nbuilt" }]
+  deepest: [{ text: "look\nhere", toolCalls: [{ id: c1, name: work }] }, { text: found }]
+---
+kind: AiEcho.EchoModel
+metadata: { name: buffered }
+model: small-1
+scripts:
+  '{"page":"index.html"}':
+    - { text: "first\na check", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: check it, subagent_type: checker } }] }
+    - { text: page }
+  check it: [{ text: "", toolCalls: [{ id: k1, name: run_subagent, arguments: { prompt: deepest } }] }, { text: checked }]
+---
+kind: Telo.Sequence
+metadata: { name: everyDepthIsReportedFlat }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.AgentStream
+      metadata: { name: coordinator }
+      model: !ref streamed
+      toolProviders: [{ provider: !ref tools }]
+      subagents:
+        types:
+          build_page:
+            subagent:
+              kind: Ai.Subagent
+              description: Builds one page.
+              model: !ref buffered
+              parameters: { type: object, required: [page], properties: { page: { type: string } } }
+              types: { checker: { subagent: { kind: Ai.Subagent, description: Checks a page., model: !ref buffered } } }
+    inputs: { prompt: go }
+  - { name: parts, invoke: { kind: Stream.Collect }, inputs: { input: !cel "steps.run.result.output" } }
+  - { name: started, value: !cel "steps.parts.result.items.filter(p, p.type == 'subagent-start').map(p, p.subagentRun)" }
+  - { name: ofPage, value: !cel "steps.parts.result.items.filter(p, p.type == 'subagent-part' && p.subagentRun.name == 'build_page').map(p, p.subagentPart)" }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        parts: !cel "steps.parts.result.items.map(p, Self.lineOf(p))"
+        calls: !cel "steps.started.result.map(r, r.toolCallId)"
+        ids: !cel "steps.started.result.all(r, r.id.matches('^run_[0-9A-Za-z]{22}$'))"
+        parents: !cel "steps.started.result.map(r, r.?parentId.orValue('none'))"
+        text: !cel "steps.ofPage.result.filter(p, p.type == 'text-delta').map(p, p.delta)"
+        recorded: !cel "steps.ofPage.result.filter(p, p.type == 'message').map(p, p.message.role)"
+        models: !cel "steps.parts.result.items.map(p, p.type == 'subagent-part' ? p.subagentPart : p).filter(p, p.type == 'step-finish').map(p, p.model)"
+      expected:
+        parts: [tool-call, step-finish, message, build_page subagent-start running, build_page text-delta, build_page tool-call, build_page step-finish, build_page message, checker subagent-start running, checker tool-call, checker step-finish, checker message, coordinator subagent-start running, coordinator text-delta, coordinator text-delta, coordinator tool-call, coordinator step-finish, coordinator message, coordinator tool-result, coordinator message, coordinator text-delta, coordinator step-finish, coordinator message, coordinator finish, coordinator subagent-finish completed, checker tool-result, checker message, checker text-delta, checker step-finish, checker message, checker finish, checker subagent-finish completed, build_page tool-result, build_page message, build_page text-delta, build_page step-finish, build_page message, build_page finish, build_page subagent-finish completed, tool-result, message, text-delta, text-delta, step-finish, message, finish]
+        calls: [c1, c1, k1]
+        ids: true
+        parents: [none, !cel "steps.started.result[0].id", !cel "steps.started.result[1].id"]
+        text: ["first\na check", page]
+        recorded: [assistant, tool, assistant]
+        models: [main-1, small-1, small-1, main-1, main-1, small-1, small-1, main-1]
+---
+kind: Telo.Sequence
+metadata: { name: approve }
+inputType: { kind: Telo.JsonSchema, schema: { type: object, properties: {} } }
+steps: [{ name: decided, value: approve }]
+outputs: { decision: !cel "steps.decided.result" }
+---
+# A text call, an approver's answer, the concluding call and the correction it needs
+# are parts of the run like any other.
+kind: AiEcho.EchoModel
+metadata: { name: concluding }
+scripts:
+  report: [{ text: "```job\nit\n```" }, { text: "no", toolCalls: [{ id: n1, name: work }] }, { text: '{"ok":true}' }]
+---
+kind: AiEcho.EchoModelStream
+metadata: { name: asking }
+replies: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: report, subagent_type: reporter } }] }, { text: done }]
+---
+kind: Telo.Sequence
+metadata: { name: everyCallOfARunIsReported }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.AgentStream
+      model: !ref asking
+      toolProviders: [{ provider: !ref tools, approval: {} }]
+      approver: { invoke: !ref approve, inputs: {}, result: !cel "{'decision': result.decision}" }
+      textTools: [{ tags: [job], tool: work, arguments: { text: !cel "blocks[0].body" } }]
+      subagents:
+        types:
+          reporter:
+            subagent:
+              kind: Ai.Subagent
+              description: Reports.
+              model: !ref concluding
+              maxSteps: 1
+              structuredOutput:
+                schema: { kind: Telo.JsonSchema, schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } }
+    inputs: { prompt: go }
+  - { name: parts, invoke: { kind: Stream.Collect }, inputs: { input: !cel "steps.run.result.output" } }
+  - { name: own, value: !cel "steps.parts.result.items.filter(p, p.type == 'subagent-part').map(p, p.subagentPart)" }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        parts: !cel "steps.own.result.map(p, p.type == 'message' ? 'message ' + p.message.role : p.type)"
+        origin: !cel "steps.own.result.filter(p, p.type == 'tool-call').map(p, p.?origin.orValue('model'))"
+        limit: !cel "steps.own.result.filter(p, p.type == 'finish').map(p, p.?limit.orValue('none'))"
+      expected:
+        parts: [text-delta, step-finish, tool-call, message assistant, tool-approval-decision, tool-result, message user, text-delta, step-finish, message assistant, message user, text-delta, step-finish, message assistant, finish]
+        origin: [text]
+        limit: [max-steps]
+---
+kind: AiEcho.EchoModel
+metadata: { name: failing }
+failOn: { message: break, code: ERR_MODEL_RATE_LIMITED, reason: retry after 20 seconds. }
+---
+kind: AiEcho.EchoModelStream
+metadata: { name: startsAFailingOne }
+replies: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: break } }] }, { text: done }]
+---
+kind: Telo.Sequence
+metadata: { name: aFailedRunSaysWhatEndedIt }
+steps:
+  - name: run
+    invoke: { kind: Ai.AgentStream, model: !ref startsAFailingOne, subagents: { model: !ref failing } }
+    inputs: { prompt: go }
+  - { name: parts, invoke: { kind: Stream.Collect }, inputs: { input: !cel "steps.run.result.output" } }
+  - { name: about, value: !cel "steps.parts.result.items.filter(p, p.type.startsWith('subagent-'))" }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        types: !cel "steps.about.result.map(p, p.type)"
+        ended: !cel "steps.about.result.map(p, p.subagentRun)[1]"
+      expected:
+        types: [subagent-start, subagent-finish]
+        ended:
+          id: !cel "steps.about.result[0].subagentRun.id"
+          name: !cel "steps.about.result[0].subagentRun.name"
+          toolCallId: c1
+          state: failed
+          error: { code: ERR_MODEL_RATE_LIMITED, message: retry after 20 seconds. }
+---
+kind: Telo.Sequence
+metadata: { name: refuse }
+steps: [{ name: refused, throw: { code: ERR_PLAN_NOT_APPROVED, message: The person has not approved the plan. } }]
+---
+# Refused in turn: a missing argument, the guard, then the limit one start uses up.
+kind: AiEcho.EchoModelStream
+metadata: { name: startsInVain }
+scripts:
+  go:
+    - text: ""
+      toolCalls:
+        - { id: c1, name: build_page, arguments: {} }
+        - { id: c2, name: build_page, arguments: { page: a.html } }
+        - { id: c3, name: run_subagent, arguments: { prompt: look } }
+        - { id: c4, name: run_subagent, arguments: { prompt: look } }
+    - { text: done }
+  look: [{ text: seen }]
+---
+kind: Telo.Sequence
+metadata: { name: aRefusedStartReportsNoRun }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.AgentStream
+      model: !ref startsInVain
+      maxParallelTools: 1
+      subagents:
+        maxPerRun: 1
+        types:
+          build_page:
+            subagent:
+              kind: Ai.Subagent
+              description: Builds one page.
+              parameters: { type: object, required: [page], properties: { page: { type: string } } }
+              guard: { invoke: !ref refuse, inputs: {} }
+    inputs: { prompt: go }
+  - { name: parts, invoke: { kind: Stream.Collect }, inputs: { input: !cel "steps.run.result.output" } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        failed: !cel "steps.parts.result.items.filter(p, p.type == 'tool-result').map(p, p.toolResult.?error.orValue(false))"
+        started: !cel "steps.parts.result.items.filter(p, p.type == 'subagent-start').map(p, p.subagentRun.toolCallId)"
+      expected: { failed: [true, true, false, true], started: [c3] }
+---
+kind: AiEcho.EchoModel
+metadata: { name: hidden }
+replies: [{ text: "", toolCalls: [{ id: h1, name: run_subagent, arguments: { prompt: deeper } }] }, { text: out of sight }]
+---
+kind: AiEcho.EchoModelStream
+metadata: { name: asksTheHidden }
+replies: [{ text: "", toolCalls: [{ id: c1, name: ask, arguments: { prompt: go } }] }, { text: done }]
+---
+kind: Telo.Sequence
+metadata: { name: anAgentMountedAsAToolStaysSilent }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.AgentStream
+      model: !ref asksTheHidden
+      toolProviders:
+        - provider:
+            kind: Ai.Tools
+            tools:
+              - name: ask
+                description: Ask the hidden one.
+                parameters: { type: object, required: [prompt], properties: { prompt: { type: string } } }
+                tool: { kind: Ai.Agent, model: !ref hidden, subagents: {} }
+                result: !cel "result.text"
+    inputs: { prompt: go }
+  - { name: parts, invoke: { kind: Stream.Collect }, inputs: { input: !cel "steps.run.result.output" } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual: !cel "steps.parts.result.items.map(p, p.type)"
+      expected: [tool-call, step-finish, message, tool-result, message, text-delta, step-finish, message, finish]

@@ -4,6 +4,7 @@ export const ERR_CONVERSATION_NOT_FOUND = "ERR_CONVERSATION_NOT_FOUND";
 export const ERR_CONVERSATION_ENTRY_NOT_FOUND = "ERR_CONVERSATION_ENTRY_NOT_FOUND";
 export const ERR_CONVERSATION_TOOL_CALL_NOT_FOUND = "ERR_CONVERSATION_TOOL_CALL_NOT_FOUND";
 export const ERR_CONVERSATION_TASK_NOT_FOUND = "ERR_CONVERSATION_TASK_NOT_FOUND";
+export const ERR_CONVERSATION_SUBAGENT_RUN_NOT_FOUND = "ERR_CONVERSATION_SUBAGENT_RUN_NOT_FOUND";
 export const ERR_CONVERSATION_CONFLICT = "ERR_CONVERSATION_CONFLICT";
 export const ERR_CONVERSATION_CURSOR_INVALID = "ERR_CONVERSATION_CURSOR_INVALID";
 export const ERR_CONVERSATION_MESSAGE_NOT_STORABLE = "ERR_CONVERSATION_MESSAGE_NOT_STORABLE";
@@ -35,6 +36,13 @@ export function taskNotFound(task: string, conversation?: string): InvokeError {
     conversation === undefined
       ? `No task '${task}' exists.`
       : `Conversation '${conversation}' has no task '${task}'.`,
+  );
+}
+
+export function subagentRunNotFound(conversation: string, run: string): InvokeError {
+  return new InvokeError(
+    ERR_CONVERSATION_SUBAGENT_RUN_NOT_FOUND,
+    `Conversation '${conversation}' has no subagent run '${run}'.`,
   );
 }
 

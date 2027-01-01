@@ -21,7 +21,7 @@ The key is the only thing it asks for. The page is open to anyone who can reach 
 3. Ask "Use the Telo hub to find a module that serves HTTP" and read the answer, which comes from a hub tool the model called (needs the key and the network). [Live test](tests/live/uses-a-hub-tool.yaml)
 4. Send more messages than the hour's allowance: the next one is answered `429` with a `Retry-After` header and starts no turn, whoever sends it. A turn can still be stopped and a file uploaded. [Test](tests/answers-a-message.yaml)
 5. Ask "Research the history of the bicycle while we keep chatting", then ask something else before it is done: you get that answer at once, and the report arrives by itself. [Test](tests/delivers-research-later.yaml)
-6. Ask "Compare the history of the bicycle and the typewriter": two `run_subagent` calls appear in the turn, one per subject, and the answer draws on both. [Test](tests/splits-a-question.yaml)
+6. Ask "Compare the history of the bicycle and the typewriter": two `run_subagent` calls appear in the turn, one per subject, each card showing what its subagent does while it works and keeping those steps afterwards, and the answer draws on both. [Test](tests/splits-a-question.yaml)
 
 ## How it works
 

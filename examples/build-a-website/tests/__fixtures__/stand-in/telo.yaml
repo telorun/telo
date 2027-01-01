@@ -1,0 +1,253 @@
+kind: Telo.Library
+metadata:
+  name: AnthropicStandIn
+  version: 1.0.0
+  description: >-
+    Answers Anthropic's Messages API in its streaming format for the three
+    agents of the example, choosing each reply from the request it is sent, and
+    carries a test's messages to the running example.
+lang: en
+imports:
+  Http: ../../../../../modules/http-server
+  HttpClient: ../../../../../modules/http-client
+exports: { resources: [anthropic, say] }
+---
+# A message, or a decision on an approval: sends it, follows the turn to its end
+# and reads the branch it left, newest entry first.
+kind: Telo.Sequence
+metadata: { name: say }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [api, body]
+    properties: { api: { type: string }, body: { type: object, additionalProperties: true } }
+steps:
+  - name: sent
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs:
+      url: !interpolate "${{ inputs.api }}/turns"
+      headers: { content-type: application/json }
+      body: !cel "inputs.body"
+  - name: followed
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "${{ inputs.api }}/turns/${{ steps.sent.result.body.turn }}/events", responseType: text }
+  - name: entries
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "${{ inputs.api }}/conversations/${{ steps.sent.result.body.conversation }}/entries?limit=100" }
+outputs:
+  conversation: !cel "steps.sent.result.body.conversation"
+  rows: !cel "steps.entries.result.body.rows"
+---
+# The coordinator. Its script follows what the person wrote, or which tool answered.
+kind: Telo.Sequence
+metadata: { name: coordinator }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [messages, tools]
+    properties: { messages: { type: array }, tools: { type: array } }
+steps:
+  - name: seen
+    value: !cel "inputs.messages[size(inputs.messages) - 1]"
+  - name: answered
+    value: !cel "type(steps.seen.result.content) == string ? [] : steps.seen.result.content.filter(b, b.type == 'tool_result')"
+  - name: route
+    if: !cel "size(steps.answered.result) == 0"
+    then:
+      - name: said
+        value: !cel >-
+          type(steps.seen.result.content) == string ? string(steps.seen.result.content)
+          : join(steps.seen.result.content.filter(b, b.type == 'text').map(b, b.text), '\n')
+      - name: asked
+        value: !cel >-
+          steps.said.result.contains('which tools')
+            ? [{'type': 'text', 'text': 'tools: ' + join(inputs.tools.map(t, t.name), ' ')}]
+          : steps.said.result.contains('right away') || steps.said.result.contains('another page') || steps.said.result.contains('outside')
+            ? [{'type': 'tool_use', 'name': 'build_page', 'input': {
+                'page': steps.said.result.contains('another page') ? 'about.html' : 'index.html',
+                'brief': steps.said.result.contains('outside') ? 'Write outside the site.' : 'Opening hours, warm and simple.'}}]
+          : [{'type': 'tool_use', 'name': 'propose_plan', 'input': {'plan': 'One page with the opening hours.'}}]
+    else:
+      - name: history
+        value: !cel "inputs.messages.filter(m, m.role == 'assistant' && type(m.content) != string)"
+      - name: called
+        value: !cel >-
+          steps.history.result[size(steps.history.result) - 1].content.filter(b, b.type == 'tool_use')[0].name
+      - name: outcome
+        value: !cel "json(steps.answered.result[0].content)"
+      - name: reviewed
+        value: !cel "steps.history.result.exists(m, m.content.exists(b, b.type == 'tool_use' && b.name == 'run_subagent'))"
+      - name: next
+        value: !cel >-
+          steps.called.result == 'propose_plan' && !steps.outcome.result.contains('Denied')
+            ? [{'type': 'tool_use', 'name': 'build_page', 'input': {'page': 'index.html', 'brief': 'Opening hours, warm and simple.'}}]
+          : steps.called.result == 'propose_plan'
+            ? [{'type': 'text', 'text': 'Tell me what to change.'}]
+          : steps.called.result == 'build_page' && steps.outcome.result.contains('Error: ')
+            ? [{'type': 'text', 'text': 'The page was not built.'}]
+          : steps.called.result == 'build_page' && !steps.reviewed.result
+            ? [{'type': 'tool_use', 'name': 'run_subagent', 'input': {'description': 'Review', 'subagent_type': 'review_site', 'prompt': 'Check the site.'}}]
+          : steps.called.result == 'run_subagent' && steps.outcome.result.contains('blocked')
+            ? [{'type': 'tool_use', 'name': 'build_page', 'input': {'page': 'index.html', 'brief': 'Correct: ' + string(steps.answered.result[0].content)}}]
+          : [{'type': 'text', 'text': 'Your site is ready.'}]
+outputs:
+  blocks: !cel "has(steps.asked) ? steps.asked.result : steps.next.result"
+---
+# The builder. Its first message goes into the page it writes, so a test reads
+# from the file what the application told it.
+kind: Telo.Sequence
+metadata: { name: builder }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [messages]
+    properties: { messages: { type: array } }
+steps:
+  - name: brief
+    value: !cel >-
+      type(inputs.messages[0].content) == string ? string(inputs.messages[0].content)
+      : join(inputs.messages[0].content.filter(b, b.type == 'text').map(b, b.text), '\n')
+  - name: page
+    value: !cel "steps.brief.result.split('The page: ')[1].split('\\n')[0]"
+  - name: seen
+    value: !cel "inputs.messages[size(inputs.messages) - 1]"
+  - name: answered
+    value: !cel "type(steps.seen.result.content) == string ? [] : steps.seen.result.content.filter(b, b.type == 'tool_result')"
+  - name: route
+    if: !cel "size(steps.answered.result) == 0"
+    then:
+      - name: first
+        value: !cel >-
+          steps.brief.result.contains('Write outside the site.')
+            ? [{'type': 'tool_use', 'name': 'write_file', 'input': {'path': '../notes.html', 'content': 'escaped'}},
+               {'type': 'tool_use', 'name': 'write_file', 'input': {'path': 'pages/../../notes.html', 'content': 'escaped'}},
+               {'type': 'tool_use', 'name': 'write_file', 'input': {'path': '/nonexistent/notes.html', 'content': 'escaped'}},
+               {'type': 'tool_use', 'name': 'read_file', 'input': {'path': '../notes.html'}}]
+          : steps.brief.result.contains('The brief: Correct:')
+            ? [{'type': 'tool_use', 'name': 'read_file', 'input': {'path': steps.page.result}}]
+          : [{'type': 'tool_use', 'name': 'write_file', 'input': {
+              'path': steps.page.result,
+              'content': '<!doctype html><title>Bakery</title><pre>' + steps.brief.result + '</pre>'}}]
+    else:
+      - name: called
+        value: !cel >-
+          inputs.messages[size(inputs.messages) - 2].content.filter(b, b.type == 'tool_use')[0].name
+      - name: next
+        value: !cel >-
+          steps.brief.result.contains('Write outside the site.')
+            ? [{'type': 'text', 'text': json({'summary': join(steps.answered.result.map(r, string(r.content)), '\n'), 'files': []})}]
+          : steps.called.result == 'read_file'
+            ? [{'type': 'tool_use', 'name': 'write_file', 'input': {
+                'path': steps.page.result,
+                'content': string(steps.answered.result[0].content) + '<footer>Footer</footer>'}}]
+          : [{'type': 'text', 'text': json({'summary': 'Wrote ' + steps.page.result + '.', 'files': [steps.page.result]})}]
+outputs:
+  blocks: !cel "has(steps.first) ? steps.first.result : steps.next.result"
+---
+# The reviewer lists the site, then faults a page that has no footer.
+kind: Telo.Sequence
+metadata: { name: reviewer }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [messages]
+    properties: { messages: { type: array } }
+steps:
+  - name: seen
+    value: !cel "inputs.messages[size(inputs.messages) - 1]"
+  - name: answered
+    value: !cel "type(steps.seen.result.content) == string ? [] : steps.seen.result.content.filter(b, b.type == 'tool_result')"
+outputs:
+  blocks: !cel >-
+    size(steps.answered.result) == 0
+      ? [{'type': 'tool_use', 'name': 'list_files', 'input': {}}]
+      : [{'type': 'text', 'text': json({'verdict': 'blocked', 'findings': ['No footer in ' + string(steps.answered.result[0].content)]})}]
+---
+kind: Telo.Sequence
+metadata: { name: answer }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [body]
+    properties: { body: { type: object, additionalProperties: true } }
+steps:
+  - name: role
+    value: !cel >-
+      json(inputs.body.system).contains('You write one page') ? 'builder'
+      : json(inputs.body.system).contains('You review a website') ? 'reviewer'
+      : 'coordinator'
+  - name: build
+    if: !cel "steps.role.result == 'builder'"
+    then:
+      - name: built
+        invoke: !ref builder
+        inputs: { messages: !cel "inputs.body.messages" }
+  - name: review
+    if: !cel "steps.role.result == 'reviewer'"
+    then:
+      - name: checked
+        invoke: !ref reviewer
+        inputs: { messages: !cel "inputs.body.messages" }
+  - name: coordinate
+    if: !cel "steps.role.result == 'coordinator'"
+    then:
+      - name: decided
+        invoke: !ref coordinator
+        inputs: { messages: !cel "inputs.body.messages", tools: !cel "inputs.body.tools" }
+  - name: blocks
+    value: !cel >-
+      steps.role.result == 'builder' ? steps.built.result.blocks
+      : steps.role.result == 'reviewer' ? steps.checked.result.blocks
+      : steps.decided.result.blocks
+outputs:
+  stop: !cel "steps.blocks.result.exists(b, b.type == 'tool_use') ? 'tool_use' : 'end_turn'"
+  # One content block per entry, in Anthropic's three events.
+  events: !cel >-
+    join(enumerate(steps.blocks.result).map(e,
+      'event: content_block_start\ndata: ' + json({'type': 'content_block_start', 'index': e.index, 'content_block':
+        e.value.type == 'text' ? {'type': 'text', 'text': ''}
+        : {'type': 'tool_use', 'id': 'toolu_' + uuidv4(), 'name': e.value.name, 'input': {}}})
+      + '\n\nevent: content_block_delta\ndata: ' + json({'type': 'content_block_delta', 'index': e.index, 'delta':
+        e.value.type == 'text' ? {'type': 'text_delta', 'text': e.value.text}
+        : {'type': 'input_json_delta', 'partial_json': json(e.value.input)}})
+      + '\n\nevent: content_block_stop\ndata: ' + json({'type': 'content_block_stop', 'index': e.index})
+      + '\n\n'), '')
+---
+kind: Http.Api
+metadata: { name: anthropic }
+routes:
+  - request:
+      method: POST
+      path: /messages
+      schema:
+        headers:
+          type: object
+          required: [x-api-key]
+          properties: { x-api-key: { type: string, const: test-key } }
+        body:
+          type: object
+          additionalProperties: true
+          required: [messages, system, tools]
+          properties: { messages: { type: array }, tools: { type: array } }
+    handler: !ref answer
+    inputs: { body: !cel "request.body" }
+    catches: [{ status: 500, content: { application/problem+json: {} } }]
+    returns:
+      - status: 200
+        content:
+          text/event-stream:
+            schema: { type: string }
+            body: !interpolate |
+              event: message_start
+              data: {"type":"message_start","message":{"type":"message","role":"assistant","content":[],"usage":{"input_tokens":7,"output_tokens":1}}}
+
+              ${{ result.events }}event: message_delta
+              data: {"type":"message_delta","delta":{"stop_reason":"${{ result.stop }}"},"usage":{"output_tokens":3}}
+
+              event: message_stop
+              data: {"type":"message_stop"}

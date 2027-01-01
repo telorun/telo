@@ -7,32 +7,32 @@ metadata:
     how long the conversation is, so a test can see the whole history reach it
     without a provider or a key. A user message mentioning an order is answered
     with a call to the first tool offered instead.
-imports:
-  Ai: ../../../../modules/ai
-exports:
-  kinds: [Model]
+imports: { Ai: ../../../../modules/ai }
+exports: { kinds: [Model] }
 ---
 kind: Telo.Definition
-metadata:
-  name: Model
+metadata: { name: Model }
 extends: Ai.Model
-schema:
-  type: object
-  additionalProperties: false
+schema: { type: object, additionalProperties: false }
 resources:
   - kind: Telo.Sequence
     metadata: { name: reply }
     steps:
       - name: last
         value: !cel "inputs.messages[size(inputs.messages) - 1]"
+      # An agent marks the last message for the cache, which makes its text a part.
+      - name: said
+        value: !cel >-
+          cel.bind(c, steps.last.result.content, type(c) == list
+            ? join(c.filter(p, p.type == 'text').map(p, p.text), '') : string(c))
       - name: callTool
         value: !cel >-
           has(inputs.tools) && size(inputs.tools) > 0 && steps.last.result.role == 'user' &&
-          string(steps.last.result.content).contains('order')
+          steps.said.result.contains('order')
       - name: text
         value: !cel >-
           steps.callTool.result ? '' :
-          'You said: ' + string(steps.last.result.content) +
+          'You said: ' + steps.said.result +
           ' (' + string(size(inputs.messages)) + ' messages)'
     outputs:
       content:

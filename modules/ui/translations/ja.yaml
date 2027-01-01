@@ -161,6 +161,8 @@ messages:
   chatToolCall: "ツール: {$name}"
   chatToolRunning: "実行中…"
   chatToolFailed: "失敗"
+  chatToolInterrupted: "中断されました"
+  chatToolSteps: "ステップ"
   chatToolArguments: "引数"
   chatToolResult: "結果"
   chatTaskRunning: "バックグラウンドで実行中"

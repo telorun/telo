@@ -11,7 +11,7 @@ Model access for Telo — defines the `Ai.Model` and `Ai.ImageModel` abstracts e
 - **Referenced content fetched on demand** — a conversation can name a file by a URI of your own scheme (`upload:7f3a`); the operation's `resolver` fetches it for the model, once per URI per call, and history keeps the reference, never the bytes.
 - **Composable encoding** — pipe a stream through any `Codec.Encoder` (NDJSON, SSE, plain text, raw bytes) without bespoke serialization.
 - **Open for extension** — both model abstracts are `Telo.Abstract`s; any module declaring `extends` is a drop-in provider.
-- **Delegation** — `subagents: {}` on an agent lets the model hand parts of its task to subagents it writes itself, and `Ai.Subagent` declares named specialists, in your application or a library, with their own prompt, model and tools.
+- **Delegation** — `subagents: {}` on an agent lets the model hand parts of its task to subagents it writes itself, and `Ai.Subagent` declares named specialists, in your application or a library, with their own prompt, model, tools, typed arguments, a guard on each start and a checked answer.
 - **Traced** — with tracing on, an agent run is an `invoke_agent` span with a `chat` span per model call and an `execute_tool` span per tool call, carrying token usage and finish reasons but never message content; each tool's own dispatch nests beneath its call.
 - **Typed contract** — provider input and output are validated by JSON Schema. `Ai.ImageModel` declares its call shape in the manifest, so the kernel enforces it at dispatch and a provider in any language has a contract to implement.
 
@@ -26,8 +26,8 @@ Model access for Telo — defines the `Ai.Model` and `Ai.ImageModel` abstracts e
 | `Ai.StructuredOutput` | A call whose answer is a schema-validated, typed object, asked again with the issues found when it is invalid. |
 | `Ai.TextStream` | Streaming counterpart over any `Ai.ModelStream`; returns `{ output: Stream<StreamPart> }`. |
 | `Ai.Agent` | Tool-use loop over any `Ai.Model` — calls tools, replays results, loops to a final answer; typed caller context for its tools, tool calls that wait for approval, the messages to persist, and a step budget that can end in a concluding answer. |
-| `Ai.AgentStream` | The same loop, streaming its parts as it goes — each model call's usage, every tool call under a stable id, each tool's result beside what the model was told, every appended message as a record, approval decisions and requests, and provider state. |
-| `Ai.Subagent` | A named specialist an agent's model may start: its description, prompt and, optionally, model, step limit, tool selection and subagents of its own. |
+| `Ai.AgentStream` | The same loop, streaming its parts as it goes — each model call's usage, every tool call under a stable id, each tool's result beside what the model was told, every appended message as a record, approval decisions and requests, each subagent's run at any depth, and provider state. |
+| `Ai.Subagent` | A named specialist an agent's model may start: its description, prompt and, optionally, model, step limit, tools, typed arguments, guard, answer shape and subagents of its own. |
 | `Ai.RunTask` | Runs a background task an agent handed to the module holding its tasks, and answers the same task ended. |
 | `Ai.ToolProvider` | Abstract contract every agent tool source implements (`listTools` + `callTool`, optionally `toolRequiresApproval`). |
 | `Ai.Tools` | Built-in `Ai.ToolProvider`: a static list of tools, each wrapping any `Telo.Operation`, with a declared type for the caller context their mappings read and a per-tool approval gate. |
@@ -120,7 +120,7 @@ type StreamPart =
 
 A streaming model names its own tool calls: every `tool-call-delta` carries the id of the `tool-call` that completes it, none is emitted before that id is known, and an id the endpoint never gives is minted unique (`call_<uuid>`). See [Tool calls in a stream](./docs/ai-model.md#tool-calls-in-a-stream-and-who-names-them).
 
-`Ai.Text` and `Ai.Agent` hold an `Ai.Model`; `Ai.TextStream` and `Ai.AgentStream` hold an `Ai.ModelStream`, whose `invoke()` returns `{ output: Stream<StreamPart> }`. `Ai.AgentStream`'s own output is a `Stream` of `Ai.AgentStreamPart` — the model's parts plus `step-finish` per model call, `tool-result` per tool, `message` per message appended to the conversation, the approval parts, and the background task parts — exported as a `Telo.JsonSchema` so a consumer types what it reads (`items: !ref Ai.AgentStreamPart`); see [`Ai.AgentStream`](./docs/ai-agent-stream.md). Both entry points are bound and contract-checked by the kernel, so a consumer validates nothing by hand.
+`Ai.Text` and `Ai.Agent` hold an `Ai.Model`; `Ai.TextStream` and `Ai.AgentStream` hold an `Ai.ModelStream`, whose `invoke()` returns `{ output: Stream<StreamPart> }`. `Ai.AgentStream`'s own output is a `Stream` of `Ai.AgentStreamPart` — the model's parts plus `step-finish` per model call, `tool-result` per tool, `message` per message appended to the conversation, the approval parts, the background task parts, and the `subagent-*` parts reporting each subagent's run — exported as a `Telo.JsonSchema` so a consumer types what it reads (`items: !ref Ai.AgentStreamPart`); see [`Ai.AgentStream`](./docs/ai-agent-stream.md). Both entry points are bound and contract-checked by the kernel, so a consumer validates nothing by hand.
 
 `Ai.Buffered` adapts the second to the first: give it an `Ai.ModelStream` and it drives the stream, collects the parts and folds them into one completed answer. That is what makes a provider which only streams usable by `Ai.Text` and `Ai.Agent`. It publishes the wrapped model's `accepts`. Use a provider's own buffered kind where it has one — collecting a stream to hand back a single answer pays a stream's latency for a buffer's result.
 
@@ -149,11 +149,11 @@ messages:
 
 **Referenced content.** `Ai.Text`, `Ai.TextStream`, `Ai.Agent` and `Ai.AgentStream` take a `resolver`: the URI schemes it answers for, how many references it resolves at once (`concurrency`), an invocable to ask, a mapping into it from the referencing `part` and the caller's `context`, and a `result` expression giving the part the model is sent instead. Only what the model is sent changes — returned messages, tool results and streamed parts keep the reference — and each distinct URI is resolved once per call. See [Ai.Text → Referenced content](docs/ai-text.md#referenced-content).
 
-**A tool turn names the call it answers.** `Ai.Message` — an exported shape, so a consumer types a conversation it builds with `items: !ref Ai.Message` — is read by its `role`: only an `assistant` turn carries `toolCalls`, and a `tool` turn must carry a non-empty `toolCallId`, which no other role may.
+**A tool turn names the call it answers.** `Ai.Message` — an exported shape, so a consumer types a conversation it builds with `items: !ref Ai.Message` — is read by its `role`: only an `assistant` turn carries `toolCalls` and `textCalls`, and a `tool` turn must carry a non-empty `toolCallId`, which no other role may; it alone may carry `error: true`, for a call that failed. Each call is `{ id, name }` with exactly one of `arguments` or `argumentsError` — [why it could not be read](docs/ai-model.md#a-call-whose-arguments-cannot-be-read).
 
 ## Usage
 
-Every completion returns `usage`: `promptTokens`, `completionTokens`, `totalTokens`, and the provider-neutral `unit` / `total` that let one consumer sum spend across modalities. `promptTokens` is the whole prompt. When the model reports them it also carries `cachedPromptTokens` — the part of `promptTokens` read from a cache — `cacheWritePromptTokens` — the part written to one on this call — and `reasoningTokens` — the part of `completionTokens` spent reasoning. Each is present only when reported: absent means the model did not say, which is not zero. An agent sums each across its model calls and those of its [subagents](docs/ai-agent.md#cost-and-bounds); `Ai.AgentStream` also reports its own per call on each `step-finish`. That total is a count of tokens over every model used, so with different models it is not a price: the `invoke_agent` and `chat` spans give it per subagent and model. An approver's usage is not counted, for a subagent's calls either, and a cancelled or failed run returns none.
+Every completion returns `usage`: `promptTokens`, `completionTokens`, `totalTokens`, and the provider-neutral `unit` / `total` that let one consumer sum spend across modalities. `promptTokens` is the whole prompt. When the model reports them it also carries `cachedPromptTokens` — the part of `promptTokens` read from a cache — `cacheWritePromptTokens` — the part written to one on this call — and `reasoningTokens` — the part of `completionTokens` spent reasoning. Each is present only when reported: absent means the model did not say, which is not zero. An agent sums each across its model calls and those of its [subagents](docs/ai-agent.md#cost-and-bounds); `Ai.AgentStream` also reports each call as it completes, a subagent's included, on a `step-finish` naming its model. That total is a count of tokens over every model used, so with different models it is not a price: the `invoke_agent` and `chat` spans give it per subagent and model. An approver's usage is not counted, for a subagent's calls either, and a cancelled or failed run returns none beyond the `step-finish` parts a stream had emitted.
 
 ## Prompt caching
 
@@ -168,6 +168,8 @@ model: !ref model
 system:
   - { type: text, text: !include-text ./prompts/assistant.md, cacheBreakpoint: true }
 ```
+
+**The agents mark their own conversation.** On each step that offers tools, `Ai.Agent`, `Ai.AgentStream` and every subagent mark the last message they send, so the next step reads everything before it from the cache. There is nothing to set. The mark is on the request alone, never on a recorded message or a `message` part, and a run that offers no tools, or the concluding call at `maxSteps`, adds none. Your own marks still count: a model that takes a limited number keeps the last ones, so with the agent's mark you have one fewer of your own, and `system` still deserves one.
 
 A breakpoint on a part a model produces (`tool-call`, `reasoning`, `citation`, `refusal`) and a misspelled key are refused by `telo check` where they are written. What a call cached is reported in its [usage](#usage).
 
@@ -187,7 +189,7 @@ A breakpoint on a part a model produces (`tool-call`, `reasoning`, `citation`, `
 | `ERR_MODEL_CONTENT_REFUSED` | The endpoint rejected the request on content-policy grounds. | `status?` | no |
 | `ERR_MODEL_REQUEST_REJECTED` | The endpoint refused the request as one it cannot serve, the provider refused it before sending, the request could not be built, or it failed in a way nothing else here names (`cause` holds the original). | `status?` | no |
 | `ERR_MODEL_CONTENT_UNSUPPORTED` | A well-formed content part this endpoint cannot carry; raised before anything is sent. | `partType`, `scheme?`, `mediaType?` | no |
-| `ERR_MODEL_TOOL_ARGUMENTS_INVALID` | The model asked for a tool with arguments that are not a JSON object. | `tool` | yes |
+| `ERR_MODEL_TOOL_ARGUMENTS_INVALID` | A tool call whose arguments are not a JSON object was refused. A call a model can report is not raised: it carries `argumentsError` in place of `arguments`, and an agent raises this code for it under `onToolError: throw`. | `tool` | yes |
 | `ERR_MODEL_RESPONSE_INVALID` | The endpoint reported success but the answer cannot be read: it is not the dialect's answer, a member of it has the wrong shape, or it could not be read for any other reason (`cause` holds the original). | — | yes |
 | `ERR_INVALID_REFERENCE` | A resource the model depends on did not resolve to a live instance. | — | no |
 
@@ -224,7 +226,7 @@ Tool use / function calling is provided by [`Ai.Agent`](docs/ai-agent.md): it ad
 
 **Background tasks.** `toolProviders[].background: { include?, exclude? }` on either agent lets the model start a slow tool with `run_in_background`, go on, and be told when it ends; `cancel_task` stops one and `maxBackgroundTasks` bounds how many run at once. A run waits for its tasks before it ends. See [Background tasks](docs/background-tasks.md).
 
-**Subagents.** `subagents` on either agent offers the model a `run_subagent` tool: the same loop run again with a fresh conversation, a prompt the model writes and at most the agent's tools, answering with one text. `subagents.types` lists named `Ai.Subagent` specialists, each with its own prompt and optionally its model and tools; `maxPerRun` (10) and `maxDepth` (3) bound the tree; a call needing approval is denied inside one unless the agent's `approver` approves it. See [Subagents](docs/ai-agent.md#subagents).
+**Subagents.** `subagents` on either agent offers the model a `run_subagent` tool: the same loop run again with a fresh conversation, a prompt the model writes and the agent's tools, answering with one text. `subagents.types` lists named `Ai.Subagent` specialists, each with its own prompt and optionally its model, tools of its own, typed arguments, a guard and a checked answer; `Ai.AgentStream` reports every subagent's run in its stream; `maxPerRun` (10) and `maxDepth` (3) bound the tree; a call needing approval is denied inside one unless the agent's `approver` approves it. See [Subagents](docs/ai-agent.md#subagents).
 
 **Streamed tool arguments.** A streaming model reports a tool call's arguments as they are written, as `tool-call-delta` parts under the call's id, ahead of the whole `tool-call`; `Ai.AgentStream` forwards them. They are advisory. See [Tool-call argument deltas](docs/ai-agent-stream.md#tool-call-argument-deltas).
 

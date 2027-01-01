@@ -1,6 +1,6 @@
 import * as path from "path";
 import { fileURLToPath } from "url";
-import { valueSchemaFromProblems, type ProjectionScope } from "@telorun/analyzer";
+import { judgeWithoutShapes, valueSchemaFromProblems, type ProjectionScope } from "@telorun/analyzer";
 import { describe, expect, it } from "vitest";
 import { Kernel } from "../src/kernel.js";
 import { LocalFileSource } from "../src/manifest-sources/local-file-source.js";
@@ -17,7 +17,7 @@ import { SchemaValidator } from "../src/schema-validator.js";
  * resource references. The fixture kinds are the whole mechanism.
  */
 
-const contextInput = (from: string) => ({
+const contextInput = (from: unknown) => ({
   type: "object",
   properties: {
     context: { type: "object", default: {}, "x-telo-value-schema-from": from },
@@ -52,6 +52,7 @@ const scope: ProjectionScope = {
   },
   referenceSlots: (declaration) =>
     declaration === caller ? caller.readers.map((_, index) => `readers[${index}]`) : [],
+  conditions: judgeWithoutShapes,
 };
 
 function factory(): ContractValidatorFactory {
@@ -64,7 +65,7 @@ function factory(): ContractValidatorFactory {
   }) as ContractValidatorFactory;
 }
 
-function bound(manifest: Record<string, any>, from: string) {
+function bound(manifest: Record<string, any>, from: unknown) {
   const definition = { kind: "Telo.Definition", inputType: contextInput(from) };
   const received: unknown[] = [];
   const instance = {
@@ -103,6 +104,17 @@ describe("a contract node typed by a declared type, at dispatch", () => {
     });
     await instance.invoke({ context: { turnId: "t1", sessionId: "s1" } });
     expect(received).toEqual([{ context: { turnId: "t1", sessionId: "s1" } }]);
+  });
+
+  it("asks for nothing while a condition reads an expression nothing evaluated yet", async () => {
+    const from = { from: "contextType", when: [{ at: "/mode", matches: { const: "strict" }, absent: false }] };
+    const typed = (mode: unknown) => bound({ kind: "fx.Typed", mode, contextType: requires("turnId") }, from);
+    await expect(typed("strict").instance.invoke({})).rejects.toThrow(
+      "/context is missing required property 'turnId'. 'turnId' is asked for at 'contextType'.",
+    );
+    const open = typed({ __compiled: true, source: "inputs.mode", call: () => "strict" });
+    await open.instance.invoke({});
+    expect(open.received).toEqual([{ context: {} }]);
   });
 
   it("leaves the node as declared when the location reaches no type", async () => {

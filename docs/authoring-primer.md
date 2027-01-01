@@ -804,8 +804,9 @@ never against a vendor's own code:
   failure nothing else names. `status?`. No.
 - `ERR_MODEL_CONTENT_UNSUPPORTED` — a well-formed part this endpoint cannot
   carry, raised before anything is sent. `partType`, `scheme?`, `mediaType?`.
-- `ERR_MODEL_TOOL_ARGUMENTS_INVALID` — tool arguments that are not a JSON
-  object. `tool`. Retry.
+- `ERR_MODEL_TOOL_ARGUMENTS_INVALID` — an endpoint refusing a tool call whose
+  arguments are not a JSON object. `tool`. Retry. A call a model can report
+  carries `argumentsError` instead of `arguments`.
 - `ERR_MODEL_RESPONSE_INVALID` — a success whose answer cannot be read, a
   broken or cut stream included. Retry.
 - `ERR_INVALID_REFERENCE` — a resource the model depends on is not live.
@@ -854,14 +855,15 @@ start through that part, tools and system prompt included, is a prefix you will
 send again unchanged. It is a hint: a provider that caches on its own (OpenAI)
 drops it, one with a limit honours the last few (Anthropic: the last four, kept
 for the model kind's `cacheLifetime`), and it never raises an error. Anthropic
-caches ONLY at a breakpoint, so an app on it that wants caching must mark one.
+caches ONLY at a breakpoint: an agent marks its own conversation on each step
+that offers tools, and anything else that is to be cached you mark yourself.
 It is refused on the model-produced types. `system` on `Ai.Text`,
 `Ai.TextStream`, `Ai.Agent` and `Ai.AgentStream` — the resource field and the
 call input — is a string OR a non-empty list of `text` parts, the form that can
 carry a breakpoint (`system: [{ type: text, text: …, cacheBreakpoint: true }]`).
 In the RESOURCE field a text part is exactly `{ type, text, cacheBreakpoint? }`
 and any other key is a SCHEMA_VIOLATION; a call's `system` input takes a text
-part as a message does. Mark the system prompt of an agent whose tools and prompt are stable. Older
+part as a message does. Mark the `system` prompt of an agent whose tools and prompt are stable. Older
 `ai` versions take `system` as a string only.
 
 A MESSAGE IS READ BY ITS `role`: only an `assistant` turn carries `toolCalls`,
@@ -983,12 +985,13 @@ Ai.AgentStreamPart`), discriminated by `type`: `text-delta`, `reasoning-delta`,
 `content-part`, `tool-call-delta`, `tool-call`, `provider-state`, `step-finish`,
 `tool-result`, `message`, `tool-approval-decision`, `tool-approval-request`,
 `task-start`, `task-finish`, `task-cancel` (see background tasks below),
-`finish`. For one tool round the order is: the first model call's
+`subagent-start`, `subagent-part`, `subagent-finish` (a subagent's run, its own
+part under `subagentPart`), `finish`. For one tool round the order is: the first model call's
 parts, `step-finish` (that call's `usage` and `finishReason`), a `message` (the
 assistant turn), a `tool-result` per tool it ran, each followed by its `message`,
 the second call's parts, its `step-finish`, a `message` (the answer), then ONE
-terminal `finish` whose `usage` is the sum of every `step-finish` plus the
-run's subagents'. Account for spend per call from
+terminal `finish` whose `usage` is the sum of every `step-finish` in the
+stream, those inside a `subagent-part` included. Account for spend per call from
 `step-finish`, not only from `finish`, which a cancelled or failed run never
 reaches. A `tool-call`'s `toolCall.id` is fixed for the whole run — the
 `tool-result`'s `toolResult.toolCallId` equals it (a generated `call_<uuid>` when
@@ -1128,26 +1131,27 @@ itself, through the stream's `tasks` input — not an application.)
 AN AGENT CAN DELEGATE TO SUBAGENTS: `subagents: {}` on either agent kind gives
 the model a `run_subagent` tool (`description`, `prompt`, `subagent_type`,
 `tools`) that runs the same loop again with a fresh conversation, the prompt the
-model wrote and at most the agent's own tools, answering with one text — list no
+model wrote and the agent's tools, answering with one text — list no
 tool twice and never mount an agent as its own tool. Keys, all optional:
 `model` (an `Ai.Model` or `Ai.ModelStream`), `system`, `maxSteps`, `tools:
 { include?, exclude? }`, `maxPerRun` (subagents per run, every depth together,
 default 10), `maxDepth` (levels, default 3) and `types`. A NAMED subagent is
 `kind: Ai.Subagent` — `description` (required), `system`, `model`, `maxSteps`,
-`tools`, `types` (its children) and nothing else: no `toolProviders`,
-`maxDepth` or `maxPerRun`, never invoked itself. An agent lists it under
+`tools`, `types` (its children); it can also have its own tools, typed
+arguments and a checked answer, described on `Ai.Subagent`. It takes no
+`maxDepth` or `maxPerRun` and is never invoked itself. An agent lists it under
 `subagents.types`, the name the model picks it by:
 `researcher: { subagent: !ref researcher, tools: { include: [...] } }` (`tools`
-optional; `!ref <Alias>.<name>` for a library's, which exports its tool provider
-beside it for the application to mount). `system`, `model` and `maxSteps` come
+optional; `!ref <Alias>.<name>` for a library's, which brings its own tools or
+exports a tool provider for the application to mount). `system`, `model` and `maxSteps` come
 from the subagent, else `subagents`, else the agent, never from the subagent
 that started it; a subagent `system` REPLACES the agent's, so write shared rules
 in both, and without one the agent's prompt is inherited, its instruction to
 delegate included. Tools are selected by the names the model sees, `prefix`
 included: `subagents.tools` (only for subagents the agent itself starts), then
 the subagent's `tools`, then the entry's, each narrowing — except that an
-entry's `include` is the whole answer. A subagent never gets a tool its starter
-lacks. A wrong name is refused (`AI_SUBAGENT_DEFAULT_TOOL_UNKNOWN`,
+entry's `include` is the whole answer. A subagent gets no tool its starter
+lacks, beyond its own. A wrong name is refused (`AI_SUBAGENT_DEFAULT_TOOL_UNKNOWN`,
 `AI_SUBAGENT_TOOL_UNKNOWN`, `AI_SUBAGENT_CHILD_TOOL_UNKNOWN` for
 children and grandchildren, at run `ERR_AI_SUBAGENT_TOOL_UNKNOWN`);
 `subagents.tools` may not name `run_subagent` (`maxDepth` says that), while a
@@ -1156,8 +1160,9 @@ it (`AI_SUBAGENT_CHILD_UNREACHABLE`). A tool call needing approval inside a
 subagent goes to the `approver`, and with none or on `defer` is DENIED, never
 passed up: exclude such a tool in `subagents.tools`. `run_subagent` never runs in
 the background. A catch-all-less `catches:` over an agent must list
-`ERR_AI_SUBAGENT_TOOL_UNKNOWN`. `usage` is a token count summed over every model
-in the tree, so not a price across models; `invoke_agent` spans give it per
+`ERR_AI_SUBAGENT_TOOL_UNKNOWN`, `ERR_AI_STRUCTURED_OUTPUT_INVALID`,
+`ERR_AI_STRUCTURED_OUTPUT_REFUSED` and `ERR_MODEL_TOOL_ARGUMENTS_INVALID`.
+`usage` is a token count summed over every model in the tree, so not a price across models; `invoke_agent` spans give it per
 subagent (`gen_ai.agent.name`, `ai.agent.depth`).
 
 BOTH AGENT KINDS RECORD THE CONVERSATION THEY BUILD. Every message a run appends
@@ -1174,7 +1179,8 @@ one entry per model call the run made, the answering and the concluding call
 included: `{ text, toolCalls }`. A run that resumes pending calls adds no entry
 for them. `toolResults` is one entry per tool call the run settled — ran,
 failed or was denied — including calls a previous run left pending, in the
-order they were recorded: `{ toolCallId, name, content, error?, denied? }`. A
+order they were recorded: `{ toolCallId, name, content, error?, code?,
+denied? }`. A
 call still waiting has none and is listed in `approvalRequests`. Read a tool's
 outcome as `steps.<run>.result.toolResults`, never under `steps[]`; a
 misspelled member of either is a `telo check` error.
@@ -2960,7 +2966,7 @@ resource say what the data must be. Inside the kind's `inputType` /
 satisfy the type declared at that location on the resource being called. The
 location is a field name or a JSON Pointer from the resource root; it
 continues through a reference slot into the declaration that slot names, and a
-`*` segment ranges over every element of a list. A list of locations
+`*` segment ranges over every element of a list or value of a map. A list of locations
 (`[/handlers/*/handler/contextType, /resolver/contextType]`, each element any
 of these forms) holds the value to every type each element reaches. Every type
 reached must hold,

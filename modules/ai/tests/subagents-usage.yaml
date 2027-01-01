@@ -5,8 +5,8 @@ metadata:
   version: 1.0.0
   description: |
     A run's `usage`, and a stream's terminal one, is the total of every model call at
-    every depth, those of a subagent that failed included; a stream's `step-finish`
-    keeps its own call's.
+    every depth, those of a subagent that failed included; in a stream it is the sum of
+    every `step-finish`, a subagent's among them.
 imports: { Ai: ../, AiEcho: ./__fixtures__/ai-echo.yaml, Stream: ../../stream, Assert: ../../assert }
 targets: [!ref theAgentCountsItsTree, !ref theStreamCountsItsTree]
 ---
@@ -42,20 +42,36 @@ steps:
       actual: !cel "steps.run.result.usage"
       expected: { promptTokens: 60, completionTokens: 6, totalTokens: 66, reasoningTokens: 6, unit: tokens, total: 66 }
 ---
+# Beside the one that hands on, a subagent whose second call fails: its first counts.
 kind: AiEcho.EchoModelStream
 metadata: { name: streamed }
 usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 }
-replies: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: hands on } }] }, { text: done }]
+replies:
+  - text: ""
+    toolCalls:
+      - { id: c1, name: run_subagent, arguments: { prompt: hands on } }
+      - { id: c2, name: run_subagent, arguments: { prompt: fails } }
+  - { text: done }
 ---
 kind: Telo.Sequence
 metadata: { name: theStreamCountsItsTree }
 steps:
   - name: run
-    invoke: { kind: Ai.AgentStream, model: !ref streamed, subagents: { model: !ref billed } }
+    invoke: { kind: Ai.AgentStream, model: !ref streamed, maxParallelTools: 1, subagents: { model: !ref billed }, toolProviders: [{ provider: !ref tools }] }
     inputs: { prompt: go }
   - { name: parts, invoke: { kind: Stream.Collect }, inputs: { input: !cel "steps.run.result.output" } }
+  - { name: calls, value: !cel "steps.parts.result.items.map(p, p.type == 'subagent-part' ? p.subagentPart : p).filter(p, p.type == 'step-finish')" }
   - name: check
     invoke: !ref Assert.equals
     inputs:
-      actual: !cel "steps.parts.result.items.filter(p, p.type in ['step-finish', 'finish']).map(p, p.usage.totalTokens)"
-      expected: [2, 2, 37]
+      actual:
+        own: !cel "steps.parts.result.items.filter(p, p.type == 'step-finish').map(p, p.usage.totalTokens)"
+        everyCall: !cel "steps.calls.result.map(p, p.usage.totalTokens)"
+        subagents: !cel "steps.parts.result.items.filter(p, p.type == 'subagent-part' && p.subagentPart.type == 'finish').map(p, p.subagentPart.usage.totalTokens)"
+        finish: !cel "steps.parts.result.items.filter(p, p.type == 'finish').map(p, p.usage)"
+      # A run's `finish` sums the calls of its own tree: the deepest one's, then its starter's.
+      expected:
+        own: [2, 2]
+        everyCall: [2, 11, 11, 11, 11, 2]
+        subagents: [11, 33]
+        finish: [{ promptTokens: 42, completionTokens: 6, totalTokens: 48, reasoningTokens: 4, unit: tokens, total: 48 }]

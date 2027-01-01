@@ -1,0 +1,38 @@
+# The own tools of a library's subagent are its importer's to supply, so their names
+# are held to when it first starts: `correct` runs, `misspelled` ends the run.
+kind: Telo.Application
+metadata: { name: SubagentsOwnSupplied, version: 1.0.0 }
+imports: { Ai: ../../.., AiEcho: ../ai-echo.yaml, Supplied: { source: ../supplied-agents, resources: { tools: !ref files } } }
+targets: [!ref firstRun]
+---
+kind: Ai.Tools
+metadata: { name: files }
+tools:
+  - { name: read, tool: { kind: Telo.Value, value: text }, parameters: { type: object } }
+  - { name: wipe, tool: { kind: Telo.Value, value: gone }, parameters: { type: object } }
+---
+kind: AiEcho.EchoModel
+metadata: { name: model }
+scripts:
+  go:
+    - { text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: keep it, subagent_type: correct } }] }
+    - { text: "", toolCalls: [{ id: c2, name: run_subagent, arguments: { prompt: never, subagent_type: misspelled } }] }
+---
+kind: Telo.Sequence
+metadata: { name: firstRun }
+steps:
+  - name: attempt
+    try:
+      - name: run
+        invoke:
+          kind: Ai.Agent
+          model: !ref model
+          subagents:
+            types:
+              correct: { subagent: !ref Supplied.keeper, tools: { exclude: [wipe] } }
+              misspelled: { subagent: !ref Supplied.keeper, tools: { exclude: [wpie] } }
+        inputs: { prompt: go }
+    catch:
+      - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref model } }
+      - name: report
+        throw: { code: REFUSED, message: !cel "error.message + ' Offered: ' + steps.asked.result.requests.filter(r, r.prompt == 'keep it').map(r, r.tools.join(' ')).join(', ')" }

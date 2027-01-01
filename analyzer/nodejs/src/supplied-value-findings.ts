@@ -89,6 +89,8 @@ import {
   readValueSchemaLocations,
   valueSchemaSlotFields,
   valueSchemaSlots,
+  whereHolding,
+  type LocationCondition,
   type ValueSchemaMember,
   type ValueSchemaSlot,
 } from "./value-schema-slot.js";
@@ -110,6 +112,8 @@ interface InputTypedValue {
   readonly slot: ValueSchemaSlot;
   /** The member of the reached type its location names. */
   readonly member?: ValueSchemaMember;
+  /** What its location asks for a type under. */
+  readonly when?: readonly LocationCondition[];
   /** The input its location stops at, and what is left to read past it. */
   readonly crossing: InputCrossing;
   /** The import each library between its own and the reader was entered
@@ -541,13 +545,14 @@ function crossingValues(
   manifest: ResourceManifest,
   slot: ValueSchemaSlot,
   scope: ProjectionScope,
-): Pick<InputTypedValue, "subject" | "slot" | "member" | "crossing" | "named">[] {
+): Pick<InputTypedValue, "subject" | "slot" | "member" | "when" | "crossing" | "named">[] {
   const crossed = (readValueSchemaLocations(slot.from) ?? []).flatMap((location) =>
     "invalid" in location
       ? []
       : inputCrossingsAt(manifest as Record<string, any>, location.segments, scope).map((crossing) => ({
           crossing,
           ...(location.member ? { member: location.member } : {}),
+          ...(location.when ? { when: location.when } : {}),
         })),
   );
   if (crossed.length === 0) return [];
@@ -632,9 +637,11 @@ function supplies<V>(
       const meaningOf = (key: string) =>
         importMeaning(library.dimensions.get(key)!, library.inputs, manifest, (block) => union.projectBy(written[block], read).value, keys);
       if (value.condition !== TRUE && !read.holds(library.space.translate(value.condition, space, meaningOf))) return [];
-      const { values: reached, crossings } = suppliedValuesAt(manifest, value.crossing, settled.host.scope);
-      if (reached.length === 0 && crossings.length === 0) return [];
+      const { values, crossings } = suppliedValuesAt(manifest, value.crossing, settled.host.scope);
       const trail = new Map(value.trail).set(resolvedModule, manifest);
+      const asking = whereHolding(value.subject as Record<string, any>, value.when, values, settled.host, trail);
+      const reached = asking ? values.filter((found) => asking.has(found)) : values;
+      if (reached.length === 0 && crossings.length === 0) return [];
       return render({ value, reached, crossings, entry: manifest, trail, importer: settled });
     }),
   );

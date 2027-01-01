@@ -44,12 +44,13 @@ Following a turn's events and stopping it are addressed by the turn's id alone, 
 | `GET /conversations` | `Chat.ListConversations` | 200 `ConversationPage` |
 | `GET /conversations/{id}` | `Chat.ReadConversation` | 200 `ConversationSummary`, with `tasks` |
 | `GET /conversations/{id}/entries` | `Chat.ConversationEntries` | 200 `EntryPage` |
+| `GET /conversations/{id}/subagent-runs/{runId}/entries` | `Chat.SubagentEntries` | 200 `EntryPage` |
 | `PATCH /conversations/{id}` | `Chat.UpdateConversation` | 200 `ConversationSummary` |
 | `DELETE /conversations/{id}` | `Chat.DeleteConversation` | 204 |
 | `POST /attachments` | `Chat.PutAttachment` | 200 `Attachment` — `{ id, mediaType, size }` |
 | `GET /conversations/{id}/attachments/{attachmentId}` | `Chat.GetAttachment` | 200 the bytes |
 
-`GET /conversations` speaks the collection contract against `Conversation.conversations`: `title.contains`, `archived`, `sort` (`updatedAt` or `-updatedAt`, the default), `limit` (1–100, 25 when absent) and `cursor`, answering `{ rows, total, next }`. Any other query parameter, an unlisted sort and a `limit` outside 1–100 are a 400 with their issue under `/query` (`/query/title.eq`, `/query/sort`, `/query/limit`); `q` is retired. The entries route takes `through`, `limit` and `cursor`. The request bodies of `POST /turns` and `PATCH /conversations/{id}` are declared on their routes, so a body the contract refuses is answered by the route itself, with its issues under `/body` (`/body/message` for a message beside approvals).
+`GET /conversations` speaks the collection contract against `Conversation.conversations`: `title.contains`, `archived`, `sort` (`updatedAt` or `-updatedAt`, the default), `limit` (1–100, 25 when absent) and `cursor`, answering `{ rows, total, next }`. Any other query parameter, an unlisted sort and a `limit` outside 1–100 are a 400 with their issue under `/query` (`/query/title.eq`, `/query/sort`, `/query/limit`); `q` is retired. The entries route takes `through`, `limit` and `cursor`, and a run's entries `limit` and `cursor`. The request bodies of `POST /turns` and `PATCH /conversations/{id}` are declared on their routes, so a body the contract refuses is answered by the route itself, with its issues under `/body` (`/body/message` for a message beside approvals).
 
 Every route is served whether or not the spec lists an operation: the spec lists only `branch` and `cancel`, and a client reads it to know whether to offer them.
 
@@ -117,7 +118,7 @@ Every failure is an `application/problem+json` document with `status`, `code`, `
 | `ERR_INPUT_INVALID` | 400, issues under `/body`, `/headers` or `/query` |
 | `ERR_MULTIPART_PART_MISSING` | 400, a `required` issue at `/body/<part>` |
 | `ERR_CONVERSATION_CURSOR_INVALID`, `ERR_MULTIPART_MALFORMED`, `ERR_MULTIPART_LIMIT_EXCEEDED` | 400 |
-| `ERR_CONVERSATION_NOT_FOUND`, `ERR_CONVERSATION_ENTRY_NOT_FOUND`, `ERR_CONVERSATION_TURN_NOT_FOUND`, `ERR_CONVERSATION_ATTACHMENT_NOT_FOUND`, `ERR_CONVERSATION_TASK_NOT_FOUND` | 404 |
+| `ERR_CONVERSATION_NOT_FOUND`, `ERR_CONVERSATION_ENTRY_NOT_FOUND`, `ERR_CONVERSATION_TURN_NOT_FOUND`, `ERR_CONVERSATION_ATTACHMENT_NOT_FOUND`, `ERR_CONVERSATION_TASK_NOT_FOUND`, `ERR_CONVERSATION_SUBAGENT_RUN_NOT_FOUND` | 404 |
 | `ERR_CONVERSATION_TURN_RUNNING`, `ERR_CONVERSATION_CONFLICT` | 409 |
 | `ERR_IDEMPOTENCY_KEY_CONFLICT` | 422 |
 | `ERR_CONVERSATION_UNAVAILABLE` | 503 |

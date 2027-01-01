@@ -392,6 +392,11 @@ fn hole() -> CelValue {
     CelValue::Host(CelHostValue::named(HOLE, Arc::new(())).expect("no value type's name"))
 }
 
+/// Whether `value` is a list position holding nothing.
+pub(crate) fn is_hole(value: &CelValue) -> bool {
+    matches!(value, CelValue::Host(host) if host.type_name() == Some(HOLE))
+}
+
 /// Whether a CEL value is an instance value a view presents opaque.
 pub fn is_schema_instance_value(value: &CelValue) -> bool {
     matches!(

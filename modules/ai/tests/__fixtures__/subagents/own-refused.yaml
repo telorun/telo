@@ -1,0 +1,88 @@
+# What `telo check` refuses of a subagent's own tools, arguments and facts: at the
+# subagent where it can check itself, at the agent listing it otherwise.
+kind: Telo.Application
+metadata: { name: SubagentsOwnRefused, version: 1.0.0 }
+imports: { Ai: ../../.., AiEcho: ../ai-echo.yaml, Notes: ../note-agents }
+---
+kind: Ai.Tools
+metadata: { name: shared }
+tools: [{ name: read, tool: { kind: Telo.Value, value: text }, parameters: { type: object } }]
+---
+kind: Ai.Tools
+metadata: { name: ownFiles }
+tools:
+  - { name: read, tool: { kind: Telo.Value, value: text }, parameters: { type: object } }
+  - name: write
+    tool: { kind: Telo.Value, value: text }
+    parameters: { type: object, additionalProperties: false, required: [path], properties: { path: { type: string } } }
+---
+kind: Ai.Subagent
+metadata: { name: builder }
+description: Builds.
+toolProviders: [{ provider: !ref ownFiles }]
+---
+# The last three settle the shared name, so none is refused.
+kind: Ai.Agent
+metadata: { name: shares }
+model: { kind: AiEcho.EchoModel }
+toolProviders: [{ provider: !ref shared }]
+subagents:
+  types:
+    both: { subagent: !ref builder }
+    named: { subagent: !ref builder, tools: { include: [read, write] } }
+    misnamed: { subagent: !ref builder, tools: { include: [write], exclude: [wipe] } }
+    write: { subagent: { kind: Ai.Subagent, description: Writes., parameters: { type: object } } }
+    read: { subagent: { kind: Ai.Subagent, description: Reads., parameters: { type: object } } }
+    withheldHere: { subagent: !ref builder, tools: { exclude: [read] } }
+    withheldByItself: { subagent: { kind: Ai.Subagent, description: Builds., tools: { exclude: [read] }, toolProviders: [{ provider: !ref ownFiles }] }, tools: { include: [read] } }
+    prefixed: { subagent: { kind: Ai.Subagent, description: Builds., toolProviders: [{ provider: !ref ownFiles, prefix: own_ }] } }
+---
+kind: Ai.AgentStream
+metadata: { name: sharesStream }
+model: { kind: AiEcho.EchoModelStream }
+toolProviders: [{ provider: !ref shared }]
+subagents: { types: { both: { subagent: !ref builder } } }
+---
+# Two library subagents over one provider the library keeps to itself, whose name the
+# application's `shared` has too.
+kind: Ai.Agent
+metadata: { name: library }
+model: { kind: AiEcho.EchoModel }
+toolProviders: [{ provider: !ref shared }]
+subagents:
+  types:
+    keeper: { subagent: !ref Notes.projectKeeper, tools: { exclude: [read_project] } }
+    reader: { subagent: !ref Notes.projectReader, tools: { exclude: [read_projects] } }
+---
+kind: Telo.Sequence
+metadata: { name: calls }
+steps:
+  - { name: without, invoke: !ref library, inputs: { prompt: go } }
+  - { name: with, invoke: !ref library, inputs: { prompt: go, context: { project: p1 } } }
+---
+kind: Ai.Subagent
+metadata: { name: misread }
+description: Reads what nobody declared.
+parameters: { type: object, required: [brief], properties: { brief: { type: string } } }
+prompt: !interpolate "${{ arguments.brief }} ${{ arguments.breif }}"
+guard: { invoke: { kind: Telo.Value, value: ok }, inputs: { asked: !cel "arguments.prompt", who: !cel "context.user" } }
+result: !cel "result.summary"
+---
+kind: Ai.Subagent
+metadata: { name: untyped }
+description: Reads the prompt it is started with.
+prompt: !interpolate "Task: ${{ arguments.prompt }}"
+---
+kind: Ai.Subagent
+metadata: { name: miswired }
+description: Names tools it does not have.
+toolProviders:
+  - { provider: !ref ownFiles, approval: { include: [wipe] } }
+  - { provider: !ref shared }
+  - { provider: !ref ownFiles, prefix: a_, exclude: [write], approval: { include: [write] } }
+  - { provider: { kind: Ai.Tools, tools: [{ name: run_subagent, tool: { kind: Telo.Value, value: x }, parameters: { type: object } }] } }
+textTools:
+  - { tags: [a, b], tool: wipe, arguments: {} }
+  - { tags: [b], tool: write, arguments: { path: x, mode: y } }
+  - { tags: [c], tool: write, arguments: {} }
+types: { write: { subagent: { kind: Ai.Subagent, description: Writes., parameters: { type: object } } } }

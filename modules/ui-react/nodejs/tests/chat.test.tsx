@@ -2914,3 +2914,209 @@ describe("a send nobody can be named for", () => {
     await eventually(() => expect(textarea(r).value).toBe("Hi"));
   });
 });
+
+describe("subagents", () => {
+  const run = { id: "run_1", name: "build_page", toolCallId: "call_1" };
+  const statuses = (scope: Element | Rendered) =>
+    [...("container" in scope ? scope.container : scope).querySelectorAll('[data-telo-part="chat-tool"]')].map((each) => each.getAttribute("data-status"));
+  const nameOf = (card: Element) => card.querySelector('[data-telo-part="chat-tool-name"]')?.textContent;
+  const card = (r: Rendered, name: string) => r.parts("chat-tool").find((each) => nameOf(each) === `Tool: ${name}`) as HTMLElement;
+  const stepsOf = (of: Element) => of.querySelector(':scope > [data-telo-part="chat-tool-detail"] > [data-telo-part="chat-tool-steps"]') as HTMLElement;
+  const toggle = (r: Rendered, of: Element) => r.click(of.querySelector(':scope > [data-telo-part="chat-tool-header"] > [data-telo-part="chat-tool-toggle"]') as Element);
+  const step = (id: string, parent: string | null, extra: Record<string, unknown>) => entry(id, parent, "assistant", "", { parts: [], ...extra });
+  /** The run's steps as the endpoint pages them, newest first: a call, its failed answer, and a call left unanswered. */
+  const written = [
+    step("s1", null, { toolCalls: [{ id: "call_1", name: "write_file", arguments: { path: "index.html" } }] }),
+    step("s2", "s1", { toolResults: [{ id: "call_1", result: "Error: the disk is full.", isError: true }] }),
+    step("s3", "s2", { toolCalls: [{ id: "call_2", name: "list_files", arguments: {} }] }),
+  ];
+  const stepPage = (call: Call) =>
+    call.search.includes("cursor=p2") ? json({ rows: [written[0]], total: 3, next: null }) : json({ rows: [written[2], written[1]], total: 3, next: "p2" });
+  const stepsPath = "/conversations/c1/subagent-runs/run_1/entries";
+
+  it("opens a running subagent's card on the steps as they arrive, runs apart and nested, then folds it and reads the stored steps when opened; stopped, it reads interrupted", async () => {
+    const turn = tail();
+    let ended = false;
+    let failing = true;
+    const asked = entry("e1", null, "user", "Build it");
+    const stored = step("e2", "e1", { toolCalls: [{ id: "call_1", name: "build_page", arguments: { page: "index.html" }, subagentRun: run }] });
+    const { r, calls } = await show(chat({ operations: ["cancel"] }), (call) => {
+      if (call.method === "POST" && call.path === "/turns") return json({ conversation: "c1", turn: "t0" });
+      if (call.path.endsWith("/cancel")) return new Response(null, { status: 204 });
+      if (call.path.endsWith("/events")) return turn.response();
+      if (call.path === "/conversations/c1") return json(conversation("c1", "One", !ended));
+      if (call.path === "/conversations/c1/entries") return page(ended ? [asked, stored] : [asked]);
+      if (call.path === stepsPath) return failing ? json({ status: 500, code: "ERR_STORE", detail: "The store is down." }, 500) : stepPage(call);
+      return undefined;
+    });
+    await say(r, "Build it");
+    let frame = 0;
+    const push = (type: string, data: Record<string, unknown>) => act(async () => turn.push(String(++frame), type, data));
+    const inRun = (subagentRunId: string, event: Record<string, unknown>) => push("subagent-event", { subagentRunId, event });
+    await push("tool-call", { id: "call_1", name: "build_page", arguments: { page: "index.html" } });
+    await push("tool-call", { id: "call_2", name: "review_site", arguments: {} });
+    await push("subagent-start", { subagentRun: run });
+    await push("subagent-start", { subagentRun: { id: "run_2", name: "review_site", toolCallId: "call_2" } });
+    // Both runs call an id the reply also uses, and the first starts a run of its own with it.
+    await inRun("run_1", { type: "text-delta", text: "Writing the page." });
+    await inRun("run_1", { type: "tool-call", id: "call_1", name: "date_checker", arguments: {} });
+    await inRun("run_2", { type: "tool-call", id: "call_1", name: "read_file", arguments: {} });
+    await push("subagent-start", { subagentRun: { id: "run_3", name: "date_checker", toolCallId: "call_1", parentId: "run_1" } });
+    await inRun("run_3", { type: "tool-call", id: "call_1", name: "today", arguments: {} });
+    await inRun("run_2", { type: "tool-result", id: "call_1", result: "<title>", isError: false });
+
+    await eventually(() => expect(card(r, "today")).toBeTruthy());
+    const build = () => card(r, "build_page");
+    expect(build().getAttribute("data-status")).toBe("running");
+    expect(stepsOf(build()).textContent).toContain("Writing the page.");
+    expect([...stepsOf(build()).querySelectorAll('[data-telo-part="chat-tool-name"]')].map((each) => each.textContent)).toEqual(["Tool: date_checker", "Tool: today"]);
+    expect(stepsOf(card(r, "date_checker")).contains(card(r, "today"))).toBe(true);
+    expect([...stepsOf(card(r, "review_site")).querySelectorAll('[data-telo-part="chat-tool-name"]')].map((each) => each.textContent)).toEqual(["Tool: read_file"]);
+    expect(statuses(stepsOf(card(r, "review_site")))).toEqual(["done"]);
+
+    // A later result of the same call replaces the earlier one, as a background tool's end does.
+    await inRun("run_2", { type: "tool-result", id: "call_1", result: "Error: gone.", isError: true });
+    await eventually(() => expect(statuses(stepsOf(card(r, "review_site")))).toEqual(["failed"]));
+    // Answered, a card folds unless the person chose otherwise; one they closed stays closed.
+    await push("tool-result", { id: "call_2", result: "green" });
+    await eventually(() => expect(stepsOf(card(r, "review_site"))).toBeNull());
+    await toggle(r, build());
+    expect(stepsOf(build())).toBeNull();
+    await inRun("run_1", { type: "text-delta", text: " More." });
+    expect(stepsOf(build())).toBeNull();
+
+    await r.click(r.container.querySelector('[data-telo-part="command"][data-command="chat.stop"]') ?? r.part("chat-stop"));
+    ended = true;
+    await push("turn-end", { reason: "cancelled" });
+    await act(async () => turn.close());
+    await eventually(() => expect(statuses(r)).toEqual(["interrupted"]));
+    expect(r.part("chat-tool-status").textContent).toBe("Interrupted");
+    expect(calls.some((call) => call.path === stepsPath)).toBe(false);
+
+    // The choice made on the live card holds on the stored one: closed until opened again.
+    expect(r.parts("chat-tool-detail")).toEqual([]);
+    await toggle(r, build());
+    await eventually(() => expect(stepsOf(build()).textContent).toContain("The store is down."));
+    expect(build().textContent).toContain("index.html");
+    failing = false;
+    await r.click(stepsOf(build()).querySelector('[data-telo-part="chat-retry"]') as Element);
+    await eventually(() => expect(stepsOf(build()).querySelectorAll('[data-telo-part="chat-tool"]')).toHaveLength(2));
+    expect([...stepsOf(build()).querySelectorAll('[data-telo-part="chat-tool-name"]')].map((each) => each.textContent)).toEqual(["Tool: write_file", "Tool: list_files"]);
+    expect(statuses(stepsOf(build()))).toEqual(["failed", "interrupted"]);
+
+    // A stopped run's last step may reach the store late, so opening the card again reads the steps again.
+    const reads = calls.filter((call) => call.path === stepsPath).length;
+    await toggle(r, build());
+    await toggle(r, build());
+    await eventually(() => expect(calls.filter((call) => call.path === stepsPath).length).toBeGreaterThan(reads));
+  });
+
+  it("leaves an interrupted card folded, its steps unread, while a new turn has sent nothing", async () => {
+    const turn = tail();
+    const stored = step("e2", "e1", { toolCalls: [{ id: "call_1", name: "build_page", arguments: {}, subagentRun: run }] });
+    const { r, calls } = await show(chat({ operations: [] }), (call) => {
+      if (call.method === "POST") return json({ conversation: "c1", turn: "t1" });
+      if (call.path.endsWith("/events")) return turn.response();
+      if (call.path === "/conversations/c1") return json(conversation("c1", "One"));
+      if (call.path === "/conversations/c1/entries") return page([entry("e1", null, "user", "Build it"), stored]);
+      if (call.path === stepsPath) return stepPage(call);
+      return undefined;
+    });
+    await go(r, "c1");
+    await eventually(() => expect(statuses(r)).toEqual(["interrupted"]));
+    await say(r, "Again");
+    await eventually(() => expect(statuses(r)).toEqual(["running"]));
+    expect(r.parts("chat-tool-detail")).toEqual([]);
+    expect(calls.some((call) => call.path === stepsPath)).toBe(false);
+  });
+
+  it("does not open a stored step because one stood open at its place among the live ones", async () => {
+    const turn = tail();
+    let ended = false;
+    const asked = entry("e1", null, "user", "Build it");
+    const answered = [
+      step("e2", "e1", { toolCalls: [{ id: "call_1", name: "build_page", arguments: {}, subagentRun: run }] }),
+      step("e3", "e2", { toolResults: [{ id: "call_1", result: "built" }] }),
+    ];
+    const { r } = await show(chat({ operations: [] }), (call) => {
+      if (call.method === "POST") return json({ conversation: "c1", turn: "t1" });
+      if (call.path.endsWith("/events")) return turn.response();
+      if (call.path === "/conversations/c1") return json(conversation("c1", "One", !ended, "t1"));
+      if (call.path === "/conversations/c1/entries") return page(ended ? [asked, ...answered] : [asked]);
+      if (call.path === stepsPath) return stepPage(call);
+      return undefined;
+    });
+    await say(r, "Build it");
+    let frame = 0;
+    const push = (type: string, data: Record<string, unknown>) => act(async () => turn.push(String(++frame), type, data));
+    const inRun = (event: Record<string, unknown>) => push("subagent-event", { subagentRunId: run.id, event });
+    await push("tool-call", { id: "call_1", name: "build_page", arguments: {} });
+    await push("subagent-start", { subagentRun: run });
+    // Reasoning is only live, so this call stands second here and first among the stored steps.
+    await inRun({ type: "reasoning-delta", text: "Planning." });
+    await inRun({ type: "tool-call", id: "call_1", name: "write_file", arguments: {} });
+    await eventually(() => expect(card(r, "write_file")).toBeTruthy());
+    await toggle(r, card(r, "write_file"));
+    ended = true;
+    await push("tool-result", { id: "call_1", result: "built" });
+    await push("turn-end", { reason: "stop" });
+    await act(async () => turn.close());
+    await eventually(() => expect(statuses(r)).toEqual(["done"]));
+    await toggle(r, card(r, "build_page"));
+    await eventually(() => expect(card(r, "list_files")).toBeTruthy());
+    expect(r.parts("chat-tool-detail")).toHaveLength(1);
+  });
+
+  it("joins each result to the nearest call before it, reads a queued call as waiting, and regenerates the person's own message after text calls", async () => {
+    const call = (extra: Record<string, unknown> = {}) => ({ id: "block_1", name: "write_notes", arguments: { path: "a.md" }, ...extra });
+    const entries = [
+      entry("e1", null, "user", "Note it"),
+      step("e2", "e1", { toolCalls: [call()] }),
+      step("e3", "e2", { toolResults: [{ id: "block_1", result: "Error: the disk is full.", isError: true }] }),
+      step("e4", "e3", { toolCalls: [call({ approval: { id: "apr_1", decision: null } }), { id: "block_2", name: "delete_note", arguments: {} }] }),
+    ];
+    const resumed = tail();
+    let posts = 0;
+    const { r, calls } = await show(chat({ operations: ["branch"] }), (asked) => {
+      if (asked.method === "POST") return json({ conversation: "c1", turn: `t${++posts}` });
+      if (asked.path === "/conversations/c1") return json(conversation("c1", "One"));
+      if (asked.path === "/conversations/c1/entries") return page(entries);
+      if (asked.path === "/turns/t1/events") return resumed.response();
+      if (asked.path.endsWith("/events")) return stream(["1", "turn-end", { reason: "stop" }]);
+      return undefined;
+    });
+    await go(r, "c1");
+    await eventually(() => expect(statuses(r)).toEqual(["failed", "running", "running"]));
+    expect(r.parts("chat-approval-title").map((each) => each.textContent)).toEqual(["Approval needed to run write_notes"]);
+    expect(r.part("chat-approval").textContent).toContain("a.md");
+    expect(r.parts("chat-message").map((each) => each.getAttribute("data-role"))).toEqual(["user", "assistant"]);
+    // Approved, the queued calls are answered on the latest entry holding their id, not on the first.
+    await r.click(r.part("chat-approve"));
+    await act(async () => resumed.push("1", "tool-result", { id: "block_1", result: "Written." }));
+    await eventually(() => expect(statuses(r)).toEqual(["failed", "done", "running"]));
+    await act(async () => {
+      resumed.push("2", "turn-end", { reason: "stop" });
+      resumed.close();
+    });
+    await eventually(() => expect(r.parts("chat-regenerate")).toHaveLength(1));
+    await r.click(r.part("chat-regenerate"));
+    expect(calls.filter((each) => each.method === "POST").at(-1)?.body).toEqual({ conversation: "c1", parent: null, message: "Note it", attachments: [] });
+  });
+
+  it("starts a new live card for a call whose id already has a result", async () => {
+    const turn = tail();
+    const { r } = await show(chat({ operations: [] }), (call) => {
+      if (call.method === "POST") return json({ conversation: "c1", turn: "t1" });
+      if (call.path.endsWith("/events")) return turn.response();
+      if (call.path === "/conversations/c1") return json(conversation("c1", "One", true, "t1"));
+      return undefined;
+    });
+    await say(r, "Note it twice");
+    await act(async () => {
+      turn.push("1", "tool-call", { id: "block_1", name: "write_notes", arguments: {} });
+      turn.push("2", "tool-result", { id: "block_1", result: "Denied: no." });
+      turn.push("3", "tool-call", { id: "block_1", name: "write_notes", arguments: {} });
+    });
+    await eventually(() => expect(statuses(r)).toEqual(["done", "running"]));
+  });
+});

@@ -1,0 +1,4 @@
+units:
+  modules/record-stream: Fixed
+body: The documentation says a forwarded `Ai.AgentStream` carries subagent work and
+  provider state, and points to how to drop them before a browser.

@@ -41,8 +41,36 @@ steps:
       parent: null
       turn: trn_1
       message: { role: assistant, content: "", toolCalls: [{ id: call_1, name: research, arguments: {} }] }
-  # Versions 4 and 5 add the tasks table, the owner columns and their index, so
-  # dropping them leaves a version 3 database.
+  # Version 6 adds the two subagent tables, so dropping them leaves version 5.
+  - name: claimFirst
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: "UPDATE ai_conversation_conversations SET owner_subject = 'eve'" }
+  - name: dropRuns
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: "DROP TABLE ai_conversation_subagent_runs, ai_conversation_subagent_entries" }
+  - name: recordVersion5
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: UPDATE ai_conversation_schema SET version = 5 WHERE id = 1 }
+  - name: from5
+    invoke: !ref readUpgraded
+    inputs: { conversation: !cel "steps.created.result.id" }
+  # Version 5 added the owner columns and their index.
+  - name: dropRunsAgain
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: "DROP TABLE ai_conversation_subagent_runs, ai_conversation_subagent_entries" }
+  - name: dropColumns
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: "ALTER TABLE ai_conversation_conversations DROP COLUMN owner_issuer, DROP COLUMN owner_subject" }
+  - name: recordVersion4
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: UPDATE ai_conversation_schema SET version = 4 WHERE id = 1 }
+  - name: from4
+    invoke: !ref readUpgraded
+    inputs: { conversation: !cel "steps.created.result.id" }
+  # Version 4 added the tasks table, so without it too this is version 3.
+  - name: dropRunsLast
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: "DROP TABLE ai_conversation_subagent_runs, ai_conversation_subagent_entries" }
   - name: dropOwners
     invoke: { kind: Sql.Command, connection: !ref db }
     inputs: { sql: "ALTER TABLE ai_conversation_conversations DROP COLUMN owner_issuer, DROP COLUMN owner_subject" }
@@ -82,11 +110,36 @@ steps:
         - !cel "steps.upgraded.result.pending.result.tasks.map(t, [t.id, t.state])"
         - !cel "steps.upgraded.result.secondCode.result"
         - !cel "[steps.unowned.result.total, steps.moved.result.count, steps.claimed.result.total]"
-      expected: [5, true, [[tsk_0000000000000000000001, running]], ERR_CONVERSATION_CONFLICT, [1, 1, 1]]
+        - !cel "[steps.from5.result.header.result.owner, steps.from4.result.header.result.owner]"
+        - !cel "[steps.upgraded.result.work.result.total, size(steps.upgraded.result.work.result.rows)]"
+      expected:
+        - 6
+        - true
+        - [[tsk_0000000000000000000001, running]]
+        - ERR_CONVERSATION_CONFLICT
+        - [1, 1, 1]
+        - [{ issuer: null, subject: eve }, null]
+        - [1, 1]
 ---
 kind: AiConversationSql.List
 metadata: { name: listUnowned }
 store: !ref store
+---
+# Each run starts a store over the tables as they are then, which upgrades them.
+kind: Telo.Sequence
+metadata: { name: readUpgraded }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [conversation], properties: { conversation: { type: string } } }
+with:
+  - kind: AiConversationSql.Store
+    metadata: { name: reopened }
+    connection: !ref db
+  - { kind: AiConversationSql.Read, metadata: { name: read }, store: !ref reopened }
+steps:
+  - name: header
+    invoke: !ref read
+    inputs: { conversation: !cel "inputs.conversation" }
 ---
 # A second store over the same tables, started only once they are back at version 3.
 kind: Telo.Sequence
@@ -105,6 +158,8 @@ with:
   - { kind: AiConversationSql.Entries, metadata: { name: entries }, store: !ref restarted }
   - { kind: AiConversationSql.CreateTask, metadata: { name: createTask }, store: !ref restarted }
   - { kind: AiConversationSql.PendingTasks, metadata: { name: pendingTasks }, store: !ref restarted }
+  - { kind: AiConversationSql.AppendSubagentEntry, metadata: { name: appendStep }, store: !ref restarted }
+  - { kind: AiConversationSql.SubagentEntries, metadata: { name: steps }, store: !ref restarted }
 steps:
   - name: branch
     invoke: !ref entries
@@ -123,3 +178,14 @@ steps:
   - name: pending
     invoke: !ref pendingTasks
     inputs: { conversation: !cel "inputs.conversation" }
+  - name: stored
+    invoke: !ref appendStep
+    inputs:
+      conversation: !cel "inputs.conversation"
+      turn: trn_1
+      run: { id: run_0000000000000000000001, name: research, toolCallId: call_1 }
+      entry: !cel "inputs.entry"
+      message: { role: assistant, content: Found. }
+  - name: work
+    invoke: !ref steps
+    inputs: { conversation: !cel "inputs.conversation", id: run_0000000000000000000001 }

@@ -11,7 +11,7 @@ metadata:
     input, extended thinking that survives a tool loop, and prompt caching at
     declared breakpoints with a five-minute or one-hour lifetime. The API key and
     base URL live on a configurable HTTP client.
-requires: { telo: ">=0.151.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.114.0" }
     reason: "Declared by hand: 0.114.0 is the release this module was first checked against, and measurement cannot confirm an older one runs it."
@@ -257,9 +257,9 @@ throws:
           mediaType: { type: string, description: "The part's media type, when it has one." }
     ERR_MODEL_TOOL_ARGUMENTS_INVALID:
       description: >-
-        The model asked for a tool with arguments that are not a JSON object.
-        Raised rather than passed on as empty arguments, which would run the tool
-        with a different request than the model made. Worth trying again.
+        A tool call whose arguments are not a JSON object was refused. This kind
+        reports such a call with `argumentsError` in place of `arguments` and
+        does not raise it.
       data:
         type: object
         required: [tool]
@@ -510,10 +510,9 @@ throws:
           mediaType: { type: string, description: "The part's media type, when it has one." }
     ERR_MODEL_TOOL_ARGUMENTS_INVALID:
       description: >-
-        The model asked for a tool with arguments that are not a JSON object, or
-        whose streamed text is not valid JSON once complete.
-        Raised rather than passed on as empty arguments, which would run the tool
-        with a different request than the model made. Worth trying again.
+        A tool call whose arguments are not a JSON object was refused. This kind
+        reports such a call with `argumentsError` in place of `arguments` and
+        does not raise it.
       data:
         type: object
         required: [tool]

@@ -16,6 +16,11 @@ replies:
 usage: { promptTokens: 4, completionTokens: 2, totalTokens: 6 }
 ---
 kind: AiEcho.EchoModel
+metadata: { name: fenced }
+replies:
+  - { text: "```json\n{\"name\":\"Acme\",\"price\":9.5,\"quantity\":3}\n```\n" }
+---
+kind: AiEcho.EchoModel
 metadata: { name: repairable }
 replies:
   - { text: '{"name":"Acme","price":"free"}' }
@@ -53,6 +58,12 @@ kind: Ai.StructuredOutput
 metadata: { name: fromValid }
 model: !ref valid
 schema: !ref Product
+---
+kind: Ai.StructuredOutput
+metadata: { name: fromFenced }
+model: !ref fenced
+schema: !ref Product
+repairs: 0
 ---
 kind: Ai.StructuredOutput
 metadata: { name: fromRepairable }
@@ -94,6 +105,15 @@ steps:
         usage: { promptTokens: 4, completionTokens: 2, totalTokens: 6, unit: tokens, total: 6 }
         finishReason: stop
         attempts: 1
+    invoke: { kind: Assert.Equals }
+
+  - name: fencedAnswer
+    inputs: { prompt: extract }
+    invoke: !ref fromFenced
+  - name: assertFenced
+    inputs:
+      actual: !cel "steps.fencedAnswer.result.object"
+      expected: { name: Acme, price: 9.5, quantity: 3 }
     invoke: { kind: Assert.Equals }
 
   - name: repaired

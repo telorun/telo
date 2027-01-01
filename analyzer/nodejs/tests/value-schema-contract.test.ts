@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { AnalysisRegistry } from "../src/analysis-registry.js";
 import { StaticAnalyzer } from "../src/analyzer.js";
 import { collectModuleDocuments, flattenForAnalyzer } from "../src/flatten-for-analyzer.js";
+import { analyzeLoadedGraph } from "../src/graph-analysis.js";
 import { Loader } from "../src/manifest-loader.js";
 import type { AnalysisDiagnostic, ManifestSource } from "../src/types.js";
 import { resolveContractValueSchemas, type ValueSchemaHost } from "../src/value-schema-slot.js";
@@ -138,6 +139,40 @@ describe("x-telo-value-schema-from inside a contract", () => {
     ).toEqual([]);
   });
 
+  it("combines every type a `*` pointer reaches over a map's values, and an absent map asks for none", () => {
+    const mapped = {
+      ...CALLER,
+      metadata: { name: "Mapped", module: "test-fx" },
+      schema: {
+        type: "object",
+        properties: { named: { type: "object", additionalProperties: CALLER.schema.properties.readers.items } },
+      },
+      inputType: contextInput("/named/*/contextType"),
+    } as unknown as ResourceDefinition;
+    const missing = (body: Record<string, unknown>) =>
+      mismatches(
+        analyze(
+          [
+            app("turns", "Fx.Reader", { contextType: requires("turnId") }),
+            app("mapped", "Fx.Mapped", body),
+            call({ kind: "Fx.Mapped", name: "mapped" }, { context: { other: 1 } }),
+          ],
+          [READER, HOST, mapped],
+        ),
+      ).map((d) => /required property '(\w+)'/.exec(d.message)?.[1]);
+
+    expect(
+      missing({
+        named: {
+          "by-name": makeTaggedSentinel("ref", "turns"),
+          inline: { kind: "Fx.Reader", contextType: requires("sessionId") },
+          untyped: { kind: "Fx.Reader" },
+        },
+      }).sort(),
+    ).toEqual(["sessionId", "turnId"]);
+    expect(missing({})).toEqual([]);
+  });
+
   it("leaves the node unconstrained when the location reaches no type", () => {
     const caller = app("caller", "Fx.Caller", {
       readers: [makeTaggedSentinel("ref", "untyped")],
@@ -165,6 +200,133 @@ describe("x-telo-value-schema-from inside a contract", () => {
     expect(found.map((d) => d.data?.path)).toEqual([
       "inputType.schema.properties.context.x-telo-value-schema-from",
     ]);
+  });
+
+  it("takes `*` over an object declaring value schemas, never over one of fixed members", () => {
+    const over = (name: string, object: Record<string, unknown>) =>
+      ({
+        ...CALLER,
+        metadata: { name, module: "App" },
+        schema: { type: "object", properties: { readers: { type: "object", ...object } } },
+      }) as unknown as ResourceManifest;
+    const entry = { type: "object", properties: { contextType: TYPE_FIELD } };
+    const found = analyze([
+      over("Named", { additionalProperties: entry }),
+      over("Patterned", { additionalProperties: false, patternProperties: { "^x-": entry } }),
+      over("Fixed", { additionalProperties: false, properties: { first: entry } }),
+      over("Untyped", { additionalProperties: { type: "string" } }),
+      // The declaration itself is no map, whatever its root declares.
+      {
+        ...CALLER,
+        metadata: { name: "Rooted", module: "App" },
+        schema: { type: "object", patternProperties: { "^x-": entry } },
+        inputType: contextInput("/*/contextType"),
+      } as unknown as ResourceManifest,
+    ]).filter((d) => d.code === "VALUE_SCHEMA_FROM_INVALID");
+    expect(found.map((d) => d.data?.resource?.name).sort()).toEqual(["Fixed", "Rooted", "Untyped"]);
+  });
+
+  describe("a location asking under conditions", () => {
+    const LISTED = {
+      type: "object",
+      additionalProperties: {
+        type: "object",
+        properties: {
+          reader: { "x-telo-ref": { kind: "test-fx.Group", use: "dependency" } },
+          only: { type: "array", items: { type: "string" } },
+          open: { type: "boolean", default: true },
+        },
+      },
+    };
+    /** Names readers, each with a type of its own and readers below it. */
+    const group = (from: unknown, name = "Group") =>
+      ({
+        kind: "Telo.Definition",
+        metadata: { name, module: "test-fx" },
+        extends: "Telo.Operation",
+        schema: { type: "object", properties: { contextType: TYPE_FIELD, depth: { type: "integer" }, listed: LISTED } },
+        inputType: contextInput(from),
+      }) as unknown as ResourceDefinition;
+    const BELOW = "/listed/*/reader/listed/*/reader/contextType";
+    const asks = (key: string, listed?: Record<string, unknown>) => ({
+      kind: "Fx.Group",
+      contextType: requires(key),
+      ...(listed ? { listed } : {}),
+    });
+    /** What a call of a group holding `body` is refused for, under `when`. */
+    const refused = (when: unknown[], body: Record<string, unknown>) =>
+      mismatches(
+        analyze(
+          [
+            app("below", "Fx.Group", { contextType: requires("below") }),
+            app("group", "Fx.Group", body),
+            call({ kind: "Fx.Group", name: "group" }, { context: { other: 1 } }),
+          ],
+          [READER, HOST, group({ from: BELOW, when })],
+        ),
+      ).map((d) => d.message);
+    const missing = (member: string, ...places: string[]) =>
+      `Fx.Host/host: inputs at 'inputs.context' do not satisfy group's declared inputType: /context is missing required ` +
+      `property '${member}'. '${member}' is asked for at ${places.map((place) => `'${place}'`).join(", ")} of group.`;
+    const place = (...names: string[]) => `${names.map((name) => `listed.${name}.reader`).join(".")}.contextType`;
+    const below = { first: { reader: makeTaggedSentinel("ref", "below") } };
+
+    const DEEP = { at: "/depth", matches: { minimum: 2 }, absent: true };
+    const GRANTED = { at: "/listed/*/only", matches: { contains: { const: "start" } }, absent: true };
+
+    it("asks where every condition holds, naming each place asking", () => {
+      const listed = { one: { reader: asks("own", below) }, two: { reader: asks("own", below), only: ["start"] } };
+      const both = [missing("below", place("one", "first"), place("two", "first"))];
+      expect(refused([DEEP, GRANTED], { listed })).toEqual(both);
+      expect(refused([DEEP, GRANTED], { depth: 2, listed })).toEqual(both);
+      expect(refused([DEEP, GRANTED], { depth: 1, listed })).toEqual([]);
+    });
+
+    it("reads a shared `*` as the element the location stands on", () => {
+      const listed = { one: { reader: asks("own", below), only: ["read"] }, two: { reader: asks("own", below), only: ["start"] } };
+      expect(refused([GRANTED], { listed })).toEqual([missing("below", place("two", "first"))]);
+    });
+
+    it("reads a condition in what a reference on the way names", () => {
+      const granted = { at: "/listed/*/reader/listed/*/only", matches: { contains: { const: "start" } }, absent: false };
+      const at = (only: string[]) => ({ one: { reader: asks("own", { first: { ...below.first, only } }) } });
+      expect(refused([granted], { listed: at(["start"]) })).toEqual([missing("below", place("one", "first"))]);
+      expect(refused([granted], { listed: at(["read"]) })).toEqual([]);
+    });
+
+    it("reads the default its kind declares where the value is left out", () => {
+      const open = { at: "/listed/*/open", matches: { const: true }, absent: false };
+      const listed = { one: { reader: asks("own", below) }, two: { reader: asks("own", below), open: false } };
+      expect(refused([open], { listed })).toEqual([missing("below", place("one", "first"))]);
+    });
+
+    it("asks for nothing where a value not known yet leaves a condition open", () => {
+      const computed = makeTaggedSentinel("cel", "variables.depth");
+      const listed = (only?: unknown) => ({ one: { reader: asks("own", below), ...(only ? { only } : {}) } });
+      expect(refused([DEEP], { depth: computed, listed: listed() })).toEqual([]);
+      expect(refused([GRANTED], { listed: listed([computed]) })).toEqual([]);
+      // What is known decides beside it.
+      expect(refused([GRANTED], { listed: listed([computed, "start"]) })).toEqual([missing("below", place("one", "first"))]);
+    });
+
+    it("refuses a malformed `when`, and a condition reading nothing its kind declares", () => {
+      const problem = (when: unknown): string | undefined => {
+        const [found] = analyze([{ ...group({ from: BELOW, when }, "Judged"), metadata: { name: "Judged", module: "App" } } as unknown as ResourceManifest], [
+          READER,
+          group(BELOW),
+        ]).filter((d) => d.code === "VALUE_SCHEMA_FROM_INVALID");
+        return found?.message.replace(/^.*?x-telo-value-schema-from': /, "");
+      };
+      const at = (pointer: unknown) => [{ at: pointer, matches: {}, absent: true }];
+      expect(problem([DEEP, GRANTED])).toBeUndefined();
+      expect(problem([])).toBe("`when` is a list of at least one condition, each '{ at, matches, absent }'.");
+      expect(problem([{ at: "/depth" }])).toBe("`when[0]`: 'absent' must be true or false — whether a value missing at 'at' makes the condition hold.");
+      expect(problem(at("depth"))).toBe("`when[0]`: 'at' must be a JSON Pointer from the declaration's root ('/options/mode').");
+      expect(problem(at("/listed/*/reader/listed/first/only"))).toBeUndefined();
+      expect(problem(at("/listed/one/reader/listed/*/only"))).toContain("holds a '*' past the part it shares with `from`");
+      expect(problem(at("/dept"))).toContain("`when[0]`: 'at' (`/dept`) names a place its schema declares nothing at");
+      expect(problem([{ at: "/depth", matches: { type: "numeric" }, absent: true }])).toContain("must be a JSON Schema that compiles on its own");
+    });
   });
 
   it("refuses an unreachable location on a configuration slot too", () => {
@@ -814,6 +976,80 @@ outputs:
     expect(await analyzeEntry(SHAPES.replace("!ref Inner", "!ref Nowhere"))).toEqual([
       ["SCHEMA_VIOLATION", "outputs"],
     ]);
+  });
+});
+
+describe("a condition some configuration decides", () => {
+  const LIBRARY = `kind: Telo.Library
+metadata: { name: Groups }
+---
+kind: Telo.Definition
+metadata: { name: Group }
+extends: Telo.Operation
+controllers:
+  - pkg:telo/local/js?path=./nowhere.mjs#Never
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    properties:
+      context:
+        type: object
+        default: {}
+        x-telo-value-schema-from:
+          - from: /listed/*/reader/contextType
+            when:
+              - { at: /depth, matches: { minimum: 2 }, absent: false }
+              - { at: /listed/*/reader/only, matches: { contains: { const: start } }, absent: true }
+schema:
+  type: object
+  properties:
+    contextType: { x-telo-ref: { kind: Telo.Type, use: schema } }
+    depth: { type: integer }
+    only: { type: array, items: { type: string } }
+    listed:
+      type: object
+      additionalProperties: { type: object, properties: { reader: { x-telo-ref: { kind: Self.Group, use: dependency } } } }
+`;
+  const files = (depth: string, only: string): Record<string, string> => ({
+    "/groups.yaml": LIBRARY,
+    "/app.yaml": `kind: Telo.Application
+metadata: { name: App }
+imports: { Groups: /groups.yaml }
+variables:
+  deep: { env: DEEP, type: boolean, default: false }
+targets:
+  - invoke: !ref group
+    inputs: { context: { other: 1 } }
+---
+kind: Groups.Group
+metadata: { name: below }
+only: ${only}
+contextType: { kind: Telo.JsonSchema, schema: { type: object, required: [turnId], properties: { turnId: { type: string } } } }
+---
+kind: Groups.Group
+metadata: { name: group }
+depth: ${depth}
+listed: { first: { reader: !ref below } }
+`,
+  });
+  const chosen = (then: string, otherwise: string) => `!if { if: !cel "variables.deep", then: ${then}, else: ${otherwise} }`;
+
+  it("asks in the configurations it holds in, whether the value is the declaration's or a referenced one's", async () => {
+    const refused = async (depth: string, only: string) => {
+      const source: ManifestSource = {
+        supports: () => true,
+        read: async (url: string) => ({ text: files(depth, only)[url]!, source: url }),
+        resolveRelative: (_base: string, relative: string) => relative,
+      };
+      const graph = await new Loader([source]).loadGraph("/app.yaml", { desugarImports: true });
+      const { diagnostics } = await analyzeLoadedGraph(graph);
+      return diagnostics.filter((d) => d.severity === 1).map((d) => `${d.code} ${/\(when [^)]*\)$/.exec(d.message)?.[0] ?? ""}`);
+    };
+    const inOne = ["CONTRACT_INPUTS_MISMATCH (when variables.deep is true)"];
+    expect(await refused(chosen("2", "1"), "[start]")).toEqual(inOne);
+    expect(await refused("2", chosen("[start]", "[read]"))).toEqual(inOne);
+    expect(await refused("2", chosen("[start]", "[start, read]"))).toEqual(["CONTRACT_INPUTS_MISMATCH "]);
   });
 });
 

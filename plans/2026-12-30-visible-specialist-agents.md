@@ -1,5 +1,5 @@
 ---
-status: draft
+status: done
 priority: high
 depends-on: []
 packages: [modules/ai, modules/anthropic, modules/openai, modules/ai-chat, modules/ai-conversation, modules/ai-conversation-sql, modules/conversation, modules/ui, modules/ui-react, analyzer, docs, examples]
@@ -63,6 +63,11 @@ On `Ai.ToolCall`:
 
 - `argumentsError`: why a call has no `arguments`, a text. A call has exactly one of the two.
 
+Diagnostic codes of both agents, each a rule of its own:
+
+- `AI_SUBAGENT_CHILD_TOOL_COLLISION`: two or more levels down, a typed subagent or an own tool named like a tool its starter holds.
+- `AI_SUBAGENT_CHILD_OWN_TOOL_UNKNOWN`: two or more levels down, a selection naming no tool where own tools are involved.
+
 In the chat contract, `conversation`:
 
 - `subagent-start`: event, `{ subagentRun }`. A subagent's run began.
@@ -77,7 +82,7 @@ On `ai-chat`:
 
 - `Chat.Conversation.inputs`: what it passes its agent on each turn beside the messages: `{ context }`, the caller data the agent's tools and subagents read, CEL over `conversation` and `messages`.
 - `Chat.Conversation.showSubagentWork`: whether the browser is sent, and the store keeps, what subagents do (default `true`).
-- `Chat.SubagentEntries`: the operation behind the route, exported as every such operation is.
+- `Chat.SubagentEntries`: the operation behind the route, exported as every such operation is. It takes `{ conversation, id, owner, limit?, cursor? }`; `owner` is required and nullable, as on every operation that reads a conversation, and a run of another owner's conversation is `ERR_CONVERSATION_SUBAGENT_RUN_NOT_FOUND`.
 
 In the conversation store, `ai-conversation`:
 
@@ -104,7 +109,7 @@ The example:
 - `tools` on an entry of `types`: also selects among the subagent's own tools; its `include` no longer brings back a withheld tool whose name the subagent owns.
 - `run_subagent`'s description: says when a type has tools of its own.
 - `AI_SUBAGENT_TOOL_UNKNOWN`: a selection on an entry may also name the listed subagent's own tools.
-- `AI_SUBAGENT_CHILD_TOOL_UNKNOWN`: judges nothing where a subagent's own tools are involved.
+- `AI_SUBAGENT_CHILD_TOOL_UNKNOWN`: judges nothing where a subagent's own tools are involved; `AI_SUBAGENT_CHILD_OWN_TOOL_UNKNOWN` does.
 - `ERR_AI_SUBAGENT_TOOL_UNKNOWN`: also raised when a subagent with own tools first starts.
 - `AGENT_TOOL_COLLISION` / `ERR_AGENT_TOOL_COLLISION`: also for a typed subagent named like a tool, for two own providers of one subagent, and for a subagent's own tool named like one it inherits.
 - `AI_TEXT_TOOL_UNKNOWN`, `AI_TEXT_TOOL_ARGUMENT_UNKNOWN`, `AI_TEXT_TOOL_ARGUMENT_MISSING`, `AI_TEXT_TOOL_TAG_DUPLICATE`, `AI_APPROVAL_NAME_FILTERED`, `AGENT_APPROVAL_UNKNOWN_TOOL` and their `ERR_` twins: also on `Ai.Subagent`.
@@ -121,9 +126,11 @@ The example:
 - `AiConversation.RecordApproval`: accepts the id of a text call.
 - A stored tool call with no answer and no task, on an entry with no undecided approval, while no turn runs: reads "Interrupted" instead of "Running…".
 - `data-status` of the styling part `chat-tool`: also `interrupted`, on such a card.
-- Table layout of `ai-conversation-sql`: schema version 5.
+- Table layout of `ai-conversation-sql`: schema version 6.
 - `x-telo-value-schema-from`: see Vocabulary.
 - `arguments` of `Ai.ToolCall`: absent on a call that has `argumentsError`.
+- `CONTRACT_INPUTS_MISMATCH` and `ERR_INPUT_INVALID`: a refusal of a missing member names the places that ask for it.
+- A schema `if` and a `matches` of `x-telo-context-nullable-when`: undecided where a value not known yet decides them, so no branch's defaults are filled by mistake.
 - `ERR_MODEL_TOOL_ARGUMENTS_INVALID`: no longer raised by the Anthropic and OpenAI models for a call they can report. It is the `code` of the call's failed result, and raised by both agents under `onToolError: throw`.
 - `cacheBreakpoint`: both agents and every subagent set it on the last message of each step they send.
 - `finishReason` of the OpenAI Responses kinds: `length` or `content-filter` also when a reply cut off that way holds calls.
@@ -137,21 +144,21 @@ None.
 
 ## Vocabulary
 
-`+0 −0`, one term widened.
+`+0 −0`, three terms widened: `x-telo-value-schema-from` below, and, since one walk reads all three, `*` over a map's values in `x-telo-context-from` and `x-telo-context-ref-from`.
 
-**`x-telo-value-schema-from`: `*` in a location also ranges over a map's values.** Today it ranges over lists only.
+**`x-telo-value-schema-from`: `*` in a location also ranges over a map's values, and a location may carry `when`.** Today `*` ranges over lists only, and a location always applies. `when` is a list of conditions that must all hold, each `{ at, matches, absent }` as `x-telo-context-nullable-when` takes it; a `*` in the part `at` shares with `from` is the same element, and one outside it is `VALUE_SCHEMA_FROM_INVALID`. A value not known yet makes the location ask for nothing.
 
-- **Need:** the agents type their `context` input from the `contextType`s it must satisfy. A subagent's stands under `subagents.types`, a map, so a caller of an agent that lists the `build_page` of the example below, omitting `requests`, cannot be refused by `telo check`.
+- **Need:** the agents type their `context` input from the `contextType`s it must satisfy. A subagent's stands under `subagents.types`, a map, so a caller of an agent that lists the `build_page` of the example below, omitting `requests`, cannot be refused by `telo check`. `when` is needed for the subagents below it: a fact only they ask for is owed where they can start, and not under `maxDepth: 1`.
 - **Existing vocabulary:** no other form of this annotation reaches the values of a map. In resource rules `*` already does, so the two grammars become one.
 - **A module:** the check is the analyzer's; no module can add it.
 - **Replacing a term:** making `types` a list would lose its unique names, which the model picks by.
-- **Future uses:** an event kind with handlers keyed by name, `handlers: { audit: { invoke: !ref writeAudit }, notify: { invoke: !ref sendMail } }`, whose payload must satisfy the `inputType` of every handler: `/handlers/*/invoke/inputType`.
+- **Future uses:** an event kind with handlers keyed by name, `handlers: { audit: { invoke: !ref writeAudit }, notify: { invoke: !ref sendMail } }`, whose payload must satisfy the `inputType` of every handler: `/handlers/*/invoke/inputType`; with `when`, a handler written `{ enabled: false, invoke: ... }` asks nothing of it.
 - **Editor:** the kind's author is offered the annotation with its description, which gains maps. In `context` an author gets the field with its hover, an open map whose values are edited as CEL with completion of what they may read, and the finding naming each missing or wrong member. The members a `contextType` asks for are not offered as keys, as for every field this annotation types today.
 
 ## Impact
 
 - **Performance:** A growing conversation is read from the cache instead of paid in full; a run of one step pays a cache write once. With a subagent, each of its parts passes one hand-over per level, and a slow reader slows the subagent. A subagent with `structuredOutput` and text tools, its own or inherited, makes one more model call, uncached, for each correction of its report. In a chat, the turn's journal also holds the subagents' deltas, and each message of a subagent is one more store write. A reply's text blocks are kept twice, as text and as arguments. With or without subagents, and with thinking on, each `provider-state` part of an Anthropic or OpenAI Responses model holds the thinking of the run so far.
-- **Complexity:** High. In `modules/ai`: own tools, arguments and guard in the delegation code, the answer check, the subagent parts with back-pressure and a flush on failure, and the subagent rules with their run-time twins. In the chat: two events, one route, two tables with two store methods, `inputs`, one switch, the steps in the card, and a second list of calls on a message. In the models: a tool call that may carry an error instead of arguments, and in the Anthropic and OpenAI modules, carried turns matched to messages by one function in `ai`. Beside them, one annotation reader, and an example with its stand-in for a model API.
+- **Complexity:** High. In `modules/ai`: own tools, arguments and guard in the delegation code, the answer check, the subagent parts with back-pressure and a flush on failure, and the subagent rules with their run-time twins. In the chat: two events, one route, two tables with two store methods, `inputs`, one switch, the steps in the card, and a second list of calls on a message. In the models: a tool call that may carry an error instead of arguments, and in the Anthropic and OpenAI modules, carried turns matched to messages by one function in `ai`. Beside them, two rules over three levels of subagents, one annotation reader with conditions, a three-valued schema judge with its Rust twin, and an example with its stand-in for a model API.
 
 ## Solution
 
@@ -173,7 +180,7 @@ A subagent holds the tools under its `toolProviders` plus those it gets from its
 - A subagent's children receive from what it holds, own tools included. One with `types` whose `tools` is `include` names `run_subagent` in it, as today.
 - The calling model reads `(Tools: its own, and all of yours)` or `(Tools: its own)`, never the names, since it cannot call or grant them.
 
-**What is checked where.** `telo check` holds an entry's `tools` to the agent's tools and the listed subagent's own, a subagent's `tools` to the agent's, and a subagent's own providers and `textTools` to each other, so a library can check itself. Selections deeper in a tree that involve own tools, and those over a provider that declares no tools, are checked when the subagent first starts. This holds for a library's subagent too, whether or not the library exports the providers it names. Where a provider is one the library takes as a `resources:` input, its tool names are checked when the subagent first starts.
+**What is checked where.** `telo check` holds an entry's `tools` to the agent's tools and the listed subagent's own, a subagent's `tools` to the agent's, and a subagent's own providers and `textTools` to each other, so a library can check itself. Names held twice and wrong names two and three levels down are refused too, each only where the subagent could start: `maxDepth` and `maxPerRun` reach its level, and every entry above it admits `run_subagent`. A limit known only at run time refuses nothing. The fourth level and deeper, and a provider that declares no tools, are checked when the subagent first starts. This holds for a library's subagent too, whether or not the library exports the providers it names. Where a provider is one the library takes as a `resources:` input, its tool names are checked when the subagent first starts.
 
 Own providers are listed at that moment too, so an unreachable tool server fails that call and not the whole agent. A wrong name or a collision found then is a wiring fault and ends the run whatever `onToolError` says.
 
@@ -188,7 +195,8 @@ A call whose arguments do not satisfy `parameters` is answered with the issues a
 `contextType` declares what `prompt` and `guard` read as `context`. Without it, reading a member is refused. The values appear neither in the tool's parameters nor in the recorded call. The agent's `context` input must satisfy them:
 
 - `telo check` holds it to the `contextType` of every subagent listed under `subagents.types`, a library's included, and of the providers those bring, exported or not.
-- Deeper subagents are checked once when the agent is called, before any model call, down to `maxDepth` and only where a subagent may start others: `ERR_INPUT_INVALID`. So a subagent that can never start asks for nothing.
+- It holds it in the same way to those two and three levels down, each only where the subagent could start, so one that can never start asks for nothing.
+- The fourth level and deeper, and any tree under a computed limit, are checked once when the agent is called, before any model call, by the same measure: `ERR_INPUT_INVALID`.
 
 `prompt`, `guard.inputs`, `result` and `textTools[].arguments` are evaluated at each start, not when the subagent is created.
 
@@ -308,7 +316,7 @@ On each step that offers tools, an agent and every subagent mark the last messag
 
 - The model is never sent these rows, and a branch page gains only the run's id and name. Opening a card reads the steps from the route. Nested calls carry the same `subagentRun`, so one route serves every depth.
 - A turn that was stopped, or whose writer died, keeps every message committed so far. Nothing has to be settled, since a run stores no state.
-- `appendSubagentEntry` takes `{ conversation, id, turn, run, entry, message, attachments }`: `run` is the `SubagentRun`, `entry` the one holding the call, on the branch or in the parent run. It writes only for the current turn, records the run with its first entry, and refuses a later one that names another call, as a stale turn, with `ERR_CONVERSATION_CONFLICT`. `subagentEntries` takes `{ conversation, id, limit, cursor? }`, `id` being the run's, and answers a page of `EntryRow`s, newest first. The operations take the same, with the entry's id minted.
+- `appendSubagentEntry` takes `{ conversation, id, turn, run, entry, message, attachments }`: `run` is the `SubagentRun`, `entry` the one holding the call, on the branch or in the parent run. It writes only for the current turn, records the run with its first entry, and refuses a later one that names another call, a second run for one call, and a stale turn with `ERR_CONVERSATION_CONFLICT`. `entry` is looked up on the branch, or among the entries of `parentId`'s run (`ERR_CONVERSATION_ENTRY_NOT_FOUND`), and must hold the call in its `toolCalls` (`ERR_CONVERSATION_TOOL_CALL_NOT_FOUND`): a text call never starts a subagent. `subagentEntries` takes `{ conversation, id, limit, cursor? }`, `id` being the run's, and answers a page of `EntryRow`s, newest first. The operations take the same, with the entry's id minted.
 - A tool result is served and stored as the model read it, live and afterwards, so `maxToolResultBytes` bounds it and a call's result in the browser is what its `result:` mapping gave the model. Media is kept as the main agent's is. Deleting the conversation deletes the runs with it.
 
 **Background tools.** A tool a subagent inherits may run in the background within its run, as today. Its end comes as a second `tool-result` of the call, live and in the steps, replacing the start's. A run stopped before that end keeps the start's text.
@@ -419,20 +427,20 @@ Subagents in the chat:
 - The `tool-result` event of `build_page` and its stored result are the same text, and neither holds `files`; with `showSubagentWork: false` no event or entry does.
 - An inherited background tool of a subagent: its card shows the outcome live, after the turn and after a reload.
 - `ai-chat`'s own tests: with the example's `requests` expression, a message with a file attached reaches a subagent's `prompt` word for word, and nothing an agent wrote does.
-- A store at schema version 4 is upgraded with its conversations intact.
+- A store at schema version 5 is upgraded with its conversations and their owners intact, and one at version 4 through both steps.
 
 Tools and calls:
 
 - A subagent writes with a tool the main agent does not hold, and the main agent's model is never offered it.
 - An entry `include` without that tool removes it. `tools: { include: [] }` leaves own tools only. The calling model's `tools` argument takes no own tool away.
 - A child receives an own tool of the subagent that starts it.
-- An own `read_file` beside an inherited one fails `telo check`, also where the entry's `include` names it. It passes once the subagent's own `tools` or `subagents.tools` excludes the inherited one, and an `include: [read_file]` then gives the subagent's own. A library subagent with `tools: { include: [] }`, listed with `include: [write_notes]` on an agent holding a `write_notes`, runs its own. Two levels down a collision ends the run at the first start, and the message does not name `subagents.tools`.
+- An own `read_file` beside an inherited one fails `telo check`, also where the entry's `include` names it. It passes once the subagent's own `tools` or `subagents.tools` excludes the inherited one, and an `include: [read_file]` then gives the subagent's own. A library subagent with `tools: { include: [] }`, listed with `include: [write_notes]` on an agent holding a `write_notes`, runs its own. Two levels down it is `AI_SUBAGENT_CHILD_TOOL_COLLISION`, clean where the subagent cannot start; under a computed `maxDepth` it ends the run at the first start. Neither message names `subagents.tools`.
 - A misspelled name in an entry's `tools` fails `telo check` when it matches neither the agent's tools nor the subagent's own.
 - A library exports two subagents that share one named `Ai.Tools` it does not export, with a `contextType`. In an application listing both, a missing fact is `CONTRACT_INPUTS_MISMATCH`, `exclude` with a real tool name passes, and a misspelled one is `AI_SUBAGENT_TOOL_UNKNOWN` with the subagent's own tools listed. A provider of the same name in the application changes none of this. Where the provider is a `resources:` input, a correct `exclude` is not refused.
 - A call missing `brief` starts nothing and names the field.
 - `arguments.breif` in `prompt` fails `telo check`, also where `parameters` omits `additionalProperties`. `arguments.prompt` passes without `parameters` and fails beside them.
 - `context` facts reach the subagent's first message and appear neither in the tool's parameters nor in the recorded call.
-- A caller that omits a required fact fails `telo check`, also for a library's subagent. Under `maxDepth: 1` a grandchild's `contextType` demands nothing; under the default it fails the call before any model request.
+- A caller that omits a required fact fails `telo check`, also for a library's subagent. A grandchild's required fact fails `telo check` too, and demands nothing under `maxDepth: 1`, `maxPerRun: 1` or an entry excluding `run_subagent`. Under a computed `maxDepth` it fails the call before any model request.
 - A refused start: `error: true`, `code: ERR_PLAN_NOT_APPROVED`, no model call, no `subagent-start`, and `maxPerRun` not consumed.
 - An application's `textTools` entry for `write_file` does not reach a library subagent whose own `write_file` takes other arguments, nor a child of that subagent; a block with that tag is ordinary text there. The tests of text tools in subagents pass unchanged.
 - A gated own tool with no approver is denied, and the run still answers.
@@ -502,7 +510,7 @@ Stream and usage:
 - **A response format, not a hidden "final answer" tool**, which needs a forced tool choice and a second path for a model that answers in text.
 - **Beside `textTools` the shape is asked for in the prompt and enforced only in a correction.** Refusing the pair would leave a builder that writes files as blocks without a checked report. Enforcing the shape in one more call each time would pay the run's whole prompt again, since a changed format clears the cache. The correction uses no tools: reopening the working loop would let the model rewrite finished files to fix a field.
 - **`model` on every `step-finish`.** A map from names to models in the application repeats the manifest and drifts when a library changes its subagent.
-- **Deep trees are checked at the call or the first start.** Static checks to three levels would demand facts for subagents that can never start, and multiply the largest rules for a rare shape.
+- **Trees are checked to the third level, the default `maxDepth`, and only where a subagent could start.** Left to the run, a manifest whose run always ends at that start would pass `telo check`. The rules below the first level are their own, since a computed `maxDepth` skips a rule that reads it.
 - **No time limit per subagent.** Nothing in the scenario needs one beside the bounds that exist.
 - **The chat shows subagents, live and afterwards.** A build of minutes behind one silent card is the problem this plan starts from, and most people meet agents in a chat.
 - **Two chat events, not three.** The call's result already says how a run ended; a finish event would state it twice.
@@ -631,7 +639,7 @@ targets:
   - name: openChat
     invoke: { kind: Telo.OpenUrl }
     inputs:
-      url: !cel "resources.site != null ? resources.site.url : resources.server.status.localUrl"
+      url: !cel "needs.site != null ? needs.site.url : resources.server.status.localUrl"
 ports: { http: { env: PORT, protocol: http, default: 8080 } }
 needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 secrets: { anthropicApiKey: { env: ANTHROPIC_API_KEY, type: string } }
@@ -1148,7 +1156,7 @@ prompt: !interpolate "The page: ${{ arguments.page }}\nThe brief: ${{ arguments.
 
 ```console
 $ telo check ./examples/build-a-website/telo.yaml
-error CEL_UNKNOWN_FIELD: `arguments.breif` is not declared. `arguments` has: page, brief
+error CEL_UNKNOWN_FIELD: !interpolate: 'arguments.breif' is not defined (available: page, brief)
 ```
 
 A chat that forgets a fact, with these `inputs` on the `Chat.Conversation`:
@@ -1159,15 +1167,15 @@ inputs: { context: { conversation: !cel "conversation.id" } }
 
 ```console
 $ telo check ./examples/build-a-website/telo.yaml
-error CONTRACT_INPUTS_MISMATCH: inputs at 'inputs.context' do not satisfy the inline Anthropic.AgentStream's declared inputType: /context is missing required property 'requests'
+error CONTRACT_INPUTS_MISMATCH: inputs at 'inputs.context' do not satisfy the inline Anthropic.AgentStream (AI.AgentStream)'s declared inputType: /context is missing required property 'requests'. 'requests' is asked for at 'subagents.types.build_page.subagent.contextType', 'subagents.types.review_site.subagent.contextType' of the inline Anthropic.AgentStream (AI.AgentStream).
 ```
 
 The same conversation with no `inputs:` at all:
 
 ```console
 $ telo check ./examples/build-a-website/telo.yaml
-error CONTRACT_INPUTS_MISMATCH: the call at 'agent' writes no 'inputs:', so the inline Anthropic.AgentStream is sent the default {} its argument map declares, which does not satisfy its declared inputType: /context is missing required property 'conversation'. Write 'inputs:' at 'inputs' with the arguments it needs.
-error CONTRACT_INPUTS_MISMATCH: the call at 'agent' writes no 'inputs:', so the inline Anthropic.AgentStream is sent the default {} its argument map declares, which does not satisfy its declared inputType: /context is missing required property 'requests'. Write 'inputs:' at 'inputs' with the arguments it needs.
+error CONTRACT_INPUTS_MISMATCH: the call at 'agent' writes no 'inputs:', so the inline Anthropic.AgentStream (AI.AgentStream) is sent the default {} its argument map declares, which does not satisfy its declared inputType: /context is missing required property 'conversation'. Write 'inputs:' at 'inputs' with the arguments it needs. 'conversation' is asked for at 'subagents.types.build_page.subagent.contextType' of the inline Anthropic.AgentStream (AI.AgentStream).
+error CONTRACT_INPUTS_MISMATCH: the call at 'agent' writes no 'inputs:', so the inline Anthropic.AgentStream (AI.AgentStream) is sent the default {} its argument map declares, which does not satisfy its declared inputType: /context is missing required property 'requests'. Write 'inputs:' at 'inputs' with the arguments it needs. 'requests' is asked for at 'subagents.types.build_page.subagent.contextType', 'subagents.types.review_site.subagent.contextType' of the inline Anthropic.AgentStream (AI.AgentStream).
 ```
 
 A tool of the subagent's own with a name it also inherits, with this entry added to the `tools` of `build_page`'s own provider:
@@ -1328,7 +1336,7 @@ inputType:
 steps:
   - name: work
     invoke: { kind: Chat.SubagentEntries, conversation: !ref conversation }
-    inputs: { conversation: !cel "inputs.conversation", id: !cel "inputs.run", limit: 100 }
+    inputs: { conversation: !cel "inputs.conversation", id: !cel "inputs.run", owner: null, limit: 100 }
 outputs:
   tools: !cel "steps.work.result.rows.filter(r, has(r.toolCalls)).map(r, r.toolCalls.map(c, c.name))"
 ```
@@ -1355,6 +1363,7 @@ metadata: { name: record }
 steps:
   - name: created
     invoke: { kind: AiConversationSql.Create, store: !ref conversations }
+    inputs: { owner: null }
   - name: admitted
     invoke: { kind: AiConversationSql.Admit, store: !ref conversations }
     inputs:

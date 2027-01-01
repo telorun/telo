@@ -98,9 +98,17 @@ and the kernel raises `ERR_INPUT_INVALID` at dispatch.
 
 ### `providerState` — how reasoning survives a tool loop
 
-A provider that keeps its reasoning server-side hands back an opaque token. It must go
-out again unchanged on the next request or the chain is broken. `ai` never inspects it,
-and an agent replays it across every turn of its loop.
+A provider whose reasoning has to go back with the conversation hands it over as opaque
+state. It must reach the next request or the chain is broken. `ai` never inspects it,
+and an agent passes the last state it was given to every later call of its loop.
+
+That state holds the reasoning of **every** turn of the run, not only the newest: an
+endpoint caches a request by its prefix, so one that drops an earlier turn's reasoning is
+not the request that was cached. Leave the calls' arguments out of it, since the messages
+hold them, and put each carried turn back where it was with `findCarriedTurn`: it names
+the assistant message with the turn's call ids, or with its text where it made none
+(`carriedTurnOrdinal` tells turns that read alike apart). A turn the conversation no
+longer holds is ignored.
 
 Tag it with the producing model and dialect. A state whose tag does not match the model
 being called must be dropped, so a transcript moved between providers — or between two
@@ -122,7 +130,9 @@ and the one terminal `finish`.
 ### Tool calls in a stream, and who names them
 
 A streaming model reports each tool call whole, as a `tool-call` part carrying
-`toolCall: { id, name, arguments }` once the arguments are complete. It may also report
+`toolCall: { id, name, arguments }` once the arguments are complete — or
+`{ id, name, argumentsError }` when they cannot be read ([below](#a-call-whose-arguments-cannot-be-read)).
+It may also report
 the arguments **as they are written**, as `tool-call-delta` parts ahead of the call:
 
 | Field | Meaning |
@@ -163,7 +173,7 @@ for await (const chunk of upstream) {
 for (const call of calls.values()) {
   call.id ||= `call_${randomUUID()}`;
   if (call.held) yield { type: "tool-call-delta", toolCallId: call.id, toolName: call.name, delta: call.held };
-  yield { type: "tool-call", toolCall: { id: call.id, name: call.name, arguments: JSON.parse(call.args) } };
+  yield { type: "tool-call", toolCall: { id: call.id, name: call.name, ...readToolArguments(call.args) } };
 }
 ```
 
@@ -175,6 +185,25 @@ the agent's run with `ERR_CONTRACT_VIOLATION`, since a result, an approval and a
 each joined to their call by it. [`Ai.Buffered`](#why-two-abstracts) folds a stream by its whole `tool-call` parts
 and ignores the deltas.
 
+### A call whose arguments cannot be read
+
+A model that asks for a tool with arguments that are not a JSON object has still
+answered, and the answer is billed. So a provider **reports the call and does not raise
+it**: it reads the answer to its end and gives that call `argumentsError`, a text saying
+why, in place of `arguments` — beside the calls that are fine, the provider state and the
+usage. A call always has exactly one of the two.
+
+`readToolArguments(text)` reads argument text by the rule every provider shares —
+blank is `{}`, otherwise `not valid JSON: <parser message>` or `not a JSON object` — and
+`toolArgumentsOf(value)` does the same for an endpoint that answers with a value.
+
+**Whoever runs a model's calls checks `argumentsError`** and runs no tool for such a
+call. An expression that reads `arguments` without checking fails, so none runs with an
+empty request. A recorded call with `argumentsError` is sent back to a model with empty
+arguments, followed by its result. `ERR_MODEL_TOOL_ARGUMENTS_INVALID` stays among the
+[model failures](#failures-one-list-for-every-model) for an endpoint that refuses a
+malformed call itself.
+
 ## Modality lives in the parts
 
 `Ai.ContentPart` covers `text`, `image`, `audio`, `video` and `file`, plus the
@@ -185,7 +214,7 @@ of **value**, not of a separate kind.
 | --- | --- |
 | `text`, `reasoning`, `refusal` | `text` |
 | `image`, `audio`, `video`, `file` | `mediaType`, and exactly one of `data` or `uri`; optionally `name` |
-| `tool-call` | `toolCall` |
+| `tool-call` | `toolCall`: `{ id, name }` and exactly one of `arguments` or `argumentsError` |
 | `citation` | `citation` |
 
 For a media part:
@@ -207,8 +236,14 @@ marking it as something other than a person's words:
 | `task-notification` | `toolCallId` and `taskId` | the end of a [background task](./background-tasks.md), told by an agent |
 | `message-context` | neither | what a client reported beside the message, stored ahead of the person's text |
 
-`kind`, `toolCallId` and `taskId` are legal on no other part. A provider sends a marked
-part as plain text. A part carries nothing else: there is no per-part provider directive.
+`kind`, `toolCallId` and `taskId` are legal on no other part. A `text-tool-result` part
+whose call failed also carries `error: true`. A provider sends a marked part as plain
+text and never sends `error`. A part carries nothing else: there is no per-part provider
+directive.
+
+An `Ai.Message` carries two more members that are the record's own and reach no model: a
+`tool` turn whose call failed has `error: true`, and an `assistant` turn may list the
+[text calls](./ai-agent.md#text-tools) of its reply in `textCalls`.
 
 ```yaml
 messages:
@@ -328,7 +363,7 @@ ceiling:
 | `ERR_MODEL_CONTENT_REFUSED` | The endpoint rejected the request on content-policy grounds. | `status?` | no |
 | `ERR_MODEL_REQUEST_REJECTED` | The endpoint refused the request as one it cannot serve, the provider refused it before sending, the request could not be built, or it failed in a way nothing else here names (`cause` holds the original). | `status?` | no |
 | `ERR_MODEL_CONTENT_UNSUPPORTED` | A well-formed content part this endpoint cannot carry; raised before anything is sent. | `partType`, `scheme?`, `mediaType?` | no |
-| `ERR_MODEL_TOOL_ARGUMENTS_INVALID` | The model asked for a tool with arguments that are not a JSON object. | `tool` | yes |
+| `ERR_MODEL_TOOL_ARGUMENTS_INVALID` | A tool call whose arguments are not a JSON object was refused. A call a model can report is not raised: it [carries `argumentsError`](#a-call-whose-arguments-cannot-be-read). | `tool` | yes |
 | `ERR_MODEL_RESPONSE_INVALID` | The endpoint reported success but the answer cannot be read: it is not the dialect's answer, a member of it has the wrong shape, or it could not be read for any other reason (`cause` holds the original). | — | yes |
 | `ERR_INVALID_REFERENCE` | A resource the model depends on did not resolve to a live instance. | — | no |
 
@@ -374,8 +409,8 @@ If you implement a provider:
   shape when it is present — a list of objects, or an object — and one that does not is
   `ERR_MODEL_RESPONSE_INVALID` naming the member. A text, id, name, count or reason of
   the wrong type is absent: never copy it into an answer or a part. The exception is a
-  tool call's arguments, which are `ERR_MODEL_TOOL_ARGUMENTS_INVALID` when they are
-  present in the wrong form, never a call with no arguments.
+  tool call's arguments, which present in the wrong form are the call's
+  `argumentsError`, never a call with no arguments and never a failure of the answer.
 - **Read your vendor's error object wherever it turns up** — a failed response, a
   success body, a stream frame — in one order: a specific vendor name first (it wins
   over the status), then the status rows when a response carried the failure, then the
@@ -389,6 +424,8 @@ If you implement a provider:
 | `modelContentUnsupported` | `(message, { partType, scheme?, mediaType? }, { cause }?)` |
 | `modelToolArgumentsInvalid` | `(message, { tool }, { cause }?)` |
 | `modelUnreachable`, `modelResponseInvalid`, `modelInvalidReference` | `(message, { cause }?)` — these carry no data; the last builds `ERR_INVALID_REFERENCE`. |
+| `readToolArguments(text)`, `toolArgumentsOf(value)` | A call's arguments as `{ arguments }` or `{ argumentsError }`. |
+| `findCarriedTurn(messages, { callIds, text }, ordinal)`, `carriedTurnOrdinal(messages, { callIds, text })` | The message a turn carried in `providerState` is, and what to keep with a new one. |
 | `modelFailureFromStatus(status, message, { retryAfter?, cause }?)` | The status rows every provider shares: 401/403 access denied, 402 quota, 429 rate limited, 408/504 timeout, 413 context too long, any other 4xx request rejected, 5xx unavailable. A status outside those classes, or none, is request rejected. `retryAfter` is the header's text. |
 | `retryAfterSeconds(text)` | The one reader of `Retry-After`: delta-seconds rounded up, an HTTP date as seconds from now, anything else absent. |
 | `modelFailureFromError(err, ctx, otherwise)` | What an error leaving a model kind is raised as; returns it, first match wins. (1) The call's cancellation signal is aborted, or `err` is a structured cancellation: the cancellation — a structured one unchanged, a raw abort as `ERR_INVOKE_CANCELLED` with it as `cause`. (2) `ERR_DURABLE_SUSPENDED`: unchanged. (3) A contract error of the dispatch: unchanged. (4) One of `MODEL_FAILURE_CODES`: unchanged. (5) Anything else: `otherwise(err)`, called once, which returns a failure built with one of the constructors above, `err` as its `cause`. |

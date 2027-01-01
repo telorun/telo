@@ -154,6 +154,8 @@ Wired into an HTTP stream route, `handler` runs once the last frame has been pul
 # return { output: steps.persist.result.output } to the response
 ```
 
+An `Ai.AgentStream` also carries its subagents' text and tool results and the run's provider state. Drop those parts before a stream reaches a browser, as "Keeping subagents out of a browser" in the [`Ai.AgentStream` documentation](https://hub.telo.run/module/oci/ghcr.io/telorun/ai/) shows.
+
 ### Endings
 
 | The stream | `outcome.state` | `outcome.error` |

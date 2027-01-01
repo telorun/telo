@@ -566,12 +566,13 @@ them, so a theme styles parts that a given chat never draws.
 | `chat-reasoning` | the model's reasoning, collapsible; `open` while its body is shown |
 | `chat-reasoning-toggle` | the button opening and closing it, `aria-expanded` |
 | `chat-reasoning-body` | the reasoning as `markdown` |
-| `chat-tool` | a tool call's card; `data-status` is `running`, `done` or `failed`. A call run in the background takes it from its task: `running`, `done` once completed or cancelled, `failed` |
+| `chat-tool` | a tool call's card; `data-status` is `running`, `done`, `failed` or `interrupted` (a stored call that stopped before it was answered). A call run in the background takes it from its task: `running`, `done` once completed or cancelled, `failed` |
 | `chat-tool-header` | its name, status and details button |
 | `chat-tool-name` | the tool's name |
-| `chat-tool-status` | drawn while the call runs or once it failed; on a call run in the background, always, naming its task's state |
+| `chat-tool-status` | drawn while the call runs, once it failed or when it was interrupted; on a call run in the background, always, naming its task's state |
 | `chat-tool-toggle` | the button showing and hiding its arguments and result |
-| `chat-tool-detail` | the arguments and the result |
+| `chat-tool-detail` | the arguments, a subagent's steps and the result |
+| `chat-tool-steps` | what the subagent a call started did, drawn as a reply is: text, reasoning, media and further `chat-tool` cards |
 | `chat-tool-label` | names one of them |
 | `chat-tool-data` | a block of text, focusable so it scrolls from the keyboard: a call's argument (a text as written, anything else as JSON, each after a `chat-tool-label` naming it) or its result |
 | `chat-tool-block` | a block of text and, when it is cut off, its preview button in the block's top-right corner |
@@ -1275,7 +1276,7 @@ listed.
 | `data-width="…"` | `contained`, `full`: on `page`, how wide the page's content is drawn, as its page document says — the page's own `width`, else the application's `defaults.elements.page.width` — the last page's while the next loads, an undeclared path's is the width its 404 answer carries; on `header` and `footer`, how wide its content is drawn — the layout's `width`, else the application's `defaults.elements.page.width` — the same on every page | `header`, `footer`, `page` |
 | `data-actions="…"` | `inside`, `outside`: where the composer's buttons sit | `chat-composer` |
 | `data-role="…"` | `user`, `assistant`: who wrote a message | `chat-message` |
-| `data-status="…"` | `running`, `done`, `failed` — a tool call's; `pending`, `approved`, `rejected` — an approval's; `uploading`, `failed` — an attached file's; `running` — a listed background task's | `chat-tool`, `chat-approval`, `chat-attachment-item`, `chat-task-status` |
+| `data-status="…"` | `running`, `done`, `failed`, `interrupted` — a tool call's; `pending`, `approved`, `rejected` — an approval's; `uploading`, `failed` — an attached file's; `running` — a listed background task's | `chat-tool`, `chat-approval`, `chat-attachment-item`, `chat-task-status` |
 | `data-brushes="…"` | `x`, `y`: the axis dragging over a chart selects along; absent on a chart that selects no range | `chart-picture` |
 | `data-level="…"` | `1` to `6`: a heading's depth | `markdown-heading` |
 | `data-token="…"` | `comment`, `string`, `number`, `keyword`, `constant`, `function`, `type`, `operator`, `punctuation`, `property`, `variable`, `inserted`, `deleted` — what a highlighted run of code is | `markdown-token` |

@@ -32,6 +32,8 @@ interface ConversationResource {
   kind: string;
   metadata: { name: string; module?: string };
   agent?: unknown;
+  inputs?: unknown;
+  showSubagentWork?: unknown;
   store?: unknown;
   messageContextType?: unknown;
   attachments?: { maxBytes?: unknown; maxPerMessage?: unknown; pendingRetention?: unknown };
@@ -56,6 +58,10 @@ export interface ChatEndpoint {
   /** How long an upload no message has sent is kept, in milliseconds. */
   pendingRetentionMs(): number;
   taskLimits(): TaskLimits;
+  /** Whether what subagents do reaches a client and the store. */
+  showsSubagentWork(): boolean;
+  /** `inputs` evaluated for one turn: what the agent is passed beside the messages. */
+  agentInputs(scope: { conversation: { id: string }; messages: ReadonlyArray<Record<string, any>> }): Record<string, unknown>;
   /** What writes an untitled conversation's title; none when `titles` is omitted. */
   titler?(): ConversationTitler | undefined;
 }
@@ -64,7 +70,9 @@ export const isChatEndpoint = (candidate: unknown): candidate is ChatEndpoint =>
   typeof (candidate as ChatEndpoint | null)?.provide === "function" &&
   typeof (candidate as ChatEndpoint | null)?.readMessageContext === "function" &&
   typeof (candidate as ChatEndpoint | null)?.pendingRetentionMs === "function" &&
-  typeof (candidate as ChatEndpoint | null)?.taskLimits === "function";
+  typeof (candidate as ChatEndpoint | null)?.taskLimits === "function" &&
+  typeof (candidate as ChatEndpoint | null)?.showsSubagentWork === "function" &&
+  typeof (candidate as ChatEndpoint | null)?.agentInputs === "function";
 
 /** The controller twin of the `AI_CHAT_PENDING_RETENTION_NOT_POSITIVE` rule. */
 function pendingRetentionOf(written: unknown, label: string): number {
@@ -131,6 +139,14 @@ class ChatConversation implements ResourceInstance, ChatEndpoint {
 
   taskLimits(): TaskLimits {
     return this.limits;
+  }
+
+  showsSubagentWork(): boolean {
+    return this.resource.showSubagentWork !== false;
+  }
+
+  agentInputs(scope: { conversation: { id: string }; messages: ReadonlyArray<Record<string, any>> }): Record<string, unknown> {
+    return this.ctx.expandValue(this.resource.inputs ?? {}, scope) as Record<string, unknown>;
   }
 
   readMessageContext(context: unknown): unknown {

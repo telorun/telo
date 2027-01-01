@@ -1,9 +1,7 @@
 //! How an `if` decides a value, for the one default rule (`schema_defaults.rs`): judged as the
-//! validator judges it — a validation that fills nothing — with every value not known yet a
-//! stand-in committing to nothing (it satisfies no type, constant or format), and its findings
-//! held to the stand-in judge (`schema_findings_judge.rs`) as a union branch's are. `if` passing
-//! with no finding fills `then`; failing with a finding no stand-in excuses fills `else`;
-//! anything else is undecided. A PARTIAL twin of `../../nodejs/src/schema-if-judgement.ts`.
+//! validator judges it — a validation that fills nothing — with every value not known yet left
+//! open (`schema_verdict.rs`). `if` passing whatever those values turn out to be fills `then`,
+//! failing whatever they are fills `else`; anything else is undecided. A PARTIAL twin of `../../nodejs/src/schema-if-judgement.ts`.
 //!
 //! Left out: `unknown` and `knownAtCreation`, a caller's own values not known yet and the `held`
 //! verdict they lead to, with the forward views reading them (build-order step 3d-18), and
@@ -20,10 +18,10 @@ use telorun_cel::JsonValue;
 use telorun_cel_value::{CelList, CelRecord, CelValue};
 
 use crate::schema_defaults::{tagged_parts, SchemaIfVerdict, SchemaPart};
-use crate::schema_findings_judge::{judge_schema_findings, SchemaJudgment};
 use crate::schema_node_validator::SchemaNodeValidator;
 use crate::schema_opaque_value::{not_known_yet, value_of_view, JsValue};
 use crate::schema_validation::json_value_of;
+use crate::schema_verdict::schema_verdict;
 use crate::stand_in_findings::{read_stand_in, StandIn, StandInClass, StandInReading, StandIns};
 use crate::value_type_defaults::plain;
 
@@ -46,23 +44,7 @@ impl<'h, 'a> SchemaIfJudgement<'h, 'a> {
         let document = self.reading_of(part.root, part.root);
         let node = self.reading_of(part.root, part.schema);
         let (data, stand_ins) = standing_in(value);
-        let raised = self.nodes.borrow_mut().findings_within(&document, &node, &data).ok()??;
-        if raised.is_empty() {
-            return Some(true);
-        }
-        if stand_ins.is_empty() {
-            return Some(false);
-        }
-        let mut judgment = SchemaJudgment {
-            value: data,
-            schema: node,
-            stand_ins,
-            validate: &|node, value| self.nodes.borrow_mut().findings_within(&document, node, value),
-            reference: &|node, reference| self.nodes.borrow_mut().reference(node, reference),
-        };
-        // A judgement that could not finish decides nothing.
-        let issues = judge_schema_findings(&raised, &mut judgment).ok()?;
-        (!issues.is_empty()).then_some(false)
+        schema_verdict(&mut self.nodes.borrow_mut(), &document, &node, &data, &stand_ins)
     }
 
     /// The validator's reading of `node`, which lies in `document`.

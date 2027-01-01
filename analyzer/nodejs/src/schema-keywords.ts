@@ -381,7 +381,7 @@ export const TELO_SCHEMA_ANNOTATIONS: Record<
   "x-telo-value-schema-from": {
     title: "Value schema from",
     description:
-      "The value here must satisfy the type declared at the named location — a field of the resource, or a JSON Pointer from its root that may cross a reference and range over a list with '*'; `{ from, member }` holds it to one property of that type, and a list of locations holds it to every type each reaches. On a configuration slot every such slot is checked, not only the branch a given input selects; inside inputType / outputType the node is typed by every type the locations reach.",
+      "The value here must satisfy the type declared at the named location — a field of the resource, or a JSON Pointer from its root that may cross a reference and range over every item of a list or value of a map with '*'; `{ from, member }` holds it to one property of that type, and a list of locations holds it to every type each reaches. `{ from, when }` asks for the type only where every condition `{ at, matches, absent }` holds: the value at `at`, a JSON Pointer from the same root, passes the JSON Schema `matches`, or with `absent: true` nothing is there. A `*` that `at` shares with `from` is the same element, and a value not known yet asks for nothing. On a configuration slot every such slot is checked, not only the branch a given input selects; inside inputType / outputType the node is typed by every type the locations reach.",
     anyOf: [{ type: "string" }, { type: "object" }, { type: "array", items: { anyOf: [{ type: "string" }, { type: "object" }] } }],
   },
   "x-telo-bindings-from": {

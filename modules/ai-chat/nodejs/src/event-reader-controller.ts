@@ -7,6 +7,7 @@ import {
   type ResourceInstance,
 } from "@telorun/sdk";
 import { turnNotFound } from "./chat-refusals.js";
+import { isChatEndpoint } from "./conversation-controller.js";
 import { operationsOf, type OperationCall } from "./operation-call.js";
 
 const SLOTS = ["journalRead", "journalSource"] as const;
@@ -14,7 +15,10 @@ const ERR_JOURNAL_CANCELLED = "ERR_JOURNAL_CANCELLED";
 
 interface ReaderResource extends Record<string, unknown> {
   metadata: { name: string; module?: string };
+  conversation?: unknown;
 }
+
+const SUBAGENT_EVENTS: ReadonlySet<unknown> = new Set(["subagent-start", "subagent-event"]);
 
 interface KeySnapshot {
   state: string;
@@ -52,7 +56,10 @@ export function closingFrames(snapshot: KeySnapshot): Array<{ id: number; event:
 class EventReader implements ResourceInstance {
   private readonly ops: Record<(typeof SLOTS)[number], OperationCall>;
 
-  constructor(resource: ReaderResource, ctx: ResourceContext) {
+  constructor(
+    private readonly resource: ReaderResource,
+    private readonly ctx: ResourceContext,
+  ) {
     this.ops = operationsOf(ctx, resource, "AiChat.TurnEvents", SLOTS);
   }
 
@@ -72,19 +79,33 @@ class EventReader implements ResourceInstance {
       if (isInvokeError(err) && err.code === "ERR_JOURNAL_KEY_REMOVED") throw turnNotFound(inputs.turn);
       throw err;
     }
-    return { output: new Stream(this.frames(inputs.turn, after, source, ctx)) };
+    const shown = this.ctx
+      .resolveRef(
+        this.resource.conversation,
+        isChatEndpoint,
+        () => `AiChat.TurnEvents "${this.resource.metadata.name}": 'conversation'`,
+        "AiChat.Conversation",
+      )
+      .showsSubagentWork();
+    return { output: new Stream(this.frames(inputs.turn, after, source, shown, ctx)) };
   }
 
   private async *frames(
     turn: string,
     after: number,
     source: AsyncIterable<{ id: unknown; data: Record<string, any> }>,
+    shown: boolean,
     ctx: InvokeContext | undefined,
   ): AsyncGenerator<{ id: number; event: Record<string, unknown> }> {
     try {
       // An event is journaled as the wire carries it; its position goes beside it,
       // since an event carries an `id` of its own (a tool call's, an approval's).
-      for await (const entry of source) yield { id: integerInput(entry.id) ?? 0, event: entry.data };
+      // A turn journaled while the work was shown still holds it; skipping
+      // leaves the other positions as they were.
+      for await (const entry of source) {
+        if (!shown && SUBAGENT_EVENTS.has(entry.data.type)) continue;
+        yield { id: integerInput(entry.id) ?? 0, event: entry.data };
+      }
       return;
     } catch (err) {
       // A recorded ERR_INVOKE_CANCELLED is the turn's ending; only this read's

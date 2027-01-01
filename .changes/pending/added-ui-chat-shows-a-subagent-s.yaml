@@ -1,0 +1,8 @@
+units:
+  modules/ui: Added
+body: >-
+  `Ui.Chat` shows a subagent's steps inside the card of the call that started it, and a
+  call that stopped unanswered reads "Interrupted".
+
+  - New texts `chatToolSteps` and `chatToolInterrupted`, translated in every shipped
+  catalog.

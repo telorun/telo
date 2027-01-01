@@ -70,12 +70,12 @@ The translation from the provider-neutral contract:
 | the kind's `model`, `maxTokens` | `model`, `max_tokens` |
 | every `system` message, wherever it sits | hoisted, in order, into the top-level `system` list — one `text` block per string or text part |
 | a `user` message | `{role: user, content: [...]}` — `text`, `image` and `document` blocks |
-| an `assistant` message | `{role: assistant, content: [...]}` — its text as `text` blocks, then one `{type: tool_use, id, name, input}` per entry of `toolCalls` |
+| an `assistant` message | `{role: assistant, content: [...]}` — its text as `text` blocks, then one `{type: tool_use, id, name, input}` per entry of `toolCalls`; a call with `argumentsError` has an empty `input` |
 | a run of consecutive `tool` messages | **one** `{role: user}` turn: a `{type: tool_result, tool_use_id, content}` per message, in order, then the files those results returned |
 | `tools` | `{name, description, input_schema}` each |
 | `toolChoice` | `tool_choice: {type: auto}` or `{type: none}`, sent only beside `tools`; `none` keeps the tools declared and forbids a new call |
 | `options` | merged into the body, top-level keys snake_cased |
-| `providerState` | replaces the newest assistant message's blocks — see [below](#thinking-across-a-tool-loop) |
+| `providerState` | replaces the blocks of each assistant message it carries — see [below](#thinking-across-a-tool-loop) |
 | `responseFormat` | `output_config.format` — `{type: json_schema, schema}`, with every object closed (`additionalProperties: false`) and the constraints the endpoint cannot enforce removed (numeric and string bounds, `maxItems`, `minItems` above 1, `uniqueItems`, property counts); an object whose `additionalProperties` is itself a schema (a map), or that is open (absent or `true`) with no declared `properties`, is refused before sending as `ERR_MODEL_REQUEST_REJECTED` naming its path, since the endpoint requires closed objects with declared properties and closing such an object would return it empty; the answer is validated by the consumer, never here. Beside an `output_config` option it is merged into it |
 
 Details that matter:
@@ -132,10 +132,10 @@ A part's `cacheBreakpoint: true` becomes `cache_control` on its block: `{type: e
 | --- | --- |
 | a `text` block | a `text` content part, and its text appended to `text` |
 | a `thinking` block | a `reasoning` content part holding the thinking text |
-| a `tool_use` block | an entry of `toolCalls` — `{ id, name, arguments }`, `arguments` the block's `input` |
+| a `tool_use` block | an entry of `toolCalls` — `{ id, name, arguments }`, `arguments` the block's `input`, or `argumentsError` in its place when that is not a JSON object |
 | a `redacted_thinking` block, or a block of another type | nothing in `content`; kept in `providerState` |
 
-A `tool_use` block whose `input` is not a JSON object is `ERR_MODEL_TOOL_ARGUMENTS_INVALID` with `error.data.tool`, rather than a call run with empty arguments.
+A call whose arguments cannot be read does not fail the answer: it is [reported with `argumentsError`](https://hub.telo.run/module/oci/ghcr.io/telorun/ai/) beside its siblings, the carried state and the usage, and no tool runs for it.
 
 | `stop_reason` | `finishReason` |
 | --- | --- |
@@ -163,23 +163,20 @@ A cache share the endpoint does not report is absent, which is not zero. The API
 
 ### Thinking across a tool loop
 
-With extended thinking on, the API requires the assistant turn that asked for tools to come back exactly as it was returned — thinking blocks and their signatures included — beside the tool results. The contract's `providerState` carries it.
+With extended thinking on, the API requires the assistant turns that asked for tools to come back exactly as they were returned — thinking blocks and their signatures included — beside the tool results. The contract's `providerState` carries it.
 
-**When a state is returned.** An answer returns `providerState` exactly when it holds a block whose type is neither `text` nor `tool_use` — a `thinking` or `redacted_thinking` block, or a block type this module does not read. The test is the block's type alone. The state is that turn's content blocks verbatim and in order, tagged with the API, the model and the declaring resource. **An answer with no such block returns no `providerState`**: a turn of text and tool calls is fully held by its message.
+**What the state holds.** Every turn of the run that thought — each turn holding a block whose type is neither `text` nor `tool_use`, so a `thinking` or `redacted_thinking` block or a type this module does not read — with its blocks as returned and in order, tagged with the API, the model and the declaring resource. A call's `input` is left out, since the assistant message holds it. **A run whose answers were all text and tool calls returns no `providerState`**: each turn is fully held by its message.
 
-**When a state is replayed.** `Ai.Agent` hands the last state it was given to every later model call. There it replaces one assistant message's blocks, in place, when all three hold; otherwise it is ignored, without error, and every turn is rebuilt from the messages:
+**When a turn is replayed.** `Ai.Agent` hands the last state it was given to every later model call. Each carried turn then stands, in place, for the assistant message it is, so a request begins with the blocks of the one before and can be read from the [prompt cache](#prompt-cache-breakpoints):
 
-1. **It is this resource's own** — its tag names the Messages API, this resource's `model` and this resource (module-qualified).
-2. **The candidate is the newest assistant message** — the last `assistant` message of the call's `messages` as received, whatever follows it.
-3. **It is that turn** — the state's `tool_use` ids equal the message's `toolCalls` ids, same count and same order. For a turn that made no call, the state's text must equal the message's text and be non-empty: an empty text identifies nothing.
+1. **The state is this resource's own** — its tag names the Messages API, this resource's `model` and this resource (module-qualified).
+2. **The message is that turn** — its `toolCalls` ids equal the turn's `tool_use` ids, same count and same order. For a turn that made no call, the message makes none and its text equals the turn's, which is non-empty: an empty text identifies nothing. Turns that read alike are matched in the order they happened.
 
-What follows from that:
+Everything else is rebuilt from the messages, and nothing is an error:
 
-- **A conversation that was cut back or edited**: the newest assistant message is whatever is now last. When that is a different turn, the state is ignored — a transcript moved from another provider, model or resource loses one turn's thinking and nothing else.
-- **A state belonging to a turn that is not the newest** is never replayed, even while that turn is still in the list; the turn is rebuilt from its message. This is the ordinary case: an agent keeps forwarding a state after a later answer returned none.
-- **No assistant message in the list**: the state is ignored.
-- **An edit to the newest turn that keeps its ids**: the state's blocks are sent, not the edit — the API takes a thinking turn only unmodified. A caller that edits the newest turn drops the state with it.
-- **Two answers with identical non-empty text and no tool calls** cannot be told apart; a state of the older one is replayed before the newer.
+- **A turn the conversation no longer holds** — cut back or edited — is ignored and dropped from the state.
+- **A state of another provider, model or resource** is ignored whole: a transcript moved there loses its thinking and nothing else.
+- **An edit to a carried turn that keeps its ids**: the state's blocks are sent, not the edit — the API takes a thinking turn only unmodified. A caller that edits such a turn drops the state with it.
 
 Nothing needs declaring for this beyond turning thinking on in `options`.
 
@@ -192,7 +189,7 @@ The kind restates all thirteen codes [`Ai.Model` declares](https://hub.telo.run/
 | `ERR_MODEL_CONTENT_UNSUPPORTED` | A well-formed content part the API cannot carry — see [Content parts](#content-parts). Raised by the call, before any request; `error.data` is `{ partType, scheme?, mediaType? }`. |
 | `ERR_MODEL_REQUEST_REJECTED` | Before any request: a call's `options` naming `model`, `messages`, `system`, `tools`, `toolChoice` or `stream`. From the endpoint: a request it cannot serve (`invalid_request_error`, `not_found_error`, any other 4xx). Also a request that could not be built (`cause` holds the original). |
 | `ERR_MODEL_CONTEXT_TOO_LONG` | A 413 or `request_too_large`, or an invalid request whose message says the prompt is too long. |
-| `ERR_MODEL_TOOL_ARGUMENTS_INVALID` | A `tool_use` block whose `input` is not a JSON object; `error.data.tool` names it. |
+| `ERR_MODEL_TOOL_ARGUMENTS_INVALID` | Not raised for a call the answer holds, which carries `argumentsError` instead. |
 | `ERR_MODEL_RESPONSE_INVALID` | A 2xx body that is empty, not JSON, not an object, or carries no `content` list; or a member of it has the wrong shape, or it could not be read for any other reason (`cause` holds the original). |
 | `ERR_INVALID_REFERENCE` | `request` did not resolve to a live `Http.Request`. |
 | the rest | By the endpoint's status and its error type — a rate limit is `ERR_MODEL_RATE_LIMITED` with `error.data.retryAfterSeconds`, a bad key `ERR_MODEL_ACCESS_DENIED`, an exhausted balance `ERR_MODEL_QUOTA_EXCEEDED`, an overloaded endpoint `ERR_MODEL_UNAVAILABLE`. |

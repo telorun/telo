@@ -9,7 +9,7 @@ sidebar_label: Ai.ToolProvider
 
 ## `Ai.ToolProvider`
 
-`Ai.ToolProvider` is a `Telo.Abstract` (`extends: Telo.Mount`) — the single contract every source of agent tools implements. An [`Ai.Agent`](./ai-agent.md) *mounts* providers the same way an `Http.Server` mounts `Http.Api`s, then drives them through two runtime-instance methods:
+`Ai.ToolProvider` is a `Telo.Abstract` (`extends: Telo.Mount`) — the single contract every source of agent tools implements. An [`Ai.Agent`](./ai-agent.md) *mounts* providers the same way an `Http.Server` mounts `Http.Api`s, then drives them through two runtime-instance methods. An [`Ai.Subagent`](./ai-agent.md#tools-of-its-own) mounts them too, for tools only it holds; what is said here of an agent holds for a run of such a subagent:
 
 ```ts
 interface AiToolProviderInstance {
@@ -44,7 +44,7 @@ A provider that knows which of its calls are sensitive implements `toolRequiresA
 
 A value is a content part **exactly when it satisfies [`Ai.ContentPart`](./ai-model.md#modality-lives-in-the-parts)** — for a media part: a `mediaType`, exactly one of `data` or `uri`, a `uri` that is absolute and not `data:`, and no key the shape does not declare. Anything else — a media-looking object with a relative `uri`, with both `data` and `uri`, or with an extra key — is data, and reaches the model as JSON text. So a value recognised as a part is never refused by the next model call's contract. Whether the model can *carry* the part is still its provider's answer.
 
-**`tools` is a reserved key.** A provider declaration holding a top-level `tools` list states its complete, static tool list in `Ai.Tools`' entry shape (`name`, else the `tool` resource's name; `parameters`). `telo check` reads such a provider's tools to judge an agent's [`textTools`](./ai-agent.md#text-tools) — a tool no provider declares — so a provider of another shape must not declare a `tools` key. Arguments are judged against the advertised parameters when the agent first lists its tools, as is every provider without a `tools` key.
+**`tools` is a reserved key.** A provider declaration holding a top-level `tools` list states its complete, static tool list in `Ai.Tools`' entry shape (`name`, else the `tool` resource's name; `parameters`). `telo check` reads such a provider's tools to judge the [`textTools`](./ai-agent.md#text-tools) and tool selections of the agent or subagent mounting it — a tool no provider declares — so a provider of another shape must not declare a `tools` key. Arguments are judged against the advertised parameters when the agent first lists its tools, as is every provider without a `tools` key.
 
 Implementing one: declare `extends: Ai.ToolProvider` (use `Self.ToolProvider` from inside `@telorun/ai` itself) and return an instance exposing `listTools`/`callTool`. Two ship today — `Ai.Tools` (below) and [`AiMcp.ToolProvider`](https://hub.telo.run/module/oci/ghcr.io/telorun/ai-mcp/).
 
@@ -139,7 +139,7 @@ tools:
 `contextType` takes the forms an `outputType` does — a `!ref` to a named `Telo.JsonSchema`, or an inline one. It does two things:
 
 - **It types `context` inside `inputs:`.** `context.turnId` type-checks against it, and a misspelled field is `CEL_UNKNOWN_FIELD`. With no `contextType`, `context` is an empty object, so reading any field of it is `CEL_UNKNOWN_FIELD` at the mapping — caller data is declared before it is read.
-- **It becomes part of every agent mounting the provider.** The agent's `context` input must satisfy it ([`Ai.Agent` → Caller context](./ai-agent.md#caller-context)), so a call that leaves `turnId` out is refused before the model is asked anything rather than failing inside a tool.
+- **It becomes part of every agent mounting the provider**, or listing a [subagent](./ai-agent.md#facts-from-the-application) that does. The agent's `context` input must satisfy it ([`Ai.Agent` → Caller context](./ai-agent.md#caller-context)), so a call that leaves `turnId` out is refused before the model is asked anything rather than failing inside a tool.
 
 The model-visible `parameters` are unchanged: `context` never appears in what the model is told.
 
@@ -164,13 +164,13 @@ tools:
 
 `telo check` types it like the mapping beside it: an argument the `parameters` do not declare is `CEL_UNKNOWN_FIELD`, a non-boolean result `CEL_TYPE_ERROR`, and `context.<field>` with no `contextType` `CEL_UNKNOWN_FIELD`. At run time an expression of undeclared type that produces something other than a boolean is `ERR_PREDICATE_NOT_BOOLEAN`, naming the tool's `approval` — a failure of that call, which does not run.
 
-A gated call does not run until it is decided — by the agent's `approver`, or by the agent's caller after the run ends asking. What decides it, and how a run is resumed, is the agent's: [`Ai.Agent` → Tool approval](./ai-agent.md#tool-approval). An agent may gate further tools of this provider by name; it cannot ungate one this field gates. Because the list is declared, `telo check` holds those names to it: an agent's `toolProviders[].approval.include` naming a tool this provider does not declare — by its `name`, or by the name of the resource it references when it has none — is `REFERRER_RULE_VIOLATED` on the agent (rule `AGENT_APPROVAL_UNKNOWN_TOOL`, or `AGENT_STREAM_APPROVAL_UNKNOWN_TOOL` on `Ai.AgentStream`). Names are matched bare, before the entry's `prefix`.
+A gated call does not run until it is decided — by the agent's `approver`, or by the agent's caller after the run ends asking. What decides it, and how a run is resumed, is the agent's: [`Ai.Agent` → Tool approval](./ai-agent.md#tool-approval). An agent may gate further tools of this provider by name; it cannot ungate one this field gates. Because the list is declared, `telo check` holds those names to it: an agent's `toolProviders[].approval.include` naming a tool this provider does not declare — by its `name`, or by the name of the resource it references when it has none — is `REFERRER_RULE_VIOLATED` on the agent (rule `AGENT_APPROVAL_UNKNOWN_TOOL`, or `AGENT_STREAM_APPROVAL_UNKNOWN_TOOL` on `Ai.AgentStream`). Names are matched bare, before the entry's `prefix`. A [subagent's own entries](./ai-agent.md#tools-of-its-own) are held to the same.
 
 ### In the background
 
-An agent's entry may let the model run some of a provider's tools in the background, by name: `toolProviders[].background`. Nothing changes for the provider. The argument the model asks with, `run_in_background`, is the agent's and never reaches the tool, its `inputs:` mapping or its `approval`. A tool that declares a parameter of that name keeps it and always runs in the foreground. See [Background tasks](./background-tasks.md).
+An agent's entry may let the model run some of a provider's tools in the background, by name: `toolProviders[].background`. Nothing changes for the provider. The argument the model asks with, `run_in_background`, is the agent's and never reaches the tool, its `inputs:` mapping or its `approval`. A tool that declares a parameter of that name keeps it and always runs in the foreground. A subagent's own entry has no `background`. See [Background tasks](./background-tasks.md).
 
 ## See also
 
-- [`Ai.Agent`](./ai-agent.md) — the loop that consumes providers.
+- [`Ai.Agent`](./ai-agent.md) — the loop that consumes providers, and the [subagents](./ai-agent.md#subagents) that bring their own.
 - [`AiMcp.ToolProvider`](https://hub.telo.run/module/oci/ghcr.io/telorun/ai-mcp/) — discover an MCP server's tools.

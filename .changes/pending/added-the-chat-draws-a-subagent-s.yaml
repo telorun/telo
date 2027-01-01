@@ -1,0 +1,8 @@
+units:
+  modules/ui-react: Added
+body: >-
+  The chat draws a subagent's steps inside its tool card, live and after a reload, and
+  marks a call that stopped unanswered as interrupted.
+
+  - New styling part `chat-tool-steps`, and `data-status="interrupted"` on the part
+  `chat-tool`.

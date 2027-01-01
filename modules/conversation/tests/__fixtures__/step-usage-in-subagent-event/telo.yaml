@@ -1,0 +1,17 @@
+kind: Telo.Application
+metadata: { name: StepUsageInSubagentEvent, version: 1.0.0 }
+imports: { Conversation: ../../.. }
+targets:
+  - !ref refused
+---
+kind: Telo.Value
+metadata: { name: checkEvent }
+inputType: !ref Conversation.Event
+value: true
+---
+kind: Telo.Sequence
+metadata: { name: refused }
+steps:
+  - name: event
+    invoke: !ref checkEvent
+    inputs: { type: subagent-event, subagentRunId: run_1, event: { type: step-usage, usage: {} } }

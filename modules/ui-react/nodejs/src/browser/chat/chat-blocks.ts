@@ -1,4 +1,4 @@
-import type { ChatEvent, Entry, Part, Task, TurnEndReason, Usage } from "./chat-protocol.js";
+import type { ChatEvent, Entry, Part, ReplyEvent, SubagentRun, Task, TurnEndReason, Usage } from "./chat-protocol.js";
 import type { EndedTaskState } from "./chat-tasks.js";
 
 /** One drawn piece of a message, from a stored entry or built up from a turn's events. */
@@ -6,7 +6,7 @@ export type Block =
   | { kind: "text"; text: string }
   | { kind: "reasoning"; text: string }
   | { kind: "part"; part: Part }
-  | { kind: "tool"; id: string; name?: string; written: string; arguments?: unknown; result?: unknown; isError?: boolean; done: boolean; task?: Task }
+  | ToolBlock
   | TaskNotification
   | {
       kind: "approval";
@@ -17,6 +17,22 @@ export type Block =
       /** Whether the decision went to the server in a resuming request. */
       sent: boolean;
     };
+
+export interface ToolBlock {
+  kind: "tool";
+  id: string;
+  name?: string;
+  written: string;
+  arguments?: unknown;
+  result?: unknown;
+  isError?: boolean;
+  done: boolean;
+  task?: Task;
+  /** The subagent run the call started. */
+  subagentRun?: SubagentRun;
+  /** A stored call nothing waits on a decision for, so one left unanswered reads interrupted once no turn runs. */
+  interruptible?: boolean;
+}
 
 /** The end of a background task, as the model was told of it. */
 export interface TaskNotification {
@@ -42,12 +58,14 @@ export interface SentFile {
 export interface LiveTurn {
   user?: { text: string; files: SentFile[] };
   blocks: Block[];
+  /** The blocks of each subagent run of the turn, at every depth, by the run's id. */
+  runs: Readonly<Record<string, Block[]>>;
   usage?: Usage;
   end?: TurnEndReason;
   error?: { code: string; detail: string };
 }
 
-export const emptyTurn = (user?: LiveTurn["user"]): LiveTurn => ({ user, blocks: [] });
+export const emptyTurn = (user?: LiveTurn["user"]): LiveTurn => ({ user, blocks: [], runs: {} });
 
 const addUsage = (total: Usage | undefined, step: Usage): Usage => {
   const sum = (key: keyof Usage) => (total?.[key] ?? 0) + (step[key] ?? 0);
@@ -58,11 +76,26 @@ const addUsage = (total: Usage | undefined, step: Usage): Usage => {
   };
 };
 
-/** The block of a tool call by id, created at the end when it is the first word of it. */
-function tool(blocks: Block[], id: string): { blocks: Block[]; at: number } {
-  const at = blocks.findIndex((block) => block.kind === "tool" && block.id === id);
-  if (at !== -1) return { blocks: [...blocks], at };
-  return { blocks: [...blocks, { kind: "tool", id, written: "", done: false }], at: blocks.length };
+/** Where the latest call of an id stands among the blocks: ids may repeat. -1 when none. */
+function lastCall(blocks: readonly Block[], id: string): number {
+  for (let at = blocks.length - 1; at >= 0; at--) {
+    const block = blocks[at];
+    if (block.kind === "tool" && block.id === id) return at;
+  }
+  return -1;
+}
+
+/**
+ * The blocks with the call of `id` changed: the latest of that id, created at the end when there is none, or when the
+ * event writes a call (`writes`) and the latest one already has its result.
+ */
+function onCall(blocks: readonly Block[], id: string, writes: boolean, change: (block: ToolBlock) => ToolBlock): Block[] {
+  const at = lastCall(blocks, id);
+  const held = at === -1 ? undefined : (blocks[at] as ToolBlock);
+  if (held === undefined || (writes && held.done)) return [...blocks, change({ kind: "tool", id, written: "", done: false })];
+  const next = [...blocks];
+  next[at] = change(held);
+  return next;
 }
 
 const grow = (blocks: Block[], kind: "text" | "reasoning", text: string): Block[] => {
@@ -70,16 +103,17 @@ const grow = (blocks: Block[], kind: "text" | "reasoning", text: string): Block[
   return last?.kind === kind ? [...blocks.slice(0, -1), { kind, text: last.text + text }] : [...blocks, { kind, text }];
 };
 
-/** A turn whose tool calls carry `tasks`, each on the call that started it. */
+/** A turn whose tool calls carry `tasks`, each on the call that started it: the one carrying it, else the latest of its id. */
 export function withTasks(turn: LiveTurn, tasks: readonly Task[]): LiveTurn {
-  return {
-    ...turn,
-    blocks: turn.blocks.map((block) => {
-      if (block.kind !== "tool") return block;
-      const task = tasks.find((each) => each.toolCallId === block.id);
-      return task ? { ...block, task: { ...block.task, ...task } } : block;
-    }),
-  };
+  const blocks = [...turn.blocks];
+  for (const task of tasks) {
+    const carrying = blocks.findIndex((block) => block.kind === "tool" && block.task?.id === task.id);
+    const at = carrying === -1 ? lastCall(blocks, task.toolCallId) : carrying;
+    if (at === -1) continue;
+    const block = blocks[at] as ToolBlock;
+    blocks[at] = { ...block, task: { ...block.task, ...task } };
+  }
+  return { ...turn, blocks };
 }
 
 /** The live turn cut where it tells of tasks: a run of the reply's blocks, `offset` where it starts among them all, or the tasks told. */
@@ -98,37 +132,63 @@ export function liveSegments(blocks: readonly Block[]): LiveSegment[] {
   return segments;
 }
 
+/** The blocks of a reply, or of a subagent run, with one more of its events applied; the same ones for any other event. */
+export function applyReply(blocks: Block[], event: ReplyEvent): Block[] {
+  switch (event.type) {
+    case "text-delta":
+    case "reasoning-delta":
+      return grow(blocks, event.type === "text-delta" ? "text" : "reasoning", (event as { text: string }).text);
+    case "content": {
+      const { part } = event as { part: Part };
+      // Text arrives as deltas; a completed text part would draw it twice.
+      return part.type === "text" || part.type === "reasoning" ? blocks : [...blocks, { kind: "part", part }];
+    }
+    case "tool-call-delta": {
+      const delta = event as { id: string; name?: string; argumentsDelta: string };
+      return onCall(blocks, delta.id, true, (block) => ({ ...block, name: delta.name ?? block.name, written: block.written + delta.argumentsDelta }));
+    }
+    case "tool-call": {
+      const call = event as { id: string; name: string; arguments: unknown };
+      return onCall(blocks, call.id, true, (block) => ({ ...block, name: call.name, arguments: call.arguments, written: "" }));
+    }
+    case "tool-result": {
+      const result = event as { id: string; result: unknown; isError?: boolean };
+      return onCall(blocks, result.id, false, (block) => ({ ...block, result: result.result, isError: result.isError === true, done: true }));
+    }
+    default:
+      return blocks;
+  }
+}
+
+/** A turn with a subagent run begun: the run has blocks of its own, and the call that started it names it. */
+function startRun(turn: LiveTurn, run: SubagentRun): LiveTurn {
+  const runs: Record<string, Block[]> = { ...turn.runs, [run.id]: turn.runs[run.id] ?? [] };
+  const caller = run.parentId === undefined ? turn.blocks : (runs[run.parentId] ?? []);
+  const at = lastCall(caller, run.toolCallId);
+  if (at === -1) return { ...turn, runs };
+  const next = [...caller];
+  next[at] = { ...(next[at] as ToolBlock), subagentRun: run };
+  if (run.parentId === undefined) return { ...turn, blocks: next, runs };
+  runs[run.parentId] = next;
+  return { ...turn, runs };
+}
+
 /** A turn with one more event applied. An event of a type this renderer does not know changes nothing. */
 export function applyEvent(turn: LiveTurn, event: ChatEvent): LiveTurn {
   switch (event.type) {
     case "text-delta":
-    case "reasoning-delta": {
-      const delta = event as { type: string; text: string };
-      return { ...turn, blocks: grow(turn.blocks, delta.type === "text-delta" ? "text" : "reasoning", delta.text) };
-    }
-    case "content": {
-      const part = (event as { part: Part }).part;
-      // Text arrives as deltas; a completed text part would draw it twice.
-      return part.type === "text" || part.type === "reasoning" ? turn : { ...turn, blocks: [...turn.blocks, { kind: "part", part }] };
-    }
-    case "tool-call-delta": {
-      const delta = event as { id: string; name?: string; argumentsDelta: string };
-      const { blocks, at } = tool(turn.blocks, delta.id);
-      const block = blocks[at] as Extract<Block, { kind: "tool" }>;
-      blocks[at] = { ...block, name: delta.name ?? block.name, written: block.written + delta.argumentsDelta };
-      return { ...turn, blocks };
-    }
-    case "tool-call": {
-      const call = event as { id: string; name: string; arguments: unknown };
-      const { blocks, at } = tool(turn.blocks, call.id);
-      blocks[at] = { ...(blocks[at] as Extract<Block, { kind: "tool" }>), name: call.name, arguments: call.arguments, written: "" };
-      return { ...turn, blocks };
-    }
-    case "tool-result": {
-      const result = event as { id: string; result: unknown; isError?: boolean };
-      const { blocks, at } = tool(turn.blocks, result.id);
-      blocks[at] = { ...(blocks[at] as Extract<Block, { kind: "tool" }>), result: result.result, isError: result.isError === true, done: true };
-      return { ...turn, blocks };
+    case "reasoning-delta":
+    case "content":
+    case "tool-call-delta":
+    case "tool-call":
+    case "tool-result":
+      return { ...turn, blocks: applyReply(turn.blocks, event as ReplyEvent) };
+    case "subagent-start":
+      return startRun(turn, (event as { subagentRun: SubagentRun }).subagentRun);
+    case "subagent-event": {
+      const { subagentRunId, event: told } = event as { subagentRunId: string; event: ReplyEvent };
+      const blocks = turn.runs[subagentRunId];
+      return blocks === undefined ? turn : { ...turn, runs: { ...turn.runs, [subagentRunId]: applyReply(blocks, told) } };
     }
     case "approval-request": {
       const request = event as { id: string; name: string; arguments: unknown };
@@ -165,11 +225,22 @@ export function applyEvent(turn: LiveTurn, event: ChatEvent): LiveTurn {
 }
 
 type ToolResult = NonNullable<Entry["toolResults"]>[number];
+type ToolCall = NonNullable<Entry["toolCalls"]>[number];
 
-/** Every tool result the entries carry, by the id of the call it answers. */
-export function toolResultsById(entries: readonly Entry[]): ReadonlyMap<string, ToolResult> {
-  const results = new Map<string, ToolResult>();
-  for (const entry of entries) for (const result of entry.toolResults ?? []) results.set(result.id, result);
+/**
+ * What each call of the entries was answered with. A result belongs to the nearest call before it with its id, in
+ * branch order, and a later one of the same call replaces an earlier one.
+ */
+export function callResults(entries: readonly Entry[]): ReadonlyMap<ToolCall, ToolResult> {
+  const latest = new Map<string, ToolCall>();
+  const results = new Map<ToolCall, ToolResult>();
+  for (const entry of entries) {
+    for (const call of entry.toolCalls ?? []) latest.set(call.id, call);
+    for (const result of entry.toolResults ?? []) {
+      const call = latest.get(result.id);
+      if (call) results.set(call, result);
+    }
+  }
   return results;
 }
 
@@ -187,7 +258,7 @@ export const entryNotifications = (entry: Entry): TaskNotification[] =>
  * The entries grouped as they are drawn: a user entry alone, an entry telling of
  * ended tasks alone, and each run of consecutive assistant entries as one reply —
  * a tool-using reply is stored as an entry holding the calls, one per result and
- * one holding the answer.
+ * one holding the answer. A reply holding results alone (its calls not read yet) is no message.
  */
 export function transcriptMessages(entries: readonly Entry[]): Entry[][] {
   const messages: Entry[][] = [];
@@ -197,23 +268,26 @@ export function transcriptMessages(entries: readonly Entry[]): Entry[][] {
     if (last && reply(entry) && reply(last[0])) last.push(entry);
     else messages.push([entry]);
   }
-  return messages;
+  return messages.filter((message) => !message.every(isResultsOnly));
 }
+
+const isResultsOnly = (entry: Entry): boolean => entry.role === "assistant" && entry.parts.length === 0 && !entry.toolCalls?.length && !!entry.toolResults?.length;
 
 /** The token counts of a message's entries together; none when no entry carries any. */
 export const messageUsage = (message: readonly Entry[]): Usage | undefined =>
   message.reduce<Usage | undefined>((total, entry) => (entry.usage ? addUsage(total, entry.usage) : total), undefined);
 
-/** A stored entry as blocks: its parts, then its tool calls with what they answered, found on the entry or in `results`. */
-export function entryBlocks(entry: Entry, results?: ReadonlyMap<string, ToolResult>): Block[] {
+/** A stored entry as blocks: its parts, then its tool calls with what `results` says they were answered with. */
+export function entryBlocks(entry: Entry, results: ReadonlyMap<ToolCall, ToolResult> = callResults([entry])): Block[] {
   const blocks: Block[] = [];
   for (const part of entry.parts) {
     if (isNotificationPart(part)) blocks.push({ kind: "notification", name: part.name, state: part.state });
     else if (part.type === "text" || part.type === "reasoning") blocks.push({ kind: part.type, text: (part as { text: string }).text });
     else blocks.push({ kind: "part", part });
   }
+  const interruptible = !entry.toolCalls?.some((call) => call.approval && (call.approval.decision === null || call.approval.unsent));
   for (const call of entry.toolCalls ?? []) {
-    const answer = entry.toolResults?.find((result) => result.id === call.id) ?? results?.get(call.id);
+    const answer = results.get(call);
     blocks.push({
       kind: "tool",
       id: call.id,
@@ -221,8 +295,10 @@ export function entryBlocks(entry: Entry, results?: ReadonlyMap<string, ToolResu
       written: "",
       arguments: call.arguments,
       done: answer !== undefined,
+      interruptible,
       ...(answer ? { result: answer.result, isError: answer.isError === true } : {}),
       ...(call.task ? { task: call.task } : {}),
+      ...(call.subagentRun ? { subagentRun: call.subagentRun } : {}),
     });
     if (call.approval) {
       blocks.push({
@@ -269,7 +345,7 @@ export function transcriptMarkdown(
   labels: { user: string; assistant: string; notification: (told: TaskNotification) => string },
   basePath: string,
 ): string {
-  const results = toolResultsById(entries);
+  const results = callResults(entries);
   const sections = transcriptMessages(entries).map((message) => {
     const told = entryNotifications(message[0]);
     if (told.length > 0) return told.map((each) => `_${labels.notification(each)}_`).join("\n\n");

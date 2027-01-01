@@ -142,10 +142,15 @@ describe("the parts of a streamed answer", () => {
           api: "messages",
           model: "claude-test",
           resource: "App.T",
-          content: [
-            { type: "thinking", thinking: "Paris, then.", signature: "sig-1" },
-            { type: "text", text: "Let me check." },
-            { type: "tool_use", id: "toolu_1", name: "get_weather", input: { city: "Paris" } },
+          turns: [
+            {
+              ordinal: 0,
+              content: [
+                { type: "thinking", thinking: "Paris, then.", signature: "sig-1" },
+                { type: "text", text: "Let me check." },
+                { type: "tool_use", id: "toolu_1", name: "get_weather" },
+              ],
+            },
           ],
         },
       },
@@ -218,9 +223,14 @@ describe("the parts of a streamed answer", () => {
           api: "messages",
           model: "claude-test",
           resource: "App.T",
-          content: [
-            { type: "mcp_tool_use", id: "mcp_1", name: "search", input: { q: "telo" } },
-            { type: "text", text: "found" },
+          turns: [
+            {
+              ordinal: 0,
+              content: [
+                { type: "mcp_tool_use", id: "mcp_1", name: "search", input: { q: "telo" } },
+                { type: "text", text: "found" },
+              ],
+            },
           ],
         },
       },
@@ -419,20 +429,31 @@ describe("a stream that fails after it began", () => {
     expect(error).toMatchObject({ code: "ERR_INVOKE_CANCELLED", cause: abort });
   });
 
-  it("raises a tool call whose streamed arguments are not JSON, naming the tool", async () => {
+  it("reports a tool call whose streamed arguments are not JSON beside its sibling and the usage", async () => {
+    const block = (index: number, id: string, json: string) => [
+      { type: "content_block_start", index, content_block: { type: "tool_use", id, name: "get_weather", input: {} } },
+      { type: "content_block_delta", index, delta: { type: "input_json_delta", partial_json: json } },
+      { type: "content_block_stop", index },
+    ];
     const { model } = await over([
-      [
-        START,
-        { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "toolu_1", name: "get_weather", input: {} } },
-        { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: '{"city": "Par' } },
-        { type: "content_block_stop", index: 0 },
-        ...end("tool_use"),
-      ]
+      [START, ...block(0, "toolu_1", '{"city": "Par'), ...block(1, "toolu_2", "[1]"), ...end("tool_use")]
         .map(frame)
         .join(""),
     ]);
-    const { error } = await drained(model);
-    expect(error).toMatchObject({ code: "ERR_MODEL_TOOL_ARGUMENTS_INVALID", data: { tool: "get_weather" } });
+    const { parts, error } = await drained(model);
+    expect(error).toBeUndefined();
+    expect(parts.filter((part) => part.type === "tool-call")).toStrictEqual([
+      {
+        type: "tool-call",
+        toolCall: {
+          id: "toolu_1",
+          name: "get_weather",
+          argumentsError: expect.stringMatching(/^not valid JSON: /),
+        },
+      },
+      { type: "tool-call", toolCall: { id: "toolu_2", name: "get_weather", argumentsError: "not a JSON object" } },
+    ]);
+    expect(parts.at(-1)).toMatchObject({ type: "finish", usage: { completionTokens: 9 } });
   });
 
   it("raises a refused status the endpoint answered without a readable body", async () => {
@@ -515,12 +536,5 @@ describe("what completes a stream", () => {
       { type: "tool-call", toolCall: { id: "toolu_1", name: "get_weather", arguments: { city: "Paris" } } },
       expect.objectContaining({ type: "finish", finishReason: "tool-calls" }),
     ]);
-  });
-
-  it("raises a tool call still open with cut arguments, and emits no call", async () => {
-    const { model } = await over([openCall('{"city": "Par'), toolStop]);
-    const { parts, error } = await drained(model);
-    expect(error).toMatchObject({ code: "ERR_MODEL_TOOL_ARGUMENTS_INVALID", data: { tool: "get_weather" } });
-    expect(parts.map((part) => part.type)).toEqual(["tool-call-delta"]);
   });
 });

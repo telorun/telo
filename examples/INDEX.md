@@ -397,7 +397,7 @@ telo https://raw.githubusercontent.com/telorun/telo/stable/examples/support-inbo
 
 ## AI
 
-Language-model applications: a chat with tools, a support chat on another site, semantic search over documents and an agent that draws.
+Language-model applications: a chat with tools, a support chat on another site, semantic search over documents, an agent that draws and a team of agents that builds a website.
 
 ### I want to chat with an assistant that can look things up
 
@@ -485,6 +485,28 @@ OPENAI_API_KEY='sk-your-openai-key' telo https://raw.githubusercontent.com/telor
 - [DrawShapesAgentBoundsTest](./draw-shapes-agent/tests/bounds-what-it-spends.yaml) — Runs `examples/draw-shapes-agent` with an allowance of two drawings and asks with prompts over the length limit, which are refused before the model is reached: each is a 400, and once the allowance is spent the next request is a 429 with `Retry-After`. The guard counts a request before its body is read.
 - [DrawShapesAgentCheckTest](./draw-shapes-agent/tests/checks-clean.yaml) — `examples/draw-shapes-agent` passes the static check. Running it needs a model and an object store, so the page and the route it calls are held to their shapes here.
 - [DrawShapesAgentExampleTest](./draw-shapes-agent/tests/draws-and-saves-a-picture.yaml) — Runs `examples/draw-shapes-agent` against a stand-in for OpenAI's API, reached through the example's `OPENAI_BASE_URL`. The stand-in plays the model's side of the loop: a request carrying tools is answered with a `draw` call, then a `validate` call, then a summary, and a request with no tools (the reviewer) with PASS. The drawing request then returns a link, the saved picture is served at it, and the page offers the prompt form.
+
+### I want to describe a website and have a team of agents build it
+
+Labels: `AI` · `UI`
+
+Describe a small website in a browser chat and a team of AI agents builds
+it as files you can open. A coordinator talks to you, a builder writes the
+pages once you approve the plan, and a reviewer checks them. Each agent's
+steps are shown inside its card while it works, and stay there afterwards.
+
+```sh title="build-a-website/telo.yaml"
+ANTHROPIC_API_KEY='your-secret-value' telo https://raw.githubusercontent.com/telorun/telo/stable/examples/build-a-website/telo.yaml
+```
+
+[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Fstable%2Fexamples%2Fbuild-a-website%2Ftelo.yaml) · [View `build-a-website/telo.yaml` on GitHub →](./build-a-website/telo.yaml) · [Read the walkthrough →](./build-a-website/README.md)
+
+**Tests** — each test is an application of its own:
+
+- [BuildAWebsiteBlockedTest](./build-a-website/tests/blocks-without-a-current-approval.yaml) — Runs `examples/build-a-website` against a stand-in for Anthropic's API. After one approved build, a newer plan the person rejects blocks the next build, and so does editing a message from before the approval.
+- [BuildAWebsiteApprovalTest](./build-a-website/tests/builds-once-approved.yaml) — Runs `examples/build-a-website` against a stand-in for Anthropic's API. A build asked for before the approval is refused and writes nothing. Approving the plan builds in the same turn: the page is written, the builder's first message holds the person's words word for word, the reviewer lists the site and blocks it, and the builder corrects it, its steps kept with the conversation. A second page needs no new approval.
+- [BuildAWebsiteBoundsTest](./build-a-website/tests/caps-what-the-page-spends.yaml) — Runs `examples/build-a-website` against a stand-in for Anthropic's API. With an allowance of one message, the next is a 429 with `Retry-After`; a message request over 16 KiB is a 413 and starts no conversation.
+- [BuildAWebsiteConfinementTest](./build-a-website/tests/writes-only-inside-the-site.yaml) — Runs `examples/build-a-website` against a stand-in for Anthropic's API. The coordinator's model is offered no tool that writes, and a builder that asks to write or read outside the website's directory is refused, with nothing written there.
 
 ## Security
 

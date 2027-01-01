@@ -14,6 +14,7 @@ export const TURN_OPERATIONS = [
   "admit",
   "update",
   "append",
+  "appendSubagentEntry",
   "entries",
   "recordApproval",
   "journalRead",

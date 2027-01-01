@@ -233,6 +233,8 @@ messages:
   chatToolCall: "Інструмент: {$name}"
   chatToolRunning: "Виконується…"
   chatToolFailed: "Помилка"
+  chatToolInterrupted: "Перервано"
+  chatToolSteps: "Кроки"
   chatToolArguments: "Аргументи"
   chatToolResult: "Результат"
   chatTaskRunning: "Виконується у фоні"

@@ -1,0 +1,373 @@
+kind: Telo.Application
+metadata:
+  name: BuildAWebsite
+  version: 1.0.0
+  purpose: example
+  categories: [AI, UI]
+  description: |
+    Describe a small website in a browser chat and a team of AI agents builds
+    it as files you can open. A coordinator talks to you, a builder writes the
+    pages once you approve the plan, and a reviewer checks them. Each agent's
+    steps are shown inside its card while it works, and stay there afterwards.
+
+    Run with the Anthropic key in the environment:
+        ANTHROPIC_API_KEY=sk-ant-...
+
+    The page is open to anyone who can reach it and every message is paid model
+    calls, so the whole app shares one hourly allowance of messages; put
+    authentication in front before exposing it.
+requires: { telo: ">=unreleased" }
+lang: en
+imports:
+  AiConversationSql: ../../modules/ai-conversation-sql
+  Anthropic: ../../modules/anthropic
+  BlobFs: ../../modules/blob-fs
+  CacheMemory: ../../modules/cache-memory
+  Chat: ../../modules/ai-chat
+  Fs: ../../modules/fs
+  Http: ../../modules/http-server
+  HttpClient: ../../modules/http-client
+  MediaType: ../../modules/media-type
+  RateLimit: ../../modules/rate-limit
+  RecordStreamSql: ../../modules/record-stream-sql
+  Scheduler: ../../modules/scheduler
+  SQLite: ../../modules/sqlite
+  Ui: ../../modules/ui
+  UiReact: ../../modules/ui-react
+targets:
+  - name: prepare
+    invoke: { kind: Fs.DirectoryCreation, cwd: !cel "variables.siteDir" }
+    inputs: { path: ".", createParents: true }
+  - !ref server
+  - !ref journalExpiry
+  - name: openChat
+    invoke: { kind: Telo.OpenUrl }
+    inputs:
+      url: !cel "needs.site != null ? needs.site.url : resources.server.status.localUrl"
+ports: { http: { env: PORT, protocol: http, default: 8080 } }
+needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
+secrets: { anthropicApiKey: { env: ANTHROPIC_API_KEY, type: string } }
+variables:
+  model: { env: MODEL, type: string, default: claude-sonnet-5-5 }
+  anthropicUrl: { env: ANTHROPIC_BASE_URL, type: string, default: "https://api.anthropic.com/v1" }
+  siteDir:
+    env: SITE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./site
+    description: Where the website is written, shared by every conversation of the app.
+  stateDir:
+    env: STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: .data/build-a-website
+  messageLimit:
+    env: MESSAGE_LIMIT
+    type: integer
+    minimum: 1
+    default: 30
+    description: How many messages the whole app sends to the model per hour, whoever writes them.
+---
+kind: Anthropic.MessagesModelStream
+metadata: { name: model }
+model: !cel "variables.model"
+maxTokens: 8192
+request:
+  kind: HttpClient.Request
+  client:
+    kind: Anthropic.Client
+    baseUrl: !cel "variables.anthropicUrl"
+    credential: { kind: HttpClient.ApiKeyHeader, header: x-api-key, key: !cel "secrets.anthropicApiKey" }
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: !cel "variables.stateDir.joinPath('chat.sqlite')"
+---
+# Read by the chat, and by the guard that looks for the person's approval.
+kind: AiConversationSql.Store
+metadata: { name: conversations }
+connection: !ref db
+---
+kind: RecordStreamSql.Journal
+metadata: { name: journal }
+store: { kind: RecordStreamSql.JournalStore, connection: !ref db, table: chat_journal }
+retention: 168h
+markerRetention: 24h
+---
+kind: Scheduler.Interval
+metadata: { name: journalExpiry }
+every: 1h
+invoke: { kind: RecordStreamSql.JournalExpiry, journal: !ref journal }
+---
+# The file kinds confine nothing, so every path an agent gives is judged here.
+kind: Telo.Function
+metadata: { name: leavesSite, description: Whether a path an agent gave would leave the website's directory. }
+params: [{ name: path, schema: { type: string } }]
+returns: { schema: { type: boolean } }
+body: !cel >-
+  path.startsWith('/') || path.contains('\\') || path.split('/')[0].matches('^[A-Za-z]:')
+  || path.split('/').exists(segment, segment == '..')
+---
+# Read by the page for what it offers and served by the API under /api/chat.
+kind: Chat.Conversation
+metadata: { name: conversation }
+store: !ref conversations
+journal: !ref journal
+blobs: { kind: BlobFs.Store, root: !cel "variables.stateDir.joinPath('attachments')" }
+detector: { kind: MediaType.Detector }
+# What the subagents are told by the application, never by the main agent. A
+# message with files is a list of parts; a part an agent wrote carries a `kind`.
+inputs:
+  context:
+    conversation: !cel "conversation.id"
+    requests: !cel >-
+      messages.filter(m, m.role == 'user' && (type(m.content) == string || !m.content.exists(p, has(p.kind))))
+        .map(m, type(m.content) == string ? string(m.content)
+          : join(m.content.filter(p, p.type == 'text').map(p, p.text), '\n'))
+agent:
+  kind: Anthropic.AgentStream
+  model: !ref model
+  system: |
+    You help a person build a small website of plain HTML and CSS files.
+    First call propose_plan with a short plan; the person approves or rejects it.
+    Once it is approved, have build_page write each page, then have a review_site
+    subagent check the result. Send what it finds back to build_page once.
+    You cannot write files yourself.
+  maxSteps: 20
+  toolProviders:
+    - provider:
+        kind: Anthropic.Tools
+        tools:
+          - name: propose_plan
+            description: Show the person the plan of the website and wait for their decision. Call it again when the plan changes.
+            approval: true
+            parameters:
+              type: object
+              additionalProperties: false
+              required: [plan]
+              properties: { plan: { type: string, description: "The pages and the look, in a few lines." } }
+            tool: { kind: Telo.Value, value: The person approved the plan. }
+          - name: list_files
+            description: List the website's files.
+            parameters: { type: object, additionalProperties: false, properties: {} }
+            tool: { kind: Fs.DirectoryListing, cwd: !cel "variables.siteDir" }
+            inputs: { recursive: true, limit: 200 }
+            result: !cel "result.entries.filter(e, e.type == 'file').map(e, e.path)"
+          - name: read_file
+            description: Read one of the website's files.
+            parameters:
+              type: object
+              additionalProperties: false
+              required: [path]
+              properties: { path: { type: string } }
+            tool:
+              kind: Telo.Sequence
+              inputType:
+                kind: Telo.JsonSchema
+                schema: { type: object, required: [path], properties: { path: { type: string } } }
+              steps:
+                - name: confine
+                  if: !cel "Self.leavesSite(inputs.path)"
+                  then:
+                    - name: refuse
+                      throw: { code: ERR_PATH_OUTSIDE_SITE, message: !interpolate "${{ inputs.path }} is outside the website." }
+                - name: file
+                  invoke: { kind: Fs.File, cwd: !cel "variables.siteDir" }
+                  inputs: { path: !cel "inputs.path", maxBytes: 200000 }
+              outputs: { content: !cel "steps.file.result.content" }
+            result: !cel "result.content"
+  subagents:
+    maxDepth: 1
+    maxPerRun: 8
+    # Only the coordinator talks to the person.
+    tools: { exclude: [propose_plan] }
+    types:
+      build_page:
+        subagent:
+          kind: Anthropic.Subagent
+          description: Writes or corrects one page of the website, with its styles.
+          system: |
+            You write one page of a website as plain HTML and CSS. Read what exists
+            first, write each file whole with write_file, then report what you made.
+          model: !ref model
+          maxSteps: 12
+          toolProviders: # beside the coordinator's two reading tools, which it inherits
+            - provider:
+                kind: Anthropic.Tools
+                tools:
+                  - name: write_file
+                    description: Write one file of the website, whole.
+                    parameters:
+                      type: object
+                      additionalProperties: false
+                      required: [path, content]
+                      properties: { path: { type: string }, content: { type: string } }
+                    tool:
+                      kind: Telo.Sequence
+                      inputType:
+                        kind: Telo.JsonSchema
+                        schema:
+                          type: object
+                          required: [path, content]
+                          properties: { path: { type: string }, content: { type: string } }
+                      steps:
+                        - name: confine
+                          if: !cel "Self.leavesSite(inputs.path)"
+                          then:
+                            - name: refuse
+                              throw: { code: ERR_PATH_OUTSIDE_SITE, message: !interpolate "${{ inputs.path }} is outside the website. Nothing was written." }
+                        - name: write
+                          invoke: { kind: Fs.FileWrite, cwd: !cel "variables.siteDir" }
+                          inputs: { path: !cel "inputs.path", content: !cel "inputs.content", createParents: true, maxBytes: 200000 }
+                      outputs: { written: !cel "inputs.path" }
+          parameters:
+            type: object
+            additionalProperties: false
+            required: [page, brief]
+            properties:
+              page: { type: string, description: "The page's file, for example index.html." }
+              brief: { type: string, description: What the page must hold and what to correct. }
+          contextType:
+            kind: Telo.JsonSchema
+            schema:
+              type: object
+              required: [conversation, requests]
+              properties:
+                conversation: { type: string }
+                requests: { type: array, items: { type: string } }
+          # Only a person's click on Approve records the decision this looks for.
+          guard:
+            inputs: { conversation: !cel "context.conversation" }
+            invoke:
+              kind: Telo.Sequence
+              inputType:
+                kind: Telo.JsonSchema
+                schema: { type: object, required: [conversation], properties: { conversation: { type: string } } }
+              steps:
+                - name: read
+                  invoke: { kind: AiConversationSql.Entries, store: !ref conversations }
+                  inputs: { conversation: !cel "inputs.conversation", limit: 500 }
+                # Newest first, so the first is the plan that counts.
+                - name: plans
+                  value: !cel >-
+                    steps.read.result.rows.filter(r, has(r.message.toolCalls)
+                      && r.message.toolCalls.exists(c, c.name == 'propose_plan'))
+                - name: gate
+                  if: !cel >-
+                    size(steps.plans.result) == 0 || !has(steps.plans.result[0].approvals)
+                      || !steps.plans.result[0].approvals.exists(a, a.decision != null && a.decision.approved)
+                  then:
+                    - name: refuse
+                      throw:
+                        code: ERR_PLAN_NOT_APPROVED
+                        message: The person has not approved the plan. Show it with propose_plan first.
+          prompt: !interpolate |
+            What the person wrote, word for word:
+            ${{ join(context.requests, '\n') }}
+
+            The page: ${{ arguments.page }}
+            The brief: ${{ arguments.brief }}
+          structuredOutput:
+            repairs: 2
+            schema:
+              kind: Telo.JsonSchema
+              schema:
+                type: object
+                additionalProperties: false
+                required: [summary, files]
+                properties: { summary: { type: string }, files: { type: array, items: { type: string } } }
+          result: !cel "result.summary"
+      review_site:
+        subagent:
+          kind: Anthropic.Subagent
+          description: Checks the written website against what the person asked for. It changes nothing.
+          system: You review a website. Read its files and report concrete faults only.
+          model: !ref model
+          maxSteps: 10
+          contextType:
+            kind: Telo.JsonSchema
+            schema:
+              type: object
+              required: [requests]
+              properties: { requests: { type: array, items: { type: string } } }
+          # No `parameters`: `arguments.prompt` is what the coordinator wrote.
+          prompt: !interpolate |
+            What the person wrote, word for word:
+            ${{ join(context.requests, '\n') }}
+
+            ${{ arguments.prompt }}
+          structuredOutput:
+            schema:
+              kind: Telo.JsonSchema
+              schema:
+                type: object
+                additionalProperties: false
+                required: [verdict, findings]
+                properties:
+                  verdict: { type: string, enum: [green, blocked] }
+                  findings: { type: array, items: { type: string } }
+          result: !cel "result.verdict == 'green' ? 'green' : 'blocked:\\n' + join(result.findings, '\\n')"
+---
+kind: UiReact.App
+metadata: { name: ui }
+title: Build a website
+theme: !ref UiReact.defaultTheme
+router:
+  kind: Ui.PageRouter
+  pages:
+    - kind: Ui.Page
+      metadata: { name: builder }
+      path: /
+      title: Build a website
+      children:
+        - kind: Ui.Placement
+          fill: true
+          element:
+            kind: Ui.Chat
+            source: { kind: Ui.ConversationSource, conversation: !ref conversation, basePath: /api/chat }
+            conversation: { parameter: conversation }
+            placeholder: Describe the website you want
+            starters: ["A one-page site for my bakery, open Tuesday to Saturday", "A two-page site for a village choir, with a page of concert dates"]
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { port: !cel "ports.http" }
+# Every subagent's prompt repeats the messages, so one is kept small.
+maxBodyBytes: 16384
+mounts:
+  - path: /api/chat
+    mount: { kind: Chat.Api, conversation: !ref conversation }
+    # The page is open, so one key serves every visitor: the allowance is the app's.
+    # Every POST is counted but a stop, matched whole.
+    guard:
+      inputs: { method: !cel "request.method", path: !cel "request.path" }
+      invoke:
+        kind: Telo.Sequence
+        inputType:
+          kind: Telo.JsonSchema
+          schema: { type: object, required: [method, path], properties: { method: { type: string }, path: { type: string } } }
+        steps:
+          - name: allowance
+            if: !cel "inputs.method == 'POST' && !inputs.path.matches('^/api/chat/turns/trn_[0-9A-Za-z]{22}/cancel$')"
+            then:
+              - name: spend
+                invoke:
+                  kind: RateLimit.Guard
+                  store: { kind: CacheMemory.Store }
+                  limit: !cel "variables.messageLimit"
+                  window: 1h
+                inputs: { key: messages }
+              - name: refuse
+                if: !cel "!steps.spend.result.allowed"
+                then:
+                  - name: spent
+                    throw:
+                      code: ERR_MESSAGES_SPENT
+                      displayMessage: The message allowance is spent; try again later.
+                      data: { retryAfter: !cel "string(steps.spend.result.retryAfter)" }
+      catches:
+        - when: !cel "error.code == 'ERR_MESSAGES_SPENT'"
+          status: 429
+          headers: { Retry-After: !cel "error.data.retryAfter" }
+          content: { application/problem+json: {} }
+  - { path: /, mount: !ref ui }

@@ -1,0 +1,52 @@
+# A kind asking its caller for what each handler needs, unless that handler
+# skips events.
+kind: Telo.Library
+metadata:
+  name: ValueSchemaWhenNotKinds
+  version: 1.0.0
+  description: >-
+    Fixture library whose kind types caller data by the handlers it names that do
+    not skip events.
+exports: { kinds: [Dispatcher, Handler] }
+---
+kind: Telo.Definition
+metadata: { name: Handler }
+extends: Telo.Operation
+schema:
+  type: object
+  properties: { contextType: { x-telo-ref: { kind: Telo.Type, use: schema } } }
+resources:
+  - { kind: Telo.Value, metadata: { name: body }, value: { handled: true } }
+invoke: !ref body
+---
+kind: Telo.Definition
+metadata: { name: Dispatcher }
+extends: Telo.Operation
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      context:
+        type: object
+        default: {}
+        x-telo-value-schema-from:
+          from: /handlers/*/handler/contextType
+          when:
+            - { at: /handlers/*/skip, matches: { not: { contains: { const: event } } }, absent: true }
+schema:
+  type: object
+  properties:
+    handlers:
+      type: object
+      additionalProperties:
+        type: object
+        additionalProperties: false
+        required: [handler]
+        properties:
+          handler: { x-telo-ref: { kind: Self.Handler, use: dependency } }
+          skip: { type: array, items: { type: string }, x-telo-eval: compile }
+resources:
+  - { kind: Telo.Value, metadata: { name: body }, value: { dispatched: true } }
+invoke: !ref body

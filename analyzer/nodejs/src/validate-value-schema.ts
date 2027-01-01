@@ -1,4 +1,4 @@
-import { appendConcreteKey, joinConcretePath, parseConcretePath, type ResourceManifest } from "@telorun/sdk";
+import { joinConcretePath, parseConcretePath, type ResourceManifest } from "@telorun/sdk";
 import { valueTypeRefusalCode } from "./schema-error-report.js";
 import { valueSchemaSites, type ValueSchemaSite } from "./derived-slots.js";
 import { type ExternalSchemaResolver, type SchemaIssue } from "./schema-compat.js";
@@ -7,7 +7,7 @@ import type { StandIns } from "./stand-in-findings.js";
 import type { OwnValuePositions } from "./value-depth.js";
 import { declared, issuesOf, unfinishedOf, type DeclaredJudgement, type ValueComparison } from "./schema-comparison.js";
 import { readingFor, recordRead } from "./read-ledger.js";
-import type { ValueSchemaHost } from "./value-schema-slot.js";
+import { askedForSentence, locationPath, type ValueSchemaHost } from "./value-schema-slot.js";
 import type { DeclarationRequests } from "./declaration-requests.js";
 
 /**
@@ -87,7 +87,7 @@ export function valueSitesJudgement(
   return declared(comparisons, (verdicts) => {
     const issues: SchemaIssue[] = [];
     const unfinished: ValueSchemaFindings["unfinished"] = [];
-    sites.forEach(({ path, from: written }, index) => {
+    sites.forEach(({ path, from: written, askedAt }, index) => {
       const from = locationAsPath(written);
       const verdict = verdicts[index]!;
       const stopped = unfinishedOf(verdict);
@@ -96,11 +96,17 @@ export function valueSitesJudgement(
         return;
       }
       for (const issue of issuesOf(verdict)) {
+        // The location is in the message already; where it ranges over several
+        // places, the one asking is not.
+        const askedFor =
+          issue.missingProperty !== undefined && !(askedAt.length === 1 && askedAt[0] === from)
+            ? askedForSentence(issue.missingProperty, askedAt)
+            : undefined;
         issues.push({
           // A value type's own refusal keeps what names it, so it reports under the
           // type's code wherever the slot is.
           ...(valueTypeRefusalCode(issue) ? { keyword: issue.keyword, valueType: issue.valueType } : {}),
-          message: `\`${path}\` does not satisfy the type declared at \`${from}\`: ${issue.message}`,
+          message: `\`${path}\` does not satisfy the type declared at \`${from}\`: ${issue.message}${askedFor ? `. ${askedFor}` : ""}`,
           // The places the message writes, so a placement can write them again.
           places: [path, from].filter((place, i) => parseConcretePath(place) !== undefined && (i === 0 || place !== path)),
           path: joinConcretePath(path, issue.path),
@@ -116,10 +122,5 @@ export function valueSitesJudgement(
  *  declaration's place quotes it in full from there; any other form as written. */
 function locationAsPath(location: string): string {
   if (!/^\/[^/]/.test(location) || /[\s{},]/.test(location)) return location;
-  // A `*` segment ranges over every value there, written as the eval-path wildcard.
-  let out = "";
-  for (const segment of location.slice(1).split("/").map((part) => part.replace(/~1/g, "/").replace(/~0/g, "~"))) {
-    out = segment === "*" ? (out ? `${out}.*` : "*") : /^(0|[1-9]\d*)$/.test(segment) ? `${out}[${segment}]` : appendConcreteKey(out, segment);
-  }
-  return out;
+  return locationPath(location.slice(1).split("/").map((part) => part.replace(/~1/g, "/").replace(/~0/g, "~")));
 }

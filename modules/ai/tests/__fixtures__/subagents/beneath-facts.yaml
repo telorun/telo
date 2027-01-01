@@ -1,0 +1,46 @@
+# The facts a subagent two or three levels down reads of the caller's `context`, and
+# those of the tools it brings, are the caller's to give where it could start.
+kind: Telo.Application
+metadata: { name: SubagentsBeneathFacts, version: 1.0.0 }
+imports: { Ai: ../../.., AiEcho: ../ai-echo.yaml, Notes: ../note-agents }
+variables: { depth: { env: DEPTH, type: integer, default: 3 } }
+---
+kind: Ai.Subagent
+metadata: { name: editor }
+description: Edits.
+types:
+  writer: { subagent: { kind: Ai.Subagent, description: Writes., contextType: { kind: Telo.JsonSchema, schema: { type: object, required: [tone], properties: { tone: { type: string } } } } } }
+  keeper: { subagent: !ref Notes.projectKeeper }
+---
+kind: Ai.Subagent
+metadata: { name: chief }
+description: Leads.
+types: { editor: { subagent: !ref editor } }
+---
+kind: Ai.AgentStream
+metadata: { name: streaming }
+model: { kind: AiEcho.EchoModelStream }
+subagents: { types: { editor: { subagent: !ref editor } } }
+---
+kind: Telo.Sequence
+metadata: { name: owed }
+steps:
+  - { name: two, invoke: !ref streaming, inputs: { prompt: go } }
+  - { name: three, invoke: { kind: Ai.Agent, model: { kind: AiEcho.EchoModel }, subagents: { types: { chief: { subagent: !ref chief } } } }, inputs: { prompt: go } }
+---
+kind: Telo.Sequence
+metadata: { name: notOwed }
+steps:
+  - { name: given, invoke: !ref streaming, inputs: { prompt: go, context: { tone: warm, project: p1 } } }
+  - { name: depthOne, invoke: { kind: Ai.Agent, model: { kind: AiEcho.EchoModel }, subagents: { maxDepth: 1, types: { editor: { subagent: !ref editor } } } }, inputs: { prompt: go } }
+  - { name: depthTwo, invoke: { kind: Ai.Agent, model: { kind: AiEcho.EchoModel }, subagents: { maxDepth: 2, types: { chief: { subagent: !ref chief } } } }, inputs: { prompt: go } }
+  - { name: oneStart, invoke: { kind: Ai.Agent, model: { kind: AiEcho.EchoModel }, subagents: { maxPerRun: 1, types: { editor: { subagent: !ref editor } } } }, inputs: { prompt: go } }
+  - { name: twoStarts, invoke: { kind: Ai.Agent, model: { kind: AiEcho.EchoModel }, subagents: { maxPerRun: 2, types: { chief: { subagent: !ref chief } } } }, inputs: { prompt: go } }
+  - { name: excluded, invoke: { kind: Ai.Agent, model: { kind: AiEcho.EchoModel }, subagents: { types: { editor: { subagent: !ref editor, tools: { exclude: [run_subagent] } } } } }, inputs: { prompt: go } }
+  - { name: emptied, invoke: { kind: Ai.Agent, model: { kind: AiEcho.EchoModel }, subagents: { types: { editor: { subagent: !ref editor, tools: { include: [] } } } } }, inputs: { prompt: go } }
+  - { name: excludedBelow, invoke: { kind: Ai.Agent, model: { kind: AiEcho.EchoModel }, subagents: { types: { chief: { subagent: { kind: Ai.Subagent, description: Leads., types: { editor: { subagent: !ref editor, tools: { exclude: [run_subagent] } } } } } } } }, inputs: { prompt: go } }
+  - { name: computed, invoke: { kind: Ai.Agent, model: { kind: AiEcho.EchoModel }, subagents: { maxDepth: !cel "variables.depth", types: { editor: { subagent: !ref editor } } } }, inputs: { prompt: go } }
+  # A task runs one of the agent's own tools, never a subagent.
+  - name: task
+    invoke: { kind: Ai.RunTask, agent: !ref streaming }
+    inputs: { task: { id: tsk_a, toolCall: { id: c1, name: read, arguments: {} }, state: running } }

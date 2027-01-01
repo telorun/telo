@@ -55,12 +55,19 @@ import {
 import { reportedFailure, type VendorError } from "./openai-failure.js";
 import { parseFrame, parseSseData } from "./openai-sse.js";
 import {
+  carriedTurns,
+  providerStateAfter,
+  textOfItems,
+  type CarriedResponsesTurn,
+  type ResponsesProviderState,
+} from "./responses-provider-state.js";
+import {
   contentUnsupported,
   dataUrl,
   namedFileData,
   OUTPUT_ONLY,
-  parseToolArguments,
   remoteUrl,
+  toolArguments,
 } from "./openai-message-parts.js";
 
 /**
@@ -72,7 +79,7 @@ import {
  * `messages`, `instructions` against a system role, flat tools against nested
  * ones, an `output` array against `choices`, named `response.*` events against
  * `[DONE]`-terminated chunks, and a `providerState` that means an opaque
- * reasoning item here and nothing at all there. Under one kind every one of
+ * run's carried turns here and nothing at all there. Under one kind every one of
  * those fields would read differently depending on a sibling scalar — and
  * reasoning, which `/chat/completions` refuses outright alongside function
  * tools, would be a field that is sometimes a hard 400.
@@ -103,51 +110,6 @@ interface ResponsesResource {
  */
 type ResponsesItem = Members;
 
-/**
- * What a turn's reasoning is carried as between requests.
- *
- * TAGGED, and the tag is checked before replay: an item minted by one model on
- * one dialect is meaningless to another, and a transcript legitimately moves
- * between them (an app declaring both kinds, a model variable changed between
- * deployments). Replaying a foreign item is a 400 at best; dropping it silently
- * costs one turn's reasoning, which is what the chain is allowed to lose.
- */
-interface ResponsesProviderState {
-  api: "responses";
-  model: string;
-  /** The declaring resource, MODULE-QUALIFIED. A model id alone is not identity:
-   *  two resources can name the same model over DIFFERENT accounts — a direct
-   *  endpoint and a gateway — and an opaque item minted by one is refused by the
-   *  other, which is exactly the 400 the tag exists to prevent. Qualified because
-   *  a resource name is module-scoped, so two libraries each declaring a model
-   *  would otherwise mint the same tag. */
-  resource: string;
-  items: ResponsesItem[];
-}
-
-/** `<module>.<name>`, so the tag is unique across the whole application rather
- *  than within one module's scope. */
-function qualifiedName(resource: { metadata: { name: string; module?: string } }): string {
-  const { module, name } = resource.metadata;
-  return module ? `${module}.${name}` : name;
-}
-
-function isOwnState(
-  state: unknown,
-  model: string,
-  resource: string,
-): state is ResponsesProviderState {
-  const s = state as ResponsesProviderState | undefined;
-  return (
-    !!s &&
-    s.api === "responses" &&
-    s.model === model &&
-    s.resource === resource &&
-    Array.isArray(s.items) &&
-    s.items.length > 0
-  );
-}
-
 /** The two breakdowns are carried only when the endpoint reports them: absent
  *  means "not said", which is not zero. */
 function mapUsage(reported: unknown): Usage {
@@ -169,15 +131,15 @@ function mapUsage(reported: unknown): Usage {
  * Why the turn ended.
  *
  * `/v1/responses` reports no `finish_reason`: it reports a run STATUS plus, when
- * that status is `incomplete`, a reason for the truncation. Tool calls are
- * therefore derived from the output itself — a turn that asked for tools ended
- * because it asked for tools.
+ * that status is `incomplete`, a reason for the truncation. A cut-off reply says
+ * so whatever it holds; otherwise a turn that asked for tools ended because it
+ * asked for tools, which is derived from the output itself.
  */
 function mapFinishReason(body: Members | undefined, askedForTools: boolean): FinishReason {
-  if (askedForTools) return "tool-calls";
   const reason = isRecord(body?.incomplete_details) ? body.incomplete_details.reason : undefined;
   if (reason === "max_output_tokens") return "length";
   if (reason === "content_filter") return "content-filter";
+  if (askedForTools) return "tool-calls";
   if (body?.status === "completed") return "stop";
   // `failed` is deliberately absent: `Ai.FinishReason` has no `error` member,
   // because a failure REJECTS rather than being reported as a reason for the
@@ -257,28 +219,18 @@ interface TranslatedInput {
 /**
  * Messages → `input` items, with the system turns hoisted to `instructions`.
  *
- * `providerState` is spliced in at the position it was produced: immediately
- * before the output of the most recent assistant message — its text, then its
- * function calls. The endpoint requires a reasoning item to precede what it
- * reasoned its way to, and the contract hands the state over out-of-band, so
- * the position has to be reconstructed here. It is never appended: reasoning
- * left as the last item is continued from, so the model answers the previous
- * turn again instead of the messages that followed it. With no assistant
- * output to precede, the state is dropped.
+ * A carried turn's items stand in place of the message they are, in their own
+ * order, each call's arguments read from the message; every other assistant
+ * message is rebuilt from the contract.
  */
 function translateMessages(
   messages: Message[],
-  providerState: unknown,
-  model: string,
+  carried: ReadonlyMap<number, CarriedResponsesTurn>,
   label: string,
-  resourceId: string,
   accepts: AcceptedContent,
 ): TranslatedInput {
   const input: InputItem[] = [];
   const instructions: string[] = [];
-  // Where the newest assistant message's output begins — the slot the
-  // reasoning items belong in.
-  let assistantStart = -1;
 
   for (const [index, m] of messages.entries()) {
     if (m.role === "system") {
@@ -294,8 +246,21 @@ function translateMessages(
       continue;
     }
     if (m.role === "assistant") {
+      const turn = carried.get(index);
+      if (turn) {
+        const written = new Map(
+          (m.toolCalls ?? []).map((call) => [call.id, JSON.stringify(call.arguments ?? {})]),
+        );
+        input.push(
+          ...turn.items.map((item) =>
+            item.type === "function_call"
+              ? { ...item, arguments: written.get(item.call_id as string) }
+              : item,
+          ),
+        );
+        continue;
+      }
       const text = contentToText(m.content);
-      const start = input.length;
       if (text) input.push({ role: "assistant", content: [{ type: "output_text", text }] });
       if (m.toolCalls && m.toolCalls.length > 0) {
         for (const call of m.toolCalls) {
@@ -310,14 +275,9 @@ function translateMessages(
           });
         }
       }
-      if (input.length > start) assistantStart = start;
       continue;
     }
     input.push({ role: m.role, content: translateContent(m.content, label, accepts) });
-  }
-
-  if (assistantStart !== -1 && isOwnState(providerState, model, resourceId)) {
-    input.splice(assistantStart, 0, ...(providerState.items as unknown as InputItem[]));
   }
 
   return {
@@ -339,13 +299,18 @@ function buildTools(defs: ToolDefinition[] | undefined): unknown[] | undefined {
 }
 
 function toolCallOf(item: ResponsesItem): ToolCall {
-  const name = textLeaf(item.name) ?? "";
   return {
     // One the endpoint never gave is minted, so the result that answers it has an id.
     id: textLeaf(item.call_id) || textLeaf(item.id) || `call_${randomUUID()}`,
-    name,
-    arguments: parseToolArguments(item.arguments, name || "(unnamed)"),
+    name: textLeaf(item.name) ?? "",
+    ...toolArguments(item.arguments),
   };
+}
+
+/** One call's request, and the state its answer leaves for the next one. */
+interface ResponsesRequest {
+  body: Record<string, unknown>;
+  stateAfter(answer: ResponsesItem[]): ResponsesProviderState | undefined;
 }
 
 /** The text a reasoning item exposes. Empty unless a `summary` was asked for —
@@ -385,19 +350,18 @@ abstract class ResponsesBase {
     return { ...(existing ?? {}), format: toResponsesTextFormat(responseFormat) };
   }
 
-  protected buildBody(input: ModelInvokeInput, stream: boolean): Record<string, unknown> {
+  protected buildRequest(input: ModelInvokeInput, stream: boolean): ResponsesRequest {
+    const carried = carriedTurns(input.providerState, this.resource, input.messages);
     const translated = translateMessages(
       input.messages,
-      input.providerState,
-      this.resource.model,
+      carried,
       `OpenAI responses "${this.resource.metadata.name}"`,
-      qualifiedName(this.resource),
       acceptedOf(this.resource),
     );
     const tools = buildTools(input.tools);
     const params = toOpenAiParams(mergeOptions(this.resource.options, input.options));
     const text = this.textBlock(params, input.responseFormat);
-    return {
+    const body = {
       model: this.resource.model,
       ...translated,
       ...(tools ? { tools } : {}),
@@ -408,16 +372,9 @@ abstract class ResponsesBase {
       ...(text ? { text } : {}),
       ...(stream ? { stream: true } : {}),
     };
-  }
-
-  /** Wrap the reasoning items of one turn for replay on the next. */
-  protected stateOf(items: ResponsesItem[]): ResponsesProviderState | undefined {
-    if (items.length === 0) return undefined;
     return {
-      api: "responses",
-      model: this.resource.model,
-      resource: qualifiedName(this.resource),
-      items,
+      body,
+      stateAfter: (answer) => providerStateAfter(answer, carried, input.messages, this.resource),
     };
   }
 }
@@ -425,7 +382,7 @@ abstract class ResponsesBase {
 class ResponsesModelInstance extends ResponsesBase implements ResourceInstance, AiModelInstance {
   async invoke(input: ModelInvokeInput, ctx?: InvokeContext): Promise<CompletionResult> {
     const operation = callLabel("OpenAI responses", this.resource.metadata.name);
-    const body = building(operation, ctx, () => this.buildBody(input, false));
+    const { body, stateAfter } = building(operation, ctx, () => this.buildRequest(input, false));
     // A run the endpoint answered 200 for and then reported as FAILED raises at
     // the boundary when it carries an error object, classified by what the
     // error names. One that says only `failed` gives nothing to classify.
@@ -436,10 +393,14 @@ class ResponsesModelInstance extends ResponsesBase implements ResourceInstance, 
       { path: "/responses", body },
       ctx,
     );
-    return reading(operation, ctx, () => this.read(data, operation));
+    return reading(operation, ctx, () => this.read(data, operation, stateAfter));
   }
 
-  private read(data: Members, operation: string): CompletionResult {
+  private read(
+    data: Members,
+    operation: string,
+    stateAfter: ResponsesRequest["stateAfter"],
+  ): CompletionResult {
     if (data.status === "failed") {
       throw modelUnavailable(`${operation}: the run failed. The endpoint gave no reason.`);
     }
@@ -451,7 +412,7 @@ class ResponsesModelInstance extends ResponsesBase implements ResourceInstance, 
 
     const content: ContentPart[] = [];
     const toolCalls: ToolCall[] = [];
-    const reasoningItems: ResponsesItem[] = [];
+    const items: ResponsesItem[] = [];
     let text = "";
 
     for (const item of output) {
@@ -467,15 +428,18 @@ class ResponsesModelInstance extends ResponsesBase implements ResourceInstance, 
           }
         }
       } else if (item.type === "function_call") {
-        toolCalls.push(toolCallOf(item));
+        const toolCall = toolCallOf(item);
+        toolCalls.push(toolCall);
+        items.push({ ...item, call_id: toolCall.id });
+        continue;
       } else if (item.type === "reasoning") {
-        reasoningItems.push(item);
         const summary = reasoningText(item, operation);
         if (summary) content.push({ type: "reasoning", text: summary });
       }
+      items.push(item);
     }
 
-    const state = this.stateOf(reasoningItems);
+    const state = stateAfter(items);
     return {
       content,
       text,
@@ -496,12 +460,12 @@ class ResponsesModelStreamInstance
     // cannot carry fails the CALL, and only the endpoint's own failures reject
     // the iteration.
     const operation = callLabel("OpenAI responses stream", this.resource.metadata.name);
-    const body = building(operation, ctx, () => this.buildBody(input, true));
-    return { output: new Stream(this.parts(body, operation, ctx)) };
+    const request = building(operation, ctx, () => this.buildRequest(input, true));
+    return { output: new Stream(this.parts(request, operation, ctx)) };
   }
 
   private async *parts(
-    requestBody: Record<string, unknown>,
+    { body: requestBody, stateAfter }: ResponsesRequest,
     operation: string,
     ctx?: InvokeContext,
   ): AsyncIterable<StreamPart> {
@@ -515,19 +479,23 @@ class ResponsesModelStreamInstance
       { path: "/responses", body: requestBody },
       ctx,
     );
-    yield* readingParts(operation, ctx, this.read(body, operation, ctx));
+    yield* readingParts(operation, ctx, this.read(body, operation, stateAfter, ctx));
   }
 
   private async *read(
     body: AsyncIterable<Uint8Array>,
     operation: string,
+    stateAfter: ResponsesRequest["stateAfter"],
     ctx?: InvokeContext,
   ): AsyncGenerator<StreamPart> {
     let usage: Usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
     let completed: Members | undefined;
     let sawTerminal = false;
     let sawToolCall = false;
-    const reasoningItems: ResponsesItem[] = [];
+    // The finished output items, in the order the answer holds them.
+    const items: ResponsesItem[] = [];
+    // The text reported so far, which a carried turn must hold whole.
+    let text = "";
     // Function calls being written, by ITEM. An argument delta names only its
     // item, so the call id and the tool name it is reported under are learned
     // from the item's `added` event; until both are known its text is held.
@@ -545,7 +513,10 @@ class ResponsesModelStreamInstance
       const delta = textLeaf(event.delta);
       switch (event.type) {
         case "response.output_text.delta":
-          if (delta) yield { type: "text-delta", delta };
+          if (delta) {
+            text += delta;
+            yield { type: "text-delta", delta };
+          }
           break;
         case "response.reasoning_summary_text.delta":
           if (delta) yield { type: "reasoning-delta", delta };
@@ -557,7 +528,9 @@ class ResponsesModelStreamInstance
             streaming.set(key, {
               id: textLeaf(item.call_id) ?? "",
               name: textLeaf(item.name) ?? "",
+              args: "",
               held: "",
+              item,
             });
           }
           break;
@@ -565,8 +538,9 @@ class ResponsesModelStreamInstance
         case "response.function_call_arguments.delta": {
           const key = itemKey(event);
           if (!delta || key === undefined) break;
-          const call = streaming.get(key) ?? { id: "", name: "", held: "" };
+          const call = streaming.get(key) ?? { id: "", name: "", args: "", held: "" };
           streaming.set(key, call);
+          call.args += delta;
           call.held += delta;
           if (call.id && call.name) yield* releaseHeld(call);
           break;
@@ -581,6 +555,7 @@ class ResponsesModelStreamInstance
             const call = (key === undefined ? undefined : streaming.get(key)) ?? {
               id: "",
               name: "",
+              args: "",
               held: "",
             };
             // The id its deltas already went out under is the call's id. One the
@@ -592,8 +567,9 @@ class ResponsesModelStreamInstance
             yield* releaseHeld(call);
             if (key !== undefined) streaming.delete(key);
             yield { type: "tool-call", toolCall };
-          } else if (item.type === "reasoning") {
-            reasoningItems.push(item);
+            items.push({ ...item, call_id: toolCall.id });
+          } else {
+            items.push(item);
           }
           break;
         }
@@ -628,7 +604,22 @@ class ResponsesModelStreamInstance
       );
     }
 
-    const state = this.stateOf(reasoningItems);
+    // A call the answer was cut off inside has no finished item. It was asked
+    // for all the same, so it is reported with what was written of it.
+    for (const call of streaming.values()) {
+      if (!call.item) continue;
+      const toolCall = toolCallOf({ ...call.item, arguments: call.args });
+      toolCall.id = call.id || toolCall.id;
+      call.id = toolCall.id;
+      yield* releaseHeld(call);
+      sawToolCall = true;
+      yield { type: "tool-call", toolCall };
+      items.push({ ...call.item, call_id: toolCall.id });
+    }
+
+    // A message that never finished is missing from the items, and replaying the
+    // turn without it would lose text the conversation holds.
+    const state = textOfItems(items) === text ? stateAfter(items) : undefined;
     if (state) yield { type: "provider-state", providerState: state };
     yield { type: "finish", usage, finishReason: mapFinishReason(completed, sawToolCall) };
   }
@@ -639,8 +630,12 @@ interface StreamedCall {
   /** The call id its deltas are reported under; empty until the endpoint names it. */
   id: string;
   name: string;
-  /** Argument text not yet reported as a delta. */
+  /** Every argument fragment so far, joined. */
+  args: string;
+  /** The part of `args` not yet reported as a delta. */
   held: string;
+  /** The item as it was announced, when it was. */
+  item?: ResponsesItem;
 }
 
 /** Which output item an event concerns: its id, or — from an endpoint that

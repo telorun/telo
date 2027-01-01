@@ -42,9 +42,11 @@ repairs: 2
 
 ## How an answer is checked
 
-The schema goes to the model as plain JSON Schema through `responseFormat`; the provider enforces what its endpoint can. The answer is then parsed and validated here against the **full** schema, and decoded, so a `Telo.Url` or timestamp member arrives as an instance and an integer as an int64.
+The schema goes to the model as plain JSON Schema through `responseFormat`; the provider enforces what its endpoint can. The answer is then parsed, standing alone or in one code fence, validated here against the **full** schema, and decoded, so a `Telo.Url` or timestamp member arrives as an instance and an integer as an int64.
 
 An answer that is not JSON or does not satisfy the schema is sent back with the issues found, up to `repairs` times. Usage is summed over every attempt; `attempts` is how many answers were asked for.
+
+An `Ai.Subagent` with `structuredOutput` holds its answer to a shape by [the same check](./ai-agent.md#a-typed-answer).
 
 ## Errors
 

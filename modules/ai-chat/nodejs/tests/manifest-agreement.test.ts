@@ -28,9 +28,12 @@ const storeDocs = documents("../../../ai-conversation/telo.yaml");
 describe("ai-chat against the manifests it serves", () => {
   it("maps every agent stream part type to an event, or drops it by name", () => {
     const partTypes: string[] = named(aiDocs, "AgentStreamPart").schema.properties.type.enum;
-    const eventTypes = (named(conversationDocs, "Event").schema.oneOf as Array<Record<string, any>>).map(
-      (branch) => branch.properties.type.const,
-    );
+    // The event union holds the reply's events by reference.
+    const branches = (name: string): Array<Record<string, any>> =>
+      (named(conversationDocs, name).schema.oneOf as Array<Record<string, any>>).flatMap((branch) =>
+        branch.$ref ? branches(String(branch.$ref).split("/").at(-1)!) : [branch],
+      );
+    const eventTypes = branches("Event").map((branch) => branch.properties.type.const);
     const mapped = Object.keys(PART_EVENTS);
     const dropped: readonly string[] = DROPPED_PARTS;
     expect(partTypes.filter((type) => !mapped.includes(type) && !dropped.includes(type))).toEqual([]);

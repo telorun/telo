@@ -112,6 +112,8 @@ class HeldTask {
     readonly lost: CancellationSource,
     /** Under the task's own trace, and never cancelled: a settlement outlives the task's end. */
     readonly ctx: InvokeContext,
+    /** The caller data of the turn that started it. */
+    readonly context: unknown,
   ) {}
 
   lose(reason: string): void {
@@ -144,6 +146,7 @@ export class TaskRuns {
     { conversation, turn }: { conversation: string; turn: string },
     task: StartedTask,
     entry: string,
+    context: unknown,
     ctx: InvokeContext,
   ): Promise<TaskRecord> {
     const writer = mintId("wrt_");
@@ -166,17 +169,17 @@ export class TaskRuns {
       return settled ?? record;
     }
     this.held.add(task.id);
-    this.ctx.runDetached(() => this.hold(conversation, task, writer));
+    this.ctx.runDetached(() => this.hold(conversation, task, writer, context));
     return record;
   }
 
-  private async hold(conversation: string, task: StartedTask, writer: string): Promise<void> {
+  private async hold(conversation: string, task: StartedTask, writer: string, context: unknown): Promise<void> {
     const span = await this.ctx.openSpan(this.ctx.rootContext(), {
       ref: this.settings.resource,
       label: `background task ${task.toolCall.name}`,
     });
     const lost = this.ctx.createCancellationSource();
-    const held = new HeldTask(conversation, task, writer, lost, span.context);
+    const held = new HeldTask(conversation, task, writer, lost, span.context, context);
     const unlink = this.settings.shutdown.onCancelled(() => held.lose("the application is shutting down"));
     const keeping = this.keep(held);
     let failure = "A background task's result could not be stored";
@@ -251,7 +254,10 @@ export class TaskRuns {
     const { task } = held;
     const tool = this.ctx.createCancellationSource();
     const running = this.ops.runTask
-      .invoke<EndedTask>({ task }, deriveContext(tool.context, traceOf(held.ctx)))
+      .invoke<EndedTask>(
+        { task, ...(held.context === undefined ? {} : { context: held.context }) },
+        deriveContext(tool.context, traceOf(held.ctx)),
+      )
       .finally(() => tool.dispose());
     const disarm = this.ctx.clock.schedule(this.settings.timeoutMs(), () => held.early.resolve(TIMED_OUT));
     const first = await Promise.race([

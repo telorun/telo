@@ -13,11 +13,10 @@ metadata:
       - a tool call is keyed on `call_id`, which is also what `function_call_output`
         answers — the item's own `id` is a different value, and keying on it
         produces a request the endpoint ACCEPTS and answers wrongly;
-      - `providerState` is spliced immediately BEFORE the output of the newest
-        assistant message, because the endpoint requires that order and the contract
-        hands the state over out-of-band, so the position has to be reconstructed.
-        It is never the last item: reasoning left at the end is continued from, and
-        the model answers the previous turn again.
+      - a turn carried in `providerState` stands in place of the assistant message
+        it is, its items in their order and with their `phase`, its call's
+        arguments read from the message;
+      - `error` and `textCalls` are the record's own and are never sent.
 
     Offline: a local server answers every call with the request it received,
     encoded as the model's own answer text.
@@ -109,9 +108,12 @@ steps:
           content: [{ type: text, text: Let me check. }]
           toolCalls:
             - { id: call_abc, name: get_weather, arguments: { city: Paris } }
+          textCalls:
+            - { id: block_1, name: write_notes, arguments: {} }
         - role: tool
           toolCallId: call_abc
           content: [{ type: text, text: "18C" }]
+          error: true
       tools:
         - name: get_weather
           description: Get the weather for a city.
@@ -122,8 +124,12 @@ steps:
         # Module-qualified: a resource name is module-scoped, so two libraries each
         # declaring a model would otherwise mint the same tag.
         resource: OpenaiResponsesRequestShape.model
-        items:
-          - { id: rs_1, type: reasoning, encrypted_content: OPAQUE, summary: [] }
+        turns:
+          - ordinal: 0
+            items:
+              - { id: rs_1, type: reasoning, encrypted_content: OPAQUE, summary: [] }
+              - { type: message, role: assistant, phase: commentary, content: [{ type: output_text, text: Let me check. }] }
+              - { type: function_call, call_id: call_abc, name: get_weather }
     invoke: !ref model
 
   - name: assertRequest
@@ -135,11 +141,9 @@ steps:
         input:
           - role: user
             content: [{ type: input_text, text: weather in Paris? }]
-          # Spliced here — before the output it reasoned its way to, not appended.
+          # The carried turn, in its own order.
           - { id: rs_1, type: reasoning, encrypted_content: OPAQUE, summary: [] }
-          # An assistant turn's text goes back as `output_text`, not `input_text`.
-          - role: assistant
-            content: [{ type: output_text, text: Let me check. }]
+          - { type: message, role: assistant, phase: commentary, content: [{ type: output_text, text: Let me check. }] }
           - type: function_call
             call_id: call_abc
             name: get_weather
@@ -161,11 +165,12 @@ steps:
       actual:
         usage: !cel "steps.call.result.usage"
         finishReason: !cel "steps.call.result.finishReason"
-        hasState: !cel "has(steps.call.result.providerState)"
+        # The answer adds no turn; the one carried in is carried on.
+        carriedTurns: !cel "size(steps.call.result.providerState.turns)"
       expected:
         usage: { promptTokens: 7, completionTokens: 3, totalTokens: 10 }
         finishReason: stop
-        hasState: false
+        carriedTurns: 1
     invoke: { kind: Assert.Equals }
 
   # `responseFormat` is ONE contract value with two incompatible wire shapes: flat
@@ -200,8 +205,8 @@ steps:
             additionalProperties: false
     invoke: { kind: Assert.Equals }
 
-  # The previous run ended in plain text and the user has answered since: its
-  # reasoning precedes that text, never the messages that came after it.
+  # The previous run ended in plain text and the user has answered since: the
+  # turn is found by its text and stays before the messages that came after it.
   - name: textOnlyTurn
     inputs:
       messages:
@@ -215,8 +220,11 @@ steps:
         api: responses
         model: gpt-test
         resource: OpenaiResponsesRequestShape.model
-        items:
-          - { id: rs_2, type: reasoning, encrypted_content: OPAQUE, summary: [] }
+        turns:
+          - ordinal: 0
+            items:
+              - { id: rs_2, type: reasoning, encrypted_content: OPAQUE, summary: [] }
+              - { type: message, role: assistant, content: [{ type: output_text, text: Which store? }] }
     invoke: !ref model
 
   - name: assertTextOnlyTurn
@@ -226,14 +234,13 @@ steps:
         - role: user
           content: [{ type: input_text, text: build a todo app }]
         - { id: rs_2, type: reasoning, encrypted_content: OPAQUE, summary: [] }
-        - role: assistant
-          content: [{ type: output_text, text: Which store? }]
+        - { type: message, role: assistant, content: [{ type: output_text, text: Which store? }] }
         - role: user
           content: [{ type: input_text, text: SQLite }]
     invoke: { kind: Assert.Equals }
 
-  # The state belongs to the NEWEST assistant message, not to an older one that
-  # happened to call a tool.
+  # A carried turn is found by what it says, not by being the newest: the older
+  # turn that called a tool is rebuilt, having no carried turn.
   - name: textAfterToolCall
     inputs:
       messages:
@@ -258,8 +265,11 @@ steps:
         api: responses
         model: gpt-test
         resource: OpenaiResponsesRequestShape.model
-        items:
-          - { id: rs_3, type: reasoning, encrypted_content: OPAQUE, summary: [] }
+        turns:
+          - ordinal: 0
+            items:
+              - { id: rs_3, type: reasoning, encrypted_content: OPAQUE, summary: [] }
+              - { type: message, role: assistant, content: [{ type: output_text, text: It is 18C. }] }
     invoke: !ref model
 
   - name: assertTextAfterToolCall
@@ -276,14 +286,12 @@ steps:
           arguments: '{"city":"Paris"}'
         - { type: function_call_output, call_id: call_abc, output: "18C" }
         - { id: rs_3, type: reasoning, encrypted_content: OPAQUE, summary: [] }
-        - role: assistant
-          content: [{ type: output_text, text: It is 18C. }]
+        - { type: message, role: assistant, content: [{ type: output_text, text: It is 18C. }] }
         - role: user
           content: [{ type: input_text, text: and tomorrow? }]
     invoke: { kind: Assert.Equals }
 
-  # With no assistant output to precede, the state is dropped rather than left
-  # as the last item.
+  # A turn the conversation no longer holds is dropped.
   - name: stateWithoutAssistant
     inputs:
       messages:
@@ -293,8 +301,11 @@ steps:
         api: responses
         model: gpt-test
         resource: OpenaiResponsesRequestShape.model
-        items:
-          - { id: rs_4, type: reasoning, encrypted_content: OPAQUE, summary: [] }
+        turns:
+          - ordinal: 0
+            items:
+              - { id: rs_4, type: reasoning, encrypted_content: OPAQUE, summary: [] }
+              - { type: message, role: assistant, content: [{ type: output_text, text: Gone. }] }
     invoke: !ref model
 
   - name: assertStateWithoutAssistantDropped
@@ -312,12 +323,18 @@ steps:
       messages:
         - role: user
           content: [{ type: text, text: hello }]
+        - { role: assistant, content: Gone. }
+        - role: user
+          content: [{ type: text, text: and now? }]
       providerState:
         api: responses
         model: some-other-model
         resource: OpenaiResponsesRequestShape.model
-        items:
-          - { id: rs_9, type: reasoning, encrypted_content: FOREIGN }
+        turns:
+          - ordinal: 0
+            items:
+              - { id: rs_9, type: reasoning, encrypted_content: FOREIGN }
+              - { type: message, role: assistant, content: [{ type: output_text, text: Gone. }] }
     invoke: !ref model
 
   # Same model id, another ACCOUNT's resource: the opaque item belongs to the
@@ -327,12 +344,18 @@ steps:
       messages:
         - role: user
           content: [{ type: text, text: hello }]
+        - { role: assistant, content: Gone. }
+        - role: user
+          content: [{ type: text, text: and now? }]
       providerState:
         api: responses
         model: gpt-test
         resource: OpenaiResponsesRequestShape.someOtherAccount
-        items:
-          - { id: rs_8, type: reasoning, encrypted_content: FOREIGN }
+        turns:
+          - ordinal: 0
+            items:
+              - { id: rs_8, type: reasoning, encrypted_content: FOREIGN }
+              - { type: message, role: assistant, content: [{ type: output_text, text: Gone. }] }
     invoke: !ref model
 
   - name: assertOtherResourceDropped
@@ -341,6 +364,9 @@ steps:
       expected:
         - role: user
           content: [{ type: input_text, text: hello }]
+        - { role: assistant, content: [{ type: output_text, text: Gone. }] }
+        - role: user
+          content: [{ type: input_text, text: and now? }]
     invoke: { kind: Assert.Equals }
 
   - name: assertForeignStateDropped
@@ -349,6 +375,9 @@ steps:
       expected:
         - role: user
           content: [{ type: input_text, text: hello }]
+        - { role: assistant, content: [{ type: output_text, text: Gone. }] }
+        - role: user
+          content: [{ type: input_text, text: and now? }]
     invoke: { kind: Assert.Equals }
 
   # A failed run RAISES, carrying the endpoint's own words, classified by the

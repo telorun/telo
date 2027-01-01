@@ -20,7 +20,7 @@ import {
  * unconstrained.
  *
  * A slot names the field when one of its locations is the field itself, read
- * whole — beside further locations too, since the value is still what the field
+ * whole and under no condition — beside further locations too, since the value is still what the field
  * types. Only a kind with exactly ONE slot naming the field, holding one value per
  * resource, implies a contract: slots under an array (a decision table's rows)
  * are several candidate producers, and their union is a separate question. A
@@ -68,6 +68,7 @@ function namesField(from: unknown, field: string): boolean {
     (location) =>
       !("invalid" in location) &&
       !location.member &&
+      !location.when &&
       location.segments.length === 1 &&
       location.segments[0] === field,
   );

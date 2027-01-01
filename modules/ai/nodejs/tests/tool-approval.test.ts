@@ -207,6 +207,7 @@ describe("a tool call that needs a decision", () => {
       name: "wipe",
       content: expect.stringContaining(`answered 'toolRequiresApproval' with "yes", not a boolean`),
       error: true,
+      code: "ERR_CONTRACT_VIOLATION",
     };
     expect(fedBack.buffered.result!.toolResults).toEqual([failure]);
     expect(partsOf(fedBack.streamed.parts, "tool-result")[0]!.toolResult).toEqual(failure);
@@ -295,9 +296,13 @@ describe("the record of a run", () => {
     ]);
     expect(whole.buffered.result!.messages).toEqual(record);
 
-    // The input followed by the parts emitted so far is the next request.
+    // The input followed by the parts emitted so far is the next request, its
+    // last message marked for the cache.
     const beforeAnswer = [user, ...record.slice(0, 2)];
-    expect(whole.streamSeen.inputs[1]!.messages).toEqual(beforeAnswer);
+    expect(whole.streamSeen.inputs[1]!.messages).toEqual([
+      ...beforeAnswer.slice(0, 2),
+      { role: "tool", content: [{ type: "text", text: "read ran", cacheBreakpoint: true }], toolCallId: "c2" },
+    ]);
     const resumed = await resume({
       toolProviders: [{ provider: toolbox(["read"]) }],
       inputs: { messages: beforeAnswer },

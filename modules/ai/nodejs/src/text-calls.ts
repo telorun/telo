@@ -4,7 +4,7 @@ import type { AssembledTools } from "./agent-tools.js";
 import { contentToText, type MessageContent, type TextPart } from "./content.js";
 import { attributeMap, blockLabel, extractBlocks, type OpenBlock, type TextBlock } from "./text-blocks.js";
 import { textCallId } from "./text-call-id.js";
-import type { Message, ToolCall } from "./types.js";
+import type { BrokenToolCall, Message, RunnableToolCall } from "./types.js";
 
 /**
  * An agent's `textTools`: the fenced blocks of a model reply gathered, per
@@ -30,14 +30,14 @@ export type TextCall = {
   tags: string[];
   /** The blocks it carries — for a withheld reply, the block left open. */
   blocks: OpenBlock[];
-  /** The call as a tool call: the evaluated arguments, `{}` when they failed. */
-  toolCall: ToolCall;
 } & (
-  | { form: "call" }
+  /** `toolCall` is the call as recorded on the reply: the evaluated arguments,
+   *  or why there are none. */
+  | { form: "call"; toolCall: RunnableToolCall }
   /** `arguments` failed to evaluate: the call fails and is not dispatched. */
-  | { form: "unevaluated"; failure: unknown }
+  | { form: "unevaluated"; toolCall: BrokenToolCall; failure: unknown }
   /** The reply ended inside a listed block: its blocks are withheld. */
-  | { form: "withheld" }
+  | { form: "withheld"; toolCall: BrokenToolCall }
 );
 
 /** A text result part: what the model is told about one text call. */
@@ -143,6 +143,18 @@ export function checkTextTools(
   });
 }
 
+/** The text tools in force in one run: the agent's, or those of a subagent
+ *  declaring its own. */
+export interface RunTextTools {
+  /** The calls a reply yields. */
+  callsOf: (reply: string) => TextCall[];
+  /** Whether any are declared, an empty list included: each step then records its
+   *  text calls. */
+  declared: boolean;
+  /** Whether a reply's blocks can be calls at all: at least one entry. */
+  applies: boolean;
+}
+
 /** What `blocks` binds a block as. */
 function boundBlock(block: TextBlock): { tag: string; attributes: Record<string, string>; body: string } {
   return { tag: block.tag, attributes: attributeMap(block), body: block.body };
@@ -168,17 +180,16 @@ export function textCallsOf(
     const entry = entryOf(malformed.tag);
     const id = textCallId({ text, tool: entry.tool, tags: entry.tags, arguments: null });
     const token = malformed.token.replace(/\t/g, "\\t");
+    const reason = `attribute \`${token}\` of the ${malformed.tag} block must be name=value, separated by single spaces, with no quotes or spaces in either part; no block of this reply was run.`;
     return [
       {
         id,
         tool: entry.tool,
         tags: entry.tags,
         blocks: [{ tag: malformed.tag, attributes: [] }],
-        toolCall: { id, name: entry.tool, arguments: {} },
+        toolCall: { id, name: entry.tool, argumentsError: reason },
         form: "unevaluated",
-        failure: new Error(
-          `attribute \`${token}\` of the ${malformed.tag} block must be name=value, separated by single spaces, with no quotes or spaces in either part; no block of this reply was run.`,
-        ),
+        failure: new Error(reason),
       },
     ];
   }
@@ -192,7 +203,11 @@ export function textCallsOf(
         tool: entry.tool,
         tags: entry.tags,
         blocks: [open],
-        toolCall: { id, name: entry.tool, arguments: {} },
+        toolCall: {
+          id,
+          name: entry.tool,
+          argumentsError: `the reply ended inside ${blockLabel(open)} before its closing fence`,
+        },
         form: "withheld",
       },
     ];
@@ -220,15 +235,21 @@ export function textCallsOf(
       >;
     } catch (failure) {
       const id = textCallId({ text, tool: entry.tool, tags: entry.tags, arguments: null });
-      return { ...base, id, toolCall: { id, name: entry.tool, arguments: {} }, form: "unevaluated", failure };
+      const argumentsError = failure instanceof Error ? failure.message : String(failure);
+      return { ...base, id, toolCall: { id, name: entry.tool, argumentsError }, form: "unevaluated", failure };
     }
     const id = textCallId({ text, tool: entry.tool, tags: entry.tags, arguments: evaluated });
     return { ...base, id, toolCall: { id, name: entry.tool, arguments: evaluated }, form: "call" };
   });
 }
 
-/** The line every text call result opens with: its tool and the blocks it carried. */
-export function textCallHeader(call: TextCall): string {
+/** What a text call's result is recorded from. */
+export type AnsweredTextCall = Pick<TextCall, "id" | "tool" | "blocks">;
+
+/** The line every text call result opens with: its tool and the blocks it
+ *  carried, where they are still known. */
+export function textCallHeader(call: AnsweredTextCall): string {
+  if (call.blocks.length === 0) return `${call.tool}:`;
   return `${call.tool} (${call.blocks.map(blockLabel).join(", ")}):`;
 }
 
@@ -242,13 +263,13 @@ export const NOT_RUN = "not run: an earlier text call of this reply failed.";
 
 /** A text call's result as the text the model is told: its header, then the
  *  tool's own rendering — text only, since a text part carries no media. */
-export function textCallResult(call: TextCall, content: MessageContent): string {
+export function textCallResult(call: AnsweredTextCall, content: MessageContent): string {
   return `${textCallHeader(call)}\n${contentToText(content)}`;
 }
 
 /** The part recording one text call's result. */
-export function textResultPart(call: TextCall, text: string): TextResultPart {
-  return { type: "text", text, kind: TEXT_TOOL_RESULT, toolCallId: call.id };
+export function textResultPart(call: AnsweredTextCall, text: string, failed: boolean): TextResultPart {
+  return { type: "text", text, kind: TEXT_TOOL_RESULT, toolCallId: call.id, ...(failed ? { error: true } : {}) };
 }
 
 /** What `steps[i].textCalls` records of a call. */

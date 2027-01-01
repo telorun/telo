@@ -1,0 +1,31 @@
+# A desk with three helpers, each needing another member of the caller's
+# `context`: one by name, one inline, and one another library exports, whose own
+# reader it does not.
+kind: Telo.Library
+metadata:
+  name: ValueSchemaContextMapDesk
+  version: 1.0.0
+  description: >-
+    Fixture library exporting one resource whose caller data is typed by the
+    three helpers it names.
+imports: { Kinds: ../kinds }
+exports: { resources: [desk] }
+---
+kind: Kinds.Helper
+metadata: { name: clerk }
+contextType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [ticket], properties: { ticket: { type: string } } }
+---
+kind: Kinds.Desk
+metadata: { name: desk }
+helpers:
+  types:
+    clerk: { helper: !ref clerk }
+    librarian: { helper: !ref Kinds.librarian }
+    night-guard:
+      helper:
+        kind: Kinds.Helper
+        contextType:
+          kind: Telo.JsonSchema
+          schema: { type: object, required: [badge], properties: { badge: { type: integer } } }

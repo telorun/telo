@@ -373,7 +373,7 @@ export function repeatFindings<T>(world: RepeatWorld<T>, scope: RepeatScope): Re
     const forwards = new Map<string, string>();
     for (const [member, node] of Object.entries(contract ? collectProperties(contract) : {})) {
       for (const location of readValueSchemaLocations((node as Schema)?.["x-telo-value-schema-from"]) ?? []) {
-        if ("invalid" in location || location.member || location.segments[location.segments.length - 1] !== "inputType") continue;
+        if ("invalid" in location || location.member || location.when || location.segments[location.segments.length - 1] !== "inputType") continue;
         forwards.set(location.segments.slice(0, -1).join("."), member);
       }
     }

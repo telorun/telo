@@ -95,6 +95,17 @@ describe("multimodal message translation", () => {
     ]);
   });
 
+  it("sends a string message an agent marked for the cache as the string it was", async () => {
+    const model = await makeModel();
+    await model.invoke({
+      messages: [
+        { role: "user", content: [{ type: "text", text: "hello", cacheBreakpoint: true }] },
+      ],
+    });
+
+    expect(sentMessages()).toEqual([{ role: "user", content: "hello" }]);
+  });
+
   it("base64-encodes raw image bytes (the tool-result path) into the data URL", async () => {
     const model = await makeModel();
     await model.invoke({

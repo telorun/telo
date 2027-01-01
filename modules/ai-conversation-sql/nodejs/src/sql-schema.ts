@@ -2,7 +2,7 @@ import { InvokeError, isInvokeError } from "@telorun/sdk";
 import type { SqlNames } from "./sql-names.js";
 
 /** The schema version this module writes. Version 0 is any state before a version is recorded: no tables, or the tables with no version row. */
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 export const ERR_CONVERSATION_SCHEMA_NEWER = "ERR_CONVERSATION_SCHEMA_NEWER";
 export const ERR_CONVERSATION_SCHEMA_OUTDATED = "ERR_CONVERSATION_SCHEMA_OUTDATED";
@@ -106,6 +106,35 @@ const MIGRATIONS: readonly Migration[] = [
       `ALTER TABLE ${n.conversations} ADD COLUMN owner_issuer TEXT`,
       `ALTER TABLE ${n.conversations} ADD COLUMN owner_subject TEXT`,
       `CREATE INDEX IF NOT EXISTS ${n.conversationsOwnerIndex} ON ${n.conversations} (owner_subject, owner_issuer, updated_at, id)`,
+    ],
+  },
+  {
+    to: 6,
+    statements: (n) => [
+      `CREATE TABLE IF NOT EXISTS ${n.subagentRuns} (
+         run_key TEXT PRIMARY KEY,
+         id TEXT NOT NULL,
+         conversation_id TEXT NOT NULL,
+         entry_id TEXT NOT NULL,
+         tool_call_id TEXT NOT NULL,
+         name TEXT NOT NULL,
+         parent_run_id TEXT,
+         created_at BIGINT NOT NULL
+       )`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS ${n.subagentRunsIdIndex} ON ${n.subagentRuns} (id)`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS ${n.subagentRunsCallIndex} ON ${n.subagentRuns} (conversation_id, entry_id, tool_call_id)`,
+      `CREATE TABLE IF NOT EXISTS ${n.subagentEntries} (
+         id TEXT PRIMARY KEY,
+         conversation_id TEXT NOT NULL,
+         run_id TEXT NOT NULL,
+         seq BIGINT NOT NULL,
+         depth BIGINT NOT NULL,
+         turn TEXT NOT NULL,
+         message TEXT NOT NULL,
+         created_at BIGINT NOT NULL
+       )`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS ${n.subagentEntriesPlaceIndex} ON ${n.subagentEntries} (run_id, depth)`,
+      `CREATE INDEX IF NOT EXISTS ${n.subagentEntriesConversationIndex} ON ${n.subagentEntries} (conversation_id)`,
     ],
   },
 ];

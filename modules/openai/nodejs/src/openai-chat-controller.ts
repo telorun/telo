@@ -58,9 +58,9 @@ import {
   dataUrl,
   namedFileData,
   OUTPUT_ONLY,
-  parseToolArguments,
+  NOT_JSON_TEXT,
   remoteUrl,
-  toolArgumentsText,
+  toolArguments,
 } from "./openai-message-parts.js";
 
 /**
@@ -202,6 +202,14 @@ function translateContent(
   accepts: AcceptedContent,
 ): string | OpenAiContentPart[] {
   if (typeof content === "string") return content;
+  // An agent marks a string message for the cache by making it one marked part;
+  // this dialect has no mark, so it is sent as the string it was. An author's own
+  // single text part is a string too, but only while it is marked: the two forms mean
+  // the same. One with a `kind` was a list before it was marked and stays one.
+  const [only] = content;
+  if (content.length === 1 && only?.type === "text" && only.cacheBreakpoint && only.kind === undefined) {
+    return only.text;
+  }
   return content.map((part) => translatePart(part, label, accepts));
 }
 
@@ -308,7 +316,7 @@ function parseToolCalls(given: unknown, label: string): ToolCall[] {
       // An id that is not text is read as one the endpoint never sent, and minted.
       id: textLeaf(call.id) || `call_${randomUUID()}`,
       name,
-      arguments: parseToolArguments(fn.arguments, name || "(unnamed)"),
+      ...toolArguments(fn.arguments),
     };
   });
 }
@@ -466,8 +474,10 @@ class OpenaiModelStreamInstance
         const entry = toolAcc.get(index) ?? { id: "", name: "", args: "", held: "" };
         entry.id = textLeaf(tc.id) || entry.id;
         entry.name = textLeaf(fn?.name) || entry.name;
-        const fragment = toolArgumentsText(fn?.arguments, entry.name || "(unnamed)");
-        if (fragment) {
+        const fragment = fn?.arguments;
+        if (fragment !== undefined && fragment !== null && typeof fragment !== "string") {
+          entry.notText = true;
+        } else if (fragment) {
           entry.args += fragment;
           entry.held += fragment;
         }
@@ -498,7 +508,7 @@ class OpenaiModelStreamInstance
         toolCall: {
           id: entry.id,
           name: entry.name,
-          arguments: parseToolArguments(entry.args, entry.name),
+          ...(entry.notText ? { argumentsError: NOT_JSON_TEXT } : toolArguments(entry.args)),
         },
       };
     }
@@ -516,6 +526,8 @@ interface StreamedToolCall {
   args: string;
   /** The part of `args` not yet reported as a delta. */
   held: string;
+  /** A fragment arrived that was not text, so the arguments cannot be read. */
+  notText?: boolean;
 }
 
 /** Report the argument text a call is holding, under the id it now has. */

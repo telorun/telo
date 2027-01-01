@@ -20,15 +20,20 @@ import {
   RUN_IN_BACKGROUND_PARAMETER,
 } from "./background-tasks.js";
 import { isContentPart, isContentParts, type MessageContent } from "./content.js";
+import { modelToolArgumentsInvalid } from "./model-failure.js";
 import { RUN_SUBAGENT } from "./subagent-config.js";
 import { boundToolContent } from "./tool-result-bound.js";
 import type {
   AiToolProviderInstance,
+  BrokenToolCall,
+  FinishReason,
   Message,
   SystemPrompt,
   ToolApproval,
+  RunnableToolCall,
   ToolCall,
   ToolDefinition,
+  ToolDescriptor,
   ToolResultRecord,
 } from "./types.js";
 
@@ -154,11 +159,23 @@ export function mergeAgentOptions(
  *  since a transcript outlives the process that wrote it. Missing arguments default
  *  to `{}`. */
 export function normalizeToolCall(call: ToolCall): ToolCall {
-  return {
-    id: call.id || `call_${randomUUID()}`,
-    name: call.name,
-    arguments: call.arguments ?? {},
-  };
+  const id = call.id || `call_${randomUUID()}`;
+  const { name, argumentsError } = call;
+  return argumentsError === undefined
+    ? { id, name, arguments: call.arguments ?? {} }
+    : { id, name, argumentsError };
+}
+
+const CUT_OFF = "cut off before the reply was complete";
+
+/** A reply's calls as the run records and runs them. The last one of a reply that
+ *  ended early may be cut short even where its arguments parse, so it is recorded
+ *  as broken. */
+export function callsOfReply(calls: ToolCall[], finishReason: FinishReason): ToolCall[] {
+  const last = calls.at(-1);
+  if (finishReason !== "length" && finishReason !== "content-filter") return calls;
+  if (!last || last.argumentsError !== undefined) return calls;
+  return [...calls.slice(0, -1), { id: last.id, name: last.name, argumentsError: CUT_OFF }];
 }
 
 /** Refuse a call whose id an earlier call of the same model response carries:
@@ -204,23 +221,20 @@ export function checkApprovalNames(entries: ToolProviderEntry[] | undefined, lab
   }
 }
 
-/** Merge every tool provider into one advertised tool set + dispatch map: apply
- *  prefix/include/exclude, fan out `listTools()`, reject duplicate model-facing
- *  names, mark the tools each entry's `approval` lists gate, and offer the ones
- *  its `background` lists enable to run in the background. A tool already taking
- *  an argument of that name keeps it and is not offered it, which `log` is told.
- *  `delegates` reserves the name of the tool the agent adds for its subagents.
- *  `label` is the agent's identity for messages (e.g. `Ai.Agent "X"`). */
-export async function assembleTools(
-  entries: ToolProviderEntry[] | undefined,
-  label: string,
-  log: ResourceContext["log"],
-  delegates: boolean,
-): Promise<AssembledTools> {
-  const toolDefs: ToolDefinition[] = [];
-  const dispatch = new Map<string, Dispatch>();
-  const cancelsTasks = (entries ?? []).some((entry) => entry.background !== undefined);
+/** A provider entry with the tools it exposes, after its own `include` / `exclude`. */
+export interface ListedProvider {
+  entry: ToolProviderEntry;
+  exposed: ToolDescriptor[];
+}
 
+/** Ask every entry's provider for its tools. What fails here is a provider's own
+ *  failure, such as an unreachable tool server. `label` is the holder's identity
+ *  for messages (e.g. `Ai.Agent "X"`). */
+export async function listProviders(
+  entries: readonly ToolProviderEntry[] | undefined,
+  label: string,
+): Promise<ListedProvider[]> {
+  const listed: ListedProvider[] = [];
   for (const entry of entries ?? []) {
     const provider = entry.provider;
     if (
@@ -238,6 +252,62 @@ export async function assembleTools(
         (!entry.include || entry.include.includes(d.name)) &&
         !(entry.exclude && entry.exclude.includes(d.name)),
     );
+    listed.push({ entry, exposed });
+  }
+  return listed;
+}
+
+/** The names a provider's tools go by, as its published `tools` declares them; a
+ *  provider that tells its tools only when it is asked publishes none. */
+function publishedToolNames(provider: unknown): string[] | undefined {
+  const snapshot = (provider as { snapshot?: () => unknown } | null | undefined)?.snapshot;
+  if (typeof snapshot !== "function") return undefined;
+  const tools = (snapshot.call(provider) as { tools?: unknown } | undefined)?.tools;
+  if (!Array.isArray(tools)) return undefined;
+  const names = tools.map((tool: { name?: unknown } | null | undefined) => tool?.name);
+  return names.every((name) => typeof name === "string") ? names : undefined;
+}
+
+/** The names a model sees of the tools `entries` mount, when every provider
+ *  declares them; asks no provider. */
+export function declaredToolNames(entries: readonly ToolProviderEntry[] | undefined): Set<string> | undefined {
+  const names = new Set<string>();
+  for (const { provider, include, exclude, prefix = "" } of entries ?? []) {
+    const published = publishedToolNames(provider);
+    if (!published) return undefined;
+    for (const name of published) if (selects({ include, exclude }, name)) names.add(prefix + name);
+  }
+  return names;
+}
+
+/** The names a model sees of tools already listed. */
+export function listedToolNames(listed: readonly ListedProvider[]): Set<string> {
+  return new Set(listed.flatMap(({ entry, exposed }) => exposed.map(({ name }) => (entry.prefix ?? "") + name)));
+}
+
+/** The names of tools an agent adds itself, each with what it adds it for. */
+export const ADDED_TOOLS = {
+  [CANCEL_TASK]: "background tasks",
+  [RUN_SUBAGENT]: "subagents",
+} as const;
+
+/** Merge the listed providers into one advertised tool set + dispatch map: apply
+ *  each `prefix`, reject duplicate model-facing names and those of the tools the
+ *  agent adds itself (`reserved`), mark the tools each entry's `approval` lists
+ *  gate, and offer the ones its `background` lists enable to run in the
+ *  background. A tool already taking an argument of that name keeps it and is not
+ *  offered it, which `log` is told. What is refused here is the manifest's fault. */
+export function assembleListed(
+  listed: readonly ListedProvider[],
+  label: string,
+  log: ResourceContext["log"],
+  reserved: ReadonlyArray<keyof typeof ADDED_TOOLS>,
+): AssembledTools {
+  const toolDefs: ToolDefinition[] = [];
+  const dispatch = new Map<string, Dispatch>();
+  const cancelsTasks = listed.some(({ entry }) => entry.background !== undefined);
+
+  for (const { entry, exposed } of listed) {
     for (const [key, code] of [
       ["approval", "ERR_AGENT_APPROVAL_UNKNOWN_TOOL"],
       ["background", "ERR_AI_BACKGROUND_TOOL_UNKNOWN"],
@@ -251,16 +321,11 @@ export async function assembleTools(
     }
     for (const d of exposed) {
       const modelName = (entry.prefix ?? "") + d.name;
-      if (cancelsTasks && modelName === CANCEL_TASK) {
+      const added = reserved.find((name) => name === modelName);
+      if (added) {
         throw new InvokeError(
           "ERR_AGENT_TOOL_COLLISION",
-          `${label}: a tool provider exposes a tool as "${CANCEL_TASK}", the name of the tool the agent adds for its background tasks — set a 'prefix' to disambiguate.`,
-        );
-      }
-      if (delegates && modelName === RUN_SUBAGENT) {
-        throw new InvokeError(
-          "ERR_AGENT_TOOL_COLLISION",
-          `${label}: a tool provider exposes a tool as "${RUN_SUBAGENT}", the name of the tool the agent adds for its subagents — set a 'prefix' to disambiguate.`,
+          `${label}: a tool provider exposes a tool as "${added}", the name of the tool the agent adds for its ${ADDED_TOOLS[added]} — set a 'prefix' to disambiguate.`,
         );
       }
       if (dispatch.has(modelName)) {
@@ -286,7 +351,7 @@ export async function assembleTools(
         : d.parameters;
       const definition = { name: modelName, description: d.description, parameters };
       dispatch.set(modelName, {
-        provider,
+        provider: entry.provider,
         bareName: d.name,
         definition,
         ownParameters: d.parameters,
@@ -301,6 +366,21 @@ export async function assembleTools(
   return { toolDefs, dispatch, cancelsTasks };
 }
 
+/** List and merge an agent's own providers. `delegates` reserves the name of the
+ *  tool the agent adds for its subagents. */
+export async function assembleTools(
+  entries: readonly ToolProviderEntry[] | undefined,
+  label: string,
+  log: ResourceContext["log"],
+  delegates: boolean,
+): Promise<AssembledTools> {
+  const listed = await listProviders(entries, label);
+  return assembleListed(listed, label, log, [
+    ...((entries ?? []).some((entry) => entry.background !== undefined) ? ([CANCEL_TASK] as const) : []),
+    ...(delegates ? ([RUN_SUBAGENT] as const) : []),
+  ]);
+}
+
 /** The record of a call that failed and whose failure is fed back to the model. */
 export function toolFailureRecord(
   call: ToolCall,
@@ -313,6 +393,45 @@ export function toolFailureRecord(
     name: call.name,
     content: boundToolContent(`Error: ${message}`, maxToolResultBytes),
     error: true,
+    ...failureCode(err),
+  };
+}
+
+/** The `code` member of a failed call's record, when the failure had one. */
+export function failureCode(err: unknown): { code?: string } {
+  const code = (err as { code?: unknown } | null | undefined)?.code;
+  return typeof code === "string" ? { code } : {};
+}
+
+/** A call whose arguments could not be read is never run, as an empty request or
+ *  otherwise: it is answered as a failed one, under its own `execute_tool` span,
+ *  and `onToolError: throw` raises it. */
+export async function refuseBrokenCall(
+  call: BrokenToolCall,
+  onToolError: "feedback" | "throw",
+  maxToolResultBytes: number | undefined,
+  label: string,
+  spans: SpanOpener,
+  agent: AgentSpanIdentity,
+  ctx: InvokeContext | undefined,
+  background = false,
+): Promise<ToolResultRecord> {
+  const error = modelToolArgumentsInvalid(
+    `${label}: the arguments of '${call.name}' are ${call.argumentsError}`,
+    { tool: call.name },
+  );
+  const span = await openToolSpan(spans, ctx, agent, { name: call.name, callId: call.id, background });
+  await settleFailure(span, error);
+  if (onToolError === "throw") throw error;
+  return {
+    toolCallId: call.id,
+    name: call.name,
+    content: boundToolContent(
+      `Error: the arguments of '${call.name}' are ${call.argumentsError}. The call did not run. Make it again: whole, and shorter if it was cut off.`,
+      maxToolResultBytes,
+    ),
+    error: true,
+    ...failureCode(error),
   };
 }
 
@@ -368,7 +487,7 @@ export async function refuseToolCall(
  *  included, is bounded by `maxToolResultBytes` (undefined: unbounded); `output`
  *  never is. `background` marks the span of a background task's call. */
 export async function dispatchToolCall(
-  call: ToolCall,
+  call: RunnableToolCall,
   dispatch: Map<string, Dispatch>,
   onToolError: "feedback" | "throw",
   maxToolResultBytes: number | undefined,
@@ -393,6 +512,7 @@ export async function dispatchToolCall(
       name: call.name,
       content: boundToolContent(`Error: no such tool "${call.name}".`, maxToolResultBytes),
       error: true,
+      ...failureCode(error),
     };
   }
   let called: { output: unknown; result: unknown };

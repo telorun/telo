@@ -1,0 +1,27 @@
+# Under a limit computed at run time the check leaves what lies beneath alone, and the
+# run refuses it when the subagent first starts.
+kind: Telo.Application
+metadata: { name: SubagentsBeneathComputed, version: 1.0.0 }
+imports: { Ai: ../../.., AiEcho: ../ai-echo.yaml }
+variables: { depth: { env: DEPTH, type: integer, default: 3 } }
+targets: [!ref start]
+---
+kind: Ai.Tools
+metadata: { name: reading }
+tools: [{ name: read, tool: { kind: Telo.Value, value: text }, parameters: { type: object } }]
+---
+kind: Ai.Agent
+metadata: { name: agent }
+model:
+  kind: AiEcho.EchoModel
+  scripts:
+    go: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: down, subagent_type: editor } }] }]
+    down: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: never, subagent_type: reader } }] }]
+toolProviders: [{ provider: !ref reading }]
+subagents:
+  maxDepth: !cel "variables.depth"
+  types: { editor: { subagent: { kind: Ai.Subagent, description: Edits., types: { reader: { subagent: { kind: Ai.Subagent, description: Reads., toolProviders: [{ provider: !ref reading }] } } } } } }
+---
+kind: Telo.Sequence
+metadata: { name: start }
+steps: [{ name: run, invoke: !ref agent, inputs: { prompt: go } }]

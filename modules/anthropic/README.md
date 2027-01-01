@@ -108,7 +108,7 @@ options:
   thinking: { type: enabled, budget_tokens: 8000 }
 ```
 
-What comes back is handled without configuration: thinking text is a `reasoning` content part, and the turn is carried through a tool loop so the model keeps its chain of thought (see [the kind's reference](docs/messages-model.md#thinking-across-a-tool-loop)).
+What comes back is handled without configuration: thinking text is a `reasoning` content part, and every turn that thought is carried through a tool loop, so the model keeps its chain of thought and the growing conversation is read from the prompt cache (see [the kind's reference](docs/messages-model.md#thinking-across-a-tool-loop)).
 
 **A response format is enforced natively.** A call's `responseFormat` is sent as `output_config.format` (`type: json_schema`), the schema projected to what the endpoint accepts: every object closed and the constraints it cannot enforce removed. Validating the answer against the full schema is the consumer's (`Ai.StructuredOutput`).
 
@@ -182,12 +182,13 @@ How this module arrives at a code:
 | In a stream: a frame that is not a JSON object, an event with no `type` or for a block never opened, a line or a frame over 1 MiB, a body that breaks, or an end with neither a stop reason nor the closing `message_stop` event | `ERR_MODEL_RESPONSE_INVALID` |
 | In a stream: an `error` event after the answer began | by its `error.type`, with no `status` |
 | A content part this API cannot carry | `ERR_MODEL_CONTENT_UNSUPPORTED`, before anything is sent |
-| A tool call whose input is not a JSON object, or whose streamed argument text is not valid JSON once complete | `ERR_MODEL_TOOL_ARGUMENTS_INVALID` |
 | A structural key in a call's `options` | `ERR_MODEL_REQUEST_REJECTED`, before anything is sent |
 | The request could not be built for any other reason | `ERR_MODEL_REQUEST_REJECTED`, no `status`, before anything is sent, the original kept as the error's cause |
 | `request` is not a live `Http.Request` | `ERR_INVALID_REFERENCE` |
 | The request's credential holds no material (`ERR_INVALID_CREDENTIAL`) | `ERR_MODEL_ACCESS_DENIED`, no `status` |
 | Any other failure of the request — a `success:` / `retryOn:` rule that resolves to neither a list nor a boolean, a credential's own error, an uncoded error | `ERR_MODEL_REQUEST_REJECTED`, no `status`, the original kept as the error's cause |
+
+**A broken tool call is not an error.** A call whose input is not a JSON object, or whose argument text was cut off, is reported with `argumentsError` in place of `arguments`, beside the answer's other calls and its usage.
 
 **The endpoint's own error object is read wherever it turns up** — a failed response's body, a 2xx body, or an event of a stream — and it wins over any answer beside it. The API names a failure by `error.type`. These types name one failure, and a match wins over the status:
 

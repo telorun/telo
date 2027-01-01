@@ -1,23 +1,21 @@
 /**
- * How an `if` decides a value, for the one default rule (`schema-defaults.ts`):
+ * How an `if` decides a value, for the one default rule (`schema-defaults.ts`),
+ * and how a condition on a declaration's own value does (`value-condition.ts`):
  * judged as the validator judges it — a validation that fills nothing — with
- * every value not known yet a stand-in committing to nothing (it satisfies no
- * type, constant or format), and its findings held to the stand-in judge
- * (`schema-findings-judge.ts`) as a union branch's are. `if` passing with no
- * finding — whatever the stand-ins hold — fills `then`; failing with a finding
- * no stand-in excuses fills `else`; anything else is undecided, and `held` when
- * the caller answers that some stand-in it rests on is a value known once the
- * resource is created.
+ * every value not known yet left open (`schema-verdict.ts`). Passing whatever
+ * those values turn out to be fills `then`, failing whatever they are fills
+ * `else`; anything else is undecided, and `held` when the caller answers that
+ * some value it rests on is known once the resource is created.
  *
  * Browser-safe; each half hands it the no-default node validator that holds the
  * kind's named shapes.
  */
 import { isCelRecord, opaqueSchemaView } from "@telorun/sdk";
 import type { SchemaIfVerdict, SchemaPart } from "./schema-defaults.js";
-import { judgeSchemaFindings } from "./schema-findings-judge.js";
 import { SchemaNodeValidator } from "./schema-node-validator.js";
 import type { NamedShapeLookup } from "./schema-reference.js";
 import { createAjv } from "./schema-validation.js";
+import { schemaVerdict } from "./schema-verdict.js";
 import { readStandIn, type StandIns } from "./stand-in-findings.js";
 
 type Key = string | number;
@@ -55,21 +53,7 @@ export function schemaIfJudgement(
   return (part, value, keys) => {
     const standIns: StandIns = new Map();
     const data = standingIn(value, "", standIns, unknown);
-    const viewed = opaqueSchemaView(data);
-    const raised = nodes.findingsWithin(part.root, part.schema, viewed);
-    if (raised === undefined || !Array.isArray(raised)) return undecided();
-    if (raised.length === 0) return true;
-    if (standIns.size === 0) return false;
-    const judged = judgeSchemaFindings(raised, {
-      value: data,
-      schema: part.schema,
-      standIns,
-      validate: (node, v) => nodes.findingsWithin(part.root, node, opaqueSchemaView(v)),
-      reference: (node, ref) => nodes.reference(node, ref),
-    });
-    if (!judged.finished) return undecided();
-    if (judged.issues.length > 0) return false;
-    return undecided();
+    return schemaVerdict(nodes, part, data, standIns) ?? undecided();
 
     function undecided(): SchemaIfVerdict {
       if (!knownAtCreation) return undefined;
@@ -94,7 +78,7 @@ function valueAt(root: unknown, keys: readonly string[]): unknown {
 }
 
 /** `value` with every value not known yet replaced by a stand-in of its own —
- *  a symbol, which no keyword but presence accepts — recorded in `standIns`. */
+ *  a symbol, equal to nothing else — recorded in `standIns`. */
 function standingIn(value: unknown, pointer: string, standIns: StandIns, unknown?: (value: unknown) => boolean): unknown {
   const reading = unknown?.(value) ? undefined : readStandIn(value);
   if (reading?.kind === "value") return reading.value;

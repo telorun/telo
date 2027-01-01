@@ -161,6 +161,8 @@ messages:
   chatToolCall: "工具:{$name}"
   chatToolRunning: "运行中…"
   chatToolFailed: "失败"
+  chatToolInterrupted: "已中断"
+  chatToolSteps: "步骤"
   chatToolArguments: "参数"
   chatToolResult: "结果"
   chatTaskRunning: "在后台运行"

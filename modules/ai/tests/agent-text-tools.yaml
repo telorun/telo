@@ -136,6 +136,13 @@ steps:
         messages:
           - role: assistant
             content: "Two files:\n```telo-edit path=a.yaml\nx\n```\n```telo-file path=b.yaml\nkind: X\n```\n"
+            textCalls:
+              - id: block_a87a22d3-38ee-8259-a084-9bee7f5240b1
+                name: apply_changes
+                arguments:
+                  changes:
+                    - { path: a.yaml, form: telo-edit, body: "x\n" }
+                    - { path: b.yaml, form: telo-file, body: "kind: X\n" }
           - role: user
             content:
               - type: text
@@ -201,7 +208,8 @@ steps:
         textParts: [true, false]
 ---
 # With `onToolError: feedback`, a text call that fails stops the reply's later
-# text calls, which are answered as not run.
+# text calls, which are answered as not run. Each failed result is marked, and
+# carries the failure's code when it had one.
 kind: Telo.Sequence
 metadata: { name: failureStopsLaterCalls }
 steps:
@@ -236,8 +244,12 @@ steps:
     inputs:
       actual:
         results: !cel "steps.run.result.toolResults.map(r, [r.name, r.content, r.error])"
+        codes: !cel "steps.run.result.toolResults.map(r, has(r.code) ? r.code : 'none')"
+        marked: !cel "cel.bind(c, steps.run.result.messages[1].content, type(c) == list ? c.map(p, p.error) : [])"
         ok: !cel "steps.run.result.steps[0].textCalls.map(c, c.ok)"
       expected:
+        codes: [ERR_BUILD_BROKEN, none]
+        marked: [true, true]
         results:
           - [break_build, "break_build (oops):\nError: the build is broken", true]
           - [apply_changes, "apply_changes (telo-edit path=a.yaml):\nnot run: an earlier text call of this reply failed.", true]
@@ -270,10 +282,15 @@ steps:
   - name: check
     invoke: !ref Assert.equals
     inputs:
-      actual: !cel "steps.run.result.toolResults.map(r, [r.content, r.error])"
+      actual:
+        results: !cel "steps.run.result.toolResults.map(r, [r.content, r.error])"
+        recorded: !cel "steps.run.result.messages[0].?textCalls.orValue([]).map(c, [c.name, has(c.arguments) ? 'arguments' : c.argumentsError])"
       expected:
-        - - "apply_changes (telo-edit):\nError: Expression !cel \"blocks.map(b, {'path': b.attributes.path, 'form': b.tag, 'body': b.body})\" failed: no such key: \"path\""
-          - true
+        results:
+          - - "apply_changes (telo-edit):\nError: Expression !cel \"blocks.map(b, {'path': b.attributes.path, 'form': b.tag, 'body': b.body})\" failed: no such key: \"path\""
+            - true
+        recorded:
+          - [apply_changes, "Expression !cel \"blocks.map(b, {'path': b.attributes.path, 'form': b.tag, 'body': b.body})\" failed: no such key: \"path\""]
 ---
 # A listed fence whose attribute is not name=value fails its entry's call with
 # the rule, and no block of the reply runs: the valid block beside it is not run.
@@ -495,7 +512,8 @@ steps:
         messages: [{ role: assistant, content: done }]
 ---
 # The streaming agent runs the same calls and records the same messages and
-# results, streaming the blocks' text as it is written.
+# results, streaming the blocks' text as it is written, and announces each text
+# call before any call of the reply runs.
 kind: Telo.Sequence
 metadata: { name: streamMatchesBuffered }
 steps:
@@ -538,7 +556,12 @@ steps:
           p.toolResult.toolCallId, 'name': p.toolResult.name, 'content': p.toolResult.content,
           'origin': p.toolResult.origin})
         deltas: !cel "steps.parts.result.items.filter(p, p.type == 'text-delta').map(p, p.delta)"
+        order: !cel "steps.parts.result.items.map(p, p.type).filter(t, t != 'text-delta')"
+        announced: !cel >-
+          steps.parts.result.items.filter(p, p.type == 'tool-call').map(p, [p.origin, p.toolCall.id == steps.buffered.result.toolResults[0].toolCallId])
       expected:
+        order: [step-finish, tool-call, message, tool-result, message, step-finish, message, finish]
+        announced: [[text, true]]
         messages: !cel "steps.buffered.result.messages"
         toolResults: !cel "steps.buffered.result.toolResults"
         deltas:

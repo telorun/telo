@@ -48,6 +48,11 @@ export interface ValueComparison {
   /** `none`: judged with no named shape held, as written — a modifier
    *  default's condition. Absent: against the registry's shapes. */
   readonly shapes?: "none";
+  /** With `shapes: none`, `open`: a value not known yet — the value itself or a
+   *  part of it — leaves the verdict open where the rest does not decide it,
+   *  answered as a schema that does not compile is: `uncompiled`. Absent, it is
+   *  the object it is written as. */
+  readonly unknown?: "open";
   /** A value branch: compiled before it is validated, and a schema that does
    *  not compile refuses the value; only whether it accepts is read. */
   readonly uncompiled?: "refuses";

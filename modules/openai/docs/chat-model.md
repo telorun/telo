@@ -79,7 +79,7 @@ OpenAI `finish_reason` values map into the Ai contract:
 
 `tool-calls` is preserved (not flattened to `other`): `Ai.Agent` drives the tool-use loop on it — when the model requests tools, the returned `toolCalls` are executed and replayed. `Ai.Text` / `Ai.TextStream` never pass `tools`, so they never see this reason.
 
-Tool calls are advertised as OpenAI `tools: [{ type: "function", function: { name, description, parameters } }]` (no `execute` — the agent runs tools itself). The model's `tool_calls` come back with `arguments` as a JSON string; the provider parses each into the `ToolCall.arguments` object. Malformed argument JSON surfaces as an error rather than a silent empty object.
+Tool calls are advertised as OpenAI `tools: [{ type: "function", function: { name, description, parameters } }]` (no `execute` — the agent runs tools itself). The model's `tool_calls` come back with `arguments` as a JSON string; the provider parses each into the `ToolCall.arguments` object. Arguments that are not a JSON object — or not JSON text — do not fail the answer and are never a silent empty object: the call carries `argumentsError` in place of `arguments`, on both kinds, beside its siblings and the usage. A recorded call with `argumentsError` is sent back with `"{}"`.
 
 On the **streaming** path, OpenAI splits each tool call across many `delta.tool_calls[]` fragments keyed by `index` — the first carries `id` and `function.name`, later ones append `function.arguments` string fragments. The provider accumulates per index and, at the finish boundary (arguments are only valid JSON once fully joined), emits one `{ type: "tool-call", toolCall }` `StreamPart` per assembled call before the terminal `finish`.
 
@@ -158,7 +158,7 @@ This kind raises only the failures [`Ai.Model` declares](https://hub.telo.run/mo
 | Code | On this API |
 | ---- | ---- |
 | `ERR_MODEL_CONTENT_UNSUPPORTED` | A well-formed content part this API cannot carry — see [the table above](#multimodal-content). Raised by the call, before any request; `error.data` is `{ partType, scheme?, mediaType? }`. |
-| `ERR_MODEL_TOOL_ARGUMENTS_INVALID` | The model asked for a tool with arguments that are not a JSON object, or the endpoint sent them as anything but JSON text; `error.data.tool` names it. |
+| `ERR_MODEL_TOOL_ARGUMENTS_INVALID` | Not raised for a call the answer holds, which carries `argumentsError` instead. |
 | `ERR_MODEL_REQUEST_REJECTED` | Beside the endpoint's own refusals: the request could not be built (`cause` holds the original). |
 | `ERR_MODEL_RESPONSE_INVALID` | A 2xx body that is not a JSON object or carries no `choices[0].message`; on the streaming kind, a malformed or oversized frame, a body that breaks mid-stream, or a stream that ends with neither a `finish_reason` nor `[DONE]`. On both: a member of the answer or of a frame has the wrong shape (`choices`, `message`, `delta`, `tool_calls`, a call's `function`), or it could not be read for any other reason (`cause` holds the original). |
 | `ERR_INVALID_REFERENCE` | `request` did not resolve to a live `Http.Request` — a ref slot on a `with:`-scoped resource is not an injection site. |

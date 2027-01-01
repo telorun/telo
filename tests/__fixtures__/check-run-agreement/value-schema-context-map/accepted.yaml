@@ -1,0 +1,7 @@
+# Calls the desk with everything its helpers need.
+kind: Telo.Application
+metadata: { name: ValueSchemaContextMapAccepted, version: 1.0.0 }
+imports: { Desk: ./desk }
+targets:
+  - invoke: !ref Desk.desk
+    inputs: { context: { ticket: "t1", badge: 7, shelf: "s1" } }

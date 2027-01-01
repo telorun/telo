@@ -122,7 +122,7 @@ steps:
     invoke: !ref Assert.equals
     inputs:
       actual:
-        types: !cel "steps.parts.result.items.map(p, p.type)"
+        types: !cel "steps.parts.result.items.filter(p, !p.type.startsWith('subagent-')).map(p, p.type)"
         toolResult: !cel "steps.parts.result.items.filter(p, p.type == 'tool-result')[0].toolResult"
         requests: !cel "steps.asked.result.requests.map(r, r.prompt + ' [' + r.tools.join(' ') + ']')"
         system: !cel "steps.asked.result.requests[1].system"

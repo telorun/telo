@@ -1,7 +1,7 @@
 # What is refused about subagents: by the schemas, the reference checks and the rules
 # at the author's own line, by the agent before its first model call, which alone
-# knows discovered tools and judges a tree deeper than three levels, and by a
-# subagent that could never start its children.
+# knows discovered tools and judges a tree deeper than three levels, by a subagent
+# that could never start its children, and at the first start of one bringing tools.
 kind: Telo.Application
 metadata:
   name: SubagentsRefusalsTest
@@ -9,8 +9,9 @@ metadata:
   description: |
     `telo check` holds `subagents`, its `types` and `Ai.Subagent` to their shapes and
     kinds, and the selections the agent consults, three levels down, to the tools its
-    providers declare; the run holds the whole tree's to the assembled tools before any
-    model call, as it does a tool of one's own named `run_subagent`.
+    providers declare; it refuses a name held twice there, and a missing fact, where
+    the subagent could start. The run holds the whole tree's to the assembled tools
+    before any model call, as it does a tool of one's own named `run_subagent`.
 imports: { Assert: ../../assert }
 targets:
   - !ref refused
@@ -25,6 +26,13 @@ targets:
   - !ref aNameAtTheFourthLevelIsTheRunsToRefuse
   - !ref unreachableAlone
   - !ref unreachableChildren
+  - !ref ownToolsArgumentsAndFacts
+  - !ref ownToolsRefusedAtTheFirstStart
+  - !ref suppliedOwnTools
+  - !ref namesBeneathTheListed
+  - !ref aThousandAreJudged
+  - !ref aComputedLimitLeavesThemToTheRun
+  - !ref factsBeneathTheListed
 ---
 kind: Assert.Manifest
 metadata: { name: refused }
@@ -49,8 +57,10 @@ expect:
     - { code: SCHEMA_VIOLATION, message: "Ai.Subagent (AI.Subagent)/blank: /description must match pattern \"\\S\"" }
     - { code: SCHEMA_VIOLATION, message: "Ai.Subagent (AI.Subagent)/overreaching: / must NOT have additional properties ('maxDepth' is not allowed)" }
     - { code: SCHEMA_VIOLATION, message: "Ai.Subagent (AI.Subagent)/overreaching: / must NOT have additional properties ('maxPerRun' is not allowed)" }
-    - { code: SCHEMA_VIOLATION, message: "Ai.Subagent (AI.Subagent)/overreaching: / must NOT have additional properties ('toolProviders' is not allowed)" }
+    - { code: SCHEMA_VIOLATION, message: "Ai.Subagent (AI.Subagent)/overreaching: /toolProviders/0 must NOT have additional properties ('background' is not allowed)" }
     - { code: REFERENCE_KIND_MISMATCH, message: "Ai.Subagent (AI.Subagent)/overreaching: reference at 'model' → 'Ai.Subagent' (AI.Subagent) (role 'Telo.Provider') does not implement 'Ai.Model' (AI.Model)" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "`structuredOutput.schema` is not an object at its root" }
+    - { code: CEL_UNKNOWN_FIELD, message: "'result.sumary' is not defined (available: summary)" }
 ---
 kind: Assert.Manifest
 metadata: { name: cyclic }
@@ -181,3 +191,120 @@ expect:
     - code: RESOURCE_RULE_VIOLATED
       message: "Ai.Subagent (AI.Subagent)/byExclude: lists subagents under `types`, but its `tools` leaves out 'run_subagent', so none of them could ever be started. Remove 'run_subagent' from `exclude`."
   runFails: "[ERR_AI_SUBAGENT_CHILD_UNREACHABLE] InvokeError: Ai.Subagent \"byInclude\" lists subagents under 'types', but its 'tools' leaves out \"run_subagent\", so none of them could ever be started. Add \"run_subagent\" to 'include'."
+---
+# Each subagent's own rules are held at the subagent, so a library checks itself; what
+# needs the agent's tools is held at the entry listing it.
+kind: Assert.Manifest
+metadata: { name: ownToolsArgumentsAndFacts }
+source: ./__fixtures__/subagents/own-refused.yaml
+expect:
+  errors:
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ai.Tools (AI.Tools)/shared at 'tools[0]': required by Ai.Tools (AI.Tools) where Ai.Subagent (AI.Subagent)/miswired references it at 'toolProviders[1].provider' — exposes a tool as 'read', the name another of its tools has. Set a `prefix` on the entry."
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ai.Tools (AI.Tools)/ownFiles at 'tools[0]': required by Ai.Tools (AI.Tools) where Ai.Subagent (AI.Subagent)/miswired references it at 'toolProviders[0].provider' — exposes a tool as 'read', the name another of its tools has. Set a `prefix` on the entry."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Agent (AI.Agent)/shares at 'subagents.types.both': the subagent `both` has its own tool 'read' and inherits one of that name. Withhold the inherited one with `tools: { exclude: [read] }` on the subagent, or, if you cannot edit it, with `subagents.tools: { exclude: [read] }` on the agent, which takes it from every subagent. To keep both, set a `prefix` on one of the two provider entries."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Agent (AI.Agent)/shares at 'subagents.types.named': the subagent `named` has its own tool 'read' and inherits one of that name. Withhold the inherited one with `tools: { exclude: [read] }` on the subagent, or, if you cannot edit it, with `subagents.tools: { exclude: [read] }` on the agent, which takes it from every subagent. To keep both, set a `prefix` on one of the two provider entries."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Agent (AI.Agent)/shares at 'subagents.types.misnamed': `subagents.types.misnamed.tools` names 'wipe', which is neither a tool of the agent nor of the subagent. The subagent's own: read, write"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Agent (AI.Agent)/shares at 'subagents.types.read': the subagent `read` has `parameters`, so the model is offered it as a tool of that name, which another tool of the agent has. List it under another name."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.AgentStream (AI.AgentStream)/sharesStream at 'subagents.types.both': the subagent `both` has its own tool 'read' and inherits one of that name. Withhold the inherited one with `tools: { exclude: [read] }` on the subagent, or, if you cannot edit it, with `subagents.tools: { exclude: [read] }` on the agent, which takes it from every subagent. To keep both, set a `prefix` on one of the two provider entries."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Agent (AI.Agent)/library at 'subagents.types.reader': `subagents.types.reader.tools` names 'read_projects', which is neither a tool of the agent nor of the subagent. The subagent's own: read_project"
+    - code: CONTRACT_INPUTS_MISMATCH
+      message: "Telo.Sequence/calls: inputs at 'steps[0].inputs' do not satisfy library's declared inputType: /context is missing required property 'project'"
+    - code: CEL_UNKNOWN_FIELD
+      message: "Ai.Subagent (AI.Subagent)/misread: !interpolate: 'arguments.breif' is not defined (available: brief)"
+    - code: CEL_UNKNOWN_FIELD
+      message: "Ai.Subagent (AI.Subagent)/misread: !cel: 'arguments.prompt' is not defined (available: brief)"
+    - code: CEL_UNKNOWN_FIELD
+      message: "Ai.Subagent (AI.Subagent)/misread: !cel: 'context.user' is not defined (available: none)"
+    - code: CEL_TYPE_ERROR
+      message: "Ai.Subagent (AI.Subagent)/misread: !cel: string holds no members"
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ai.Subagent (AI.Subagent)/miswired at 'toolProviders[0].provider': required by Ai.Tools (AI.Tools) — lists a tool in `approval.include` that this provider does not declare, so the name gates nothing. Names are matched bare, before any `prefix`."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Subagent (AI.Subagent)/miswired at 'toolProviders[2]': lists a tool in `approval.include` that its own `include` / `exclude` removes; the entry never exposes that tool, so the name gates nothing."
+    - code: REFERRER_RULE_VIOLATED
+      message: "the inline Ai.Tools (AI.Tools) at 'toolProviders[3].provider.tools[0]': required by Ai.Tools (AI.Tools) where Ai.Subagent (AI.Subagent)/miswired references it at 'toolProviders[3].provider' — exposes a tool as 'run_subagent', the name of the tool the agent adds for its subagents. Set a `prefix` on the entry."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Subagent (AI.Subagent)/miswired at 'textTools[0]': lists a tag another textTools entry lists too; each block is gathered by exactly one entry."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Subagent (AI.Subagent)/miswired at 'textTools[0]': names a tool no tool provider of the subagent declares, by the name the model is told after each provider entry's `include`, `exclude` and `prefix`."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Subagent (AI.Subagent)/miswired at 'textTools[1]': lists a tag another textTools entry lists too; each block is gathered by exactly one entry."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Subagent (AI.Subagent)/miswired at 'textTools[1]': maps an argument the tool's `parameters` refuse: one absent from `properties`, unmatched by `patternProperties`, under `additionalProperties: false`."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Subagent (AI.Subagent)/miswired at 'textTools[2]': leaves unmapped a parameter the tool's `parameters` list as `required`."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Subagent (AI.Subagent)/miswired at 'types.write': the subagent `write` has `parameters`, so the model is offered it as a tool of that name, which another tool of this subagent has. List it under another name."
+---
+kind: Assert.Manifest
+metadata: { name: ownToolsRefusedAtTheFirstStart }
+source: ./__fixtures__/subagents/own-discovered.yaml
+expect:
+  errors: []
+  runFails: "ERR_AGENT_TOOL_COLLISION: Ai.Agent \"agent\": the subagent \"collision\" has its own tool \"read\" and inherits one of that name. Withhold the inherited one with 'tools: { exclude: [read] }' on the subagent, or, if you cannot edit it, with 'subagents.tools: { exclude: [read] }' on the agent, which takes it from every subagent. To keep both, set a 'prefix' on one of the two provider entries. | ERR_AGENT_TOOL_COLLISION: Ai.Agent \"agent\": the subagent \"child\" has its own tool \"read\" and inherits one of that name. Withhold the inherited one with 'tools: { exclude: [read] }' on the subagent, or, if you cannot edit it, with 'tools: { exclude: [read] }' on the entry 'subagents.types.parent'. To keep both, set a 'prefix' on one of the two provider entries. | ERR_AGENT_TOOL_COLLISION: Ai.Agent \"agent\": the subagent \"child\" has its own tools \"own_read\", \"own_write\" and inherits ones of those names. Withhold the inherited ones with 'tools: { exclude: [own_read, own_write] }' on the subagent, or, if you cannot edit it, with 'tools: { exclude: [run_subagent] }' on the entry 'subagents.types.bringing', which keeps its subagent from starting others. To keep both, set a 'prefix' on one of the two provider entries. | ERR_AI_SUBAGENT_TOOL_UNKNOWN: Ai.Agent \"agent\": 'subagents.types.misnamed.tools.exclude' names \"wirte\", which is neither a tool of this agent nor of the subagent. The subagent's own: read, write. | ERR_AGENT_TOOL_COLLISION: Ai.Subagent \"agent_subagents_types_twice_subagent\": duplicate tool name \"a_read\" across providers — set a 'prefix' to disambiguate. | ERR_AGENT_TOOL_COLLISION: Ai.Subagent \"agent_subagents_types_added_subagent\": a tool provider exposes a tool as \"run_subagent\", the name of the tool the agent adds for its subagents — set a 'prefix' to disambiguate. | ERR_AGENT_APPROVAL_UNKNOWN_TOOL: Ai.Subagent \"agent_subagents_types_approval_subagent\": 'approval.include' names \"wipe\", which the tool provider entry does not expose. It exposes: read, write. | ERR_AI_TEXT_TOOL_UNKNOWN: Ai.Subagent \"agent_subagents_types_text_subagent\": textTools[0] names the tool \"write\", which no tool provider advertises. Advertised: a_read, a_write. | ERR_AGENT_TOOL_COLLISION: Ai.Agent \"agent\": 'subagents.types.typedChild.subagent.types.read' has 'parameters', so the model is offered it as a tool named \"read\", which another tool has — list it under another name, or settle it with 'tools: { exclude: [read] }' on the entry 'subagents.types.typedChild'. | ERR_AGENT_TOOL_COLLISION: Ai.Agent \"typedAgent\": 'subagents.types.read' has 'parameters', so the model is offered it as a tool named \"read\", which another tool has — list it under another name."
+---
+kind: Assert.Manifest
+metadata: { name: suppliedOwnTools }
+source: ./__fixtures__/subagents/own-supplied.yaml
+expect:
+  errors: []
+  runFails: "Ai.Agent \"SequenceFirstRunSteps0Try0Run\": 'subagents.types.misspelled.tools.exclude' names \"wpie\", which is neither a tool of this agent nor of the subagent. The subagent's own: read, wipe. Offered: read"
+---
+# Two and three levels down: a name held twice, and a selection naming no tool. The
+# entries and agents under which the subagent could not start are left alone.
+kind: Assert.Manifest
+metadata: { name: namesBeneathTheListed }
+source: ./__fixtures__/subagents/beneath-refused.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Subagent (AI.Subagent)/chief at 'types.middle.subagent.types.read': the subagent `read` has `parameters`, so the model is offered it as a tool of that name, which another tool of this subagent has. List it under another name."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Agent (AI.Agent)/agent at 'subagents.types.editor': `subagent.types.reader` has its own tool 'read' and inherits one of that name from `editor`. Withhold the inherited one with `tools: { exclude: [read] }` on this entry, which takes it from `editor` too. To keep both, set a `prefix` on one of the two provider entries. `subagent.types.keeper` has its own tool 'read_project' and inherits one of that name from `editor`. Withhold the inherited one with `tools: { exclude: [read_project] }` on this entry, which takes it from `editor` too. To keep both, set a `prefix` on one of the two provider entries. `subagent.types.read` has `parameters`, so `editor` is offered it as a tool of that name, which another of its tools has. List it under another name, or take that tool from `editor` with `tools: { exclude: [read] }` on this entry. To keep both names, set a `prefix` on that tool's provider entry."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Agent (AI.Agent)/agent at 'subagents.types.chief': `subagent.types.middle.subagent.types.leaf` has its own tool 'read' and inherits one of that name from `middle`. Withhold the inherited one with `tools: { exclude: [read] }` on that subagent, or keep `chief` from starting subagents with `tools: { exclude: [run_subagent] }` on this entry. To keep both, set a `prefix` on one of the two provider entries. `subagent.types.middle.subagent.types.read` has `parameters`, so `middle` is offered it as a tool of that name, which another of its tools has. List it under another name, or keep `chief` from starting subagents with `tools: { exclude: [run_subagent] }` on this entry. To keep both names, set a `prefix` on that tool's provider entry. `subagent.types.plain.subagent.types.leaf` has its own tool 'read' and inherits one of that name from `plain`. Withhold the inherited one with `tools: { exclude: [read] }` on this entry, which takes it from `chief` too. To keep both, set a `prefix` on one of the two provider entries. 1 more name is held twice beneath it."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.AgentStream (AI.AgentStream)/stream at 'subagents.types.manager': `subagent.types.reader` has its own tool 'read' and inherits one of that name from `manager`. Withhold the inherited one with `tools: { exclude: [read] }` on this entry, which takes it from `manager` too. To keep both, set a `prefix` on one of the two provider entries."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Agent (AI.Agent)/once at 'subagents.types.offers': `subagent.types.read` has `parameters`, so `offers` is offered it as a tool of that name, which another of its tools has. List it under another name, or take that tool from `offers` with `tools: { exclude: [read] }` on this entry. To keep both names, set a `prefix` on that tool's provider entry."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Agent (AI.Agent)/selects at 'subagents.types.misspelled': beneath the subagent, `subagent.types.entry.tools.include` names 'wirte', which is none of the tools it selects among: read, read_project, write; `subagent.types.itself.subagent.tools.exclude` names 'write', which is none of the tools it selects among: read, read_project."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Agent (AI.Agent)/selects at 'subagents.types.misspelledBelow': beneath the subagent, `subagent.types.writer.subagent.types.entry.tools.exclude` names 'wirte', which is none of the tools it selects among: read, read_project, write; `subagent.types.writer.subagent.types.helper.subagent.tools.include` names 'wrote', which is none of the tools it selects among: read, read_project, write."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Agent (AI.Agent)/computed at 'subagents.types.reader': the subagent `reader` has its own tool 'read' and inherits one of that name. Withhold the inherited one with `tools: { exclude: [read] }` on the subagent, or, if you cannot edit it, with `subagents.tools: { exclude: [read] }` on the agent, which takes it from every subagent. To keep both, set a `prefix` on one of the two provider entries."
+---
+kind: Assert.Manifest
+metadata: { name: aThousandAreJudged }
+source: ./__fixtures__/subagents/beneath-wide.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ai.Agent (AI.Agent)/agent at 'subagents.types.last': `subagent.types.twice` has its own tool 'read' and inherits one of that name from `last`." }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ai.Agent (AI.Agent)/agent at 'subagents.types.last': beneath the subagent, `subagent.types.unknown.tools.exclude` names 'wpie', which is none of the tools it selects among: read, list, search, write, wipe, third_write, third_wipe." }
+---
+kind: Assert.Manifest
+metadata: { name: aComputedLimitLeavesThemToTheRun }
+source: ./__fixtures__/subagents/beneath-computed.yaml
+expect: { errors: [], runFails: "Ai.Agent \"agent\": the subagent \"reader\" has its own tool \"read\" and inherits one of that name." }
+---
+kind: Assert.Manifest
+metadata: { name: factsBeneathTheListed }
+source: ./__fixtures__/subagents/beneath-facts.yaml
+expect:
+  errors:
+    - code: CONTRACT_INPUTS_MISMATCH
+      message: "Telo.Sequence/owed: inputs at 'steps[0].inputs' do not satisfy streaming's declared inputType: /context is missing required property 'project'. 'project' is asked for at 'subagents.types.editor.subagent.types.keeper.subagent.toolProviders[0].provider.contextType' of streaming."
+    - code: CONTRACT_INPUTS_MISMATCH
+      message: "Telo.Sequence/owed: inputs at 'steps[0].inputs' do not satisfy streaming's declared inputType: /context is missing required property 'tone'. 'tone' is asked for at 'subagents.types.editor.subagent.types.writer.subagent.contextType' of streaming."
+    - code: CONTRACT_INPUTS_MISMATCH
+      message: "Telo.Sequence/owed: inputs at 'steps[1].inputs' do not satisfy the inline Ai.Agent (AI.Agent)'s declared inputType: /context is missing required property 'project'. 'project' is asked for at 'subagents.types.chief.subagent.types.editor.subagent.types.keeper.subagent.toolProviders[0].provider.contextType' of the inline Ai.Agent (AI.Agent)."
+    - code: CONTRACT_INPUTS_MISMATCH
+      message: "Telo.Sequence/owed: inputs at 'steps[1].inputs' do not satisfy the inline Ai.Agent (AI.Agent)'s declared inputType: /context is missing required property 'tone'. 'tone' is asked for at 'subagents.types.chief.subagent.types.editor.subagent.types.writer.subagent.contextType' of the inline Ai.Agent (AI.Agent)."

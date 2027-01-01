@@ -161,6 +161,8 @@ messages:
   chatToolCall: "도구: {$name}"
   chatToolRunning: "실행 중…"
   chatToolFailed: "실패"
+  chatToolInterrupted: "중단됨"
+  chatToolSteps: "단계"
   chatToolArguments: "인수"
   chatToolResult: "결과"
   chatTaskRunning: "백그라운드에서 실행 중"

@@ -88,18 +88,23 @@ export function usageAttributes(usage: Usage): Record<string, unknown> {
   };
 }
 
+/** The model resource's published `model` field — the provider's model id,
+ *  which every standard provider publishes — when it publishes one. */
+export function publishedModelOf(model: unknown): string | undefined {
+  const snapshot = (model as { snapshot?: () => unknown } | null | undefined)?.snapshot;
+  if (typeof snapshot !== "function") return undefined;
+  const published = (snapshot.call(model) as { model?: unknown } | undefined)?.model;
+  return typeof published === "string" && published.length > 0 ? published : undefined;
+}
+
 /**
- * The model a `chat` span names: the model resource's published `model` field
- * (the provider's model id — every standard provider publishes it), else the
- * resource's own name, which is what the manifest calls it.
+ * The model a `chat` span names: its published id, else the resource's own name,
+ * which is what the manifest calls it.
  */
 export function modelNameOf(model: unknown): string {
+  const published = publishedModelOf(model);
+  if (published !== undefined) return published;
   if (model && typeof model === "object") {
-    const snapshot = (model as { snapshot?: () => unknown }).snapshot;
-    if (typeof snapshot === "function") {
-      const published = (snapshot.call(model) as { model?: unknown } | undefined)?.model;
-      if (typeof published === "string" && published.length > 0) return published;
-    }
     const identity = getRefIdentity(model as object);
     if (identity?.name) return identity.name;
   }

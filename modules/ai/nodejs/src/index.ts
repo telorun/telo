@@ -10,6 +10,10 @@ export {
 export { acceptedByModel, acceptedOf, requireAccepted } from "./accepted-content.js";
 export type { AcceptedContent, AcceptedContentEntry } from "./accepted-content.js";
 export { answeredCallId } from "./answered-call.js";
+export { carriedTurnOrdinal, findCarriedTurn } from "./carried-turns.js";
+export type { CarriedTurnKey } from "./carried-turns.js";
+export { readToolArguments, toolArgumentsOf } from "./tool-arguments.js";
+export type { ToolArguments } from "./tool-arguments.js";
 export { redact } from "./redact.js";
 export {
   MODEL_FAILURE_CODES,

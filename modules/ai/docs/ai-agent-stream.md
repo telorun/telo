@@ -1,5 +1,5 @@
 ---
-description: "Ai.AgentStream: a streaming tool-use loop over any Ai.ModelStream. Same config as Ai.Agent, but emits a Stream of Ai.AgentStreamPart records — deltas, tool calls with stable ids, per-call usage, tool results with the tool's own output, every appended message as a record to persist, approval decisions and requests, subagents, provider state and a terminal finish marked when the step budget ended the run or it stopped to wait for approval — for live SSE, and traces the run."
+description: "Ai.AgentStream: a streaming tool-use loop over any Ai.ModelStream. Same config as Ai.Agent, but emits a Stream of Ai.AgentStreamPart records — deltas, tool calls with stable ids, per-call usage, tool results with the tool's own output, every appended message as a record to persist, approval decisions and requests, every subagent's run at any depth, provider state and a terminal finish marked when the step budget ended the run or it stopped to wait for approval — for live SSE, and traces the run."
 sidebar_label: Ai.AgentStream
 ---
 
@@ -21,17 +21,20 @@ Its schema is identical to `Ai.Agent` — `model`, `system`, `options`, `maxStep
 | `reasoning-delta` | `delta`                                             | A chunk of the model's reasoning, when the provider exposes it.         |
 | `content-part`    | `part`                                              | A completed content part (an image, a citation, …).                    |
 | `tool-call-delta` | `toolCallId`, `toolName`, `delta`                   | A fragment of a tool call's arguments, as the model writes them. Advisory — see [Tool-call argument deltas](#tool-call-argument-deltas). |
-| `tool-call`       | `toolCall: { id, name, arguments }`                 | The model requested a tool. The id is fixed for the rest of the run.   |
+| `tool-call`       | `toolCall: { id, name, arguments \| argumentsError }`, `origin?` | The model requested a tool. The id is fixed for the rest of the run. `origin: text` on a [text call](#text-tools); `argumentsError` in place of `arguments` on a [call that could not be read](./ai-agent.md#a-call-with-broken-arguments). |
 | `provider-state`  | `providerState`                                     | Opaque provider state, forwarded as produced (see below).              |
-| `step-finish`     | `usage`, `finishReason`                             | One model call ended: that call's usage and finish reason.             |
-| `tool-result`     | `toolResult: { toolCallId, name, content, output?, error?, denied?, origin? }` | A tool the agent executed: `content` is what the model was told, `output` what the tool returned. `error: true` on a failed call; `denied: true` on a call that was decided against and never ran; `origin: text` on a [text call](#text-tools). |
+| `step-finish`     | `model?`, `usage`, `finishReason`                   | One model call ended: the model that answered it (its published id, absent when it publishes none), that call's usage and finish reason. |
+| `tool-result`     | `toolResult: { toolCallId, name, content, output?, error?, code?, denied?, origin? }` | A tool the agent executed: `content` is what the model was told, `output` what the tool returned. `error: true` on a failed call, with the failure's `code` when it had one; `denied: true` on a call that was decided against and never ran; `origin: text` on a [text call](#text-tools). |
 | `message`         | `message`                                           | A message the run appended to the conversation — see [The `message` part is the record](#the-message-part-is-the-record). |
 | `tool-approval-decision` | `approvalDecision: { toolCallId, name, decision, reason? }` | What the agent's approver answered for one call — see [Tool approval](#tool-approval). |
 | `tool-approval-request` | `toolCall: { id, name, arguments }`          | A call waiting for a decision; the run ends after these.               |
 | `task-finish`     | `task: { id, state, toolCall, content }`            | A background task the run holds ended; the `message` telling the model follows. Its start is the call's own `tool-result` — see [Background tasks](#background-tasks). |
 | `task-start`      | `task: { id, state: running, toolCall }`            | Only with the `tasks` input: a new task for the caller to record and run. |
 | `task-cancel`     | `taskId`                                            | Only with the `tasks` input: the task the caller is asked to stop.      |
-| `finish`          | `usage`, `finishReason`, `limit?`, `interrupt?`     | Terminal — the usage of every call summed, subagents' included; `limit: max-steps` when the step budget ended the run; `interrupt: approval` when it ended with calls waiting for a decision (never both). |
+| `subagent-start`  | `subagentRun: { id, name, toolCallId, parentId?, state: running }` | A subagent's run began, before its first model call — see [Subagents](#subagents). |
+| `subagent-part`   | `subagentRun`, `subagentPart`                       | One part of that run, as in this table, unchanged.                      |
+| `subagent-finish` | `subagentRun: { …, state, error? }`                 | The run ended: `state` is `completed`, `failed` (with `error: { code?, message }`) or `cancelled`. |
+| `finish`          | `usage`, `finishReason`, `limit?`, `interrupt?`     | Terminal — the sum of every `step-finish` in the stream, subagents' included; `limit: max-steps` when the step budget ended the run; `interrupt: approval` when it ended with calls waiting for a decision (never both). |
 
 For a run that calls one tool and then answers, the order is:
 
@@ -43,7 +46,7 @@ tool-call-delta(id)… · tool-call(id) · step-finish(u1) · message(assistant)
 
 - **`step-finish`** closes each model call when its stream ends and **before** that call's tools run, so a consumer can account for spend call by call — including a run that is cancelled or fails later. A call interrupted by a cancellation before its provider's `finish` reports none; one whose `finish` arrived reports it even when the cancellation lands first.
 - **Usage detail.** When the model reports them, a `step-finish` carries that call's `cachedPromptTokens` (the part of `promptTokens` read from a cache), `cacheWritePromptTokens` (the part written to one) and `reasoningTokens` (the part of `completionTokens` spent reasoning), and `finish` carries their sums. Each is absent when the model does not report it — on `finish`, when no call did — and absent is not zero.
-- **`finish`** is the only terminator, and its `usage` is the sum of the `step-finish` usages plus those of the run's [subagents](#subagents). It carries `limit: max-steps` when the run ended because `maxSteps` was reached (`onMaxSteps: return` or `conclude`) and no `limit` when the model finished on its own; `finishReason` stays the last model call's own reason.
+- **`finish`** is the only terminator, and its `usage` is the sum of every `step-finish` in the stream, those inside a [`subagent-part`](#subagents) included. It carries `limit: max-steps` when the run ended because `maxSteps` was reached (`onMaxSteps: return` or `conclude`) and no `limit` when the model finished on its own; `finishReason` stays the last model call's own reason.
 - **Tool call ids** are assigned by the model and never change: a call's `tool-call-delta` parts (`toolCallId`), its `tool-call` part (`toolCall.id`), a `tool-approval-request` (`toolCall.id`) and a `tool-approval-decision` (`approvalDecision.toolCallId`) about it, the assistant message replayed to the next model call, its `tool-result` (`toolResult.toolCallId`), its tool message and a caller's `approvals` entry all carry the same string. On a resume the ids come from the recorded messages and are never generated again. A whole `tool-call` that arrives with no id gets a generated `call_<uuid>` where it is first seen, unique across calls, runs and processes, so a stored transcript never has two calls under one id.
 - The `tool-result` record is an entry of `Ai.Agent`'s `toolResults` plus `output` (see [Tool results](#tool-results)), so a streaming consumer is never a poorer signal than the buffered output.
 
@@ -51,10 +54,10 @@ A consumer that stores the parts types them by reference — `items: !ref Ai.Age
 
 ### Text tools
 
-[`textTools`](./ai-agent.md#text-tools) work as for `Ai.Agent` — the block extractor, the ids and the dispatch are shared code. A reply's blocks stream out as `text-delta` parts as the model writes them; nothing runs until the model call has finished, since a block is gathered only once its closing fence arrives and a reply that ends inside one runs none. After the call's `step-finish` and its assistant `message`, the JSON calls run as above, then each text call in order, each reporting its own `tool-result` with `origin: text` and the call's `block_` id as `toolCallId`; once the reply's text calls have run, one `message` part carries the user message of their `kind: text-tool-result` parts. A text call waiting for a decision is named by a `tool-approval-request` and ends the run, as a JSON call is.
+[`textTools`](./ai-agent.md#text-tools) work as for `Ai.Agent` — the block extractor, the ids and the dispatch are shared code. A reply's blocks stream out as `text-delta` parts as the model writes them; nothing runs until the model call has finished, since a block is gathered only once its closing fence arrives and a reply that ends inside one runs none. After the call's `step-finish`, one `tool-call` part with `origin: text` announces each text call of the reply, before any call of it runs, carrying the arguments as evaluated or `argumentsError`. Then comes the assistant `message`, whose `textCalls` holds the same calls; the JSON calls run as above, then each text call in order, each reporting its own `tool-result` with `origin: text` and the call's `block_` id as `toolCallId`; once the reply's text calls have run, one `message` part carries the user message of their `kind: text-tool-result` parts. A text call waiting for a decision is named by a `tool-approval-request` and ends the run, as a JSON call is.
 
 ```
-text-delta… · step-finish · message(assistant) · tool-result(block_…, origin: text) · message(user: text results) · text-delta… · step-finish · message(assistant) · finish
+text-delta… · step-finish · tool-call(block_…, origin: text) · message(assistant) · tool-result(block_…, origin: text) · message(user: text results) · text-delta… · step-finish · message(assistant) · finish
 ```
 
 ### Tool-call argument deltas
@@ -83,9 +86,9 @@ tool-call(c1) · tool-call(c2) · step-finish · message(assistant) · tool-resu
 - `reject` — the decision, then a `tool-result` with `denied: true` and its `message`;
 - `defer` — the decision, then the `tool-approval-request` and `finish` above.
 
-A decision part is not a message, and a human decision passed in `approvals` emits none. Decisions on a [subagent's](./ai-agent.md#approval) calls emit no part. A failed ask rejects the iteration, whatever `onToolError` says.
+A decision part is not a message, and a human decision passed in `approvals` emits none. A decision on a [subagent's](./ai-agent.md#approval) call is a part of that subagent's run, inside a `subagent-part`. A failed ask rejects the iteration, whatever `onToolError` says.
 
-**Resuming** is another invocation, with `messages` (your stored input followed by every `message` part) and `approvals`. It settles the pending calls first — `tool-result` and `message` parts, no `tool-call` parts, since the calls were reported by the run that asked — and makes its first model call only once nothing is waiting. A run given [`tasks`](./background-tasks.md#holding-the-tasks-for-module-authors) and no `approvals` runs none of them: it records each as interrupted. `approvals` that cannot be placed (`ERR_INVALID_INPUT`) reject the **call**, so a route's `catches:` answers them.
+**Resuming** is another invocation, with `messages` (your stored input followed by every `message` part) and `approvals`. It settles the pending calls first — `tool-result` and `message` parts, no `tool-call` parts for JSON or text calls, since they were reported by the run that asked — and makes its first model call only once nothing is waiting. A run given [`tasks`](./background-tasks.md#holding-the-tasks-for-module-authors) and no `approvals` runs none of them: it records each as interrupted. `approvals` that cannot be placed (`ERR_INVALID_INPUT`) reject the **call**, so a route's `catches:` answers them.
 
 ### The `message` part is the record
 
@@ -95,6 +98,8 @@ Every message the run appends to the conversation is emitted as a `message` part
 
 A route serving a browser can drop `message` parts from what it forwards — the browser renders from the deltas, tool calls and results, and has no use for the record. Persist them on the server: resuming runs the tool calls recorded in `messages`, with the arguments recorded there, so the conversation must come from your own store and never from the client — see [`Ai.Agent` → Resuming](./ai-agent.md#resuming-a-run-that-ended-asking).
 
+Only top-level `message` parts count. A `message` inside a `subagent-part` belongs to the subagent's own conversation, so a consumer that does not know the `subagent-*` types keeps a correct record.
+
 ## Background tasks
 
 The model starts the tools an entry's `background` enables and goes on, exactly as with [`Ai.Agent`](./ai-agent.md#background-tasks). A task that ended is reported by `task-finish` before the next model call, and the run waits for its tasks before `finish`. When a call waits for approval while a task runs, the `tool-approval-request` comes at once, then the `task-finish` parts, then `finish`.
@@ -103,9 +108,65 @@ A module that keeps tasks past the run passes the `tasks` input and runs each wi
 
 ## Subagents
 
-[`subagents`](./ai-agent.md#subagents) works as on `Ai.Agent`: general and [named](./ai-agent.md#named-subagents) subagents, the same tool selections, depth, approval, answers and failures. What the stream adds is nothing: a `run_subagent` call is a `tool-call`, its answer a `tool-result` and a `message`, and the subagent's own deltas, tool calls and steps are never emitted. So a `step-finish` carries its own call's usage, while the terminal `finish` carries the whole tree's.
+[`subagents`](./ai-agent.md#subagents) works as on `Ai.Agent`: general and [named](./ai-agent.md#named-subagents) subagents, the same tools, typed calls, guards, depth, approval, answers and failures. What the stream adds is that every subagent's run is reported in it, while the subagent works:
 
-A subagent is called only while the consumer drains the stream. A `subagents.model` or a subagent's `model` may be an `Ai.Model` or an `Ai.ModelStream`, whose stream the agent drains itself. Stopping the run stops every subagent. A call that names a gated tool inside a subagent produces no `tool-approval-request`: it is [denied](./ai-agent.md#approval).
+```
+tool-call(c1) · step-finish · message(assistant)
+  · subagent-start(run_A) · subagent-part(run_A: text-delta)… · subagent-part(run_A: step-finish) · subagent-part(run_A: message)…
+  · subagent-part(run_A: finish) · subagent-finish(run_A)
+  · tool-result(c1) · message(tool) · …
+```
+
+```json
+{"type":"subagent-part","subagentRun":{"id":"run_7Qm2xVb0LrT9sKdYfHwN3a","name":"build_page","toolCallId":"c1","state":"running"},"subagentPart":{"type":"step-finish","model":"claude-sonnet-5-5","finishReason":"tool-calls","usage":{"promptTokens":1900,"completionTokens":990,"totalTokens":2890,"unit":"tokens","total":2890}}}
+{"type":"subagent-finish","subagentRun":{"id":"run_7Qm2xVb0LrT9sKdYfHwN3a","name":"build_page","toolCallId":"c1","state":"failed","error":{"code":"ERR_MODEL_RATE_LIMITED","message":"the provider refused the request; retry after 20 seconds."}}}
+```
+
+- **`subagent-start`** comes once, before the run's first model call, and **`subagent-finish`** once, when it ended: `completed`, `failed` with its `error`, or `cancelled`. Between them each `subagent-part` holds one part of the run as `subagentPart`, unchanged — its `message`, `step-finish` and `finish`, its approver's decisions, a correction of its [typed answer](./ai-agent.md#a-typed-answer) and its concluding call included. All of them precede the `tool-result` of the call that started the run. A run suspended by a durable body (`ERR_DURABLE_SUSPENDED`) has not ended and has no `subagent-finish`.
+- **`subagentRun`** says which run a part belongs to. `id` is `run_` and 22 letters and digits. `name` is the name the subagent is listed under; a general one has its agent's name. `toolCallId` is the call that started it, in the run that made that call: call ids may repeat across runs, so join it within the run `parentId` names, or within the caller's own run where `parentId` is absent.
+- **Deeper runs arrive flat.** A `subagentPart` is never itself a `subagent-*` part; the run of a subagent's subagent is reported beside its starter's, with `parentId` leading to it. Runs side by side interleave and are told apart by `id`.
+- **A refused start reports no run**: a call with bad arguments, one its [guard](./ai-agent.md#the-guard) refused or one past `maxPerRun` is only a `tool-result` with `error: true`.
+- **A `subagents.model` or a subagent's `model` may be an `Ai.Model` or an `Ai.ModelStream`.** A streaming one's parts are handed on as they arrive; a buffered one's come together once the call has ended, its text as a single `text-delta`.
+- **The reader sets the pace.** A subagent waits until its last part was read, so a paused reader pauses it, and no more than one part per run is ever waiting. Stopping the stream releases them and stops every subagent.
+
+A call that names a gated tool inside a subagent produces no `tool-approval-request`: it is [denied](./ai-agent.md#approval).
+
+An `Ai.Agent` mounted as a tool through [`Ai.Tools`](./ai-tool-provider.md#aitools) is not a subagent: its call and result are all the stream shows of it. Declare one to keep work out of the stream.
+
+### What a run cost
+
+Every completed model call of the tree is one `step-finish` naming its `model`, in the stream as it completes: top-level for the agent's own, inside a `subagent-part` for a subagent's. Whoever charges adds up every `step-finish`, **or** takes `finish.usage` — never both, since the second is the sum of the first. A subagent's own `finish` sums its run and the runs beneath it, so it is a subtotal and never added either.
+
+A run that fails or is cancelled has no `finish`, so its cost is its `step-finish` parts. It first hands on what its subagents still report, until its running tools have returned, and only then rejects — a tool that fails under `onToolError: throw` included. What the stream cannot promise:
+
+- a call cut off before the provider's own `finish` reports no usage, though the provider may bill it;
+- a consumer that stops reading gets nothing more;
+- a process that dies loses what was not yet read;
+- the model calls of an `Ai.Agent` or `Ai.Text` run as a tool, of a guard and of an approver are not in the stream;
+- a sum over different models is not a price: price each `step-finish` by its `model`.
+
+### Keeping subagents out of a browser
+
+A route that forwards the stream sends its subagents' text, tool calls and results with it. Drop those parts, and `provider-state`, which holds the thinking of the run, before the encoder:
+
+```yaml
+kind: Telo.Sequence
+metadata: { name: Chat }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [prompt], properties: { prompt: { type: string } } }
+steps:
+  - { name: turn, invoke: !ref Author, inputs: { prompt: !cel "inputs.prompt" } }
+  - name: visible
+    invoke:
+      kind: Stream.FlatMap
+      values: !cel "item.type in ['subagent-start', 'subagent-part', 'subagent-finish', 'provider-state'] ? [] : [item]"
+    inputs: { input: !cel "steps.turn.result.output" }
+outputs:
+  output: !cel "steps.visible.result.output"
+```
+
+Two texts of a subagent need care whatever is dropped. The `toolResult.output` of the call that started it still holds its **whole** answer, a structured one with every member, whatever its `result:` mapping gave the model; map the `tool-result` parts too where the browser must not see that. And where `subagent-finish` parts are forwarded, `subagentRun.error` holds a failure's own text. Read the `step-finish` parts for the cost on the server, before this stage.
 
 ## Serving over SSE
 
@@ -212,7 +273,7 @@ The `resolver` field is [`Ai.Agent`'s](./ai-agent.md#referenced-content): a medi
 
 ## Cancellation
 
-The first model call is made when the agent is invoked — unless the run settles or records calls its `messages` leave unanswered, or tells of a task that ended, which it does first, as the stream is read; everything after it runs as the consumer pulls the stream, and each tool call is a real side effect. A consumer that received the stream reads it to its `finish` or stops it — stopping it before the first read stops that first model call just as stopping mid-run stops the one in flight. Stopping is immediate even while a read is pending: the run has a cancellation of its own, linked to the invocation's, which a consumer that stops cancels — so the model request or the tools that read is waiting on are aborted at once, the pending read rejects with `ERR_INVOKE_CANCELLED`, and no further model call is made. The invocation's context is handed to every model call **and to every tool** (a provider passes it on — `Ai.Tools` into the tool's invocation, `AiMcp.ToolProvider` into its `tools/call`), and cancellation is re-checked after every part, between calls and before each tool. A cancelled turn therefore stops the running model call or every running tool and rejects the stream with `ERR_INVOKE_CANCELLED` — whatever `onToolError` says, since a cancellation is not a tool failure. A durable suspension (`ERR_DURABLE_SUSPENDED`) passes through the same way.
+The first model call is made when the agent is invoked — unless the run settles or records calls its `messages` leave unanswered, or tells of a task that ended, which it does first, as the stream is read; everything after it runs as the consumer pulls the stream, and each tool call is a real side effect. A consumer that received the stream reads it to its `finish` or stops it — stopping it before the first read stops that first model call just as stopping mid-run stops the one in flight. Stopping is immediate even while a read is pending: the run has a cancellation of its own, linked to the invocation's, which a consumer that stops cancels — so the model request or the tools that read is waiting on are aborted at once, the pending read rejects with `ERR_INVOKE_CANCELLED` — or answers the last part a [subagent](#subagents) at work reported — and no further model call is made. The invocation's context is handed to every model call **and to every tool** (a provider passes it on — `Ai.Tools` into the tool's invocation, `AiMcp.ToolProvider` into its `tools/call`), and cancellation is re-checked after every part, between calls and before each tool. A cancelled turn therefore stops the running model call or every running tool and rejects the stream with `ERR_INVOKE_CANCELLED` — whatever `onToolError` says, since a cancellation is not a tool failure. A durable suspension (`ERR_DURABLE_SUSPENDED`) passes through the same way.
 
 ## Terminal & error semantics
 
@@ -224,7 +285,7 @@ These mirror [`Ai.Agent`](./ai-agent.md#when-the-step-budget-runs-out). A failur
 The kind declares `throws: { inherit: true }`: its model's codes — the same [thirteen](../README.md#catching-a-models-errors) for every provider — and its approver's and resolver's are part of its own throw union beside the agent's, so a `catches:` list may name them and one with no catch-all must cover them (`UNCOVERED_THROW_CODE`). See [Ai.Text → Errors](./ai-text.md#errors).
 
 - **`onToolError: feedback`** (default) — a failed tool emits a `tool-result` with `error: true`; the tools running beside it finish, and the loop continues so the model can react.
-- **`onToolError: throw`** — the first tool error cancels the tools still running and rejects the iteration.
+- **`onToolError: throw`** — the first tool error cancels the tools still running, and rejects the iteration once they have returned; what a running [subagent](#subagents) still reports is emitted before that. For a [call with broken arguments](./ai-agent.md#a-call-with-broken-arguments) the reply's `step-finish` has been emitted by then.
 - **`onMaxSteps: return`** — a terminal `finish` with the last call's `finishReason` and `limit: max-steps`.
 - **`onMaxSteps: conclude`** — one more model call beyond `maxSteps`, declaring the same tools but forbidden to use one (`toolChoice: none`) and ending with `conclusionPrompt` as a user message. Its text and reasoning parts are emitted like any call's and closed by a `step-finish`; a tool call or a text-tool block it returns anyway is neither emitted nor run, and neither are its argument deltas. Then the terminal `finish`, with `limit: max-steps` and that call's usage in the total.
 - **`onMaxSteps: throw`** (default) — rejects with `ERR_AGENT_MAX_STEPS`.

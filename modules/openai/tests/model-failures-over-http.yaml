@@ -18,9 +18,15 @@ metadata:
       - an endpoint nothing listens on is `ERR_MODEL_UNREACHABLE`, at the call for
         a buffered kind and at the drain for a streaming one.
 
+    A reply cut off at the output token limit inside a call's arguments is not a
+    failure on either dialect, buffered or streamed: the call is reported with
+    `argumentsError` beside its complete sibling and the usage, and the reply
+    ends `length`.
+
     And a prompt-cache breakpoint never reaches this vendor, which caches on its
     own: an agent whose `system` is a list of marked text parts, given a marked
-    user part, sends a request holding no marker on either dialect.
+    user part, sends a request holding no marker on either dialect. A text call's
+    result is a list of one part in a chat request, marked or not.
 
     Offline: a local server scripted by model id, and under a second mount one
     that answers with the request body it received as the answer text.
@@ -105,6 +111,32 @@ model: gpt-test
 request: !ref nobodyRequest
 ---
 kind: OpenAI.ChatModel
+metadata: { name: brokenChat }
+model: gpt-cut-arguments
+request: !ref fakeRequest
+---
+kind: OpenAI.ChatModelStream
+metadata: { name: brokenChatStream }
+model: gpt-cut-arguments-stream
+request: !ref fakeRequest
+---
+kind: OpenAI.ResponsesModel
+metadata: { name: brokenResponses }
+model: gpt-cut-arguments
+request: !ref fakeRequest
+---
+kind: OpenAI.ResponsesModelStream
+metadata: { name: brokenResponsesStream }
+model: gpt-cut-arguments
+request: !ref brokenStreamRequest
+---
+kind: Http.Request
+metadata: { name: brokenStreamRequest }
+client:
+  kind: Http.Client
+  baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/stream/v1"
+---
+kind: OpenAI.ChatModel
 metadata: { name: echoChat }
 accepts:
   - { type: image, mediaTypes: [image/png] }
@@ -181,6 +213,29 @@ with:
                 schema: { type: string }
                 body: |
                   data: {"choices":[{"delta":{"content":"half an ans"}}]}
+          - status: 200
+            when: !cel "request.body.model == 'gpt-cut-arguments'"
+            content:
+              text/plain:
+                schema: { type: string }
+                body: >-
+                  {"choices":[{"finish_reason":"length","message":{"tool_calls":[
+                  {"id":"c1","function":{"name":"lookup","arguments":"{\"q\":1}"}},
+                  {"id":"c2","function":{"name":"lookup","arguments":"{\"q\":"}}]}}],
+                  "usage":{"prompt_tokens":3,"completion_tokens":4,"total_tokens":7}}
+          - status: 200
+            when: !cel "request.body.model == 'gpt-cut-arguments-stream'"
+            content:
+              text/event-stream:
+                schema: { type: string }
+                body: |
+                  data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"lookup","arguments":"{\"q\":1}"}},{"index":1,"id":"c2","function":{"name":"lookup","arguments":"{\"q\":"}}]}}]}
+
+                  data: {"choices":[{"delta":{},"finish_reason":"length"}]}
+
+                  data: {"choices":[],"usage":{"prompt_tokens":3,"completion_tokens":4,"total_tokens":7}}
+
+                  data: [DONE]
           # Every other model id: the stream that reports an error in a frame.
           - status: 200
             content:
@@ -199,8 +254,41 @@ with:
         handler: !ref noop
         returns:
           - status: 200
+            when: !cel "request.body.model == 'gpt-cut-arguments'"
+            content:
+              text/plain:
+                schema: { type: string }
+                body: >-
+                  {"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"output":[
+                  {"type":"function_call","call_id":"c1","name":"lookup","arguments":"{\"q\":1}"},
+                  {"type":"function_call","call_id":"c2","name":"lookup","status":"incomplete","arguments":"{\"q\":"}],
+                  "usage":{"input_tokens":3,"output_tokens":4,"total_tokens":7}}
+          - status: 200
             content:
               text/plain: { schema: { type: string }, body: '{"status": "completed", "outp' }
+  # A stream of the responses API cut inside a call: its item is announced and
+  # never finished.
+  - kind: Server.Api
+    metadata: { name: streamApi }
+    routes:
+      - request:
+          path: /responses
+          method: POST
+          schema: { body: { type: object, additionalProperties: true } }
+        handler: !ref noop
+        returns:
+          - status: 200
+            content:
+              text/event-stream:
+                schema: { type: string }
+                body: |
+                  data: {"type":"response.output_item.done","output_index":0,"item":{"type":"function_call","call_id":"c1","name":"lookup","arguments":"{\"q\":1}"}}
+
+                  data: {"type":"response.output_item.added","output_index":1,"item":{"id":"fc_2","type":"function_call","call_id":"c2","name":"lookup","arguments":""}}
+
+                  data: {"type":"response.function_call_arguments.delta","item_id":"fc_2","output_index":1,"delta":"{\"q\":"}
+
+                  data: {"type":"response.incomplete","response":{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"usage":{"input_tokens":3,"output_tokens":4,"total_tokens":7}}}
   # The echoing answers live under their own mount: a route serializes every
   # answer of one status with one schema, so an object body cannot share a route
   # with the text bodies above.
@@ -249,6 +337,8 @@ with:
         mount: !ref fakeApi
       - path: /echo/v1
         mount: !ref echoApi
+      - path: /stream/v1
+        mount: !ref streamApi
 targets:
   - !ref fakeServer
 steps:
@@ -376,6 +466,38 @@ steps:
         nobody: ERR_MODEL_UNREACHABLE
         nobodyStream: ERR_MODEL_UNREACHABLE
 
+  - name: brokenChatCall
+    inputs: { messages: [{ role: user, content: hello }] }
+    invoke: !ref brokenChat
+  - name: brokenResponsesCall
+    inputs: { messages: [{ role: user, content: hello }] }
+    invoke: !ref brokenResponses
+  - name: brokenChatOpen
+    inputs: { messages: [{ role: user, content: hello }] }
+    invoke: !ref brokenChatStream
+  - name: brokenChatDrain
+    inputs: { input: !cel "steps.brokenChatOpen.result.output" }
+    invoke: { kind: Stream.Collect }
+  - name: brokenResponsesOpen
+    inputs: { messages: [{ role: user, content: hello }] }
+    invoke: !ref brokenResponsesStream
+  - name: brokenResponsesDrain
+    inputs: { input: !cel "steps.brokenResponsesOpen.result.output" }
+    invoke: { kind: Stream.Collect }
+  - name: assertBrokenCalls
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        chat: !cel "[steps.brokenChatCall.result.toolCalls[0], steps.brokenChatCall.result.toolCalls[1].id, steps.brokenChatCall.result.toolCalls[1].argumentsError.startsWith('not valid JSON: '), steps.brokenChatCall.result.finishReason, steps.brokenChatCall.result.usage.totalTokens]"
+        responses: !cel "[steps.brokenResponsesCall.result.toolCalls[0], steps.brokenResponsesCall.result.toolCalls[1].id, steps.brokenResponsesCall.result.toolCalls[1].argumentsError.startsWith('not valid JSON: '), steps.brokenResponsesCall.result.finishReason, steps.brokenResponsesCall.result.usage.totalTokens]"
+        chatStream: !cel "steps.brokenChatDrain.result.items.filter(p, p.type == 'tool-call').map(p, [p.toolCall.id, has(p.toolCall.arguments), has(p.toolCall.argumentsError)]) + [[steps.brokenChatDrain.result.items.filter(p, p.type == 'finish')[0].finishReason, steps.brokenChatDrain.result.items.filter(p, p.type == 'finish')[0].usage.totalTokens]]"
+        responsesStream: !cel "steps.brokenResponsesDrain.result.items.filter(p, p.type == 'tool-call').map(p, [p.toolCall.id, has(p.toolCall.arguments), has(p.toolCall.argumentsError)]) + [[steps.brokenResponsesDrain.result.items.filter(p, p.type == 'finish')[0].finishReason, steps.brokenResponsesDrain.result.items.filter(p, p.type == 'finish')[0].usage.totalTokens]]"
+      expected:
+        chat: [{ id: c1, name: lookup, arguments: { q: 1 } }, c2, true, length, 7]
+        responses: [{ id: c1, name: lookup, arguments: { q: 1 } }, c2, true, length, 7]
+        chatStream: [[c1, true, false], [c2, false, true], [length, 7]]
+        responsesStream: [[c1, true, false], [c2, false, true], [length, 7]]
+
   - name: marks
     invoke: !ref marked
   - name: viaChat
@@ -408,3 +530,26 @@ steps:
               content:
                 - { type: input_text, text: describe this }
                 - { type: input_image, image_url: "data:image/png;base64,aGk=" }
+
+  # The endpoint caches by prefix, so a message an agent marks while it is the last
+  # is sent in the same form once it is not.
+  - name: resultLast
+    inputs:
+      messages:
+        - { role: user, content: go }
+        - { role: user, content: [{ type: text, kind: text-tool-result, toolCallId: block_1, text: written, cacheBreakpoint: true }] }
+    invoke: !ref echoChat
+  - name: resultEarlier
+    inputs:
+      messages:
+        - { role: user, content: go }
+        - { role: user, content: [{ type: text, kind: text-tool-result, toolCallId: block_1, text: written }] }
+        - { role: assistant, content: done }
+    invoke: !ref echoChat
+  - name: assertSamePrefix
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "[steps.resultLast.result.text, steps.resultEarlier.result.text].map(t, parseJson(t).messages[1])"
+      expected:
+        - { role: user, content: [{ type: text, text: written }] }
+        - { role: user, content: [{ type: text, text: written }] }

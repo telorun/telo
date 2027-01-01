@@ -31,6 +31,8 @@ exports: { resources: [api] }
 ---
 { kind: AiChat.ConversationEntries, metadata: { name: conversationEntries }, conversation: !ref conversation }
 ---
+{ kind: AiChat.SubagentEntries, metadata: { name: subagentEntries }, conversation: !ref conversation }
+---
 { kind: AiChat.UpdateConversation, metadata: { name: updateConversation }, conversation: !ref conversation }
 ---
 { kind: AiChat.DeleteConversation, metadata: { name: deleteConversation }, conversation: !ref conversation }
@@ -81,7 +83,7 @@ catches:
   - when: !cel "problem.code in ['ERR_CONVERSATION_CURSOR_INVALID', 'ERR_MULTIPART_MALFORMED', 'ERR_MULTIPART_LIMIT_EXCEEDED']"
     status: 400
     content: { application/problem+json: {} }
-  - when: !cel "problem.code in ['ERR_CONVERSATION_NOT_FOUND', 'ERR_CONVERSATION_ENTRY_NOT_FOUND', 'ERR_CONVERSATION_TURN_NOT_FOUND', 'ERR_CONVERSATION_TASK_NOT_FOUND', 'ERR_CONVERSATION_ATTACHMENT_NOT_FOUND']"
+  - when: !cel "problem.code in ['ERR_CONVERSATION_NOT_FOUND', 'ERR_CONVERSATION_ENTRY_NOT_FOUND', 'ERR_CONVERSATION_TURN_NOT_FOUND', 'ERR_CONVERSATION_TASK_NOT_FOUND', 'ERR_CONVERSATION_ATTACHMENT_NOT_FOUND', 'ERR_CONVERSATION_SUBAGENT_RUN_NOT_FOUND']"
     status: 404
     content: { application/problem+json: {} }
   - when: !cel "problem.code in ['ERR_CONVERSATION_TURN_RUNNING', 'ERR_CONVERSATION_CONFLICT']"
@@ -319,6 +321,29 @@ routes:
       merge(compact({
         'id': request.params.conversationId,
         'through': 'through' in request.query ? request.query.through : null,
+        'limit': 'limit' in request.query ? request.query.limit : null,
+        'cursor': 'cursor' in request.query ? request.query.cursor : null
+      }), {'owner': request.principal == null ? null : {'issuer': request.principal.issuer, 'subject': request.principal.subject}})
+    returns:
+      - { status: 200, content: { application/json: { body: !cel "result" } } }
+
+  - operationId: subagentEntries
+    summary: A page of a subagent run's steps
+    request:
+      method: GET
+      path: /conversations/{conversationId}/subagent-runs/{runId}/entries
+      schema:
+        params: { type: object, required: [conversationId, runId], properties: { conversationId: { type: string }, runId: { type: string } } }
+        query:
+          type: object
+          properties:
+            limit: { type: integer, minimum: 1, maximum: 500 }
+            cursor: { type: string, description: The `next` of the previous page. }
+    handler: !ref subagentEntries
+    inputs: !cel >-
+      merge(compact({
+        'conversation': request.params.conversationId,
+        'id': request.params.runId,
         'limit': 'limit' in request.query ? request.query.limit : null,
         'cursor': 'cursor' in request.query ? request.query.cursor : null
       }), {'owner': request.principal == null ? null : {'issuer': request.principal.issuer, 'subject': request.principal.subject}})

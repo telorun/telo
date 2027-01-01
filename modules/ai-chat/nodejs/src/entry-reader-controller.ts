@@ -2,6 +2,7 @@ import type { ConversationOwner } from "@telorun/ai-conversation";
 import { isInvokeError, type InvokeContext, type ResourceContext, type ResourceInstance } from "@telorun/sdk";
 import type { TaskRecord } from "./branch-tasks.js";
 import { ERR_CONVERSATION_TASK_NOT_FOUND } from "./chat-refusals.js";
+import { isChatEndpoint } from "./conversation-controller.js";
 import { ownedHeader } from "./conversation-ownership.js";
 import { operationsOf, type OperationCall } from "./operation-call.js";
 import { toldTasks, wireEntry } from "./wire-shapes.js";
@@ -10,13 +11,17 @@ const SLOTS = ["read", "entries", "readTask"] as const;
 
 interface EntryReaderResource extends Record<string, unknown> {
   metadata: { name: string; module?: string };
+  conversation?: unknown;
 }
 
 /** The private controller behind AiChat.ConversationEntries. */
 class EntryReader implements ResourceInstance {
   private readonly ops: Record<(typeof SLOTS)[number], OperationCall>;
 
-  constructor(resource: EntryReaderResource, ctx: ResourceContext) {
+  constructor(
+    private readonly resource: EntryReaderResource,
+    private readonly ctx: ResourceContext,
+  ) {
     this.ops = operationsOf(ctx, resource, "AiChat.ConversationEntries", SLOTS);
   }
 
@@ -36,8 +41,16 @@ class EntryReader implements ResourceInstance {
     );
     const rows = page.rows as Array<Record<string, any>>;
     const told = await this.tasksToldBy(rows, inputs.id, ctx);
+    const shown = this.ctx
+      .resolveRef(
+        this.resource.conversation,
+        isChatEndpoint,
+        () => `AiChat.ConversationEntries "${this.resource.metadata.name}": 'conversation'`,
+        "AiChat.Conversation",
+      )
+      .showsSubagentWork();
     return {
-      rows: rows.map((row) => wireEntry(row, inputs.id, told)),
+      rows: rows.map((row) => wireEntry(row, inputs.id, told, shown)),
       total: page.total,
       next: page.next ?? null,
     };

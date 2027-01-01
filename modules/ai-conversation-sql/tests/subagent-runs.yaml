@@ -1,0 +1,225 @@
+kind: Telo.Application
+metadata:
+  name: AiConversationSqlSubagentRuns
+  version: 1.0.0
+  description: |
+    A subagent run's entries are kept beside the transcript: paged newest first,
+    never part of a branch, one run per tool call, nested under their parent run,
+    and deleted with the conversation. An approval may name a text call, which
+    cannot start a run.
+imports: { AiConversationSql: ../, SQLite: ../../sqlite, Sql: ../../sql, Assert: ../../assert }
+targets: [!ref test]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: AiConversationSql.Store
+metadata: { name: store }
+connection: !ref db
+---
+# One append that is expected to be refused, answering the code.
+kind: Telo.Sequence
+metadata: { name: refusedAppend }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [conversation, turn, run, entry]
+    properties:
+      conversation: { type: string }
+      turn: { type: string }
+      run: { $ref: "telo:AiConversation/SubagentRun" }
+      entry: { type: string }
+steps:
+  - name: attempt
+    try:
+      - name: append
+        invoke: { kind: AiConversationSql.AppendSubagentEntry, store: !ref store }
+        inputs:
+          conversation: !cel "inputs.conversation"
+          turn: !cel "inputs.turn"
+          run: !cel "inputs.run"
+          entry: !cel "inputs.entry"
+          message: { role: assistant, content: refused }
+      - { name: passed, value: stored }
+    catch:
+      - { name: code, value: !cel "error.code" }
+outputs: { code: !cel "steps.?code.result.orValue('stored')" }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: created
+    invoke: { kind: AiConversationSql.Create, store: !ref store }
+    inputs: { owner: null }
+  - name: other
+    invoke: { kind: AiConversationSql.Create, store: !ref store }
+    inputs: { owner: null }
+  - name: admitted
+    invoke: { kind: AiConversationSql.Admit, store: !ref store }
+    inputs: { conversation: !cel "steps.created.result.id", version: 1, turn: trn_1, attachments: [], expiredBefore: !cel "clock.now" }
+  - name: otherAdmitted
+    invoke: { kind: AiConversationSql.Admit, store: !ref store }
+    inputs: { conversation: !cel "steps.other.result.id", version: 1, turn: trn_1, attachments: [], expiredBefore: !cel "clock.now" }
+  - name: asked
+    invoke: { kind: AiConversationSql.Append, store: !ref store }
+    inputs:
+      conversation: !cel "steps.created.result.id"
+      parent: null
+      turn: trn_1
+      message:
+        role: assistant
+        content: ""
+        toolCalls: [{ id: call_1, name: build_page, arguments: {} }, { id: call_broken, name: build_page, argumentsError: not valid JSON }]
+        textCalls: [{ id: block_1, name: write_notes, arguments: {} }]
+  - name: approval # a text call's id is accepted
+    invoke: { kind: AiConversationSql.RecordApproval, store: !ref store }
+    inputs: { conversation: !cel "steps.created.result.id", turn: trn_1, id: apr_1, entry: !cel "steps.asked.result.id", toolCallId: block_1, decision: { approved: true } }
+  - name: picture
+    invoke: { kind: AiConversationSql.RegisterAttachment, store: !ref store }
+    inputs: { name: page.png }
+  - name: first
+    invoke: { kind: AiConversationSql.AppendSubagentEntry, store: !ref store }
+    inputs:
+      conversation: !cel "steps.created.result.id"
+      turn: trn_1
+      run: { id: run_0000000000000000000001, name: build_page, toolCallId: call_1 }
+      entry: !cel "steps.asked.result.id"
+      message: { role: assistant, content: "", toolCalls: [{ id: call_1, name: date_checker, arguments: {} }] }
+  - name: second
+    invoke: { kind: AiConversationSql.AppendSubagentEntry, store: !ref store }
+    inputs:
+      conversation: !cel "steps.created.result.id"
+      turn: trn_1
+      run: { id: run_0000000000000000000001, name: build_page, toolCallId: call_1 }
+      entry: !cel "steps.asked.result.id"
+      message:
+        role: tool
+        toolCallId: call_1
+        error: true
+        content:
+          - { type: image, mediaType: image/png, uri: !interpolate "attachment:${{ steps.picture.result.id }}" }
+      attachments: [!cel "steps.picture.result.id"]
+  - name: third
+    invoke: { kind: AiConversationSql.AppendSubagentEntry, store: !ref store }
+    inputs:
+      conversation: !cel "steps.created.result.id"
+      turn: trn_1
+      run: { id: run_0000000000000000000001, name: build_page, toolCallId: call_1 }
+      entry: !cel "steps.asked.result.id"
+      message: { role: assistant, content: done }
+  # A nested run's call is in an entry of its parent run.
+  - name: nestedUnparented
+    invoke: !ref refusedAppend
+    inputs:
+      conversation: !cel "steps.created.result.id"
+      turn: trn_1
+      run: { id: run_0000000000000000000002, name: date_checker, toolCallId: call_1 }
+      entry: !cel "steps.first.result.id"
+  - name: nested
+    invoke: { kind: AiConversationSql.AppendSubagentEntry, store: !ref store }
+    inputs:
+      conversation: !cel "steps.created.result.id"
+      turn: trn_1
+      run: { id: run_0000000000000000000002, name: date_checker, toolCallId: call_1, parentId: run_0000000000000000000001 }
+      entry: !cel "steps.first.result.id"
+      message: { role: assistant, content: checked }
+  - name: secondRunForTheCall
+    invoke: !ref refusedAppend
+    inputs:
+      conversation: !cel "steps.created.result.id"
+      turn: trn_1
+      run: { id: run_0000000000000000000003, name: build_page, toolCallId: call_1 }
+      entry: !cel "steps.asked.result.id"
+  - name: renamed
+    invoke: !ref refusedAppend
+    inputs:
+      conversation: !cel "steps.created.result.id"
+      turn: trn_1
+      run: { id: run_0000000000000000000001, name: review_site, toolCallId: call_1 }
+      entry: !cel "steps.asked.result.id"
+  - name: elsewhere
+    invoke: !ref refusedAppend
+    inputs:
+      conversation: !cel "steps.other.result.id"
+      turn: trn_1
+      run: { id: run_0000000000000000000001, name: build_page, toolCallId: call_1 }
+      entry: !cel "steps.asked.result.id"
+  - name: stale
+    invoke: !ref refusedAppend
+    inputs:
+      conversation: !cel "steps.created.result.id"
+      turn: trn_0
+      run: { id: run_0000000000000000000001, name: build_page, toolCallId: call_1 }
+      entry: !cel "steps.asked.result.id"
+  - name: textCall
+    invoke: !ref refusedAppend
+    inputs:
+      conversation: !cel "steps.created.result.id"
+      turn: trn_1
+      run: { id: run_0000000000000000000004, name: build_page, toolCallId: block_1 }
+      entry: !cel "steps.asked.result.id"
+  - name: newest
+    invoke: { kind: AiConversationSql.SubagentEntries, store: !ref store }
+    inputs: { conversation: !cel "steps.created.result.id", id: run_0000000000000000000001, limit: 2 }
+  - name: oldest
+    invoke: { kind: AiConversationSql.SubagentEntries, store: !ref store }
+    inputs: { conversation: !cel "steps.created.result.id", id: run_0000000000000000000001, limit: 2, cursor: !cel "dyn(steps.newest.result.next)" }
+  - name: foreign
+    try:
+      - name: foreignRead
+        invoke: { kind: AiConversationSql.SubagentEntries, store: !ref store }
+        inputs: { conversation: !cel "steps.other.result.id", id: run_0000000000000000000001 }
+      - { name: foreignPassed, value: read }
+    catch:
+      - { name: foreignCode, value: !cel "error.code" }
+  - name: branch
+    invoke: { kind: AiConversationSql.Entries, store: !ref store }
+    inputs: { conversation: !cel "steps.created.result.id" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        - !cel "[steps.nestedUnparented.result.code, steps.secondRunForTheCall.result.code, steps.renamed.result.code]"
+        - !cel "[steps.elsewhere.result.code, steps.stale.result.code, steps.textCall.result.code, steps.foreignCode.result]"
+        - !cel "(steps.newest.result.rows + steps.oldest.result.rows).map(r, r.id) == [steps.third.result.id, steps.second.result.id, steps.first.result.id]"
+        - !cel "(steps.newest.result.rows + steps.oldest.result.rows).map(r, [r.depth, r.?parent.orValue(null) == null])"
+        - !cel "[steps.newest.result.rows[0].parent == steps.second.result.id, steps.newest.result.rows[1].parent == steps.first.result.id]"
+        - !cel "[steps.newest.result.total, steps.oldest.result.total, steps.oldest.result.next]"
+        - !cel "steps.oldest.result.rows[0].subagentRuns"
+        - !cel "[steps.first.result.sequence > steps.asked.result.sequence, steps.first.result.siblings.count, has(steps.first.result.approvals)]"
+        - !cel "steps.branch.result.rows.map(r, r.id) == [steps.asked.result.id]"
+        - !cel "steps.branch.result.rows[0].subagentRuns"
+      expected:
+        - [ERR_CONVERSATION_ENTRY_NOT_FOUND, ERR_CONVERSATION_CONFLICT, ERR_CONVERSATION_CONFLICT]
+        - [ERR_CONVERSATION_CONFLICT, ERR_CONVERSATION_CONFLICT, ERR_CONVERSATION_TOOL_CALL_NOT_FOUND, ERR_CONVERSATION_SUBAGENT_RUN_NOT_FOUND]
+        - true
+        - [[3, false], [2, false], [1, true]]
+        - [true, true]
+        - [3, 3, null]
+        - [{ id: run_0000000000000000000002, name: date_checker, toolCallId: call_1, parentId: run_0000000000000000000001 }]
+        - [true, 1, false]
+        - true
+        - [{ id: run_0000000000000000000001, name: build_page, toolCallId: call_1 }]
+  - name: deleted
+    invoke: { kind: AiConversationSql.Delete, store: !ref store }
+    inputs: { conversation: !cel "steps.created.result.id" }
+  - name: left
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs:
+      sql: SELECT (SELECT COUNT(*) FROM ai_conversation_subagent_runs) AS runs, (SELECT COUNT(*) FROM ai_conversation_subagent_entries) AS entries
+  - name: file
+    try:
+      - name: readFile
+        invoke: { kind: AiConversationSql.ReadAttachment, store: !ref store }
+        inputs: { attachment: !cel "steps.picture.result.id" }
+      - { name: filePassed, value: read }
+    catch:
+      - { name: fileCode, value: !cel "error.code" }
+  - name: gone
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: [!cel "steps.left.result.rows[0]", !cel "steps.fileCode.result"]
+      expected: [{ runs: 0, entries: 0 }, ERR_CONVERSATION_ATTACHMENT_NOT_FOUND]

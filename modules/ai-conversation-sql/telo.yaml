@@ -7,11 +7,11 @@ metadata:
   categories: [AI, Storage]
   description: >-
     Keeps AI chat conversations, their branching transcripts and the files each
-    holds, and their background tool runs, in tables on a database you already
+    holds, their background tool runs and their subagents' steps, in tables on a database you already
     run, creating and upgrading the tables itself. Appends are fenced by the current turn, renames by a header
     version, a file is bound to one conversation at most, and a branch pages in
     constant work however long the conversation grows. Speaks PostgreSQL and SQLite.
-requires: { telo: ">=0.148.0" }
+requires: { telo: ">=unreleased" }
 imports: { AiConversation: { source: ../ai-conversation, reexport: true }, Sql: ../sql }
 exports: { kinds: [Store] }
 ---
@@ -19,9 +19,9 @@ kind: Telo.Definition
 metadata:
   name: Store
   description: >-
-    Stores conversations in six tables on an existing database connection:
+    Stores conversations in eight tables on an existing database connection:
     headers with their owners, transcript entries, tool-call approvals, the files each holds,
-    background tasks and a schema-version record. Creates the tables on start and upgrades an older
+    background tasks, subagent runs with their entries and a schema-version record. Creates the tables on start and upgrades an older
     layout in place; refuses to start over a layout newer than it understands.
 extends: AiConversation.Store
 controllers: [pkg:telo/local/js?path=./nodejs/ai-conversation-sql.mjs&local_path=./nodejs/src/index.ts#store]
@@ -37,7 +37,7 @@ schema:
     tablePrefix:
       title: Table prefix
       description: >-
-        Prefix of the six table names. Use distinct prefixes to keep unrelated
+        Prefix of the eight table names. Use distinct prefixes to keep unrelated
         stores in one database apart.
       type: string
       default: ai_conversation_

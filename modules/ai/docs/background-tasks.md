@@ -61,7 +61,7 @@ There is no tool to list or poll tasks: the notification carries the whole resul
 | --- | --- |
 | `approver`, `approval`, `approvals` | A gated call is settled first; approved, it then starts in the background. |
 | `textTools` | A call written as text blocks always runs in the foreground. |
-| [`subagents`](./ai-agent.md#background-work-in-a-subagent) | `run_subagent` always runs in the foreground, and `Ai.RunTask` never dispatches it. A subagent's own tasks belong to its run. |
+| [`subagents`](./ai-agent.md#background-work-in-a-subagent) | A call that starts a subagent always runs in the foreground, and `Ai.RunTask` never dispatches it. A subagent's own tasks belong to its run. |
 | `maxParallelTools` | A slot is held only while the task is started. |
 | `maxBackgroundTasks` | Tasks running at once, 4 by default. A start past it is an error result telling the model to wait or run the tool normally. |
 | `onToolError` | Covers the calls the model waits for. A failed task is always a `failed` notification. |
@@ -95,7 +95,7 @@ Every task is an `Ai.BackgroundTask`: `{ id, state, toolCall }`, and `content` o
 
 The run tells the ended tasks of `pending` before its first model call and those from `ended` before the next one, counts the running ones against `maxBackgroundTasks`, never waits for a task, and emits no `task-finish`. A task's media is sent to the model as it stands in `content`, so pass its bytes as `data`, or a `uri` the model's provider or the agent's `resolver` can read.
 
-A holder may start a run nobody asked for, after a stop or a crash, so such a run never runs a call an earlier one left behind. Given `tasks` and no `approvals`, it takes the calls of the last assistant message that no `tool` message answers — also when a user's message follows them — and, when `messages` end with that reply, its unanswered [text calls](./ai-agent.md#text-tools), and records each as a failed result before anything else:
+A holder may start a run nobody asked for, after a stop or a crash, so such a run never runs a call an earlier one left behind. Given `tasks` and no `approvals`, it takes the calls of the last assistant message that no `tool` message answers and the unanswered [text calls](./ai-agent.md#text-tools) that message records in `textCalls` — both also when a user's message follows them — and records each as a failed result, marked `error: true`, before anything else. The model reads each directly after the reply. A fence in a reply that records no call, as a concluding one does, is not one:
 
 ```
 Error: This call was interrupted before it returned. It is unknown whether its work took effect. Do not call it again unless the user asks.
@@ -116,7 +116,7 @@ metadata: { name: runTask }
 agent: !ref assistant # the Ai.AgentStream whose run started the task
 ```
 
-`Ai.RunTask` takes `{ task, context? }`, calls the task's tool through the agent's own tool set, and answers the same task ended — the item `ended` and `pending` take:
+`Ai.RunTask` takes `{ task, context? }`, calls the task's tool through the agent's own tool set, and answers the same task ended — the item `ended` and `pending` take. Its `context` is what the run that started the task was given, and is held to the `contextType`s of the agent's own `toolProviders`, since a task never runs a subagent:
 
 ```json
 { "id": "tsk_7Qm2xVb0LrT9sKdYfHwN3a", "state": "completed",

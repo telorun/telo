@@ -161,6 +161,8 @@ messages:
   chatToolCall: "Araç: {$name}"
   chatToolRunning: "Çalışıyor…"
   chatToolFailed: "Başarısız"
+  chatToolInterrupted: "Yarıda kesildi"
+  chatToolSteps: "Adımlar"
   chatToolArguments: "Bağımsız değişkenler"
   chatToolResult: "Sonuç"
   chatTaskRunning: "Arka planda çalışıyor"

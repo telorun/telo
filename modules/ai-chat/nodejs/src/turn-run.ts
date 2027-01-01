@@ -1,16 +1,25 @@
 import { InvokeError, type CancellationSource, type InvokeContext, type Logger } from "@telorun/sdk";
-import { keptContent, keptPart, loadedContent, type Keeping } from "./attachment-content.js";
+import { loadedContent, type Keeping } from "./attachment-content.js";
 import { missingStartAnswers } from "./branch-tasks.js";
 import { mintId } from "./chat-ids.js";
 import { plainEvent } from "./part-events.js";
+import { ReplyRecords } from "./reply-records.js";
+import { SubagentSteps } from "./subagent-steps.js";
 import type { TurnOperations, TurnPlan } from "./turn-plan.js";
 import type { TurnTasks } from "./turn-tasks.js";
-import { wirePart, wireToolResult } from "./wire-shapes.js";
 
 /** The turn a run belongs to. */
 export interface TurnIdentity {
   conversation: string;
   turn: string;
+}
+
+/** What the endpoint decides of every turn of its own. */
+export interface TurnSettings {
+  /** Whether what subagents do is sent and stored. */
+  showSubagentWork: boolean;
+  /** What the agent is passed beside the messages, over the branch as stored. */
+  agentInputs(messages: ReadonlyArray<Record<string, any>>): Record<string, unknown>;
 }
 
 /** A stored message as the model is sent it: every attachment it refers to
@@ -37,7 +46,8 @@ const REPLY_KEPT = 4000;
  * the answers of background starts an earlier turn ended before storing, and the
  * user message — none for a turn that decides or that the server started, where
  * `text` is undefined — are stored first, then each agent part becomes its
- * `Conversation.Event` and each `message` part is appended to the store. A
+ * `Conversation.Event` and each `message` part is appended to the store, a
+ * subagent's under the call that started its run. A
  * record is yielded before the store write it leads to, so whatever reaches the
  * store was journaled first, except a task's start, whose event is the row it
  * created — and nothing is stored once the journal refuses.
@@ -50,6 +60,7 @@ export async function* turnRecords(
   plan: TurnPlan,
   text: string | undefined,
   tasks: TurnTasks,
+  settings: TurnSettings,
   ctx: InvokeContext,
   agentOutput: (iterator: AsyncIterator<Record<string, any>>) => void,
   beforeEnd?: (reply: string) => Promise<void>,
@@ -57,7 +68,7 @@ export async function* turnRecords(
   const { conversation, turn } = identity;
   // What the agent produces is the conversation's from its registration — refused
   // once another turn is current — so it is readable as soon as its part is shown.
-  const produced: Keeping = { ops, binding: { conversation, turn }, ctx };
+  const produced = { ops, binding: { conversation, turn }, ctx } satisfies Keeping;
   for (const decision of plan.decisions) {
     await ops.recordApproval.invoke(
       {
@@ -72,20 +83,25 @@ export async function* turnRecords(
     );
   }
   const messages = [];
+  const stored: Array<Record<string, any>> = plan.history.map((row) => row.message);
   for (const row of plan.history) messages.push(await forModel(ops, row.message, ctx));
   let last = plan.parent;
   for (const message of missingStartAnswers(plan.history)) {
     last = (await ops.append.invoke({ conversation, parent: last, turn, message }, ctx)).id;
     messages.push(message);
+    stored.push(message);
   }
   if (text !== undefined) {
     const message = userMessage(text, plan);
-    const stored = await ops.append.invoke({ conversation, parent: last, turn, message, attachments: plan.attachments }, ctx);
-    last = stored.id;
+    const entry = await ops.append.invoke({ conversation, parent: last, turn, message, attachments: plan.attachments }, ctx);
+    last = entry.id;
     messages.push(await forModel(ops, message, ctx));
+    stored.push(message);
   }
+  const inputs = settings.agentInputs(stored);
   const { output } = await ops.agent.invoke(
     {
+      ...inputs,
       messages,
       ...(plan.decisions.length === 0
         ? {}
@@ -102,18 +118,18 @@ export async function* turnRecords(
   );
   const iterator = (output as AsyncIterable<Record<string, any>>)[Symbol.asyncIterator]();
   agentOutput(iterator);
-  // The entry holding each tool call, for the approvals recorded against it; a
-  // deciding turn starts from the calls it was asked about.
-  const callEntries = new Map<string, string>();
+  // A deciding turn starts from the calls it was asked about.
+  const records = new ReplyRecords(produced);
   const asking = plan.history.find((row) => row.id === plan.asking);
-  for (const call of (asking?.message.toolCalls ?? []) as Array<{ id: string }>) callEntries.set(call.id, asking!.id);
+  if (asking) records.hold(asking.message, asking.id);
+  const subagents = new SubagentSteps(ops.appendSubagentEntry, produced, records, ctx);
   const record = (toolCallId: string, id: string, decision?: { approved: boolean; reason?: string }) =>
     ops.recordApproval.invoke(
       {
         conversation,
         turn,
         id,
-        entry: callEntries.get(toolCallId) ?? last,
+        entry: records.callEntries.get(toolCallId) ?? last,
         toolCallId,
         ...(decision ? { decision } : {}),
       },
@@ -136,37 +152,39 @@ export async function* turnRecords(
     }
     switch (part.type) {
       case "provider-state":
+      case "subagent-finish":
+        break;
+      case "subagent-part":
+        // A subagent's model calls are the turn's spend, shown or not.
+        if (part.subagentPart.type === "step-finish") {
+          yield plainEvent(part.subagentPart)!;
+          break;
+        }
+      // falls through
+      case "subagent-start":
+        if (settings.showSubagentWork) yield* subagents.records(part);
         break;
       case "message": {
         const told = tasks.notification(part.message);
         if (told) yield* told.events;
-        const message = told?.message ?? {
-          ...part.message,
-          content: await keptContent(part.message.content, produced),
-        };
-        const stored = await ops.append.invoke({ conversation, parent: last, turn, message }, ctx);
-        last = stored.id;
-        for (const call of (part.message.toolCalls ?? []) as Array<{ id: string }>) callEntries.set(call.id, stored.id);
+        const message = told?.message ?? (await records.stored(part.message));
+        const entry = await ops.append.invoke({ conversation, parent: last, turn, message }, ctx);
+        last = entry.id;
+        records.hold(part.message, entry.id);
         break;
       }
       case "content-part": {
-        const shown = wirePart(await keptPart(part.part, produced), conversation);
-        if (shown) yield { type: "content", part: shown };
+        const content = await records.content(part.part);
+        if (content) yield content;
         break;
       }
       case "tool-result": {
-        const result = part.toolResult;
-        const content = await keptContent(result.content, produced);
-        yield {
-          type: "tool-result",
-          id: result.toolCallId,
-          result: result.output !== undefined ? result.output : wireToolResult(content, conversation),
-          ...(result.error === true ? { isError: true } : {}),
-        };
+        const { toolCallId, content, error } = part.toolResult;
+        yield await records.result(toolCallId, content, error === true);
         break;
       }
       case "task-start":
-        yield await tasks.started(part.task, callEntries.get(part.task.toolCall.id)!);
+        yield await tasks.started(part.task, records.callEntries.get(part.task.toolCall.id)!, inputs.context);
         break;
       case "task-cancel":
         await tasks.cancel(part.taskId);

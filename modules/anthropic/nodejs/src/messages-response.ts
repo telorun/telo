@@ -1,19 +1,15 @@
 import { randomUUID } from "node:crypto";
 import {
   modelResponseInvalid,
-  modelToolArgumentsInvalid,
+  toolArgumentsOf,
+  type ToolArguments,
   type CompletionResult,
   type ContentPart,
   type FinishReason,
   type ToolCall,
   type Usage,
 } from "@telorun/ai";
-import {
-  qualifiedName,
-  type Block,
-  type MessagesProviderState,
-  type MessagesResource,
-} from "./messages-request.js";
+import type { Block, MessagesRequest } from "./messages-request.js";
 
 /**
  * A Messages API answer as the model contract's result. The readers of one
@@ -83,22 +79,16 @@ export function namedBlock(block: Block): Block {
   return { ...block, id: `call_${randomUUID()}` };
 }
 
-/** The call a `tool_use` block asks for. Its input is an object by the API's
- *  own contract; anything else is raised rather than run as empty arguments. */
-export function toolCallOf(block: Block, label: string): ToolCall {
-  const name = typeof block.name === "string" ? block.name : "";
-  const input = block.input ?? {};
-  if (typeof input !== "object" || Array.isArray(input)) {
-    throw modelToolArgumentsInvalid(
-      `${label}: the model asked for tool '${name || "(unnamed)"}' with arguments that are not ` +
-        `a JSON object: ${JSON.stringify(input)}`,
-      { tool: name || "(unnamed)" },
-    );
-  }
+/** The call a `tool_use` block asks for. `read` is its input as the answer
+ *  wrote it, where that is not the block's own `input`. */
+export function toolCallOf(
+  block: Block,
+  read: ToolArguments = toolArgumentsOf(block.input ?? {}),
+): ToolCall {
   return {
     id: typeof block.id === "string" ? block.id : "",
-    name,
-    arguments: input as Record<string, unknown>,
+    name: typeof block.name === "string" ? block.name : "",
+    ...read,
   };
 }
 
@@ -114,32 +104,13 @@ export function contentPartOf(block: Block): ContentPart | undefined {
   return undefined;
 }
 
-/**
- * An answer's blocks as the state to carry to the next request — only when
- * they hold something the contract's own fields cannot rebuild: a thinking
- * block and its signature, a redacted one, a block of a kind this module does
- * not read. An answer of text and tool calls alone needs none.
- */
-export function providerStateOf(
-  blocks: Block[],
-  resource: MessagesResource,
-): MessagesProviderState | undefined {
-  if (blocks.every((block) => block.type === "text" || block.type === "tool_use")) return undefined;
-  return {
-    api: "messages",
-    model: resource.model,
-    resource: qualifiedName(resource),
-    content: blocks,
-  };
-}
-
 const isBlock = (value: unknown): value is Block =>
   !!value && typeof value === "object" && !Array.isArray(value);
 
 /** A buffered answer. One with no `content` list is not an empty answer. */
 export function readAnswer(
   data: Record<string, unknown>,
-  resource: MessagesResource,
+  stateAfter: MessagesRequest["stateAfter"],
   label: string,
 ): CompletionResult {
   if (!Array.isArray(data.content) || !data.content.every(isBlock)) {
@@ -151,7 +122,7 @@ export function readAnswer(
   let text = "";
   for (const block of blocks) {
     if (block.type === "tool_use") {
-      toolCalls.push(toolCallOf(block, label));
+      toolCalls.push(toolCallOf(block));
       continue;
     }
     const part = contentPartOf(block);
@@ -159,7 +130,7 @@ export function readAnswer(
     content.push(part);
     if (part.type === "text") text += part.text;
   }
-  const state = providerStateOf(blocks, resource);
+  const state = stateAfter(blocks);
   return {
     content,
     text,

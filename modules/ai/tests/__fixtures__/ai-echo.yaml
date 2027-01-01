@@ -20,6 +20,12 @@ controllers: [pkg:telo/local/js?path=./ai-fixtures.mjs&local_path=./src/index.ts
 schema:
   type: object
   properties:
+    model:
+      title: Model
+      description: |
+        Test-only marker: the model id the fixture publishes, as a provider does.
+      type: string
+      x-telo-eval: compile
     suffix:
       title: Suffix
       description: Appended to the echoed content. Default empty.
@@ -81,6 +87,7 @@ schema:
                 id: { type: string }
                 name: { type: string }
                 arguments: { type: object, additionalProperties: true }
+                argumentsError: { type: string }
               required: [ id, name ]
               additionalProperties: false
           finishReason: { type: string, enum: [ stop, length, tool-calls, content-filter, other ] }
@@ -176,6 +183,12 @@ controllers: [pkg:telo/local/js?path=./ai-fixtures.mjs&local_path=./src/index.ts
 schema:
   type: object
   properties:
+    model:
+      title: Model
+      description: |
+        Test-only marker: the model id the fixture publishes, as a provider does.
+      type: string
+      x-telo-eval: compile
     suffix:
       title: Suffix
       description: Appended to the echoed content. Default empty.
@@ -269,6 +282,7 @@ schema:
                 id: { type: string }
                 name: { type: string }
                 arguments: { type: object, additionalProperties: true }
+                argumentsError: { type: string }
               required: [ id, name ]
               additionalProperties: false
           finishReason: { type: string, enum: [ stop, length, tool-calls, content-filter, other ] }
@@ -445,7 +459,7 @@ outputType:
         items:
           type: object
           additionalProperties: false
-          required: [system, prompt, messages, tools, definitions, options, toolChoice]
+          required: [system, prompt, messages, tools, definitions, options, toolChoice, breakpoints]
           properties:
             system: { type: string }
             prompt: { type: string, description: The first user message. }
@@ -454,6 +468,8 @@ outputType:
             definitions: { type: array, items: { type: object, additionalProperties: true } }
             options: { type: object, additionalProperties: true }
             toolChoice: { type: string }
+            breakpoints: { type: array, items: { type: integer }, description: "The indexes of the messages holding a part marked `cacheBreakpoint`." }
+            responseFormat: { type: object, additionalProperties: true, description: Present when the call asked for a shape. }
 schema:
   type: object
   additionalProperties: false
