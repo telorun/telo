@@ -3,10 +3,11 @@
 //! node and each `anyOf` / `oneOf` branch carrying an `x-telo-ref`; whether a node is a slot
 //! (`isRefSlot`); the closed vocabularies (`REF_USES`, `REST_INPUTS`, `NEED_CONSTRAINTS`) and their
 //! predicates, `isHolderInputType`, `readOutputTo` and the JSON Pointer grammar (`isJsonPointer`),
-//! which of the keys describing a call a slot declares, and every use a slot can take
-//! (`possibleUses`, `transfersControl`). A slot's selector, contracts and value
+//! which of the keys describing a call a slot declares, and the uses it can take, its case map's
+//! included (`uses`, `useCases`, `possibleUses`, `transfersControl`). A slot's contracts and value
 //! branches are read by nothing here, and its `passes` is read where it is judged (`passes_slot`).
 
+use indexmap::{IndexMap, IndexSet};
 use serde_json::Value;
 
 const X_TELO_REF: &str = "x-telo-ref";
@@ -55,42 +56,68 @@ pub fn ref_slot_kinds(node: &Value) -> Option<Vec<String>> {
     Some(kinds)
 }
 
-/// Every use a slot can take, across a fixed `use` and every case of a case map: the
-/// conservative reading for a consumer that does not resolve the selector. `None` when the node
-/// is no reference slot; empty when it declares no use (the bare-string form).
-pub fn ref_slot_possible_uses(node: &Value) -> Option<Vec<&'static str>> {
+/// What a slot's holder does with the slot's target: the uses it fixes, and the case map a selector
+/// beside the slot picks one of.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RefSlotUses {
+    /// Empty when the slot declares no use (the bare-string form) or its case map alone.
+    pub uses: Vec<&'static str>,
+    pub cases: Option<RefUseCases>,
+}
+
+/// A `use:` written as `{ by, cases }`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RefUseCases {
+    /// The selector, as a JSON Pointer from the object enclosing the slot.
+    pub by: String,
+    pub cases: IndexMap<String, Vec<&'static str>>,
+}
+
+impl RefSlotUses {
+    /// Every use the slot can take, across the fixed ones and every case: the conservative reading for
+    /// a consumer that does not resolve the selector.
+    pub fn possible(&self) -> Vec<&'static str> {
+        let cases = self.cases.iter().flat_map(|cases| cases.cases.values().flatten());
+        self.uses.iter().chain(cases).copied().collect::<IndexSet<_>>().into_iter().collect()
+    }
+}
+
+/// The recognised uses a `use:`, or one of its cases, names.
+fn named_uses(value: &Value) -> Vec<&'static str> {
+    let known = |name: &str| REF_USES.into_iter().find(|known| *known == name);
+    match value {
+        Value::Array(items) => items.iter().filter_map(Value::as_str).filter_map(known).collect(),
+        Value::String(single) => known(single).into_iter().collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// What the holder does with the target of the slot at `node`; `None` when the node is no reference
+/// slot.
+pub fn ref_slot_uses(node: &Value) -> Option<RefSlotUses> {
     let nodes = annotation_nodes(node);
     if nodes.is_empty() {
         return None;
     }
-    let mut uses: Vec<&'static str> = Vec::new();
-    let mut take = |value: &Value| {
-        let named = match value {
-            Value::Array(items) => items.iter().filter_map(Value::as_str).collect(),
-            Value::String(single) => vec![single.as_str()],
-            _ => Vec::new(),
-        };
-        for name in named {
-            if let Some(known) = REF_USES.iter().find(|known| **known == name) {
-                if !uses.contains(known) {
-                    uses.push(known);
-                }
+    let mut out = RefSlotUses::default();
+    for written in nodes.into_iter().filter_map(|carrier| carrier[X_TELO_REF].get("use")) {
+        for use_ in named_uses(written) {
+            if !out.uses.contains(&use_) {
+                out.uses.push(use_);
             }
         }
-    };
-    let mut cases: Option<&serde_json::Map<String, Value>> = None;
-    for carrier in nodes {
-        let Some(annotation) = carrier[X_TELO_REF].as_object() else { continue };
-        let Some(written) = annotation.get("use") else { continue };
-        take(written);
-        if cases.is_none() && written.get("by").is_some_and(Value::is_string) {
-            cases = written.get("cases").and_then(Value::as_object);
+        if let (None, Some(by), Some(cases)) = (&out.cases, written.get("by").and_then(Value::as_str), written.get("cases").and_then(Value::as_object)) {
+            let cases = cases.iter().map(|(case, uses)| (case.clone(), named_uses(uses))).collect();
+            out.cases = Some(RefUseCases { by: by.to_string(), cases });
         }
     }
-    for value in cases.into_iter().flat_map(|cases| cases.values()) {
-        take(value);
-    }
-    Some(uses)
+    Some(out)
+}
+
+/// Every use the slot at `node` can take ([`RefSlotUses::possible`]); `None` when it is no reference
+/// slot.
+pub fn ref_slot_possible_uses(node: &Value) -> Option<Vec<&'static str>> {
+    ref_slot_uses(node).map(|uses| uses.possible())
 }
 
 /// Whether a use transfers control to the target at some point: everything but `schema` and
@@ -249,6 +276,18 @@ mod tests {
         assert_eq!(ref_slot_kinds(&node), Some(vec!["A.X".to_string(), "B.Y".to_string(), "C.Z".to_string()]));
         assert_eq!(ref_slot_kinds(&json!({ "x-telo-ref": { "use": "call" } })), Some(Vec::new()));
         assert_eq!(ref_slot_kinds(&json!({ "type": "object" })), None);
+    }
+
+    #[test]
+    fn reads_the_fixed_uses_and_the_case_map_of_a_slot() {
+        let node = json!({ "x-telo-ref": { "kind": "A.X", "use": ["call", "other"] }, "anyOf": [
+            { "x-telo-ref": { "use": { "by": "/detach", "cases": { "true": "detached", "false": ["call", "schema"] } } } }
+        ] });
+        let uses = ref_slot_uses(&node).expect("a slot");
+        assert_eq!(uses.uses, ["call"]);
+        assert_eq!(uses.cases.as_ref().map(|cases| (cases.by.as_str(), &cases.cases["true"])), Some(("/detach", &vec!["detached"])));
+        assert_eq!(uses.possible(), ["call", "detached", "schema"]);
+        assert_eq!(ref_slot_uses(&json!({ "x-telo-ref": "A.X" })), Some(RefSlotUses::default()));
     }
 
     #[test]

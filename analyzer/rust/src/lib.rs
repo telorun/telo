@@ -26,7 +26,11 @@
 //! `x-telo-known-values` — its declaration (`annotation_declarations`) and the
 //! literals it refuses (`known_values`, over the value/schema walk, a declaration's calls and the
 //! callee's input contract) — what a template body's dispatch key names (`validate_template_body`),
-//! an argument map passed to a task (`validate_step_inputs`), what the schema of its kind refuses in a
+//! an argument map passed to a task (`validate_step_inputs`), when each field of a resource is evaluated
+//! (`eval_paths`, `kind_eval_sites`) — an expression nothing evaluates (`cel_judge`), a union giving one
+//! property two eval meanings (`eval_mode_branch_findings`) —, the declarations that wait for each other
+//! (`call_graph`, `dependency_graph`), whose order a kernel creates each module in (`prepare`), what the
+//! schema of its kind refuses in a
 //! module document, a kind document or a resource, one written inline or as a scope member included
 //! (`own_checks::own_schema_checks`), and the module documents' own
 //! blocks (a library's `env:` / `arg:` keys and exported names, the `native:` and `sources:` blocks
@@ -104,14 +108,18 @@ pub mod boot_entry_refusals;
 pub mod builtin_vocabulary;
 pub mod builtin_vocabulary_slices;
 pub mod builtins;
+pub mod call_graph;
 pub mod callable_signature;
 pub mod callable_slot;
+pub mod canonical_json;
 pub mod cel_environment_document;
+pub mod cel_judge;
 pub mod choice_expansion;
 pub mod co_referrer_slot;
 pub mod completed_when_slot;
 pub mod configured_named_shapes;
 pub mod cpe_format;
+pub mod context_withheld;
 pub mod contract_shapes;
 pub mod css_selector_format;
 pub mod declaration_requests;
@@ -123,6 +131,7 @@ pub mod definition_kind_map;
 pub mod definition_registration;
 pub mod definition_registry;
 pub mod definition_schema_store;
+pub mod dependency_graph;
 pub mod deprecation;
 pub mod derived_slots;
 pub mod dependency_configurations;
@@ -137,6 +146,10 @@ pub mod document_tag_refusal;
 pub mod duplicate_names;
 pub mod entry_diagnostics;
 pub mod entry_ownership;
+pub mod eval_mode;
+pub mod eval_mode_branch_conflict;
+pub mod eval_mode_branch_findings;
+pub mod eval_paths;
 pub mod export_duplicates;
 pub mod export_entries;
 pub mod expansion_sites;
@@ -163,6 +176,7 @@ pub mod kind_contract_findings;
 pub mod kind_declaration;
 pub mod kind_name_positions;
 pub mod kind_document_problem;
+pub mod kind_eval_sites;
 pub mod kind_shape_walk;
 pub mod kind_spelling;
 pub mod kind_suggest;
@@ -207,6 +221,7 @@ pub mod native_entries;
 pub mod named_shape_reading;
 pub mod nearest_name;
 pub mod need_type;
+pub mod node_identity;
 pub mod observing_slot;
 pub mod output_to_slot;
 pub mod package_url_format;
@@ -218,6 +233,7 @@ pub mod passes_slot;
 pub mod placement;
 pub mod plain_literal_decoding;
 pub mod position_metadata;
+pub mod prepare;
 pub mod purl;
 pub mod quoted_place;
 pub mod re2_pattern_format;
@@ -300,6 +316,7 @@ pub mod upgrade_clause;
 pub mod validate_base_mapping;
 pub mod validate_extends;
 pub mod validate_nested_inline;
+pub mod validate_observed_state;
 pub mod validate_scoped_kind_documents;
 pub mod validate_host_path_defaults;
 pub mod validate_identifier_names;

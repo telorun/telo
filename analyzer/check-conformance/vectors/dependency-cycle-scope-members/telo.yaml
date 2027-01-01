@@ -1,0 +1,29 @@
+kind: Telo.Application
+metadata: { name: ScopeLoopApp }
+targets: [!ref flow]
+---
+kind: Telo.Definition
+metadata: { name: Link }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-link?local_path=./rust#link"]
+schema:
+  type: object
+  properties: { next: { x-telo-ref: { kind: Self.Link, use: dependency } } }
+---
+# Outside the scope, its name is the module's own, which waits for nothing.
+kind: Self.Link
+metadata: { name: first }
+---
+kind: Telo.Sequence
+metadata: { name: flow }
+with:
+  - { kind: Self.Link, metadata: { name: first }, next: !ref second }
+  - { kind: Self.Link, metadata: { name: second }, next: !ref first }
+  - kind: Telo.Sequence
+    metadata: { name: inner }
+    with:
+      - { kind: Self.Link, metadata: { name: own }, next: !ref own }
+      - { kind: Self.Link, metadata: { name: outer }, next: !ref first }
+    steps: [{ name: run, invoke: !ref own }]
+steps:
+  - { name: run, invoke: !ref inner }

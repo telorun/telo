@@ -1,12 +1,13 @@
-//! Boot sequence: load the entry manifest, stand its module scope up, run its
-//! `targets`. Mirrors `../../nodejs/src/kernel.ts`.
+//! Boot sequence: load the entry manifest, declare every module of its graph,
+//! create their resources, run its `targets`. Mirrors `../../nodejs/src/kernel.ts`.
 //!
-//! There is no multi-pass init loop here. The Node kernel needs one because CEL
-//! lets a resource depend on a value another resource publishes, so an init can
-//! defer and be retried. Nothing in this kernel's vocabulary can defer — imports
-//! resolve before the resources that reference them, and a `!ref` is resolved
-//! before any resource is created — so a single pass in document order is the
-//! whole loop. The multi-pass structure belongs here the moment CEL lands.
+//! Each module is created along the order the analyzer computes over its own
+//! documents (`telo_analyzer::prepare`), as the Node kernel creates it. What the
+//! Node kernel does beside that is to pass over the order again: CEL lets a
+//! resource read a value another one publishes, so an init can defer and be
+//! retried. Nothing in this kernel's vocabulary can defer — every module is
+//! declared and every `!ref` resolved before any resource is created — so the
+//! order is walked once, and the retries belong here the moment CEL lands.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -16,6 +17,7 @@ use std::rc::Rc;
 use serde_json::{json, Value};
 use telo_analyzer::analyzer::written_shape_reader;
 use telo_analyzer::graph_registration::register_graph_declarations;
+use telo_analyzer::prepare::CreationOrders;
 use telo_analyzer::load_refusal::{entry_failure_refusal, MANIFEST_READ_FAILED};
 use telo_analyzer::sources::oci_ref::is_oci_ref;
 use telo_analyzer::value_schema_walk::PathSegment;
@@ -30,7 +32,7 @@ use crate::bundle::module_artifact::{
 use crate::bundle::module_manifest::read_owner_manifest;
 use crate::controller_loader::ControllerLoader;
 use crate::controllers::module::import_controller::refuse_unreadable_import;
-use crate::controllers::module::module_controller::{load_module, LoadedModule};
+use crate::controllers::module::module_controller::{create_module, declare_module};
 use crate::controllers::module::module_references::{refuse_unresolved_references, ReferenceWorld};
 use crate::error::KernelError;
 use crate::evaluation_context::ResourceInstance;
@@ -44,7 +46,7 @@ use crate::manifest_sources::local_manifest_cache_source::{
 };
 use crate::manifest_sources::oci_source::OciSource;
 use crate::bundle::source_mirror::SourceMirror;
-use crate::module_context::ModuleContext;
+use crate::module_context::{DeclaredModule, ModuleContext};
 use crate::transports::oci::oci_mirrors::OciMirrors;
 use crate::runtime_registry::ControllerPolicy;
 
@@ -159,32 +161,28 @@ pub struct LoadEnv {
     /// is created: every module the load creates is read from here.
     pub graph: LoadedGraph,
     pub controllers: ControllerLoader,
-    /// Loaded modules by (the graph's canonical source, policy). A library imported
-    /// twice under the same policy must be one module: two copies would give
-    /// each import its own instance of an exported singleton. The key includes the
-    /// policy because two imports may legitimately select different controllers for
-    /// the same kinds, which is exactly what the Node registry's policy fingerprint
-    /// exists for.
-    modules: RefCell<HashMap<String, Rc<ModuleContext>>>,
+    /// Declared modules by (the graph's canonical source, policy): what a library's documents, kinds
+    /// and controllers are is one answer for every import of it, while each import creates resources
+    /// of its own. The key includes the policy because two imports may select different controllers
+    /// for the same kinds, as the Node registry's policy fingerprint tells them apart.
+    modules: RefCell<HashMap<String, Rc<DeclaredModule>>>,
 }
 
 impl LoadEnv {
-    /// The module the graph's import edge reached at `target_source`, created once per policy.
-    pub fn load_import(
+    /// The module the graph's import edge reached at `target_source`, declared once per policy.
+    pub fn declare_import(
         &self,
         references: &ReferenceWorld,
         target_source: &str,
         policy: ControllerPolicy,
-    ) -> Result<Rc<ModuleContext>, KernelError> {
+    ) -> Result<Rc<DeclaredModule>, KernelError> {
         let cache_key = format!("{target_source}\0{}", policy.load.join(","));
         if let Some(cached) = self.modules.borrow().get(&cache_key) {
             return Ok(Rc::clone(cached));
         }
-        let loaded = load_module(self, references, target_source, policy)?;
-        self.modules
-            .borrow_mut()
-            .insert(cache_key, Rc::clone(&loaded.context));
-        Ok(loaded.context)
+        let declared = Rc::new(declare_module(self, references, target_source, policy)?);
+        self.modules.borrow_mut().insert(cache_key, Rc::clone(&declared));
+        Ok(declared)
     }
 
     /// The module the load's graph read for `path_or_url`: its owner file and its partials.
@@ -277,11 +275,32 @@ fn entry_dir(entry: &str) -> Result<PathBuf, KernelError> {
     Ok(absolute.parent().map(Path::to_path_buf).unwrap_or(absolute))
 }
 
+/// The entry's module, declared and created.
+struct LoadedApplication {
+    declared: DeclaredModule,
+    context: Rc<ModuleContext>,
+}
+
+impl LoadedApplication {
+    /// Declares every module of the load's graph, then creates the application at `path`, each module
+    /// along its own order.
+    fn load(env: &LoadEnv, path: &str) -> Result<Self, KernelError> {
+        // Registered once for the load: every module reads its reference sites and its order off it.
+        let declarations = register_graph_declarations(&env.graph);
+        let shapes = written_shape_reader(&env.graph, &declarations.registration);
+        let references = ReferenceWorld { graph: &env.graph, registration: &declarations.registration, shapes: &shapes };
+        let declared = declare_module(env, &references, path, ControllerPolicy::default())?;
+        let orders = CreationOrders::new(&env.graph, &declarations.registration, &shapes);
+        let context = create_module(env, &references, &declared, &|module| orders.of(&module.context.source))?;
+        Ok(Self { declared, context })
+    }
+}
+
 pub struct Kernel {
     /// Built by `load`, because the `.telo` cache the sources read is anchored
     /// on the entry manifest.
     env: Option<LoadEnv>,
-    root: Option<LoadedModule>,
+    root: Option<LoadedApplication>,
 }
 
 impl Default for Kernel {
@@ -319,12 +338,7 @@ impl Kernel {
         crate::kernel_clock::refuse_health_listen(
             std::env::var_os(crate::kernel_clock::HEALTH_LISTEN_HOST_VALUE).as_deref(),
         )?;
-        // Registered once for the load: every module reads its reference sites off it.
-        let declarations = register_graph_declarations(&env.graph);
-        let shapes = written_shape_reader(&env.graph, &declarations.registration);
-        let references = ReferenceWorld { graph: &env.graph, registration: &declarations.registration, shapes: &shapes };
-        let root = load_module(env, &references, path, ControllerPolicy::default())?;
-        self.root = Some(root);
+        self.root = Some(LoadedApplication::load(env, path)?);
         Ok(())
     }
 
@@ -334,7 +348,7 @@ impl Kernel {
         let root = self.root.as_ref().ok_or_else(|| {
             KernelError::new("ERR_KERNEL_NOT_LOADED", "run_targets called before load")
         })?;
-        let application = &root.documents[0];
+        let application = &root.declared.documents[0];
         let Some(targets) = application.get("targets").and_then(Value::as_array) else {
             return Ok(Vec::new());
         };
@@ -348,12 +362,12 @@ impl Kernel {
 
     fn run_target(
         &self,
-        root: &LoadedModule,
+        root: &LoadedApplication,
         target: &Value,
         index: usize,
     ) -> Result<Option<Value>, KernelError> {
-        // The entry is consumed now, so it takes the pass a resource takes at creation. Its
-        // embeds are not resolved: the analysis refuses a file embed on the Application.
+        // The entry is consumed now, so it takes the pass a resource takes when its module is
+        // declared. Its embeds are not resolved: the analysis refuses a file embed on the Application.
         let label = format!("Telo.Application/{}", root.context.name);
         let mut target = target.clone();
         compile_sentinels_at(
@@ -362,7 +376,7 @@ impl Kernel {
             &format!("targets[{index}]"),
         )?;
         let at = [PathSegment::Key("targets".to_string()), PathSegment::Index(index)];
-        refuse_unresolved_references(&root.context, (0, &root.documents[0]), &target, &at, &root.unread_references)?;
+        refuse_unresolved_references(&root.context, (0, &root.declared.documents[0]), &target, &at, &root.declared.unread_references)?;
         let target = &target;
         if target.get("when").is_some() {
             return Err(KernelError::new(
@@ -385,7 +399,12 @@ impl Kernel {
             return Ok(None);
         };
 
-        let instance = self.resolve_target_ref(root, invoke, index)?;
+        // A declaration written there is the resource drawn from it.
+        let [entries, entry] = at;
+        let instance = match root.declared.boot_declarations.get([entries, entry, PathSegment::Key("invoke".to_string())].as_slice()) {
+            Some(name) => root.context.resources.require_resource(name)?,
+            None => self.resolve_target_ref(root, invoke, index)?,
+        };
         let inputs = target.get("inputs").cloned().unwrap_or_else(|| json!({}));
         invoke_dispatch::invoke(&instance, &inputs, Some(&application)).map(Some)
     }
@@ -394,7 +413,7 @@ impl Kernel {
     /// the import alias a cross-module reference carries.
     fn resolve_target_ref(
         &self,
-        root: &LoadedModule,
+        root: &LoadedApplication,
         invoke: &Value,
         index: usize,
     ) -> Result<Rc<ResourceInstance>, KernelError> {
@@ -414,5 +433,73 @@ impl Kernel {
             }
             None => root.context.resources.require_resource(reference.name),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use telo_analyzer::node_identity::NodeId;
+    use telo_analyzer::prepare::CreationOrder;
+    use telo_analyzer::types::{AnalysisDiagnostic, DiagnosticData};
+
+    fn fixture(name: &str) -> String {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name).join("telo.yaml").display().to_string()
+    }
+
+    /// Asked of the create phase itself: no manifest states an order. Nothing the fixture declares can
+    /// be created, so the failure names what was created first.
+    #[test]
+    fn creates_a_modules_resources_and_imports_along_the_order_it_is_given() {
+        let path = fixture("creation-order");
+        let env = load_env(&path).expect("the graph loads");
+        let declarations = register_graph_declarations(&env.graph);
+        let shapes = written_shape_reader(&env.graph, &declarations.registration);
+        let references = ReferenceWorld { graph: &env.graph, registration: &declarations.registration, shapes: &shapes };
+        let application = declare_module(&env, &references, &path, ControllerPolicy::default()).expect("the modules are declared");
+        let named = |name: &str| -> NodeId { application.nodes.iter().find(|node| node.id.name == name).expect("a declared node").id.clone() };
+        let cases: [(&[&str], &str); 4] = [
+            (&["early", "North", "late", "South"], "CreationOrder.Early"),
+            (&["late", "early", "North", "South"], "CreationOrder.Late"),
+            (&["South", "late", "North", "early"], "South.Greet"),
+            (&["late"], "CreationOrder.Late"),
+        ];
+        for (names, first) in cases {
+            let order = |module: &DeclaredModule| {
+                Rc::new(match module.context.name.as_str() {
+                    "CreationOrder" => CreationOrder::Ordered { nodes: names.iter().map(|name| named(name)).collect(), undecided: Vec::new() },
+                    _ => CreationOrder::Written { refused: Vec::new(), undecided: Vec::new() },
+                })
+            };
+            let err = create_module(&env, &references, &application, &order).err().expect("nothing can be created");
+            assert_eq!(err.code, "ERR_CONTROLLER_NOT_FOUND", "{err}");
+            assert!(err.message.starts_with(&format!("kind '{first}': ")), "{names:?}: {err}");
+        }
+
+        // A refused reference stops the entry's own module alone: a library given one still reaches
+        // its first creation.
+        let finding = AnalysisDiagnostic::error("UNRESOLVED_REFERENCE", "resource 'nowhere' not found", DiagnosticData::default());
+        let written = || Rc::new(CreationOrder::Written { refused: vec![finding.clone()], undecided: Vec::new() });
+        let err = create_module(&env, &references, &application, &|_| written()).err().expect("the entry is refused");
+        assert_eq!((err.code.as_str(), err.message.as_str()), ("ERR_MANIFEST_VALIDATION_FAILED", "Manifest validation failed"));
+        assert_eq!(err.diagnostics, [finding.clone()]);
+        let south = named("South");
+        let order = |module: &DeclaredModule| match module.context.name.as_str() {
+            "CreationOrder" => Rc::new(CreationOrder::Ordered { nodes: vec![south.clone()], undecided: Vec::new() }),
+            _ => written(),
+        };
+        let err = create_module(&env, &references, &application, &order).err().expect("nothing can be created");
+        assert_eq!(err.code, "ERR_CONTROLLER_NOT_FOUND", "{err}");
+        assert!(err.message.starts_with("kind 'South.Greet': "), "{err}");
+    }
+
+    /// Asked of the instances: no run tells two of one operation apart.
+    #[test]
+    fn each_import_of_one_library_creates_its_own_instance() {
+        let mut kernel = Kernel::new();
+        kernel.load(&fixture("same-library-twice")).expect("manifest loads");
+        let imports = &kernel.root.as_ref().expect("loaded").context.imports;
+        let client = |alias: &str| imports[alias].exported_resource("client").expect("exported");
+        assert!(!Rc::ptr_eq(&client("A"), &client("B")));
     }
 }

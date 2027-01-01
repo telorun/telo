@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   buildEvalPaths,
+  celEvalSites,
   concreteEvalPaths,
+  declaredBranchSegments,
+  evalModeBranchConflicts,
   evalPathCovers,
   evalPathsCover,
   scopeMatchOf,
@@ -183,5 +186,66 @@ describe("scopeMatchOf — where a scope meets a concrete place", () => {
     } finally {
       compiled.mockRestore();
     }
+  });
+});
+
+describe("a long chain of named shapes", () => {
+  type Schema = Record<string, any>;
+  const END: Schema = { properties: { when: { "x-telo-eval": "runtime" } } };
+
+  /** How a shape leads to the next, and the path `links` of them add. */
+  const FORMS: Record<string, { link(next: Schema): Schema; path(links: number): string }> = {
+    $ref: { link: (next) => next, path: () => "" },
+    allOf: { link: (next) => ({ allOf: [next] }), path: () => "" },
+    property: { link: (next) => ({ properties: { next } }), path: (links) => "next.".repeat(links) },
+    oneOf: { link: (next) => ({ oneOf: [next, { type: "null" }] }), path: () => "" },
+  };
+
+  /** A kind whose property `v` holds the first of `links` shapes, each leading to the next, the last
+   *  being `END`; `followed` is told of each read of a `$ref`, `asked` of each lookup. */
+  function chain(links: number, form: keyof typeof FORMS, { followed, asked }: { followed?: () => void; asked?: () => void } = {}) {
+    const to = (next: number): Schema =>
+      Object.defineProperty({}, "$ref", { enumerable: true, get: () => (followed?.(), `telo:Acme/S${next}`) });
+    const shapes = new Map<string, Schema>([[`telo:Acme/S${links}`, END]]);
+    for (let i = 1; i < links; i++) shapes.set(`telo:Acme/S${i}`, FORMS[form]!.link(to(i + 1)));
+    return { schema: { properties: { v: to(1) } } as Schema, lookup: (id: string) => (asked?.(), shapes.get(id)) };
+  }
+
+  it.each(Object.keys(FORMS))("is read to its end, each written as %s", (form) => {
+    const links = 10_000;
+    const { schema, lookup } = chain(links, form);
+    const sites = celEvalSites(schema, lookup);
+    expect(sites.runtime).toEqual([`v.${FORMS[form]!.path(links - 1)}when`]);
+    expect(evalModeBranchConflicts(schema, lookup)).toEqual([]);
+    expect([...declaredBranchSegments(schema.properties.v, schema, lookup, () => false)]).toEqual([form === "property" ? ".next" : ".when"]);
+  });
+
+  /** What `count` answers of each size grows with it. */
+  function growsWithLinks(count: (links: number) => number) {
+    let before: number | undefined;
+    for (const links of [250, 500, 1_000]) {
+      const found = count(links);
+      if (before !== undefined) expect(found).toBeLessThanOrEqual(2.5 * before);
+      before = found;
+    }
+  }
+
+  it("judges each union's branches a bounded number of times", () => {
+    growsWithLinks((links) => {
+      let followed = 0;
+      const { schema, lookup } = chain(links, "oneOf", { followed: () => followed++ });
+      evalModeBranchConflicts(schema, lookup);
+      return followed;
+    });
+  });
+
+  it("asks for each shape a bounded number of times, however many of them the kind names", () => {
+    growsWithLinks((links) => {
+      let asked = 0;
+      const { schema, lookup } = chain(links, "property", { asked: () => asked++ });
+      for (let i = 2; i <= links; i++) schema.properties[`v${i}`] = { $ref: `telo:Acme/S${i}` };
+      expect(celEvalSites(schema, lookup).runtime).toHaveLength(links);
+      return asked;
+    });
   });
 });

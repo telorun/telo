@@ -1,0 +1,15 @@
+kind: Telo.Library
+metadata: { name: BranchModeLibrary }
+exports: { kinds: [Badge] }
+---
+kind: Telo.Definition
+metadata: { name: Badge }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-badge?local_path=./rust#badge"]
+schema:
+  type: object
+  properties:
+    mark:
+      oneOf:
+        - { type: string, x-telo-eval: runtime }
+        - { type: integer }

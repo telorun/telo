@@ -8,17 +8,56 @@
 //! `metadata.name` each keep their own kinds, and one library imported at two
 //! isolated sites resolves to equal definitions at both. Node's process-wide
 //! canonical registry is not a parity target.
+//!
+//! A module is declared once per controller policy ([`DeclaredModule`]) and created once per
+//! import ([`ModuleContext::created`]), each import holding resources of its own.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
 use serde_json::Value;
+use telo_analyzer::node_identity::NodeId;
+use telo_analyzer::resolve_ref_sentinels::UnreadReference;
 use telo_analyzer::undeclared_kind::{removed_kind_reason, undeclared_kind_message};
+use telo_analyzer::value_schema_walk::PathSegment;
 
 use crate::controller_registry::Definition;
 use crate::error::KernelError;
 use crate::evaluation_context::EvaluationContext;
 use crate::runtime_registry::ControllerPolicy;
+
+/// One module as its documents declare it, nothing of it created: what every import of it under
+/// one controller policy shares.
+pub struct DeclaredModule {
+    /// Its scope, holding no resource: what its kinds and references resolve through, and what each
+    /// import's own context is made from.
+    pub context: Rc<ModuleContext>,
+    /// The module document, every other in file order, then each declaration drawn from an inline
+    /// value: each `!ref` sentinel that names something resolved, each resource past its checks.
+    pub documents: Vec<Value>,
+    /// The sentinels of `documents` resolution left unread: in the module document, each refused
+    /// where the boot entry holding it runs.
+    pub unread_references: Vec<UnreadReference>,
+    /// Where the module document writes a declaration inline → the resource drawn from it.
+    pub boot_declarations: HashMap<Vec<PathSegment>, String>,
+    /// Each instance an importer may reference → its canonical kind.
+    pub exported_instances: BTreeMap<String, String>,
+    /// What is created, in written order: the imports, then the resources as `documents` holds them.
+    pub nodes: Vec<DeclaredNode>,
+}
+
+/// One declaration of a module that creating the module creates.
+pub struct DeclaredNode {
+    pub id: NodeId,
+    pub declares: Declares,
+}
+
+pub enum Declares {
+    /// A `Telo.Import`, under its alias: the module it reaches.
+    Import(Rc<DeclaredModule>),
+    /// The resource at this index of the module's documents, and its kind.
+    Resource { document: usize, definition: Rc<Definition> },
+}
 
 pub struct ModuleContext {
     /// `metadata.name` of the module's `Telo.Application` / `Telo.Library` doc —
@@ -43,6 +82,7 @@ pub struct ModuleContext {
     pub re_exported_kinds: HashMap<String, Rc<Definition>>,
     /// `exports.resources` — the instance names importers may reference.
     pub exported_resources: HashSet<String>,
+    /// The resources this import of the module created.
     pub resources: EvaluationContext,
     /// Controller selection policy inherited from the import that reached this
     /// module; the root application's is the default.
@@ -50,6 +90,22 @@ pub struct ModuleContext {
 }
 
 impl ModuleContext {
+    /// This scope as one import of its module created it: `resources`, and each import's own context.
+    pub fn created(&self, imports: HashMap<String, Rc<ModuleContext>>, resources: EvaluationContext) -> Self {
+        Self {
+            name: self.name.clone(),
+            source: self.source.clone(),
+            document: self.document.clone(),
+            imports,
+            definitions: self.definitions.clone(),
+            exported_kinds: self.exported_kinds.clone(),
+            re_exported_kinds: self.re_exported_kinds.clone(),
+            exported_resources: self.exported_resources.clone(),
+            resources,
+            policy: self.policy.clone(),
+        }
+    }
+
     /// Resolve a `kind:` string written in this module's scope to its
     /// definition. Handles the three prefix forms: `Self.<Kind>` for a kind this
     /// module declares, `<Alias>.<Kind>` for an import's, and the canonical

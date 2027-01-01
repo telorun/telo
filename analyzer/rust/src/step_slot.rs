@@ -54,6 +54,13 @@ pub fn read_step_slot(field_schema: &Value) -> Option<StepSlot> {
     }
 }
 
+/// True when the property holds a step body of the shared grammar, whose own fragments decide what is
+/// evaluated beneath it. The legacy annotation is a region over its whole subtree instead, so it is
+/// none.
+pub fn is_shared_step_body(field_schema: &Value) -> bool {
+    field_schema.get("x-telo-step-context").is_none() && read_step_slot(field_schema).is_some()
+}
+
 /// True when the property holds a step body.
 pub fn is_step_slot(field_schema: &Value) -> bool {
     read_step_slot(field_schema).is_some()

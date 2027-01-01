@@ -1,0 +1,26 @@
+kind: Telo.Application
+metadata:
+  name: UnnamedInlineAtSlot
+  version: 1.0.0
+  description: |
+    A declaration its author names nowhere, written inline at a reference slot:
+    created as a resource under the name its place gives it, which the refusal
+    of its role, one this kernel does not host, names.
+---
+kind: Telo.Definition
+metadata: { name: Settings }
+extends: Telo.Provider
+controllers: [pkg:npm/unbuilt-settings?local_path=./unbuilt#Settings]
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: Greet }
+extends: Telo.Operation
+controllers: [pkg:cargo/telorun-console?local_path=../../../../../modules/console/rust#writeline_controller]
+schema:
+  type: object
+  properties: { settings: { x-telo-ref: { kind: Telo.Provider, use: call } } }
+---
+kind: Self.Greet
+metadata: { name: greeter }
+settings: { kind: Self.Settings }

@@ -9,11 +9,11 @@
 //! (a hole-less `!interpolate`, an unreadable expression) propagates with the engine's
 //! message. No tag is recognised by name.
 //!
-//! A value is consumed where it is read — a resource at creation, a kind document at
-//! registration, a module-doc field, a `targets:` entry when it runs, an import's supplied
+//! A value is consumed where it is read — a resource or a kind document when its module is
+//! declared, a module-doc field, a `targets:` entry when it runs, an import's supplied
 //! `variables:` / `secrets:` — and a file read but never consumed is not walked. The walk
-//! descends into every object under a consumed value; it skips exactly the positions the
-//! kernel itself extracts and creates as resources of their own, which today are none.
+//! descends into every object under a consumed value, a declaration written inline included:
+//! its holder keeps it whole, and it is walked again as the resource drawn from it.
 //!
 //! A plain string left holding `${{` after the loader's migration is refused with
 //! `ERR_UNTAGGED_INTERPOLATION` in the words of Node's compile backstop. Only authored

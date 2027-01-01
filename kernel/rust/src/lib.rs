@@ -5,7 +5,7 @@
 //! counterpart on the other. Where a file has no Node twin the reason is stated
 //! in its own header.
 //!
-//! Scope is deliberately narrow — see `plans/rust-kernel-hello-world.md`. It
+//! Scope is deliberately narrow — see `README.md`. It
 //! runs `Telo.Operation` resources reached through local-path and anonymous
 //! `oci://` imports, with controllers delivered as `pkg:cargo` crates or `dylib`
 //! layers of a published artifact. No expression engine, no

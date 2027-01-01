@@ -1,16 +1,22 @@
-//! Turns one manifest file into a live module scope.
+//! Turns one manifest file into a live module scope, in two phases.
 //! Mirrors `../../../nodejs/src/controllers/module/module-controller.ts`.
 //!
-//! Order is the whole content of this file: imports resolve first (their
-//! exported instances are reference targets), then kinds register, then the
-//! resources' reference forms are read and `!ref` sentinels resolve through the
-//! scopes they are written in and the module (`module_references.rs`), then
-//! resources are created, each refused while it holds a sentinel resolution left.
-//! Creating before resolving would hand a controller a sentinel; the Node kernel gets the same
-//! ordering from its multi-pass init loop, which this kernel does not need
-//! because nothing here can defer.
+//! [`declare_module`] reads the module and, before it, every module its imports reach: its kinds
+//! register, its inline declarations are drawn out, its `!ref` sentinels resolve through the scopes
+//! they are written in and the module (`module_references.rs`), and every sentinel left in a
+//! resource is refused. It creates nothing, so a refusal of any module comes before the first
+//! creation of all of them. [`create_module`] then creates the module's own declarations along the
+//! order the analyzer computes over them (its `prepare`), an imported library, in an order of its
+//! own, where that order reaches its `Telo.Import`.
+//!
+//! What no order decides is refused: declarations that wait for each other, and one whose references
+//! are not all read, when it is created — before anything of its module where what is read already
+//! loops. The Node kernel walks the same order, and passes over it again for what deferred; here
+//! nothing can defer. Its refusals of an import's library arrive inside the importer's own
+//! (`ERR_RESOURCE_INITIALIZATION_FAILED`), a cyclic library's among them, where here each is raised
+//! as it is: that aggregate is slice 29's.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
 use serde_json::Value;
@@ -23,11 +29,15 @@ use telo_analyzer::reexport_selection::{
     library_reexports, reexport_duplicate_code, reexport_duplicate_sentence, LibraryReexports,
 };
 use telo_analyzer::inline_imports::IMPORT;
-use telo_analyzer::resolve_ref_sentinels::UnreadReference;
+use telo_analyzer::kind_eval_sites::EvalSiteSchemas;
+use telo_analyzer::node_identity::NodeId;
+use telo_analyzer::prepare::CreationOrder;
 use telo_analyzer::{kind_of, name_of};
 
 use crate::controllers::module::import_controller::import_spec;
-use crate::controllers::module::module_references::{refuse_unresolved_references, resolve_module_references, ModuleReach, ReferenceWorld};
+use crate::controllers::module::module_references::{
+    declaration_label, identity_of, refuse_unresolved_references, resolve_module_references, undecided_holder, ModuleReach, ReferenceWorld,
+};
 
 /// The built-in document a need type is declared with.
 const NEED_TYPE: &str = "Telo.NeedType";
@@ -44,32 +54,27 @@ const OPEN_URL: &str = "Telo.OpenUrl";
 /// The built-in operation that shapes a value with CEL.
 const VALUE: &str = "Telo.Value";
 use crate::controller_registry::Definition;
-use crate::controllers::resource_definition::resource_definition_controller::{refuse_slot_role_problems, register_definition};
+use crate::controllers::resource_definition::resource_definition_controller::{
+    refuse_eval_mode_branch_conflict, refuse_slot_role_problems, register_definition,
+};
 use crate::error::KernelError;
-use crate::evaluation_context::EvaluationContext;
+use crate::evaluation_context::{duplicate_resource, EvaluationContext};
 use crate::sentinel_pass::{compile_sentinels, Owner};
 use crate::kernel::LoadEnv;
 use telo_analyzer::LoadedModule as TargetModule;
-use crate::module_context::ModuleContext;
+use crate::module_context::{DeclaredModule, DeclaredNode, Declares, ModuleContext};
 use crate::resolve_include_sentinels::{resolve_include_sentinels, IncludeCache};
 use crate::resource_context::create_resource;
 use crate::runtime_registry::ControllerPolicy;
 
-pub struct LoadedModule {
-    pub context: Rc<ModuleContext>,
-    /// Every document in the file, with each `!ref` sentinel that names something resolved. The root's
-    /// first document carries `targets:`.
-    pub documents: Vec<Value>,
-    /// The sentinels of `documents` resolution left unread, each refused where it is consumed.
-    pub unread_references: Vec<UnreadReference>,
-}
-
-pub fn load_module(
+/// Declares the module the graph read at `path`, and every module its imports reach, creating
+/// nothing.
+pub fn declare_module(
     env: &LoadEnv,
     references: &ReferenceWorld,
     path: &str,
     policy: ControllerPolicy,
-) -> Result<LoadedModule, KernelError> {
+) -> Result<DeclaredModule, KernelError> {
     let module = env.module(path)?;
     let loaded = &module.owner;
     // The documents each file's text holds: inline imports are read from the module
@@ -124,7 +129,9 @@ pub fn load_module(
     reject_keyed_translations(&documents, &loaded.source)?;
     reject_cel_environments(&documents, &loaded.source)?;
 
-    let imports = load_imports(env, references, module, &format!("{module_kind}/{module_name}"))?;
+    let declared_imports = declare_imports(env, references, module, &format!("{module_kind}/{module_name}"))?;
+    let imports: HashMap<String, Rc<ModuleContext>> =
+        declared_imports.iter().map(|(alias, import)| (alias.clone(), Rc::clone(&import.context))).collect();
 
     // The language the module's texts are written in, which a kind's declared
     // error texts are read in.
@@ -157,78 +164,171 @@ pub fn load_module(
         policy,
     });
 
+    let module_identity = identity_of(references.graph, &context);
+    let registry = &references.registration.registry;
+    let eval_schemas = EvalSiteSchemas::new(registry, references.shapes);
     for document in documents.iter().skip(1) {
         if kind_of(document) != Some(DEFINITION) {
             continue;
         }
         let name = name_of(document).unwrap_or_default();
+        let registered = registry.resolve(&format!("{module_identity}.{name}"));
+        if let Some(schema) = registered.and_then(|registered| registry.registered_schema_of(registered)) {
+            refuse_eval_mode_branch_conflict(name, &schema, &eval_schemas)?;
+        }
         refuse_slot_role_problems(document, name, &|kind| context.resolve_kind(kind).ok().map(|definition| definition.role.clone()))?;
     }
 
     let reach = ModuleReach::of(&context, references);
-    let normalized = reach.normalized(&documents[1..]);
+    let normalized = reach.normalized(&documents);
     // The load's analysis refused the entry's own forms, and said nothing where it reads none.
-    reach.read_reference_forms(&mut documents[1..], &normalized)?;
-    // A shape is read where it is written: this kernel creates none as a resource.
-    for (holder, declaration) in ModuleReach::named_inline_declarations(&documents[1..], &normalized).into_iter().filter(|(_, each)| kind_of(each) != Some(JSON_SCHEMA)) {
-        declared_in.push(declared_in[holder + 1]);
-        documents.push(declaration);
+    reach.read_reference_forms(&mut documents, &normalized)?;
+    let mut definition_of: Vec<Option<Rc<Definition>>> = vec![None];
+    for document in &documents[1..] {
+        definition_of.push(declared_kind(&context, document)?);
     }
-    resolve_declared_kinds(&context, &documents)?;
-    let unread = resolve_module_references(&context, &reach, &mut documents);
+    // Each document's holder: itself, or the one its declaration is written in.
+    let mut holders: Vec<usize> = (0..documents.len()).collect();
+    let mut boot_declarations = HashMap::new();
+    for inline in ModuleReach::inline_declarations(&documents, &normalized) {
+        declared_in.push(declared_in[inline.written.root]);
+        holders.push(inline.written.root);
+        documents.push(inline.document);
+        if inline.written.root == 0 {
+            boot_declarations.insert(inline.written.keys, inline.name);
+        }
+    }
+    let unread_references = resolve_module_references(&reach, &declared_imports, &mut documents);
 
+    // In written order, a holder before what is drawn from it.
+    let mut written: Vec<usize> = (1..documents.len()).collect();
+    written.sort_by_key(|index| holders[*index]);
     let mut includes = IncludeCache::new();
-    for (index, (document, declared_in)) in documents.iter_mut().zip(&declared_in).enumerate().skip(1) {
-        // Owned, because reading the kind borrows the document that the embed
-        // resolution below rewrites in place.
-        let Some(kind) = kind_of(document).map(str::to_owned) else {
-            return Err(KernelError::manifest_validation_failed(format!(
-                "'{}' contains a document with no `kind:`. Every document after the module doc declares a resource or a {DEFINITION}.",
-                context.source
-            )));
-        };
-        // A kind document took the pass at registration. A resource takes it here, before the
-        // embeds resolve, so text an embed produces is never read as an untagged interpolation.
-        // An import is the module its edge reached, created above.
-        if kind == IMPORT {
-            continue;
+    for index in written {
+        let (document, source) = (&mut documents[index], declared_in[index]);
+        match kind_of(document).map(str::to_owned).as_deref() {
+            // The module its edge reached, declared above.
+            Some(IMPORT) => {}
+            // It took the pass at registration; an embed of it naming nothing is refused here.
+            Some(DEFINITION) => resolve_include_sentinels(document, &context.source, env.loader.module_artifacts(), &mut includes)?,
+            // Before its embeds resolve, at creation, so text one produces is never read as an
+            // untagged interpolation.
+            _ => {
+                let label = resource_label(document);
+                compile_sentinels(Owner { label: &label, source }, document, "", &[])?;
+                refuse_unresolved_references(&context, (index, document), document, &[], &unread_references)?;
+            }
         }
-        if kind != DEFINITION {
-            let name = resource_name(document, declared_in)?;
-            let label = format!("{kind}/{name}");
-            compile_sentinels(Owner { label: &label, source: declared_in }, document, "", &[])?;
-            refuse_unresolved_references(&context, (index, document), document, &[], &unread)?;
-        }
-        // Embedded files are read here, immediately before the resource is
-        // built, so a marker never reaches a controller and the schema below
-        // sees the resolved value.
-        //
-        // BEFORE the definition skip, not after: the Node kernel resolves embeds
-        // inside a `Telo.Definition` too, so skipping them here would make one
-        // manifest mean two different things on the two kernels — and the
-        // divergence is silent, because an unresolved marker left in a `schema:`
-        // default is injected verbatim into every consumer's config by AJV's
-        // `useDefaults` with nothing raising.
-        resolve_include_sentinels(document, &context.source, env.loader.module_artifacts(), &mut includes)?;
-        if kind == DEFINITION {
-            continue;
-        }
-        let name = resource_name(document, declared_in)?;
-        let definition = resolve_resource_kind(&context, &kind, name)?;
-        let instance = create_resource(definition, document, name, &context.source, &env.controllers, &reach)?;
-        context.resources.set_resource(instance)?;
+    }
+    // Drawn from a holder, so a resource whatever its kind: no module document of its own.
+    for document in &documents[definition_of.len()..] {
+        let name = resource_name(document, &context.source)?;
+        definition_of.push(Some(resolve_resource_kind(&context, kind_of(document).unwrap_or_default(), name)?));
     }
 
+    let node_id = |kind: &str, name: &str| NodeId {
+        module: module_identity.clone(),
+        import_path: Vec::new(),
+        kind: kind.to_string(),
+        name: name.to_string(),
+    };
+    let mut nodes: Vec<DeclaredNode> = declared_imports
+        .into_iter()
+        .map(|(alias, import)| DeclaredNode { id: node_id(IMPORT, &alias), declares: Declares::Import(import) })
+        .collect();
+    let mut kinds: HashMap<&str, String> = HashMap::new();
+    for (index, definition) in definition_of.into_iter().enumerate() {
+        let (Some(definition), document) = (definition, &documents[index]) else { continue };
+        let name = resource_name(document, declared_in[index])?;
+        if kinds.insert(name, definition.kind.clone()).is_some() {
+            return Err(duplicate_resource(name));
+        }
+        nodes.push(DeclaredNode { id: node_id(kind_of(document).unwrap_or_default(), name), declares: Declares::Resource { document: index, definition } });
+    }
+    let mut exported_instances = BTreeMap::new();
     for name in &context.exported_resources {
-        if context.resources.get_resource(name).is_none() {
+        let Some(kind) = kinds.get(name.as_str()) else {
             return Err(KernelError::resource_not_found(format!(
                 "module '{}' exports resource '{name}', which it does not declare",
                 context.name
             )));
-        }
+        };
+        exported_instances.insert(name.clone(), kind.clone());
     }
 
-    Ok(LoadedModule { context, documents, unread_references: unread })
+    Ok(DeclaredModule { context, documents, unread_references, boot_declarations, exported_instances, nodes })
+}
+
+/// Creates one import's instance of `declared`: its resources, and an instance of each library it
+/// imports, along the order `order_of` answers for each module.
+pub fn create_module(
+    env: &LoadEnv,
+    references: &ReferenceWorld,
+    declared: &DeclaredModule,
+    order_of: &dyn Fn(&DeclaredModule) -> Rc<CreationOrder>,
+) -> Result<Rc<ModuleContext>, KernelError> {
+    let reach = ModuleReach::of(&declared.context, references);
+    let source = &declared.context.source;
+    let mut includes = IncludeCache::new();
+    let mut imports = HashMap::new();
+    let resources = EvaluationContext::default();
+    let order = order_of(declared);
+    let Creation { nodes, undecided } = creation_along(env, declared, &order)?;
+    for node in nodes {
+        let name = &node.id.name;
+        match &node.declares {
+            Declares::Import(library) => {
+                imports.insert(name.clone(), create_module(env, references, library, order_of)?);
+            }
+            Declares::Resource { document, definition } => {
+                // Embedded files are read here, so a marker never reaches a controller and the
+                // schema sees the resolved value.
+                let mut manifest = declared.documents[*document].clone();
+                resolve_include_sentinels(&mut manifest, source, env.loader.module_artifacts(), &mut includes)?;
+                resources.set_resource(create_resource(Rc::clone(definition), &manifest, name, source, &env.controllers, &reach, undecided.get(&node.id).copied())?)?;
+            }
+        }
+    }
+    Ok(Rc::new(declared.context.created(imports, resources)))
+}
+
+/// What creating one module creates, in order.
+struct Creation<'a> {
+    nodes: Vec<&'a DeclaredNode>,
+    /// Each resource whose references are not all read, with the reason.
+    undecided: HashMap<&'a NodeId, &'a str>,
+}
+
+/// The nodes of `declared` as `order` places them, what no order decides refused.
+fn creation_along<'a>(env: &LoadEnv, declared: &'a DeclaredModule, order: &'a CreationOrder) -> Result<Creation<'a>, KernelError> {
+    let refused = |holder: &NodeId, reason: &str| undecided_holder(&declaration_label(&declared.context, &holder.kind, &holder.name), reason);
+    let mut nodes: Vec<&DeclaredNode> = declared.nodes.iter().collect();
+    let (ordered, holders) = match order {
+        // The guard the Node kernel has for the entry's own; a library's documents stand as written.
+        CreationOrder::Written { refused, .. } if !refused.is_empty() && declared.context.source == env.graph.root_source => {
+            return Err(KernelError::manifest_validation_failed("Manifest validation failed").with_diagnostics(refused.clone()));
+        }
+        CreationOrder::Written { undecided, .. } => (&[][..], undecided),
+        CreationOrder::Undecided { holder, reason } => return Err(refused(holder, reason)),
+        // The load's analysis refused the entry's own; a library's is none of what it judges.
+        CreationOrder::Cycle(message) if declared.context.source == env.graph.root_source => {
+            return Err(KernelError::new("ERR_CIRCULAR_DEPENDENCY", message.as_str()));
+        }
+        CreationOrder::Cycle(message) => {
+            let name = &declared.context.name;
+            return Err(KernelError::new("ERR_CIRCULAR_DEPENDENCY", format!("Circular dependency in imported library '{name}': {message}")));
+        }
+        CreationOrder::Ordered { nodes, undecided } => (nodes.as_slice(), undecided),
+    };
+    // A holder that is no resource, the module document among them, is validated by now: it is refused
+    // before anything of the module is created.
+    let resources: HashSet<&NodeId> = nodes.iter().filter(|node| matches!(node.declares, Declares::Resource { .. })).map(|node| &node.id).collect();
+    if let Some((holder, reason)) = holders.iter().find(|(holder, _)| !resources.contains(holder)) {
+        return Err(refused(holder, reason));
+    }
+    let places: HashMap<&NodeId, usize> = ordered.iter().enumerate().map(|(place, id)| (id, place)).collect();
+    nodes.sort_by_key(|node| places.get(&node.id).copied().unwrap_or(usize::MAX));
+    Ok(Creation { nodes, undecided: holders.iter().map(|(holder, reason)| (holder, reason.as_str())).collect() })
 }
 
 /// Module-doc fields this kernel does not implement, and what each would need.
@@ -395,18 +495,18 @@ fn reject_cel_environments(documents: &[Value], source: &str) -> Result<(), Kern
     Ok(())
 }
 
-/// Every `Telo.Import` document of `module`'s files — desugared or authored — created as the
-/// module the load's graph resolved it to. The graph recorded an edge for each import it
+/// Every `Telo.Import` document of `module`'s files — desugared or authored — declared as the
+/// module the load's graph resolved it to, each under its alias. The graph recorded an edge for each import it
 /// identified and refused the load for every other, so an import with none is one whose
 /// `source` is no string, refused by `reject_malformed_import_entries` for an `imports:`
 /// entry and here for an authored document.
-fn load_imports(
+fn declare_imports(
     env: &LoadEnv,
     references: &ReferenceWorld,
     module: &TargetModule,
     owner: &str,
-) -> Result<HashMap<String, Rc<ModuleContext>>, KernelError> {
-    let mut imports = HashMap::new();
+) -> Result<Vec<(String, Rc<DeclaredModule>)>, KernelError> {
+    let mut imports = Vec::new();
     for file in module.files() {
         let edges = env.graph.import_edges.get(&file.source);
         for (index, document) in file.manifests.iter().enumerate() {
@@ -427,8 +527,7 @@ fn load_imports(
                 (format!("{IMPORT}/{alias}"), String::new())
             };
             let spec = import_spec(document, edge, Owner { label: &label, source: &file.source }, &at, alias)?;
-            let child = env.load_import(references, &spec.source, spec.policy)?;
-            imports.insert(alias.to_string(), child);
+            imports.push((alias.to_string(), env.declare_import(references, &spec.source, spec.policy)?));
         }
     }
     Ok(imports)
@@ -467,7 +566,7 @@ struct ExportTables {
 
 /// The module's export tables: its written `exports` entries joined by what its `reexport: true`
 /// imports bring (`reexports`), each re-exported kind resolved through the import it names, which
-/// is created before this module.
+/// is declared before this module.
 fn read_exports(
     module_doc: &Value,
     source: &str,
@@ -584,23 +683,24 @@ fn read_export_list(
         .map(Some)
 }
 
-/// Every resource of the module names a kind it resolves, refused before any
-/// reference is resolved.
-fn resolve_declared_kinds(context: &ModuleContext, documents: &[Value]) -> Result<(), KernelError> {
-    for document in documents.iter().skip(1) {
-        let Some(kind) = kind_of(document) else {
-            return Err(KernelError::manifest_validation_failed(format!(
-                "'{}' contains a document with no `kind:`. Every document after the module doc declares a resource or a {DEFINITION}.",
-                context.source
-            )));
-        };
-        if kind == DEFINITION || kind == IMPORT {
-            continue;
-        }
-        let name = resource_name(document, &context.source)?;
-        resolve_resource_kind(context, kind, name)?;
+/// The kind of `document`, one of the module's, when it is a resource: refused where the module
+/// resolves none, or the resource names none.
+fn declared_kind(context: &ModuleContext, document: &Value) -> Result<Option<Rc<Definition>>, KernelError> {
+    let Some(kind) = kind_of(document) else {
+        return Err(KernelError::manifest_validation_failed(format!(
+            "'{}' contains a document with no `kind:`. Every document after the module doc declares a resource or a {DEFINITION}.",
+            context.source
+        )));
+    };
+    if kind == DEFINITION || kind == IMPORT {
+        return Ok(None);
     }
-    Ok(())
+    let name = resource_name(document, &context.source)?;
+    resolve_resource_kind(context, kind, name).map(Some)
+}
+
+fn resource_label(document: &Value) -> String {
+    format!("{}/{}", kind_of(document).unwrap_or("<no kind>"), name_of(document).unwrap_or("<unnamed>"))
 }
 
 fn resource_name<'a>(document: &'a Value, source: &str) -> Result<&'a str, KernelError> {
@@ -624,7 +724,7 @@ fn resolve_resource_kind(
     context: &ModuleContext,
     kind: &str,
     name: &str,
-) -> Result<Rc<crate::controller_registry::Definition>, KernelError> {
+) -> Result<Rc<Definition>, KernelError> {
     if kind == SEQUENCE {
         return Err(KernelError::new(
             "ERR_UNSUPPORTED_MANIFEST_FEATURE",

@@ -67,7 +67,7 @@ iterating on Rust does not pay for Node's again; it refuses a file made at anoth
 `--reuse-node-any-commit` is given. The sweep leaves out `CONTROLLER_TOOL_MISSING` and the over-budget rule
 findings (`RESOURCE_RULE_INVALID` / `REFERRER_RULE_INVALID` saying a rule "exceeded its evaluation budget"),
 because both are statements about the machine and its load rather than the manifest; the second stays until
-step 3d slice 14 replaces the wall-clock budget with a counted one.
+slice 54 replaces the wall-clock budget with a counted one.
 
 `load` (run only when named) loads every manifest of the `check` dimension's set with each kernel's
 analyze-only load — the Node kernel's `analyzeOnly` through the sweep-owned `load-node.ts` beside
@@ -81,7 +81,7 @@ beside the `check` rule:**
 
 - Both load, or both refuse with the same headline and the same carried findings: a match.
 - Rust refuses with `ERR_UNSUPPORTED_MANIFEST_FEATURE`: passes only under the manifest's own `unsupported` entry —
-  a gap, counted and not failed (step 4's to close), when Node loads; debt when Node refuses.
+  a gap, counted and not failed (a kernel slice's to close), when Node loads; debt when Node refuses.
 - Node loads and Rust refuses with anything else: a failure.
 - A finding Rust carries that Node does not: a failure, whatever the debt.
 - A finding Node carries that Rust lacks is **owed by the `check` dimension's rule**, at its written place (the file's

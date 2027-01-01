@@ -8,6 +8,7 @@
 
 use serde_json::{Map, Value};
 
+use crate::context_withheld::{names_definitions_entry, withheld_reason};
 use crate::schema_reference::{resolve_schema_reference, schema_reference_parts};
 
 pub const ROOT_CONTEXT_ANNOTATION: &str = "x-telo-context";
@@ -78,10 +79,7 @@ pub fn with_inherited_undeclared_roots(mut own: Value, parent: &Value, shape_of:
 /// `shape_of` answers, that says why a root is withheld — that entry with the node's own keys over
 /// it.
 fn read_through_definitions(node: &Value, document: &Value, shape_of: &dyn Fn(&str) -> Option<Value>) -> Value {
-    let named = node.get("$ref").and_then(Value::as_str).filter(|reference| {
-        let mut steps = schema_reference_parts(reference).pointer.split('/');
-        steps.next() == Some("#") && matches!(steps.next(), Some("$defs" | "definitions")) && steps.next().is_some_and(|entry| !entry.is_empty()) && steps.next().is_none()
-    });
+    let named = node.get("$ref").and_then(Value::as_str).filter(|reference| names_definitions_entry(reference));
     let shape = named.and_then(|reference| schema_reference_parts(reference).shape).and_then(shape_of);
     let target = named.and_then(|reference| resolve_schema_reference(reference, Some(document), Some(&|_| shape.as_ref()))).map(|(target, _)| target);
     let (Some(target), Value::Object(own)) = (target.filter(|target| withheld_reason(target).is_some()), node) else { return node.clone() };
@@ -94,11 +92,4 @@ fn read_through_definitions(node: &Value, document: &Value, shape_of: &dyn Fn(&s
 /// (`undeclaredRootsOf`, `context-undeclared-roots.ts`): the reason alone, or beside `"*"`.
 fn says_of_undeclared_roots(node: &Value) -> bool {
     withheld_reason(node).is_some() && node.get("x-telo-context-from-referrer").is_none_or(|from| from == "*")
-}
-
-/// Why `node` is withheld, itself or through a branch of its `anyOf` (`withheldReason`,
-/// `context-withheld.ts`).
-fn withheld_reason(node: &Value) -> Option<&str> {
-    let own = node.get("x-telo-context-withheld").and_then(Value::as_str).filter(|reason| !reason.trim().is_empty());
-    own.or_else(|| node.get("anyOf")?.as_array()?.iter().find_map(withheld_reason))
 }

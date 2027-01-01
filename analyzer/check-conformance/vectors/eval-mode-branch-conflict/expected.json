@@ -1,0 +1,107 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "EVAL_MODE_BRANCH_CONFLICT",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition 'Card' declares a union at 'schema.properties.content' whose branches give 'text' two eval modes: oneOf[0] makes it evaluated at load (`x-telo-eval: compile`), and oneOf[1] makes it a literal (no `x-telo-eval`). Every branch is read at one path before a value picks one, so a property means the same in each: give it the same `x-telo-eval` in every branch declaring it, or another name where it means something else.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Card"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.content.oneOf[0].properties.text",
+        "quotedPlace": [
+          {
+            "before": "Telo.Definition 'Card' declares a union at '",
+            "after": "' whose branches give 'text' two eval modes: oneOf[0] makes it evaluated at load (`x-telo-eval: compile`), and oneOf[1] makes it a literal (no `x-telo-eval`). Every branch is read at one path before a value picks one, so a property means the same in each: give it the same `x-telo-eval` in every branch declaring it, or another name where it means something else.",
+            "place": "schema.properties.content",
+            "from": 0,
+            "path": "schema.properties.content.oneOf[0].properties.text",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 14,
+          "character": 70
+        },
+        "end": {
+          "line": 14,
+          "character": 94
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "EVAL_MODE_BRANCH_CONFLICT",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition 'Card' declares a union at 'schema.properties.rows' whose branches give '[*]' two CEL contexts: anyOf[0] declares an `x-telo-context` region there and anyOf[1] declares none. Every branch is read at one path before a value picks one, so a property means the same in each: give it the same `x-telo-context` in every branch declaring it, or another name where it means something else.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Card"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.rows.anyOf[0].items",
+        "quotedPlace": [
+          {
+            "before": "Telo.Definition 'Card' declares a union at '",
+            "after": "' whose branches give '[*]' two CEL contexts: anyOf[0] declares an `x-telo-context` region there and anyOf[1] declares none. Every branch is read at one path before a value picks one, so a property means the same in each: give it the same `x-telo-context` in every branch declaring it, or another name where it means something else.",
+            "place": "schema.properties.rows",
+            "from": 0,
+            "path": "schema.properties.rows.anyOf[0].items",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 18,
+          "character": 32
+        },
+        "end": {
+          "line": 18,
+          "character": 107
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "EVAL_MODE_BRANCH_CONFLICT",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition 'Badge' declares a union at 'schema.properties.mark' whose branches give the union's own value two eval modes: oneOf[0] makes it evaluated per call (`x-telo-eval: runtime`), and oneOf[1] makes it a literal (no `x-telo-eval`). Every branch is read at one path before a value picks one, so a property means the same in each: give it the same `x-telo-eval` in every branch declaring it, or another name where it means something else.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Badge"
+        },
+        "filePath": "library/telo.yaml",
+        "path": "schema.properties.mark.oneOf[0]",
+        "quotedPlace": [
+          {
+            "before": "Telo.Definition 'Badge' declares a union at '",
+            "after": "' whose branches give the union's own value two eval modes: oneOf[0] makes it evaluated per call (`x-telo-eval: runtime`), and oneOf[1] makes it a literal (no `x-telo-eval`). Every branch is read at one path before a value picks one, so a property means the same in each: give it the same `x-telo-eval` in every branch declaring it, or another name where it means something else.",
+            "place": "schema.properties.mark",
+            "from": 0,
+            "path": "schema.properties.mark.oneOf[0]",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 13,
+          "character": 10
+        },
+        "end": {
+          "line": 13,
+          "character": 48
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [EVAL_MODE_BRANCH_CONFLICT] Imported library 'BranchModeLibrary', reached through import 'Library': Telo.Definition 'Badge' declares a union at 'schema.properties.mark' whose branches give the union's own value two eval modes: oneOf[0] makes it evaluated per call (`x-telo-eval: runtime`), and oneOf[1] makes it a literal (no `x-telo-eval`). Every branch is read at one path before a value picks one, so a property means the same in each: give it the same `x-telo-eval` in every branch declaring it, or another name where it means something else.\n  [EVAL_MODE_BRANCH_CONFLICT] Telo.Definition 'Card' declares a union at 'schema.properties.content' whose branches give 'text' two eval modes: oneOf[0] makes it evaluated at load (`x-telo-eval: compile`), and oneOf[1] makes it a literal (no `x-telo-eval`). Every branch is read at one path before a value picks one, so a property means the same in each: give it the same `x-telo-eval` in every branch declaring it, or another name where it means something else.\n  [EVAL_MODE_BRANCH_CONFLICT] Telo.Definition 'Card' declares a union at 'schema.properties.rows' whose branches give '[*]' two CEL contexts: anyOf[0] declares an `x-telo-context` region there and anyOf[1] declares none. Every branch is read at one path before a value picks one, so a property means the same in each: give it the same `x-telo-context` in every branch declaring it, or another name where it means something else."
+}

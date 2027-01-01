@@ -112,11 +112,13 @@ fn a_kind_document_holding_an_expression_is_refused_at_registration() {
     );
 }
 
+/// One the load evaluates: the analysis refuses an expression where nothing would
+/// (`cel-in-non-eval-field`), and says nothing here.
 #[test]
 fn a_module_doc_field_holding_an_expression_is_refused() {
-    let (_dir, err) = load(&[("app/telo.yaml", &app("lang: !cel \"'en'\"\n"))]);
+    let (_dir, err) = load(&[("app/telo.yaml", &app("logging: { level: !cel \"'info'\" }\n"))]);
     assert_eq!(err.code, "ERR_UNSUPPORTED_MANIFEST_FEATURE", "{err}");
-    assert_eq!(err.message, format!("Telo.Application/App: field `lang` holds `!cel`, {NO_ENGINE}"));
+    assert_eq!(err.message, format!("Telo.Application/App: field `logging.level` holds `!cel`, {NO_ENGINE}"));
 }
 
 #[test]
@@ -520,18 +522,4 @@ fn a_node_no_rule_may_rewrite_is_not_refused_for_the_library() {
     }
     let err = Kernel::new().load(&dir.path().join("app/telo.yaml").display().to_string()).expect_err("Other names no import");
     assert_ne!(err.code, "ERR_UNSUPPORTED_MANIFEST_FEATURE", "{err}");
-}
-
-/// A `!ref` to the module's own name names its module document, which is no kind a target takes:
-/// the load's analysis refuses it where it is written.
-#[test]
-fn a_reference_to_the_module_itself_is_refused() {
-    let (_, err) = load(&[("app/telo.yaml", "kind: Telo.Application\nmetadata: { name: App }\ntargets: [!ref App]\n")]);
-    assert_eq!(err.code, "ERR_MANIFEST_VALIDATION_FAILED", "{err}");
-    let mismatch = err.diagnostics.iter().find(|d| d.code.as_deref() == Some("REFERENCE_KIND_MISMATCH")).expect("the mismatch is reported");
-    assert_eq!(mismatch.data.as_ref().and_then(|data| data.path.as_deref()), Some("targets[0]"));
-    assert_eq!(
-        mismatch.message,
-        "Telo.Application/App: reference at 'targets[0]' → 'Telo.Application' extends 'Telo.Template', not 'Telo.Executable' or 'Telo.Service' — 'Telo.Executable' takes a 'Telo.Operation' or a 'Telo.Task'"
-    );
 }

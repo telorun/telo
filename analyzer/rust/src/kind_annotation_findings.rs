@@ -8,9 +8,9 @@
 //! once per kind, a dependency's at the entry's `imports:` entry
 //! first reaching it, and the misdirected `completedWhen` and `outputTo` of every declaration of
 //! the entry's named shapes and of each imported library's kinds and named shapes as written, at
-//! the entry's `imports:` entry reaching it. The text, path-parameter, browser-export,
-//! application-source, expression-annotation, eval-mode-branch and value-schema-from findings
-//! have no twin here.
+//! the entry's `imports:` entry reaching it, and a union of a kind's own schema giving one property
+//! two eval meanings (`eval_mode_branch_findings`). The text, path-parameter, browser-export,
+//! application-source, expression-annotation and value-schema-from findings have no twin here.
 //!
 //! What each `use: call` slot's call passes is judged over the kind's effective schema where that
 //! is its own — a definition's or an abstract's schema, a `base:` child's included; a merge-form
@@ -28,10 +28,12 @@ use crate::co_referrer_slot::{co_referrer_call_problems, CO_REFERRER_CALL_CODE};
 use crate::completed_when_slot::{completed_when_problems, FollowSibling, COMPLETED_WHEN_CODE};
 use crate::definition_registration::truthy;
 use crate::document_findings::KindDocumentScope;
+use crate::eval_mode_branch_findings::eval_mode_branch_problems;
 use crate::extends_resolution::{effective_contract_field, role_of, DefResolver};
 use crate::kind_declaration::{kind_declaration_of, Definition, ABSTRACT_KIND, DEFINITION_KIND};
 use crate::kind_document_problem::{kind_document_problem_diagnostic, KindDocumentProblem};
 use crate::definition_registry::DefinitionRegistry;
+use crate::kind_eval_sites::{as_registered, EvalSiteSchemas};
 use crate::kind_shape_walk::{path_ends, KindSchemas};
 use crate::kind_spelling::quote_kind_in;
 use crate::loaded_types::LoadedGraph;
@@ -41,6 +43,7 @@ use crate::manifest_navigation::resolve_schema_pointer;
 use crate::manifest_schemas::manifest_fragment;
 use crate::module_alias_scope::module_alias_scope;
 use crate::named_shape_reader::{NamedShapeReader, ShapeAnswer};
+use crate::named_shape_reading::holds_expansion;
 use crate::ref_sentinel_target::ref_sentinel_target;
 use crate::output_to_slot::{output_to_problems, OUTPUT_TO_CODE};
 use crate::passes_slot::{passes_problems, PassesReading, PASSES_CODE};
@@ -180,6 +183,7 @@ pub fn kind_annotation_findings(graph: &LoadedGraph, kinds: &[KindDocument], sco
     let mut out = Vec::new();
     let mut judged = HashSet::new();
     let mut read = KindSchemas::default();
+    let eval_schemas = EvalSiteSchemas::new(defs, scope.shapes);
     for document in kinds {
         let m = document.manifest;
         if !matches!(kind_of(m), Some(DEFINITION_KIND | ABSTRACT_KIND)) {
@@ -220,6 +224,17 @@ pub fn kind_annotation_findings(graph: &LoadedGraph, kinds: &[KindDocument], sco
         }
         let schema = canonical_kind_schema(m.get("schema"), module, scope);
         sibling_annotations(&mut out, m, module, Some(document.source), schema.as_ref(), scope.shapes, scope.defs, &reach, &mut read);
+
+        // A union giving one property two eval meanings, in the schema the kind declares itself. A
+        // document writing a choice is read once per configuration (3e-19).
+        let declared = registered.and_then(|registered| defs.registered_schema_of(registered)).or(schema);
+        if let Some(declared) = declared.filter(|declared| declared.is_object() && !holds_expansion(m)).map(|declared| as_registered(&declared)) {
+            for (problem, union) in eval_mode_branch_problems(name, &declared, &eval_schemas) {
+                let diagnostic = kind_document_problem_diagnostic(m, module, Some(document.source), &problem, &reach);
+                let written = diagnostic.data.as_ref().and_then(|data| data.path.as_deref()) == Some(problem.path.as_str());
+                out.push(if written { with_quoted_path(diagnostic, &union) } else { diagnostic });
+            }
+        }
 
         let Some(Some(schema)) = own_effective_schema(own) else { continue };
         let resolve: &DefResolver = &|kind: &str| resolve_in(kind, module);

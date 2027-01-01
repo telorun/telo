@@ -1,0 +1,30 @@
+kind: Telo.Application
+metadata: { name: StepFieldApp }
+targets:
+  - name: !cel "'boot'"
+    invoke: !ref read
+---
+kind: Telo.Value
+metadata: { name: read }
+value: 1
+---
+kind: Telo.Definition
+metadata: { name: Flow }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-flow?local_path=./rust#flow"]
+schema:
+  type: object
+  x-telo-eval: compile
+  properties:
+    label: { type: string }
+    steps: { type: array, items: { $ref: "telo://manifest#/$defs/Step" } }
+---
+kind: Self.Flow
+metadata: { name: flow }
+label: !cel "'flow'"
+steps:
+  - name: outer
+    if: !cel "true"
+    then:
+      - name: !cel "'inner'"
+        value: !cel "1"

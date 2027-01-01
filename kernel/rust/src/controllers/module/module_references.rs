@@ -11,11 +11,13 @@
 //! every module context of the load reads that one result as the reach reader's world — the
 //! definitions and named shapes it reaches, its own alias table picked by its identity. What a
 //! name resolves to is read from the module's own documents — a scope a holder declares joining
-//! as the walk reaches it — with every instance its imports export as a cross-module target. The
-//! registration is read for reference sites — forms, resolution and own-value positions — never by
-//! kind dispatch.
+//! as the walk reaches it — with every instance its imports declare and export as a cross-module
+//! target. The registration is read for reference sites — forms, resolution and own-value
+//! positions —, for the order each module is created in and for the schema a kind is judged by as
+//! it registers, never by kind dispatch.
 
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use serde_json::{json, Value};
 use telo_analyzer::alias_resolver::AliasResolver;
@@ -26,7 +28,7 @@ use telo_analyzer::kind_spelling::{print_kind, with_kind_scopes, KindScopes};
 use telo_analyzer::module_alias_scope::declaring_module_scope;
 use telo_analyzer::named_shape_reader::NamedShapeReader;
 use telo_analyzer::normalize_inline_resources::{
-    normalize_inline_resources, value_at, value_at_mut, written_inline_name, Location, NormalizeScope, NormalizedResources,
+    normalize_inline_resources, value_at, value_at_mut, Location, NormalizeScope, NormalizedResources,
 };
 use telo_analyzer::own_value_positions::{known_value_positions, own_value_positions};
 use telo_analyzer::reference_resolution::list_resolution;
@@ -36,12 +38,13 @@ use telo_analyzer::resolved_reference::{as_resolved_reference, RESOLVED_REFERENC
 use telo_analyzer::scope_members::NO_SCOPE_MEMBERS;
 use telo_analyzer::validate_reference_forms::{validate_instance_reference_forms, FormUnread, ObjectFormReader, ReferenceForm, ReferenceForms};
 use telo_analyzer::value_schema_walk::{render_value_path, PathSegment};
+use telo_analyzer::system_kinds::JSON_SCHEMA;
 use telo_analyzer::{kind_of, name_of, runtime_code_of, LoadedGraph};
 use telo_templating::{is_tagged_sentinel, parse_ref_source, RefVerdict};
 use telorun_sdk_core::manifest_path::parse_concrete_path;
 
 use crate::error::KernelError;
-use crate::module_context::ModuleContext;
+use crate::module_context::{DeclaredModule, ModuleContext};
 
 /// What every module of one load resolves its references against: the load's graph, its
 /// declarations registered once, and the named shapes read off it.
@@ -66,8 +69,17 @@ pub struct OwnValues {
     pub unread: Option<ReachUnread>,
 }
 
+/// A declaration an author wrote inline, as the resource of its module it is.
+pub struct InlineDeclaration {
+    /// Where it is written, its holder's index first.
+    pub written: Location,
+    /// The name its author wrote, else the one its place gives it.
+    pub name: String,
+    pub document: Value,
+}
+
 /// A module's identity: the graph's for its source, its name where the graph holds none.
-fn identity_of(graph: &LoadedGraph, module: &ModuleContext) -> String {
+pub fn identity_of(graph: &LoadedGraph, module: &ModuleContext) -> String {
     graph.module_identities.identity_of(&module.source).unwrap_or(module.name.as_str()).to_string()
 }
 
@@ -80,7 +92,7 @@ impl<'w, 'g> ModuleReach<'w, 'g> {
         Self { world, aliases, reach }
     }
 
-    /// `resources`, the module's own, as inline normalization reads them.
+    /// `resources`, documents of the module, as inline normalization reads them.
     pub fn normalized(&self, resources: &[Value]) -> NormalizedResources {
         let registration = self.world.registration;
         let scope = NormalizeScope {
@@ -156,18 +168,31 @@ impl<'w, 'g> ModuleReach<'w, 'g> {
         Ok(())
     }
 
-    /// Every declaration `resources`, the module's own, hold inline at a reference slot under a
-    /// name their author wrote, at any depth, each with the index of the resource it is written
-    /// in: a resource of the module like any other, read as it is written there. Its holder keeps
-    /// it whole, since no controller here is handed a reference to dereference. A holder whose
-    /// reach is not read declares nothing here, as it resolves nothing.
-    pub fn named_inline_declarations(resources: &[Value], normalized: &NormalizedResources) -> Vec<(usize, Value)> {
-        normalized
-            .places
-            .iter()
-            .filter(|place| place.at.keys.is_empty())
-            .filter_map(|place| Some((place.written.root, value_at(resources, &place.written)?.clone())))
-            .filter(|(_, declaration)| written_inline_name(declaration).is_some())
+    /// Every declaration `documents`, the module's own, hold inline at a reference slot or as a step's
+    /// target, at any depth: a resource of the module like any other, read as it is written there,
+    /// under its name. Its holder keeps it whole, since no controller here is handed a reference to
+    /// dereference. A shape is none: it is read where it is written. Nor is one in an execution
+    /// scope, or in a holder whose reach is not read.
+    pub fn inline_declarations(documents: &[Value], normalized: &NormalizedResources) -> Vec<InlineDeclaration> {
+        let drawn = normalized.places.iter().filter(|place| place.at.keys.is_empty());
+        drawn
+            .filter_map(|place| {
+                let name = name_of(value_at(&normalized.roots, &place.at)?)?.to_string();
+                let mut document = value_at(documents, &place.written)?.clone();
+                if kind_of(&document) == Some(JSON_SCHEMA) {
+                    return None;
+                }
+                let entries = document.as_object_mut()?;
+                match entries.get_mut("metadata").and_then(Value::as_object_mut) {
+                    Some(metadata) => {
+                        metadata.insert("name".to_string(), json!(name));
+                    }
+                    None => {
+                        entries.insert("metadata".to_string(), json!({ "name": name }));
+                    }
+                }
+                Some(InlineDeclaration { written: place.written.clone(), name, document })
+            })
             .collect()
     }
 
@@ -188,26 +213,22 @@ impl<'w, 'g> ModuleReach<'w, 'g> {
     }
 }
 
-/// Rewrites every `!ref` sentinel of `documents`, the documents of `context`'s module, in
+/// Rewrites every `!ref` sentinel of `documents`, the documents of a module importing `imports`, in
 /// place, and answers the sentinels left unread — each still a sentinel.
-pub fn resolve_module_references(context: &ModuleContext, module: &ModuleReach, documents: &mut [Value]) -> Vec<UnreadReference> {
+pub fn resolve_module_references(module: &ModuleReach, imports: &[(String, Rc<DeclaredModule>)], documents: &mut [Value]) -> Vec<UnreadReference> {
     let graph = module.world.graph;
 
     // Every instance an import exports, as the forwarded export of the instance its alias reaches.
     let mut cross_module_targets = Vec::new();
-    let mut imports: Vec<_> = context.imports.iter().collect();
-    imports.sort_by(|a, b| a.0.cmp(b.0));
+    let mut imports: Vec<_> = imports.iter().collect();
+    imports.sort_by(|a, b| a.0.cmp(&b.0));
     for (alias, import) in imports {
-        let owner = identity_of(graph, import);
-        let mut names: Vec<&String> = import.exported_resources.iter().collect();
-        names.sort();
-        for name in names {
-            if let Some(instance) = import.resources.get_resource(name) {
-                cross_module_targets.push(json!({
-                    "kind": instance.kind,
-                    "metadata": { "name": name, "module": owner, "importPath": [alias], "forwardedExport": true },
-                }));
-            }
+        let owner = identity_of(graph, &import.context);
+        for (name, kind) in &import.exported_instances {
+            cross_module_targets.push(json!({
+                "kind": kind,
+                "metadata": { "name": name, "module": owner, "importPath": [alias], "forwardedExport": true },
+            }));
         }
     }
 
@@ -321,11 +342,24 @@ fn unread_reason(why: &ReferenceUnread) -> &'static str {
     }
 }
 
-/// A document as a message names it: its kind as written, its canonical name where they differ.
+/// The refusal of the declaration `label` names, whose references are not all read, for `reason`: what
+/// it holds inline is not created, and what it must be created after is not known.
+pub fn undecided_holder(label: &str, reason: &str) -> KernelError {
+    KernelError::new(
+        "ERR_UNSUPPORTED_MANIFEST_FEATURE",
+        format!("`{label}`: this kernel cannot tell every declaration it holds or refers to: {reason}"),
+    )
+}
+
+/// A document as a message names it.
 fn resource_label(context: &ModuleContext, document: &Value) -> String {
-    let kind = kind_of(document).unwrap_or("<no kind>");
+    declaration_label(context, kind_of(document).unwrap_or("<no kind>"), name_of(document).unwrap_or("<unnamed>"))
+}
+
+/// A declaration as a message names it: its kind as written, its canonical name where they differ.
+pub fn declaration_label(context: &ModuleContext, kind: &str, name: &str) -> String {
     let shown = context.resolve_kind(kind).map(|definition| print_kind(&definition.kind, None, Some(kind))).unwrap_or_else(|_| kind.to_string());
-    format!("{shown}/{}", name_of(document).unwrap_or("<unnamed>"))
+    format!("{shown}/{name}")
 }
 
 #[cfg(test)]

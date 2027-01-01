@@ -1,0 +1,26 @@
+kind: Telo.Application
+metadata:
+  name: CreationOrder
+  version: 1.0.0
+  description: |
+    Two libraries and two resources, none of which can be created, each failing
+    by a kind of its own: the failure names what was created first.
+imports: { North: ./north, South: ./south }
+---
+kind: Telo.Definition
+metadata: { name: Early }
+extends: Telo.Operation
+controllers: [pkg:npm/unbuilt-early?local_path=./unbuilt#Early]
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: Late }
+extends: Telo.Operation
+controllers: [pkg:npm/unbuilt-late?local_path=./unbuilt#Late]
+schema: { type: object }
+---
+kind: Self.Early
+metadata: { name: early }
+---
+kind: Self.Late
+metadata: { name: late }

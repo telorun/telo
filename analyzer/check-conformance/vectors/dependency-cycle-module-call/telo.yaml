@@ -1,0 +1,14 @@
+kind: Telo.Application
+metadata: { name: CallLoopApp }
+---
+kind: Telo.Function
+metadata: { name: ping }
+params: [{ name: n, schema: { type: integer } }]
+returns: { schema: { type: integer } }
+body: !cel "n <= 0 ? 0 : Self.pong(n - 1)"
+---
+kind: Telo.Function
+metadata: { name: pong }
+params: [{ name: n, schema: { type: integer } }]
+returns: { schema: { type: integer } }
+body: !cel "n <= 0 ? 1 : CallLoopApp.ping(n - 1)"

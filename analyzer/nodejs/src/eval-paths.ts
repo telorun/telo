@@ -24,9 +24,11 @@
 
 import { appendConcreteKey, parseConcretePath, type ConcretePathKey, type ResourceDefinition } from "@telorun/sdk";
 import {
+  OpenNodes,
   resolveSchemaReference,
   schemaReferenceParts,
   type NamedShapeLookup,
+  type SchemaReferenceTarget,
 } from "./schema-reference.js";
 import { kindRole } from "./extends-resolution.js";
 import { isSharedStepBody } from "./step-slot.js";
@@ -473,21 +475,13 @@ export function deferredEvalWalk(
   lookup: NamedShapeLookup,
   options: { readonly kindRoot: boolean; readonly underEval: boolean },
 ): DeferredEvalWalk {
-  const state: WalkState = { shapes: lookup, resolved: new Map(), defers: stops };
-  const found = emptyCollected();
-  if (options.kindRoot) {
-    if (node.properties && typeof node.properties === "object") {
-      for (const [key, propSchema] of Object.entries(node.properties as Record<string, any>)) {
-        walk(propSchema, keyStep(key), node, [], found, state, false);
-      }
-    }
-    descendBeyondProperties(node, "", node, [], found, state, true);
-  } else {
-    walk(node, "", document, [], found, state, options.underEval);
-  }
+  const walk = new EvalSiteWalk(lookup, stops);
+  if (options.kindRoot) walk.readRoot(node);
+  else walk.read(node, document, options.underEval);
+  const found = walk.collected();
   const sites = new Map<string, EvalAnnotation>();
   for (const site of found.eval) sites.set(site.path, site.mode);
-  return { sites, regions: regionsByPlace(found.contexts, ""), refs: found.refs, nodes: found.nodes, unions: found.unions };
+  return { sites, regions: regionsByPlace(found.contexts), refs: found.refs, nodes: found.nodes, unions: found.unions };
 }
 
 /** The first segments a union branch gives a value, as the content walk reads
@@ -498,7 +492,7 @@ export function declaredBranchSegments(
   lookup: NamedShapeLookup,
   stops: (shape: string) => boolean,
 ): ReadonlySet<string> {
-  return declaredSegments(node, document, lookup, new Set(), stops);
+  return declaredSegments(node, document, lookup, stops);
 }
 
 /** An eval path from the walk's spelling, which keeps a leading `.` on every
@@ -586,46 +580,109 @@ interface Collected {
   unions: WalkedUnion[];
 }
 
-const emptyCollected = (): Collected => ({
-  eval: [],
-  regions: [],
-  steps: [],
-  contexts: [],
-  conflicts: [],
-  refs: [],
-  nodes: [],
-  unions: [],
-});
-
-interface Frame {
-  readonly node: object;
-  readonly at: string;
-  readonly loops: string[];
-  /** A loop closed on a frame below this one: what was found inside depends on
-   *  where the walk entered, so it is not remembered. */
-  dirty: boolean;
+/**
+ * A place while the walk runs: `text` from the place `from`, which is the
+ * schema's root or where a frame entered — neither has a `from` — once
+ * {@link settled}. A place links to the one it extends, so it costs its own
+ * segment however deep it lies.
+ */
+interface Place {
+  from: Place | undefined;
+  text: string;
 }
 
-/** What a named shape's walk found, relative to where it is entered. */
+const beneath = (from: Place, text: string): Place => ({ from, text });
+
+/** `place`, its text read from the nearest place a frame still open entered
+ *  at, or the root's. */
+function settled(place: Place): Place {
+  const passed: Place[] = [];
+  let at = place;
+  for (; at.from?.from; at = at.from) passed.push(at);
+  for (let next = passed.pop(); next; next = passed.pop()) {
+    next.text = next.from!.text + next.text;
+    next.from = next.from!.from;
+  }
+  return place;
+}
+
+/** What lies between `outer` and `place`, a place beneath it with no frame
+ *  between the two still open. */
+function relativeTo(outer: Place, place: Place): string {
+  const { from, text } = settled(outer);
+  const whole = settled(place).text;
+  return from === undefined || text === "" ? whole : whole.slice(text.length);
+}
+
+/** What the walk has found so far, in the order found. */
+interface Found {
+  readonly eval: { readonly mode: EvalAnnotation; readonly place: Place }[];
+  readonly regions: Place[];
+  readonly steps: Place[];
+  readonly contexts: { readonly place: Place; readonly schema: Record<string, any> }[];
+  /** Each judged union's own, standing before those of the unions within it. */
+  readonly conflicts: { readonly place: Place; readonly shape: string | undefined; readonly of: readonly UnplacedConflict[] }[];
+  readonly refs: { readonly place: Place; readonly ref: Omit<DeferredShapeRef, "path"> }[];
+  readonly nodes: { readonly place: Place; readonly node: Omit<WalkedNode, "path"> }[];
+  readonly unions: { readonly place: Place; readonly union: Omit<WalkedUnion, "path"> }[];
+}
+
+type UnplacedConflict = Omit<EvalModeBranchConflict, "path" | "shape">;
+
+/** How much the walk had found at one moment, of what a named shape's memo and
+ *  a union's branches are read from. */
+interface Extent {
+  readonly eval: number;
+  readonly regions: number;
+  readonly steps: number;
+  readonly contexts: number;
+  readonly conflicts: number;
+}
+
+const extentOf = (found: Found): Extent => ({
+  eval: found.eval.length,
+  regions: found.regions.length,
+  steps: found.steps.length,
+  contexts: found.contexts.length,
+  conflicts: found.conflicts.length,
+});
+
+/** A node a reference named, while what lies beneath it is read. */
+interface Frame {
+  readonly node: object;
+  /** The reference's place, and the one everything found beneath extends: from
+   *  none until the frame is left, then from `entered` past its loops. */
+  readonly entered: Place;
+  readonly place: Place;
+  readonly depth: number;
+  /** The segments from here to each reference naming the node again. */
+  readonly loops: Set<string>;
+  /** The depth of the outermost frame a loop beneath this one closed on: what was
+   *  found inside an outer one's depends on where the walk entered, so it is not
+   *  remembered. */
+  closes: number;
+  /** Set where what is found may be remembered: what was found, and asked, before. */
+  readonly remembered?: { readonly from: Extent; readonly asked: number };
+}
+
+/** What a walk asked its lookup: a named shape and what it answered — none
+ *  included — or all that a remembered shape's walk did. */
+type Asked = readonly [string, object | undefined] | ShapeMemo;
+
+/** What a named shape's walk found — the walk's own lists, between two moments
+ *  of it — and where it entered. */
 interface ShapeMemo {
-  loop: string;
-  found: Collected;
-  shapes: ReadonlyArray<readonly [string, object | undefined]>;
+  readonly place: Place;
+  readonly loop: string;
+  readonly found: Found;
+  readonly from: Extent;
+  readonly to: Extent;
+  readonly asked: readonly Asked[];
 }
 
 /** Memo per shape document: a shape reused at many sites is walked once. Only a
  *  shape whose walk closed no loop outside itself is remembered. */
 const shapeMemos = new WeakMap<object, ShapeMemo>();
-
-interface WalkState {
-  readonly shapes: NamedShapeLookup;
-  /** The deferring walk's: a named shape whose reference the walk stops at,
-   *  recording it rather than entering the shape. */
-  readonly defers?: (shape: string) => boolean;
-  /** Every named shape the walk asked for and what the lookup answered — none
-   *  included — to tell a remembered shape is still what the lookup answers. */
-  readonly resolved: Map<string, object | undefined>;
-}
 
 /** What a frozen schema's walk found, and every named shape it asked for with
  *  the lookup's answer. */
@@ -656,43 +713,11 @@ function collectedOf(schema: Record<string, any>, shapes: NamedShapeLookup): Col
     if (known && known.shapes.every(([id, node]) => shapes(id) === node)) return known.found;
   }
   walkObserver?.(schema);
-  if (!frozen) return walkedOf(schema, shapes);
-  const asked = new Map<string, object | undefined>();
-  const found = walkedOf(schema, (id) => {
-    const node = shapes(id);
-    asked.set(id, node);
-    return node;
-  });
-  schemaMemos.set(schema, { found, shapes: [...asked] });
+  const walk = new EvalSiteWalk(shapes);
+  walk.readRoot(schema);
+  const found = walk.collected();
+  if (frozen) schemaMemos.set(schema, { found, shapes: walk.askedShapes() });
   return found;
-}
-
-function walkedOf(schema: Record<string, any>, shapes: NamedShapeLookup): Collected {
-  const state: WalkState = { shapes, resolved: new Map() };
-  const found = emptyCollected();
-  // A context at the schema root names what every site may read and marks no
-  // field as evaluated, so the root is no region.
-  if (isContextNode(schema)) found.contexts.push({ path: "", schema: contextOf(schema, schema, state) });
-  // At the root an `x-telo-eval` is the `**` wildcard, read by the caller, and
-  // eval sites are reached through the root's own `properties` alone.
-  if (schema.properties && typeof schema.properties === "object") {
-    for (const [key, propSchema] of Object.entries(schema.properties as Record<string, any>)) {
-      walk(propSchema, keyStep(key), schema, [], found, state, false);
-    }
-  }
-  descendBeyondProperties(schema, "", schema, [], found, state, true);
-  return found;
-}
-
-/** A node's `x-telo-context`, a binding naming a withheld node by `$ref` read
- *  as that node — resolved from `document`, where the context is written. */
-function contextOf(schema: Record<string, any>, document: Record<string, any>, state: WalkState): Record<string, any> {
-  return withWithheldReferencesRead(schema["x-telo-context"], (ref) => {
-    const { shape } = schemaReferenceParts(ref);
-    const target = resolveSchemaReference(ref, document, state.shapes);
-    if (shape !== undefined) state.resolved.set(shape, target?.document);
-    return target?.node;
-  });
 }
 
 /** A node whose `x-telo-context` declares bindings. One declaring none marks
@@ -713,123 +738,375 @@ function declaresNoBinding(context: Record<string, unknown>): boolean {
   );
 }
 
-function walk(
-  node: unknown,
-  path: string,
-  document: Record<string, any>,
-  frames: readonly Frame[],
-  out: Collected,
-  state: WalkState,
-  underEval: boolean,
-): void {
-  if (!node || typeof node !== "object" || Array.isArray(node)) return;
-  const schema = node as Record<string, any>;
-  const deferred = deferredShapeOf(schema, state);
-  if (state.defers && !underEval && deferred === undefined) out.nodes.push({ path, node: schema, document });
-  if (declaresCelRegion(schema)) out.regions.push(path);
-  const stepBody = isSharedStepBody(schema);
-  if (stepBody) out.steps.push(path);
-  if (isContextNode(schema)) out.contexts.push({ path, schema: contextOf(schema, document, state) });
-  // A node's own annotation wins over whatever its `$ref` leads to. Below a
-  // runtime, accessor or delegated field nothing is an eval site; below a
-  // compile one a mark of another mode still carves out its own subtree, as
-  // under a root `**` (`celEvalModeAt`). Regions and contexts are read below
-  // every annotation.
-  const declared = evalAnnotationOf(schema);
-  if (declared && !underEval) {
-    out.eval.push({ mode: declared, path });
-    if (declared !== "compile") underEval = true;
+/** A schema node to read: where it lies, the document its references resolve
+ *  in, the named shape it lies in, and whether an eval site holds it. */
+interface NodeAt {
+  readonly node: unknown;
+  readonly place: Place;
+  readonly document: Record<string, any>;
+  readonly shape: string | undefined;
+  readonly underEval: boolean;
+}
+
+/** A union whose branches are being read, and what was found before each. */
+interface OpenUnion {
+  readonly union: Record<string, any>;
+  readonly keyword: "oneOf" | "anyOf";
+  readonly at: NodeAt;
+  readonly branches: Extent[];
+  readonly conflicts: UnplacedConflict[];
+}
+
+/** What the walk does next: read a node, leave the innermost frame, meet a union
+ *  beneath no eval site, begin its next branch, or judge it, its branches read. */
+type WalkStep =
+  | NodeAt
+  | { readonly leave: Frame }
+  | { readonly meet: OpenUnion }
+  | { readonly branch: OpenUnion }
+  | { readonly judge: OpenUnion };
+
+/** One walk of a schema, depth first and in written order. Its work is a list,
+ *  so a chain of references costs no call stack. */
+class EvalSiteWalk {
+  private readonly found: Found = {
+    eval: [],
+    regions: [],
+    steps: [],
+    contexts: [],
+    conflicts: [],
+    refs: [],
+    nodes: [],
+    unions: [],
+  };
+  private readonly pending: WalkStep[] = [];
+  private readonly open = new OpenNodes<object, Frame>();
+  private readonly frames: Frame[] = [];
+  private asked: Asked[] = [];
+  /** Whether each remembered shape asked about still is what the lookup answers. */
+  private readonly upToDate = new Map<ShapeMemo, boolean>();
+
+  /** `defers` is the deferring walk's: a named shape whose reference the walk
+   *  stops at, recording it rather than entering the shape. */
+  constructor(
+    private readonly lookup: NamedShapeLookup,
+    private readonly defers?: (shape: string) => boolean,
+  ) {}
+
+  private readonly shapes: NamedShapeLookup = (id) => {
+    const node = this.lookup(id);
+    this.asked.push([id, node]);
+    return node;
+  };
+
+  /** Reads `schema` as a kind's root: an `x-telo-eval` there is the `**` wildcard,
+   *  read by the caller, and eval sites are reached through its own `properties`
+   *  alone. A context there names what every site may read and marks no field as
+   *  evaluated, so the root is no region. */
+  readRoot(schema: Record<string, any>): void {
+    const root: NodeAt = { node: schema, place: { from: undefined, text: "" }, document: schema, shape: undefined, underEval: false };
+    if (!this.defers && isContextNode(schema)) {
+      this.found.contexts.push({ place: root.place, schema: this.contextOf(schema, schema) });
+    }
+    const next: WalkStep[] = [];
+    this.properties(schema, root, next);
+    this.beyondProperties(schema, { ...root, underEval: true }, next);
+    this.run(next);
   }
-  // Beneath a step body only the step fragments' own annotations decide.
-  if (stepBody) underEval = false;
-  if (deferred !== undefined) {
-    out.refs.push({ path, ref: schema.$ref, target: deferred, pointer: schemaReferenceParts(schema.$ref).pointer, underEval, node: schema });
-    return;
+
+  /** Reads `node`, and what it leads to. */
+  read(node: Record<string, any>, document: Record<string, any>, underEval: boolean): void {
+    this.run([{ node, place: { from: undefined, text: "" }, document, shape: undefined, underEval }]);
   }
-  if (typeof schema.$ref === "string") {
+
+  private run(next: WalkStep[]): void {
+    this.queue(next);
+    for (let step = this.pending.pop(); step; step = this.pending.pop()) {
+      if ("leave" in step) this.leave(step.leave);
+      else if ("meet" in step) this.meet(step.meet);
+      else if ("branch" in step) step.branch.branches.push(extentOf(this.found));
+      else if ("judge" in step) this.judge(step.judge);
+      else this.readNode(step);
+    }
+  }
+
+  /** `next` in order, before all that is pending. */
+  private queue(next: WalkStep[]): void {
+    for (let i = next.length - 1; i >= 0; i--) this.pending.push(next[i]!);
+  }
+
+  private readNode(at: NodeAt): void {
+    const { node, place, document } = at;
+    if (!node || typeof node !== "object" || Array.isArray(node)) return;
+    const schema = node as Record<string, any>;
+    const { found } = this;
+    let { underEval } = at;
+    const deferred = this.deferredShapeOf(schema);
+    if (this.defers && !underEval && deferred === undefined) found.nodes.push({ place, node: { node: schema, document } });
+    if (declaresCelRegion(schema)) found.regions.push(place);
+    const stepBody = isSharedStepBody(schema);
+    if (stepBody) found.steps.push(place);
+    if (isContextNode(schema)) found.contexts.push({ place, schema: this.contextOf(schema, document) });
+    // A node's own annotation wins over whatever its `$ref` leads to. Below a
+    // runtime, accessor or delegated field nothing is an eval site; below a
+    // compile one a mark of another mode still carves out its own subtree, as
+    // under a root `**` (`celEvalModeAt`). Regions and contexts are read below
+    // every annotation.
+    const declared = evalAnnotationOf(schema);
+    if (declared && !underEval) {
+      found.eval.push({ mode: declared, place });
+      if (declared !== "compile") underEval = true;
+    }
+    // Beneath a step body only the step fragments' own annotations decide.
+    if (stepBody) underEval = false;
+    if (deferred !== undefined) {
+      const { pointer } = schemaReferenceParts(schema.$ref);
+      found.refs.push({ place, ref: { ref: schema.$ref, target: deferred, pointer, underEval, node: schema } });
+      return;
+    }
+    if (typeof schema.$ref === "string") {
+      const target = resolveSchemaReference(schema.$ref, document, this.shapes);
+      if (target) this.enter(target, { ...at, underEval });
+      return;
+    }
+    const next: WalkStep[] = [];
+    this.properties(schema, { ...at, underEval }, next);
+    this.beyondProperties(schema, { ...at, underEval }, next);
+    this.queue(next);
+  }
+
+  /** A node's `x-telo-context`, a binding naming a withheld node by `$ref` read
+   *  as that node — resolved from `document`, where the context is written. */
+  private contextOf(schema: Record<string, any>, document: Record<string, any>): Record<string, any> {
+    return withWithheldReferencesRead(
+      schema["x-telo-context"],
+      (ref) => resolveSchemaReference(ref, document, this.shapes)?.node,
+    );
+  }
+
+  /** The named shape a node's `$ref` names when the deferring walk stops there. */
+  private deferredShapeOf(schema: Record<string, any>): string | undefined {
+    if (!this.defers || typeof schema.$ref !== "string") return undefined;
     const { shape } = schemaReferenceParts(schema.$ref);
-    const target = resolveSchemaReference(schema.$ref, document, state.shapes);
-    if (shape !== undefined) state.resolved.set(shape, target?.document);
-    if (!target) return;
-    enter(target.node, target.document, target.shape, path, frames, out, state, underEval);
-    return;
+    return shape !== undefined && this.defers(shape) ? shape : undefined;
   }
-  if (schema.properties && typeof schema.properties === "object") {
-    for (const [key, propSchema] of Object.entries(schema.properties as Record<string, any>)) {
-      walk(propSchema, `${path}${keyStep(key)}`, document, frames, out, state, underEval);
+
+  private properties(schema: Record<string, any>, at: NodeAt, next: WalkStep[]): void {
+    if (!schema.properties || typeof schema.properties !== "object") return;
+    for (const [key, node] of Object.entries(schema.properties as Record<string, any>)) {
+      next.push({ ...at, node, place: beneath(at.place, keyStep(key)) });
     }
   }
-  descendBeyondProperties(schema, path, document, frames, out, state, underEval);
-}
 
-/** The named shape a node's `$ref` names when the deferring walk stops there. */
-function deferredShapeOf(schema: Record<string, any>, state: WalkState): string | undefined {
-  if (!state.defers || typeof schema.$ref !== "string") return undefined;
-  const { shape } = schemaReferenceParts(schema.$ref);
-  return shape !== undefined && state.defers(shape) ? shape : undefined;
-}
-
-function descendBeyondProperties(
-  schema: Record<string, any>,
-  path: string,
-  document: Record<string, any>,
-  frames: readonly Frame[],
-  out: Collected,
-  state: WalkState,
-  underEval: boolean,
-): void {
-  const mapValues = [
-    schema.additionalProperties,
-    ...Object.values((schema.patternProperties ?? {}) as Record<string, unknown>),
-  ];
-  for (const value of mapValues) {
-    if (value && typeof value === "object") {
-      walk(value, `${path}.*`, document, frames, out, state, underEval);
+  private beyondProperties(schema: Record<string, any>, at: NodeAt, next: WalkStep[]): void {
+    const mapValues = [
+      schema.additionalProperties,
+      ...Object.values((schema.patternProperties ?? {}) as Record<string, unknown>),
+    ];
+    for (const node of mapValues) {
+      if (node && typeof node === "object") next.push({ ...at, node, place: beneath(at.place, ".*") });
     }
-  }
-  if (schema.items && typeof schema.items === "object" && !Array.isArray(schema.items)) {
-    walk(schema.items, `${path}[*]`, document, frames, out, state, underEval);
-  }
-  for (const key of ["oneOf", "anyOf", "allOf"] as const) {
-    if (!Array.isArray(schema[key])) continue;
-    // A conjunction is not judged: every member holds at once.
-    if (key === "allOf" || underEval) {
-      for (const branch of schema[key]) {
-        walk(branch, path, document, frames, out, state, underEval);
+    if (schema.items && typeof schema.items === "object" && !Array.isArray(schema.items)) {
+      next.push({ ...at, node: schema.items, place: beneath(at.place, "[*]") });
+    }
+    for (const keyword of ["oneOf", "anyOf", "allOf"] as const) {
+      if (!Array.isArray(schema[keyword])) continue;
+      // A conjunction is not judged: every member holds at once.
+      if (keyword === "allOf" || at.underEval) {
+        for (const node of schema[keyword]) next.push({ ...at, node });
+        continue;
       }
-      continue;
+      next.push({ meet: { union: schema, keyword, at, branches: [], conflicts: [] } });
     }
-    const branches: Collected[] = schema[key].map((branch: unknown) => {
-      const found = emptyCollected();
-      walk(branch, path, document, frames, found, state, underEval);
-      return found;
-    });
+  }
+
+  private meet(open: OpenUnion): void {
+    const { union, keyword, at } = open;
+    const branches: NodeAt[] = union[keyword].map((node: unknown) => ({ ...at, node }));
     // The deferring walk judges no union itself: it names each, and the
     // shapes its branches stop at, for a judgement over every reading.
-    if (state.defers) out.unions.push({ path, union: schema, document, keyword: key });
-    else out.conflicts.push(...branchConflicts(schema, key, path, document, branches, state.shapes));
-    for (const found of branches) {
-      out.eval.push(...found.eval);
-      out.regions.push(...found.regions);
-      out.steps.push(...found.steps);
-      out.contexts.push(...found.contexts);
-      out.conflicts.push(...found.conflicts);
-      out.refs.push(...found.refs);
-      out.nodes.push(...found.nodes);
-      out.unions.push(...found.unions);
+    if (this.defers) {
+      this.found.unions.push({ place: at.place, union: { union, document: at.document, keyword } });
+      this.queue(branches);
+      return;
     }
+    this.found.conflicts.push({ place: at.place, shape: at.shape, of: open.conflicts });
+    this.queue([...branches.flatMap((branch): WalkStep[] => [{ branch: open }, branch]), { judge: open }]);
+  }
+
+  /**
+   * Enters the node a `$ref` names. One already open closes a loop — the
+   * segments between its entry and here repeat.
+   */
+  private enter(target: SchemaReferenceTarget, at: NodeAt): void {
+    const open = this.open.enteredWith(target.node);
+    if (open) {
+      open.loops.add(this.writtenSince(open, at.place));
+      const innermost = this.frames.at(-1)!;
+      innermost.closes = Math.min(innermost.closes, open.depth);
+      return;
+    }
+    // The deferring walk enters no named shape, so it remembers none.
+    const remembered = target.shape !== undefined && !this.defers && !at.underEval;
+    const memo = remembered ? shapeMemos.get(target.node) : undefined;
+    if (memo && this.isUpToDate(memo)) {
+      this.repeat(memo, at.place);
+      return;
+    }
+    const frame: Frame = {
+      node: target.node,
+      entered: at.place,
+      place: { from: undefined, text: "" },
+      depth: this.frames.length,
+      loops: new Set(),
+      closes: Infinity,
+      ...(remembered ? { remembered: { from: extentOf(this.found), asked: this.asked.length } } : {}),
+    };
+    this.open.enter(target.node, frame);
+    this.frames.push(frame);
+    this.queue([
+      { node: target.node, place: frame.place, document: target.document, shape: target.shape ?? at.shape, underEval: at.underEval },
+      { leave: frame },
+    ]);
+  }
+
+  /** The segments from where `frame` entered to `place`, the loops of the frames
+   *  within it, all open, left out. */
+  private writtenSince(frame: Frame, place: Place): string {
+    const parts: string[] = [];
+    let at = place;
+    for (let depth = this.frames.length - 1; ; depth--) {
+      parts.push(settled(at).text);
+      if (depth === frame.depth) return parts.reverse().join("");
+      at = this.frames[depth]!.entered;
+    }
+  }
+
+  private leave(frame: Frame): void {
+    this.open.leave(frame.node);
+    this.frames.pop();
+    const loop = frame.loops.size > 0 ? `(${[...frame.loops].join("|")})*` : "";
+    frame.place.from = frame.entered;
+    frame.place.text = loop;
+    if (frame.closes < frame.depth) {
+      const outer = this.frames.at(-1)!;
+      outer.closes = Math.min(outer.closes, frame.closes);
+    } else if (frame.remembered) {
+      const { from, asked } = frame.remembered;
+      const memo = { place: frame.place, loop, found: this.found, from, to: extentOf(this.found), asked: this.asked.splice(asked) };
+      shapeMemos.set(frame.node, memo);
+      this.upToDate.set(memo, true);
+      this.asked.push(memo);
+    }
+  }
+
+  /** Finds at `place` what the walk `memo` remembers found. */
+  private repeat(memo: ShapeMemo, place: Place): void {
+    const { found } = this;
+    const { from, to } = memo;
+    this.asked.push(memo);
+    const entered = beneath(place, memo.loop);
+    const here = (then: Place): Place => beneath(entered, relativeTo(memo.place, then));
+    for (let i = from.eval; i < to.eval; i++) {
+      const site = memo.found.eval[i]!;
+      found.eval.push({ mode: site.mode, place: here(site.place) });
+    }
+    for (let i = from.regions; i < to.regions; i++) found.regions.push(here(memo.found.regions[i]!));
+    for (let i = from.steps; i < to.steps; i++) found.steps.push(here(memo.found.steps[i]!));
+    for (let i = from.contexts; i < to.contexts; i++) {
+      const context = memo.found.contexts[i]!;
+      found.contexts.push({ place: here(context.place), schema: context.schema });
+    }
+    for (let i = from.conflicts; i < to.conflicts; i++) {
+      const conflict = memo.found.conflicts[i]!;
+      if (conflict.of.length > 0) found.conflicts.push({ ...conflict, place: here(conflict.place) });
+    }
+  }
+
+  /** Whether the lookup still answers every shape `memo`'s walk asked for as it
+   *  did, each memo within it answered once. */
+  private isUpToDate(memo: ShapeMemo): boolean {
+    const known = this.upToDate.get(memo);
+    if (known !== undefined) return known;
+    const reading = [{ memo, next: 0, holds: true }];
+    for (let at = reading.at(-1); at; at = reading.at(-1)) {
+      const asked = at.memo.asked[at.next];
+      if (asked === undefined) {
+        this.upToDate.set(at.memo, at.holds);
+        reading.pop();
+      } else if ("asked" in asked) {
+        const holds = this.upToDate.get(asked);
+        if (holds === undefined) {
+          reading.push({ memo: asked, next: 0, holds: true });
+          continue;
+        }
+        at.holds &&= holds;
+        at.next++;
+      } else {
+        at.holds &&= this.lookup(asked[0]) === asked[1];
+        at.next++;
+      }
+    }
+    return this.upToDate.get(memo)!;
+  }
+
+  private judge({ union, keyword, at, branches, conflicts }: OpenUnion): void {
+    const { eval: sites, contexts } = this.found;
+    const found = branches.map((from, i): BranchSites => {
+      const to = branches[i + 1] ?? extentOf(this.found);
+      return {
+        eval: sites.slice(from.eval, to.eval).map((site) => ({ place: relativeTo(at.place, site.place), mode: site.mode })),
+        contexts: contexts.slice(from.contexts, to.contexts).map((context) => ({ place: relativeTo(at.place, context.place), schema: context.schema })),
+      };
+    });
+    conflicts.push(...branchConflicts(union, keyword, at.document, found, this.shapes));
+  }
+
+  /** All the walk found, its places written out. */
+  collected(): Collected {
+    const { found } = this;
+    const at = (place: Place): { path: string } => ({ path: settled(place).text });
+    return {
+      eval: found.eval.map((site) => ({ mode: site.mode, ...at(site.place) })),
+      regions: found.regions.map((place) => at(place).path),
+      steps: found.steps.map((place) => at(place).path),
+      contexts: found.contexts.map((context) => ({ ...at(context.place), schema: context.schema })),
+      conflicts: found.conflicts.flatMap(({ place, shape, of }) =>
+        of.map((conflict) => ({ ...conflict, ...at(place), ...(shape === undefined ? {} : { shape }) })),
+      ),
+      refs: found.refs.map(({ place, ref }) => ({ ...at(place), ...ref })),
+      nodes: found.nodes.map(({ place, node }) => ({ ...at(place), ...node })),
+      unions: found.unions.map(({ place, union }) => ({ ...at(place), ...union })),
+    };
+  }
+
+  /** Every named shape the walk asked for, once, with the lookup's answer. */
+  askedShapes(): [string, object | undefined][] {
+    const shapes = new Map<string, object | undefined>();
+    const read = new Set<ShapeMemo>();
+    const pending: Asked[] = [...this.asked];
+    for (let asked = pending.pop(); asked; asked = pending.pop()) {
+      if (!("asked" in asked)) shapes.set(asked[0], asked[1]);
+      else if (!read.has(asked)) {
+        read.add(asked);
+        for (const inner of asked.asked) pending.push(inner);
+      }
+    }
+    return [...shapes];
   }
 }
 
-/** The regions found beneath `path`, by place relative to it, each as its
- *  canonical text. */
-function regionsByPlace(
-  contexts: readonly { path: string; schema: Record<string, any> }[],
-  path: string,
-): Map<string, string> {
+/** The regions found, by place, each as its canonical text. */
+function regionsByPlace(contexts: readonly { path: string; schema: Record<string, any> }[]): Map<string, string> {
   const out = new Map<string, string>();
-  for (const context of contexts) out.set(context.path.slice(path.length), canonicalJson(context.schema));
+  for (const context of contexts) out.set(context.path, canonicalJson(context.schema));
   return out;
+}
+
+/** What the walk found beneath one branch of a union, by place relative to it. */
+interface BranchSites {
+  readonly eval: readonly { readonly place: string; readonly mode: EvalAnnotation }[];
+  readonly contexts: readonly { readonly place: string; readonly schema: Record<string, any> }[];
 }
 
 /**
@@ -841,32 +1118,29 @@ function regionsByPlace(
 function branchConflicts(
   union: Record<string, any>,
   keyword: "oneOf" | "anyOf",
-  path: string,
   document: Record<string, any>,
-  branches: readonly Collected[],
+  branches: readonly BranchSites[],
   shapes: NamedShapeLookup,
-): EvalModeBranchConflict[] {
-  if (branches.length < 2) return [];
+): UnplacedConflict[] {
+  if (branches.length < 2 || branches.every((found) => found.eval.length === 0 && found.contexts.length === 0)) return [];
   const sitesBySegment = branches.map((found) => {
     const bySegment = new Map<string, Map<string, EvalAnnotation>>();
-    for (const site of found.eval) {
-      const place = site.path.slice(path.length);
+    for (const { place, mode } of found.eval) {
       const segment = firstSegment(place);
       let sites = bySegment.get(segment);
       if (!sites) bySegment.set(segment, (sites = new Map()));
-      sites.set(place, site.mode);
+      sites.set(place, mode);
     }
     return bySegment;
   });
   // A region's canonical text is computed only where two branches compare it.
   const regionsBySegment = branches.map((found) => {
     const bySegment = new Map<string, Map<string, Record<string, any>>>();
-    for (const context of found.contexts) {
-      const place = context.path.slice(path.length);
+    for (const { place, schema } of found.contexts) {
       const segment = firstSegment(place);
       let regions = bySegment.get(segment);
       if (!regions) bySegment.set(segment, (regions = new Map()));
-      regions.set(place, context.schema);
+      regions.set(place, schema);
     }
     return bySegment;
   });
@@ -877,10 +1151,11 @@ function branchConflicts(
     if (text === undefined) texts.set(region, (text = canonicalJson(region)));
     return text;
   };
-  const declared = (union[keyword] as unknown[]).map((branch) =>
-    declaredSegments(branch, document, shapes, new Set()),
-  );
-  const conflicts: EvalModeBranchConflict[] = [];
+  // What a branch declares is read only where the sites of two differ.
+  const declaredBy: (Set<string> | undefined)[] = [];
+  const declared = (branch: number): Set<string> =>
+    (declaredBy[branch] ??= declaredSegments((union[keyword] as unknown[])[branch], document, shapes));
+  const conflicts: UnplacedConflict[] = [];
   const judged = new Set<string>();
   const conflict = (i: number, j: number, segment: string, place: string): void => {
     judged.add(segment);
@@ -888,7 +1163,6 @@ function branchConflicts(
     const b = sitesBySegment[j]!.get(segment)?.get(place);
     const [branch, other] = a !== undefined && b === undefined ? [i, j] : [j, i];
     conflicts.push({
-      path,
       union,
       document,
       keyword,
@@ -906,7 +1180,6 @@ function branchConflicts(
     const b = regionsBySegment[j]!.get(segment)?.has(place) === true;
     const [branch, other] = a && !b ? [i, j] : !a && b ? [j, i] : [i, j];
     conflicts.push({
-      path,
       union,
       document,
       keyword,
@@ -927,6 +1200,30 @@ function branchConflicts(
       [...yours].find(([place, region]) => textOf(mine.get(place)) !== textOf(region))?.[0]
     );
   };
+  /** Where the eval sites of two branches beneath `segment` differ. */
+  const differingSite = (i: number, j: number, segment: string): string | undefined => {
+    const mine = sitesBySegment[i]!.get(segment) ?? new Map<string, EvalAnnotation>();
+    const yours = sitesBySegment[j]!.get(segment) ?? new Map<string, EvalAnnotation>();
+    return (
+      [...mine].find(([place, mode]) => yours.get(place) !== mode)?.[0] ??
+      [...yours].find(([place, mode]) => mine.get(place) !== mode)?.[0]
+    );
+  };
+  // A branch with a site or a region beneath a segment declares it.
+  const declares = (branch: number, segment: string): boolean =>
+    sitesBySegment[branch]!.has(segment) || regionsBySegment[branch]!.has(segment) || declared(branch).has(segment);
+  /** Whether both branches declare some segment their sites or regions differ beneath. */
+  const disagree = (i: number, j: number): boolean => {
+    const segments = new Set([i, j].flatMap((k) => [...sitesBySegment[k]!.keys(), ...regionsBySegment[k]!.keys()]));
+    return [...segments].some(
+      (segment) =>
+        segment !== "" &&
+        !judged.has(segment) &&
+        (differingSite(i, j, segment) !== undefined || differingRegion(i, j, segment) !== undefined) &&
+        declares(i, segment) &&
+        declares(j, segment),
+    );
+  };
   for (let i = 0; i < branches.length; i++) {
     for (let j = i + 1; j < branches.length; j++) {
       const own = sitesBySegment[i]!.get("")?.get("");
@@ -935,13 +1232,10 @@ function branchConflicts(
       if (!judged.has("") && textOf(regionsBySegment[i]!.get("")?.get("")) !== textOf(regionsBySegment[j]!.get("")?.get(""))) {
         regionConflict(i, j, "", "");
       }
-      for (const segment of declared[i]!) {
-        if (segment === "" || judged.has(segment) || !declared[j]!.has(segment)) continue;
-        const mine = sitesBySegment[i]!.get(segment) ?? new Map<string, EvalAnnotation>();
-        const yours = sitesBySegment[j]!.get(segment) ?? new Map<string, EvalAnnotation>();
-        const differing =
-          [...mine].find(([place, mode]) => yours.get(place) !== mode)?.[0] ??
-          [...yours].find(([place, mode]) => mine.get(place) !== mode)?.[0];
+      if (!disagree(i, j)) continue;
+      for (const segment of declared(i)) {
+        if (segment === "" || judged.has(segment) || !declared(j).has(segment)) continue;
+        const differing = differingSite(i, j, segment);
         if (differing !== undefined) {
           conflict(i, j, segment, differing);
           continue;
@@ -974,115 +1268,40 @@ export function firstSegment(place: string): string {
  *  and a list's items — through references and nested unions, as the walk
  *  reads them. */
 function declaredSegments(
-  node: unknown,
+  branch: unknown,
   document: Record<string, any>,
   shapes: NamedShapeLookup,
-  seen: Set<object>,
   stops?: (shape: string) => boolean,
 ): Set<string> {
   const out = new Set<string>();
-  if (!node || typeof node !== "object" || Array.isArray(node) || seen.has(node)) return out;
-  seen.add(node);
-  const schema = node as Record<string, any>;
-  if (typeof schema.$ref === "string") {
-    const { shape } = schemaReferenceParts(schema.$ref);
-    if (shape !== undefined && stops?.(shape)) return out;
-    const target = resolveSchemaReference(schema.$ref, document, shapes);
-    return target ? declaredSegments(target.node, target.document, shapes, seen, stops) : out;
-  }
-  if (schema.properties && typeof schema.properties === "object") {
-    for (const key of Object.keys(schema.properties)) out.add(keyStep(key));
-  }
-  const mapValues = [
-    schema.additionalProperties,
-    ...Object.values((schema.patternProperties ?? {}) as Record<string, unknown>),
-  ];
-  if (mapValues.some((value) => value && typeof value === "object")) out.add(".*");
-  if (schema.items && typeof schema.items === "object" && !Array.isArray(schema.items)) out.add("[*]");
-  for (const key of ["oneOf", "anyOf", "allOf"] as const) {
-    if (!Array.isArray(schema[key])) continue;
-    for (const branch of schema[key]) {
-      for (const segment of declaredSegments(branch, document, shapes, seen, stops)) out.add(segment);
+  const seen = new Set<object>();
+  const pending: { readonly node: unknown; readonly document: Record<string, any> }[] = [{ node: branch, document }];
+  for (let at = pending.pop(); at; at = pending.pop()) {
+    const { node, document } = at;
+    if (!node || typeof node !== "object" || Array.isArray(node) || seen.has(node)) continue;
+    seen.add(node);
+    const schema = node as Record<string, any>;
+    if (typeof schema.$ref === "string") {
+      const { shape } = schemaReferenceParts(schema.$ref);
+      const target = shape !== undefined && stops?.(shape) ? undefined : resolveSchemaReference(schema.$ref, document, shapes);
+      if (target) pending.push(target);
+      continue;
     }
+    if (schema.properties && typeof schema.properties === "object") {
+      for (const key of Object.keys(schema.properties)) out.add(keyStep(key));
+    }
+    const mapValues = [
+      schema.additionalProperties,
+      ...Object.values((schema.patternProperties ?? {}) as Record<string, unknown>),
+    ];
+    if (mapValues.some((value) => value && typeof value === "object")) out.add(".*");
+    if (schema.items && typeof schema.items === "object" && !Array.isArray(schema.items)) out.add("[*]");
+    const branches = (["oneOf", "anyOf", "allOf"] as const).flatMap((key) => (Array.isArray(schema[key]) ? (schema[key] as unknown[]) : []));
+    for (let i = branches.length - 1; i >= 0; i--) pending.push({ node: branches[i], document });
   }
   return out;
 }
 
-/**
- * Walk the node a `$ref` names. One already on the descent closes a loop —
- * the segments between its entry and here repeat — and a loop closing on an
- * outer frame marks every frame above it, since what those found depends on
- * where the walk came in.
- */
-function enter(
-  target: Record<string, any>,
-  document: Record<string, any>,
-  shape: string | undefined,
-  path: string,
-  frames: readonly Frame[],
-  out: Collected,
-  state: WalkState,
-  underEval: boolean,
-): void {
-  const openAt = frames.findIndex((frame) => frame.node === target);
-  if (openAt !== -1) {
-    frames[openAt]!.loops.push(path.slice(frames[openAt]!.at.length));
-    for (let i = openAt + 1; i < frames.length; i++) frames[i]!.dirty = true;
-    return;
-  }
-  // Everything found inside is relative to the entry.
-  // Remembered only while every shape it reached still resolves as it did.
-  // The deferring walk enters no named shape, so it remembers none either.
-  const isShape = shape !== undefined && !state.defers;
-  const known = isShape && !underEval ? shapeMemos.get(target) : undefined;
-  const memo = known?.shapes.every(([id, node]) => state.shapes(id) === node) ? known : undefined;
-  let loop: string;
-  let inside: Collected;
-  if (memo) {
-    for (const [id, node] of memo.shapes) state.resolved.set(id, node);
-    loop = memo.loop;
-    inside = memo.found;
-  } else {
-    const frame: Frame = { node: target, at: path, loops: [], dirty: false };
-    const absolute = emptyCollected();
-    const resolvedBefore = new Set(state.resolved.keys());
-    walk(target, path, document, [...frames, frame], absolute, state, underEval);
-    loop = frame.loops.length > 0 ? `(${[...new Set(frame.loops)].join("|")})*` : "";
-    const relative = (p: string) => p.slice(path.length);
-    inside = {
-      eval: absolute.eval.map((site) => ({ ...site, path: relative(site.path) })),
-      regions: absolute.regions.map(relative),
-      steps: absolute.steps.map(relative),
-      contexts: absolute.contexts.map((context) => ({ ...context, path: relative(context.path) })),
-      conflicts: absolute.conflicts.map((found) => ({
-        ...found,
-        path: relative(found.path),
-        shape: found.shape ?? shape,
-      })),
-      refs: absolute.refs.map((found) => ({ ...found, path: relative(found.path) })),
-      nodes: absolute.nodes.map((found) => ({ ...found, path: relative(found.path) })),
-      unions: absolute.unions.map((found) => ({ ...found, path: relative(found.path) })),
-    };
-    if (isShape && !underEval && !frame.dirty) {
-      shapeMemos.set(target, {
-        loop,
-        found: inside,
-        shapes: [...state.resolved].filter(([id]) => !resolvedBefore.has(id)),
-      });
-    }
-  }
-  const at = (rel: string) => `${path}${loop}${rel}`;
-  for (const site of inside.eval) {
-    out.eval.push({ ...site, path: at(site.path) });
-  }
-  for (const region of inside.regions) out.regions.push(at(region));
-  for (const region of inside.steps) out.steps.push(at(region));
-  for (const context of inside.contexts) out.contexts.push({ ...context, path: at(context.path) });
-  for (const found of inside.conflicts) out.conflicts.push({ ...found, path: at(found.path) });
-  for (const found of inside.refs) out.refs.push({ ...found, path: at(found.path) });
-  for (const found of inside.nodes) out.nodes.push({ ...found, path: at(found.path) });
-  for (const found of inside.unions) out.unions.push({ ...found, path: at(found.path) });
-}
 
 /**
  * Returns true when a CEL expression path (from walkCelExpressions, e.g. "routes[0].inputs.q")

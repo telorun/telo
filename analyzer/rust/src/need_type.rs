@@ -6,12 +6,15 @@
 //! include-placement pass and the module-file walk read; and the document's kind with the kernel entry serving the kind it
 //! declares, which the kind-declaration reader reads, and of the need type's shape the
 //! constraints a need may state (`version`, `features`), which the observing-slot check reads
-//! (`needTypeOf`). The rest of the shape, the definition synthesized from it
+//! (`needTypeOf`), and what an import supplies for its target's needs (`readSuppliedNeeds`,
+//! `needSupplyOf`), which orders the import. The rest of the shape, the definition synthesized from it
 //! (`needTypeDefinition`) and the need table are owed to `3e-20 need types`.
 
 use serde_json::{Map, Value};
+use telo_templating::{ref_sentinel_source, ParsedRef};
 
 use crate::kind_declaration::{Definition, Synthesized};
+use crate::ref_sentinel_target::ref_sentinel_target;
 use crate::resource_input::INJECTED;
 
 /// What a need type declares of the constraints a need of it may state.
@@ -116,6 +119,30 @@ pub fn injected_need_declarations(module_doc: &Value, own_module: Option<&str>, 
             Value::Object(out)
         })
         .collect()
+}
+
+/// The `needs:` map an import supplies, keyed by the target's need name.
+pub fn read_supplied_needs(import: &Value) -> Option<&Map<String, Value>> {
+    import.get("needs")?.as_object()
+}
+
+/// How one supplied need is written: whole, by `!ref` to a need or a fulfilment of the importer; or
+/// field by field.
+#[derive(Debug, Clone, PartialEq)]
+pub enum NeedSupply<'v> {
+    Whole(ParsedRef),
+    Fields(&'v Value),
+    Invalid,
+}
+
+/// Reads one supplied need. The `!ref` stays a sentinel — `needs:` is no reference slot resolution
+/// rewrites — so a field map whose type declares fields named `kind` and `name` never reads as a
+/// reference.
+pub fn need_supply_of(value: &Value) -> NeedSupply<'_> {
+    if ref_sentinel_source(value).is_some() {
+        return ref_sentinel_target(value).map_or(NeedSupply::Invalid, NeedSupply::Whole);
+    }
+    if value.is_object() { NeedSupply::Fields(value) } else { NeedSupply::Invalid }
 }
 
 pub fn is_need_type_doc(doc: &Value) -> bool {

@@ -232,7 +232,7 @@ impl<'s> OutsideScopes<'s> {
 }
 
 /// Every tagged value of `declaration` that `keep` keeps, with its place, but none a scope member
-/// writes: those are the member's own. Mirrors `walkOwnCelExpressions`.
+/// writes: those are the member's own. In written order. Mirrors `walkOwnCelExpressions`.
 pub fn own_tagged_values<'v>(declaration: &'v Value, scopes: &dyn DeclarationScopes, keep: &dyn Fn(&Value) -> bool) -> Vec<(Vec<PathSegment>, &'v Value)> {
     let mut paths: SharedPaths<PathSegment> = SharedPaths::default();
     let mut found = Vec::new();
@@ -258,6 +258,7 @@ pub fn own_tagged_values<'v>(declaration: &'v Value, scopes: &dyn DeclarationSco
             _ => {}
         }
     }
+    found.reverse();
     found
 }
 

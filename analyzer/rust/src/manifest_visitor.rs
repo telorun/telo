@@ -23,7 +23,7 @@ use crate::kind_declaration::Definition;
 use crate::module_alias_scope::module_alias_scope;
 use crate::resolved_reference::{carries_reference_marker, is_resolved_reference};
 use crate::scope_address::{ScopeAddress, ScopeSite};
-use crate::scope_declarations::{declared_scopes, key_text};
+use crate::scope_declarations::{declared_scopes, key_text, DeclaredScope};
 use crate::scope_members::DeclarationScopes;
 use crate::scoped_name_resolver::{address_of, scope_site_at};
 use crate::types::{kind_of, name_of};
@@ -45,6 +45,9 @@ pub struct ScopeEntry<'e> {
 /// The scopes one resource declares, before its reference sites.
 pub struct ScopeBoundaryEvent<'e> {
     pub source: &'e Value,
+    /// The address of `source`: what holds the scopes.
+    pub holder: Option<&'e ScopeAddress>,
+    pub scopes: &'e [DeclaredScope],
     /// The entries written as references rather than inline declarations.
     pub reference_entries: &'e [ScopeEntry<'e>],
     /// The entries whose `kind:` is written and is not text.
@@ -134,10 +137,16 @@ pub fn visit_manifest<'v, 'd>(
         visitor.on_resource_enter(&ResourceEnterEvent { source: resource, definition });
 
         let (reference_entries, kind_entries) = undeclared_scope_entries(&sites);
-        visitor.on_scope(&ScopeBoundaryEvent { source: resource, reference_entries: &reference_entries, kind_entries: &kind_entries });
-
         let holder: Option<ScopeAddress> = address_of(resource, world.scopes);
         let scopes = declared_scopes(&sites);
+        visitor.on_scope(&ScopeBoundaryEvent {
+            source: resource,
+            holder: holder.as_ref(),
+            scopes: &scopes,
+            reference_entries: &reference_entries,
+            kind_entries: &kind_entries,
+        });
+
         let within = |keys: &[PathSegment]| holder.as_ref().and_then(|holder| scope_site_at(holder, &scopes, keys));
         let mut reached: HashSet<&str> = HashSet::new();
         for site in sites.iter().filter(|site| !site.slots.is_empty() && truthy(Some(&site.data))) {

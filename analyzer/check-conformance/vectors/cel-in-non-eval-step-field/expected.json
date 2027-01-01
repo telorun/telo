@@ -1,0 +1,73 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "CEL_IN_NON_EVAL_FIELD",
+      "source": "telo-analyzer",
+      "message": "Telo.Application/StepFieldApp: CEL at 'targets[0].name' is never evaluated — the field is read as written. Write a literal in place of the !cel tag.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Application",
+          "name": "StepFieldApp"
+        },
+        "filePath": "telo.yaml",
+        "path": "targets[0].name",
+        "quotedPlace": [
+          {
+            "before": "Telo.Application/StepFieldApp: CEL at '",
+            "after": "' is never evaluated — the field is read as written. Write a literal in place of the !cel tag.",
+            "place": "targets[0].name",
+            "from": 0,
+            "path": "targets[0].name",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 3,
+          "character": 15
+        },
+        "end": {
+          "line": 3,
+          "character": 23
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "CEL_IN_NON_EVAL_FIELD",
+      "source": "telo-analyzer",
+      "message": "Self.Flow (StepFieldApp.Flow)/flow: CEL at 'steps[0].then[0].name' is never evaluated — the field is read as written. Write a literal in place of the !cel tag.",
+      "data": {
+        "resource": {
+          "kind": "Self.Flow",
+          "name": "flow"
+        },
+        "filePath": "telo.yaml",
+        "path": "steps[0].then[0].name",
+        "quotedPlace": [
+          {
+            "before": "Self.Flow (StepFieldApp.Flow)/flow: CEL at '",
+            "after": "' is never evaluated — the field is read as written. Write a literal in place of the !cel tag.",
+            "place": "steps[0].then[0].name",
+            "from": 0,
+            "path": "steps[0].then[0].name",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 28,
+          "character": 19
+        },
+        "end": {
+          "line": 28,
+          "character": 28
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [CEL_IN_NON_EVAL_FIELD] Telo.Application/StepFieldApp: CEL at 'targets[0].name' is never evaluated — the field is read as written. Write a literal in place of the !cel tag.\n  [CEL_IN_NON_EVAL_FIELD] Self.Flow (StepFieldApp.Flow)/flow: CEL at 'steps[0].then[0].name' is never evaluated — the field is read as written. Write a literal in place of the !cel tag."
+}

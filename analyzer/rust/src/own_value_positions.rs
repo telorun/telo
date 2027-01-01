@@ -124,6 +124,8 @@ mod tests {
             context: None,
             inline: false,
             inputs: inputs.map(str::to_string),
+            uses: Default::default(),
+            selector_default: crate::reach_sites::EnclosingDefault::Absent,
             steps: Vec::new(),
             scopes: Vec::new(),
             schema_from: Vec::new(),

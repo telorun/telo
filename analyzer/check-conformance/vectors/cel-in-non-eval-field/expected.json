@@ -1,0 +1,233 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "CEL_IN_NON_EVAL_FIELD",
+      "source": "telo-analyzer",
+      "message": "Self.Looping (LiteralFieldApp.Looping)/looping: CEL at 'b' is never evaluated — the field has no x-telo-eval / x-telo-context annotation, so its value is read as a literal. Annotate the field as a CEL slot or remove the !cel tag.",
+      "data": {
+        "resource": {
+          "kind": "Self.Looping",
+          "name": "looping"
+        },
+        "filePath": "telo.yaml",
+        "path": "b",
+        "quotedPlace": [
+          {
+            "before": "Self.Looping (LiteralFieldApp.Looping)/looping: CEL at '",
+            "after": "' is never evaluated — the field has no x-telo-eval / x-telo-context annotation, so its value is read as a literal. Annotate the field as a CEL slot or remove the !cel tag.",
+            "place": "b",
+            "from": 0,
+            "path": "b",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 53,
+          "character": 8
+        },
+        "end": {
+          "line": 53,
+          "character": 11
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "CEL_IN_NON_EVAL_FIELD",
+      "source": "telo-analyzer",
+      "message": "Self.Board (LiteralFieldApp.Board)/board: CEL at 'labels[\"first.label\"].order' is never evaluated — the field has no x-telo-eval / x-telo-context annotation, so its value is read as a literal. Annotate the field as a CEL slot or remove the !interpolate tag.",
+      "data": {
+        "resource": {
+          "kind": "Self.Board",
+          "name": "board"
+        },
+        "filePath": "telo.yaml",
+        "path": "labels[\"first.label\"].order",
+        "quotedPlace": [
+          {
+            "before": "Self.Board (LiteralFieldApp.Board)/board: CEL at '",
+            "after": "' is never evaluated — the field has no x-telo-eval / x-telo-context annotation, so its value is read as a literal. Annotate the field as a CEL slot or remove the !interpolate tag.",
+            "place": "labels[\"first.label\"].order",
+            "from": 0,
+            "path": "labels[\"first.label\"].order",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 33,
+          "character": 24
+        },
+        "end": {
+          "line": 33,
+          "character": 34
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "CEL_IN_NON_EVAL_FIELD",
+      "source": "telo-analyzer",
+      "message": "Telo.Application/LiteralFieldApp: CEL at 'lang' is never evaluated — the field is read as written. Write a literal in place of the !cel tag.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Application",
+          "name": "LiteralFieldApp"
+        },
+        "filePath": "telo.yaml",
+        "path": "lang",
+        "quotedPlace": [
+          {
+            "before": "Telo.Application/LiteralFieldApp: CEL at '",
+            "after": "' is never evaluated — the field is read as written. Write a literal in place of the !cel tag.",
+            "place": "lang",
+            "from": 0,
+            "path": "lang",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 2,
+          "character": 11
+        },
+        "end": {
+          "line": 2,
+          "character": 17
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "CEL_IN_NON_EVAL_FIELD",
+      "source": "telo-analyzer",
+      "message": "Telo.Value/read: CEL at 'metadata.description' is never evaluated — the field is read as written. Write a literal in place of the !cel tag.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Value",
+          "name": "read"
+        },
+        "filePath": "telo.yaml",
+        "path": "metadata.description",
+        "quotedPlace": [
+          {
+            "before": "Telo.Value/read: CEL at '",
+            "after": "' is never evaluated — the field is read as written. Write a literal in place of the !cel tag.",
+            "place": "metadata.description",
+            "from": 0,
+            "path": "metadata.description",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 36,
+          "character": 42
+        },
+        "end": {
+          "line": 36,
+          "character": 54
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "CEL_IN_NON_EVAL_FIELD",
+      "source": "telo-analyzer",
+      "message": "Self.Board (LiteralFieldApp.Board)/board: '!sql' at 'shown' is never evaluated — the field is delegated, and whoever evaluates it evaluates one expression. Write '!cel' or '!interpolate'.",
+      "data": {
+        "resource": {
+          "kind": "Self.Board",
+          "name": "board"
+        },
+        "filePath": "telo.yaml",
+        "path": "shown",
+        "quotedPlace": [
+          {
+            "before": "Self.Board (LiteralFieldApp.Board)/board: '!sql' at '",
+            "after": "' is never evaluated — the field is delegated, and whoever evaluates it evaluates one expression. Write '!cel' or '!interpolate'.",
+            "place": "shown",
+            "from": 0,
+            "path": "shown",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 29,
+          "character": 12
+        },
+        "end": {
+          "line": 29,
+          "character": 29
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "CEL_IN_NON_EVAL_FIELD",
+      "source": "telo-analyzer",
+      "message": "Self.Board (LiteralFieldApp.Board)/board: CEL at 'size' is never evaluated — the field has no x-telo-eval / x-telo-context annotation, so its value is read as a literal. Annotate the field as a CEL slot or remove the !cel tag.",
+      "data": {
+        "resource": {
+          "kind": "Self.Board",
+          "name": "board"
+        },
+        "filePath": "telo.yaml",
+        "path": "size",
+        "quotedPlace": [
+          {
+            "before": "Self.Board (LiteralFieldApp.Board)/board: CEL at '",
+            "after": "' is never evaluated — the field has no x-telo-eval / x-telo-context annotation, so its value is read as a literal. Annotate the field as a CEL slot or remove the !cel tag.",
+            "place": "size",
+            "from": 0,
+            "path": "size",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 26,
+          "character": 11
+        },
+        "end": {
+          "line": 26,
+          "character": 18
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_IN_PLACE_CYCLE",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition 'Looping': its schema comes back to where it started without descending into the value — '$defs/D/oneOf/0' of schema refers to schema at '$defs/D' — so validating any value against it never ends. A schema may refer back to itself only beneath 'properties', 'patternProperties', 'additionalProperties', 'items', 'additionalItems', 'prefixItems' or 'contains'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Looping"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema"
+      },
+      "range": {
+        "start": {
+          "line": 46,
+          "character": 2
+        },
+        "end": {
+          "line": 50,
+          "character": 0
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [CEL_IN_NON_EVAL_FIELD] Telo.Application/LiteralFieldApp: CEL at 'lang' is never evaluated — the field is read as written. Write a literal in place of the !cel tag.\n  [CEL_IN_NON_EVAL_FIELD] Self.Board (LiteralFieldApp.Board)/board: CEL at 'size' is never evaluated — the field has no x-telo-eval / x-telo-context annotation, so its value is read as a literal. Annotate the field as a CEL slot or remove the !cel tag.\n  [CEL_IN_NON_EVAL_FIELD] Self.Board (LiteralFieldApp.Board)/board: '!sql' at 'shown' is never evaluated — the field is delegated, and whoever evaluates it evaluates one expression. Write '!cel' or '!interpolate'.\n  [CEL_IN_NON_EVAL_FIELD] Self.Board (LiteralFieldApp.Board)/board: CEL at 'labels[\"first.label\"].order' is never evaluated — the field has no x-telo-eval / x-telo-context annotation, so its value is read as a literal. Annotate the field as a CEL slot or remove the !interpolate tag.\n  [CEL_IN_NON_EVAL_FIELD] Telo.Value/read: CEL at 'metadata.description' is never evaluated — the field is read as written. Write a literal in place of the !cel tag.\n  [SCHEMA_IN_PLACE_CYCLE] Telo.Definition 'Looping': its schema comes back to where it started without descending into the value — '$defs/D/oneOf/0' of schema refers to schema at '$defs/D' — so validating any value against it never ends. A schema may refer back to itself only beneath 'properties', 'patternProperties', 'additionalProperties', 'items', 'additionalItems', 'prefixItems' or 'contains'.\n  [CEL_IN_NON_EVAL_FIELD] Self.Looping (LiteralFieldApp.Looping)/looping: CEL at 'b' is never evaluated — the field has no x-telo-eval / x-telo-context annotation, so its value is read as a literal. Annotate the field as a CEL slot or remove the !cel tag."
+}
