@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0 - 2026-12-31
+### Added
+* The console gains a ready dashboard of the application, and the library exports it with its figures.
+  - A `/dashboard` page shows calls, failed share, latency, memory and processor time, for the last 60 minutes.
+  - The library exports the `dashboards` catalog and the `operations` and `processes` datasets.
+
 ## 0.9.0 - 2026-12-29
 ### Added
 * Its screens and docs write page nodes as `ui` kinds (`Ui.Value`, `Ui.QueryView`, `Ui.NavigationPage`), so they need the `ui` release that declares them.

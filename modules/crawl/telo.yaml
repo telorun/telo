@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: Crawl
-  version: 0.7.0
+  version: 0.8.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Data, Transport]
@@ -11,7 +11,7 @@ metadata:
     robots.txt and per-host delays across workers, skips unchanged pages, reads
     typed fields out of HTML, JSON, XML or any other format, script-built pages
     included, and hands each page or file to your own processing step.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.152.0" }
 lang: en
 restrictions:
   - requires: { telo: ">=0.147.0" }
@@ -21,7 +21,7 @@ restrictions:
       A crawler's and a site's per-occasion conditions and dead-letter inputs are fields an older
       runtime refuses when the resource is created, and an older runtime hands the fields beside
       them to the controller unevaluated.
-  - requires: { telo: ">=unreleased" }
+  - requires: { telo: ">=0.152.0" }
     reason: A saved site's conditions are held to a cost budget the runtime's SDK provides, which an older one lacks, so the controllers would not load.
 imports:
   Queue: ../queue

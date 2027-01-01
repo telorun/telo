@@ -1,4 +1,0 @@
-units:
-  modules/dashboard-postgres: Added
-body: "New module: `DashboardPostgres.Store` keeps the dashboards users save, with every
-  version, in two tables of a PostgreSQL database."

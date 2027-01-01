@@ -1,6 +1,0 @@
-units:
-  modules/ai-chat: Added
-  modules/broadcast-postgres: Added
-  modules/crud: Added
-body: "Breaking: this version needs the telo release it ships with, because the modules
-  it imports do; upgrade telo before upgrading this module."

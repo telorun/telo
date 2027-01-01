@@ -1,4 +1,0 @@
-units:
-  modules/semantic-layer-metrics: Added
-body: "New module: `SemanticLayerMetrics.Dataset` and `ExpressionMeasure` answer figures
-  over metrics, such as queue depth by minute, for dashboards and alerting rules."

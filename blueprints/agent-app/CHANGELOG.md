@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.0 - 2026-12-31
+### Added
+* The example application declares `metadata.purpose: example`, so a hub search leaves it out unless asked for examples.
+
 ## 0.20.0 - 2026-12-29
 ### Added
 * An app says who may use it with the required `authentication`, conversations belong to their caller, and each message has a bounded cost.

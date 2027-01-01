@@ -46,5 +46,11 @@
     "version": "0.151.1",
     "keyid": "c91bef9fd95e6fc4a53007ba4a8ac66195121fd8445a6613c5e1a38844a87908",
     "payload": "sha256:ba7a4c63aa27b2657a5b58b8a2088b358b135bfa0a9de43a4a98e5d751f95a48"
+  },
+  {
+    "product": "telo",
+    "version": "0.152.2",
+    "keyid": "c91bef9fd95e6fc4a53007ba4a8ac66195121fd8445a6613c5e1a38844a87908",
+    "payload": "sha256:4055e5904522ebc1c15fbc82541a99c31ab7f3bd2b5d943a6366da926419970e"
   }
 ]

@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: AlertRules
-  version: 0.4.1
+  version: 0.4.2
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Observability, Reliability]
@@ -10,11 +10,11 @@ metadata:
     labelled values, such as a metrics query, evaluated once per interval across
     any number of replicas, with pending and firing state that survives restarts,
     no-data and error handling, alert limits and resends to alert managers.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.152.0" }
 restrictions:
   - requires: { telo: ">=0.147.0" }
     reason: The evaluator's next pass runs on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run between passes.
-  - requires: { telo: ">=unreleased" }
+  - requires: { telo: ">=0.152.0" }
     reason: A saved rule's expressions are held to a cost budget the runtime's SDK provides, which an older one lacks, so the controllers would not load.
 # One instance per application, so every import reaches the same kinds and shapes.
 lifecycle: shared

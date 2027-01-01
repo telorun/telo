@@ -1,7 +1,0 @@
-units:
-  blueprints/agent-app: Added
-  blueprints/approval-app: Added
-  blueprints/scheduled-jobs-app: Added
-  blueprints/workflow-app: Added
-body: "The example application declares `metadata.purpose: example`, so a hub search
-  leaves it out unless asked for examples."

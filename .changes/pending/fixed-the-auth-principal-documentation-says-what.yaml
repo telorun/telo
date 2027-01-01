@@ -1,4 +1,0 @@
-units:
-  modules/auth: Fixed
-body: "The `Auth.Principal` documentation says what `acr` states: a verifier whose
-  credential is weaker than a sign-in names that with an absolute URI it owns."

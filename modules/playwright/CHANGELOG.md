@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1 - 2026-12-31
+### Fixed
+* The journal expiry pass no longer logs its warnings under the trace of the request that happened to start it.
+
 ## 0.4.0 - 2026-12-29
 ### Added
 * A page led where its host may not connect fails with the new `ERR_PLAYWRIGHT_EGRESS_DENIED`, which a `retry:` raises at once, as it now does `ERR_PLAYWRIGHT_ORIGIN_REFUSED`.

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.21.0 - 2026-12-31
+### Added
+* A connection can end a read at a time limit, and groups instants stored as text and orders text the same as PostgreSQL.
+
+  - `executeBoundedRead` interrupts a running read at its limit on Node, and on Bun everywhere but macOS.
+  - Instants spelled with `Z`, an offset, no offset or as a date alone compare as instants; other text fails the query.
+  - `renderCodePointCollation` compares text by code point whatever the column's collation.
+
 ## 0.20.3 - 2026-12-29
 ### Fixed
 * An app using SQLite no longer aborts with `Assertion failed: (env) != nullptr` on Alpine and other musl systems when memory is garbage-collected.

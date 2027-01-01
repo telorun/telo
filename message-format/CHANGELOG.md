@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.152.0 - 2026-12-31
+### Added
+* `formatDecimal` and `numberLocaleChain` (`format_decimal`, `number_locale_chain`) round and write a number's magnitude for a caller placing it in its own pattern.
+
 ## 0.151.0 - 2026-12-29
 ### Fixed
 * The published JavaScript holds no comment and is ASCII, so Node keeps it at one byte per character; the CLDR license notice of the built data is `dist/cldr-data.js.LEGAL.txt`.

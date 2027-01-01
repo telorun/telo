@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.152.0 - 2026-12-31
+### Added
+* Breaking: `documentTagFindings` answers every unknown or misplaced tag of a document and replaces `expansionTagMisuse`.
+### Fixed
+* The Rust reader reads a file with `%YAML 1.1` as YAML 1.2 and refuses what it cannot hold as a diagnostic.
+
+  - A file with a `%YAML 1.1` directive is read, where it was refused as an unsupported construct.
+  - An alias inside the value its own anchor names, and more than 400 lists and mappings open at once, are errors at their place, as in Node.
+
 ## 0.151.0 - 2026-12-29
 ### Fixed
 * The published JavaScript holds no comment and is ASCII, so Node keeps it in memory at one byte per character; type declarations keep their documentation.

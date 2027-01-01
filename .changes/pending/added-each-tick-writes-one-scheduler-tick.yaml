@@ -1,4 +1,0 @@
-units:
-  modules/scheduler: Added
-body: Each tick writes one `scheduler.tick` record saying how it ended, at `debug` when
-  it succeeds, and its log lines carry `telo.unit.id`.

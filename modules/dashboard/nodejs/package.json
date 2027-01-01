@@ -1,6 +1,6 @@
 {
   "name": "@telorun/dashboard",
-  "version": "0.1.0",
+  "version": "0.2.2",
   "private": true,
   "description": "Telo dashboard module — the controllers of its kinds, the contract a dashboard store implements and the one entry a dashboard is read through. Never published: it ships inside the module artifact as a pkg:telo/local/js bundle, and other modules reach it through the module's exports.code specifier.",
   "license": "MIT",
