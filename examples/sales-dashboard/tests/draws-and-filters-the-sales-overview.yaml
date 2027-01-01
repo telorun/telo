@@ -51,22 +51,26 @@ steps:
   - name: months
     invoke: *get
     inputs: { url: /api/analytics/dashboards/sales-overview/panels/revenueByMonth/rows }
+  # Last year is always complete; on 1 January this year holds a few orders and not every region.
   - name: regions
     invoke: *get
-    inputs: { url: /api/analytics/dashboards/sales-overview/panels/revenueByRegion/rows }
+    inputs: { url: !interpolate "/api/analytics/dashboards/sales-overview/panels/revenueByRegion/rows?parameters.from=${{ clock.now.getFullYear() - 1 }}-01-01T00:00:00Z&parameters.to=${{ clock.now.getFullYear() }}-01-01T00:00:00Z" }
+  - name: revenueLastYear
+    invoke: *get
+    inputs: { url: !interpolate "/api/analytics/dashboards/sales-overview/panels/revenue/rows?parameters.from=${{ clock.now.getFullYear() - 1 }}-01-01T00:00:00Z&parameters.to=${{ clock.now.getFullYear() }}-01-01T00:00:00Z" }
   - name: latest
     invoke: *get
     inputs: { url: /api/analytics/dashboards/sales-overview/panels/latestOrders/rows }
   # Pressing "North" writes `region=North`: the other panels narrow, the one pressed keeps every bar.
   - name: regionsAfterPress
     invoke: *get
-    inputs: { url: "/api/analytics/dashboards/sales-overview/panels/revenueByRegion/rows?parameters.region=North" }
+    inputs: { url: !interpolate "/api/analytics/dashboards/sales-overview/panels/revenueByRegion/rows?parameters.region=North&parameters.from=${{ clock.now.getFullYear() - 1 }}-01-01T00:00:00Z&parameters.to=${{ clock.now.getFullYear() }}-01-01T00:00:00Z" }
   - name: latestAfterPress
     invoke: *get
-    inputs: { url: "/api/analytics/dashboards/sales-overview/panels/latestOrders/rows?parameters.region=North" }
+    inputs: { url: !interpolate "/api/analytics/dashboards/sales-overview/panels/latestOrders/rows?parameters.region=North&parameters.from=${{ clock.now.getFullYear() - 1 }}-01-01T00:00:00Z&parameters.to=${{ clock.now.getFullYear() }}-01-01T00:00:00Z" }
   - name: revenueAfterPress
     invoke: *get
-    inputs: { url: "/api/analytics/dashboards/sales-overview/panels/revenue/rows?parameters.region=North" }
+    inputs: { url: !interpolate "/api/analytics/dashboards/sales-overview/panels/revenue/rows?parameters.region=North&parameters.from=${{ clock.now.getFullYear() - 1 }}-01-01T00:00:00Z&parameters.to=${{ clock.now.getFullYear() }}-01-01T00:00:00Z" }
   - name: order
     invoke: *get
     inputs: { url: !interpolate "/api/orders/${{ steps.latest.result.body.rows[0].orderId }}" }
@@ -83,7 +87,7 @@ steps:
         regions: !cel "steps.regions.result.body.rows.map(r, r.region)"
         regionsAfterPress: !cel "steps.regionsAfterPress.result.body.rows.map(r, r.region)"
         latestAfterPress: !cel "steps.latestAfterPress.result.body.rows.map(r, r.region == 'North')"
-        narrowed: !cel "steps.revenueAfterPress.result.body.rows[0].revenue < steps.revenue.result.body.rows[0].revenue"
+        narrowed: !cel "steps.revenueAfterPress.result.body.rows[0].revenue < steps.revenueLastYear.result.body.rows[0].revenue"
         order: !cel "steps.order.result.body.region == steps.latest.result.body.rows[0].region"
       expected:
         dashboards: [north, sales-overview]
