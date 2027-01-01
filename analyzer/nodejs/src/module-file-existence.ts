@@ -21,8 +21,9 @@ import { printedKindOf } from "./kind-spelling.js";
  * filesystem-path import (`source: ./chat`) or an `http(s)://` import,
  * transitively.
  *
- * A registry import is skipped: its files were verified when it was published,
- * and its assets layer is fetched lazily, so asking the disk would be wrong. A
+ * A module read from a registry — an import, or the entry itself — is skipped:
+ * its files were verified when it was published, and its assets layer is fetched
+ * lazily, so asking the disk holding its cached manifest would be wrong. A
  * path import is never published on its own — this is the only point at which
  * anything checks its files before a resource embedding one is created. A module
  * read over HTTP has no publish step either, so its files are asked of its
@@ -40,16 +41,18 @@ export async function collectLocalModuleFileDiagnostics(
   let contained: readonly string[] | undefined;
   const containedEntries = () => (contained ??= declaredContainedEntries(modules.values()));
   for (let next = queue.shift(); next; next = queue.shift()) {
-    const remote = httpManifestUrl(next.owner.requestedUrl);
-    out.push(
-      ...(await collectModuleFileDiagnostics(
-        next,
-        // The request as written, so a pinned URL reaches its cached copy by its pin.
-        sourceFor(remote !== undefined ? next.owner.requestedUrl : next.owner.source),
-        remote ?? next.owner.source,
-        containedEntries,
-      )),
-    );
+    if (!isOciRef(next.owner.requestedUrl)) {
+      const remote = httpManifestUrl(next.owner.requestedUrl);
+      out.push(
+        ...(await collectModuleFileDiagnostics(
+          next,
+          // The request as written, so a pinned URL reaches its cached copy by its pin.
+          sourceFor(remote !== undefined ? next.owner.requestedUrl : next.owner.source),
+          remote ?? next.owner.source,
+          containedEntries,
+        )),
+      );
+    }
     for (const file of [next.owner, ...next.partials]) {
       for (const edge of importEdges.get(file.source)?.values() ?? []) {
         if (seen.has(edge.targetSource)) continue;
