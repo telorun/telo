@@ -1,0 +1,4 @@
+units:
+  cli: Fixed
+body: The desktop host's D-Bus library is updated to zbus 5.19.3, which fixes a deadlock
+  that could stop a D-Bus service from answering calls (`RUSTSEC-2026-0752`).
