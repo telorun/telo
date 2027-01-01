@@ -2,7 +2,7 @@
 
 ## What you'll see
 
-A report console declared in one manifest, with no hand-written frontend, served in English or Polish by the browser's language. A sign-in gate offers **Connect Google**; once connected, a form picks a timesheet and an upload folder from a searchable Drive listing, a period with presets, the sheet's projects, columns and output options. The answer is drawn as a heading with a plural count, notices and danger boxes, and a list of files whose rows offer **Draft e-mail** and **Upload**. A second page lists a sheet's projects as a table with a confirmed **Remind** on every row. The backend is a set of stub routes over fixture data, so it needs no Google account and no timesheet service.
+A report console declared in one manifest, with no hand-written frontend, served in English or Polish by the browser's language. A sign-in gate offers **Connect Google**; once connected, a form picks a timesheet and an upload folder from a searchable Drive listing, a period with presets, the sheet's projects, columns and output options. The answer is drawn as a heading with a plural count, notices and danger cards, and a list of files whose rows offer **Draft e-mail** and **Upload**. A second page lists a sheet's projects as a table with a confirmed **Remind** on every row. The backend is a set of stub routes over fixture data, so it needs no Google account and no timesheet service.
 
 ## Run it
 
@@ -40,7 +40,7 @@ Follow one report. The **sign-in gate** is a `Ui.QueryView` over `/api/auth` tha
 - the projects are the chosen sheet's: changing the sheet reads them again and keeps only the chosen ones it still has; none chosen means all;
 - the button stays disabled, saying why, until a column is chosen, and a new sheet, period, project choice or columns clear the last answer.
 
-The route answers from fixture functions in `stub-api.yaml`, a `Telo.Value` per route. The **answer** is node trees over `result`: a heading with a plural count, a notice of skipped projects, empty states, danger boxes shown only when they hold something, the merged file and chart when produced, and the files list. Amount and currency columns appear on a billing report only. **Upload** sends the folder chosen at the press and the period the report was generated for, one press at a time; a refusal is drawn from the problem's status and code.
+The route answers from fixture functions in `stub-api.yaml`, a `Telo.Value` per route. The **answer** is node trees over `result`: a heading with a plural count, a notice of skipped projects, empty states, danger cards shown only when they hold something, the merged file and chart when produced, and the files list. Amount and currency columns appear on a billing report only. **Upload** sends the folder chosen at the press and the period the report was generated for, one press at a time; a refusal is drawn from the problem's status and code.
 
 The Drive and the projects are each a `DataModel.Collection`, the record shape and the filters its list route accepts, read through one `Ui.CollectionSource` naming its URL, which both pickers and the projects listing share. The projects page is a `Ui.Listing` over `/api/projects`, filtered by the page address's `sheet`.
 

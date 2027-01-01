@@ -1,0 +1,88 @@
+kind: Telo.Application
+metadata:
+  name: CrudUiAdminDeleteTest
+  version: 1.0.0
+  description: |
+    `CrudUi.Admin.delete` is handed to the admin's listing: omitted, the listing
+    offers no delete, and the effects written run over the deleted `row`, one
+    record of the collection's list shape. A property that shape does not
+    declare is refused at the admin that wrote it.
+imports:
+  CrudUi: ../
+  Crud: ../../crud
+  SQLite: ../../sqlite
+  Ui: ../../ui
+  Probe: ../../ui/tests/__fixtures__/probe
+  Assert: ../../assert
+targets:
+  - !ref main
+  - !ref misread
+---
+kind: SQLite.Table
+metadata: { name: tasksTable }
+table: tasks
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  title: { type: text, nullable: false }
+---
+kind: Telo.JsonSchema
+metadata: { name: NewTask }
+schema:
+  type: object
+  required: [title]
+  additionalProperties: false
+  properties: { title: { type: string, title: Title, minLength: 1 } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Task }
+extends: NewTask
+schema: { type: object, required: [id], properties: { id: { type: integer } } }
+---
+kind: Crud.Collection
+metadata: { name: tasks }
+model: !ref Task
+table: !ref tasksTable
+schemas: { list: !ref Task, create: !ref NewTask, update: !ref NewTask }
+query: { filters: [], sort: [] }
+---
+kind: CrudUi.CollectionSource
+metadata: { name: tasksSource }
+collection: !ref tasks
+basePath: /api/tasks
+---
+kind: CrudUi.Admin
+metadata: { name: kept }
+source: !ref tasksSource
+---
+kind: CrudUi.Admin
+metadata: { name: deleting }
+source: !ref tasksSource
+delete:
+  onSuccess:
+    - kind: Ui.Toast
+      text: { text: "Deleted {$title}", values: { title: !cel "row.title" } }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: kept
+    invoke: { kind: Probe.Read, source: !ref kept }
+  - name: deleting
+    invoke: { kind: Probe.Read, source: !ref deleting }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        kept: !cel "steps.kept.result.node.content.delete"
+        effects: !cel "steps.deleting.result.node.content.delete.onSuccess.map(e, [e.type, e.text.values.title.expression])"
+      expected:
+        kept: false
+        effects: [[toast, row.title]]
+---
+kind: Assert.Manifest
+metadata: { name: misread }
+source: ./__fixtures__/delete-refusals/telo.yaml
+expect:
+  errors:
+    - code: CEL_UNKNOWN_FIELD
+      message: "CrudUi.Admin/misreadDelete: !cel: 'row.priority' is not defined (available: id, title)"

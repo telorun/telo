@@ -563,8 +563,8 @@ kind: Telo.Definition
 metadata:
   name: View
   description: >-
-    Places one dashboard on a page: its charts, figures and notes, each reading its own data
-    and following what is chosen or pressed, which the page's address keeps. Saved
+    Places one dashboard on a page under its title, which titles the page: charts, figures and
+    notes, each reading its own data and following what is chosen or pressed, which the page's address keeps. Saved
     dashboards are shown as they stand when the page is opened.
 extends: Ui.Composite
 controllers: [pkg:telo/local/js?path=./nodejs/dashboard-ui.mjs&local_path=./nodejs/src/index.ts#View]
@@ -855,7 +855,7 @@ resources:
         title: Dashboards
         query: { cursor: { type: string } }
         children:
-          - { kind: Ui.Text, text: Dashboards, style: heading }
+          - { kind: Ui.Text, text: Dashboards, style: title }
           - kind: Ui.QueryView
             query:
               kind: Ui.Query
@@ -903,17 +903,23 @@ resources:
         path: /-/edit
         title: New dashboard
         width: full
-        children: [{ kind: Self.Editor, catalog: !cel "self.catalog", basePath: !cel "self.basePath" }]
+        children:
+          - { kind: Ui.Text, text: New dashboard, style: title }
+          - { kind: Self.Editor, catalog: !cel "self.catalog", basePath: !cel "self.basePath" }
       - kind: Ui.Page
         metadata: { name: editPage }
         path: /-/edit/{dashboard}
         title: Edit a dashboard
         width: full
-        children: [{ kind: Self.Editor, catalog: !cel "self.catalog", basePath: !cel "self.basePath", dashboard: !cel "params.dashboard" }]
+        children:
+          - { kind: Ui.Text, text: Edit a dashboard, style: title }
+          - { kind: Self.Editor, catalog: !cel "self.catalog", basePath: !cel "self.basePath", dashboard: !cel "params.dashboard" }
       - kind: Ui.Page
         metadata: { name: copyPage }
         path: /-/copy/{dashboard}
         title: Copy a dashboard
         width: full
-        children: [{ kind: Self.Editor, catalog: !cel "self.catalog", basePath: !cel "self.basePath", dashboard: !cel "params.dashboard", copy: true }]
+        children:
+          - { kind: Ui.Text, text: Copy a dashboard, style: title }
+          - { kind: Self.Editor, catalog: !cel "self.catalog", basePath: !cel "self.basePath", dashboard: !cel "params.dashboard", copy: true }
 invoke: !ref router

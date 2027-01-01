@@ -1,0 +1,64 @@
+# The pages the look is measured on: an empty one the suite writes its markup
+# into, and a written screen with a page it opens in a dialog.
+kind: Telo.Library
+metadata: { name: UiLookPages, version: 1.0.0, description: The pages the look of a theme is measured on. }
+imports: { Http: ../../../../../http-server, Ui: ../../../../../ui }
+exports: { resources: [router, api] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Totals }
+schema: { type: object, additionalProperties: false, required: [open], properties: { open: { type: integer } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: NewCustomer }
+schema: { type: object, additionalProperties: false, required: [email], properties: { email: { type: string, title: Email } } }
+---
+kind: Ui.PageRouter
+metadata: { name: router }
+pages:
+  - kind: Ui.Page
+    metadata: { name: home }
+    path: /
+    children: [{ kind: Ui.Text, text: ready }]
+  - kind: Ui.Page
+    metadata: { name: screen }
+    path: /screen
+    title: Customers
+    children:
+      - { kind: Ui.Text, text: Customers, style: title }
+      - { kind: Ui.Text, text: Everyone we sell to, style: muted, visible: !cel "true" }
+      - kind: Ui.QueryView
+        query: { kind: Ui.Query, model: !ref Totals, url: { path: /api/totals } }
+        content:
+          - kind: Ui.Card
+            children:
+              - { kind: Ui.Text, text: Open deals, style: muted }
+              - { kind: Ui.Value, value: !cel "data.open", style: stat }
+      - { kind: Ui.Link, text: New customer, to: { kind: Ui.OpenPage, page: !ref newCustomer } }
+  - kind: Ui.Page
+    metadata: { name: newCustomer }
+    path: /screen/new
+    title: New customer
+    children:
+      - { kind: Ui.Text, text: New customer, style: title }
+      - { kind: Ui.Text, text: They can be changed later, style: muted }
+      - { kind: Ui.Text, text: Name and email }
+      - { kind: Ui.Text, text: Billing, style: heading }
+      - { kind: Ui.Text, text: Where invoices are sent }
+      - kind: Ui.Form
+        model: !ref NewCustomer
+        onSubmit: { mutation: { kind: Ui.Mutation, inputModel: !ref NewCustomer, url: /api/customers }, inputs: { email: !cel "values.email" }, label: Create }
+---
+kind: Http.Api
+metadata: { name: api }
+routes:
+  - request: { path: /totals, method: GET }
+    handler:
+      kind: Telo.Value
+      outputType: !ref Totals
+      value: { open: 12 }
+    returns:
+      - status: 200
+        content:
+          application/json:
+            body: !cel "result"

@@ -270,4 +270,5 @@ metadata: { name: filtersScreen }
 path: /filters
 title: Filters
 children:
+  - { kind: Ui.Text, text: Filters, style: title }
   - !ref filtersPage

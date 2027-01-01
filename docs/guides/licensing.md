@@ -1,62 +1,54 @@
 ---
-description: "Telo's licences in plain terms — what is free, what you can build and sell on it, what needs a commercial licence, and which parts are MIT."
+description: "Telo is MIT licensed: build, sell, host, modify and embed it freely. The optional hosted platform is source-available under its own licence."
 ---
 
 # Licensing
 
-Telo is free to use, including for commercial work. Almost all of it is MIT:
-the runtime, the command-line tool, the editor tooling, the SDK, the standard
-library, the documentation and the website. One thing is reserved: you may not
-sell Telo's hosted platform — the control plane, the agent, Studio and the
-authoring agent, which live in the separate
-[`telorun/platform`](https://github.com/telorun/platform) repository — as a service. This page says what that means in plain terms. It is a summary, not legal advice; the licence texts decide.
+Telo is open source under the [MIT License](../../LICENSE). You can use it,
+change it, embed it and sell what you build with it. This page is a summary,
+not legal advice; the licence texts decide.
 
-## What is free
+## Telo runtime
 
-Everything Telo ships is free of charge to download, read, run, modify
-and distribute, commercial use included. The software comes with no warranty.
+Everything you need to write, check and run an application is MIT:
 
-## What you can do
+- the runtime and the expression engine
+- the `telo` command-line tool
+- the standard library, and the SDK for writing your own modules
+- the editor tooling, including the VS Code extension
+- the debug UI and its wire format
+- the documentation, the website, the examples and the starters
 
-- Build an application on Telo and sell it, or run it inside your own company.
-- Host it yourself, on your own servers or in your own cloud account.
-- Modify the runtime, the command-line tool and the editor tooling, and ship your changes or your own product built on them.
-- Charge your customers for your product, including when it runs on Telo.
+With it you can:
 
-## What you cannot do without a commercial licence
+- build an application and sell it, or run it inside your own company
+- host it anywhere, for yourself or for your customers
+- modify any part of it and ship your changes, or a product built on them
 
-You may not offer the **control plane, the agent, Studio or the authoring agent** to other people
-as a managed service — a hosted Telo platform, "Telo as a service", or a
-backend-as-a-service whose main value to the customer is the functionality of
-those components. If you want to do that, contact CodeNet Sp. z o.o. for a
-commercial licence (below).
+MIT asks one thing: keep the copyright and licence notice with copies of
+Telo's code. The software comes with no warranty.
 
-This restriction is about reselling that platform. It does not apply to the
-runtime, the command-line tool or the editor tooling, which are MIT, nor to an
-application you build that happens to run on Telo.
+Your application's own files are yours. Nothing in the runtime depends on the
+platform below, so you can build and run applications without it.
 
-## Two licences, and why that matters
+Releases published before the runtime became MIT keep the licence they were
+published under.
 
-| Licence | Covers | Why it matters to you |
-| --- | --- | --- |
-| **MIT** | The runtime that loads, checks and runs your application, the command-line tool, the editor tooling (the VS Code extension included), the debug wire format and debug UI, the standard-library modules you build with, the SDK for writing your own modules, the expression engine, the documentation, the website, the examples and the starters: everything else Telo ships | Anything you write against these, and anything you build on or embed from them, is entirely yours. MIT places almost no conditions on it. |
-| **Sustainable Use** ("fair-code") | The hosted platform: the control plane, the agent and the local stack built from them, Studio and the authoring agent | The source is public and free to use, but the resale restriction above applies. |
+## Telo platform
 
-"Fair-code" and "source-available" mean the same here: you can read and use the
-code, but the resale restriction means the Sustainable Use part is not "open
-source" in the strict sense. Releases published before the runtime became MIT
-keep the licence they were published under.
+The platform is a separate, optional set of programs for hosting Telo
+applications: the control plane, the agent and the local stack built from
+them, Studio and the authoring agent. It lives in
+[`telorun/platform`](https://github.com/telorun/platform) under the
+[Sustainable Use License](https://github.com/telorun/platform/blob/main/LICENSE).
+The source is public ("fair-code"), though not open source in the strict
+sense.
 
-Your application's own files stay in your repository and are yours. The
-platform's programs depend on Telo, never the reverse: nothing MIT depends on
-a Sustainable Use program. Every Telo package carries its
-own licence text, and so does the platform.
+You can run it free of charge, modify it, and host your own commercial
+products on it. You may not offer the platform itself to others as a managed
+service, such as a hosted "Telo as a service", without a commercial licence.
+Applications you build are not affected.
 
-## Contact
-
-Commercial licensing, managed-hosting exemptions and enterprise inquiries:
+For a commercial licence or an enterprise inquiry, write to
 [contact@codenet.pl](mailto:contact@codenet.pl). The copyright holder is
 CodeNet Sp. z o.o.
-
-The licence texts are the [MIT License](../../LICENSE) and the
-[Sustainable Use License](https://github.com/telorun/platform/blob/main/LICENSE).

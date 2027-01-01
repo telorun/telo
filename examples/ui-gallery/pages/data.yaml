@@ -238,4 +238,5 @@ metadata: { name: dataScreen }
 path: /data
 title: Data
 children:
+  - { kind: Ui.Text, text: Data, style: title }
   - !ref dataPage

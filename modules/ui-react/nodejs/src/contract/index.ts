@@ -4,7 +4,7 @@
  * the control set of `ui_react_controls-7` with each control's props, parts,
  * states and behaviour vectors, and the scenes that draw every part — and the
  * interpreter that runs the vectors and the scenes in a DOM window — the layout
- * contract `ui_react_layouts-2` with its built-ins' parts and their vectors —
+ * contract `ui_react_layouts-3` with its built-ins' parts and their vectors —
  * and how a design token is spelled as the custom property the page sets.
  */
 import controlsData from "./controls.json" with { type: "json" };

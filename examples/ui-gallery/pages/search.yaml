@@ -15,6 +15,7 @@ metadata: { name: searchScreen }
 path: /search
 title: Search posts
 children:
+  - { kind: Ui.Text, text: Search posts, style: title }
   - &searchBox
     kind: Ui.Filters
     source: !ref postsSource
@@ -38,6 +39,7 @@ metadata: { name: searchBesideScreen }
 path: /search-beside
 title: Posts beside their filters
 children:
+  - { kind: Ui.Text, text: Posts beside their filters, style: title }
   - &searchBeside
     kind: Ui.Filters
     source: !ref postsSource
@@ -59,6 +61,7 @@ metadata: { name: searchReleasesScreen }
 path: /search-releases
 title: Release posts
 children:
+  - { kind: Ui.Text, text: Release posts, style: title }
   - &searchDefault
     kind: Ui.Filters
     source: !ref postsSource

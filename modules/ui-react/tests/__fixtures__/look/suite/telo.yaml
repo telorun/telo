@@ -1,0 +1,471 @@
+# What the look draws, measured in a real browser over the served sheets: the
+# spacing rules, the close button of a surface, the rows that scroll, equal
+# cards, header baselines and what a brand's accent recolours. `check` takes the
+# address of an application mounting one theme at `/` and, under an accent-only
+# brand, at `/brand`, each serving the pages of `../pages` with its API at `/api`.
+kind: Telo.Library
+metadata: { name: UiLookSuite, version: 1.0.0, description: The look of a theme, measured in a real browser. }
+imports: { Pw: ../../../../../playwright-local, Assert: ../../../../../assert }
+exports: { resources: [check] }
+---
+kind: Pw.Host
+metadata: { name: browser }
+engine: chromium
+executable: chrome
+---
+kind: Telo.Sequence
+metadata: { name: check }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [url], properties: { url: { type: string } } }
+with:
+  - { kind: Pw.Session, metadata: { name: tab }, host: !ref browser, viewport: { width: 1280, height: 800 } }
+steps:
+  - name: spacingOpen
+    invoke: { kind: Pw.Navigate, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", url: !cel "inputs.url + '/'" }
+  - name: spacingReady
+    invoke: { kind: Pw.WaitFor, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", text: ready }
+  - name: install
+    invoke: { kind: Pw.Evaluate, host: !ref browser }
+    inputs:
+      session: !cel "resources.tab.status.session"
+      function: |-
+        async () => {
+        const host = document.createElement("div");
+        host.style.width = "800px";
+        document.body.append(host);
+        const still = document.createElement("style");
+        still.textContent = "* { transition: none !important; animation: none !important; }";
+        document.head.append(still);
+        const part = (name, inner = "", attributes = "") => `<div data-telo-part="${name}" ${attributes}>${inner}</div>`;
+        const text = (tag, id, style, more = "") => `<${tag} data-telo-part="text" ${style ? `data-style="${style}"` : ""} id="${id}" ${more}>${id}</${tag}>`;
+        const p = (id, style) => text("p", id, style);
+        const h1 = (id) => text("h1", id, "title");
+        const h2 = (id) => text("h2", id, "heading");
+        const muted = (id) => p(id, "muted");
+        const stat = (id) => p(id, "stat");
+        const badge = (id) => `<span data-telo-part="badge" id="${id}">${id}</span>`;
+        const button = (id, more = "") => `<button data-telo-part="button" data-size="md" id="${id}" ${more}>${id}</button>`;
+        /* What a node's `visible` draws around it: a wrapper with no box, hidden with what it holds. */
+        const shown = (html) => `<div style="display: contents">${html}</div>`;
+        const hidden = (html) => `<div hidden style="display: none">${html}</div>`;
+        const fragment = (html) => part("fragment", html);
+        const element = (id) => host.querySelector("#" + id);
+        const at = (id) => element(id).getBoundingClientRect();
+        const gap = (a, b) => Math.round(at(b).top - at(a).bottom);
+        const inner = (outer, id) => Math.round(at(id).top - at(outer).top - parseFloat(getComputedStyle(element(outer)).paddingTop) - parseFloat(getComputedStyle(element(outer)).borderTopWidth));
+        const after = (outer, id) => Math.round(at(outer).bottom - at(id).bottom - parseFloat(getComputedStyle(element(outer)).paddingBottom) - parseFloat(getComputedStyle(element(outer)).borderBottomWidth));
+        const measure = (html, read) => {
+          host.innerHTML = html;
+          return read();
+        };
+
+        window.look = { host, part, text, p, h1, h2, muted, stat, badge, button, shown, hidden, fragment, element, at, gap, inner, after, measure };
+        }
+  - name: spacing
+    invoke: { kind: Pw.Evaluate, host: !ref browser }
+    inputs:
+      session: !cel "resources.tab.status.session"
+      function: |-
+        async () => {
+        const { host, part, text, p, h1, h2, muted, stat, badge, button, shown, hidden, fragment, element, at, gap, inner, after, measure } = window.look;
+        const container = (name, html, more = "") => part(name, html, `id="c" ${more}`);
+        const between = (html, ...ids) => measure(html, () => ids.slice(1).map((id, index) => gap(ids[index], id)));
+        const around = (name, more = "") => between(container(name, p("a") + h2("b") + p("d"), more), "a", "b", "d");
+        return {
+          headingInAPage: around("page"),
+          headingInAStack: around("stack"),
+          headingInACard: around("card"),
+          headingInABox: around("box"),
+          headingInASurfaceBody: between(part("surface-body", shown(p("a") + h2("b") + p("d"))), "a", "b", "d"),
+          headingInAQuery: between(part("query", shown(p("a") + h2("b") + p("d"))), "a", "b", "d"),
+          headingInATabPanel: around("tab-panel", 'role="tabpanel"'),
+          headingInCollapsibleContent: around("collapsible-content"),
+          headingInSplitContent: around("split-content"),
+          headingInAForm: around("form"),
+          headingInAColumn: measure(part("columns", part("column", h2("b") + p("d"), 'id="c"')), () => [inner("c", "b")]),
+          headingFirst: measure(container("card", h2("b") + p("d")), () => [inner("c", "b"), gap("b", "d")]),
+          headingFirstAfterHidden: measure(container("page", hidden(p("x")) + h2("b") + p("d")), () => [inner("c", "b"), gap("b", "d")]),
+          headingFirstAfterAPress: measure(container("card", '<a data-telo-part="press"></a>' + h2("b") + p("d")), () => [inner("c", "b")]),
+          headingFirstInAFragment: measure(container("card", fragment(shown(h2("b")) + p("d"))), () => [inner("c", "b")]),
+          headingLast: measure(container("card", p("a") + h2("b")), () => [gap("a", "b"), after("c", "b")]),
+          headingLastBeforeHidden: measure(container("card", p("a") + h2("b") + hidden(p("x"))), () => [gap("a", "b"), after("c", "b")]),
+          headingWrapped: between(container("stack", p("a") + shown(shown(h2("b"))) + p("d")), "a", "b", "d"),
+          headingOfACardFirstInIt: measure(container("page", h2("a") + part("card", h2("b") + p("d"), 'id="inside"')), () => [inner("inside", "b"), gap("b", "d")]),
+          headingUnderALabel: between(container("card", muted("a") + h2("b") + p("d")), "a", "b", "d"),
+          headingUnderALabelInABox: between(container("box", muted("a") + h2("b")), "a", "b"),
+          subtitleOfATitle: between(container("page", h1("a") + muted("b")), "a", "b"),
+          subtitleOfAHeading: between(container("page", p("a") + h2("b") + muted("s") + p("d")), "a", "b", "s", "d"),
+          subtitleOfAHeadingInABox: between(container("box", p("a") + h2("b") + muted("s") + p("d")), "a", "b", "s", "d"),
+          subtitleWithVisible: between(container("page", h1("a") + shown(muted("b")) + p("d")), "a", "b"),
+          subtitleWithVisibleUnderAHeading: between(container("page", p("a") + h2("b") + shown(muted("s")) + p("d")), "a", "b", "s", "d"),
+          subtitleOfAWrappedHeading: between(container("page", p("a") + shown(h2("b")) + muted("s") + p("d")), "a", "b", "s", "d"),
+          subtitlePastHidden: between(container("page", h1("a") + hidden(p("x")) + shown(muted("b"))), "a", "b"),
+          subtitleInAFragment: between(container("page", shown(h1("a")) + fragment(hidden(p("x")) + muted("b"))), "a", "b"),
+          labelOfAStat: between(container("card", muted("a") + stat("b")), "a", "b"),
+          noteOfAStat: between(container("card", stat("a") + muted("b")), "a", "b"),
+          labelPastAHiddenStat: between(container("card", muted("a") + hidden(stat("x")) + shown(stat("b"))), "a", "b"),
+          labelPastThreeHidden: between(container("card", muted("a") + hidden(stat("x")) + hidden(stat("y")) + hidden(stat("z")) + shown(stat("b"))), "a", "b"),
+          labelWithVisible: between(container("card", shown(muted("a")) + stat("b")), "a", "b"),
+          statWithVisible: between(container("card", muted("a") + shown(stat("b"))), "a", "b"),
+          noteWithVisiblePastHidden: between(container("card", shown(stat("a")) + hidden(muted("x")) + shown(muted("b"))), "a", "b"),
+          labelInABox: between(container("box", muted("a") + stat("b")), "a", "b"),
+          secondStatIsNoLabelled: between(container("card", muted("a") + stat("b") + shown(stat("d"))), "a", "b", "d"),
+          boxBlocks: between(container("box", p("a") + p("b") + shown(p("d"))), "a", "b", "d"),
+          boxBadges: measure(container("box", p("a") + badge("b") + badge("d")), () => [gap("a", "b"), Math.round(at("d").top - at("b").top)]),
+          boxButton: between(container("box", p("a") + button("b")), "a", "b"),
+          boxButtonPastHidden: between(container("box", p("a") + hidden(p("x")) + button("b")), "a", "b"),
+          boxButtonWithVisible: between(container("box", shown(p("a")) + shown(button("b"))), "a", "b"),
+          boxButtonAfterHeading: between(container("box", p("a") + h2("b") + button("d")), "a", "b", "d"),
+          boxButtonAfterSubtitle: between(container("box", p("a") + h2("b") + shown(muted("s")) + button("d")), "a", "b", "s", "d"),
+          boxButtonFirst: measure(container("box", button("b") + p("d")), () => [inner("c", "b")]),
+          ownWidths: measure(part("page", button("a") + badge("b") + part("stack", button("d") + badge("e")) + button("f", 'data-fill="true"')), () => ({
+            narrow: ["a", "b", "d", "e"].map((id) => at(id).width < 100),
+            filling: at("f").width > 100,
+          })),
+        };
+        }
+  - name: spacingHolds
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.spacing.result.value"
+      expected:
+        headingInAPage: [32, 12]
+        headingInAStack: [32, 12]
+        headingInACard: [32, 12]
+        headingInABox: [32, 12]
+        headingInASurfaceBody: [32, 12]
+        headingInAQuery: [32, 12]
+        headingInATabPanel: [32, 12]
+        headingInCollapsibleContent: [32, 12]
+        headingInSplitContent: [32, 12]
+        headingInAForm: [16, 16]
+        headingInAColumn: [0]
+        headingFirst: [0, 12]
+        headingFirstAfterHidden: [0, 12]
+        headingFirstAfterAPress: [0]
+        headingFirstInAFragment: [0]
+        headingLast: [12, 0]
+        headingLastBeforeHidden: [12, 0]
+        headingWrapped: [32, 12]
+        headingOfACardFirstInIt: [0, 12]
+        headingUnderALabel: [12, 12]
+        headingUnderALabelInABox: [12]
+        subtitleOfATitle: [4]
+        subtitleOfAHeading: [32, 4, 12]
+        subtitleOfAHeadingInABox: [32, 4, 12]
+        subtitleWithVisible: [4]
+        subtitleWithVisibleUnderAHeading: [32, 4, 12]
+        subtitleOfAWrappedHeading: [32, 4, 12]
+        subtitlePastHidden: [4]
+        subtitleInAFragment: [4]
+        labelOfAStat: [4]
+        noteOfAStat: [4]
+        labelPastAHiddenStat: [4]
+        labelPastThreeHidden: [4]
+        labelWithVisible: [4]
+        statWithVisible: [4]
+        noteWithVisiblePastHidden: [4]
+        labelInABox: [4]
+        secondStatIsNoLabelled: [4, 12]
+        boxBlocks: [12, 12]
+        boxBadges: [12, 0]
+        boxButton: [12]
+        boxButtonPastHidden: [12]
+        boxButtonWithVisible: [12]
+        boxButtonAfterHeading: [32, 12]
+        boxButtonAfterSubtitle: [32, 4, 12]
+        boxButtonFirst: [0]
+        ownWidths: {"narrow": [true, true, true, true], "filling": true}
+  - name: surfaces
+    invoke: { kind: Pw.Evaluate, host: !ref browser }
+    inputs:
+      session: !cel "resources.tab.status.session"
+      function: |-
+        async () => {
+        const { host, part, text, p, h1, h2, muted, stat, badge, button, shown, hidden, fragment, element, at, gap, inner, after, measure } = window.look;
+        const close = '<button data-telo-part="surface-close" data-size="md" id="close">x</button>';
+        const surface = (body, head = "") => `<section data-telo-part="surface" data-surface="dialog" style="width: 600px">${head}${part("surface-body", shown(shown(shown(body))))}${close}</section>`;
+        const bar = (start, end = "") => part("bar", part("bar-start", start) + part("bar-center") + part("bar-end", end), 'id="bar"');
+        const covers = () => {
+          const button = at("close");
+          return [...host.querySelectorAll('[data-telo-part="surface"] :is(h1, h2, p, button:not(#close))')].some((each) => {
+            const range = document.createRange();
+            range.selectNodeContents(each);
+            return [...range.getClientRects()].some((r) => r.left < button.right && r.right > button.left && r.top < button.bottom && r.bottom > button.top);
+          });
+        };
+        const atEnd = (id) => (element(id) ? parseFloat(getComputedStyle(element(id)).paddingInlineEnd) : null);
+        const look = (body, head) =>
+          measure(surface(body, head), () => ({
+            close: getComputedStyle(element("close")).position,
+            beside: ["t", "u", "bar"].map(atEnd),
+            covered: covers(),
+          }));
+        const long = "a title long enough to run across the whole width of the surface and under its button, were nothing to make room";
+        const title = (id = "t") => `<h1 data-telo-part="text" data-style="title" id="${id}">${long}</h1>`;
+        const rightToLeft = () => {
+          host.dir = "rtl";
+          const drawn = {
+            titleFirst: look(title() + p("a")),
+            headed: look(p("a"), part("surface-header", `<h2 data-telo-part="surface-title">${long}</h2>`)),
+          };
+          host.removeAttribute("dir");
+          return drawn;
+        };
+        return {
+          rightToLeft: rightToLeft(),
+          titleFirst: look(title() + p("a")),
+          titleWithVisible: look(shown(title()) + p("a")),
+          titleInAFragment: look(fragment(hidden(p("x")) + title()) + p("a")),
+          titleInAQuery: look(part("query", shown(title() + p("a")))),
+          titleInABar: look(bar(title(), button("go")) + p("a")),
+          titleWithVisibleInABar: look(shown(bar(shown(title()))) + p("a")),
+          secondTitle: look(title() + title("u")),
+          textBeforeTitle: look(p("a") + title()),
+          barWithNoTitle: look(bar("", button("go")) + p("a")),
+          cardFirst: look(part("card", title()) + p("a")),
+          hiddenTitle: look(hidden(title()) + p("a")),
+          headed: look(p("a"), part("surface-header", '<h2 data-telo-part="surface-title">Head</h2>')),
+        };
+        }
+  - name: surfacesHolds
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.surfaces.result.value"
+      expected:
+        rightToLeft: {"titleFirst": {"close": "absolute", "beside": [32, null, null], "covered": false}, "headed": {"close": "absolute", "beside": [null, null, null], "covered": false}}
+        titleFirst: {"close": "absolute", "beside": [32, null, null], "covered": false}
+        titleWithVisible: {"close": "absolute", "beside": [32, null, null], "covered": false}
+        titleInAFragment: {"close": "absolute", "beside": [32, null, null], "covered": false}
+        titleInAQuery: {"close": "absolute", "beside": [32, null, null], "covered": false}
+        titleInABar: {"close": "absolute", "beside": [0, null, 32], "covered": false}
+        titleWithVisibleInABar: {"close": "absolute", "beside": [0, null, 32], "covered": false}
+        secondTitle: {"close": "absolute", "beside": [32, 0, null], "covered": false}
+        textBeforeTitle: {"close": "static", "beside": [0, null, null], "covered": false}
+        barWithNoTitle: {"close": "static", "beside": [null, null, 0], "covered": false}
+        cardFirst: {"close": "static", "beside": [0, null, null], "covered": false}
+        hiddenTitle: {"close": "static", "beside": [0, null, null], "covered": false}
+        headed: {"close": "absolute", "beside": [null, null, null], "covered": false}
+  - name: scrolling
+    invoke: { kind: Pw.Evaluate, host: !ref browser }
+    inputs:
+      session: !cel "resources.tab.status.session"
+      function: |-
+        async () => {
+        const { host, part, text, p, h1, h2, muted, stat, badge, button, shown, hidden, fragment, element, at, gap, inner, after, measure } = window.look;
+        const rows = (count, cell) => Array.from({ length: count }, (_, index) => `<tr data-telo-part="table-row"><td data-telo-part="table-cell">${cell} ${index}</td></tr>`).join("");
+        const table = (count, cell = "row") => `<table data-telo-part="table-grid"><tbody>${rows(count, cell)}</tbody></table>`;
+        const long = "x".repeat(400);
+        const sideways = {
+          "tab-list": part("tab-list", Array.from({ length: 30 }, () => '<button data-telo-part="tab" data-state="active">A rather long tab</button>').join(""), 'role="tablist"'),
+          "table-frame": part("table-frame", table(3, long)),
+          "markdown-table-frame": part("markdown-table-frame", `<table data-telo-part="markdown-table"><tr><td data-telo-part="markdown-table-cell">${long}</td></tr></table>`),
+          "markdown-code-pre": `<pre data-telo-part="markdown-code-pre"><code>${long}\nsecond line</code></pre>`,
+          "board-layout": part("board-layout", Array.from({ length: 8 }, () => `<section data-telo-part="board-column">column</section>`).join("")),
+        };
+        const tall = {
+          "table-frame": table(100),
+          "markdown-table-frame": `<table data-telo-part="markdown-table">${rows(100, "row")}</table>`,
+          "markdown-code-pre": "line\n".repeat(200),
+          "board-layout": `<section data-telo-part="board-column">${'<div data-telo-part="board-card">card</div>'.repeat(100)}</section>`,
+        };
+        const framed = (name) => (name === "markdown-code-pre" ? `<pre data-telo-part="${name}" id="f">${tall[name]}</pre>` : part(name, tall[name], 'id="f"'));
+        /* A filled listing in a filling page: what overflows it scrolls in it, so its last row is reached. */
+        const filled = (name) =>
+          measure(part("page", part("list", framed(name), 'data-fill="true" id="c"'), 'data-fill="true" style="height: 300px"'), () => {
+            const list = element("c");
+            const frame = element("f");
+            list.scrollTop = list.scrollHeight;
+            return {
+              clipped: frame.scrollHeight - frame.clientHeight > 1,
+              listScrolls: list.scrollHeight > list.clientHeight,
+              endReached: Math.round(at("f").bottom - at("c").bottom) <= 0,
+            };
+          });
+        return {
+          sideways: Object.fromEntries(
+            Object.entries(sideways).map(([name, html]) => [
+              name,
+              measure(part("stack", html), () => {
+                const row = host.querySelector(`[data-telo-part="${name}"]`);
+                const style = getComputedStyle(row);
+                return { x: style.overflowX, y: style.overflowY, over: Math.max(0, row.scrollHeight - row.clientHeight), wider: row.scrollWidth > row.clientWidth };
+              }),
+            ]),
+          ),
+          filled: Object.fromEntries(Object.keys(tall).map((name) => [name, filled(name)])),
+        };
+        }
+  - name: scrollingHolds
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.scrolling.result.value"
+      expected:
+        sideways: {"tab-list": {"x": "auto", "y": "hidden", "over": 0, "wider": true}, "table-frame": {"x": "auto", "y": "hidden", "over": 0, "wider": true}, "markdown-table-frame": {"x": "auto", "y": "hidden", "over": 0, "wider": true}, "markdown-code-pre": {"x": "auto", "y": "hidden", "over": 0, "wider": true}, "board-layout": {"x": "auto", "y": "hidden", "over": 0, "wider": true}}
+        filled: {"table-frame": {"clipped": false, "listScrolls": true, "endReached": true}, "markdown-table-frame": {"clipped": false, "listScrolls": true, "endReached": true}, "markdown-code-pre": {"clipped": false, "listScrolls": true, "endReached": true}, "board-layout": {"clipped": false, "listScrolls": true, "endReached": true}}
+  - name: layout
+    invoke: { kind: Pw.Evaluate, host: !ref browser }
+    inputs:
+      session: !cel "resources.tab.status.session"
+      function: |-
+        async () => {
+        const { host, part, text, p, h1, h2, muted, stat, badge, button, shown, hidden, fragment, element, at, gap, inner, after, measure } = window.look;
+        const column = (html, id) => part("column", html, `id="${id}"`);
+        const card = (id, lines) => part("card", Array.from({ length: lines }, (_, index) => p(id + index)).join(""), `id="${id}"`);
+        const heights = (...ids) => ids.map((id) => Math.round(at(id).height));
+        const columns = measure(part("columns", column(card("a", 1), "x") + column(card("b", 3), "y") + column(shown(card("d", 2)), "z")), () => heights("a", "b", "d"));
+        const mixed = measure(part("columns", column(card("a", 1), "x") + column(p("m") + p("n"), "y") + column(card("b", 4), "z")), () => ({
+          cards: heights("a", "b"),
+          otherKeepsItsOwn: at("y").height < at("z").height,
+        }));
+        const header = measure(
+          `<table data-telo-part="table-grid"><thead data-telo-part="table-head"><tr><th data-telo-part="table-header-cell" id="plain">Email</th><th data-telo-part="table-header-cell" id="sorted"><button data-telo-part="table-sort" data-size="md" type="button">Company<svg data-telo-part="icon" viewBox="0 0 24 24"></svg></button></th></tr></thead></table>`,
+          () => {
+            const top = (id) => {
+              const walker = document.createTreeWalker(element(id), NodeFilter.SHOW_TEXT);
+              const range = document.createRange();
+              range.selectNodeContents(walker.nextNode());
+              return range.getBoundingClientRect().top;
+            };
+            return Math.round((top("sorted") - top("plain")) * 10) / 10;
+          },
+        );
+        return { equalCards: new Set(columns).size === 1, mixed: { equal: new Set(mixed.cards).size === 1, otherKeepsItsOwn: mixed.otherKeepsItsOwn }, headerTextDrop: header };
+        }
+  - name: layoutHolds
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.layout.result.value"
+      expected:
+        equalCards: true
+        mixed: {"equal": true, "otherKeepsItsOwn": true}
+        headerTextDrop: 0
+  - name: screenOpen
+    invoke: { kind: Pw.Navigate, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", url: !cel "inputs.url + '/screen'" }
+  - name: screenReady
+    invoke: { kind: Pw.WaitFor, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", text: Open deals }
+  - name: screen
+    invoke: { kind: Pw.Evaluate, host: !ref browser }
+    inputs:
+      session: !cel "resources.tab.status.session"
+      function: |-
+        async () => {
+        /* Measured, and the dialog opened next, as they come to rest. */
+        const still = document.createElement("style");
+        still.textContent = "* { transition: none !important; animation: none !important; }";
+        document.head.append(still);
+        const page = document.querySelector('[data-telo-part="page"]');
+        const written = (words) => [...page.querySelectorAll('[data-telo-part="text"], [data-telo-part="value"]')].find((each) => each.textContent === words);
+        const gap = (a, b) => Math.round(b.getBoundingClientRect().top - a.getBoundingClientRect().bottom);
+        return {
+          titles: page.querySelectorAll("h1").length,
+          subtitle: gap(written("Customers"), written("Everyone we sell to")),
+          figureUnderItsLabel: gap(written("Open deals"), written("12")),
+          cardUnderTheSubtitle: gap(written("Everyone we sell to"), page.querySelector('[data-telo-part="card"]')),
+        };
+        }
+  - name: screenHolds
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.screen.result.value"
+      expected: { titles: 1, subtitle: 4, figureUnderItsLabel: 4, cardUnderTheSubtitle: 24 }
+  - name: dialogOpen
+    invoke: { kind: Pw.Click, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", target: "[data-telo-part=link]" }
+  - name: dialogReady
+    invoke: { kind: Pw.WaitFor, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", text: Where invoices are sent }
+  - name: dialog
+    invoke: { kind: Pw.Evaluate, host: !ref browser }
+    inputs:
+      session: !cel "resources.tab.status.session"
+      function: |-
+        async () => {
+        const surface = document.querySelector('[data-surface="dialog"]');
+        const written = (words) => [...surface.querySelectorAll('[data-telo-part="text"]')].find((each) => each.textContent === words);
+        const box = (each) => each.getBoundingClientRect();
+        const gap = (a, b) => Math.round(box(b).top - box(a).bottom);
+        const close = box(surface.querySelector('[data-telo-part="surface-close"]'));
+        const range = document.createRange();
+        range.selectNodeContents(written("New customer"));
+        return {
+          headings: [...surface.querySelectorAll('h1, [data-telo-part="surface-title"]')].map((each) => each.textContent),
+          subtitle: gap(written("New customer"), written("They can be changed later")),
+          aroundTheHeading: [gap(written("Name and email"), written("Billing")), gap(written("Billing"), written("Where invoices are sent"))],
+          underTheFooter: Math.round(box(surface).bottom - parseFloat(getComputedStyle(surface).borderBottomWidth) - box(surface.querySelector('[data-telo-part="form-actions"]')).bottom),
+          titleUnderTheCloseButton: [...range.getClientRects()].some((r) => r.left < close.right && r.right > close.left && r.top < close.bottom && r.bottom > close.top),
+        };
+        }
+  - name: dialogHolds
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.dialog.result.value"
+      expected: { headings: [New customer], subtitle: 4, aroundTheHeading: [32, 12], underTheFooter: 0, titleUnderTheCloseButton: false }
+  - name: brandOpen
+    invoke: { kind: Pw.Navigate, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", url: !cel "inputs.url + '/brand/'" }
+  - name: brandReady
+    invoke: { kind: Pw.WaitFor, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", text: ready }
+  - name: brand
+    invoke: { kind: Pw.Evaluate, host: !ref browser }
+    inputs:
+      session: !cel "resources.tab.status.session"
+      function: |-
+        async () => {
+        const host = document.createElement("div");
+        document.body.append(host);
+        const still = document.createElement("style");
+        still.textContent = "* { transition: none !important; animation: none !important; }";
+        document.head.append(still);
+        const button = (id, more = "") => `<button data-telo-part="button" data-size="md" id="${id}" ${more}>${id}</button>`;
+        const element = (id) => host.querySelector("#" + id);
+        const measure = (html, read) => {
+          host.innerHTML = html;
+          return read();
+        };
+
+        const canvas = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+        /* Which of the three a colour leans to. */
+        const hue = (colour) => {
+          canvas.clearRect(0, 0, 1, 1);
+          canvas.fillStyle = colour.match(/(?:rgba?|color|oklab|oklch)\([^()]*\)/)[0];
+          canvas.fillRect(0, 0, 1, 1);
+          const [r, g, b] = canvas.getImageData(0, 0, 1, 1).data;
+          return g > r && g > b ? "green" : b > r && b > g ? "blue" : "other";
+        };
+        return measure(
+          button("go", 'data-style="accent"') +
+            button("ring") +
+            `<a data-telo-part="nav-item" data-current="page" id="nav">Home</a>` +
+            `<table data-telo-part="table-grid"><tbody><tr data-telo-part="table-row" data-selected="true" id="row"><td data-telo-part="table-cell">row</td></tr></tbody></table>` +
+            `<span id="series" style="color: var(--telo-color-chart-1)">series</span>`,
+          () => {
+            element("ring").focus();
+            return {
+              button: hue(getComputedStyle(element("go")).backgroundColor),
+              currentEntry: hue(getComputedStyle(element("nav")).color),
+              currentEntryFill: hue(getComputedStyle(element("nav")).backgroundColor),
+              selectedRow: hue(getComputedStyle(element("row")).backgroundColor),
+              focusRing: hue(getComputedStyle(element("ring")).boxShadow),
+              chartSeries: hue(getComputedStyle(element("series")).color),
+            };
+          },
+        );
+        }
+  - name: brandHolds
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.brand.result.value"
+      expected:
+        button: "green"
+        currentEntry: "green"
+        currentEntryFill: "green"
+        selectedRow: "green"
+        focusRing: "green"
+        chartSeries: "green"

@@ -126,7 +126,7 @@ menu button or a tab bar — with nodes before and after it.
 
 | Field | | |
 | --- | --- | --- |
-| `title` | optional | a `Text`, drawn at the bar's start, such as the application's name |
+| `title` | optional | a `Text`, drawn at the bar's start: the application's name, never a page's title, which a page writes as a node ([one title](surfaces.md#one-title)) |
 | `start` | optional | nodes before the title, such as a logo |
 | `end` | optional | nodes after the navigation, such as a sign-in link or a language switch |
 | `navigation` | required | the tree |

@@ -26,7 +26,7 @@ import { ListLayout } from "./list-layout.js";
 import { TimelineLayout } from "./timeline-layout.js";
 import { TreeLayout } from "./tree-layout.js";
 
-/** The built-in layouts of `ui_react_layouts-2`, by the spec's `type`. */
+/** The built-in layouts of `ui_react_layouts-3`, by the spec's `type`. */
 export const BUILT_IN_LAYOUTS: Readonly<Record<string, ComponentType<LayoutProps>>> = {
   list: ListLayout,
   cards: CardsLayout,

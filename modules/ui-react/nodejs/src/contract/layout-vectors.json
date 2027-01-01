@@ -447,7 +447,7 @@
               "text": [
                 {
                   "of": {
-                    "part": "card",
+                    "part": "card-item",
                     "index": 1
                   },
                   "value": "Review the plan"
@@ -535,7 +535,7 @@
               "firstChild": [
                 {
                   "of": {
-                    "part": "card",
+                    "part": "card-item",
                     "index": 0
                   },
                   "is": {
@@ -547,7 +547,7 @@
               "attributes": [
                 {
                   "of": {
-                    "part": "card",
+                    "part": "card-item",
                     "index": 0
                   },
                   "name": "data-selected",
@@ -555,7 +555,7 @@
                 },
                 {
                   "of": {
-                    "part": "card",
+                    "part": "card-item",
                     "index": 1
                   },
                   "name": "data-selected",

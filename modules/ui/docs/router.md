@@ -143,6 +143,7 @@ resources:
         path: /profile
         title: Profile
         children:
+          - { kind: Ui.Text, text: Profile, style: title }
           - { kind: Ui.Link, text: Members, to: { kind: Ui.Navigate, href: { path: !ref members } } }
       - kind: Ui.Page
         metadata: { name: members }

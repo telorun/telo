@@ -43,7 +43,7 @@ steps:
   - name: page
     invoke: { kind: HttpClient.Request, client: !ref browser, url: "/_telo/ui/page?path=/records" }
   - name: nodes
-    value: !cel "steps.page.result.body.children[0].children"
+    value: !cel "steps.page.result.body.children[1].children"
   - name: newPost
     invoke: { kind: HttpClient.Request, client: !ref browser, url: "/_telo/ui/page?path=/records/posts/new" }
 
@@ -59,7 +59,7 @@ steps:
         relation: !cel "steps.nodes.result[2].content.relations.authorId"
         column: !cel "steps.nodes.result[2].content.layout.columns.filter(c, c.value.chain.path[0] == 'authorId').map(c, c.relation)"
         barField: !cel "steps.nodes.result[2].fields.filter(f, f.property == 'authorId').map(f, [f.operator, f.values, f.options == steps.nodes.result[2].content.relations.authorId])"
-        picker: !cel "steps.newPost.result.body.children[0].fields.filter(f, f.property == 'authorId').map(f, [f.type, f.options == steps.nodes.result[2].content.relations.authorId])"
+        picker: !cel "steps.newPost.result.body.children[1].fields.filter(f, f.property == 'authorId').map(f, [f.type, f.options == steps.nodes.result[2].content.relations.authorId])"
         layouts: !cel "[2, 6].map(i, cel.bind(l, steps.nodes.result[i].content, [l.basePath, l.layout.type]))"
       expected:
         title: { lang: en, message: [Related records] }

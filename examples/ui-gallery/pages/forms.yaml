@@ -231,4 +231,5 @@ metadata: { name: formsScreen }
 path: /forms
 title: Forms
 children:
+  - { kind: Ui.Text, text: Forms, style: title }
   - !ref formsPage

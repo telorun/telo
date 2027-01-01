@@ -12,6 +12,7 @@ metadata: { name: alertsPage }
 path: /alerts
 title: Alerts
 children:
+  - { kind: Ui.Text, text: Alerts, style: title }
   - !ref alerts
 ```
 

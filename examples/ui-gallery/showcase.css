@@ -2,10 +2,6 @@
    theme and the brand, written against the renderer's part names and state
    attributes alone. */
 
-/* Each section's heading sits clear of what came before it — a first child
-   has nothing before it, so it stays level with its neighbouring columns. */
-h2[data-telo-part="text"]:not(:first-child) { margin-top: 1.5rem; }
-
 /* The demonstration nodes show their part's outline, so a reader sees where a
    box, a stack and a column begin and end. */
 [data-telo-part="box"],

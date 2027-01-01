@@ -130,11 +130,11 @@ steps:
   - name: brandThemeTokens
     invoke: { kind: HttpClient.Request, client: !ref browser, responseType: text }
     inputs:
-      url: !cel "steps.brandApp.result.body.stylesheets[2]"
+      url: !cel "steps.brandApp.result.body.stylesheets[3]"
   - name: brandTokens
     invoke: { kind: HttpClient.Request, client: !ref browser, responseType: text }
     inputs:
-      url: !cel "steps.brandApp.result.body.stylesheets[4]"
+      url: !cel "steps.brandApp.result.body.stylesheets[5]"
 
   - name: overview
     invoke: { kind: HttpClient.Request, client: !ref browser, url: "/_telo/ui/page?path=/" }
@@ -238,12 +238,12 @@ steps:
     invoke: { kind: HttpClient.Request, client: !ref browser, responseType: text }
     inputs:
       url: !cel >-
-        cel.bind(c, steps.components.result.body.children[0].children[2], '/_telo/ui/assets/' + c.module.digest + '/' + c.module.name)
+        cel.bind(c, steps.components.result.body.children[1].children[2], '/_telo/ui/assets/' + c.module.digest + '/' + c.module.name)
   - name: componentStylesheet
     invoke: { kind: HttpClient.Request, client: !ref browser, responseType: text }
     inputs:
       url: !cel >-
-        cel.bind(c, steps.components.result.body.children[0].children[2],
+        cel.bind(c, steps.components.result.body.children[1].children[2],
           '/_telo/ui/assets/' + c.stylesheets[0].digest + '/' + c.stylesheets[0].name)
 
   # The nodes the checks below read, by name.
@@ -257,13 +257,13 @@ steps:
       reader: !cel "steps.conditions.result.body.children[1].children[0]"
       readerFlat: !cel "cel.bind(k, steps.conditions.result.body.children[1].children[0].content[0].children, k[2].children + k[5].children + k[8].children + k[11].children)"
       enablement: !cel "steps.conditions.result.body.children[1].children[4]"
-      data: !cel "steps.data.result.body.children[0].children"
-      tables: !cel "steps.tables.result.body.children[0].children"
-      filters: !cel "steps.filters.result.body.children[0].children"
-      forms: !cel "steps.forms.result.body.children[0].children"
-      actions: !cel "steps.actions.result.body.children[0].children"
-      components: !cel "steps.components.result.body.children[0].children"
-      crud: !cel "steps.crud.result.body.children[0].children"
+      data: !cel "steps.data.result.body.children[1].children"
+      tables: !cel "steps.tables.result.body.children[1].children"
+      filters: !cel "steps.filters.result.body.children[1].children"
+      forms: !cel "steps.forms.result.body.children[1].children"
+      actions: !cel "steps.actions.result.body.children[1].children"
+      components: !cel "steps.components.result.body.children[1].children"
+      crud: !cel "steps.crud.result.body.children[1].children"
       themes: !cel "steps.themes.result.body.children[1].children"
 
   # Four mounts of one design: the same pages under four looks, every entry's icon served under each.
@@ -366,11 +366,11 @@ steps:
           content: { type: navigation-column, state: { key: navigation, store: { type: local } } }
         titles: [ UI showcase — Radix, UI showcase — brand, UI showcase — sidebar ]
         stylesheets:
-          - [ renderer.css, default-theme.css, showcase.css ]
-          - [ renderer.css, default-theme.css, tokens.css, showcase.css ]
-          - [ renderer.css, ui-react-radix.css, theme-tokens.css, radix-theme.css ]
-          - [ renderer.css, ui-react-radix.css, theme-tokens.css, brand.css, tokens.css ]
-          - [ renderer.css, default-theme.css, showcase.css ]
+          - [ renderer.css, spacing.css, default-theme.css, showcase.css ]
+          - [ renderer.css, spacing.css, default-theme.css, tokens.css, showcase.css ]
+          - [ renderer.css, spacing.css, ui-react-radix.css, theme-tokens.css, radix-theme.css ]
+          - [ renderer.css, spacing.css, ui-react-radix.css, theme-tokens.css, brand.css, tokens.css ]
+          - [ renderer.css, spacing.css, default-theme.css, showcase.css ]
         sets:
           - []
           - &radixControls [ [ Select, MultiSelect, Combobox, Listbox, Checkbox, Dialog, Drawer, Popover, Confirmation, Menu, Tooltip, Toaster, Navigation, Tabs, Icon ] ]
@@ -684,7 +684,7 @@ steps:
       expected:
         inline: { type: text, fill: false, text: { lang: en, message: [ A view declared inline at the node that places it. ] } }
         callout:
-          type: box
+          type: card
           style: accent
           fill: false
           press: null
@@ -883,7 +883,7 @@ steps:
           [24, 28, 32, 36, 40, 44].map(i, steps.nodes.result.tables[i]).map(t, [
             t.create.to.type, t.create.to.surface, t.edit.to.type, t.edit.to.surface, t.delete])
         ownPage: !cel "[steps.nodes.result.tables[48].create.to, steps.nodes.result.tables[48].edit.to]"
-        polish: !cel "[steps.polishTables.result.body.children[0].children[0].text.message[0], steps.polishTables.result.body.children[0].children[2].layout.columns[3].labels[1].label.message[0]]"
+        polish: !cel "[steps.polishTables.result.body.children[1].children[0].text.message[0], steps.polishTables.result.body.children[1].children[2].layout.columns[3].labels[1].label.message[0]]"
       expected:
         kinds: [text, text, listing, component, text, text, listing, component, text, text, listing, component, text, text, stack, component, text, text, listing, component, text, text, text, text, listing, component, text, text, listing, component, text, text, listing, component, text, text, listing, component, text, text, listing, component, text, text, listing, component, text, text, listing, component, text, text, listing, component]
         derived:
@@ -1000,7 +1000,7 @@ steps:
             b.presets.map(p, [p.label.message[0], p.values])])
         content: !cel "steps.nodes.result.filters.filter(c, c.type == 'filters' && c.fields.all(f, f.type == 'value')).map(b, [b.content.type, b.content.basePath, b.content.pageSize])"
         label: !cel "steps.nodes.result.filters[6].fields[1].label"
-        polish: !cel "[steps.polishFilters.result.body.children[0].children[0].text.message[0], steps.polishFilters.result.body.children[0].children[6].presets[0].label.message[0], steps.polishFilters.result.body.children[0].children[6].fields[1].label.message[0]]"
+        polish: !cel "[steps.polishFilters.result.body.children[1].children[0].text.message[0], steps.polishFilters.result.body.children[1].children[6].presets[0].label.message[0], steps.polishFilters.result.body.children[1].children[6].fields[1].label.message[0]]"
       expected:
         bars:
           # Every filter the collection accepts.
@@ -1198,7 +1198,7 @@ steps:
           state: !cel "steps.nodes.result.forms[16].state"
         bookings: !cel "[steps.nodes.result.forms[20].query.url, steps.nodes.result.forms[20].content[0].columns.map(c, c.header.message[0])]"
         polish: !cel >-
-          cel.bind(f, steps.polishForms.result.body.children[0].children, [
+          cel.bind(f, steps.polishForms.result.body.children[1].children, [
             f[0].text.message[0], f[3].fields[0].label.message[0], f[3].fields[1].labels[1].label.message[0],
             f[16].groups[1].label.message[0], f[16].fields[6].presets.items[3].label.message[0], f[20].content[0].columns[3].header.message[0]])
       expected:
@@ -1347,7 +1347,7 @@ steps:
             steps.nodes.result.actions[42].children[1].rowActions.map(r, [r.mutation.url.path.value, r.label.message[0], r.inputs,
               r.confirm.message[0], r.prompt, r.enabled])
         polish: !cel >-
-          cel.bind(a, steps.polishActions.result.body.children[0].children, [
+          cel.bind(a, steps.polishActions.result.body.children[1].children, [
             a[0].text.message[0], a[6].onSubmit.label.message[0], a[26].rowActions[0].label.message[0],
             a[26].rowActions[1].confirm.message[0], a[30].content[0].rowActions[2].prompt.fields[0].label.message[0],
             a[34].children[0].onSubmit.label.message[0], a[38].children[2].action.failure.children[1].text.message[0],
@@ -1512,7 +1512,7 @@ steps:
           [steps.componentModule.result.status, steps.componentModule.result.headers['content-type'],
             ['TaskDesk', 'PriorityMeter', 'TokenSheet', 'TypefaceSamples'].all(n, steps.componentModule.result.body.contains('export {') && steps.componentModule.result.body.contains(n))]
         stylesheet: !cel "[steps.componentStylesheet.result.status, steps.componentStylesheet.result.headers['content-type'], steps.componentStylesheet.result.body.contains('.showcase-desk')]"
-        polish: !cel "steps.polishComponents.result.body.children[0].children.filter(c, c.type == 'text' && c.style == 'heading').map(c, c.text.message[0])"
+        polish: !cel "steps.polishComponents.result.body.children[1].children.filter(c, c.type == 'text' && c.style == 'heading').map(c, c.text.message[0])"
       expected:
         kinds: [ text, text, component, component, text, text, listing, component, text, text ]
         desk:
@@ -1548,7 +1548,7 @@ steps:
           cel.bind(t, steps.nodes.result.crud[4].content, [t.basePath, t.key, t.delete, t.layout.columns.map(c, c.value.chain.path[0])])
         create: !cel "cel.bind(o, steps.nodes.result.crud[4].content.create, [o.to.type, o.to.href.path, o.to.surface.type, o.to.surface.side])"
         edit: !cel "cel.bind(o, steps.nodes.result.crud[4].content.edit, [o.to.type, o.to.surface.type, o.to.surface.address])"
-        polish: !cel "steps.polishCrud.result.body.children[0].children[0].text"
+        polish: !cel "steps.polishCrud.result.body.children[1].children[0].text"
       expected:
         kinds: [ text, text, text, text, filters, component ]
         bar: [ commit, { type: collapsible, open: false, show: chosen, controls: chips, summary: chips }, aside, false, { type: local }, 14 ]
@@ -1603,8 +1603,8 @@ steps:
         sidebar: !cel "[steps.sidebarOverview.result.body.children, steps.sidebarThemes.result.body.children]"
       expected:
         radix: &shared
-          - !cel "[steps.overview.result.body.children[1]]"
-          - !cel "[steps.conditions.result.body.children[1]]"
+          - !cel "[steps.overview.result.body.children[0], steps.overview.result.body.children[1]]"
+          - !cel "[steps.conditions.result.body.children[0], steps.conditions.result.body.children[1]]"
           - !cel "steps.data.result.body.children"
           - !cel "steps.tables.result.body.children"
           - !cel "steps.filters.result.body.children"
@@ -1612,11 +1612,11 @@ steps:
           - !cel "steps.actions.result.body.children"
           - !cel "steps.components.result.body.children"
           - !cel "steps.crud.result.body.children"
-          - !cel "[steps.themes.result.body.children[1]]"
+          - !cel "[steps.themes.result.body.children[0], steps.themes.result.body.children[1]]"
         brand: *shared
         sidebar:
-          - !cel "[steps.overview.result.body.children[1]]"
-          - !cel "[steps.themes.result.body.children[1]]"
+          - !cel "[steps.overview.result.body.children[0], steps.overview.result.body.children[1]]"
+          - !cel "[steps.themes.result.body.children[0], steps.themes.result.body.children[1]]"
 
   # One page resource at two widths: `/` declares its pages contained, `/sidebar`
   # declares `defaults.elements.page.width: full`, and each header follows its application.
@@ -1642,9 +1642,9 @@ steps:
     invoke: { kind: Assert.Equals }
     inputs:
       actual:
-        menu: !cel "steps.records.result.body.children[0].children[14].children[0].items.map(i, i.to)"
-        press: !cel "steps.records.result.body.children[0].children[14].children[1].press"
-        fullPage: !cel "steps.records.result.body.children[0].children[14].children[1].layout.content.children[1].to"
+        menu: !cel "steps.records.result.body.children[1].children[14].children[0].items.map(i, i.to)"
+        press: !cel "steps.records.result.body.children[1].children[14].children[1].press"
+        fullPage: !cel "steps.records.result.body.children[1].children[14].children[1].layout.content.children[1].to"
         page: !cel "[steps.recordPage.result.body.path, steps.recordPage.result.body.title.message[0], steps.recordPage.result.body.children[0].query.url]"
       expected:
         menu:

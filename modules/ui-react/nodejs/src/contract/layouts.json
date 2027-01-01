@@ -1,5 +1,5 @@
 {
-  "generation": "ui_react_layouts-2",
+  "generation": "ui_react_layouts-3",
   "supplied": [
     "react",
     "react/jsx-runtime",
@@ -185,7 +185,7 @@
       ],
       "rootProp": null,
       "subParts": [
-        "card",
+        "card-item",
         "error",
         "error-code",
         "error-message",

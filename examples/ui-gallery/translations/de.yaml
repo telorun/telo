@@ -503,6 +503,11 @@ texts:
   - { text: "Layouts", translation: "Layouts" }
   - { text: "As cards, or a list on a narrow screen", translation: "Als Karten oder als Liste auf schmalem Bildschirm" }
   - { text: "The posts as cards, loading more as you reach the end. Below the breakpoint the same listing is a list: a layout says how records are drawn, and everything else is the listing's own.", translation: "Die Beiträge als Karten, die mehr laden, sobald Sie das Ende erreichen. Unterhalb des Umbruchpunkts ist dieselbe Auflistung eine Liste: Ein Layout sagt, wie Datensätze gezeichnet werden, alles andere gehört der Auflistung selbst." }
+  - { text: "Figures in cards", translation: "Zahlen in Karten" }
+  - { text: "A card frames a section or a figure. Its label is a text inside it, and pressing a card can open a page.", translation: "Eine Karte rahmt einen Abschnitt oder eine Zahl ein. Ihre Beschriftung ist ein Text darin, und ein Klick auf die Karte kann eine Seite öffnen." }
+  - { text: "Projects running", translation: "Laufende Projekte" }
+  - { text: "Three", translation: "Drei" }
+  - { text: "Open the tasks", translation: "Die Aufgaben öffnen" }
   - { text: "On a grid of twelve columns", translation: "Auf einem Raster aus zwölf Spalten" }
   - { text: "Each cell says how many of the twelve columns it takes. Below the breakpoint a cell takes the whole row, unless it says how many columns it keeps there.", translation: "Jede Zelle sagt, wie viele der zwölf Spalten sie einnimmt. Unterhalb des Umbruchpunkts nimmt eine Zelle die ganze Zeile ein, außer sie sagt, wie viele Spalten sie dort behält." }
   - { text: "Two thirds of a row", translation: "Zwei Drittel einer Zeile" }

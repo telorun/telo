@@ -503,6 +503,11 @@ texts:
   - { text: "Layouts", translation: "Lay-outs" }
   - { text: "As cards, or a list on a narrow screen", translation: "Als kaarten, of een lijst op een smal scherm" }
   - { text: "The posts as cards, loading more as you reach the end. Below the breakpoint the same listing is a list: a layout says how records are drawn, and everything else is the listing's own.", translation: "De berichten als kaarten, die meer laden zodra je het einde bereikt. Onder het breekpunt is hetzelfde overzicht een lijst: een lay-out zegt hoe records worden getekend, en al het andere is van het overzicht zelf." }
+  - { text: "Figures in cards", translation: "Cijfers in kaarten" }
+  - { text: "A card frames a section or a figure. Its label is a text inside it, and pressing a card can open a page.", translation: "Een kaart omkadert een onderdeel of een cijfer. Het label is een tekst erin, en op de kaart drukken kan een pagina openen." }
+  - { text: "Projects running", translation: "Lopende projecten" }
+  - { text: "Three", translation: "Drie" }
+  - { text: "Open the tasks", translation: "De taken openen" }
   - { text: "On a grid of twelve columns", translation: "Op een raster van twaalf kolommen" }
   - { text: "Each cell says how many of the twelve columns it takes. Below the breakpoint a cell takes the whole row, unless it says how many columns it keeps there.", translation: "Elke cel zegt hoeveel van de twaalf kolommen zij inneemt. Onder het breekpunt neemt een cel de hele rij in, tenzij zij zegt hoeveel kolommen zij daar houdt." }
   - { text: "Two thirds of a row", translation: "Twee derde van een rij" }

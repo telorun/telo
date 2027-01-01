@@ -598,6 +598,7 @@ resources:
         path: /
         title: Items
         children:
+          - { kind: Ui.Text, text: Items, style: title }
           - { kind: Ui.Link, text: New item, to: { kind: Ui.Navigate, href: { path: !ref form } } }
       - kind: Ui.Page
         metadata: { name: form }

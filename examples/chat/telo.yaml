@@ -477,9 +477,9 @@ router:
               header:
                 - kind: Ui.Bar
                   start:
-                    - { kind: Ui.Value, value: !cel "conversation != null ? conversation.title : null", style: heading, visible: !cel "conversation != null && conversation.title != null" }
-                    - { kind: Ui.Text, text: Untitled conversation, style: heading, visible: !cel "conversation != null && conversation.title == null" }
-                    - { kind: Ui.Text, text: New conversation, style: heading, visible: !cel "conversation == null" }
+                    - { kind: Ui.Text, text: { text: "{$title}", values: { title: !cel "conversation != null && conversation.title != null ? conversation.title : ''" } }, style: title, visible: !cel "conversation != null && conversation.title != null" }
+                    - { kind: Ui.Text, text: Untitled conversation, style: title, visible: !cel "conversation != null && conversation.title == null" }
+                    - { kind: Ui.Text, text: New conversation, style: title, visible: !cel "conversation == null" }
                   end:
                     - kind: Ui.CommandButton
                       command: !path "chat.exportTranscript"

@@ -29,7 +29,13 @@ beside them, a relative time underlined with dots over its exact time, a
 button whose `enabled` fails (`aria-disabled`, focusable, its reason in a tooltip) dimmed but still reached by the pointer, a
 computed value that failed (`value-error`) quiet, muted and italic in the size
 of the text around it, and a pressed node or record ringed in the text colour while its press has the
-keyboard focus. It holds:
+keyboard focus. Its type is the system's own, its chart series are the fixed
+teal, amber, violet, rose, sky, lime and slate after the accent, and it spaces a
+screen as the default theme does, a `stat` figure and the 16px under a filter
+bar included
+([spacing](https://hub.telo.run/module/oci/ghcr.io/telorun/ui-react/)). In both
+schemes text stands at 4.5:1 or more against what it is written on, and control
+borders, the focus ring and chart series at 3:1 or more. It holds:
 
 - `tokens` — the design tokens' light values, a `Ui.DesignTokens` set, a
   contained page's measure (`width.page`) `72rem`, the page inset

@@ -1,4 +1,4 @@
-# The layout contract — `ui_react_layouts-2`
+# The layout contract — `ui_react_layouts-3`
 
 What a listing layout component is written against: a browser component
 drawing the records a [`Ui.Listing`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) reads, named by a
@@ -8,7 +8,7 @@ board, calendar, timeline and tree layouts are its reference implementation:
 the renderer draws them through this contract, as it draws any other.
 
 A layout component is a **named export** of a browser entry that declares
-`abi: ui_react_layouts-2`, published with a
+`abi: ui_react_layouts-3`, published with a
 [`Ui.ComponentExport`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/). It is **fully
 controlled**: it fetches nothing and holds nothing the renderer holds.
 
@@ -143,7 +143,7 @@ exports:
     - specifier: "@example/gallery"
       path: ./browser/gallery.js
       source: ./browser/src/gallery.tsx
-      abi: ui_react_layouts-2
+      abi: ui_react_layouts-3
       external: [react]
       exports: [Gallery]
 ---
@@ -185,7 +185,7 @@ instead, the row carrying `data-selected`.
 | Type | Export | Root part | Sub-parts |
 | --- | --- | --- | --- |
 | `list` | `ListLayout` | `list-layout` | `error`, `error-code`, `error-message`, `icon`, `list-item`, `listing-empty`, `listing-loading`, `listing-sort`, `listing-sort-option`, `load-more`, `loading` |
-| `cards` | `CardsLayout` | `cards-layout` | `card`, `error`, `error-code`, `error-message`, `icon`, `listing-empty`, `listing-loading`, `listing-sort`, `listing-sort-option`, `load-more`, `loading` |
+| `cards` | `CardsLayout` | `cards-layout` | `card-item`, `error`, `error-code`, `error-message`, `icon`, `listing-empty`, `listing-loading`, `listing-sort`, `listing-sort-option`, `load-more`, `loading` |
 | `board` | `BoardLayout` | `board-layout` | `board-card`, `board-cards`, `board-column`, `board-heading`, `error`, `error-code`, `error-message`, `icon`, `listing-empty`, `listing-loading`, `listing-sort`, `listing-sort-option`, `load-more`, `loading`, `menu`, `menu-item`, `record-create`, `record-move`, `tooltip` |
 | `calendar` | `CalendarLayout` | `calendar-layout` | `calendar-day`, `calendar-day-label`, `calendar-event`, `calendar-grid`, `calendar-header`, `calendar-next`, `calendar-period`, `calendar-prev`, `calendar-title`, `calendar-weekday`, `error`, `error-code`, `error-message`, `icon`, `listing-empty`, `listing-loading`, `loading`, `menu`, `menu-item`, `record-create`, `record-move`, `tooltip` |
 | `timeline` | `TimelineLayout` | `timeline-layout` | `error`, `error-code`, `error-message`, `icon`, `listing-empty`, `listing-loading`, `load-more`, `loading`, `menu`, `menu-item`, `record-move`, `timeline-axis`, `timeline-bar`, `timeline-header`, `timeline-lane`, `timeline-lane-label`, `timeline-next`, `timeline-prev`, `timeline-scale`, `timeline-tick`, `timeline-title`, `timeline-track`, `tooltip` |
@@ -222,8 +222,8 @@ contracts it hosts, or imports a specifier the page does not supply, is
 refused as `ERR_UI_COMPONENT_ABI_UNSUPPORTED` or
 `ERR_UI_COMPONENT_IMPORT_UNSUPPLIED`, as for a `Ui.Component`, and that listing
 is drawn as the error node in its place. This renderer hosts
-`ui_react_layouts-2` alone: a component built for `ui_react_layouts-1` is
-refused, the message naming `ui_react_layouts-2`, and is rebuilt against it. The component ABI `ui_react-1` and the controls
+`ui_react_layouts-3` alone: a component built for `ui_react_layouts-2` is
+refused, the message naming `ui_react_layouts-3`, and is rebuilt against it. The component ABI `ui_react-1` and the controls
 contract `ui_react_controls-7` are separate generations, unchanged by this one.
 
 ## The declaration
@@ -300,7 +300,7 @@ export interface LayoutEnd {
 }
 
 /**
- * What a layout component of `ui_react_layouts-2` is given: the outermost read
+ * What a layout component of `ui_react_layouts-3` is given: the outermost read
  * (the only read, a tree's roots, or under `groups` every group's records),
  * the plan's dimensions where it has them, and what it reports. It fetches
  * nothing and holds nothing the renderer holds.
@@ -361,17 +361,12 @@ built-ins meet every vector inside the renderer's own texts, in a happy-dom wind
 
 ## How the generation grows
 
-`ui_react_layouts-2` differs from `ui_react_layouts-1` in:
+`ui_react_layouts-3` differs from `ui_react_layouts-2` in one part name: the
+card layout's record is `card-item`, not `card`, which now names the
+[`Ui.Card`](styling.md#structure) element. A component selecting or drawing the
+record part by name is updated and declares the new generation.
 
-- a record's `press`, which a component draws first in the element it covers —
-  a new required behaviour;
-- `selected`, which reports the press for every layout, a component's included;
-- `onOpen`, which runs the press where the listing has one, and `can.open`,
-  which holds for a press;
-- one interpreter term, the `firstChild` of an expectation;
-- `size`, the listing's step, which the built-in layouts carry as `data-size` on their buttons and the cards layout's own `data-size` is respelled `sm`, `md` or `lg`.
-
-For the life of `ui_react_layouts-2` a prop or a member is added only where a
+For the life of `ui_react_layouts-3` a prop or a member is added only where a
 component ignoring it still meets the contract, and the supplied specifiers
 only grow. A new intent, a new required behaviour or a change to what a prop
 holds is the next generation.

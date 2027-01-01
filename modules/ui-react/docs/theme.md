@@ -64,7 +64,11 @@ reads should have a value in the theme itself.
 ## The default theme
 
 `UiReact.defaultTheme` is the instance this module exports: one stylesheet,
-no `controls`. It styles every part of the styling contract — the picker, the
+no `controls`, made for business screens — a tinted page with white cards,
+tables and header on it, cool greys, an indigo-blue accent and the system's own
+typefaces. Its [colours](styling.md#tokens), its 4.5:1 text and 3:1 control and
+chart contrast, and its [spacing](styling.md#spacing) are under the styling
+contract. It styles every part of the styling contract — the picker, the
 date range, field groups and field descriptions included — declares no
 reserved property, and gives every token a value, light and dark — a
 contained page's measure, `width.page`, `64rem`, the page inset,
@@ -79,7 +83,9 @@ surface colour under the sticky header, staying in view while the page
 scrolls, with its toggle at its top; the header and the footer are bars on the
 surface colour; a tab bar is a row on the surface colour
 along the bottom edge, its tabs spread across it; tabs are a row over a
-hairline, the chosen one underlined in the accent. It has no standing a theme
+hairline drawn inside the row, the chosen one underlined in the accent; a
+table's header cells are small, semibold and muted over a tinted head; a
+`stat` is one large semibold figure. It has no standing a theme
 of another module lacks.
 
 On a narrow screen — while the `app` part carries `data-compact="true"` — it

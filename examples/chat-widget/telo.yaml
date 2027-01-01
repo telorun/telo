@@ -306,6 +306,10 @@ router:
             source: { kind: Ui.ConversationSource, conversation: !ref conversation, basePath: /api/chat }
             conversation: latest
             messageContext: { product: !cel "query.product" }
+            header:
+              - kind: Ui.Bar
+                start: [{ kind: Ui.Text, text: Support, style: title }]
+                end: [{ kind: Ui.CommandButton, command: !path "chat.newConversation", text: New conversation }]
             placeholder: Ask about this product
 ---
 kind: Http.Server

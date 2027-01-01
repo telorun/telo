@@ -1,0 +1,34 @@
+# The Radix look on the pages of `Pages`, twice: as shipped, and under a brand that
+# sets its accent alone.
+kind: Telo.Application
+metadata: { name: UiRadixLookApp, version: 1.0.0 }
+lang: en
+imports:
+  Http: ../../../../http-server
+  Ui: ../../../../ui
+  Pages: ../../../../ui-react/tests/__fixtures__/look/pages
+  UiReact: ../../../../ui-react
+  Radix: ../../../
+ports: { http: { env: PORT, default: 0, protocol: http } }
+targets: [!ref server]
+---
+kind: UiReact.App
+metadata: { name: plain }
+title: Look
+theme: !ref Radix.theme
+router: !ref Pages.router
+---
+kind: UiReact.App
+metadata: { name: branded }
+title: Branded look
+theme: !ref Radix.theme
+tokens: { kind: Ui.DesignTokens, color.accent: "#157f3b" }
+router: !ref Pages.router
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { port: !cel "ports.http" }
+mounts:
+  - { path: /api, mount: !ref Pages.api }
+  - { path: /brand, mount: !ref branded }
+  - { path: /, mount: !ref plain }

@@ -8,8 +8,8 @@ metadata:
   description: >-
     A ready admin screen over a database-backed REST collection from one
     declaration: a filter bar, a paged listing drawn as a table, cards, a board
-    or any other layout, create and edit buttons opening pages you declare, and a
-    confirmed delete. Related records are shown by name, all derived from the
+    or any other layout, create and edit buttons opening pages you declare, and
+    an optional confirmed delete. Related records are shown by name, all derived from the
     data model.
 requires: { telo: ">=0.152.0" }
 restrictions:
@@ -74,8 +74,8 @@ metadata:
   name: Admin
   description: >-
     A ready admin screen over a REST collection: a filter bar, a sortable paged
-    listing, create and edit buttons that open pages you declare, and a
-    confirmed delete on every record. Columns, filters and related-record labels
+    listing, create and edit buttons that open pages you declare, and, where
+    asked for, a confirmed delete on every record. Columns, filters and related-record labels
     are derived from the data model, so a property added to it appears without
     an edit.
 extends: UiKit.Composite
@@ -100,16 +100,16 @@ schema:
     filters:
       title: Filters
       description: >-
-        The filter bar's `fields`, `search`, `presets` and `policy`, each as on
-        `Ui.Filters`. A `fields` entry `*` keeps every filter not listed derived
-        from the collection.
+        The bar's `fields`, `search`, `presets` and `policy`, as on `Ui.Filters`.
+        Omitted, every filter the collection accepts, and its search; `fields`
+        replaces them, `*` standing for the unlisted ones.
       $ref: "telo://UiKit/FilterBar"
     create:
       title: Create
       description: >-
         The create button: where it goes, usually an opened page of a new
-        record, and its name. Omitted, no button. Over `values`, the property
-        values a layout's create gesture proposes, `{}` from the button.
+        record, and its name, the text `create` when omitted. Omitted whole, no
+        button. Over `values`, what a layout's create gesture proposes.
       type: object
       additionalProperties: false
       required: [to]
@@ -124,9 +124,9 @@ schema:
     edit:
       title: Edit
       description: >-
-        Drawn among each record's actions: where it goes over `row`, usually an
-        opened page of that record, and its name. Without `press`, pressing a
-        record does the same.
+        Drawn among each record's actions: where it goes over `row` and its
+        name, the text `edit` when omitted. Without `press`, pressing a record
+        does the same.
       type: object
       additionalProperties: false
       required: [to]
@@ -138,6 +138,39 @@ schema:
         properties:
           row: { x-telo-context-ref-from: source/collection/schemas/list, x-telo-context-eval: delegated }
           query: { x-telo-context-eval: delegated, type: object, properties: {}, additionalProperties: false }
+    delete:
+      title: Delete
+      description: >-
+        Whether each record offers a confirmed delete: `true`, or the effects
+        run once it answers. Omitted, no delete is offered.
+      x-telo-context:
+        type: object
+        properties:
+          row: { x-telo-context-ref-from: source/collection/schemas/list, x-telo-context-eval: delegated }
+          query: { x-telo-context-eval: delegated, type: object, properties: {}, additionalProperties: false }
+          params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
+      anyOf:
+        - { type: boolean }
+        - type: object
+          additionalProperties: false
+          properties:
+            onSuccess:
+              title: On success
+              description: Effects run in order once the delete succeeds, over `row`, `query` and `params`.
+              type: array
+              items: { x-telo-ref: { kind: UiKit.Effect, use: dependency } }
+              x-telo-context:
+                type: object
+                properties:
+                  error: { x-telo-context-eval: delegated, x-telo-context-withheld: a success has no error. }
+            onFailure:
+              title: On failure
+              description: Effects run in order when the delete does not succeed, over `row`, `error`, `query` and `params`.
+              type: array
+              items: { x-telo-ref: { kind: UiKit.Effect, use: dependency } }
+              x-telo-context:
+                type: object
+                properties: { error: { x-telo-context-eval: delegated, $ref: "telo://UiKit/RequestError" } }
     size:
       title: Size
       description: How big the listing and its filter bar draw everything. Omitted, the application's.
@@ -145,9 +178,9 @@ schema:
     paging:
       title: Paging
       description: >-
-        How further pages are reached: a pager (`pages`), a "Load more"
-        control (`more`), or the next page loaded as the end comes into view
-        (`scroll`).
+        How further pages are reached: a pager (`pages`, when omitted), a "Load
+        more" control (`more`), or the next page loaded as the end comes into
+        view (`scroll`).
       enum: [pages, more, scroll]
     layout:
       title: Layout
@@ -192,7 +225,7 @@ resources:
     size: !cel "self.size"
     create: !cel "self.create"
     edit: !cel "self.edit"
-    delete: true
+    delete: !cel "self.delete"
     layout: !cel "self.layout"
     compact: !cel "self.compact"
     press: !cel "self.press"

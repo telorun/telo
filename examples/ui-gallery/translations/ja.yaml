@@ -484,6 +484,11 @@ texts:
   - { text: "Layouts", translation: "レイアウト" }
   - { text: "As cards, or a list on a narrow screen", translation: "カード、または狭い画面では一覧" }
   - { text: "The posts as cards, loading more as you reach the end. Below the breakpoint the same listing is a list: a layout says how records are drawn, and everything else is the listing's own.", translation: "投稿をカードで表示し、末尾に達するとさらに読み込みます。ブレークポイント未満では、同じリストが一覧になります。レイアウトはレコードの描き方だけを決め、ほかはすべてリスト自身のものです。" }
+  - { text: "Figures in cards", translation: "カードに並べた数値" }
+  - { text: "A card frames a section or a figure. Its label is a text inside it, and pressing a card can open a page.", translation: "カードはセクションや数値を枠で囲みます。ラベルはカード内のテキストで、カードを押すとページを開けます。" }
+  - { text: "Projects running", translation: "進行中のプロジェクト" }
+  - { text: "Three", translation: "3件" }
+  - { text: "Open the tasks", translation: "タスクを開く" }
   - { text: "On a grid of twelve columns", translation: "12 列のグリッドに" }
   - { text: "Each cell says how many of the twelve columns it takes. Below the breakpoint a cell takes the whole row, unless it says how many columns it keeps there.", translation: "各セルは 12 列のうち何列を使うかを指定します。ブレークポイントより狭い画面では、そこで保つ列数を指定しない限り、セルは行全体を使います。" }
   - { text: "Two thirds of a row", translation: "行の 3 分の 2" }

@@ -346,7 +346,8 @@ ctx.clock.schedule(intervalMs, () => void this.sweep(), { background: true });
 ```
 
 A hold (`acquireHold()`) is the other half: it says the application is not
-finished — a Service takes one while it runs — and keeps nothing alive itself.
+finished — a Service takes one while it runs — and once startup is over it keeps
+the process up until it is released.
 
 ## Receiving work
 

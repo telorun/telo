@@ -66,6 +66,7 @@ metadata: { name: newSitePage }
 path: /new-site
 title: New site
 children:
+  - { kind: Ui.Text, text: New site, style: title }
   - { kind: CrawlUi.SiteCreate, api: !ref crawlApi, basePath: /api/crawl }
 ---
 kind: Ui.Page
@@ -85,6 +86,9 @@ is refused by `telo check`. Never put the new-site page one segment beside `{sit
 Every screen, and every tab of a site, opens with a short note saying what it
 shows and what can be done there, so your pages need only add what is particular
 to your application — what each of your handlers does with a page, for example.
+`SiteList` and `SiteDetail` draw their page's title (a `Ui.Text` of style
+`title`), so the pages above holding them write none; `SiteCreate` draws none, so
+its page writes one.
 
 ## Sites
 

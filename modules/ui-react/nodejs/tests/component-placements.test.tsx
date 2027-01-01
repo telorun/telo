@@ -46,7 +46,7 @@ describe("a placed component", () => {
 describe("a component layout", () => {
   it("is given a declared address per record, each parameter encoded, and none where it does not resolve", async () => {
     const tiles = address("/api/tiles/{id}", { id: boundTo("row", "id") });
-    const strip = { type: "component", module: { digest: "c".repeat(64), name: "layouts.js" }, export: "RecordStrip", abi: "ui_react_layouts-2", external: ["react"], stylesheets: [], props: { title: { value: "Tiles" }, tiles }, reads: {} };
+    const strip = { type: "component", module: { digest: "c".repeat(64), name: "layouts.js" }, export: "RecordStrip", abi: "ui_react_layouts-3", external: ["react"], stylesheets: [], props: { title: { value: "Tiles" }, tiles }, reads: {} };
     const records = [{ id: "", text: "First" }, { id: "a b/c", text: "Second" }];
     const listing = listingNode({ schema: { type: "object", properties: { id: { type: "string" }, text: { type: "string" } } }, rowStyle: undefined, create: null, edit: null, delete: false, layout: strip });
     rendered = await show("/documents/7", { title: "Tiles", children: [listing] }, { loadModule: async () => fixtureLayouts, collections: { "/api/todos": records } });

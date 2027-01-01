@@ -188,12 +188,32 @@ content:
         - { columns: 6, compactColumns: 6, content: { kind: Ui.Badge, text: The other half } }
         - { content: { kind: Ui.Text, text: A whole row } }
     - { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: layouts.yaml, anchor: grid } }
+
+    # ---- Framed sections ----
+    - { kind: Ui.Text, text: Figures in cards, style: heading }
+    - kind: Ui.Text
+      style: muted
+      text: A card frames a section or a figure. Its label is a text inside it, and pressing a card can open a page.
+    - &cardRow
+      kind: Ui.Columns
+      children:
+        - kind: Ui.Card
+          children:
+            - { kind: Ui.Text, text: Projects running, style: muted }
+            - { kind: Ui.Text, text: Three, style: stat }
+        - kind: Ui.Card
+          press: { to: { kind: Ui.Navigate, href: /tables }, label: Open the tasks }
+          children:
+            - { kind: Ui.Text, text: Tasks, style: heading }
+            - { kind: Ui.Text, text: Open the tasks, style: muted }
+    - { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: layouts.yaml, anchor: cardRow } }
 ---
 kind: Ui.Page
 metadata: { name: newEmployeePage }
 path: /records/employees/new
 title: New person
 children:
+  - { kind: Ui.Text, text: New person, style: title }
   - kind: Ui.Form
     model: !ref EmployeeDraft
     record: { source: !ref employeesSource }
@@ -203,6 +223,7 @@ metadata: { name: employeePage }
 path: /records/employees/{id}
 title: Person
 children:
+  - { kind: Ui.Text, text: Person, style: title }
   - kind: Ui.QueryView
     query:
       kind: Ui.Query
@@ -220,4 +241,5 @@ metadata: { name: layoutsScreen }
 path: /layouts
 title: Layouts
 children:
+  - { kind: Ui.Text, text: Layouts, style: title }
   - !ref layoutsPage

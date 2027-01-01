@@ -69,7 +69,7 @@ export interface LayoutEnd {
 }
 
 /**
- * What a layout component of `ui_react_layouts-2` is given: the outermost read
+ * What a layout component of `ui_react_layouts-3` is given: the outermost read
  * (the only read, a tree's roots, or under `groups` every group's records),
  * the plan's dimensions where it has them, and what it reports. It fetches
  * nothing and holds nothing the renderer holds.

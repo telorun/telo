@@ -3,7 +3,7 @@ metadata:
   name: Never
   version: 1.0.0
 exports:
-  kinds: [Wait, Abandon]
+  kinds: [Wait, Abandon, Hold]
 ---
 kind: Telo.Definition
 metadata:
@@ -21,6 +21,16 @@ metadata:
 extends: Telo.Task
 controllers:
   - pkg:telo/local/js?path=./never.mjs#abandon
+schema:
+  type: object
+  additionalProperties: false
+---
+kind: Telo.Definition
+metadata:
+  name: Hold
+extends: Telo.Task
+controllers:
+  - pkg:telo/local/js?path=./never.mjs#hold
 schema:
   type: object
   additionalProperties: false

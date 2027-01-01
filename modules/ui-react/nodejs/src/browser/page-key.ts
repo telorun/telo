@@ -70,7 +70,7 @@ const COMPOSITE_TYPES = new Set(["listing", "split", "form", "filters", "chat"])
 /** The nodes whose own regions bind `row`. */
 const ROW_TYPES = new Set(["listing", "list"]);
 /** The nodes that are the element pressed when they hold a `to`, or a press. */
-const PRESSED_TYPES = new Set(["link", "button", "box", "stack", "columns"]);
+const PRESSED_TYPES = new Set(["link", "button", "box", "stack", "columns", "card"]);
 
 const typeOf = (node: object | undefined): string | undefined => (typeof (node as { type?: unknown } | undefined)?.type === "string" ? (node as { type: string }).type : undefined);
 
@@ -81,7 +81,7 @@ function anchorsOf(path: readonly object[]): DeclaredSurface["anchors"] {
   // The composite is the nearest one holding the declaration, outside every row region.
   const at = nodes.findLastIndex((each) => COMPOSITE_TYPES.has(typeOf(each) as string));
   if (at >= 0 && !nodes.slice(0, at).some((each) => ROW_TYPES.has(typeOf(each) as string))) anchors.composite = nodes[at];
-  // The declaring node is the pressed element: it holds the `to` itself (a link) or its press (a box, stack, columns, button).
+  // The declaring node is the pressed element: it holds the `to` itself (a link) or its press (a box, stack, columns, card, button).
   // A `button` node holds its call, which is no node of its own: the button is the pressed element.
   const holder = path[path.length - 1];
   const pressed = typeOf(holder) !== undefined ? holder : path[path.length - 2];

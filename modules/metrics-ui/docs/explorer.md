@@ -8,6 +8,7 @@ metadata: { name: metricsPage }
 path: /metrics
 title: Metrics
 children:
+  - { kind: Ui.Text, text: Metrics, style: title }
   - { kind: MetricsUi.Explorer, basePath: /api/metrics, traceUrl: "/traces/{traceId}" }
 ```
 

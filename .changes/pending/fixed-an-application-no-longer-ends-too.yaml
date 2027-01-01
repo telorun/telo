@@ -1,0 +1,10 @@
+units:
+  kernel: Fixed
+body: >-
+  An application no longer ends too early or hangs at its end.
+
+  - One whose only server listens on a port supplied 0 keeps running until it is
+  stopped, instead of exiting with "the process ran out of work".
+
+  - A child application started with `isolation: process` whose process hangs in its own
+  exit is killed after 5 s, its reported result kept.

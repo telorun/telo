@@ -36,7 +36,7 @@ exports:
     - specifier: "@fixture/layouts"
       path: ./browser/layouts.js
       source: ./nodejs/src/layouts.tsx
-      abi: ui_react_layouts-2
+      abi: ui_react_layouts-3
       external: [react, react/jsx-runtime]
       exports: [RecordStrip]
     - specifier: "@fixture/misbuilt-layouts"

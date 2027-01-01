@@ -175,7 +175,7 @@ export function useAside(spec: AsideSpec | undefined, fill?: "true"): AsideDrawi
           )}
           <div hidden={state === "collapsed" && !holdsRail} style={state === "collapsed" && !holdsRail ? undefined : { display: "contents" }}>
             <AsideContext.Provider value={{ folded: state === "collapsed" }}>
-              <EmbeddedContext.Provider value={flush && state !== "compact"}>
+              <EmbeddedContext.Provider value={flush && state !== "compact" && "split"}>
                 <Node node={spec.content} />
               </EmbeddedContext.Provider>
             </AsideContext.Provider>

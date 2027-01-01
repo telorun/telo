@@ -303,10 +303,12 @@ steps:
         shell: !cel "steps.shell.result.status"
         listings: !cel "steps.listings.result.map(l, [l.basePath, size(l.rowActions)])"
         create: !cel "steps.listings.result[0].create.to.href.path"
-        form: !cel "steps.formPage.result.body.children[0].fields.map(f, f.label)"
+        formTitle: !cel "[steps.formPage.result.body.children[0].style, steps.formPage.result.body.children[0].text.message[0]]"
+        form: !cel "steps.formPage.result.body.children[1].fields.map(f, f.label)"
       expected:
         shell: 200
         create: { value: /requests/new }
+        formTitle: [title, New request]
         listings:
           - [/api/requests, 2]
           - [/api/requests, 0]

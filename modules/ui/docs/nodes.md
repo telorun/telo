@@ -10,6 +10,7 @@ kinds of this page draw one thing each:
 | `Ui.Box` | `children`, `press?` | a group |
 | `Ui.Stack` | `children`, `press?` | its children one under another |
 | `Ui.Columns` | `children`, `press?` | its children side by side |
+| `Ui.Card` | `children`, `press?` | [a padded, framed section](#cards) |
 | `Ui.Grid` | `cells` | [cells on twelve columns](#grid), each as wide as it says |
 | `Ui.Text` | `text` | a run of text |
 | `Ui.Badge` | `text`, `size?` | a short label |
@@ -53,7 +54,7 @@ migrate`.
 
 ## Pressed regions
 
-`press` on a `Ui.Box`, `Ui.Stack` or `Ui.Columns` makes the whole region one press
+`press` on a `Ui.Box`, `Ui.Stack`, `Ui.Card` or `Ui.Columns` makes the whole region one press
 target: a [`Ui.Press`](presses.md#presses) — `to`, the destination, and
 `label`, the press's name. The region's own links and buttons stay targets of
 their own. A pressed badge, image or SVG is a `Ui.Box` with `press`
@@ -68,6 +69,30 @@ around it, and a pressed text is a `Ui.Link`; `press` on any other node is a
   children:
     - { kind: Ui.Badge, text: New }
     - { kind: Ui.Text, style: heading, text: Getting started }
+```
+
+## Cards
+
+`Ui.Card` draws a section of a screen: its `children` one under another with
+padding, a border, the surface background and a small shadow. It has no `title`
+or `footer` key — a heading is a `Ui.Text`, a header row a `Ui.Bar`. A
+`Ui.Listing` or a `Ui.List` that is a direct child of a card draws no frame of
+its own, so there is no frame inside a frame. `press`, `style`, `when`,
+`visible` and `fill` mean what they mean on `Ui.Stack`. A group with no padding
+or frame is a `Ui.Box`.
+
+```yaml
+- kind: Ui.Columns
+  children:
+    - kind: Ui.Card
+      children:
+        - { kind: Ui.Text, text: Revenue, style: muted }
+        - { kind: Ui.Text, text: "€48,200", style: stat }
+    - kind: Ui.Card
+      press: { to: { kind: Ui.Navigate, href: /customers }, label: Customers }
+      children:
+        - { kind: Ui.Text, text: Active customers, style: muted }
+        - { kind: Ui.Text, text: "132", style: stat }
 ```
 
 ## Grid
@@ -656,7 +681,7 @@ looks.
 
 | Style | Meaning |
 | --- | --- |
-| `title` | the page's title (the level-1 heading element on `text`); a page draws its own, since no heading is drawn for its `title` |
+| `title` | the page's title (the level-1 heading element on `text`); every page writes its own, since no heading is drawn for its `title`, and a page [opened in a surface](surfaces.md#one-title) is titled by it |
 | `heading` | a section heading (a level-2 heading element on `text`) |
 | `subheading` | a heading below it (level 3) |
 | `muted` | secondary |
@@ -665,6 +690,25 @@ looks.
 | `danger` | an error or a destructive thing |
 | `warning` | needs attention |
 | `success` | went well |
+| `stat` | one large figure, such as a KPI; on a `Ui.Text`, a `Ui.Value` or a `Ui.Time` alone |
+
+The names every `style` takes are those above but `stat`, which `Ui.Text`,
+`Ui.Value` and `Ui.Time` take besides: their `style` is the shape
+`Ui.TextStyle`. On a badge, a `Ui.Placement`, a row or column rule or anything
+else it is `SCHEMA_VIOLATION`.
+
+A figure is not a heading: a `stat` on a text is a paragraph (a heading name in
+the same list still picks the element), takes no heading space and sets no
+colour, so `muted`, `accent` or `success` combine with it. A muted text directly
+before or after it is its label or its note.
+
+```yaml
+- kind: Ui.Card
+  children:
+    - { kind: Ui.Text, text: Revenue, style: muted }
+    - { kind: Ui.Value, value: !cel "data.revenue", style: stat }
+    - { kind: Ui.Text, text: Since 1 January, style: muted }
+```
 
 A theme token name is never a style value.
 
@@ -701,7 +745,7 @@ and what its other members are, a list's `items`, absent where no shape is known
 a `list` column is `{ header, content, visible?, style? }`, `content` the node its
 cells draw over `row`; a `to` is a
 [`Ui.DestinationSpec`](presses.md#what-a-renderer-receives), present on a
-`value` and a `time` node exactly when written; a `box`, `stack` and
+`value` and a `time` node exactly when written; a `box`, `stack`, `card` and
 `columns` node carry `press`, a [`Ui.PressSpec`](presses.md#what-a-renderer-receives),
 `null` when none is written; a `value` node carries `labels`, the label of
 each value an enumeration offers (`[]` when none), and a `time` node

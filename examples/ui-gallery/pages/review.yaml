@@ -9,6 +9,7 @@ metadata: { name: inbox }
 path: /reviews
 title: Reviews
 children:
+  - { kind: Ui.Text, text: Reviews, style: title }
   - kind: Ui.Text
     style: muted
     text: >-
@@ -52,6 +53,7 @@ metadata: { name: review }
 path: /reviews/{id}
 title: Review
 children:
+  - { kind: Ui.Text, text: Review, style: title }
   - kind: Ui.Text
     style: muted
     text: >-
@@ -216,6 +218,7 @@ metadata: { name: compare }
 path: /reviews/{id}/compare
 title: Changes
 children:
+  - { kind: Ui.Text, text: Changes, style: title }
   - kind: Ui.Text
     style: muted
     text: Two revisions compared line by line. Choose either end from the lists; added lines are green, removed ones red.
@@ -302,7 +305,7 @@ path: /workers/{name}
 title: Worker
 children:
   - kind: Ui.Text
-    style: heading
+    style: title
     text: { text: "Worker {$name}", values: { name: !cel "params.name" } }
   - kind: Ui.Text
     style: muted

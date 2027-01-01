@@ -1,8 +1,8 @@
 # CrudUi.Admin
 
 An admin screen over a CRUD collection from one declaration: a filter bar, a
-sortable paged listing, create and edit buttons that open pages you declare, and
-a confirmed delete on every record.
+sortable paged listing, create and edit buttons that open pages you declare, and,
+where `delete` asks for it, a confirmed delete on every record.
 
 | Field | | |
 | --- | --- | --- |
@@ -10,6 +10,7 @@ a confirmed delete on every record.
 | `filters` | optional | the filter bar's [`fields`, `search`, `presets` and `policy`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/), each as on `Ui.Filters` |
 | `create` | optional | the create button — a [press](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/): `to`, usually an opened page of a new record, and `label` (defaults to `create`); over `values`, the property values a layout's create gesture proposes |
 | `edit` | optional | the edit button of each record — a press: `to`, usually an opened page of that record over `row`, and `label` (defaults to `edit`) |
+| `delete` | optional | whether each record offers a [confirmed delete](#delete): `true`, or `{ onSuccess?, onFailure? }`; omitted, none |
 | `size` | optional | the control step (`xs` to `xl`) of the listing and its filter bar, a `Ui.Size`; omitted, the application's |
 | `paging` | optional | how further pages are reached: `pages`, `more` or `scroll` ([the listing](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/)) |
 | `layout` | optional | how the records are drawn — a [listing layout](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/): a table, a list, cards, a board, a calendar, a timeline, a tree or a component |
@@ -56,6 +57,7 @@ router:
       path: /
       title: Tasks
       children:
+        - { kind: Ui.Text, text: Tasks, style: title }
         - { kind: CrudUi.Admin, source: !ref tasksSource }
 ---
 kind: Http.Server
@@ -139,6 +141,7 @@ edit:
     page: !ref taskPage
     pathParams: { id: !cel "row.id" }
     surface: { kind: Ui.Panel, address: { name: task } }
+delete: true
 paging: more
 layout:
   kind: Ui.TableLayout
@@ -160,6 +163,7 @@ compact:
   button and each record's edit button open the pages they name, in the surface
   they name. See [Create and edit pages](#create-and-edit-pages).
 - `size` is handed to the listing and to the filter bar as written, so both draw at the same step; omitted, the application's `defaults` decide.
+- `delete` is handed to the listing as written; see [Delete](#delete).
 - `paging`, `layout` and `compact` are handed to the listing as written. A
   layout's `row` is one record of the collection's list shape, so a column or a
   card reads only what the list returns.
@@ -186,8 +190,8 @@ an editor offers them), so a key left out means exactly what leaving it out of
 a `Ui.Listing` or a `Ui.Filters` means — a table with one column per list
 property but the key, paged with a pager,
 and a bar above the listing that shows every filter and keeps its state in
-memory. Without `create` the listing draws no create button, and without `edit`
-no edit button. A misspelled key, a value outside a set, a resource of the wrong kind
+memory. Without `create` the listing draws no create button, without `edit`
+no edit button, and without `delete` no delete. A misspelled key, a value outside a set, a resource of the wrong kind
 and a layout the collection cannot read — a board grouped by a property it does
 not filter by equality — are reported by `telo check` at the `CrudUi.Admin`
 that wrote them.
@@ -213,6 +217,7 @@ path: /tasks/new
 title: New task
 query: { text: { type: string } }
 children:
+  - { kind: Ui.Text, text: New task, style: title }
   - kind: Ui.Form
     model: !ref Task
     record: { source: !ref tasksSource }
@@ -224,6 +229,7 @@ metadata: { name: taskPage }
 path: /tasks/{id}
 title: Task
 children:
+  - { kind: Ui.Text, text: Task, style: title }
   - kind: Ui.QueryView
     query:
       kind: Ui.Query
@@ -254,6 +260,27 @@ optional, `{}` from the listing's own button; `edit` is over `row`, one record
 of the list shape. A destination or label naming a property the list does not
 return is reported by `telo check` at the admin. The same pages open from
 anywhere that goes somewhere, and are full pages at their own addresses.
+
+## Delete
+
+`delete: true` puts a delete on every record. It asks first and sends
+`DELETE <basePath>/<id>`. Written as `{ onSuccess?, onFailure? }`, it also runs
+those effects once the delete answers, over `row`, one record of the list shape,
+`query` and `params`; `onFailure` reads `error` too.
+
+```yaml
+kind: CrudUi.Admin
+metadata: { name: taskScreen }
+source: !ref tasksSource
+delete:
+  onSuccess:
+    - kind: Ui.Toast
+      text: { text: "Deleted {$text}", values: { text: !cel "row.text" } }
+```
+
+It is handed to the listing as written
+([delete](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/)). Omitted, the
+screen offers none, as an omitted `create` or `edit` offers none.
 
 ## Opening a record
 
@@ -294,7 +321,7 @@ name; include the text the record shows.
   `If-Match`, so when someone else saved the record first the save answers
   `412`, the form keeps what was typed and reads the record again, and
   pressing save again sends it against the current record.
-- Delete asks first and sends `DELETE <basePath>/<id>`, carrying as `If-Match`
+- Delete, offered with `delete`, asks first and sends `DELETE <basePath>/<id>`, carrying as `If-Match`
   the `ETag` of the record's latest read or write while a node reading it is
   shown (otherwise without a precondition), and reloads; a
   record changed since that read answers `412`, the dialog says so and the
@@ -344,7 +371,7 @@ content: !ref taskListing
 ```
 
 placed as `!ref taskFilters`. The source is handed to both as written; the listing holds `create` and `edit` as written; the bar holds what `filters`
-writes; both hold `size` when it is written; the listing holds `paging`, `layout`, `compact` and `press` when they
+writes; both hold `size` when it is written; the listing holds `delete`, `paging`, `layout`, `compact` and `press` when they
 are written. The pages are yours either way. The two produce the same page, node for node — every member is on the
 wire either way, a default where nothing was written. The listing's `model` is
 the `list` shape and the bar reads the collection's `model`, so the bar can

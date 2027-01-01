@@ -70,4 +70,5 @@ metadata: { name: componentsScreen }
 path: /components
 title: Components
 children:
+  - { kind: Ui.Text, text: Components, style: title }
   - !ref componentsPage

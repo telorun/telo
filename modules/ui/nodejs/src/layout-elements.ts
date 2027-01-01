@@ -10,7 +10,7 @@ import { sourceKeys } from "./source-keys.js";
 type ContainerResource = RuntimeResource & PlacedFields & { children: unknown[]; press?: PressConfig | null };
 
 /** A region of nodes, pressed as a whole where it says so. */
-const container = (type: "box" | "stack" | "columns") => async (resource: ContainerResource, { ctx, roots, where }: PreparationSite) =>
+const container = (type: "box" | "stack" | "columns" | "card") => async (resource: ContainerResource, { ctx, roots, where }: PreparationSite) =>
   preparedElement(resource, ctx, async () => {
     const { press } = resource;
     const to = press == null ? undefined : await destinationAt(press.to, ctx, () => `'press.to' of the element at ${where}`);
@@ -25,6 +25,7 @@ const container = (type: "box" | "stack" | "columns") => async (resource: Contai
 export const BoxController = elementController("Box", container("box"));
 export const StackController = elementController("Stack", container("stack"));
 export const ColumnsController = elementController("Columns", container("columns"));
+export const CardController = elementController("Card", container("card"));
 
 type GridResource = RuntimeResource & PlacedFields & { cells: (GridCellSpans & { content: unknown })[] };
 

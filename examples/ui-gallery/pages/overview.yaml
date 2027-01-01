@@ -285,4 +285,5 @@ metadata: { name: overviewScreen }
 path: /
 title: Overview
 children:
+  - { kind: Ui.Text, text: Overview, style: title }
   - !ref overviewPage

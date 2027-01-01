@@ -57,6 +57,7 @@ metadata: { name: projectPage }
 path: /projects/{id}
 title: Project
 children:
+  - { kind: Ui.Text, text: Project, style: title }
   - kind: Ui.QueryView
     query:
       kind: Ui.Query
@@ -197,6 +198,7 @@ mounts:
             path: /projects/new
             title: New project
             children:
+              - { kind: Ui.Text, text: New project, style: title }
               - kind: Ui.Form
                 model: !ref ProjectName
                 # Declared rather than the default write, so that `result` is the created project.

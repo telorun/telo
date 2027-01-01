@@ -245,6 +245,7 @@ mounts:
             path: /people/new
             title: New person
             children:
+              - { kind: Ui.Text, text: New person, style: title }
               - kind: Ui.Form
                 model:
                   kind: Telo.JsonSchema
@@ -289,6 +290,7 @@ mounts:
             path: /posts/{id}
             title: Edit post
             children:
+              - { kind: Ui.Text, text: Edit post, style: title }
               - kind: Ui.QueryView
                 query:
                   kind: Ui.Query

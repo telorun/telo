@@ -251,11 +251,13 @@ export function Filters({ node }: { node: SpecNode }) {
   // outside the fold; over a bar with no filter it could fold, there is no fold.
   const folding = placement.type === "collapsible" || placement.type === "overlay";
   const folds = folding && fields.some((field) => !field.pinned && isDrawn(field));
-  // A folded bar is a row of buttons: the listing it holds puts `create` there
-  // rather than on a row of its own. A filling bar stacks, and content under a
-  // condition keeps what it draws.
+  // The listing a bar holds puts `create` in the row holding Reset, rather than
+  // on a row of its own, under every placement drawing its controls above the
+  // content. A folding bar that fills stacks, and content under a condition
+  // keeps what it draws.
   const content = node.content as SpecNode;
-  const takesToolbar = folds && node.fill !== true && content.type === "listing" && content.create != null && content.visible === undefined;
+  const takesToolbar =
+    placement.type !== "aside" && !(folding && node.fill === true) && content.type === "listing" && content.create != null && content.visible === undefined;
   const [toolbar, setToolbar] = useState<HTMLElement | null>(null);
   // What a collapsible bar starts as, at whichever width it is one.
   const declaredOpen = [declared, declared.compact].find((each) => each?.type === "collapsible")?.open ?? false;
@@ -569,6 +571,7 @@ export function Filters({ node }: { node: SpecNode }) {
     </button>
   );
 
+  const createRow = takesToolbar && <div data-telo-part="listing-toolbar" ref={setToolbar} />;
   const boxed = placement.type === "searchBox";
   const chosenPreset = activePreset(presets, draft);
   const PresetGroup = presets.length > 0 ? control("OptionGroup") : undefined;
@@ -603,7 +606,7 @@ export function Filters({ node }: { node: SpecNode }) {
       {outside.map(filter)}
       {folded}
       {folding && actions}
-      {takesToolbar && <div data-telo-part="listing-toolbar" ref={setToolbar} />}
+      {folding && createRow}
       {folding && !folds ? null : placement.type === "collapsible" ? (
         // A disclosure: the toggle shows and hides the bar, which stays mounted with what it holds.
         <div data-telo-part="filters-bar" id={`${id}-bar`} data-state={(chosenOpen ?? declaredOpen) ? "open" : "closed"} hidden={!(chosenOpen ?? declaredOpen)}>
@@ -635,11 +638,13 @@ export function Filters({ node }: { node: SpecNode }) {
             facetOf={facetOf}
             actions={actions}
           />
+          {createRow}
         </div>
       ) : (
         <div data-telo-part="filters-bar">
           {bar}
           {actions}
+          {createRow}
         </div>
       )}
       {placement.summary === "chips" && (

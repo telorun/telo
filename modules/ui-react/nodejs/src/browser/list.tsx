@@ -42,6 +42,7 @@ export function ListView({
   rowStyle,
   style,
   fill = false,
+  embedded = false,
 }: {
   heading?: string;
   rows: Binding;
@@ -54,6 +55,8 @@ export function ListView({
   style?: Style;
   /** Whether the list is a node filling the room it is in. */
   fill?: boolean;
+  /** Whether the list stands directly in a frame, and draws none of its own. */
+  embedded?: boolean;
 }) {
   const roots = useContext(RootsContext);
   const text = useTextNode();
@@ -78,7 +81,7 @@ export function ListView({
   return (
     <div data-telo-part="list" data-fill={fill ? "true" : undefined} data-style={styleAttribute(style)} ref={shownActions.container}>
       {heading !== undefined && <h3 data-telo-part="list-heading">{heading}</h3>}
-      <div data-telo-part="table-frame">
+      <div data-telo-part="table-frame" data-embedded={embedded ? "true" : undefined}>
         <table data-telo-part="table-grid">
           <thead data-telo-part="table-head">
             <tr>

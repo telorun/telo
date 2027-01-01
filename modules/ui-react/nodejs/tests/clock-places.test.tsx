@@ -261,7 +261,7 @@ describe("a component layout", () => {
     type: "component",
     module: { digest: "c".repeat(64), name: "layouts.js" },
     export: "Strip",
-    abi: "ui_react_layouts-2",
+    abi: "ui_react_layouts-3",
     external: ["react"],
     stylesheets: [],
     props,

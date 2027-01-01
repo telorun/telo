@@ -135,6 +135,7 @@ export function readsResult(node: Node | undefined): boolean {
   switch (node.type) {
     case "box":
     case "stack":
+    case "card":
     case "columns":
     case "collapsible":
       return (

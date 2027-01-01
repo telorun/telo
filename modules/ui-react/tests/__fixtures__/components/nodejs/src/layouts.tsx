@@ -1,7 +1,7 @@
 import type { LayoutProps } from "../../../../../nodejs/src/contract/ui-react-layouts.js";
 
 /**
- * A listing layout of ui_react_layouts-2: each record as a chip under the
+ * A listing layout of ui_react_layouts-3: each record as a chip under the
  * heading it is given once — its press first, then the prop bound to the
  * record (its key without one), then an Open button reporting `onOpen` while
  * the listing opens records, and the address its tiles are at — and a button

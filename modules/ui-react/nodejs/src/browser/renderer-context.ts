@@ -64,8 +64,10 @@ export const VisibleContext = createContext(true);
 /** Whether what is drawn here is near enough to the viewport to send its reads. Being far hides nothing. */
 export const NearContext = createContext(true);
 
-/** Whether the node drawn next is the direct content of a flush split view, whose frame it then does not draw itself. */
-export const EmbeddedContext = createContext(false);
+/** What frames the node drawn next as its direct content, so it draws no frame of its own: a flush split view or a card. */
+export type Embedding = false | "split" | "card";
+
+export const EmbeddedContext = createContext<Embedding>(false);
 
 
 /** Which links drawn here lead from a record's own content, not from a relation's label, an action's answer or a form: `all` of a

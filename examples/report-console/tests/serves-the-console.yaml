@@ -8,7 +8,7 @@ metadata:
     sign-in gate and its conditions, the account query, the report form with
     its pickers, date range, project choice, columns, toggles, groups, kept
     values and enablement, and the answer it draws: plural headings, warning
-    boxes, the files list with its billing-only columns and its draft and
+    cards, the files list with its billing-only columns and its draft and
     upload row actions, the failure box — and the projects page's listing with
     its query and row action. The routes these call are asserted by
     `answers-every-route.yaml`.
@@ -264,7 +264,7 @@ steps:
             message: { lang: en, message: [ Choose at least one column. ] }
         clearAnswerOn: [ spreadsheetId, period, projects, columns ]
 
-  # The answer: headings and notices over its counts, the three warning boxes
+  # The answer: headings and notices over its counts, the three warning cards
   # only when they hold something, the merged file and chart only when
   # produced, and the failure box.
   - name: verifyAnswer
@@ -273,7 +273,7 @@ steps:
       actual:
         drawn: !cel "steps.nodes.result.form.onSubmit.result.children.map(c, [c.type, 'style' in c ? c.style : '-', 'visible' in c ? c.visible : null])"
         skipped: !cel "steps.nodes.result.form.onSubmit.result.children[1].text"
-        warnings: !cel "steps.nodes.result.form.onSubmit.result.children.filter(c, c.type == 'box').map(c, [c.children[0].heading.message[0], c.children[0].rows])"
+        warnings: !cel "steps.nodes.result.form.onSubmit.result.children.filter(c, c.type == 'card').map(c, [c.children[0].heading.message[0], c.children[0].rows])"
         failure: !cel "steps.nodes.result.form.onSubmit.failure"
       expected:
         drawn:
@@ -281,9 +281,9 @@ steps:
           - [ text, muted, { expression: "result.skipped >= 1" } ]
           - [ text, "-", { expression: "result.projectsInPeriod == 0" } ]
           - [ text, "-", { expression: "size(result.files) == 0 && result.projectsInPeriod >= 1" } ]
-          - [ box, danger, { expression: "size(result.unpriced) > 0" } ]
-          - [ box, danger, { expression: "size(result.unassigned) > 0" } ]
-          - [ box, danger, { expression: "size(result.noCurrency) > 0" } ]
+          - [ card, danger, { expression: "size(result.unpriced) > 0" } ]
+          - [ card, danger, { expression: "size(result.unassigned) > 0" } ]
+          - [ card, danger, { expression: "size(result.noCurrency) > 0" } ]
           - [ value, "-", { expression: "has(result.combined)" } ]
           - [ value, "-", { expression: "has(result.chart)" } ]
           - [ list, "-", { expression: "size(result.files) > 0" } ]

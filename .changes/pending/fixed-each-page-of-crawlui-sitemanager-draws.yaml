@@ -1,0 +1,4 @@
+units:
+  modules/crawl-ui: Fixed
+body: Each page of `CrawlUi.SiteManager` draws one title; `SiteList` and `SiteDetail`
+  draw it as the page's, so your page writes none.

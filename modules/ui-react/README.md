@@ -232,6 +232,7 @@ metadata: { name: newTodo }
 path: /todos/new
 title: New todo
 children:
+  - { kind: Ui.Text, text: New todo, style: title }
   - { kind: Ui.Form, model: !ref TodoInput, record: { source: !ref todos } }
 ---
 kind: UiReact.App
@@ -251,6 +252,7 @@ router:
       path: /
       title: Todos
       children:
+        - { kind: Ui.Text, text: Todos, style: title }
         - kind: Ui.Listing
           source: !ref todos
           model: !ref Todo

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CONTROL_MECHANICS } from "../src/browser/controls/mechanics.js";
+import { SPACING_CSS } from "../src/browser/spacing.js";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const base = read("../src/browser/base.css");
@@ -15,7 +16,7 @@ const readers = (css: string, property: string) =>
 
 describe("the width scale", () => {
   it("is read by nothing but page composition from width.page and space.page", () => {
-    for (const sheet of [mechanics, theme, radixTheme, radixControls]) expect(sheet).not.toMatch(/var\(--telo-(width|space)-page/);
+    for (const sheet of [SPACING_CSS, mechanics, theme, radixTheme, radixControls]) expect(sheet).not.toMatch(/var\(--telo-(width|space)-page/);
     expect(readers(base, "--telo-width-page").map((selector) => selector.replace(/\/\*.*?\*\//gs, "").replace(/\s+/g, " ").trim())).toEqual([
       '[data-telo-part="header"][data-width="contained"] > [data-telo-part="header-content"], [data-telo-part="footer"][data-width="contained"] > [data-telo-part="footer-content"]',
       '[data-telo-part="page"][data-width="contained"]',

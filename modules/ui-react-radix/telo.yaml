@@ -56,22 +56,22 @@ tokens:
   color.background: oklch(0.985 0 0)
   color.surface: oklch(1 0 0)
   color.text: oklch(0.145 0 0)
-  color.muted: oklch(0.556 0 0)
+  color.muted: oklch(0.52 0 0)
   color.border: oklch(0.922 0 0)
   color.accent: oklch(0.52 0.18 260)
   color.accent-text: oklch(0.985 0 0)
-  color.danger: oklch(0.577 0.245 27.325)
-  color.warning: oklch(0.666 0.179 58.318)
-  color.success: oklch(0.596 0.145 163.225)
+  color.danger: oklch(0.51 0.245 27.325)
+  color.warning: oklch(0.51 0.179 58.318)
+  color.success: oklch(0.48 0.145 163.225)
   color.scrim: oklch(0 0 0 / 50%)
-  color.chart-1: "#0d30bd"
-  color.chart-2: "#9f4c01"
-  color.chart-3: "#409d83"
-  color.chart-4: "#643260"
-  color.chart-5: "#0c7391"
-  color.chart-6: "#831c09"
-  color.chart-7: "#a78300"
-  color.chart-8: "#8871d4"
+  color.chart-1: var(--telo-color-accent)
+  color.chart-2: "oklch(0.55 0.10 190)"
+  color.chart-3: "oklch(0.65 0.14 70)"
+  color.chart-4: "oklch(0.55 0.18 300)"
+  color.chart-5: "oklch(0.58 0.19 10)"
+  color.chart-6: "oklch(0.50 0.11 235)"
+  color.chart-7: "oklch(0.58 0.14 125)"
+  color.chart-8: "oklch(0.48 0.04 260)"
   radius.xs: 0.125rem
   radius.sm: 0.375rem
   radius.md: 0.5rem

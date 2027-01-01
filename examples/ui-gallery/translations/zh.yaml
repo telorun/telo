@@ -482,6 +482,11 @@ texts:
   - { text: "Layouts", translation: "布局" }
   - { text: "As cards, or a list on a narrow screen", translation: "以卡片显示，窄屏上为列表" }
   - { text: "The posts as cards, loading more as you reach the end. Below the breakpoint the same listing is a list: a layout says how records are drawn, and everything else is the listing's own.", translation: "文章以卡片显示，滚动到末尾时加载更多。在断点以下，同一个列表视图会变成列表：布局只决定记录如何绘制，其余一切都属于列表视图本身。" }
+  - { text: "Figures in cards", translation: "卡片中的数字" }
+  - { text: "A card frames a section or a figure. Its label is a text inside it, and pressing a card can open a page.", translation: "卡片为一个区块或一个数字加上边框。标签是卡片内的一段文本，按下卡片可以打开页面。" }
+  - { text: "Projects running", translation: "进行中的项目" }
+  - { text: "Three", translation: "三个" }
+  - { text: "Open the tasks", translation: "打开任务" }
   - { text: "On a grid of twelve columns", translation: "在十二列网格上" }
   - { text: "Each cell says how many of the twelve columns it takes. Below the breakpoint a cell takes the whole row, unless it says how many columns it keeps there.", translation: "每个单元格说明它占十二列中的几列。在断点以下，单元格占满整行，除非它说明在那里保留几列。" }
   - { text: "Two thirds of a row", translation: "一行的三分之二" }

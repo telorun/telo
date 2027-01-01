@@ -107,7 +107,7 @@ resources:
   - kind: Ui.View
     metadata: { name: view }
     content:
-      kind: Ui.Box
+      kind: Ui.Card
       style: !cel "self.tone"
       children:
         - { kind: Ui.Text, text: !cel "self.heading", style: subheading }

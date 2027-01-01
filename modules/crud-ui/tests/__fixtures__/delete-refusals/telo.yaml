@@ -1,0 +1,58 @@
+# An admin whose delete effects name a record by a property the collection's
+# list shape does not declare: a deleted record is one row of the list.
+kind: Telo.Application
+metadata: { name: CrudUiDeleteRefusalsApp, version: 1.0.0 }
+imports:
+  CrudUi: ../../../
+  Crud: ../../../../crud
+  SQLite: ../../../../sqlite
+  Ui: ../../../../ui
+---
+kind: SQLite.Table
+metadata: { name: tasksTable }
+table: tasks
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  title: { type: text, nullable: false }
+  priority: { type: integer }
+---
+kind: Telo.JsonSchema
+metadata: { name: Task }
+schema:
+  type: object
+  required: [title]
+  additionalProperties: false
+  properties: { title: { type: string }, priority: { type: integer } }
+---
+kind: Telo.JsonSchema
+metadata: { name: TaskRecord }
+extends: Task
+schema: { type: object, required: [id], properties: { id: { type: integer } } }
+---
+# A row of the list: no priority.
+kind: Telo.JsonSchema
+metadata: { name: TaskRow }
+schema:
+  type: object
+  required: [id, title]
+  properties: { id: { type: integer }, title: { type: string } }
+---
+kind: Crud.Collection
+metadata: { name: tasks }
+model: !ref TaskRecord
+table: !ref tasksTable
+schemas: { list: !ref TaskRow, create: !ref Task, update: !ref Task }
+query: { filters: [], sort: [] }
+---
+kind: CrudUi.CollectionSource
+metadata: { name: tasksSource }
+collection: !ref tasks
+basePath: /api/tasks
+---
+kind: CrudUi.Admin
+metadata: { name: misreadDelete }
+source: !ref tasksSource
+delete:
+  onSuccess:
+    - kind: Ui.Toast
+      text: { text: "Deleted {$priority}", values: { priority: !cel "row.priority" } }

@@ -1,0 +1,10 @@
+kind: Telo.Application
+metadata:
+  name: HeldOpen
+imports:
+  Never: ./never
+targets:
+  - !ref hold
+---
+kind: Never.Hold
+metadata: { name: hold }

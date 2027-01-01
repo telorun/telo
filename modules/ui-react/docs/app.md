@@ -33,7 +33,7 @@ router:
       path: /
       title: Todos
       children:
-        - { kind: Ui.Text, text: Open work, style: heading }
+        - { kind: Ui.Text, text: Open work, style: title }
         - !ref todos
     - !ref reports
   mounts:
@@ -43,7 +43,10 @@ router:
 - Each page is a [`Ui.Page`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/): its `path`
   relative to the router holding it, optional `title`, `query` and `children`;
   the `title` names the document and the page's navigation entries and draws no
-  heading — a page that wants one writes a `Ui.Text` with `style: title`. The
+  heading — every page writes its own as a `Ui.Text` with `style: title`, drawn
+  once, at its address and in a surface it is opened in, which draws the
+  `title` itself only for a page writing none
+  ([the styling contract](styling.md#surface)). The
   application invokes it for every request to its address; the page's
   composites are resolved once, when the page is prepared, unless one answers `delivery: dynamic`.
 - At start the application calls each router once with no request, descends its
@@ -676,7 +679,7 @@ across each row's first cell, the row carrying `data-selected` — and a
 record's `edit` stays on its edit button while a press is written.
 
 A component layout's entry is held to the layout contract when the
-application starts; one built for another — `ui_react_layouts-1` included —
+application starts; one built for another — `ui_react_layouts-2` included —
 is drawn as an error node in place of its listing
 (`ERR_UI_COMPONENT_ABI_UNSUPPORTED`).
 

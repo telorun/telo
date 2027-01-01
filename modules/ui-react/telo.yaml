@@ -38,7 +38,7 @@ exports:
   kinds: [App, Theme, Controls]
   resources: [defaultTheme]
   # The renderer's contracts as data — the parts, the controls of
-  # `ui_react_controls-7` and the layouts of `ui_react_layouts-2` with their
+  # `ui_react_controls-7` and the layouts of `ui_react_layouts-3` with their
   # vectors, the scenes — and the DOM-only interpreter that runs them.
   code:
     - specifier: "@telorun/ui-react-contract"

@@ -170,7 +170,7 @@ export interface ControlsContract {
 
 const contract = controlsContract as unknown as ControlsContract;
 
-/** One built-in layout of `ui_react_layouts-2`: what its export draws and reports, held as a control is. */
+/** One built-in layout of `ui_react_layouts-3`: what its export draws and reports, held as a control is. */
 export interface LayoutContract extends ControlContract {
   /** The name the reference implementation is exported under. */
   export: string;
@@ -632,7 +632,7 @@ export async function runVector(options: {
 }
 
 /**
- * Run one vector against a layout component of `ui_react_layouts-2`, as
+ * Run one vector against a layout component of `ui_react_layouts-3`, as
  * {@link runVector} runs one against a control: `layout` names the built-in
  * whose parts and intents it is held to, by the spec's `type`.
  */

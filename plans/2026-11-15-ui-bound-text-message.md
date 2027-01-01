@@ -3,7 +3,7 @@ status: draft
 priority: low
 depends-on: []
 packages: [modules/ui, modules/ui-react, modules/crud-ui, examples/ui-showcase, examples/chat, apps/hub, apps/authoring-agent, docs]
-refinement: not-started
+refinement: not-ready
 ---
 
 # A text over data names its message `message`

@@ -1,0 +1,40 @@
+kind: Telo.Application
+metadata:
+  name: UiStatTest
+  version: 1.0.0
+  description: |
+    A text, a value and a time take the style `stat`, written or computed for the
+    request, and keep it beside another style. A badge, a placement, a column rule
+    and a row rule refuse it.
+imports: { Ui: ../, Probe: ./__fixtures__/probe, Assert: ../../assert }
+targets: [!ref refused, !ref main]
+---
+kind: Assert.Manifest
+metadata: { name: refused }
+source: ./__fixtures__/invalid/stat/telo.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: "Ui.View/badge" }
+    - { code: SCHEMA_VIOLATION, message: "Ui.View/placed" }
+    - { code: SCHEMA_VIOLATION, message: "Ui.View/column" }
+    - { code: SCHEMA_VIOLATION, message: "Ui.View/row" }
+---
+kind: Ui.View
+metadata: { name: figures }
+content:
+  kind: Ui.Stack
+  children:
+    - { kind: Ui.Text, text: "48 200", style: stat }
+    - { kind: Ui.Value, value: !cel "clock.now", style: [stat, success] }
+    - { kind: Ui.Time, value: !cel "clock.now", style: !cel "true ? 'stat' : 'muted'" }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: read
+    invoke: { kind: Probe.Read, source: !ref figures }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.read.result.node.children.map(child, child.style)"
+      expected: [stat, [stat, success], stat]

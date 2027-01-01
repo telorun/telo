@@ -1,0 +1,33 @@
+# `stat` where a style is written and it is not taken: one refusal per resource.
+kind: Telo.Library
+metadata:
+  name: UiInvalidStat
+  version: 1.0.0
+  description: Test fixture writing the style `stat` on a badge, a placement, a column rule and a row rule.
+imports: { Ui: ../../../../ }
+exports: { resources: [badge, placed, column, row] }
+---
+kind: Ui.View
+metadata: { name: badge }
+content: { kind: Ui.Badge, text: New, style: stat }
+---
+kind: Ui.View
+metadata: { name: placed }
+content: { kind: Ui.Placement, content: { kind: Ui.Text, text: "48" }, style: stat }
+---
+kind: Ui.View
+metadata: { name: column }
+content:
+  kind: Ui.List
+  rows: !cel "[{'done': true}]"
+  columns:
+    - content: { kind: Ui.Value, value: !cel "row.done" }
+      style: { by: !cel "row.done", cases: { "true": stat } }
+---
+kind: Ui.View
+metadata: { name: row }
+content:
+  kind: Ui.List
+  rows: !cel "[{'done': true}]"
+  rowStyle: { by: !cel "row.done", cases: { "true": stat } }
+  columns: [{ content: { kind: Ui.Value, value: !cel "row.done" } }]

@@ -72,7 +72,7 @@ steps:
           sites: !cel "steps.script.result.body.contains('\"ancestors\":[\"https://shop.example.com\",\"http://localhost:4000\"]')"
           icon: !cel "steps.script.result.body.contains('\"icon\":\"data:image/svg+xml;base64,')"
           brand: !cel "steps.script.result.body.contains('--telo-color-accent: #1d4ed8')"
-          themeColour: !cel "steps.script.result.body.contains('--telo-color-accent-text: oklch(0.985 0 0)')"
+          themeColour: !cel "steps.script.result.body.contains('--telo-color-accent-text: oklch(1 0 0)')"
           revalidated: !cel "steps.revalidated.result.status"
         noSiteListed: !cel "steps.unlisted.result.body.contains('\"ancestors\":[]')"
         withoutLauncher: !cel "steps.withoutLauncher.result.status"

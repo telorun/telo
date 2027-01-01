@@ -12,6 +12,7 @@ import { FormRecords, FormRecordsContext } from "./form-records.js";
 import { fetchDocument, fetchNotFound, type PageDocument } from "./page-documents.js";
 import { pageEntries, pageKey, sameSurface, surfaceDeclaring, type DeclaredSurface } from "./page-key.js";
 import { matchPage } from "./page-route.js";
+import { writesTitle } from "./page-title.js";
 import { queryRoot } from "./query-root.js";
 import { documentAt, pageLocationsUrl } from "./document-locations.js";
 import { OpenedPageContext, RendererContext, RootsContext } from "./renderer-context.js";
@@ -234,11 +235,14 @@ export const openedLocation = (opened: OpenedPage | undefined): CurrentLocation 
 /** The nodes a panel is drawn beside: the nearest of these that holds what was pressed. */
 const COMPOSITES = ["listing", "split", "form", "filters", "chat"].map((part) => `[data-telo-part="${part}"]`).join(",");
 
+/** Where a listing's `create` stands when it is drawn in its filter bar's row. */
+const TOOLBARS = ["", ' > [data-telo-part="filters-bar"]'].map((bar) => `[data-telo-part="filters"]${bar} > [data-telo-part="listing-toolbar"]`).join(",");
+
 /** The composite holding what opened a page. A listing's `create` drawn in its
  *  filter bar's row is still the listing's. */
 const compositeOf = (opener: HTMLElement): HTMLElement | null => {
-  const toolbar = opener.closest('[data-telo-part="filters"] > [data-telo-part="listing-toolbar"]');
-  const held = toolbar ? toolbar.parentElement!.querySelector(':scope > [data-telo-part="filters-content"] > [data-telo-part="listing"]') : opener;
+  const toolbar = opener.closest(TOOLBARS);
+  const held = toolbar ? toolbar.closest('[data-telo-part="filters"]')!.querySelector(':scope > [data-telo-part="filters-content"] > [data-telo-part="listing"]') : opener;
   return held?.closest<HTMLElement>(COMPOSITES) ?? null;
 };
 
@@ -253,8 +257,9 @@ type Drawing = { path: string; page: PageDocument } | { path: string; missing: S
 
 /**
  * The opened page in its surface: its own page document — the one a move to
- * its address fetches — titled by the page's title, else by the text naming
- * what opened it. A path no page declares draws the not-found page. Its nodes
+ * its address fetches. Where it writes no title, the surface draws one: the
+ * page's title, else the text naming what opened it, which also names a
+ * surface whose body draws none. No title is drawn while the document loads. A path no page declares draws the not-found page. Its nodes
  * write their addresses into the page's own store, and its anchors to the
  * application's pages move the application.
  */
@@ -305,8 +310,10 @@ export function OpenedPageSurface({
 
   const place = useInlinePlace(opened, surface.type === "inline", opener);
   const container = surface.type === "inline" ? place : surface.type === "panel" ? composite : undefined;
+  // The opening whose document has been seen to write no title.
+  const [untitled, setUntitled] = useState<number>();
   return (
-    <Surface key={opened.frame} spec={surface} title={title} anchor={anchor} container={container} onClose={onClose}>
+    <Surface key={opened.frame} spec={surface} title={title} heading={untitled === opened.serial} anchor={anchor} container={container} onClose={onClose}>
       <OpenedPageContent
         key={opened.serial}
         opened={opened}
@@ -317,6 +324,7 @@ export function OpenedPageSurface({
         refreshes={refreshes}
         onClose={onClose}
         closeOf={closeOf}
+        onUntitled={setUntitled}
       />
     </Surface>
   );
@@ -360,6 +368,7 @@ function OpenedPageContent({
   refreshes,
   onClose,
   closeOf,
+  onUntitled,
 }: {
   opened: OpenedPage;
   declaredPath: string | undefined;
@@ -369,6 +378,8 @@ function OpenedPageContent({
   refreshes: number;
   onClose: () => void;
   closeOf: (page: HostStore) => () => void;
+  /** Told the opening's serial where its surface is to draw the title, else nothing. */
+  onUntitled: (serial: number | undefined) => void;
 }): ReactNode {
   const environment = useContext(RendererContext);
   const say = useSay();
@@ -410,6 +421,12 @@ function OpenedPageContent({
     const to = anchorMove(event, environment.prefix, environment.pages);
     if (to !== undefined) opened.store.follow(to);
   };
+  // Decided by the document, never by what is on show; the built-in not-found page writes a title of its own.
+  const untitled =
+    shown !== undefined &&
+    ("failure" in shown ||
+      ("missing" in shown ? shown.missing !== undefined && !writesTitle(shown.missing) : !writesTitle(shown.page.children)));
+  useLayoutEffect(() => onUntitled(untitled ? opened.serial : undefined), [untitled, opened.serial]);
   let content: ReactNode;
   if (shown === undefined) content = <Loading />;
   else if ("failure" in shown) content = <ErrorNode error={shown.failure} />;

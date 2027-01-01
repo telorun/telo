@@ -1,0 +1,16 @@
+units:
+  modules/ui-react-radix: Added
+body: >-
+  The `theme` of `ui-react-radix` has the new spacing, styles `Ui.Card` and `style:
+  stat`, and draws chart series in fixed colours.
+
+
+  - A tab row no longer shows a vertical scrollbar it does not need.
+
+  - Chart series 1 to 7 no longer reuse the status colours, and `Geist` is gone from the
+  font stacks.
+
+  - Breaking: the part of one `Ui.CardLayout` record is `card-item`, not `card`.
+
+  - Breaking: a layout component declares `ui_react_layouts-3`, not
+  `ui_react_layouts-2`.

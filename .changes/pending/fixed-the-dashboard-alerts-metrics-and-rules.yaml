@@ -1,0 +1,3 @@
+units:
+  blueprints/monitoring: Fixed
+body: The Dashboard, Alerts, Metrics and Rules pages each draw one title.

@@ -188,8 +188,8 @@ migrations:
       - { rewrite: Self.CardLayout, match: { type: object, required: [size], properties: { size: { const: medium } } }, set: { size: md } }
       - { rewrite: Self.CardLayout, match: { type: object, required: [size], properties: { size: { const: large } } }, set: { size: lg } }
 exports:
-  kinds: [Translations, Element, Box, Stack, Columns, Grid, Bar, Text, Badge, Link, Menu, Tabs, Collapsible, Image, Svg, Value, Time, Markdown, List, Button, CommandButton, QueryView, Placement, Composite, Surface, Overlay, ViewportOverlay, Dialog, Drawer, Popover, InlineSurface, Panel, Effect, Destination, Navigate, OpenPage, Toast, Close, FilterPlacement, FoldingFilterPlacement, AbovePlacement, AsidePlacement, CollapsiblePlacement, OverlayPlacement, SearchBoxPlacement, StateStore, LocalStore, SessionStore, NavigationEntry, NavigationPage, NavigationLink, NavigationGroup, NavigationMenu, NavigationPlacement, CompactNavigationPlacement, HeaderNavigation, OverlayNavigation, TabBarNavigation, Icon, FileIcon, ButtonDisplay, TextButton, IconButton, Page, PageLayout, Router, PageRouter, Pane, NavigationPane, Navbar, NavigationColumn, View, CollectionEndpoint, CollectionSource, ConversationSource, Chat, SplitView, Listing, ListingLayout, TableLayout, TableColumn, ValueColumn, ComponentColumn, FieldColumn, ListLayout, CardLayout, BoardLayout, CalendarLayout, TimelineLayout, TreeLayout, ComponentLayout, Form, Prompt, Filters, Filter, DateRangeFilter, Component, ComponentExport, DesignTokens, Query, Mutation, Field, InputField, ChoiceField, PickerField, DateRangePresets, DateRangeField, OptionSource, CollectionOptions, EndpointOptions, Chart, ParsedTextField, ObjectField, RepeaterField, UnionField, KeyValueField, FileField]
-  resources: [chineseTranslations, dutchTranslations, frenchTranslations, germanTranslations, hindiTranslations, italianTranslations, japaneseTranslations, koreanTranslations, polishTranslations, portugueseTranslations, russianTranslations, spanishTranslations, turkishTranslations, ukrainianTranslations, Renderer, BoundText, Match, Condition, EnablementRule, Enablement, RequestError, AppRelativeReference, QueryParameters, Address, RequestTarget, InvalidationTarget, Control, FieldGroup, StateRecord, FieldAnswer, FilterAnswer, OptionSourceSpec, Relation, ListingLayoutSpec, ListingLayoutAnswer, controlFits, fileCardinality, neverKept, MutationPress, MutationCall, Move, Command, Press, Grouping, Span, InlineEdit, ColumnEntry, TableColumnAnswer, Node, GridCell, ListColumn, MenuItem, AsideAction, SpecNode, OverlaySpec, SurfaceSpec, DestinationSpec, EffectSpec, ToastSpec, ToastDraft, CloseSpec, MutationPressSpec, PromptSpec, MutationSpec, QuerySpec, PressSpec, ButtonDisplaySpec, AfterSubmit, UnsavedInput, FilterPolicy, FilterBar, FilterDisplay, FilterPlacementSpec, StateStoreSpec, DateRangeEntry, DateRangePresetsSpec, Navigation, NavigationItem, NavigationEntryAnswer, NavigationPlacementSpec, PageWidth, Frame, RowActionsDisplay, Size, Defaults, Aside]
+  kinds: [Translations, Element, Box, Stack, Card, Columns, Grid, Bar, Text, Badge, Link, Menu, Tabs, Collapsible, Image, Svg, Value, Time, Markdown, List, Button, CommandButton, QueryView, Placement, Composite, Surface, Overlay, ViewportOverlay, Dialog, Drawer, Popover, InlineSurface, Panel, Effect, Destination, Navigate, OpenPage, Toast, Close, FilterPlacement, FoldingFilterPlacement, AbovePlacement, AsidePlacement, CollapsiblePlacement, OverlayPlacement, SearchBoxPlacement, StateStore, LocalStore, SessionStore, NavigationEntry, NavigationPage, NavigationLink, NavigationGroup, NavigationMenu, NavigationPlacement, CompactNavigationPlacement, HeaderNavigation, OverlayNavigation, TabBarNavigation, Icon, FileIcon, ButtonDisplay, TextButton, IconButton, Page, PageLayout, Router, PageRouter, Pane, NavigationPane, Navbar, NavigationColumn, View, CollectionEndpoint, CollectionSource, ConversationSource, Chat, SplitView, Listing, ListingLayout, TableLayout, TableColumn, ValueColumn, ComponentColumn, FieldColumn, ListLayout, CardLayout, BoardLayout, CalendarLayout, TimelineLayout, TreeLayout, ComponentLayout, Form, Prompt, Filters, Filter, DateRangeFilter, Component, ComponentExport, DesignTokens, Query, Mutation, Field, InputField, ChoiceField, PickerField, DateRangePresets, DateRangeField, OptionSource, CollectionOptions, EndpointOptions, Chart, ParsedTextField, ObjectField, RepeaterField, UnionField, KeyValueField, FileField]
+  resources: [chineseTranslations, dutchTranslations, frenchTranslations, germanTranslations, hindiTranslations, italianTranslations, japaneseTranslations, koreanTranslations, polishTranslations, portugueseTranslations, russianTranslations, spanishTranslations, turkishTranslations, ukrainianTranslations, Renderer, BoundText, Match, Condition, EnablementRule, Enablement, RequestError, TextStyle, AppRelativeReference, QueryParameters, Address, RequestTarget, InvalidationTarget, Control, FieldGroup, StateRecord, FieldAnswer, FilterAnswer, OptionSourceSpec, Relation, ListingLayoutSpec, ListingLayoutAnswer, controlFits, fileCardinality, neverKept, MutationPress, MutationCall, Move, Command, Press, Grouping, Span, InlineEdit, ColumnEntry, TableColumnAnswer, Node, GridCell, ListColumn, MenuItem, AsideAction, SpecNode, OverlaySpec, SurfaceSpec, DestinationSpec, EffectSpec, ToastSpec, ToastDraft, CloseSpec, MutationPressSpec, PromptSpec, MutationSpec, QuerySpec, PressSpec, ButtonDisplaySpec, AfterSubmit, UnsavedInput, FilterPolicy, FilterBar, FilterDisplay, FilterPlacementSpec, StateStoreSpec, DateRangeEntry, DateRangePresetsSpec, Navigation, NavigationItem, NavigationEntryAnswer, NavigationPlacementSpec, PageWidth, Frame, RowActionsDisplay, Size, Defaults, Aside]
   # The entry point a renderer's controller bundle resolves `@telorun/ui` to:
   # how a built browser entry becomes the files a page loads, so a renderer
   # addresses its own entries exactly as a placed component's are addressed.
@@ -209,6 +209,11 @@ context:
   properties:
     clock: { $ref: "telo://manifest#/$defs/Clock" }
     locale: { $ref: "telo://manifest#/$defs/Locale" }
+---
+# The styles of an element that draws one figure: a text, a value or a time.
+kind: Telo.JsonSchema
+metadata: { name: TextStyle }
+schema: { $ref: "telo:Ui/Node#/$defs/TextStyle" }
 ---
 # A text shown to a person, or a text with the values it is formatted with —
 # each value an expression over a root the place it is written binds, or a fixed one —
@@ -1453,6 +1458,14 @@ schema:
       anyOf:
         - { $ref: "#/$defs/StyleName" }
         - { type: array, items: { $ref: "#/$defs/StyleName" } }
+    # What a text, a value and a time take, `stat` besides: `Ui.TextStyle`.
+    TextStyle:
+      title: Style
+      description: One style name, or several; `stat` draws one large figure, such as a KPI.
+      anyOf:
+        - { $ref: "#/$defs/TextStyleName" }
+        - { type: array, items: { $ref: "#/$defs/TextStyleName" } }
+    TextStyleName: { enum: [title, heading, subheading, muted, strong, accent, danger, warning, success, stat] }
     # The request a field of an element reads: the one bound where the element is placed, else null.
     PlacedRequest:
       type: [object, "null"]
@@ -1469,6 +1482,13 @@ schema:
       x-telo-eval: runtime
       x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
       $ref: "#/$defs/Style"
+    # The same, of the elements that also take `stat`: a text, a value and a time.
+    TextNodeStyle:
+      title: Style
+      description: One style name, or several; `stat` draws one large figure, such as a KPI.
+      x-telo-eval: runtime
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+      $ref: "#/$defs/TextStyle"
     When:
       title: When
       description: >-
@@ -1639,7 +1659,7 @@ schema:
     - additionalProperties: false
       required: [type, children, press, fill]
       properties:
-        type: { enum: [box, stack, columns] }
+        type: { enum: [box, stack, columns, card] }
         children: { type: array, items: { $ref: "#" } }
         # Null when the region is not pressed.
         press: { $ref: "#/$defs/Press" }
@@ -1671,7 +1691,7 @@ schema:
       properties:
         type: { const: text }
         text: { $ref: "#/$defs/NodeText" }
-        style: { $ref: "#/$defs/Style" }
+        style: { $ref: "telo:Ui/TextStyle" }
         visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
     - additionalProperties: false
@@ -1954,7 +1974,7 @@ schema:
         # What each value the model labels is shown as.
         labels: { $ref: "#/$defs/Labels" }
         present: { $ref: "#/$defs/Presentation" }
-        style: { $ref: "#/$defs/Style" }
+        style: { $ref: "telo:Ui/TextStyle" }
         visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
     # A date or a date-time: relative to now with the exact time beside it, or
@@ -1970,7 +1990,7 @@ schema:
         present: { $ref: "#/$defs/Presentation" }
         # Present when the time is drawn as a link.
         to: { $ref: "telo:Ui/DestinationSpec" }
-        style: { $ref: "#/$defs/Style" }
+        style: { $ref: "telo:Ui/TextStyle" }
         visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
     - additionalProperties: false
@@ -3255,20 +3275,20 @@ schema:
     show:
       title: Show
       description: >-
-        Which filters are on show: `all` of them, or only the `chosen` — the
-        pinned ones, those added from the bar's list, and those holding a value.
+        Which filters are on show: `all` of them (when omitted), or only the
+        `chosen` — pinned, added from the bar's list, or holding a value.
       enum: [all, chosen]
     controls:
       title: Controls
       description: >-
-        How a filter is drawn: its control `direct`ly, or as `chips` — a chip
-        naming the filter and its value that opens the control.
+        How a filter is drawn: its control `direct`ly (when omitted), or as
+        `chips` — a chip naming the filter and its value that opens the control.
       enum: [direct, chips]
     summary:
       title: Summary
       description: >-
-        What summarises the bar: `none`, or a row of removable `chips`, one per
-        filter holding a value.
+        What summarises the bar: `none` (when omitted), or a row of removable
+        `chips`, one per filter holding a value.
       enum: [none, chips]
 ---
 # Where a filter bar's controls sit, as a renderer receives it. Tagged on
@@ -3367,9 +3387,8 @@ schema:
     default:
       title: Default
       description: >-
-        The name of the preset the control starts at, before the viewer's own
-        default and the presets' one. A control naming one offers no "Make
-        default".
+        The name of the preset the control starts at, before the viewer's and
+        the presets' own. Omitted, the control offers "Make default".
       type: string
       pattern: "^[A-Za-z][A-Za-z0-9]*$"
     maximumLength:
@@ -3936,6 +3955,37 @@ schema:
 ---
 kind: Telo.Definition
 metadata:
+  name: Card
+  description: >-
+    A padded, framed section of a screen: a KPI tile, a summary panel, a form
+    with its heading, its lines one under another on a raised surface. The whole
+    card can be one press target leading to another page. Holds any elements,
+    and nothing when it is switched off.
+extends: Self.Element
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#CardController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [children]
+  properties:
+    children:
+      title: Children
+      description: The elements the card holds, top to bottom.
+      type: array
+      items: { $ref: "telo://Self/Node" }
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+    press:
+      title: Press
+      description: Makes the whole region one press target, going where `to` says. Its own links and buttons stay targets of their own.
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+      $ref: "telo://Self/Press"
+    style: { $ref: "telo://Self/Node#/$defs/NodeStyle" }
+    when: { $ref: "telo://Self/Node#/$defs/When" }
+    visible: { $ref: "telo://Self/Node#/$defs/Visible" }
+    fill: { $ref: "telo://Self/Node#/$defs/Fill" }
+---
+kind: Telo.Definition
+metadata:
   name: Columns
   description: >-
     Lays parts of a page out side by side in equal columns, one under another on a
@@ -4048,7 +4098,7 @@ schema:
       description: What it says.
       x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
       $ref: "telo://Self/BoundText"
-    style: { $ref: "telo://Self/Node#/$defs/NodeStyle" }
+    style: { $ref: "telo://Self/Node#/$defs/TextNodeStyle" }
     when: { $ref: "telo://Self/Node#/$defs/When" }
     visible: { $ref: "telo://Self/Node#/$defs/Visible" }
     fill: { $ref: "telo://Self/Node#/$defs/Fill" }
@@ -4327,7 +4377,7 @@ schema:
       x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
       $ref: "telo://Self/BoundText"
     to: { $ref: "telo://Self/Node#/$defs/To" }
-    style: { $ref: "telo://Self/Node#/$defs/NodeStyle" }
+    style: { $ref: "telo://Self/Node#/$defs/TextNodeStyle" }
     when: { $ref: "telo://Self/Node#/$defs/When" }
     visible: { $ref: "telo://Self/Node#/$defs/Visible" }
     fill: { $ref: "telo://Self/Node#/$defs/Fill" }
@@ -4365,7 +4415,7 @@ schema:
       x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
       type: boolean
     to: { $ref: "telo://Self/Node#/$defs/To" }
-    style: { $ref: "telo://Self/Node#/$defs/NodeStyle" }
+    style: { $ref: "telo://Self/Node#/$defs/TextNodeStyle" }
     when: { $ref: "telo://Self/Node#/$defs/When" }
     visible: { $ref: "telo://Self/Node#/$defs/Visible" }
     fill: { $ref: "telo://Self/Node#/$defs/Fill" }
@@ -4496,7 +4546,7 @@ schema:
           row: { x-telo-context-element-from-item: "0/rows", x-telo-context-eval: delegated }
     rowActionsDisplay:
       title: Row actions display
-      description: Whether the row actions are drawn inline or in a menu; `auto` measures the room.
+      description: Whether the row actions are drawn inline or in a menu; `auto` measures the room. Omitted, the application's, `auto` unless it says otherwise.
       x-telo-eval: runtime
       x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
       $ref: "telo://Self/RowActionsDisplay"
@@ -4727,9 +4777,9 @@ schema:
       type: object
       additionalProperties: false
       properties:
-        escape: { title: Escape, description: The Escape key closes it., type: boolean, default: true }
-        outside: { title: Outside, description: A click outside it closes it., type: boolean, default: true }
-        closeButton: { title: Close button, description: It shows a close button., type: boolean, default: true }
+        escape: { title: Escape, description: "The Escape key closes it unless this is `false`.", type: boolean, default: true }
+        outside: { title: Outside, description: "A click outside it closes it unless this is `false`.", type: boolean, default: true }
+        closeButton: { title: Close button, description: "A close button is drawn unless this is `false`.", type: boolean, default: true }
     address:
       title: Address
       description: >-
@@ -4800,9 +4850,9 @@ schema:
       type: object
       additionalProperties: false
       properties:
-        escape: { title: Escape, description: The Escape key closes it., type: boolean, default: true }
-        outside: { title: Outside, description: A click outside it closes it., type: boolean, default: true }
-        closeButton: { title: Close button, description: It shows a close button., type: boolean, default: true }
+        escape: { title: Escape, description: "The Escape key closes it unless this is `false`.", type: boolean, default: true }
+        outside: { title: Outside, description: "A click outside it closes it unless this is `false`.", type: boolean, default: true }
+        closeButton: { title: Close button, description: "A close button is drawn unless this is `false`.", type: boolean, default: true }
     address:
       title: Address
       description: >-
@@ -4867,8 +4917,8 @@ schema:
       type: object
       additionalProperties: false
       properties:
-        escape: { title: Escape, description: The Escape key closes it., type: boolean, default: true }
-        outside: { title: Outside, description: A click outside it closes it., type: boolean, default: true }
+        escape: { title: Escape, description: "The Escape key closes it unless this is `false`.", type: boolean, default: true }
+        outside: { title: Outside, description: "A click outside it closes it unless this is `false`.", type: boolean, default: true }
     compact:
       title: Compact
       description: >-
@@ -4955,8 +5005,8 @@ schema:
       type: object
       additionalProperties: false
       properties:
-        escape: { title: Escape, description: The Escape key closes it., type: boolean, default: true }
-        closeButton: { title: Close button, description: It shows a close button., type: boolean, default: true }
+        escape: { title: Escape, description: "The Escape key closes it unless this is `false`.", type: boolean, default: true }
+        closeButton: { title: Close button, description: "A close button is drawn unless this is `false`.", type: boolean, default: true }
     address:
       title: Address
       description: >-
@@ -5914,9 +5964,9 @@ schema:
     title:
       title: Title
       description: >-
-        The document title while the page is shown, and what a navigation entry
-        naming the page says unless it gives its own text. No heading is drawn
-        for it: a page draws its heading as a node.
+        The document title, and a navigation entry's text unless it gives its
+        own. No heading at the page's address; an opened surface shows it (else
+        the opener's label) unless the page holds a `Ui.Text` of style `title`.
       $ref: "telo://manifest#/$defs/Text"
       x-telo-text-values: {}
     query:
@@ -6049,7 +6099,7 @@ schema:
   properties:
     title:
       title: Title
-      description: The text drawn at the bar's start, such as the application's name.
+      description: The application's name, drawn at the bar's start. Never a page's title, which the page writes as a `Ui.Text` of style `title`.
       $ref: "telo://manifest#/$defs/Text"
       x-telo-text-values: {}
     start:
@@ -6913,16 +6963,16 @@ schema:
       type: object
       additionalProperties: false
       properties:
-        reasoning: { title: Reasoning, description: The model's reasoning., type: boolean, default: true }
+        reasoning: { title: Reasoning, description: "The model's reasoning, drawn unless `false`.", type: boolean, default: true }
         toolDetail:
           title: Tool detail
-          description: The arguments and result of each tool call.
+          description: The arguments and result of each tool call, drawn unless `false`.
           type: boolean
           default: true
-        usage: { title: Usage, description: Token usage under each reply., type: boolean, default: true }
+        usage: { title: Usage, description: "Token usage under each reply, drawn unless `false`.", type: boolean, default: true }
         copy:
           title: Copy
-          description: The button copying a message's text; a code block's own copy button is unaffected.
+          description: The button copying a message's text, drawn unless `false`; a code block's own copy button is unaffected.
           type: boolean
           default: true
     buttons:
@@ -6950,7 +7000,8 @@ schema:
           title: Actions
           description: >-
             Where the attach and send (or stop) buttons sit: `inside` the message
-            box's frame, after the text, or `outside` it, in a row under the box.
+            box's frame, after the text (when omitted), or `outside` it, in a row
+            under the box.
           enum: [inside, outside]
           default: inside
     conversation:
@@ -7039,7 +7090,7 @@ schema:
         `flush` sets the aside against the content, separated by a divider and
         no gap; `framed` draws it as a bordered panel of its own, spaced from
         the content. Applies while the aside is drawn beside the content.
-        Omitted, the application's.
+        Omitted, the application's, `flush` unless it says otherwise.
       $ref: "telo:Ui/Frame"
     toggle:
       title: Toggle
@@ -7325,7 +7376,7 @@ schema:
         How further pages are reached: a pager that replays the pages already
         read (`pages`), a "Load more" control appending the next (`more`), or
         the next loaded as the end comes into view, the control kept at the
-        end (`scroll`). Both layouts follow it.
+        end (`scroll`). Omitted, a pager. Both layouts follow it.
       enum: [pages, more, scroll]
       default: pages
     reloadEvery:
@@ -7338,10 +7389,9 @@ schema:
     sort:
       title: Sort
       description: >-
-        The order of the records. `by` is the order they start in, a
-        `query.sort` property of the collection; `choosable: false` draws no
-        sort control and no sortable header, and without `by` keeps the
-        collection's own order.
+        The order of the records, from `by`, a `query.sort` property. Omitted,
+        a sort control and sortable headers offer every order the collection
+        lists; `choosable: false` draws neither.
       type: object
       additionalProperties: false
       properties:
@@ -7355,7 +7405,7 @@ schema:
             direction: { title: Direction, enum: [ascending, descending], default: ascending }
         choosable:
           title: Choosable
-          description: Whether the viewer may choose another order.
+          description: Whether the viewer may choose another order. Omitted, they may.
           type: boolean
           default: true
     show:
@@ -7368,7 +7418,8 @@ schema:
           title: Count
           description: >-
             Whether the number of records is shown, in the pager and in each
-            group's heading. Omitted, the application's.
+            group's heading. Omitted, the application's, which shows it unless it
+            says otherwise.
           type: boolean
     rowStyle:
       title: Style rule
@@ -7482,7 +7533,8 @@ schema:
       description: >-
         How each record's actions, with edit and delete, are drawn in every
         layout. `auto` measures the listing's room and folds them into a menu
-        when they do not fit. Omitted, the application's.
+        when they do not fit. Omitted, the application's, `auto` unless it says
+        otherwise.
       $ref: "telo://Self/RowActionsDisplay"
     size:
       title: Size
@@ -7691,7 +7743,13 @@ outputType: !ref TableColumnAnswer
 schema:
   type: object
   properties:
-    header: { title: Header, $ref: "telo://manifest#/$defs/Text", x-telo-text-values: {} }
+    header:
+      title: Header
+      description: >-
+        The column's heading. Omitted, the title of the property the column
+        shows, and blank for a component column; an empty text draws it blank.
+      $ref: "telo://manifest#/$defs/Text"
+      x-telo-text-values: {}
     style:
       title: Style rule
       description: Styles chosen by a value of the record or the page.
@@ -7866,7 +7924,7 @@ schema:
       description: >-
         `framed` draws the list as a bordered, rounded panel; `flush` draws
         no border, radius or background, the records separated by dividers.
-        Omitted, the application's.
+        Omitted, the application's, `framed` unless it says otherwise.
       $ref: "telo://Self/Frame"
     content:
       title: Content
@@ -8216,7 +8274,7 @@ schema:
       $ref: "telo://Self/Span"
     period:
       title: Period
-      description: The period shown first; the viewer moves between periods and changes it.
+      description: The period shown first, `month` when omitted; the viewer moves between periods and changes it.
       enum: [month, week, day]
       default: month
     content:
@@ -8371,7 +8429,7 @@ schema:
       $ref: "telo://Self/Grouping"
     scale:
       title: Scale
-      description: The unit of time a column of the timeline spans; the viewer changes it.
+      description: The unit of time a column of the timeline spans, `month` when omitted; the viewer changes it.
       enum: [day, week, month, quarter]
       default: month
     content:
@@ -8885,6 +8943,7 @@ metadata:
     record picker — validated in the browser against the model's own rules, the
     server's field errors beside the fields they name. Creates or edits a
     record, runs a write on submit or as values settle, or feeds other queries.
+    Opened in a dialog or another surface, it draws a Cancel button.
 extends: Self.Composite
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#FormController]
 schema:
@@ -8913,9 +8972,9 @@ schema:
         The collection the record belongs to, and the stored record the form
         edits. Without `key` the form creates a record, sent to the
         collection's `schemas.create`; with it, the form changes that record, a
-        merge patch sent to `schemas.update`. Omitted, the form has no
-        collection: no relation pickers and no default write. Excludes
-        `onSubmit` and `autosave`.
+        merge patch sent to `schemas.update`; either way a submit button named
+        `save` is drawn. Omitted, no collection, relation pickers or default
+        write. Excludes `onSubmit` and `autosave`.
       type: object
       additionalProperties: false
       required: [source]
@@ -8943,15 +9002,15 @@ schema:
     unsaved:
       title: Unsaved input
       description: >-
-        Whether leaving the form with unsaved input asks first (`confirm`) or
-        drops it (`discard`).
+        Whether leaving the form with unsaved input asks first, in a dialog
+        drawn when this is omitted (`confirm`), or drops it (`discard`).
       $ref: "telo://Self/UnsavedInput"
     afterSubmit:
       title: After submit
       description: >-
         What the form does once the record is saved: `close` the surface its
-        page is open in, `keep` its values, or start `again` from the values it
-        started with.
+        page is open in (when omitted), `keep` its values, or start `again`
+        from the values it started with.
       $ref: "telo://Self/AfterSubmit"
     fields:
       title: Fields
@@ -8998,8 +9057,8 @@ schema:
       title: Parameters
       description: >-
         The query parameter of the page each property is written to and read from, or
-        one per member of an object property. The address is then where the values
-        live: a link opens them, and what reads the page's query follows.
+        one per member of an object property, the address then holding the values.
+        With no submit or autosave, a Reset button is drawn while it holds one.
       type: object
       minProperties: 1
       additionalProperties:

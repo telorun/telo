@@ -248,4 +248,5 @@ metadata: { name: conditionsScreen }
 path: /conditions
 title: Conditions
 children:
+  - { kind: Ui.Text, text: Conditions, style: title }
   - !ref conditionsPage

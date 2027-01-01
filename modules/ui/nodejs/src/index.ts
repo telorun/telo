@@ -203,7 +203,7 @@ export { DESIGN_TOKENS, type DesignTokenName } from "./design-tokens-controller.
 // Both spans of a grid cell, defaults filled: one reader for whatever writes a `grid` node.
 export { gridSpans, type GridCellSpans } from "./grid-spans.js";
 
-export { BarController, BoxController, CollapsibleController, ColumnsController, GridController, PlacementController, StackController, TabsController } from "./layout-elements.js";
+export { BarController, BoxController, CardController, CollapsibleController, ColumnsController, GridController, PlacementController, StackController, TabsController } from "./layout-elements.js";
 export {
   BadgeController,
   CommandButtonController,

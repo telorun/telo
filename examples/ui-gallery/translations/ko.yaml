@@ -487,6 +487,11 @@ texts:
   - { text: "Layouts", translation: "레이아웃" }
   - { text: "As cards, or a list on a narrow screen", translation: "카드로, 좁은 화면에서는 목록으로" }
   - { text: "The posts as cards, loading more as you reach the end. Below the breakpoint the same listing is a list: a layout says how records are drawn, and everything else is the listing's own.", translation: "게시물을 카드로 보여 주며, 끝에 다다르면 더 불러옵니다. 중단점 아래에서는 같은 리스팅이 목록이 됩니다. 레이아웃은 레코드를 그리는 방식만 정하고, 나머지는 모두 리스팅의 것입니다." }
+  - { text: "Figures in cards", translation: "카드 속 수치" }
+  - { text: "A card frames a section or a figure. Its label is a text inside it, and pressing a card can open a page.", translation: "카드는 섹션이나 수치를 테두리로 감쌉니다. 레이블은 카드 안의 텍스트이며, 카드를 누르면 페이지를 열 수 있습니다." }
+  - { text: "Projects running", translation: "진행 중인 프로젝트" }
+  - { text: "Three", translation: "세 개" }
+  - { text: "Open the tasks", translation: "작업 열기" }
   - { text: "On a grid of twelve columns", translation: "12열 그리드에 배치" }
   - { text: "Each cell says how many of the twelve columns it takes. Below the breakpoint a cell takes the whole row, unless it says how many columns it keeps there.", translation: "각 셀은 12열 중 몇 열을 차지할지 정합니다. 중단점보다 좁은 화면에서는 그곳에서 유지할 열 수를 정하지 않으면 셀이 행 전체를 차지합니다." }
   - { text: "Two thirds of a row", translation: "행의 3분의 2" }

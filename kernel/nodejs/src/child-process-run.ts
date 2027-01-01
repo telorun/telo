@@ -42,6 +42,8 @@ export interface ChildCommand {
 
 /** How long a child is given to finish its teardown — after a cancel, or after its parent's process ended. */
 export const CHILD_TEARDOWN_GRACE_MS = 30_000;
+/** How long a child that reported how it ended and closed its link is given to exit. */
+export const CHILD_EXIT_GRACE_MS = 5_000;
 /** How long, in time spent reading, the parent waits for a child's output pipe to end once its process exited. */
 export const CHILD_OUTPUT_DRAIN_MS = 30_000;
 
@@ -655,6 +657,22 @@ export function startChildRun(
     (run) => ({ run }),
     (refused: unknown) => ({ refused }),
   );
+
+  // `process.exit` ends the child's link thread, its watchdog, before the process is gone, and can
+  // itself never return: once the child has reported and closed its link, its exit is the parent's to bound.
+  void processLink.linkClosed.then(() => {
+    if (!reported) return;
+    const disarm = time.schedule(CHILD_EXIT_GRACE_MS, () => {
+      log.warn(
+        `The process of the child application ${source} had not exited ${CHILD_EXIT_GRACE_MS / 1000} s after it ` +
+          `finished, and was killed. The result it reported stands.`,
+        {},
+        { eventName: "telo.runtime.exit_overdue" },
+      );
+      processLink.kill();
+    });
+    void processLink.exited.then(disarm);
+  });
 
   let killedAfterGrace = false;
   let failure: RuntimeFailure | undefined;

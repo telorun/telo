@@ -1408,7 +1408,7 @@ resources:
     content:
       kind: Ui.Stack
       children:
-        - { kind: Ui.Text, text: Sites, style: heading }
+        - { kind: Ui.Text, text: Sites, style: title }
         - { kind: Ui.Text, text: "The websites being crawled, and how the last run of each went. Open a site to see its runs, failures, settings and files. Start run crawls it now. Disable stops its run and holds further ones until you press Enable. Deleting a site also deletes its run history.", style: muted }
         - !ref siteList
 invoke: !ref view
@@ -1765,7 +1765,7 @@ resources:
     content:
       kind: Ui.Stack
       children:
-        - { kind: Ui.Text, text: { text: "Site {$site}", values: { site: !cel "params.site" } }, style: heading }
+        - { kind: Ui.Text, text: { text: "Site {$site}", values: { site: !cel "params.site" } }, style: title }
         - kind: Ui.Tabs
           address: { name: crawlTab }
           tabs:
@@ -2067,6 +2067,7 @@ resources:
         path: /-/new
         title: New site
         children:
+          - { kind: Ui.Text, text: New site, style: title }
           - { kind: Self.SiteCreate, api: !cel "self.api", basePath: !cel "self.basePath" }
       - kind: Ui.Page
         metadata: { name: sitePage }

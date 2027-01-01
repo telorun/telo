@@ -14,7 +14,7 @@ exports:
     - specifier: "@fixture/room-plan"
       path: ./browser/room-plan.js
       source: ./browser/src/room-plan.js
-      abi: ui_react_layouts-2
+      abi: ui_react_layouts-3
       external: [react]
       exports: [RoomPlan]
 ---

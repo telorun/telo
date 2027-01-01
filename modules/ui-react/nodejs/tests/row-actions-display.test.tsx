@@ -43,7 +43,7 @@ let recordWidth = 0;
 /** Whether the layout puts a record's content on the line its actions are on. */
 let sameLine = false;
 const BUTTON = 80;
-const RECORDS = ["list-item", "card", "board-card"];
+const RECORDS = ["list-item", "card-item", "board-card"];
 const observers: (() => void)[] = [];
 
 class FakeResizeObserver {

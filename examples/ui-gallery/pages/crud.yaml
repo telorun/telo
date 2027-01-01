@@ -28,6 +28,7 @@ content:
     - &adminScreen
       kind: CrudUi.Admin
       source: !ref tasksSource
+      delete: true
       filters:
         fields:
           - { kind: Ui.DateRangeFilter, property: dueOn, presets: !ref dateShortcuts }
@@ -50,4 +51,5 @@ metadata: { name: crudScreen }
 path: /crud
 title: CRUD
 children:
+  - { kind: Ui.Text, text: CRUD, style: title }
   - !ref crudPage

@@ -25,7 +25,7 @@ export function SplitNode({ node }: { node: SplitNodeSpec }) {
       {!narrow && side !== "end" && aside.place()}
       {side !== "end" && aside.rail}
       <div data-telo-part="split-content" data-fill={fill}>
-        <EmbeddedContext.Provider value={aside.flush}>
+        <EmbeddedContext.Provider value={aside.flush && "split"}>
           <Node node={node.content} />
         </EmbeddedContext.Provider>
       </div>

@@ -29,6 +29,7 @@ metadata: { name: assistant }
 path: /
 title: Assistant
 children:
+  - { kind: Ui.Text, text: Assistant, style: title }
   - kind: Ui.Chat
     source: { kind: Ui.ConversationSource, conversation: !ref assistant, basePath: /api/chat }
     placeholder: Ask anything
@@ -96,7 +97,7 @@ header:
       - { kind: Ui.Text, text: New conversation, style: heading, visible: !cel "conversation == null" }
     end:
       - kind: Ui.CommandButton
-        command: !cel "chat.exportTranscript"
+        command: !path "chat.exportTranscript"
         text: Export
         button: { kind: Ui.IconButton, icon: { kind: UiLucide.Icon, name: download } }
 ```
@@ -234,6 +235,7 @@ path: /
 title: Assistant
 width: full
 children:
+  - { kind: Ui.Text, text: Assistant, style: title }
   - kind: Ui.SplitView
     aside:
       label: Conversations
