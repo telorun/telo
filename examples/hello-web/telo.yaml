@@ -23,7 +23,7 @@ targets:
   - name: openUi
     invoke: !ref openUi
     inputs:
-      url: !cel "resources.site != null ? resources.site.url : resources.helloServer.status.localUrl"
+      url: !cel "needs.site != null ? needs.site.url : resources.helloServer.status.localUrl"
 ---
 kind: UiReact.App
 metadata: { name: helloUi }

@@ -25,6 +25,7 @@ import type { CelExpression } from "./cel-expression.js";
 import { parseExpression, resolvedUnder } from "./cel-expression.js";
 import type { CelProgram, EvaluateOptions } from "./cel-program.js";
 import { compileExpression } from "./cel-program.js";
+import { compilePartialExpression, type CelPartialProgram } from "./partial-evaluation.js";
 import type { CompileTarget } from "./backend-runtime.js";
 import type {
   EmittedExpression,
@@ -703,6 +704,15 @@ export class CelEnvironment {
     const program = this.compileExpressionNow(this.parse(source));
     this.compiled.set(source, program);
     return program;
+  }
+
+  /**
+   * Compiles an expression for evaluations some of whose values are not known
+   * (`partial-evaluation.ts`). Nothing is memoized: a caller keeps what it compiled.
+   */
+  compilePartial(source: string | CelExpression): CelPartialProgram {
+    const expression = typeof source === "string" ? this.parse(source) : source;
+    return compilePartialExpression(this.readyExpression(expression), this.target());
   }
 
   /** Compiles and runs an expression against an activation. */

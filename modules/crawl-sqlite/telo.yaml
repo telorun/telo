@@ -10,7 +10,7 @@ metadata:
     settings, revisions, schedule, run history and the files they link to — in a
     SQLite file inside a durable directory, so a crawl on one machine survives a
     restart and resumes where it stopped. One import gives the crawler all three.
-requires: { telo: ">=0.152.0" }
+requires: { telo: ">=unreleased" }
 imports:
   Crawl: { source: ../crawl, reexport: true }
   CrawlSql: { source: ../crawl-sql, reexport: true }
@@ -140,10 +140,9 @@ base:
     message: { type: text }
     result: { type: text }
     failure: { type: text }
-  # Each index serves one row kind, so it is partial on that kind and an entry
-  # write maintains only the entry indexes; each `where:` is the predicate the
-  # store's statements write, which is how the engine matches a statement to it.
-  # A changed index takes a new name, so rolling replicas never rebuild each other's.
+  # Each index is partial on its row kind, and each `where:` is the predicate the
+  # store's statements write, which is how the engine matches them. A changed
+  # index takes a new name, so rolling replicas never rebuild each other's.
   indexes: !cel >-
     { 'crawl_' + self.table + '_site_name':
         { 'columns': ['crawler', 'name'], 'unique': true, 'where': "row_kind = 'site'" },
@@ -222,7 +221,7 @@ schema:
 ---
 kind: SQLite.Connection
 metadata: { name: connection }
-file: !cel "resources.store.path.joinPath(variables.name + '.db')"
+file: !cel "needs.store.path.joinPath(variables.name + '.db')"
 ---
 kind: Queue.Table
 metadata: { name: frontierTable }

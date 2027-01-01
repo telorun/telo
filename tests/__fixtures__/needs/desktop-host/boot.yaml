@@ -21,7 +21,7 @@ steps:
     invoke: { kind: Assert.Equals }
     inputs:
       actual:
-        scheme: !cel "resources.desktopHost.endpoint.scheme"
-        path: !cel "resources.desktopHost.endpoint.path"
-        tokenMatches: !cel "resources.desktopHost.token == 's3cret-token'"
+        scheme: !cel "needs.desktopHost.endpoint.scheme"
+        path: !cel "needs.desktopHost.endpoint.path"
+        tokenMatches: !cel "needs.desktopHost.token == 's3cret-token'"
       expected: { scheme: unix, path: /run/telo-desktop.sock, tokenMatches: true }

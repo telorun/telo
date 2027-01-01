@@ -97,6 +97,51 @@ describe("an optional resource input", () => {
     expect(refused.message).toContain("'store' references resource input 'store'");
   });
 
+  it("referenced by a library edited after boot is refused by the reconcile, and the app stands", async () => {
+    const entry = path.join(scratch, "app.yaml");
+    fs.mkdirSync(path.join(scratch, "a"));
+    fs.mkdirSync(path.join(scratch, "b"));
+    fs.writeFileSync(entry, ["kind: Telo.Application", "metadata: { name: App, version: 1.0.0 }", "imports:", "  A: ./a"].join("\n"));
+    fs.writeFileSync(
+      path.join(scratch, "a", "telo.yaml"),
+      ["kind: Telo.Library", "metadata: { name: A, version: 0.0.0 }", "imports:", "  B: ../b"].join("\n"),
+    );
+    const bFile = path.join(scratch, "b", "telo.yaml");
+    const bDocument = (last: string) =>
+      [
+        "kind: Telo.Library",
+        "metadata: { name: B, version: 0.0.0 }",
+        "resources:",
+        "  thing: { kind: Telo.Value, optional: true }",
+        "exports: { resources: [verify] }",
+        "---",
+        "kind: Telo.Sequence",
+        "metadata: { name: verify }",
+        "steps:",
+        "  - name: held",
+        `    ${last}`,
+      ].join("\n");
+    fs.writeFileSync(bFile, bDocument("value: true"));
+    const app = kernel();
+    const seen: string[] = [];
+    app.on("*", (event) => {
+      seen.push(event.name);
+    });
+    await app.load(entry, { cacheDir: scratch });
+    await app.boot();
+    try {
+      fs.writeFileSync(bFile, bDocument("invoke: !ref thing"));
+      const probe = kernel();
+      await expect(probe.load(entry, { cacheDir: scratch })).rejects.toThrow();
+      const graph = probe.getLoadedGraph()!;
+      await writeAnalysisStamp(computeAnalysisSignature(graph, { entryUrl: graph.rootSource }), path.join(scratch, "analysis"));
+      await expect(app.reconcile()).rejects.toMatchObject({ code: "ERR_RESOURCE_INPUT_OPTIONAL_REFERENCED" });
+      expect(seen.some((name) => name.endsWith("Reconciled"))).toBe(false);
+    } finally {
+      await app.teardown();
+    }
+  });
+
   it("supplied by one import of a shared library and omitted by another is a conflict", async () => {
     const refused = await unanalysedRefusal("shared-conflict.yaml");
     expect(refused.message).toContain("ERR_SHARED_LIBRARY_CONFLICT");

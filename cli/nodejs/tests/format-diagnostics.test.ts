@@ -197,7 +197,7 @@ describe("formatAnalysisDiagnostics — structured payload", () => {
   });
 
   it("carries the configurations a diagnostic holds in, and none when it holds in every one", () => {
-    const configurations = [{ "variables.dialect": "postgres" }, { "resources.db": "present" }];
+    const configurations = [{ "variables.dialect": "postgres" }, { "needs.db": "present" }];
     const [some, every] = collect([
       { severity: 1, code: "X", message: "m (when variables.dialect is postgres)", data: { configurations } },
       { severity: 1, code: "X", message: "m" },

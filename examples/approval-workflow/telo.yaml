@@ -26,7 +26,7 @@ targets:
   - name: openUi
     invoke: !ref openUi
     inputs:
-      url: !cel "resources.site != null ? resources.site.url : resources.server.status.localUrl"
+      url: !cel "needs.site != null ? needs.site.url : resources.server.status.localUrl"
   - !ref resumer
 ports: { http: { env: PORT, protocol: http, default: 8081 } }
 needs:
@@ -50,11 +50,11 @@ variables:
 # the wait is the last line.
 kind: Journal.Journal
 metadata: { name: expenses }
-directory: !cel "resources.state.path.joinPath('journal')"
+directory: !cel "needs.state.path.joinPath('journal')"
 ---
 kind: SQLite.Connection
 metadata: { name: db }
-file: !cel "resources.state.path.joinPath('expenses.db')"
+file: !cel "needs.state.path.joinPath('expenses.db')"
 ---
 kind: SQLite.Schema
 metadata: { name: migrate }
@@ -163,10 +163,9 @@ steps:
         inputs: { run: !cel "inputs.expense", step: approved, detail: by the rule }
 
   - name: pay
-    # The stand-in payment: slow, then one row. The delay is where you stop the
-    # app. The write is idempotent on the run, so a resume that repeats the step
-    # after the row committed (the journal is a file, outside this transaction)
-    # cannot pay twice.
+    # Stand-in payment; stop the app during the delay. The write is idempotent on
+    # the run: the journal is a file outside this transaction, so a resume that
+    # repeats a committed step must not pay twice.
     invoke:
       kind: Telo.Sequence
       inputType:

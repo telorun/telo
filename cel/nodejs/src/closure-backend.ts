@@ -65,7 +65,7 @@ export interface CompiledTree {
 }
 
 /** A name bound by a macro, and the slot its value lives in. */
-interface Binding {
+export interface Binding {
   readonly name: string;
   readonly slot: number;
   readonly outer: Binding | undefined;
@@ -82,12 +82,13 @@ export function compileTree(root: CelNode, target: CompileTarget): CompiledTree 
   return { step, slots: compiler.slots };
 }
 
-class Compiler {
+/** The lowering of a tree into steps, which a partial evaluation (`partial-evaluation.ts`) refines. */
+export class Compiler {
   slots = 0;
 
   /** The seam's member reads with this environment's host fields bound — the very
    *  functions the emitter's runtime hands a loaded module. */
-  private readonly reads: MemberReads;
+  protected readonly reads: MemberReads;
 
   constructor(private readonly target: CompileTarget) {
     this.reads = memberReadsOf(target);
@@ -293,7 +294,7 @@ class Compiler {
    * error is a value — an exception thrown where it was found could not be discarded
    * here.
    */
-  private binaryStep(node: Extract<CelNode, { kind: "binary" }>, scope: Binding | undefined): CelStep {
+  protected binaryStep(node: Extract<CelNode, { kind: "binary" }>, scope: Binding | undefined): CelStep {
     if (node.operator !== "&&" && node.operator !== "||") {
       return this.callStep(
         node.operator,
@@ -317,7 +318,7 @@ class Compiler {
     };
   }
 
-  private conditionalStep(
+  protected conditionalStep(
     node: Extract<CelNode, { kind: "conditional" }>,
     scope: Binding | undefined,
   ): CelStep {
@@ -461,7 +462,7 @@ class Compiler {
   }
 
   /** `has(a.b)` — presence, which a missing key answers `false` rather than erroring. */
-  private hasStep(node: Extract<CelNode, { kind: "call" }>, scope: Binding | undefined): CelStep {
+  protected hasStep(node: Extract<CelNode, { kind: "call" }>, scope: Binding | undefined): CelStep {
     const argument = node.args[0]!;
     if (argument.kind !== "select") {
       throw new CelCompileError("has() asks about a member, so its argument ends in a select");
@@ -477,7 +478,7 @@ class Compiler {
     };
   }
 
-  private bindStep(
+  protected bindStep(
     node: Extract<CelNode, { kind: "receiverCall" }>,
     scope: Binding | undefined,
   ): CelStep {
@@ -552,7 +553,7 @@ class Compiler {
     };
   }
 
-  private comprehensionStep(
+  protected comprehensionStep(
     node: Extract<CelNode, { kind: "receiverCall" }>,
     scope: Binding | undefined,
   ): CelStep {

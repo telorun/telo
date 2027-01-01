@@ -7,4 +7,4 @@ exports: { resources: [address] }
 ---
 kind: Telo.Value
 metadata: { name: address }
-value: !cel "resources.db.url"
+value: !cel "needs.db.url"

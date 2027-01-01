@@ -101,6 +101,7 @@ import { entryCallClass } from "./entry-call.js";
 import { contractReads } from "./invocation-contract.js";
 import { doorCare, invariantDeclarations, narrowingAt, type CutPointHolder } from "./key-door.js";
 import type { ChoiceReading } from "./choice-reading.js";
+import type { ReadBlock } from "./decision-reads.js";
 import {
   isAlternatives,
   takenAt,
@@ -179,7 +180,7 @@ type Keys = readonly (string | number)[];
 
 /** The roots a template body reads alike wherever in it a site stands: every
  *  other one may be given, or withheld, by what holds the entry it is in. */
-const GIVEN_BY_THE_DEFINITION: ReadonlySet<string> = new Set(["self", "variables", "secrets", "resources", "ports", "module", "clock"]);
+const GIVEN_BY_THE_DEFINITION: ReadonlySet<string> = new Set(["self", "variables", "secrets", "needs", "resources", "ports", "module", "clock"]);
 
 /** What a key's verdict holds fixed: boundary shapes, input dimensions, and
  *  the declarations it read beyond its classes. */
@@ -3336,7 +3337,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
   const inputClass = (
     module: string | undefined,
     importPath: readonly string[] | undefined,
-    block: "variables" | "secrets" | "resources",
+    block: ReadBlock,
     name: string | undefined,
     wit: World,
   ): ReadClass => {
@@ -3357,16 +3358,16 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
   /** The named shapes the declaration of a module input names (`$ref`), each
    *  as its own class: an input's declaration is the same everywhere, a named
    *  shape it names is not. Read off the module document of `within`'s module,
-   *  or the globals a forwarded declaration carries; a resource input names
-   *  none. */
+   *  or the globals a forwarded declaration carries; a need and a resource
+   *  input name none. */
   const inputShapeClasses = (
     within: ResourceManifest,
     module: string | undefined,
-    block: "variables" | "secrets" | "resources",
+    block: ReadBlock,
     name: string | undefined,
     wit: World,
   ): ReadClass[] => {
-    if (block === "resources") return [];
+    if (block === "resources" || block === "needs") return [];
     const forwarded = (within.metadata as { moduleGlobals?: Record<string, unknown> } | undefined)?.moduleGlobals?.[block];
     const blocks =
       forwarded !== undefined
@@ -3715,6 +3716,15 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
         // values (`splitInputs`).
         // A module document's own expression reads the block it declares.
         if (isModuleKind(site.declaration.manifest.kind)) reads.push([head]);
+      } else if (head === "needs") {
+        classes.push(inputClass(module, importPath, "needs", name, wit));
+        if (isModuleKind(site.declaration.manifest.kind)) reads.push([head]);
+        // A name that is a resource's is refused naming `resources`.
+        if (name !== undefined) {
+          const found = nameReadClasses([name], wit, dispatchPlaces, false, site.declaration);
+          classes.push(...found.classes);
+          reads.push(...found.reads);
+        }
       } else if (head === "resources") {
         classes.push(inputClass(module, importPath, "resources", name, wit));
         const named = [name, third].filter((n): n is string => typeof n === "string" && n !== INDEX_SEGMENT);
@@ -4428,10 +4438,12 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
         // An input is read as its declared type, the verdict split on what it
         // read differently — but in a branch no configuration takes, whose key
         // holds no cell.
-        if (head === "resources" || ((head === "variables" || head === "secrets") && site.dead)) {
+        if (head === "needs" || head === "resources" || ((head === "variables" || head === "secrets") && site.dead)) {
           classes.push(inputClass(module, importPath, head, name, witness));
         }
-        if (head === "resources") {
+        // A name that is a resource's or an entry's, read as a need, is refused
+        // naming `resources`.
+        if (head === "resources" || (head === "needs" && name !== undefined)) {
           classes.push(...nameReadClasses(name ? [name] : nameIndex.names(), witness, dispatchPlaces, false).classes);
           if (name) names.add(name);
           else all = true;

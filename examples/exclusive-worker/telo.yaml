@@ -28,7 +28,7 @@ targets:
   - name: openUi
     invoke: !ref openUi
     inputs:
-      url: !cel "resources.site != null ? resources.site.url : resources.server.status.localUrl"
+      url: !cel "needs.site != null ? needs.site.url : resources.server.status.localUrl"
 ports: { http: { env: PORT, protocol: http, default: 8051 } }
 needs:
   site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } }
@@ -42,7 +42,7 @@ variables:
 # One file in the state directory, shared by every copy started in the same workspace: that is what makes the lease mean anything.
 kind: SQLite.Connection
 metadata: { name: db }
-file: !cel "resources.state.path.joinPath('exclusive-worker.db')"
+file: !cel "needs.state.path.joinPath('exclusive-worker.db')"
 ---
 kind: SQLite.Schema
 metadata: { name: migrate }

@@ -295,6 +295,8 @@ export { celMapFromEntries, celMapKeys } from "./cel-map-value.js";
 
 export { CelEvaluationError, programOfStep } from "./cel-program.js";
 export type { CelProgram, EvaluateOptions } from "./cel-program.js";
+export { celUnknown, isCelUnknown } from "./partial-evaluation.js";
+export type { CelPartialAnswer, CelPartialProgram, CelUnknown } from "./partial-evaluation.js";
 export { CelCostBudget, functionCostProblem } from "./evaluation-cost.js";
 export type { FunctionCost } from "./evaluation-cost.js";
 

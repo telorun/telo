@@ -354,7 +354,7 @@ every delegated site, e.g. `clock`, `locale`; a kernel root's name there is
 `!cel` / `!interpolate`, a map or list of them to any depth, checked against the
 `x-telo-context` regions and the environment: a pure function passes, a function
 of a library the environment does not name, or a module call, is
-`FUNCTION_CALL_UNBOUND`, and `secrets`, `resources`, `ports`, `request`, `inputs`,
+`FUNCTION_CALL_UNBOUND`, and `secrets`, `needs`, `resources`, `ports`, `request`, `inputs`,
 `steps`, `self` are `CEL_UNKNOWN_IDENTIFIER` there (`variables` is read by name only,
 and each read is replaced by the literal its path reaches: `variables.title`,
 `variables.config.limit`, `has(variables.x)`; `variables` as a whole or with a
@@ -427,7 +427,7 @@ they bind with `additionalProperties: { x-telo-context-from-referrer: "*",
 x-telo-context-withheld: "<reason>" }` on its root `x-telo-context` (or its
 abstract's): any root nothing at the site binds is typed from each placement,
 through every holder carrying `"*"`, and refused where a placement binds none or
-nothing places the resource; the kernel's own roots (`variables`, `resources`,
+nothing places the resource; the kernel's own roots (`variables`, `needs`, `resources`,
 `steps`, …) never travel. `x-telo-context-withheld` alone there refuses every root
 the region does not declare. Inside a templated kind's body or a `base:` mapping an entry's referrers are the entries referencing it (inline, nested or by `!ref`), and a module resource it names is placed the same way, so a chart or a destination in a composite's body reads the `data` / `row` its holder binds. An `x-telo-context` at a kind's schema root names its
 bindings at every CEL site of the resource and marks no field as evaluated;
@@ -1598,9 +1598,10 @@ list into a map: `rows.transformMapEntry(i, r, {r.name: r.value})`);
 `mergePatch(current, patch)` (core) applies an RFC 7396 merge patch: recursive, a
 `null` member removes, a list replaces; and `string(x)` over a `T | null` value is refused — guard it. A member read off a
 `Telo.Stream` is refused: hand the stream to a step that consumes it. In a
-`Telo.Import`'s `variables:` / `secrets:`, `resources` and `ports` are not in scope
+`Telo.Import`'s `variables:` / `secrets:`, `resources` is not in scope
 (`CEL_UNKNOWN_IDENTIFIER`): an import's inputs are configuration, evaluated before
 any resource exists, so pass the value through a variable of the importing module.
+`variables`, `secrets`, `needs` and an Application's declared `ports` are in scope.
 An Application `variables:` entry written `$ref: telo://Self/<Shape>` is typed from
 that shape, and a `!ref` at a `returns: { schema: … }` or a parameter `schema` must
 name a `Telo.JsonSchema` shape (`REFERENCE_KIND_MISMATCH`, `ERR_REFERENCE_KIND_MISMATCH`
@@ -1705,7 +1706,7 @@ tags, written like `!cel`; a condition or source is always a `!cel` inside the t
   binding, or a DIMENSION of the application: the whole value of a `variables:` entry
   declared `enum` / `const` / `type: boolean`; a member a value type closes
   (`secrets.databaseUrl.scheme` for a `Telo.Url` declaring `scheme: { enum: […] }`); or
-  presence (`secrets.key != null`, `resources.optionalNeed != null`). Anything else —
+  presence (`secrets.key != null`, `needs.optionalNeed != null`). Anything else —
   a computed `jobs: !cel "variables.jobs"`, `request`, `steps`, a published
   `resources.x.status`, a `ports` read, another module's declaration — is
   `BRANCH_UNDECIDABLE` (`REPEAT_COMPUTED` for `in:` / `key:`). A list from the
@@ -1722,7 +1723,7 @@ declaration, so the name is the same in every configuration:
 ```yaml
 --- !if
 metadata: { name: db }
-if: !cel "resources.databaseAccess != null"      # an optional need: the backend is
+if: !cel "needs.databaseAccess != null"          # an optional need: the backend is
 then: { kind: Postgres.Connection, access: !ref databaseAccess }   # chosen by the
 else: { kind: SQLite.Connection, file: !cel "variables.dataFile" } # presence of ITS input
 ```
@@ -3081,7 +3082,7 @@ body: !cel "net * (1.0 + rate)"
   - A signature `schema:` is JSON Schema; name a shape with `!ref Money`,
     never a bare string.
   - A body sees ONLY its parameters, the CEL catalog and other functions — no
-    `variables`, `resources`, `steps` or `request`. Pass what it needs.
+    `variables`, `needs`, `resources`, `steps` or `request`. Pass what it needs.
   - NEVER write `deterministic:` on a `Telo.Function` — its determinism is
     DERIVED from what it calls (a body reaching `uuidv4()` is
     non-deterministic, and messages name the chain `Billing.newId → uuidv4()`).
@@ -4530,10 +4531,10 @@ must not depend on which release publishes it.
   supplies the address. Every URL the app hands out to itself — a
   link in a response or an email, an OAuth `redirect_uri`, a webhook endpoint
   the user registers with a provider (print it at boot, after the server, so
-  the user pastes exactly that) — is built from `resources.site.url`, never a
+  the user pastes exactly that) — is built from `needs.site.url`, never a
   `BASE_URL` variable or a literal host; `status.localUrl` (the socket, not a
   public address) is only the fallback when an optional `site` need is
-  unsupplied: `resources.site != null ? resources.site.url :
+  unsupplied: `needs.site != null ? needs.site.url :
   resources.server.status.localUrl`. Name no router `site` beside it.
 - `targets:` (Application only) — a flat boot list of `!ref`s to the
   tasks / services to start after resources init (an operation listed there
@@ -4612,7 +4613,7 @@ must not depend on which release publishes it.
   NAMED resource and list a step AFTER the server in `targets:` (an inline
   `invoke: { kind: Telo.OpenUrl }` there works too; a bare `{ kind: … }` item
   does not): `targets: [!ref server, { invoke: !ref openBrowser, inputs: { url: !cel
-  "resources.site != null ? resources.site.url :
+  "needs.site != null ? needs.site.url :
   resources.server.status.localUrl" } }]` with `kind: Telo.OpenUrl, metadata:
   { name: openBrowser }`, over an optional `Telo.PublicUrl` need named `site`
   on the Application (`needs: { site: { kind: Telo.PublicUrl, optional: true,
@@ -5334,10 +5335,11 @@ must not depend on which release publishes it.
   `needs: { databaseAccess: { kind: Fx.DatabaseAccess } }`.
   Use it — not `variables:` / `secrets:` — for something the library depends on
   but cannot create: the address and credentials of a database, a signing key.
-  Inside the library a need is an ordinary name read BY FIELD in CEL:
-  `!cel "resources.databaseAccess.url"`. Its fields are typed and closed from
+  A need is read BY FIELD in CEL under `needs` (never `resources`), wherever
+  `variables` is, an import's inputs included:
+  `!cel "needs.databaseAccess.url"`. Its fields are typed and closed from
   the need type (`CEL_UNKNOWN_FIELD`); an `optional: true` need may be null, so
-  guard it (`resources.cache == null ? … : resources.cache.url`). A need is
+  guard it (`needs.cache == null ? … : needs.cache.url`). A need is
   never handed to a controller as an instance: put `!ref <need>` only at a
   reference slot whose kind IS that need type (a kind that consumes the whole
   fulfilment, e.g. a connection's `access:`), never at any other slot
@@ -5370,7 +5372,7 @@ must not depend on which release publishes it.
   forwards its own need to a library it imports. A fulfilment you write
   yourself is a resource of the need-type kind with `fields:`
   (`kind: Fx.DatabaseAccess`, `metadata: { name: mainDatabase }`,
-  `fields: { url: … }`). A need nobody supplies bubbles up to the application,
+  `fields: { url: … }`), read as `resources.mainDatabase.url`. A need nobody supplies bubbles up to the application,
   which reads it from the ENVIRONMENT at load — one variable per field, named
   `TELO_NEED_` + its path's segments and the field in upper snake case joined
   by `__` (`Orders.databaseAccess` field `url` →
@@ -5394,7 +5396,7 @@ must not depend on which release publishes it.
 
   PUBLIC ADDRESSES are needs of two kernel-declared types, written with no
   import: `Telo.PublicUrl` (one address; field `url`, an http/https origin,
-  host read as `resources.site.url.host`) and `Telo.PublicHostPattern` (tenant
+  host read as `needs.site.url.host`) and `Telo.PublicHostPattern` (tenant
   hosts; field `pattern`, `https://*.tenants.example` or
   `https://*-tenants.example`). Declare them on the APPLICATION, each naming a
   `tcp` port: `needs: { site: { kind: Telo.PublicUrl, parameters: { port: http,
@@ -5421,7 +5423,7 @@ must not depend on which release publishes it.
   admin mount with `guard:`. A need shares the module's namespace with
   resources, so NEVER name a router like a need (`siteApi`, not `site`,
   beside a `site` need). Build an absolute link from the need
-  (`resources.site.url`, `resources.tenants.pattern.replace('*', id)`).
+  (`needs.site.url`, `needs.tenants.pattern.replace('*', id)`).
 
   COOKIES are declared once, never written into `headers:` (`Set-Cookie` and
   `Content-Type` there are refused): import `HttpDispatch` (`http-dispatch`)
@@ -5460,8 +5462,8 @@ must not depend on which release publishes it.
   Telo.DurableDirectory, parameters: { size: 5Gi } } }` (`size` a whole
   number with `Mi` / `Gi` / `Ti`, default `1Gi`; `access` `single-writer`, the
   default, or `shared`). Its one field `path` is a `Telo.HostPath`: put a file
-  in it with `resources.data.path.joinPath('app.db')` (an `SQLite.Connection`'s
-  `file`, an Fs kind's `cwd: !cel "resources.data.path"`), never with string
+  in it with `needs.data.path.joinPath('app.db')` (an `SQLite.Connection`'s
+  `file`, an Fs kind's `cwd: !cel "needs.data.path"`), never with string
   concatenation. NEVER write a data directory as a variable or a literal path
   when the files must survive redeployment — the host supplies the directory
   (`TELO_NEED_DATA__PATH`, or once for every need with `TELO_HOST_STATE_DIR`;
@@ -5478,10 +5480,10 @@ must not depend on which release publishes it.
   import — NEVER a secret someone must invent in the format a library decodes:
   `needs: { sessionKey: { kind: Telo.GeneratedSecretKey, parameters: { bytes:
   32, encoding: base64url } } }` (`encoding` one of `base64url`,
-  `base64url-padded`, `base64`, `hex`; read it as `resources.sessionKey.key`),
+  `base64url-padded`, `base64`, `hex`; read it as `needs.sessionKey.key`),
   and `dbPassword: { kind: Telo.GeneratedPassword, parameters: { length: 24,
   characterSets: [{ characters: abcdefghijklmnopqrstuvwxyz, minimum: 1 }, {
-  characters: "0123456789", minimum: 1 }] } }` (`resources.dbPassword.password`;
+  characters: "0123456789", minimum: 1 }] } }` (`needs.dbPassword.password`;
   printable ASCII, no character in two sets). Both parameters are required on a
   library's need too. The host derives each value from `TELO_HOST_SECRET_SEED`
   (or an operator sets `TELO_NEED_SESSION_KEY__KEY`; `telo run` at a terminal
@@ -5579,7 +5581,7 @@ must not depend on which release publishes it.
   boolean or host-path field — use `!cel` there.
 - STEP FIELDS: evaluated PER CALL are `if`, `elseif[].if`, `while`, `switch`,
   `value`, `throw`, `when`, `inputs` and `retry.retryAfter`. Evaluated ONCE AT
-  START (variables and secrets only, never `inputs` / `steps`) are an invoke
+  START (variables, secrets and needs only, never `inputs` / `steps`) are an invoke
   step's `timeout` and the retry policy's `attempts`, `initialDelay`, `factor`,
   `maxDelay`, `jitter`, `nonRetryable`, wherever a retry policy sits
   (`timeout: !cel "variables.stepTimeout"`). `name`, `invoke` / `ref` and the
@@ -5684,7 +5686,7 @@ must not depend on which release publishes it.
   `x-telo-type: { name: Telo.HostPath, entry: directory, contains: [index.html] }`
   (relative `/`-separated paths): a `!module-path` directory, or an existing
   one at creation, missing an entry is `HOST_PATH_CHILD_MISSING`.
-- CEL scopes: `variables`, `secrets` (always); `ports.X` (root app);
+- CEL scopes: `variables`, `secrets`, `needs` (always); `ports.X` (root app);
   `module.<field>` (always); `resources.X` (after that resource snapshots);
   `steps.<name>.result` (inside a Telo.Sequence step); `request` (inside an
   HTTP handler).
@@ -6041,7 +6043,7 @@ references, so declaration order carries no meaning; evaluation is lazy and
 memoised per call, so a binding several decision rows share is computed once
 and one nothing reads is never computed. A binding may not shadow a name
 already in scope (`inputs`, `steps`, `error`, `variables`, `secrets`,
-`resources`, `ports`), and may not be one of the module's own names — an
+`needs`, `resources`, `ports`), and may not be one of the module's own names — an
 `imports:` alias, `Self`, or the module's `metadata.name` — since a call
 written `<name>.f(…)` resolves to that module's function and the binding could
 never be read; either is a `BINDING_NAME_RESERVED` error, and the same holds
@@ -6211,7 +6213,7 @@ Where to start:
     `inputs`, a query `input.body`. `telo check` types it: pure catalog functions and
     `json`, `base64Encode`, `base64Decode` pass; hashes, `hmac`, `joinPath`,
     `now()`, `today()`, `uuidv4()` and module calls are `FUNCTION_CALL_UNBOUND`,
-    and `secrets`, `resources`, `request` are `CEL_UNKNOWN_IDENTIFIER`. The
+    and `secrets`, `needs`, `resources`, `request` are `CEL_UNKNOWN_IDENTIFIER`. The
     current time is `clock.now`, today `dateIn(clock.now, locale.timeZone)`, the
     viewer's language `locale.lang`; a page reading them redraws only when the
     result changes. A list column is `{ header?, content, visible?, style? }`, `content` any
@@ -7256,8 +7258,8 @@ applied to every app you build:
   docs' `/docs/` — as its `url`. Declare the address as an optional need
   (`needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port:
   http } } }`), which is how a host learns the address to serve, and build the
-  URL from it: `url: !cel "trimSuffix(string(resources.site != null ?
-  resources.site.url : resources.server.status.localUrl), '/') + '/docs/'"`.
+  URL from it: `url: !cel "trimSuffix(string(needs.site != null ?
+  needs.site.url : resources.server.status.localUrl), '/') + '/docs/'"`.
   Declaring
   `Telo.OpenUrl` needs `requires: { telo: ">=0.133.0" }` on the Application, the
   release that introduced the kind; an app that already requires a newer telo

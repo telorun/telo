@@ -1,0 +1,3 @@
+kind: Telo.Application
+metadata: { name: NeedsRootDelegatedApp, version: 1.0.0 }
+imports: { Lib: { source: ./lib, needs: { store: { url: "store://main" } } } }

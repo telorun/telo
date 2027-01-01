@@ -31,6 +31,7 @@ import {
   scopeMatchOf,
 } from "./eval-paths.js";
 import { buildKernelGlobalsIndex } from "./kernel-globals.js";
+import { needReadingsOf } from "./need-readings.js";
 import { bodyResourcesFor } from "./template-body-resources.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
 import { navigateConcretePath } from "@telorun/sdk";
@@ -164,6 +165,8 @@ export class CelScopeQuery {
         scopedResourcesOf(observed, (m) => celScopeHolderOf(m, defs, aliases, aliasesByModule)),
         undefined,
         bodyResourcesFor(defs, aliases, scopes),
+        undefined,
+        needReadingsOf(defs, aliases, scopes),
       ),
       moduleFunctions,
       moduleManifest:

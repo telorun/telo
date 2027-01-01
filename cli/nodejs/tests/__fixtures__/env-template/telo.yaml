@@ -23,4 +23,4 @@ ports: { http: { env: PORT, default: 8080, protocol: http } }
 kind: Types.SigningKey
 metadata: { name: signing }
 fields:
-  value: !cel "variables.bucket + resources.databaseAccess.url"
+  value: !cel "variables.bucket + needs.databaseAccess.url"

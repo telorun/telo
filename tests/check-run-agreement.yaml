@@ -32,6 +32,26 @@ kind: Telo.Application
 metadata: { name: CheckRunAgreementTest, version: 1.0.0 }
 imports: { Assert: ../modules/assert }
 targets:
+  - !ref needsRoot
+  - !ref needsRootMisread
+  - !ref needsRootMisreadInChoiceInput
+  - !ref needsRootInBody
+  - !ref needsRootSchemeInBody
+  - !ref needsRootSchemeInBodyOfInstance
+  - !ref bodySecretPresence
+  - !ref needsRootMisreadInBody
+  - !ref needsRootMisreadInBodyAtRuntime
+  - !ref needsRootReserved
+  - !ref needsRootReservedAtRuntime
+  - !ref needsRootDelegated
+  - !ref needsRootFulfilment
+  - !ref suppliedNeedLiteral
+  - !ref suppliedNeedComputed
+  - !ref suppliedNeedComputedPrivate
+  - !ref suppliedNeedChosenLocal
+  - !ref suppliedNeedChosenServer
+  - !ref openBindingUnneeded
+  - !ref openBindingNeeded
   - !ref unknownTag
   - !ref unknownTagAtRuntime
   - !ref unionTagShape
@@ -2823,10 +2843,10 @@ metadata: { name: callableDataExpressionAtRuntime }
 source: ./__fixtures__/check-run-agreement/callable-data/refused-app/telo.yaml
 expect:
   errors:
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NeedPeek: holds the need type 'Kinds.Access' (CallableDataKinds.Access) at 'schema.properties.access'. A function's `use: dependency` slot receives the referent's configuration as data, and a need has none — it is supplied when the application loads, from outside the manifest. Read the fulfilment's fields in a compile-eval field instead (`resources.<need>.<field>`)." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NeedPeek: holds the need type 'Kinds.Access' (CallableDataKinds.Access) at 'schema.properties.access'. A function's `use: dependency` slot receives the referent's configuration as data, and a need has none — it is supplied when the application loads, from outside the manifest. Read the fulfilment's fields in a compile-eval field instead (`needs.<need>.<field>`)." }
     - { code: CALLABLE_REFERENCE_NOT_DATA, message: "Kinds.Peek (CallableDataKinds.Peek)/peekLate: holds 'late' at 'target' as data, but it holds `!cel` at 'greeting', evaluated after it is created, so its configuration is not data yet. A native function receives each dependency's configuration once, at creation: write a literal there, or an expression in a field its kind evaluates at creation." }
     - { code: CALLABLE_REFERENCE_NOT_DATA, message: "Kinds.Peek (CallableDataKinds.Peek)/peekScoped: holds 'scoped' at 'target' as data, but it declares a scope at 'members', whose resources are created only when its controller runs, so nothing there is data." }
-    - { code: CALLABLE_REFERENCE_NOT_DATA, message: "Kinds.Peek (CallableDataKinds.Peek)/peekNeed: holds 'holder' at 'target' as data, but 'access' is a need: it is supplied when the application loads, from outside the manifest, so there is no configuration to hand over. Read its fields in a compile-eval field instead (`resources.access.<field>`)." }
+    - { code: CALLABLE_REFERENCE_NOT_DATA, message: "Kinds.Peek (CallableDataKinds.Peek)/peekNeed: holds 'holder' at 'target' as data, but 'access' is a need: it is supplied when the application loads, from outside the manifest, so there is no configuration to hand over. Read its fields in a compile-eval field instead (`needs.access.<field>`)." }
   runFails: "Kinds.Peek (CallableDataKinds.Peek)/peekLate: holds 'late' at 'target' as data, but it holds `!cel` at 'greeting', evaluated after it is created"
 ---
 kind: Assert.Manifest
@@ -2834,10 +2854,10 @@ metadata: { name: callableDataScopeAtRuntime }
 source: ./__fixtures__/check-run-agreement/callable-data/refused-app/telo.yaml
 expect:
   errors:
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NeedPeek: holds the need type 'Kinds.Access' (CallableDataKinds.Access) at 'schema.properties.access'. A function's `use: dependency` slot receives the referent's configuration as data, and a need has none — it is supplied when the application loads, from outside the manifest. Read the fulfilment's fields in a compile-eval field instead (`resources.<need>.<field>`)." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NeedPeek: holds the need type 'Kinds.Access' (CallableDataKinds.Access) at 'schema.properties.access'. A function's `use: dependency` slot receives the referent's configuration as data, and a need has none — it is supplied when the application loads, from outside the manifest. Read the fulfilment's fields in a compile-eval field instead (`needs.<need>.<field>`)." }
     - { code: CALLABLE_REFERENCE_NOT_DATA, message: "Kinds.Peek (CallableDataKinds.Peek)/peekLate: holds 'late' at 'target' as data, but it holds `!cel` at 'greeting', evaluated after it is created, so its configuration is not data yet. A native function receives each dependency's configuration once, at creation: write a literal there, or an expression in a field its kind evaluates at creation." }
     - { code: CALLABLE_REFERENCE_NOT_DATA, message: "Kinds.Peek (CallableDataKinds.Peek)/peekScoped: holds 'scoped' at 'target' as data, but it declares a scope at 'members', whose resources are created only when its controller runs, so nothing there is data." }
-    - { code: CALLABLE_REFERENCE_NOT_DATA, message: "Kinds.Peek (CallableDataKinds.Peek)/peekNeed: holds 'holder' at 'target' as data, but 'access' is a need: it is supplied when the application loads, from outside the manifest, so there is no configuration to hand over. Read its fields in a compile-eval field instead (`resources.access.<field>`)." }
+    - { code: CALLABLE_REFERENCE_NOT_DATA, message: "Kinds.Peek (CallableDataKinds.Peek)/peekNeed: holds 'holder' at 'target' as data, but 'access' is a need: it is supplied when the application loads, from outside the manifest, so there is no configuration to hand over. Read its fields in a compile-eval field instead (`needs.access.<field>`)." }
   runFails: "Kinds.Peek (CallableDataKinds.Peek)/peekScoped: holds 'scoped' at 'target' as data, but it declares a scope at 'members'"
 ---
 kind: Assert.Manifest
@@ -2845,10 +2865,10 @@ metadata: { name: callableDataNeedAtRuntime }
 source: ./__fixtures__/check-run-agreement/callable-data/refused-app/telo.yaml
 expect:
   errors:
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NeedPeek: holds the need type 'Kinds.Access' (CallableDataKinds.Access) at 'schema.properties.access'. A function's `use: dependency` slot receives the referent's configuration as data, and a need has none — it is supplied when the application loads, from outside the manifest. Read the fulfilment's fields in a compile-eval field instead (`resources.<need>.<field>`)." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NeedPeek: holds the need type 'Kinds.Access' (CallableDataKinds.Access) at 'schema.properties.access'. A function's `use: dependency` slot receives the referent's configuration as data, and a need has none — it is supplied when the application loads, from outside the manifest. Read the fulfilment's fields in a compile-eval field instead (`needs.<need>.<field>`)." }
     - { code: CALLABLE_REFERENCE_NOT_DATA, message: "Kinds.Peek (CallableDataKinds.Peek)/peekLate: holds 'late' at 'target' as data, but it holds `!cel` at 'greeting', evaluated after it is created, so its configuration is not data yet. A native function receives each dependency's configuration once, at creation: write a literal there, or an expression in a field its kind evaluates at creation." }
     - { code: CALLABLE_REFERENCE_NOT_DATA, message: "Kinds.Peek (CallableDataKinds.Peek)/peekScoped: holds 'scoped' at 'target' as data, but it declares a scope at 'members', whose resources are created only when its controller runs, so nothing there is data." }
-    - { code: CALLABLE_REFERENCE_NOT_DATA, message: "Kinds.Peek (CallableDataKinds.Peek)/peekNeed: holds 'holder' at 'target' as data, but 'access' is a need: it is supplied when the application loads, from outside the manifest, so there is no configuration to hand over. Read its fields in a compile-eval field instead (`resources.access.<field>`)." }
+    - { code: CALLABLE_REFERENCE_NOT_DATA, message: "Kinds.Peek (CallableDataKinds.Peek)/peekNeed: holds 'holder' at 'target' as data, but 'access' is a need: it is supplied when the application loads, from outside the manifest, so there is no configuration to hand over. Read its fields in a compile-eval field instead (`needs.access.<field>`)." }
   runFails: "Kinds.Peek (CallableDataKinds.Peek)/peekNeed: holds 'holder' at 'target' as data, but 'access' is a need"
 ---
 kind: Assert.Manifest
@@ -2856,10 +2876,10 @@ metadata: { name: callableDataNeedKindAtRuntime }
 source: ./__fixtures__/check-run-agreement/callable-data/refused-app/telo.yaml
 expect:
   errors:
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NeedPeek: holds the need type 'Kinds.Access' (CallableDataKinds.Access) at 'schema.properties.access'. A function's `use: dependency` slot receives the referent's configuration as data, and a need has none — it is supplied when the application loads, from outside the manifest. Read the fulfilment's fields in a compile-eval field instead (`resources.<need>.<field>`)." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NeedPeek: holds the need type 'Kinds.Access' (CallableDataKinds.Access) at 'schema.properties.access'. A function's `use: dependency` slot receives the referent's configuration as data, and a need has none — it is supplied when the application loads, from outside the manifest. Read the fulfilment's fields in a compile-eval field instead (`needs.<need>.<field>`)." }
     - { code: CALLABLE_REFERENCE_NOT_DATA, message: "Kinds.Peek (CallableDataKinds.Peek)/peekLate: holds 'late' at 'target' as data, but it holds `!cel` at 'greeting', evaluated after it is created, so its configuration is not data yet. A native function receives each dependency's configuration once, at creation: write a literal there, or an expression in a field its kind evaluates at creation." }
     - { code: CALLABLE_REFERENCE_NOT_DATA, message: "Kinds.Peek (CallableDataKinds.Peek)/peekScoped: holds 'scoped' at 'target' as data, but it declares a scope at 'members', whose resources are created only when its controller runs, so nothing there is data." }
-    - { code: CALLABLE_REFERENCE_NOT_DATA, message: "Kinds.Peek (CallableDataKinds.Peek)/peekNeed: holds 'holder' at 'target' as data, but 'access' is a need: it is supplied when the application loads, from outside the manifest, so there is no configuration to hand over. Read its fields in a compile-eval field instead (`resources.access.<field>`)." }
+    - { code: CALLABLE_REFERENCE_NOT_DATA, message: "Kinds.Peek (CallableDataKinds.Peek)/peekNeed: holds 'holder' at 'target' as data, but 'access' is a need: it is supplied when the application loads, from outside the manifest, so there is no configuration to hand over. Read its fields in a compile-eval field instead (`needs.access.<field>`)." }
   runFails: "Telo.Definition/NeedPeek: holds the need type 'Kinds.Access' at 'schema.properties.access'"
 ---
 # A function holding a library's resource input: what is supplied is unknown to
@@ -6977,7 +6997,7 @@ metadata: { name: needOptionalReferencedAtRuntime }
 source: ./__fixtures__/needs/consume/consumers/optional.yaml
 expect:
   errors:
-    - { code: NEED_OPTIONAL_REFERENCED, message: "Kinds.Database/db: 'access' references need 'access', which is optional and may be absent. A reference slot holds a fulfilment for the resource's whole life — reference it only where an '!if' proves it present ('resources.access != null'), read its fields through a guarded CEL expression, forward it to a need that is itself optional, or make it required." }
+    - { code: NEED_OPTIONAL_REFERENCED, message: "Kinds.Database/db: 'access' references need 'access', which is optional and may be absent. A reference slot holds a fulfilment for the resource's whole life — reference it only where an '!if' proves it present ('needs.access != null'), read its fields through a guarded CEL expression, forward it to a need that is itself optional, or make it required." }
   runFails: "ERR_NEED_OPTIONAL_REFERENCED"
 ---
 kind: Assert.Manifest
@@ -9104,7 +9124,7 @@ metadata: { name: configurationChoicesUndecidableAtRuntime }
 source: ./__fixtures__/check-run-agreement/configurations/choices/app.yaml
 expect:
   errors:
-    - { code: BRANCH_UNDECIDABLE, message: "Telo.Sequence/sequence: The condition of '!if' is decided before boot, but 'variables.name' is not declared 'enum', 'const' or 'type: boolean', so its value is open. A choice reads only literals, 'module.<field>', a call to a module function written in CEL, the whole value of a 'variables:' entry declared 'enum', 'const' or 'type: boolean', a member its declaration binds to an 'enum' or 'const' argument, an input's presence ('… != null', for an entry declaring 'default: null'), the presence of an optional need or resource input ('resources.<name> != null'), or a member its need type's field binds to an 'enum' or 'const' argument." }
+    - { code: BRANCH_UNDECIDABLE, message: "Telo.Sequence/sequence: The condition of '!if' is decided before boot, but 'variables.name' is not declared 'enum', 'const' or 'type: boolean', so its value is open. A choice reads only literals, 'module.<field>', a call to a module function written in CEL, the whole value of a 'variables:' entry declared 'enum', 'const' or 'type: boolean', a member its declaration binds to an 'enum' or 'const' argument, an input's presence ('… != null', for an entry declaring 'default: null'), the presence of an optional need ('needs.<name> != null') or resource input ('resources.<name> != null'), or a member its need type's field binds to an 'enum' or 'const' argument." }
     - { code: BRANCH_CONDITION_INVALID, message: "Telo.Sequence/sequence: The condition of '!if' is a 'string', where a condition is a boolean." }
     - { code: BRANCH_CASE_INVALID, message: "!if/listed: The 'else:' branch of '!if' at a declaration position is a list. Each branch is one unnamed resource declaration — '{ kind, …fields }' — or a nested '!if' / '!switch' whose branches are; the tag's own 'metadata' names it once for every branch." }
     - { code: BRANCH_CASE_KEY_INVALID, message: "Telo.Sequence/sequence: Case 'yes' of '!switch' is not a value of the selector's type 'bool' — a boolean case is 'true' or 'false'." }
@@ -9115,7 +9135,7 @@ metadata: { name: configurationChoicesConditionAtRuntime }
 source: ./__fixtures__/check-run-agreement/configurations/choices/app.yaml
 expect:
   errors:
-    - { code: BRANCH_UNDECIDABLE, message: "Telo.Sequence/sequence: The condition of '!if' is decided before boot, but 'variables.name' is not declared 'enum', 'const' or 'type: boolean', so its value is open. A choice reads only literals, 'module.<field>', a call to a module function written in CEL, the whole value of a 'variables:' entry declared 'enum', 'const' or 'type: boolean', a member its declaration binds to an 'enum' or 'const' argument, an input's presence ('… != null', for an entry declaring 'default: null'), the presence of an optional need or resource input ('resources.<name> != null'), or a member its need type's field binds to an 'enum' or 'const' argument." }
+    - { code: BRANCH_UNDECIDABLE, message: "Telo.Sequence/sequence: The condition of '!if' is decided before boot, but 'variables.name' is not declared 'enum', 'const' or 'type: boolean', so its value is open. A choice reads only literals, 'module.<field>', a call to a module function written in CEL, the whole value of a 'variables:' entry declared 'enum', 'const' or 'type: boolean', a member its declaration binds to an 'enum' or 'const' argument, an input's presence ('… != null', for an entry declaring 'default: null'), the presence of an optional need ('needs.<name> != null') or resource input ('resources.<name> != null'), or a member its need type's field binds to an 'enum' or 'const' argument." }
     - { code: BRANCH_CONDITION_INVALID, message: "Telo.Sequence/sequence: The condition of '!if' is a 'string', where a condition is a boolean." }
     - { code: BRANCH_CASE_INVALID, message: "!if/listed: The 'else:' branch of '!if' at a declaration position is a list. Each branch is one unnamed resource declaration — '{ kind, …fields }' — or a nested '!if' / '!switch' whose branches are; the tag's own 'metadata' names it once for every branch." }
     - { code: BRANCH_CASE_KEY_INVALID, message: "Telo.Sequence/sequence: Case 'yes' of '!switch' is not a value of the selector's type 'bool' — a boolean case is 'true' or 'false'." }
@@ -9126,7 +9146,7 @@ metadata: { name: configurationChoicesCaseKeyAtRuntime }
 source: ./__fixtures__/check-run-agreement/configurations/choices/app.yaml
 expect:
   errors:
-    - { code: BRANCH_UNDECIDABLE, message: "Telo.Sequence/sequence: The condition of '!if' is decided before boot, but 'variables.name' is not declared 'enum', 'const' or 'type: boolean', so its value is open. A choice reads only literals, 'module.<field>', a call to a module function written in CEL, the whole value of a 'variables:' entry declared 'enum', 'const' or 'type: boolean', a member its declaration binds to an 'enum' or 'const' argument, an input's presence ('… != null', for an entry declaring 'default: null'), the presence of an optional need or resource input ('resources.<name> != null'), or a member its need type's field binds to an 'enum' or 'const' argument." }
+    - { code: BRANCH_UNDECIDABLE, message: "Telo.Sequence/sequence: The condition of '!if' is decided before boot, but 'variables.name' is not declared 'enum', 'const' or 'type: boolean', so its value is open. A choice reads only literals, 'module.<field>', a call to a module function written in CEL, the whole value of a 'variables:' entry declared 'enum', 'const' or 'type: boolean', a member its declaration binds to an 'enum' or 'const' argument, an input's presence ('… != null', for an entry declaring 'default: null'), the presence of an optional need ('needs.<name> != null') or resource input ('resources.<name> != null'), or a member its need type's field binds to an 'enum' or 'const' argument." }
     - { code: BRANCH_CONDITION_INVALID, message: "Telo.Sequence/sequence: The condition of '!if' is a 'string', where a condition is a boolean." }
     - { code: BRANCH_CASE_INVALID, message: "!if/listed: The 'else:' branch of '!if' at a declaration position is a list. Each branch is one unnamed resource declaration — '{ kind, …fields }' — or a nested '!if' / '!switch' whose branches are; the tag's own 'metadata' names it once for every branch." }
     - { code: BRANCH_CASE_KEY_INVALID, message: "Telo.Sequence/sequence: Case 'yes' of '!switch' is not a value of the selector's type 'bool' — a boolean case is 'true' or 'false'." }
@@ -9137,7 +9157,7 @@ metadata: { name: configurationChoicesNotExhaustiveAtRuntime }
 source: ./__fixtures__/check-run-agreement/configurations/choices/app.yaml
 expect:
   errors:
-    - { code: BRANCH_UNDECIDABLE, message: "Telo.Sequence/sequence: The condition of '!if' is decided before boot, but 'variables.name' is not declared 'enum', 'const' or 'type: boolean', so its value is open. A choice reads only literals, 'module.<field>', a call to a module function written in CEL, the whole value of a 'variables:' entry declared 'enum', 'const' or 'type: boolean', a member its declaration binds to an 'enum' or 'const' argument, an input's presence ('… != null', for an entry declaring 'default: null'), the presence of an optional need or resource input ('resources.<name> != null'), or a member its need type's field binds to an 'enum' or 'const' argument." }
+    - { code: BRANCH_UNDECIDABLE, message: "Telo.Sequence/sequence: The condition of '!if' is decided before boot, but 'variables.name' is not declared 'enum', 'const' or 'type: boolean', so its value is open. A choice reads only literals, 'module.<field>', a call to a module function written in CEL, the whole value of a 'variables:' entry declared 'enum', 'const' or 'type: boolean', a member its declaration binds to an 'enum' or 'const' argument, an input's presence ('… != null', for an entry declaring 'default: null'), the presence of an optional need ('needs.<name> != null') or resource input ('resources.<name> != null'), or a member its need type's field binds to an 'enum' or 'const' argument." }
     - { code: BRANCH_CONDITION_INVALID, message: "Telo.Sequence/sequence: The condition of '!if' is a 'string', where a condition is a boolean." }
     - { code: BRANCH_CASE_INVALID, message: "!if/listed: The 'else:' branch of '!if' at a declaration position is a list. Each branch is one unnamed resource declaration — '{ kind, …fields }' — or a nested '!if' / '!switch' whose branches are; the tag's own 'metadata' names it once for every branch." }
     - { code: BRANCH_CASE_KEY_INVALID, message: "Telo.Sequence/sequence: Case 'yes' of '!switch' is not a value of the selector's type 'bool' — a boolean case is 'true' or 'false'." }
@@ -9148,7 +9168,7 @@ metadata: { name: configurationChoicesCaseInvalidAtRuntime }
 source: ./__fixtures__/check-run-agreement/configurations/choices/app.yaml
 expect:
   errors:
-    - { code: BRANCH_UNDECIDABLE, message: "Telo.Sequence/sequence: The condition of '!if' is decided before boot, but 'variables.name' is not declared 'enum', 'const' or 'type: boolean', so its value is open. A choice reads only literals, 'module.<field>', a call to a module function written in CEL, the whole value of a 'variables:' entry declared 'enum', 'const' or 'type: boolean', a member its declaration binds to an 'enum' or 'const' argument, an input's presence ('… != null', for an entry declaring 'default: null'), the presence of an optional need or resource input ('resources.<name> != null'), or a member its need type's field binds to an 'enum' or 'const' argument." }
+    - { code: BRANCH_UNDECIDABLE, message: "Telo.Sequence/sequence: The condition of '!if' is decided before boot, but 'variables.name' is not declared 'enum', 'const' or 'type: boolean', so its value is open. A choice reads only literals, 'module.<field>', a call to a module function written in CEL, the whole value of a 'variables:' entry declared 'enum', 'const' or 'type: boolean', a member its declaration binds to an 'enum' or 'const' argument, an input's presence ('… != null', for an entry declaring 'default: null'), the presence of an optional need ('needs.<name> != null') or resource input ('resources.<name> != null'), or a member its need type's field binds to an 'enum' or 'const' argument." }
     - { code: BRANCH_CONDITION_INVALID, message: "Telo.Sequence/sequence: The condition of '!if' is a 'string', where a condition is a boolean." }
     - { code: BRANCH_CASE_INVALID, message: "!if/listed: The 'else:' branch of '!if' at a declaration position is a list. Each branch is one unnamed resource declaration — '{ kind, …fields }' — or a nested '!if' / '!switch' whose branches are; the tag's own 'metadata' names it once for every branch." }
     - { code: BRANCH_CASE_KEY_INVALID, message: "Telo.Sequence/sequence: Case 'yes' of '!switch' is not a value of the selector's type 'bool' — a boolean case is 'true' or 'false'." }
@@ -9296,7 +9316,7 @@ source: ./__fixtures__/check-run-agreement/configurations/needs/outside-branch.y
 expect:
   errors:
     - code: NEED_OPTIONAL_REFERENCED
-      message: "or make it required. (when resources.a is absent)"
+      message: "or make it required. (when needs.a is absent)"
   runFails: "ERR_NEED_OPTIONAL_REFERENCED"
 ---
 # A library's own optional need, referenced in and out of a branch proving it
@@ -9307,7 +9327,7 @@ source: ./__fixtures__/check-run-agreement/configurations/needs/optional-lib/tel
 expect:
   errors:
     - code: NEED_OPTIONAL_REFERENCED
-      message: "or make it required. (when resources.access is absent)"
+      message: "or make it required. (when needs.access is absent)"
 ---
 # …reported at the import of a consumer supplying it, and refused at its run.
 kind: Assert.Manifest
@@ -11199,6 +11219,7 @@ expect:
     - { code: SCHEMA_VIOLATION, message: "Telo.CelEnvironment/BadClock: /context/properties/clock must be equal to constant" }
     - { code: SCHEMA_VIOLATION, message: "Telo.CelEnvironment/BadRequest: /context/properties/request is not allowed here" }
     - { code: SCHEMA_VIOLATION, message: "Telo.CelEnvironment/BadSecrets: /context/properties/secrets is not allowed here" }
+    - { code: SCHEMA_VIOLATION, message: "Telo.CelEnvironment/BadNeeds: /context/properties/needs is not allowed here" }
     - { code: SCHEMA_VIOLATION, message: "Telo.CelEnvironment/BadLibrary: /libraries must NOT have additional properties ('crypto' is not allowed)" }
     - { code: SCHEMA_VIOLATION, message: "Telo.CelEnvironment/BadVersion: /libraries/json must be equal to one of the allowed values (1)" }
 ---
@@ -11779,3 +11800,179 @@ expect:
   errors:
     - { code: TAG_UNKNOWN, message: "'!celll' is not a tag Telo reads. Telo's tags are !cel, !for-each, !if, !include-bytes, !include-text, !interpolate, !literal, !module-path, !native-path, !path, !ref, !sql and !switch, and YAML's are !!bool, !!float, !!int, !!map, !!null, !!seq and !!str; a plain value takes none." }
   runFails: "[TAG_UNKNOWN] '!celll' is not a tag Telo reads."
+---
+# A module's needs are read as `needs.<name>`, an import's inputs included, where a
+# need's presence decides a choice of the library.
+kind: Assert.Manifest
+metadata: { name: needsRoot }
+source: ./__fixtures__/check-run-agreement/needs-root/accepted.yaml
+expect: { errors: [], stdout: "Reply STOP to unsubscribe.\n" }
+---
+# A need read under `resources`, and a resource under `needs`, is refused naming the
+# root it is read under, wherever that root is readable.
+kind: Assert.Manifest
+metadata: { name: needsRootMisread }
+source: ./__fixtures__/check-run-agreement/needs-root/broken.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Telo.Import/Mailer: !cel: 'resources' is not available here: an import's variables and secrets are configuration, evaluated before any resource exists; 'site' is a need — write 'needs.site'" }
+    - { code: CEL_UNKNOWN_FIELD, message: "Telo.Import/Other: !cel: 'needs.greeting' is not defined: 'greeting' is a resource, and 'resources' is not available here: an import's variables and secrets are configuration, evaluated before any resource exists; pass the value through a variable of the importing module" }
+    - { code: CEL_NULLABLE_ACCESS, message: "Telo.Application/NeedsRootBroken: !cel: 'needs.site' may be null" }
+    - { code: BRANCH_UNDECIDABLE, message: "Telo.Value/reader: The condition of '!if' is decided before boot, but it reads 'resources.site', and 'site' is a need — write 'needs.site' ('needs.site != null' tests its presence)." }
+    - { code: BRANCH_UNDECIDABLE, message: "Telo.Value/reader: The condition of '!if' is decided before boot, but it reads 'resources.nope', which is not known before boot." }
+    - { code: CEL_UNKNOWN_FIELD, message: "Telo.Value/reader: !cel: 'resources.site' is not defined: 'site' is a need — write 'needs.site'" }
+    - { code: CEL_UNKNOWN_FIELD, message: "Telo.Value/reader: !cel: 'needs.greeting' is not defined: 'greeting' is a resource — write 'resources.greeting'" }
+    - { code: CEL_UNKNOWN_FIELD, message: "Telo.Value/reader: !cel: 'needs.typo' is not defined (available: site)" }
+  runFails: "[CEL_UNKNOWN_FIELD] Telo.Value/reader: !cel: 'resources.site' is not defined: 'site' is a need — write 'needs.site'"
+---
+kind: Assert.Manifest
+metadata: { name: needsRootMisreadInChoiceInput }
+source: ./__fixtures__/check-run-agreement/needs-root/broken-choice-input.yaml
+expect:
+  errors:
+    - { code: BRANCH_UNDECIDABLE, message: "Import 'Mailer' binds a value a choice of the library decides on before boot, but it reads 'resources.site', and 'site' is a need — write 'needs.site' ('needs.site != null' tests its presence)." }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Telo.Import/Mailer: !cel: 'resources' is not available here: an import's variables and secrets are configuration, evaluated before any resource exists; 'site' is a need — write 'needs.site'" }
+  runFails: "[BRANCH_UNDECIDABLE] Import 'Mailer' binds a value a choice of the library decides on before boot, but it reads 'resources.site', and 'site' is a need"
+---
+# A template body reads the needs of the module defining it, and an entry of its own
+# named like one under `resources`.
+kind: Assert.Manifest
+metadata: { name: needsRootInBody }
+source: ./__fixtures__/check-run-agreement/needs-root/body/telo.yaml
+expect:
+  errors: []
+  stdout: |
+    {"entry":"store://entry","store":"store://main","cache":"none"}
+    ["store://main","none",{"stores":["store://main","none"]}]
+---
+# A body's choice is exhaustive over the scheme its need type's field closes, in
+# the library's own check…
+kind: Assert.Manifest
+metadata: { name: needsRootSchemeInBody }
+source: ./__fixtures__/check-run-agreement/needs-root/body-scheme/lib/telo.yaml
+expect: { errors: [], warnings: [] }
+---
+# …and decided for an instance whose need the environment is read for, a test of an
+# optional need's presence beside it included. The run takes its environment in the
+# kernel's own tests.
+kind: Assert.Manifest
+metadata: { name: needsRootSchemeInBodyOfInstance }
+source: ./__fixtures__/check-run-agreement/needs-root/body-scheme/telo.yaml
+expect: { errors: [], warnings: [] }
+---
+# A body's choice on whether a secret is set is decided for an instance, the
+# secret the module's own or forwarded to it.
+kind: Assert.Manifest
+metadata: { name: bodySecretPresence }
+source: ./__fixtures__/check-run-agreement/body-secret-presence/telo.yaml
+expect: { errors: [], stdout: "[\"anonymous\",\"anonymous\"]\n" }
+---
+# A body's choice testing a need under `resources` is refused by the library's own check…
+kind: Assert.Manifest
+metadata: { name: needsRootMisreadInBody }
+source: ./__fixtures__/check-run-agreement/needs-root/body-old/lib/telo.yaml
+expect:
+  errors:
+    - { code: BRANCH_UNDECIDABLE, message: "Telo.Definition/Report: The condition of '!if' is decided when an instance is created, before it runs, but it reads 'resources.store', and 'store' is a need — write 'needs.store' ('needs.store != null' tests its presence)." }
+---
+# …and by the kernel where an application imports it.
+kind: Assert.Manifest
+metadata: { name: needsRootMisreadInBodyAtRuntime }
+source: ./__fixtures__/check-run-agreement/needs-root/body-old/telo.yaml
+expect:
+  errors:
+    - { code: BRANCH_UNDECIDABLE, message: "Telo.Definition/Report: The condition of '!if' is decided when an instance is created, before it runs, but it reads 'resources.store', and 'store' is a need — write 'needs.store' ('needs.store != null' tests its presence)." }
+  runFails: "BRANCH_UNDECIDABLE"
+---
+# `needs` is a root no loop may bind.
+kind: Assert.Manifest
+metadata: { name: needsRootReserved }
+source: ./__fixtures__/check-run-agreement/needs-root/menus/lib/telo.yaml
+expect:
+  errors:
+    - { code: BINDING_NAME_RESERVED, message: "Telo.Definition/Announcement: A '!for-each' binds 'needs', but 'needs' is a name CEL reads in every expression here." }
+---
+kind: Assert.Manifest
+metadata: { name: needsRootReservedAtRuntime }
+source: ./__fixtures__/check-run-agreement/needs-root/menus/telo.yaml
+expect:
+  errors:
+    - { code: BINDING_NAME_RESERVED, message: "Telo.Definition/Announcement: A '!for-each' binds 'needs', but 'needs' is a name CEL reads in every expression here." }
+  runFails: "BINDING_NAME_RESERVED"
+---
+# A need never leaves the kernel in an expression handed to another evaluator.
+kind: Assert.Manifest
+metadata: { name: needsRootDelegated }
+source: ./__fixtures__/check-run-agreement/needs-root/delegated/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Deleg.Card (DelegatedKinds.Card)/needy: !cel: 'needs' is not available here: the expression is evaluated by 'DelegatedKinds.Painter'" }
+  runFails: "reads 'needs', which is not in scope: the expression is delegated to 'DelegatedKinds.Painter'"
+---
+# A need replaced by a fulfilment the module writes fails at each of its readers.
+kind: Assert.Manifest
+metadata: { name: needsRootFulfilment }
+source: ./__fixtures__/check-run-agreement/needs-root/fulfilment/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_FIELD, message: "Telo.Import/Mailer: !cel: 'needs.store' is not defined: 'store' is a resource, and 'resources' is not available here: an import's variables and secrets are configuration, evaluated before any resource exists" }
+    - { code: CEL_UNKNOWN_FIELD, message: "Telo.Value/reader: !cel: 'needs.store' is not defined: 'store' is a resource — write 'resources.store'" }
+  runFails: "Telo.Value/reader: !cel: 'needs.store' is not defined: 'store' is a resource — write 'resources.store'"
+---
+# What an import supplies for a need decides the choices reading it, as a
+# binding of an input does: each import of one library by its own literals, a
+# fulfilment's included, in a template body and in an exported declaration.
+kind: Assert.Manifest
+metadata: { name: suppliedNeedLiteral }
+source: ./__fixtures__/check-run-agreement/supplied-need/literal.yaml
+expect: { errors: [], stdout: "SQLite SQLite PostgreSQL PostgreSQL SQLite SQLite\n" }
+---
+# A computed one decides nothing: refused once, at the field the import writes.
+kind: Assert.Manifest
+metadata: { name: suppliedNeedComputed }
+source: ./__fixtures__/check-run-agreement/supplied-need/computed.yaml
+expect:
+  errors:
+    - { code: BRANCH_UNDECIDABLE, message: "Import 'Dialects' binds a value a choice of the library decides on before boot, but the import binds 'needs.db.url' with a tag other than '!cel'" }
+  runFails: "but the import binds 'needs.db.url' with a tag other than '!cel', which nothing decides before boot"
+---
+# A choice in a declaration the library keeps to itself is decided when it is created.
+kind: Assert.Manifest
+metadata: { name: suppliedNeedComputedPrivate }
+source: ./__fixtures__/check-run-agreement/supplied-need/computed-private.yaml
+expect: { errors: [], stdout: "SQLite\n" }
+---
+# A library's own fulfilment behind its own choice, whole or in a field, is the
+# option the import's literal takes…
+kind: Assert.Manifest
+metadata: { name: suppliedNeedChosenLocal }
+source: ./__fixtures__/check-run-agreement/supplied-need/chosen-local.yaml
+expect: { errors: [], stdout: "1 1\n" }
+---
+# …so a value only the other option's branch refuses is refused there.
+kind: Assert.Manifest
+metadata: { name: suppliedNeedChosenServer }
+source: ./__fixtures__/check-run-agreement/supplied-need/chosen-server.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: "/whole: 'count' is forwarded into the SuppliedNeedCounts.Count entry 'main' as 'n', which checks it as its own field — /count must be integer" }
+    - { code: SCHEMA_VIOLATION, message: "/field: 'count' is forwarded into the SuppliedNeedCounts.Count entry 'main' as 'n', which checks it as its own field — /count must be integer" }
+  runFails: "/whole: 'count' is forwarded into the SuppliedNeedCounts.Count entry 'main' as 'n', which checks it as its own field — /count must be integer"
+---
+# What an import computes for a variable, a secret or a need refuses nothing
+# while no choice something runs needs it…
+kind: Assert.Manifest
+metadata: { name: openBindingUnneeded }
+source: ./__fixtures__/check-run-agreement/open-binding/unneeded.yaml
+expect: { errors: [], stdout: "plain,plain,plain plain,plain,plain plain,plain,plain\n" }
+---
+# …and is refused once at each binding where one does, whoever needs it.
+kind: Assert.Manifest
+metadata: { name: openBindingNeeded }
+source: ./__fixtures__/check-run-agreement/open-binding/needed.yaml
+expect:
+  errors:
+    - { code: BRANCH_UNDECIDABLE, message: "Import 'Open' binds a value a choice of the library decides on before boot, but 'variables.host' is not declared 'enum', 'const' or 'type: boolean', so its value is open." }
+    - { code: BRANCH_UNDECIDABLE, message: "Import 'Open' binds a value a choice of the library decides on before boot, but 'variables.host' is not declared 'enum', 'const' or 'type: boolean', so its value is open." }
+    - { code: BRANCH_UNDECIDABLE, message: "Import 'Open' binds a value a choice of the library decides on before boot, but the import binds 'needs.db.url' with a tag other than '!cel'" }
+  runFails: "[BRANCH_UNDECIDABLE] Import 'Open' binds a value a choice of the library decides on before boot"

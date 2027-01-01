@@ -172,7 +172,7 @@ The root of every running instance is a `Telo.Application`. It is the only modul
 Host environment variables are reachable **only** by declaring a typed root entry bound to them. Each `variables:` / `secrets:` entry names a host variable via its `env:` key (and `ports:` entries do the same for inbound ports); the resolved value lands in the `variables.X` / `secrets.X` / `ports.X` CEL scope. There is no raw `env` map in CEL — a host variable that is not declared on the root is not reachable. Imported libraries are deliberately isolated from the host environment: they receive only the values explicitly passed through their declared `variables` and `secrets` contract, and the needs their importers supply. A library need nobody supplies is read at load from one environment variable per field, which the kernel names and `telo needs report` lists — the library itself never reads the environment. This is a core security boundary of the module system.
 
 - **Bound by**: an `env:` key on a root `Telo.Application`'s `variables:` / `secrets:` / `ports:` entry, read as `!cel "variables.X"` / `!cel "secrets.X"` / `!cel "ports.X"`.
-- **Unavailable in**: an `imports:` entry's `variables:`/`secrets:` — those are a **config-only contract** whose expressions see only the importing module's `variables`/`secrets` (never `resources` or `ports`) — and any imported `Telo.Library`, regardless of nesting depth.
+- **Unavailable in**: an `imports:` entry's `variables:`/`secrets:` — those are a **config-only contract** whose expressions see only the importing module's `variables`, `secrets` and `needs`, and an Application's `ports` (never `resources`) — and any imported `Telo.Library`, regardless of nesting depth.
 - **Forwarding**: to pass an env-derived value into an import, bind it to a typed root `variables:`/`secrets:` entry and forward it as `!cel "variables.X"` / `!cel "secrets.X"`.
 
 ### 5.2 Designating a Root Module
@@ -181,7 +181,7 @@ The root is always the `Telo.Application` named on the CLI or by the deployment 
 
 ### 5.3 Example
 
-The primary purpose of the root Application is to bridge the host environment to its imported libraries' contracts, keeping secrets out of library files entirely. The root binds host env into its own typed `variables:`/`secrets:`, then forwards those into each import — an import input is a **config-only** expression that may reference only the importing module's `variables`/`secrets`. A need is forwarded whole, by reference to a root need of the same type that names the variable it is read from.
+The primary purpose of the root Application is to bridge the host environment to its imported libraries' contracts, keeping secrets out of library files entirely. The root binds host env into its own typed `variables:`/`secrets:`, then forwards those into each import — an import input is a **config-only** expression that may reference only the importing module's `variables`, `secrets` and `needs`, and an Application's `ports`. A need is forwarded whole, by reference to a root need of the same type that names the variable it is read from.
 
 ```yaml
 # main.yaml (The Root Application)
@@ -204,7 +204,8 @@ needs:
 imports:
   Postgres: oci://ghcr.io/telorun/postgres@<version>
   # ...then forwarded into each child's explicit contract. Import inputs reference
-  # only the importing module's variables/secrets. Forwarding is eager and
+  # only the importing module's variables, secrets and needs, and an
+  # Application's ports. Forwarding is eager and
   # per-hop, so a value flows app -> lib -> lib at any depth and resolves in O(1).
   PaymentGateway:
     source: oci://ghcr.io/acme/payment-gateway@1.2.0

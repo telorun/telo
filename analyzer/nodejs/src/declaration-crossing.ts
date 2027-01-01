@@ -450,6 +450,7 @@ export class DeclarationCrossing {
           aliasesByModule,
           rootModules,
           decidedValue: () => undefined,
+          decidedRead: () => undefined,
         })
       : undefined;
     const views = buildTemplateForwardViews(
@@ -459,7 +460,7 @@ export class DeclarationCrossing {
       defs,
       aliases,
       { aliasesByModule, rootModules },
-      (consumer, runner) => consumerBody(consumers?.expansionOf(consumer, runner)),
+      (consumer, runner, standing) => consumerBody(consumers?.expansionOf(consumer, runner, standing)),
       consumers?.bindingOf,
       shapes,
     );

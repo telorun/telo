@@ -23,6 +23,7 @@ import {
   type Assignment,
   type ChoiceReading,
   type Dimension,
+  type ModuleDocuments,
   type NeedTable,
 } from "@telorun/analyzer";
 import type { ResourceManifest } from "@telorun/sdk";
@@ -31,19 +32,22 @@ import type { ApplicationInputs } from "./application-env.js";
 import { refuseExpansionConstructs } from "./expansion-refusals.js";
 
 /** What a module's inputs resolve to, for the dimensions asked for — a need's
- *  fields by need path, `null` where nothing fulfils it. */
+ *  fields by need path, `null` where nothing fulfils it, and the library's
+ *  resource inputs its importer supplied. */
 export type DimensionInputs = {
   readonly variables: Readonly<Record<string, unknown>>;
   readonly secrets: Readonly<Record<string, unknown>>;
   readonly needs?: ReadonlyMap<string, Readonly<Record<string, unknown>> | null>;
+  readonly suppliedResources?: ReadonlySet<string>;
 };
 
 /** The inputs a configuration's dimensions read: entries by block, needs by
- *  need path. */
+ *  need path, resource inputs by name. */
 export type DimensionInputNames = {
   variables: Set<string>;
   secrets: Set<string>;
   needs: Set<string>;
+  resources: Set<string>;
 };
 
 export interface RunningConfiguration {
@@ -55,11 +59,8 @@ export interface RunningConfiguration {
 
 /** The inputs `dimensions` read. */
 function dimensionInputNames(dimensions: readonly Dimension[]): DimensionInputNames {
-  const out: DimensionInputNames = { variables: new Set(), secrets: new Set(), needs: new Set() };
-  for (const dimension of dimensions) {
-    if (dimension.input === "resources") out.needs.add(dimension.name);
-    else out[dimension.input].add(dimension.name);
-  }
+  const out: DimensionInputNames = { variables: new Set(), secrets: new Set(), needs: new Set(), resources: new Set() };
+  for (const dimension of dimensions) out[dimension.input].add(dimension.name);
   return out;
 }
 
@@ -68,11 +69,12 @@ function choicesOf(
   registry: AnalysisRegistry,
   related?: readonly ResourceManifest[],
   needTable?: NeedTable,
+  libraries?: readonly ModuleDocuments[],
 ): { choices: ChoiceReading; declarations: ResourceManifest[] } {
   const documents = manifests.filter(isExpansionSentinel);
   const declarations = documents.length > 0 ? manifests.filter((m) => !isExpansionSentinel(m)) : [...manifests];
   return {
-    choices: readChoices(declarations, documents, choiceScopeOf(declarations, registry, related, needTable)),
+    choices: readChoices(declarations, documents, choiceScopeOf(declarations, registry, related, needTable, libraries)),
     declarations,
   };
 }
@@ -81,13 +83,15 @@ function choicesOf(
  *  documents and every library document forwarded into it, so a dimension a
  *  library's choice reaches through an import binding is one too — read in the
  *  scope the load's registry holds, a need a library leaves to the environment
- *  read through `needTable`. */
+ *  read through `needTable` and one another library supplies through
+ *  `libraries`, every loaded library's documents. */
 export function applicationChoices(
   manifests: readonly ResourceManifest[],
   registry: AnalysisRegistry,
   needTable?: NeedTable,
+  libraries?: readonly ModuleDocuments[],
 ): ChoiceReading {
-  return choicesOf(manifests, registry, undefined, needTable).choices;
+  return choicesOf(manifests, registry, undefined, needTable, libraries).choices;
 }
 
 /**
@@ -116,8 +120,9 @@ export function expandForConfiguration(
   registry: AnalysisRegistry,
   related?: readonly ResourceManifest[],
   needTable?: NeedTable,
+  libraries?: readonly ModuleDocuments[],
 ): ResourceManifest[] {
-  const { choices, declarations } = choicesOf(manifests, registry, related, needTable);
+  const { choices, declarations } = choicesOf(manifests, registry, related, needTable, libraries);
   if (choices.sites.length === 0) return declarations;
   return expandChoices(manifests, decided(choices, configuration)).manifests;
 }
@@ -125,12 +130,12 @@ export function expandForConfiguration(
 /** A library's choices as one import reads them: the inputs they decide on,
  *  and its documents expanded once those are settled. */
 export interface ImportChoices {
-  /** The `variables:` / `secrets:` entries and needs the choices read. */
+  /** The `variables:` / `secrets:` entries, needs and resource inputs the choices read. */
   readonly inputNames: DimensionInputNames;
   /** Whether the documents hold a choice at all. */
   readonly holdsChoices: boolean;
   /** The documents as `inputs` decide every choice — the import's settled
-   *  dimension inputs and the needs it bound, each read from what the load
+   *  dimension inputs, the needs it bound and the resources it supplies, each read from what the load
    *  already resolved, never from the environment again. */
   expand(inputs: DimensionInputs): ResourceManifest[];
 }

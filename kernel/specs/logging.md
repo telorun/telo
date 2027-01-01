@@ -1034,7 +1034,7 @@ logging:
 ```
 
 `when` is evaluated once at load with the rest of the block (`variables`,
-`secrets`, `ports`); `false` leaves the sink created and unattached. The same
+`secrets`, `ports`, `needs`); `false` leaves the sink created and unattached. The same
 entry schema serves `tracing.sinks` (`tracing.md` §1).
 
 No new schema machinery is involved — this is the same slot shape used

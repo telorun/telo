@@ -61,7 +61,7 @@ metrics:
 `tracing.sinks` share (`logging.md` §12.1): a metric sink, inline or by `!ref`, or
 `{ sink, when }` with `when` a boolean evaluated at load (any other result refused
 as `ERR_MANIFEST_VALIDATION_FAILED`). The block is evaluated once at load with
-`variables`, `secrets` and `ports` in scope; a module call there is
+`variables`, `secrets`, `ports` and `needs` in scope; a module call there is
 `FUNCTION_CALL_UNBOUND`.
 
 - The runtime attaches **exactly the sinks the list names** whose entry holds,

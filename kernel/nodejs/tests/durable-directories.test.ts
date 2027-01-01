@@ -37,7 +37,7 @@ fields:
 kind: Self.Probe
 metadata: { name: reader }
 fields:
-  value: !cel "string(resources.uploads.path)"
+  value: !cel "string(needs.uploads.path)"
 `;
 
 let scratch: string;

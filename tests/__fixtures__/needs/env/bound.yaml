@@ -31,7 +31,7 @@ steps:
     invoke: { kind: Assert.Equals }
     inputs:
       actual:
-        root: !cel "resources.databaseAccess.url"
+        root: !cel "needs.databaseAccess.url"
         library: !cel "steps.describe.result"
       expected:
         root: postgres://bound.internal/main

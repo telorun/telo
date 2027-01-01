@@ -1,0 +1,21 @@
+kind: Telo.Library
+metadata: { name: NeedsRootMenus, version: 1.0.0, description: Fixture library whose template loop binds a name CEL reserves. }
+exports: { kinds: [Announcement] }
+---
+kind: Telo.Definition
+metadata: { name: Announcement }
+extends: Telo.Operation
+schema:
+  type: object
+  properties: { lines: { type: array, items: { type: string } } }
+  required: [lines]
+  additionalProperties: false
+resources:
+  - kind: Telo.Sequence
+    metadata: { name: lines }
+    steps:
+      - !for-each
+        in: !cel "self.lines"
+        as: needs
+        emit: { invoke: { kind: Telo.Value, value: !cel "needs.value" } }
+invoke: !ref lines

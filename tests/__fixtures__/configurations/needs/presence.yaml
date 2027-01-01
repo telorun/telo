@@ -12,7 +12,7 @@ targets:
   - !ref main
 --- !if
 metadata: { name: chosen }
-if: !cel "resources.a != null"
+if: !cel "needs.a != null"
 then:
   kind: Kinds.Consumer
   access: !ref a

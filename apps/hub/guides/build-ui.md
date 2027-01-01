@@ -58,7 +58,7 @@ mounts:
 ```
 
 List a `Telo.OpenUrl` after it in `targets:`, its `url` `!cel
-"resources.site != null ? resources.site.url : resources.server.status.localUrl"`,
+"needs.site != null ? needs.site.url : resources.server.status.localUrl"`,
 `site` an optional `Telo.PublicUrl` need (`parameters: { port: http }`).
 
 - `title` (the document title), `theme` (`!ref UiReact.defaultTheme`, or
@@ -489,7 +489,7 @@ by a `Ui.QueryView`. A sign-in gate is an inline query plus conditions:
   `5s`; also on `Ui.Listing`) reads on a timer, `reloadOn: [focus]` on focus,
   `[unauthorized]` on a 401 in the node's trees.
 - A condition is CEL over the roots in scope, run in the browser and
-  checked before the app runs: pure functions pass; hashes, `now()`, `uuidv4()`, `secrets`, `resources` and
+  checked before the app runs: pure functions pass; hashes, `now()`, `uuidv4()`, `secrets`, `needs`, `resources` and
   `request` are refused. A null or missing member is nothing; any other failure
   draws a quiet "Unavailable".
 - Roots: `data` (a query's `content`), `error` (its `failure`, where `data` may be null), `query`,

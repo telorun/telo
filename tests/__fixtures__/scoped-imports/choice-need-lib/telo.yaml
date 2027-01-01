@@ -11,4 +11,4 @@ required: [url]
 ---
 kind: Telo.Value
 metadata: { name: address }
-value: !cel "resources.upstream.url"
+value: !cel "needs.upstream.url"

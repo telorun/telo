@@ -1,0 +1,4 @@
+units:
+  cel: Added
+body: "`environment.compilePartial` evaluates an expression some of whose values are not
+  known (`celUnknown`): it answers the value, or every unknown the answer depends on."

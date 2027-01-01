@@ -1,0 +1,14 @@
+kind: Telo.Library
+metadata: { name: BodySecretPresenceLib, version: 1.0.0, description: Fixture library whose template body chooses by whether a secret is set. }
+secrets: { token: { type: string, default: null } }
+exports: { kinds: [Mode] }
+---
+kind: Telo.Definition
+metadata: { name: Mode }
+extends: Telo.Operation
+schema: { type: object, additionalProperties: false }
+resources:
+  - kind: Telo.Value
+    metadata: { name: main }
+    value: !if { if: !cel "secrets.token != null", then: signed, else: anonymous }
+invoke: !ref main

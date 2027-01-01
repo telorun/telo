@@ -51,7 +51,7 @@ needs:
 kind: Db.Access
 metadata: { name: reader }
 fields:
-  url: !cel "'postgres://' + variables.clientId + string(variables.retries) + secrets.token + string(ports.http) + resources.database.url"
+  url: !cel "'postgres://' + variables.clientId + string(variables.retries) + secrets.token + string(ports.http) + needs.database.url"
 `;
 
 const ASKED = ["variables.clientId", "variables.retries", "secrets.token", "ports.http", "needs database.url"];
@@ -140,8 +140,8 @@ describe("asking the host for missing inputs", () => {
     expect(root.variables).toEqual({ clientId: "abc", logLevel: "info", retries: 3n });
     expect(root.secrets).toEqual({ token: "t0ken" });
     expect(root.ports).toEqual({ http: 8080 });
-    expect(root.resources.database).toEqual({ url: "postgres://db/main" });
-    expect(root.resources.cache).toBeNull();
+    expect(root.needs.database).toEqual({ url: "postgres://db/main" });
+    expect(root.needs.cache).toBeNull();
 
     const ctx = (kernel as unknown as {
       createResourceContext(m: ModuleContext, r: unknown): { env: Record<string, string | undefined> };
@@ -181,7 +181,7 @@ describe("asking the host for missing inputs", () => {
     const { resolver } = answering({ "needs database.url": "postgres://db/main" });
     const kernel = kernelFor(app, env);
     await kernel.load("memory://app", { inputResolver: resolver });
-    expect(rootOf(kernel).resources.database).toEqual({ url: "postgres://db/main", pool: 4 });
+    expect(rootOf(kernel).needs.database).toEqual({ url: "postgres://db/main", pool: 4 });
   });
 
   it("asks a refused answer again with the kernel's sentence, never quoting a sensitive one", async () => {

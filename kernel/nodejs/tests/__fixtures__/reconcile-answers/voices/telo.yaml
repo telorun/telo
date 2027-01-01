@@ -92,12 +92,12 @@ invoke: !ref inner
 ---
 kind: Self.Say
 metadata: { name: solo }
-any: !cel "[variables.word, string(resources.pace.perMinute)]"
+any: !cel "[variables.word, string(needs.pace.perMinute)]"
 note: !include-text note.txt
 wait: 1s
 place: !module-path data
 title: Sam
-each: !cel "[resources.pace.perMinute, resources.aside.note]"
+each: !cel "[needs.pace.perMinute, resources.aside.note]"
 ---
 kind: Self.Say
 metadata: { name: aside }

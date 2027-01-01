@@ -199,7 +199,7 @@ fields:
 kind: Self.Probe
 metadata: { name: reader }
 fields:
-  value: !cel "size(resources.sessionKey.key)"
+  value: !cel "size(needs.sessionKey.key)"
 `;
 
   function session(confirms: boolean[], remote = false) {

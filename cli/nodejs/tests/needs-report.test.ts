@@ -103,17 +103,24 @@ describe("telo needs report", () => {
     ]);
   });
 
+  it("lists no dimension for a need its import supplies by a literal a choice decides on", () => {
+    const fixture = path.join(ROOT, "tests/__fixtures__/check-run-agreement/supplied-need/literal.yaml");
+    const { stdout, status } = runCli(["needs", "report", "-o", "json", fixture]);
+    expect(status).toBe(0);
+    expect(JSON.parse(stdout)).toMatchObject({ dimensions: [], needs: [] });
+  });
+
   it("lists the dimensions a need's requirement is keyed by, and the configurations requiring it", () => {
     const fixture = path.join(ROOT, "tests/__fixtures__/configurations/needs/database.yaml");
     const json = runCli(["needs", "report", "-o", "json", fixture]);
     expect(json.status).toBe(0);
     const report = JSON.parse(json.stdout);
     expect(report.dimensions).toEqual([
-      { key: "resources.databaseAccess", values: ["present", "absent"], env: ["DATABASE_URL"] },
+      { key: "needs.databaseAccess", values: ["present", "absent"], env: ["DATABASE_URL"] },
     ]);
     expect(report.needs.map((n: { path: string; required: boolean; requiredWhen?: unknown }) => [n.path, n.required, n.requiredWhen])).toEqual([
       ["databaseAccess", false, undefined],
-      ["data", true, [{ "resources.databaseAccess": "absent" }]],
+      ["data", true, [{ "needs.databaseAccess": "absent" }]],
     ]);
     const text = runCli(["needs", "report", fixture]);
     expect(text.stdout).toMatch(/^data  DurableDirectory \(Telo\)  required when DATABASE_URL is unset$/m);
@@ -127,13 +134,13 @@ describe("telo needs report", () => {
     const report = JSON.parse(stdout);
     expect(report.dimensions).toEqual([
       {
-        key: "resources.Shelf.Notes.databaseAccess",
+        key: "needs.Shelf.Notes.databaseAccess",
         values: ["present", "absent"],
         env: ["TELO_NEED_SHELF__NOTES__DATABASE_ACCESS__URL"],
       },
     ]);
     expect(report.needs.find((n: { path: string }) => n.path === "Shelf.Notes.data").requiredWhen).toEqual([
-      { "resources.Shelf.Notes.databaseAccess": "absent" },
+      { "needs.Shelf.Notes.databaseAccess": "absent" },
     ]);
   });
 

@@ -185,8 +185,8 @@ export function consumerExpansionPass(inputs: ConsumerExpansionPassInputs): Cons
   }
 
   // Each library instance: what its expansion refuses holds where an import
-  // it is loaded through is present, at the first present; one chained to an
-  // open binding is the configuration reading's one refusal there.
+  // it is loaded through is present, at the first present; a value of its own
+  // no configuration decides is the library's own check's.
   for (const library of inputs.libraries) {
     let earlier: Condition = FALSE;
     for (const reach of library.reaches) {

@@ -6,4 +6,4 @@ exports: { resources: [read] }
 ---
 kind: Telo.Value
 metadata: { name: read }
-value: !cel "string(resources.store.path)"
+value: !cel "string(needs.store.path)"

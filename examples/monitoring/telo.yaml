@@ -80,7 +80,7 @@ targets:
   - name: openConsole
     invoke: !ref openUrl
     inputs:
-      url: !interpolate "${{ resources.site != null ? resources.site.url : resources.Monitoring.server.status.localUrl }}/alerts"
+      url: !interpolate "${{ needs.site != null ? needs.site.url : resources.Monitoring.server.status.localUrl }}/alerts"
 ---
 kind: SQLite.Connection
 metadata: { name: db }

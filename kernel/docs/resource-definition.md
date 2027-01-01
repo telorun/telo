@@ -351,7 +351,7 @@ The field is read from the **resource root**, not the per-scope manifest item, s
 The analyzer merges each binding name into the context, typed from its expression when that expression is a plain chain into an already-typed variable and left open otherwise, and reports:
 
 - `BINDING_CYCLE` — a binding that reaches itself, directly or through others. Edges come from parsing each expression's root identifiers, so a binding named after another's *field* is not an edge.
-- `BINDING_NAME_RESERVED` — a name the CEL environment already binds at that site (the ambient `variables` / `secrets` / `resources` / `ports` plus whatever the contexts declare), or a CEL keyword.
+- `BINDING_NAME_RESERVED` — a name the CEL environment already binds at that site (the ambient `variables` / `secrets` / `needs` / `resources` / `ports` plus whatever the contexts declare), or a CEL keyword.
 
 The controller reaches them with `ctx.bindScope(bindings, scope)`, which returns a scope evaluating each binding **lazily and at most once**, so a binding nothing reads never runs and a binding means exactly what inlining its expression would. A name already in scope is skipped rather than shadowing it. Pass the returned scope to `expandValue` by identity — copying it (`{ ...scope }`) forces every binding at the copy.
 

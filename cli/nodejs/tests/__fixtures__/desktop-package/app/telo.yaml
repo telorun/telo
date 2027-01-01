@@ -22,7 +22,7 @@ steps:
   - name: say
     invoke: { kind: Console.WriteLine }
     inputs:
-      output: !interpolate "data=${{ string(resources.data.path) }}"
+      output: !interpolate "data=${{ string(needs.data.path) }}"
 ---
 kind: Http.Server
 metadata: { name: server }

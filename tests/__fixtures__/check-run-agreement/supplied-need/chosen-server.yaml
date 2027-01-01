@@ -1,0 +1,14 @@
+kind: Telo.Application
+metadata: { name: SuppliedNeedChosenServer, version: 1.0.0 }
+imports:
+  Console: ../../../../modules/console
+  Chosen: { source: ./chosen, variables: { local: false } }
+targets:
+  - { name: byWhole, invoke: !ref whole }
+  - { name: byField, invoke: !ref field }
+  - invoke: { kind: Console.WriteLine }
+    inputs: { output: !cel "string(steps.byWhole.result) + ' ' + string(steps.byField.result)" }
+---
+{ kind: Chosen.WholeReport, metadata: { name: whole }, count: many }
+---
+{ kind: Chosen.FieldReport, metadata: { name: field }, count: many }

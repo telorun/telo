@@ -5,6 +5,8 @@ import { CONTEXT_WITHHELD } from "./context-withheld.js";
 import { isUntrustedJudgement, UNTRUSTED_ROOT_REASON } from "./judged-declaration.js";
 import { isKindDocument } from "./kind-declaration.js";
 import { isModuleKind } from "./module-kinds.js";
+import type { NeedReadings } from "./need-readings.js";
+import { injectedNeedOf } from "./need-type.js";
 import { moduleMetadataSchema } from "./module-metadata-scope.js";
 import { liftFragmentDefs } from "./manifest-schemas.js";
 import { declaredDocument } from "./referenced-shape.js";
@@ -37,6 +39,7 @@ import { moduleIdentityOfDocument } from "./module-identity.js";
 export const KERNEL_GLOBAL_NAMES = [
   "variables",
   "secrets",
+  "needs",
   "resources",
   "ports",
   "module",
@@ -78,9 +81,13 @@ export interface ScopedResources {
  * other direction — let a library read a variable it never declared whenever the
  * app happened to declare that name.
  *
+ * `needs` is the entry module's own `needs:` block (`need-readings.ts`), and
+ * open for a forwarded manifest, whose library's own check judges the read.
+ *
  * `resources` is NOT per module: it enumerates every non-system resource name in
- * the set, and stays OPEN for a forwarded manifest (see `readModuleGlobals` for
- * why a name list cannot be carried across the boundary honestly).
+ * the set but a need's, and stays OPEN for a forwarded manifest (see
+ * `readModuleGlobals` for why a name list cannot be carried across the boundary
+ * honestly).
  */
 export function buildKernelGlobalsIndex(
   declarations: DeclarationRequests,
@@ -108,6 +115,8 @@ export function buildKernelGlobalsIndex(
   /** Each declaring module's globals built once, `narrowing` laid over them
    *  entry by entry; without it the blocks are narrowed whole. */
   overlays?: ModuleGlobalsOverlays,
+  /** What `needs` reads as, by module document; open without it. */
+  needReadings?: NeedReadings,
 ): KernelGlobalsIndex {
   const blocksOf = (doc: ModuleGlobals | Record<string, any> | undefined, decided: DecidedInputs | undefined) =>
     overlays ? overlays.blocks(doc, decided) : globalsBlocks(narrowedGlobals(doc, decided));
@@ -124,7 +133,10 @@ export function buildKernelGlobalsIndex(
   const entryDecided = narrowing?.(entryModule);
   const entrySchema = globalsSchema(
     blocksOf(entryDoc, entryDecided),
-    narrowedNeeds(
+    entryDoc && needReadings
+      ? narrowedNeeds(needReadings(entryDoc as ResourceManifest), entryDecided)
+      : OPEN_ROOT,
+    provenPresent(
       buildResourcesSchema(
         declarations,
         resources,
@@ -132,10 +144,10 @@ export function buildKernelGlobalsIndex(
         functions,
         analysisOnly,
       ),
+      "resources",
       entryDecided,
     ),
   );
-  const openResources = { type: "object", additionalProperties: true };
   const byModule = new WeakMap<object, Map<string, Record<string, any>>>();
 
   // A scope run's `resources` holds the module's readings plus that run's own
@@ -218,7 +230,7 @@ export function buildKernelGlobalsIndex(
       const key = instance ? `${meta?.module ?? ""}\0${instance.join("/")}` : (meta?.module ?? "");
       const cached = byStamp.get(key);
       if (cached) return cached;
-      const schema = globalsSchema(blocksOf(stamped, narrowing?.(meta?.module, instance)), openResources);
+      const schema = globalsSchema(blocksOf(stamped, narrowing?.(meta?.module, instance)), OPEN_ROOT, OPEN_ROOT);
       byStamp.set(key, schema);
       return schema;
     }
@@ -236,6 +248,9 @@ export function buildKernelGlobalsIndex(
 }
 
 const NO_ENTRIES: Record<string, any> = {};
+
+/** A root whose members are not known here: every read of it passes. */
+const OPEN_ROOT: Record<string, any> = { type: "object", additionalProperties: true };
 
 /** The roots a stored document's expressions name and withhold: every root
  *  the kernel binds, `self` included. */
@@ -263,12 +278,12 @@ export interface DecidedInputs {
   readonly variables: ReadonlyMap<string, DecidedInput>;
   readonly secrets: ReadonlyMap<string, DecidedInput>;
   /** Each decided read as its chain is written (`variables.dialect`,
-   *  `secrets.databaseUrl.scheme`, `resources.databaseAccess.url.scheme`), with
-   *  the literal it holds. */
+   *  `secrets.databaseUrl.scheme`, `needs.databaseAccess.url.scheme`), with the
+   *  literal it holds. */
   readonly chains?: ReadonlyMap<string, unknown>;
-  /** Each input, and each of the module's own needs, the configuration proves
-   *  present, by chain (`secrets.openaiApiKey`, `resources.databaseAccess`):
-   *  read as non-null. */
+  /** Each input, need and resource input of the module the configuration proves
+   *  present, by chain (`secrets.openaiApiKey`, `needs.databaseAccess`,
+   *  `resources.connection`): read as non-null. */
   readonly present?: ReadonlySet<string>;
   /** The module's own needs whose fields' members the configuration decides:
    *  by need, by field, the value type's parameter bound to each member. */
@@ -456,21 +471,33 @@ function overlayText(value: unknown): string {
   return JSON.stringify(value, (_key, v) => (typeof v === "bigint" ? `${v}n` : v));
 }
 
-/** The `resources` schema with each of the module's own needs the
- *  configuration proves present read as non-null, and each field member it
- *  decides typed as that value. */
-function narrowedNeeds(schema: Record<string, any>, decided: DecidedInputs | undefined): Record<string, any> {
-  if (!decided?.present?.size && !decided?.needs?.size) return schema;
-  const properties: Record<string, any> = { ...schema.properties };
-  for (const chain of decided.present ?? []) {
-    if (!chain.startsWith("resources.")) continue;
-    const name = chain.slice("resources.".length);
-    const node = properties[name];
+/** `schema`, the record of `root`, with each entry the configuration proves
+ *  present read as non-null. */
+function provenPresent(
+  schema: Record<string, any>,
+  root: "needs" | "resources",
+  decided: DecidedInputs | undefined,
+): Record<string, any> {
+  let properties: Record<string, any> | undefined;
+  const prefix = `${root}.`;
+  for (const chain of decided?.present ?? []) {
+    if (!chain.startsWith(prefix)) continue;
+    const name = chain.slice(prefix.length);
+    const node = (properties ?? schema.properties)[name];
     if (!node || !Array.isArray(node.type)) continue;
     const type = node.type.filter((t: unknown) => t !== "null");
-    properties[name] = { ...node, type: type.length === 1 ? type[0] : type };
+    (properties ??= { ...schema.properties })[name] = { ...node, type: type.length === 1 ? type[0] : type };
   }
-  for (const [name, fields] of decided.needs ?? []) {
+  return properties ? { ...schema, properties } : schema;
+}
+
+/** The `needs` record with each need the configuration proves present read as
+ *  non-null, and each field member it decides typed as that value. */
+function narrowedNeeds(schema: Record<string, any>, decided: DecidedInputs | undefined): Record<string, any> {
+  const present = provenPresent(schema, "needs", decided);
+  if (!decided?.needs?.size) return present;
+  const properties: Record<string, any> = { ...present.properties };
+  for (const [name, fields] of decided.needs) {
     const node = properties[name];
     if (!node?.properties) continue;
     const narrowedFields: Record<string, any> = { ...node.properties };
@@ -484,7 +511,7 @@ function narrowedNeeds(schema: Record<string, any>, decided: DecidedInputs | und
     }
     properties[name] = { ...node, properties: narrowedFields };
   }
-  return { ...schema, properties };
+  return { ...present, properties };
 }
 
 /** The blocks a declaring module contributes to its resources' CEL globals. */
@@ -495,12 +522,17 @@ interface ModuleGlobals {
   module?: Record<string, unknown>;
 }
 
-function globalsSchema(blocks: GlobalsBlocks, resourcesSchema: Record<string, any>): Record<string, any> {
+function globalsSchema(
+  blocks: GlobalsBlocks,
+  needsSchema: Record<string, any>,
+  resourcesSchema: Record<string, any>,
+): Record<string, any> {
   return {
     type: "object",
     properties: {
       variables: blocks.variables,
       secrets: blocks.secrets,
+      needs: needsSchema,
       resources: resourcesSchema,
       ports: blocks.ports,
       module: blocks.module,
@@ -529,7 +561,7 @@ function withheldReading(): Record<string, any> {
 }
 
 /** Every non-system resource name the entry module declares, plus the
- *  scope-declared ones. */
+ *  scope-declared ones. A need is none: it is read under `needs`. */
 function buildResourcesSchema(
   declarations: DeclarationRequests,
   resources:
@@ -565,6 +597,7 @@ function buildResourcesSchema(
     }
     // A scope member is in `resources` only inside its scope.
     if (isScopeMemberDeclaration(m)) continue;
+    if (injectedNeedOf(m)) continue;
     // A forward view exists for the analysis alone: nothing publishes it.
     if (analysisOnly?.has(m)) {
       withheld.add(name);
@@ -673,7 +706,7 @@ function withEntryDocuments(block: Record<string, any>): Record<string, any> {
 
 /**
  * Merge kernel globals into an `x-telo-context` schema so chain-access
- * validation recognises `variables`, `secrets`, `resources`, `ports`
+ * validation recognises `variables`, `secrets`, `needs`, `resources`, `ports`
  * without module authors having to re-declare them.
  *
  * Context-specific properties take precedence over globals (spread order).

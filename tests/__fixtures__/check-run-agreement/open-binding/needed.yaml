@@ -1,0 +1,13 @@
+kind: Telo.Application
+metadata: { name: OpenBindingNeeded, version: 1.0.0 }
+variables: { host: { type: string, env: HOST, default: local } }
+imports:
+  Console: ../../../../modules/console
+  Open:
+    source: ./reports
+    variables: { detailed: !cel "variables.host == 'local'" }
+    secrets: { token: !cel "variables.host == 'local' ? 'token' : null" }
+    needs: { db: { url: !interpolate "postgres://${{ variables.host }}/orders" } }
+targets:
+  - { name: report, invoke: { kind: Open.Report, flag: true } }
+  - { name: nested, invoke: { kind: Open.Nested, flag: true } }

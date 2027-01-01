@@ -62,7 +62,7 @@ version, never changed:
 {
   "reportVersion": 1,
   "dimensions": [
-    { "key": "resources.databaseAccess", "values": ["present", "absent"], "env": ["DATABASE_URL"] }
+    { "key": "needs.databaseAccess", "values": ["present", "absent"], "env": ["DATABASE_URL"] }
   ],
   "needs": [
     {
@@ -95,7 +95,7 @@ version, never changed:
 
 | Field | Meaning |
 |---|---|
-| `dimensions` | Every dimension the application's configurations are decided over — a `variables:` / `secrets:` value a choice reads, an optional need's presence (`resources.<need path>`) — as `{ key, values, env, member? }`: its key, its values (`present` / `absent` for a presence), the environment variables its value is read from (a need's required field variables, plus `TELO_HOST_STATE_DIR` for a `Telo.DurableDirectory` and the URL templates for a `Telo.PublicUrl`), and `member` for a dimension projecting one member off its input. A `requiredWhen` is keyed by these. |
+| `dimensions` | Every dimension the application's configurations are decided over — a `variables:` / `secrets:` value a choice reads, an optional need's presence (`needs.<need path>`), a library's optional resource input's (`resources.<input>`) — as `{ key, values, env, member? }`: its key, its values (`present` / `absent` for a presence), the environment variables its value is read from (a need's required field variables, plus `TELO_HOST_STATE_DIR` for a `Telo.DurableDirectory` and the URL templates for a `Telo.PublicUrl`), and `member` for a dimension projecting one member off its input. A `requiredWhen` is keyed by these. |
 | `path` | The need path: its name beneath each importer's alias, `.`-separated. A `lifecycle: shared` library's needs sit beneath its own name, directly under the root. |
 | `declaredBy` | The module declaring the need. |
 | `type.module`, `type.name` | The need type: the module declaring it, and its name there — `Telo` for a type the kernel declares (`Telo.PublicUrl`, `Telo.PublicHostPattern`, `Telo.DurableDirectory`). A type's identity does not depend on the module's version. |
@@ -104,11 +104,15 @@ version, never changed:
 | `parameters` | What the need asks of its fulfilment, as the need type's `parameters` schema admits, with every default that schema declares filled in — so a host reads `size: 1Gi` from a `Telo.DurableDirectory` that wrote no parameters, and never restates a type's defaults. `{}` when the type declares none. |
 | `optional` | Whether the application runs without it. |
 | `required` | Whether some configuration of the application needs it — one whose resources and fields that exist there read it, `!ref` it or forward it to a library needing it. An optional need is never required. |
-| `requiredWhen` | The configurations needing it, as partial assignments keyed by dimension (`[{ "resources.databaseAccess": "absent" }]`; a dimension an entry leaves out holds every value); absent when every configuration or none needs it. |
+| `requiredWhen` | The configurations needing it, as partial assignments keyed by dimension (`[{ "needs.databaseAccess": "absent" }]`; a dimension an entry leaves out holds every value); absent when every configuration or none needs it. |
 | `fields.<field>.env` | The one environment variable the field is read from. |
 | `fields.<field>.envSource` | `bound` — named by the application's `env:`; `derived` — from the need path. |
 | `fields.<field>.required` | Whether the need type requires the field. |
 | `fields.<field>.sensitive` | Whether the field is sensitive — the need type marks it `x-telo-sensitive`, or its value type declares a sensitive member (a `Telo.Url`'s password): its value is redacted wherever it is logged. |
+
+A dimension's `key` is a label: it is compared only with the `dimensions` of its
+own document, and its spelling may differ between telo releases. To provide a
+value, read `env`, and `path` for a need; never take a key apart.
 
 A module location (`declaredBy`, `type.module`) is a registry or URL location
 with no `@<version>` and no `#<pin>`, or — for a module on the filesystem — its
@@ -178,7 +182,7 @@ one.
    [Being asked for what is missing](./configuration.md#being-asked-for-what-is-missing).
 
 A need whose presence, or a closed member of whose field, decides an `!if` /
-`!switch` (`resources.<need> != null`, `resources.<need>.url.scheme`) is read
+`!switch` (`needs.<name> != null`, `needs.<name>.url.scheme`) is read
 first, before the documents are expanded, so the branch the application starts
 on is known before anything is created: an optional need is `present` when
 every required variable of it is set (or, for `Telo.DurableDirectory`, when
@@ -190,14 +194,14 @@ the choices are decided, since a supply a choice writes decides whether the need
 is left there — whether or not a choice reads it, since it decides which of the
 library's needs the application needs. The value
 each such dimension took is in `Kernel.Starting`'s `configuration`, keyed by the
-need's path (`resources.databaseAccess`, `resources.Orders.databaseAccess`). A
+need's path (`needs.databaseAccess`, `needs.Orders.databaseAccess`). A
 library's choice reads the need its import bound, never the environment a
 second time.
 
 Once read, a need's variables are hidden from the running application, by
 exact name: a controller reading one through `process.env` or `ctx.env` gets
 `undefined` and a warning. A need's values reach only the module that declared
-it, as `resources.<need>.<field>`.
+it, as `needs.<name>.<field>`.
 
 ## Public addresses
 
@@ -316,7 +320,7 @@ An application asks for persistent storage on disk as a need of the
 kernel-declared type `Telo.DurableDirectory` (see
 [Writing a need type](../extend/need-types.md#kernel-declared-durable-directories)).
 Its one field, `path`, is a directory; the application reads it as
-`resources.<need>.path`.
+`needs.<name>.path`.
 
 ### What the application may rely on
 

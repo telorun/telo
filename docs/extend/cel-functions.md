@@ -59,7 +59,7 @@ body: !cel "net * (1.0 + rate)"
   values, checked against every placeholder it reads. A native function receives
   the text as its record; see [Reading a `Text`](./text-records.md).
 - **`body`** sees its parameters, the CEL catalog and the functions it can call,
-  and nothing else: no `variables`, `resources`, `steps` or `request`. A function
+  and nothing else: no `variables`, `needs`, `resources`, `steps` or `request`. A function
   computes from its arguments.
 - **No `deterministic:` key.** A `Telo.Function`'s determinism is derived from
   what its body calls (below); declaring it is a schema violation.

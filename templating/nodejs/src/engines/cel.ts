@@ -113,6 +113,7 @@ export function analyzeCelWithTree(
           message: diagnostic.message,
           ...(diagnostic.fix ? { fix: diagnostic.fix } : {}),
           ...(diagnostic.severity ? { severity: diagnostic.severity } : {}),
+          ...(diagnostic.unknownMember ? { unknownMember: diagnostic.unknownMember } : {}),
         });
       }
       checkError = checked.diagnostics.find((diagnostic) => diagnostic.severity !== "warning")?.message;

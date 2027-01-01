@@ -5,22 +5,16 @@ metadata:
   name: NeedReferencedByBranch
   version: 0.0.0
   description: References an optional need inside and outside a branch proving it present.
-imports:
-  Kinds: ../../../../configurations/needs/kinds
-needs:
-  access:
-    kind: Kinds.Access
-    optional: true
+imports: { Kinds: ../../../../configurations/needs/kinds }
+needs: { access: { kind: Kinds.Access, optional: true } }
 --- !if
 metadata: { name: chosen }
-if: !cel "resources.access != null"
+if: !cel "needs.access != null"
 then:
   kind: Kinds.Consumer
   access: !ref access
   label: inside
-else:
-  kind: Kinds.Labelled
-  label: none
+else: { kind: Kinds.Labelled, label: none }
 ---
 kind: Kinds.Consumer
 metadata: { name: outside }

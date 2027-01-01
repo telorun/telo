@@ -242,7 +242,7 @@ takes no `!if`, `!switch` or `!for-each`; a kind whose parts vary is a template.
 **A base-form child's own fields are compile-eval, without annotation.** They are
 construction inputs and nothing else — no controller ever sees them, `base:`
 reads them once at creation — so an expression written at one is evaluated there,
-against the startup scope (`variables`, `secrets`, `ports`, `module`, and the
+against the startup scope (`variables`, `secrets`, `ports`, `needs`, `module`, and the
 resources already published). That is the same posture `Telo.Provider` takes for
 the same reason, and it is why such a field needs no `x-telo-eval: compile`. The
 consequences are the ones compile-eval always has: the expression is

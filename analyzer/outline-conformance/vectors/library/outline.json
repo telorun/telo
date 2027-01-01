@@ -97,14 +97,14 @@
           "targetName": "journal"
         },
         {
-          "id": "Payments\u0000Self.Charge\u0000charge\u0000data\u0000bankUrl\u0000resources.bank.url",
+          "id": "Payments\u0000Self.Charge\u0000charge\u0000data\u0000bankUrl\u0000needs.bank.url",
           "use": [],
           "class": "data",
           "slot": "cel",
           "path": "bankUrl",
           "target": "Payments\u0000Self.Bank\u0000bank",
           "targetName": "bank",
-          "read": "resources.bank.url"
+          "read": "needs.bank.url"
         }
       ]
     },

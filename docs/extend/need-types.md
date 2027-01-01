@@ -54,7 +54,8 @@ every field is evaluated at startup and readable at startup, it takes part in
 the init order, and no `targets:` entry accepts it. It is served by the kernel's
 one need-type controller, so a need type ships no controller of its own, and its
 published reading is exactly its fields — which is what `resources.<name>` is
-typed from, closed to the fields the type declares.
+typed from, closed to the fields the type declares. A need of the type is read as
+`needs.<name>`, typed the same way.
 
 A fulfilment the module writes itself holds its values under `fields:`. The
 kind's schema is closed: `fields` takes exactly the type's fields, requires
@@ -218,7 +219,7 @@ parameters, having no `ports:` of its own.
 - **A pattern** has `*` only at the start of the first label: the whole label
   (`*.tenants.example`, one or more labels) or a prefix of it
   (`*-tenants.example`, characters inside that label). A tenant's address is
-  `resources.<need>.pattern.replace('*', tenant)`.
+  `needs.<name>.pattern.replace('*', tenant)`.
 
 A port that is missing, unknown or `udp`, a parameter on a library's address
 need, two primaries and two `customDomains` needs on one port are
@@ -252,8 +253,8 @@ fulfilment the module writes — and also from the host's state directory.
 | --- | --- |
 | `path`, a `Telo.HostPath`: a directory the application can write to | `size` (default `1Gi`; a whole number followed by `Mi`, `Gi` or `Ti`), `access` (`single-writer`, the default, or `shared`) |
 
-Read the directory as `resources.<need>.path` and a file in it as
-`resources.<need>.path.joinPath('app.db')`.
+Read the directory as `needs.<name>.path` and a file in it as
+`needs.<name>.path.joinPath('app.db')`.
 
 Forwarded whole to a library's need, it must give at least what that need asks
 for, on top of the `version` / `features` rule:

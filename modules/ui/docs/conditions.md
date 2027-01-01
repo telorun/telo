@@ -56,7 +56,7 @@ another library is `FUNCTION_CALL_UNBOUND`, naming the library and `Ui.Renderer`
 *`sha256` belongs to the `hashing` library, which `Ui.Renderer` does not supply.*
 `hmac`, `joinPath`, `now()`, `today()` and the `uuid` functions fail the same way,
 and so does a call of a module's function (`Ui.controlFits(…)`). `secrets`,
-`resources`, `ports`, `request`, `inputs`, `steps`, `self` and `module` are
+`needs`, `resources`, `ports`, `request`, `inputs`, `steps`, `self` and `module` are
 `CEL_UNKNOWN_IDENTIFIER`; `variables` may be read and is written into the
 expression as a literal.
 

@@ -1,0 +1,21 @@
+kind: Telo.Library
+metadata: { name: SuppliedNeedDialects, version: 1.0.0, description: Names the database a need addresses. }
+imports: { Types: ../access }
+needs: { db: { kind: Types.Access } }
+exports: { kinds: [Dialect], resources: [dialect] }
+---
+# The choice in a template body.
+kind: Telo.Definition
+metadata: { name: Dialect, description: Answers the database's name. }
+extends: Telo.Operation
+schema: { type: object, additionalProperties: false }
+resources:
+  - kind: Telo.Value
+    metadata: { name: main }
+    value: !switch { switch: !cel "needs.db.url.scheme", cases: { postgres: PostgreSQL, sqlite: SQLite } }
+invoke: !ref main
+---
+# The same choice in an exported declaration.
+kind: Telo.Value
+metadata: { name: dialect }
+value: !switch { switch: !cel "needs.db.url.scheme", cases: { postgres: PostgreSQL, sqlite: SQLite } }

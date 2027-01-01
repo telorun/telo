@@ -1472,8 +1472,8 @@ self-relative JSON Pointer into the asking instance's own declaration.
   rule, and two inline declarations may share one, or one a declaration of the
   module holds, with no `DUPLICATE_RESOURCE_NAME`.
 - **Its expressions read only what its kind declares.** In CEL, the bindings of
-  the kind's own regions and `clock`; `variables`, `secrets`, `resources`,
-  `ports`, `module` and `self` are `CEL_UNKNOWN_IDENTIFIER`, a module call
+  the kind's own regions and `clock`; `variables`, `secrets`, `needs`,
+  `resources`, `ports`, `module` and `self` are `CEL_UNKNOWN_IDENTIFIER`, a module call
   `FUNCTION_CALL_UNBOUND`. Of the tags it may hold only `!cel`, `!interpolate`,
   `!literal` and the plain types of YAML's core schema (`!!str`, `!!int`,
   `!!float`, `!!bool`, `!!null`, `!!map`, `!!seq`), a tag compared as `%TAG`

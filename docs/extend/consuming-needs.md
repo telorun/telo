@@ -7,7 +7,7 @@ description: "Write a kind that takes a need's whole fulfilment at a reference s
 # A kind that consumes and verifies a need
 
 A module reads a need's fields one at a time in CEL
-(`resources.databaseAccess.url`). A kind that **opens** the thing — a
+(`needs.databaseAccess.url`). A kind that **opens** the thing — a
 connection to the database the fields address — takes the whole fulfilment
 instead, at a reference slot, and is the one place that can check the need's
 constraints against the real thing: the server's version, the extensions it has.

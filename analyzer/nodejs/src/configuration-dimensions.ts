@@ -9,7 +9,8 @@
  * declaring `default: null`. It is keyed by the path it is read at. A need is
  * one too, keyed by its need path whoever reads it ({@link needDimensionKey}):
  * an optional need's presence, and a member its type's field binds to an
- * `enum` / `const` argument. A CONFIGURATION assigns a value to every
+ * `enum` / `const` argument; so is the presence of a library's optional
+ * resource input ({@link resourceInputDimension}). A CONFIGURATION assigns a value to every
  * dimension; the set is their product.
  *
  * Browser-safe.
@@ -21,7 +22,8 @@ import type { InputBlock, InputRead, ReadBlock } from "./decision-reads.js";
 /** One dimension, keyed by the path it is read at. */
 export interface Dimension {
   readonly key: string;
-  /** `resources` for a need, whose `name` is its need path, `.`-joined. */
+  /** `needs` for a need, whose `name` is its need path, `.`-joined; `resources`
+   *  for a library's optional resource input. */
   readonly input: ReadBlock;
   readonly name: string;
   readonly projection: "whole" | "member" | "presence";
@@ -46,12 +48,31 @@ export const ABSENT = "absent";
 
 /**
  * The key of a need's dimension — the ONE rule from a need path (the need
- * table's, which its environment names derive from) to a key: `resources.` and
- * the path, `.`-joined, and for a field's member the field and the member after
+ * table's, which its environment names derive from) to a key: `needs.` and the
+ * path, `.`-joined, and for a field's member the field and the member after
  * it. A root need's key is the path it is read at.
  */
 export function needDimensionKey(path: readonly string[], field?: string, member?: string): string {
-  return ["resources", ...path, ...(field !== undefined && member !== undefined ? [field, member] : [])].join(".");
+  return ["needs", ...path, ...(field !== undefined && member !== undefined ? [field, member] : [])].join(".");
+}
+
+/** The presence of the optional need at `path`, as a dimension. */
+export function needPresenceDimension(path: readonly string[]): Dimension {
+  return {
+    key: needDimensionKey(path),
+    input: "needs",
+    name: path.join("."),
+    projection: "presence",
+    needPath: path,
+    values: [PRESENT, ABSENT],
+    declaration: {},
+  };
+}
+
+/** The presence of a library's optional resource input, as a dimension of the
+ *  library's own analysis: an import fixes it by supplying the input or not. */
+export function resourceInputDimension(name: string): Dimension {
+  return { key: `resources.${name}`, input: "resources", name, projection: "presence", values: [PRESENT, ABSENT], declaration: {} };
 }
 
 /** True when an input's declaration admits absence: `default: null`. */
@@ -180,21 +201,23 @@ export function readRootInput(
   };
 }
 
-/** The need a `resources.<name>` read reaches whatever reads it: the need the
+/** The need a `needs.<name>` read reaches whatever reads it: the need the
  *  environment (an Application's) or the importer (a Library's) is read for —
  *  the outermost one of a whole-forward chain — its path, whether it is
- *  optional, and the field schemas of its type. */
+ *  optional, the field schemas of its type and the fields it always holds. */
 export interface ReachedNeed {
   readonly path: readonly string[];
   readonly optional: boolean;
   readonly fields: Readonly<Record<string, Record<string, unknown>>>;
+  readonly required: readonly string[];
 }
 
 /**
- * What a `resources.<name>` read of a need amounts to, against the need it
- * reaches. `projections` is every projection the decisions read that need
- * through, so its presence and a member of one of its fields share one key, as
- * an input's do. A required need is present in every configuration.
+ * What a `needs.<name>` read amounts to, against the need it reaches.
+ * `projections` is every projection the decisions read that need through, so
+ * its presence and a member of one of its fields share one key, as an input's
+ * do. A required need is present in every configuration, and so is a field its
+ * type requires.
  */
 export function readNeedInput(read: InputRead, need: ReachedNeed, projections: ReadonlySet<string>): RootReading {
   const path = need.path.join(".");
@@ -205,7 +228,7 @@ export function readNeedInput(read: InputRead, need: ReachedNeed, projections: R
     if (!domain) return undefined;
     return {
       key: needDimensionKey(need.path, field, member),
-      input: "resources",
+      input: "needs",
       name: path,
       projection: "member",
       field,
@@ -215,8 +238,10 @@ export function readNeedInput(read: InputRead, need: ReachedNeed, projections: R
       declaration: schema!,
     };
   };
+  const unknown: RootReading = { kind: "open", reason: `it reads '${read.chain}', which is not known before boot` };
   if (read.projection === "member") {
-    const dimension = memberDimension(read.field!, read.member!);
+    if (read.field === undefined) return unknown;
+    const dimension = memberDimension(read.field, read.member!);
     return dimension
       ? { kind: "dimension", dimension }
       : {
@@ -226,7 +251,10 @@ export function readNeedInput(read: InputRead, need: ReachedNeed, projections: R
             `'const' argument`,
         };
   }
-  if (read.projection !== "presence") return { kind: "open", reason: `it reads '${read.chain}', which is not known before boot` };
+  if (read.projection !== "presence") return unknown;
+  if (read.field !== undefined) {
+    return !need.optional && need.required.includes(read.field) ? { kind: "constant", value: PRESENT } : unknown;
+  }
   if (!need.optional) return { kind: "constant", value: PRESENT };
   // Read beside a member of one of its fields, absence is that dimension's `null`.
   for (const projection of projections) {
@@ -235,24 +263,13 @@ export function readNeedInput(read: InputRead, need: ReachedNeed, projections: R
     const dimension = memberDimension(field!, member!);
     if (dimension) return { kind: "dimension", dimension };
   }
-  return {
-    kind: "dimension",
-    dimension: {
-      key: needDimensionKey(need.path),
-      input: "resources",
-      name: path,
-      projection: "presence",
-      needPath: need.path,
-      values: [PRESENT, ABSENT],
-      declaration: {},
-    },
-  };
+  return { kind: "dimension", dimension: needPresenceDimension(need.path) };
 }
 
 /** The projection name a read is collected under, for {@link readRootInput}
  *  and {@link readNeedInput}. */
 export function projectionName(read: InputRead): string {
-  if (read.projection !== "member") return read.projection;
+  if (read.projection !== "member") return read.field === undefined ? read.projection : `${read.projection}:${read.field}`;
   return read.field !== undefined ? `member:${read.field}.${read.member}` : `member:${read.member}`;
 }
 
@@ -350,33 +367,6 @@ export function agreesWith(entry: Assignment, assignment: Assignment): boolean {
   });
 }
 
-/**
- * The activation `variables` / `secrets` a root module's decisions are
- * evaluated with in one configuration: each dimension's value at its input,
- * an integer declared `type: integer` as an int64.
- */
-export function rootInputValues(
-  dimensions: readonly Dimension[],
-  assignment: Assignment,
-): { variables: Record<string, unknown>; secrets: Record<string, unknown> } {
-  const out = { variables: {} as Record<string, unknown>, secrets: {} as Record<string, unknown> };
-  for (const dimension of dimensions) {
-    if (dimension.input === "resources") continue;
-    const block = out[dimension.input];
-    const value = assignment[dimension.key];
-    if (dimension.projection === "presence") {
-      block[dimension.name] = value === ABSENT ? null : {};
-    } else if (dimension.projection === "whole") {
-      block[dimension.name] = asDeclared(value, dimension.declaration);
-    } else if (value === null) {
-      block[dimension.name] = null;
-    } else if (block[dimension.name] !== null) {
-      block[dimension.name] = { ...((block[dimension.name] as object | undefined) ?? {}), [dimension.member!]: value };
-    }
-  }
-  return out;
-}
-
 /** The value of `member` in a value of the members type `declaration` holds —
  *  text read through its plain encoding, an object of members built — or
  *  undefined when the value is none. */
@@ -396,8 +386,8 @@ export function memberOfValue(
 /**
  * The value of every dimension in one running configuration: each dimension
  * read off the resolved `variables` / `secrets` of the module that declares it,
- * and a need's off the fields resolved for its need path (`null` when nothing
- * fulfils it).
+ * a need's off the fields resolved for its need path (`null` when nothing
+ * fulfils it), and a resource input's off whether the importer supplied it.
  */
 export function assignmentOf(
   dimensions: readonly Dimension[],
@@ -405,11 +395,16 @@ export function assignmentOf(
     readonly variables: Readonly<Record<string, unknown>>;
     readonly secrets: Readonly<Record<string, unknown>>;
     readonly needs?: ReadonlyMap<string, Readonly<Record<string, unknown>> | null>;
+    readonly suppliedResources?: ReadonlySet<string>;
   },
 ): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const dimension of dimensions) {
     if (dimension.input === "resources") {
+      out[dimension.key] = values.suppliedResources?.has(dimension.name) ? PRESENT : ABSENT;
+      continue;
+    }
+    if (dimension.input === "needs") {
       const fields = values.needs?.get(dimension.name);
       if (dimension.projection === "presence") {
         out[dimension.key] = fields === null || fields === undefined ? ABSENT : PRESENT;

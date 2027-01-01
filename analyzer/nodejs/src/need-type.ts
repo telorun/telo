@@ -158,8 +158,9 @@ export function needTypeOf(def: ResourceDefinition | undefined): NeedTypeShape |
   return shape && typeof shape === "object" ? (shape as NeedTypeShape) : undefined;
 }
 
-/** What `resources.<name>` reads as for a fulfilment of `shape`: its fields,
- *  closed, and null as well when the need is optional. */
+/** What a need of `shape` (`needs.<name>`) or a fulfilment of it the module
+ *  writes (`resources.<name>`) reads as: its fields, closed, and null as well
+ *  when the need is optional. */
 export function needReadingSchema(
   shape: NeedTypeShape,
   optional: boolean,
@@ -237,8 +238,8 @@ export function isTextFieldSchema(schema: Record<string, unknown>): boolean {
 
 /** One entry of a module's `needs:` block. */
 export interface NeedDeclaration {
-  /** The entry key — named inside the module exactly as a declared resource:
-   *  `!ref <name>`, `resources.<name>.<field>`. */
+  /** The entry key — referenced inside the module exactly as a declared
+   *  resource (`!ref <name>`), and read as `needs.<name>.<field>`. */
   name: string;
   /** The alias-qualified need-type kind, as written in the declaring module. */
   kind: string;
@@ -344,9 +345,9 @@ const INJECTED_NEED = "xTeloNeed";
  * scope — the `injectedDeclarations` precedent of a library's `resources:`
  * inputs, and marked the same way, so every pass that already knows a stand-in
  * is not an instantiation treats it as one. It is what makes `!ref <need>`
- * resolve and `resources.<need>.<field>` type inside the module; the kernel's
- * import controller never creates it, binding the fulfilment under the name
- * instead.
+ * resolve inside the module — what `needs.<name>` reads as comes off the
+ * document (`need-readings.ts`); the kernel's import controller never creates
+ * it, binding the fulfilment under the name instead.
  */
 export function injectedNeedDeclarations(
   moduleDoc: ResourceManifest,

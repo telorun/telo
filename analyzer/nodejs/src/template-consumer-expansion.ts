@@ -22,13 +22,20 @@
  * and `emitted`, what an
  * emitted item receives for a value that reads a loop's binding (the analyzer
  * gives the forward marker, the kernel the live value or the expression closed
- * over its bindings). `decidedValue` reads a value chained to a dimension from
- * the configuration in force.
+ * over its bindings). `decidedValue` reads a consumer's value chained to a
+ * dimension, and `decidedRead` what the body reads of its own module's inputs
+ * and needs, from the configuration in force.
+ *
+ * What a decision reads and nothing decides is a value not known: the decision
+ * is made over it, and only one depending on it is refused — at each place a
+ * consumer wrote such a value, and for one an import binds, at the binding
+ * (`ConsumerExpansion.bound`), which the configuration reading refuses once.
  *
  * Browser-safe.
  */
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { isCompiledValue, literalStepValue } from "@telorun/sdk";
+import { celUnknown } from "@telorun/cel";
 import {
   CEL_ENGINE,
   expansionBody,
@@ -37,23 +44,27 @@ import {
   type ExpansionSentinel,
 } from "@telorun/templating";
 import type { AliasResolver } from "./alias-resolver.js";
-import { branchForValue, evaluate } from "./choice-reading.js";
+import { branchesOf as optionsOf } from "./choice-branches.js";
+import { branchForValue, evaluate, evaluatePartially, type WrittenExpression } from "./choice-reading.js";
 import {
   EVERYWHERE,
   holdingOf,
   isAlternatives,
   isEverywhere,
   meet,
+  type AlternativeOption,
+  type Alternatives,
   type ChoiceStep,
   type Holding,
 } from "./conditioned-expansion.js";
 import { FALSE, TRUE, type Condition, type ConditionSpace } from "./presence-condition.js";
-import { readDecisionExpression } from "./decision-reads.js";
+import { inputReadThrough, readDecisionExpression, type ModuleRead } from "./decision-reads.js";
 import { declaredCelViewAt, declaredViewPaths } from "./declared-cel-view.js";
 import type { DeclaredScalarPath } from "./invocation-contract.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
 import type { ExpansionSite } from "./expansion-sites.js";
 import { definitionInScope } from "./module-alias-scope.js";
+import { bindInputReads, withReplaced, type InputFinding, type OpenRead, type ReadValue } from "./open-reads.js";
 import { isResolvedReference } from "./resolved-reference.js";
 import { finishedFill, schemaDefaults, type SchemaDefaults } from "./schema-defaults.js";
 import { schemaIfJudgement, shapeNodeValidator } from "./schema-if-judgement.js";
@@ -111,6 +122,11 @@ export interface ConsumerExpansion {
   /** True when a choice or repeat was refused, leaving the body incomplete:
    *  the refusal is the one report about it. */
   readonly refused: boolean;
+  /** Each open value an import binds that a decision needs, where it does:
+   *  refused at the binding, once, whoever expands the body. */
+  readonly bound: readonly { readonly open: OpenRead; readonly holding: Holding }[];
+  /** Where each element its repeats read is written. */
+  readonly located: WeakMap<LoopElement, Location>;
   /** The place a consumer wrote the element an instance stands in. */
   readonly locate: (instance: LoopInstance) => Location | undefined;
 }
@@ -166,13 +182,22 @@ export interface ConsumerExpansionEnvironment {
     self?: readonly (string | number)[],
   ): unknown;
   /** The value `source`, written in `holder` (`node` its value), has in the
-   *  configuration in force — undefined when it does not decide it. */
-  decidedValue(holder: ResourceManifest, source: string, node?: unknown): { value: unknown } | undefined;
+   *  configuration in force, or the open reads it depends on — undefined when
+   *  it is not decided and nothing says by what. */
+  decidedValue(holder: ResourceManifest, source: string, node?: unknown): ReadValue | undefined;
+  /** What `read`, one `runner`'s body makes of its own module's inputs or
+   *  needs, finds in the configuration in force: for a presence test `null` or
+   *  something, for a member of what is absent an undefined value. Undefined
+   *  when the configuration does not decide it. */
+  decidedRead(runner: ResourceManifest, read: ModuleRead): ReadValue | undefined;
+  /** `runner` as read in the instance of its module `standing` reaches through
+   *  its kind; absent where the seams read one instance's own scope. */
+  runnerAt?(runner: ResourceManifest, standing: ResourceManifest): ResourceManifest;
   /** True when the `targets:` of a consumer's expansion are judged. */
   judgesTargets(runner: ResourceDefinition): boolean;
   /** LIFTED: the consumer expanded over every configuration at once — its
    *  values the union's, every choice inside them an option node. Read in
-   *  place of `declarationAt`, `decidedValue` and `emitted`. */
+   *  place of `declarationAt`, `decidedValue`, `decidedRead` and `emitted`. */
   readonly lift?: ConsumerLift;
 }
 
@@ -186,9 +211,21 @@ export interface ConsumerLift {
     at: Location,
     consumer: ResourceManifest,
   ): readonly (CrossedDeclaration & { readonly holding: Holding })[] | undefined;
-  /** Every value `source`, written in `holder`, takes, each where it holds;
-   *  undefined when no configuration decides it. */
-  valueOutcomes(holder: ResourceManifest, source: string): readonly { readonly value: unknown; readonly holding: Holding }[] | undefined;
+  /** What the unlifted `decidedValue` answers, each where it holds. */
+  valueOutcomes(holder: ResourceManifest, source: string): readonly (ReadValue & { readonly holding: Holding })[] | undefined;
+  /** What the expression `node` of `holder`, an entry of a body being read
+   *  through, holds at `rest` beneath it, as the instance writing it reads it;
+   *  undefined for a holder no body wrote. */
+  computedAt?(holder: ResourceManifest, node: unknown, rest: readonly string[]): readonly Outcome[] | undefined;
+  /** Where the choice `sentinel`, one a declaration writes, is not decided, and
+   *  by what: each option of it stands there, and none is the value it gives. */
+  undecidedAt?(sentinel: ExpansionSentinel): readonly { readonly open: readonly OpenRead[]; readonly condition: Condition }[];
+  /** Every option of a choice nothing decides is read: for the expressions a
+   *  body's decisions may read, before any is decided. */
+  readonly everyOption?: true;
+  /** What the unlifted `decidedRead` answers, each where it holds; undefined
+   *  when no configuration decides it. */
+  readOutcomes(runner: ResourceManifest, read: ModuleRead): readonly (ReadValue & { readonly holding: Holding })[] | undefined;
   /** What an emitted item receives for a value reading a loop's binding:
    *  `forwards` every place it reads, each where it holds; `self` as the
    *  unlifted seam's. */
@@ -221,8 +258,8 @@ export interface HeldReport {
   /** A value refused as computed or undecided: what else is found there is its
    *  consequence. */
   readonly refusal: boolean;
-  /** Chained to an input no configuration decides: the configuration reading
-   *  reports that binding, once. */
+  /** A value no configuration decides: a library's own, its own check's to
+   *  refuse. */
   readonly open: boolean;
 }
 
@@ -240,11 +277,10 @@ export interface HeldTargets {
 export interface ConsumerExpansionRecords {
   readonly diagnostics: AnalysisDiagnostic[];
   /** Every expression a decision reads in a consumer's own values. */
-  readonly reads: { holder: ResourceManifest; source: string }[];
+  readonly reads: WrittenExpression[];
   /** Each value refused as computed or undecided. */
   readonly refused: { holder: ResourceManifest; path: string }[];
-  /** The refusals whose value is chained to an input no configuration
-   *  decides: the configuration reading reports that binding, once. */
+  /** The refusals whose value no configuration decides. */
   readonly open: Set<AnalysisDiagnostic>;
   /** LIFTED: every report, each where it holds — in place of `diagnostics`. */
   readonly held: HeldReport[];
@@ -252,14 +288,38 @@ export interface ConsumerExpansionRecords {
   readonly targets: HeldTargets[];
 }
 
+/** Why a value a decision reads is not known: where it is written, or the open
+ *  read of a module's input an import binds. */
+type OpenSource =
+  | { readonly at: Location; readonly reason: string; readonly undecided?: true }
+  | OpenRead;
+
 type Resolved =
-  | { readonly kind: "value"; readonly value: unknown; readonly at?: Location }
-  | { readonly kind: "open"; readonly at: Location; readonly reason: string; readonly undecided?: true };
+  | { readonly kind: "value"; readonly value: unknown; readonly at?: Location; readonly partial?: true }
+  | { readonly kind: "open"; readonly sources: readonly OpenSource[] };
 
 /** A resolution and where it holds — one, holding everywhere, unless lifted. */
-interface Outcome {
+export interface Outcome {
   readonly resolved: Resolved;
   readonly holding: Holding;
+}
+
+const openAt = (at: Location, reason: string, undecided = false): Resolved => ({
+  kind: "open",
+  sources: [{ at, reason, ...(undecided ? { undecided } : {}) }],
+});
+
+/** What a read of a module's inputs, or a value chained to one, found: each open
+ *  read no import binds is `own`'s. */
+const resolvedOf = (found: ReadValue, at: Location | undefined, own: (open: OpenRead) => OpenSource): Resolved =>
+  found.open
+    ? { kind: "open", sources: [...new Set(found.open.map((open) => (open.binding || open.refused ? open : own(open))))] }
+    : { kind: "value", value: found.value, ...(at ? { at } : {}), ...(found.partial ? { partial: true } : {}) };
+
+/** What a body's expressions hold in one expansion of it. */
+export interface BodyWriter {
+  /** What the expression `source` holds at `rest` beneath it, in `instance`. */
+  partOf(source: string, instance: LoopInstance, rest: readonly string[]): readonly Outcome[];
 }
 
 /** Expand consumers' runner bodies, accumulating what is refused. */
@@ -269,9 +329,14 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
     consumer: ResourceManifest,
     runner: ResourceDefinition,
     sites: ReadonlyMap<unknown, ExpansionSite>,
+    standing?: ResourceManifest,
   ): ConsumerExpansion;
-  /** What `consumer` gives each expression `runner`'s body reads. */
-  binding(consumer: ResourceManifest, runner: ResourceDefinition): ViewBinding;
+  /** What `consumer` gives each expression `runner`'s body reads. For both,
+   *  `standing` is the declaration a view stands for, as the body writes it. */
+  binding(consumer: ResourceManifest, runner: ResourceDefinition, standing?: ResourceManifest): ViewBinding;
+  /** The expressions of the body `runner` runs for `consumer`, as they are read
+   *  there: a repeat's elements where `located` places them. */
+  writerOf(consumer: ResourceManifest, runner: ResourceDefinition, located?: WeakMap<LoopElement, Location>): BodyWriter;
 } {
   const { registry, aliases, aliasesByModule } = env;
   const records: ConsumerExpansionRecords = { diagnostics: [], reads: [], refused: [], open: new Set(), held: [], targets: [] };
@@ -341,8 +406,10 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
     runner: ResourceDefinition,
     located: WeakMap<LoopElement, Location>,
     recording: boolean,
+    standing: ResourceManifest = consumer,
   ) => {
-    const runnerDoc = runner as unknown as ResourceManifest;
+    const registered = runner as unknown as ResourceManifest;
+    const runnerDoc = env.runnerAt?.(registered, standing) ?? registered;
     /** What the consumer's `self` holds at `keys`, the last of which its value
      *  leaves out: the one default rule over its kind's schema. */
     let ownDefaults: SchemaDefaults | undefined;
@@ -422,7 +489,15 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
         // A lifted value a choice decides: each of its options in turn.
         if (isAlternatives(node)) {
           for (const option of node.options) {
-            const h = both(holding, holdingOf(option));
+            let h = both(holding, holdingOf(option));
+            for (const { open, condition } of lift?.undecidedAt ? undecidedOf(node, option, lift.undecidedAt) : []) {
+              const unknown = both(h, { condition, path: [] });
+              if (holds(unknown)) {
+                const own: OpenSource = { at: { holder, keys }, reason: `a choice nothing decides gives it`, undecided: true };
+                out.push({ resolved: resolvedOf({ open }, undefined, () => own), holding: unknown });
+              }
+              h = { condition: space!.and(h.condition, space!.not(condition)), path: h.path };
+            }
             if (!holds(h)) continue;
             const value = option.present ? option.value : i > 0 ? defaultAt(holder, keys) : undefined;
             step({ node: value, holder, keys, written: option.present && option.moved ? [...option.at] : written, holding: h }, i);
@@ -452,8 +527,8 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
               if (!crossed.declaration) {
                 out.push({
                   resolved: crossed.undecided
-                    ? { kind: "open", at: { holder, keys }, reason: `it names a resource input whose supplied declaration is not known here`, undecided: true }
-                    : { kind: "open", at: { holder, keys }, reason: `the reference names nothing` },
+                    ? openAt({ holder, keys }, `it names a resource input whose supplied declaration is not known here`, true)
+                    : openAt({ holder, keys }, `the reference names nothing`),
                   holding: h,
                 });
                 continue;
@@ -462,11 +537,10 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
               // which a borrowed resource input's supply extends.
               if (crossed.module !== moduleOf(holder) && !crossed.borrowed) {
                 out.push({
-                  resolved: {
-                    kind: "open",
-                    at: { holder, keys },
-                    reason: `it crosses into a declaration of module '${crossed.module === undefined ? "<entry>" : printedModuleName(crossed.module)}', whose configuration is not this one's to decide`,
-                  },
+                  resolved: openAt(
+                    { holder, keys },
+                    `it crosses into a declaration of module '${crossed.module === undefined ? "<entry>" : printedModuleName(crossed.module)}', whose configuration is not this one's to decide`,
+                  ),
                   holding: h,
                 });
                 continue;
@@ -485,7 +559,9 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
       const descend = (state: State, i: number, segment: string): void => {
         const { node, holder, keys, written, holding } = state;
         if (isTaggedSentinel(node) || isCompiledValue(node)) {
-          out.push({ resolved: { kind: "open", at: { holder, keys }, reason: `it is computed` }, holding });
+          const computed = lift?.computedAt?.(holder, node, segments.slice(i));
+          if (computed) pushHeld(computed, holding);
+          else out.push({ resolved: openAt({ holder, keys }, `it is computed`), holding });
           return;
         }
         if (!node || typeof node !== "object") {
@@ -498,6 +574,12 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
         const value = next === undefined && holder !== undefined ? defaultAt(holder, nextKeys) : next;
         step({ node: value, holder, keys: nextKeys, written: written && [...written, key], holding }, i + 1);
       };
+      const pushHeld = (outcomes: readonly Outcome[], holding: Holding): void => {
+        for (const outcome of outcomes) {
+          const h = both(holding, outcome.holding);
+          if (holds(h)) out.push({ resolved: outcome.resolved, holding: h });
+        }
+      };
       const finish = (state: State): void => {
         const { node, holder, keys, written, holding } = state;
         const location = { holder, keys, ...(written ? { written } : {}) };
@@ -507,30 +589,23 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
           return;
         }
         if (isTaggedSentinel(node) || isCompiledValue(node)) {
+          const computed = lift?.computedAt?.(holder, node, []);
+          if (computed) {
+            pushHeld(computed, holding);
+            return;
+          }
           const source = celSource(node);
+          const undecided: OpenSource = { at: { holder, keys }, reason: `it is computed, and no configuration decides it`, undecided: true };
           if (source !== undefined) {
             if (recording) records.reads.push({ holder, source });
-            if (lift) {
-              const outcomes = lift.valueOutcomes(holder, source);
-              if (outcomes) {
-                for (const outcome of outcomes) {
-                  const h = both(holding, outcome.holding);
-                  if (holds(h)) out.push({ resolved: { kind: "value", value: outcome.value, at: location }, holding: h });
-                }
-                return;
-              }
-            } else {
-              const decided = env.decidedValue(holder, source, node);
-              if (decided) {
-                out.push({ resolved: { kind: "value", value: decided.value, at: location }, holding });
-                return;
-              }
+            const decided = lift ? undefined : env.decidedValue(holder, source, node);
+            const found = lift ? lift.valueOutcomes(holder, source) : decided && [{ ...decided, holding: EVERYWHERE }];
+            if (found) {
+              pushHeld(found.map((each) => ({ resolved: resolvedOf(each, location, () => undecided), holding: each.holding })), holding);
+              return;
             }
           }
-          out.push({
-            resolved: { kind: "open", at: { holder, keys }, reason: `it is computed, and no configuration decides it`, undecided: true },
-            holding,
-          });
+          out.push({ resolved: { kind: "open", sources: [undecided] }, holding });
           return;
         }
         out.push({ resolved: { kind: "value", value: node, at: location }, holding });
@@ -562,91 +637,109 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
       return undefined;
     };
 
+    /** A value an expression reads whole, each part of it the consumer computes
+     *  a value not known. */
+    const boundValue = (value: unknown, at: Location | undefined): { readonly value: unknown; readonly replaced: boolean } =>
+      withReplaced(celView(value, at), (part) =>
+        at && !isRefSentinel(part) && (isTaggedSentinel(part) || isCompiledValue(part))
+          ? { value: celUnknown([{ at: { holder: at.holder, keys: at.keys }, reason: `a part of it is computed`, undecided: true } satisfies OpenSource]) }
+          : undefined,
+      );
+
     /** `source`'s value in `instance` — every outcome, each where it holds —
-     *  or the place no configuration decides. */
+     *  or what it depends on that no configuration decides. */
     const valueIn = (source: string, instance: LoopInstance): Outcome[] => {
       const expression = readDecisionExpression(source);
-      // Each read's outcomes, combined: one activation per combination, and
-      // each combination a read leaves open, open.
-      let activations: { activation: Record<string, unknown>; holding: Holding }[] = [{ activation: {}, holding: EVERYWHERE }];
-      const opens: Outcome[] = [];
-      const combine = (chain: readonly string[], outcomes: readonly { value?: unknown; open?: Resolved; holding: Holding }[]) => {
-        const next: typeof activations = [];
-        for (const { activation, holding } of activations) {
-          for (const outcome of outcomes) {
-            const h = both(holding, outcome.holding);
-            if (!holds(h)) continue;
-            if (outcome.open) {
-              opens.push({ resolved: outcome.open, holding: h });
-              continue;
-            }
-            const copy = copyActivation(activation);
-            setPath(copy, chain, outcome.value);
-            next.push({ activation: copy, holding: h });
-          }
-        }
-        activations = next;
+      // Each read's outcomes, combined: one activation per combination.
+      interface Combination {
+        readonly activation: Record<string, unknown>;
+        readonly findings: readonly InputFinding[];
+        readonly partial: boolean;
+        readonly holding: Holding;
+      }
+      let combinations: Combination[] = [{ activation: {}, findings: [], partial: false, holding: EVERYWHERE }];
+      const combine = <T extends { readonly holding: Holding }>(outcomes: readonly T[], taking: (each: Combination, outcome: T) => Omit<Combination, "holding">) => {
+        combinations = combinations.flatMap((each) =>
+          outcomes.flatMap((outcome) => {
+            const holding = both(each.holding, outcome.holding);
+            return holds(holding) ? [{ ...taking(each, outcome), holding }] : [];
+          }),
+        );
       };
+      const root: Location = { holder: consumer, keys: [] };
       for (const read of expression.reads) {
-        if (read.class === "open") {
-          const chain = read.chain.split(".");
-          if (chain.some((c) => c.includes("[") || c.includes("?"))) continue;
-          const resolved = resolveChain(chain, instance);
-          if (!resolved) continue;
-          combine(
-            chain,
-            resolved.map((o) =>
-              o.resolved.kind === "open"
-                ? { open: o.resolved, holding: o.holding }
-                : { value: celView(o.resolved.value, o.resolved.at), holding: o.holding },
-            ),
-          );
-          continue;
-        }
-        if (read.class === "input" || read.class === "module") {
-          const chain = read.class === "input" ? read.read.chain : read.chain;
-          if (lift) {
-            const outcomes = lift.valueOutcomes(runnerDoc, chain);
-            if (outcomes) combine(chain.split("."), outcomes);
+        if (read.class === "call") continue;
+        const through = read.class === "open" ? inputReadThrough(read) : undefined;
+        if (read.class === "open" && !through) {
+          const resolved = resolveChain(read.through, instance);
+          if (!resolved) {
+            // A whole block read by a computed name: none of it is known.
+            if (!MODULE_ROOTS.has(read.through[0]!)) continue;
+            const unknown: OpenSource = { at: root, reason: `it reads '${read.chain}', which is not known before boot` };
+            combine([{ holding: EVERYWHERE }], (each) => ({ ...each, partial: true, activation: withAt(each.activation, read.through, celUnknown([unknown])) }));
             continue;
           }
-          const decided = env.decidedValue(runnerDoc, chain);
-          if (decided) for (const a of activations) setPath(a.activation, chain.split("."), decided.value);
+          combine(resolved, (each, { resolved: found }) => {
+            if (found.kind === "open") return { ...each, partial: true, activation: withAt(each.activation, read.through, celUnknown(found.sources)) };
+            const { value, replaced } = boundValue(found.value, found.at);
+            const activation = withAt(each.activation, read.through, value);
+            return { ...each, activation, partial: each.partial || replaced || found.partial === true };
+          });
           continue;
         }
+        const of: ModuleRead = through ? { class: "input", read: through } : (read as ModuleRead);
+        const decided = lift ? undefined : env.decidedRead(runnerDoc, of);
+        const outcomes = lift ? lift.readOutcomes(runnerDoc, of) : decided && [{ ...decided, holding: EVERYWHERE }];
+        if (!outcomes) continue;
+        combine(outcomes, (each, { holding, ...found }) => {
+          const partial = each.partial || found.open !== undefined || found.partial === true;
+          if (of.class === "input") return { ...each, findings: [...each.findings, { read: of.read, found }], partial };
+          return { ...each, activation: withAt(each.activation, of.chain.split("."), found.value), partial };
+        });
       }
-      return [
-        ...opens,
-        ...activations.map(({ activation, holding }): Outcome => {
-          try {
-            return { resolved: { kind: "value", value: evaluate(source, activation) }, holding };
-          } catch (error) {
-            return {
-              resolved: {
-                kind: "open",
-                at: { holder: consumer, keys: [] },
-                reason: `it does not evaluate: ${error instanceof Error ? error.message : String(error)}`,
-              },
-              holding,
-            };
-          }
-        }),
-      ];
+      return combinations.map(({ activation: own, findings, partial, holding }): Outcome => {
+        const activation = { ...own };
+        bindInputReads(activation, findings);
+        try {
+          const found: ReadValue = partial ? evaluatePartially(source, activation) : { value: evaluate(source, activation) };
+          // A value's own parts not known are placed already.
+          return { resolved: resolvedOf(found, undefined, (open) => ("at" in open ? (open as unknown as OpenSource) : { at: root, reason: open.reason })), holding };
+        } catch (error) {
+          return { resolved: openAt(root, `it does not evaluate: ${error instanceof Error ? error.message : String(error)}`), holding };
+        }
+      });
     };
 
-    return { navigate, resolveChain, valueIn, celView };
+    /** What the expression `source` of the body holds at `rest` beneath it: a
+     *  bare chain's value is read on where it is written. */
+    const partOf = (source: string, instance: LoopInstance, rest: readonly string[]): readonly Outcome[] => {
+      const path = readForwardPath(source);
+      const keys = path && forwardKeys(path, (name) => bindingIndexOf(instance, name));
+      const forwarded =
+        path && keys ? resolveChain([path.root, ...(path.root === "self" ? [] : ["value"]), ...keys.map(String), ...rest], instance) : undefined;
+      if (forwarded) return forwarded;
+      return valueIn(source, instance).map((outcome) => {
+        const { resolved, holding } = outcome;
+        if (resolved.kind === "open" || rest.length === 0) return outcome;
+        let value: unknown = resolved.value;
+        for (const key of rest) value = value !== null && typeof value === "object" ? (value as Record<string, unknown>)[key] : undefined;
+        return { resolved: { kind: "value", value, ...(resolved.partial ? { partial: true } : {}) }, holding };
+      });
+    };
+
+    return { navigate, resolveChain, valueIn, celView, partOf };
   };
 
   /** What `consumer` gives the expressions `runner`'s body reads, as its
    *  expansion reads them, each memoized. */
-  const binding = (consumer: ResourceManifest, runner: ResourceDefinition): ViewBinding => {
+  const binding = (consumer: ResourceManifest, runner: ResourceDefinition, standing?: ResourceManifest): ViewBinding => {
     let reader: ReturnType<typeof readerOf> | undefined;
     const known = new Map<string, readonly BindingOutcome[]>();
     return {
       outcomesOf: (source) => {
         let outcomes = known.get(source);
         if (outcomes) return outcomes;
-        reader ??= readerOf(consumer, runner, new WeakMap(), false);
+        reader ??= readerOf(consumer, runner, new WeakMap(), false, standing);
         outcomes = reader.valueIn(source, []).map(({ resolved, holding }): BindingOutcome =>
           resolved.kind === "open" ? { open: true, condition: holding.condition } : { value: resolved.value, condition: holding.condition },
         );
@@ -660,6 +753,7 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
     consumer: ResourceManifest,
     runner: ResourceDefinition,
     sites: ReadonlyMap<unknown, ExpansionSite>,
+    standing?: ResourceManifest,
   ): ConsumerExpansion => {
     const runnerDoc = runner as unknown as ResourceManifest;
     const located = new WeakMap<LoopElement, Location>();
@@ -667,10 +761,24 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
     let refusals = 0;
     /** LIFTED: where each refusal holds. */
     const refusedWhere: Holding[] = [];
+    const bound: { open: OpenRead; holding: Holding }[] = [];
     const refuse = (code: string, at: Location, message: string, open = false, holding: Holding = EVERYWHERE) => {
       refusals++;
       if (lift) refusedWhere.push(holding);
       report(code, at, message, open, holding, consumer);
+    };
+    /** Refuses each value of `sources` a decision needs: where the consumer
+     *  wrote it, as `text` words it, and what an import binds at the binding. */
+    const refuseOpen = (sources: readonly OpenSource[], code: string, holding: Holding, text: (reason: string) => string) => {
+      for (const source of sources) {
+        if ("at" in source) {
+          refuse(code, source.at, text(source.reason), source.undecided === true, holding);
+          continue;
+        }
+        refusals++;
+        bound.push({ open: source, holding });
+        if (lift) refusedWhere.push(holding);
+      }
     };
     const bindingOf = (site: ExpansionSite): LoopBinding => {
       const known = bindings.get(site);
@@ -687,7 +795,7 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
       return binding;
     };
 
-    const { navigate, resolveChain, valueIn, celView } = readerOf(consumer, runner, located, true);
+    const { navigate, resolveChain, valueIn, celView } = readerOf(consumer, runner, located, true, standing);
 
     /** The key a splice's element emits in `instance` — every outcome, each
      *  where it holds; undefined leaves the element out there. */
@@ -704,10 +812,9 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
       const elementAt = element ? located.get(element) : undefined;
       return valueIn(source, instance).map(({ resolved, holding }) => {
         if (resolved.kind === "open") {
-          refuse("REPEAT_COMPUTED", resolved.at,
-            `the key ${runnerLabel(runner)} splices this element under reads a value that ${resolved.reason}. ` +
-              `A splice's key reads only the element's literal parts and its binding.`,
-            resolved.undecided === true, both(within, holding));
+          refuseOpen(resolved.sources, "REPEAT_COMPUTED", both(within, holding), (reason) =>
+            `the key ${runnerLabel(runner)} splices this element under reads a value that ${reason}. ` +
+              `A splice's key reads only the element's literal parts and its binding.`);
           return { key: undefined, holding };
         }
         if (typeof resolved.value !== "string") return { key: undefined, holding };
@@ -739,13 +846,13 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
       const out: { branch: string | null; holding: Holding }[] = [];
       for (const value of valueIn(source, instance)) {
         if (value.resolved.kind === "open") {
-          refuse("BRANCH_UNDECIDABLE", value.resolved.at,
+          refuseOpen(value.resolved.sources, "BRANCH_UNDECIDABLE", both(within, value.holding), (reason) =>
             `a choice of ${runnerLabel(runner)} is decided by this value when the instance is created, but ` +
-              `${value.resolved.reason}. Write a literal here, or a '!cel' reading only inputs whose values are decided ` +
-              `before boot (an 'enum', 'const' or boolean variable, a member an 'enum' argument binds, a presence test).`,
-            value.resolved.undecided === true, both(within, value.holding));
+              `${reason}. Write a literal here, or a '!cel' reading only inputs whose values are decided ` +
+              `before boot (an 'enum', 'const' or boolean variable, a member an 'enum' argument binds, a presence test).`);
           // Undecided, the choice contributes nothing: its refusal is the one report.
-          out.push({ branch: null, holding: value.holding });
+          const options = lift?.everyOption ? optionsOf({ sentinel, tag }).map(([branch]) => branch) : [null];
+          for (const branch of options) out.push({ branch, holding: value.holding });
           continue;
         }
         const branch = branchForValue(sentinel, tag, value.resolved.value);
@@ -855,11 +962,10 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
         for (const outcome of resolved) {
           const r = outcome.resolved;
           if (r.kind === "open") {
-            refuse("REPEAT_COMPUTED", r.at,
-              `${runnerLabel(runner)} repeats over this value, but ${r.reason}. A repeat's source is a ` +
+            refuseOpen(r.sources, "REPEAT_COMPUTED", both(within, outcome.holding), (reason) =>
+              `${runnerLabel(runner)} repeats over this value, but ${reason}. A repeat's source is a ` +
                 `collection written literally, so the analysis knows every element before boot; write the ` +
-                `elements out here.`,
-              r.undecided === true, both(within, outcome.holding));
+                `elements out here.`);
             if (!lift) return { binding, elements: [] };
             continue;
           }
@@ -925,7 +1031,7 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
       if (env.judgesTargets(runner)) {
         records.targets.push({ consumer, runner, definition: expansion.definition, refusals: refusedWhere });
       }
-      return { consumer, runner, expansion, refused: refusals > 0, locate };
+      return { consumer, runner, expansion, refused: refusals > 0, bound, located, locate };
     }
     for (const d of duplicateSplicedKeys(expansion, locate)) {
       refusals++;
@@ -938,10 +1044,13 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
         report(problem.code, { holder: consumer, keys: [] }, problem.text);
       }
     }
-    return { consumer, runner, expansion, refused: refusals > 0, locate };
+    return { consumer, runner, expansion, refused: refusals > 0, bound, located, locate };
   };
 
-  return { records, expand, binding };
+  const writerOf = (consumer: ResourceManifest, runner: ResourceDefinition, located: WeakMap<LoopElement, Location> = new WeakMap()): BodyWriter =>
+    readerOf(consumer, runner, located, true);
+
+  return { records, expand, binding, writerOf };
 }
 
 /** Each spliced key emitted twice in one mapping, or beside a literal key of
@@ -1093,30 +1202,31 @@ function isIntegerLike(key: string): boolean {
   return /^-?(0|[1-9][0-9]*)$/.test(key);
 }
 
-/** An activation copied along its own maps, so a combination writes its own. */
-function copyActivation(activation: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(activation)) {
-    out[key] =
-      value && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype
-        ? copyActivation(value as Record<string, unknown>)
-        : value;
-  }
-  return out;
+/** `target` with `value` at `segments`, each record on the way copied. Nothing
+ *  is written beneath what is no record of the activation's own: an absent
+ *  value, one not known, one a type builds. An undefined value leaves its member
+ *  out, so a presence test reads it as unset. */
+function withAt(target: Record<string, unknown>, segments: readonly string[], value: unknown): Record<string, unknown> {
+  const [segment, ...rest] = segments as [string, ...string[]];
+  if (rest.length === 0) return value === undefined ? target : { ...target, [segment]: value };
+  const held = target[segment];
+  const next = held === undefined || (typeof held !== "object" && typeof held !== "function") ? {} : held;
+  if (next === null || Object.getPrototypeOf(next) !== Object.prototype || Object.getOwnPropertySymbols(next).length > 0) return target;
+  return { ...target, [segment]: withAt(next as Record<string, unknown>, rest, value) };
 }
 
-function setPath(target: Record<string, unknown>, segments: readonly string[], value: unknown): void {
-  let at = target;
-  segments.forEach((segment, i) => {
-    if (i === segments.length - 1) {
-      // An absent value leaves the member absent, so a presence test reads it as unset.
-      if (value !== undefined) at[segment] = value;
-      return;
-    }
-    const next = at[segment];
-    if (!next || typeof next !== "object") at[segment] = {};
-    at = at[segment] as Record<string, unknown>;
-  });
+/** The records a module's own inputs and identity are read from. */
+const MODULE_ROOTS: ReadonlySet<string> = new Set(["variables", "secrets", "needs", "module"]);
+
+/** Where the choices `node` itself is, among those on the way to `option`, are
+ *  not decided: the steps every option shares enclose it. */
+function undecidedOf(
+  node: Alternatives,
+  option: AlternativeOption,
+  undecidedAt: NonNullable<ConsumerLift["undecidedAt"]>,
+): readonly { readonly open: readonly OpenRead[]; readonly condition: Condition }[] {
+  const enclosing = (step: ChoiceStep) => node.options.length > 1 && node.options.every((each) => each.path.includes(step));
+  return option.path.filter((step) => !enclosing(step)).flatMap((step) => undecidedAt(step.sentinel));
 }
 
 /** What the innermost loop binding `name` of `instance` indexes by. */

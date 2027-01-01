@@ -2673,8 +2673,8 @@ export class Kernel implements IKernel {
     // everything a choice reads, the application's own and a library's through
     // its import binding — resolved and held to their domains first, before
     // anything is registered, so an unchosen branch never exists.
-    const choices = applicationChoices(staticManifests, this.registry, acrossConfigurations);
     const libraries = collectModuleDocuments(analysisGraph);
+    const choices = applicationChoices(staticManifests, this.registry, acrossConfigurations, libraries);
     let usageRequirements: InputRequirements | undefined;
     const usage = (): ApplicationUsageRequirements => {
       const environment = acrossConfigurations.environment;
@@ -2735,6 +2735,7 @@ export class Kernel implements IKernel {
       this.registry,
       undefined,
       acrossConfigurations,
+      libraries,
     );
     // The need table is this configuration's: a supply a choice writes is one
     // only where the option taken writes it. Its refusals are the analysis's,
@@ -2796,6 +2797,7 @@ export class Kernel implements IKernel {
       this.registry,
       staticManifests,
       acrossConfigurations,
+      libraries,
     );
 
     // Phase 2: normalize inline resources — extract inline values from x-telo-ref slots
@@ -4543,10 +4545,10 @@ export class Kernel implements IKernel {
       .warn(
         KERNEL_HOST_VALUES.includes(key)
           ? `controller read ${through}.${key} — ${key} is a host value the kernel reads itself, ` +
-            `hidden from every controller; a need's fields are read as resources.<need>.<field> in ` +
+            `hidden from every controller; a need's fields are read as needs.<need>.<field> in ` +
             `the module that declares it, and the current instant as ctx.now().`
           : `controller read ${through}.${key} — ${key} is a need's environment name, hidden from ` +
-            `every controller; the need's fields are read as resources.<need>.<field> in the ` +
+            `every controller; the need's fields are read as needs.<need>.<field> in the ` +
             `module that declares it.`,
         { "telo.env.key": key },
         { eventName: "telo.env.need_read" },

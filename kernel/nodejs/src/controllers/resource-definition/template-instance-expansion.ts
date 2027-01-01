@@ -188,19 +188,18 @@ export function expandTemplateInstance(inputs: InstanceExpansionInputs): Templat
       }
       return isCompiledValue(value) ? closeOverBindings(value, instance) : value;
     },
-    decidedValue: (holder, source, node) => {
-      if (holder === (definition as unknown as ResourceManifest)) {
-        // The library's own inputs, `module.<field>` and needs.
-        const [root, ...rest] = source.split(".");
-        const scope = (definingContext as unknown as Record<string, unknown>)[root!];
-        if (scope === undefined) return undefined;
-        let cur: any = scope;
-        for (const key of rest) cur = cur?.[key];
-        return { value: cur === undefined ? null : cur };
+    decidedValue: (holder, source, node) =>
+      isCompiledValue(node) && !isTaggedSentinel(node) ? { value: consumerContext.expandWith(node, {}) } : undefined,
+    decidedRead: (runner, read) => {
+      const [root, ...rest] = (read.class === "input" ? read.read.chain : read.chain).split(".");
+      let held = (definingContext as unknown as Record<string, any>)[root!];
+      if (held === undefined) return undefined;
+      for (const key of rest) {
+        // A member of an absent input or need is absent with it.
+        if (held === null || held === undefined) return { value: undefined };
+        held = held[key];
       }
-      return isCompiledValue(node) && !isTaggedSentinel(node)
-        ? { value: consumerContext.expandWith(node, {}) }
-        : undefined;
+      return { value: held ?? null };
     },
     judgesTargets: () => true,
   });

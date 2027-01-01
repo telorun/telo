@@ -76,8 +76,8 @@ tracing:
 ## Attaching a sink conditionally
 
 An entry in `tracing.sinks` is a sink, or `{ sink, when }` — the sink (inline or
-`!ref`) and a condition resolved once at startup, with `variables`, `secrets`
-and `ports` in scope. `false` leaves the sink unattached — the example above
+`!ref`) and a condition resolved once at startup, with `variables`, `secrets`,
+`ports` and `needs` in scope. `false` leaves the sink unattached — the example above
 exports to the collector when an endpoint is configured and to the logs
 otherwise. With every sink unattached, tracing stays off. `logging.sinks` takes
 the same two entry forms.

@@ -40,6 +40,8 @@ import {
   isCelRecord,
   formatType,
   type CelNode,
+  type CelPartialAnswer,
+  type CelPartialProgram,
   type CelType,
   type CelValue,
   celTimestampFromMillis,
@@ -413,6 +415,9 @@ export type CompiledRule =
   | {
       /** The condition's value; past `costBudget` it throws, read by {@link exhaustedRuleBudget}. */
       parsed: (ctx: Record<string, unknown>, costBudget?: CelCostBudget) => unknown;
+      /** The expression's value where `ctx` holds values not known (`celUnknown`),
+       *  or those it depends on. No declaration is compared by identity here. */
+      partially: (ctx: Record<string, unknown>) => CelPartialAnswer;
       chains: readonly (readonly string[])[];
       /** The same reads told apart by what a range holds, for the check of which
        *  VALUES a condition reads (`findDynamicRead`): an iteration variable and
@@ -492,6 +497,7 @@ export function compileRuleCondition(
     // only to itself.
     const program = env.compile({ ...parsed, root: comparedByRule(parsed.root) });
     const reads = ruleChains(parsed.root, extractValueReadChains);
+    let partial: CelPartialProgram | undefined;
     result = {
       // The caller hands the module's dispatch table in the activation, under
       // a key outside CEL's identifier grammar, so no author can reach past
@@ -506,6 +512,13 @@ export function compileRuleCondition(
           // Decided at load, so a deprecated clock call reads the time it is decided at.
           now: loadTimeNow(),
           ...(costBudget ? { costBudget } : {}),
+        });
+      },
+      partially: (ctx) => {
+        const { [MODULE_CALL_DISPATCH_KEY]: table, ...activation } = ctx;
+        return (partial ??= env.compilePartial(parsed)).evaluate(activation as never, {
+          namespaceFunction: dispatchOverViews(table as ModuleCallDispatch | undefined),
+          now: loadTimeNow(),
         });
       },
       // What the condition reads, a comprehension's iteration variable followed

@@ -1,0 +1,4 @@
+kind: Telo.Application
+metadata: { name: NeedsRootMenusApp, version: 1.0.0 }
+imports: { Menus: ./lib }
+targets: [{ invoke: { kind: Menus.Announcement, lines: [Soup] } }]

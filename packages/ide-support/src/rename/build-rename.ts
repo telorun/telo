@@ -172,6 +172,8 @@ function ownReceivers(mod: LoadedModule): ReadonlySet<string> {
   return new Set(typeof name === "string" && name ? ["Self", name] : ["Self"]);
 }
 
+// `needs` is left out: a need's name is also its `TELO_NEED_*` variables and the
+// key importers supply it under, outside this workspace.
 const DECLARATION_BLOCKS = new Set(["variables", "secrets", "ports"]);
 const MODULE_DOC_KINDS = new Set(["Telo.Application", "Telo.Library"]);
 const KIND_DOC_KINDS = new Set(["Telo.Definition", "Telo.Abstract"]);

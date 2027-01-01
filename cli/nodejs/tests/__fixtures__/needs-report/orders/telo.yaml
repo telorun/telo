@@ -3,15 +3,12 @@ metadata:
   name: Orders
   version: 0.0.0
   description: Needs a database with an extension.
-imports:
-  Types: ../types
+imports: { Types: ../types }
 needs:
-  databaseAccess:
-    kind: Types.DatabaseAccess
-    parameters: { extensions: [pgvector] }
+  databaseAccess: { kind: Types.DatabaseAccess, parameters: { extensions: [pgvector] } }
 ---
 # Reads the database, so every configuration of an importer requires it.
 kind: Types.SigningKey
 metadata: { name: connection }
 fields:
-  value: !cel "resources.databaseAccess.url"
+  value: !cel "needs.databaseAccess.url"

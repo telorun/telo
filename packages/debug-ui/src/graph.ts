@@ -404,8 +404,8 @@ export interface Invocation {
   label?: string;
   /** Structured span attributes (e.g. `{ method, path }`). */
   attributes?: Record<string, unknown>;
-  /** On a trace root: the redacted CEL root scope (variables / secrets / resources
-   *  / ports) the trace could reference. */
+  /** On a trace root: the redacted CEL root scope (variables / secrets / needs
+   *  / resources / ports / module) the trace could reference. */
   context?: Record<string, unknown>;
   timestamp: string;
   inputs?: unknown;

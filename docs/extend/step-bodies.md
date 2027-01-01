@@ -59,7 +59,7 @@ expression, once or per call, or is a literal:
 | Field | Evaluated |
 | --- | --- |
 | `if`, `elseif[].if`, `while`, `switch`, `value`, `throw`, `when`, `inputs`, `retry.retryAfter` | on every call, by the step engine |
-| an invoke step's `timeout`; the retry policy's `attempts`, `initialDelay`, `factor`, `maxDelay`, `jitter`, `nonRetryable`, `delay` | once, at start, over `variables` and `secrets` only — never `inputs` or `steps` |
+| an invoke step's `timeout`; the retry policy's `attempts`, `initialDelay`, `factor`, `maxDelay`, `jitter`, `nonRetryable`, `delay` | once, at start, over `variables`, `secrets` and `needs` only — never `inputs` or `steps` |
 | `name`, `invoke` / `ref`, the keys of `cases` | never: a literal |
 
 A tag on a literal field is `CEL_IN_NON_EVAL_FIELD`, at `telo check` and at

@@ -69,7 +69,7 @@ function library(depth: number): string {
     'if: !cel "variables.flag"',
     "then:",
     "  kind: Kinds.Labelled",
-    "  label: !cel \"string(resources.data.path)\"",
+    "  label: !cel \"string(needs.data.path)\"",
     "",
   ].join("\n");
 }

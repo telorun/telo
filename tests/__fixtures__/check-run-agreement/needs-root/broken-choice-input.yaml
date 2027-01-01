@@ -1,0 +1,7 @@
+kind: Telo.Application
+metadata: { name: NeedsRootBrokenInput, version: 1.0.0 }
+ports: { http: { env: PORT, default: 8080, protocol: http } }
+needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
+imports:
+  Mailer: { source: ./mailer, variables: { linked: !cel "resources.site != null" } }
+targets: [{ invoke: !ref Mailer.footer }]

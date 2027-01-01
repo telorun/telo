@@ -77,7 +77,7 @@ Beyond `name`, a step is exactly one of the following.
 declaration. `inputs:` is a CEL-templatable map. `retry:` is optional. A step's
 `timeout:` and the retry policy's `attempts`, `initialDelay`, `factor`,
 `maxDelay`, `jitter` and `nonRetryable` accept `!cel`, evaluated once at start
-over `variables` and `secrets` — e.g. `timeout: !cel "variables.stepTimeout"`.
+over `variables`, `secrets` and `needs` — e.g. `timeout: !cel "variables.stepTimeout"`.
 
 ### Value — compute without dispatching
 
@@ -340,7 +340,7 @@ default:
 
 `weight` is computed once for the whole call however many rows read it — and not at all if no row that runs needs it.
 
-**Names may not shadow the scope.** A binding named `inputs`, `resources`, `variables`, `secrets`, `ports`, `steps` or `error` is a `BINDING_NAME_RESERVED` error: at runtime a scope variable always wins, so such a binding would silently never be read.
+**Names may not shadow the scope.** A binding named `inputs`, `resources`, `variables`, `secrets`, `ports`, `needs`, `steps` or `error` is a `BINDING_NAME_RESERVED` error: at runtime a scope variable always wins, so such a binding would silently never be read.
 
 **Types flow where they can.** A binding whose expression is a plain path into a typed value (`inputs.order`) carries that value's schema, so `order.<typo>` under it is a `CEL_UNKNOWN_FIELD`. Anything else — arithmetic, a call, a comprehension — is left open rather than guessed.
 

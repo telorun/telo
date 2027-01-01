@@ -1,0 +1,14 @@
+# Its choice reads an input the importer decides by a need's presence.
+kind: Telo.Library
+metadata: { name: NeedsRootMailer, version: 1.0.0, description: Fixture library choosing a mail footer by whether it is linked. }
+variables:
+  linked: { type: boolean, default: false }
+  baseUrl: { type: string, default: "" }
+exports: { resources: [footer] }
+---
+kind: Telo.Value
+metadata: { name: footer }
+value: !if
+  if: !cel "variables.linked"
+  then: !interpolate "Unsubscribe: ${{ variables.baseUrl }}/unsubscribe"
+  else: Reply STOP to unsubscribe.

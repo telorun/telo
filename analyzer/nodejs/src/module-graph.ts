@@ -92,6 +92,7 @@ import { canonicalJson } from "./canonical-json.js";
 import { isForwardedShape } from "./forwarded-declaration.js";
 import { isKindDocument, kindDeclarationOf } from "./kind-declaration.js";
 import { accessChains } from "./cel-access-chains.js";
+import { injectedNeedOf } from "./need-type.js";
 import { moduleCallNamesByModule, moduleCallNamesOf } from "./module-call-names.js";
 import { selfForwardPath } from "./template-forward.js";
 import { pointerToPath } from "./resource-rule.js";
@@ -1589,6 +1590,11 @@ export function buildModuleGraph(
     const member = scope ? membersByScope.get(scopeKey(from.id, scope.field))?.get(name) : undefined;
     return member ?? names.resolve(name, from.module)?.id;
   };
+  // A need's node is its module's own declaration, which no scope member hides.
+  const needNode = (name: string, module: string | undefined): string | undefined => {
+    const id = names.resolve(name, module)?.id;
+    return id !== undefined && injectedNeedOf(manifestById.get(id)) ? id : undefined;
+  };
   // The call graph holds no node for a declaration written inline at a site.
   for (const edge of edges) {
     if (edge.to !== undefined || edge.call !== undefined) continue;
@@ -1678,7 +1684,7 @@ export function buildModuleGraph(
     }
   }
 
-  // A CEL read is a chain rooted at `resources`, so the declaring module's call
+  // A CEL read is a chain rooted at `resources` or `needs`, so the declaring module's call
   // names decide what is a chain at all: a module call's receiver names a
   // module and states no data edge.
   const moduleCallNames = moduleCallNamesByModule(resources);
@@ -1689,7 +1695,7 @@ export function buildModuleGraph(
       ...dataEdges(
         node,
         manifest,
-        (name, path) => resolveRead(name, node, manifest, path),
+        (root, name, path) => (root === "needs" ? needNode(name, node.module) : resolveRead(name, node, manifest, path)),
         (value) => memberManifests.has(value),
         rowIdByPath,
         rowsByOwner,
@@ -3620,7 +3626,8 @@ function exportEdges(
 }
 
 /**
- * Every `resources.<name>…` read in one resource's CEL, as an edge.
+ * Every `resources.<name>…` and `needs.<name>…` read in one resource's CEL, as
+ * an edge.
  *
  * This is the dependency a manifest states without a slot: a config provider
  * read by five resources has five edges the reference graph cannot show, and an
@@ -3630,7 +3637,7 @@ function exportEdges(
 function dataEdges(
   node: GraphNode,
   manifest: ResourceManifest,
-  resolveRead: (name: string, path: string) => string | undefined,
+  resolveRead: (root: string, name: string, path: string) => string | undefined,
   isMember: (value: unknown) => boolean,
   rowIdByPath: ReadonlyMap<string, string>,
   rowsByOwner: ReadonlyMap<string, readonly { path: string; id: string }[]>,
@@ -3644,9 +3651,10 @@ function dataEdges(
   // A scope member's reads are its own box's, never its holder's.
   walkOwnCelExpressions(manifest, "", (source, path, engine) => {
     for (const chain of celExpressionsOf(engine, source).flatMap((x) => accessChains(x, moduleNames))) {
-      if (chain[0] !== "resources" || chain.length < 2) continue;
+      const root = chain[0]!;
+      if ((root !== "resources" && root !== "needs") || chain.length < 2) continue;
       const targetName = chain[1]!;
-      const to = resolveRead(targetName, path);
+      const to = resolveRead(root, targetName, path);
       if (!to || to === node.id) continue;
       const read = chain.join(".");
       const key = `${readerOf(path)}\0${to}\0${read}`;

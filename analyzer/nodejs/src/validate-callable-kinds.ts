@@ -703,7 +703,7 @@ function collectNodeIssues(
               `\`use: dependency\` slot receives the referent's configuration as data, and a need ` +
               `has none — it is supplied when the application loads, from outside the manifest. ` +
               `Read the fulfilment's fields in a compile-eval field instead ` +
-              `(\`resources.<need>.<field>\`).`,
+              `(\`needs.<need>.<field>\`).`,
           });
         }
         continue;

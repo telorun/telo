@@ -113,8 +113,10 @@ describe("named CEL bindings", () => {
   });
 
   it("rejects a binding that shadows a kernel global or a declared scope variable", () => {
-    const globals = analyze(runValue({ resources: "inputs.qty" }, { out: "1.0" }));
-    expect(globals.filter((d) => d.code === "BINDING_NAME_RESERVED")).toHaveLength(1);
+    for (const root of ["resources", "needs"]) {
+      const globals = analyze(runValue({ [root]: "inputs.qty" }, { out: "1.0" }));
+      expect(globals.filter((d) => d.code === "BINDING_NAME_RESERVED")).toHaveLength(1);
+    }
 
     const scoped = analyze(runValue({ inputs: "1.0" }, { out: "1.0" }));
     expect(scoped.filter((d) => d.code === "BINDING_NAME_RESERVED")).toHaveLength(1);

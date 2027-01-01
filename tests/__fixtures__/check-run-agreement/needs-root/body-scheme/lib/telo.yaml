@@ -1,0 +1,20 @@
+# A body choosing by the scheme its need type's field closes, and nothing else.
+kind: Telo.Library
+metadata: { name: NeedsRootBodyScheme, version: 1.0.0, description: Fixture library whose template body chooses by its need's scheme. }
+needs: { db: { kind: Self.Access } }
+exports: { kinds: [Dialect, Access] }
+---
+kind: Telo.NeedType
+metadata: { name: Access, description: Where a database is reached. }
+fields: { url: { x-telo-type: { name: Telo.Url, scheme: { enum: [postgres, sqlite] } } } }
+required: [url]
+---
+kind: Telo.Definition
+metadata: { name: Dialect }
+extends: Telo.Operation
+schema: { type: object, additionalProperties: false }
+resources:
+  - kind: Telo.Value
+    metadata: { name: main }
+    value: !switch { switch: !cel "needs.db.url.scheme", cases: { postgres: PostgreSQL, sqlite: SQLite } }
+invoke: !ref main

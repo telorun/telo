@@ -66,7 +66,7 @@ routes:
         - name: password
           invoke: { kind: Crypto.DeriveKey }
           inputs:
-            secret: !cel "resources.claimSecret.key"
+            secret: !cel "needs.claimSecret.key"
             info: !cel "inputs.claimId"
             length: 24
       outputs:

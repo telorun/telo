@@ -54,7 +54,7 @@
         {
           "comment": "Kernel-injected CEL roots only. Module-injected context vars (request → http-server, steps → run, error → x-telo-error-context) are deliberately excluded — coloring those is the registry-aware semantic-tokens layer's job.",
           "name": "variable.language.telo",
-          "match": "\\b(variables|secrets|resources|ports|self|inputs|result)\\b"
+          "match": "\\b(variables|secrets|resources|ports|needs|self|inputs|result)\\b"
         },
         { "name": "constant.language.telo", "match": "\\b(true|false|null)\\b" },
         { "name": "constant.numeric.telo", "match": "\\b[0-9]+(?:\\.[0-9]+)?\\b" },

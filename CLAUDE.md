@@ -243,7 +243,7 @@ Inside `Telo.Definition` schemas. Each annotation has ONE reader in the analyzer
 
 `!cel` yields a typed value; `!interpolate` is text with `${{ expr }}` holes, always a string. A value no engine evaluates never carries a CEL tag. A plain string holding `${{` is the deprecated untagged spelling; literal `${{` text is `!literal`. `!path` names a place at an accessor site only.
 
-In scope: `variables`, `secrets`, `ports` (root only), `module`, `resources.<name>` (and `.status.<field>`), `self`, `steps.<step>.result`, `inputs`, `request`, `clock.now` (only where evaluated per call — never at load; one instant per expansion), and module functions (`<Alias>.fn(…)`, `Self.fn(…)`); a bare function name is always the core catalog.
+In scope: `variables`, `secrets`, `ports` (root only), `needs.<name>`, `module`, `resources.<name>` (and `.status.<field>`), `self`, `steps.<step>.result`, `inputs`, `request`, `clock.now` (only where evaluated per call — never at load; one instant per expansion), and module functions (`<Alias>.fn(…)`, `Self.fn(…)`); a bare function name is always the core catalog.
 
 A CEL integer is int64 and **needs no cast** — never `double(...)`. A controller reading a declared-integer value accepts both representations (`integerInput`). Dereferencing a nullable value needs a guard.
 

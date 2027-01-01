@@ -26,7 +26,7 @@ targets:
 ---
 kind: SQLite.Connection
 metadata: { name: db }
-file: !cel "resources.state.path.joinPath('leads.db')"
+file: !cel "needs.state.path.joinPath('leads.db')"
 ---
 kind: Sql.Command
 metadata: { name: insertLead }

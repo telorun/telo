@@ -31,7 +31,7 @@ targets:
   - name: openUi
     invoke: !ref openUi
     inputs:
-      url: !cel "resources.site != null ? resources.site.url : resources.server.status.localUrl"
+      url: !cel "needs.site != null ? needs.site.url : resources.server.status.localUrl"
   - !ref sweeper
 ports: { http: { env: PORT, protocol: http, default: 8099 } }
 needs:
@@ -46,7 +46,7 @@ variables: { sweepEvery: { env: SWEEP_EVERY, type: string, default: "3s" } }
 ---
 kind: SQLite.Connection
 metadata: { name: db }
-file: !cel "resources.state.path.joinPath('orders.db')"
+file: !cel "needs.state.path.joinPath('orders.db')"
 ---
 kind: SQLite.Schema
 metadata: { name: migrate }
@@ -186,12 +186,12 @@ steps:
     invoke: { kind: Crypto.Hmac }
     inputs:
       op: sign
-      key: !cel "inputs.forged ? 'not-the-secret' : resources.webhookSecret.key"
+      key: !cel "inputs.forged ? 'not-the-secret' : needs.webhookSecret.key"
       input: !cel "steps.payload.result.body"
   - name: send
     invoke: { kind: HttpClient.Request, method: POST, throwOnHttpError: false }
     inputs:
-      url: !cel "trimSuffix(string(resources.site != null ? resources.site.url : resources.server.status.localUrl), '/') + '/webhooks/orders'"
+      url: !cel "trimSuffix(string(needs.site != null ? needs.site.url : resources.server.status.localUrl), '/') + '/webhooks/orders'"
       headers:
         content-type: application/json
         x-signature: !interpolate "sha256=${{ steps.signature.result.value }}"
@@ -240,7 +240,7 @@ mounts:
         - verifier:
             kind: AuthSignature.Verifier
             keys:
-              - { subject: orders, algorithm: hmac-sha256, secret: !cel "resources.webhookSecret.key" }
+              - { subject: orders, algorithm: hmac-sha256, secret: !cel "needs.webhookSecret.key" }
           from:
             kind: Http.FromBodySignature
             scheme: Signature

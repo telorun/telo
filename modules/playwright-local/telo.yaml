@@ -10,7 +10,7 @@ metadata:
     Playwright on this machine, for scraping JavaScript pages, filling forms, screenshots
     and end-to-end checks. Downloads its browser on first use or takes an installed one,
     limits which sites and addresses pages reach, and replays sessions after a restart.
-requires: { telo: ">=0.151.0" }
+requires: { telo: ">=unreleased" }
 imports: { Playwright: { source: ../playwright, reexport: true }, RecordStream: ../record-stream, Egress: ../egress }
 needs:
   browsers:
@@ -240,9 +240,9 @@ base:
   declaredAs: !cel "self.kind"
   engine: !cel "self.engine"
   executable: !cel "self.executable"
-  browsersDirectory: !cel "resources.browsers == null ? null : resources.browsers.path"
+  browsersDirectory: !cel "needs.browsers == null ? null : needs.browsers.path"
   journal: !cel "self.journal"
-  encryptionKey: !cel "resources.encryptionKey == null ? null : resources.encryptionKey.key"
+  encryptionKey: !cel "needs.encryptionKey == null ? null : needs.encryptionKey.key"
   idleTimeout: !cel "self.idleTimeout"
   absoluteLifetime: !cel "self.absoluteLifetime"
   maxSessions: !cel "self.maxSessions"

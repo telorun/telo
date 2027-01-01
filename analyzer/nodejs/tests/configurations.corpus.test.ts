@@ -236,16 +236,16 @@ describe("configurations", () => {
       );
       return choices.dimensions.map((d) => [d.key, d.values]);
     };
-    expect(await dimensionsOf("presence.yaml")).toEqual([["resources.a", ["present", "absent"]]]);
-    expect(await dimensionsOf("scheme.yaml")).toEqual([["resources.store.url.scheme", ["mem", "file"]]]);
-    expect(await dimensionsOf("orders/telo.yaml")).toEqual([["resources.databaseAccess", ["present", "absent"]]]);
-    expect(await dimensionsOf("library.yaml")).toEqual([["resources.Orders.databaseAccess", ["present", "absent"]]]);
+    expect(await dimensionsOf("presence.yaml")).toEqual([["needs.a", ["present", "absent"]]]);
+    expect(await dimensionsOf("scheme.yaml")).toEqual([["needs.store.url.scheme", ["mem", "file"]]]);
+    expect(await dimensionsOf("orders/telo.yaml")).toEqual([["needs.databaseAccess", ["present", "absent"]]]);
+    expect(await dimensionsOf("library.yaml")).toEqual([["needs.Orders.databaseAccess", ["present", "absent"]]]);
     expect(await dimensionsOf("library-supplied.yaml")).toEqual([]);
-    expect(await dimensionsOf("library-forwarded.yaml")).toEqual([["resources.root", ["present", "absent"]]]);
+    expect(await dimensionsOf("library-forwarded.yaml")).toEqual([["needs.root", ["present", "absent"]]]);
     expect(await dimensionsOf("library-twice.yaml")).toEqual([
-      ["resources.A.databaseAccess", ["present", "absent"]],
-      ["resources.B.databaseAccess", ["present", "absent"]],
-      ["resources.OrdersShared.databaseAccess", ["present", "absent"]],
+      ["needs.A.databaseAccess", ["present", "absent"]],
+      ["needs.B.databaseAccess", ["present", "absent"]],
+      ["needs.OrdersShared.databaseAccess", ["present", "absent"]],
     ]);
   });
 });

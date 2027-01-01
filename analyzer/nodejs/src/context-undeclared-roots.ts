@@ -73,6 +73,7 @@ export function withinBarrier<T extends { readonly schema: Schema | undefined }>
 const NEVER_INHERITED: ReadonlySet<string> = new Set([
   "variables",
   "secrets",
+  "needs",
   "resources",
   "ports",
   "module",

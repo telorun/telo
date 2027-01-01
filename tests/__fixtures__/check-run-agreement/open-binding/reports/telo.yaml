@@ -1,0 +1,36 @@
+kind: Telo.Library
+metadata: { name: OpenBindingReports, version: 1.0.0, description: Answers a report by what the instance asks for. }
+variables: { detailed: { type: boolean } }
+secrets: { token: { type: string, default: null } }
+imports: { Types: ../../supplied-need/access }
+needs: { db: { kind: Types.Access } }
+exports: { kinds: [Report, Nested] }
+---
+# A choice per input the import binds, each needing it only where `flag` is true.
+kind: Telo.Definition
+metadata: { name: Report, description: "Answers which of the module's inputs the instance uses." }
+extends: Telo.Operation
+schema:
+  type: object
+  additionalProperties: false
+  properties: { flag: { type: boolean, default: false, x-telo-eval: compile } }
+resources:
+  - kind: Telo.Value
+    metadata: { name: main }
+    value:
+      - !if { if: !cel "self.flag && variables.detailed", then: detailed, else: plain }
+      - !if { if: !cel "secrets.token != null && self.flag", then: signed, else: plain }
+      - !if { if: !cel "self.flag ? needs.db.url.scheme == 'postgres' : false", then: server, else: plain }
+invoke: !ref main
+---
+# The same choices, reached through a body of another kind.
+kind: Telo.Definition
+metadata: { name: Nested, description: "Answers the report another operation makes." }
+extends: Telo.Operation
+schema:
+  type: object
+  additionalProperties: false
+  properties: { flag: { type: boolean, default: false, x-telo-eval: compile } }
+resources:
+  - { kind: Self.Report, metadata: { name: main }, flag: !cel "self.flag" }
+invoke: !ref main

@@ -3,21 +3,17 @@ metadata:
   name: NeedTyping
   version: 0.0.0
   description: Reads a field its need type does not declare, and an optional need unguarded.
-imports:
-  Fx: ../types
+imports: { Fx: ../types }
 needs:
-  databaseAccess:
-    kind: Fx.DatabaseAccess
-  cache:
-    kind: Fx.DatabaseAccess
-    optional: true
+  databaseAccess: { kind: Fx.DatabaseAccess }
+  cache: { kind: Fx.DatabaseAccess, optional: true }
 ---
 kind: Telo.Value
 metadata: { name: undeclaredField }
 value:
-  host: !cel "resources.databaseAccess.host"
+  host: !cel "needs.databaseAccess.host"
 ---
 kind: Telo.Value
 metadata: { name: unguardedOptional }
 value:
-  url: !cel "resources.cache.url"
+  url: !cel "needs.cache.url"

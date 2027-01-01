@@ -78,11 +78,11 @@ describe("the inputs a configuration demands", () => {
 
   it("starts the database example on the state directory alone, and names only its path when nothing is set", async () => {
     expect(await boot("needs/database.yaml", { TELO_HOST_STATE_DIR: scratch })).toEqual({
-      "resources.databaseAccess": "absent",
+      "needs.databaseAccess": "absent",
     });
     expect(fs.statSync(path.join(scratch, "needs", "data")).isDirectory()).toBe(true);
     expect(await boot("needs/database.yaml", { DATABASE_URL: "mem://db" })).toEqual({
-      "resources.databaseAccess": "present",
+      "needs.databaseAccess": "present",
     });
     const refused = await refusal("needs/database.yaml", {});
     expect(refused.code).toBe("ERR_NEED_UNMET");
@@ -93,7 +93,7 @@ describe("the inputs a configuration demands", () => {
   it("binds a library's need its configuration does not require to nothing, through the import", async () => {
     expect(
       await boot("needs/notes-app.yaml", { TELO_NEED_NOTES__DATABASE_ACCESS__URL: "mem://notes" }),
-    ).toEqual({ "resources.Notes.databaseAccess": "present" });
+    ).toEqual({ "needs.Notes.databaseAccess": "present" });
     const refused = await refusal("needs/notes-app.yaml", {});
     expect(refused.code).toBe("ERR_NEED_UNMET");
     expect(refused.message).toContain("TELO_NEED_NOTES__DATA__PATH");
@@ -103,7 +103,7 @@ describe("the inputs a configuration demands", () => {
   it("translates a library's requirement through every import level", async () => {
     expect(
       await boot("needs/shelf-app.yaml", { TELO_NEED_SHELF__NOTES__DATABASE_ACCESS__URL: "mem://notes" }),
-    ).toEqual({ "resources.Shelf.Notes.databaseAccess": "present" });
+    ).toEqual({ "needs.Shelf.Notes.databaseAccess": "present" });
     const refused = await refusal("needs/shelf-app.yaml", {});
     expect(refused.code).toBe("ERR_NEED_UNMET");
     expect(refused.message).toContain("TELO_NEED_SHELF__NOTES__DATA__PATH");

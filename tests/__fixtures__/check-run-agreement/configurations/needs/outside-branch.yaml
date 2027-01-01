@@ -1,25 +1,18 @@
 # The same need referenced outside every branch proving it present: refused in
 # the configuration where it is absent.
 kind: Telo.Application
-metadata:
-  name: NeedReferencedOutsideBranch
-imports:
-  Kinds: ../../../configurations/needs/kinds
+metadata: { name: NeedReferencedOutsideBranch }
+imports: { Kinds: ../../../configurations/needs/kinds }
 needs:
-  a:
-    kind: Kinds.Access
-    optional: true
-    env: { url: AGREEMENT_NEED_A_URL }
+  a: { kind: Kinds.Access, optional: true, env: { url: AGREEMENT_NEED_A_URL } }
 --- !if
 metadata: { name: chosen }
-if: !cel "resources.a != null"
+if: !cel "needs.a != null"
 then:
   kind: Kinds.Consumer
   access: !ref a
   label: a
-else:
-  kind: Kinds.Labelled
-  label: none
+else: { kind: Kinds.Labelled, label: none }
 ---
 kind: Kinds.Consumer
 metadata: { name: outside }

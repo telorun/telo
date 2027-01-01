@@ -419,15 +419,15 @@ metadata: { name: panel }`,
 
   it("holds as the need the import hands on is fulfilled", async () => {
     const need = (name: string) => `needs: { ${name}: { kind: Telo.DurableDirectory, optional: true } }`;
-    const boards = library("Boards", panel(`!if { if: !cel "resources.store != null", then: { level: high }, else: { level: 1 } }`), need("store"));
+    const boards = library("Boards", panel(`!if { if: !cel "needs.store != null", then: { level: high }, else: { level: 1 } }`), need("store"));
     const supplying = (fulfilled: string) => {
-      const props = `!if { if: !cel "resources.files != null", then: { kind: Telo.JsonSchema, schema: ${fulfilled} }, else: { kind: Telo.JsonSchema, schema: ${INTEGER} } }`;
+      const props = `!if { if: !cel "needs.files != null", then: { kind: Telo.JsonSchema, schema: ${fulfilled} }, else: { kind: Telo.JsonSchema, schema: ${INTEGER} } }`;
       const imports = "Boards: { source: /boards.yaml, needs: { store: !ref files }, resources: { widget: !ref meter } }";
       return findings({ "/boards.yaml": boards, "/app.yaml": app(imports, meterOf(props), need("files")) });
     };
     expect(await supplying(TEXT)).toEqual([]);
     expect(await supplying(INTEGER)).toEqual([
-      refusedLevel("integer", " (when resources.files is present)", "where its resources.store is present, "),
+      refusedLevel("integer", " (when needs.files is present)", "where its needs.store is present, "),
     ]);
   });
 

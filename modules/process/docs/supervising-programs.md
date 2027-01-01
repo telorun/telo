@@ -96,7 +96,7 @@ supply its needs. `env` is laid over it, and `null` removes an inherited variabl
 
 ```yaml
 env:
-  PGDATA: !cel "string(resources.data.path.joinPath('pgdata'))"
+  PGDATA: !cel "string(needs.data.path.joinPath('pgdata'))"
   PGPASSWORD: !cel "secrets.password"
   AWS_SECRET_ACCESS_KEY: null
 ```

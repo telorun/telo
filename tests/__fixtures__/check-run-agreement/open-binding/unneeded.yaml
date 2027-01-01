@@ -1,0 +1,21 @@
+kind: Telo.Application
+metadata: { name: OpenBindingUnneeded, version: 1.0.0 }
+variables: { host: { type: string, env: HOST, default: local } }
+imports:
+  Console: ../../../../modules/console
+  Open:
+    source: ./reports
+    variables: { detailed: !cel "variables.host == 'local'" }
+    secrets: { token: !cel "variables.host == 'local' ? 'token' : null" }
+    needs: { db: { url: !interpolate "postgres://${{ variables.host }}/orders" } }
+  Settled:
+    source: ./reports
+    variables: { detailed: false }
+    needs: { db: { url: "sqlite://local/orders" } }
+targets:
+  - { name: report, invoke: { kind: Open.Report } }
+  - { name: nested, invoke: { kind: Open.Nested, flag: false } }
+  # The instance's own value is the computed one, and nothing needs it either.
+  - { name: settled, invoke: { kind: Settled.Report, flag: !cel "variables.host == 'local'" } }
+  - invoke: { kind: Console.WriteLine }
+    inputs: { output: !cel "[steps.report, steps.nested, steps.settled].map(s, s.result.join(',')).join(' ')" }

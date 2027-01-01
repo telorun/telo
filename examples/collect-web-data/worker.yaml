@@ -42,7 +42,7 @@ secrets: { anthropicApiKey: { env: ANTHROPIC_API_KEY, type: string, default: "" 
 ---
 kind: SQLite.Connection
 metadata: { name: db }
-file: !cel "resources.state.path.joinPath('records.db')"
+file: !cel "needs.state.path.joinPath('records.db')"
 ---
 kind: SQLite.Schema
 metadata: { name: migrate }

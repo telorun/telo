@@ -181,7 +181,7 @@ function isResolvedRef(value: unknown): value is ResourceRef {
 const SCHEMA_AS_CONTRACT_KINDS = new Set(["Telo.Definition", "Telo.Abstract", "Telo.Type"]);
 
 /** The CEL names a module context answers, never a call. */
-const MODULE_GLOBAL_NAMES: ReadonlySet<string> = new Set(["variables", "secrets", "resources", "ports", "module"]);
+const MODULE_GLOBAL_NAMES: ReadonlySet<string> = new Set(["variables", "secrets", "needs", "resources", "ports", "module"]);
 
 /** What `resource` is itself created from: what an `imports:` entry of a module
  *  document supplies is held by the import the entry becomes. */
@@ -2960,7 +2960,7 @@ export class EvaluationContext implements IEvaluationContext {
    */
   /**
    * A redacted snapshot of the CEL root scope a debug consumer should see for a
-   * trace — `variables`, masked `secrets`, resource `snapshots`, `ports`. Attached
+   * trace — `variables`, masked `secrets` and `needs`, resource `snapshots`, `ports`. Attached
    * to a trace's *root* span so the consumer can inspect what data the execution
    * could reference (beyond its own inputs/outputs). Only a `ModuleContext` owns a
    * root scope; child scopes return undefined.

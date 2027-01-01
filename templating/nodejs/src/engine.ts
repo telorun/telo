@@ -113,6 +113,10 @@ export interface EngineDiagnostic {
   readonly fix?: DiagnosticFix;
   /** `warning` on a finding that leaves the expression valid; absent, an error. */
   readonly severity?: "warning";
+  /** On a member the operand does not declare: the read refused, as the root
+   *  name and each member written after it (`a.b`, `a.?b`, `a["b"]` alike) —
+   *  absent where the read starts at no root or a member is computed. */
+  readonly unknownMember?: readonly string[];
 }
 
 /** One function call an engine found in the source it analyzed. Reported

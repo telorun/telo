@@ -266,6 +266,9 @@ function sitesOf(
             ? { sentinel: step.sentinel as object, branch: step.branch, baseline: option.baseline, forcing: option.forcing, world: option.world! }
             : dead;
         if (!branch && held === FALSE && step && typeof step.branch === "string") branch = { sentinel: step.sentinel as object, branch: step.branch, ...shutOutWorld(ownDimensions, option.path) };
+        // A choice left as written only where its parent's condition shuts it
+        // out (a member of what is absent there) stands nowhere.
+        if (!branch && held === FALSE) continue;
         visit(option.value, unit, held, option.path, branch);
       }
       return;
