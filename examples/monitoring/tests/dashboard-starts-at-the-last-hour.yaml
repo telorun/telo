@@ -12,7 +12,8 @@ imports:
   Assert: ../../../modules/assert
   Metrics: ../../../modules/metrics-sqlite
   SQLite: ../../../modules/sqlite
-  OtlpFixture: ../../../modules/metrics-sql/tests/__fixtures__/otlp-fixture
+  OTLPReceiver: ../../../modules/otlp-receiver
+  Http: ../../../modules/http-server
 variables:
   scratchDir:
     env: MONITORING_TEST_SCRATCH_DIR
@@ -22,6 +23,7 @@ variables:
 ports:
   http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
   mailbox: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
+  receiver: { env: TELO_TEST_PORT_3, protocol: http, default: 0 }
 targets: [!ref run]
 ---
 # Retention is judged by the database's clock, so the calls are dated back from the real now.
@@ -64,29 +66,45 @@ with:
     series: !ref series
     points: !ref points
     retention: 30d
-  - kind: OtlpFixture.Ingest
-    metadata: { name: ingest }
-    store: !ref store
-targets: [!ref schema]
+  - kind: Http.Server
+    metadata: { name: receiver }
+    listen: { port: !cel "ports.receiver" }
+    mounts:
+      - { path: /, mount: { kind: OTLPReceiver.HttpEndpoint, store: !ref store }, authentication: { anonymous: allow } }
+targets: [!ref schema, !ref receiver]
 steps:
+  # The first of the five minutes holds one call, the last holds five.
   - name: calls
-    invoke: !ref ingest
+    invoke: { kind: HttpClient.Request, method: POST }
     inputs:
-      scope: { name: telo }
-      metrics:
-        - name: telo.dispatch.duration
-          unit: s
-          type: histogram
-          temporality: delta
-          points:
-            - { time: !cel "inputs.at[0]", start: !cel "inputs.at[0]", count: 1, sum: 0.01, bucketCounts: [0, 1], explicitBounds: [0.001], attributes: &call { telo.resource.name: orders, telo.resource.kind: Acme.Query, telo.dispatch.outcome: ok } }
-            - { time: !cel "inputs.at[1]", start: !cel "inputs.at[1]", count: 2, sum: 0.02, bucketCounts: [0, 2], explicitBounds: [0.001], attributes: *call }
-            - { time: !cel "inputs.at[2]", start: !cel "inputs.at[2]", count: 3, sum: 0.03, bucketCounts: [0, 3], explicitBounds: [0.001], attributes: *call }
-            - { time: !cel "inputs.at[3]", start: !cel "inputs.at[3]", count: 4, sum: 0.04, bucketCounts: [0, 4], explicitBounds: [0.001], attributes: *call }
-            - { time: !cel "inputs.at[4]", start: !cel "inputs.at[4]", count: 5, sum: 0.05, bucketCounts: [0, 5], explicitBounds: [0.001], attributes: *call }
+      url: !interpolate "${{ resources.receiver.status.localUrl }}/v1/metrics"
+      body:
+        resourceMetrics:
+          - scopeMetrics:
+              - scope: { name: telo }
+                metrics:
+                  - name: telo.dispatch.duration
+                    unit: s
+                    histogram:
+                      aggregationTemporality: 1
+                      dataPoints: !cel |-
+                        [1, 2, 3, 4, 5].map(n, {
+                          'startTimeUnixNano': string(int(timestamp(inputs.at[n - 1]))) + '000000000',
+                          'timeUnixNano': string(int(timestamp(inputs.at[n - 1]))) + '000000000',
+                          'count': string(n),
+                          'sum': 0.01,
+                          'bucketCounts': ['0', string(n)],
+                          'explicitBounds': [0.001],
+                          'attributes': [
+                            {'key': 'telo.resource.name', 'value': {'stringValue': 'orders'}},
+                            {'key': 'telo.resource.kind', 'value': {'stringValue': 'Acme.Query'}},
+                            {'key': 'telo.dispatch.outcome', 'value': {'stringValue': 'ok'}}
+                          ]
+                        })
+  # An empty body reports no refused point.
   - name: stored
     invoke: { kind: Assert.Equals }
-    inputs: { actual: !cel "[steps.calls.result.accepted, size(steps.calls.result.rejected)]", expected: [5, 0] }
+    inputs: { actual: !cel "[steps.calls.result.status, steps.calls.result.body]", expected: [200, {}] }
 ---
 kind: Telo.Sequence
 metadata: { name: test }
