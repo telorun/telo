@@ -4,10 +4,12 @@ import {
   conversationNotFound,
   cursorInvalid,
   entryNotFound,
+  subagentRunNotFound,
   taskNotFound,
   toolCallNotFound,
   type AdmitRequest,
   type AppendRequest,
+  type AppendSubagentEntryRequest,
   type ApprovalRecord,
   type AttachmentRecord,
   type ConversationHeader,
@@ -26,6 +28,9 @@ import {
   type SettleTaskRequest,
   type Siblings,
   type StoredEntry,
+  type SubagentEntriesRequest,
+  type SubagentEntryRow,
+  type SubagentRun,
   type TaskRecord,
   type TransferRequest,
   type UpdateRequest,
@@ -119,6 +124,9 @@ function escapeLike(text: string): string {
  * the conversation refer to it (an admission, an append, a task's settlement, a
  * registration fenced on a turn), released by the conversation's deletion or by expiry, and
  * forgotten once released.
+ *
+ * A subagent's run and its entries live in their own two tables, so no read of
+ * the transcript can reach them.
  *
  * Appends, approvals and task creations run in a transaction whose first statement is a guarded
  * `UPDATE` of the conversation's header row: it fences on the current turn, takes
@@ -344,6 +352,8 @@ class SqlConversationStore implements ResourceInstance, ConversationStore {
       if (gone.length === 0) throw conversationNotFound(conversation);
       await query(this.statement().sql(`DELETE FROM ${this.n().approvals} WHERE conversation_id = `).value(conversation));
       await query(this.statement().sql(`DELETE FROM ${this.n().entries} WHERE conversation_id = `).value(conversation));
+      await query(this.statement().sql(`DELETE FROM ${this.n().subagentEntries} WHERE conversation_id = `).value(conversation));
+      await query(this.statement().sql(`DELETE FROM ${this.n().subagentRuns} WHERE conversation_id = `).value(conversation));
       // Before the release: this waits out a settlement holding a task's row, so
       // the files it bound are released below.
       await query(this.statement().sql(`DELETE FROM ${this.n().tasks} WHERE conversation_id = `).value(conversation));
@@ -615,33 +625,42 @@ class SqlConversationStore implements ResourceInstance, ConversationStore {
       conversation,
       page.map((row) => row.id as string),
     );
+    const runs = await this.runsOf(
+      conversation,
+      page.map((row) => row.id as string),
+    );
     const rows: EntryRow[] = page.map((row) => ({
       ...this.entry(row),
       approvals: approvals.get(row.id as string) ?? [],
       tasks: tasks.get(row.id as string) ?? [],
+      subagentRuns: runs.get(row.id as string) ?? [],
     }));
     return { rows, total: leaf.depth, next: more ? encodeCursor("entries", [rows.at(-1)!.id]) : null };
+  }
+
+  /** Fences on the current turn, locks the header row and takes the next
+   *  sequence in one statement. */
+  private async claimSequence(query: Query, conversation: string, turn: string): Promise<number> {
+    const claimed = await query(
+      this.statement()
+        .sql(`UPDATE ${this.n().conversations} SET next_sequence = next_sequence + 1, updated_at = `)
+        .value(this.nowMs())
+        .sql(" WHERE id = ")
+        .value(conversation)
+        .sql(" AND turn = ")
+        .value(turn)
+        .sql(" RETURNING next_sequence"),
+    );
+    if (claimed.length === 0) throw await this.fenceFailure(query, conversation, turn);
+    return int(claimed[0]!.next_sequence);
   }
 
   async append(request: AppendRequest): Promise<StoredEntry> {
     const message = request.message;
     return this.transaction(async (query) => {
-      const h = this.n().conversations;
       const e = this.n().entries;
       const now = this.nowMs();
-      // Fence on the current turn, lock the header row and take the next sequence in one statement.
-      const claimed = await query(
-        this.statement()
-          .sql(`UPDATE ${h} SET next_sequence = next_sequence + 1, updated_at = `)
-          .value(now)
-          .sql(" WHERE id = ")
-          .value(request.conversation)
-          .sql(" AND turn = ")
-          .value(request.turn)
-          .sql(" RETURNING next_sequence"),
-      );
-      if (claimed.length === 0) throw await this.fenceFailure(query, request.conversation, request.turn);
-      const sequence = int(claimed[0]!.next_sequence);
+      const sequence = await this.claimSequence(query, request.conversation, request.turn);
 
       let depth = 1;
       if (request.parent !== null) {
@@ -728,18 +747,205 @@ class SqlConversationStore implements ResourceInstance, ConversationStore {
     await query(s);
   }
 
-  /** Refuses an entry the conversation does not hold, or one without the tool call. */
-  private async requireToolCall(query: Query, conversation: string, entry: string, toolCallId: string): Promise<void> {
-    const [row] = await query(
-      this.statement()
-        .sql(`SELECT message FROM ${this.n().entries} WHERE conversation_id = `)
-        .value(conversation)
-        .sql(" AND id = ")
-        .value(entry),
-    );
+  /** Refuses an entry the conversation does not hold, or one without the call.
+   *  `lists` names the message members searched; `run` reads a run's entry
+   *  instead of the transcript's. */
+  private async requireCall(
+    query: Query,
+    conversation: string,
+    entry: string,
+    toolCallId: string,
+    lists: ReadonlyArray<"toolCalls" | "textCalls">,
+    run?: string,
+  ): Promise<void> {
+    const s = this.statement()
+      .sql(`SELECT message FROM ${run === undefined ? this.n().entries : this.n().subagentEntries} WHERE conversation_id = `)
+      .value(conversation)
+      .sql(" AND id = ")
+      .value(entry);
+    if (run !== undefined) s.sql(" AND run_id = ").value(run);
+    const [row] = await query(s);
     if (!row) throw entryNotFound(conversation, entry);
-    const calls = (decodeJsonValue(row.message as string) as { toolCalls?: Array<{ id?: string }> }).toolCalls;
-    if (!calls?.some((call) => call.id === toolCallId)) throw toolCallNotFound(entry, toolCallId);
+    const message = decodeJsonValue(row.message as string) as Partial<Record<"toolCalls" | "textCalls", Array<{ id?: string }>>>;
+    if (!lists.some((list) => message[list]?.some((call) => call.id === toolCallId))) {
+      throw toolCallNotFound(entry, toolCallId);
+    }
+  }
+
+  // --- subagent runs -----------------------------------------------------
+
+  private static readonly RUN_COLUMNS = "id, conversation_id, entry_id, tool_call_id, name, parent_run_id";
+
+  private subagentRun(row: Row): SubagentRun {
+    const parentId = row.parent_run_id as string | null | undefined;
+    return {
+      id: row.id as string,
+      name: row.name as string,
+      toolCallId: row.tool_call_id as string,
+      ...(parentId === null || parentId === undefined ? {} : { parentId }),
+    };
+  }
+
+  private async runRow(query: Query, id: string): Promise<Row | undefined> {
+    const s = this.statement()
+      .sql(`SELECT ${SqlConversationStore.RUN_COLUMNS} FROM ${this.n().subagentRuns} WHERE id = `)
+      .value(id);
+    const [row] = await query(s);
+    return row;
+  }
+
+  private async runsOf(conversation: string, entries: string[]): Promise<Map<string, SubagentRun[]>> {
+    const byEntry = new Map<string, SubagentRun[]>();
+    if (entries.length === 0) return byEntry;
+    const s = this.statement()
+      .sql(`SELECT ${SqlConversationStore.RUN_COLUMNS} FROM ${this.n().subagentRuns} WHERE conversation_id = `)
+      .value(conversation)
+      .sql(" AND entry_id IN (");
+    entries.forEach((id, i) => s.sql(i === 0 ? "" : ", ").value(id));
+    s.sql(") ORDER BY created_at, run_key");
+    for (const row of await this.query(s)) {
+      const list = byEntry.get(row.entry_id as string) ?? [];
+      list.push(this.subagentRun(row));
+      byEntry.set(row.entry_id as string, list);
+    }
+    return byEntry;
+  }
+
+  /** Records the run with its first entry, inside that entry's append; a later
+   *  one must name the run as it was recorded. */
+  private async recordRun(query: Query, request: AppendSubagentEntryRequest): Promise<void> {
+    const { conversation, entry, run } = request;
+    let recorded = await this.runRow(query, run.id);
+    if (!recorded) {
+      await this.requireCall(query, conversation, entry, run.toolCallId, ["toolCalls"], run.parentId);
+      const now = this.nowMs();
+      const inserted = await query(
+        this.statement()
+          .sql(`INSERT INTO ${this.n().subagentRuns} (run_key, id, conversation_id, entry_id, tool_call_id, name, parent_run_id, created_at) VALUES (`)
+          .value(newInternalId(now))
+          .sql(", ")
+          .value(run.id)
+          .sql(", ")
+          .value(conversation)
+          .sql(", ")
+          .value(entry)
+          .sql(", ")
+          .value(run.toolCallId)
+          .sql(", ")
+          .value(run.name)
+          .sql(", ")
+          .value(run.parentId ?? null)
+          .sql(", ")
+          .value(now)
+          .sql(") ON CONFLICT DO NOTHING RETURNING id"),
+      );
+      if (inserted.length > 0) return;
+      // Either the id was taken meanwhile, or the call has another run.
+      recorded = await this.runRow(query, run.id);
+      if (!recorded) {
+        throw conflict(`Tool call '${run.toolCallId}' of entry '${entry}' already has a subagent run, so run '${run.id}' cannot be recorded for it.`);
+      }
+    }
+    if (
+      recorded.conversation_id !== conversation ||
+      recorded.entry_id !== entry ||
+      recorded.tool_call_id !== run.toolCallId ||
+      recorded.name !== run.name ||
+      (recorded.parent_run_id ?? null) !== (run.parentId ?? null)
+    ) {
+      throw conflict(`Subagent run '${run.id}' is already recorded differently: its call, name or parent does not match.`);
+    }
+  }
+
+  /** The newest entry of a run; its `depth` is how many the run has. */
+  private async lastOfRun(query: Query, run: string): Promise<{ id: string; depth: number } | undefined> {
+    const s = this.statement()
+      .sql(`SELECT id, depth FROM ${this.n().subagentEntries} WHERE run_id = `)
+      .value(run)
+      .sql(" ORDER BY depth DESC LIMIT 1");
+    const [row] = await query(s);
+    return row ? { id: row.id as string, depth: int(row.depth) } : undefined;
+  }
+
+  private runEntry(row: Row, parent: string | null, runs: readonly SubagentRun[]): SubagentEntryRow {
+    return {
+      id: row.id as string,
+      parent,
+      sequence: int(row.seq),
+      depth: int(row.depth),
+      turn: row.turn as string,
+      createdAt: stamp(row.created_at),
+      message: decodeJsonValue(row.message as string),
+      siblings: { position: 1, count: 1, previous: null, next: null },
+      subagentRuns: runs,
+    };
+  }
+
+  private static readonly RUN_ENTRY_COLUMNS = "id, seq, depth, turn, message, created_at";
+
+  async appendSubagentEntry(request: AppendSubagentEntryRequest): Promise<SubagentEntryRow> {
+    return this.transaction(async (query) => {
+      const { conversation, run } = request;
+      const sequence = await this.claimSequence(query, conversation, request.turn);
+      await this.recordRun(query, request);
+      await this.bind(query, conversation, request.attachments);
+      const previous = await this.lastOfRun(query, run.id);
+      const s = this.statement()
+        .sql(`INSERT INTO ${this.n().subagentEntries} (id, conversation_id, run_id, seq, depth, turn, message, created_at) VALUES (`)
+        .value(request.id)
+        .sql(", ")
+        .value(conversation)
+        .sql(", ")
+        .value(run.id)
+        .sql(", ")
+        .value(sequence)
+        .sql(", ")
+        .value((previous?.depth ?? 0) + 1)
+        .sql(", ")
+        .value(request.turn)
+        .sql(", ")
+        .value(encodeJsonValue(request.message))
+        .sql(", ")
+        .value(this.nowMs())
+        .sql(`) RETURNING ${SqlConversationStore.RUN_ENTRY_COLUMNS}`);
+      const [row] = await query(s);
+      return this.runEntry(row!, previous?.id ?? null, []);
+    });
+  }
+
+  async subagentEntries(request: SubagentEntriesRequest): Promise<Page<SubagentEntryRow>> {
+    const { conversation, id, limit } = request;
+    await this.headerRow(this.query, conversation);
+    const run = await this.runRow(this.query, id);
+    if (!run || run.conversation_id !== conversation) throw subagentRunNotFound(conversation, id);
+
+    let below: number | undefined;
+    if (request.cursor !== undefined) {
+      const [of, depth] = decodeCursor("subagent-entries", request.cursor);
+      if (of !== id || typeof depth !== "number") throw cursorInvalid();
+      below = depth;
+    }
+    const s = this.statement()
+      .sql(`SELECT ${SqlConversationStore.RUN_ENTRY_COLUMNS} FROM ${this.n().subagentEntries} WHERE run_id = `)
+      .value(id);
+    if (below !== undefined) s.sql(" AND depth < ").value(below);
+    s.sql(" ORDER BY depth DESC LIMIT ").value(limit + 1);
+    const found = await this.query(s);
+    const page = found.slice(0, limit);
+    const runs = await this.runsOf(
+      conversation,
+      page.map((row) => row.id as string),
+    );
+    // Newest first, so the row after an entry is the one it follows.
+    const rows = page.map((row, i) =>
+      this.runEntry(row, (found[i + 1]?.id as string | undefined) ?? null, runs.get(row.id as string) ?? []),
+    );
+    const newest = below === undefined ? rows[0] : await this.lastOfRun(this.query, id);
+    // Deleted with its conversation since the run was found.
+    if (!newest) throw subagentRunNotFound(conversation, id);
+    const total = newest.depth;
+    const next = found.length > limit ? encodeCursor("subagent-entries", [id, rows.at(-1)!.depth]) : null;
+    return { rows, total, next };
   }
 
   // --- tasks -------------------------------------------------------------
@@ -816,7 +1022,7 @@ class SqlConversationStore implements ResourceInstance, ConversationStore {
           .sql(" RETURNING id"),
       );
       if (fenced.length === 0) throw await this.fenceFailure(query, request.conversation, request.turn);
-      await this.requireToolCall(query, request.conversation, request.entry, request.toolCallId);
+      await this.requireCall(query, request.conversation, request.entry, request.toolCallId, ["toolCalls"]);
 
       const s = this.statement()
         .sql(`INSERT INTO ${this.n().tasks} (task_key, id, conversation_id, entry_id, tool_call_id, name, turn, state, content, started_at, ended_at, told_entry_id) VALUES (`)
@@ -942,7 +1148,7 @@ class SqlConversationStore implements ResourceInstance, ConversationStore {
       );
       if (fenced.length === 0) throw await this.fenceFailure(query, request.conversation, request.turn);
 
-      await this.requireToolCall(query, request.conversation, request.entry, request.toolCallId);
+      await this.requireCall(query, request.conversation, request.entry, request.toolCallId, ["toolCalls", "textCalls"]);
 
       const existing = await query(
         this.statement()

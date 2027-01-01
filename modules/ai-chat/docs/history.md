@@ -6,7 +6,7 @@
 
 ## Whose conversations
 
-A conversation belongs to an owner, `{ issuer, subject }` (`AiConversation.Owner`), or to none. `StartTurn`, `CancelTask`, `ListConversations`, `ReadConversation`, `ConversationEntries`, `UpdateConversation`, `DeleteConversation` and `GetAttachment` require `owner` — an owner, or `null` for the conversations without one — and judge it once, on the conversation's header. Someone else's answers the not-found code each has for an absent one. Work with no caller takes none: a turn's own writes, background tasks, the turns the server starts, titles and expiry.
+A conversation belongs to an owner, `{ issuer, subject }` (`AiConversation.Owner`), or to none. `StartTurn`, `CancelTask`, `ListConversations`, `ReadConversation`, `ConversationEntries`, `SubagentEntries`, `UpdateConversation`, `DeleteConversation` and `GetAttachment` require `owner` — an owner, or `null` for the conversations without one — and judge it once, on the conversation's header. Someone else's answers the not-found code each has for an absent one. Work with no caller takes none: a turn's own writes, background tasks, the turns the server starts, titles and expiry.
 
 An application that serves everyone's, such as a support team behind its own staff check, lists them through the store with `AiConversation.List` (`owner: all`), where each header names its owner, and hands that owner to these operations. `ListConversations` takes no `all`. `AiConversation.Transfer` moves one owner's conversations to another, as when a visitor signs in: their files go with them, a reply being written goes on, and a repeat moves nothing.
 
@@ -17,6 +17,7 @@ An application that serves everyone's, such as a support team behind its own sta
 | `ListConversations` | `owner`, `titleContains?`, `archived?` (absent lists both), `sort?` (`updatedAt` or `-updatedAt`, the default), `limit?` (1–100, 25), `cursor?` | `ConversationPage` | `ERR_CONVERSATION_CURSOR_INVALID` (store) |
 | `ReadConversation` | `id`, `owner` | `ConversationSummary` with `tasks` | `ERR_CONVERSATION_NOT_FOUND` |
 | `ConversationEntries` | `id`, `owner`, `through?`, `limit?`, `cursor?` | `EntryPage` | `ERR_CONVERSATION_NOT_FOUND`, `ERR_CONVERSATION_ENTRY_NOT_FOUND` (store) |
+| `SubagentEntries` | `conversation`, `id` (the run's), `owner`, `limit?` (1–500, 50), `cursor?` | `EntryPage` | `ERR_CONVERSATION_SUBAGENT_RUN_NOT_FOUND`, `ERR_CONVERSATION_CURSOR_INVALID` (store) |
 | `UpdateConversation` | `id`, `owner`, `title?` / `archived?` | `ConversationSummary` | `ERR_CONVERSATION_NOT_FOUND`, `ERR_CONVERSATION_CONFLICT` |
 | `DeleteConversation` | `id`, `owner` | `{}` | `ERR_CONVERSATION_NOT_FOUND` |
 
@@ -29,13 +30,28 @@ An application that serves everyone's, such as a support team behind its own sta
   `role`, `parts` and `toolCalls` from the message, each tool call carrying
   `approval: { id, decision }` when it needed one. A user message's
   [context](turns.md#message-context) is no part of its entry. A tool message is an assistant
-  entry with `parts: []` and `toolResults: [{ id, result }]`, `result` what the model
-  was told. A call that started a background task carries
+  entry with `parts: []` and `toolResults: [{ id, result, isError? }]`, `result` what the model
+  was told and `isError` set where the call failed. A call the model wrote in its text is in the
+  reply's `toolCalls` after its other calls, `arguments: {}` where they could not be read, and the
+  message carrying such results is an assistant entry with one `toolResults` element per call.
+  A call that started a subagent carries `subagentRun: { id, name, toolCallId, parentId? }`, unless
+  the conversation sets `showSubagentWork: false`. A call that started a background task carries
   `task: { id, toolCallId, name, state, startedAt, endedAt }`, with `result` — media
   included — once it has ended, told or not. The message telling the model of ended
   tasks is an assistant entry holding one
   `{ type: task-notification, taskId, toolCallId, name, state }` part per task and
   nothing of their results, which their calls show. Media read as `conversations/<id>/attachments/<attachment id>`.
+- `SubagentEntries` reads the steps of one run of the conversation's subagents, newest
+  first, as entries. A run of another conversation or another owner, an unknown one,
+  and any run where `showSubagentWork` is `false` answer the same
+  `ERR_CONVERSATION_SUBAGENT_RUN_NOT_FOUND`.
+
+  ```yaml
+  - name: work
+    invoke: { kind: Chat.SubagentEntries, conversation: !ref conversation }
+    inputs: { conversation: !cel "inputs.conversation", id: !cel "inputs.run", owner: null, limit: 100 }
+  ```
+
 - `UpdateConversation` applies the change at the version just read, re-reading on a
   conflict at most three times; a running turn is not disturbed.
 - `DeleteConversation` asks the running turn to stop (`RecordStream.JournalCancel`,

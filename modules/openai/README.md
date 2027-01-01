@@ -52,7 +52,7 @@ reasoning_effort to 'none'.
 
 An agent is nothing but tools, so on that API it runs with reasoning off. The
 `Responses` pair is how a reasoning model drives a tool loop — the encrypted reasoning
-comes back as the contract's `providerState`, is replayed on the next turn, and is tagged
+comes back as the contract's `providerState` holding every turn of the run, is replayed on later requests, and is tagged
 with the model and dialect that produced it so a transcript moved elsewhere is dropped
 rather than sent on.
 
@@ -149,10 +149,11 @@ How this module arrives at a code:
 | A member of a 2xx body or of a stream frame has the wrong shape — a list that must hold objects (`choices`, `tool_calls`, `output`, an item's `content` or `summary`) or an object (`message`, `delta`, a tool call's `function`, a frame's `item` or `response`) | `ERR_MODEL_RESPONSE_INVALID`, naming the member |
 | The answer could not be read for any other reason | `ERR_MODEL_RESPONSE_INVALID`, the original kept as the error's cause |
 | A content part this API cannot carry | `ERR_MODEL_CONTENT_UNSUPPORTED`, before anything is sent |
-| Tool arguments that are not a JSON object, or that arrive as anything but JSON text | `ERR_MODEL_TOOL_ARGUMENTS_INVALID` |
 | `request` is not a live `Http.Request` | `ERR_INVALID_REFERENCE` |
 | The request's credential holds no material (`ERR_INVALID_CREDENTIAL`) | `ERR_MODEL_ACCESS_DENIED`, no `status` |
 | Any other failure of the request — a `success:` / `retryOn:` rule that resolves to neither a list nor a boolean, a credential's own error, an uncoded error | `ERR_MODEL_REQUEST_REJECTED`, no `status`, the original kept as the error's cause |
+
+**A broken tool call is not an error.** Arguments that are not a JSON object, were cut off, or arrive as anything but JSON text are the call's `argumentsError`, in place of `arguments`, beside the answer's other calls and its usage.
 
 **An answer is read as untrusted.** A text, id, name, token count or finish reason of the wrong type is read as absent and never copied into the result: text that is not text is no text, a count that is not a number is not reported, and a tool-call id that is not text is treated as one the endpoint never sent. A refused streamed response whose body breaks while its explanation is read still raises the status failure, with the break as its cause.
 

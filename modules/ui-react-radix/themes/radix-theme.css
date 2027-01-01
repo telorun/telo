@@ -715,6 +715,9 @@ button:is([data-telo-part="chat-copy"], [data-telo-part="chat-edit"], [data-telo
 [data-telo-part="chat-tool-name"] { font-family: var(--telo-font-mono); font-size: var(--telo-font-size-sm); font-weight: 600; }
 [data-telo-part="chat-tool-status"], [data-telo-part="chat-tool-label"], [data-telo-part="chat-usage"], [data-telo-part="chat-turn-note"], [data-telo-part="chat-reconnecting"], [data-telo-part="chat-hint"] { margin: 0; color: var(--telo-color-muted); font-size: var(--telo-font-size-sm); }
 [data-telo-part="chat-tool-detail"] { gap: var(--telo-space-xs); }
+[data-telo-part="chat-tool-steps"] { gap: var(--telo-space-xs); padding-inline-start: var(--telo-space-md); border-inline-start: 2px solid var(--telo-color-border); }
+[data-telo-part="chat-tool-steps"] > [data-telo-part="chat-tool"] { background: var(--telo-color-surface); }
+[data-telo-part="chat-tool-steps"] > [data-telo-part="chat-retry"] { align-self: flex-start; }
 [data-telo-part="chat-tool-data"] { padding: var(--telo-space-sm); border-radius: var(--telo-radius-sm); background: var(--ui-react-radix-fill); font-family: var(--telo-font-mono); font-size: var(--telo-font-size-sm); outline: none; }
 [data-telo-part="chat-tool-data"]:focus-visible { box-shadow: var(--ui-react-radix-focus); }
 [data-telo-part="chat-approval-title"] { font-weight: 600; }

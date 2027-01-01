@@ -17,6 +17,12 @@ import {
 } from "@telorun/ai";
 import type { InvokeError } from "@telorun/sdk";
 import type { HttpRequestInstance } from "./anthropic-endpoint.js";
+import {
+  carriedTurns,
+  providerStateAfter,
+  type CarriedMessagesTurn,
+  type MessagesProviderState,
+} from "./messages-provider-state.js";
 import { outputFormat } from "./output-format.js";
 
 /**
@@ -59,29 +65,6 @@ export type Block = Record<string, unknown>;
 interface Turn {
   role: "user" | "assistant";
   content: Block[];
-}
-
-/**
- * An assistant turn carried between requests: its content blocks exactly as
- * the endpoint returned them, which is the only form a thinking block's
- * signature survives in.
- *
- * TAGGED, and the tag is checked before replay: blocks minted by one model
- * through one account mean nothing to another, and a transcript legitimately
- * moves between them. The resource is module-qualified, since a resource name
- * is unique only within its module.
- */
-export interface MessagesProviderState {
-  api: "messages";
-  model: string;
-  resource: string;
-  content: Block[];
-}
-
-/** `<module>.<name>`, unique across the application. */
-export function qualifiedName(resource: { metadata: { name: string; module?: string } }): string {
-  const { module, name } = resource.metadata;
-  return module ? `${module}.${name}` : name;
 }
 
 /** The API takes at most this many cache breakpoints in one request. */
@@ -260,10 +243,14 @@ function assistantBlocks(message: Message, out: Translation): Block[] {
 const isThinking = (block: Block): boolean =>
   block.type === "thinking" || block.type === "redacted_thinking";
 
-/** A carried turn's blocks as they were returned. A breakpoint the message
- *  carries lands on the last block that can hold one: a thinking block cannot. */
-function replayedBlocks(message: Message, state: MessagesProviderState, out: Translation): Block[] {
-  const blocks = state.content.map((block) => ({ ...block }));
+/** A carried turn's blocks as they were returned, each call's input read from the
+ *  message. A breakpoint the message carries lands on the last block that can
+ *  hold one: a thinking block cannot. */
+function replayedBlocks(message: Message, turn: CarriedMessagesTurn, out: Translation): Block[] {
+  const inputs = new Map((message.toolCalls ?? []).map((call) => [call.id, call.arguments ?? {}]));
+  const blocks = turn.content.map((block) =>
+    block.type === "tool_use" ? { ...block, input: inputs.get(block.id as string) } : { ...block },
+  );
   const marked = typeof message.content !== "string" && message.content.some(wantsBreakpoint);
   const holder = marked ? blocks.filter((block) => !isThinking(block)).at(-1) : undefined;
   if (holder) out.mark(holder);
@@ -318,69 +305,25 @@ function toolTurn(
   return { role: "user", content: [...results, ...documents] };
 }
 
-function isOwnState(
-  state: unknown,
-  resource: MessagesResource,
-): state is MessagesProviderState {
-  const s = state as MessagesProviderState | null | undefined;
-  return (
-    !!s &&
-    typeof s === "object" &&
-    s.api === "messages" &&
-    s.model === resource.model &&
-    s.resource === qualifiedName(resource) &&
-    Array.isArray(s.content) &&
-    s.content.length > 0 &&
-    s.content.every((block) => !!block && typeof block === "object" && !Array.isArray(block))
-  );
-}
-
-/** The text an answer's blocks hold, as the contract's `text` joins it. */
-export function textOfBlocks(blocks: Block[]): string {
-  return blocks
-    .filter((block) => block.type === "text" && typeof block.text === "string")
-    .map((block) => block.text as string)
-    .join("");
-}
-
-/**
- * Whether a carried turn IS the given assistant message: the same calls under
- * the same ids, in order — and, for a turn that made none, the same non-empty
- * text, since nothing else tells one answer from another.
- */
-function isTurnOf(state: MessagesProviderState, message: Message): boolean {
-  const carried = state.content.filter((block) => block.type === "tool_use").map((block) => block.id);
-  const calls = (message.toolCalls ?? []).map((call) => call.id);
-  if (carried.length !== calls.length || carried.some((id, index) => id !== calls[index])) {
-    return false;
-  }
-  if (calls.length > 0) return true;
-  // An empty text identifies nothing: a state holding only thinking would
-  // otherwise attach to any empty assistant message.
-  const text = textOfBlocks(state.content);
-  return text !== "" && text === contentToText(message.content);
-}
-
 /**
  * Messages → system blocks and turns.
  *
  * Every system message is hoisted, in order, wherever it sits: the API takes
- * the system prompt beside the conversation, not inside it. The provider state
- * replaces the newest assistant message when it is that turn, and is ignored
- * otherwise — a turn that is not the newest one is rebuilt from the contract.
+ * the system prompt beside the conversation, not inside it. A carried turn
+ * stands in place of the message it is; every other assistant message is
+ * rebuilt from the contract.
  */
 function translateMessages(
   messages: Message[],
-  providerState: unknown,
+  carried: ReadonlyMap<number, CarriedMessagesTurn>,
   resource: MessagesResource,
   label: string,
 ): Translation {
   const out = new Translation();
-  const newestAssistant = messages.map((message) => message.role).lastIndexOf("assistant");
-  const state = isOwnState(providerState, resource) ? providerState : undefined;
 
-  for (let index = 0; index < messages.length; index++) {
-    const message = messages[index]!;
+  let consumed = 0;
+  for (const [index, message] of messages.entries()) {
+    if (index < consumed) continue;
     if (message.role === "system") {
       systemBlocks(message.content, label, out);
       continue;
@@ -389,14 +332,15 @@ function translateMessages(
       let end = index;
       while (messages[end + 1]?.role === "tool") end++;
       out.turns.push(toolTurn(messages.slice(index, end + 1), index, label, acceptedOf(resource), out));
-      index = end;
+      consumed = end + 1;
       continue;
     }
+    const turn = carried.get(index);
     const content =
       message.role === "user"
         ? userBlocks(message.content, label, acceptedOf(resource), out)
-        : index === newestAssistant && state && isTurnOf(state, message)
-          ? replayedBlocks(message, state, out)
+        : turn
+          ? replayedBlocks(message, turn, out)
           : assistantBlocks(message, out);
     // A turn with no blocks is refused by the API and carries nothing.
     if (content.length > 0) out.turns.push({ role: message.role, content });
@@ -446,17 +390,24 @@ function requestParams(
   return params;
 }
 
-/** The request body of one call, without the `stream` flag. */
-export function buildBody(
+/** One call's request, and the state its answer leaves for the next one. */
+export interface MessagesRequest {
+  /** The request body, without the `stream` flag. */
+  body: Record<string, unknown>;
+  stateAfter(answer: Block[]): MessagesProviderState | undefined;
+}
+
+export function buildRequest(
   resource: MessagesResource,
   input: ModelInvokeInput,
   label: string,
-): Record<string, unknown> {
+): MessagesRequest {
   const params = requestParams(resource, input.options, label);
-  const translated = translateMessages(input.messages, input.providerState, resource, label);
+  const carried = carriedTurns(input.providerState, resource, input.messages);
+  const translated = translateMessages(input.messages, carried, resource, label);
   translated.applyBreakpoints(resource.cacheLifetime ?? "5m");
   const tools = buildTools(input.tools);
-  return {
+  const body = {
     model: resource.model,
     max_tokens: resource.maxTokens,
     ...(translated.system.length > 0 ? { system: translated.system } : {}),
@@ -475,5 +426,9 @@ export function buildBody(
     // After the options, so the call's own choice is what is sent. `none`
     // keeps the tools declared and forbids a new call.
     ...(tools && input.toolChoice ? { tool_choice: { type: input.toolChoice } } : {}),
+  };
+  return {
+    body,
+    stateAfter: (answer) => providerStateAfter(answer, carried, input.messages, resource),
   };
 }

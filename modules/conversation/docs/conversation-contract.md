@@ -17,6 +17,7 @@ shapes named here are exported by this module: `Conversation.Spec`,
 | `GET /conversations` | a page `ConversationPage`, as the collection `Conversation.conversations` declares (below) |
 | `GET /conversations/<id>` | the `ConversationSummary` of one conversation |
 | `GET /conversations/<id>/entries` | a page `EntryPage` of one branch's transcript, newest first; `?through=<entry id>` chooses the branch |
+| `GET /conversations/<id>/subagent-runs/<run id>/entries` | a page `EntryPage` of one [subagent run](#subagent-runs)'s steps, newest first |
 | `PATCH /conversations/<id>` | `ConversationPatch` — `{ title?, archived? }`; answers the updated summary |
 | `DELETE /conversations/<id>` | deletes the conversation; answers 204 |
 | `POST /attachments` | a `multipart/form-data` upload of one file → `Attachment` (`{ id, mediaType, size }`) |
@@ -26,7 +27,9 @@ Only `cancel` and `branch` belong to an operation of the spec: an endpoint that
 does not list one need not serve its route. `branch` is the choice of `parent` in
 a turn and of `through` in the entries. The task cancel route belongs to
 [background tasks](#background-tasks): an endpoint that reports a task serves it,
-whatever the spec lists. Every other route is served whatever the spec lists.
+whatever the spec lists, and so does one that reports a
+[subagent run](#subagent-runs) with the run's entries. Every other route is served
+whatever the spec lists.
 
 ## What a conversation declares
 
@@ -125,17 +128,30 @@ a client then re-reads the branch.
 | `content` | `part`, a completed part: media by attachment URL, a citation, a refusal |
 | `tool-call-delta` | `id`, `name?`, `argumentsDelta`, the arguments as they are written |
 | `tool-call` | `id`, `name`, `arguments`, the finished call |
-| `tool-result` | `id` (the call), `result`, `isError?` |
+| `tool-result` | `id` (the call), `result` as the model read it, `isError?` |
 | `task` | `task`, a background task that started, or whose end the model is now told; no `result` |
 | `approval-request` | `id`, `toolCallId`, `name`, `arguments`: a call waiting for a decision |
 | `approval-decision` | `id`, `approved`, `reason?` |
-| `step-usage` | `usage` of one model step |
+| `step-usage` | `usage` of one model call, a subagent's included |
 | `turn-end` | `reason`, `usage?`; the last event of a turn |
 | `error` | `code`, `detail`, `data?`, read like a problem |
+| `subagent-start` | `subagentRun`, a [subagent run](#subagent-runs) that began |
+| `subagent-event` | `subagentRunId`, `event`: one event of that run |
 
 `turn-end.reason` is `stop`, `length`, `content-filter`, `limit`, `approval`,
 `cancelled` or `failed`. A turn ending with `approval` is resumed by a
 `POST /turns` carrying `approvals`.
+
+The `step-usage` events of a turn add up to its `turn-end`'s `usage`.
+
+### Results and their calls
+
+A result belongs to the nearest call before it with its id, in branch order (within
+a subagent run, in the run's order); a later result of the same call replaces an
+earlier one. Live, a `tool-result` joins the last call of its id, and a `tool-call`
+or `tool-call-delta` starts a new one when that call already has a result: ids may
+repeat. `isError` marks a call that failed, live and stored alike. A call that was
+denied is not marked: its result reads `Denied: …`.
 
 The contract grows only by adding event types and part types; **a client ignores
 a type it does not know**, of an event or of a part. A member of a known type is
@@ -170,6 +186,33 @@ ended. The entry holds nothing else of the task: its result is on the call.
 A task the conversation does not have is a 404 `ERR_CONVERSATION_TASK_NOT_FOUND`.
 Stopping a turn leaves its tasks running.
 
+## Subagent runs
+
+An agent may hand part of a reply to a subagent, started by one of its tool calls.
+An endpoint that does not show their work reports nothing below.
+
+`Conversation.SubagentRun` is `{ id, name, toolCallId, parentId? }`: `name` the one
+the subagent is listed under, `toolCallId` the call that started it, and `parentId`
+the run that made that call, absent when the reply itself did. Call ids may repeat
+across runs, so a client finds a call's run by `toolCallId` within the parent run.
+
+While a turn runs, `subagent-start` comes before a run's first event, and each
+thing the run does is a `subagent-event` whose `event` is one
+`Conversation.ReplyEvent`: the closed set `text-delta`, `reasoning-delta`,
+`content`, `tool-call-delta`, `tool-call`, `tool-result`. Runs at every depth arrive
+side by side, told apart by `subagentRunId`. No event says how a run ended: the
+`tool-result` of the call that started it, or `turn-end`, does. A client that
+ignores both events draws the reply without its subagents' steps.
+
+Afterwards the entry holding the call names the run as the call's `subagentRun`,
+and `GET /conversations/<id>/subagent-runs/<run id>/entries` reads its steps: the
+run's messages as `Conversation.Entry`, newest first, paged as the transcript is by
+`limit` and `cursor`. They are stored as they commit, so a stopped turn keeps those
+it had. A call of a step that started a run of its own carries `subagentRun` too,
+so one route serves every depth. What the subagent was asked is not among them. A
+run the conversation does not have is a 404
+`ERR_CONVERSATION_SUBAGENT_RUN_NOT_FOUND`.
+
 ## Conversations and entries
 
 `GET /conversations` speaks the collection contract against
@@ -199,6 +242,12 @@ the turn that appended it), `siblings`, `role`, `parts` (media by URL), `toolCal
   branch the entry is read through.
 - A tool call that started a background task carries `task`, the
   [`Conversation.Task`](#background-tasks) with its `result` once ended.
+- A tool call that started a [subagent run](#subagent-runs) carries it as
+  `subagentRun`.
+- A call the model wrote in the reply's text is listed in `toolCalls` after the
+  reply's others, and one whose arguments could not be read has `arguments: {}`.
+  The results of text calls are an entry under the role `assistant` with
+  `toolResults` and no parts.
 - A tool call that needed a decision carries `approval: { id, decision }`, `id` the
   `approval-request` / `approval-decision` id and `decision` `null` while pending,
   else `{ approved, reason? }`. It records a human's decisions and an approver's
@@ -264,6 +313,7 @@ refused request is `ERR_INPUT_INVALID` with `data.issues`.
 | `ERR_CONVERSATION_NOT_FOUND` | 404 | No conversation has the id |
 | `ERR_CONVERSATION_TURN_NOT_FOUND` | 404 | Events or a cancel for a turn that is unknown or past retention |
 | `ERR_CONVERSATION_TASK_NOT_FOUND` | 404 | A cancel for a task the conversation does not have |
+| `ERR_CONVERSATION_SUBAGENT_RUN_NOT_FOUND` | 404 | The conversation has no subagent run with the id, or shows none |
 | `ERR_CONVERSATION_ATTACHMENT_NOT_FOUND` | 404 | The conversation holds no file with the id — unknown, pending, deleted or another conversation's alike; `data: { attachment }` |
 | `ERR_CONVERSATION_TURN_RUNNING` | 409 | A turn is already running on the conversation |
 | `ERR_CONVERSATION_CONFLICT` | 409 | A concurrent change won, an append beneath an undecided approval, or a second decision |

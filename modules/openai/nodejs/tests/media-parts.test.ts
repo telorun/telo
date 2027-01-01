@@ -158,8 +158,10 @@ describe("media parts on the responses dialect", () => {
             { id: "c1", name: "fetch", arguments: {} },
             { id: "c2", name: "fetch", arguments: {} },
           ],
+          // A record's own fields, which no model is sent.
+          textCalls: [{ id: "block_1", name: "write", arguments: {} }],
         },
-        { role: "tool", toolCallId: "c1", content: [PNG, { type: "text", text: "the chart" }] },
+        { role: "tool", toolCallId: "c1", content: [PNG, { type: "text", text: "the chart" }], error: true },
         {
           role: "tool",
           toolCallId: "c2",

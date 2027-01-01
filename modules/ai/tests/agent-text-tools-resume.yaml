@@ -8,10 +8,7 @@ metadata:
     instance resumes it from the recorded messages alone. The answered text calls
     are always a prefix of the reply's, and no text call runs while a JSON call of
     its reply is pending.
-imports:
-  Ai: ../
-  AiEcho: ./__fixtures__/ai-echo.yaml
-  Assert: ../../assert
+imports: { Ai: ../, AiEcho: ./__fixtures__/ai-echo.yaml, Assert: ../../assert }
 targets:
   - !ref gatedTextCallResumes
   - !ref changedArgumentsRefused
@@ -121,7 +118,15 @@ steps:
                 - { path: a.yaml, body: "x\n" }
                 - { path: b.yaml, body: "y\n" }
         messages:
-          - { role: assistant, content: "```telo-edit path=a.yaml\nx\n```\n```telo-file path=b.yaml\ny\n```\n" }
+          - role: assistant
+            content: "```telo-edit path=a.yaml\nx\n```\n```telo-file path=b.yaml\ny\n```\n"
+            textCalls:
+              - id: block_7a5def48-45ae-836d-bcf9-e51f26fe2386
+                name: apply_changes
+                arguments:
+                  changes:
+                    - { path: a.yaml, body: "x\n" }
+                    - { path: b.yaml, body: "y\n" }
   - name: resumed
     invoke: !ref gatedSecond
     inputs:

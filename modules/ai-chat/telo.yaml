@@ -13,7 +13,7 @@ metadata:
     transcripts back. Tools run in the background while the conversation goes on,
     and their results are answered by themselves. Retried sends start one turn,
     and a turn whose writer dies is reported as failed.
-requires: { telo: ">=0.152.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.129.0" }
     reason: "0.122.0 refuses this module: its templated bodies read `inputs` and `steps`, and its `http-server` import declares display messages. Checked against 0.129.0; nothing older was verified to run it."
@@ -30,7 +30,7 @@ imports:
   Stream: ../stream
   OctetCodec: ../octet-codec
 exports:
-  kinds: [Api, Conversation, StartTurn, DecodeTurnRequest, TurnEvents, CancelTurn, CancelTask, ListConversations, ReadConversation, ConversationEntries, UpdateConversation, DeleteConversation, PutAttachment, GetAttachment, AttachmentExpiry, Capabilities]
+  kinds: [Api, Conversation, StartTurn, DecodeTurnRequest, TurnEvents, CancelTurn, CancelTask, ListConversations, ReadConversation, ConversationEntries, SubagentEntries, UpdateConversation, DeleteConversation, PutAttachment, GetAttachment, AttachmentExpiry, Capabilities]
 ---
 kind: Telo.Definition
 metadata:
@@ -38,8 +38,9 @@ metadata:
   description: >-
     A chat endpoint over a streaming agent: where its conversations, turn journal
     and uploaded files live, how large and how many files a message may carry,
-    how long an upload no message has sent is kept, and how long a background
-    task may run and be answered unasked. Publishes what it offers
+    how long an upload no message has sent is kept, how long a background task
+    may run and be answered unasked, what facts the agent is passed and whether
+    its subagents' work is shown. Publishes what it offers
     — the media the agent's model accepts, each with the tighter size bound — and
     the conversation operations it supports, branching and cancelling.
 extends: Conversations.Conversation
@@ -52,7 +53,42 @@ schema:
     agent:
       title: Agent
       description: The streaming agent each turn runs; its model's accepted media is what the endpoint offers.
-      x-telo-ref: { kind: Ai.AgentStream, use: dependency }
+      x-telo-ref: { kind: Ai.AgentStream, use: dependency, inputs: /inputs }
+    inputs:
+      title: Agent inputs
+      description: >-
+        What the agent is passed on each turn beside the messages, evaluated once
+        per turn over `conversation` and `messages`, the branch as stored. A
+        failing expression ends the turn with an `error` event.
+      type: object
+      additionalProperties: false
+      default: {}
+      properties:
+        context:
+          title: Context
+          description: The caller data the agent's tools and subagents read as `context`; the model never sees it.
+          type: object
+      x-telo-eval: runtime
+      x-telo-context:
+        type: object
+        properties:
+          conversation:
+            description: The conversation the turn runs on.
+            type: object
+            additionalProperties: false
+            required: [id]
+            properties: { id: { type: string } }
+          messages:
+            description: The branch as stored, the new message included; files are references, never bytes.
+            type: array
+            items: { $ref: "telo:AI/Message" }
+    showSubagentWork:
+      title: Show subagent work
+      description: >-
+        Whether what subagents do is sent to the browser and stored with the
+        conversation. Off, their calls, answers and token usage still are.
+      type: boolean
+      default: true
     store:
       title: Store
       description: Where conversations and their transcripts are kept.
@@ -240,6 +276,7 @@ resources:
   - { kind: AiConversation.Admit, metadata: { name: admit }, store: !cel "self.conversation.store" }
   - { kind: AiConversation.Update, metadata: { name: update }, store: !cel "self.conversation.store" }
   - { kind: AiConversation.Append, metadata: { name: append }, store: !cel "self.conversation.store" }
+  - { kind: AiConversation.AppendSubagentEntry, metadata: { name: appendSubagentEntry }, store: !cel "self.conversation.store" }
   - { kind: AiConversation.Entries, metadata: { name: entries }, store: !cel "self.conversation.store" }
   - { kind: AiConversation.RecordApproval, metadata: { name: recordApproval }, store: !cel "self.conversation.store" }
   - { kind: RecordStream.JournalRead, metadata: { name: journalRead }, journal: !cel "self.conversation.journal" }
@@ -266,6 +303,7 @@ resources:
     admit: !ref admit
     update: !ref update
     append: !ref append
+    appendSubagentEntry: !ref appendSubagentEntry
     entries: !ref entries
     recordApproval: !ref recordApproval
     journalRead: !ref journalRead
@@ -360,14 +398,15 @@ metadata:
   description: >-
     Admits a chat turn, binding the files its message names, records its
     idempotency key, and runs the agent detached into the turn's journal key,
-    storing each message and the media it produces as it commits. Runs the
+    storing each message, a subagent's included, and the media it produces as it
+    commits. Runs the
     background tasks the turns start, and starts the turn that answers one.
 extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai-chat.mjs&local_path=./nodejs/src/index.ts#TurnRunnerController]
 schema:
   type: object
   additionalProperties: false
-  required: [conversation, agent, create, read, admit, update, append, entries, recordApproval, journalRead, journalClaim, journalSink, journalSource, journalRemoval, registerAttachment, readAttachment, blobGet, blobHead, blobPut, createTask, settleTask, pendingTasks, journalCancel, runTask]
+  required: [conversation, agent, create, read, admit, update, append, appendSubagentEntry, entries, recordApproval, journalRead, journalClaim, journalSink, journalSource, journalRemoval, registerAttachment, readAttachment, blobGet, blobHead, blobPut, createTask, settleTask, pendingTasks, journalCancel, runTask]
   properties:
     conversation: { description: "The endpoint, read for what it offers.", x-telo-ref: { kind: Self.Conversation, use: dependency } }
     agent: { description: The agent each turn runs., x-telo-ref: { kind: Ai.AgentStream, use: [call, trigger.consumer] } }
@@ -376,6 +415,7 @@ schema:
     admit: { x-telo-ref: { kind: AiConversation.Admit, use: call } }
     update: { x-telo-ref: { kind: AiConversation.Update, use: call } }
     append: { x-telo-ref: { kind: AiConversation.Append, use: call } }
+    appendSubagentEntry: { x-telo-ref: { kind: AiConversation.AppendSubagentEntry, use: call } }
     entries: { x-telo-ref: { kind: AiConversation.Entries, use: call } }
     recordApproval: { x-telo-ref: { kind: AiConversation.RecordApproval, use: call } }
     journalRead: { x-telo-ref: { kind: RecordStream.JournalRead, use: call } }
@@ -440,7 +480,7 @@ schema:
 resources:
   - { kind: RecordStream.JournalRead, metadata: { name: journalRead }, journal: !cel "self.conversation.journal" }
   - { kind: RecordStream.JournalSource, metadata: { name: journalSource }, journal: !cel "self.conversation.journal" }
-  - { kind: Self.EventReader, metadata: { name: reader }, journalRead: !ref journalRead, journalSource: !ref journalSource }
+  - { kind: Self.EventReader, metadata: { name: reader }, conversation: !cel "self.conversation", journalRead: !ref journalRead, journalSource: !ref journalSource }
 invoke: !ref reader
 ---
 # Not exported: the code behind TurnEvents.
@@ -453,8 +493,9 @@ controllers: [pkg:telo/local/js?path=./nodejs/ai-chat.mjs&local_path=./nodejs/sr
 schema:
   type: object
   additionalProperties: false
-  required: [journalRead, journalSource]
+  required: [conversation, journalRead, journalSource]
   properties:
+    conversation: { description: "The endpoint, read for what it shows.", x-telo-ref: { kind: Self.Conversation, use: dependency } }
     journalRead: { x-telo-ref: { kind: RecordStream.JournalRead, use: call } }
     journalSource: { x-telo-ref: { kind: RecordStream.JournalSource, use: call } }
 ---
@@ -713,8 +754,8 @@ metadata:
   description: >-
     Reads a page of one branch of a conversation's transcript, newest first, the
     branch chosen by an entry it passes through or else the latest. Each entry
-    carries its place among its siblings, its tool calls with their approvals and
-    background tasks, and its media by attachment reference.
+    carries its place among its siblings, its tool calls with their approvals,
+    background tasks and subagent runs, and its media by attachment reference.
 extends: Telo.Operation
 throws:
   codes:
@@ -752,7 +793,7 @@ resources:
   - { kind: AiConversation.Read, metadata: { name: read }, store: !cel "self.conversation.store" }
   - { kind: AiConversation.Entries, metadata: { name: entries }, store: !cel "self.conversation.store" }
   - { kind: AiConversation.ReadTask, metadata: { name: readTask }, store: !cel "self.conversation.store" }
-  - { kind: Self.EntryReader, metadata: { name: reader }, read: !ref read, entries: !ref entries, readTask: !ref readTask }
+  - { kind: Self.EntryReader, metadata: { name: reader }, conversation: !cel "self.conversation", read: !ref read, entries: !ref entries, readTask: !ref readTask }
 invoke: !ref reader
 ---
 # Not exported: the code behind ConversationEntries.
@@ -765,11 +806,76 @@ controllers: [pkg:telo/local/js?path=./nodejs/ai-chat.mjs&local_path=./nodejs/sr
 schema:
   type: object
   additionalProperties: false
-  required: [read, entries, readTask]
+  required: [conversation, read, entries, readTask]
   properties:
+    conversation: { description: "The endpoint, read for what it shows.", x-telo-ref: { kind: Self.Conversation, use: dependency } }
     read: { x-telo-ref: { kind: AiConversation.Read, use: call } }
     entries: { x-telo-ref: { kind: AiConversation.Entries, use: call } }
     readTask: { x-telo-ref: { kind: AiConversation.ReadTask, use: call } }
+---
+kind: Telo.Definition
+metadata:
+  name: SubagentEntries
+  description: >-
+    Reads the steps of one subagent run of a conversation, newest first, a page
+    at a time: what the subagent wrote, the tools it called and what they
+    answered. A run the caller cannot read is refused.
+extends: Telo.Operation
+throws:
+  codes:
+    ERR_CONVERSATION_SUBAGENT_RUN_NOT_FOUND:
+      description: >-
+        The conversation has no subagent run with this id, is another owner's, or
+        does not show subagent work.
+    ERR_CONVERSATION_CURSOR_INVALID: { description: "The cursor was not returned by this listing, or can no longer be read." }
+    ERR_CONVERSATION_UNAVAILABLE: { description: The conversation store could not be reached or failed. Retryable. }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [conversation, id, owner]
+    properties:
+      conversation: { type: string, minLength: 1, description: The conversation's id. }
+      id: { type: string, minLength: 1, description: The run's id. }
+      owner:
+        description: Whose conversation it must be; null for one without an owner.
+        anyOf:
+          - { type: "null" }
+          - { $ref: "telo:AiConversation/Owner" }
+      limit: { type: integer, minimum: 1, maximum: 500 }
+      cursor: { type: string, description: The `next` of the previous page. }
+outputType: { kind: Telo.JsonSchema, schema: { $ref: "telo:Conversations/EntryPage" } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [conversation]
+  properties:
+    conversation:
+      title: Conversation
+      description: The chat endpoint the conversation belongs to.
+      x-telo-ref: { kind: Self.Conversation, use: dependency }
+resources:
+  - { kind: AiConversation.Read, metadata: { name: read }, store: !cel "self.conversation.store" }
+  - { kind: AiConversation.SubagentEntries, metadata: { name: subagentEntries }, store: !cel "self.conversation.store" }
+  - { kind: Self.SubagentEntryReader, metadata: { name: reader }, conversation: !cel "self.conversation", read: !ref read, subagentEntries: !ref subagentEntries }
+invoke: !ref reader
+---
+# Not exported: the code behind SubagentEntries.
+kind: Telo.Definition
+metadata:
+  name: SubagentEntryReader
+  description: Reads a page of a subagent run's stored entries as transcript entries a viewer draws.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/ai-chat.mjs&local_path=./nodejs/src/index.ts#SubagentEntryReaderController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [conversation, read, subagentEntries]
+  properties:
+    conversation: { description: "The endpoint, read for what it shows.", x-telo-ref: { kind: Self.Conversation, use: dependency } }
+    read: { x-telo-ref: { kind: AiConversation.Read, use: call } }
+    subagentEntries: { x-telo-ref: { kind: AiConversation.SubagentEntries, use: call } }
 ---
 kind: Telo.Definition
 metadata:
@@ -1204,6 +1310,7 @@ resources:
   - { kind: Self.ListConversations, metadata: { name: listConversations }, conversation: !cel "self.conversation" }
   - { kind: Self.ReadConversation, metadata: { name: readConversation }, conversation: !cel "self.conversation" }
   - { kind: Self.ConversationEntries, metadata: { name: conversationEntries }, conversation: !cel "self.conversation" }
+  - { kind: Self.SubagentEntries, metadata: { name: subagentEntries }, conversation: !cel "self.conversation" }
   - { kind: Self.UpdateConversation, metadata: { name: updateConversation }, conversation: !cel "self.conversation" }
   - { kind: Self.DeleteConversation, metadata: { name: deleteConversation }, conversation: !cel "self.conversation" }
   - { kind: Self.PutAttachment, metadata: { name: putAttachment }, conversation: !cel "self.conversation" }
@@ -1248,7 +1355,7 @@ resources:
       - when: !cel "problem.code in ['ERR_CONVERSATION_CURSOR_INVALID', 'ERR_MULTIPART_MALFORMED', 'ERR_MULTIPART_LIMIT_EXCEEDED']"
         status: 400
         content: { application/problem+json: {} }
-      - when: !cel "problem.code in ['ERR_CONVERSATION_NOT_FOUND', 'ERR_CONVERSATION_ENTRY_NOT_FOUND', 'ERR_CONVERSATION_TURN_NOT_FOUND', 'ERR_CONVERSATION_TASK_NOT_FOUND', 'ERR_CONVERSATION_ATTACHMENT_NOT_FOUND']"
+      - when: !cel "problem.code in ['ERR_CONVERSATION_NOT_FOUND', 'ERR_CONVERSATION_ENTRY_NOT_FOUND', 'ERR_CONVERSATION_TURN_NOT_FOUND', 'ERR_CONVERSATION_TASK_NOT_FOUND', 'ERR_CONVERSATION_ATTACHMENT_NOT_FOUND', 'ERR_CONVERSATION_SUBAGENT_RUN_NOT_FOUND']"
         status: 404
         content: { application/problem+json: {} }
       - when: !cel "problem.code in ['ERR_CONVERSATION_TURN_RUNNING', 'ERR_CONVERSATION_CONFLICT']"
@@ -1486,6 +1593,29 @@ resources:
           merge(compact({
             'id': request.params.conversationId,
             'through': 'through' in request.query ? request.query.through : null,
+            'limit': 'limit' in request.query ? request.query.limit : null,
+            'cursor': 'cursor' in request.query ? request.query.cursor : null
+          }), {'owner': request.principal == null ? null : {'issuer': request.principal.issuer, 'subject': request.principal.subject}})
+        returns:
+          - { status: 200, content: { application/json: { body: !cel "result" } } }
+
+      - operationId: subagentEntries
+        summary: A page of a subagent run's steps
+        request:
+          method: GET
+          path: /conversations/{conversationId}/subagent-runs/{runId}/entries
+          schema:
+            params: { type: object, required: [conversationId, runId], properties: { conversationId: { type: string }, runId: { type: string } } }
+            query:
+              type: object
+              properties:
+                limit: { type: integer, minimum: 1, maximum: 500 }
+                cursor: { type: string, description: The `next` of the previous page. }
+        handler: !ref subagentEntries
+        inputs: !cel >-
+          merge(compact({
+            'conversation': request.params.conversationId,
+            'id': request.params.runId,
             'limit': 'limit' in request.query ? request.query.limit : null,
             'cursor': 'cursor' in request.query ? request.query.cursor : null
           }), {'owner': request.principal == null ? null : {'issuer': request.principal.issuer, 'subject': request.principal.subject}})

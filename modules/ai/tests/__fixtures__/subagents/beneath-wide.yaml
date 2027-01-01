@@ -1,0 +1,81 @@
+# Ten subagents, each with ten of its own, each with ten: a thousand, every one with
+# tools of its own. The last entry alone is at fault, so it is judged only if judging
+# the ones before it did not spend the rule's budget.
+kind: Telo.Application
+metadata: { name: SubagentsBeneathWide, version: 1.0.0 }
+imports: { Ai: ../../.., AiEcho: ../ai-echo.yaml }
+---
+kind: Ai.Tools
+metadata: { name: reading }
+tools:
+  - { name: read, tool: { kind: Telo.Value, value: x }, parameters: { type: object } }
+  - { name: list, tool: { kind: Telo.Value, value: x }, parameters: { type: object } }
+  - { name: search, tool: { kind: Telo.Value, value: x }, parameters: { type: object } }
+---
+kind: Ai.Tools
+metadata: { name: writing }
+tools:
+  - { name: write, tool: { kind: Telo.Value, value: x }, parameters: { type: object } }
+  - { name: wipe, tool: { kind: Telo.Value, value: x }, parameters: { type: object } }
+---
+kind: Ai.Subagent
+metadata: { name: third }
+description: Writes.
+toolProviders: [{ provider: !ref writing, prefix: third_ }]
+---
+kind: Ai.Subagent
+metadata: { name: second }
+description: Writes.
+toolProviders: [{ provider: !ref writing, prefix: second_ }]
+types:
+  a: { subagent: !ref third, tools: { exclude: [third_wipe] } }
+  b: { subagent: !ref third, tools: { exclude: [third_wipe] } }
+  c: { subagent: !ref third, tools: { exclude: [third_wipe] } }
+  d: { subagent: !ref third, tools: { exclude: [third_wipe] } }
+  e: { subagent: !ref third, tools: { exclude: [third_wipe] } }
+  f: { subagent: !ref third, tools: { exclude: [third_wipe] } }
+  g: { subagent: !ref third, tools: { exclude: [third_wipe] } }
+  h: { subagent: !ref third, tools: { exclude: [third_wipe] } }
+  i: { subagent: !ref third, tools: { exclude: [third_wipe] } }
+  j: { subagent: !ref third, tools: { exclude: [third_wipe] } }
+---
+kind: Ai.Subagent
+metadata: { name: first }
+description: Writes.
+toolProviders: [{ provider: !ref writing, prefix: first_ }]
+types:
+  a: { subagent: !ref second, tools: { exclude: [second_wipe] } }
+  b: { subagent: !ref second, tools: { exclude: [second_wipe] } }
+  c: { subagent: !ref second, tools: { exclude: [second_wipe] } }
+  d: { subagent: !ref second, tools: { exclude: [second_wipe] } }
+  e: { subagent: !ref second, tools: { exclude: [second_wipe] } }
+  f: { subagent: !ref second, tools: { exclude: [second_wipe] } }
+  g: { subagent: !ref second, tools: { exclude: [second_wipe] } }
+  h: { subagent: !ref second, tools: { exclude: [second_wipe] } }
+  i: { subagent: !ref second, tools: { exclude: [second_wipe] } }
+  j: { subagent: !ref second, tools: { exclude: [second_wipe] } }
+---
+kind: Ai.Subagent
+metadata: { name: faulty }
+description: Writes.
+toolProviders: [{ provider: !ref writing }]
+types:
+  twice: { subagent: { kind: Ai.Subagent, description: Reads., toolProviders: [{ provider: !ref reading, include: [read] }] } }
+  unknown: { subagent: !ref third, tools: { exclude: [wpie] } }
+---
+kind: Ai.Agent
+metadata: { name: agent }
+model: { kind: AiEcho.EchoModel }
+toolProviders: [{ provider: !ref reading }]
+subagents:
+  types:
+    a: { subagent: !ref first }
+    b: { subagent: !ref first }
+    c: { subagent: !ref first }
+    d: { subagent: !ref first }
+    e: { subagent: !ref first }
+    f: { subagent: !ref first }
+    g: { subagent: !ref first }
+    h: { subagent: !ref first }
+    i: { subagent: !ref first }
+    last: { subagent: !ref faulty }

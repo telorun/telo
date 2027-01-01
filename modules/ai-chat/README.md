@@ -25,6 +25,10 @@ in a `blob` store.
   after the reply ends; when it does, the model is told and answers in a turn the server
   starts, a set number of times in a row before a person writes again. Each task has a
   time limit, is stopped from any replica, and says so when its replica died.
+- **What subagents do is shown** — a subagent's text and tool calls stream into the
+  chat and stay readable afterwards, or are kept back with `showSubagentWork: false`.
+- **Facts the model never paraphrases** — `inputs` passes the agent's tools and
+  subagents what the application knows, such as the person's own messages.
 - **Conversations name themselves** — with `titles`, a small model writes a short
   title for an untitled conversation as its turn ends; a rename is never overwritten.
 - **The model knows what the person is looking at** — a message may carry a context,
@@ -51,6 +55,7 @@ in a `blob` store.
 | `Chat.ListConversations` | A page of conversation summaries, filtered by title and archived state and ordered by last activity, as the conversation list collection declares. |
 | `Chat.ReadConversation` | One conversation's summary, with the background tasks still to be reported. |
 | `Chat.ConversationEntries` | A page of one branch's transcript, newest first. |
+| `Chat.SubagentEntries` | A page of one subagent run's steps, newest first. |
 | `Chat.UpdateConversation` | Renames or archives a conversation. |
 | `Chat.DeleteConversation` | Deletes a conversation, stopping its running turn and background tasks first. |
 | `Chat.PutAttachment` | Stores an uploaded file, pending until a message sends it. |
@@ -66,7 +71,7 @@ works on — and knows no transport: an HTTP mount, a queue worker or a test seq
 calls them alike. `Chat.Api` is the HTTP transport over them.
 
 `StartTurn`, `CancelTask`, `ListConversations`, `ReadConversation`,
-`ConversationEntries`, `UpdateConversation`, `DeleteConversation` and
+`ConversationEntries`, `SubagentEntries`, `UpdateConversation`, `DeleteConversation` and
 `GetAttachment` take a required `owner`: `{ issuer, subject }`, or `null` for the
 conversations without one ([whose conversations](docs/history.md#whose-conversations)).
 

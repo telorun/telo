@@ -11,15 +11,19 @@ export interface FoldedStream {
   finish?: { usage: Usage; finishReason: FinishReason };
 }
 
+/** A part of a reply, short of the terminator. */
+export type ReplyPart = Exclude<StreamPart, { type: "finish" }>;
+
 /**
  * Drain a model's stream into one answer. Every part type is folded, not just
  * text: dropping `provider-state` would lose the reasoning chain across a tool
- * loop. What the stream throws is what this throws. `onPart` is called ahead of
- * every part but `finish`, whose call completed and was billed.
+ * loop. What the stream throws is what this throws. `read` is given every part but
+ * `finish`, whose call completed and was billed, and answers the part to fold, or
+ * nothing for one that is dropped.
  */
 export async function foldStream(
   parts: AsyncIterable<StreamPart>,
-  onPart?: () => void,
+  read?: (part: ReplyPart) => ReplyPart | undefined | Promise<ReplyPart | undefined>,
 ): Promise<FoldedStream> {
   const texts: string[] = [];
   const reasoning: string[] = [];
@@ -27,8 +31,9 @@ export async function foldStream(
   const toolCalls: ToolCall[] = [];
   const finishes: Array<{ usage: Usage; finishReason: FinishReason }> = [];
   let providerState: unknown;
-  for await (const part of parts) {
-    if (part.type !== "finish") onPart?.();
+  for await (const sent of parts) {
+    const part = sent.type === "finish" || !read ? sent : await read(sent);
+    if (!part) continue;
     switch (part.type) {
       case "text-delta":
         texts.push(part.delta);

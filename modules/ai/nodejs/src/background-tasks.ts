@@ -1,4 +1,3 @@
-import { randomBytes } from "node:crypto";
 import type { CancellationSource, Clock, InvokeContext, ResourceContext } from "@telorun/sdk";
 import {
   InvokeError,
@@ -11,12 +10,14 @@ import {
 } from "@telorun/sdk";
 import { boundToolContent } from "./tool-result-bound.js";
 import type { Conversation } from "./conversation.js";
+import { mintId } from "./minted-id.js";
 import { notificationMessage } from "./task-notification.js";
 import type {
   AgentStreamPart,
   BackgroundTask,
   EndedTask,
   HeldTasksInput,
+  RunnableToolCall,
   RunningTask,
   ToolCall,
   ToolResultRecord,
@@ -69,21 +70,8 @@ export function backgroundTaskLimit(value: unknown, label: string): number {
   throw new Error(`${label}: 'maxBackgroundTasks' must be an integer of at least 1, got ${String(value)}.`);
 }
 
-const BASE62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
-
-/** `tsk_` and 128 random bits as 22 base-62 characters. */
-function newTaskId(): string {
-  let rest = BigInt(`0x${randomBytes(16).toString("hex")}`);
-  let text = "";
-  for (let i = 0; i < 22; i++) {
-    text = BASE62[Number(rest % 62n)] + text;
-    rest /= 62n;
-  }
-  return `tsk_${text}`;
-}
-
 /** A call's arguments as its tool, its `inputs:` mapping and its gate read them. */
-export function withoutRunInBackground(call: ToolCall): ToolCall {
+export function withoutRunInBackground(call: RunnableToolCall): RunnableToolCall {
   if (!Object.hasOwn(call.arguments, RUN_IN_BACKGROUND)) return call;
   const { [RUN_IN_BACKGROUND]: asked, ...own } = call.arguments;
   return { ...call, arguments: own };
@@ -123,8 +111,9 @@ export async function runTask(
  *  counted as ended. */
 const loopTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-/** Where a part a call makes the run emit is reported. */
-export type Report = (part: AgentStreamPart) => void;
+/** Where a part a call makes the run emit is reported. Resolves once whoever reads
+ *  the run has taken it, or has stopped reading. */
+export type Report = (part: AgentStreamPart) => Promise<void>;
 
 export abstract class RunTasks {
   /** Whether the run itself runs its tasks. */
@@ -156,7 +145,7 @@ export abstract class RunTasks {
 
   /** Start a task for `call`, answering what the model is told at once. A start
    *  past the cap is an error result: a model's wrong call is never raised. */
-  start(call: ToolCall, dispatch: TaskDispatch, report: Report): ToolResultRecord {
+  start(call: RunnableToolCall, dispatch: TaskDispatch, report: Report): ToolResultRecord {
     if (!this.hasRoom) {
       const running = this.running.size;
       return errorRecord(
@@ -164,7 +153,7 @@ export abstract class RunTasks {
         `${running} background task${running === 1 ? " is" : "s are"} already running. Wait for one to end, or call the tool without ${RUN_IN_BACKGROUND}.`,
       );
     }
-    const task: RunningTask = { id: newTaskId(), state: "running", toolCall: call };
+    const task: RunningTask = { id: mintId("tsk_"), state: "running", toolCall: call };
     this.running.add(task.id);
     this.begin(task, dispatch, report);
     const output = { task_id: task.id, state: task.state };
@@ -184,7 +173,7 @@ export abstract class RunTasks {
   }
 
   /** Answer the model's `cancel_task`. */
-  cancel(call: ToolCall, report: Report): ToolResultRecord {
+  cancel(call: RunnableToolCall, report: Report): ToolResultRecord {
     const id = String(call.arguments.task_id ?? "");
     if (!this.running.has(id) && !this.over.has(id)) {
       return errorRecord(call, `no task "${id}". Running: ${[...this.running].join(", ") || "none"}.`);
@@ -397,13 +386,13 @@ export class HeldTasks extends RunTasks {
   }
 
   protected begin(task: RunningTask, dispatch: TaskDispatch, report: Report): void {
-    report({ type: "task-start", task });
+    void report({ type: "task-start", task });
   }
 
   protected stop(id: string, report: Report): void {
     if (this.stopping.has(id)) return;
     this.stopping.add(id);
-    report({ type: "task-cancel", taskId: id });
+    void report({ type: "task-cancel", taskId: id });
   }
 
   async *tellReady(conversation: Conversation): AsyncGenerator<AgentStreamPart, void> {

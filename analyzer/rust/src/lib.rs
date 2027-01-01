@@ -288,6 +288,7 @@ pub mod schema_reference;
 pub mod schema_region;
 pub mod schema_tag_text;
 pub mod schema_validation;
+pub mod schema_verdict;
 pub mod schema_walk;
 pub mod scope_address;
 pub mod scope_annotation;

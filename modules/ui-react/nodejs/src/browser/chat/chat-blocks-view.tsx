@@ -1,19 +1,20 @@
 import { useButtonStep, useStep } from "../control-size.js";
-import { Fragment, createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { Fragment, createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useControl } from "../effective-controls.js";
 import { useHostStore } from "../host.js";
 import { linkAddress } from "../link-address.js";
 import { Markdown } from "../markdown/markdown-node.js";
-import { ErrorNode } from "../nodes.js";
+import { ErrorNode, Loading } from "../nodes.js";
 import { useSay } from "../texts.js";
 import { errorSpec, type ErrorSpec } from "../ui-error.js";
 import { ChatButton } from "./chat-buttons.js";
 import { EntryOwnerContext, useEntryState } from "./chat-entry-state.js";
-import { partName, type Block } from "./chat-blocks.js";
-import { AttachedFile, useCameNear, useMediaContent } from "./chat-media.js";
+import { callResults, entryBlocks, partName, type Block, type ToolBlock } from "./chat-blocks.js";
+import { AttachedFile, ChatMediaViewer, useCameNear, useMediaContent } from "./chat-media.js";
+import { RunOverContext, SubagentRunsContext, useCardChoice, useStoredSteps } from "./chat-subagent-steps.js";
 import { TASK_STATE_TEXTS, TaskNotifications } from "./chat-tasks-view.js";
-import { Thumbnail, ViewerContext, entryPictureId, livePictureId, useChatMediaSource, useReplyImage } from "./chat-pictures.js";
-import type { TaskState, Usage } from "./chat-protocol.js";
+import { Thumbnail, ViewerContext, entryPictureId, livePictureId, livePictures, useChatMediaSource, useReplyImage } from "./chat-pictures.js";
+import type { SubagentRun, TaskState, Usage } from "./chat-protocol.js";
 
 /** What the chat's presentation lets its parts draw. */
 export interface ChatShow {
@@ -166,23 +167,33 @@ function Reasoning({ slot, text, streaming }: { slot: string; text: string; stre
 /** How a card whose call runs in the background stands, by its task's state. */
 const TASK_STATUS: Record<TaskState, "running" | "done" | "failed"> = { running: "running", completed: "done", failed: "failed", cancelled: "done" };
 
-function ToolCard({ block, detail }: { block: Extract<Block, { kind: "tool" }>; detail: boolean }) {
+/** The text beside a card's name; a finished call that did not fail says nothing. */
+const STATUS_TEXTS: Partial<Record<string, string>> = { running: "chatToolRunning", failed: "chatToolFailed", interrupted: "chatToolInterrupted" };
+
+function ToolCard({ block, at, detail }: { block: ToolBlock; at: number; detail: boolean }) {
   const step = useStep();
   const say = useSay();
-  const { id, open, toggle } = useDisclosure(`tool:${block.id}`, false);
+  const id = useId();
+  const { turnRunning, live } = useContext(SubagentRunsContext);
+  const runOver = useContext(RunOverContext);
   // A call run in the background was answered when it started; what it did is its task's.
-  const { task } = block;
-  const status = task ? TASK_STATUS[task.state] : block.isError ? "failed" : block.done ? "done" : "running";
-  const said = task ? TASK_STATE_TEXTS[task.state] : status === "failed" ? "chatToolFailed" : status === "running" ? "chatToolRunning" : undefined;
+  const { task, subagentRun: run } = block;
+  const interrupted = !block.done && (runOver || (block.interruptible === true && !turnRunning));
+  const status = task ? TASK_STATUS[task.state] : block.isError ? "failed" : block.done ? "done" : interrupted ? "interrupted" : "running";
+  const said = task ? TASK_STATE_TEXTS[task.state] : STATUS_TEXTS[status];
   const answered = task ? task.result !== undefined : block.done;
   const result = task ? task.result : block.result;
+  const [chosen, choose] = useCardChoice(run?.id, useEntryState<boolean | undefined>(`tool:${at}`, undefined));
+  // A subagent at work shows what it is doing; finished, it folds to its line unless the person chose otherwise.
+  // Only a run drawn live opens itself: a running turn says nothing of a stored call until its events arrive.
+  const open = chosen ?? (run !== undefined && status === "running" && live?.[run.id] !== undefined);
   return (
     <section data-telo-part="chat-tool" data-status={status}>
       <div data-telo-part="chat-tool-header">
         <span data-telo-part="chat-tool-name">{say("chatToolCall", { name: block.name ?? "…" })}</span>
         {said !== undefined && <span data-telo-part="chat-tool-status">{say(said)}</span>}
         {detail && (
-          <button data-telo-part="chat-tool-toggle" data-size={step} type="button" aria-expanded={open} aria-controls={id} onClick={toggle}>
+          <button data-telo-part="chat-tool-toggle" data-size={step} type="button" aria-expanded={open} aria-controls={id} onClick={() => choose(!open)}>
             {say(open ? "chatHideDetails" : "chatShowDetails")}
           </button>
         )}
@@ -191,6 +202,7 @@ function ToolCard({ block, detail }: { block: Extract<Block, { kind: "tool" }>; 
         <div data-telo-part="chat-tool-detail" id={id}>
           <span data-telo-part="chat-tool-label">{say("chatToolArguments")}</span>
           {block.arguments !== undefined ? <ToolArguments value={block.arguments} /> : <ToolText text={block.written} />}
+          {run && <Steps run={run} over={status !== "running"} answered={answered} />}
           {answered && (
             <>
               <span data-telo-part="chat-tool-label">{say("chatToolResult")}</span>
@@ -200,6 +212,66 @@ function ToolCard({ block, detail }: { block: Extract<Block, { kind: "tool" }>; 
         </div>
       )}
     </section>
+  );
+}
+
+/** What a subagent's run did: drawn as the turn writes it, else read from the stored transcript. */
+function Steps({ run, over, answered }: { run: SubagentRun; over: boolean; answered: boolean }) {
+  const say = useSay();
+  const live = useContext(SubagentRunsContext).live?.[run.id];
+  return (
+    <>
+      <span data-telo-part="chat-tool-label">{say("chatToolSteps")}</span>
+      <div data-telo-part="chat-tool-steps">
+        <RunOverContext.Provider value={over}>
+          {live ? <StepBlocks key={run.id} owner={`live:${run.id}`} blocks={live} streaming={!over} /> : <StoredSteps key={run.id} run={run.id} over={over} answered={answered} />}
+        </RunOverContext.Provider>
+      </div>
+    </>
+  );
+}
+
+function StoredSteps({ run, over, answered }: { run: string; over: boolean; answered: boolean }) {
+  const step = useStep();
+  const say = useSay();
+  const { entries, failure, retry } = useStoredSteps(run, over, answered);
+  const blocks = useMemo(() => {
+    const results = callResults(entries ?? []);
+    return (entries ?? []).flatMap((entry) => entryBlocks(entry, results));
+  }, [entries]);
+  if (failure) {
+    return (
+      <>
+        <ErrorNode error={{ type: "error", code: failure.code, message: failure.message }} />
+        <button data-telo-part="chat-retry" data-size={step} type="button" onClick={retry}>
+          {say("chatRetry")}
+        </button>
+      </>
+    );
+  }
+  return entries === undefined ? <Loading /> : <StepBlocks owner={run} blocks={blocks} streaming={false} />;
+}
+
+const NOTHING_TO_DECIDE = () => undefined;
+
+/**
+ * A run's blocks, drawn as a reply's are, their state and pictures their `owner`'s: the live and the stored steps of
+ * a run have their own, as their blocks do not stand at the same places.
+ */
+function StepBlocks({ owner, blocks, streaming }: { owner: string; blocks: readonly Block[]; streaming: boolean }) {
+  const say = useSay();
+  const source = useChatMediaSource();
+  const [viewing, setViewing] = useState<string>();
+  const pictures = livePictures(blocks, source, (index) => entryPictureId(owner, index));
+  const viewedAt = pictures.findIndex((picture) => picture.id === viewing);
+  return (
+    <EntryOwnerContext.Provider value={owner}>
+      <ViewerContext.Provider value={setViewing}>
+        <BlockList blocks={blocks} streaming={streaming} onDecide={NOTHING_TO_DECIDE} />
+        {streaming && blocks.length === 0 && <span data-telo-part="chat-pending">{say("chatThinking")}</span>}
+      </ViewerContext.Provider>
+      {viewedAt >= 0 && <ChatMediaViewer items={pictures} index={viewedAt} onIndex={(next) => setViewing(pictures[next].id)} onClose={() => setViewing(undefined)} />}
+    </EntryOwnerContext.Provider>
   );
 }
 
@@ -365,7 +437,8 @@ export function BlockList({
       case "reasoning":
         return show.reasoning ? <Reasoning key={index} slot={`reasoning:${index}`} text={block.text} streaming={streaming && last} /> : null;
       case "tool":
-        return <ToolCard key={block.id} block={block} detail={show.toolDetail} />;
+        // Keyed by its place: two calls of a reply may share an id.
+        return <ToolCard key={`tool:${index}`} block={block} at={index} detail={show.toolDetail} />;
       case "approval":
         return <ApprovalCard key={block.id} block={block} detail={show.toolDetail} onDecide={onDecide} />;
       case "notification":

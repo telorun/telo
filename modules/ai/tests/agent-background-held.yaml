@@ -311,6 +311,9 @@ steps:
         read: "user=go | assistant= | tool[c1]=Error: This call was interrupted before it returned. It is unknown whether its work took effect. Do not call it again unless the user asks. | tool[c2]=answered"
         readAfter: [user=go, assistant=, "tool[c1]=Error:", "tool[c2]=answered", user=and, user=<task-notification]
 ---
+# The call is read from the reply's `textCalls`, also when a person's message
+# follows, and its result reaches the model directly after the reply. A fence in a
+# reply that records no call, as a concluding one does, was never a call.
 kind: Telo.Sequence
 metadata: { name: anUnansweredTextCallIsNeverRun }
 steps:
@@ -318,22 +321,37 @@ steps:
   - name: run
     invoke: !ref resumer
     inputs:
-      messages: [{ role: user, content: go }, { role: assistant, content: "```topic\nbicycles\n```" }]
+      messages:
+        - { role: user, content: go }
+        - { role: assistant, content: "```topic\nbicycles\n```", textCalls: [{ id: block_recorded, name: echo, arguments: { topic: bicycles } }] }
+        - { role: user, content: and now }
       tasks: { pending: [], ended: !cel "steps.none.result.output" }
   - name: parts
     invoke: !ref collect
     inputs: { input: !cel "steps.run.result.output" }
+  - { name: noneAfter, invoke: { kind: Stream.Of } }
+  - name: concluded
+    invoke: !ref resumer
+    inputs:
+      messages: [{ role: user, content: go }, { role: assistant, content: "```topic\nbicycles\n```" }, { role: user, content: and now }]
+      tasks: { pending: [], ended: !cel "steps.noneAfter.result.output" }
+  - name: concludedParts
+    invoke: !ref collect
+    inputs: { input: !cel "steps.concluded.result.output" }
   - name: check
     invoke: !ref Assert.equals
     inputs:
       actual:
-        results: !cel "steps.parts.result.items.filter(p, p.type == 'tool-result').map(p, [p.toolResult.content, p.toolResult.error, p.toolResult.origin])"
-        recorded: !cel "steps.parts.result.items.filter(p, p.type == 'message')[0].message.content.map(c, [c.kind, c.text])"
-        last: !cel "steps.parts.result.items[size(steps.parts.result.items) - 1].type"
+        results: !cel "steps.parts.result.items.filter(p, p.type == 'tool-result').map(p, p.toolResult)"
+        recorded: !cel "steps.parts.result.items.filter(p, p.type == 'message')[0].message.content"
+        read: !cel "steps.parts.result.items.filter(p, p.type == 'text-delta').map(p, p.delta).join('')"
+        concluded: !cel "steps.concludedParts.result.items.map(p, p.type).filter(t, t != 'text-delta')"
       expected:
-        results: [["echo (topic):\nError: This call was interrupted before it returned. It is unknown whether its work took effect. Do not call it again unless the user asks.", true, text]]
-        recorded: [[text-tool-result, "echo (topic):\nError: This call was interrupted before it returned. It is unknown whether its work took effect. Do not call it again unless the user asks."]]
-        last: finish
+        results:
+          - { toolCallId: block_recorded, name: echo, content: &interrupted "echo (topic):\nError: This call was interrupted before it returned. It is unknown whether its work took effect. Do not call it again unless the user asks.", error: true, origin: text }
+        recorded: [{ type: text, text: *interrupted, kind: text-tool-result, toolCallId: block_recorded, error: true }]
+        read: "user=go | assistant=```topic\nbicycles\n``` | user=echo (topic):\nError: This call was interrupted before it returned. It is unknown whether its work took effect. Do not call it again unless the user asks. | user=and now"
+        concluded: [step-finish, message, finish]
 ---
 kind: Telo.Sequence
 metadata: { name: decisionsAndPlainRunsResume }

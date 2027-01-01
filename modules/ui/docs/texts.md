@@ -260,6 +260,8 @@ receive the messages of every served language.
 | `chatToolCall` | Tool: {$name} |
 | `chatToolRunning` | Running… |
 | `chatToolFailed` | Failed |
+| `chatToolInterrupted` | Interrupted |
+| `chatToolSteps` | Steps |
 | `chatToolArguments` | Arguments |
 | `chatToolResult` | Result |
 | `chatTaskRunning` | Running in the background |

@@ -18,6 +18,15 @@ export const SUBAGENT_NOTE =
   "You are a subagent. Your task is the message below; your reply goes to the agent that started you, not to a person. " +
   "Call only the tools you are given, even if the instructions above name others. You cannot ask a person for approval.";
 
+/** What closes the system prompt of a subagent whose answer has a shape and that
+ *  writes blocks, followed by the shape itself. */
+export function answerShapeAsk(schema: Record<string, unknown>): string {
+  return (
+    "When the work is done, answer with one JSON object that satisfies this JSON Schema, and nothing else: " +
+    `no fenced block and no text around it.\n${JSON.stringify(schema)}`
+  );
+}
+
 /** Why a gated call nobody can decide is denied, after `Reason: `. */
 export const APPROVAL_UNAVAILABLE =
   "it needs a person's approval, which a subagent cannot ask for. " +
@@ -37,6 +46,7 @@ export interface Startable {
 export interface Offer {
   /** The names the run holds, `run_subagent` included. */
   caller: string[];
+  /** Those started by `subagent_type`; one with `parameters` is a tool instead. */
   types: Map<string, Startable>;
   general: Startable;
   /** Whether a subagent of this run could itself start subagents. */
@@ -45,12 +55,26 @@ export interface Offer {
   cancelsTasks: boolean;
 }
 
+/** What a subagent is for and which tools it gets, as its caller's model reads it. */
+function told({ description, grant }: Startable, caller: readonly string[]): string {
+  const tools = `(Tools: ${grantText(grant, caller)})`;
+  return description === undefined ? tools : `${description.trim().replace(/\s*\n\s*/g, " ")} ${tools}`;
+}
+
+/** A subagent with `parameters` as the run's model is given it: a tool named as it
+ *  is listed, taking exactly those arguments. */
+export function typedSubagentDefinition(
+  name: string,
+  subagent: Startable,
+  parameters: Record<string, unknown>,
+  caller: readonly string[],
+): ToolDefinition {
+  return { name, description: told(subagent, caller), parameters };
+}
+
 /** The tool as the run's model is given it. */
 export function runSubagentDefinition({ caller, types, general, nests }: Offer): ToolDefinition {
-  const tools = (startable: Startable) => `(Tools: ${grantText(startable.grant, caller)})`;
-  const listed = [...types].map(
-    ([name, type]) => `- ${name}: ${type.description!.trim().replace(/\s*\n\s*/g, " ")} ${tools(type)}`,
-  );
+  const listed = [...types].map(([name, type]) => `- ${name}: ${told(type, caller)}`);
   return {
     name: RUN_SUBAGENT,
     description: DESCRIPTION,
@@ -67,7 +91,7 @@ export function runSubagentDefinition({ caller, types, general, nests }: Offer):
               subagent_type: {
                 type: "string",
                 enum: [...types.keys()],
-                description: `The type of subagent to start:\n${listed.join("\n")}\nLeave out for a general subagent. ${tools(general)}`,
+                description: `The type of subagent to start:\n${listed.join("\n")}\nLeave out for a general subagent. ${told(general, caller)}`,
               },
             }),
         tools: {
@@ -84,7 +108,7 @@ export function runSubagentDefinition({ caller, types, general, nests }: Offer):
 
 /** What a call asks for, or why it starts nothing. */
 export type SubagentRequest =
-  | { prompt: string; /** Absent for a general subagent. */ type?: string; names: Set<string> }
+  | { prompt: string; /** Absent for a general subagent. */ type?: string; /** Which of the caller's tools it is given, where the call says. */ names?: Set<string> }
   | { refusal: string };
 
 /** Read a call's arguments against what the run may start. An argument the tool
@@ -102,42 +126,52 @@ export function readRequest(args: Record<string, unknown>, offer: Offer): Subage
     };
   }
   const named = type === undefined ? {} : { type: type as string };
-  const granted = (type === undefined ? offer.general : offer.types.get(type as string)!).grant.names;
-  if (tools === undefined) return { prompt, ...named, names: new Set(granted) };
-  const valid = `Tools this subagent may use: ${granted.join(", ") || "none"}.`;
+  const { choosable } = (type === undefined ? offer.general : offer.types.get(type as string)!).grant;
+  if (tools === undefined) return { prompt, ...named };
+  const valid = `Tools this subagent may use: ${choosable.join(", ") || "none"}.`;
   if (!Array.isArray(tools) || !tools.every((name) => typeof name === "string")) {
     return { refusal: `'tools' must be a list of tool names. ${valid}` };
   }
   const chosen = offer.cancelsTasks ? tools.filter((name) => name !== CANCEL_TASK) : tools;
-  const unknown = chosen.find((name) => !granted.includes(name));
+  const unknown = chosen.find((name) => !choosable.includes(name));
   if (unknown !== undefined) return { refusal: `no tool "${unknown}". ${valid}` };
   return { prompt, ...named, names: new Set(chosen) };
 }
 
-/** What a start past the run's count is told. */
-export function pastMaxPerRun(started: number): string {
-  return `this run already started ${started} subagent${started === 1 ? "" : "s"}. Do the rest of the work yourself.`;
+/** What a start past `maxPerRun` is told. Who does the work is left to the
+ *  agent's `system`. */
+export function pastMaxPerRun(limit: number): string {
+  return (
+    `the limit of ${limit} subagent${limit === 1 ? "" : "s"} is reached, so this one was not started and no other can be. ` +
+    "Go on without it, and say in your answer what is left undone."
+  );
 }
 
-/** What the calling model reads of a subagent that failed after it started. */
-export function subagentFailure(err: unknown): string {
+/** What the calling model reads of a subagent that failed after it started;
+ *  `answered` when only the mapping of its answer did. */
+export function subagentFailure(err: unknown, answered: boolean): string {
   const code = (err as { code?: unknown } | null | undefined)?.code;
   const message = err instanceof Error ? err.message : String(err);
   return (
-    `Error: The subagent failed before it answered. ${MAY_HAVE_TAKEN_EFFECT}\n` +
+    `Error: ${answered ? "The subagent answered, but its answer could not be read." : "The subagent failed before it answered."} ${MAY_HAVE_TAKEN_EFFECT}\n` +
     (typeof code === "string" ? `${code}: ${message}` : message)
   );
 }
 
-/**
- * A subagent's reply as its caller reads it: `opening` says why it is not whole,
- * or that there is none, and is never cut; `text` is what the subagent wrote.
- */
+/** A subagent's reply as its caller reads it: `opening` says why it is not whole,
+ *  or that there is none, and is never cut; `text` is what the subagent wrote. */
+export interface SubagentAnswer {
+  opening: string;
+  text: string;
+  /** The answer as a value, where it has a declared shape; `text` is its JSON. */
+  typed?: { value: unknown };
+}
+
 export function subagentAnswer(
   { text, finishReason }: Pick<CompletionResult, "text" | "finishReason">,
   /** The step limit, when the run reached it. */
   reached: number | undefined,
-): { opening: string; text: string } {
+): SubagentAnswer {
   if (text.trim() === "") return { opening: `The subagent wrote no answer. ${MAY_HAVE_TAKEN_EFFECT}`, text: "" };
   const reasons = [
     ...(reached === undefined

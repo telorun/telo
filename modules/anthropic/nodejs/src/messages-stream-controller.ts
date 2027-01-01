@@ -12,7 +12,12 @@ import {
   type ResourceInstance,
 } from "@telorun/sdk";
 import { readingParts, building, callLabel, openMessagesStream } from "./anthropic-endpoint.js";
-import { buildBody, publishedConfig, type MessagesResource } from "./messages-request.js";
+import {
+  buildRequest,
+  publishedConfig,
+  type MessagesRequest,
+  type MessagesResource,
+} from "./messages-request.js";
 import { streamParts } from "./messages-stream.js";
 
 /**
@@ -33,25 +38,22 @@ class MessagesModelStreamInstance implements ResourceInstance, AiModelStreamInst
 
   async invoke(input: ModelInvokeInput, ctx?: InvokeContext): Promise<ModelStreamResult> {
     const label = callLabel("Anthropic messages stream", this.resource.metadata.name);
-    const body = building(label, ctx, () => ({
-      ...buildBody(this.resource, input, label),
-      stream: true,
-    }));
-    return { output: new Stream(this.parts(body, label, ctx)) };
+    const request = building(label, ctx, () => buildRequest(this.resource, input, label));
+    return { output: new Stream(this.parts(request, label, ctx)) };
   }
 
   private async *parts(
-    body: Record<string, unknown>,
+    { body, stateAfter }: MessagesRequest,
     label: string,
     ctx: InvokeContext | undefined,
   ): AsyncGenerator<StreamPart> {
     const stream = await openMessagesStream(
       this.resource.request,
       label,
-      { body, betas: this.resource.betas },
+      { body: { ...body, stream: true }, betas: this.resource.betas },
       ctx,
     );
-    yield* readingParts(label, ctx, streamParts(stream, this.resource, label, ctx));
+    yield* readingParts(label, ctx, streamParts(stream, stateAfter, label, ctx));
   }
 }
 

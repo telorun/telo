@@ -77,6 +77,19 @@ export function addUsage(total: Usage, call: Usage): void {
   }
 }
 
+/** What a run and every run beneath it spent on the model calls that answered. */
+export class RunUsage {
+  readonly total: Usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
+
+  constructor(private readonly above?: RunUsage) {}
+
+  /** Count a call, here and in every run above. */
+  add(call: Usage): void {
+    addUsage(this.total, call);
+    this.above?.add(call);
+  }
+}
+
 /** Stamp the provider-neutral half onto a token triple. Non-destructive: a provider
  *  that already reported `unit`/`total` keeps them. */
 export function withTokenQuantity(usage: Usage): Usage {

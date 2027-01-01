@@ -6,6 +6,7 @@ export * as TurnRequestDecoderController from "./turn-request-decoder-controller
 export * as EventReaderController from "./event-reader-controller.js";
 export * as ConversationListerController from "./conversation-lister-controller.js";
 export * as EntryReaderController from "./entry-reader-controller.js";
+export * as SubagentEntryReaderController from "./subagent-entry-reader-controller.js";
 export * as ConversationReaderController from "./conversation-reader-controller.js";
 export * as TaskCancellerController from "./task-canceller-controller.js";
 export * as ConversationUpdaterController from "./conversation-updater-controller.js";

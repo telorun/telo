@@ -185,6 +185,8 @@ messages:
   chatToolCall: "Hulpmiddel: {$name}"
   chatToolRunning: "Bezig…"
   chatToolFailed: "Mislukt"
+  chatToolInterrupted: "Onderbroken"
+  chatToolSteps: "Stappen"
   chatToolArguments: "Argumenten"
   chatToolResult: "Resultaat"
   chatTaskRunning: "Wordt op de achtergrond uitgevoerd"

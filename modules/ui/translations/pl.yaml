@@ -233,6 +233,8 @@ messages:
   chatToolCall: "Narzędzie: {$name}"
   chatToolRunning: "W toku…"
   chatToolFailed: "Niepowodzenie"
+  chatToolInterrupted: "Przerwane"
+  chatToolSteps: "Kroki"
   chatToolArguments: "Argumenty"
   chatToolResult: "Wynik"
   chatTaskRunning: "Działa w tle"

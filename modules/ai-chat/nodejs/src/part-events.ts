@@ -17,13 +17,22 @@ export const PART_EVENTS = {
   "tool-approval-request": "approval-request",
   "tool-approval-decision": "approval-decision",
   finish: "turn-end",
+  "subagent-start": "subagent-start",
+  "subagent-part": "subagent-event",
 } as const;
 
 /** Parts that become no event of their own: `message` is appended to the store
  *  — one telling of ended tasks sends a `task` event for each — `task-cancel` asks
  *  this module to stop a task, `task-finish` comes only of a run holding its own
- *  tasks, and provider state is the model's own. */
-export const DROPPED_PARTS = ["message", "task-cancel", "task-finish", "provider-state"] as const;
+ *  tasks, provider state is the model's own, and a subagent's run ends with the
+ *  result of its call. */
+export const DROPPED_PARTS = [
+  "message",
+  "task-cancel",
+  "task-finish",
+  "provider-state",
+  "subagent-finish",
+] as const;
 
 /** An agent's token usage as a `Conversation.Usage`. */
 export function wireUsage(usage: Record<string, unknown> | undefined): Record<string, number> {
@@ -50,7 +59,8 @@ export function turnEndReason(finish: { finishReason?: string; limit?: string; i
 }
 
 /** The event of a part that carries everything it needs, or undefined for one
- *  the run translates with the store (`content-part`, `tool-result`, approvals). */
+ *  the run translates with the store (`content-part`, `tool-result`, approvals,
+ *  subagent parts). */
 export function plainEvent(part: Record<string, any>): Record<string, unknown> | undefined {
   switch (part.type) {
     case "text-delta":

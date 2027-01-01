@@ -158,7 +158,7 @@ fn escape_segment(key: &str) -> String {
 }
 
 /// A plain object's members, as a JSON value holds them.
-fn members(value: &CelValue) -> Option<Vec<(String, &CelValue)>> {
+pub(crate) fn members(value: &CelValue) -> Option<Vec<(String, &CelValue)>> {
     match value {
         CelValue::Record(record) => Some(record.iter().map(|(k, v)| (k.to_string(), v)).collect()),
         CelValue::Map(map) if map.iter().all(|(k, _)| matches!(k, CelValue::String(_))) => Some(
@@ -178,7 +178,7 @@ fn is_primitive(value: &CelValue) -> bool {
 }
 
 /// `===` over two values.
-fn strictly_equal(a: &CelValue, b: &CelValue) -> bool {
+pub(crate) fn strictly_equal(a: &CelValue, b: &CelValue) -> bool {
     match (a, b) {
         (CelValue::Double(x), CelValue::Double(y)) => x == y,
         _ if is_primitive(a) && is_primitive(b) => a == b,

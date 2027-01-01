@@ -1,8 +1,9 @@
 import {
   modelContentUnsupported,
-  modelToolArgumentsInvalid,
+  readToolArguments,
   type ContentPart,
   type MediaPart,
+  type ToolArguments,
 } from "@telorun/ai";
 import type { InvokeError } from "@telorun/sdk";
 
@@ -78,47 +79,13 @@ export function remoteUrl(
   throw contentUnsupported(label, part, takes, scheme);
 }
 
-/**
- * A tool call's `arguments` member as the JSON text it arrives as, `undefined`
- * when the call carries none. Anything else there is raised, never read as a
- * call with no arguments.
- */
-export function toolArgumentsText(raw: unknown, toolName: string): string | undefined {
-  if (raw === undefined || raw === null) return undefined;
-  if (typeof raw === "string") return raw;
-  throw modelToolArgumentsInvalid(
-    `OpenAI tool call '${toolName}' returned arguments that are not a JSON string: ` +
-      `${JSON.stringify(raw)}`,
-    { tool: toolName },
-  );
-}
+/** Why a call has no `arguments` when what stands there is not JSON text. */
+export const NOT_JSON_TEXT = "not JSON text";
 
-/**
- * Read a model's tool-call arguments, which arrive as a JSON string.
- *
- * Raises under a DECLARED code rather than a bare `Error`: this is reachable
- * whenever a model emits malformed arguments, so a caller has to be able to name
- * it in a `catches:` and a kind has to be able to declare it. Malformed JSON is
- * surfaced rather than hidden behind an empty object — an empty-args call and a
- * broken-args call are different events.
- */
-export function parseToolArguments(given: unknown, toolName: string): Record<string, unknown> {
-  const raw = toolArgumentsText(given, toolName);
-  if (!raw || raw.trim() === "") return {};
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    throw modelToolArgumentsInvalid(
-      `OpenAI tool call '${toolName}' returned arguments that are not JSON: ${raw}`,
-      { tool: toolName },
-    );
-  }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw modelToolArgumentsInvalid(
-      `OpenAI tool call '${toolName}' arguments were not a JSON object: ${raw}`,
-      { tool: toolName },
-    );
-  }
-  return parsed as Record<string, unknown>;
+/** A tool call's `arguments` member, which arrives as JSON text. One that is
+ *  absent is a call with no arguments; anything else is never read as one. */
+export function toolArguments(given: unknown): ToolArguments {
+  if (given === undefined || given === null) return { arguments: {} };
+  if (typeof given !== "string") return { argumentsError: NOT_JSON_TEXT };
+  return readToolArguments(given);
 }

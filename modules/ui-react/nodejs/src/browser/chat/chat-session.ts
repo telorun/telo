@@ -5,7 +5,7 @@ import { useReloadEvery } from "../timed-reload.js";
 import { applyEvent, emptyTurn, entryNotifications, partName, withTasks, type LiveTurn, type SentFile } from "./chat-blocks.js";
 import { joinPages, needsMore, prepend, type BranchView } from "./chat-branch.js";
 import type { MessageContext } from "./chat-message-context.js";
-import { ChatApi, ChatFailure, type ChatEvent, type ConversationSummary, type Entry, type Task, type TurnEndReason, type TurnRequest } from "./chat-protocol.js";
+import { ChatApi, ChatFailure, type ChatEvent, type ConversationSummary, type Entry, type SubagentRun, type Task, type TurnEndReason, type TurnRequest } from "./chat-protocol.js";
 import { TASK_READ_INTERVAL_MS, mergeTasks, reportedOnCall, sameTasks } from "./chat-tasks.js";
 
 const TURN_NOT_FOUND = "ERR_CONVERSATION_TURN_NOT_FOUND";
@@ -364,19 +364,33 @@ export function useChatSession(api: ChatApi, hooks: SessionHooks) {
     [load, readSummary, takeSummary],
   );
 
-  /** A tool result of a call that an entry already holds, which a resumed turn answers; false when the live turn is the one drawing the call. */
-  const settleStored = useCallback((event: ChatEvent): boolean => {
-    const result = event as { id: string; result: unknown; isError?: boolean };
-    if (liveRef.current?.blocks.some((block) => block.kind === "tool" && block.id === result.id)) return false;
-    const holds = (entry: Entry) => entry.toolCalls?.some((call) => call.id === result.id) === true;
-    if (!viewRef.current.entries.some(holds)) return false;
-    const answer = { id: result.id, result: result.result, ...(result.isError !== undefined ? { isError: result.isError } : {}) };
-    setView((now) => ({
-      ...now,
-      entries: now.entries.map((entry) => (holds(entry) ? { ...entry, toolResults: [...(entry.toolResults ?? []).filter((each) => each.id !== result.id), answer] } : entry)),
-    }));
+  /** Changes the latest stored call of `id`, the one an event of a resumed turn is about; false when none is held. */
+  const onStoredCall = useCallback((id: string, change: (entry: Entry, call: NonNullable<Entry["toolCalls"]>[number]) => Entry): boolean => {
+    const latest = (entries: readonly Entry[]) => [...entries].reverse().find((entry) => entry.toolCalls?.some((call) => call.id === id));
+    if (!latest(viewRef.current.entries)) return false;
+    setView((now) => {
+      const holder = latest(now.entries);
+      const call = holder?.toolCalls?.find((each) => each.id === id);
+      return holder && call ? { ...now, entries: now.entries.map((entry) => (entry === holder ? change(holder, call) : entry)) } : now;
+    });
     return true;
   }, []);
+
+  /** A tool result of a call that an entry already holds, which a resumed turn answers. */
+  const settleStored = useCallback(
+    (event: ChatEvent): boolean => {
+      const result = event as { id: string; result: unknown; isError?: boolean };
+      const answer = { id: result.id, result: result.result, ...(result.isError !== undefined ? { isError: result.isError } : {}) };
+      return onStoredCall(result.id, (entry) => ({ ...entry, toolResults: [...(entry.toolResults ?? []).filter((each) => each.id !== result.id), answer] }));
+    },
+    [onStoredCall],
+  );
+
+  /** A subagent run started by a call an entry already holds. */
+  const startStored = useCallback(
+    (run: SubagentRun) => onStoredCall(run.toolCallId, (entry, call) => ({ ...entry, toolCalls: entry.toolCalls?.map((each) => (each === call ? { ...each, subagentRun: run } : each)) })),
+    [onStoredCall],
+  );
 
   const run = useCallback(
     async (id: string, turn: string, signal: AbortSignal, pending: PendingTurn, from?: string) => {
@@ -385,6 +399,8 @@ export function useChatSession(api: ChatApi, hooks: SessionHooks) {
       let reason: TurnEndReason | undefined;
       /** The calls this turn made, which the live turn draws; a stored entry's may share an id with one. */
       const called = new Set<string>();
+      /** Whether the live turn is the one drawing the call, rather than a stored entry. */
+      const drawnLive = (id: string) => called.has(id) || liveRef.current?.blocks.some((block) => block.kind === "tool" && block.id === id) === true;
       while (!signal.aborted && reason === undefined) {
         let progressed = false;
         try {
@@ -393,7 +409,11 @@ export function useChatSession(api: ChatApi, hooks: SessionHooks) {
             if (signal.aborted) return;
             progressed = true;
             if (frame !== undefined) lastId = frame;
-            if (event.type === "tool-call") called.add((event as { id: string }).id);
+            if (event.type === "tool-call" || event.type === "tool-call-delta") called.add((event as { id: string }).id);
+            if (event.type === "subagent-start") {
+              const { subagentRun } = event as { subagentRun: SubagentRun };
+              if (subagentRun.parentId === undefined && !drawnLive(subagentRun.toolCallId)) startStored(subagentRun);
+            }
             if (event.type === "task") {
               const { task } = event as { task: Task };
               setReported((now) => mergeTasks(now, [task]));
@@ -404,7 +424,7 @@ export function useChatSession(api: ChatApi, hooks: SessionHooks) {
                 });
               }
             }
-            if (!(event.type === "tool-result" && settleStored(event))) dispatch({ type: "event", event });
+            if (!(event.type === "tool-result" && !drawnLive((event as { id: string }).id) && settleStored(event))) dispatch({ type: "event", event });
             if (event.type === "turn-end") ((reason = (event as { reason: TurnEndReason }).reason), (pending.done = true));
           });
         } catch (error) {
@@ -438,7 +458,7 @@ export function useChatSession(api: ChatApi, hooks: SessionHooks) {
       }
       if (!signal.aborted && reason !== undefined) await finish(id, turn, reason, signal);
     },
-    [api, finish, load, settleStored],
+    [api, finish, load, settleStored, startStored],
   );
 
   const follow = useCallback(
@@ -927,7 +947,7 @@ export function useChatSession(api: ChatApi, hooks: SessionHooks) {
       if (!entry) return;
       const decision = { approved, ...(reason ? { reason } : {}) };
       given.current.set(id, { id, ...decision });
-      const calls = (entry.toolCalls ?? []).map((call) => (call.approval?.id === id ? { ...call, approval: { id, decision } } : call));
+      const calls = (entry.toolCalls ?? []).map((call) => (call.approval?.id === id ? { ...call, approval: { id, decision, unsent: true } } : call));
       setView((now) => ({ ...now, entries: now.entries.map((each) => (each.id === entry.id ? { ...each, toolCalls: calls } : each)) }));
       const pending = calls.filter((call) => call.approval && call.approval.decision === null);
       if (pending.length > 0) return;

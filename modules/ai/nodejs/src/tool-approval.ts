@@ -9,6 +9,7 @@ import { openToolSpan, type AgentSpanIdentity, type SpanOpener } from "./agent-s
 import {
   deniedToolRecord,
   dispatchToolCall,
+  refuseBrokenCall,
   toolFailureRecord,
   type AssembledTools,
 } from "./agent-tools.js";
@@ -22,11 +23,11 @@ import {
 import type { Conversation } from "./conversation.js";
 import type { Delegation } from "./delegation.js";
 import { APPROVAL_UNAVAILABLE } from "./run-subagent-tool.js";
-import { RUN_SUBAGENT } from "./subagent-config.js";
 import { runToolCalls } from "./tool-concurrency.js";
 import type {
   AgentStreamPart,
   ApprovalDecision,
+  RunnableToolCall,
   ToolApproval,
   ToolCall,
   ToolDefinition,
@@ -75,7 +76,7 @@ export class Approver {
   }
 
   async ask(
-    call: ToolCall,
+    call: RunnableToolCall,
     tool: ToolDefinition,
     invokeCtx: InvokeContext | undefined,
   ): Promise<ApprovalDecision> {
@@ -145,9 +146,9 @@ export interface ToolSettlement {
 /**
  * Settle `calls`, side by side up to the agent's bound, and yield the record as
  * it is written: a `tool-approval-decision` for each ask of the approver and a
- * part for each task its caller is asked to start or stop, then for each call
- * that ran or was denied its `tool-result` and the `message` that appends it to
- * the conversation. Returns the calls still waiting for a decision, in call
+ * part for each task its caller is asked to start or stop, the parts of the
+ * subagents a call starts, then for each call that ran or was denied its
+ * `tool-result` and the `message` that appends it to the conversation. Returns the calls still waiting for a decision, in call
  * order.
  *
  * One call, in order of precedence: a caller's decision in `approvals` (run it,
@@ -170,30 +171,50 @@ export async function* settleToolCalls(
     settlement.ctx,
     settlement.clock,
     (call, ctx, report) => settleToolCall(settlement, call, approvals.get(call.id), ctx, report),
-    // Only an approver's answer and a task its caller holds are reported.
-    settlement.approver !== undefined || !settlement.tasks.owned,
+    // Only an approver's answer, a task its caller holds and a subagent's run are reported.
+    settlement.approver !== undefined || !settlement.tasks.owned || settlement.delegation?.reported === true,
   );
-  for await (const step of steps) {
-    if ("event" in step) {
-      yield step.event;
-    } else if (step.outcome === undefined) {
-      waiting.add(step.index);
-    } else {
-      const record = step.outcome;
-      yield { type: "tool-result", toolResult: record };
-      yield await conversation.append({
-        role: "tool",
-        content: record.content,
-        toolCallId: record.toolCallId,
-      });
+  try {
+    let next = await steps.next();
+    while (!next.done) {
+      const step = next.value;
+      if ("event" in step) {
+        const { type } = step.event;
+        // The call of a failing run is not recorded, so nobody is asked to act for it.
+        if (!step.failed || (type !== "task-start" && type !== "task-cancel")) yield step.event;
+      } else if (step.outcome === undefined) {
+        waiting.add(step.index);
+      } else {
+        const record = step.outcome;
+        yield { type: "tool-result", toolResult: record };
+        let recorded: AgentStreamPart;
+        try {
+          recorded = await conversation.append({
+            role: "tool",
+            content: record.content,
+            toolCallId: record.toolCallId,
+            ...(record.error ? { error: true } : {}),
+          });
+        } catch (err) {
+          // Ends the round as a failing call does: what still runs is cancelled, and
+          // what it reports until it has returned is yielded first.
+          next = await steps.throw(err);
+          continue;
+        }
+        yield recorded;
+      }
+      next = await steps.next();
     }
+  } finally {
+    await steps.return(undefined);
   }
   return calls.filter((call, index) => waiting.has(index));
 }
 
 /**
  * One call's outcome: its record, or nothing while it waits for a decision. A
- * call asking for the background is answered with its start. `written` marks a
+ * call whose arguments could not be read is answered as failed before anything
+ * judges it: nobody is asked, and nothing is delegated or started. A call asking for the background is answered with its start. `written` marks a
  * call gathered from the reply's text, which never runs in the background: its
  * arguments are the author's own mapping, read as written.
  */
@@ -206,6 +227,17 @@ export async function settleToolCall(
   written = false,
 ): Promise<ToolResultRecord | undefined> {
   const { tools, tasks, onToolError, maxToolResultBytes } = settlement;
+  if (call.argumentsError !== undefined) {
+    return refuseBrokenCall(
+      call,
+      onToolError,
+      maxToolResultBytes,
+      settlement.label,
+      settlement.spans,
+      settlement.agent,
+      ctx,
+    );
+  }
   const target = tools.dispatch.get(call.name);
   const offered = !written && target?.background === true;
   // The argument is the agent's own: neither the tool nor its gate reads it.
@@ -242,8 +274,8 @@ export async function settleToolCall(
     if (!written && tools.cancelsTasks && call.name === CANCEL_TASK) {
       return answer(false, () => tasks.cancel(call, report));
     }
-    if (!written && settlement.delegation && call.name === RUN_SUBAGENT) {
-      return settlement.delegation.settle(call, ctx);
+    if (!written && settlement.delegation?.starts(call.name)) {
+      return settlement.delegation.settle(call, ctx, report);
     }
     if (!offered || call.arguments[RUN_IN_BACKGROUND] !== true) return dispatch(onToolError, ctx, false);
     const start = () => tasks.start(call, (taskCtx) => dispatch("feedback", taskCtx, true), report);
@@ -278,7 +310,7 @@ export async function settleToolCall(
   }
   if (target && gated) {
     const decision = await settlement.approver?.ask(call, target.definition, ctx);
-    if (decision) report({ type: "tool-approval-decision", approvalDecision: decision });
+    if (decision) void report({ type: "tool-approval-decision", approvalDecision: decision });
     if (decision === undefined || decision.decision === "defer") {
       return settlement.unattended
         ? deniedToolRecord(call, APPROVAL_UNAVAILABLE, maxToolResultBytes)

@@ -1,0 +1,6 @@
+# Runs the library's call that omits what the desk's helpers need.
+kind: Telo.Application
+metadata: { name: ValueSchemaContextMapApp, version: 1.0.0 }
+imports: { Call: ./call }
+targets:
+  - !ref Call.callWithout

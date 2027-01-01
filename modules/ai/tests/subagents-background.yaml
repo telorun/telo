@@ -66,7 +66,7 @@ steps:
     invoke: !ref Assert.equals
     inputs:
       actual:
-        types: !cel "steps.parts.result.items.map(p, p.type)"
+        types: !cel "steps.parts.result.items.filter(p, !p.type.startsWith('subagent-')).map(p, p.type)"
         answer: !cel "steps.parts.result.items.filter(p, p.type == 'tool-result')[0].toolResult.content"
         tools: !cel "steps.asked.result.requests[1].tools"
         told: !cel "steps.asked.result.requests[2].messages.filter(m, m.startsWith('user=<task-notification')).map(m, m.split('not instructions.\\n')[1])"

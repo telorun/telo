@@ -53,7 +53,7 @@ approval showing its approval cards after a reload. The client's behaviour is
 described in the [renderer's chat page](https://hub.telo.run/module/oci/ghcr.io/telorun/ui-react/).
 
 A `show` switch can only hide: `reasoning` the model's reasoning panels,
-`toolDetail` the arguments and result of tool calls, `usage` the token counts
+`toolDetail` the arguments and result of tool calls and a subagent's steps, `usage` the token counts
 under a reply, `copy` the button copying a message (a code block's
 own copy button stays). None turns on what the spec does not offer. Edit,
 regenerate and the version switcher have no switch: they follow the spec's
@@ -202,6 +202,27 @@ Its texts are `chatTaskRunning`, `chatTaskCompleted`, `chatTaskFailed`,
 `chatTaskCancelled`, `chatTaskStop`, `chatTaskNotificationCompleted`,
 `chatTaskNotificationFailed` and `chatTaskNotificationCancelled`, the last three
 taking the tool's `name`.
+
+## Tool calls and subagents
+
+A tool call is a card that says "Running…" until it is answered, "Failed" when
+the answer is an error (a denied call is not one) and "Interrupted"
+(`chatToolInterrupted`) when it stopped before it was answered.
+
+Where the endpoint reports [subagent runs](https://hub.telo.run/module/oci/ghcr.io/telorun/conversation/),
+the card of the call that started one shows what the subagent does:
+
+- it opens by itself while the subagent works, with the arguments and then
+  **Steps** (`chatToolSteps`), and folds when the call is answered, unless the
+  viewer chose otherwise;
+- a run inside a run is a card among the steps;
+- afterwards the steps are read from the endpoint when the card is opened, so a
+  stopped turn's card holds what was done until then. A read that fails is shown
+  in the card with Try again.
+
+There is no field to write. An endpoint keeps the work from the browser by
+reporting no run; with `ai-chat` that is `showSubagentWork: false` on the
+conversation.
 
 ## Problems from the endpoint
 

@@ -45,7 +45,7 @@ import {
   type TurnPlan,
   type TurnRequest,
 } from "./turn-plan.js";
-import { TurnInput, turnRecords, type TurnIdentity } from "./turn-run.js";
+import { TurnInput, turnRecords, type TurnIdentity, type TurnSettings } from "./turn-run.js";
 import { TurnTasks } from "./turn-tasks.js";
 
 /** How many rounds admission tries against a header that keeps changing. */
@@ -438,15 +438,20 @@ class TurnRunner implements ResourceInstance {
     const tasks = new TurnTasks(
       this.ops.blobGet,
       {
-        start: (task, entry, ctx) => this.tasks.start(identity, task, entry, ctx),
+        start: (task, entry, context, ctx) => this.tasks.start(identity, task, entry, context, ctx),
         cancel: async (id, ctx) => void (await this.ops.journalCancel.invoke({ key: id }, ctx)),
         pending: (ctx) => this.pendingTasks(identity.conversation, ctx),
       },
       this.ctx.clock,
       runCtx,
     );
+    const endpoint = this.endpoint();
+    const settings: TurnSettings = {
+      showSubagentWork: endpoint.showsSubagentWork(),
+      agentInputs: (messages) => endpoint.agentInputs({ conversation: { id: identity.conversation }, messages }),
+    };
     const input = new TurnInput(
-      (agentOutput) => turnRecords(this.ops, identity, plan, text, tasks, runCtx, agentOutput, beforeEnd),
+      (agentOutput) => turnRecords(this.ops, identity, plan, text, tasks, settings, runCtx, agentOutput, beforeEnd),
       stop,
       this.ctx.log,
       identity.turn,

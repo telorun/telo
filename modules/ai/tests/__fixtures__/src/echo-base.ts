@@ -25,7 +25,12 @@ export interface EchoFailRule {
 
 export interface EchoReply {
   text: string;
-  toolCalls?: Array<{ id: string; name: string; arguments?: Record<string, unknown> }>;
+  toolCalls?: Array<{
+    id: string;
+    name: string;
+    arguments?: Record<string, unknown>;
+    argumentsError?: string;
+  }>;
   finishReason?: "stop" | "length" | "tool-calls" | "content-filter" | "other";
 }
 
@@ -39,12 +44,18 @@ export interface EchoRequest {
   definitions: ToolDefinition[];
   options: Record<string, unknown>;
   toolChoice: string;
+  /** The indexes of the messages holding a part marked `cacheBreakpoint`. */
+  breakpoints: number[];
+  /** Present when the call asked for a shape. */
+  responseFormat?: ModelInvokeInput["responseFormat"];
 }
 
 export interface EchoResource {
   metadata: { name: string; module?: string };
   /** What the fixture publishes as accepted; every type when unset, since it echoes any part. */
   accepts?: AcceptedContent;
+  /** Test-only: the model id the fixture publishes, as a provider does. */
+  model?: string;
   suffix?: string;
   failOn?: EchoFailRule;
   /** Test-only: when `tools` are present and no tool result is in the conversation yet,
@@ -120,7 +131,7 @@ export abstract class EchoBase {
 
   constructor(protected readonly resource: EchoResource) {}
 
-  protected record({ messages, tools, options, toolChoice }: ModelInvokeInput): void {
+  protected record({ messages, tools, options, toolChoice, responseFormat }: ModelInvokeInput): void {
     const textOf = (role: Message["role"]) =>
       messages.filter((m) => m.role === role).map((m) => contentToText(m.content));
     this.requests.push({
@@ -131,6 +142,12 @@ export abstract class EchoBase {
       definitions: tools ?? [],
       options: options ?? {},
       toolChoice: toolChoice ?? "absent",
+      breakpoints: messages.flatMap(({ content }, index) =>
+        typeof content !== "string" && content.some((part) => "cacheBreakpoint" in part && part.cacheBreakpoint)
+          ? [index]
+          : [],
+      ),
+      ...(responseFormat ? { responseFormat } : {}),
     });
   }
 
@@ -140,7 +157,8 @@ export abstract class EchoBase {
   }
 
   snapshot(): Record<string, unknown> {
-    return { suffix: this.resource.suffix ?? "", accepts: this.resource.accepts ?? ACCEPTS_EVERYTHING };
+    const { model, suffix, accepts } = this.resource;
+    return { suffix: suffix ?? "", accepts: accepts ?? ACCEPTS_EVERYTHING, ...(model ? { model } : {}) };
   }
 
   /** A message's text, with its media parts where they stand under `echoMedia`. */
@@ -201,13 +219,17 @@ export abstract class EchoBase {
     const prompt = contentToText(input.messages.find((m) => m.role === "user")?.content);
     const reply = (this.resource.scripts?.[prompt] ?? this.resource.replies)?.[index];
     if (!reply) return undefined;
-    const toolCalls: ToolCall[] = (reply.toolCalls ?? []).map((call) => ({
-      id: call.id,
-      name: call.name,
-      arguments: Object.fromEntries(
-        Object.entries(call.arguments ?? {}).map(([key, value]) => [key, this.argumentOf(value, input)]),
-      ),
-    }));
+    const toolCalls: ToolCall[] = (reply.toolCalls ?? []).map(({ id, name, ...call }) =>
+      call.argumentsError !== undefined
+        ? { id, name, argumentsError: call.argumentsError }
+        : {
+            id,
+            name,
+            arguments: Object.fromEntries(
+              Object.entries(call.arguments ?? {}).map(([key, value]) => [key, this.argumentOf(value, input)]),
+            ),
+          },
+    );
     return {
       text: reply.text,
       toolCalls,

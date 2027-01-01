@@ -122,13 +122,14 @@ is read, and the caller-facing contract is derived from it.
 - a **field name** (`contextType`) — the declaration's own top-level field;
 - a **JSON Pointer** (`/providers/*/contextType`, RFC 6901 escaping) — walked
   from the declaration's root, one segment per field, where the segment `*`
-  ranges over **every item of a list**.
+  ranges over **every item of a list or value of a map**; the declaration itself
+  and a computed value are no map.
 
 **Several locations.** The annotation MAY be a non-empty LIST whose every element
 is one location in any form this section admits (a field name, a JSON Pointer,
 or the object form below): `[/providers/*/contextType, /resolver/contextType]`.
 Every type every element reaches MUST hold — the same conjunction several items
-of one `*` location already form — each element's `member`, when it has one,
+or values of one `*` location already form — each element's `member`, when it has one,
 applying to the types that element reaches. An element reaching nothing
 contributes nothing. An empty list, or an element that is itself no location
 (a list included), is refused at registration like an unreachable location
@@ -163,6 +164,33 @@ contributes nothing; a type declaring no properties at its root types no key.
 Inside a contract a relative member is known only where it is the node's own
 key (`0#`): a property's name, or a map's key; a member any other relative
 pointer names is data and contributes nothing there.
+
+**Conditions.** The object form MAY carry `when`, a non-empty LIST of
+conditions, with or without `member`; the location then asks for its types only
+where EVERY one holds:
+
+```yaml
+x-telo-value-schema-from:
+  - /members/*/member/contextType
+  - from: /members/*/member/members/*/member/contextType
+    when:
+      - { at: /depth, matches: { minimum: 2 }, absent: true }
+      - { at: /members/*/only, matches: { contains: { const: start } }, absent: true }
+```
+
+- `at` is a JSON Pointer from the root `from` is read from, crossing references
+  by the rule below. Where its leading segments are those of `from`, a `*` among
+  them is **the element the location stands on**; a `*` past that part is
+  refused at registration.
+- The condition holds where the value there passes the JSON Schema `matches`, or,
+  with `absent: true`, where nothing is there. A member its object leaves out
+  reads as the `default:` the kind's schema declares for it. `matches` compiles
+  on its own and names no named shape; without it only absence holds. A
+  reference `at` ends on is judged as `{ kind, name }` of what it names.
+- **A value not known makes the location ask for nothing**: statically, a
+  computed value at `at` or on the way to it, or a part of it that leaves
+  `matches` undecided; at dispatch, one still not evaluated. A runtime judges the
+  evaluated value, so a call `telo check` accepts MAY be refused when it is made.
 
 **Crossing a reference.** When the value reached so far sits at one of the
 holding declaration's reference sites — the sites the runtime substitutes with a
@@ -208,7 +236,13 @@ leave the node exactly as written. A node no branch typed is validated by its ow
 keywords alone. A runtime MUST NOT raise for any of these: a referenced resource
 of a kind that declares no such field is an ordinary participant.
 
-**When.** The derivation is a fact about the manifest and its references, so it
+**A refusal names who asks.** A refusal of a member missing from the value that a
+reached type requires, static or at dispatch, MUST name every place of the
+declaration asking for it — its location with each `*` resolved,
+`members.builder.member.contextType` — since a caller sees only the combined
+contract.
+
+**When it is resolved.** The derivation is a fact about the manifest and its references, so it
 MUST be resolved against the declarations as the runtime holds them — including
 a reference a static checker could not follow, such as a resource a library
 receives from its importer — and MUST be in force by the first dispatch. The
@@ -219,9 +253,11 @@ may yield what the default lacks.
 
 **A location nothing can be written at is refused when the kind is registered**,
 with `ERR_VALUE_SCHEMA_FROM_INVALID`: an annotation that is not a non-empty
-string, the object form with a well-formed `member`, or a non-empty list of
-those, a pointer with an empty
-segment, a `member` that takes the key of a node reached by an index (or of the
+string, the object form with a well-formed `member`, `when` or both, or a
+non-empty list of those, a pointer with an empty
+segment, a condition that is not `{ at, matches, absent }`, whose `at` holds a
+`*` past the part it shares with `from` or is unreachable as a location is, or
+whose `matches` does not compile on its own, a `member` that takes the key of a node reached by an index (or of the
 root), a `member` pointer naming a node the schema does not declare a string —
 for an absolute member, the schema of the kind itself when the location crosses
 no reference slot, else of each kind the last crossed slot names, resolved in the
@@ -231,7 +267,7 @@ the first reference slot — name something the kind's own author schema (with
 inheritance resolved) does not declare. A segment is declared when it is a
 property of the node reached (through a document-local `$ref`, an `allOf` /
 `anyOf` / `oneOf` branch, or a map's value schema), or `*` at a node declaring
-`items`. Past a reference slot the location continues in another declaration,
+`items` or a map's value schema, never at the declaration's root. Past a reference slot the location continues in another declaration,
 whose kind the schema does not fix, and is not judged; nor is a node typed from
 elsewhere. Refusing at registration covers a dependency's kind, which a
 consumer's static check does not report.

@@ -26,6 +26,7 @@ import { isTaggedSentinel } from "@telorun/templating";
 import type { AliasResolver } from "./alias-resolver.js";
 import type { DefinitionLookup } from "./definition-registry.js";
 import type { ConditionJudge } from "./schema-comparison.js";
+import { judgeWithoutShapes } from "./schema-validation.js";
 import {
   analyzerContractScope,
   resolveContract,
@@ -165,6 +166,8 @@ export interface ValueSchemaSite {
   readonly schema: Record<string, any>;
   /** The resource field naming the type. */
   readonly from: string;
+  /** Every place of the resource naming it, a location's `*` segments resolved. */
+  readonly askedAt: readonly string[];
 }
 
 /** One site, reduced to what decoding needs: the value, its schema, and how to
@@ -507,10 +510,7 @@ function resourceLocalHost(types: DeclarationRequests): ValueSchemaHost {
       resolveManifest: () => undefined,
       resolveDefinition: () => undefined,
       referenceSlots: () => [],
-      // No definition resolves, so no entry is projected and no condition asked.
-      conditions: () => {
-        throw new Error("internal: a resource-local location projected an entry.");
-      },
+      conditions: judgeWithoutShapes,
     },
     typeSchemaOf: (value, holder) => resolveTypeFieldToSchema(value, types, holder),
     ...(types.shapes ? { shapes: types.shapes } : {}),
@@ -538,17 +538,17 @@ export function slotValueSites(
   const out: ValueSchemaSite[] = [];
   const { scope } = slot;
   const label = describeValueSchemaLocation(slot.from);
-  for (const { schema: type, member, memberName } of types) {
+  for (const { schema: type, member, memberName, askedAt } of types) {
     const keyedMaps = new Set<string>();
     // An absolute member names one property per reached type, read off its holder.
     const absolute = member && "absolute" in member ? memberTypeOf(type, memberName!) : undefined;
     for (const { path, value } of resolveScopeValues(manifest, scope)) {
       if (!member) {
-        out.push({ path, value, schema: type, from: label });
+        out.push({ path, value, schema: type, from: label, askedAt });
         continue;
       }
       if ("absolute" in member) {
-        if (absolute) out.push({ path, value, schema: absolute, from: label });
+        if (absolute) out.push({ path, value, schema: absolute, from: label, askedAt });
         continue;
       }
       // A map keyed by the type's properties refuses a key naming none.
@@ -557,13 +557,13 @@ export function slotValueSites(
         keyedMaps.add(keyed.path);
         const map = navigateConcretePath(manifest, keyed.path);
         const keys = keyedMapSchema(type, keyed.map.node, keyed.map.pattern, () => ({}));
-        if (keys && isWrittenMap(map)) out.push({ path: keyed.path, value: map, schema: keys, from: label });
+        if (keys && isWrittenMap(map)) out.push({ path: keyed.path, value: map, schema: keys, from: label, askedAt });
       }
       // A key the kind's schema fixes, and the type does not declare,
       // contributes nothing.
       const name = memberNameAt(manifest, path, member);
       const schema = name === undefined ? undefined : memberTypeOf(type, name);
-      if (schema) out.push({ path, value, schema, from: label });
+      if (schema) out.push({ path, value, schema, from: label, askedAt });
     }
   }
   return out;

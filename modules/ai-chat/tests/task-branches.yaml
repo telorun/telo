@@ -85,7 +85,7 @@ resources:
     metadata: { name: call }
     steps:
       - name: answer
-        if: !cel "inputs.messages[0].content == 'first'"
+        if: !cel "cel.bind(c, inputs.messages[0].content, type(c) == list ? c[0].text : string(c)) == 'first'"
         then: [{ name: reply, invoke: !ref firstScript, inputs: !cel "inputs" }]
         else: [{ name: reply, invoke: !ref secondScript, inputs: !cel "inputs" }]
     outputs: { output: !cel "steps.reply.result.output" }

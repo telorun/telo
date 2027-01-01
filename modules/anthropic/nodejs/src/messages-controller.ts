@@ -6,7 +6,7 @@ import type {
   ResourceInstance,
 } from "@telorun/sdk";
 import { building, callLabel, callMessages, reading } from "./anthropic-endpoint.js";
-import { buildBody, publishedConfig, type MessagesResource } from "./messages-request.js";
+import { buildRequest, publishedConfig, type MessagesResource } from "./messages-request.js";
 import { readAnswer } from "./messages-response.js";
 
 /**
@@ -26,14 +26,16 @@ class MessagesModelInstance implements ResourceInstance, AiModelInstance {
 
   async invoke(input: ModelInvokeInput, ctx?: InvokeContext): Promise<CompletionResult> {
     const label = callLabel("Anthropic messages", this.resource.metadata.name);
-    const body = building(label, ctx, () => buildBody(this.resource, input, label));
+    const { body, stateAfter } = building(label, ctx, () =>
+      buildRequest(this.resource, input, label),
+    );
     const data = await callMessages(
       this.resource.request,
       label,
       { body, betas: this.resource.betas },
       ctx,
     );
-    return reading(label, ctx, () => readAnswer(data, this.resource, label));
+    return reading(label, ctx, () => readAnswer(data, stateAfter, label));
   }
 }
 

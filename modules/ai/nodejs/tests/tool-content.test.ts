@@ -39,6 +39,11 @@ describe("a tool's result as message content", () => {
   });
 
   it.each([
+    [
+      "a call with both arguments and why it has none",
+      { type: "tool-call", toolCall: { id: "c1", name: "f", arguments: {}, argumentsError: "not a JSON object" } },
+    ],
+    ["a failure mark on a part that is no text call's result", { type: "text", text: "hi", error: true }],
     ["a message context naming a call", { type: "text", text: "hi", kind: "message-context", toolCallId: "c1" }],
     ["a cache breakpoint on a part a model produces", { type: "reasoning", text: "hm", cacheBreakpoint: true }],
     ["a cache breakpoint that is not a boolean", { type: "text", text: "hi", cacheBreakpoint: "yes" }],

@@ -10,13 +10,14 @@ metadata:
     who owns each: create, list, search, transfer and archive conversations,
     append messages to a branch, and read a branch back a page at a time. Editing or regenerating a message keeps the old
     branch as a sibling, a turn-id fence stops a superseded run from writing,
-    uploaded files belong to the conversation that first sends them, and
-    background tool runs are recorded with their outcome.
-requires: { telo: ">=0.148.0" }
+    uploaded files belong to the conversation that first sends them,
+    background tool runs are recorded with their outcome, and the steps of
+    each subagent run are kept beside the transcript.
+requires: { telo: ">=unreleased" }
 imports: { Ai: ../ai }
 exports:
-  kinds: [Store, Create, Transfer, Read, List, Entries, Append, Update, Admit, Delete, RecordApproval, RegisterAttachment, ReadAttachment, ExpireAttachments, ForgetAttachments, CreateTask, SettleTask, ReadTask, PendingTasks]
-  resources: [Owner, Header, Approval, Siblings, EntryRow, Attachment, Task]
+  kinds: [Store, Create, Transfer, Read, List, Entries, Append, Update, Admit, Delete, RecordApproval, AppendSubagentEntry, SubagentEntries, RegisterAttachment, ReadAttachment, ExpireAttachments, ForgetAttachments, CreateTask, SettleTask, ReadTask, PendingTasks]
+  resources: [Owner, Header, Approval, Siblings, EntryRow, Attachment, Task, SubagentRun]
   # The store contract a backend implements, its coded errors and the id minting.
   # Optional for a backend: a store is recognised by its methods.
   code:
@@ -33,8 +34,8 @@ metadata:
   name: Store
   description: >-
     A durable store of conversations: each has a header (owner, title, archived
-    flag, latest turn, version), a branching transcript of messages, the files it holds
-    and its background tasks. Writes are guarded: a rename or an admission is
+    flag, latest turn, version), a branching transcript of messages, the files it holds,
+    its background tasks and the steps of its subagent runs. Writes are guarded: a rename or an admission is
     conditional on the header version, an append on the turn that is current, a
     tool-call approval is decided once, a task ends once, and a file is bound to
     one conversation at most.
@@ -133,6 +134,18 @@ schema:
         - { type: "null" }
 ---
 kind: Telo.JsonSchema
+metadata: { name: SubagentRun }
+schema:
+  type: object
+  additionalProperties: false
+  required: [id, name, toolCallId]
+  properties:
+    id: { type: string, pattern: "^run_[0-9A-Za-z]{22}$", description: "The run id: run_ and 22 base-62 characters." }
+    name: { type: string, minLength: 1, description: The name the subagent is listed under. }
+    toolCallId: { type: string, minLength: 1, description: The call that started the run. }
+    parentId: { type: string, minLength: 1, description: "The run that made that call; absent when the transcript holds it." }
+---
+kind: Telo.JsonSchema
 metadata: { name: EntryRow }
 schema:
   type: object
@@ -155,6 +168,10 @@ schema:
       description: The background tasks this entry's tool calls started; present on a branch page.
       type: array
       items: { $ref: "telo:AiConversation/Task" }
+    subagentRuns:
+      description: The subagent runs this entry's tool calls started; present on a branch page and on a run's entries.
+      type: array
+      items: { $ref: "telo:AiConversation/SubagentRun" }
 ---
 kind: Telo.JsonSchema
 metadata: { name: Attachment }
@@ -341,7 +358,7 @@ kind: Telo.Definition
 metadata:
   name: Entries
   description: >-
-    Reads one branch of a conversation's transcript from its leaf toward the root, newest first, a page at a time. The branch runs through a chosen entry and then down by the most recently appended child to a leaf; without one it is the latest branch. Each row carries its place among its siblings and the approvals and background tasks of its tool calls.
+    Reads one branch of a conversation's transcript from its leaf toward the root, newest first, a page at a time. The branch runs through a chosen entry and then down by the most recently appended child to a leaf; without one it is the latest branch. Each row carries its place among its siblings and the approvals, background tasks and subagent runs of its tool calls.
 extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai-conversation.mjs&local_path=./nodejs/src/index.ts#Entries]
 throws:
@@ -542,7 +559,7 @@ kind: Telo.Definition
 metadata:
   name: Delete
   description: >-
-    Deletes a conversation with all its entries, approvals and tasks, and releases its files at once, so none is readable afterwards; an expiry pass removes them. An unknown id is refused.
+    Deletes a conversation with all its entries, approvals, tasks and subagent runs, and releases its files at once, so none is readable afterwards; an expiry pass removes them. An unknown id is refused.
 extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai-conversation.mjs&local_path=./nodejs/src/index.ts#Delete]
 throws:
@@ -594,7 +611,7 @@ throws:
         The conversation has no entry with this id.
     ERR_CONVERSATION_TOOL_CALL_NOT_FOUND:
       description: >-
-        The entry holds no tool call with this id.
+        The entry holds no tool call and no text call with this id.
     ERR_CONVERSATION_CONFLICT:
       description: >-
         The named turn is not the header's current turn, the approval id names another call, or the approval already has a decision.
@@ -627,6 +644,117 @@ schema:
     store:
       title: Store
       description: The store to record in.
+      x-telo-ref: { kind: Self.Store, use: dependency }
+---
+kind: Telo.Definition
+metadata:
+  name: AppendSubagentEntry
+  description: >-
+    Adds one message to a subagent's run, beside the transcript, on behalf of a turn, recording the run with its first one under the tool call that started it and binding the files the message carries. Returns the stored entry. Refused when another turn is current, or the run or its call is already recorded differently.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/ai-conversation.mjs&local_path=./nodejs/src/index.ts#AppendSubagentEntry]
+throws:
+  codes:
+    ERR_CONVERSATION_NOT_FOUND:
+      description: >-
+        No conversation has this id.
+    ERR_CONVERSATION_ENTRY_NOT_FOUND:
+      description: >-
+        Neither the transcript nor, with `run.parentId`, that run holds an entry with this id.
+    ERR_CONVERSATION_TOOL_CALL_NOT_FOUND:
+      description: >-
+        The entry holds no tool call with the id `run.toolCallId`.
+    ERR_CONVERSATION_CONFLICT:
+      description: >-
+        The named turn is not the header's current turn, the run id is recorded for another call or under another name or parent, or the call already has another run.
+    ERR_CONVERSATION_MESSAGE_NOT_STORABLE:
+      description: >-
+        The message holds raw bytes; refer to media by URI.
+    ERR_CONVERSATION_ATTACHMENT_NOT_FOUND:
+      description: >-
+        A named attachment is unknown, released, or bound to another conversation.
+      data: { type: object, additionalProperties: false, required: [attachment], properties: { attachment: { type: string } } }
+    ERR_CONVERSATION_UNAVAILABLE:
+      description: >-
+        The storage could not be reached or failed. Retryable.
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [conversation, turn, run, entry, message]
+    properties:
+      conversation: { type: string, minLength: 1 }
+      turn: { type: string, minLength: 1, description: The appending turn; must be the header's current turn. }
+      run: { $ref: "telo:AiConversation/SubagentRun" }
+      entry: { type: string, minLength: 1, description: "The entry holding the call that started the run: of the transcript, or of the parent run." }
+      message: { $ref: "telo:AI/Message" }
+      attachments:
+        description: Attachments the message refers to, bound to the conversation with it; each pending or already the conversation's.
+        type: array
+        uniqueItems: true
+        items: { type: string, minLength: 1 }
+outputType: { kind: Telo.JsonSchema, schema: { $ref: "telo:AiConversation/EntryRow" } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [store]
+  properties:
+    store:
+      title: Store
+      description: The store to append to.
+      x-telo-ref: { kind: Self.Store, use: dependency }
+---
+kind: Telo.Definition
+metadata:
+  name: SubagentEntries
+  description: >-
+    Reads the steps of one subagent run of a conversation, newest first, a page at a time. A run the conversation does not have is refused.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/ai-conversation.mjs&local_path=./nodejs/src/index.ts#SubagentEntries]
+throws:
+  codes:
+    ERR_CONVERSATION_NOT_FOUND:
+      description: >-
+        No conversation has this id.
+    ERR_CONVERSATION_SUBAGENT_RUN_NOT_FOUND:
+      description: >-
+        The conversation has no subagent run with this id.
+    ERR_CONVERSATION_CURSOR_INVALID:
+      description: >-
+        The cursor was not returned by this listing, or the store can no longer read it.
+    ERR_CONVERSATION_UNAVAILABLE:
+      description: >-
+        The storage could not be reached or failed. Retryable.
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [conversation, id]
+    properties:
+      conversation: { type: string, minLength: 1 }
+      id: { type: string, minLength: 1, description: The run's id. }
+      limit: { type: integer, minimum: 1, maximum: 500, default: 50 }
+      cursor: { type: string, description: The `next` of the previous page. }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [rows, total, next]
+    properties:
+      rows: { type: array, items: { $ref: "telo:AiConversation/EntryRow" } }
+      total: { type: integer, minimum: 0, description: How many entries the run has. }
+      next: { type: [string, "null"], description: The cursor of the following page; null on the last. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [store]
+  properties:
+    store:
+      title: Store
+      description: The store to read from.
       x-telo-ref: { kind: Self.Store, use: dependency }
 ---
 kind: Telo.Definition

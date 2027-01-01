@@ -1,0 +1,120 @@
+kind: Telo.Application
+metadata:
+  name: AnthropicLiveSubagentAnswer
+  version: 1.0.0
+  description: |
+    Live Messages API test of a subagent whose answer has a shape. One calls its
+    tools and answers, its requests carrying the shape beside the tools, and reads
+    its long first tool result from the cache on the next step. One writes a note
+    as a fenced block and answers, the shape asked for in its prompt. Skips
+    silently when ANTHROPIC_API_KEY is unset.
+secrets: { anthropicApiKey: { env: ANTHROPIC_API_KEY, type: string, default: "" } }
+imports: { Anthropic: ../../, Http: ../../../http-client, Assert: ../../../assert }
+targets:
+  - !ref liveSubagentAnswer
+---
+kind: Http.Client
+metadata: { name: anthropicClient }
+baseUrl: https://api.anthropic.com/v1
+timeout: 120000
+credential:
+  kind: Http.ApiKeyHeader
+  header: x-api-key
+  key: !cel "secrets.anthropicApiKey"
+---
+kind: Anthropic.MessagesModel
+metadata: { name: live }
+model: claude-haiku-4-5
+request: { kind: Http.Request, client: !ref anthropicClient }
+maxTokens: 1024
+options: { temperature: 0 }
+---
+# Well past the longest minimum any model sets for a cacheable prefix. Only the
+# subagent is given it, so only its steps can read from the cache.
+kind: Telo.Value
+metadata: { name: ledger }
+value: !cel "'Ledger ' + uuidv4() + '. ' + [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(a, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(b, [0, 1, 2, 3, 4, 5, 6, 7].map(c, 'The archive keeps one ledger line for every parcel that leaves the northern depot. ').join('')).join('')).join('')"
+---
+kind: Telo.Value
+metadata: { name: seal }
+value: 7331
+---
+kind: Telo.Value
+metadata: { name: noted }
+value: noted
+---
+kind: Anthropic.Agent
+metadata: { name: agent }
+model: !ref live
+system: Start the subagent you are asked for, once, then repeat its answer.
+toolProviders: []
+subagents:
+  types:
+    clerk:
+      subagent:
+        kind: Anthropic.Subagent
+        description: Finds the seal number of the ledger.
+        system: First call read_ledger. After reading it, call read_seal. Then report the seal number.
+        maxSteps: 6
+        tools: { include: [] }
+        toolProviders:
+          - provider:
+              kind: Anthropic.Tools
+              tools:
+                - name: read_ledger
+                  description: Returns the ledger.
+                  parameters: { type: object, additionalProperties: false, properties: {} }
+                  tool: !ref ledger
+                - name: read_seal
+                  description: Returns the seal number.
+                  parameters: { type: object, additionalProperties: false, properties: {} }
+                  tool: !ref seal
+        structuredOutput:
+          schema:
+            kind: Telo.JsonSchema
+            schema: { type: object, additionalProperties: false, required: [seal], properties: { seal: { type: integer } } }
+        result: !cel "string(result.seal)"
+    scribe:
+      subagent:
+        kind: Anthropic.Subagent
+        description: Writes a note.
+        system: |
+          Write one note about the sea, as a fenced block tagged note:
+          ```note
+          The note.
+          ```
+          After the block is saved, report how many notes you wrote.
+        maxSteps: 4
+        tools: { include: [] }
+        toolProviders:
+          - provider:
+              kind: Anthropic.Tools
+              tools:
+                - name: save_notes
+                  description: Saves notes.
+                  parameters: { type: object, additionalProperties: false, required: [notes], properties: { notes: { type: array, items: { type: string } } } }
+                  tool: !ref noted
+        textTools:
+          - { tags: [note], tool: save_notes, arguments: { notes: !cel "blocks.map(b, b.body)" } }
+        structuredOutput:
+          schema:
+            kind: Telo.JsonSchema
+            schema: { type: object, additionalProperties: false, required: [written], properties: { written: { type: integer } } }
+        result: !cel "string(result.written)"
+---
+kind: Telo.Sequence
+metadata: { name: liveSubagentAnswer }
+steps:
+  - name: guardEnv
+    if: !cel "secrets.anthropicApiKey != ''"
+    then:
+      - { name: clerk, invoke: !ref agent, inputs: { prompt: Ask the clerk for the seal number. } }
+      - { name: scribe, invoke: !ref agent, inputs: { prompt: Ask the scribe for its note. } }
+      - name: assertAnswers
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual:
+            clerk: !cel "steps.clerk.result.toolResults[0].content"
+            clerkReadItsCache: !cel "has(steps.clerk.result.usage.cachedPromptTokens) && steps.clerk.result.usage.cachedPromptTokens > 0"
+            scribe: !cel "steps.scribe.result.toolResults[0].content"
+          expected: { clerk: "7331", clerkReadItsCache: true, scribe: "1" }

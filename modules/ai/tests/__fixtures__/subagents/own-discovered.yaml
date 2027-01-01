@@ -1,0 +1,96 @@
+# The same refusals of tools only a running provider tells, when the subagent bringing
+# them first starts. Each ends the run although `onToolError` is `feedback`.
+kind: Telo.Application
+metadata: { name: SubagentsOwnDiscovered, version: 1.0.0 }
+imports: { Ai: ../../.., AiEcho: ../ai-echo.yaml }
+targets: [!ref firstStarts]
+---
+kind: AiEcho.EchoToolProvider
+metadata: { name: agents }
+advertises: [read]
+---
+kind: AiEcho.EchoToolProvider
+metadata: { name: own }
+advertises: [read, write]
+---
+kind: AiEcho.EchoToolProvider
+metadata: { name: added }
+advertises: [run_subagent]
+---
+kind: AiEcho.EchoModel
+metadata: { name: model }
+scripts:
+  collision: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: p, subagent_type: collision } }] }]
+  beneath: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: lower, subagent_type: bringing } }] }]
+  below: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: down, subagent_type: parent } }] }]
+  down: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: p, subagent_type: child } }] }]
+  lower: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: lowest, subagent_type: bringing } }] }]
+  lowest: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: p, subagent_type: child } }] }]
+  misnamed: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: p, subagent_type: misnamed } }] }]
+  twice: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: p, subagent_type: twice } }] }]
+  added: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: p, subagent_type: added } }] }]
+  approval: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: p, subagent_type: approval } }] }]
+  text: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: p, subagent_type: text } }] }]
+  typedChild: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: p, subagent_type: typedChild } }] }]
+---
+kind: Ai.Agent
+metadata: { name: agent }
+model: !ref model
+toolProviders: [{ provider: !ref agents }]
+subagents:
+  types:
+    collision: { subagent: { kind: Ai.Subagent, description: Reads., toolProviders: [{ provider: !ref own }] } }
+    parent:
+      subagent:
+        kind: Ai.Subagent
+        description: Has a child.
+        types: { child: { subagent: { kind: Ai.Subagent, description: Reads., toolProviders: [{ provider: !ref own }] } } }
+    bringing: { subagent: { kind: Ai.Subagent, description: Passes on., types: { bringing: { subagent: { kind: Ai.Subagent, description: Brings a tool., toolProviders: [{ provider: !ref own, prefix: own_ }], types: { child: { subagent: { kind: Ai.Subagent, description: Reads., toolProviders: [{ provider: !ref own, prefix: own_ }] } } } } } } } }
+    misnamed: { subagent: { kind: Ai.Subagent, description: Reads., tools: { include: [] }, toolProviders: [{ provider: !ref own }] }, tools: { exclude: [wirte] } }
+    twice: { subagent: { kind: Ai.Subagent, description: Reads., toolProviders: [{ provider: !ref own, prefix: a_ }, { provider: !ref own, prefix: a_ }] } }
+    added: { subagent: { kind: Ai.Subagent, description: Reads., toolProviders: [{ provider: !ref added }] } }
+    approval: { subagent: { kind: Ai.Subagent, description: Reads., toolProviders: [{ provider: !ref own, prefix: a_, approval: { include: [wipe] } }] } }
+    text: { subagent: { kind: Ai.Subagent, description: Reads., toolProviders: [{ provider: !ref own, prefix: a_ }], textTools: [{ tags: [f], tool: write, arguments: {} }] } }
+    typedChild: { subagent: { kind: Ai.Subagent, description: Reads., types: { read: { subagent: { kind: Ai.Subagent, description: Reads., parameters: { type: object } } } } } }
+---
+kind: Ai.Agent
+metadata: { name: typedAgent }
+model: !ref model
+toolProviders: [{ provider: !ref agents }]
+subagents: { types: { read: { subagent: { kind: Ai.Subagent, description: Reads., parameters: { type: object } } } } }
+---
+kind: Telo.Sequence
+metadata: { name: firstStarts }
+steps:
+  - name: collisionAttempt
+    try: [{ name: collisionRun, invoke: !ref agent, inputs: { prompt: collision } }]
+    catch: [{ name: collisionRefusal, value: !interpolate "${{ error.code }}: ${{ error.message }}" }]
+  - name: belowAttempt
+    try: [{ name: belowRun, invoke: !ref agent, inputs: { prompt: below } }]
+    catch: [{ name: belowRefusal, value: !interpolate "${{ error.code }}: ${{ error.message }}" }]
+  - name: beneathAttempt
+    try: [{ name: beneathRun, invoke: !ref agent, inputs: { prompt: beneath } }]
+    catch: [{ name: beneathRefusal, value: !interpolate "${{ error.code }}: ${{ error.message }}" }]
+  - name: misnamedAttempt
+    try: [{ name: misnamedRun, invoke: !ref agent, inputs: { prompt: misnamed } }]
+    catch: [{ name: misnamedRefusal, value: !interpolate "${{ error.code }}: ${{ error.message }}" }]
+  - name: twiceAttempt
+    try: [{ name: twiceRun, invoke: !ref agent, inputs: { prompt: twice } }]
+    catch: [{ name: twiceRefusal, value: !interpolate "${{ error.code }}: ${{ error.message }}" }]
+  - name: addedAttempt
+    try: [{ name: addedRun, invoke: !ref agent, inputs: { prompt: added } }]
+    catch: [{ name: addedRefusal, value: !interpolate "${{ error.code }}: ${{ error.message }}" }]
+  - name: approvalAttempt
+    try: [{ name: approvalRun, invoke: !ref agent, inputs: { prompt: approval } }]
+    catch: [{ name: approvalRefusal, value: !interpolate "${{ error.code }}: ${{ error.message }}" }]
+  - name: textAttempt
+    try: [{ name: textRun, invoke: !ref agent, inputs: { prompt: text } }]
+    catch: [{ name: textRefusal, value: !interpolate "${{ error.code }}: ${{ error.message }}" }]
+  - name: typedChildAttempt
+    try: [{ name: typedChildRun, invoke: !ref agent, inputs: { prompt: typedChild } }]
+    catch: [{ name: typedChildRefusal, value: !interpolate "${{ error.code }}: ${{ error.message }}" }]
+  - name: typedAttempt
+    try: [{ name: typedRun, invoke: !ref typedAgent, inputs: { prompt: collision } }]
+    catch: [{ name: typedRefusal, value: !interpolate "${{ error.code }}: ${{ error.message }}" }]
+  - name: report
+    throw: { code: REFUSED, message: !cel "[steps.collisionRefusal.result, steps.belowRefusal.result, steps.beneathRefusal.result, steps.misnamedRefusal.result, steps.twiceRefusal.result, steps.addedRefusal.result, steps.approvalRefusal.result, steps.textRefusal.result, steps.typedChildRefusal.result, steps.typedRefusal.result].join(' | ')" }

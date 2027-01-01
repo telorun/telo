@@ -195,6 +195,8 @@ messages:
   chatToolCall: "Ferramenta: {$name}"
   chatToolRunning: "Em execução…"
   chatToolFailed: "Falhou"
+  chatToolInterrupted: "Interrompido"
+  chatToolSteps: "Etapas"
   chatToolArguments: "Argumentos"
   chatToolResult: "Resultado"
   chatTaskRunning: "Em execução em segundo plano"

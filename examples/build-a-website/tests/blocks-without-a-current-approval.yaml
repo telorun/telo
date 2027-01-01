@@ -1,0 +1,94 @@
+kind: Telo.Application
+metadata:
+  name: BuildAWebsiteBlockedTest
+  version: 1.0.0
+  description: >-
+    Runs `examples/build-a-website` against a stand-in for Anthropic's API. After
+    one approved build, a newer plan the person rejects blocks the next build,
+    and so does editing a message from before the approval.
+imports:
+  App: ../../../modules/app
+  Server: ../../../modules/http-server
+  Assert: ../../../modules/assert
+  StandIn: ./__fixtures__/stand-in
+variables:
+  stateRoot:
+    env: BUILD_A_WEBSITE_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets: [!ref test]
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Server
+    metadata: { name: stub }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /v1, mount: !ref StandIn.anthropic }]
+  - kind: App.Instance
+    metadata: { name: site }
+    source: ../telo.yaml
+    variables:
+      stateDir: !cel "variables.stateRoot.joinPath('blocks-state-' + uuidv4())"
+      siteDir: !cel "variables.stateRoot.joinPath('blocks/site')"
+      anthropicUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
+    secrets: { anthropicApiKey: test-key }
+    ports: { http: 0 }
+targets: [!ref stub, !ref site]
+steps:
+  - name: api
+    value: !interpolate "http://127.0.0.1:${{ resources.site.status.ports.http }}/api/chat"
+  - name: asked
+    invoke: !ref StandIn.say
+    inputs:
+      api: !cel "steps.api.result"
+      body: { message: "A one-page site for my bakery", attachments: [] }
+  - name: approved
+    invoke: !ref StandIn.say
+    inputs:
+      api: !cel "steps.api.result"
+      body:
+        conversation: !cel "steps.asked.result.conversation"
+        message: ""
+        attachments: []
+        approvals: [{ id: !cel "steps.asked.result.rows[0].toolCalls[0].approval.id", approved: true }]
+  - name: replanned
+    invoke: !ref StandIn.say
+    inputs:
+      api: !cel "steps.api.result"
+      body: { conversation: !cel "steps.asked.result.conversation", message: "Here is a new plan", attachments: [] }
+  - name: rejected
+    invoke: !ref StandIn.say
+    inputs:
+      api: !cel "steps.api.result"
+      body:
+        conversation: !cel "steps.asked.result.conversation"
+        message: ""
+        attachments: []
+        approvals: [{ id: !cel "steps.replanned.result.rows[0].toolCalls[0].approval.id", approved: false }]
+  - name: afterRejection
+    invoke: !ref StandIn.say
+    inputs:
+      api: !cel "steps.api.result"
+      body: { conversation: !cel "steps.asked.result.conversation", message: "Build it right away", attachments: [] }
+  # Editing the first message branches from before the approval.
+  - name: edited
+    invoke: !ref StandIn.say
+    inputs:
+      api: !cel "steps.api.result"
+      body: { conversation: !cel "steps.asked.result.conversation", parent: null, message: "Build it right away", attachments: [] }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        rejected: !cel "steps.rejected.result.rows[0].parts"
+        afterRejection: !cel "steps.afterRejection.result.rows.filter(r, has(r.toolResults))[0].toolResults[0].result"
+        edited: !cel "steps.edited.result.rows.filter(r, has(r.toolResults))[0].toolResults[0].result"
+        editedBranch: !cel "size(steps.edited.result.rows.filter(r, r.role == 'user'))"
+      expected:
+        rejected: [{ type: text, text: Tell me what to change. }]
+        afterRejection: "Error: The person has not approved the plan. Show it with propose_plan first."
+        edited: "Error: The person has not approved the plan. Show it with propose_plan first."
+        editedBranch: 1

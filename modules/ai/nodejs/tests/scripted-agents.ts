@@ -49,6 +49,8 @@ export type CallPlan =
         name: string;
         id?: string;
         args?: Record<string, unknown> | ((input: ModelInvokeInput) => Record<string, unknown>);
+        /** The call is one whose arguments could not be read. */
+        argumentsError?: string;
       }>;
     }
   | { answer: string };
@@ -60,11 +62,15 @@ export interface Seen {
 
 function toolCallsOf(plan: CallPlan, input: ModelInvokeInput): ToolCall[] {
   return "tools" in plan
-    ? plan.tools.map((t) => ({
-        id: t.id ?? "",
-        name: t.name,
-        arguments: (typeof t.args === "function" ? t.args(input) : t.args) ?? {},
-      }))
+    ? plan.tools.map((t): ToolCall =>
+        t.argumentsError !== undefined
+          ? { id: t.id ?? "", name: t.name, argumentsError: t.argumentsError }
+          : {
+              id: t.id ?? "",
+              name: t.name,
+              arguments: (typeof t.args === "function" ? t.args(input) : t.args) ?? {},
+            },
+      )
     : [];
 }
 

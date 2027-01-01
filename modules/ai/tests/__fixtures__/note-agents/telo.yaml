@@ -1,0 +1,51 @@
+# A library whose subagents bring all their tools and share one provider it does not
+# export, with facts those tools and the subagents read of the caller.
+kind: Telo.Library
+metadata: { name: NoteAgents, version: 1.0.0 }
+imports: { Ai: ../../.. }
+exports: { resources: [noteKeeper, delegatingKeeper, projectKeeper, projectReader] }
+---
+kind: Ai.Tools
+metadata: { name: noteTools }
+tools:
+  - name: write_notes
+    parameters: { type: object, additionalProperties: false, required: [notes], properties: { notes: { type: array } } }
+    tool: { kind: Telo.Value, value: noted }
+  - { name: delete_note, parameters: { type: object }, tool: { kind: Telo.Value, value: deleted } }
+---
+kind: Ai.Subagent
+metadata: { name: noteKeeper }
+description: Records a decision in the project's notes.
+tools: { include: [] }
+textTools: [{ tags: [note], tool: write_notes, arguments: { notes: !cel "blocks.map(b, b.attributes.path)" } }]
+toolProviders: [{ provider: !ref noteTools }]
+---
+kind: Ai.Subagent
+metadata: { name: delegatingKeeper }
+description: Records a decision, with a helper.
+tools: { include: [run_subagent] }
+textTools: [{ tags: [note], tool: write_notes, arguments: { notes: !cel "blocks.map(b, b.attributes.path)" } }]
+toolProviders: [{ provider: !ref noteTools }]
+types: { helper: { subagent: { kind: Ai.Subagent, description: Helps. } } }
+---
+# Shares its name with a provider of the application listing its holders.
+kind: Ai.Tools
+metadata: { name: shared }
+contextType: { kind: Telo.JsonSchema, schema: { type: object, required: [project], properties: { project: { type: string } } } }
+tools:
+  - name: read_project
+    parameters: { type: object }
+    tool: { kind: Telo.Value, value: project }
+    inputs: { project: !cel "context.project" }
+---
+kind: Ai.Subagent
+metadata: { name: projectKeeper }
+description: Keeps one project.
+tools: { include: [] }
+toolProviders: [{ provider: !ref shared }]
+---
+kind: Ai.Subagent
+metadata: { name: projectReader }
+description: Reads one project.
+tools: { include: [] }
+toolProviders: [{ provider: !ref shared }]

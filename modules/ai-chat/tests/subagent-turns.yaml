@@ -5,8 +5,8 @@ metadata:
   description: |
     A turn whose agent starts a named and a general subagent stays running until
     both answered, records no task, is followed by no turn of its own and reports
-    the tokens of all three; stopping it cancels both. Its events are those of any
-    tool call, and a gated call inside a subagent asks the conversation nothing.
+    the tokens of all three; stopping it cancels both. A gated call inside a
+    subagent asks the conversation nothing.
 imports:
   Chat: ../
   Bench: { source: ./__fixtures__/task-bench, resources: { chat: !ref reader, gate: !ref gate } }
@@ -183,7 +183,7 @@ steps:
     inputs:
       actual:
         meanwhile: !cel "steps.meanwhile.result.running"
-        types: !cel "steps.finished.result.events.map(e, e.type)"
+        types: !cel "steps.finished.result.events.map(e, e.type).filter(t, !(t in ['step-usage', 'subagent-start', 'subagent-event']))"
         calls: !cel "steps.finished.result.events.filter(e, e.type == 'tool-call').map(e, [e.id, e.name])"
         named: !cel "steps.finished.result.events.filter(e, e.type == 'tool-result' && e.id == 'c1').map(e, e.result)"
         general: !cel "steps.finished.result.events.filter(e, e.type == 'tool-result' && e.id == 'c2').map(e, e.result)"
@@ -193,11 +193,11 @@ steps:
         turns: !cel "size(steps.branch.result.turns)"
       expected:
         meanwhile: true
-        types: [tool-call, tool-call, step-usage, tool-result, tool-result, text-delta, step-usage, turn-end]
+        types: [tool-call, tool-call, tool-result, tool-result, text-delta, turn-end]
         calls: [[c1, run_subagent], [c2, run_subagent]]
         named: [looked up]
         general: [summed up]
-        usage: [2, 2, 12]
+        usage: [2, 2, 2, 2, 2, 2, 12]
         listed: 0
         stored: 0
         turns: 2

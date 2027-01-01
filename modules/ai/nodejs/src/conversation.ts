@@ -54,8 +54,9 @@ export class Conversation {
 }
 
 /**
- * `messages` with the results of each assistant turn's calls directly after it,
- * in call order: a provider refuses a call whose result stands later. What
+ * `messages` with the results of each assistant turn's calls directly after it:
+ * those of its calls in call order, then those of its text calls, wherever they
+ * were recorded — a provider refuses a call whose result stands later. What
  * stood between — a notification told while a call waited for a decision, or a
  * message answering no call of the turn — follows them in its own order.
  */
@@ -64,13 +65,14 @@ export function inCallOrder(messages: readonly Message[]): Message[] {
   for (let i = 0; i < messages.length; i++) {
     const message = messages[i]!;
     ordered.push(message);
-    const calls = message.role === "assistant" ? message.toolCalls : undefined;
-    if (!calls || calls.length === 0) continue;
+    if (message.role !== "assistant") continue;
+    const calls = message.toolCalls ?? [];
     const following: Message[] = [];
     while (i + 1 < messages.length && messages[i + 1]!.role !== "assistant") following.push(messages[++i]!);
     const position = (after: Message) => {
+      if (isTextResultMessage(after)) return calls.length;
       const index = after.role === "tool" ? calls.findIndex((call) => call.id === after.toolCallId) : -1;
-      return index === -1 ? calls.length : index;
+      return index === -1 ? calls.length + 1 : index;
     };
     // `sort` is stable, so equal positions keep the order they were appended in.
     ordered.push(...following.sort((a, b) => position(a) - position(b)));

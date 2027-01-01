@@ -1,0 +1,132 @@
+# What the agents mark for the model's prompt cache: the last message of each
+# step that offers tools, on the request alone.
+kind: Telo.Application
+metadata:
+  name: AgentCacheBreakpointsTest
+  version: 1.0.0
+  description: |
+    Each step of an agent or a subagent that offers tools sends its last message
+    with `cacheBreakpoint`. The concluding call, a run without tools and the
+    recorded conversation carry none.
+imports:
+  Ai: ../
+  AiEcho: ./__fixtures__/ai-echo.yaml
+  Assert: ../../assert
+  Stream: ../../stream
+targets:
+  - !ref eachStepIsMarkedAndTheRecordIsNot
+  - !ref theStreamMarksTheSame
+  - !ref noMarkWithoutAUsableTool
+  - !ref aSubagentMarksItsOwn
+---
+kind: AiEcho.EchoToolProvider
+metadata: { name: tools }
+advertises: [work]
+---
+kind: AiEcho.EchoModel
+metadata: { name: buffered }
+replies:
+  - { text: "", toolCalls: [{ id: c1, name: work }] }
+  - { text: done }
+---
+kind: Telo.Sequence
+metadata: { name: eachStepIsMarkedAndTheRecordIsNot }
+steps:
+  - name: run
+    invoke: { kind: Ai.Agent, model: !ref buffered, toolProviders: [{ provider: !ref tools }] }
+    inputs: { prompt: go }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref buffered } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        marks: !cel "steps.asked.result.requests.map(r, r.breakpoints)"
+        messages: !cel "steps.run.result.messages"
+      expected:
+        marks: [[0], [2]]
+        messages:
+          - { role: assistant, content: "", toolCalls: [{ id: c1, name: work, arguments: {} }] }
+          - { role: tool, toolCallId: c1, content: '{"called":"work","arguments":{}}' }
+          - { role: assistant, content: done }
+---
+kind: AiEcho.EchoModelStream
+metadata: { name: streaming }
+replies:
+  - { text: "", toolCalls: [{ id: c1, name: work }] }
+  - { text: done }
+---
+kind: Telo.Sequence
+metadata: { name: theStreamMarksTheSame }
+steps:
+  - name: run
+    invoke: { kind: Ai.AgentStream, model: !ref streaming, toolProviders: [{ provider: !ref tools }] }
+    inputs: { prompt: go }
+  - name: parts
+    invoke: { kind: Stream.Collect }
+    inputs: { input: !cel "steps.run.result.output" }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref streaming } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        marks: !cel "steps.asked.result.requests.map(r, r.breakpoints)"
+        messages: !cel "steps.parts.result.items.filter(p, p.type == 'message').map(p, p.message)"
+      expected:
+        marks: [[0], [2]]
+        messages:
+          - { role: assistant, content: "", toolCalls: [{ id: c1, name: work, arguments: {} }] }
+          - { role: tool, toolCallId: c1, content: '{"called":"work","arguments":{}}' }
+          - { role: assistant, content: done }
+---
+kind: AiEcho.EchoModel
+metadata: { name: concluding }
+replies:
+  - { text: "", toolCalls: [{ id: c1, name: work }] }
+  - { text: done }
+---
+kind: AiEcho.EchoModel
+metadata: { name: toolless }
+---
+kind: Telo.Sequence
+metadata: { name: noMarkWithoutAUsableTool }
+steps:
+  - name: conclude
+    invoke:
+      kind: Ai.Agent
+      model: !ref concluding
+      maxSteps: 1
+      onMaxSteps: conclude
+      toolProviders: [{ provider: !ref tools }]
+    inputs: { prompt: go }
+  - { name: without, invoke: { kind: Ai.Agent, model: !ref toolless }, inputs: { prompt: go } }
+  - { name: concluded, invoke: { kind: AiEcho.EchoRequests, model: !ref concluding } }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref toolless } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        concluding: !cel "steps.concluded.result.requests.map(r, r.breakpoints)"
+        toolless: !cel "steps.asked.result.requests.map(r, r.breakpoints)"
+      expected:
+        concluding: [[0], []]
+        toolless: [[]]
+---
+kind: AiEcho.EchoModel
+metadata: { name: delegating }
+scripts:
+  go: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: task } }] }, { text: done }]
+  task: [{ text: "", toolCalls: [{ id: w1, name: work }] }, { text: child done }]
+---
+# A subagent's conversation opens with its system prompt, then its task.
+kind: Telo.Sequence
+metadata: { name: aSubagentMarksItsOwn }
+steps:
+  - name: run
+    invoke: { kind: Ai.Agent, model: !ref delegating, subagents: {}, toolProviders: [{ provider: !ref tools }] }
+    inputs: { prompt: go }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref delegating } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual: !cel "steps.asked.result.requests.filter(r, r.prompt == 'task').map(r, r.breakpoints)"
+      expected: [[1], [3]]

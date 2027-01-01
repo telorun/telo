@@ -1,0 +1,91 @@
+kind: Telo.Application
+metadata:
+  name: BuildAWebsiteLiveTest
+  version: 1.0.0
+  description: >-
+    Runs `examples/build-a-website` against the real model: asked for a page, the
+    coordinator shows its plan, and once it is approved a builder writes
+    `index.html`, its steps kept with the conversation. Needs
+    `ANTHROPIC_API_KEY` and the network, so only the live suite runs it.
+imports:
+  App: ../../../../modules/app
+  HttpClient: ../../../../modules/http-client
+  Assert: ../../../../modules/assert
+  Fs: ../../../../modules/fs
+variables:
+  stateRoot:
+    env: BUILD_A_WEBSITE_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+secrets: { anthropicApiKey: { env: ANTHROPIC_API_KEY, type: string } }
+targets: [!ref test]
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - { name: id, value: !cel "uuidv4()" }
+  - name: run
+    invoke: !ref live
+    inputs: { run: !cel "steps.id.result" }
+---
+kind: Telo.Sequence
+metadata: { name: live }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [run], properties: { run: { type: string } } }
+with:
+  - kind: App.Instance
+    metadata: { name: site }
+    source: ../../telo.yaml
+    variables:
+      stateDir: !cel "variables.stateRoot.joinPath('live-state-' + inputs.run)"
+      siteDir: !cel "variables.stateRoot.joinPath('live-site-' + inputs.run)"
+    secrets: { anthropicApiKey: !cel "secrets.anthropicApiKey" }
+    ports: { http: 0 }
+  - kind: Fs.File
+    metadata: { name: page }
+    cwd: !cel "variables.stateRoot.joinPath('live-site-' + inputs.run)"
+targets: [!ref site]
+steps:
+  - name: api
+    value: !interpolate "http://127.0.0.1:${{ resources.site.status.ports.http }}/api/chat"
+  - name: asked
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs:
+      url: !interpolate "${{ steps.api.result }}/turns"
+      headers: { content-type: application/json }
+      body: { message: "A one-page site for my bakery called Crumb, on index.html. Keep it short.", attachments: [] }
+  - name: planned
+    invoke: { kind: HttpClient.Request, timeout: 150000 }
+    inputs: { url: !interpolate "${{ steps.api.result }}/turns/${{ steps.asked.result.body.turn }}/events", responseType: text }
+  - name: plan
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "${{ steps.api.result }}/conversations/${{ steps.asked.result.body.conversation }}/entries" }
+  - name: approved
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs:
+      url: !interpolate "${{ steps.api.result }}/turns"
+      headers: { content-type: application/json }
+      body:
+        conversation: !cel "steps.asked.result.body.conversation"
+        message: ""
+        attachments: []
+        approvals: [{ id: !cel "steps.plan.result.body.rows.filter(r, has(r.toolCalls)).map(r, r.toolCalls.filter(c, has(c.approval))).filter(calls, size(calls) > 0)[0][0].approval.id", approved: true }]
+  - name: built
+    invoke: { kind: HttpClient.Request, timeout: 600000 }
+    inputs: { url: !interpolate "${{ steps.api.result }}/turns/${{ steps.approved.result.body.turn }}/events", responseType: text }
+  - name: entries
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "${{ steps.api.result }}/conversations/${{ steps.asked.result.body.conversation }}/entries?limit=100" }
+  - name: page
+    invoke: !ref page
+    inputs: { path: index.html }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        worked: !cel "steps.entries.result.body.rows.exists(r, has(r.toolCalls) && r.toolCalls.exists(c, c.name == 'build_page' && has(c.subagentRun)))"
+        written: !cel "steps.page.result.content.contains('Crumb')"
+        ended: !cel "steps.built.result.body.contains('\"reason\":\"stop\"')"
+      expected: { worked: true, written: true, ended: true }

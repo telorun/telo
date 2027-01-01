@@ -1,0 +1,419 @@
+kind: Telo.Application
+metadata:
+  name: AiChatSubagentWork
+  version: 1.0.0
+  description: |
+    What subagents do, in a chat: live as subagent events and afterwards as each
+    run's stored steps, a picture a tool answered and the outcome of a background
+    tool among them, two runs with equal call ids and a run inside a run kept
+    apart, every model call a step-usage that adds up to the turn's, the prompt of
+    a run neither sent nor stored, and with the work hidden none of it, over HTTP
+    included.
+imports:
+  Chat: ../
+  Bench: { source: ./__fixtures__/task-bench, resources: { chat: !ref shown, gate: !ref gate } }
+  Ai: ../../ai
+  AiEcho: ../../ai/tests/__fixtures__/ai-echo.yaml
+  AiConversationSql: ../../ai-conversation-sql
+  RecordStream: ../../record-stream
+  RecordStreamSql: ../../record-stream-sql
+  Rendezvous: ../../rendezvous
+  BlobFs: ../../blob-fs
+  MediaType: ../../media-type
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Stream: ../../stream
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  Assert: ../../assert
+variables:
+  scratchDir:
+    env: AI_CHAT_SUBAGENT_WORK_FIXTURES
+    type: string
+    x-telo-type: Telo.HostPath
+    default: .telo/ai-chat-tests
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets: [!ref test]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: AiConversationSql.Store
+metadata: { name: store }
+connection: !ref db
+---
+kind: RecordStream.Journal
+metadata: { name: journal }
+store: { kind: RecordStreamSql.JournalStore, connection: !ref db, pollInterval: 50ms }
+markerRetention: 1h
+---
+kind: BlobFs.Store
+metadata: { name: blobs }
+root: !cel "variables.scratchDir.joinPath('scratch-subagent-work')"
+---
+kind: Rendezvous.MemoryPoint
+metadata: { name: gate }
+payloadType: { kind: Telo.JsonSchema, schema: { type: string } }
+---
+kind: Telo.Sequence
+metadata: { name: broken }
+steps:
+  - { name: refuse, throw: { code: ERR_BROKEN, message: the disk is full. } }
+---
+kind: Ai.Tools
+metadata: { name: tools }
+tools:
+  - name: lookup
+    tool: { kind: Telo.Value, value: found }
+    parameters: { type: object, additionalProperties: false, properties: {} }
+  - name: broken
+    tool: !ref broken
+    parameters: { type: object, additionalProperties: false, properties: {} }
+  - name: save
+    tool: { kind: Telo.Value, value: saved }
+    approval: true
+    parameters: { type: object, additionalProperties: false, properties: {} }
+  - name: picture
+    tool:
+      kind: Telo.Value
+      value: { type: image, mediaType: image/png, data: !include-bytes __fixtures__/dot.png }
+    parameters: { type: object, additionalProperties: false, properties: {} }
+  - name: report
+    tool: { kind: Telo.Value, value: { summary: written, files: [a.html] } }
+    result: !cel "result.summary"
+    parameters: { type: object, additionalProperties: false, properties: {} }
+---
+# One model answers every agent, each by its first user message.
+kind: AiEcho.EchoModelStream
+metadata: { name: model }
+accepts: [{ type: image, mediaTypes: [image/png] }]
+usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 }
+scripts:
+  go:
+    - text: ""
+      toolCalls:
+        - { id: c1, name: run_subagent, arguments: { prompt: deeper, subagent_type: researcher } }
+        - { id: c2, name: run_subagent, arguments: { prompt: sum up } }
+        - { id: c3, name: report }
+    - { text: done }
+  dig sesame deeper:
+    - text: ""
+      toolCalls: [{ id: k1, name: lookup }, { id: k2, name: broken }, { id: k3, name: save }]
+    - { text: "", toolCalls: [{ id: k4, name: run_subagent, arguments: { prompt: check it, subagent_type: checker } }] }
+    - { text: researched }
+  check it: [{ text: "", toolCalls: [{ id: k1, name: lookup }] }, { text: checked }]
+  sum up: [{ text: "", toolCalls: [{ id: k1, name: lookup }, { id: k5, name: picture }] }, { text: summed up }]
+  later: [{ text: "", toolCalls: [{ id: c5, name: run_subagent, arguments: { prompt: wait for it } }] }, { text: done }]
+  wait for it:
+    - { text: "", toolCalls: [{ id: b1, name: slow, arguments: { run_in_background: true } }] }
+    - { text: waiting }
+  stop: [{ text: "", toolCalls: [{ id: c4, name: run_subagent, arguments: { prompt: hold on } }] }]
+  hold on: [{ text: "", toolCalls: [{ id: h1, name: hold, arguments: { key: stopped } }] }]
+---
+kind: Ai.Tools
+metadata: { name: holding }
+tools:
+  - name: hold
+    tool: { kind: Rendezvous.Await, point: !ref gate, timeout: 60s }
+    parameters: { type: object, additionalProperties: false, required: [key], properties: { key: { type: string } } }
+  - name: slow
+    tool: { kind: Telo.Value, value: late }
+    parameters: { type: object, additionalProperties: false, properties: {} }
+---
+kind: Ai.AgentStream
+metadata: { name: agent }
+model: !ref model
+toolProviders: [{ provider: !ref tools }, { provider: !ref holding, background: { include: [slow] } }]
+subagents:
+  types:
+    researcher:
+      subagent:
+        kind: Ai.Subagent
+        description: Looks a topic up.
+        contextType:
+          kind: Telo.JsonSchema
+          schema: { type: object, required: [code], properties: { code: { type: string } } }
+        prompt: !interpolate "dig ${{ context.code }} ${{ arguments.prompt }}"
+        types: { checker: { subagent: { kind: Ai.Subagent, description: Checks a finding. } } }
+---
+kind: Chat.Conversation
+metadata: { name: shown }
+agent: !ref agent
+inputs: { context: { code: sesame } }
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+# The same conversations, their subagents' work hidden.
+kind: Chat.Conversation
+metadata: { name: hidden }
+agent: !ref agent
+inputs: { context: { code: sesame } }
+showSubagentWork: false
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+# The steps of one run, oldest first: what each entry holds.
+kind: Telo.Sequence
+metadata: { name: steps }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [conversation, run], properties: { conversation: { type: string }, run: { type: string } } }
+steps:
+  - name: page
+    invoke: { kind: Chat.SubagentEntries, conversation: !ref shown }
+    inputs: { conversation: !cel "inputs.conversation", id: !cel "inputs.run", owner: null }
+outputs:
+  # A reply's results land as their calls finish, so they are compared by id.
+  calls: !cel "reverse(steps.page.result.rows).filter(r, has(r.toolCalls)).map(r, r.toolCalls.map(c, c.id))"
+  results: !cel >-
+    sort(flatten(reverse(steps.page.result.rows).filter(r, has(r.toolResults))
+      .map(r, r.toolResults.map(t, t.id + '=' + (type(t.result) == list ? t.result[0].url : string(t.result)) + (has(t.isError) ? ' !' : '')))))
+  text: !cel "flatten(reverse(steps.page.result.rows).map(r, r.parts.map(p, p.text)))"
+  roles: !cel "distinct(steps.page.result.rows.map(r, r.role))"
+  nested: !cel "flatten(steps.page.result.rows.filter(r, has(r.toolCalls)).map(r, r.toolCalls.filter(c, has(c.subagentRun)).map(c, c.subagentRun)))"
+---
+kind: Telo.Sequence
+metadata: { name: work }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts:
+      - { path: /shown, mount: { kind: Chat.Api, conversation: !ref shown } }
+      - { path: /hidden, mount: { kind: Chat.Api, conversation: !ref hidden } }
+targets: [!ref server]
+steps:
+  - name: asked
+    invoke: { kind: Chat.StartTurn, conversation: !ref shown }
+    inputs: { owner: null, message: go, attachments: [] }
+  - { name: finished, invoke: !ref Bench.finished, inputs: { turn: !cel "steps.asked.result.turn" } }
+  - { name: branch, invoke: !ref Bench.branch, inputs: { conversation: !cel "steps.asked.result.conversation" } }
+  - name: runs
+    value: !cel "steps.finished.result.events.filter(e, e.type == 'subagent-start').map(e, e.subagentRun)"
+  - name: researcher
+    value: !cel "steps.runs.result.filter(r, r.name == 'researcher')[0]"
+  - name: checker
+    value: !cel "steps.runs.result.filter(r, r.name == 'checker')[0]"
+  - name: general
+    value: !cel "steps.runs.result.filter(r, r.name != 'researcher' && r.name != 'checker')[0]"
+  - name: live
+    value: !cel >-
+      steps.runs.result.map(run, {
+        'name': run.name,
+        'calls': steps.finished.result.events.filter(e, e.type == 'subagent-event' && e.subagentRunId == run.id && e.event.type == 'tool-call').map(e, e.event.id),
+        'results': sort(steps.finished.result.events.filter(e, e.type == 'subagent-event' && e.subagentRunId == run.id && e.event.type == 'tool-result')
+          .map(e, e.event.id + '=' + (type(e.event.result) == list ? e.event.result[0].url : string(e.event.result)) + (has(e.event.isError) ? ' !' : '')))
+      })
+  - { name: researched, invoke: !ref steps, inputs: { conversation: !cel "steps.asked.result.conversation", run: !cel "steps.researcher.result.id" } }
+  - { name: checked, invoke: !ref steps, inputs: { conversation: !cel "steps.asked.result.conversation", run: !cel "steps.checker.result.id" } }
+  - { name: summed, invoke: !ref steps, inputs: { conversation: !cel "steps.asked.result.conversation", run: !cel "steps.general.result.id" } }
+  # A picture a run's tool answered is kept as a file of the conversation.
+  - name: picture
+    value: !cel "steps.summed.result.results.filter(r, r.startsWith('k5='))[0].substring(3)"
+  # What a run was asked holds the caller's facts, so it is kept nowhere.
+  - name: prompts
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs:
+      sql: !sql "SELECT count(*) AS n FROM ai_conversation_subagent_entries WHERE message LIKE '%dig sesame%'"
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        general: !cel "steps.general.result.toolCallId"
+        parents: !cel "[has(steps.researcher.result.parentId), has(steps.general.result.parentId), steps.checker.result.parentId == steps.researcher.result.id]"
+        live: !cel "steps.live.result.map(r, r.name == steps.general.result.name ? merge(r, {'name': 'general'}) : r)"
+        stored:
+          researcher: { calls: !cel "steps.researched.result.calls", results: !cel "steps.researched.result.results", text: !cel "steps.researched.result.text", roles: !cel "steps.researched.result.roles" }
+          checker: { results: !cel "steps.checked.result.results", text: !cel "steps.checked.result.text" }
+          general: { results: !cel "steps.summed.result.results", text: !cel "steps.summed.result.text" }
+        nested: !cel "steps.researched.result.nested.map(r, [r.id == steps.checker.result.id, r.parentId == steps.researcher.result.id, r.toolCallId == 'k4'])"
+        onEntries: !cel >-
+          flatten(steps.branch.result.rows.filter(r, has(r.toolCalls)).map(r, r.toolCalls.map(c,
+            c.id + (has(c.subagentRun) ? '=' + (c.subagentRun.id == steps.researcher.result.id ? 'researcher' : c.subagentRun.id == steps.general.result.id ? 'general' : '?') : ''))))
+        # The call's result is what its mapping gave the model, live and stored.
+        mapped:
+          - !cel "steps.finished.result.events.filter(e, e.type == 'tool-result' && e.id == 'c3')[0].result"
+          - !cel "flatten(steps.branch.result.rows.filter(r, has(r.toolResults)).map(r, r.toolResults.filter(t, t.id == 'c3').map(t, t.result)))[0]"
+        usage: !cel >-
+          [size(steps.finished.result.events.filter(e, e.type == 'step-usage')),
+           sum(steps.finished.result.events.filter(e, e.type == 'step-usage').map(e, int(e.usage.totalTokens))),
+           int(steps.finished.result.events.filter(e, e.type == 'turn-end')[0].usage.totalTokens)]
+        picture: !cel "steps.picture.result.startsWith('conversations/' + steps.asked.result.conversation + '/attachments/att_')"
+        prompts: !cel "[json(steps.finished.result.events).contains('dig sesame'), steps.prompts.result.rows[0].n > 0]"
+      expected:
+        general: c2
+        parents: [false, false, true]
+        live: !cel >-
+          steps.runs.result.map(run, run.name == 'researcher'
+            ? {'name': 'researcher', 'calls': ['k1', 'k2', 'k3', 'k4'],
+               'results': ['k1=found', 'k2=Error: the disk is full. !', "k3=Denied: the call to \"save\" was not approved and did not run. Reason: it needs a person's approval, which a subagent cannot ask for. Go on without it, and say in your answer that this call did not run and what it should have contained.", 'k4=checked']}
+            : run.name == 'checker'
+              ? {'name': 'checker', 'calls': ['k1'], 'results': ['k1=found']}
+              : {'name': 'general', 'calls': ['k1', 'k5'], 'results': ['k1=found', 'k5=' + steps.picture.result]})
+        stored:
+          researcher:
+            calls: [[k1, k2, k3], [k4]]
+            results: ["k1=found", "k2=Error: the disk is full. !", "k3=Denied: the call to \"save\" was not approved and did not run. Reason: it needs a person's approval, which a subagent cannot ask for. Go on without it, and say in your answer that this call did not run and what it should have contained.", "k4=checked"]
+            text: [researched]
+            roles: [assistant]
+          checker: { results: [k1=found], text: [checked] }
+          general: { results: !cel "['k1=found', 'k5=' + steps.picture.result]", text: [summed up] }
+        nested: [[true, true, true]]
+        onEntries: [c1=researcher, c2=general, c3]
+        mapped: [written, written]
+        usage: [9, 18, 18]
+        prompts: [false, false]
+        picture: true
+  - name: kept
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/shown/${{ steps.picture.result }}", responseType: text }
+  # Hidden: an earlier run is not there, and a new turn leaves none behind.
+  - name: hiddenBefore
+    invoke: { kind: Chat.ConversationEntries, conversation: !ref hidden }
+    inputs: { owner: null, id: !cel "steps.asked.result.conversation" }
+  # A turn journaled while the work was shown is read without it, positions kept.
+  - name: shownRead
+    invoke: { kind: Chat.TurnEvents, conversation: !ref shown }
+    inputs: { turn: !cel "steps.asked.result.turn" }
+  - { name: shownFrames, invoke: { kind: Stream.Collect }, inputs: { input: !cel "steps.shownRead.result.output" } }
+  - name: hiddenRead
+    invoke: { kind: Chat.TurnEvents, conversation: !ref hidden }
+    inputs: { turn: !cel "steps.asked.result.turn" }
+  - { name: hiddenFrames, invoke: { kind: Stream.Collect }, inputs: { input: !cel "steps.hiddenRead.result.output" } }
+  - name: checkReplay
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        events: !cel "size(steps.hiddenFrames.result.items.filter(f, f.event.type.startsWith('subagent')))"
+        usage: !cel "size(steps.hiddenFrames.result.items.filter(f, f.event.type == 'step-usage'))"
+        positions: !cel >-
+          steps.hiddenFrames.result.items.map(f, f.id)
+            == steps.shownFrames.result.items.filter(f, !f.event.type.startsWith('subagent')).map(f, f.id)
+      expected: { events: 0, usage: 9, positions: true }
+  - name: secret
+    invoke: { kind: Chat.StartTurn, conversation: !ref hidden }
+    inputs: { owner: null, message: go, attachments: [] }
+  - { name: secretFinished, invoke: !ref Bench.finished, inputs: { turn: !cel "steps.secret.result.turn" } }
+  - name: rows
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT count(*) AS n FROM ai_conversation_subagent_runs WHERE conversation_id = ${{ steps.secret.result.conversation }}" }
+  - name: base
+    value: !interpolate "http://127.0.0.1:${{ ports.http }}"
+  - name: route
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "${{ steps.base.result }}/shown/conversations/${{ steps.asked.result.conversation }}/subagent-runs/${{ steps.researcher.result.id }}/entries?limit=2" }
+  - name: hiddenRoute
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "${{ steps.base.result }}/hidden/conversations/${{ steps.asked.result.conversation }}/subagent-runs/${{ steps.researcher.result.id }}/entries" }
+  # Another conversation's run is not this one's.
+  - name: elsewhere
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "${{ steps.base.result }}/shown/conversations/${{ steps.secret.result.conversation }}/subagent-runs/${{ steps.researcher.result.id }}/entries" }
+  - name: othersRun
+    try:
+      - name: read
+        invoke: { kind: Chat.SubagentEntries, conversation: !ref shown }
+        inputs: { conversation: !cel "steps.asked.result.conversation", id: !cel "steps.researcher.result.id", owner: { issuer: acme, subject: eve } }
+      - { name: code, value: read }
+    catch:
+      - { name: code, value: !cel "error.code" }
+  - name: checkHidden
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        events: !cel "distinct(steps.secretFinished.result.events.map(e, e.type).filter(t, t.startsWith('subagent')))"
+        usage: !cel "size(steps.secretFinished.result.events.filter(e, e.type == 'step-usage'))"
+        rows: !cel "steps.rows.result.rows[0].n"
+        carried: !cel "size(flatten(steps.hiddenBefore.result.rows.filter(r, has(r.toolCalls)).map(r, r.toolCalls.filter(c, has(c.subagentRun)))))"
+        route: !cel "[steps.route.result.status, size(steps.route.result.body.rows), steps.route.result.body.total]"
+        hiddenRoute: !cel "[steps.hiddenRoute.result.status, steps.hiddenRoute.result.body.code, steps.hiddenRoute.result.body.detail]"
+        elsewhere: !cel "[steps.elsewhere.result.status, steps.elsewhere.result.body.code]"
+        others: !cel "steps.code.result"
+      expected:
+        events: []
+        usage: 9
+        rows: 0
+        carried: 0
+        route: [200, 2, 7]
+        hiddenRoute: [404, ERR_CONVERSATION_SUBAGENT_RUN_NOT_FOUND, The conversation has no subagent run with this id.]
+        elsewhere: [404, ERR_CONVERSATION_SUBAGENT_RUN_NOT_FOUND]
+        others: ERR_CONVERSATION_SUBAGENT_RUN_NOT_FOUND
+  - name: deleted
+    invoke: { kind: Chat.DeleteConversation, conversation: !ref shown }
+    inputs: { owner: null, id: !cel "steps.asked.result.conversation" }
+  - name: left
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT (SELECT count(*) FROM ai_conversation_subagent_runs) + (SELECT count(*) FROM ai_conversation_subagent_entries) AS n" }
+  - name: gone
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/shown/${{ steps.picture.result }}" }
+  - name: checkDeleted
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "[steps.left.result.rows[0].n, steps.kept.result.status, steps.gone.result.status]"
+      expected: [0, 200, 404]
+  # A background tool a run inherits answers its call twice: its start, then its end.
+  - name: later
+    invoke: { kind: Chat.StartTurn, conversation: !ref shown }
+    inputs: { owner: null, message: later, attachments: [] }
+  - { name: laterFinished, invoke: !ref Bench.finished, inputs: { turn: !cel "steps.later.result.turn" } }
+  - name: waiter
+    value: !cel "steps.laterFinished.result.events.filter(e, e.type == 'subagent-start')[0].subagentRun.id"
+  - { name: waited, invoke: !ref steps, inputs: { conversation: !cel "steps.later.result.conversation", run: !cel "steps.waiter.result" } }
+  - name: checkLater
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        live: !cel "steps.laterFinished.result.events.filter(e, e.type == 'subagent-event' && e.event.type == 'tool-result').map(e, string(e.event.result).startsWith('{') ? 'started' : string(e.event.result))"
+        stored: !cel "steps.waited.result.results.map(r, r.startsWith('b1={') ? 'b1=started' : r)"
+      expected: { live: [started, late], stored: [b1=late, b1=started] }
+
+---
+# A turn stopped while a run's tool works keeps the steps already committed.
+kind: Telo.Sequence
+metadata: { name: stopped }
+steps:
+  - name: asked
+    invoke: { kind: Chat.StartTurn, conversation: !ref shown }
+    inputs: { owner: null, message: stop, attachments: [] }
+  # Nothing else signals that the run's call is stored.
+  - name: stored
+    retry: { attempts: 500, initialDelay: 20ms, factor: 1, jitter: none }
+    invoke:
+      kind: Telo.Sequence
+      inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false, required: [conversation], properties: { conversation: { type: string } } } }
+      steps:
+        - name: counted
+          invoke: { kind: Sql.Query, connection: !ref db }
+          inputs: { sql: !sql "SELECT count(*) AS n FROM ai_conversation_subagent_entries WHERE conversation_id = ${{ inputs.conversation }}" }
+        - name: some
+          invoke: { kind: Assert.Equals }
+          inputs: { actual: !cel "steps.counted.result.rows[0].n > 0", expected: true }
+    inputs: { conversation: !cel "steps.asked.result.conversation" }
+  - name: cancel
+    invoke: { kind: Chat.CancelTurn, conversation: !ref shown }
+    inputs: { turn: !cel "steps.asked.result.turn" }
+  - { name: finished, invoke: !ref Bench.finished, inputs: { turn: !cel "steps.asked.result.turn" } }
+  - name: run
+    value: !cel "steps.finished.result.events.filter(e, e.type == 'subagent-start')[0].subagentRun.id"
+  - { name: kept, invoke: !ref steps, inputs: { conversation: !cel "steps.asked.result.conversation", run: !cel "steps.run.result" } }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        calls: !cel "steps.kept.result.calls"
+        results: !cel "steps.kept.result.results"
+      expected:
+        calls: [[h1]]
+        results: []
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - { name: work, invoke: !ref work }
+  - { name: stopped, invoke: !ref stopped }

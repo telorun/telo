@@ -930,7 +930,13 @@ export type {
   NamedContractShape,
   ValueSchemaFromProblem,
 } from "./validate-value-schema-location.js";
-export { resolveContractValueSchemas, synthesisOf, valueSchemaSlots } from "./value-schema-slot.js";
+export {
+  askedForSentence,
+  placesAskingFor,
+  resolveContractValueSchemas,
+  synthesisOf,
+  valueSchemaSlots,
+} from "./value-schema-slot.js";
 export type { ValueSchemaHost } from "./value-schema-slot.js";
 export {
   PROPERTY_NAME_OF,

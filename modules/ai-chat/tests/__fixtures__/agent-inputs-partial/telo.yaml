@@ -1,0 +1,40 @@
+kind: Telo.Application
+metadata: { name: AgentInputsPartial, version: 1.0.0 }
+imports:
+  Chat: ../../../
+  Ai: ../../../../ai
+  AiEcho: ../../../../ai/tests/__fixtures__/ai-echo.yaml
+  AiConversationSql: ../../../../ai-conversation-sql
+  RecordStream: ../../../../record-stream
+  RecordStreamSql: ../../../../record-stream-sql
+  BlobFs: ../../../../blob-fs
+  MediaType: ../../../../media-type
+  SQLite: ../../../../sqlite
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Chat.Conversation
+metadata: { name: chat }
+agent:
+  kind: Ai.AgentStream
+  model: { kind: AiEcho.EchoModelStream, accepts: [] }
+  toolProviders:
+    - provider:
+        kind: Ai.Tools
+        contextType:
+          kind: Telo.JsonSchema
+          schema: { type: object, required: [code, account], properties: { code: { type: string }, account: { type: string } } }
+        tools:
+          - name: noted
+            tool: { kind: Telo.Value, value: noted }
+            parameters: { type: object }
+inputs: { context: { code: sesame } }
+store: { kind: AiConversationSql.Store, connection: !ref db }
+journal:
+  kind: RecordStream.Journal
+  store: { kind: RecordStreamSql.JournalStore, connection: !ref db }
+  markerRetention: 1h
+blobs: { kind: BlobFs.Store, root: /tmp/telo-agent-inputs }
+detector: { kind: MediaType.Detector }

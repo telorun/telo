@@ -23,6 +23,7 @@ import {
   type ValueComparison,
 } from "./schema-comparison.js";
 import { valueTypeRefusalCode } from "./schema-error-report.js";
+import { askedForSentence, placesAskingFor } from "./value-schema-slot.js";
 import { plainChainOf } from "@telorun/templating";
 import { isLiveSlot } from "@telorun/sdk";
 import { isGeneratedDeclaration } from "./generated-name.js";
@@ -45,6 +46,9 @@ export interface StepInputIssue {
   code?: string;
   /** Why the validation could not finish, with `code` `SCHEMA_NESTING_EXCEEDED`. */
   unfinished?: ValidationUnfinished;
+  /** For a missing member a type the target names asks for, where: a sentence
+   *  that follows the finding's. */
+  askedFor?: string;
   /** Set when no argument map is written: the default it was judged as, and
    *  where the map would be written. `path` is then the reference. */
   omitted?: { inputsPath: string; default: Record<string, any> };
@@ -313,10 +317,15 @@ export function checkCallSite(
             filled,
           );
           const code = valueTypeRefusalCode(issue);
+          const askedFor =
+            issue.missingProperty !== undefined && issue.pointer !== undefined
+              ? askedForSentence(issue.missingProperty, placesAskingFor(contract.schema, issue.pointer, ask.shape), targetLabel)
+              : undefined;
           out.push({
             path: anchor && !omitted ? `${site.path}.${anchor}` : site.path,
             targetLabel,
             message: issue.message,
+            ...(askedFor ? { askedFor } : {}),
             ...(code ? { code } : {}),
             ...(omitted ? { omitted } : {}),
           });

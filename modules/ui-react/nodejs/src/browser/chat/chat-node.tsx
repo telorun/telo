@@ -11,7 +11,7 @@ import { RendererContext, RootsContext } from "../renderer-context.js";
 import { useSay, type WireText } from "../texts.js";
 import { errorSpec, type ErrorSpec } from "../ui-error.js";
 import { ButtonsContext, ChatButton, type ChatButtons } from "./chat-buttons.js";
-import { entryAttachments, entryBlocks, entryNotifications, liveSegments, messageText, messageUsage, toolResultsById, transcriptMarkdown, transcriptMessages, type Block, type LiveSegment, type SentFile, type TaskNotification } from "./chat-blocks.js";
+import { entryAttachments, entryBlocks, entryNotifications, liveSegments, messageText, messageUsage, transcriptMarkdown, transcriptMessages, callResults, type Block, type LiveSegment, type SentFile, type TaskNotification } from "./chat-blocks.js";
 import { AnnounceContext, BlockList, CopyButton, ShowContext, UsageLine, type ChatShow } from "./chat-blocks-view.js";
 import { Composer, type Starter } from "./chat-composer.js";
 import { EditForm } from "./chat-edit-form.js";
@@ -23,6 +23,7 @@ import { ChatApi, type ChatSpec, type Entry, type TurnEndReason } from "./chat-p
 import { useLatestConversation } from "./chat-latest.js";
 import { ChatMediaViewer } from "./chat-media.js";
 import { useChatSession } from "./chat-session.js";
+import { SubagentRunsContext, readRunSteps, type SubagentRuns } from "./chat-subagent-steps.js";
 import { useChangesInSight, useReturned, useSight } from "../sight.js";
 import { TASK_NOTIFICATION_TEXTS } from "./chat-tasks.js";
 import { RunningTasks, TaskNotifications } from "./chat-tasks-view.js";
@@ -90,8 +91,8 @@ function MessageView({
   api: ChatApi;
   offer: ChatSpec["attachments"];
   message: Entry[];
-  /** The tool results of every loaded entry, since a reply stores each result in an entry of its own. */
-  results: ReadonlyMap<string, NonNullable<Entry["toolResults"]>[number]>;
+  /** What each call of the loaded entries was answered with, since a reply stores each result in an entry of its own. */
+  results: ReturnType<typeof callResults>;
   /** The entry before the message. */
   previous: Entry | undefined;
   /** The message a reply answers, where the end of a task stands between them. */
@@ -292,7 +293,16 @@ export function ChatNode({ node, embedded = false }: { node: ChatNodeSpec; embed
   const entryState = useMemo(() => new Map<string, unknown>(), [session.conversation]);
   const loadingEarlier = session.loadingEarlier;
   const messages = useMemo(() => transcriptMessages(entries), [entries]);
-  const results = useMemo(() => toolResultsById(entries), [entries]);
+  const results = useMemo(() => callResults(entries), [entries]);
+  const runs = useMemo<SubagentRuns>(
+    () => ({
+      live: live?.runs,
+      turnRunning: running,
+      // A run is named only by an entry of a conversation that is open.
+      read: (run, signal) => readRunSteps(api, session.shown() as string, run, signal),
+    }),
+    [api, live?.runs, running],
+  );
   const rows = useMemo<RowKey[]>(() => [...(loadingEarlier ? [EARLIER] : []), ...messages.map((each) => each[0].id)], [messages, loadingEarlier]);
   const keep = useMemo(() => new Set<RowKey>([...editing, ...(focused === undefined ? [] : [focused])]), [editing, focused]);
   const transcriptWindow = useTranscriptWindow({
@@ -442,6 +452,7 @@ export function ChatNode({ node, embedded = false }: { node: ChatNodeSpec; embed
       <ButtonsContext.Provider value={node.buttons}>
       <BasePathContext.Provider value={node.basePath}>
       <ViewerContext.Provider value={setViewing}>
+      <SubagentRunsContext.Provider value={runs}>
       <section ref={anchorRef(node)} data-telo-part="chat" data-size={step} data-state={state} data-embedded={embedded ? "true" : undefined} data-fill={fillAttribute(node)} data-style={styleAttribute(node.style)}>
         <div data-telo-part="chat-main">
           {node.header.length > 0 && (
@@ -624,6 +635,7 @@ export function ChatNode({ node, embedded = false }: { node: ChatNodeSpec; embed
           />
         </div>
       </section>
+      </SubagentRunsContext.Provider>
       {viewedAt >= 0 && <ChatMediaViewer items={pictures} index={viewedAt} onIndex={(next) => setViewing(pictures[next].id)} onClose={() => setViewing(undefined)} />}
       </ViewerContext.Provider>
       </BasePathContext.Provider>

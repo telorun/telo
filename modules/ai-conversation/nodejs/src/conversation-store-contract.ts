@@ -91,8 +91,26 @@ export interface TaskRecord {
   readonly endedAt: CelTimestamp | null;
 }
 
-/** An entry as a branch page reads it: its approvals and tasks folded in. */
-export interface EntryRow extends StoredEntry {
+/** A subagent's run as the store records it — `AiConversation.SubagentRun`. */
+export interface SubagentRun {
+  readonly id: string;
+  /** The name the subagent is listed under. */
+  readonly name: string;
+  /** The call that started the run, in the entry it was appended under. */
+  readonly toolCallId: string;
+  /** The run that made that call; absent when an entry of the transcript holds it. */
+  readonly parentId?: string;
+}
+
+/** An entry of a run. `parent` is the run's previous entry, `depth` its place in
+ *  the run, and it has no sibling. */
+export interface SubagentEntryRow extends StoredEntry {
+  /** The runs its tool calls started. */
+  readonly subagentRuns: readonly SubagentRun[];
+}
+
+/** An entry as a branch page reads it: its approvals, tasks and runs folded in. */
+export interface EntryRow extends SubagentEntryRow {
   readonly approvals: readonly ApprovalRecord[];
   /** The tasks its tool calls started. */
   readonly tasks: readonly TaskRecord[];
@@ -172,6 +190,29 @@ export interface AppendRequest {
   readonly notifiedTasks: readonly string[];
 }
 
+export interface AppendSubagentEntryRequest {
+  readonly conversation: string;
+  /** The new entry's id. */
+  readonly id: string;
+  /** Must be the header's current turn. */
+  readonly turn: string;
+  /** Recorded with its first entry. */
+  readonly run: SubagentRun;
+  /** The entry holding `run.toolCallId`: of the transcript, or of the run `run.parentId`. */
+  readonly entry: string;
+  readonly message: unknown;
+  /** Attachments bound to the conversation with the entry, as `AppendRequest.attachments`. */
+  readonly attachments: readonly string[];
+}
+
+export interface SubagentEntriesRequest {
+  readonly conversation: string;
+  /** The run's id. */
+  readonly id: string;
+  readonly limit: number;
+  readonly cursor?: string;
+}
+
 export interface UpdateRequest {
   readonly conversation: string;
   readonly version: number;
@@ -247,6 +288,9 @@ export interface ConversationStore {
   entries(request: EntriesRequest, ctx?: InvokeContext): Promise<Page<EntryRow>>;
   append(request: AppendRequest, ctx?: InvokeContext): Promise<StoredEntry>;
   recordApproval(request: RecordApprovalRequest, ctx?: InvokeContext): Promise<ApprovalRecord>;
+  appendSubagentEntry(request: AppendSubagentEntryRequest, ctx?: InvokeContext): Promise<SubagentEntryRow>;
+  /** A run's entries, newest first. */
+  subagentEntries(request: SubagentEntriesRequest, ctx?: InvokeContext): Promise<Page<SubagentEntryRow>>;
   createTask(request: CreateTaskRequest, ctx?: InvokeContext): Promise<TaskRecord>;
   /** Ends a running task; a task that has ended is answered unchanged. */
   settleTask(request: SettleTaskRequest, ctx?: InvokeContext): Promise<TaskRecord>;
@@ -272,6 +316,8 @@ const METHODS = [
   "entries",
   "append",
   "recordApproval",
+  "appendSubagentEntry",
+  "subagentEntries",
   "createTask",
   "settleTask",
   "readTask",

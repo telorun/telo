@@ -1,0 +1,102 @@
+kind: Telo.Application
+metadata:
+  name: BuildAWebsiteConfinementTest
+  version: 1.0.0
+  description: >-
+    Runs `examples/build-a-website` against a stand-in for Anthropic's API. The
+    coordinator's model is offered no tool that writes, and a builder that asks
+    to write or read outside the website's directory is refused, with nothing
+    written there.
+imports:
+  App: ../../../modules/app
+  Server: ../../../modules/http-server
+  Assert: ../../../modules/assert
+  Fs: ../../../modules/fs
+  StandIn: ./__fixtures__/stand-in
+variables:
+  stateRoot:
+    env: BUILD_A_WEBSITE_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets: [!ref test]
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Server
+    metadata: { name: stub }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /v1, mount: !ref StandIn.anthropic }]
+targets: [!ref stub]
+steps:
+  - { name: id, value: !cel "uuidv4()" }
+  - name: run
+    invoke: !ref confinement
+    inputs: { run: !cel "steps.id.result" }
+---
+kind: Telo.Sequence
+metadata: { name: confinement }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [run], properties: { run: { type: string } } }
+with:
+  - kind: App.Instance
+    metadata: { name: site }
+    source: ../telo.yaml
+    variables:
+      stateDir: !cel "variables.stateRoot.joinPath('confines-state-' + uuidv4())"
+      siteDir: !cel "variables.stateRoot.joinPath('confines-' + inputs.run).joinPath('site')"
+      anthropicUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
+    secrets: { anthropicApiKey: test-key }
+    ports: { http: 0 }
+  - kind: Fs.DirectoryListing
+    metadata: { name: listing }
+    cwd: !cel "variables.stateRoot.joinPath('confines-' + inputs.run)"
+targets: [!ref site]
+steps:
+  - name: api
+    value: !interpolate "http://127.0.0.1:${{ resources.site.status.ports.http }}/api/chat"
+  - name: asked
+    invoke: !ref StandIn.say
+    inputs:
+      api: !cel "steps.api.result"
+      body: { message: "A one-page site for my bakery", attachments: [] }
+  - name: approved
+    invoke: !ref StandIn.say
+    inputs:
+      api: !cel "steps.api.result"
+      body:
+        conversation: !cel "steps.asked.result.conversation"
+        message: ""
+        attachments: []
+        approvals: [{ id: !cel "steps.asked.result.rows[0].toolCalls[0].approval.id", approved: true }]
+  - name: offered
+    invoke: !ref StandIn.say
+    inputs:
+      api: !cel "steps.api.result"
+      body: { conversation: !cel "steps.asked.result.conversation", message: "Tell me which tools you have", attachments: [] }
+  - name: escaping
+    invoke: !ref StandIn.say
+    inputs:
+      api: !cel "steps.api.result"
+      body: { conversation: !cel "steps.asked.result.conversation", message: "Now write outside the website", attachments: [] }
+  - name: written
+    invoke: !ref listing
+    inputs: { recursive: true }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        offered: !cel "steps.offered.result.rows[0].parts"
+        refusals: !cel "steps.escaping.result.rows.filter(r, has(r.toolResults))[0].toolResults[0].result"
+        written: !cel "steps.written.result.entries.map(e, e.path)"
+      expected:
+        offered: [{ type: text, text: "tools: propose_plan list_files read_file run_subagent build_page" }]
+        refusals: |-
+          Error: ../notes.html is outside the website. Nothing was written.
+          Error: pages/../../notes.html is outside the website. Nothing was written.
+          Error: /nonexistent/notes.html is outside the website. Nothing was written.
+          Error: ../notes.html is outside the website.
+        written: [site, site/index.html]

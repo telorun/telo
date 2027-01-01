@@ -183,6 +183,8 @@ messages:
   chatToolCall: "Strumento: {$name}"
   chatToolRunning: "In esecuzione…"
   chatToolFailed: "Non riuscito"
+  chatToolInterrupted: "Interrotto"
+  chatToolSteps: "Passaggi"
   chatToolArguments: "Argomenti"
   chatToolResult: "Risultato"
   chatTaskRunning: "In esecuzione in background"

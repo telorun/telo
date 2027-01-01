@@ -44,7 +44,9 @@ extends: Telo.Value
 schema:
   type: object
   required: [props]
-  properties: { props: { x-telo-ref: { kind: Telo.Type, use: schema } } }
+  properties:
+    props: { x-telo-ref: { kind: Telo.Type, use: schema } }
+    size: { type: integer, default: 3 }
 base: { value: widget }
 ---
 kind: Telo.Definition
@@ -238,6 +240,68 @@ base: { widget: !ref widget, props: { level: !cel "self.title", colour: red } }`
       "Kinds.Panel at 'steps[0].invoke' of Telo.Sequence/job",
       "Kinds.Panel/inner",
     ]);
+  });
+
+  it("is judged where a map of the library's holds the input", async () => {
+    const rack = `kind: Telo.Definition
+metadata: { name: Rack }
+extends: Telo.Value
+schema:
+  type: object
+  properties:
+    shelves:
+      type: object
+      additionalProperties: { type: object, properties: { widget: { x-telo-ref: { kind: Kinds.Widget, use: dependency } } } }
+    props: { type: object, x-telo-value-schema-from: /shelves/*/widget/props, additionalProperties: { x-telo-eval: compile } }
+base: { value: rack }
+---
+kind: Self.Rack
+metadata: { name: rack }
+shelves: { top: { widget: !ref widget } }
+props: { level: high }`;
+    const found = await findings({ "/app.yaml": app(SUPPLIED), "/boards.yaml": library("Boards", rack) });
+    expect(found).toEqual([
+      at(
+        "imports.Boards.resources.widget",
+        "SCHEMA_VIOLATION",
+        "Boards",
+        "Boards",
+        "'meter' supplied as resource input 'widget'",
+        "Self.Rack (Boards.Rack)/rack: `props` does not satisfy the type declared at `shelves.*.widget.props`: /level must be integer",
+      ),
+    ]);
+  });
+
+  it("is asked for where a condition read in the library and in what is supplied holds", async () => {
+    const rack = (when: string) => `kind: Telo.Definition
+metadata: { name: Rack }
+extends: Telo.Value
+schema:
+  type: object
+  properties:
+    shelves:
+      type: object
+      additionalProperties:
+        type: object
+        properties:
+          shown: { type: boolean }
+          widget: { x-telo-ref: { kind: Kinds.Widget, use: dependency } }
+    props: { type: object, x-telo-value-schema-from: { from: /shelves/*/widget/props, when: [${when}] } }
+base: { value: rack }
+---
+kind: Self.Rack
+metadata: { name: rack }
+shelves: { top: { widget: !ref widget, shown: true }, low: { widget: !ref widget, shown: false } }
+props: {}`;
+    const places = async (when: string) =>
+      (await findings({ "/app.yaml": app(SUPPLIED), "/boards.yaml": library("Boards", rack(when)) })).map(
+        (found) => /is missing required property 'level'\. 'level' is asked for at (.*)\.$/.exec(found)?.[1],
+      ).sort();
+    const shown = "{ at: /shelves/*/shown, matches: { const: true }, absent: false }";
+    const sized = (size: number) => `{ at: /shelves/*/widget/size, matches: { const: ${size} }, absent: false }`;
+    expect(await places(shown)).toEqual(["'shelves.top.widget.props'"]);
+    expect(await places(sized(3))).toEqual(["'shelves.low.widget.props'", "'shelves.top.widget.props'"]);
+    expect(await places(sized(4))).toEqual([]);
   });
 
   it("is judged once, at the entry's import, for an input handed on through two libraries", async () => {

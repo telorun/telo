@@ -1,0 +1,35 @@
+# Calls a crew without the `badge` a member of its builder needs, which the crew
+# lets the builder start: this library's own `telo check` reports the call, and
+# the kernel refuses it when it is dispatched.
+kind: Telo.Library
+metadata:
+  name: ValueSchemaContextMapCrew
+  version: 1.0.0
+  description: >-
+    Fixture library calling a resource without the caller data a member two
+    levels below it needs.
+imports: { Kinds: ../kinds }
+exports: { resources: [callWithout] }
+---
+kind: Kinds.Crew
+metadata: { name: builder }
+members:
+  checker:
+    member:
+      kind: Kinds.Crew
+      contextType:
+        kind: Telo.JsonSchema
+        schema: { type: object, required: [badge], properties: { badge: { type: integer } } }
+---
+kind: Kinds.Crew
+metadata: { name: lead }
+members:
+  builder: { member: !ref builder, only: [read, start] }
+  visitor: { member: !ref builder, only: [read] }
+---
+kind: Telo.Sequence
+metadata: { name: callWithout }
+steps:
+  - name: call
+    invoke: !ref lead
+    inputs: { context: { note: x } }

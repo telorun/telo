@@ -1,0 +1,186 @@
+kind: Telo.Application
+metadata:
+  name: OpenaiLiveSubagentAnswer
+  version: 1.0.0
+  description: |
+    Live check, on both dialects, of a subagent whose answer has a shape: one calls
+    its tools and answers, its requests carrying the shape beside the tools; one
+    writes a note as a fenced block and answers, the shape asked for in its prompt.
+    Skips silently when OPENAI_API_KEY is unset.
+secrets: { openaiApiKey: { env: OPENAI_API_KEY, type: string, default: "" } }
+imports: { OpenAI: ../../, Http: ../../../http-client, Assert: ../../../assert }
+targets:
+  - !ref liveSubagentAnswer
+---
+kind: Http.Client
+metadata: { name: openaiClient }
+baseUrl: https://api.openai.com/v1
+timeout: 120000
+credential:
+  kind: Http.BearerToken
+  token: !cel "secrets.openaiApiKey"
+---
+kind: Http.Request
+metadata: { name: openaiRequest }
+client: !ref openaiClient
+---
+kind: OpenAI.ChatModel
+metadata: { name: chat }
+model: gpt-5-nano
+request: !ref openaiRequest
+---
+kind: OpenAI.ResponsesModel
+metadata: { name: responses }
+model: gpt-5-nano
+request: !ref openaiRequest
+reasoning: { effort: low }
+---
+kind: Telo.Value
+metadata: { name: ledger }
+value: The ledger of the northern depot. Its seal is read with read_seal.
+---
+kind: Telo.Value
+metadata: { name: seal }
+value: 7331
+---
+kind: Telo.Value
+metadata: { name: noted }
+value: noted
+---
+kind: OpenAI.Agent
+metadata: { name: overChat }
+model: !ref chat
+system: Start the subagent you are asked for, once, then repeat its answer.
+toolProviders: []
+subagents:
+  types:
+    clerk:
+      subagent:
+        kind: OpenAI.Subagent
+        description: Finds the seal number of the ledger.
+        system: First call read_ledger. After reading it, call read_seal. Then report the seal number.
+        maxSteps: 6
+        tools: { include: [] }
+        toolProviders:
+          - provider:
+              kind: OpenAI.Tools
+              tools:
+                - name: read_ledger
+                  description: Returns the ledger.
+                  parameters: { type: object, additionalProperties: false, properties: {} }
+                  tool: !ref ledger
+                - name: read_seal
+                  description: Returns the seal number.
+                  parameters: { type: object, additionalProperties: false, properties: {} }
+                  tool: !ref seal
+        structuredOutput:
+          schema:
+            kind: Telo.JsonSchema
+            schema: { type: object, additionalProperties: false, required: [seal], properties: { seal: { type: integer } } }
+        result: !cel "string(result.seal)"
+    scribe:
+      subagent:
+        kind: OpenAI.Subagent
+        description: Writes a note.
+        system: |
+          Write one note about the sea, as a fenced block tagged note:
+          ```note
+          The note.
+          ```
+          After the block is saved, report how many notes you wrote.
+        maxSteps: 4
+        tools: { include: [] }
+        toolProviders:
+          - provider:
+              kind: OpenAI.Tools
+              tools:
+                - name: save_notes
+                  description: Saves notes.
+                  parameters: { type: object, additionalProperties: false, required: [notes], properties: { notes: { type: array, items: { type: string } } } }
+                  tool: !ref noted
+        textTools:
+          - { tags: [note], tool: save_notes, arguments: { notes: !cel "blocks.map(b, b.body)" } }
+        structuredOutput:
+          schema:
+            kind: Telo.JsonSchema
+            schema: { type: object, additionalProperties: false, required: [written], properties: { written: { type: integer } } }
+        result: !cel "string(result.written)"
+---
+kind: OpenAI.Agent
+metadata: { name: overResponses }
+model: !ref responses
+system: Start the subagent you are asked for, once, then repeat its answer.
+toolProviders: []
+subagents:
+  types:
+    clerk:
+      subagent:
+        kind: OpenAI.Subagent
+        description: Finds the seal number of the ledger.
+        system: First call read_ledger. After reading it, call read_seal. Then report the seal number.
+        maxSteps: 6
+        tools: { include: [] }
+        toolProviders:
+          - provider:
+              kind: OpenAI.Tools
+              tools:
+                - name: read_ledger
+                  description: Returns the ledger.
+                  parameters: { type: object, additionalProperties: false, properties: {} }
+                  tool: !ref ledger
+                - name: read_seal
+                  description: Returns the seal number.
+                  parameters: { type: object, additionalProperties: false, properties: {} }
+                  tool: !ref seal
+        structuredOutput:
+          schema:
+            kind: Telo.JsonSchema
+            schema: { type: object, additionalProperties: false, required: [seal], properties: { seal: { type: integer } } }
+        result: !cel "string(result.seal)"
+    scribe:
+      subagent:
+        kind: OpenAI.Subagent
+        description: Writes a note.
+        system: |
+          Write one note about the sea, as a fenced block tagged note:
+          ```note
+          The note.
+          ```
+          After the block is saved, report how many notes you wrote.
+        maxSteps: 4
+        tools: { include: [] }
+        toolProviders:
+          - provider:
+              kind: OpenAI.Tools
+              tools:
+                - name: save_notes
+                  description: Saves notes.
+                  parameters: { type: object, additionalProperties: false, required: [notes], properties: { notes: { type: array, items: { type: string } } } }
+                  tool: !ref noted
+        textTools:
+          - { tags: [note], tool: save_notes, arguments: { notes: !cel "blocks.map(b, b.body)" } }
+        structuredOutput:
+          schema:
+            kind: Telo.JsonSchema
+            schema: { type: object, additionalProperties: false, required: [written], properties: { written: { type: integer } } }
+        result: !cel "string(result.written)"
+---
+kind: Telo.Sequence
+metadata: { name: liveSubagentAnswer }
+steps:
+  - name: guardEnv
+    if: !cel "secrets.openaiApiKey != ''"
+    then:
+      - { name: chatClerk, invoke: !ref overChat, inputs: { prompt: Ask the clerk for the seal number. } }
+      - { name: chatScribe, invoke: !ref overChat, inputs: { prompt: Ask the scribe for its note. } }
+      - { name: responsesClerk, invoke: !ref overResponses, inputs: { prompt: Ask the clerk for the seal number. } }
+      - { name: responsesScribe, invoke: !ref overResponses, inputs: { prompt: Ask the scribe for its note. } }
+      - name: assertAnswers
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual:
+            chatClerk: !cel "steps.chatClerk.result.toolResults[0].content"
+            chatScribe: !cel "steps.chatScribe.result.toolResults[0].content"
+            responsesClerk: !cel "steps.responsesClerk.result.toolResults[0].content"
+            responsesScribe: !cel "steps.responsesScribe.result.toolResults[0].content"
+          expected: { chatClerk: "7331", chatScribe: "1", responsesClerk: "7331", responsesScribe: "1" }

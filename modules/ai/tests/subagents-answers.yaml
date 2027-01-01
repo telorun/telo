@@ -22,6 +22,7 @@ targets:
   - !ref oneAtATime
   - !ref sideBySide
   - !ref aFailureIsFedBack
+  - !ref anAnswerThatCannotBeReadSaysSo
   - !ref aFailureIsRaised
   - !ref anApproverFailureEndsTheRun
   - !ref aResolverFailureEndsTheStream
@@ -217,7 +218,7 @@ steps:
         prompts: [go, the named one, first child, second child, the named one, go]
         results:
           - { toolCallId: c1, name: run_subagent, content: named done }
-          - { toolCallId: c2, name: run_subagent, content: "Error: this run already started 3 subagents. Do the rest of the work yourself.", error: true }
+          - { toolCallId: c2, name: run_subagent, content: "Error: the limit of 3 subagents is reached, so this one was not started and no other can be. Go on without it, and say in your answer what is left undone.", error: true }
 ---
 kind: AiEcho.EchoModel
 metadata: { name: oneByOne }
@@ -338,9 +339,35 @@ steps:
             name: run_subagent
             content: "Error: The subagent failed before it answered. Part of its work may have taken effect: before you start the same task again, make sure that repeating it does no harm.\nERR_MODEL_RATE_LIMITED: the provider refused the request; retry after 20 seconds."
             error: true
+            code: ERR_MODEL_RATE_LIMITED
           - { toolCallId: c2, name: run_subagent, content: "Error: 'prompt' is missing or blank.", error: true }
         deep: [{ toolCallId: c1, name: run_subagent, content: it failed }]
         atDepth1: "tool=Error: The subagent failed before it answered. Part of its work may have taken effect: before you start the same task again, make sure that repeating it does no harm.\nERR_MODEL_RATE_LIMITED: the provider refused the request; retry after 20 seconds."
+---
+kind: AiEcho.EchoModel
+metadata: { name: prosaic }
+scripts:
+  go: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: report, subagent_type: reporter } }] }, { text: done }]
+  report: [{ text: All is well. }]
+---
+kind: Telo.Sequence
+metadata: { name: anAnswerThatCannotBeReadSaysSo }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.Agent
+      model: !ref prosaic
+      subagents: { types: { reporter: { subagent: { kind: Ai.Subagent, description: Reports., result: !cel "parseJson(result).summary" } } } }
+    inputs: { prompt: go }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        opening: !cel "dyn(steps.run.result.toolResults[0].content).split('\\n')[0]"
+        failed: !cel "steps.run.result.toolResults[0].error"
+      expected:
+        opening: "Error: The subagent answered, but its answer could not be read. Part of its work may have taken effect: before you start the same task again, make sure that repeating it does no harm."
+        failed: true
 ---
 kind: Telo.Sequence
 metadata: { name: aFailureIsRaised }

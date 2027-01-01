@@ -1,0 +1,123 @@
+# A kind whose `context` input is typed through a MAP: by what every helper of
+# `helpers.types` declares, and by what each reader such a helper holds declares.
+# `librarian` is exported and its reader is not, so an importer's call is typed
+# by a declaration it cannot name. `Crew` names its members the same way, and
+# what a member of a member needs is asked for only where it can be started.
+kind: Telo.Library
+metadata:
+  name: ValueSchemaContextMapKinds
+  version: 1.0.0
+  description: >-
+    Fixture library whose kind types caller data from the types its named
+    helpers, and the readers those hold, declare.
+exports: { kinds: [Crew, Desk, Helper, Reader], resources: [librarian] }
+---
+kind: Telo.JsonSchema
+metadata: { name: HelperTypes }
+schema:
+  type: object
+  propertyNames: { pattern: "^[a-z][a-z-]*$" }
+  additionalProperties:
+    type: object
+    additionalProperties: false
+    required: [helper]
+    properties: { helper: { x-telo-ref: { kind: Self.Helper, use: dependency } } }
+---
+kind: Telo.Definition
+metadata: { name: Reader }
+extends: Telo.Operation
+schema:
+  type: object
+  properties: { contextType: { x-telo-ref: { kind: Telo.Type, use: schema } } }
+resources:
+  - { kind: Telo.Value, metadata: { name: body }, value: { read: true } }
+invoke: !ref body
+---
+kind: Telo.Definition
+metadata: { name: Helper }
+extends: Telo.Operation
+schema:
+  type: object
+  properties:
+    contextType: { x-telo-ref: { kind: Telo.Type, use: schema } }
+    readers:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [reader]
+        properties: { reader: { x-telo-ref: { kind: Self.Reader, use: dependency } } }
+resources:
+  - { kind: Telo.Value, metadata: { name: body }, value: { helped: true } }
+invoke: !ref body
+---
+kind: Telo.Definition
+metadata: { name: Desk }
+extends: Telo.Operation
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      context:
+        type: object
+        default: {}
+        x-telo-value-schema-from: [/helpers/types/*/helper/contextType, /helpers/types/*/helper/readers/*/reader/contextType]
+schema:
+  type: object
+  properties:
+    helpers:
+      type: object
+      additionalProperties: false
+      properties: { types: { $ref: "telo://Self/HelperTypes" } }
+resources:
+  - { kind: Telo.Value, metadata: { name: body }, value: { answered: true } }
+invoke: !ref body
+---
+kind: Telo.Definition
+metadata: { name: Crew }
+extends: Telo.Operation
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      context:
+        type: object
+        default: {}
+        x-telo-value-schema-from:
+          - /members/*/member/contextType
+          - from: /members/*/member/members/*/member/contextType
+            when:
+              - { at: /depth, matches: { minimum: 2 }, absent: true }
+              - { at: /members/*/only, matches: { contains: { const: start } }, absent: true }
+schema:
+  type: object
+  properties:
+    contextType: { x-telo-ref: { kind: Telo.Type, use: schema } }
+    depth: { type: integer, minimum: 1, x-telo-eval: compile }
+    members:
+      type: object
+      additionalProperties:
+        type: object
+        additionalProperties: false
+        required: [member]
+        properties:
+          member: { x-telo-ref: { kind: Self.Crew, use: dependency } }
+          only: { type: array, items: { type: string } }
+resources:
+  - { kind: Telo.Value, metadata: { name: body }, value: { crewed: true } }
+invoke: !ref body
+---
+kind: Self.Reader
+metadata: { name: shelfReader }
+contextType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [shelf], properties: { shelf: { type: string } } }
+---
+kind: Self.Helper
+metadata: { name: librarian }
+readers:
+  - reader: !ref shelfReader

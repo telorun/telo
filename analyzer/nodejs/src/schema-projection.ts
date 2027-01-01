@@ -66,6 +66,8 @@ import { importPathThrough, ofInstance, referenceLookup, scopeReadAt } from "./s
 import type { DeclarationRequests } from "./declaration-requests.js";
 import type { EffectiveKind } from "./definition-registry.js";
 import { followSchemaReferences, type NamedShapeLookup } from "./schema-reference.js";
+import { schemaAtData } from "./schema-at-data.js";
+import { isUndecidedValue } from "./value-condition.js";
 import {
   crossingPlace,
   placeAt,
@@ -1346,6 +1348,9 @@ export interface DeclarationValue {
   /** The segments the location writes past the type field it landed on, which
    *  its reader reads through the type that value names (`type-path.ts`). */
   readonly typeTail?: readonly string[];
+  /** The key taken at each segment the walk read, a `*` resolved to the item or
+   *  the map value it stands on. */
+  readonly matched?: readonly (string | number)[];
 }
 
 /** Every value a location reaches, and whether a crossing on the way could not
@@ -1363,9 +1368,9 @@ export interface DeclarationReading {
  * follows: a segment after a value at one of the holder's reference sites
  * continues inside the declaration that value names, resolved in the scope of
  * the module that declared the holder. A `*` segment ranges over every item of a
- * list, and a numeric segment names one. A branch that reaches nothing — an
- * absent field, a reference that does not resolve here, a library's resource
- * input — contributes nothing.
+ * list or value of a map, and a numeric segment names one item. A branch that
+ * reaches nothing — an absent field, a reference that does not resolve here, a
+ * library's resource input — contributes nothing.
  *
  * A location ENDING at a contract field (`inputType` / `outputType`) of a
  * declaration reached past a reference reads it as a contract resolves: the
@@ -1397,6 +1402,8 @@ export function readDeclarationValuesAt(
 export interface InputCrossing {
   readonly input: string;
   readonly rest: readonly string[];
+  /** {@link DeclarationValue.matched} up to the input. */
+  readonly matched: readonly (string | number)[];
 }
 
 /** Every resource input of its own library `segments` reaches from `consumer`,
@@ -1428,7 +1435,7 @@ export function suppliedValuesAt(
     atReference: true,
     anchor: "",
   };
-  const reading = readLocation(entry, start, [entry, supplied], [], crossing.rest, false, scope, crossings);
+  const reading = readLocation(entry, start, [entry, supplied], [], crossing.rest, false, scope, crossings, crossing.matched);
   return { ...reading, crossings };
 }
 
@@ -1457,6 +1464,7 @@ function readLocation(
   startUnresolved: boolean,
   scope: ProjectionScope,
   crossings: InputCrossing[] | undefined,
+  startMatched: readonly (string | number)[] = [],
 ): DeclarationReading {
   const run: Derivation = { scope, consumer };
   const out: DeclarationValue[] = [];
@@ -1470,17 +1478,18 @@ function readLocation(
     holderSlots: readonly string[],
     atReference: boolean,
     rest: readonly string[],
+    matched: readonly (string | number)[],
   ): void => {
     if (rest.length === 0) {
       if (crossings && atReference && value !== undefined && referenceValueKind(value, run) === "reference") {
         const next = followReference(value, holder, inner, "", run);
         if (isFailure(next) && next.reason === "injected" && next.input !== undefined) {
-          crossings.push({ input: next.input, rest });
+          crossings.push({ input: next.input, rest, matched });
           return;
         }
       }
       if (value !== undefined) {
-        out.push({ value, holder: holder.declaration, atReference, at: concretePath(inner, containers) });
+        out.push({ value, holder: holder.declaration, atReference, at: concretePath(inner, containers), matched });
       }
       return;
     }
@@ -1491,13 +1500,13 @@ function readLocation(
       const next = followReference(value, holder, inner, "", run);
       if (isFailure(next)) {
         unresolved = true;
-        if (next.reason === "injected" && next.input !== undefined) crossings?.push({ input: next.input, rest });
+        if (next.reason === "injected" && next.input !== undefined) crossings?.push({ input: next.input, rest, matched });
         return;
       }
       // A reference to a named shape is a type field: the rest of the location
       // is read through the type it names.
       if (isTypeDeclaration(next.declaration, scope)) {
-        out.push({ value, holder: holder.declaration, atReference: true, at: concretePath(inner, containers), typeTail: rest });
+        out.push({ value, holder: holder.declaration, atReference: true, at: concretePath(inner, containers), typeTail: rest, matched });
         return;
       }
       const nextSlots = referenceSlotsOf(next, [], run, "");
@@ -1505,11 +1514,13 @@ function readLocation(
         unresolved = true;
         return;
       }
-      reach(next, next.declaration, [], [], nextSlots, false, rest);
+      reach(next, next.declaration, [], [], nextSlots, false, rest, matched);
       return;
     }
     const [segment, ...tail] = rest;
-    const into = (key: string): void => {
+    const into = (taken: string | number): void => {
+      const key = String(taken);
+      const nextMatched = [...matched, taken];
       if (inner.length === 0 && holder.declaration !== consumer && isContractField(key)) {
         const own = (value as Record<string, unknown>)[key];
         // A contract field with segments after it is a type field: it is read as
@@ -1519,12 +1530,12 @@ function readLocation(
             own === undefined
               ? kindContractOf(holder.declaration, key, scope)
               : { value: own, holder: holder.declaration, atReference: true, at: key };
-          if (contract) out.push({ ...contract, typeTail: tail });
+          if (contract) out.push({ ...contract, typeTail: tail, matched: nextMatched });
           return;
         }
         if (own === undefined) {
           const declared = kindContractOf(holder.declaration, key, scope);
-          if (declared) out.push(declared);
+          if (declared) out.push({ ...declared, matched: nextMatched });
           return;
         }
       }
@@ -1538,17 +1549,106 @@ function readLocation(
         holderSlots,
         holderSlots.includes(concretePath(nextInner, nextContainers)),
         tail,
+        nextMatched,
       );
     };
     if (segment === "*") {
-      if (Array.isArray(value)) value.forEach((item, index) => into(String(index)));
+      if (Array.isArray(value)) value.forEach((_item, index) => into(index));
+      // A declaration itself, a tagged and a compiled value are objects, no maps.
+      else if (inner.length > 0 && isObject(value) && !isTaggedSentinel(value) && !isCompiledValue(value)) {
+        Object.keys(value).forEach(into);
+      }
       return;
     }
-    if (isObject(value) || (Array.isArray(value) && /^\d+$/.test(segment!))) into(segment!);
+    if (isObject(value)) into(segment!);
+    else if (Array.isArray(value) && /^\d+$/.test(segment!)) into(Number(segment));
   };
 
-  reach(start.holder, start.value, start.inner, startContainers, startSlots, start.atReference, segments);
+  reach(start.holder, start.value, start.inner, startContainers, startSlots, start.atReference, segments, startMatched);
   return { values: out, unresolved };
+}
+
+/** What stands at one place of a declaration: a value — undefined where nothing
+ *  is — or, past a type field, the type it names and the segments to read in it. */
+export type PlaceReading =
+  | { readonly value: unknown }
+  | { readonly type: unknown; readonly holder: Record<string, any>; readonly tail: readonly string[] };
+
+/**
+ * What stands at the place `keys` names from `consumer`, crossing references by
+ * the rule {@link declarationValuesAt} follows — undefined where that is not
+ * known here: a value on the way is computed or not chosen yet, or a reference
+ * names nothing this scope resolves. A member its object leaves out takes the
+ * `default:` its kind's schema declares, as creating the resource fills it. A
+ * reference the place ends on is the declaration's identity, `{ kind, name }`,
+ * whichever way it is held. `trail` names the import each library on the way
+ * was entered through.
+ */
+export function readPlaceAt(
+  consumer: Record<string, any>,
+  keys: readonly (string | number)[],
+  scope: ProjectionScope,
+  trail?: ProjectionTrail,
+): PlaceReading | undefined {
+  const run: Derivation = { scope, consumer };
+  let holder: Holder = { declaration: consumer, scope: consumer, ...(trail ? { trail } : {}) };
+  let value: unknown = consumer;
+  let inner: (string | number)[] = [];
+  let containers: unknown[] = [];
+  let atReference = false;
+  const own = referenceSlotsOf(holder, [], run, "");
+  let slots = isFailure(own) ? [] : own;
+  let schema = kindSchemaOf(holder, scope);
+  for (let depth = 0; depth < keys.length; depth++) {
+    if (atReference && value !== undefined) {
+      const next = followReference(value, holder, inner.map(String), "", run);
+      if (!isFailure(next)) {
+        if (isTypeDeclaration(next.declaration, scope)) {
+          return { type: value, holder: holder.declaration, tail: keys.slice(depth).map(String) };
+        }
+        const nextSlots = referenceSlotsOf(next, [], run, "");
+        if (isFailure(nextSlots)) return undefined;
+        holder = next;
+        value = next.declaration;
+        inner = [];
+        containers = [];
+        slots = nextSlots;
+        schema = kindSchemaOf(holder, scope);
+      } else if (next.reason !== "no-ref") return undefined;
+    }
+    if (isUndecidedValue(value)) return undefined;
+    const key = keys[depth]!;
+    let next: unknown;
+    if (Array.isArray(value)) next = /^\d+$/.test(String(key)) ? value[Number(key)] : undefined;
+    else if (isObject(value)) next = value[key];
+    else return { value: undefined };
+    if (inner.length === 0 && holder.declaration !== consumer && isContractField(String(key))) {
+      const contract = next === undefined ? kindContractOf(holder.declaration, String(key) as ContractDirection, scope) : undefined;
+      if (depth < keys.length - 1) {
+        const type = contract ?? { value: next, holder: holder.declaration };
+        if (type.value === undefined) return { value: undefined };
+        return { type: type.value, holder: type.holder, tail: keys.slice(depth + 1).map(String) };
+      }
+      return { value: next === undefined ? contract?.value : next };
+    }
+    containers.push(value);
+    inner.push(Array.isArray(value) ? Number(key) : key);
+    value = next === undefined ? schemaAtData(schema?.schema, inner, schema?.shapes, true)?.default : next;
+    atReference = slots.includes(concretePath(inner.map(String), containers));
+  }
+  if (!atReference || value === undefined) return { value };
+  const named = followReference(value, holder, inner.map(String), "", run);
+  if (isFailure(named)) return named.reason === "no-ref" ? { value } : undefined;
+  return { value: { kind: named.declaration.kind, name: named.declaration.metadata?.name } };
+}
+
+/** The author schema of a holder's kind, and how its named shapes are read. */
+function kindSchemaOf(
+  { declaration, scope: writer }: Holder,
+  scope: ProjectionScope,
+): { readonly schema: Record<string, any> | undefined; readonly shapes?: NamedShapeLookup } | undefined {
+  const definition = typeof declaration.kind === "string" ? scope.resolveDefinition(declaration.kind, writer) : undefined;
+  return definition && (scope.effectiveKind?.(definition) ?? { schema: definition.schema as Record<string, any> | undefined });
 }
 
 const isContractField = (key: string): key is ContractDirection =>

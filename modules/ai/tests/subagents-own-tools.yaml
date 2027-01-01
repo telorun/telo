@@ -1,0 +1,268 @@
+# Tools a subagent brings: held beside what it inherits, never by the run that starts
+# it, selected among by its entry alone, and handed on to its children.
+kind: Telo.Application
+metadata:
+  name: SubagentsOwnToolsTest
+  version: 1.0.0
+  description: |
+    A subagent's `toolProviders` give it tools its starter does not hold; the entry
+    listing it is the only selection that takes one away. A name both have is the own
+    one once the inherited one is withheld, and its text tools are its own.
+imports:
+  Ai: ../
+  AiEcho: ./__fixtures__/ai-echo.yaml
+  Notes: ./__fixtures__/note-agents
+  Assert: ../../assert
+targets:
+  - !ref aSubagentHoldsWhatItsStarterDoesNot
+  - !ref aSharedNameIsTheOwnOneOnceTheOtherIsWithheld
+  - !ref aCallMayNameAWithheldToolTheEntryGrants
+  - !ref aGatedOwnToolWithNobodyToAskIsDenied
+  - !ref textToolsComeWithTheToolsTheyDrive
+---
+kind: Telo.Function
+metadata: { name: offered, description: Which tools each request offered. }
+params: [{ name: requests, schema: { type: array, items: { type: object, additionalProperties: true } } }]
+returns: { schema: { type: array, items: { type: string } } }
+body: !cel "requests.map(r, r.prompt + ': ' + r.tools.join(' '))"
+---
+kind: Ai.Tools
+metadata: { name: reading }
+tools: [{ name: read, tool: { kind: Telo.Value, value: text }, parameters: { type: object } }]
+---
+kind: Ai.Tools
+metadata: { name: writing }
+tools:
+  - { name: write, tool: { kind: Telo.Value, value: written }, parameters: { type: object } }
+  - { name: wipe, tool: { kind: Telo.Value, value: wiped }, parameters: { type: object } }
+---
+kind: Ai.Subagent
+metadata: { name: builder }
+description: Writes files.
+toolProviders: [{ provider: !ref writing }]
+types: { checker: { subagent: { kind: Ai.Subagent, description: Checks., tools: { include: [write, wipe] } } } }
+---
+kind: AiEcho.EchoModel
+metadata: { name: model }
+scripts:
+  go:
+    - text: ""
+      toolCalls:
+        - { id: c1, name: run_subagent, arguments: { prompt: whole, subagent_type: whole } }
+        - { id: c2, name: run_subagent, arguments: { prompt: narrowed by its entry, subagent_type: narrowed } }
+        - { id: c3, name: run_subagent, arguments: { prompt: alone, subagent_type: alone } }
+        - { id: c4, name: run_subagent, arguments: { prompt: narrowed by the call, subagent_type: whole, tools: [] } }
+        - { id: c5, name: run_subagent, arguments: { prompt: asked for its own, subagent_type: whole, tools: [write] } }
+    - { text: done }
+  whole:
+    - text: ""
+      toolCalls:
+        - { id: w1, name: write, arguments: {} }
+        - { id: w2, name: run_subagent, arguments: { prompt: its child, subagent_type: checker } }
+    - { text: done }
+  narrowed by its entry: [{ text: "", toolCalls: [{ id: n1, name: run_subagent, arguments: { prompt: its narrowed child, subagent_type: checker } }] }, { text: done }]
+---
+kind: Telo.Sequence
+metadata: { name: aSubagentHoldsWhatItsStarterDoesNot }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.Agent
+      model: !ref model
+      maxParallelTools: 1
+      subagents:
+        types:
+          whole: { subagent: !ref builder }
+          narrowed: { subagent: !ref builder, tools: { exclude: [wipe] } }
+          alone: { subagent: { kind: Ai.Subagent, description: Brings all it needs., tools: { include: [] }, toolProviders: [{ provider: !ref writing }] } }
+          pinned: { subagent: !ref builder, tools: { include: [read] } }
+      toolProviders: [{ provider: !ref reading }]
+    inputs: { prompt: go }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref model } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        offered: !cel "Self.offered(steps.asked.result.requests)"
+        told: !cel "steps.asked.result.requests[0].definitions[1].parameters.properties.subagent_type.description.split('\\n')"
+        ran: !cel "steps.asked.result.requests.filter(r, r.prompt == 'whole')[1].messages[3]"
+        refused: !cel "steps.run.result.toolResults[4].content"
+      expected:
+        offered: ["go: read run_subagent", "whole: read write wipe run_subagent", "its child: write wipe", "whole: read write wipe run_subagent", "narrowed by its entry: read write run_subagent", "its narrowed child: write", "narrowed by its entry: read write run_subagent", "alone: write wipe", "narrowed by the call: write wipe", "go: read run_subagent"]
+        told: ["The type of subagent to start:", "- whole: Writes files. (Tools: its own, and all of yours)", "- narrowed: Writes files. (Tools: its own, and all of yours)", "- alone: Brings all it needs. (Tools: its own)", "- pinned: Writes files. (Tools: read)", "Leave out for a general subagent. (Tools: all of yours)"]
+        ran: tool=written
+        refused: "Error: no tool \"write\". Tools this subagent may use: read, run_subagent."
+---
+kind: Ai.Tools
+metadata: { name: ownRead }
+tools: [{ name: read, tool: { kind: Telo.Value, value: its own }, parameters: { type: object } }]
+---
+kind: AiEcho.EchoModel
+metadata: { name: sharing }
+scripts:
+  go:
+    - text: ""
+      toolCalls:
+        - { id: c1, name: run_subagent, arguments: { prompt: by itself, subagent_type: itself } }
+        - { id: c2, name: run_subagent, arguments: { prompt: by the agent, subagent_type: agent } }
+        - { id: c3, name: run_subagent, arguments: { prompt: keep, subagent_type: noteKeeper } }
+    - { text: done }
+  by itself: [{ text: "", toolCalls: [{ id: r1, name: read, arguments: {} }] }]
+  by the agent: [{ text: "", toolCalls: [{ id: r1, name: read, arguments: {} }] }]
+  keep: [{ text: "", toolCalls: [{ id: r1, name: write_notes, arguments: { notes: [] } }] }]
+---
+# Each `include` names a tool both have: the inherited `read` and `write_notes` are
+# withheld by the subagent or by `subagents.tools`, so the name is the own one's.
+kind: Telo.Sequence
+metadata: { name: aSharedNameIsTheOwnOneOnceTheOtherIsWithheld }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.Agent
+      model: !ref sharing
+      maxParallelTools: 1
+      subagents:
+        tools: { exclude: [read] }
+        types:
+          itself: { subagent: { kind: Ai.Subagent, description: Reads., tools: { exclude: [read] }, toolProviders: [{ provider: !ref ownRead }] }, tools: { include: [read] } }
+          agent: { subagent: { kind: Ai.Subagent, description: Reads., toolProviders: [{ provider: !ref ownRead }] }, tools: { include: [read] } }
+          noteKeeper: { subagent: !ref Notes.noteKeeper, tools: { include: [write_notes] } }
+      toolProviders:
+        - provider: !ref reading
+        - provider: { kind: Ai.Tools, tools: [{ name: write_notes, tool: { kind: Telo.Value, value: the agent's }, parameters: { type: object } }] }
+    inputs: { prompt: go }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual: !cel "steps.run.result.toolResults.map(r, r.content)"
+      expected: [its own, its own, noted]
+---
+kind: AiEcho.EchoToolProvider
+metadata: { name: discoveredWrite }
+advertises: [write]
+---
+kind: AiEcho.EchoToolProvider
+metadata: { name: discoveredRead }
+advertises: [read]
+---
+kind: AiEcho.EchoModel
+metadata: { name: granting }
+scripts:
+  first:
+    - text: ""
+      toolCalls:
+        - { id: c1, name: run_subagent, arguments: { prompt: declared, subagent_type: declared, tools: [read] } }
+        - { id: c2, name: run_subagent, arguments: { prompt: discovered, subagent_type: discovered, tools: [read] } }
+        - { id: c3, name: run_subagent, arguments: { prompt: its own read, subagent_type: ownRead, tools: [read] } }
+        - { id: c4, name: run_subagent, arguments: { prompt: never, subagent_type: declared, tools: [write] } }
+    - { text: done }
+  second: [{ text: done }]
+---
+kind: Ai.Agent
+metadata: { name: grants }
+model: !ref granting
+maxParallelTools: 1
+toolProviders: [{ provider: !ref reading }]
+subagents:
+  tools: { exclude: [read] }
+  types:
+    declared: { subagent: { kind: Ai.Subagent, description: Writes., toolProviders: [{ provider: !ref writing }] }, tools: { include: [read, write] } }
+    discovered: { subagent: { kind: Ai.Subagent, description: Writes., toolProviders: [{ provider: !ref discoveredWrite }] }, tools: { include: [read, write] } }
+    ownRead: { subagent: { kind: Ai.Subagent, description: Reads., toolProviders: [{ provider: !ref discoveredRead }] }, tools: { include: [read] } }
+---
+# The entries bring `read` back from `subagents.tools`. Whether it is the starter's or
+# the subagent's own is known of a provider that declares its tools, and of any other
+# from the first start on; a call may name it either way.
+kind: Telo.Sequence
+metadata: { name: aCallMayNameAWithheldToolTheEntryGrants }
+steps:
+  - { name: run, invoke: !ref grants, inputs: { prompt: first } }
+  - { name: again, invoke: !ref grants, inputs: { prompt: second } }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref granting } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        offered: !cel "Self.offered(steps.asked.result.requests.filter(r, !(r.prompt in ['first', 'second'])))"
+        told: !cel "steps.asked.result.requests.filter(r, r.prompt in ['first', 'second'] && size(r.messages) == 1).map(r, slice(r.definitions[1].parameters.properties.subagent_type.description.split('\\n'), 1, 4))"
+        refused: !cel "steps.run.result.toolResults[3].content"
+      expected:
+        offered: ["declared: read write", "discovered: read write", "its own read: read"]
+        told:
+          - ["- declared: Writes. (Tools: its own, and read)", "- discovered: Writes. (Tools: its own)", "- ownRead: Reads. (Tools: its own)"]
+          - ["- declared: Writes. (Tools: its own, and read)", "- discovered: Writes. (Tools: its own, and read)", "- ownRead: Reads. (Tools: its own)"]
+        refused: "Error: no tool \"write\". Tools this subagent may use: read."
+---
+kind: AiEcho.EchoModel
+metadata: { name: gated }
+scripts:
+  go: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: write it, subagent_type: builder } }] }, { text: done }]
+  write it: [{ text: "", toolCalls: [{ id: w1, name: write, arguments: {} }] }, { text: I could not write it. }]
+---
+kind: Telo.Sequence
+metadata: { name: aGatedOwnToolWithNobodyToAskIsDenied }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.Agent
+      model: !ref gated
+      subagents: { types: { builder: { subagent: { kind: Ai.Subagent, description: Writes., toolProviders: [{ provider: !ref writing, approval: { include: [write] } }] } } } }
+    inputs: { prompt: go }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref gated } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        told: !cel "steps.asked.result.requests[2].messages[3].startsWith('tool=Denied: the call to \"write\" was not approved and did not run.')"
+        answer: !cel "steps.run.result.toolResults[0].content"
+        ended: !cel "steps.run.result.text"
+      expected: { told: true, answer: I could not write it., ended: done }
+---
+kind: AiEcho.EchoModel
+metadata: { name: fenced }
+scripts:
+  go:
+    - text: ""
+      toolCalls:
+        - { id: c1, name: run_subagent, arguments: { prompt: a file block, subagent_type: noteKeeper } }
+        - { id: c2, name: run_subagent, arguments: { prompt: a note block, subagent_type: noteKeeper } }
+        - { id: c3, name: run_subagent, arguments: { prompt: without a mapping, subagent_type: unmapped } }
+        - { id: c4, name: run_subagent, arguments: { prompt: switched off, subagent_type: silent } }
+        - { id: c5, name: run_subagent, arguments: { prompt: to a child, subagent_type: noteKeeper } }
+    - { text: done }
+  a file block: [{ text: "```file path=a\nx\n```" }]
+  a note block: [{ text: "```note path=a.md\nx\n```" }, { text: noted it }]
+  without a mapping: [{ text: "```file path=a\nx\n```" }]
+  switched off: [{ text: "```file path=a\nx\n```" }]
+  to a child: [{ text: "", toolCalls: [{ id: k1, name: run_subagent, arguments: { prompt: the child, subagent_type: helper } }] }]
+  the child: [{ text: "```file path=a\nx\n```" }]
+---
+# The agent maps `file` blocks to a `write_notes` taking other arguments; none of the
+# subagents below reads such a block as a call, so each block is its answer.
+kind: Telo.Sequence
+metadata: { name: textToolsComeWithTheToolsTheyDrive }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.Agent
+      model: !ref fenced
+      maxParallelTools: 1
+      textTools: [{ tags: [file], tool: write_notes, arguments: { paths: !cel "blocks.map(b, b.attributes.path)" } }]
+      subagents:
+        types:
+          noteKeeper: { subagent: !ref Notes.delegatingKeeper }
+          unmapped: { subagent: { kind: Ai.Subagent, description: Reads., tools: { include: [] }, toolProviders: [{ provider: !ref ownRead }] } }
+          silent: { subagent: { kind: Ai.Subagent, description: Reads., textTools: [] } }
+      toolProviders:
+        - provider: { kind: Ai.Tools, tools: [{ name: write_notes, tool: { kind: Telo.Value, value: the agent's }, parameters: { type: object } }] }
+    inputs: { prompt: go }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref fenced } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        answers: !cel "steps.run.result.toolResults.map(r, r.content)"
+        noted: !cel "steps.asked.result.requests.filter(r, r.prompt == 'a note block')[1].messages[3]"
+      expected:
+        answers: ["```file path=a\nx\n```", noted it, "```file path=a\nx\n```", "```file path=a\nx\n```", "```file path=a\nx\n```"]
+        noted: "user=write_notes (note path=a.md):\nnoted"

@@ -479,6 +479,13 @@ targets:
   - !ref referenceNameFieldForwarded
   - !ref valueSchemaContext
   - !ref valueSchemaContextAtRuntime
+  - !ref valueSchemaContextMap
+  - !ref valueSchemaContextMapAtRuntime
+  - !ref valueSchemaContextMapAccepted
+  - !ref valueSchemaWhenHolds
+  - !ref valueSchemaWhenFails
+  - !ref valueSchemaWhenComputed
+  - !ref valueSchemaWhenNotComputed
   - !ref valueSchemaFromInvalid
   - !ref valueSchemaFromInvalidAtRuntime
   - !ref valueSchemaFromListInvalid
@@ -5287,6 +5294,70 @@ expect:
     - { code: CONTRACT_INPUTS_MISMATCH, message: "Telo.Sequence/callWithoutTurn: inputs at 'steps[0].inputs' do not satisfy caller's declared inputType: /context is missing required property 'turnId'" }
   runFails: "Self.Caller (ValueSchemaContextLib.Caller)/caller: inputs do not satisfy the declared inputType: Invalid value passed: {\"context\":{}}. Error: /context is missing required property 'turnId'"
 ---
+# The same through a MAP (`/helpers/types/*/helper/…`): every value of it is
+# held to, whether it names its helper, writes it inline or takes one a library
+# exports, and a list below it is ranged over in turn (`…/readers/*/reader/…`),
+# a reader its library exports to nobody included…
+kind: Assert.Manifest
+metadata: { name: valueSchemaContextMap }
+source: ./__fixtures__/check-run-agreement/value-schema-context-map/call/telo.yaml
+expect:
+  errors:
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "/context is missing required property 'badge'" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "/context is missing required property 'shelf'" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "/context is missing required property 'ticket'" }
+---
+# …by the kernel's binding too…
+kind: Assert.Manifest
+metadata: { name: valueSchemaContextMapAtRuntime }
+source: ./__fixtures__/check-run-agreement/value-schema-context-map/telo.yaml
+expect:
+  errors:
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "/context is missing required property 'badge'" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "/context is missing required property 'shelf'" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "/context is missing required property 'ticket'" }
+  runFails: "Kinds.Desk (ValueSchemaContextMapKinds.Desk)/desk: inputs do not satisfy the declared inputType: Invalid value passed: {\"context\":{\"note\":\"x\"}}."
+---
+# …and a call giving every member is accepted by both.
+kind: Assert.Manifest
+metadata: { name: valueSchemaContextMapAccepted }
+source: ./__fixtures__/check-run-agreement/value-schema-context-map/accepted.yaml
+expect: { errors: [], runs: true }
+---
+# A location carrying `when` asks for its types where every condition holds or
+# its value is left out, each naming the place asking: by the check of the
+# library making the call…
+kind: Assert.Manifest
+metadata: { name: valueSchemaWhenHolds }
+source: ./__fixtures__/check-run-agreement/value-schema-context-map/crew-app.yaml
+expect:
+  errors:
+    - code: CONTRACT_INPUTS_MISMATCH
+      message: "/context is missing required property 'badge'. 'badge' is asked for at 'members.builder.member.members.checker.member.contextType' of lead."
+  runFails: "/context is missing required property 'badge'. 'badge' is asked for at 'members.builder.member.members.checker.member.contextType'."
+---
+# …it asks for nothing where a condition fails…
+kind: Assert.Manifest
+metadata: { name: valueSchemaWhenFails }
+source: ./__fixtures__/check-run-agreement/value-schema-context-map/crew-not-started.yaml
+expect: { errors: [], runs: true }
+---
+# …and where its value is computed the check asks for nothing, and the run
+# decides by what it resolved to.
+kind: Assert.Manifest
+metadata: { name: valueSchemaWhenComputed }
+source: ./__fixtures__/check-run-agreement/value-schema-context-map/crew-computed.yaml
+expect:
+  errors: []
+  runFails: "/context is missing required property 'badge'. 'badge' is asked for at 'members.builder.member.members.checker.member.contextType'."
+---
+# …a condition refusing what a list holds (`not: { contains }`) included: an
+# item known only once it runs leaves it open.
+kind: Assert.Manifest
+metadata: { name: valueSchemaWhenNotComputed }
+source: ./__fixtures__/check-run-agreement/value-schema-when-not-computed/telo.yaml
+expect: { errors: [], runs: true }
+---
 # An `x-telo-value-schema-from` location the kind's own schema cannot hold a
 # value at is refused at the kind, and by the kernel when it registers the
 # definition.
@@ -5303,7 +5374,7 @@ metadata: { name: valueSchemaFromInvalidAtRuntime }
 source: ./__fixtures__/check-run-agreement/value-schema-from-invalid/telo.yaml
 expect:
   errors:
-    - { code: VALUE_SCHEMA_FROM_INVALID, message: "Telo.Definition 'Caller' declares `x-telo-value-schema-from: /reader/*/contextType` at 'inputType.schema.properties.context.x-telo-value-schema-from', but its schema declares nothing at that location, so no resource of the kind can name a type there and the annotated node would be typed from nothing. Name a field the kind's `schema:` declares — by name, or by a JSON Pointer from the resource root, which may continue through a reference slot and range over a list with '*'." }
+    - { code: VALUE_SCHEMA_FROM_INVALID, message: "Telo.Definition 'Caller' declares `x-telo-value-schema-from: /reader/*/contextType` at 'inputType.schema.properties.context.x-telo-value-schema-from', but its schema declares nothing at that location, so no resource of the kind can name a type there and the annotated node would be typed from nothing. Name a field the kind's `schema:` declares — by name, or by a JSON Pointer from the resource root, which may continue through a reference slot and range over a list or a map with '*'." }
   runFails: "ERR_VALUE_SCHEMA_FROM_INVALID"
 ---
 # A list of locations holding one that is no location: refused naming the
@@ -5419,7 +5490,7 @@ metadata: { name: valueSchemaFromShapeAtRuntime }
 source: ./__fixtures__/check-run-agreement/value-schema-from-shape/telo.yaml
 expect:
   errors:
-    - { code: VALUE_SCHEMA_FROM_INVALID, message: "Telo.Definition 'Caller' declares `x-telo-value-schema-from: /reader/*/contextType` through `inputType`, which names the shape 'CallerInput' carrying it at 'properties.context', but its schema declares nothing at that location, so no resource of the kind can name a type there and the annotated node would be typed from nothing. Name a field the kind's `schema:` declares — by name, or by a JSON Pointer from the resource root, which may continue through a reference slot and range over a list with '*'." }
+    - { code: VALUE_SCHEMA_FROM_INVALID, message: "Telo.Definition 'Caller' declares `x-telo-value-schema-from: /reader/*/contextType` through `inputType`, which names the shape 'CallerInput' carrying it at 'properties.context', but its schema declares nothing at that location, so no resource of the kind can name a type there and the annotated node would be typed from nothing. Name a field the kind's `schema:` declares — by name, or by a JSON Pointer from the resource root, which may continue through a reference slot and range over a list or a map with '*'." }
   runFails: "ERR_VALUE_SCHEMA_FROM_INVALID"
 ---
 # A reached type is a document of its own: its `#…` references — to its own
@@ -5599,7 +5670,7 @@ metadata: { name: valueSchemaFromImportedShapeAtRuntime }
 source: ./__fixtures__/check-run-agreement/value-schema-from-imported-shape/telo.yaml
 expect:
   errors:
-    - { code: VALUE_SCHEMA_FROM_INVALID, message: "Telo.Definition 'Caller' declares `x-telo-value-schema-from: /reader/*/contextType` through `inputType`, which names the shape 'MisplacedInput' carrying it at 'properties.context', but its schema declares nothing at that location, so no resource of the kind can name a type there and the annotated node would be typed from nothing. Name a field the kind's `schema:` declares — by name, or by a JSON Pointer from the resource root, which may continue through a reference slot and range over a list with '*'." }
+    - { code: VALUE_SCHEMA_FROM_INVALID, message: "Telo.Definition 'Caller' declares `x-telo-value-schema-from: /reader/*/contextType` through `inputType`, which names the shape 'MisplacedInput' carrying it at 'properties.context', but its schema declares nothing at that location, so no resource of the kind can name a type there and the annotated node would be typed from nothing. Name a field the kind's `schema:` declares — by name, or by a JSON Pointer from the resource root, which may continue through a reference slot and range over a list or a map with '*'." }
   runFails: "ERR_VALUE_SCHEMA_FROM_INVALID"
 ---
 # The control: with the location naming a field the kind declares, the kind
@@ -5634,7 +5705,7 @@ metadata: { name: valueSchemaFromInheritedShapeAtRuntime }
 source: ./__fixtures__/check-run-agreement/value-schema-from-inherited-shape/telo.yaml
 expect:
   errors:
-    - { code: VALUE_SCHEMA_FROM_INVALID, message: "Telo.Definition 'Caller' declares `x-telo-value-schema-from: /reader/*/contextType` through `inputType`, which names the shape 'CallerInput' carrying it at 'properties.context', but its schema declares nothing at that location, so no resource of the kind can name a type there and the annotated node would be typed from nothing. Name a field the kind's `schema:` declares — by name, or by a JSON Pointer from the resource root, which may continue through a reference slot and range over a list with '*'." }
+    - { code: VALUE_SCHEMA_FROM_INVALID, message: "Telo.Definition 'Caller' declares `x-telo-value-schema-from: /reader/*/contextType` through `inputType`, which names the shape 'CallerInput' carrying it at 'properties.context', but its schema declares nothing at that location, so no resource of the kind can name a type there and the annotated node would be typed from nothing. Name a field the kind's `schema:` declares — by name, or by a JSON Pointer from the resource root, which may continue through a reference slot and range over a list or a map with '*'." }
   runFails: "ERR_VALUE_SCHEMA_FROM_INVALID"
 ---
 # Its control, as above.

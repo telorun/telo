@@ -1,0 +1,24 @@
+# Calls a crew whose depth is known only once it runs without the `badge` the
+# builder's checker needs: nothing is asked for before then.
+kind: Telo.Application
+metadata: { name: ValueSchemaContextMapCrewComputed, version: 1.0.0 }
+imports: { Kinds: ./kinds }
+variables: { depth: { env: CREW_DEPTH, type: integer, default: 2 } }
+targets:
+  - invoke: !ref lead
+    inputs: { context: { note: x } }
+---
+kind: Kinds.Crew
+metadata: { name: lead }
+depth: !cel "variables.depth"
+members: { builder: { member: !ref builder } }
+---
+kind: Kinds.Crew
+metadata: { name: builder }
+members:
+  checker:
+    member:
+      kind: Kinds.Crew
+      contextType:
+        kind: Telo.JsonSchema
+        schema: { type: object, required: [badge], properties: { badge: { type: integer } } }

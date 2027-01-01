@@ -16,20 +16,25 @@
  * value) is a match — doubt means null — and only a definite failure is not.
  * `matches` is self-contained: it compiles on its own, naming no named shape.
  *
- * This file is the one reader of the value, of what it decides and of the
- * schema walk its strict half (`annotation-declarations.ts`) reports along —
- * a `matches` that does not compile on its own is that half's to refuse. The
- * scope rule applies it (`cel-scope.ts`).
+ * The condition itself is `value-condition.ts`'s. This file is the one reader of
+ * the annotation, of what it decides and of the schema walk its strict half
+ * (`annotation-declarations.ts`) reports along — a `matches` that does not
+ * compile on its own is that half's to refuse. The scope rule applies it
+ * (`cel-scope.ts`).
  *
  * Browser-safe: no Node built-ins.
  */
-import { expansionTagOf, isTaggedSentinel } from "@telorun/templating";
 import { readRelativePointer, type RelativePointer, type SchemaLevel } from "./element-from-item.js";
 import type { NamedShapeLookup } from "./eval-paths.js";
-import { propertySchemas } from "./manifest-navigation.js";
-import { schemaIfJudgement, shapeNodeValidator } from "./schema-if-judgement.js";
-import { followSchemaReferences } from "./schema-reference.js";
-import { compileErrorWithoutShapes } from "./schema-validation.js";
+import { dereferenced, schemaMemberOf, type DataToken } from "./schema-at-data.js";
+import { judgementWithoutShapes } from "./schema-validation.js";
+import {
+  conditionJudgement,
+  isUndecidedValue,
+  valueConditionProblem,
+  type ValueCondition,
+  type ValueConditionGrammar,
+} from "./value-condition.js";
 import { enclosingKeys, placeAt, type ReadPlace, type ReadReporter } from "./read-place.js";
 
 export const NULLABLE_WHEN = "x-telo-context-nullable-when";
@@ -38,15 +43,17 @@ type Schema = Record<string, any>;
 
 const isSchema = (node: unknown): node is Schema => !!node && typeof node === "object" && !Array.isArray(node);
 
-export interface NullableWhen {
+export interface NullableWhen extends ValueCondition {
   readonly at: RelativePointer;
   /** As written, for a message. */
   readonly pointer: string;
-  /** The schema a present value passes to make the node nullable; absent, no
-   *  present value does. */
-  readonly matches: Schema | undefined;
-  readonly absent: boolean;
 }
+
+const GRAMMAR: ValueConditionGrammar = {
+  reads: (at) => readRelativePointer(at) !== undefined,
+  at: "a relative JSON pointer — the levels to climb from the context holder, then a JSON Pointer ('0/options/mode')",
+  makes: "the node nullable",
+};
 
 /** The rule `node` declares, or undefined — also for a malformed value, which
  *  the strict half reports. */
@@ -60,20 +67,8 @@ export function readNullableWhen(node: unknown): NullableWhen | undefined {
 
 /** Why a written value is not `{ at, matches, absent }`, or undefined. */
 export function nullableWhenValueProblem(value: unknown): string | undefined {
-  if (!isSchema(value)) return "it must be an object '{ at, matches, absent }'";
-  const extra = Object.keys(value).filter((key) => key !== "at" && key !== "matches" && key !== "absent");
-  if (extra.length > 0) return `'${extra[0]}' is not one of its keys — it takes 'at', 'matches' and 'absent'`;
-  if (!readRelativePointer(value.at)) {
-    return "'at' must be a relative JSON pointer — the levels to climb from the context holder, then a JSON Pointer ('0/options/mode')";
-  }
-  if (typeof value.absent !== "boolean") return "'absent' must be true or false — whether a value missing at 'at' makes the node nullable";
-  if (!("matches" in value)) return value.absent ? undefined : "'matches' is omitted and 'absent' is false, so it never applies";
-  if (!isSchema(value.matches)) return "'matches' must be a JSON Schema object the value at 'at' passes to make the node nullable";
-  return undefined;
+  return valueConditionProblem(value, GRAMMAR);
 }
-
-/** One step of a concrete data path: a member name or a list index. */
-export type DataToken = string | number;
 
 /**
  * Whether `rule` holds for an expression whose region's holder sits at
@@ -90,11 +85,11 @@ export function nullableWhenHolds(
   const tokens: DataToken[] = holder.slice(0, holder.length - rule.at.up);
   let current: unknown = root;
   for (const token of tokens) {
-    if (undecided(current)) return true;
+    if (isUndecidedValue(current)) return true;
     current = current !== null && typeof current === "object" ? (current as Record<string, unknown>)[token as string] : undefined;
   }
   for (const segment of rule.at.segments) {
-    if (undecided(current)) return true;
+    if (isUndecidedValue(current)) return true;
     if (Array.isArray(current) && /^(0|[1-9][0-9]*)$/.test(segment)) {
       tokens.push(Number(segment));
       current = current[Number(segment)];
@@ -106,25 +101,9 @@ export function nullableWhenHolds(
       break;
     }
   }
-  if (current === undefined) return rule.absent;
-  if (undecided(current)) return true;
-  if (!rule.matches) return false;
-  // A `matches` that does not compile is the strict half's to report; in doubt, null.
-  if (compileErrorWithoutShapes(rule.matches) !== undefined) return true;
-  return matchesJudgement({ schema: rule.matches, root: rule.matches }, current, []) !== false;
+  // In doubt, null — a `matches` that does not compile is the strict half's to report.
+  return conditionJudgement(rule, current, judgementWithoutShapes) !== false;
 }
-
-/** A value whose content is known only once it is evaluated or chosen. */
-function undecided(value: unknown): boolean {
-  return isTaggedSentinel(value) || expansionTagOf(value) !== undefined;
-}
-
-/** `matches` names no named shape, so its judge holds none. */
-const NO_SHAPES: NamedShapeLookup = () => undefined;
-const isUnexpandedChoice = (value: unknown) => expansionTagOf(value) !== undefined;
-let judge: ReturnType<typeof schemaIfJudgement> | undefined;
-const matchesJudgement: ReturnType<typeof schemaIfJudgement> = (part, value, keys) =>
-  (judge ??= schemaIfJudgement(shapeNodeValidator(NO_SHAPES), { unknown: isUnexpandedChoice }))(part, value, keys);
 
 /** `schema` admitting null as well. An untyped node already admits it. */
 export function withNull(schema: Schema): Schema {
@@ -134,48 +113,6 @@ export function withNull(schema: Schema): Schema {
   if (isSchema(schema.properties) || schema.additionalProperties !== undefined) return { ...schema, type: ["object", "null"] };
   if (Object.keys(schema).length === 0) return schema;
   return { anyOf: [schema, { type: "null" }] };
-}
-
-/** A schema node read through its `$ref`s, with the document its own local
- *  references resolve against. */
-function deref(node: Schema, document: Schema, shapes: NamedShapeLookup): [Schema, Schema] {
-  const reached = followSchemaReferences(node, document, shapes);
-  return [reached.node, reached.document ?? document];
-}
-
-/** The schema a member name or list index reaches from `node`. */
-export function schemaMemberOf(
-  node: Schema,
-  document: Schema,
-  segment: DataToken,
-  shapes: NamedShapeLookup,
-): [Schema, Schema] | undefined {
-  const [resolved, doc] = deref(node, document, shapes);
-  if (typeof segment === "number" || /^(0|[1-9][0-9]*)$/.test(segment)) {
-    if (isSchema(resolved.items)) return [resolved.items, doc];
-    if (typeof segment === "number") return undefined;
-  }
-  const member = propertySchemas(resolved).find(([key]) => key === segment)?.[1];
-  if (isSchema(member)) return [member, doc];
-  for (const conjunct of Array.isArray(resolved.allOf) ? resolved.allOf : []) {
-    if (!isSchema(conjunct)) continue;
-    const found = schemaMemberOf(conjunct, doc, segment, shapes);
-    if (found) return found;
-  }
-  return undefined;
-}
-
-/** The schema `root` declares at a data path, through lists and members. */
-export function schemaAtData(root: Schema | undefined, tokens: readonly DataToken[], shapes: NamedShapeLookup): Schema | undefined {
-  if (!root) return undefined;
-  let node: Schema = root;
-  let doc: Schema = root;
-  for (const token of tokens) {
-    const found = schemaMemberOf(node, doc, token, shapes);
-    if (!found) return undefined;
-    [node, doc] = found;
-  }
-  return deref(node, doc, shapes)[0];
 }
 
 /**
@@ -230,7 +167,7 @@ function neverPasses(matches: Schema, target: Schema, document: Schema, shapes: 
     if (target.maxItems === 0) return "its 'contains' needs an item and the list is always empty";
     const items = schemaMemberOf(target, document, 0, shapes);
     if (items) {
-      const [node, doc] = deref(items[0], items[1], shapes);
+      const [node, doc] = dereferenced(items[0], items[1], shapes);
       const reason = neverPasses(matches.contains, node, doc, shapes);
       if (reason) return `no item passes its 'contains': ${reason}`;
     }
@@ -339,7 +276,7 @@ export function holderPointerTarget(
     if (!found) return { refusal: `it names '${segment}', which the schema does not declare there` };
     [node, doc] = found;
   }
-  const [target, targetDocument] = deref(node, doc, shapes);
+  const [target, targetDocument] = dereferenced(node, doc, shapes);
   return { target, document: targetDocument };
 }
 

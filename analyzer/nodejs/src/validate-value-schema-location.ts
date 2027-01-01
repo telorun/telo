@@ -22,11 +22,13 @@ import {
   valueSchemaAnnotations,
   valueSchemaMemberProblem,
   type SlotKindResolver,
+  type LocationCondition,
   type ValueSchemaAnnotation,
   type ValueSchemaMember,
 } from "./value-schema-slot.js";
 
 export type { SlotKindResolver } from "./value-schema-slot.js";
+import { compileErrorWithoutShapes } from "./schema-validation.js";
 import { isResolvedReference } from "./resolved-reference.js";
 import type { ReferenceName } from "./scoped-name-resolver.js";
 
@@ -82,8 +84,24 @@ function unreachableLocation(kindName: string, raw: unknown, location: unknown, 
     `so no resource of the kind can name a type there ` +
     `and the annotated node would be typed from nothing. Name a field the kind's ` +
     `\`schema:\` declares — by name, or by a JSON Pointer from the resource root, which may ` +
-    `continue through a reference slot and range over a list with '*'.`
+    `continue through a reference slot and range over a list or a map with '*'.`
   );
+}
+
+/** Why each condition of a location decides nothing: its schema does not compile
+ *  on its own, or the kind's schema can hold no value where it reads one. */
+function conditionProblems(when: readonly LocationCondition[] | undefined, schema: Record<string, any> | undefined): string[] {
+  return (when ?? []).flatMap(({ pointer, segments, matches }, index) => {
+    const uncompiled = matches && compileErrorWithoutShapes(matches);
+    if (uncompiled !== undefined) {
+      return [`\`when[${index}]\`: 'matches' must be a JSON Schema that compiles on its own, naming no named shape: ${uncompiled}`];
+    }
+    if (schema && schemaReachesLocation(schema, segments)) return [];
+    return [
+      `\`when[${index}]\`: 'at' (\`${pointer}\`) names a place its schema declares nothing at, so the condition decides ` +
+        `nothing. Name a field the kind's \`schema:\` declares, by a JSON Pointer from the resource root.`,
+    ];
+  });
 }
 
 /**
@@ -123,7 +141,9 @@ export function valueSchemaFromProblems(
         const memberProblem = location.member
           ? memberProblemOf(writtenRoot, schema, annotation, location.segments, location.member, resolveSlotKind)
           : undefined;
-        if (memberProblem) problems.push({ path: at, message: `'${kindName}' at '${at}': ${memberProblem}` });
+        for (const problem of [memberProblem, ...conditionProblems(location.when, schema)]) {
+          if (problem) problems.push({ path: at, message: `'${kindName}' at '${at}': ${problem}` });
+        }
       }
     }
     if (field === "schema") continue;
@@ -165,7 +185,9 @@ export function shapeValueSchemaFromProblems(
       const memberProblem = location.member
         ? memberProblemOf(shape.schema, schema, annotation, location.segments, location.member, resolveSlotKind)
         : undefined;
-      if (memberProblem) problems.push({ path: field, message: `'${kindName}' ${where}: ${memberProblem}` });
+      for (const problem of [memberProblem, ...conditionProblems(location.when, schema)]) {
+        if (problem) problems.push({ path: field, message: `'${kindName}' ${where}: ${problem}` });
+      }
     }
   }
   return problems;

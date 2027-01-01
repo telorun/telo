@@ -79,7 +79,8 @@ describe("titling a conversation", () => {
     const plan = { decisions: [], history: [], parent: null, asking: null, media: [], attachments: [] };
     const seen: string[] = [];
     const noTasks = new TurnTasks({} as never, {} as never, HOST_CLOCK, ctx);
-    const records = turnRecords(ops, { conversation: "cnv", turn: "trn" }, plan, "Weather?", noTasks, ctx, () => {}, async (reply) => {
+    const settings = { showSubagentWork: true, agentInputs: () => ({}) };
+    const records = turnRecords(ops, { conversation: "cnv", turn: "trn" }, plan, "Weather?", noTasks, settings, ctx, () => {}, async (reply) => {
       seen.push(`titled from ${reply}`);
     });
     for await (const record of records) seen.push(String(record.type));

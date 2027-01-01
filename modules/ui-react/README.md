@@ -149,7 +149,7 @@ by a React renderer this module ships prebuilt.
   lasts across visits.
 - **A chat, drawn from what the endpoint offers.** A [`chat` node](docs/chat.md)
   is a full client of the conversation contract — streamed replies, reasoning,
-  tool calls, approvals, attachments, branches, background tasks and the turns the
+  tool calls, subagents' steps, approvals, attachments, branches, background tasks and the turns the
   server starts for them — whose upload control exists only
   when the node's spec offers it, and which follows a query parameter of the page,
   so a listing of conversations beside it chooses the one shown.

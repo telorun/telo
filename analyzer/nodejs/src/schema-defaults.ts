@@ -37,9 +37,9 @@
  * **How `if` is judged.** By a validation that fills nothing (the validator
  * evaluates `if` as a composite rule), asked through {@link SchemaDefaultsOptions.decide},
  * a seam the caller supplies so this reader depends on no host. A value not yet
- * known (an expression, a value a choice decides) is a stand-in there: `if`
- * passing with no finding fills `then`, failing with a finding no stand-in
- * excuses fills `else`, and anything else is undecided — neither branch fills,
+ * known (an expression, a value a choice decides) is left open there: `if`
+ * passing whatever it turns out to be fills `then`, failing whatever it is
+ * fills `else`, and anything else is undecided — neither branch fills,
  * or, where the caller answers that the value will be known when it is created
  * (`held`), every member either branch would fill holds
  * {@link SchemaDefaultsOptions.held}.

@@ -1,0 +1,159 @@
+kind: Telo.Application
+metadata:
+  name: AnthropicLiveSubagentCache
+  version: 1.0.0
+  description: |
+    Live check that a subagent's growing conversation is read from the cache, with
+    thinking on: each step reads at least what the step before it read and wrote.
+    Held over a chain of calls, over six calls in one reply, and after a reply cut
+    off inside a call. Skips silently when ANTHROPIC_API_KEY is unset.
+secrets: { anthropicApiKey: { env: ANTHROPIC_API_KEY, type: string, default: "" } }
+imports:
+  Anthropic: ../../
+  Http: ../../../http-client
+  Ai: ../../../ai
+  Stream: ../../../stream
+  Assert: ../../../assert
+targets:
+  - !ref liveSubagentCache
+---
+kind: Http.Client
+metadata: { name: anthropicClient }
+baseUrl: https://api.anthropic.com/v1
+timeout: 120000
+credential:
+  kind: Http.ApiKeyHeader
+  header: x-api-key
+  key: !cel "secrets.anthropicApiKey"
+---
+kind: Http.Request
+metadata: { name: anthropicRequest }
+client: !ref anthropicClient
+---
+kind: Anthropic.MessagesModelStream
+metadata: { name: caller }
+model: claude-haiku-4-5
+request: !ref anthropicRequest
+maxTokens: 1024
+---
+kind: Anthropic.MessagesModelStream
+metadata: { name: thinker }
+model: claude-haiku-4-5
+request: !ref anthropicRequest
+maxTokens: 8192
+options: { thinking: { type: enabled, budget_tokens: 1024 } }
+---
+# Room for its thinking and little more, so a long text is cut inside the call.
+kind: Anthropic.MessagesModelStream
+metadata: { name: shortThinker }
+model: claude-haiku-4-5
+request: !ref anthropicRequest
+maxTokens: 1600
+options: { thinking: { type: enabled, budget_tokens: 1024 } }
+---
+kind: Telo.Value
+metadata: { name: shelf }
+inputType: { kind: Telo.JsonSchema, schema: { type: object, required: [box], properties: { box: { type: string } } } }
+value: !cel >-
+  inputs.box == 'red' ? 'A note: open the blue box next.' :
+  inputs.box == 'blue' ? 'A note: open the green box next.' :
+  inputs.box == 'green' ? 'A note: open the grey box next.' :
+  inputs.box == 'grey' ? 'The number 7331. There is no further box.' : 'Empty.'
+---
+kind: Telo.Value
+metadata: { name: saved }
+value: Saved.
+---
+kind: Telo.JsonSchema
+metadata: { name: Facts }
+schema: { type: object, required: [reference], properties: { reference: { type: string } } }
+---
+# The reference opens the first message, which the run marks: long past the longest
+# minimum of a cacheable prefix, and never sent by an earlier run.
+kind: Ai.AgentStream
+metadata: { name: desk }
+model: !ref caller
+system: Start the subagent you are asked for, once, with the task as given. Then repeat its answer.
+subagents:
+  tools: { include: [] }
+  types:
+    opener:
+      subagent:
+        kind: Ai.Subagent
+        description: Opens boxes.
+        system: You open boxes with open_box. Think before each call.
+        model: !ref thinker
+        maxSteps: 8
+        contextType: !ref Facts
+        prompt: !interpolate "${{ context.reference }}\n\n${{ arguments.prompt }}"
+        toolProviders:
+          - provider:
+              kind: Ai.Tools
+              tools:
+                - name: open_box
+                  description: Opens one box, by its colour, and tells what is in it.
+                  parameters: { type: object, additionalProperties: false, required: [box], properties: { box: { type: string } } }
+                  tool: !ref shelf
+    writer:
+      subagent:
+        kind: Ai.Subagent
+        description: Writes stories.
+        system: You save texts with save_text. Think briefly before each call.
+        model: !ref shortThinker
+        maxSteps: 8
+        contextType: !ref Facts
+        prompt: !interpolate "${{ context.reference }}\n\n${{ arguments.prompt }}"
+        toolProviders:
+          - provider:
+              kind: Ai.Tools
+              tools:
+                - name: save_text
+                  description: Saves one text.
+                  parameters: { type: object, additionalProperties: false, required: [text], properties: { text: { type: string } } }
+                  tool: !ref saved
+---
+kind: Telo.Function
+metadata: { name: stepUsages, description: "The usage of each of a subagent's model calls, in order." }
+params: [{ name: parts, schema: { type: array, items: { type: object, additionalProperties: true } } }]
+returns: { schema: { type: array, items: { type: object, additionalProperties: true } } }
+body: !cel "parts.filter(p, p.type == 'subagent-part' && p.subagentPart.type == 'step-finish').map(p, p.subagentPart.usage)"
+---
+kind: Telo.Function
+metadata: { name: readsOn, description: "Whether every step read at least what the one before it read and wrote." }
+params: [{ name: usages, schema: { type: array, items: { type: object, additionalProperties: true } } }]
+returns: { schema: { type: boolean } }
+body: !cel >-
+  usages.all(i, u, i == 0 || u.?cachedPromptTokens.orValue(0) >= usages[i - 1].?cachedPromptTokens.orValue(0) + usages[i - 1].?cacheWritePromptTokens.orValue(0)) &&
+  usages.exists(u, u.?cacheWritePromptTokens.orValue(0) > 0)
+---
+kind: Telo.Sequence
+metadata: { name: liveSubagentCache }
+steps:
+  - name: guardEnv
+    if: !cel "secrets.anthropicApiKey != ''"
+    then:
+      - name: reference
+        value: !cel "'Reference ' + uuidv4() + '. ' + [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(a, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(b, [0, 1, 2, 3, 4, 5, 6, 7].map(c, 'The archive keeps one ledger line for every parcel that leaves the northern depot. ').join('')).join('')).join('')"
+      - name: chain
+        invoke: !ref desk
+        inputs: { prompt: "Ask the opener: open the red box and follow the notes, one box at a time, until you find a number. Report it.", context: { reference: !cel "steps.reference.result" } }
+      - { name: chainParts, invoke: { kind: Stream.Collect }, inputs: { input: !cel "steps.chain.result.output" } }
+      - name: sixAtOnce
+        invoke: !ref desk
+        inputs: { prompt: "Ask the opener: open the red, blue, green, grey, white and black boxes with six calls in one reply, all at once, then report the number.", context: { reference: !cel "steps.reference.result" } }
+      - { name: sixParts, invoke: { kind: Stream.Collect }, inputs: { input: !cel "steps.sixAtOnce.result.output" } }
+      - name: cutOff
+        invoke: !ref desk
+        inputs: { prompt: "Ask the writer: save a story of 1500 words with one call of save_text. If a call is cut off, save a story of two sentences instead, then save its title with another call, then say that you are done.", context: { reference: !cel "steps.reference.result" } }
+      - { name: cutParts, invoke: { kind: Stream.Collect }, inputs: { input: !cel "steps.cutOff.result.output" } }
+      - name: assertReads
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual:
+            chain: !cel "Self.readsOn(Self.stepUsages(steps.chainParts.result.items))"
+            fourSteps: !cel "size(Self.stepUsages(steps.chainParts.result.items)) >= 4"
+            six: !cel "Self.readsOn(Self.stepUsages(steps.sixParts.result.items))"
+            sixCalls: !cel "steps.sixParts.result.items.exists(p, p.type == 'subagent-part' && p.subagentPart.type == 'message' && size(p.subagentPart.message.?toolCalls.orValue([])) >= 6)"
+            cut: !cel "Self.readsOn(Self.stepUsages(steps.cutParts.result.items))"
+            wasCut: !cel "steps.cutParts.result.items.exists(p, p.type == 'subagent-part' && p.subagentPart.type == 'tool-result' && p.subagentPart.toolResult.?code.orValue('') == 'ERR_MODEL_TOOL_ARGUMENTS_INVALID')"
+          expected: { chain: true, fourSteps: true, six: true, sixCalls: true, cut: true, wasCut: true }

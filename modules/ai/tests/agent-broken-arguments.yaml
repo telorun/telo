@@ -1,0 +1,192 @@
+# A tool call whose arguments could not be read is answered as a failed call and
+# never run, by both agents and by a subagent; the run goes on.
+kind: Telo.Application
+metadata:
+  name: AgentBrokenArgumentsTest
+  version: 1.0.0
+  description: |
+    A call with `argumentsError`, or the last call of a reply that was cut off, is
+    answered with `ERR_MODEL_TOOL_ARGUMENTS_INVALID` before anything judges it:
+    nobody is asked, no subagent starts, a resume never runs it, and the valid
+    calls beside it run.
+imports:
+  Ai: ../
+  AiEcho: ./__fixtures__/ai-echo.yaml
+  Assert: ../../assert
+  Stream: ../../stream
+targets:
+  - !ref aSubagentGoesOn
+  - !ref aCutOffCallDoesNotRun
+  - !ref aCutOffStreamReportsIt
+  - !ref nobodyIsAskedAndAResumeNeverRunsIt
+  - !ref maxStepsEndsAModelThatNeverGetsItRight
+---
+kind: AiEcho.EchoToolProvider
+metadata: { name: tools }
+advertises: [work]
+---
+kind: AiEcho.EchoModel
+metadata: { name: delegating }
+scripts:
+  go:
+    - text: ""
+      toolCalls: [{ id: c1, name: run_subagent, argumentsError: not a JSON object }]
+    - text: ""
+      toolCalls: [{ id: c2, name: run_subagent, arguments: { prompt: task } }]
+    - { text: done }
+  task:
+    - text: ""
+      toolCalls:
+        - { id: w1, name: work, argumentsError: "not valid JSON: Unterminated string" }
+        - { id: w2, name: work }
+    - { text: child done }
+---
+# The broken start starts no subagent and leaves the whole count of one.
+kind: Telo.Sequence
+metadata: { name: aSubagentGoesOn }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.Agent
+      model: !ref delegating
+      subagents: { maxPerRun: 1 }
+      toolProviders: [{ provider: !ref tools }]
+    inputs: { prompt: go }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref delegating } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        results: !cel "steps.run.result.toolResults"
+        child: !cel "steps.asked.result.requests.filter(r, r.prompt == 'task')[1].messages.filter(m, m.startsWith('tool='))"
+      expected:
+        results:
+          - toolCallId: c1
+            name: run_subagent
+            content: "Error: the arguments of 'run_subagent' are not a JSON object. The call did not run. Make it again: whole, and shorter if it was cut off."
+            error: true
+            code: ERR_MODEL_TOOL_ARGUMENTS_INVALID
+          - { toolCallId: c2, name: run_subagent, content: child done }
+        child: ["tool=Error: the arguments of 'work' are not valid JSON: Unterminated string. The call did not run. Make it again: whole, and shorter if it was cut off.", 'tool={"called":"work","arguments":{}}']
+---
+kind: AiEcho.EchoModel
+metadata: { name: cut }
+usage: { promptTokens: 2, completionTokens: 3, totalTokens: 5 }
+replies:
+  - text: ""
+    toolCalls: [{ id: a, name: work }, { id: b, name: work }]
+    finishReason: length
+  - { text: done }
+---
+# The last call's arguments parse, and its tool requires none: it does not run.
+kind: Telo.Sequence
+metadata: { name: aCutOffCallDoesNotRun }
+steps:
+  - name: run
+    invoke: { kind: Ai.Agent, model: !ref cut, maxParallelTools: 1, toolProviders: [{ provider: !ref tools }] }
+    inputs: { prompt: go }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        messages: !cel "steps.run.result.messages"
+        prompt: !cel "steps.run.result.usage.promptTokens"
+      expected:
+        prompt: 4
+        messages:
+          - role: assistant
+            content: ""
+            toolCalls:
+              - { id: a, name: work, arguments: {} }
+              - { id: b, name: work, argumentsError: cut off before the reply was complete }
+          - { role: tool, toolCallId: a, content: '{"called":"work","arguments":{}}' }
+          - role: tool
+            toolCallId: b
+            content: "Error: the arguments of 'work' are cut off before the reply was complete. The call did not run. Make it again: whole, and shorter if it was cut off."
+            error: true
+          - { role: assistant, content: done }
+---
+kind: AiEcho.EchoModelStream
+metadata: { name: cutStream }
+model: echo-1
+replies:
+  - text: ""
+    toolCalls: [{ id: b, name: work }]
+    finishReason: content-filter
+  - { text: done }
+---
+# The `tool-call` part has gone out with the arguments as read; the record and
+# the result say what happened.
+kind: Telo.Sequence
+metadata: { name: aCutOffStreamReportsIt }
+steps:
+  - name: run
+    invoke: { kind: Ai.AgentStream, model: !ref cutStream, toolProviders: [{ provider: !ref tools }] }
+    inputs: { prompt: go }
+  - name: parts
+    invoke: { kind: Stream.Collect }
+    inputs: { input: !cel "steps.run.result.output" }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        announced: !cel "steps.parts.result.items.filter(p, p.type == 'tool-call').map(p, p.toolCall)"
+        models: !cel "steps.parts.result.items.filter(p, p.type == 'step-finish').map(p, p.model)"
+        recorded: !cel "steps.parts.result.items.filter(p, p.type == 'message')[0].message.?toolCalls.orValue([])"
+        codes: !cel "steps.parts.result.items.filter(p, p.type == 'tool-result').map(p, p.toolResult.code)"
+      expected:
+        announced: [{ id: b, name: work, arguments: {} }]
+        models: [echo-1, echo-1]
+        recorded: [{ id: b, name: work, argumentsError: cut off before the reply was complete }]
+        codes: [ERR_MODEL_TOOL_ARGUMENTS_INVALID]
+---
+kind: Ai.Agent
+metadata: { name: gated }
+model:
+  kind: AiEcho.EchoModel
+  replies:
+    - text: ""
+      toolCalls: [{ id: c1, name: work, argumentsError: not a JSON object }]
+    - { text: done }
+toolProviders: [{ provider: !ref tools, approval: {} }]
+---
+kind: Telo.Sequence
+metadata: { name: nobodyIsAskedAndAResumeNeverRunsIt }
+steps:
+  - { name: run, invoke: !ref gated, inputs: { prompt: go } }
+  - name: resumed
+    invoke: !ref gated
+    inputs:
+      messages:
+        - { role: user, content: go }
+        - { role: assistant, content: "", toolCalls: [{ id: c1, name: work, argumentsError: not a JSON object }] }
+      approvals: [{ toolCallId: c1, approved: true }]
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        interrupted: !cel "has(steps.run.result.interrupt)"
+        asked: !cel "steps.run.result.toolResults.map(r, r.?code.orValue(''))"
+        resumed: !cel "steps.resumed.result.toolResults.map(r, r.?code.orValue(''))"
+      expected:
+        interrupted: false
+        asked: [ERR_MODEL_TOOL_ARGUMENTS_INVALID]
+        resumed: [ERR_MODEL_TOOL_ARGUMENTS_INVALID]
+---
+kind: AiEcho.EchoModel
+metadata: { name: neverRight }
+replies:
+  - { text: "", toolCalls: [{ id: a, name: work, argumentsError: not a JSON object }] }
+  - { text: "", toolCalls: [{ id: b, name: work, argumentsError: not a JSON object }] }
+---
+kind: Telo.Sequence
+metadata: { name: maxStepsEndsAModelThatNeverGetsItRight }
+steps:
+  - name: attempt
+    try:
+      - name: run
+        invoke: { kind: Ai.Agent, model: !ref neverRight, maxSteps: 2, toolProviders: [{ provider: !ref tools }] }
+        inputs: { prompt: go }
+      - { name: returned, throw: { code: ERR_TEST_UNREACHABLE, message: the run did not end at maxSteps } }
+    catch: [{ name: raised, value: !cel "error.code" }]
+  - { name: check, invoke: !ref Assert.equals, inputs: { actual: !cel "steps.raised.result", expected: ERR_AGENT_MAX_STEPS } }

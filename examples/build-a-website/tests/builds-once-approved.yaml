@@ -1,0 +1,135 @@
+kind: Telo.Application
+metadata:
+  name: BuildAWebsiteApprovalTest
+  version: 1.0.0
+  description: >-
+    Runs `examples/build-a-website` against a stand-in for Anthropic's API. A
+    build asked for before the approval is refused and writes nothing. Approving
+    the plan builds in the same turn: the page is written, the builder's first
+    message holds the person's words word for word, the reviewer lists the site
+    and blocks it, and the builder corrects it, its steps kept with the
+    conversation. A second page needs no new approval.
+imports:
+  App: ../../../modules/app
+  Server: ../../../modules/http-server
+  HttpClient: ../../../modules/http-client
+  Assert: ../../../modules/assert
+  Fs: ../../../modules/fs
+  StandIn: ./__fixtures__/stand-in
+variables:
+  stateRoot:
+    env: BUILD_A_WEBSITE_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets: [!ref test]
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Server
+    metadata: { name: stub }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /v1, mount: !ref StandIn.anthropic }]
+targets: [!ref stub]
+steps:
+  - { name: id, value: !cel "uuidv4()" }
+  - name: run
+    invoke: !ref approval
+    inputs: { run: !cel "steps.id.result" }
+---
+kind: Telo.Sequence
+metadata: { name: approval }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [run], properties: { run: { type: string } } }
+with:
+  - kind: App.Instance
+    metadata: { name: site }
+    source: ../telo.yaml
+    variables:
+      stateDir: !cel "variables.stateRoot.joinPath('approval-state-' + uuidv4())"
+      siteDir: !cel "variables.stateRoot.joinPath('approval-site-' + inputs.run)"
+      anthropicUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
+    secrets: { anthropicApiKey: test-key }
+    ports: { http: 0 }
+  - kind: Fs.DirectoryListing
+    metadata: { name: listing }
+    cwd: !cel "variables.stateRoot.joinPath('approval-site-' + inputs.run)"
+  - kind: Fs.File
+    metadata: { name: file }
+    cwd: !cel "variables.stateRoot.joinPath('approval-site-' + inputs.run)"
+targets: [!ref site]
+steps:
+  - name: api
+    value: !interpolate "http://127.0.0.1:${{ resources.site.status.ports.http }}/api/chat"
+  - name: early
+    invoke: !ref StandIn.say
+    inputs: { api: !cel "steps.api.result", body: { message: Build it right away, attachments: [] } }
+  - name: beforeApproval
+    invoke: !ref listing
+    inputs: { recursive: true }
+  - name: asked
+    invoke: !ref StandIn.say
+    inputs:
+      api: !cel "steps.api.result"
+      body: { conversation: !cel "steps.early.result.conversation", message: "A one-page site for my bakery, open Tuesday to Saturday", attachments: [] }
+  - name: approved
+    invoke: !ref StandIn.say
+    inputs:
+      api: !cel "steps.api.result"
+      body:
+        conversation: !cel "steps.early.result.conversation"
+        message: ""
+        attachments: []
+        approvals: [{ id: !cel "steps.asked.result.rows[0].toolCalls[0].approval.id", approved: true }]
+  - name: page
+    invoke: !ref file
+    inputs: { path: index.html }
+  - name: run
+    value: !cel >-
+      steps.approved.result.rows.filter(r, has(r.toolCalls)).map(r, r.toolCalls.filter(c, has(c.subagentRun) && c.name == 'build_page'))
+        .filter(calls, size(calls) > 0)
+  - name: work
+    invoke: { kind: HttpClient.Request }
+    inputs:
+      url: !interpolate "${{ steps.api.result }}/conversations/${{ steps.early.result.conversation }}/subagent-runs/${{ steps.run.result[0][0].subagentRun.id }}/entries"
+  - name: second
+    invoke: !ref StandIn.say
+    inputs:
+      api: !cel "steps.api.result"
+      body: { conversation: !cel "steps.early.result.conversation", message: Add another page, attachments: [] }
+  - name: pages
+    invoke: !ref listing
+    inputs: { recursive: true }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        refused: !cel >-
+          steps.early.result.rows.filter(r, has(r.toolResults)).map(r, r.toolResults.map(t, [t.result, string(has(t.isError) && t.isError)]))
+        writtenBeforeApproval: !cel "steps.beforeApproval.result.entries.map(e, e.path)"
+        calls: !cel >-
+          steps.approved.result.rows.filter(r, has(r.toolCalls)).map(r, r.toolCalls.map(c, c.name))
+        toldWordForWord: !cel >-
+          steps.page.result.content.contains("What the person wrote, word for word:\nBuild it right away\nA one-page site for my bakery, open Tuesday to Saturday\n\nThe page: index.html")
+        corrected: !cel "steps.page.result.content.endsWith('<footer>Footer</footer>')"
+        steps: !cel >-
+          steps.work.result.body.rows.filter(r, has(r.toolCalls)).map(r, r.toolCalls.map(c, c.name))
+        secondAsked: !cel >-
+          steps.second.result.rows.filter(r, has(r.toolCalls)).map(r, r.toolCalls.filter(c, has(c.approval)))
+            .filter(gated, size(gated) > 0).size()
+        answered: !cel "steps.second.result.rows[0].parts"
+        pages: !cel "steps.pages.result.entries.map(e, e.path)"
+      expected:
+        refused: [[["Error: The person has not approved the plan. Show it with propose_plan first.", "true"]]]
+        writtenBeforeApproval: []
+        # Newest first: the correction, the review, the build, the plan and the refused build.
+        calls: [[build_page], [run_subagent], [build_page], [propose_plan], [build_page]]
+        toldWordForWord: true
+        corrected: true
+        steps: [[write_file], [read_file]]
+        secondAsked: 1
+        answered: [{ type: text, text: Your site is ready. }]
+        pages: [about.html, index.html]

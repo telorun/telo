@@ -1,0 +1,248 @@
+# A subagent with typed arguments: the tool it is offered as, what its first message
+# and its guard read, and every start that is refused.
+kind: Telo.Application
+metadata:
+  name: SubagentsTypedTest
+  version: 1.0.0
+  description: |
+    A subagent with `parameters` is a tool named as it is listed. Its `prompt` and
+    `guard` read the arguments and the caller's `context`; a bad argument, a guard that
+    throws and the limit each answer the call and start nothing, under either agent.
+imports: { Ai: ../, AiEcho: ./__fixtures__/ai-echo.yaml, Stream: ../../stream, Assert: ../../assert }
+variables: { depth: { env: TELO_TEST_DEPTH, type: integer, default: 2 } }
+targets:
+  - !ref aTypedSubagentIsAToolOfItsOwn
+  - !ref whatNothingStarts
+  - !ref aGuardRaisesUnderThrow
+  - !ref theLimitHoldsForGuardedStartsSideBySide
+  - !ref aRefusedGuardLeavesRoomForAnother
+  - !ref deeperFactsAreCheckedAtTheCall
+---
+kind: Telo.JsonSchema
+metadata: { name: Facts }
+schema: { type: object, required: [approved, request], properties: { approved: { type: boolean }, request: { type: string } } }
+---
+kind: Telo.Sequence
+metadata: { name: requireApproval }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [approved, page], properties: { approved: { type: boolean }, page: { type: string } } }
+steps:
+  - name: gate
+    if: !cel "!inputs.approved || inputs.page == 'secret.html'"
+    then: [{ name: refuse, throw: { code: ERR_PLAN_NOT_APPROVED, message: The person has not approved the plan. } }]
+---
+kind: Ai.Subagent
+metadata: { name: pageBuilder }
+description: Builds one page.
+system: You build.
+parameters:
+  type: object
+  required: [page, brief]
+  properties: { page: { type: string }, brief: { type: string }, copies: { type: integer, default: 1 } }
+contextType: !ref Facts
+guard: { invoke: !ref requireApproval, inputs: { approved: !cel "context.approved", page: !cel "arguments.page" } }
+prompt: !interpolate "${{ context.request }} / ${{ arguments.page }} / ${{ arguments.brief }} / ${{ arguments.copies + 1 }}"
+result: !cel "'built: ' + result"
+---
+kind: AiEcho.EchoModel
+metadata: { name: typed }
+scripts:
+  go:
+    - text: ""
+      toolCalls:
+        - { id: c1, name: build_page, arguments: { page: a.html, brief: warm } }
+        - { id: c2, name: note, arguments: { text: hi } }
+        - { id: c3, name: run_subagent, arguments: { prompt: look, subagent_type: reviewer } }
+    - { text: done }
+---
+kind: Telo.Sequence
+metadata: { name: aTypedSubagentIsAToolOfItsOwn }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.Agent
+      model: !ref typed
+      maxParallelTools: 1
+      subagents:
+        types:
+          build_page: { subagent: !ref pageBuilder }
+          note: { subagent: { kind: Ai.Subagent, description: Notes., tools: { exclude: [run_subagent] }, parameters: { type: object, properties: { text: { type: string } } } } }
+          reviewer: { subagent: { kind: Ai.Subagent, description: Reviews., contextType: !ref Facts, prompt: !interpolate "${{ context.request }}: ${{ arguments.prompt }}" } }
+    inputs: { prompt: go, context: { approved: true, request: a bakery } }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref typed } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        definitions: !cel "steps.asked.result.requests[0].definitions.filter(d, d.name != 'run_subagent')"
+        listed: !cel "steps.asked.result.requests[0].definitions.filter(d, d.name == 'run_subagent')[0].parameters.properties.subagent_type.enum"
+        prompts: !cel "steps.asked.result.requests.map(r, r.prompt)"
+        recorded: !cel "steps.run.result.messages[0].?toolCalls.orValue([])[0]"
+        results: !cel "steps.run.result.toolResults"
+      expected:
+        definitions:
+          - name: build_page
+            description: "Builds one page. (Tools: all of yours)"
+            parameters:
+              type: object
+              required: [page, brief]
+              properties: { page: { type: string }, brief: { type: string }, copies: { type: integer, default: 1 } }
+          - { name: note, description: "Notes. (Tools: none)", parameters: { type: object, properties: { text: { type: string } } } }
+        listed: [reviewer]
+        prompts: [go, a bakery / a.html / warm / 2, '{"text":"hi"}', "a bakery: look", go]
+        recorded: { id: c1, name: build_page, arguments: { page: a.html, brief: warm } }
+        results:
+          - { toolCallId: c1, name: build_page, content: "built: a bakery / a.html / warm / 2" }
+          - { toolCallId: c2, name: note, content: '{"text":"hi"}' }
+          - { toolCallId: c3, name: run_subagent, content: "a bakery: look" }
+---
+# Four calls start nothing and leave the one start `maxPerRun` allows; the last two
+# are past it, and the guard that would refuse one of them is not asked.
+kind: AiEcho.EchoModelStream
+metadata: { name: refused }
+scripts:
+  go:
+    - text: ""
+      toolCalls:
+        - { id: c1, name: build_page, arguments: { page: a.html } }
+        - { id: c1b, name: build_page, arguments: { page: a.html, brief: warm, copies: many } }
+        - { id: c2, name: build_page, argumentsError: "not valid JSON: cut" }
+        - { id: c3, name: build_page, arguments: { page: secret.html, brief: hidden } }
+        - { id: c4, name: build_page, arguments: { page: b.html, brief: cold } }
+        - { id: c5, name: build_page, arguments: { page: secret.html, brief: late } }
+        - { id: c6, name: run_subagent, arguments: { prompt: late } }
+    - { text: done }
+---
+kind: Telo.Sequence
+metadata: { name: whatNothingStarts }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.AgentStream
+      model: !ref refused
+      maxParallelTools: 1
+      subagents: { maxPerRun: 1, types: { build_page: { subagent: !ref pageBuilder } } }
+    inputs: { prompt: go, context: { approved: true, request: a shop } }
+  - { name: parts, invoke: { kind: Stream.Collect }, inputs: { input: !cel "steps.run.result.output" } }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref refused } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        results: !cel "steps.parts.result.items.filter(p, p.type == 'tool-result').map(p, p.toolResult)"
+        prompts: !cel "steps.asked.result.requests.map(r, r.prompt)"
+      expected:
+        results:
+          - { toolCallId: c1, name: build_page, content: "Error: the arguments of 'build_page' are not valid: missing required property 'brief'.", error: true }
+          - { toolCallId: c1b, name: build_page, content: "Error: the arguments of 'build_page' are not valid: /copies: must be integer.", error: true }
+          - { toolCallId: c2, name: build_page, content: "Error: the arguments of 'build_page' are not valid JSON: cut. The call did not run. Make it again: whole, and shorter if it was cut off.", error: true, code: ERR_MODEL_TOOL_ARGUMENTS_INVALID }
+          - { toolCallId: c3, name: build_page, content: "Error: The person has not approved the plan.", error: true, code: ERR_PLAN_NOT_APPROVED }
+          - { toolCallId: c4, name: build_page, content: "built: a shop / b.html / cold / 2", output: a shop / b.html / cold / 2 }
+          - { toolCallId: c5, name: build_page, content: "Error: the limit of 1 subagent is reached, so this one was not started and no other can be. Go on without it, and say in your answer what is left undone.", error: true }
+          - { toolCallId: c6, name: run_subagent, content: "Error: the limit of 1 subagent is reached, so this one was not started and no other can be. Go on without it, and say in your answer what is left undone.", error: true }
+        prompts: [go, a shop / b.html / cold / 2, go]
+---
+kind: AiEcho.EchoModel
+metadata: { name: strict }
+scripts:
+  go: [{ text: "", toolCalls: [{ id: c1, name: build_page, arguments: { page: a.html, brief: warm } }] }]
+---
+kind: Telo.Sequence
+metadata: { name: aGuardRaisesUnderThrow }
+steps:
+  - name: attempt
+    try:
+      - name: run
+        invoke: { kind: Ai.Agent, model: !ref strict, onToolError: throw, subagents: { types: { build_page: { subagent: !ref pageBuilder } } } }
+        inputs: { prompt: go, context: { approved: false, request: a shop } }
+      - { name: returned, throw: { code: ERR_TEST_UNREACHABLE, message: the guard did not raise } }
+    catch: [{ name: raised, value: !cel "error.code" }]
+  - { name: check, invoke: !ref Assert.equals, inputs: { actual: !cel "steps.raised.result", expected: ERR_PLAN_NOT_APPROVED } }
+---
+kind: AiEcho.EchoModel
+metadata: { name: crowded }
+scripts:
+  all pass:
+    - text: ""
+      toolCalls:
+        - { id: c1, name: build_page, arguments: { page: a.html, brief: one } }
+        - { id: c2, name: build_page, arguments: { page: b.html, brief: two } }
+        - { id: c3, name: build_page, arguments: { page: c.html, brief: three } }
+    - { text: done }
+  the first is refused:
+    - text: ""
+      toolCalls:
+        - { id: c1, name: build_page, arguments: { page: secret.html, brief: one } }
+        - { id: c2, name: build_page, arguments: { page: b.html, brief: two } }
+        - { id: c3, name: build_page, arguments: { page: c.html, brief: three } }
+    - { text: done }
+---
+kind: Ai.Agent
+metadata: { name: limited }
+model: !ref crowded
+subagents: { maxPerRun: 1, types: { build_page: { subagent: !ref pageBuilder } } }
+---
+# Every guard of the reply passes before any start is counted.
+kind: Telo.Sequence
+metadata: { name: theLimitHoldsForGuardedStartsSideBySide }
+steps:
+  - { name: run, invoke: !ref limited, inputs: { prompt: all pass, context: { approved: true, request: r } } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        started: !cel "size(steps.run.result.toolResults.filter(r, !has(r.error)))"
+        limited: !cel "size(steps.run.result.toolResults.filter(r, has(r.error) && !has(r.code)))"
+      expected: { started: 1, limited: 2 }
+---
+kind: Telo.Sequence
+metadata: { name: aRefusedGuardLeavesRoomForAnother }
+steps:
+  - { name: run, invoke: !ref limited, inputs: { prompt: the first is refused, context: { approved: true, request: r } } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        first: !cel "steps.run.result.toolResults.filter(r, r.toolCallId == 'c1')[0].code"
+        started: !cel "size(steps.run.result.toolResults.filter(r, !has(r.error)))"
+        limited: !cel "size(steps.run.result.toolResults.filter(r, has(r.error) && !has(r.code)))"
+      expected: { first: ERR_PLAN_NOT_APPROVED, started: 1, limited: 1 }
+---
+kind: AiEcho.EchoModel
+metadata: { name: neverAsked }
+---
+kind: Ai.Subagent
+metadata: { name: manager }
+description: Has a page built.
+types: { build_page: { subagent: !ref pageBuilder } }
+---
+# Four levels down, and under a limit computed at run time, the facts are asked for at
+# the call, before any model call; where a limit keeps the subagent from starting, for
+# nothing.
+kind: Ai.Subagent
+metadata: { name: chief }
+description: Has pages managed.
+types: { lead: { subagent: { kind: Ai.Subagent, description: Leads., types: { manager: { subagent: !ref manager } } } } }
+---
+kind: Telo.Sequence
+metadata: { name: deeperFactsAreCheckedAtTheCall }
+steps:
+  - name: attempt
+    try:
+      - { name: run, invoke: { kind: Ai.Agent, model: !ref neverAsked, subagents: { maxDepth: 4, types: { chief: { subagent: !ref chief } } } }, inputs: { prompt: go } }
+      - { name: returned, throw: { code: ERR_TEST_UNREACHABLE, message: the missing facts were not refused } }
+    catch: [{ name: raised, value: !cel "error.code" }]
+  - name: computedAttempt
+    try:
+      - { name: computedRun, invoke: { kind: Ai.Agent, model: !ref neverAsked, subagents: { maxDepth: !cel "variables.depth", types: { manager: { subagent: !ref manager } } } }, inputs: { prompt: go } }
+      - { name: computedReturned, throw: { code: ERR_TEST_UNREACHABLE, message: the missing facts were not refused } }
+    catch: [{ name: computedRaised, value: !cel "error.code" }]
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref neverAsked } }
+  - { name: shallow, invoke: { kind: Ai.Agent, model: !ref neverAsked, subagents: { maxDepth: 3, types: { chief: { subagent: !ref chief } } } }, inputs: { prompt: go } }
+  - { name: fewStarts, invoke: { kind: Ai.Agent, model: !ref neverAsked, subagents: { maxDepth: 4, maxPerRun: 3, types: { chief: { subagent: !ref chief } } } }, inputs: { prompt: go } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual: { codes: !cel "[steps.raised.result, steps.computedRaised.result]", asked: !cel "size(steps.asked.result.requests)", ran: !cel "[steps.shallow.result.text, steps.fewStarts.result.text]" }
+      expected: { codes: [ERR_INPUT_INVALID, ERR_INPUT_INVALID], asked: 0, ran: [go, go] }

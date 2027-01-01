@@ -3209,7 +3209,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/kind-value-schema-from-shape-choice.yaml",
       "path": "inputType",
-      "message": "Telo.Definition 'Convert' declares `x-telo-value-schema-from: /absent` through `inputType`, which names the shape 'Input' carrying it at 'properties.value', but its schema declares nothing at that location, so no resource of the kind can name a type there and the annotated node would be typed from nothing. Name a field the kind's `schema:` declares — by name, or by a JSON Pointer from the resource root, which may continue through a reference slot and range over a list with '*'. (when variables.flag1 is true)",
+      "message": "Telo.Definition 'Convert' declares `x-telo-value-schema-from: /absent` through `inputType`, which names the shape 'Input' carrying it at 'properties.value', but its schema declares nothing at that location, so no resource of the kind can name a type there and the annotated node would be typed from nothing. Name a field the kind's `schema:` declares — by name, or by a JSON Pointer from the resource root, which may continue through a reference slot and range over a list or a map with '*'. (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true

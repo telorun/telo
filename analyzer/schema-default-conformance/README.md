@@ -21,7 +21,7 @@ The parts are visited in the validator's order. On one node: its `$ref`, its `al
 
 ## How `if` is judged
 
-By a validation that fills nothing — the validator evaluates `if` as a composite rule. A value not known yet (an expression, a value a choice decides) is a stand-in that commits to nothing: `if` passing with no finding fills `then`; failing with a finding no stand-in excuses fills `else`; otherwise `if` is undecided and neither branch fills. A reader whose caller knows the value will be known once the resource is created (`telo check` reading a value the kernel evaluates at creation) holds every member either branch would fill as a value it cannot know, rather than deciding anything on it.
+By a validation that fills nothing — the validator evaluates `if` as a composite rule. A value not known yet (an expression, a value a choice decides) is left open: `if` passing whatever that value turns out to be fills `then`; failing whatever it is fills `else`; otherwise `if` is undecided and neither branch fills. A reader whose caller knows the value will be known once the resource is created (`telo check` reading a value the kernel evaluates at creation) holds every member either branch would fill as a value it cannot know, rather than deciding anything on it.
 
 ## Format
 
@@ -34,7 +34,7 @@ By a validation that fills nothing — the validator evaluates `if` as a composi
 - `filled` — the value once every default is filled.
 - `holes` — optional, JSON Pointers into `filled` naming list positions left holding nothing (written `null` in `filled`).
 - `decodedAt` — optional, JSON Pointers into `filled` holding a default decoded as its literal is (written there in its plain encoding).
-- `unknownAt` — optional, JSON Pointers into `value` naming nodes not known yet. A row carrying it runs against the reader alone (a validator would judge whatever placeholder stood there), and its `filled` is what fills when `if` is decided with those nodes as stand-ins.
+- `unknownAt` — optional, JSON Pointers into `value` naming nodes not known yet. A row carrying it runs against the reader alone (a validator would judge whatever placeholder stood there), and its `filled` is what fills when `if` is decided with those nodes left open.
 
 ## Runners
 

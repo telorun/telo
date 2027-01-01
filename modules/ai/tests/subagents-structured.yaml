@@ -1,0 +1,265 @@
+# A subagent whose answer has a shape: what is checked and sent back, what each of
+# its model calls is asked for, and what the run that started it reads.
+kind: Telo.Application
+metadata:
+  name: SubagentsStructuredTest
+  version: 1.0.0
+  description: |
+    The reply ending the run of a subagent with `structuredOutput` is checked. An
+    invalid one goes back to the subagent; beside text tools the shape is asked for
+    in words and enforced only in a correction that may use no tool.
+imports: { Ai: ../, AiEcho: ./__fixtures__/ai-echo.yaml, Stream: ../../stream, Assert: ../../assert }
+targets:
+  - !ref aCorrectionIsAStep
+  - !ref besideTextToolsOnlyTheCorrectionCarriesTheShape
+  - !ref theConcludingCallCarriesTheShape
+  - !ref anAnswerNeverValidFailsTheCall
+  - !ref anUnfixedAnswerRaisesUnderThrow
+---
+kind: Telo.JsonSchema
+metadata: { name: Report }
+schema:
+  type: object
+  additionalProperties: false
+  required: [summary, files]
+  properties: { summary: { type: string }, files: { type: array, items: { type: string } } }
+---
+kind: Telo.Value
+metadata: { name: worked }
+value: done
+---
+kind: Ai.Tools
+metadata: { name: tools }
+tools:
+  - tool: !ref worked
+    name: work
+    description: Works.
+    parameters: { type: object, additionalProperties: true }
+---
+kind: AiEcho.EchoModel
+metadata: { name: builder }
+scripts:
+  go:
+    - { text: "", toolCalls: [{ id: w1, name: work }] }
+    - { text: "", toolCalls: [{ id: w2, name: work }] }
+    - { text: '{"summary":"All written."}' }
+    - { text: '{"summary":"Two files.","files":["a","b"]}' }
+---
+kind: Ai.Subagent
+metadata: { name: reporter }
+description: Reports.
+system: You build.
+model: !ref builder
+toolProviders: [{ provider: !ref tools }]
+tools: { include: [] }
+structuredOutput: { schema: !ref Report }
+---
+kind: AiEcho.EchoModelStream
+metadata: { name: rootStream }
+scripts:
+  start:
+    - { text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: go, subagent_type: reporter } }] }
+    - { text: done }
+---
+kind: Telo.Sequence
+metadata: { name: aCorrectionIsAStep }
+steps:
+  - name: run
+    invoke: { kind: Ai.AgentStream, model: !ref rootStream, subagents: { types: { reporter: { subagent: !ref reporter } } } }
+    inputs: { prompt: start }
+  - { name: parts, invoke: { kind: Stream.Collect }, inputs: { input: !cel "steps.run.result.output" } }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref builder } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        results: !cel "steps.parts.result.items.filter(p, p.type == 'tool-result').map(p, p.toolResult)"
+        shaped: !cel "steps.asked.result.requests.map(r, has(r.responseFormat))"
+        choices: !cel "steps.asked.result.requests.map(r, r.toolChoice)"
+        offered: !cel "steps.asked.result.requests[3].tools"
+        record: !cel "steps.asked.result.requests[3].messages.filter(m, !m.startsWith('system='))"
+      expected:
+        results:
+          - toolCallId: c1
+            name: run_subagent
+            content: '{"summary":"Two files.","files":["a","b"]}'
+            output: { summary: Two files., files: [a, b] }
+        shaped: [true, true, true, true]
+        choices: [absent, absent, absent, absent]
+        offered: [work]
+        record:
+          - user=go
+          - "assistant="
+          - tool=done
+          - "assistant="
+          - tool=done
+          - 'assistant={"summary":"All written."}'
+          - "user=That answer is not valid:\n- /files: missing required property 'files'\nAnswer again with one corrected JSON object."
+---
+kind: AiEcho.EchoModel
+metadata: { name: writer }
+scripts:
+  prose:
+    - { text: "```note\nfirst\n```\n```note\nsecond\n```" }
+    - { text: "Both notes are written." }
+    - { text: "```json\n{\"summary\":\"Two notes.\",\"files\":[\"first\",\"second\"]}\n```" }
+  valid:
+    - { text: "```note\nfirst\n```" }
+    - { text: '{"summary":"One note.","files":["first"]}' }
+---
+# Two steps are the whole budget, so the correction is not one of them.
+kind: Ai.Subagent
+metadata: { name: noteTaker }
+description: Takes notes.
+system: You write notes.
+model: !ref writer
+maxSteps: 2
+tools: { include: [] }
+toolProviders: [{ provider: !ref tools }]
+textTools:
+  - { tags: [note], tool: work, arguments: { notes: !cel "blocks.map(b, b.body)" } }
+structuredOutput: { schema: !ref Report }
+result: !cel "result.summary"
+---
+kind: AiEcho.EchoModel
+metadata: { name: noteRoot }
+scripts:
+  start:
+    - text: ""
+      toolCalls:
+        - { id: c1, name: run_subagent, arguments: { prompt: prose, subagent_type: notes } }
+        - { id: c2, name: run_subagent, arguments: { prompt: valid, subagent_type: notes } }
+    - { text: done }
+---
+kind: Telo.Sequence
+metadata: { name: besideTextToolsOnlyTheCorrectionCarriesTheShape }
+steps:
+  - name: run
+    invoke: { kind: Ai.Agent, model: !ref noteRoot, maxParallelTools: 1, subagents: { types: { notes: { subagent: !ref noteTaker } } } }
+    inputs: { prompt: start }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref writer } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        results: !cel "steps.run.result.toolResults.map(r, r.content)"
+        shaped: !cel "steps.asked.result.requests.map(r, has(r.responseFormat))"
+        choices: !cel "steps.asked.result.requests.map(r, r.toolChoice)"
+        marked: !cel "steps.asked.result.requests.map(r, size(r.breakpoints))"
+        writes: !cel "size(steps.asked.result.requests[2].messages.filter(m, m.startsWith('user=work')))"
+        systems: !cel "distinct(steps.asked.result.requests.map(r, r.system))"
+      expected:
+        results: [Two notes., One note.]
+        shaped: [false, false, true, false, false]
+        choices: [absent, absent, none, absent, absent]
+        marked: [1, 1, 0, 1, 1]
+        writes: 1
+        systems:
+          - "You write notes.\nYou are a subagent. Your task is the message below; your reply goes to the agent that started you, not to a person. Call only the tools you are given, even if the instructions above name others. You cannot ask a person for approval.\nWhen the work is done, answer with one JSON object that satisfies this JSON Schema, and nothing else: no fenced block and no text around it.\n{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"summary\",\"files\"],\"properties\":{\"summary\":{\"type\":\"string\"},\"files\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}}}"
+---
+kind: AiEcho.EchoModel
+metadata: { name: slow }
+scripts:
+  go:
+    - { text: "", toolCalls: [{ id: w1, name: work }] }
+    - { text: '{"summary":"Half."}' }
+    - { text: '{"summary":"Half.","files":[]}' }
+---
+kind: AiEcho.EchoModelStream
+metadata: { name: slowRoot }
+scripts:
+  start:
+    - { text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: go, subagent_type: slow } }] }
+    - { text: done }
+---
+kind: Telo.Sequence
+metadata: { name: theConcludingCallCarriesTheShape }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.AgentStream
+      model: !ref slowRoot
+      subagents:
+        types:
+          slow:
+            subagent: { kind: Ai.Subagent, description: Slow., model: !ref slow, maxSteps: 1, tools: { include: [] }, toolProviders: [{ provider: !ref tools }], structuredOutput: { schema: !ref Report } }
+    inputs: { prompt: start }
+  - { name: parts, invoke: { kind: Stream.Collect }, inputs: { input: !cel "steps.run.result.output" } }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref slow } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        results: !cel "steps.parts.result.items.filter(p, p.type == 'tool-result').map(p, p.toolResult)"
+        shaped: !cel "steps.asked.result.requests.map(r, has(r.responseFormat))"
+        choices: !cel "steps.asked.result.requests.map(r, r.toolChoice)"
+      expected:
+        results:
+          - toolCallId: c1
+            name: run_subagent
+            content: "The subagent reached its limit of 1 step before it was done. What it has:\n\n{\"summary\":\"Half.\",\"files\":[]}"
+            output: { summary: Half., files: [] }
+        shaped: [true, true, true]
+        choices: [absent, none, none]
+---
+kind: AiEcho.EchoModel
+metadata: { name: hopeless }
+scripts:
+  invalid:
+    - { text: '{"summary":"a"}' }
+    - { text: '{"summary":"b"}' }
+    - { text: '{"summary":"c"}' }
+  declines:
+    - { text: I will not., finishReason: content-filter }
+---
+kind: Ai.Subagent
+metadata: { name: hopelessReporter }
+description: Never reports.
+model: !ref hopeless
+structuredOutput: { schema: !ref Report, repairs: 2 }
+---
+kind: AiEcho.EchoModel
+metadata: { name: hopelessRoot }
+scripts:
+  start:
+    - text: ""
+      toolCalls:
+        - { id: c1, name: run_subagent, arguments: { prompt: invalid, subagent_type: report } }
+        - { id: c2, name: run_subagent, arguments: { prompt: declines, subagent_type: report } }
+    - { text: done }
+  raise:
+    - { text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: invalid, subagent_type: report } }] }
+---
+kind: Telo.Sequence
+metadata: { name: anAnswerNeverValidFailsTheCall }
+steps:
+  - name: run
+    invoke: { kind: Ai.Agent, model: !ref hopelessRoot, maxParallelTools: 1, subagents: { types: { report: { subagent: !ref hopelessReporter } } } }
+    inputs: { prompt: start }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual: !cel "steps.run.result.toolResults"
+      expected:
+        - toolCallId: c1
+          name: run_subagent
+          content: "Error: The subagent failed before it answered. Part of its work may have taken effect: before you start the same task again, make sure that repeating it does no harm.\nERR_AI_STRUCTURED_OUTPUT_INVALID: no valid answer after 3 attempts: /files: missing required property 'files'"
+          error: true
+          code: ERR_AI_STRUCTURED_OUTPUT_INVALID
+        - toolCallId: c2
+          name: run_subagent
+          content: "Error: The subagent failed before it answered. Part of its work may have taken effect: before you start the same task again, make sure that repeating it does no harm.\nERR_AI_STRUCTURED_OUTPUT_REFUSED: the model declined to answer."
+          error: true
+          code: ERR_AI_STRUCTURED_OUTPUT_REFUSED
+---
+kind: Telo.Sequence
+metadata: { name: anUnfixedAnswerRaisesUnderThrow }
+steps:
+  - name: attempt
+    try:
+      - name: run
+        invoke: { kind: Ai.Agent, model: !ref hopelessRoot, onToolError: throw, subagents: { types: { report: { subagent: !ref hopelessReporter } } } }
+        inputs: { prompt: raise }
+      - { name: returned, throw: { code: ERR_TEST_UNREACHABLE, message: the invalid answer was not raised } }
+    catch: [{ name: raised, value: !cel "error.code" }]
+  - { name: check, invoke: !ref Assert.equals, inputs: { actual: !cel "steps.raised.result", expected: ERR_AI_STRUCTURED_OUTPUT_INVALID } }

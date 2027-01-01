@@ -1,0 +1,5 @@
+units:
+  modules/ai-mcp: Added
+  modules/playwright-ai: Added
+body: "Breaking: this version needs the telo release it ships with; upgrade telo before
+  upgrading the module."

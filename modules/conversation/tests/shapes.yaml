@@ -62,6 +62,12 @@ steps:
   - name: toolCall
     invoke: !ref checkEvent
     inputs: { type: tool-call, id: c1, name: lookup, arguments: { q: x } }
+  - name: subagentStart
+    invoke: !ref checkEvent
+    inputs: { type: subagent-start, subagentRun: { id: run_2, name: checker, toolCallId: c1, parentId: run_1 } }
+  - name: subagentEvent
+    invoke: !ref checkEvent
+    inputs: { type: subagent-event, subagentRunId: run_2, event: { type: tool-result, id: c1, result: found, isError: true } }
   - name: approvalRequest
     invoke: !ref checkEvent
     inputs: { type: approval-request, id: a1, toolCallId: c1, name: lookup, arguments: {} }
@@ -88,6 +94,7 @@ steps:
       toolCalls:
         - { id: c1, name: lookup, arguments: {}, approval: { id: a1, decision: { approved: true } } }
         - { id: c2, name: lookup, arguments: {}, approval: { id: a2, decision: null } }
+        - { id: c3, name: build, arguments: {}, subagentRun: { id: run_1, name: build, toolCallId: c3 } }
       toolResults: [{ id: c1, result: { found: true } }]
       usage: { inputTokens: 10, outputTokens: 4 }
   - name: backgroundTaskEvent

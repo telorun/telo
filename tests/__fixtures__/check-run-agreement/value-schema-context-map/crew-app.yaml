@@ -1,0 +1,6 @@
+# Runs the library's call that omits what the builder's checker needs.
+kind: Telo.Application
+metadata: { name: ValueSchemaContextMapCrewApp, version: 1.0.0 }
+imports: { Crew: ./crew }
+targets:
+  - !ref Crew.callWithout

@@ -1,5 +1,6 @@
 # A value outside a shape is refused where it is written: an operation the
-# contract does not list, an event of a type the union does not hold, a message
+# contract does not list, an event of a type the union does not hold, one a
+# `subagent-event` may not carry, a message
 # or a message context sent beside approvals, and a task's result where it is not read or missing where it is.
 kind: Telo.Application
 metadata: { name: ConversationRefusesMalformedTest, version: 1.0.0 }
@@ -13,6 +14,9 @@ targets:
   - !ref approvalsWithContext
   - !ref eventTaskWithResult
   - !ref entryEndedTaskWithoutResult
+  - !ref stepUsageInSubagentEvent
+  - !ref subagentEventInSubagentEvent
+  - !ref unknownTypeInSubagentEvent
 ---
 kind: Assert.Manifest
 metadata: { name: unknownOperation }
@@ -66,6 +70,27 @@ expect:
 kind: Assert.Manifest
 metadata: { name: entryEndedTaskWithoutResult }
 source: ./__fixtures__/entry-ended-task-without-result/telo.yaml
+expect:
+  errors:
+    - { code: CONTRACT_INPUTS_MISMATCH }
+---
+kind: Assert.Manifest
+metadata: { name: stepUsageInSubagentEvent }
+source: ./__fixtures__/step-usage-in-subagent-event/telo.yaml
+expect:
+  errors:
+    - { code: CONTRACT_INPUTS_MISMATCH }
+---
+kind: Assert.Manifest
+metadata: { name: subagentEventInSubagentEvent }
+source: ./__fixtures__/subagent-event-in-subagent-event/telo.yaml
+expect:
+  errors:
+    - { code: CONTRACT_INPUTS_MISMATCH }
+---
+kind: Assert.Manifest
+metadata: { name: unknownTypeInSubagentEvent }
+source: ./__fixtures__/unknown-type-in-subagent-event/telo.yaml
 expect:
   errors:
     - { code: CONTRACT_INPUTS_MISMATCH }

@@ -10,6 +10,7 @@ import { unacceptedPart } from "../../../ai/nodejs/src/accepted-content.js";
 const ctx = {} as never;
 /** The tasks of a turn whose branch started none. */
 const noTasks = () => new TurnTasks({} as never, {} as never, HOST_CLOCK, ctx);
+const settings = { showSubagentWork: true, agentInputs: () => ({}) };
 
 describe("a turn's records", () => {
   it("end at the terminal event, without waiting for the agent's stream to finish", async () => {
@@ -30,7 +31,7 @@ describe("a turn's records", () => {
     } as unknown as TurnOperations;
     const plan = { decisions: [], history: [], parent: null, asking: null, media: [], attachments: [] };
     const records: Array<Record<string, any>> = [];
-    for await (const record of turnRecords(ops, { conversation: "cnv", turn: "trn" }, plan, "hello", noTasks(), ctx, () => {})) {
+    for await (const record of turnRecords(ops, { conversation: "cnv", turn: "trn" }, plan, "hello", noTasks(), settings, ctx, () => {})) {
       records.push(record);
     }
     expect(records.map((record) => record.type)).toEqual(["turn-end"]);
@@ -57,7 +58,7 @@ describe("a turn's records", () => {
     } as unknown as TurnOperations;
     const plan = { decisions: [], history: [], parent: null, asking: null, media: [], attachments: [] };
     const records: Array<Record<string, any>> = [];
-    for await (const record of turnRecords(ops, { conversation: "cnv_1", turn: "trn" }, plan, "draw", noTasks(), ctx, () => {})) {
+    for await (const record of turnRecords(ops, { conversation: "cnv_1", turn: "trn" }, plan, "draw", noTasks(), settings, ctx, () => {})) {
       records.push(record);
     }
     expect(records[0]).toEqual({

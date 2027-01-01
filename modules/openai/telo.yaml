@@ -12,7 +12,7 @@ metadata:
     completions, token streaming, tool calling, image and document input, reasoning
     that survives a tool loop, prompt-to-picture generation and editing, and text
     vectors.
-requires: { telo: ">=0.151.0" }
+requires: { telo: ">=unreleased" }
 imports: { Ai: { source: ../ai, reexport: true }, Embedding: ../embedding, Http: ../http-client }
 exports:
   resources: [OpenAIAcceptedContent]
@@ -244,9 +244,9 @@ throws:
           mediaType: { type: string, description: "The part's media type, when it has one." }
     ERR_MODEL_TOOL_ARGUMENTS_INVALID:
       description: >-
-        The model asked for a tool with arguments that are not a JSON object.
-        Raised rather than passed on as empty arguments, which would run the tool
-        with a different request than the model made. Worth trying again.
+        A tool call whose arguments are not a JSON object was refused. This kind
+        reports such a call with `argumentsError` in place of `arguments` and
+        does not raise it.
       data:
         type: object
         required: [tool]
@@ -447,9 +447,9 @@ throws:
           mediaType: { type: string, description: "The part's media type, when it has one." }
     ERR_MODEL_TOOL_ARGUMENTS_INVALID:
       description: >-
-        The model asked for a tool with arguments that are not a JSON object.
-        Raised rather than passed on as empty arguments, which would run the tool
-        with a different request than the model made. Worth trying again.
+        A tool call whose arguments are not a JSON object was refused. This kind
+        reports such a call with `argumentsError` in place of `arguments` and
+        does not raise it.
       data:
         type: object
         required: [tool]
@@ -692,9 +692,9 @@ throws:
           mediaType: { type: string, description: "The part's media type, when it has one." }
     ERR_MODEL_TOOL_ARGUMENTS_INVALID:
       description: >-
-        The model asked for a tool with arguments that are not a JSON object.
-        Raised rather than passed on as empty arguments, which would run the tool
-        with a different request than the model made. Worth trying again.
+        A tool call whose arguments are not a JSON object was refused. This kind
+        reports such a call with `argumentsError` in place of `arguments` and
+        does not raise it.
       data:
         type: object
         required: [tool]
@@ -734,7 +734,7 @@ schema:
       title: Reasoning
       description: >-
         How much the model thinks before answering. The reasoning itself comes back
-        encrypted and is replayed on the next request, so a chain of tool calls keeps
+        encrypted and every turn's is replayed on later requests, so a chain of tool calls keeps
         it; `summary` additionally asks for a readable précis, which is what produces
         `reasoning-delta` parts on the streaming kind.
       type: object
@@ -908,9 +908,9 @@ throws:
           mediaType: { type: string, description: "The part's media type, when it has one." }
     ERR_MODEL_TOOL_ARGUMENTS_INVALID:
       description: >-
-        The model asked for a tool with arguments that are not a JSON object.
-        Raised rather than passed on as empty arguments, which would run the tool
-        with a different request than the model made. Worth trying again.
+        A tool call whose arguments are not a JSON object was refused. This kind
+        reports such a call with `argumentsError` in place of `arguments` and
+        does not raise it.
       data:
         type: object
         required: [tool]
@@ -946,7 +946,7 @@ schema:
       title: Reasoning
       description: >-
         How much the model thinks before answering. The reasoning itself comes back
-        encrypted and is replayed on the next request, so a chain of tool calls keeps
+        encrypted and every turn's is replayed on later requests, so a chain of tool calls keeps
         it; `summary` additionally asks for a readable précis, emitted as
         `reasoning-delta` parts.
       type: object

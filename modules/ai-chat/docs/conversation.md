@@ -66,6 +66,57 @@ A client sends `{ "at": "2026-01-01T02:00:00+02:00" }` and the model reads
 written in UTC, a duration in seconds (`90m` as `5400s`). A value the type cannot
 read, such as `"yesterday"`, is refused.
 
+## What the agent is passed
+
+`inputs` is what the chat passes its agent on each turn beside the messages:
+`context`, the caller data the agent's tool providers, resolver and subagents
+declare a `contextType` for. The model never sees it. The chat supplies `messages`
+itself, so any other key is `SCHEMA_VIOLATION`.
+
+```yaml
+inputs:
+  context:
+    conversation: !cel "conversation.id"
+    requests: !cel >-
+      messages.filter(m, m.role == 'user' && (type(m.content) == string || !m.content.exists(p, has(p.kind) && p.kind != 'message-context')))
+        .map(m, type(m.content) == string ? string(m.content)
+          : join(m.content.filter(p, p.type == 'text' && !has(p.kind)).map(p, p.text), '\n'))
+```
+
+It is evaluated once per turn, after the person's message is stored and before the
+agent is called, in turns the server starts too:
+
+- `conversation` is `{ id }`.
+- `messages` is the branch as stored, the new message included, each an
+  `Ai.Message`. Files are references, never bytes. A `user` message with files, or
+  with a [message context](#message-context), has a list of parts as its
+  `content`. A part an agent wrote carries a `kind`, and so does the message
+  context, so the filter above keeps what the person wrote and leaves both out.
+
+`telo check` judges `inputs` as any call's arguments, against the agent's input
+contract: a fact something requires and `inputs` does not pass is
+`CONTRACT_INPUTS_MISMATCH`, also where no `inputs:` is written. A failing
+expression ends the turn with an `error` event, before any model call. A
+background tool reads the `context` of the turn that started it.
+
+## Subagent work
+
+A subagent's text and tool calls are sent to the browser and stored with the
+conversation, where a viewer draws them inside the call that started it
+([turns](turns.md#subagents)). `showSubagentWork: false` keeps them back:
+
+```yaml
+showSubagentWork: false
+```
+
+No `subagent-start` or `subagent-event` is sent, also when an earlier turn's
+events are read again, nothing of a run is stored, no
+entry's call carries `subagentRun`, and reading a run's steps is
+`ERR_CONVERSATION_SUBAGENT_RUN_NOT_FOUND`, for runs stored earlier too. The call,
+its result as the calling model read it and the `step-usage` of every model call
+stay, so the switch hides the steps and not the answer. A subagent's `result:`
+shapes what that result holds.
+
 ## Titles
 
 With `titles`, a turn that ends on a conversation with no title asks `titles.model`

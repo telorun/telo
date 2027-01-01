@@ -52,6 +52,14 @@ export interface Task {
   result?: unknown;
 }
 
+/** A subagent's run: `toolCallId` is the call that started it, `parentId` the run that made that call. */
+export interface SubagentRun {
+  id: string;
+  name: string;
+  toolCallId: string;
+  parentId?: string;
+}
+
 export interface Entry {
   id: string;
   parent: string | null;
@@ -59,20 +67,34 @@ export interface Entry {
   siblings: Siblings;
   role: "user" | "assistant";
   parts: Part[];
-  toolCalls?: { id: string; name: string; arguments: unknown; approval?: { id: string; decision: ApprovalDecision | null }; task?: Task }[];
+  toolCalls?: {
+    id: string;
+    name: string;
+    arguments: unknown;
+    /** `unsent`: decided on this page and not yet read back from the server. */
+    approval?: { id: string; decision: ApprovalDecision | null; unsent?: boolean };
+    task?: Task;
+    subagentRun?: SubagentRun;
+  }[];
   toolResults?: { id: string; result: unknown; isError?: boolean }[];
   usage?: Usage;
 }
 
 export type TurnEndReason = "stop" | "length" | "content-filter" | "limit" | "approval" | "cancelled" | "failed";
 
-/** An event of a turn. One of a type this renderer does not know is ignored. */
-export type ChatEvent =
+/** An event a reply is written in, the reply's own or a subagent run's. */
+export type ReplyEvent =
   | { type: "text-delta" | "reasoning-delta"; text: string }
   | { type: "content"; part: Part }
   | { type: "tool-call-delta"; id: string; name?: string; argumentsDelta: string }
   | { type: "tool-call"; id: string; name: string; arguments: unknown }
-  | { type: "tool-result"; id: string; result: unknown; isError?: boolean }
+  | { type: "tool-result"; id: string; result: unknown; isError?: boolean };
+
+/** An event of a turn. One of a type this renderer does not know is ignored. */
+export type ChatEvent =
+  | ReplyEvent
+  | { type: "subagent-start"; subagentRun: SubagentRun }
+  | { type: "subagent-event"; subagentRunId: string; event: ReplyEvent }
   | { type: "approval-request"; id: string; toolCallId: string; name: string; arguments: unknown }
   | { type: "approval-decision"; id: string; approved: boolean; reason?: string }
   | { type: "task"; task: Task }
@@ -300,6 +322,13 @@ export class ChatApi {
     if (query.through) params.set("through", query.through);
     if (query.cursor) params.set("cursor", query.cursor);
     return this.answer(`/conversations/${encodeURIComponent(conversation)}/entries?${params}`, "entries", { signal });
+  }
+
+  /** One page of a subagent run's steps, newest first. */
+  subagentEntries(conversation: string, run: string, cursor: string | null, signal: AbortSignal): Promise<Page<Entry>> {
+    const params = new URLSearchParams({ limit: "100" });
+    if (cursor) params.set("cursor", cursor);
+    return this.answer(`/conversations/${encodeURIComponent(conversation)}/subagent-runs/${encodeURIComponent(run)}/entries?${params}`, "entries", { signal });
   }
 
   /** An upload's response, held to the contract. */

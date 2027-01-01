@@ -1,0 +1,12 @@
+# A library whose subagent brings the tools whoever imports it supplies.
+kind: Telo.Library
+metadata: { name: SuppliedAgents, version: 1.0.0 }
+imports: { Ai: ../../.. }
+resources: { tools: { kind: Ai.ToolProvider } }
+exports: { resources: [keeper] }
+---
+kind: Ai.Subagent
+metadata: { name: keeper }
+description: Keeps what it is given tools for.
+tools: { include: [] }
+toolProviders: [{ provider: !ref tools }]

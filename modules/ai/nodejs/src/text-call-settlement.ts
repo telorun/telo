@@ -62,7 +62,7 @@ export async function* settleTextCalls(
               call.toolCall,
               approvals.get(call.id),
               settlement.ctx,
-              (part) => reported.push(part),
+              async (part) => void reported.push(part),
               true,
             );
       yield* reported;
@@ -78,7 +78,7 @@ export async function* settleTextCalls(
       type: "tool-result",
       toolResult: { ...record, content: text, origin: "text" },
     };
-    parts.push(textResultPart(call, text));
+    parts.push(textResultPart(call, text, record.error === true));
   }
   if (parts.length > 0) yield await conversation.append({ role: "user", content: parts });
   return waiting;

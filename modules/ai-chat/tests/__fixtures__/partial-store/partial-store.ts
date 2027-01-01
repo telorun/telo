@@ -8,6 +8,8 @@ const METHODS = [
   "entries",
   "append",
   "recordApproval",
+  "appendSubagentEntry",
+  "subagentEntries",
   "createTask",
   "settleTask",
   "readTask",

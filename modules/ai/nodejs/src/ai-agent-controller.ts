@@ -16,11 +16,13 @@ import { Conversation, pendingWork } from "./conversation.js";
 import { Delegation, newRunTree, withDelegation } from "./delegation.js";
 import { stepBudget, type StepBudget, type StepBudgetConfig } from "./step-budget.js";
 import { subagentLimits, type SubagentLimits, type SubagentsConfig } from "./subagent-config.js";
+import { SubagentContexts } from "./subagent-context.js";
 import { checkSubagentTools } from "./subagent-tools.js";
 import { Approver, type ApproverConfig } from "./tool-approval.js";
-import { checkTextTools, checkTextToolTags, textCallsOf, type TextToolEntry } from "./text-calls.js";
+import { checkTextTools, checkTextToolTags, textCallsOf, type RunTextTools, type TextToolEntry } from "./text-calls.js";
 import { toldTasks } from "./task-notification.js";
 import { parallelToolLimit } from "./tool-concurrency.js";
+import { RunUsage } from "./usage.js";
 import { toolResultByteLimit } from "./tool-result-bound.js";
 import type { AiModelInstance, Message, SystemPrompt, ToolApproval } from "./types.js";
 
@@ -90,6 +92,8 @@ class AiAgent implements ResourceInstance<AiAgentInputs, AiAgentOutput> {
 
   private readonly subagentLimits: SubagentLimits | undefined;
 
+  private readonly subagentContexts: SubagentContexts | undefined;
+
   constructor(
     private readonly resource: AiAgentResource,
     private readonly ctx: ResourceContext,
@@ -100,6 +104,8 @@ class AiAgent implements ResourceInstance<AiAgentInputs, AiAgentOutput> {
     this.maxBackgroundTasks = backgroundTaskLimit(resource.maxBackgroundTasks, label);
     this.budget = stepBudget(resource, label);
     this.subagentLimits = resource.subagents && subagentLimits(resource.subagents, label);
+    this.subagentContexts =
+      this.subagentLimits && new SubagentContexts(resource.subagents, this.subagentLimits, ctx, label);
     checkApprovalNames(resource.toolProviders, label);
     checkTextToolTags(resource.textTools, label);
   }
@@ -114,6 +120,7 @@ class AiAgent implements ResourceInstance<AiAgentInputs, AiAgentOutput> {
 
     const initial = buildInitialMessages(inputs, resource, label);
     const context = inputs.context ?? {};
+    this.subagentContexts?.check(context);
     const settings: AgentRunSettings = {
       ctx: this.ctx,
       label,
@@ -123,9 +130,13 @@ class AiAgent implements ResourceInstance<AiAgentInputs, AiAgentOutput> {
       maxParallelTools: this.maxParallelTools,
       maxBackgroundTasks: this.maxBackgroundTasks,
       context,
-      deriveTextCalls: (text) => textCallsOf(text, resource.textTools, this.ctx),
     };
-    const pending = pendingWork(initial, inputs, label, settings.deriveTextCalls);
+    const textTools: RunTextTools = {
+      callsOf: (reply) => textCallsOf(reply, resource.textTools, this.ctx),
+      declared: resource.textTools !== undefined,
+      applies: (resource.textTools ?? []).length > 0,
+    };
+    const pending = pendingWork(initial, inputs, label, textTools.callsOf);
     const options = mergeAgentOptions(resource, inputs);
 
     const tools = await this.tools();
@@ -136,37 +147,40 @@ class AiAgent implements ResourceInstance<AiAgentInputs, AiAgentOutput> {
       new ContentResolution(resource.resolver, this.ctx, label, context, ctx),
     );
     const { model } = resource;
-    const recordsTextCalls = resource.textTools !== undefined;
-    const tree = newRunTree();
+    const spent = new RunUsage();
     const delegation =
       resource.subagents &&
-      Delegation.ofRun({
-        settings,
-        config: resource.subagents,
-        limits: this.subagentLimits!,
-        tree,
+      Delegation.ofRun(
+        {
+          settings,
+          config: resource.subagents,
+          limits: this.subagentLimits!,
+          tree: newRunTree(),
+          model,
+          options,
+          maxSteps: this.budget.maxSteps,
+          initial,
+          approver,
+          resolver: resource.resolver,
+          reported: false,
+        },
+        spent,
         tools,
-        model,
-        options,
-        maxSteps: this.budget.maxSteps,
-        initial,
-        approver,
-        resolver: resource.resolver,
-        recordsTextCalls,
-      });
+        textTools,
+      );
     const finished = await runAgentLoop({
       settings,
       model,
       options,
       tools: withDelegation(tools, delegation),
+      textTools,
       approver,
       conversation,
       pending,
       told: toldTasks(initial),
       budget: this.budget,
       providerState: inputs.providerState,
-      recordsTextCalls,
-      tree,
+      spent,
       delegation,
       invokeCtx: ctx,
     });

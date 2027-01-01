@@ -294,6 +294,62 @@
       "value": { "mode": "disk", "size": "big" },
       "unknownAt": ["/mode"],
       "filled": { "mode": "disk", "size": "big", "engine": "memory" }
+    },
+    {
+      "id": "unknown/if-shape-holding-itself",
+      "schema": { "type": "object", "$defs": {"N": {"required": ["a"], "anyOf": [{"required": ["child"], "properties": {"child": {"$ref": "#/$defs/N"}}}, {"required": ["x"], "properties": {"x": {"const": 1}}}]}}, "if": {"$ref": "#/$defs/N"}, "then": { "properties": { "engine": { "default": "wal" } } }, "else": { "properties": { "engine": { "default": "memory" } } } },
+      "value": {"a": 1, "child": {}, "x": 1},
+      "unknownAt": ["/x"],
+      "filled": {"a": 1, "child": {}, "x": 1}
+    },
+    {
+      "id": "unknown/if-shapes-holding-each-other",
+      "schema": { "type": "object", "$defs": {"a": {"type": "object", "properties": {"a": {"$ref": "#/$defs/a"}, "b": {"$ref": "#/$defs/b"}, "c": {"$ref": "#/$defs/c"}, "d": {"$ref": "#/$defs/d"}, "e": {"$ref": "#/$defs/e"}, "f": {"$ref": "#/$defs/f"}, "g": {"$ref": "#/$defs/g"}, "h": {"$ref": "#/$defs/h"}, "i": {"$ref": "#/$defs/i"}, "j": {"$ref": "#/$defs/j"}}}, "b": {"type": "object", "properties": {"a": {"$ref": "#/$defs/a"}, "b": {"$ref": "#/$defs/b"}, "c": {"$ref": "#/$defs/c"}, "d": {"$ref": "#/$defs/d"}, "e": {"$ref": "#/$defs/e"}, "f": {"$ref": "#/$defs/f"}, "g": {"$ref": "#/$defs/g"}, "h": {"$ref": "#/$defs/h"}, "i": {"$ref": "#/$defs/i"}, "j": {"$ref": "#/$defs/j"}}}, "c": {"type": "object", "properties": {"a": {"$ref": "#/$defs/a"}, "b": {"$ref": "#/$defs/b"}, "c": {"$ref": "#/$defs/c"}, "d": {"$ref": "#/$defs/d"}, "e": {"$ref": "#/$defs/e"}, "f": {"$ref": "#/$defs/f"}, "g": {"$ref": "#/$defs/g"}, "h": {"$ref": "#/$defs/h"}, "i": {"$ref": "#/$defs/i"}, "j": {"$ref": "#/$defs/j"}}}, "d": {"type": "object", "properties": {"a": {"$ref": "#/$defs/a"}, "b": {"$ref": "#/$defs/b"}, "c": {"$ref": "#/$defs/c"}, "d": {"$ref": "#/$defs/d"}, "e": {"$ref": "#/$defs/e"}, "f": {"$ref": "#/$defs/f"}, "g": {"$ref": "#/$defs/g"}, "h": {"$ref": "#/$defs/h"}, "i": {"$ref": "#/$defs/i"}, "j": {"$ref": "#/$defs/j"}}}, "e": {"type": "object", "properties": {"a": {"$ref": "#/$defs/a"}, "b": {"$ref": "#/$defs/b"}, "c": {"$ref": "#/$defs/c"}, "d": {"$ref": "#/$defs/d"}, "e": {"$ref": "#/$defs/e"}, "f": {"$ref": "#/$defs/f"}, "g": {"$ref": "#/$defs/g"}, "h": {"$ref": "#/$defs/h"}, "i": {"$ref": "#/$defs/i"}, "j": {"$ref": "#/$defs/j"}}}, "f": {"type": "object", "properties": {"a": {"$ref": "#/$defs/a"}, "b": {"$ref": "#/$defs/b"}, "c": {"$ref": "#/$defs/c"}, "d": {"$ref": "#/$defs/d"}, "e": {"$ref": "#/$defs/e"}, "f": {"$ref": "#/$defs/f"}, "g": {"$ref": "#/$defs/g"}, "h": {"$ref": "#/$defs/h"}, "i": {"$ref": "#/$defs/i"}, "j": {"$ref": "#/$defs/j"}}}, "g": {"type": "object", "properties": {"a": {"$ref": "#/$defs/a"}, "b": {"$ref": "#/$defs/b"}, "c": {"$ref": "#/$defs/c"}, "d": {"$ref": "#/$defs/d"}, "e": {"$ref": "#/$defs/e"}, "f": {"$ref": "#/$defs/f"}, "g": {"$ref": "#/$defs/g"}, "h": {"$ref": "#/$defs/h"}, "i": {"$ref": "#/$defs/i"}, "j": {"$ref": "#/$defs/j"}}}, "h": {"type": "object", "properties": {"a": {"$ref": "#/$defs/a"}, "b": {"$ref": "#/$defs/b"}, "c": {"$ref": "#/$defs/c"}, "d": {"$ref": "#/$defs/d"}, "e": {"$ref": "#/$defs/e"}, "f": {"$ref": "#/$defs/f"}, "g": {"$ref": "#/$defs/g"}, "h": {"$ref": "#/$defs/h"}, "i": {"$ref": "#/$defs/i"}, "j": {"$ref": "#/$defs/j"}}}, "i": {"type": "object", "properties": {"a": {"$ref": "#/$defs/a"}, "b": {"$ref": "#/$defs/b"}, "c": {"$ref": "#/$defs/c"}, "d": {"$ref": "#/$defs/d"}, "e": {"$ref": "#/$defs/e"}, "f": {"$ref": "#/$defs/f"}, "g": {"$ref": "#/$defs/g"}, "h": {"$ref": "#/$defs/h"}, "i": {"$ref": "#/$defs/i"}, "j": {"$ref": "#/$defs/j"}}}, "j": {"type": "object", "properties": {"a": {"$ref": "#/$defs/a"}, "b": {"$ref": "#/$defs/b"}, "c": {"$ref": "#/$defs/c"}, "d": {"$ref": "#/$defs/d"}, "e": {"$ref": "#/$defs/e"}, "f": {"$ref": "#/$defs/f"}, "g": {"$ref": "#/$defs/g"}, "h": {"$ref": "#/$defs/h"}, "i": {"$ref": "#/$defs/i"}, "j": {"$ref": "#/$defs/j"}}}}, "if": {"properties": {"body": {"$ref": "#/$defs/a"}}}, "then": { "properties": { "engine": { "default": "wal" } } }, "else": { "properties": { "engine": { "default": "memory" } } } },
+      "value": {"body": {}},
+      "unknownAt": ["/body"],
+      "filled": {"body": {}}
+    },
+    {
+      "id": "unknown/if-not-contains",
+      "schema": { "type": "object", "if": { "properties": { "tools": { "not": { "contains": { "const": "run_subagent" } } } } }, "then": { "properties": { "engine": { "default": "wal" } } }, "else": { "properties": { "engine": { "default": "memory" } } } },
+      "value": { "tools": ["search"] },
+      "unknownAt": ["/tools/0"],
+      "filled": { "tools": ["search"] }
+    },
+    {
+      "id": "unknown/if-contains",
+      "schema": { "type": "object", "if": { "properties": { "tools": { "contains": { "const": "run_subagent" } } } }, "then": { "properties": { "engine": { "default": "wal" } } }, "else": { "properties": { "engine": { "default": "memory" } } } },
+      "value": { "tools": ["search"] },
+      "unknownAt": ["/tools/0"],
+      "filled": { "tools": ["search"] }
+    },
+    {
+      "id": "unknown/if-contains-settled",
+      "schema": { "type": "object", "if": { "properties": { "tools": { "contains": { "const": "run_subagent" } } } }, "then": { "properties": { "engine": { "default": "wal" } } }, "else": { "properties": { "engine": { "default": "memory" } } } },
+      "value": { "tools": ["search", "run_subagent"] },
+      "unknownAt": ["/tools/0"],
+      "filled": { "tools": ["search", "run_subagent"], "engine": "wal" }
+    },
+    {
+      "id": "unknown/if-pattern-member",
+      "schema": { "type": "object", "if": { "properties": { "url": { "pattern": "^https:" } } }, "then": { "properties": { "engine": { "default": "wal" } } }, "else": { "properties": { "engine": { "default": "memory" } } } },
+      "value": { "url": "https://acme.example" },
+      "unknownAt": ["/url"],
+      "filled": { "url": "https://acme.example" }
+    },
+    {
+      "id": "unknown/if-required-member",
+      "schema": { "type": "object", "if": { "properties": { "options": { "required": ["retries"] } } }, "then": { "properties": { "engine": { "default": "wal" } } }, "else": { "properties": { "engine": { "default": "memory" } } } },
+      "value": { "options": { "retries": 1 } },
+      "unknownAt": ["/options"],
+      "filled": { "options": { "retries": 1 } }
+    },
+    {
+      "id": "unknown/if-unique-items",
+      "schema": { "type": "object", "if": { "properties": { "tools": { "uniqueItems": true } } }, "then": { "properties": { "engine": { "default": "wal" } } }, "else": { "properties": { "engine": { "default": "memory" } } } },
+      "value": { "tools": ["search", "fetch"] },
+      "unknownAt": ["/tools/0"],
+      "filled": { "tools": ["search", "fetch"] }
     }
   ]
 }

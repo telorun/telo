@@ -26,13 +26,27 @@ export type {
 export type Role = "system" | "user" | "assistant" | "tool";
 
 /** A tool call requested by the model (on output) or replayed to it (on an assistant
- *  message). `arguments` is the model-produced argument object, validated against the
- *  tool's advertised `parameters` schema. `id` correlates a `tool`-role result message
- *  (via its `toolCallId`) back to the call that produced it. */
-export interface ToolCall {
+ *  message): exactly one of `arguments` and `argumentsError`. `id` correlates a
+ *  `tool`-role result message (via its `toolCallId`) back to the call that produced
+ *  it. */
+export type ToolCall = RunnableToolCall | BrokenToolCall;
+
+/** A call that can be run: `arguments` is the model-produced argument object. */
+export interface RunnableToolCall {
   id: string;
   name: string;
   arguments: Record<string, unknown>;
+  argumentsError?: never;
+}
+
+/** A call whose arguments could not be read. It is never run, and a model is sent
+ *  it with empty arguments. */
+export interface BrokenToolCall {
+  id: string;
+  name: string;
+  arguments?: never;
+  /** Why the call has no `arguments`. */
+  argumentsError: string;
 }
 
 /** One turn in the conversation. `content` is either a plain string or an array of
@@ -42,7 +56,9 @@ export interface ToolCall {
  *    `content` may be empty in that case.
  *  - `tool` turns carry `toolCallId` (which call this answers) and put the tool
  *    result in `content` — a string, or content parts when the tool returned an
- *    image (a vision tool result). */
+ *    image (a vision tool result).
+ *
+ *  `error` and `textCalls` are the record's own: no model is sent either. */
 export interface Message {
   role: Role;
   content: MessageContent;
@@ -50,6 +66,10 @@ export interface Message {
   toolCalls?: ToolCall[];
   /** Present on `tool` turns — the id of the call this message answers. */
   toolCallId?: string;
+  /** On a `tool` turn, the call failed. */
+  error?: boolean;
+  /** On an assistant turn, the text calls of the reply. */
+  textCalls?: ToolCall[];
 }
 
 /** A tool advertised to the model: name, optional description, and the JSON Schema
@@ -188,6 +208,8 @@ export interface ToolResultRecord {
   content: MessageContent;
   output?: unknown;
   error?: boolean;
+  /** The failure's code, when it had one. */
+  code?: string;
   /** True when the call was decided against and never ran; `content` is what
    *  the model is told. Never beside `output` or `error`. */
   denied?: boolean;
@@ -251,11 +273,16 @@ export const APPROVAL_INTERRUPT = "approval" as const;
  *  `tool-approval-request` names a call left waiting for a decision,
  *  `task-finish` reports the end of a background task the run holds,
  *  `task-start` and `task-cancel` ask the caller holding the tasks to start or
- *  stop one, and `finish`
- *  — the only terminator — carries the usage of every call summed, plus `limit`
+ *  stop one, the `subagent-*` parts report the run of a subagent at any depth, and
+ *  `finish` — the only terminator — carries the usage of every call summed, plus `limit`
  *  when the step budget ended the run or `interrupt` when it ended asking. */
-export type AgentStreamPart =
-  | Exclude<StreamPart, { type: "finish" }>
+export type AgentStreamPart = RunPart | SubagentPart;
+
+/** A part of one run, its subagents' left out. */
+export type RunPart =
+  | Exclude<StreamPart, { type: "finish" | "tool-call" }>
+  /** `origin: text` on a text call, announced before any call of its reply runs. */
+  | { type: "tool-call"; toolCall: ToolCall; origin?: "text" }
   | {
       type: "finish";
       usage: Usage;
@@ -263,7 +290,8 @@ export type AgentStreamPart =
       limit?: "max-steps";
       interrupt?: typeof APPROVAL_INTERRUPT;
     }
-  | { type: "step-finish"; usage: Usage; finishReason: FinishReason }
+  /** `model` is the id of the model that answered, when it is known. */
+  | { type: "step-finish"; model?: string; usage: Usage; finishReason: FinishReason }
   | { type: "tool-result"; toolResult: ToolResultRecord }
   | { type: "message"; message: Message }
   | { type: "tool-approval-request"; toolCall: ToolCall }
@@ -271,6 +299,28 @@ export type AgentStreamPart =
   | { type: "task-start"; task: RunningTask }
   | { type: "task-cancel"; taskId: string }
   | { type: "task-finish"; task: EndedTask };
+
+/** The run of one subagent, as the parts about it name it. */
+export interface SubagentRun {
+  /** `run_` and 22 letters and digits. */
+  id: string;
+  /** The name the subagent is listed under; a general one has its agent's. */
+  name: string;
+  /** The call that started it, in the run that made the call. */
+  toolCallId: string;
+  /** The subagent run that made the call; absent when the caller's own did. */
+  parentId?: string;
+  state: "running" | "completed" | "failed" | "cancelled";
+  /** On `failed` only. */
+  error?: { code?: string; message: string };
+}
+
+/** A subagent's run in the stream of the agent that started the tree: its start,
+ *  each of its own parts, its end. */
+export type SubagentPart =
+  | { type: "subagent-start"; subagentRun: SubagentRun }
+  | { type: "subagent-part"; subagentRun: SubagentRun; subagentPart: RunPart }
+  | { type: "subagent-finish"; subagentRun: SubagentRun };
 
 /**
  * An `Ai.Model` implementation, as the kernel binds it.

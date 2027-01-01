@@ -18,7 +18,10 @@ metadata:
         from the call: a wrong key is `ERR_MODEL_ACCESS_DENIED`, an error event
         after the answer began is classified by its type, a stream cut before
         its closing event is `ERR_MODEL_RESPONSE_INVALID`, and an endpoint
-        nothing listens on `ERR_MODEL_UNREACHABLE`.
+        nothing listens on `ERR_MODEL_UNREACHABLE`;
+      - a reply cut off at the output token limit inside a call's arguments is
+        read to its end: the call is reported with `argumentsError` beside its
+        complete sibling, the carried state and the usage, ending `length`.
 
     Offline: a local server scripted by model id.
 imports:
@@ -87,6 +90,12 @@ model: claude-test
 request: !ref nobodyRequest
 maxTokens: 256
 ---
+kind: Anthropic.MessagesModelStream
+metadata: { name: cutArguments }
+model: claude-cut-arguments
+request: !ref goodRequest
+maxTokens: 256
+---
 kind: Telo.Value
 metadata: { name: noop }
 value: {}
@@ -150,6 +159,31 @@ with:
 
                   event: content_block_delta
                   data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"half an ans"}}
+          - status: 200
+            when: !cel "request.body.model == 'claude-cut-arguments'"
+            content:
+              text/event-stream:
+                schema: { type: string }
+                body: |
+                  data: {"type":"message_start","message":{"usage":{"input_tokens":4,"output_tokens":1}}}
+
+                  data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"Both.","signature":"sig-2"}}
+
+                  data: {"type":"content_block_stop","index":0}
+
+                  data: {"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"toolu_1","name":"get_weather","input":{}}}
+
+                  data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"city\":\"Paris\"}"}}
+
+                  data: {"type":"content_block_stop","index":1}
+
+                  data: {"type":"content_block_start","index":2,"content_block":{"type":"tool_use","id":"toolu_2","name":"get_weather","input":{}}}
+
+                  data: {"type":"content_block_delta","index":2,"delta":{"type":"input_json_delta","partial_json":"{\"city\":\"Ro"}}
+
+                  data: {"type":"message_delta","delta":{"stop_reason":"max_tokens"},"usage":{"output_tokens":9}}
+
+                  data: {"type":"message_stop"}
           - status: 200
             content:
               text/event-stream:
@@ -231,10 +265,12 @@ steps:
             api: messages
             model: claude-test
             resource: AnthropicMessagesStreamOverHttp.answering
-            content:
-              - { type: thinking, thinking: Paris., signature: sig-1 }
-              - { type: text, text: Checking. }
-              - { type: tool_use, id: toolu_1, name: get_weather, input: { city: Paris } }
+            turns:
+              - ordinal: 0
+                content:
+                  - { type: thinking, thinking: Paris., signature: sig-1 }
+                  - { type: text, text: Checking. }
+                  - { type: tool_use, id: toolu_1, name: get_weather }
         - type: finish
           finishReason: tool-calls
           usage:
@@ -243,6 +279,24 @@ steps:
             totalTokens: 64
             cachedPromptTokens: 20
             cacheWritePromptTokens: 30
+
+  - name: cutArgumentsOpen
+    inputs: { messages: [{ role: user, content: weather in Paris and Rome? }] }
+    invoke: !ref cutArguments
+  - name: cutArgumentsRead
+    inputs: { input: !cel "steps.cutArgumentsOpen.result.output" }
+    invoke: { kind: Stream.Collect }
+  - name: assertCutArguments
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        calls: !cel "steps.cutArgumentsRead.result.items.filter(p, p.type == 'tool-call').map(p, [p.toolCall.id, has(p.toolCall.arguments), has(p.toolCall.argumentsError)])"
+        carried: !cel "steps.cutArgumentsRead.result.items.filter(p, p.type == 'provider-state')[0].providerState.turns[0].content.map(b, b.type)"
+        finish: !cel "steps.cutArgumentsRead.result.items.filter(p, p.type == 'finish').map(p, [p.finishReason, p.usage.totalTokens])"
+      expected:
+        calls: [[toolu_1, true, false], [toolu_2, false, true]]
+        carried: [thinking, tool_use, tool_use]
+        finish: [[length, 13]]
 
   # Refused by the call: nothing listens where this model points, so a request
   # leaving it would arrive as ERR_MODEL_UNREACHABLE — and only at the read.
