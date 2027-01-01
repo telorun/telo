@@ -35,7 +35,7 @@ variables:
     description: The word `/hello` greets with.
 # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
 requires: { telo: ">=0.128.0" }
-imports: { Http: ../../../modules/http-server }
+imports: { Http: oci://ghcr.io/telorun/http-server@0.54.0#sha256-gWoBSDLRlM06_aHnk5VkCgiMyY92idkDNgHZt2rtAc4 }
 exports: { resources: [api] }
 ---
 kind: Http.Api

@@ -5,10 +5,10 @@ metadata:
   description: >-
     Uploads two CSV files of accounts as `files` parts to `examples/streaming-export` as multipart form data, then reads the rows the page lists. Rows carry a per-run name, because the database outlives the run.
 imports:
-  App: ../../../modules/app
-  HttpClient: ../../../modules/http-client
-  Multipart: ../../../modules/multipart
-  Assert: ../../../modules/assert
+  App: oci://ghcr.io/telorun/app@0.12.1#sha256-wH6E93o9pdEsGmLb0x1S7uMdBUXr7GdtrqveTdKSAdE
+  HttpClient: oci://ghcr.io/telorun/http-client@0.30.0#sha256-xtS3fDpBsmyIZo7WgMoNlYLMldA3GcG225wKWN_rBwI
+  Multipart: oci://ghcr.io/telorun/multipart@0.6.2#sha256-QSaexPJG_a59lfBpoWBrahLh8Sgn7FHzYyqDXizz6tI
+  Assert: oci://ghcr.io/telorun/assert@0.26.2#sha256-FTuCbnqsYdPSL8wys7tsoOPJ_ohQNQCx0OPA1LUct3g
 variables:
   stateRoot:
     env: STREAMING_EXPORT_EXAMPLE_TEST_DIR

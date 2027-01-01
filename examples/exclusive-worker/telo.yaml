@@ -13,14 +13,14 @@ requires:
   # 0.133.0: `Telo.OpenUrl`.
   telo: ">=0.133.0"
 imports:
-  Http: ../../modules/http-server
-  Ui: ../../modules/ui
-  UiReact: ../../modules/ui-react
-  SQLite: ../../modules/sqlite
-  KvStoreSql: ../../modules/kv-store-sql
-  Lease: ../../modules/lease
-  Schedule: ../../modules/scheduler
-  Timer: ../../modules/timer
+  Http: oci://ghcr.io/telorun/http-server@0.54.0#sha256-gWoBSDLRlM06_aHnk5VkCgiMyY92idkDNgHZt2rtAc4
+  Ui: oci://ghcr.io/telorun/ui@0.25.2#sha256-eI-m3MoqJ8o7QxQ3vhOHIw9jQBzppxz1iCt3bhX0ils
+  UiReact: oci://ghcr.io/telorun/ui-react@0.29.2#sha256-IOF-m_NjZogrhK527xSntFX7yvAV2NRSlGPiGhGYWxs
+  SQLite: oci://ghcr.io/telorun/sqlite@0.21.0#sha256-vaXZyhF54P2VWCNRa7C7E5TOT994rzq08Ob9IF0QgYk
+  KvStoreSql: oci://ghcr.io/telorun/kv-store-sql@0.23.0#sha256-uLvByBELoPjWXtZN-QPR9HXc1aAlsTC7o_DVweWGQtk
+  Lease: oci://ghcr.io/telorun/lease@0.18.1#sha256-l93rP3blI9vGvLLPXuQFZLMua4xzcardpidKSzElM_o
+  Schedule: oci://ghcr.io/telorun/scheduler@0.15.0#sha256-TmvCVSjsvc9xUGEOcR1AyWxHsaBR5UGh8p57Zq1MJHY
+  Timer: oci://ghcr.io/telorun/timer@0.12.1#sha256-XnF3HCe8O-U4McJn5eDKJMt8RKmNRBoosF2s_hpqfUY
 targets:
   - !ref migrate
   - !ref worker

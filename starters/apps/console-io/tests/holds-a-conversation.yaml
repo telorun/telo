@@ -7,7 +7,7 @@ metadata:
     command, sends one it does not know, and leaves. A starter is copied
     verbatim, so the loop it ships has to survive a wrong command as well as a
     right one.
-imports: { App: ../../../../modules/app, Assert: ../../../../modules/assert }
+imports: { App: oci://ghcr.io/telorun/app@0.12.1#sha256-wH6E93o9pdEsGmLb0x1S7uMdBUXr7GdtrqveTdKSAdE, Assert: oci://ghcr.io/telorun/assert@0.26.2#sha256-FTuCbnqsYdPSL8wys7tsoOPJ_ohQNQCx0OPA1LUct3g }
 targets:
   - !ref app
   - !ref test
