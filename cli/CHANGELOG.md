@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.152.2 - 2027-01-01
+### Fixed
+* The desktop host's D-Bus library is updated to zbus 5.19.3, which fixes a deadlock that could stop a D-Bus service from answering calls (`RUSTSEC-2026-0752`).
+
 ## 0.152.0 - 2026-12-31
 ### Added
 * Breaking: a manifest holding a tag Telo does not read, or bytes that are not UTF-8 text, is refused with the reason and the place.
