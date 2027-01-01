@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0 - 2026-12-31
+### Added
+* `@telorun/jose` exports `signToken`, and a `JoseKeySet` answers `settings()`: how long a replaced key keeps verifying and how long a replica may still sign with it.
+### Fixed
+* Field descriptions holding a comma are no longer cut off at it, so editor hover and completion show the whole sentence.
+
 ## 0.5.1 - 2026-12-29
 ### Fixed
 * The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.

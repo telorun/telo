@@ -1,5 +1,67 @@
 # Changelog
 
+## 0.152.0 - 2026-12-31
+### Added
+* A kind's `x-telo-raises` may sit on an input, and an import supplying a resource input is held to what the library expects of it.
+
+  - A call owes an input's codes in `catches:` only where it writes the input or its `inputs:` is one expression; a catch may name them either way.
+  - `RAISES_INVALID` refuses a code on an input that `throws.codes` does not declare, and a mark in an `inputType` that is on no input.
+  - `PATH_PARAMETER_UNBOUND` and `PATH_PARAMETER_UNUSED` hold for an address inside a value typed by `x-telo-value-schema-from`.
+  - A value a library types from a resource input is judged at the import supplying it, its shape and its addresses, at `imports.<Alias>.resources.<input>`.
+  - `RESOURCE_INPUT_NOT_SUBSTITUTABLE` refuses a supplied resource raising a code at every call, or on another input, where the input's kind ties it to one.
+* A module declares `metadata.purpose` (`solution`, `example`, `starter` or your own) and `telo check` warns `METADATA_UNKNOWN_VALUE` on a near-miss such as `starters`.
+* A rule of a kind can compare a list's elements by key, read a value's tag type, a tree of any depth and what stands around an element, and a rule not checked to its end refuses a stored document.
+
+  - With `in:`, `groupBy:` answers the keys an element is grouped by and binds `group`, every element sharing one with `this`, so a rule about repeated names holds for a list of thousands.
+  - With `in:`, a resource or referrer rule reads `ancestors`: every object around `this`, the resource first and the nearest last, lists left out.
+  - `type(…)` in a rule answers for `!sql`, `!interpolate`, `!include-text` and `!include-bytes`, where the rule used to be skipped (`RESOURCE_RULE_SKIPPED`).
+  - `AnalysisRegistry.preparedDocumentKinds(kind)` lists the kinds a stored document may declare inline, each with what it extends and its self-contained schema.
+  - A referrer rule's `resolve:` and `resolveSelf:` take repeated groups such as `/expr(/expr)*/metric`, as a resource rule's `resolve:` does.
+  - `StaticAnalyzer.judgeDeclaration` answers an error for a rule that threw or spent its budget, and `judgeEvaluatedRules` judges the rules skipped over an expression once it has a value.
+  - Breaking: a file with `%YAML 1.1` is read as YAML 1.2. Write `true` for `yes`, `0o12` for `012`, and a merged map's keys in place of `<<`, which is an ordinary key.
+* A slot can say its output has a second reader, and kind rules read a schema through the shapes it names.
+
+  - `outputTo` takes `alsoReadBy`: where that sibling field holds a value, a target not declaring the member is no `CONTRACT_SLOT_INPUTS_UNDECLARED`.
+  - An `alsoReadBy` naming no field that reads the output is `X_TELO_REF_INVALID_OUTPUT_TO`.
+  - A schema bound by `resolve:`, `resolveSelf:` or `resolveInputs:` carries a named shape's keywords beside its `$ref`.
+* Breaking: a manifest holding a tag Telo does not read, or bytes that are not UTF-8 text, is refused with the reason and the place.
+
+  - An unknown tag such as `!celll`, once read as plain text, is `TAG_UNKNOWN`, with the tags Telo reads or the closest one; it replaces `UNKNOWN_ENGINE`. Correct or remove the tag.
+  - YAML tags such as `!!set`, `!!binary` and `!!timestamp` are `TAG_UNKNOWN` too; write the plain value.
+  - A tag written where it cannot stand, such as `!cel` on a mapping or `!!int abc`, is `TAG_SHAPE_INVALID`.
+  - A manifest in UTF-16 or Latin-1, or holding a raw character below U+0020 other than tab and line breaks, cannot be read; save it as UTF-8.
+### Fixed
+* A binding typed by `x-telo-context-ref-from`, a rule reading entries under a map, and an input typed as a union of shapes are now checked as declared; a misspelling that used to pass may be reported.
+
+  - `x-telo-context-ref-from` naming `outputType` / `inputType` reads the contract the target's kind inherits along `extends`, schema projections included: a misspelled member is `CEL_UNKNOWN_FIELD`.
+  - `x-telo-resource-rules` and `x-telo-referrer-rules` judge references held in a list under a map key, where they were skipped with `RESOURCE_RULE_SKIPPED` or not run.
+  - An expression passed to an input whose type comes from `x-telo-value-schema-from` and is a union of shapes is no longer refused as `CONTRACT_INPUTS_MISMATCH` when it fits.
+* A zone requirement is checked through `extends` beside an `!if`, and a loaded manifest can say where in an artifact it came from:
+
+  - `ZONE_REQUIREMENT_UNSATISFIED` is no longer lost for a kind that `extends` without `base:` once the application holds an `!if`.
+  - A manifest source's `read` can answer `artifact: { digest, path }`, and `LoadedFile.artifact` keeps it.
+* One YAML mistake gives one `MANIFEST_PARSE_FAILED` at the mistake, where a stray space or bracket gave dozens.
+
+  - An over-indented first entry and a stray closing bracket are named as such; separate mistakes, such as two repeated keys, are still all reported.
+  - An import of a library that does not parse says so, with the file, line and column of the cause.
+* Parts a kind writes inline in its body or `base:` are read as ones it names with `!ref` are, and judging a saved document costs what the document holds.
+
+  - A part written inline in a kind's body or `base:`, by `!if` or `!for-each` too, follows its own kind's rules, where an expression over `row` used to pass `telo check` and fail at start.
+  - `row`, `data` and other bindings are typed throughout a kind's body, so a misspelt member there is `CEL_UNKNOWN_FIELD` and a nullable one is `CEL_NULLABLE_ACCESS`.
+  - A resource a kind names in its body or `base:` is typed from where the kind places it, where it used to be refused with `CEL_UNKNOWN_IDENTIFIER`.
+  - A library's check refuses a part a kind's body writes of a kind nothing declares, of an abstract, or of one its slot does not take, where only an application using the kind was refused.
+  - `telo check` no longer stops with an internal error on a `base:` over a kind with rules in an application holding an `!if`.
+  - A document a controller prepares is judged in work linear in its size, and after the first one a small one takes milliseconds, where each took up to twenty seconds.
+  - A rule whose `resolve:` lists several pointers through one reference reads what each of them names, where the last pointer used to hide what the earlier ones had reached.
+  - A rule's plain `resolve:` pointer follows a recursive shape another module declares to any depth, where it was refused.
+  - `key` is null over the items of a list in a referrer rule, where the rule failed to evaluate.
+  - What is wrong with a document a controller prepares is told as the sentence true at its `pointer`, without the kind, name or tag before it.
+  - An alias inside the value its own anchor names is `MANIFEST_PARSE_FAILED` at the alias, where `telo check` ended with a stack overflow.
+  - A document with more than 400 lists and mappings open at once is `SCHEMA_NESTING_EXCEEDED`, told before it is composed.
+  - A part a stored document writes as an alias, `parts: [&p { kind: … }, *p]`, is accepted, where it was refused.
+  - A key repeated inside `!!omap` or `!!pairs` is refused, as in any mapping.
+  - A mapping of 25,000 keys is read in under half a second instead of six.
+
 ## 0.151.0 - 2026-12-29
 ### Added
 * A code in `throws:` may say `retryable: false`, `self.name` in a kind's own CEL is its declared `name` field, and `HttpSource` takes the `fetch` it sends with.

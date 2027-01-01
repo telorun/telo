@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1 - 2026-12-31
+### Fixed
+* Field descriptions holding a comma are no longer cut off at it, so editor hover and completion show the whole sentence.
+
 ## 0.6.0 - 2026-12-29
 ### Added
 * A step's `retry:` raises a store's `ERR_…_STORE_INCONSISTENT` at once, since calling again fails the same way.

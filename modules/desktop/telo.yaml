@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: Desktop
-  version: 0.5.1
+  version: 0.6.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Transport]
@@ -14,7 +14,7 @@ requires: { telo: ">=0.148.0" }
 restrictions:
   - requires: { telo: ">=0.147.0" }
     reason: The host handshake's deadline runs on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run mid-handshake.
-  - requires: { telo: ">=unreleased" }
+  - requires: { telo: ">=0.152.0" }
     reason: A tray action opens its unit of work through ctx.openUnit, which kernels before this release lack.
 files: [assets/default-tray-icon.png]
 exports: { kinds: [Window, TrayIcon, ShowWindow, Quit] }

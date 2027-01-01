@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.8.0 - 2026-12-31
+### Added
+* A crawl can read any API and format, hand whole files to handlers and send requests with a body; a saved `extract` now requires `kind`.
+  - Any format is a page: `match.mediaTypes`, `extract` with any `Codec.Extraction`, and page type `links` building `Crawl.Request`s.
+  - Handlers get whole file contents and `page.fileName`, `.link` and `.requestBody`; `maxBodyBytes` bounds every page.
+  - A handler declaring no `record` is accepted beside a page type's `links` and is given none.
+  - `seeds.requests` and `links` items with `body` send POSTs; saved sites and previews send them only with the crawler's `savedRequestBodies: true`.
+  - Upgrade every worker before adding a site that sends bodies; `handled` now counts pages of every format and `identified` the rest.
+  - A proposal's `repairs` now defaults to 4.
+  - Proposal samples grow with the pages reached, and `CRAWL_PAGE_TYPE_UNSEEN` asks again about a kind of page the proposer was not shown.
+  - Breaking: a proposer gets `previous.site` as a plain object: declare it `{ type: object }` instead of `Crawl.SiteDefinition`.
+  - New codes: `ERR_CRAWL_PAGE_MALFORMED`, `ERR_CRAWL_LINKS_FAILED` and `CRAWL_REQUEST_BODY_NOT_ALLOWED`.
+  - Breaking: `Crawl.ExtractionDefinition` is now `Crawl.HtmlExtractionDefinition`, `JsonExtractionDefinition` and `XmlExtractionDefinition`.
+  - Breaking: a preview sample's `markup` is now `excerpt`, and `maxMarkupLength` is now `maxExcerptLength`.
+  - `Crawl.GetSite` answers a stored definition it cannot read as `definition: null` with its members in `unreadableDefinition`, instead of `ERR_CRAWL_STORE_UNAVAILABLE`.
+### Fixed
+* A saved site too large or too costly to evaluate is refused or stopped instead of keeping the application busy, and a refusal says what is wrong as a full sentence.
+
+  - Past its cost limit, `links.follow` or `match.when` of a saved site fails its page (`ERR_EVALUATION_LIMIT_EXCEEDED`).
+  - A site of more than 256 KiB, 30,000 values or 5,000 expressions is refused with the issue `PREPARED_LIMIT_EXCEEDED`.
+  - The answer refusing a saved site says what is wrong at its `pointer`, without the kind, name or tag that stood before it.
+
 ## 0.7.0 - 2026-12-29
 ### Added
 * A site's credential goes to its client's origins only, and a destination the client's `egress` refuses fails the page at once.

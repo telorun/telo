@@ -1,4 +1,0 @@
-units:
-  cel: Fixed
-body: A JSON Schema `type` naming a JavaScript object property, such as `constructor`,
-  now reads as `dyn` and is reported as `shape-not-read`.

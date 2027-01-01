@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.0 - 2026-12-31
+### Added
+* `Codec.Extraction`, a contract for reading typed fields from a document, and the `@telorun/codec` code export with `isExtraction`.
+
 ## 0.12.0 - 2026-12-29
 ### Added
 * The README names `csv-codec` among the codecs that implement `Encoder` and `Decoder`.

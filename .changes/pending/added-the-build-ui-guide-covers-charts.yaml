@@ -1,5 +1,0 @@
-units:
-  apps/hub: Added
-body: The build-ui guide covers charts, dashboards, filters kept in a page's address,
-  Ui.Grid and Ui.Collapsible; the design-library guide says a part written inline in a
-  kind's body follows its own kind.

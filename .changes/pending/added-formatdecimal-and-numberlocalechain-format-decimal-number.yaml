@@ -1,4 +1,0 @@
-units:
-  message-format: Added
-body: "`formatDecimal` and `numberLocaleChain` (`format_decimal`, `number_locale_chain`)
-  round and write a number's magnitude for a caller placing it in its own pattern."

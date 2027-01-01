@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.25.0 - 2026-12-31
+### Added
+* The theme styles charts, collapsible sections and forms kept in the address, gives `color.chart-1` to `color.chart-8` for light and dark, and spaces the rows of a `Ui.Grid`.
+
 ## 0.24.0 - 2026-12-29
 ### Added
 * A chat shows background tasks: their state on each call, a list with Stop, a line when the model is told, and it follows turns the server starts; texts chatTask*, parts chat-task*.

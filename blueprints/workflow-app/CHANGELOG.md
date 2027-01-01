@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.0 - 2026-12-31
+### Added
+* The example application declares `metadata.purpose: example`, so a hub search leaves it out unless asked for examples.
+
 ## 0.12.0 - 2026-12-21
 ### Added
 * Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.

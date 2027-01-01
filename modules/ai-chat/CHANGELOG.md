@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.18.0 - 2026-12-31
+### Added
+* Breaking: this version needs the telo release it ships with, because the modules it imports do; upgrade telo before upgrading this module.
+* `Chat.Api` serves each caller only their own conversations, and a message can carry a `messageContext` the model reads and no viewer sees.
+
+  - Breaking: existing conversations are unowned, so only callers without a principal see them
+  - Breaking: the eight operations that name or list conversations require `owner`; write `{ issuer, subject }`, or `null` for none
+  - `messageContext` is typed by the conversation's `messageContextType`; over HTTP a value it refuses, or one sent where no type is declared, is a 400 at `/body/messageContext`
+  - `Chat.DecodeTurnRequest` reads a client's turn request in a transport of your own, timestamps and durations of its context included
+  - A reused `idempotency-key` with another `messageContext` is `ERR_IDEMPOTENCY_KEY_CONFLICT`, and each owner's keys are their own
+### Fixed
+* Field descriptions holding a comma are no longer cut off at it, so editor hover and completion show the whole sentence.
+
 ## 0.17.0 - 2026-12-29
 ### Added
 * A chat holds its agent's background tasks after a turn ends: told to the model, answered in a turn of the server's own, stopped by `Chat.CancelTask` or its route, bounded by `tasks`.

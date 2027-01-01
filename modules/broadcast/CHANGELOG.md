@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0 - 2026-12-31
+### Added
+* Each delivery writes one `broadcast.delivery` record and each handled gap one `broadcast.gap`, and lines logged during them carry `telo.unit.id`.
+  - Breaking: `error.type` on it names the handler's error, not `telo.broadcast.error.code`.
+
 ## 0.3.1 - 2026-12-29
 ### Fixed
 * The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.0 - 2026-12-31
+### Added
+* The example application declares `metadata.purpose: example`, so a hub search leaves it out unless asked for examples.
+
 ## 0.14.0 - 2026-12-26
 ### Added
 * Requires the next telo release, because the modules it imports now mark their retryable failures and repeated hazards.

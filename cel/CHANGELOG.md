@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.152.0 - 2026-12-31
+### Fixed
+* A `costBudget` now stops every expression whose work outgrows it, and two calendar functions take the right instant where a clock repeats.
+
+  - Reading a number or time from text, comparing nested values, `distinct`, `json`, `join`, `replace`, the `regex…` functions, `format` and the time zone functions are charged what they do.
+  - `startOfMonth` and `addMonths` no longer take the later of two instants where a clock repeats east of UTC; they take the earlier, as `instantOfCivilTime` now does.
+* A JSON Schema `type` naming a JavaScript object property, such as `constructor`, now reads as `dyn` and is reported as `shape-not-read`.
+* The CEL engine reads and checks schemas and types of any depth without overflowing the stack, and types, converts and locates the cases below correctly.
+
+  - A deeply nested schema or type, or a long `$ref` chain, no longer fails a registration, a check or the environment digest with `RangeError`.
+  - Comparing, meeting or joining deep shapes no longer takes time growing with the square of their depth.
+  - `representBySchema` follows a `$ref` chain of any length and answers a schema looping through `allOf`, `anyOf` or `oneOf` instead of overflowing.
+  - `representBySchema` converts a member by its `properties` entry and every matching `patternProperties` entry, as RE2; if RE2 refuses one, only declared members are converted.
+  - `allOf: [S, S]` is now typed as `S` where `S` merges a record with a map.
+  - A `schemaNode` no longer names a node the check never read: a list read by a member name, or a union joined from several values, has none.
+  - Unequal `patternProperties` types no longer share a digest; one past the union expansion limit, or holding those parts out of text order, may change, rebuilding its module once.
+  - The Rust engine lists `schemaDependencies` and merges equal `patternProperties` parts as Node does, and a guard on a bound name no longer narrows the absolute name.
+
 ## 0.151.0 - 2026-12-29
 ### Fixed
 * The published JavaScript holds no comment and is ASCII, so Node keeps it in memory at one byte per character; type declarations keep their documentation.

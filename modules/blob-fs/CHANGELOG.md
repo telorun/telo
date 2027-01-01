@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.1 - 2026-12-31
+### Fixed
+* On Windows, `BlobFs.Put` and `BlobFs.Delete` of a key that many callers use at once no longer fail with `EPERM` while others briefly hold its files open.
+
+## 0.6.0 - 2026-12-31
+### Added
+* Of several processes saving one blob with one `ifMatch`, exactly one succeeds; breaking: upgrade every process on a root together.
+
+  - `BlobFs.Put` takes `ifMatch`, and `BlobFs.Put`, `BlobFs.Get` and `BlobFs.Head` answer `etag`.
+  - Blobs written by earlier releases are read in place, with nothing to convert.
+  - Breaking: a process on an earlier release fails its puts on a root this release has written, and does not see blobs stored since.
+  - Content left behind by a killed process is removed after 24 hours; a save that stood still that long is stored whole or fails, and the blob it would replace stays readable.
+
 ## 0.5.1 - 2026-12-29
 ### Fixed
 * The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.

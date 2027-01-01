@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.0 - 2026-12-31
+### Added
+* Each delivery writes one `queue.delivery` record with `telo.queue.delivery.disposition`, and its log lines carry `telo.unit.id`.
+
 ## 0.10.0 - 2026-12-29
 ### Added
 * A consumer dead-letters a message on the first failure of a code marked `retryable: false`, instead of spending its retries.

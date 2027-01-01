@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.36.0 - 2026-12-31
+### Added
+* A SQL backend can offer reads that end at a time limit, time buckets and text ordered by code point, and a consumer can build on an author's `!sql` SELECT.
+
+  - `SqlBoundedReadConnection` adds `executeBoundedRead`; `boundsReads` tells a connection that has it.
+  - `SqlTimeBucketDialect` adds `renderTimeBucket`, `renderInstantComparison` and `renderInstantMillis`; `rendersTimeBuckets` tells a dialect that has them.
+  - `SqlCodePointCollationDialect` adds `renderCodePointCollation`; `rendersCodePointCollation` tells a dialect that has it.
+  - `SqlFragments.fromTemplate` turns an `!sql` value into a statement with its holes still bound.
+  - Breaking: `SqlSchema` requires `connection`, the connection the schema runs on; a schema controller of your own answers it as a member.
+### Fixed
+* A sweep started during a request no longer logs its later warnings under that request's trace.
+
 ## 0.35.2 - 2026-12-29
 ### Fixed
 * The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0 - 2026-12-31
+### Added
+* Saves can be conditional, so two people saving one blob no longer lose an edit; breaking: every storage module needs a release.
+
+  - `Blob.Put` takes `ifMatch`, an `If-Match` value; a blob that does not satisfy it is `ERR_BLOB_PRECONDITION_FAILED`, a repeat of a put already stored succeeds.
+  - `Blob.Put`, `Blob.Get` and `Blob.Head` answer `etag`, the blob's entity-tag.
+  - A call owes a catch for `ERR_BLOB_TOO_LARGE` only where it writes `maxBytes`, and for `ERR_BLOB_PRECONDITION_FAILED` only where it writes `ifMatch`.
+  - Breaking for store authors: a store implements `abi()` answering `blob_store-1`, honours `ifMatch` and answers `etag`; one that does not is refused at its first call.
+  - An application on `S3.Bucket` upgrades `aws/s3` together with `blob`.
+  - `@telorun/blob` exports `BLOB_STORE_ABI` and `resolveBlobStore`.
+
 ## 0.3.1 - 2026-12-29
 ### Fixed
 * The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.

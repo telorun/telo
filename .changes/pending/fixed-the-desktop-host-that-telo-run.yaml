@@ -1,5 +1,0 @@
-units:
-  cli: Fixed
-body: The desktop host that `telo run` starts on Linux is no longer cut off from D-Bus,
-  or made to exhaust its memory, by one malicious message (RUSTSEC-2026-0740,
-  RUSTSEC-2026-0741).

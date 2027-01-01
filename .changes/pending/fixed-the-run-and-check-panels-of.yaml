@@ -1,4 +1,0 @@
-units:
-  modules/crawl-ui: Fixed
-body: The run and check panels of the crawl pages pass `telo check` where a run, a
-  result or a failure may be absent.

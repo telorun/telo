@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0 - 2026-12-31
+### Added
+* Metrics can be read over a span of the caller's own and under a time limit, and a query reading a histogram whole is now refused.
+
+  - `range: window` in a `Metrics.Expression` is the caller's window; `Metrics.Query` refuses it (`METRICS_RANGE_INVALID`).
+  - `evaluateInstant` takes a `window`, and `windowSelections` answers what an expression reads over one.
+  - `Metrics.RuntimeCounter`, `RuntimeUpDownCounter` and `RuntimeHistogram` are exported, and their `name` must start with `telo.`.
+  - A source may implement `readPointsWithin` and `listSeriesWithin`, which end at a time limit; `boundsSourceReads` tells a source that has both.
+  - A cumulative sample whose series started after the previous sample counts in full, as after a reset.
+  - A histogram nothing reduces is refused (`METRICS_HISTOGRAM_NOT_REDUCED`): read a `component` or use `histogram_quantile`.
+
 ## 0.3.1 - 2026-12-29
 ### Fixed
 * The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.

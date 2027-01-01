@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.26.0 - 2026-12-31
+### Added
+* A streamed reply that fails is reported on the request, also behind an SSE or NDJSON encoder.
+  - Breaking: `dispatchReturns` takes the request's trace (`context`, `reject`) before `streamError`.
+  - Breaking: `ResponseSink.stream` drops `onError` and rejects when the body is not delivered.
+  - `RequestTrace.reject` takes `{ unclaimed: true }` for a failure nothing had an answer for.
+
 ## 0.25.0 - 2026-12-29
 ### Fixed
 * The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.

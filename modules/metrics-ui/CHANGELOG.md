@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0 - 2026-12-31
+### Added
+* The chart of `MetricsUi.Explorer` can be read from the keyboard, shown as a table and saved as CSV or SVG.
+### Fixed
+* The label columns of the tables show each label as `name=value`; their expression could not be evaluated in a browser.
+
 ## 0.6.0 - 2026-12-29
 ### Added
 * Its screens and docs write page nodes as `ui` kinds (`Ui.Value`, `Ui.QueryView`, `Ui.NavigationPage`), so they need the `ui` release that declares them.

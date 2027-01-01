@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.152.2 - 2027-01-01
+### Fixed
+* The desktop host's D-Bus library is updated to zbus 5.19.3, which fixes a deadlock that could stop a D-Bus service from answering calls (`RUSTSEC-2026-0752`).
+
+## 0.152.0 - 2026-12-31
+### Added
+* Breaking: a manifest holding a tag Telo does not read, or bytes that are not UTF-8 text, is refused with the reason and the place.
+
+  - An unknown tag such as `!celll`, once read as plain text, is `TAG_UNKNOWN`, with the tags Telo reads or the closest one; it replaces `UNKNOWN_ENGINE`. Correct or remove the tag.
+  - YAML tags such as `!!set`, `!!binary` and `!!timestamp` are `TAG_UNKNOWN` too; write the plain value.
+  - A tag written where it cannot stand, such as `!cel` on a mapping or `!!int abc`, is `TAG_SHAPE_INVALID`.
+  - A manifest in UTF-16 or Latin-1, or holding a raw character below U+0020 other than tab and line breaks, cannot be read; save it as UTF-8.
+* `telo check` and `telo run` print the name of the rule a resource breaks before the code, and `-o json` carries it as `rule`.
+* `telo module manifest --json` reports a module's `metadata.purpose` as `purpose`, or `null` when it declares none.
+### Fixed
+* A shared `telo run` can no longer be crashed, or made to exhaust its memory, by crafted WebSocket frames from the relay (GHSA-w7p6-25gg-jppr, GHSA-rx28-c24h-x234).
+* A test suite fetches a published module once and not again on the next run, and `telo run` changes how it reports its cache:
+
+  - A manifest cache that cannot be written is the warning `TELO_CACHE_WRITE_FAILED`, no longer a `[manifest-cache] write failed` line.
+  - The startup profile is version 3: `manifestCachePersist` is gone and its time counts under `load`.
+* One YAML mistake gives one `MANIFEST_PARSE_FAILED` at the mistake, where a stray space or bracket gave dozens.
+
+  - An over-indented first entry and a stray closing bracket are named as such; separate mistakes, such as two repeated keys, are still all reported.
+  - An import of a library that does not parse says so, with the file, line and column of the cause.
+* `telo run` keeps running and exits with the application's own status when whoever reads its stdout or stderr goes away, instead of crashing with `EPIPE`.
+* The desktop host that `telo run` starts on Linux is no longer cut off from D-Bus, or made to exhaust its memory, by one malicious message (RUSTSEC-2026-0740, RUSTSEC-2026-0741).
+
 ## 0.151.0 - 2026-12-29
 ### Added
 * telo takes less memory on Node, and the controllers it publishes and packages hold no comment and are ASCII.

@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: BlobFs
-  version: 0.5.1
+  version: 0.6.1
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Storage]
@@ -11,7 +11,7 @@ metadata:
     and ETag. Several processes sharing the directory read each other's writes, a
     conditional write (If-Match) refuses to overwrite a change another one saved,
     and a crash or a failed upload never leaves a half-written object behind.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.152.0" }
 imports: { Blob: { source: ../blob, reexport: true } }
 exports: { kinds: [Store] }
 ---

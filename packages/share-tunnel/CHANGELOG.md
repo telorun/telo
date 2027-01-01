@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2 - 2026-12-31
+### Fixed
+* A shared `telo run` can no longer be crashed, or made to exhaust its memory, by crafted WebSocket frames from the relay (GHSA-w7p6-25gg-jppr, GHSA-rx28-c24h-x234).
+
 ## 0.2.1 - 2026-12-29
 ### Fixed
 * The published JavaScript holds no comment and is ASCII, so Node keeps it in memory at one byte per character; type declarations keep their documentation.

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.18.0 - 2026-12-31
+### Added
+* A connection can end a read at a time limit or when its caller leaves, and groups instants and orders text the same as SQLite.
+
+  - `executeBoundedRead` has the server end the statement, also when the pool has no other connection.
+  - In such a read, text holding an instant with no offset is UTC whatever the server's `TimeZone`.
+  - `renderCodePointCollation` compares text by code point whatever the database's collation, enums and `uuid`s included.
+
 ## 0.17.2 - 2026-12-29
 ### Fixed
 * The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.

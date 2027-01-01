@@ -1,5 +1,0 @@
-units:
-  packages/share-tunnel: Fixed
-  cli: Fixed
-body: A shared `telo run` can no longer be crashed, or made to exhaust its memory, by
-  crafted WebSocket frames from the relay (GHSA-w7p6-25gg-jppr, GHSA-rx28-c24h-x234).

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.2 - 2026-12-31
+### Fixed
+* A saved group or a preview too large or too costly to evaluate is refused or stopped instead of keeping the application busy, and a refusal says what is wrong as a full sentence.
+
+  - Past its cost limit, a condition, label or annotation of a saved rule is that rule's evaluation error (`ERR_EVALUATION_LIMIT_EXCEEDED`).
+  - A preview whose evaluations together cost too much is refused with `PREVIEW_INVALID`; every preview lets other work in after each evaluation and stops once its caller has gone.
+  - A group of more than 256 KiB, 30,000 values or 5,000 expressions is refused with the issue `PREPARED_LIMIT_EXCEEDED`.
+  - The answer refusing a saved rule group says what is wrong at its `pointer`, without the kind, name or tag that stood before it.
+
 ## 0.4.1 - 2026-12-29
 ### Fixed
 * The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.

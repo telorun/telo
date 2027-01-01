@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.152.0 - 2026-12-31
+### Added
+* A controller can open one unit of work per request, message or tick it receives, with `ctx.openUnit`, and every record logged while it is handled names it.
+  - `ctx.setUnitAttributes(context, attributes)` adds attributes to the completion record of the unit a call is in.
+  - `ctx.bindStream(context, stream)` keeps a stream drained after its call returned inside that call.
+  - `outcomeOf(thrown)` names the span outcome a thrown value means.
+  - Logging calls take a `context` option naming the call the record is about, and `InvokeContext` carries `unit`.
+  - Breaking: `errorTypeOf` reads an `ERR_EXECUTION_FAILED` wrap through to the failure in its `cause`; compare the error's own `code` to recognise the wrap.
+  - Breaking: a cancellation token's `signal` aborts with the `ERR_INVOKE_CANCELLED` error, not a string; read the reason from the token's `reason` or the error's `message`.
+  - The controller protocol gains `Unit.Open`, `Unit.SetAttributes` and `Unit.Settle`, and `context` on `Log.Write` and `Meter.Record`.
+* A controller can read a document its users stored without parsing it, bound what it may compute, and ask which kinds it may hold and which rule or limit a finding is about.
+
+  - `ctx.readDeclaration(text)` and `Declaration.Read` answer what a stored text holds, unjudged, or why it cannot be read.
+  - `expandValue` of a prepared declaration takes a `CelCostBudget`, now exported; past it, or past 1,000,000 units without one, it throws `ERR_EVALUATION_LIMIT_EXCEEDED`.
+  - The protocol message `Value.Expand` takes `maxCost` and answers `cost` for a prepared declaration.
+  - `ctx.resolveDeclarationKinds(kind)` and `Declaration.Kinds` answer the kinds a stored document of `kind` may declare inline, each with what it extends and its schema.
+  - `PreparedDeclarationDiagnostic` and `Declaration.Prepare` carry `rule`, the code of the rule a finding is about, and `data`, the limit passed (`limit`, `maximum`, `actual`).
+  - `RuntimeDiagnostic`, `CheckDiagnostic` and the answer of `Runtime.Check` carry the same `rule`.
+* A module declares `metadata.purpose` (`solution`, `example`, `starter` or your own) and `telo check` warns `METADATA_UNKNOWN_VALUE` on a near-miss such as `starters`.
+
 ## 0.151.0 - 2026-12-29
 ### Added
 * `isRetryable` is false for a failure of a code marked `retryable: false`, so a retry loop using it stops there.

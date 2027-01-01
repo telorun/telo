@@ -1,6 +1,6 @@
 {
   "name": "@telorun/pdfmake",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "license": "MIT",
   "private": true,
   "description": "The std/pdfmake module's controller bundle and the surface a dependent module's controller reaches through `@telorun/pdfmake` (the module's `exports.code:` entry). Never published to npm: it ships inside the module artifact; this package declares the dependencies esbuild inlines and type-checks the source.",

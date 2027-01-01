@@ -1,4 +1,0 @@
-units:
-  modules/conversation: Added
-body: A conversation can declare `messageContextType`, the type of the `messageContext`
-  a `TurnRequest` carries beside the message.

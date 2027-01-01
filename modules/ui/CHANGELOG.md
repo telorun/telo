@@ -1,5 +1,55 @@
 # Changelog
 
+## 0.25.0 - 2026-12-31
+### Added
+* A custom component's properties read whatever the place holding it binds, and one declared `Ui.RequestTarget` is an address checked before the app runs and received resolved.
+
+  - `Ui.Component.props` reads `params`, `query`, `data`, `values`, `result`, `input`, `form` and `row`, typed by the place; a root it does not bind is refused with what to do
+  - A prop whose schema is a `$ref` to `telo://Ui/RequestTarget` takes `{ path, pathParams, queryParams }` in `Ui.Component` and `Ui.ComponentLayout`, there once or per record
+  - An unbound variable of such an address is `PATH_PARAMETER_UNBOUND`; a component is not given one that does not resolve
+  - `Ui.TableLayout.columns` binds the listing's `query` beside `row` and `params`, for a value, its `to`, its `style` and a cell component
+  - A renderer has to pass new rows of `conformance/merge-patch.json` (`patch`, `edit`: what a form's save names and its `If-Match`) and `form-writes.json` (`autosave`: a refused write, a flush)
+  - Break: `Ui.Component.model` is removed at load (`UI_COMPONENT_MODEL_REMOVED`); run `telo migrate`
+  - Break: a named `Ui.Component` reading `row` in a library that never places it is refused; export its `Ui.ComponentExport` and map `row` where it is placed
+* A form can enter one of several record shapes with `Ui.UnionField`, and field models are judged through named shapes.
+
+  - `Ui.UnionField` draws a chooser and the chosen variant's fields, and sends that variant alone.
+  - A variant whose model does not fix the discriminator to its key is `UI_UNION_VARIANT_MISMATCH`.
+  - A variant no shape of the property admits, or one over a property holding no object, is `UI_FIELD_MODEL_MISMATCH`.
+  - An object or repeater field over a property naming a shape it does not fit is refused by `telo check`, no longer only when the form is read.
+  - Object, repeater and union models may add members to a closed property declaring `patternProperties`; one fixing a member to a value the property excludes is refused.
+  - `allowBlank` on `Ui.InputField` sends an empty control as the empty text; over a property that cannot take it, it is `UI_FIELD_BLANK_UNSUPPORTED`.
+* New `Ui.Chart` draws any `Visualization.Chart`, `Ui.Grid` lays cells out on twelve columns, and a form can keep its values in the page's address. `Ui.TimeSeriesChart` is gone.
+
+  - `Ui.Chart` has a tooltip, a legend hiding series, zoom and selection kept in the page address, keyboard reading, a table view, and CSV and SVG downloads.
+  - `to` of a `Ui.Chart` opens the place of the row a bar, a point or a table line stands for; a chart that also selects asks which.
+  - A scale of a `Ui.Chart` keeps its axis at what the page asks for: `domain: { min: !cel "query.from", max: !cel "query.to" }`.
+  - `overlays` of a `Ui.Chart` draw rows of another source over the axes of a `Plot`.
+  - Instead of `Ui.TimeSeriesChart` write a `Ui.Chart` whose `chart` is a `Visualization.Plot` with a `LineMark` or an `AreaMark`, one row per point.
+  - A `chart` node takes `to`, `domains` for the axes a declaration leaves open, and `parameters`, the schema of each query parameter it may write.
+  - `Ui.Grid` cells take `columns` of the twelve, and `compactColumns` of them on a narrow page.
+  - `color.chart-1` to `color.chart-8` of `Ui.DesignTokens` are the colours of the series of a chart.
+  - A `fragment` node reads the nodes standing in its place from an address of the application, after the page was delivered.
+  - A file in the `assets` a composite answers may give its bytes in `body` instead of a `file`.
+  - `parameters` of a `Ui.Form` names the query parameter each value is kept in, so a link holds a page's filters, and a reset button takes them back.
+  - `Ui.EndpointOptions` offers what a route of yours answers for what is typed, page by page.
+  - `Ui.DateRangeField` also enters two instants, the start of the first day and of the day after the last, in its `timeZone`.
+  - `Ui.Collapsible` folds content under its title; what starts folded is read once it is opened.
+  - A `query` or `fragment` read again in vain keeps its last answer and says when it was read, unless the viewer may no longer see it.
+  - Every fragment read names the application's path prefix in `Telo-Mount-Path`, and a link in its answer may name a page as `path: { page }`.
+  - `title` and `description` of a `Ui.Chart` stand above it, the title in the row of its menu; it also names the chart to assistive technology and names its downloaded files.
+  - `period` of a `Ui.DateRangePresets` bound may be `minute` or `hour`, over properties holding instants; over dates it is `UI_DATE_RANGE_PRESET_FINER_THAN_DAY`.
+  - A `Ui.DateRangeFilter` over a `date-time` property also reads and keeps two instants, `<instant>/<instant>`.
+  - `chartSeries`, `chartReadout` and `chartSeriesUntitled` are gone from the texts of `ui`: remove them from the `messages` of your own `Ui.Translations`.
+  - `failure` of a `Ui.QueryView` reads its own query's `data`, null where no answer stays drawn above it; the `data` of a query around it is no longer read there.
+  - `parameters` over a property no field enters is refused as `UI_FORM_PARAMETER_NOT_ENTERED`: list a field for it, or remove it.
+  - A period with a parameter for one of `from` and `to` is refused as `UI_FORM_PARAMETER_RANGE_HALF`: give both one.
+* `Ui.Chat` can tell the model what the page shows with `messageContext`, and `conversation: latest` opens the caller's most recent conversation.
+
+  - `messageContext` binds the page's `query` and `params`, typed by the conversation's `messageContextType`; without that type it is refused as `UI_CHAT_MESSAGE_CONTEXT_UNDECLARED`
+  - The default header offers New conversation unless `conversation` names a parameter; write `header:` to draw only the export
+  - Breaking for renderers: the `chat` node always holds `messageContext`, the bindings or null, and its `conversation` may be `latest`
+
 ## 0.24.0 - 2026-12-29
 ### Added
 * A chat shows background tasks: their state on each call, a list with Stop, a line when the model is told, and it follows turns the server starts; texts chatTask*, parts chat-task*.

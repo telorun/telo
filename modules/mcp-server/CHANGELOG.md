@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.32.0 - 2026-12-31
+### Added
+* Each MCP request is recorded once, with its method, tool and outcome, on `mcp.server.operation` over stdio and on the HTTP request's record over `Mcp.HttpEndpoint`.
+### Fixed
+* `Mcp.StdioServer` answers the requests it has read when its client closes stdin, for up to one second, before the application exits.
+  - A tool that takes longer needs stdin kept open; its request is recorded at `info` with `telo.cancellation.reason: client-disconnect`.
+  - A client that stops reading stdout ends the server cleanly instead of crashing it.
+  - A request still being opened as the server stops is recorded as cancelled and never served.
+
 ## 0.31.0 - 2026-12-29
 ### Fixed
 * The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.
