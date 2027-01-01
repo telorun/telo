@@ -150,6 +150,11 @@ effectiveUntil = 2027-03-20
 reason = "Fix only in a major, and vulnerable code not reached: glob 14.0.9 comes from @fastify/static 10 (http-server) and glob 13.0.7 from @vscode/vsce 3 (extension packaging, devDependencies); fixed in glob 15.0.5. The flaw is in `includeChildMatches: false`, which neither passes. Ends when both move to glob 15.0.5 or later, or off glob."
 
 [[IgnoredVulns]]
+id = "GHSA-w4g8-mp59-hhc3"
+effectiveUntil = 2027-03-31
+reason = "Fix only in a major, and vulnerable code not reached: glob 14.0.9 comes from @fastify/static 10 (http-server) and glob 13.0.7 from @vscode/vsce 3 (extension packaging, devDependencies); fixed in glob 15.0.14. The flaw is in a custom `ignore` object's `childrenIgnored()`, which neither passes. Ends when both move to glob 15.0.14 or later, or off glob."
+
+[[IgnoredVulns]]
 id = "GHSA-9j36-46c5-8qff"
 effectiveUntil = 2027-03-10
 reason = "Fix only in a major: css-what 6.2.2 is pinned by css-select 5 (^6.1.0) under Docusaurus in the documentation site's build and under @vscode/vsce in extension packaging; the fix is css-what 8.1.0. Build-time only, over selectors Telo itself writes, and nothing it parses ships. Ends when those move to css-select 7 or later."
