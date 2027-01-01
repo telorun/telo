@@ -58,7 +58,7 @@ const GENERIC_NAMES = new Set([
   "codec", "collection", "config", "console", "container", "crud", "crypto", "data",
   "datamodel", "desktop", "dev", "docker", "domain", "durable", "egress", "embedding",
   "filesystem", "font", "fs", "graph", "gzip", "html", "idempotency", "identity",
-  "image", "javascript", "json", "lease", "log", "mediatype", "metrics", "multipart", "openai", "otlp", "pdf",
+  "image", "json", "lease", "log", "mediatype", "metrics", "multipart", "openai", "otlp", "pdf",
   "postgres", "process", "protection", "queue", "queues", "recordstream", "run", "scheduler",
   "session", "shell", "sql", "sqlite", "stream", "tar", "test", "timer", "type", "ui",
   "url", "watch", "xml", "yaml",

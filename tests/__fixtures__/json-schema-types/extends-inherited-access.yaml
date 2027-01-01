@@ -1,44 +1,30 @@
 kind: Telo.Application
-metadata:
-  name: ExtendsInheritedAccess
-  version: 1.0.0
-imports:
-  JavaScript: ../../../modules/javascript
+metadata: { name: ExtendsInheritedAccess, version: 1.0.0 }
 targets:
   - !ref t
 ---
 kind: Telo.JsonSchema
-metadata:
-  name: Base
-schema:
-  type: object
-  required: [ id ]
-  properties:
-    id: { type: string }
+metadata: { name: Base }
+schema: { type: object, required: [id], properties: { id: { type: string } } }
 ---
 # Child extends Base and is strict (additionalProperties:false). The analyzer must
 # still recognise the inherited `id` — its effective schema is the merge of both.
 kind: Telo.JsonSchema
-metadata:
-  name: Child
+metadata: { name: Child }
 extends: Base
 schema:
   type: object
   required: [ name ]
   additionalProperties: false
-  properties:
-    name: { type: string }
+  properties: { name: { type: string } }
 ---
-kind: JavaScript.Script
-metadata:
-  name: make
+kind: Telo.Value
+metadata: { name: make }
 outputType: !ref Child
-code: |
-  function main() { return { id: "x", name: "y" } }
+value: { id: x, name: y }
 ---
 kind: Telo.Sequence
-metadata:
-  name: t
+metadata: { name: t }
 steps:
   - name: m
     invoke: !ref make
@@ -47,6 +33,5 @@ steps:
       a: !cel "steps.m.result.id"
       b: !cel "steps.m.result.name"
     invoke:
-      kind: JavaScript.Script
-      code: |
-        function main(input) { return input }
+      kind: Telo.Value
+      value: !cel "inputs"

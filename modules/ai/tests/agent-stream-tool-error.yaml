@@ -19,7 +19,7 @@ imports:
   AiEcho: ./__fixtures__/ai-echo.yaml
   Http: ../../http-server
   Ndjson: ../../ndjson-codec
-  JS: ../../javascript
+  HttpClient: ../../http-client
   Stream: ../../stream
   Assert: ../../assert
 ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
@@ -90,35 +90,6 @@ routes:
             body:
               error: !cel "error.code"
 ---
-kind: JS.Script
-metadata: { name: fetchAndSummarize }
-code: |
-  async function main({ url, prompt }) {
-    const r = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt }),
-    });
-    const chunks = [];
-    for await (const chunk of r.body) chunks.push(Buffer.from(chunk));
-    const body = Buffer.concat(chunks).toString("utf8");
-    const events = body.split("\n").filter((l) => l.trim() !== "").map((l) => JSON.parse(l));
-    const last = events[events.length - 1];
-    return {
-      lastType: last.type,
-      lastCode: last.error && last.error.code,
-      finishCount: events.filter((e) => e.type === "finish").length,
-      errorCount: events.filter((e) => e.type === "error").length,
-    };
-  }
-inputType:
-  kind: Telo.JsonSchema
-  schema:
-    type: object
-    properties: { url: { type: string }, prompt: { type: string } }
-    required: [ url, prompt ]
-outputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: true } }
----
 kind: Telo.Sequence
 metadata: { name: testToolError }
 with:
@@ -133,24 +104,21 @@ targets:
   - !ref server
 steps:
   - name: hit
-    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat", prompt: "call the ghost" }
-    invoke: !ref fetchAndSummarize
-  - name: assertTerminalError
     inputs:
-      lastType: !cel "steps.hit.result.lastType"
-      lastCode: !cel "steps.hit.result.lastCode"
-      finishCount: !cel "steps.hit.result.finishCount"
-      errorCount: !cel "steps.hit.result.errorCount"
-    invoke:
-      kind: Assert.Schema
-      schema:
-        type: object
-        properties:
-          lastType: { const: "error" }
-          lastCode: { const: "ERR_AGENT_UNKNOWN_TOOL" }
-          finishCount: { const: 0 }
-          errorCount: { const: 1 }
-        required: [ lastType, lastCode, finishCount, errorCount ]
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat"
+      body: { prompt: call the ghost }
+    invoke: { kind: HttpClient.Request, inputs: { method: POST, responseType: text } }
+  - name: events
+    value: !cel "steps.hit.result.body.split('\\n').filter(l, l.trim() != '').map(l, parseJson(l))"
+  - name: assertTerminalError
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        lastType: !cel "steps.events.result[size(steps.events.result) - 1].type"
+        lastCode: !cel "steps.events.result[size(steps.events.result) - 1].error.code"
+        finishCount: !cel "size(steps.events.result.filter(e, e.type == 'finish'))"
+        errorCount: !cel "size(steps.events.result.filter(e, e.type == 'error'))"
+      expected: { lastType: error, lastCode: ERR_AGENT_UNKNOWN_TOOL, finishCount: 0, errorCount: 1 }
 
   # The same failure reached directly rather than over the wire. Draining the
   # agent's own stream rejects, and the rejection is catchable BY NAME — which
@@ -164,6 +132,7 @@ steps:
         inputs:
           input: !cel "steps.start.result.output"
         invoke: { kind: Stream.Collect }
+      - { name: notRefused, throw: { code: NOT_REFUSED, message: draining did not reject } }
     catch:
       - name: assertCatchableByName
         inputs:

@@ -21,7 +21,8 @@ imports:
   Server: ../modules/http-server
   Http: ../modules/http-client
   Assert: ../modules/assert
-  JS: ../modules/javascript
+  Sql: ../modules/sql
+  SQLite: ../modules/sqlite
   Stream: ../modules/stream
 ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
@@ -29,7 +30,7 @@ targets:
 ---
 # Echoes back what it received, so a byte body can be checked for round-trip
 # rather than merely for "the request did not fail".
-kind: JS.Script
+kind: Telo.Value
 metadata: { name: echoBody }
 inputType:
   kind: Telo.JsonSchema
@@ -40,14 +41,16 @@ outputType:
     type: object
     required: [echoed, length]
     properties: { echoed: { type: string }, length: { type: integer } }
-code: |
-  function main({ body }) {
-    return { echoed: body, length: body.length };
-  }
+value:
+  echoed: !cel "inputs.body"
+  length: !cel "size(inputs.body)"
 ---
-# Fails twice, then succeeds. Proves a retry actually re-issues the request and
-# that the loop stops once the response is acceptable.
-kind: JS.Script
+# One row per request reaching the endpoint, so its answer counts them.
+kind: SQLite.Connection
+metadata: { name: requests }
+file: ":memory:"
+---
+kind: Telo.Sequence
 metadata: { name: flakyCounter }
 outputType:
   kind: Telo.JsonSchema
@@ -55,11 +58,15 @@ outputType:
     type: object
     required: [attempt]
     properties: { attempt: { type: integer } }
-code: |
-  function main() {
-    globalThis.__attempts = (globalThis.__attempts ?? 0) + 1;
-    return { attempt: globalThis.__attempts };
-  }
+steps:
+  - name: record
+    inputs: { sql: "INSERT INTO attempts DEFAULT VALUES" }
+    invoke: { kind: Sql.Command, connection: !ref requests }
+  - name: count
+    inputs: { sql: "SELECT count(*) AS attempt FROM attempts" }
+    invoke: { kind: Sql.Query, connection: !ref requests }
+outputs:
+  attempt: !cel "steps.count.result.rows[0].attempt"
 ---
 kind: Telo.Sequence
 metadata: { name: test }
@@ -117,6 +124,10 @@ with:
 targets:
   - !ref testServer
 steps:
+  - name: createAttempts
+    inputs: { sql: "CREATE TABLE attempts (id INTEGER PRIMARY KEY)" }
+    invoke: { kind: Sql.Command, connection: !ref requests }
+
   # A byte body produced by CEL. A byte slot also takes base64url text, decoded
   # where it is written; this row is about the computed form, which must already
   # be bytes.

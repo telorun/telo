@@ -65,7 +65,7 @@ const detachDef = {
 
 const scriptDef = {
   kind: "Telo.Definition",
-  metadata: { name: "Script", module: "JS" },
+  metadata: { name: "Script", module: "Acme" },
   extends: "Telo.Operation",
   outputType: { type: "object" },
   schema: { type: "object", properties: {} },
@@ -75,7 +75,7 @@ const scriptDef = {
  *  through the value-type vocabulary rather than by type name. */
 const streamerDef = {
   kind: "Telo.Definition",
-  metadata: { name: "Streamer", module: "JS" },
+  metadata: { name: "Streamer", module: "Acme" },
   extends: "Telo.Operation",
   outputType: { "x-telo-type": { name: "Telo.Stream", of: { type: "string" } } },
   schema: { type: "object", properties: {} },
@@ -90,7 +90,7 @@ function registryOf(...defs: unknown[]): DefinitionRegistry {
 /** Declares no contract at all — the DURABLE_CONTRACT_REQUIRED case. */
 const untypedDef = {
   kind: "Telo.Definition",
-  metadata: { name: "Untyped", module: "JS" },
+  metadata: { name: "Untyped", module: "Acme" },
   extends: "Telo.Operation",
   schema: { type: "object", properties: {} },
 };
@@ -98,7 +98,7 @@ const untypedDef = {
 /** Declares no contract but accepts one on an instance. */
 const openDef = {
   kind: "Telo.Definition",
-  metadata: { name: "Open", module: "JS" },
+  metadata: { name: "Open", module: "Acme" },
   extends: "Telo.Operation",
   schema: { type: "object", properties: { outputType: { type: "object" } } },
 };
@@ -106,7 +106,7 @@ const openDef = {
 /** Declares no contract; its result is typed from its own `outputs:` keys. */
 const valueDerivedDef = {
   kind: "Telo.Definition",
-  metadata: { name: "Derived", module: "JS" },
+  metadata: { name: "Derived", module: "Acme" },
   extends: "Telo.Operation",
   schema: {
     type: "object",
@@ -150,7 +150,7 @@ describe("DURABLE_DETACH_FORBIDDEN", () => {
   it("rejects a detached dispatch reached from a durable body", () => {
     expect(
       check([
-        { kind: "JS.Script", metadata: { name: "work", module: "App" } },
+        { kind: "Acme.Script", metadata: { name: "work", module: "App" } },
         {
           kind: "Run.Detach",
           metadata: { name: "fireAndForget", module: "App" },
@@ -170,7 +170,7 @@ describe("DURABLE_DETACH_FORBIDDEN", () => {
     // and only journal-on-completion makes it wrong.
     expect(
       check([
-        { kind: "JS.Script", metadata: { name: "work", module: "App" } },
+        { kind: "Acme.Script", metadata: { name: "work", module: "App" } },
         {
           kind: "Run.Detach",
           metadata: { name: "fireAndForget", module: "App" },
@@ -185,7 +185,7 @@ describe("DURABLE_NONDETERMINISM", () => {
   it("rejects impure CEL inside an idempotent region", () => {
     expect(
       check([
-        { kind: "JS.Script", metadata: { name: "upsert", module: "App" } },
+        { kind: "Acme.Script", metadata: { name: "upsert", module: "App" } },
         {
           kind: "Durable.Idempotent",
           metadata: { name: "importAll", module: "App" },
@@ -206,7 +206,7 @@ describe("DURABLE_NONDETERMINISM", () => {
     // manifests.
     expect(
       check([
-        { kind: "JS.Script", metadata: { name: "charge", module: "App" } },
+        { kind: "Acme.Script", metadata: { name: "charge", module: "App" } },
         {
           kind: "Local.Workflow",
           metadata: { name: "onboard", module: "App" },
@@ -221,7 +221,7 @@ describe("DURABLE_NONDETERMINISM", () => {
   it("allows a deterministic function of the same shape", () => {
     expect(
       check([
-        { kind: "JS.Script", metadata: { name: "upsert", module: "App" } },
+        { kind: "Acme.Script", metadata: { name: "upsert", module: "App" } },
         {
           kind: "Durable.Idempotent",
           metadata: { name: "importAll", module: "App" },
@@ -239,7 +239,7 @@ describe("DURABLE_UNJOURNALABLE_RESULT", () => {
   it("warns when a durable step invokes something whose output is live", () => {
     expect(
       check([
-        { kind: "JS.Streamer", metadata: { name: "tail", module: "App" } },
+        { kind: "Acme.Streamer", metadata: { name: "tail", module: "App" } },
         {
           kind: "Local.Workflow",
           metadata: { name: "onboard", module: "App" },
@@ -251,7 +251,7 @@ describe("DURABLE_UNJOURNALABLE_RESULT", () => {
 });
 
 describe("DURABLE_CONTRACT_REQUIRED", () => {
-  const withoutContract = { kind: "JS.Untyped", metadata: { name: "work", module: "App" } };
+  const withoutContract = { kind: "Acme.Untyped", metadata: { name: "work", module: "App" } };
 
   it("warns at a replayed step whose target declares no outputType", () => {
     expect(
@@ -287,7 +287,7 @@ describe("DURABLE_CONTRACT_REQUIRED", () => {
 
   it("tells the author to declare an outputType where the kind accepts one", () => {
     const [found] = diagnose([
-      { kind: "JS.Open", metadata: { name: "work", module: "App" } },
+      { kind: "Acme.Open", metadata: { name: "work", module: "App" } },
       {
         kind: "Local.Workflow",
         metadata: { name: "onboard", module: "App" },
@@ -315,7 +315,7 @@ describe("DURABLE_CONTRACT_REQUIRED", () => {
     expect(
       check([
         {
-          kind: "JS.Derived",
+          kind: "Acme.Derived",
           metadata: { name: "work", module: "App" },
           outputs: { id: "x" },
         },
@@ -338,22 +338,22 @@ describe("DURABLE_CONTRACT_REQUIRED", () => {
       untypedDef,
       {
         kind: "Telo.Definition",
-        metadata: { name: "Typed", module: "JS" },
+        metadata: { name: "Typed", module: "Acme" },
         extends: "Telo.Operation",
         outputType: { type: "object", additionalProperties: true },
         schema: { type: "object", properties: {} },
       },
       {
         kind: "Telo.Definition",
-        metadata: { name: "Child", module: "JS" },
-        extends: "JS.Typed",
+        metadata: { name: "Child", module: "Acme" },
+        extends: "Acme.Typed",
         schema: { type: "object", properties: {} },
       },
     );
     const resources = [
-      { kind: "JS.Typed", metadata: { name: "a", module: "App" } },
-      { kind: "JS.Child", metadata: { name: "b", module: "App" } },
-      { kind: "JS.Untyped", metadata: { name: "c", module: "App" }, outputType: { type: "object" } },
+      { kind: "Acme.Typed", metadata: { name: "a", module: "App" } },
+      { kind: "Acme.Child", metadata: { name: "b", module: "App" } },
+      { kind: "Acme.Untyped", metadata: { name: "c", module: "App" }, outputType: { type: "object" } },
       {
         kind: "Local.Workflow",
         metadata: { name: "onboard", module: "App" },
@@ -385,7 +385,7 @@ describe("scoping", () => {
     expect(
       check(
         [
-          { kind: "JS.Script", metadata: { name: "work", module: "Vendor" } },
+          { kind: "Acme.Script", metadata: { name: "work", module: "Vendor" } },
           {
             kind: "Run.Detach",
             metadata: { name: "fireAndForget", module: "Vendor" },

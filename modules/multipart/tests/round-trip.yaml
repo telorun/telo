@@ -15,7 +15,8 @@ imports:
   Multipart: ../
   Stream: ../../stream
   Assert: ../../assert
-  JS: ../../javascript
+  Sql: ../../sql
+  SQLite: ../../sqlite
 targets:
   - !ref test
   - !ref streamedPart
@@ -126,6 +127,9 @@ steps:
 kind: Telo.Sequence
 metadata: { name: readerSkipsSafely }
 steps:
+  - name: schema
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: "CREATE TABLE seen (entry TEXT)" }
   - name: encode
     inputs:
       parts:
@@ -141,12 +145,13 @@ steps:
     inputs:
       parts: !cel "steps.read.result.parts"
     invoke: !ref collectSecond
-  # An iteration has no result, so the accumulator is read back afterwards.
+  # An iteration has no result, so what it noted is read back afterwards.
   - name: seen
-    invoke: !ref readSeen
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: "SELECT entry FROM seen ORDER BY rowid" }
   - name: assert
     inputs:
-      actual: !cel "steps.seen.result.seen"
+      actual: !cel "steps.seen.result.rows.map(r, r.entry)"
       expected: ["skipped:", "wanted:this one is"]
     invoke: { kind: Assert.Equals }
 ---
@@ -189,7 +194,7 @@ steps:
           text: ""
         invoke: !ref note
 ---
-kind: JS.Script
+kind: Telo.Sequence
 metadata: { name: note }
 inputType:
   kind: Telo.JsonSchema
@@ -197,25 +202,15 @@ inputType:
     type: object
     required: [label, text]
     properties: { label: { type: string }, text: { type: string } }
-outputType:
-  kind: Telo.JsonSchema
-  schema: { type: object, required: [seen], properties: { seen: { type: array } } }
-code: |
-  function main({ label, text }) {
-    globalThis.__multipartSeen ??= [];
-    globalThis.__multipartSeen.push(`${label}:${text}`);
-    return { seen: globalThis.__multipartSeen };
-  }
+steps:
+  - name: insert
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs:
+      sql: !sql "INSERT INTO seen (entry) VALUES (${{ inputs.label + ':' + inputs.text }})"
 ---
-kind: JS.Script
-metadata: { name: readSeen }
-outputType:
-  kind: Telo.JsonSchema
-  schema: { type: object, required: [seen], properties: { seen: { type: array } } }
-code: |
-  function main() {
-    return { seen: globalThis.__multipartSeen ?? [] };
-  }
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
 ---
 # The MINIMAL part — `content` and nothing else, which is all the schema requires
 # and what a plain unnamed form field is. Such a part is framed with NO headers,
@@ -271,6 +266,9 @@ steps:
 kind: Telo.Sequence
 metadata: { name: readerPreservesBytes }
 steps:
+  - name: schema
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: "CREATE TABLE collected (entry TEXT)" }
   - name: source
     inputs:
       items: ["abcde\n", f]
@@ -292,10 +290,11 @@ steps:
       parts: !cel "steps.read.result.parts"
     invoke: !ref collectAll
   - name: seen
-    invoke: !ref readCollected
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: "SELECT entry FROM collected ORDER BY rowid" }
   - name: assert
     inputs:
-      actual: !cel "steps.seen.result.seen"
+      actual: !cel "steps.seen.result.rows.map(r, r.entry)"
       expected: ["abcde\nf", tail]
     invoke: { kind: Assert.Equals }
 ---
@@ -321,31 +320,6 @@ steps:
       input: !cel "item.content"
     invoke: { kind: Stream.Collect }
   - name: record
+    invoke: { kind: Sql.Command, connection: !ref db }
     inputs:
-      text: !cel "steps.drain.result.items.map(c, string(c)).join('')"
-    invoke: !ref collected
----
-kind: JS.Script
-metadata: { name: collected }
-inputType:
-  kind: Telo.JsonSchema
-  schema: { type: object, required: [text], properties: { text: { type: string } } }
-outputType:
-  kind: Telo.JsonSchema
-  schema: { type: object, required: [seen], properties: { seen: { type: array } } }
-code: |
-  function main({ text }) {
-    globalThis.__multipartCollected ??= [];
-    globalThis.__multipartCollected.push(text);
-    return { seen: globalThis.__multipartCollected };
-  }
----
-kind: JS.Script
-metadata: { name: readCollected }
-outputType:
-  kind: Telo.JsonSchema
-  schema: { type: object, required: [seen], properties: { seen: { type: array } } }
-code: |
-  function main() {
-    return { seen: globalThis.__multipartCollected ?? [] };
-  }
+      sql: !sql "INSERT INTO collected (entry) VALUES (${{ steps.drain.result.items.map(c, string(c)).join('') }})"

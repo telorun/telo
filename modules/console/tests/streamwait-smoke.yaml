@@ -8,109 +8,69 @@ metadata:
       - Doesn't crash for empty streams (no items at all).
       - Rejects invalid configs (multi-cell frames, control chars in prefix).
     The animation byte sequence (prefix + reserved cell + frames + clear)
-    is interleaved into the output stream — exactness is verified by
-    capturing the output via a JS.Script consumer and asserting the
-    forwarded items + the presence of the prefix.
-imports: { Console: ../, JS: ../../javascript, Assert: ../../assert }
+    is interleaved into the output stream, so the assertions drain it and
+    check the prefix and the forwarded items.
+imports:
+  Console: ../
+  Stream: ../../stream
+  Run: ../../run
+  Timer: ../../timer
+  RecordStream: ../../record-stream
+  Sql: ../../sql
+  SQLite: ../../sqlite
+  Assert: ../../assert
 targets:
   - !ref testForwardsItems
   - !ref testEmptyStream
   - !ref testSourceErrorBeforeFirstItem
   - !ref testCancellationPropagatesUpstream
 ---
-# Source that yields three string items with a small delay before the first
-# (so the animation has time to paint at least one frame).
-kind: JS.Script
-metadata: { name: delayedSource }
-code: |
-  async function main() {
-    async function* gen() {
-      await new Promise((r) => setTimeout(r, 120));
-      yield "Hello ";
-      yield "world";
-      yield "!";
-    }
-    return { output: new Stream(gen()) };
-  }
----
-kind: JS.Script
-metadata: { name: emptySource }
-code: |
-  async function main() {
-    async function* gen() { /* yields nothing */ }
-    return { output: new Stream(gen()) };
-  }
----
-# Source that throws before yielding any item — exercises the
-# pre-first-item rejection path. StreamWait must wipe the animation
-# cell BEFORE propagating the error so the user doesn't see a
-# half-painted spinner next to the failure output.
-kind: JS.Script
-metadata: { name: immediateErrorSource }
-code: |
-  async function main() {
-    async function* gen() {
-      await new Promise((r) => setTimeout(r, 60));   // let one frame paint
-      throw new Error("oops before first item");
-    }
-    return { output: new Stream(gen()) };
-  }
----
-# Collects the StreamWait output into a single string for assertion.
-# Filters out the head bytes (prefix + reserved cell + frame sequence +
-# clear) by joining everything and checking the *contents* against expected
-# substrings — bytes after the clear sequence are the forwarded items.
-kind: JS.Script
-metadata: { name: collectChunks }
-code: |
-  async function main({ input }) {
-    const chunks = [];
-    for await (const chunk of input) chunks.push(chunk);
-    return {
-      joined: chunks.join(""),
-      chunkCount: chunks.length,
-    };
-  }
----
 kind: Console.StreamWait
 metadata: { name: wait }
 prefix: "loading: "
 intervalMs: 50
 ---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+# The first item is delayed so the animation paints at least one frame.
 kind: Telo.Sequence
 metadata: { name: testForwardsItems }
 steps:
-  - name: source
-    invoke: !ref delayedSource
-  - name: wait
+  - { name: source, invoke: { kind: Stream.Of, items: ["Hello ", "world", "!"] } }
+  - name: delayed
+    invoke:
+      kind: Stream.Tap
+      when: !cel "index == 0"
+      invoke: { kind: Timer.Delay }
+      inputs: { duration: 120ms }
     inputs:
       input: !cel "steps.source.result.output"
+  - name: wait
+    inputs:
+      input: !cel "steps.delayed.result.output"
     invoke: !ref wait
   - name: collect
     inputs:
       input: !cel "steps.wait.result.output"
-    invoke: !ref collectChunks
+    invoke: { kind: Stream.Collect }
   - name: assertContents
     inputs:
-      joined: !cel "steps.collect.result.joined"
+      joined: !cel "steps.collect.result.items.join('')"
     invoke:
       kind: Assert.Schema
       schema:
         type: object
         properties:
-          joined:
-            type: string
-            # `loading: ` from prefix, then animation sequence, then forwarded items.
-            pattern: "loading: .*Hello world!$"
-        required: [ joined ]
+          # Prefix, then the animation sequence, then the forwarded items.
+          joined: { type: string, pattern: "loading: .*Hello world!$" }
+        required: [joined]
 ---
-# Empty source: StreamWait yields prefix + reserved cell + first frame +
-# clear, then ends without forwarding any items. No crash, output drains.
 kind: Telo.Sequence
 metadata: { name: testEmptyStream }
 steps:
-  - name: emptySrc
-    invoke: !ref emptySource
+  - { name: emptySrc, invoke: { kind: Stream.Of } }
   - name: wait
     inputs:
       input: !cel "steps.emptySrc.result.output"
@@ -118,28 +78,33 @@ steps:
   - name: collect
     inputs:
       input: !cel "steps.wait.result.output"
-    invoke: !ref collectChunks
+    invoke: { kind: Stream.Collect }
   - name: assertEmptyReached
     inputs:
-      joined: !cel "steps.collect.result.joined"
+      joined: !cel "steps.collect.result.items.join('')"
     invoke:
       kind: Assert.Schema
       schema:
         type: object
         properties: { joined: { type: string, pattern: "^loading: " } }
-        required: [ joined ]
+        required: [joined]
 ---
-# Pre-first-item source rejection: StreamWait must yield the cell-clear
-# sequence (' \b') BEFORE the error propagates. We capture the chunks via
-# the same CollectChunks helper inside a try/catch and assert that:
-#   1. The clear sequence (' \b') is present in the captured output (proves
-#      StreamWait wiped the spinner before the error fired).
-#   2. The error reaches the catch block with the source's original message.
+# The source fails before its first item, after a frame had time to paint.
 kind: Telo.Sequence
 metadata: { name: testSourceErrorBeforeFirstItem }
 steps:
+  - { name: source, invoke: { kind: Stream.Of, items: [x] } }
   - name: errSrc
-    invoke: !ref immediateErrorSource
+    invoke:
+      kind: Stream.Tap
+      invoke:
+        kind: Telo.Sequence
+        steps:
+          - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 60ms } }
+          - name: fail
+            throw: { code: ACME_SOURCE_FAILED, message: oops before first item }
+    inputs:
+      input: !cel "steps.source.result.output"
   - name: errWait
     inputs:
       input: !cel "steps.errSrc.result.output"
@@ -149,7 +114,7 @@ steps:
       - name: errCollect
         inputs:
           input: !cel "steps.errWait.result.output"
-        invoke: !ref collectChunks
+        invoke: { kind: Stream.Collect }
     catch:
       - name: assertErrCaught
         inputs:
@@ -159,71 +124,69 @@ steps:
           schema:
             type: object
             properties: { message: { type: string, pattern: "oops before first item" } }
-            required: [ message ]
+            required: [message]
 ---
-# Cancellation propagation: consumer breaks early, StreamWait must call
-# reader.return() on the source so the source's `try/finally` cleanup runs.
-# State is communicated via globalThis because JS.Script re-evaluates its
-# user code each invoke (closures don't persist across calls).
-kind: JS.Script
-metadata: { name: trackedSource }
-code: |
-  async function main() {
-    globalThis.__sw_returnCalled = false;
-    async function* gen() {
-      try {
-        await new Promise((r) => setTimeout(r, 60));
-        yield "x";
-        await new Promise((r) => setTimeout(r, 5000)); // never reached if cancellation propagates
-        yield "y";
-      } finally {
-        globalThis.__sw_returnCalled = true;
-      }
-    }
-    return { output: new Stream(gen()) };
-  }
----
-# Consumer that takes items until "x" appears, then breaks. The break
-# triggers iter.return() on the StreamWait output, which must in turn
-# call reader.return() on the upstream source iterator.
-kind: JS.Script
-metadata: { name: takeUntilXAndBreak }
-code: |
-  async function main({ input }) {
-    let received = 0;
-    for await (const chunk of input) {
-      received++;
-      if (chunk === "x") break;
-    }
-    return { received };
-  }
----
-kind: JS.Script
-metadata: { name: readCancellationFlag }
-code: |
-  async function main() {
-    return { returnCalled: !!globalThis.__sw_returnCalled };
-  }
----
+# A consumer stopping early must reach the source: its end handler records
+# the cancellation and how many items it had handed over.
 kind: Telo.Sequence
 metadata: { name: testCancellationPropagatesUpstream }
 steps:
-  - name: trackedSrc
-    invoke: !ref trackedSource
-  - name: wrapWait
-    inputs: { input: !cel "steps.trackedSrc.result.output" }
-    invoke: !ref wait
-  - name: breakEarly
-    inputs: { input: !cel "steps.wrapWait.result.output" }
-    invoke: !ref takeUntilXAndBreak
-  - name: readFlag
-    invoke: !ref readCancellationFlag
-  - name: assertCancellationPropagated
-    inputs:
-      returnCalled: !cel "steps.readFlag.result.returnCalled"
+  - name: schema
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: "CREATE TABLE source_ends (state TEXT, records INTEGER)" }
+  - { name: source, invoke: { kind: Stream.Of, items: [x, "y"] } }
+  - name: tracked
     invoke:
-      kind: Assert.Schema
-      schema:
-        type: object
-        properties: { returnCalled: { const: true } }
-        required: [ returnCalled ]
+      kind: RecordStream.EndHandler
+      handler:
+        kind: Telo.Sequence
+        inputType:
+          kind: Telo.JsonSchema
+          schema:
+            type: object
+            required: [state, records]
+            properties: { state: { type: string }, records: { type: integer } }
+        steps:
+          - name: record
+            invoke: { kind: Sql.Command, connection: !ref db }
+            inputs:
+              sql: !sql "INSERT INTO source_ends (state, records) VALUES (${{ inputs.state }}, ${{ inputs.records }})"
+      inputs:
+        state: !cel "outcome.state"
+        records: !cel "size(records)"
+    inputs:
+      input: !cel "steps.source.result.output"
+  - name: wrapWait
+    inputs: { input: !cel "steps.tracked.result.output" }
+    invoke: !ref wait
+  - name: tried
+    try:
+      - name: takeUntilX
+        inputs: { input: !cel "steps.wrapWait.result.output" }
+        invoke:
+          kind: Run.Iteration
+          inputType:
+            kind: Telo.JsonSchema
+            schema:
+              type: object
+              required: [input]
+              properties: { input: { x-telo-type: { name: Telo.Stream, of: { type: string } } } }
+          collection: !cel "inputs.input"
+          concurrency: 1
+          steps:
+            - name: stop
+              if: !cel "item == 'x'"
+              then:
+                - { name: enough, throw: { code: ACME_ENOUGH, message: enough } }
+    catch:
+      - name: assertStopped
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ACME_ENOUGH }
+  - name: ends
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: "SELECT state, records FROM source_ends" }
+  - name: assertCancellationPropagated
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.ends.result.rows"
+      expected: [{ state: cancelled, records: 1 }]

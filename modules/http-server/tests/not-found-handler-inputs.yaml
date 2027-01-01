@@ -8,11 +8,7 @@ metadata:
     Without this, a manifest migrated from the legacy nested `invoke.inputs`
     shape to the canonical sibling form would break (the handler would see
     only request.* and not the manifest-computed inputs).
-imports:
-  Http: ../
-  JS: ../../javascript
-  HttpClient: ../../http-client
-  Assert: ../../assert
+imports: { Http: ../, HttpClient: ../../http-client, Assert: ../../assert }
 ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
@@ -34,27 +30,6 @@ value:
 kind: HttpClient.Client
 metadata: { name: selfClient }
 baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
----
-# Helper: fetch a URL and parse the JSON response.
-kind: JS.Script
-metadata: { name: fetchJson }
-code: |
-  async function main({ url }) {
-    const r = await fetch(url);
-    const body = await r.json();
-    return { status: r.status, body };
-  }
-inputType:
-  kind: Telo.JsonSchema
-  schema: { type: object, properties: { url: { type: string } }, required: [url] }
-outputType:
-  kind: Telo.JsonSchema
-  schema:
-    type: object
-    properties:
-      status: { type: integer }
-      body: { type: object, additionalProperties: true }
-    required: [ status, body ]
 ---
 kind: Telo.Sequence
 metadata: { name: test }
@@ -80,19 +55,13 @@ targets:
   - !ref server
 steps:
   - name: hitMissing
-    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/no-such-route"}
-    invoke: !ref fetchJson
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/no-such-route" }
+    invoke: { kind: HttpClient.Request }
   - name: assertResponse
     inputs:
-      status: !cel "steps.hitMissing.result.status"
-      receivedPath: !cel "steps.hitMissing.result.body.receivedPath"
-      receivedMethod: !cel "steps.hitMissing.result.body.receivedMethod"
-    invoke:
-      kind: Assert.Schema
-      schema:
-        type: object
-        properties:
-          status: { const: 404 }
-          receivedPath: { const: "/no-such-route" }
-          receivedMethod: { const: "GET" }
-        required: [ status, receivedPath, receivedMethod ]
+      actual:
+        status: !cel "steps.hitMissing.result.status"
+        receivedPath: !cel "steps.hitMissing.result.body.receivedPath"
+        receivedMethod: !cel "steps.hitMissing.result.body.receivedMethod"
+      expected: { status: 404, receivedPath: /no-such-route, receivedMethod: GET }
+    invoke: { kind: Assert.Equals }

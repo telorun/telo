@@ -7,7 +7,7 @@ sidebar_label: Stream.Collect
 
 > Examples below assume this module is imported with an `imports:` entry under alias `Stream`. Kind references follow that alias — substitute your own if you import it under a different name.
 
-Consumes a `Stream` to completion and returns every item as `items`, in order — the terminal **sink** and inverse of [`Stream.Of`](./of.md) (`Of`: array → stream; `Collect`: stream → array). It's the telo-native way to drain a stream and inspect it, instead of an inline `JS.Script`.
+Consumes a `Stream` to completion and returns every item as `items`, in order — the terminal **sink** and inverse of [`Stream.Of`](./of.md) (`Of`: array → stream; `Collect`: stream → array). It's the telo-native way to drain a stream and inspect it.
 
 Draining is a side effect: consuming the stream runs its producer (an `Ai.AgentStream` turn, a pipeline), so `Stream.Collect` both **drives** the upstream work and **materializes** the result for a later step to assert on or aggregate in CEL.
 

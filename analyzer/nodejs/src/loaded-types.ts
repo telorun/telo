@@ -18,7 +18,7 @@ export interface LoadedFile {
   /** Canonical identity. The URL the source adapter's `read()` returned —
    *  HTTPS for a remote module, an absolute path for local. */
   source: string;
-  /** The URL the caller supplied (e.g. `oci://ghcr.io/telorun/javascript@0.3.0`).
+  /** The URL the caller supplied (e.g. `oci://ghcr.io/acme/widgets@0.3.0`).
    *  Differs from `source` only for adapter-resolved URLs. */
   requestedUrl: string;
   /** Raw text exactly as `read()` returned it. */

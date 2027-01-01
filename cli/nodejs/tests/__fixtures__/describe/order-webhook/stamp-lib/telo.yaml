@@ -1,0 +1,14 @@
+# A deprecated controller-backed kind with no contract, for the outline's leaf
+# and its deprecation.
+kind: Telo.Library
+metadata: { name: Stamping, version: 1.0.0 }
+exports: { kinds: [Stamp] }
+---
+kind: Telo.Definition
+metadata:
+  name: Stamp
+  description: Answers with the time the delivery was accepted.
+  deprecated: { reason: Superseded by the row's own timestamp. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./stamp.mjs&local_path=./stamp.ts#Stamp]
+schema: { type: object, additionalProperties: false }

@@ -18,7 +18,6 @@ imports:
   Server: ../modules/http-server
   Http: ../modules/http-client
   Assert: ../modules/assert
-  JS: ../modules/javascript
 ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
@@ -26,7 +25,7 @@ targets:
 # The shape a provider actually refuses with: a nested message rather than a
 # bare string, so the assertion proves the whole body is carried and not just a
 # top-level field somebody happened to look for.
-kind: JS.Script
+kind: Telo.Value
 metadata: { name: denial }
 outputType:
   kind: Telo.JsonSchema
@@ -38,15 +37,10 @@ outputType:
         type: object
         required: [message, type]
         properties: { message: { type: string }, type: { type: string } }
-code: |
-  function main() {
-    return {
-      error: {
-        message: "Function tools with reasoning_effort are not supported",
-        type: "invalid_request_error",
-      },
-    };
-  }
+value:
+  error:
+    message: Function tools with reasoning_effort are not supported
+    type: invalid_request_error
 ---
 kind: Telo.Sequence
 metadata: { name: test }

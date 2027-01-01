@@ -4,7 +4,7 @@ Recurring time sources. Where `timer` ships the one-shot `Timer.Delay`, schedule
 
 ## Why use this
 
-- **Schedules live in the manifest** — a periodic job is a declared resource, not a `JS.Script` holding a `setInterval`.
+- **Schedules live in the manifest** — a periodic job is a declared resource, not code holding a `setInterval`.
 - **Orderable against boot** — both kinds are Services listed in `targets`, so a schedule starts *after* the migrations and seed targets it must not race, exactly like an `Http.Server`.
 - **A running schedule keeps the application alive** — it takes a kernel hold while armed, exactly as a listening socket does, and its next fire is pending on the application's clock, so an app whose only work is scheduled needs nothing else to stay up. The hold is released when the schedule is torn down, and early when a bounded cron expression runs out of occurrences.
 - **On the application's clock** — each fire is armed on the kernel's clock, so a host stepping the application's time fires the schedule on an advance instead of waiting.

@@ -3,79 +3,18 @@ metadata: { name: McpHttpToolErrorTest, version: 1.0.0 }
 imports:
   Mcp: ../
   Http: ../../http-server
-  JS: ../../javascript
+  HttpClient: ../../http-client
   Assert: ../../assert
 ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets: [ !ref testRun ]
 ---
-# Same hand-rolled MCP client as http-tool-call.yaml. Inlined because
-# resources defined in an imported library aren't visible to the parent
-# module — only kinds are exported.
-kind: JS.Script
-metadata: { name: mcpFetch }
-inputType:
-  kind: Telo.JsonSchema
-  schema:
-    type: object
-    properties:
-      url: { type: string }
-      method: { type: string }
-      params: { type: object, additionalProperties: true }
-    required: [ url, method ]
-outputType:
-  kind: Telo.JsonSchema
-  schema:
-    type: object
-    properties:
-      status: { type: integer }
-      result: { type: object, additionalProperties: true }
-      error: { type: object, additionalProperties: true }
-      hasError: { type: boolean }
-    required: [ status, hasError ]
-code: |
-  async function main({ url, method, params }) {
-    const initResp = await fetch(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Accept": "application/json, text/event-stream",
-      },
-      body: JSON.stringify({
-        jsonrpc: "2.0", id: 1, method: "initialize",
-        params: { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "telo-test", version: "1.0.0" } },
-      }),
-    });
-    // Stateful endpoints return an Mcp-Session-Id; stateless ones don't.
-    const sessionId = initResp.headers.get("mcp-session-id");
-    const sessionHeader = sessionId ? { "Mcp-Session-Id": sessionId } : {};
-    await initResp.text();
-    await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Accept": "application/json, text/event-stream", ...sessionHeader },
-      body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
-    }).then((r) => r.text());
-    const callResp = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Accept": "application/json, text/event-stream", ...sessionHeader },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 2, method, params: params || {} }),
-    });
-    const ct = (callResp.headers.get("content-type") || "").toLowerCase();
-    const raw = await callResp.text();
-    let payload;
-    if (ct.startsWith("application/json")) {
-      payload = JSON.parse(raw);
-    } else {
-      const dataLines = raw.split(/\r?\n/).filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trimStart());
-      if (!dataLines.length) throw new Error(`MCP no data lines: ${raw}`);
-      payload = JSON.parse(dataLines[0]);
-    }
-    return {
-      status: callResp.status,
-      hasError: !!payload.error,
-      result: payload.result || {},
-      error: payload.error || {},
-    };
-  }
+kind: HttpClient.Request
+metadata: { name: rpc }
+client:
+  kind: HttpClient.Client
+  baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
+  headers: { accept: "application/json, text/event-stream" }
+inputs: { url: /mcp, method: POST, responseType: text }
 ---
 # Handler unconditionally throws an InvokeError. The catches: entry maps the
 # `not_found` Telo error code to JSON-RPC error -32001.
@@ -119,23 +58,33 @@ with:
       - { path: /mcp, mount: !ref mcpHttp }
 targets: [ !ref server ]
 steps:
+  - name: initialize
+    invoke: !ref rpc
+    inputs:
+      body:
+        jsonrpc: "2.0"
+        id: 1
+        method: initialize
+        params:
+          protocolVersion: "2024-11-05"
+          capabilities: {}
+          clientInfo: { name: telo-test, version: 1.0.0 }
+  - name: initialized
+    invoke: !ref rpc
+    inputs: { body: { jsonrpc: "2.0", method: notifications/initialized } }
   - name: callGetWeather
+    invoke: !ref rpc
     inputs:
-      url: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
-      method: tools/call
-      params: { name: get_weather, arguments: { city: Atlantis } }
-    invoke: !ref mcpFetch
+      body:
+        jsonrpc: "2.0"
+        id: 2
+        method: tools/call
+        params: { name: get_weather, arguments: { city: Atlantis } }
   - name: assertResponse
+    invoke: { kind: Assert.Equals }
     inputs:
-      hasError: !cel "steps.callGetWeather.result.hasError"
-      errorCode: !cel "steps.callGetWeather.result.error.code"
-      errorMessage: !cel "steps.callGetWeather.result.error.message"
-    invoke:
-      kind: Assert.Schema
-      schema:
-        type: object
-        properties:
-          hasError: { const: true }
-          errorCode: { const: -32001 }
-          errorMessage: { const: "city is unknown" }
-        required: [ hasError, errorCode, errorMessage ]
+      actual:
+        hasError: !cel "has(parseJson(steps.callGetWeather.result.body.split('data: ')[1]).error)"
+        errorCode: !cel "int(parseJson(steps.callGetWeather.result.body.split('data: ')[1]).error.code)"
+        errorMessage: !cel "parseJson(steps.callGetWeather.result.body.split('data: ')[1]).error.message"
+      expected: { hasError: true, errorCode: -32001, errorMessage: city is unknown }

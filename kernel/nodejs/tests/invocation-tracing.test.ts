@@ -26,7 +26,7 @@ describe("invocation tracing — spanId in event payload", () => {
       payload = event.payload as Payload;
     });
 
-    await kernel.invoke("JS.Script.echo", { value: 1 });
+    await kernel.invoke("Telo.Value.echo", { value: 1 });
     expect(payload?.spanId).toBeUndefined();
     // The structured payload is still present; only the trace ids are absent.
     expect(payload?.ref).toMatchObject({ name: "echo" });
@@ -42,8 +42,8 @@ describe("invocation tracing — spanId in event payload", () => {
       payloads.push(event.payload as Payload);
     });
 
-    await kernel.invoke("JS.Script.echo", { value: 1 });
-    await kernel.invoke("JS.Script.echo", { value: 2 });
+    await kernel.invoke("Telo.Value.echo", { value: 1 });
+    await kernel.invoke("Telo.Value.echo", { value: 2 });
 
     expect(payloads[0]?.spanId).toMatch(/^[0-9a-f]{16}$/);
     expect(payloads[0]).toMatchObject({ capability: "invoke", phase: "end", outcome: "ok" });
@@ -74,7 +74,7 @@ describe("invocation tracing — spanId in event payload", () => {
     // real controller's `this.ctx.invoke(...)`.
     const outer = {
       invoke: async () => {
-        await rootContext.invoke("JS.Script", "echo", { value: 1 });
+        await rootContext.invoke("Telo.Value", "echo", { value: 1 });
         return {};
       },
     };

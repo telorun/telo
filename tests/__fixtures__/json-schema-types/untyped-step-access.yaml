@@ -1,24 +1,15 @@
 kind: Telo.Application
-metadata:
-  name: UntypedStepAccess
-  version: 1.0.0
-imports:
-  JavaScript: ../../../modules/javascript
+metadata: { name: UntypedStepAccess, version: 1.0.0 }
 targets:
   - !ref testUntypedAccess
 ---
-# Script with no outputType — result should be untyped (any access allowed)
-kind: JavaScript.Script
-metadata:
-  name: compute
-code: |
-  function main() {
-    return { anything: 42 }
-  }
+# No outputType and a value nothing types — the result is untyped (any access allowed)
+kind: Telo.Value
+metadata: { name: compute }
+value: !cel "parseJson('{\"anything\": 42, \"some\": {\"deeply\": {\"nested\": {\"field\": 1}}}}')"
 ---
 kind: Telo.Sequence
-metadata:
-  name: testUntypedAccess
+metadata: { name: testUntypedAccess }
 steps:
   - name: step1
     invoke: !ref compute
@@ -27,6 +18,5 @@ steps:
       val: !cel "steps.step1.result.anything"
       deep: !cel "steps.step1.result.some.deeply.nested.field"
     invoke:
-      kind: JavaScript.Script
-      code: |
-        function main(input) { return input }
+      kind: Telo.Value
+      value: !cel "inputs"

@@ -99,8 +99,8 @@ describe("deriveGraph", () => {
 
   it("records an ok invocation with inputs and outputs", () => {
     const { nodes } = deriveGraph([
-      created("Js.Script", "echo"),
-      disp("echo", "Js.Script", "ok", "Invoked", { inputs: { msg: "hi" }, outputs: { echoed: "hi" } }),
+      created("Acme.Script", "echo"),
+      disp("echo", "Acme.Script", "ok", "Invoked", { inputs: { msg: "hi" }, outputs: { echoed: "hi" } }),
     ]);
     expect(nodes[0].invokeCount).toBe(1);
     expect(nodes[0].lastInvoke).toMatchObject({
@@ -113,42 +113,42 @@ describe("deriveGraph", () => {
 
   it("skips a phase:start event (no outcome) — only terminal events count", () => {
     const { nodes } = deriveGraph([
-      created("Js.Script", "echo"),
-      ev("echo.Invoking", { capability: "invoke", phase: "start", ref: { kind: "Js.Script", name: "echo" }, inputs: {} }),
+      created("Acme.Script", "echo"),
+      ev("echo.Invoking", { capability: "invoke", phase: "start", ref: { kind: "Acme.Script", name: "echo" }, inputs: {} }),
     ]);
     expect(nodes[0].invokeCount).toBe(0);
     expect(nodes[0].lastInvoke).toBeUndefined();
   });
 
   it("records failure, rejection and cancellation outcomes from the payload", () => {
-    const base = created("Js.Script", "x");
+    const base = created("Acme.Script", "x");
     expect(
-      deriveGraph([base, disp("x", "Js.Script", "failed", "InvokeFailed", { inputs: {}, name: "Error", message: "boom" })])
+      deriveGraph([base, disp("x", "Acme.Script", "failed", "InvokeFailed", { inputs: {}, name: "Error", message: "boom" })])
         .nodes[0].lastInvoke?.outcome,
     ).toBe("failed");
     expect(
-      deriveGraph([base, disp("x", "Js.Script", "rejected", "InvokeRejected", { inputs: {}, code: "E", message: "no" })])
+      deriveGraph([base, disp("x", "Acme.Script", "rejected", "InvokeRejected", { inputs: {}, code: "E", message: "no" })])
         .nodes[0].lastInvoke?.outcome,
     ).toBe("rejected");
     expect(
-      deriveGraph([base, disp("x", "Js.Script", "cancelled", "InvokeCancelled", { inputs: {}, reason: "stop" })])
+      deriveGraph([base, disp("x", "Acme.Script", "cancelled", "InvokeCancelled", { inputs: {}, reason: "stop" })])
         .nodes[0].lastInvoke?.outcome,
     ).toBe("cancelled");
   });
 
   it("treats InvokeRejected.Undeclared as a rejection on the right node", () => {
     const { nodes } = deriveGraph([
-      created("Js.Script", "x"),
-      disp("x", "Js.Script", "rejected", "InvokeRejected.Undeclared", { inputs: {}, code: "E", message: "no" }),
+      created("Acme.Script", "x"),
+      disp("x", "Acme.Script", "rejected", "InvokeRejected.Undeclared", { inputs: {}, code: "E", message: "no" }),
     ]);
     expect(nodes[0].lastInvoke).toMatchObject({ outcome: "rejected", suffix: "Undeclared" });
   });
 
   it("counts repeated invocations and advances the activity index", () => {
     const { nodes } = deriveGraph([
-      created("Js.Script", "x"),
-      disp("x", "Js.Script", "ok", "Invoked", { inputs: {}, outputs: 1 }),
-      disp("x", "Js.Script", "ok", "Invoked", { inputs: {}, outputs: 2 }),
+      created("Acme.Script", "x"),
+      disp("x", "Acme.Script", "ok", "Invoked", { inputs: {}, outputs: 1 }),
+      disp("x", "Acme.Script", "ok", "Invoked", { inputs: {}, outputs: 2 }),
     ]);
     expect(nodes[0].invokeCount).toBe(2);
     expect(nodes[0].lastInvoke?.outputs).toBe(2);
@@ -169,7 +169,7 @@ describe("deriveGraph", () => {
     const { nodes, edges } = deriveGraph([
       { kind: "log", timestamp: "2026-01-01T00:00:00.000Z", stream: "stdout", line: "hello" },
       ev("Kernel.Started", {}),
-      created("Js.Script", "x"),
+      created("Acme.Script", "x"),
     ]);
     expect(nodes).toHaveLength(1);
     expect(edges).toHaveLength(0);
@@ -366,7 +366,7 @@ const inv = (
 
 describe("deriveInvocations", () => {
   it("is empty when events carry no span ids (tracing off)", () => {
-    const t = deriveInvocations([disp("x", "Js.Script", "ok", "Invoked", { outputs: 1 })]);
+    const t = deriveInvocations([disp("x", "Acme.Script", "ok", "Invoked", { outputs: 1 })]);
     expect(t.roots).toHaveLength(0);
     expect(t.byId.size).toBe(0);
   });

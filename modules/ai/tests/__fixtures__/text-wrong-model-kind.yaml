@@ -1,24 +1,18 @@
 kind: Telo.Application
-metadata:
-  name: TextWrongModelKind
-  version: 1.0.0
+metadata: { name: TextWrongModelKind, version: 1.0.0 }
 imports:
   Ai: ../../
   # Imported so the Ai.Model abstract has at least one registered implementation;
   # otherwise validate-references falls into the "partial context — skip" branch
-  # and the analyzer can't tell JS.Script doesn't qualify.
+  # and the analyzer can't tell Telo.Value doesn't qualify.
   AiEcho: ./ai-echo.yaml
-  JS: ../../../javascript
 ---
-# JavaScript.Script is Telo.Operation but does NOT extend Ai.Model.
+# Telo.Value is Telo.Operation but does NOT extend Ai.Model.
 # Referencing it from Ai.Text.model is a REFERENCE_KIND_MISMATCH.
-kind: JS.Script
-metadata:
-  name: notAModel
-code: |
-  function main() { return { text: "x", usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 }, finishReason: "stop" }; }
+kind: Telo.Value
+metadata: { name: notAModel }
+value: { text: x }
 ---
 kind: Ai.Text
-metadata:
-  name: bad
+metadata: { name: bad }
 model: !ref notAModel

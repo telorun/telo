@@ -274,7 +274,7 @@ describe("`inputs` in a step body's scope", () => {
 
   const scriptDef = {
     kind: "Telo.Definition",
-    metadata: { name: "Script", module: "javascript" },
+    metadata: { name: "Script", module: "acme" },
     extends: "Telo.Operation",
     outputType: {
       type: "object",
@@ -283,7 +283,7 @@ describe("`inputs` in a step body's scope", () => {
     },
     schema: { type: "object", additionalProperties: true },
   };
-  const script = { kind: "javascript.Script", metadata: { name: "script" } };
+  const script = { kind: "acme.Script", metadata: { name: "script" } };
   const pipeline = readsInputs("run.Sequence", { metadata: { name: "pipeline" } });
 
   it("is never in an Application's scope: not at a boot target's when:, an inline target's inputs:, or a sink's when:", () => {

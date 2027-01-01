@@ -1,0 +1,4 @@
+units:
+  apps/hub: Fixed
+body: The `build-ui` and `design-library` guides no longer name `JS.Script`, which no
+  longer exists.

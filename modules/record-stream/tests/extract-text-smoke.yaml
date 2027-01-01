@@ -8,11 +8,7 @@ metadata:
     / error) and asserts the projected string stream is collected correctly. The
     finish part must be silently dropped; the text-delta parts must be emitted
     in order; an error part is exercised in the dedicated error sub-target.
-imports:
-  RecordStream: ../
-  JS: ../../javascript
-  Stream: ../../stream
-  Assert: ../../assert
+imports: { RecordStream: ../, Stream: ../../stream, Assert: ../../assert }
 targets:
   - !ref testEmitAndDrop
   - !ref testThrow
@@ -26,20 +22,6 @@ items:
   - { type: "text-delta", delta: "he" }
   - { type: "text-delta", delta: "llo" }
   - { type: "finish", usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 }, finishReason: "stop" }
----
-# Drains a Stream<string> into a single concatenated string for assertion.
-kind: JS.Script
-metadata: { name: collectStrings }
-code: |
-  async function main({ input }) {
-    let text = "";
-    let count = 0;
-    for await (const chunk of input) {
-      text += chunk;
-      count += 1;
-    }
-    return { text, count };
-  }
 ---
 kind: RecordStream.ExtractText
 metadata: { name: deltas }
@@ -61,36 +43,26 @@ steps:
   - name: collect
     inputs:
       input: !cel "steps.project.result.output"
-    invoke: !ref collectStrings
+    invoke: { kind: Stream.Collect }
   - name: assert
     inputs:
-      text: !cel "steps.collect.result.text"
-      count: !cel "steps.collect.result.count"
-    invoke:
-      kind: Assert.Schema
-      schema:
-        type: object
-        properties: { text: { const: "hello" }, count: { const: 2 } }
-        required: [ text, count ]
+      actual:
+        text: !cel "steps.collect.result.items.join('')"
+        count: !cel "size(steps.collect.result.items)"
+      expected: { text: hello, count: 2 }
+    invoke: { kind: Assert.Equals }
 ---
 # Source emits an error part. ExtractText should throw with the error's
 # message; Telo.Sequence's try/catch surfaces the failure as a structured error.
-kind: JS.Script
-metadata: { name: errorSource }
-code: |
-  async function main() {
-    async function* gen() {
-      yield { type: "text-delta", delta: "ok" };
-      yield { type: "error", error: { message: "boom" } };
-    }
-    return { output: new Stream(gen()) };
-  }
----
 kind: Telo.Sequence
 metadata: { name: testThrow }
 steps:
   - name: errorSource
-    invoke: !ref errorSource
+    invoke:
+      kind: Stream.Of
+      items:
+        - { type: "text-delta", delta: "ok" }
+        - { type: "error", error: { message: "boom" } }
   - name: errorProject
     inputs:
       input: !cel "steps.errorSource.result.output"
@@ -100,7 +72,7 @@ steps:
       - name: errorDrain
         inputs:
           input: !cel "steps.errorProject.result.output"
-        invoke: !ref collectStrings
+        invoke: { kind: Stream.Collect }
     catch:
       - name: assertErrorCaught
         inputs:
@@ -133,7 +105,7 @@ steps:
       - name: unknownDrain
         inputs:
           input: !cel "steps.unknownProject.result.output"
-        invoke: !ref collectStrings
+        invoke: { kind: Stream.Collect }
     catch:
       - name: assertUnknownCaught
         inputs:

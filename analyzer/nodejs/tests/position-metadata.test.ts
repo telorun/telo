@@ -190,14 +190,14 @@ describe("buildPositionIndex", () => {
       "  - request:",
       "      path: /hello",
       "    handler:",
-      "      kind: JS.Script",
+      "      kind: Acme.Script",
       "",
     ].join("\n");
     const docs = parse(text);
     const index = buildPositionIndex(docs[0], buildLineOffsets(text));
 
     expect(sliceByRange(text, index.get("routes[0].request.path")!)).toBe("/hello");
-    expect(sliceByRange(text, index.get("routes[0].handler.kind")!)).toBe("JS.Script");
+    expect(sliceByRange(text, index.get("routes[0].handler.kind")!)).toBe("Acme.Script");
   });
 
   it("spans a multi-line block scalar from start to end", () => {

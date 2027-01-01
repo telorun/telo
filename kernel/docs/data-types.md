@@ -59,38 +59,37 @@ definition: |
 
 ## 3. The Type Registry
 
-During module compilation, the Kernel registers all resources with the **Type** capability by name. Resources reference types using plain name strings.
+During module compilation, the Kernel registers every `Telo.Type` resource by name. Resources reference types with `!ref`.
 
-- **Local Reference:** `BankAccount`
-- **Imported Reference:** `Billing.Invoice`
+- **Local Reference:** `!ref BankAccount`
+- **Imported Reference:** `!ref Billing.Invoice`
 
 When a module declares an `imports:` entry, the Kernel maps the external module's exported types into the local registry under the import's alias.
 
 ## 4. Enforcing Types on Resources
 
-Operations (like `Http.Request`) use `inputType` and `outputType` to declare the expected type. The value is either a **name reference** (string) or an **inline type definition**.
+Operations (like `Http.Request`) use `inputType` and `outputType` to declare the expected type. The value is either a **reference** (`!ref`) or an **inline type definition**.
 
 ### Named Reference
 
 ```yaml
-kind: JavaScript.Script
+kind: Telo.Value
 metadata:
   name: ProcessWithdrawal
-inputType: BankAccount
-outputType: BankAccount
-script: |
-  function main(args) {
-    // arg is guaranteed to match BankAccount
-    // If this code returns a negative balance, the Kernel will intercept
-    // and block the signal based on the Type's rules.
-    return { ...args, balance: args.balance - 100 };
-  }
+inputType: !ref BankAccount
+outputType: !ref BankAccount
+# The result is validated against BankAccount: a balance the type's rules refuse
+# never leaves this resource.
+value:
+  id: !cel "inputs.id"
+  balance: !cel "inputs.balance - 100.0"
+  status: !cel "inputs.status"
 ```
 
 Cross-module reference:
 
 ```yaml
-inputType: Billing.Invoice
+inputType: !ref Billing.Invoice
 ```
 
 ### Inline Definition
@@ -98,7 +97,7 @@ inputType: Billing.Invoice
 For one-off types that don't need to be reused, the full type can be defined inline using `kind`. Supports all the same fields as a named Type resource.
 
 ```yaml
-kind: JavaScript.Script
+kind: Telo.Value
 metadata:
   name: ProcessWithdrawal
 inputType:
@@ -111,6 +110,7 @@ inputType:
   rules:
     - condition: "this.amount > 0"
       code: "ERR_INVALID_AMOUNT"
+value: !cel "inputs"
 ```
 
 ```yaml
@@ -146,10 +146,11 @@ imports:
   Billing: modules/billing
 
 ---
-kind: JavaScript.Script
+kind: Telo.Value
 metadata:
   name: Audit
-inputType: Billing.PublicInvoice
+inputType: !ref Billing.PublicInvoice
+value: !cel "inputs"
 ```
 
 ## 6. Error Code Translation

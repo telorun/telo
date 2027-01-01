@@ -1,16 +1,12 @@
 kind: Telo.Application
-metadata:
-  name: InvokeCancellationTargetsApp
-  version: 1.0.0
-imports:
-  JS: ../../../../../modules/javascript
+metadata: { name: InvokeCancellationTargetsApp, version: 1.0.0 }
 targets:
   - name: echoStep
     invoke: !ref echo
     inputs: { value: 7 }
 ---
-kind: JS.Script
-metadata:
-  name: echo
-code: |
-  function main(input) { return { echoed: input.value }; }
+kind: Telo.Value
+metadata: { name: echo }
+inputType: { kind: Telo.JsonSchema, schema: { type: object, properties: { value: { type: number } } } }
+value:
+  echoed: !cel "inputs.value"

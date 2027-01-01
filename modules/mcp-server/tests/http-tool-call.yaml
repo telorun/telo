@@ -35,10 +35,10 @@ metadata: { name: mcpHttp }
 serverInfo: { name: telo-test-mcp, version: 1.0.0 }
 tools: [ !ref WeatherTools ]
 ---
-# Client-side: the new typed Mcp.HttpClient + Mcp.ToolsCall replace the
-# hand-rolled JS.Script McpFetch. With no sessionProvider declared, the client
-# self-handshakes lazily and reuses the cached session for the lifetime of the
-# test. The server is stateless here, so no session header is echoed.
+# Client-side: the typed McpClient.HttpClient + McpClient.ToolsCall. With no
+# sessionProvider declared, the client self-handshakes lazily and reuses the
+# cached session for the test. The server is stateless here, so no session
+# header is echoed.
 kind: McpClient.HttpClient
 metadata: { name: weatherMcpClient }
 url: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"

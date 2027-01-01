@@ -100,7 +100,7 @@ Then judge, in this order:
    or per-invocation work proportional to manifest size; quadratic passes over resources,
    references or diagnostics; an inbound source with no limit or backpressure. State the size or
    replica count at which it fails.
-6. **Shortcuts.** A fix treating a symptom, a hacky workaround, a `JS.Script` where a resource
+6. **Shortcuts.** A fix treating a symptom, a hacky workaround, inline code where a resource
    kind belongs, a schema left open with `additionalProperties: true` for no reason, or code
    added to a file that already carries too many responsibilities. Look for signs the
    implementer fought the design and worked around it. A reused tag, annotation or key that

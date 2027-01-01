@@ -1,12 +1,7 @@
 kind: Telo.Application
-metadata:
-  name: ProviderTemplateRawApp
-  version: 1.0.0
-imports:
-  JS: ../../../../../modules/javascript
-  Lib: ./lib
+metadata: { name: ProviderTemplateRawApp, version: 1.0.0 }
+imports: { Lib: ./lib }
 ---
 kind: Lib.RawProvider
-metadata:
-  name: plainToken
+metadata: { name: plainToken }
 value: abc

@@ -232,7 +232,7 @@ Copy this section verbatim into every reviewer prompt.
 >   mounted on a server stays named)
 > - write short leaves in YAML flow style
 > - follow the naming rules: PascalCase for types, camelCase for values
-> - use no `JS.Script`
+> - add no inline-script kind and no inline code in a manifest
 >
 > A missing, incomplete or incorrect example is an issue.
 >
@@ -303,7 +303,7 @@ Copy this section verbatim into every reviewer prompt.
 > - encapsulation, modularity, cohesion, and coupling implied by the plan
 > - whether the plan reaches for a generic primitive or a use-case-specific shortcut (default
 >   should be the generic primitive)
-> - whether `JS.Script` is being used where a new resource kind would be a better fit
+> - whether inline code is being proposed where a new resource kind would be a better fit
 > - scope creep, missing steps, unstated assumptions, and risks
 > - open decisions the plan still carries
 > - adherence to Telo's core goals

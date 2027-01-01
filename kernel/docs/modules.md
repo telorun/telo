@@ -251,7 +251,7 @@ Relative paths follow the same semantics as `<script src>` in HTML — the base 
 
 An OCI reference has the shape `oci://<host>/<path…>/<module-name>@<version>`. The path segments preceding the module name are the **publisher's** repository namespace on that host — `ghcr.io/telorun` for the Telo-curated standard library, `ghcr.io/acme` for a third party. Trust in a specific publisher is signalled out-of-band (a verification badge on the module's [hub](https://hub.telo.run) listing), not by the path string.
 
-The standard library covers portable, vendor-neutral primitives whose surface is defined by an open protocol or by Telo itself: HTTP transport, SQL, JavaScript execution, config, sequencing, assertions, testing, console I/O. A module belongs there only if its semantics are not tied to any specific vendor implementation; Telo curates membership. Vendor adapters — `lambda`, `s3`, `cloud-functions` — are published the same way, under whichever repository their publisher owns.
+The standard library covers portable, vendor-neutral primitives whose surface is defined by an open protocol or by Telo itself: HTTP transport, SQL, config, sequencing, assertions, testing, console I/O. A module belongs there only if its semantics are not tied to any specific vendor implementation; Telo curates membership. Vendor adapters — `lambda`, `s3`, `cloud-functions` — are published the same way, under whichever repository their publisher owns.
 
 Examples:
 

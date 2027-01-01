@@ -3,76 +3,21 @@ metadata: { name: McpHttpStatefulSessionTest, version: 1.0.0 }
 imports:
   Mcp: ../
   Http: ../../http-server
-  JS: ../../javascript
+  HttpClient: ../../http-client
   Assert: ../../assert
 ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets: [ !ref testRun ]
 ---
-# Drives the stateful flow end-to-end so the session-id contract can be
-# asserted: initialize must return an `Mcp-Session-Id` header, that header must
-# work on follow-up requests, and a bogus header must yield JSON-RPC -32001.
-kind: JS.Script
-metadata: { name: mcpStatefulProbe }
-inputType:
-  kind: Telo.JsonSchema
-  schema: { type: object, properties: { url: { type: string } }, required: [url] }
-outputType:
-  kind: Telo.JsonSchema
-  schema:
-    type: object
-    properties:
-      sessionIdPresent: { type: boolean }
-      validCallStatus: { type: integer }
-      validCallToolCount: { type: integer }
-      bogusCallStatus: { type: integer }
-      bogusErrorCode: { type: integer }
-    required: [ sessionIdPresent, validCallStatus, validCallToolCount, bogusCallStatus, bogusErrorCode ]
-code: |
-  async function main({ url }) {
-    const initResp = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Accept": "application/json, text/event-stream" },
-      body: JSON.stringify({
-        jsonrpc: "2.0", id: 1, method: "initialize",
-        params: { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "telo-test", version: "1.0.0" } },
-      }),
-    });
-    const sessionId = initResp.headers.get("mcp-session-id");
-    await initResp.text();
-
-    async function readPayload(resp) {
-      const ct = (resp.headers.get("content-type") || "").toLowerCase();
-      const raw = await resp.text();
-      if (ct.startsWith("application/json")) return JSON.parse(raw);
-      const dataLines = raw.split(/\r?\n/).filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trimStart());
-      if (!dataLines.length) throw new Error(`MCP no data lines: ${raw}`);
-      return JSON.parse(dataLines[0]);
-    }
-
-    // Valid follow-up call with the minted session id.
-    const validResp = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Accept": "application/json, text/event-stream", "Mcp-Session-Id": sessionId },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }),
-    });
-    const validPayload = await readPayload(validResp);
-
-    // Bogus session id must be rejected with -32001.
-    const bogusResp = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Accept": "application/json, text/event-stream", "Mcp-Session-Id": "not-a-real-session" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 3, method: "tools/list" }),
-    });
-    const bogusPayload = await readPayload(bogusResp);
-
-    return {
-      sessionIdPresent: !!sessionId,
-      validCallStatus: validResp.status,
-      validCallToolCount: ((validPayload.result || {}).tools || []).length,
-      bogusCallStatus: bogusResp.status,
-      bogusErrorCode: ((bogusPayload.error || {}).code) || 0,
-    };
-  }
+# Raw JSON-RPC over HTTP, so the session-id contract is visible: initialize must
+# return an `Mcp-Session-Id` header, that header must work on follow-up requests,
+# and a bogus header must yield JSON-RPC -32001.
+kind: HttpClient.Request
+metadata: { name: rpc }
+client:
+  kind: HttpClient.Client
+  baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
+  headers: { accept: "application/json, text/event-stream" }
+inputs: { url: /mcp, method: POST, responseType: text }
 ---
 kind: Telo.Value
 metadata: { name: pingImpl }
@@ -106,24 +51,35 @@ with:
       - { path: /mcp, mount: !ref mcpHttp }
 targets: [ !ref server ]
 steps:
-  - name: probe
-    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"}
-    invoke: !ref mcpStatefulProbe
-  - name: assertContract
+  - name: initialize
+    invoke: !ref rpc
     inputs:
-      sessionIdPresent: !cel "steps.probe.result.sessionIdPresent"
-      validCallStatus: !cel "steps.probe.result.validCallStatus"
-      validCallToolCount: !cel "steps.probe.result.validCallToolCount"
-      bogusCallStatus: !cel "steps.probe.result.bogusCallStatus"
-      bogusErrorCode: !cel "steps.probe.result.bogusErrorCode"
-    invoke:
-      kind: Assert.Schema
-      schema:
-        type: object
-        properties:
-          sessionIdPresent: { const: true }
-          validCallStatus: { const: 200 }
-          validCallToolCount: { const: 1 }
-          bogusCallStatus: { const: 404 }
-          bogusErrorCode: { const: -32001 }
-        required: [ sessionIdPresent, validCallStatus, validCallToolCount, bogusCallStatus, bogusErrorCode ]
+      body:
+        jsonrpc: "2.0"
+        id: 1
+        method: initialize
+        params:
+          protocolVersion: "2024-11-05"
+          capabilities: {}
+          clientInfo: { name: telo-test, version: 1.0.0 }
+  - name: validCall
+    invoke: !ref rpc
+    inputs:
+      headers: { mcp-session-id: !cel "steps.initialize.result.headers['mcp-session-id']" }
+      body: { jsonrpc: "2.0", id: 2, method: tools/list }
+  - name: bogusCall
+    invoke: !ref rpc
+    inputs:
+      headers: { mcp-session-id: not-a-real-session }
+      body: { jsonrpc: "2.0", id: 3, method: tools/list }
+  - name: assertContract
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        sessionIdPresent: !cel "steps.initialize.result.headers['mcp-session-id'] != ''"
+        validCallStatus: !cel "steps.validCall.result.status"
+        validCallToolCount: !cel "size(parseJson(steps.validCall.result.body.split('data: ')[1]).result.tools)"
+        # The refusal is a plain JSON body, not an event stream.
+        bogusCallStatus: !cel "steps.bogusCall.result.status"
+        bogusErrorCode: !cel "int(parseJson(steps.bogusCall.result.body).error.code)"
+      expected: { sessionIdPresent: true, validCallStatus: 200, validCallToolCount: 1, bogusCallStatus: 404, bogusErrorCode: -32001 }

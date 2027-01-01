@@ -1,13 +1,12 @@
 kind: Telo.Library
 metadata: { name: InvokeResultLib, version: 1.0.0 }
 exports: { kinds: [GreetWrapper] }
-imports: { JS: ../../../../../../modules/javascript }
 ---
 kind: Telo.Definition
 metadata:
   name: GreetWrapper
   description: >-
-    Test fixture: an invocable template that dispatches to a JS.Script and
+    Test fixture: an invocable template that dispatches to an entry and
     reshapes its output through a top-level `result:` mapping.
 extends: Telo.Operation
 schema:
@@ -16,12 +15,12 @@ schema:
   additionalProperties: true
   properties: { prefix: { type: string } }
 resources:
-  - kind: JS.Script
+  - kind: Telo.Value
     metadata: { name: echo }
-    inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: true } }
+    inputType: { kind: Telo.JsonSchema, schema: { type: object, properties: { text: { type: string } } } }
     outputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: true } }
-    code: |
-      function main(input) { return { greeting: input.text }; }
+    value:
+      greeting: !cel "inputs.text"
 invoke: !ref echo
 inputs:
   text: !cel "self.prefix + ' ' + inputs.who"

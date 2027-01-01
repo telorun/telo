@@ -137,8 +137,8 @@ export function projectionModules(
  */
 
 /** Where a resolved contract was declared. Instance-level declarations let one
- *  call site narrow a kind's contract (a scripting kind does this); kind-level ones
- *  are the kind's own signature. */
+ *  call site narrow a kind's contract (through an `outputType` field of its own);
+ *  kind-level ones are the kind's own signature. */
 export type ContractOrigin = "instance" | "kind";
 
 export interface ResolvedContract {

@@ -7,7 +7,7 @@ sidebar_label: Stream.Of
 
 > Examples below assume this module is imported with an `imports:` entry under alias `Stream`. Kind references follow that alias — substitute your own if you import it under a different name.
 
-Emits an `items` array as a `Stream`, in order — the telo-native way to seed a pipeline with data instead of an inline `JS.Script`. Items may be **declared statically** as a resource field or **passed as invoke inputs** to emit values computed at request time. Value-agnostic: items pass through verbatim, so the element type is whatever the manifest declares.
+Emits an `items` array as a `Stream`, in order — the telo-native way to seed a pipeline with data. Items may be **declared statically** as a resource field or **passed as invoke inputs** to emit values computed at request time. Value-agnostic: items pass through verbatim, so the element type is whatever the manifest declares.
 
 ---
 

@@ -46,9 +46,8 @@ Worth knowing so you calibrate what "no issues found" means:
 
 - **Wrong logic that type-checks.** `!cel "inputs.a - inputs.b"` when you meant
   `+` is a perfectly valid expression.
-- **Anything inside a script.** `JavaScript.Script` bodies are opaque to every
-  check, which is why the kind is deprecated and warned about wherever it is
-  declared; use the step grammar or a resource kind instead.
+- **Anything inside a controller.** A kind's code is opaque to every check; what
+  is checked is the schema and contract the kind declares.
 - **The outside world.** Whether your database is reachable, your credentials
   work, or an upstream returns the shape it promised.
 - **Runtime data.** The contract is enforced at dispatch, so a violation is a

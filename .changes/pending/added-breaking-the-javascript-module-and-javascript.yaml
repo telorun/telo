@@ -1,0 +1,5 @@
+units:
+  modules/run: Added
+body: "Breaking: the `javascript` module and `JavaScript.Script` are removed; shape
+  values with `Telo.Value` and CEL or the `Run` kinds, and reach an unexposed API with a
+  resource kind of your own."

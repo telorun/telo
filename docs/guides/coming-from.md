@@ -37,11 +37,12 @@ intermediate derived from a step's result is a step carrying `value:` instead of
 controller is what genuinely needs code: a Node API, a native library, an
 algorithm.
 
-**Can I just write JavaScript?** Yes — but by the time you need it you are
-usually reaching for a platform API (`fetch`, `Buffer`, streams, crypto), not
-for logic, and most of those have a kind of their own. Treat a script as the
-escape hatch it is: a step graph stays visible to the analyzer, the editor and
-the topology view; the inside of a script is opaque to all three.
+**Can I just write JavaScript?** Not as a step: there is no inline-script
+kind, because the analyzer, the editor and the topology view could not see into
+one. When you need it you are usually reaching for a platform API (`fetch`,
+`Buffer`, streams, crypto), not for logic, and most of those have a kind of
+their own. What has none is a resource kind you write, with a controller behind
+a typed schema.
 
 ## From Kubernetes / Helm
 
@@ -90,10 +91,9 @@ what runs), and so is most of what happens between: a `Telo.Sequence` orders
 steps and handles errors, a `Run.Choice` decides, `Run.Projection` maps, `!cel`
 computes. The line is not logic-versus-wiring, because those are logic. It is
 **what the analyzer can see**: everything above is type-checked, rendered in the
-editor, and drawn in the topology view, while the inside of a script is opaque
-to all three. That is what makes a script the escape hatch rather than the
-default — and if you find yourself expressing an algorithm in `!cel`, that is
-the signal to reach for one, or for a controller.
+editor, and drawn in the topology view, while a controller's code is opaque to
+all three. If you find yourself expressing an algorithm in `!cel`, that is the
+signal to write a kind with a controller.
 
 **Why not just write the code?** Because a manifest is data. It can be
 type-checked before it runs, rendered as a topology, edited in a GUI, searched

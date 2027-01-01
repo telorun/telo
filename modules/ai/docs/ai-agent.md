@@ -5,7 +5,7 @@ sidebar_label: Ai.Agent
 
 # `Ai.Agent`
 
-> Examples assume aliases `Ai` (this module), `OpenAI` (`openai`), `Http` (`http-client`), and `Js` (`javascript`). Substitute if you import under different names.
+> Examples assume aliases `Ai` (this module), `OpenAI` (`openai`), and `Http` (`http-client`). Substitute if you import under different names.
 
 `Ai.Agent` is a `Telo.Operation` that runs a **tool-use loop** over any `Ai.Model`: it calls the model with a set of tools, executes whatever tools the model requests, replays the results, and repeats until the model produces a final answer (or a step cap is hit). The loop lives in the controller — not the provider — so it is provider-agnostic and every model call is observable in the returned `steps`, and every settled tool call in `toolResults`.
 
@@ -30,10 +30,12 @@ metadata: { name: Gpt4o }
 model: gpt-4o-mini
 request: !ref openaiRequest
 ---
-kind: Js.Script
+kind: Telo.Value
 metadata: { name: Multiplier }
-code: |
-  function main({ a, b }) { return { product: a * b }; }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [a, b], properties: { a: { type: number }, b: { type: number } } }
+value: { product: !cel "inputs.a * inputs.b" }
 ---
 kind: Ai.Tools
 metadata: { name: LocalTools }

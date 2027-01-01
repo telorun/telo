@@ -11,7 +11,7 @@ metadata:
 imports:
   RecordStream: ../
   Stream: ../../stream
-  JS: ../../javascript
+  Run: ../../run
   Sql: ../../sql
   SQLite: ../../sqlite
   Assert: ../../assert
@@ -45,24 +45,6 @@ items:
   - { type: text-delta, delta: "he" }
   - { type: text-delta, delta: "llo" }
   - { type: finish, finishReason: stop }
----
-kind: JS.Script
-metadata: { name: collectArray }
-code: |
-  async function main({ input }) {
-    const items = [];
-    for await (const x of input) items.push(x);
-    return { count: items.length };
-  }
----
-kind: JS.Script
-metadata: { name: takeTwo }
-code: |
-  async function main({ input }) {
-    let n = 0;
-    for await (const x of input) { if (++n >= 2) break; }
-    return { count: n };
-  }
 ---
 # The completion handler: project the buffered records to the assistant text and
 # persist a row. This is the record→store projection the OnComplete kind delegates.
@@ -99,13 +81,12 @@ steps:
   - name: drain
     inputs:
       input: !cel "steps.tap.result.output"
-    invoke: !ref collectArray
+    invoke: { kind: Stream.Collect }
   - name: assertForwarded
     inputs:
-      count: !cel "steps.drain.result.count"
-    invoke:
-      kind: Assert.Schema
-      schema: { type: object, properties: { count: { const: 3 } }, required: [count] }
+      actual: !cel "size(steps.drain.result.items)"
+      expected: 3
+    invoke: { kind: Assert.Equals }
   - name: query
     inputs: { sql: "SELECT tag, content FROM turns WHERE tag = 't1'" }
     invoke:
@@ -134,10 +115,30 @@ steps:
       input: !cel "steps.src.result.output"
       context: { tag: "t2" }
     invoke: !ref persist
-  - name: takeTwo
-    inputs:
-      input: !cel "steps.tap.result.output"
-    invoke: !ref takeTwo
+  - name: tried
+    try:
+      - name: takeTwo
+        inputs:
+          input: !cel "steps.tap.result.output"
+        invoke:
+          kind: Run.Iteration
+          inputType:
+            kind: Telo.JsonSchema
+            schema:
+              type: object
+              required: [input]
+              properties: { input: { x-telo-type: { name: Telo.Stream, of: { type: object } } } }
+          collection: !cel "inputs.input"
+          concurrency: 1
+          steps:
+            - name: stop
+              if: !cel "index == 1"
+              then:
+                - { name: enough, throw: { code: ACME_ENOUGH, message: enough } }
+    catch:
+      - name: assertStopped
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ACME_ENOUGH }
   - name: query
     inputs: { sql: "SELECT tag FROM turns WHERE tag = 't2'" }
     invoke:

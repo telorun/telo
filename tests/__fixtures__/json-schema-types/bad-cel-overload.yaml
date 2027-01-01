@@ -1,9 +1,5 @@
 kind: Telo.Application
-metadata:
-  name: BadCelOverload
-  version: 1.0.0
-imports:
-  JavaScript: ../../../modules/javascript
+metadata: { name: BadCelOverload, version: 1.0.0 }
 targets:
   - !ref testBadOverload
 ---
@@ -11,13 +7,11 @@ targets:
 # over a sequence, and the string method is `.substring(int)`. The analyzer's
 # env.check() must catch this and the audit must name the signatures that exist.
 kind: Telo.Sequence
-metadata:
-  name: testBadOverload
+metadata: { name: testBadOverload }
 steps:
   - name: typo
     inputs:
       value: !cel "inputs.s.slice(7)"
     invoke:
-      kind: JavaScript.Script
-      code: |
-        function main(input) { return input }
+      kind: Telo.Value
+      value: !cel "inputs"

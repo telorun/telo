@@ -44,7 +44,7 @@ Rules that do not bend:
 - **Never commit, amend, push or stash.** Leave the tree dirty.
 - **Never weaken, skip or delete a test** to make something pass.
 - **Never swallow an error.** A failure you cannot fix inside the task is your report's headline.
-- **No `JS.Script`.** If the task seems to need one, escalate.
+- **No inline-script kind.** If the task seems to need inline code, escalate.
 - **Docs and release bookkeeping are part of the change** when you touch a module or a published
   package, as `CLAUDE.md` requires. No major version bumps.
 - **Follow the nested guide** of the directory you work in.

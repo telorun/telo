@@ -536,7 +536,6 @@
     "kernel/nodejs/tests/__fixtures__/failure-location/undecided-inline.yaml": { "codes": ["BRANCH_CASE_UNREACHABLE"] },
     "kernel/nodejs/tests/__fixtures__/failure-location/undecided.yaml": { "codes": ["BRANCH_CASE_UNREACHABLE"] },
     "kernel/nodejs/tests/__fixtures__/inline-step-identity/telo.yaml": { "codes": ["DURABLE_CONTRACT_REQUIRED"] },
-    "kernel/nodejs/tests/__fixtures__/invoke-result-mapping/telo.yaml": { "codes": ["DEPRECATED_KIND"], "owners": { "DEPRECATED_KIND": "3e-19 choices, configurations and expansion" } },
     "kernel/nodejs/tests/__fixtures__/observed-state-cross-module-typo.yaml": { "codes": ["CEL_UNKNOWN_FIELD"] },
     "kernel/nodejs/tests/__fixtures__/observed-state-never-run-consumer.yaml": { "codes": ["OBSERVED_STATE_NEVER_RUN"] },
     "kernel/nodejs/tests/__fixtures__/observed-state-never-run.yaml": { "codes": ["OBSERVED_STATE_NEVER_RUN"] },
