@@ -3341,7 +3341,7 @@ checksum = "61c41af27dd6d1e27b1b16b489db798443478cef1f06a660c96db617ba5de3b1"
 
 [[package]]
 name = "telo-analyzer"
-version = "0.152.1"
+version = "0.152.2"
 dependencies = [
  "indexmap",
  "serde",
@@ -3359,7 +3359,7 @@ dependencies = [
 
 [[package]]
 name = "telo-cli"
-version = "0.152.1"
+version = "0.152.2"
 dependencies = [
  "flate2",
  "indexmap",
@@ -3373,7 +3373,7 @@ dependencies = [
 
 [[package]]
 name = "telo-desktop-host"
-version = "0.152.1"
+version = "0.152.2"
 dependencies = [
  "gdk",
  "glib",
@@ -3392,7 +3392,7 @@ dependencies = [
 
 [[package]]
 name = "telo-kernel"
-version = "0.152.1"
+version = "0.152.2"
 dependencies = [
  "filetime",
  "flate2",
@@ -3418,7 +3418,7 @@ dependencies = [
 
 [[package]]
 name = "telo-templating"
-version = "0.152.1"
+version = "0.152.2"
 dependencies = [
  "serde_json",
  "telorun-cel",
@@ -3445,7 +3445,7 @@ dependencies = [
 
 [[package]]
 name = "telorun-cel"
-version = "0.152.1"
+version = "0.152.2"
 dependencies = [
  "getrandom 0.4.3",
  "jiff-tzdb",
@@ -3456,7 +3456,7 @@ dependencies = [
 
 [[package]]
 name = "telorun-cel-value"
-version = "0.152.1"
+version = "0.152.2"
 
 [[package]]
 name = "telorun-console"
@@ -3512,11 +3512,11 @@ dependencies = [
 
 [[package]]
 name = "telorun-message-format"
-version = "0.152.1"
+version = "0.152.2"
 
 [[package]]
 name = "telorun-oci-client"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "base64 0.22.1",
  "serde_json",
@@ -3567,7 +3567,7 @@ dependencies = [
 
 [[package]]
 name = "telorun-sdk"
-version = "0.152.1"
+version = "0.152.2"
 dependencies = [
  "jsonschema",
  "libloading 0.8.9",
@@ -3581,7 +3581,7 @@ dependencies = [
 
 [[package]]
 name = "telorun-sdk-core"
-version = "0.152.1"
+version = "0.152.2"
 dependencies = [
  "percent-encoding",
  "regex",
@@ -3594,7 +3594,7 @@ dependencies = [
 
 [[package]]
 name = "telorun-sdk-macros"
-version = "0.152.1"
+version = "0.152.2"
 dependencies = [
  "proc-macro2",
  "quote",
