@@ -1,4 +1,0 @@
-units:
-  packages/debug-wire: Added
-body: A root span's `context` carries the module's needs under `needs`, their sensitive
-  fields masked, where it held them under `resources`.

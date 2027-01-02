@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.153.0 - 2027-01-02
+### Added
+* Breaking: a module reads its own needs as `needs.<name>`, not `resources.<name>`; rewrite those reads and run `telo upgrade` for imported modules that declare needs.
+  - An import's `variables:` and `secrets:` can now read `needs.<name>`.
+  - A need's dimension key is `needs.<need path>` in the needs report, `telo describe`, module manifest JSON and `telo check` labels.
+  - A binding or a `Telo.CelEnvironment` context entry named `needs` is now refused.
+### Fixed
+* An HTTP request, message or tick that writes a log record costs about half the CPU to log, and a Buffer in a log attribute is written as base64.
+
+  - Opening, settling and logging a unit of work costs about half the CPU it did.
+  - A Node `Buffer` in a log attribute is written as base64 in the `json` encoding, as other bytes are, instead of a list of numbers.
+
 ## 0.152.0 - 2026-12-31
 ### Added
 * A controller can open one unit of work per request, message or tick it receives, with `ctx.openUnit`, and every record logged while it is handled names it.

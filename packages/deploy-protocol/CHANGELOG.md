@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0 - 2027-01-02
+### Added
+* The address helpers are those of the new `@telorun/service-address`, so `InvalidAddressError` is one class whichever package it is imported from.
+
 ## 0.5.1 - 2026-12-29
 ### Fixed
 * The published JavaScript holds no comment and is ASCII, so Node keeps it in memory at one byte per character; type declarations keep their documentation.

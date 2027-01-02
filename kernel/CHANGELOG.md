@@ -1,5 +1,50 @@
 # Changelog
 
+## 0.153.0 - 2027-01-02
+### Added
+* A call refused at run time for a missing input names the place in the target that asks for it.
+* A manifest that cannot be read is refused as `ERR_MANIFEST_READ_FAILED`, and a contract whose validation nests past the engine as `ERR_SCHEMA_NESTING_EXCEEDED`.
+  - `telo run`, a child's `failure.code` and the test report show `ERR_MANIFEST_READ_FAILED` for a missing or unreadable entry; the Rust kernel's `ERR_MANIFEST_LOAD_FAILED` is gone.
+  - **Breaking:** such a contract was `ERR_INPUT_INVALID` or `ERR_OUTPUT_INVALID`; a `catches:` entry relying on that names `ERR_SCHEMA_NESTING_EXCEEDED` instead.
+* Breaking: a module reads its own needs as `needs.<name>`, not `resources.<name>`; rewrite those reads and run `telo upgrade` for imported modules that declare needs.
+  - An import's `variables:` and `secrets:` can now read `needs.<name>`.
+  - A need's dimension key is `needs.<need path>` in the needs report, `telo describe`, module manifest JSON and `telo check` labels.
+  - A binding or a `Telo.CelEnvironment` context entry named `needs` is now refused.
+### Fixed
+* A library's `!if` / `!switch`, in an exported declaration or a template body, is now decided by what each import binds for its variables, secrets and needs.
+
+  - A need supplied by a literal (`needs: { db: { url: "sqlite://…" } }`) or a fulfilment of literals decides the choices reading it, which gave `BRANCH_UNDECIDABLE` where the kind was used.
+  - A computed variable, secret or need is `BRANCH_UNDECIDABLE` once, at the import, where a choice that is reached needs it; a choice another operand settles, or in a branch not taken, accepts it.
+  - Breaking: such a choice in a kind another kind's body creates was accepted silently and is now refused; bind a literal or `!cel "secrets.databaseUrl"` at the import.
+  - Testing whether an input is set (`secrets.token != null`) no longer gives `BRANCH_UNDECIDABLE` where the kind is used.
+  - Two imports of one library binding different literals, or expressions such as `!cel "!variables.banner"`, decide apart, a scoped import's included.
+  - A body choosing by `secrets.url.scheme` only where the secret is set no longer makes `telo check` fail without a diagnostic.
+  - A library finding in a branch no import's supplied need takes is no longer reported.
+* An application no longer ends too early or hangs at its end.
+  - One whose only server listens on a port supplied 0 keeps running until it is stopped, instead of exiting with "the process ran out of work".
+  - A child application started with `isolation: process` whose process hangs in its own exit is killed after 5 s, its reported result kept.
+* An application run from `oci://` that embeds a file starts every time, no longer refused from its second start with `INCLUDE_FILE_NOT_FOUND` or `MODULE_PATH_NOT_FOUND`.
+* An HTTP request, message or tick that writes a log record costs about half the CPU to log, and a Buffer in a log attribute is written as base64.
+
+  - Opening, settling and logging a unit of work costs about half the CPU it did.
+  - A Node `Buffer` in a log attribute is written as base64 in the `json` encoding, as other bytes are, instead of a list of numbers.
+* Secrets a contract marks beside a `$ref` are redacted, and long chains of schema references are read to their end.
+
+  - A stream declared behind more than 32 schema references is recognised.
+
+  - Compiling many schemas that reference each other no longer recompiles once per schema, so a first start is faster.
+
+  - A missing `!include-text` file or `!module-path` whose directory cannot be listed refuses the load as the missing file, not with a bare `scandir` error.
+
+  - The Rust kernel loads an `!include-text` in a declaration written inline in a `targets:` step.
+* The Rust kernel creates the resources of each module in the order the Node kernel does, one set per import.
+
+  - It creates unnamed inline declarations and runs a step written inline in `targets:`.
+
+  - It refuses a library whose resources wait for each other with `ERR_CIRCULAR_DEPENDENCY`, and a kind giving one field two evaluation modes with `ERR_EVAL_MODE_BRANCH_CONFLICT`.
+
+  - It refuses a resource whose inline declarations it cannot read with `ERR_UNSUPPORTED_MANIFEST_FEATURE`, where it silently left them out.
+
 ## 0.152.1 - 2026-12-31
 ### Fixed
 * On Windows, applications starting at once over one `.telo/cache` no longer warn that the parsed YAML or emitted CEL cache cannot be written, and go on using it.

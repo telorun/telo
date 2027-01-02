@@ -1,4 +1,0 @@
-units:
-  apps/hub: Added
-body: The hub answers `GET /access` for a publisher's API key and lists `authorization`
-  in `/.well-known/telo-hub`.

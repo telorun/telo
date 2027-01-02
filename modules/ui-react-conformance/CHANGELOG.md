@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.26.0 - 2027-01-02
+### Added
+* `UiReactConformance.CheckTheme` checks the `card` and `card-item` parts and an opened page with and without a title.
+
+  - Breaking: a theme styles a `Ui.CardLayout` record as `card-item`; `card` is the `Ui.Card` element.
+  - Breaking: a layout component declares `ui_react_layouts-3`, not `ui_react_layouts-2`.
+  - Breaking: a theme declaring `overflow-y` on a part that scrolls sideways is reported.
+
 ## 0.25.0 - 2026-12-31
 ### Added
 * `CheckTheme` checks the parts of charts, fragments and grids. A theme styling `time-series-*` parts styles the `chart-*` parts instead.

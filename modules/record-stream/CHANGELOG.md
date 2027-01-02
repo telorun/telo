@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.2 - 2027-01-02
+### Fixed
+* The documentation says a forwarded `Ai.AgentStream` carries subagent work and provider state, and points to how to drop them before a browser.
+
 ## 0.24.1 - 2026-12-29
 ### Fixed
 * The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.

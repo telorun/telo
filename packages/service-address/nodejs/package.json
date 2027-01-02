@@ -1,6 +1,6 @@
 {
   "name": "@telorun/service-address",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "The one spelling of a service's address: https, or http on a loopback host, with no credentials, query, fragment or trailing slash, and the refusals. Dependency-free and browser-safe, pinned by vectors its Rust twin also runs.",
   "keywords": [
     "telo",

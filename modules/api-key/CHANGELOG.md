@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0 - 2027-01-02
+### Added
+* The principal `ApiKey.Verifier` answers carries `claims.expiresAt`: when the key ends, or null when it does not.
+
 ## 0.6.0 - 2026-12-29
 ### Added
 * A step's `retry:` raises a store's `ERR_…_STORE_INCONSISTENT` at once, since calling again fails the same way.
