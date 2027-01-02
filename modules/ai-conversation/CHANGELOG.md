@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.0 - 2027-01-02
+### Added
+* The store keeps the steps of subagent runs beside the transcript, and a store implemented elsewhere needs two new methods.
+  - `AiConversation.AppendSubagentEntry` and `AiConversation.SubagentEntries` write and read a run's messages, with `ERR_CONVERSATION_SUBAGENT_RUN_NOT_FOUND`.
+  - Breaking: a store from elsewhere must add `appendSubagentEntry` and `subagentEntries`, and accept a text call's id in `recordApproval`.
+  - Breaking: this version needs the telo release it ships with; upgrade telo before upgrading the module.
+
 ## 0.12.0 - 2026-12-31
 ### Added
 * Every conversation has an `owner`, and `AiConversation.Transfer` moves all of one owner's conversations to another, answering `{ count }`.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 - 2027-01-02
+### Added
+* `startInMemoryRegistry` takes `denyStatus` and `tokenStatus`, so a test can have its registry deny access or its token service fail.
+### Fixed
+* A registry read whose token service answers `429` or `5xx` now fails with that status, so it is retried as temporary, instead of failing as the registry's `401`.
+
 ## 0.4.0 - 2026-12-29
 ### Added
 * `egressFetch(env)` is a `fetch` following `TELO_EGRESS`, and `fetchRequest(fetch)` makes the `request` an `OciClient` sends with.

@@ -1,5 +1,0 @@
-units:
-  modules/crud-ui: Added
-body: |-
-  `CrudUi.Admin` takes `delete`, offering a confirmed delete on each record.
-  - Breaking: no delete is offered unless written; add `delete: true` to keep it.

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.22.0 - 2027-01-02
+### Added
+* A broken tool call no longer fails the answer, and a tool loop replays the thinking of every turn, so the growing conversation is read from the prompt cache.
+  - Breaking: a call whose arguments cannot be read carries `argumentsError` in place of `arguments` and is no longer raised as `ERR_MODEL_TOOL_ARGUMENTS_INVALID`; check it before reading `arguments`.
+  - `providerState` holds every turn that had thinking, not only the newest, and leaves out the calls' inputs.
+  - Breaking: this version needs the telo release it ships with; upgrade telo before upgrading the module.
+
 ## 0.20.0 - 2026-12-29
 ### Fixed
 * The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.

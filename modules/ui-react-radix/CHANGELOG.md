@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.26.0 - 2027-01-02
+### Added
+* The `theme` of `ui-react-radix` has the new spacing, styles `Ui.Card` and `style: stat`, and draws chart series in fixed colours.
+
+  - A tab row no longer shows a vertical scrollbar it does not need.
+  - Chart series 1 to 7 no longer reuse the status colours, and `Geist` is gone from the font stacks.
+  - Breaking: the part of one `Ui.CardLayout` record is `card-item`, not `card`.
+  - Breaking: a layout component declares `ui_react_layouts-3`, not `ui_react_layouts-2`.
+* The theme styles a subagent's steps inside its tool card, the part `chat-tool-steps`.
+
 ## 0.25.0 - 2026-12-31
 ### Added
 * The theme styles charts, collapsible sections and forms kept in the address, gives `color.chart-1` to `color.chart-8` for light and dark, and spaces the rows of a `Ui.Grid`.

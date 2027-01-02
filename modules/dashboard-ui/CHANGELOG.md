@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0 - 2027-01-02
+### Fixed
+* Each page of `DashboardUi.DashboardPages` draws one title; `DashboardUi.View` draws the dashboard's as the page's, so your page writes none.
+
 ## 0.2.0 - 2026-12-31
 ### Added
 * New module: `DashboardUi.Api` serves the dashboards of a catalog as JSON, and `DashboardUi.DashboardPages` and `DashboardUi.View` draw them in the browser.

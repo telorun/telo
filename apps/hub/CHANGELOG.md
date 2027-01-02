@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.44.0 - 2027-01-02
+### Added
+* Breaking: the authoring guides write a need read as `needs.<name>`, not `resources.<name>`, as the telo that refuses the old spelling requires.
+* The `build-ui` guide covers page titles, `Ui.Card`, `style: stat`, an overview page, what is drawn without being written, and `delete` on `CrudUi.Admin`.
+* The hub answers `GET /access` for a publisher's API key and lists `authorization` in `/.well-known/telo-hub`.
+### Fixed
+* `…/x@1.2.0` and `…/x` are one module, and a temporary module registry outage answers `POST /register` with `503` instead of `400`.
+
 ## 0.43.0 - 2026-12-31
 ### Added
 * A `purpose` filter on the hub's reads; modules whose `metadata.purpose` is `example` or `starter` are now left out by default.

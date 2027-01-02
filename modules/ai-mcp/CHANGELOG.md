@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.42.0 - 2027-01-02
+### Added
+* Breaking: this version needs the telo release it ships with; upgrade telo before upgrading the module.
+
 ## 0.40.0 - 2026-12-29
 ### Fixed
 * The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.

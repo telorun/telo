@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0 - 2027-01-02
+### Fixed
+* Each page of `CrawlUi.SiteManager` draws one title; `SiteList` and `SiteDetail` draw it as the page's, so your page writes none.
+
 ## 0.6.0 - 2026-12-31
 ### Added
 * The screens edit and show JSON and XML APIs: request bodies, formats and page links, and a preview takes requests.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0 - 2027-01-02
+### Added
+* Breaking: runs on the telo that reads needs as `needs.<name>`, on which earlier versions of this module no longer start; run `telo upgrade` for its import.
+
 ## 0.4.0 - 2026-12-29
 ### Added
 * `egress` on `Pw.Host` lists the only destinations its browser may connect to, judged on the address of every connection, redirects included; a page led elsewhere is `ERR_PLAYWRIGHT_EGRESS_DENIED`.

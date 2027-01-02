@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.30.0 - 2027-01-02
+### Added
+* Screens have a new default look with wider spacing, cards, `style: stat` figures, and a title written on a page shown once in every surface.
+
+  - `Ui.Card` is drawn framed and padded, and a listing directly in it draws no frame.
+  - `style: stat` draws one large figure, 4px from its muted label or note.
+  - An opened page draws its own title only when the page holds no `Ui.Text` of style `title`.
+  - `UiReact.defaultTheme` has new light and dark colours, spacing and chart series, and no longer names `Geist`.
+  - The create button shares the filter row, and buttons and badges keep their own width.
+  - A tab row, a table and a code block no longer show a vertical scrollbar they do not need.
+  - Breaking: the part of one `Ui.CardLayout` record is `card-item`; `card` is the `Ui.Card` element.
+  - Breaking: a layout component declares `ui_react_layouts-3`, not `ui_react_layouts-2`.
+  - Breaking: a custom theme declaring no margin for a text now draws it with none.
+  - Breaking: a theme declares no `overflow-y` on `table-frame`, `board-layout`, `markdown-table-frame` or `markdown-code-pre`.
+* The chat draws a subagent's steps inside its tool card, live and after a reload, and marks a call that stopped unanswered as interrupted.
+  - New styling part `chat-tool-steps`, and `data-status="interrupted"` on the part `chat-tool`.
+
 ## 0.29.0 - 2026-12-31
 ### Added
 * A form can enter one of several record shapes with `Ui.UnionField`, and field models are judged through named shapes.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.0 - 2027-01-02
+### Fixed
+* The Dashboard, Alerts, Metrics and Rules pages each draw one title.
+
 ## 0.10.0 - 2026-12-31
 ### Added
 * The console gains a ready dashboard of the application, and the library exports it with its figures.

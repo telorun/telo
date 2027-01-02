@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.153.0 - 2027-01-02
+### Added
+* Breaking: a module reads its own needs as `needs.<name>`, not `resources.<name>`; rewrite those reads and run `telo upgrade` for imported modules that declare needs.
+  - An import's `variables:` and `secrets:` can now read `needs.<name>`.
+  - A need's dimension key is `needs.<need path>` in the needs report, `telo describe`, module manifest JSON and `telo check` labels.
+  - A binding or a `Telo.CelEnvironment` context entry named `needs` is now refused.
+* `telo module register` announces published modules to a hub, `telo publish` does so under `registerOnPublish`, and `telo hub` keeps a hub's API key.
+
+  - `telo module register <refs or paths..>` or `--workspace`, with `--hub-url`, `--wait`, `--timeout` and `--dry-run`; a second run registers nothing again.
+  - Under `--workspace`, a module with no final version is `unpublished`, and one its registry denies access to is `unreadable`, with a warning; both exit 0.
+  - Under `registerOnPublish`, a failed registration is a warning, never a failed publish, and `-o json` reports `registrations` on each module.
+  - `telo hub login`, `logout`, `status` and `TELO_HUB_API_KEY` supply a key per hub, and `telo auth` names `telo hub` when given a hub's address.
+  - `telo publish` reports a mistake in `telo-workspace.yaml` as its own failure (exit 1, `-o json` document) instead of crashing.
+  - Breaking: `deploy.controlPlane` and `.telo/deploy.json` refuse a host ending in a dot, `%2f` or `%5c` in the path and an empty path segment.
+
 ## 0.152.2 - 2027-01-01
 ### Fixed
 * The desktop host's D-Bus library is updated to zbus 5.19.3, which fixes a deadlock that could stop a D-Bus service from answering calls (`RUSTSEC-2026-0752`).
