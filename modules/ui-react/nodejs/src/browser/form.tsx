@@ -15,6 +15,7 @@ import { extendRoots, ownRoots, type Roots } from "./scope.js";
 import { useDestinationContext } from "./destination.js";
 import { FormRecordsContext, type FormWriteName } from "./form-records.js";
 import { editPatch, holdsUnread, type StoredRecord } from "./edit-record.js";
+import { useEnterSubmit } from "./enter-submit.js";
 import { FormPrecondition, type BoundWrite, type FormRead, type FormSource } from "./form-basis.js";
 import { answerReads, boundProperties, placedFindings, placedIssues, type PlacedFindings } from "./form-write-findings.js";
 import { useHost, useHostStore, type UnsavedGuard } from "./host.js";
@@ -23,7 +24,7 @@ import { boundRecord } from "./mutation-calls.js";
 import { ErrorNode, Node, type SpecNode } from "./nodes.js";
 import type { ParsedEntry } from "./parsed-text.js";
 import { useParsedSubmit, useRecordEntry, type EntrySpec } from "./record-entry.js";
-import { enteredRecord, enteringOf, Fields, heldControls, placeKey, placeKeys, refusalOf, rereadValues, sameValues, savedValues, shownFields, storedOver, type EnteredValues, type Field } from "./record-fields.js";
+import { enteredRecord, enteringOf, Fields, heldControls, holdsAutofill, placeKey, placeKeys, refusalOf, rereadValues, sameValues, savedValues, shownFields, storedOver, type EnteredValues, type Field } from "./record-fields.js";
 import { DrawnQueryContext, OpenedPageContext, RendererContext, RootsContext, underMount } from "./renderer-context.js";
 import { Confirmation } from "./surface.js";
 import { findingText, useSay, useText, type WireText } from "./texts.js";
@@ -506,9 +507,10 @@ function FormBody({
       forms.notify(spec.id);
     }
   };
-  const commit = () => {
+  const commit = (from?: "elsewhere") => {
     settling.now();
     forms.session(spec.id).autosave?.commit();
+    enter.committed(from);
   };
 
   /** Whether what the controls hold is unsaved: a record editor's or a submit form's values other than the saved ones; an autosave form's writes not acknowledged, or input that makes no value. A form with no write never is. */
@@ -740,14 +742,17 @@ function FormBody({
   // A parsed-text field's typed text is read before the record is checked and sent.
   const send = useParsedSubmit(shown, values, () => (onSubmit ? submitWrite(onSubmit) : void submitRecord()));
 
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
+  const submit = () => {
     // A submission the enablement refuses is not taken, whatever sent it: the button, Enter in a field.
     if (onSubmit !== null && failingRule(onSubmit.enabled, writeRoots) !== undefined) return;
     // One submission at a time: a press while one is pending is not taken.
     if (forms.find(spec.id)?.submitting) return;
     send();
   };
+  // Enter in a box submits the form's one submit action; a form with none, or one that saves by itself, only commits.
+  const enter = useEnterSubmit(() => {
+    if (submits && !spec.autosave) submit();
+  });
 
   const submitting = session.submitting || autosave?.state === "submitting";
   const failed = refused || failure !== undefined || unresolved !== undefined || (session.answers.submit !== undefined && !session.answers.submit.ok) || autosave?.state === "error";
@@ -819,22 +824,25 @@ function FormBody({
     focuses.current = true;
     address.reset();
   };
-  const shownFailure = unresolved ?? failure;
   return (
     <form
       ref={anchorRef(node)}
       data-telo-part="form"
       data-size={step}
-      autoComplete="off"
+      autoComplete={holdsAutofill(spec.fields) ? undefined : "off"}
       data-state={state}
       data-dirty={dirty ? "true" : undefined}
       data-parameters={parameters ? "true" : undefined}
       data-fill={fillAttribute(node)}
       data-style={styleAttribute(node.style)}
       noValidate
-      onSubmit={submit}
+      onKeyDownCapture={enter.onKeyDownCapture}
+      onSubmit={(event: FormEvent) => {
+        event.preventDefault();
+        submit();
+      }}
     >
-      {shownFailure && <ErrorNode error={shownFailure} />}
+      {unresolved && <ErrorNode error={unresolved} />}
       <Fields id={id} schema={schema} fields={shown} groups={spec.groups} values={values} roots={entry.roots} over={entry.over} errors={errors} ignored={address.ignored} onChange={change} onCommit={commit} />
       {resets && (
         <button data-telo-part="form-reset" data-size={step} type="button" onClick={reset}>
@@ -858,6 +866,8 @@ function FormBody({
         </div>
       )}
       {onSubmit && region("submit", onSubmit)}
+      {/* A record save's failure, where a mutation form draws its own. */}
+      {!unresolved && failure && <ErrorNode error={failure} />}
       {confirming && onSubmit && (
         <Confirmation
           title={text(onSubmit.confirm!, undefined, writeRoots)}

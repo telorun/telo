@@ -1,0 +1,33 @@
+kind: Telo.Application
+metadata:
+  name: IdentityStoreGenerationsTest
+  version: 1.0.0
+  description: |
+    A user or invitation store of another publisher that answers no contract generation, or another one,
+    stops the start with ERR_IDENTITY_STORE_ABI_UNSUPPORTED, before anything is read.
+imports: { Assert: ../../assert }
+targets:
+  - !ref unversioned
+  - !ref next
+  - !ref unversionedInvitations
+  - !ref nextInvitations
+---
+kind: Assert.Manifest
+metadata: { name: unversioned }
+source: ./__fixtures__/unversioned-store.yaml
+expect: { errors: [], runFails: ERR_IDENTITY_STORE_ABI_UNSUPPORTED }
+---
+kind: Assert.Manifest
+metadata: { name: next }
+source: ./__fixtures__/next-store.yaml
+expect: { errors: [], runFails: ERR_IDENTITY_STORE_ABI_UNSUPPORTED }
+---
+kind: Assert.Manifest
+metadata: { name: unversionedInvitations }
+source: ./__fixtures__/unversioned-invitation-store.yaml
+expect: { errors: [], runFails: ERR_IDENTITY_STORE_ABI_UNSUPPORTED }
+---
+kind: Assert.Manifest
+metadata: { name: nextInvitations }
+source: ./__fixtures__/next-invitation-store.yaml
+expect: { errors: [], runFails: ERR_IDENTITY_STORE_ABI_UNSUPPORTED }

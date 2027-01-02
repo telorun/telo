@@ -1,0 +1,121 @@
+# One wired set of accounts, held in memory, with what a test reads it back through.
+kind: Telo.Library
+metadata:
+  name: TestAccounts
+  version: 1.0.0
+  description: Fixture realm with every block, its mailbox and the sequences a test drives it with.
+imports:
+  Accounts: ../../..
+  Authz: ../../../../authz
+  CacheMemory: ../../../../cache-memory
+  Crypto: ../../../../crypto
+  Identity: ../../../../identity
+  KvStoreMemory: ../../../../kv-store-memory
+  Mail: ../../../../mail
+  RateLimit: ../../../../rate-limit
+  Session: ../../../../session
+exports: { resources: [realm, users, invitations, sessions, records, hasher, budget, policy, mailbox, mailed, signedIn, seed, attempt] }
+---
+kind: Identity.MemoryUserStore
+metadata: { name: users }
+---
+kind: Identity.MemoryInvitationStore
+metadata: { name: invitations }
+---
+kind: KvStoreMemory.Store
+metadata: { name: records }
+---
+kind: Session.Sessions
+metadata: { name: sessions }
+store: !ref records
+name: web
+idleTimeout: 30m
+absoluteLifetime: 12h
+persistent: { idleTimeout: 14d, absoluteLifetime: 60d }
+---
+kind: Crypto.PasswordHash
+metadata: { name: hasher }
+algorithm: bcrypt
+parameters: { bcrypt: { cost: 4 } }
+---
+kind: RateLimit.Budget
+metadata: { name: budget }
+store: { kind: CacheMemory.Store }
+limit: 3
+window: 15m
+---
+kind: Mail.Capture
+metadata: { name: mailbox }
+---
+kind: Authz.RbacPolicy
+metadata: { name: policy }
+permissions: { kind: Authz.Permissions, permissions: { users.manage: {} } }
+roles: [{ kind: Authz.DeclaredRoles, roles: { administrator: { permissions: [users.manage] } } }]
+assignments: [{ kind: Authz.DeclaredAssignments, subjects: { ada: [administrator] } }]
+---
+kind: Accounts.Realm
+metadata: { name: realm }
+name: desk
+users: !ref users
+sessions: !ref sessions
+store: !ref records
+passwords: { hasher: !ref hasher, budget: !ref budget, minLength: 12 }
+email: { transport: !ref mailbox, linkBaseUrl: "https://desk.example/sign-in/", invitations: { store: !ref invitations } }
+signUp: { admit: !cel "email == null || !email.endsWith('@blocked.example')" }
+administration: { policy: !ref policy }
+---
+# The newest mail to an address once it holds at least `count`, and the secret its link ends with.
+kind: Telo.Sequence
+metadata: { name: mailed }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [to]
+    properties: { to: { type: string }, count: { type: integer, default: 1 } }
+steps:
+  - name: read
+    invoke: { kind: Mail.CaptureRead, capture: !ref mailbox }
+    inputs: { to: !cel "inputs.to" }
+  - name: awaited
+    if: !cel "size(steps.read.result.messages) < inputs.count"
+    then:
+      - name: notYet
+        throw: { code: MAIL_NOT_YET, message: !interpolate "${{ size(steps.read.result.messages) }} of ${{ inputs.count }} mails arrived" }
+outputs:
+  count: !cel "size(steps.read.result.messages)"
+  subject: !cel "steps.read.result.messages[size(steps.read.result.messages) - 1].subject"
+  text: !cel "steps.read.result.messages[size(steps.read.result.messages) - 1].?text.orValue('')"
+  token: !cel "regexExtract(steps.read.result.messages[size(steps.read.result.messages) - 1].?text.orValue(''), '[A-Za-z0-9_-]{43}')"
+---
+# How many live sessions somebody has.
+kind: Telo.Sequence
+metadata: { name: signedIn }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [subject], properties: { subject: { type: string } } }
+steps:
+  - { name: live, invoke: { kind: Session.List, sessions: !ref sessions }, inputs: { subject: !cel "inputs.subject" } }
+outputs: { ids: !cel "steps.live.result.sessions.map(s, s.id)" }
+---
+kind: Identity.CreateUser
+metadata: { name: seed }
+store: !ref users
+hasher: !ref hasher
+---
+# A sign-in as a test compares it: how it ended, and nothing of the session.
+kind: Telo.Sequence
+metadata: { name: attempt }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [identifier, password]
+    properties: { identifier: { type: string }, password: { type: string, x-telo-sensitive: true } }
+steps:
+  - name: signIn
+    invoke: { kind: Accounts.SignIn, realm: !ref realm }
+    inputs: { identifier: !cel "inputs.identifier", password: !cel "inputs.password" }
+outputs: { ended: !cel "steps.signIn.result.signedIn ? 'signedIn' : steps.signIn.result.?reason.orValue('')" }

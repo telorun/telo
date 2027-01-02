@@ -9,6 +9,8 @@ import {
   manifestModuleOf,
   parseKeys,
   pathText,
+  readSettled,
+  readsOnlyInputs,
   resolvedReference,
   writtenInlineName,
   type ConsumerExpansionEnvironment,
@@ -19,10 +21,12 @@ import {
 } from "@telorun/analyzer";
 import { isExpansionSentinel, isTaggedSentinel } from "@telorun/templating";
 import { celSelfView } from "../../evaluation-context.js";
+import { declarationScopeOf } from "../../declaration-scope.js";
 import { declarationOfInstance, outermostDeclarationOf } from "../../instance-declaration.js";
 import type { ModuleContext } from "../../module-context.js";
 import { refuseExpansionConstructs } from "../../expansion-refusals.js";
 import { crossedDeclaration, crossesBorrowed, forwardedValue, type WrittenScope } from "../../reference-crossing.js";
+import { writtenPlaceOf, type WrittenPlace } from "../../written-places.js";
 import { refuseWrittenStamps } from "../../metadata-stamp-refusals.js";
 import { handleOfInstance } from "../../resource-handle.js";
 
@@ -157,55 +161,57 @@ function liveBindings(instance: LoopInstance): Record<string, unknown> {
   return out;
 }
 
-export function expandTemplateInstance(inputs: InstanceExpansionInputs): TemplateBodyExpansion {
+/** A body expanded for one instance. */
+export interface InstanceExpansion extends TemplateBodyExpansion {
+  /** Where each value a loop's binding forwarded into it was written. */
+  readonly forwarded: ReadonlyMap<unknown, WrittenPlace>;
+}
+
+export function expandTemplateInstance(inputs: InstanceExpansionInputs): InstanceExpansion {
   const { resource, definition, definingContext, consumerContext } = inputs;
+  const { readDeclaration } = inputs.analysis;
+  const writtenAt = (place: WrittenPlace) => writtenPlaceOf(place.holder, place.keys, inputs.instanceScope, readDeclaration);
+  const forwarded = new Map<unknown, WrittenPlace>();
   const expander = createConsumerExpander({
     registry: inputs.analysis.definitions,
     aliases: inputs.analysis.aliases,
     aliasesByModule: inputs.analysis.aliasesByModule,
-    readDeclaration: inputs.analysis.readDeclaration,
+    readDeclaration,
     declarationAt: (value, at) => {
       const reference = isResolvedReference(value);
+      if (!reference && declarationOfInstance(value) === undefined) return undefined;
+      const { holder } = writtenAt(at);
       const declaration = reference
-        ? crossedDeclaration(value, at.holder, inputs.instanceScope)
+        ? crossedDeclaration(value, holder, inputs.instanceScope)
         : (outermostDeclarationOf(value) ?? declarationOfInstance(value));
-      if (!declaration) return reference ? { declaration, module: undefined } : undefined;
+      if (!declaration) return { declaration, module: undefined };
       return {
         declaration,
         module: manifestModuleOf(declaration),
-        ...(crossesBorrowed(value, at.holder, inputs.instanceScope) ? { borrowed: true as const } : {}),
+        writer: { module: manifestModuleOf(holder) },
+        ...(crossesBorrowed(value, holder, inputs.instanceScope) ? { borrowed: true as const } : {}),
       };
     },
     emitted: (value, instance, forward) => {
       if (forward) {
-        return forwardedValue(
-          forward.holder,
-          forward.keys,
-          inputs.instanceScope,
-          inputs.analysis.readDeclaration,
-          forward.holder,
-        );
+        const handed = forwardedValue(forward.holder, forward.keys, inputs.instanceScope, readDeclaration, forward.holder);
+        if (handed !== null && typeof handed === "object") forwarded.set(handed, forward);
+        return handed;
       }
       return isCompiledValue(value) ? closeOverBindings(value, instance) : value;
     },
-    decidedValue: (holder, source, node) =>
-      isCompiledValue(node) && !isTaggedSentinel(node) ? { value: consumerContext.expandWith(node, {}) } : undefined,
-    decidedRead: (runner, read) => {
-      const [root, ...rest] = (read.class === "input" ? read.read.chain : read.chain).split(".");
-      let held = (definingContext as unknown as Record<string, any>)[root!];
-      if (held === undefined) return undefined;
-      for (const key of rest) {
-        // A member of an absent input or need is absent with it.
-        if (held === null || held === undefined) return { value: undefined };
-        held = held[key];
-      }
-      return { value: held ?? null };
+    decidedValue: (holder, source, node, keys) => {
+      // Computed from its writer's inputs, read where it was written.
+      if (!isCompiledValue(node) || !readsOnlyInputs(source)) return undefined;
+      const writer = writtenAt({ holder, keys: keys ?? [] }).holder;
+      return { value: (declarationScopeOf(writer) ?? consumerContext).expandWith(node, {}) };
     },
+    decidedRead: (runner, read) => readSettled(definingContext as unknown as Record<string, unknown>, read),
     judgesTargets: () => true,
   });
   const result = expander.expand(resource, definition, inputs.sites);
   refuseExpansionConstructs(expander.records.diagnostics);
-  return withExtractedInlines(result.expansion, inputs);
+  return { ...withExtractedInlines(result.expansion, inputs, forwarded), forwarded };
 }
 
 /** An inline declaration is not a reference, nor a live resource. */
@@ -223,15 +229,20 @@ function isInline(value: unknown): value is Record<string, unknown> & { kind: st
 }
 
 /** A copy of `value` the extraction may rewrite in place, sharing compiled
- *  expressions and live instances. */
-function cloneForRewrite(value: unknown): unknown {
+ *  expressions and live instances; a copied forward stays recorded in
+ *  `forwarded`. */
+function cloneForRewrite(value: unknown, forwarded: Map<unknown, WrittenPlace>): unknown {
   if (value === null || typeof value !== "object" || isCompiledValue(value)) return value;
   // A live instance a controller built as a plain object is shared, not copied.
   if (handleOfInstance(value)) return value;
-  if (Array.isArray(value)) return value.map(cloneForRewrite);
   const proto = Object.getPrototypeOf(value);
-  if (proto !== Object.prototype && proto !== null) return value;
-  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, cloneForRewrite(v)]));
+  if (!Array.isArray(value) && proto !== Object.prototype && proto !== null) return value;
+  const copy = Array.isArray(value)
+    ? value.map((item) => cloneForRewrite(item, forwarded))
+    : Object.fromEntries(Object.entries(value).map(([k, v]) => [k, cloneForRewrite(v, forwarded)]));
+  const from = forwarded.get(value);
+  if (from) forwarded.set(copy, from);
+  return copy;
 }
 
 /** Whether the place `keys` of `definition` is written inside a construct: a
@@ -258,6 +269,7 @@ function isInsideConstruct(definition: ResourceDefinition, keys: readonly (strin
 function withExtractedInlines(
   expansion: TemplateBodyExpansion,
   inputs: InstanceExpansionInputs,
+  forwarded: Map<unknown, WrittenPlace>,
 ): TemplateBodyExpansion {
   const resources = (expansion.definition as { resources?: unknown }).resources;
   if (!Array.isArray(resources)) return expansion;
@@ -277,7 +289,7 @@ function withExtractedInlines(
   const queue: { at: number; written: (string | number)[] }[] = [...constructed].map((at) => ({ at, written: ["resources", at] }));
   for (let q = 0; q < queue.length; q++) {
     const { at, written } = queue[q]!;
-    const entry = inputs.stampDeclaringModule(cloneForRewrite(entries[at])) as ResourceManifest;
+    const entry = inputs.stampDeclaringModule(cloneForRewrite(entries[at], forwarded)) as ResourceManifest;
     let rewritten = false;
     for (const site of inputs.referenceSitesOf(entry)) {
       if (site.refs.length === 0 || !site.holder || site.key === undefined) continue;

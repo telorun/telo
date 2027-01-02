@@ -338,7 +338,8 @@ declaration mine does. Each binds as written with its references resolved one
 level — the binding `peers:` and a referrer rule's `coReferrers:` use — so
 `o.store` is the store's declaration. The rule still runs once per resource (or
 per `in:` element); an empty set is the ordinary case and a pass. A `base:` child
-inherits no rule, so it joins no set; the controller's runtime guard covers it.
+inherits no rule, so it joins no set; the controller's runtime guard covers it. A declaration
+written inline and handed by a template to several entries is one resource, not one per entry.
 
 When my own slot names nothing the analysis can compare — a library's
 `resources:` input known only by its kind, a reference naming nothing loaded, an

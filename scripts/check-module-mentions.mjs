@@ -50,11 +50,12 @@ export const SCOPE = [
  * a bare mention says nothing about the module. Their kinds and paths are still
  * refused. Compared in normalized form: lower case, separators removed.
  */
+// "accounts" is an ordinary verb and the word of the kernel's drop accounting, though an accounts module exists.
 // "egress" is the kernel's own policy (`TELO_EGRESS`), though an egress module exists.
 // "metrics" is the kernel's own signal (the `metrics:` block), though a metrics module exists.
 // "multipart" is the media type `x-telo-serializable: multipart/form-data` names.
 const GENERIC_NAMES = new Set([
-  "ai", "apikey", "app", "assert", "auth", "blob", "broadcast", "cache", "channel",
+  "accounts", "ai", "apikey", "app", "assert", "auth", "blob", "broadcast", "cache", "channel",
   "codec", "collection", "config", "console", "container", "crud", "crypto", "data",
   "datamodel", "desktop", "dev", "docker", "domain", "durable", "egress", "embedding",
   "filesystem", "font", "fs", "graph", "gzip", "html", "idempotency", "identity",

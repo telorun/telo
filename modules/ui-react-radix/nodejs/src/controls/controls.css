@@ -23,15 +23,26 @@
 [data-telo-part="select-content"] { box-sizing: border-box; z-index: 50; overflow-x: hidden; overflow-y: auto; min-width: max(calc(var(--ui-react-radix-control-height) * 4.5), var(--radix-select-trigger-width, 0px), var(--radix-dropdown-menu-trigger-width, 0px)); max-height: min(var(--radix-select-content-available-height, 100vh), var(--radix-dropdown-menu-content-available-height, 100vh)); transform-origin: var(--radix-select-content-transform-origin, var(--radix-dropdown-menu-content-transform-origin)); }
 [data-telo-part="select-item"] { position: relative; display: flex; align-items: center; cursor: default; user-select: none; }
 [data-telo-part="select-item"] [data-telo-part="icon"] { position: absolute; }
+[data-telo-part="select-item"]:has(> [data-telo-part="option-hint"]) { flex-wrap: wrap; }
+[data-telo-part="select-item"] > [data-telo-part="option-hint"] { flex-basis: 100%; white-space: normal; overflow-wrap: anywhere; }
+/* A list holding hints is as wide as its anchor, or twelve controls, never the longest hint. */
+[data-telo-part="select-content"]:has([data-telo-part="option-hint"]) { max-width: min(max(var(--radix-select-trigger-width, 0px), var(--radix-dropdown-menu-trigger-width, 0px), calc(var(--ui-react-radix-control-height) * 12)), calc(100vw - calc(var(--ui-react-radix-control-height) * 0.5))); }
 
 /* Combobox: the list is placed against the box, or the anchor holding it, and scrolls on its own. */
 [data-telo-part="combobox-content"] { box-sizing: border-box; z-index: 50; overflow-x: hidden; overflow-y: auto; min-width: max(calc(var(--ui-react-radix-control-height) * 6), var(--radix-popper-anchor-width, 0px)); max-height: min(calc(var(--ui-react-radix-control-height) * 10), var(--radix-popper-available-height, 100vh)); transform-origin: var(--radix-popper-transform-origin); }
+[data-telo-part="search-input"] { box-sizing: border-box; flex: 1 1 calc(var(--ui-react-radix-control-height) * 4); min-width: 0; }
 [data-telo-part="combobox-item"] { position: relative; display: flex; align-items: center; cursor: default; user-select: none; }
 [data-telo-part="combobox-item"] [data-telo-part="icon"] { position: absolute; }
+[data-telo-part="combobox-item"]:has(> [data-telo-part="option-hint"]) { flex-wrap: wrap; }
+[data-telo-part="combobox-item"] > [data-telo-part="option-hint"] { flex-basis: 100%; white-space: normal; overflow-wrap: anywhere; }
+/* A list holding hints is as wide as its anchor, or twelve controls, never the longest hint. */
+[data-telo-part="combobox-content"]:has([data-telo-part="option-hint"]) { max-width: min(max(var(--radix-popper-anchor-width, 0px), calc(var(--ui-react-radix-control-height) * 12)), calc(100vw - calc(var(--ui-react-radix-control-height) * 0.5))); }
 
 /* Listbox: the list scrolls on its own, which is what reads the next page at its end. */
 [data-telo-part="picker-list"] { list-style: none; margin: 0; padding: 0; max-height: min(calc(var(--ui-react-radix-control-height) * 10), 60vh); overflow-y: auto; }
 [data-telo-part="picker-option"] { display: flex; align-items: baseline; cursor: default; user-select: none; }
+[data-telo-part="picker-option"]:has(> [data-telo-part="option-hint"]) { flex-wrap: wrap; }
+[data-telo-part="picker-option"] > [data-telo-part="option-hint"] { flex-basis: 100%; white-space: normal; overflow-wrap: anywhere; }
 
 /* Checkbox: a boolean field is one line, the box then its label. */
 [data-telo-part="field"]:has(> [data-telo-part="checkbox"]) { flex-direction: row; flex-wrap: wrap; align-items: center; }

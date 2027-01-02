@@ -1,21 +1,20 @@
 ---
-status: draft
+status: done
 priority: high
 depends-on: []
-packages: [modules/accounts, modules/accounts-ui, modules/authz-ui, modules/federation, modules/one-time, modules/identity, modules/identity-sql, modules/identity-sqlite, modules/identity-postgres, modules/authz, modules/oauth-client, modules/ui, modules/ui-react, modules/ui-react-radix, modules/ui-react-conformance, examples, docs]
+packages: [analyzer, kernel, modules/http-server, modules/auth, modules/accounts, modules/accounts-ui, modules/authz-ui, modules/one-time, modules/identity, modules/identity-sql, modules/identity-sqlite, modules/identity-postgres, modules/authz, modules/ui, modules/ui-react, modules/ui-react-radix, modules/ui-react-conformance, apps/hub, examples, docs]
 refinement: not-ready
 ---
 
-# Sign-in, accounts and user management
+# Accounts: password sign-in, user and role management
 
 ## Problem
 
 An application can keep users, check passwords, hold sessions, issue single-use links and store roles, but no module joins them into a flow or draws a screen for one. An author who wants people to sign in writes every route, every form and every rule between them:
 
-- **No sign-in, sign-up, invitation, reset or account screen exists.** The one sign-in example redirects to a stand-in provider and never touches the user store.
+- **No sign-in, sign-up, invitation, reset or account screen exists.** The one sign-in example never touches the user store.
 - **No screen manages users or roles.** Creating a user, disabling one or granting a role is an operation somebody has to put behind a route and a page.
-- **Nothing identifies a person through an external provider.** `OAuthClient.Callback` stores a grant to call an API and leaves the ID token unverified. `GoogleSignIn.BrowserSignIn`, despite its name, stores one API grant for the whole application: it answers nothing about who signed in and starts no session.
-- **A user record cannot say whether an address was proven,** what the person is called, or which provider accounts are theirs.
+- **A user record cannot say whether an address was proven,** or what the person is called.
 - **Users cannot be searched.** `Identity.ListUsers` pages in identifier order and nothing else.
 - **A password is typed in clear.** A form draws every string property as visible text with the browser's autofill off, so no password manager can fill it or save it.
 - **Disabling a user signs nobody out.** Sessions already started stay valid unless the author ends them in the same flow.
@@ -31,92 +30,95 @@ None.
 
 `accounts` module
 
-- `Accounts.Realm` — one set of accounts: `name`, `users`, `sessions`, `store`, and the optional blocks `passwords` (`hasher`, `budget`, `minLength`), `federation` (`identities`, `providers`), `email` (`transport`, `linkBaseUrl`, `composer`, `invitationExpiresIn`, `linkExpiresIn`), `signUp` (`admit`) and `administration` (`policy`, `setup`: `role`, `token`).
+- `Accounts.Realm` — one set of accounts: `name`, `users`, `sessions`, `store`, and `passwords` (`hasher`, `budget`, `minLength`, `requiredCharacters`), and the optional blocks `email` (`transport`, `linkBaseUrl`, `composer`, `linkExpiresIn`, `invitations`: `store`, `expiresIn`), `signUp` (`admit`) and `administration` (`policy`, `setup`: `role`, `firstRun`: `token`).
 - `Accounts.SignIn` — sign-in by password.
-- `Accounts.StartProviderSignIn`, `Accounts.CompleteProviderSignIn`, `Accounts.DisconnectProvider` — sign-in through a provider, connecting one while signed in, and removing one.
 - `Accounts.SignUp`, `Accounts.RequestSignUp`, `Accounts.CompleteSignUp`, `Accounts.AcceptInvitation` — how a person gets an account.
 - `Accounts.RequestPasswordReset`, `Accounts.ResetPassword`, `Accounts.ChangePassword` — how a person changes a password.
 - `Accounts.RequestEmailChange`, `Accounts.ConfirmEmail` — how a person changes their address.
-- `Accounts.InviteUser`, `Accounts.CreateUser`, `Accounts.UpdateUser`, `Accounts.SetUserPassword`, `Accounts.DeleteUser`, `Accounts.EndUserSessions` — administration.
+- `Accounts.SendInvitation`, `Accounts.ListInvitations`, `Accounts.RevokeInvitation` — invitations.
+- `Accounts.Invitation` — shape: a pending invitation, `{ id, email, name, invitedBy, createdAt, sentAt, expiresAt, expired }`.
+- `Accounts.CreateUser`, `Accounts.UpdateUser`, `Accounts.SetUserPassword`, `Accounts.DeleteUser`, `Accounts.EndUserSessions` — administration.
 - `Accounts.CreateFirstAdministrator` — the first administrator, from a boot step or the first-run screen.
-- `Accounts.MailRequest` — shape: what a mail composer is asked to write: `purpose` (`signUp`, `accountExists`, `invitation`, `passwordReset`, `emailChange`), `to`, `name`, `link`, `expiresAt`, `lang`.
+- `Accounts.GetSetupStatus` — whether the first administrator is still to be created.
+- `Accounts.GetPasswordPolicy` — what the realm asks of a new password.
+- `Accounts.PasswordPolicy` — shape: `{ minLength, requiredCharacters }`; a class is `letter`, `uppercase`, `lowercase`, `digit` or `symbol`.
+- `Accounts.MailRequest` — shape: what a mail composer is asked to write: `purpose` (`signUp`, `accountExists`, `invitation`, `passwordReset`, `emailChange`, `emailChanged`), `to`, `name`, `link`, `expiresAt`, `lang`.
 - `Accounts.Translations` — the keyed texts of the built-in mails (keys under [Mails](#mails)).
-- `chineseTranslations`, `dutchTranslations`, `frenchTranslations`, `germanTranslations`, `hindiTranslations`, `italianTranslations`, `japaneseTranslations`, `koreanTranslations`, `polishTranslations`, `portugueseTranslations`, `russianTranslations`, `spanishTranslations`, `turkishTranslations`, `ukrainianTranslations` — shipped catalogs, exported by `accounts`, `accounts-ui` and `authz-ui` alike.
+- `chineseTranslations`, `dutchTranslations`, `frenchTranslations`, `germanTranslations`, `hindiTranslations`, `italianTranslations`, `japaneseTranslations`, `koreanTranslations`, `polishTranslations`, `portugueseTranslations`, `russianTranslations`, `spanishTranslations`, `turkishTranslations`, `ukrainianTranslations` — shipped catalogs, exported by `accounts`, `accounts-ui`, `authz-ui` and `http-server` alike; those of `http-server` hold its own refusal texts.
 - The refusal reasons in the [operations table](#operations), also sent as `data.reason`.
-- `ERR_ACCOUNTS_PERMISSION_NOT_HELD` — the actor lacks a permission the target user holds.
+- `ERR_ACCOUNTS_PERMISSION_NOT_HELD` — the actor lacks a permission the target user holds; `data.permissions` lists them, as `ERR_AUTHZ_PERMISSION_NOT_HELD` does.
 - `ERR_ACCOUNTS_SELF_LOCKOUT` — an actor disabling or deleting themselves.
+- `ERR_ACCOUNTS_INVITATION_NOT_FOUND` — revoking an invitation that was accepted, revoked or removed.
 - `ACCOUNTS_CAPABILITY_MISSING` / `ERR_ACCOUNTS_CAPABILITY_MISSING` — an operation over a realm without the block it needs.
 - `ACCOUNTS_SETUP_ROLE_UNKNOWN` / `ERR_ACCOUNTS_SETUP_ROLE_UNKNOWN` — `administration.setup.role` names a role the manifest does not declare.
 - `ACCOUNTS_SETUP_STORE_MISSING` / `ERR_ACCOUNTS_SETUP_STORE_MISSING` — `administration.setup` over a policy with no assignment store to write the first assignment to.
-- `accounts.change` — log event: one per administrative or credential change.
-- `accounts.setup.identifier_taken` — log event: the declared administrator's identifier belongs to somebody else.
+- `ACCOUNTS_REALM_NAME_DUPLICATE` / `ERR_ACCOUNTS_REALM_NAME_DUPLICATE` — two realms with `email.invitations` claiming one `name` on one invitation store.
+- `accounts.change` — log event: one per administrative or credential change, with `accounts.realm`, `accounts.operation`, `accounts.subject` (absent where there is no user yet), `accounts.invitation` (of an invitation), `accounts.actor.issuer`, `accounts.actor.subject`.
+- `accounts.setup.identifier_taken` — log event: the declared administrator's identifier belongs to somebody else; carries `accounts.realm`.
 
 `accounts-ui` module
 
 - `AccountsUi.AccountApi` — the routes a person uses for themselves: `realm`, `cookie`, `budget` (optional), `returnTo`.
-- `AccountsUi.UserAdminApi` — the user-management routes: `realm`.
-- `AccountsUi.SignInPages`, `AccountsUi.AccountPages`, `AccountsUi.UserManager` — ready routers: `api`, `basePath`; `UserManager` also `roles`.
-- `AccountsUi.SignInForm`, `SignUpForm`, `ForgotPasswordForm`, `SetupForm`, `Profile`, `ChangePasswordForm`, `SessionList`, `ConnectedProviders`, `UserList`, `UserCreate`, `UserDetail` — each screen on its own; `UserList` also takes `create` and `press`.
+- `AccountsUi.UserAdminApi` — the user-management and invitation routes: `realm`.
+- `AccountsUi.SignInPages`, `AccountsUi.AccountPages`, `AccountsUi.UserManager`, `AccountsUi.InvitationManager` — ready routers: `api`, `basePath`; `UserManager` also `roles`.
+- `AccountsUi.SignInForm`, `SignUpForm`, `ForgotPasswordForm`, `SetupForm`, `Profile`, `ChangePasswordForm`, `SessionList`, `UserList`, `UserCreate`, `UserDetail`, `InvitationList`, `InvitationCreate` — each screen on its own; `UserList` also takes `create` and `press`, `InvitationList` `create`, `UserDetail` `subject`.
+- `logo` on `AccountsUi.SignInPages` — one element drawn centred at the top of every card.
+- `AccountsUi.CurrentSession` — shape: who is signed in, `{ user, permissions }`, as `GET /session` answers it; `user` is an `Identity.User`, null for nobody.
 - The routes in the [route tables](#routes) and their answers; a user row is `Identity.User` with `disabled`.
 - `users.read`, `users.manage` — the permissions `UserAdminApi` asks the realm's policy for.
 - `ACCOUNTS_UI_CAPABILITY_MISSING` / `ERR_ACCOUNTS_UI_CAPABILITY_MISSING` — a screen placed on its own over a realm without the block it needs.
-- `__Host-sign-in-attempt` — the cookie binding a provider sign-in to its browser.
-- `?reason=` — why a provider sign-in was refused, on the page it began on.
 - The page paths under each router, and the mailed links beneath `linkBaseUrl` (listed under [The screens](#the-screens)).
 
 `authz-ui` module
 
 - `AuthzUi.Api` — the role and assignment routes: `policy`, `assignments`, `roles` (optional).
 - `AuthzUi.RoleManager` — the ready router: `api`, `basePath`.
-- `AuthzUi.RoleList`, `AuthzUi.RoleForm`, `AuthzUi.SubjectRoles` — each screen on its own; `RoleList` also takes `create` and `press`, `SubjectRoles` `issuer`.
+- `AuthzUi.RoleList`, `AuthzUi.RoleCreate`, `AuthzUi.RoleDetail`, `AuthzUi.SubjectRoles` — each screen on its own; `RoleList` also takes `create` and `press`, `RoleDetail` `role`, `SubjectRoles` `subject` and `issuer`.
+- `AUTHZ_UI_ROLE_STORE_MISSING` / `ERR_AUTHZ_UI_ROLE_STORE_MISSING` — `AuthzUi.RoleCreate` over an API without `roles`.
 - The routes in the [route tables](#routes) and their answers; a role row is `{ name, description, permissions, editable }`.
 - `roles.read`, `roles.manage`, `roles.assign` — the permissions the API asks its policy for.
-
-`federation` module
-
-- `Federation.IdentityProvider` — abstract: a party that says who a person is. Carries `title`, the button's text and required, and `logo` (`svg`), its mark.
-- `Federation.OpenIdProvider` — any OpenID Connect provider: `issuer`, `clientId`, `clientSecret`, `scopes`, `authorizationParams`, `emailVerified`, `admit`.
-- `Federation.SignInAttempts` — the pending sign-ins: `store`, `name`.
-- `Federation.StartSignIn`, `Federation.CompleteSignIn` — the two halves of a sign-in through a provider: `provider`, `attempts`.
-- `Federation.Identity` — shape: `issuer`, `subject`, `email`, `emailVerified`, `name`, `claims`.
-- `ERR_FEDERATION_PROVIDER_UNAVAILABLE` — the provider could not be reached.
-- `@telorun/federation` — code export.
 
 `identity` and its engines
 
 - `name`, `emailVerifiedAt` on `Identity.User`, each nullable, and as inputs of `Identity.CreateUser` and `Identity.UpdateUser`.
 - `search`, `disabled`, `sort` on `Identity.ListUsers`, and `total` in its answer.
-- `Identity.ExternalIdentityStore`, `Identity.MemoryExternalIdentityStore` — which provider accounts belong to which user.
-- `Identity.ExternalIdentity` — the shape of one link: `subject`, `issuer`, `externalSubject`, `createdAt`.
-- `Identity.LinkExternalIdentity`, `Identity.UnlinkExternalIdentity`, `Identity.ListExternalIdentities` — the operations over it.
-- `ExternalIdentityTable`, `ExternalIdentityStore` in `identity-sqlite` and `identity-postgres`.
-- `user_store-1` — the contract generation a user store answers.
-- `ERR_IDENTITY_STORE_ABI_UNSUPPORTED` — a store answering another generation, or none.
+- `abi()` on the user-store contract, answering `user_store-1` — the generation a store implements, as queue stores state theirs.
+- `foldForSearch` — code export of `@telorun/identity`: the folded form of a text, for a store filling rows it already holds.
+- `Identity.InvitationStore`, `Identity.MemoryInvitationStore`; `InvitationTable`, `InvitationStore` in `identity-sqlite` and `identity-postgres` — where pending invitations are kept, one per realm and address.
+- `invitation_store-1` — the generation an invitation store answers from `abi()`.
+- `ERR_IDENTITY_STORE_ABI_UNSUPPORTED` — a user or invitation store answering another generation, or none; `data` is `{ abi, supported }`.
 
 Others
 
 - `Authz.ListAssignableRoles` — the roles an actor may assign, declared ones included.
-- `@telorun/oauth-client`, `@telorun/one-time` — code exports.
+- `@telorun/one-time` — code export.
 - `autocomplete` on `Ui.InputField` — an HTML autofill token.
 - `PasswordInput` in `ui_react_controls-7` — the masked control, with `revealed`; `autocomplete` on it and on `TextInput`.
-- `field-reveal` — the part name of the "Show password" button; `showPassword`, `hidePassword` — its texts, in every catalog `ui` ships.
-- `examples/user-accounts` — a runnable application with a stand-in OpenID provider.
-- `GoogleSignIn.IdentityProvider` (connectors repository) — `title`, `logo`, `clientId`, `clientSecret`, `hostedDomain`.
-- `GoogleSignIn.logo` (connectors repository) — a function answering Google's own mark as SVG.
-- `google/consent` with `GoogleConsent.BrowserConsent` (connectors repository).
+- `field-reveal` — the part name of the eye in a password box; `showPassword`, `hidePassword` — its texts, in every catalog `ui` ships.
+- `chips`, `chip`, `chip-remove` — part names of the box holding a list field's chosen values.
+- `hint` on the options of `Select`, `MultiSelect` and `OptionGroup` in `ui_react_controls-7` — optional; drawn in the part `option-hint`.
+- `search` on `GET /-/permissions` of `AuthzUi.Api` — narrows by name and description.
+- `examples/user-accounts` — a runnable application.
 
 **Changed**
 
+- `Authz.CreateRole` — a name any role lookup of its policy holds is `ERR_AUTHZ_ROLE_EXISTS`, whatever the order.
+- A path parameter in `http-server` — no longer refused over 100 characters.
+- A record form of `ui-react` — shows a failed save beneath its fields, as a mutation form does.
+- A select over a list property (`Ui.ChoiceField` with `auto` or `select`, `Ui.InputField` with `select`) — drawn as removable chips in a box that finds more as you type; over a searching source it sends `search`.
+- `hint` of an option source — drawn as a second line under the label in every list and in options side by side.
 - `Authz.Unassign`, `Authz.DeleteRole` — take `by` and `policy`, and refuse with `ERR_AUTHZ_PERMISSION_NOT_HELD` when the role grants a permission the actor lacks; a store outside the policy is `AUTHZ_STORE_OUTSIDE_POLICY`.
-- `Authz.UpdateRole` — with `permissions`, the actor must hold the removed ones as well as the added ones.
+- `Authz.UpdateRole` — with `permissions`, the actor must hold the ones taken out as well as every one in the new list.
+- `Identity.CreateUser`, `Identity.SetPassword` — list `ERR_PASSWORD_TOO_LONG` among their codes, which their hasher raises already.
 - `Identity.UpdateUser` — a null `name` or `emailVerifiedAt` clears it; writing another identifier without `emailVerifiedAt` clears the proof.
-- The user-store contract — `name`, `normalizedName` and `emailVerifiedAt`, three list inputs, `total`, and a method answering its generation.
+- The user-store contract — `name`, `foldedIdentifier`, `foldedName` and `emailVerifiedAt`, three list inputs, `total` and `abi()`.
 - The role-lookup contract — the optional `declaredGrants()` becomes `declaredRoles()`, answering each role's name, permissions and description.
+- Enter in a single-line box of a form — commits the value and then does what the form's submit button does, in a prompt too. A form with `autosave` only saves.
 - A string property with `format: password` — drawn masked, with a button showing it, and never kept in the address or a state store.
 
 **Removed**
 
-- `GoogleSignIn.BrowserSignIn` (connectors repository) — becomes `GoogleConsent.BrowserConsent`; the `site` need moves with it.
+None.
 
 ## Vocabulary
 
@@ -124,8 +126,8 @@ None. `+0 −0`. Everything is module surface. `format: password` is a standard 
 
 ## Impact
 
-- **Performance:** a password sign-in reads the user twice more, and every page of users costs one count beside the page; a search is an unindexed "contains" over the users table.
-- **Complexity:** four new modules with about 50 kinds and shapes, one more store contract over memory and SQL; three code exports between sibling modules; a browser-bound sign-in protocol with ID-token verification; 42 translation catalogs; one controller in the connectors repository; and one linking rule that must stay exact because an error in it is an account takeover.
+- **Performance:** a password sign-in reads the user twice more, and every page of users costs one count beside the page; a search is an unindexed "contains" over the users table, after one probe for rows not folded yet; each administration screen makes one small read of the caller's permissions before its own, and each form setting a password one of the policy.
+- **Complexity:** three new modules with about 45 kinds and shapes, three public APIs and five routers; a changed user-store contract and a second store contract in `identity`, each over memory and SQL; one code export; one new control in the controls contract; 56 translation catalogs; and the rules that keep a mailed link or a role change from handing over an account.
 
 ## Solution
 
@@ -133,28 +135,28 @@ None. `+0 −0`. Everything is module surface. `format: password` is a standard 
 
 | Module | Holds | Imports |
 |---|---|---|
-| `identity` | the user record, external identities, search | `auth`, `crypto` |
-| `federation` | who a person is according to a provider | `oauth-client`, `jose`, `one-time` |
-| `accounts` | every flow as an operation; no HTTP and no UI | `identity`, `session`, `one-time`, `mail`, `authz`, `federation`, `protection`, `crypto` |
-| `accounts-ui` | the two APIs, the screens and the routers | `accounts`, `authz-ui`, `ui`, `http-server`, `i18n` |
-| `authz-ui` | role and assignment API and screens; names no user store | `authz`, `ui`, `http-server`, `i18n` |
+| `identity` | the user record, search, where invitations are kept | `auth`, `crypto` |
+| `accounts` | every flow as an operation; no HTTP and no UI | `identity`, `session`, `one-time`, `mail`, `authz`, `protection`, `crypto` |
+| `accounts-ui` | the two APIs, the screens and the routers | `accounts`, `authz-ui`, `identity`, `session`, `authz`, `rate-limit`, `data-model`, `ui`, `http-server`, `http-dispatch`, `i18n` |
+| `authz-ui` | role and assignment API and screens; names no user store | `authz`, `data-model`, `ui`, `http-server`, `i18n` |
 
 ### The realm
 
-`Accounts.Realm` is the one place an application wires its accounts. A block's presence enables its capability and holds everything that capability needs. There is no on/off switch.
+`Accounts.Realm` is the one place an application wires its accounts. An optional block's presence enables its capability and holds everything that capability needs. There is no on/off switch.
 
 | Key | | Holds |
 |---|---|---|
-| `name`, `users`, `sessions`, `store` | required | the accounts; `store` is a `KvStore.Store` for mailed links and pending sign-ins |
-| `passwords` | optional | `hasher`, `budget`; `minLength` |
-| `federation` | optional | `identities`, `providers`: a map of any `Federation.IdentityProvider` |
-| `email` | optional | `transport`, `linkBaseUrl`; `composer`, `invitationExpiresIn` (7 days), `linkExpiresIn` (1 hour) |
+| `name`, `users`, `sessions`, `store` | required | the accounts; `store` is a `KvStore.Store` for mailed links |
+| `passwords` | required | `hasher`, `budget`; `minLength`, `requiredCharacters` |
+| `email` | optional | `transport`, `linkBaseUrl`; `composer`, `linkExpiresIn` (1 hour); `invitations`: `store`, `expiresIn` (7 days), which lets administrators invite |
 | `signUp` | optional | `admit`: a condition over the person's proven `email`, null when there is none; everyone is admitted when omitted |
-| `administration` | optional | `policy`; `setup`: `role`, and `token` for the first-run screen |
+| `administration` | optional | `policy`; `setup`: `role`, and `firstRun` for the first-run screen, with an optional `token` |
 
-At least one of `passwords` and `federation` is written. The realm checks passwords against its own `users` with `hasher`, and `budget` bounds failed attempts per identifier, so the store, the hasher and the check cannot disagree. `minLength` is 15 when omitted, NIST's minimum for a password used alone, and may be lowered to 8.
+The realm checks passwords against its own `users` with `hasher`, and `budget` bounds failed attempts per identifier, so the store, the hasher and the check cannot disagree. The password policy is `minLength`, 15 when omitted, NIST's minimum for a password used alone, and 8 to 64 when written; and `requiredCharacters`, the kinds of character a new password must hold, none when omitted. Both may come from `variables:`. NIST and OWASP advise against required characters; PCI DSS 8.3.6 asks for a letter and a digit. Common, breached and earlier passwords and a password's age are not checked, and the docs say so.
 
-An operation over a realm without the blocks it needs ([below](#operations)) is refused by `telo check`, as is a screen placed on its own. The ready routers read the realm through `api`, so a button, link or page exists exactly where its flow is wired. This is decided while the template expands: the realm, the APIs and the routers are declared in one module, or handed to a library as `resources:` inputs. Reading another module's export there is `BRANCH_UNDECIDABLE`, and that holds for each provider too, whose `logo` decides what is drawn. What decides is the presence of a block, or of the key `token` within `setup`, never a value: a value read from a secret is not known then. A library that is handed the realm cannot know its blocks, so an operation or a single screen in it is judged when the application starts, by the `ERR_` twin; the ready routers are decided from the realm the importer supplies.
+An operation over a realm without the blocks it needs ([below](#operations)) is refused by `telo check`, as is a screen placed on its own. The ready routers read the realm through `api`, so a button, link or page exists exactly where its flow is wired. This is decided while the template expands: the realm, the APIs and the routers are declared in one module, or handed to a library as `resources:` inputs. Reading another module's export there is `BRANCH_UNDECIDABLE`, unless it is supplied as a `resources:` input. What decides is the presence of a block, or of the key `token` within `setup.firstRun`, never a value: a value read from a secret is not known then. A library that is handed the realm cannot know its blocks, so an operation or a single screen in it is judged when the application starts, by the `ERR_` twin; the ready routers are decided from the realm the importer supplies.
+
+**Two rules of the template reader are corrected first,** since a router in a library rests on them. A name or a computed value in a declaration belongs to the module that wrote it, so a router over a supplied `api` or `realm` is decided from the importer's declarations, at check and at start, through any number of libraries. And a presence test reads no value: `has(a.b)` and `'b' in a` answer alike, also for a secret and for a key chosen by `!if`.
 
 ### One name to sign in by
 
@@ -162,98 +164,101 @@ A user signs in by their identifier. An identifier holding `@` is an email addre
 
 | How the user came to exist | Identifier | `emailVerifiedAt` |
 |---|---|---|
-| Invited | the address | null until the link is used |
-| Signed up where `email` is wired | the address | set |
-| A provider vouches for the address | the address | set |
-| A provider vouches for nothing | generated: `external-` and 26 lower-case characters | null |
-| Signed up where `email` is not wired | the username; `@` is refused | null |
+| Accepted an invitation | the address | set |
+| Signed up by address | the address | set |
+| Signed up with a username | the username; `@` is refused | null |
 | Typed by an administrator, or the first administrator | as typed | null |
 
-A taken address is a taken identifier, `ERR_IDENTITY_IDENTIFIER_EXISTS`. A user is an unclaimed invitation while the address is unproven, they have no password and no provider, and they are not disabled; this is derived, never stored. A generated identifier is shown beneath the person's name, and replaced by an address through the address change. Resetting a password through a mailed link also proves the address. An invitation without a token never expires: it stands until it is claimed or the user is deleted, and a provider sign-in still claims one whose link has expired.
+A taken address is a taken identifier, `ERR_IDENTITY_IDENTIFIER_EXISTS`. Resetting a password through a mailed link also proves the address.
+
+`POST /sign-up` signs up by address wherever `email` is wired. `SignUp` called from a step or route of the application's own still creates a username account there; `signUp.admit: !cel "email != null"` refuses those with `notAdmitted`.
+
+### Invitations
+
+Inviting somebody creates no user. An invitation is a record of its own in `email.invitations.store`, one per address within the realm, and the person becomes a user when they accept it, with the address proven. Until then they are in no list of users, a reset mails them nothing, and signing up with the address works as for anybody. Realms may share an invitation store or its table, in one application or in several, and each sees, sends and revokes only its own. The realm's `name` tells them apart, so two realms of one name on one store are refused, and two applications declaring one name on one table are the same realm.
+
+Sending to an address again keeps the one record, mails a new link and ends the earlier one; a given name replaces the stored one. An address with an account is refused. A mistyped address is corrected by revoking the invitation and sending another. An expired invitation stays listed, marked, for 30 days, in which it can be sent again or revoked; then it is gone. Only a digest of the link's secret is stored.
+
+Sending, accepting and revoking one address take turns, so an invitation is either accepted or revoked. Whoever gains the address in another way ends its invitation: `CreateUser`, `UpdateUser`, `CompleteSignUp`, `ConfirmEmail` and `CreateFirstAdministrator`. Accepting creates the user first and deletes the invitation second, so after a crash the same link and password finish it, while the password budget lasts. `signUp.admit` is not asked: an administrator decided.
 
 ### Mailed links
 
-A link about a user keeps the identifier they had when it was sent. Using it is `linkInvalid`, and nothing changes, unless the user still exists, is not disabled and still has that identifier; an invitation also needs to be unclaimed still. So correcting a mistyped address makes the first invitation worthless to whoever received it, and a disabled user cannot come back through an old mail. Correcting an address mails nothing: the administrator invites again. A reset asked for a disabled user mails nothing and answers as always. `CompleteSignUp` is `linkInvalid` when the address has a user by then.
-
-### Signing in through a provider
-
-An attempt is a `OneTime.Links` token: the token is the OAuth `state`, a value in a short-lived cookie is its `holder`, and its data carries the nonce, the PKCE verifier, the return address and whether the session is to be remembered. It works once, for ten minutes, in the browser that began it. `OpenIdProvider` verifies the ID token's signature, algorithm, issuer, audience, authorized party, expiry and nonce, and that userinfo describes the same subject.
-
-`emailVerified` is a condition over the provider's claims and is false when omitted, because some providers send addresses their users can edit. `admit` is a condition over the claims saying who may use the provider at all. `scopes` is `[openid, email, profile]` when omitted, and replaces that whole when written; `openid` is always asked for, since without it no ID token arrives.
-
-`logo: { svg }` is the provider's mark as SVG text, normally embedded with `!include-text`, so no visitor's browser asks another host for it. It is drawn by `Ui.Svg` in its own colours and at the size its file declares, 20 by 20, in a row before the button, on the sign-in page and among the connected providers. Its alternative text is empty, since the button names the provider. Without `logo` the button stands alone.
-
-`Accounts.CompleteProviderSignIn` decides in this order:
-
-| | Case | Answer |
-|---|---|---|
-| 0 | The attempt was begun by a signed-in person | the provider account is linked to them and no session starts; `connectedElsewhere` when it belongs to another user, `sessionEnded` when their session is over |
-| 1 | The provider account is linked | that user signs in; `disabled`, here and below, before anything is linked or proven |
-| 2 | The provider vouches, and the user with that address has it proven | linked, signed in |
-| 3 | The provider vouches, and that user is an unclaimed invitation | linked, proven, signed in; the invitation stops working |
-| 4 | The provider vouches, but that user has an unproven address and another way in | `signInRequired`: they sign in that way and connect the provider on the account page |
-| 5 | The provider sends an address it does not vouch for, and both `email` and `passwords` are wired | `emailUnproven`: they sign in or sign up with the address, then connect the provider |
-| 6 | Nobody matches | a user is created where `signUp` admits them, else `notAdmitted` |
-
-Without either block there is no other way in to point at, so the address is dropped and case 6 applies. The answer in case 5 is the same whether or not the address has an account.
-
-In case 6 the user is written, then the link. Losing a race for the link deletes the new user and signs in the one holding it. A link to a user that no longer exists is removed and the sign-in goes on as if unlinked. The local principal always has a null issuer and the user's own subject, so role assignments do not depend on how someone signed in.
-
-**Google** is `GoogleSignIn.IdentityProvider` in the connectors repository: its own controller under `Federation.IdentityProvider`, over the OpenID implementation `@telorun/federation` exports. It vouches for an address only when Google calls it verified and it is a `gmail.com` address or belongs to a Workspace domain, which is Google's own rule. `hostedDomain` limits sign-in to one Workspace domain. It shows no logo unless one is written, because a screen reads only what the author wrote; `GoogleSignIn.logo()` answers Google's mark. Its docs say that a mark beside a button is not Google's own button, on which app verification may insist. `BrowserSignIn` moves to `google/consent` as `BrowserConsent`, named for what it does.
+A link about a user keeps the identifier they had when it was sent. Using it is `linkInvalid`, and nothing changes, unless the user still exists, is not disabled and still has that identifier. So a disabled user cannot come back through an old mail. An address-change link also stops working when the password changes, so somebody who knew the old password cannot finish what they began. A reset asked for a disabled user mails nothing and answers as always. `CompleteSignUp` is `linkInvalid` when the address has a user by then.
 
 ### Addresses
 
-- **The provider's return address is written nowhere.** The start route builds it from the request's `Origin` and its own mounted path: `<origin><mount path>/providers/<key>/callback`. A forged `Origin` gains nothing, since the provider accepts only registered addresses. A missing one is 400. An application answering on several hosts works on each.
 - **`email.linkBaseUrl` is written once.** It is where the sign-in pages are reached, and mailed links are paths beneath it. It never comes from a request, or a forged host would put an attacker's address in somebody's reset mail.
-- **`returnTo` on `AccountApi`** is where the browser goes after signing in or out, a fixed path, `/` when omitted. A refused provider sign-in returns to the page it began on with `?reason=`, a finished connect without it. That page is the path of the start request's `Referer`, used only when it is of the same origin. It travels in the OAuth `state`, after the token, so it survives an attempt that expired, was already used or lost its cookie to a second tab. It counts only as a path of this application: one leading `/` not followed by `/` or `\`, no `?`, `#` or control character, at most 512 characters. Otherwise, and without one, it is `returnTo`. The cookie is cleared when an attempt is used, and left alone on `attemptInvalid`, where it may belong to another tab.
+- **`returnTo` on `AccountApi`** is where the browser goes after signing in or out, a fixed path, `/` when omitted.
 
 ### Operations
 
-Every operation names its `realm`. *Client* is `userAgent?`, `address?`. *Session* is `{ signedIn: true, subject, token, sessionId, cookieExpiresAt }` or `{ signedIn: false, reason }`. `by` is an `Authz.Actor`. An expected refusal is an answer with a `reason`; an administrator's mistake or an outage is a code. Codes of the called modules pass through.
+Every operation names its `realm`. *Client* is `userAgent?`, `address?`. *Session* is `{ signedIn: true, subject, token, sessionId, cookieExpiresAt }` or `{ signedIn: false, reason }`. `by` is an `Authz.Actor`. An expected refusal is an answer with a `reason`; an administrator's mistake or an outage is a code. Codes of the called modules pass through. Reading and renaming one's own user is no flow: it is `Identity.GetUser` and `Identity.UpdateUser` over the realm's store, and the `/profile` routes run those.
 
-**Invalid input** is the runtime's own `ERR_INPUT_INVALID` with `data.issues`, on every operation, judged before anything is read, counted, written or redeemed. So a password that is too short never uses up a link.
+**Invalid input** is the runtime's own `ERR_INPUT_INVALID` with `data.issues`, on every operation, judged before anything is read, counted, written or redeemed. So a password that is too short never uses up a link. The one exception is the password policy for [the first administrator](#the-first-administrator).
 
 | Input | Issue |
 |---|---|
 | a new password under `minLength` | `/password` or `/newPassword`, `minLength`, `{ limit }` |
+| a new password lacking a required kind of character | the same, `pattern`, `{ pattern }`; one issue for each kind |
 | an `email`, or an `identifier` holding `@`, that is no address | `/email` or `/identifier`, `format` |
 | a `username` holding `@`, blank, over 256 characters or with a control character | `/username`, `pattern` or `maxLength` |
 | `persistent: true` over sessions declaring none | `/persistent`, `invalid` |
+| no `token` in `CreateFirstAdministrator` where the realm has `setup.firstRun.token` | `/token`, `required` |
+| a `token` in `CreateFirstAdministrator` where the realm asks for none | `/token`, `invalid` |
 
-A password typed to sign in is never held to `minLength`, which may have been raised since; an invalid identifier there is `invalidCredentials`. A new password longer than the hasher takes is `ERR_PASSWORD_TOO_LONG`, also before the link is used; typed to sign in it is `invalidCredentials`, as the current one `mismatch`. An address a provider sends that is no address counts as none sent.
+A password typed to sign in is never held to the password policy, which may have been tightened since; an invalid identifier there is `invalidCredentials`. A new password longer than the hasher takes is `ERR_PASSWORD_TOO_LONG`, which only bcrypt without a pepper raises. It is known only by hashing, and a link is redeemed before anything is hashed, so that a made-up token never costs a hash; the link is then spent and another is asked for. An invitation is not spent: it still works with a shorter one. Typed to sign in, such a password is `invalidCredentials`, as the current one `mismatch`.
 
-A null `name` clears it in `UpdateUser`, and counts as left out where an account is created or claimed, so accepting an invitation without a name keeps the one the administrator gave.
+A null `name` clears it in `UpdateUser`, and counts as left out where an account is created, so accepting an invitation without a name takes the one the administrator gave.
 
 | Operation | Blocks | Inputs | Answer | Reasons and codes |
 |---|---|---|---|---|
-| `SignIn` | `passwords` | `identifier`, `password`, `persistent?`, client | session | `invalidCredentials`, `disabled`, `throttled` |
-| `StartProviderSignIn` | `federation` | `provider`, `redirectUri`, `page?`, `persistent?`, `connectTo?`: `{ subject, sessionId }` | `url`, `holder`, `expiresAt` | `ERR_FEDERATION_PROVIDER_UNAVAILABLE` |
-| `CompleteProviderSignIn` | `federation` | `provider`, `state`, `code`, `error`, `iss`, `holder`, client | session, or `{ signedIn: false, connected: true }`; each with `page`, null when there is none | `attemptInvalid`, `denied`, `tokenInvalid`, `notAdmitted`, `signInRequired`, `emailUnproven`, `disabled`, `sessionEnded`, `connectedElsewhere`; `ERR_FEDERATION_PROVIDER_UNAVAILABLE` |
-| `DisconnectProvider` | `federation` | `subject`, `provider` | `{ disconnected }` | `notConnected`, `lastWayIn` |
-| `SignUp` | `signUp`, `passwords`, no `email` | `username`, `password`, client | session | `usernameTaken`, `notAdmitted` |
-| `RequestSignUp` | `signUp`, `passwords`, `email` | `email`, `lang?` | `{ accepted }` | `notAdmitted`, judged before any lookup |
-| `CompleteSignUp` | `signUp`, `passwords`, `email` | `token`, `password`, `name?`, client | session | `linkInvalid` |
-| `AcceptInvitation` | `passwords`, `email`, `administration` | `token`, `password`, `name?`, client | session | `linkInvalid` |
-| `RequestPasswordReset` | `passwords`, `email` | `email`, `lang?` | `{ accepted: true }` | |
-| `ResetPassword` | `passwords`, `email` | `token`, `password` | `{ reset }` | `linkInvalid` |
-| `ChangePassword` | `passwords` | `subject`, `sessionId`, `currentPassword`, `newPassword` | `{ changed }`; ends the other sessions | `mismatch`, `throttled` |
-| `RequestEmailChange` | `email` | `subject`, `email`, `lang?` | `{ accepted: true }` | |
+| `SignIn` | none | `identifier`, `password`, `persistent?`, client | session | `invalidCredentials`, `disabled`, `throttled` |
+| `SignUp` | `signUp` | `username`, `password`, client | session | `usernameTaken`, `notAdmitted` |
+| `RequestSignUp` | `signUp`, `email` | `email`, `lang?` | `{ accepted }` | `notAdmitted`, judged before any lookup |
+| `CompleteSignUp` | `signUp`, `email` | `token`, `password`, `name?`, client | session | `linkInvalid` |
+| `AcceptInvitation` | `email.invitations`, `administration` | `token`, `password`, `name?`, client | session | `linkInvalid` |
+| `RequestPasswordReset` | `email` | `email`, `lang?` | `{ accepted: true }` | |
+| `ResetPassword` | `email` | `token`, `password` | `{ reset }` | `linkInvalid` |
+| `ChangePassword` | none | `subject`, `sessionId`, `currentPassword`, `newPassword` | `{ changed }`; ends the other sessions, or all of them when `sessionId` is null | `mismatch`, `throttled` |
+| `RequestEmailChange` | `email` | `subject`, `email`, `currentPassword`, `lang?` | `{ accepted }` | `mismatch`, `throttled` |
 | `ConfirmEmail` | `email` | `token` | `{ confirmed }` | `linkInvalid`, `emailTaken` |
-| `InviteUser` | `administration`, `email` | `email`, `name?`, `lang?`, `by` | the user; repeated for an unclaimed invitation, mails a new link at once | `ERR_IDENTITY_IDENTIFIER_EXISTS` |
+| `SendInvitation` | `administration`, `email.invitations` | `email`, `name?`, `lang?`, `by` | the invitation; repeated, mails a new link at once | `ERR_IDENTITY_IDENTIFIER_EXISTS` |
+| `ListInvitations` | the same | `search?`, `expired?`, `sort?`, `limit?`, `cursor?` | `{ invitations, total, next }`, newest first | |
+| `RevokeInvitation` | the same | `id`, `by` | the invitation it ended | `ERR_ACCOUNTS_INVITATION_NOT_FOUND` |
 | `CreateUser` | `administration` | `identifier`, `password`, `name?`, `by` | the user | `ERR_IDENTITY_IDENTIFIER_EXISTS` |
 | `UpdateUser` | `administration` | `subject`, `identifier?`, `name?`, `disabled?`, `by` | the user | `ERR_ACCOUNTS_PERMISSION_NOT_HELD`, `ERR_ACCOUNTS_SELF_LOCKOUT` |
-| `SetUserPassword` | `administration`, `passwords` | `subject`, `password`, `by` | the user | `ERR_ACCOUNTS_PERMISSION_NOT_HELD` |
-| `DeleteUser` | `administration` | `subject`, `by` | `{ deleted }` | `ERR_ACCOUNTS_PERMISSION_NOT_HELD`, `ERR_ACCOUNTS_SELF_LOCKOUT` |
+| `SetUserPassword` | `administration` | `subject`, `password`, `by` | the user; ends all their sessions | `ERR_ACCOUNTS_PERMISSION_NOT_HELD` |
+| `DeleteUser` | `administration` | `subject`, `by` | `{ deleted }`; takes their stored roles away first | `ERR_ACCOUNTS_PERMISSION_NOT_HELD`, `ERR_ACCOUNTS_SELF_LOCKOUT` |
 | `EndUserSessions` | `administration` | `subject`, `by` | `{ ended }` | `ERR_ACCOUNTS_PERMISSION_NOT_HELD` |
 | `CreateFirstAdministrator` | `administration.setup` | `identifier`, `password`, `name?`, `token?` | `{ created }` | `roleHeld`, `tokenMismatch`, `identifierTaken` |
-
-`password` in `CreateUser` and `CreateFirstAdministrator` is null in a realm without `passwords` and required in one with it.
-
-A realm with `federation` and no `passwords` has no sign-up operation or page: signing up is case 6 under `signUp.admit`. Its invitations carry no token; the mail links to the sign-in page, and case 3 claims the invitation when the provider vouches for the address.
+| `GetSetupStatus` | `administration.setup` | none | `{ open }`; advice for a screen, needing no token | |
+| `GetPasswordPolicy` | none | none | `{ minLength, requiredCharacters }`; for a form, revealing no secret | |
 
 ### Routes
 
 A route exists only where the operation it runs has its blocks. A refusal is a 400 problem with the reason in `data.reason` and its text in `detail`; `throttled` is 429. Invalid input is the ordinary 400 validation problem, its pointers beneath `/body`, so the form marks the field. *Public* routes list no verifier, so an expired session cookie never blocks signing in again. *Session* routes carry the session verifier themselves. `AccountApi` is therefore mounted with `authentication: { anonymous: allow }`.
+
+**Codes** of the operations and of the modules they call are answered alike by all three APIs, each as a problem with its `code`, its `data` and the text below in `detail`:
+
+| Status | Code | Text |
+|---|---|---|
+| 400 | `ERR_INPUT_INVALID` | the runtime's own, with its issues beneath `/body`; for a password lacking required characters, a sentence naming each |
+| 400 | `ERR_PASSWORD_TOO_LONG` | This password is too long. Choose a shorter one. |
+| 400 | `ERR_AUTHZ_PERMISSION_UNKNOWN` | A permission chosen here no longer exists. Reload the page and try again. |
+| 400 | `ERR_IDENTITY_CURSOR_INVALID`, `ERR_AUTHZ_CURSOR_INVALID` | none |
+| 403 | `ERR_ACCOUNTS_PERMISSION_NOT_HELD` | This person holds permissions you do not. |
+| 403 | `ERR_ACCOUNTS_SELF_LOCKOUT` | You cannot disable or delete your own account. |
+| 403 | `ERR_AUTHZ_PERMISSION_NOT_HELD` | This change grants or takes away permissions you do not hold. |
+| 404 | `ERR_IDENTITY_USER_NOT_FOUND` | This person no longer exists. |
+| 404 | `ERR_AUTHZ_ROLE_NOT_FOUND` | This role no longer exists. |
+| 404 | `ERR_ACCOUNTS_INVITATION_NOT_FOUND` | This invitation is no longer open. Reload the page. |
+| 409 | `ERR_IDENTITY_IDENTIFIER_EXISTS` | Somebody already signs in with this name or address. |
+| 409 | `ERR_AUTHZ_ROLE_EXISTS` | A role with this name already exists. |
+| 503 | `ERR_MAIL_REJECTED`, `ERR_MAIL_NOT_SENT`, `ERR_MAIL_UNAVAILABLE` | The invitation may not have been sent. Check the address and invite again. |
+| 500 | a store that broke its contract (`…_STORE_INCONSISTENT`), `ERR_CRYPTO_UNSUPPORTED_HASH` | none |
+| 503 | every other declared code: a store or lookup that cannot be reached, or writes that kept colliding | This is not possible right now. Try again later. |
+
+A 409 carries no field pointer: `ui` marks fields only for a 400 and has no words for a taken name, so the text stands beneath the form. There is no catch-all entry, which would also swallow the server's own 401, 403 and 429; `telo check` refuses the module while a declared code has no entry. Each code is caught on the routes that can raise it. The texts belong to `accounts-ui` and `authz-ui`, whose catalogs translate them. Deleting a role that is still assigned is allowed, as today: its assignments stay and grant nothing.
 
 **`budget`** bounds four routes per client address, sharing one count. Reserved before the operation runs, a unit comes back on any error:
 
@@ -263,7 +268,7 @@ A route exists only where the operation it runs has its blocks. A refusal is a 4
 | `POST /setup` | when the administrator is created |
 | `POST /sign-up`, `POST /password/reset-request` | never |
 
-A spent budget is 429 with `data.reason: throttled` and `Retry-After`. Nothing else spends it: page loads and provider sign-ins never answer 429, and a mailed token cannot be guessed. So people signing in from one office spend nothing. Omitted, nothing is bounded per address; `passwords.budget` still bounds each identifier.
+A spent budget is 429 with `data.reason: throttled` and `Retry-After`. Nothing else spends it: page loads never answer 429, and a mailed token cannot be guessed. So people signing in from one office spend nothing. Omitted, nothing is bounded per address; `passwords.budget` still bounds each identifier.
 
 The client address is `request.ip`. Behind a proxy, `Http.Server.trustProxy` is the number of proxies in front; without it every visitor is the proxy, sharing one budget and shown with its address in the session list.
 
@@ -271,7 +276,7 @@ The client address is `request.ip`. Behind a proxy, `Http.Server.trustProxy` is 
 
 | Route | Access | Runs |
 |---|---|---|
-| `GET /session` | session when present | who is signed in: `{ user, permissions }`, `user` null for nobody. The route's own `catches:` answers a dead cookie as none, 200, and clears it |
+| `GET /session` | session when present | `AccountsUi.CurrentSession`. The route's own `catches:` answers a dead cookie as none, 200, and clears it |
 | `GET /continue` | public | redirects to `returnTo`; the full load after signing in or out |
 | `POST /sign-in` | public | `SignIn` |
 | `POST /sign-out` | session | ends the session and clears the cookie; its `catches:` answers a dead one 204 and clears it |
@@ -279,11 +284,9 @@ The client address is `request.ip`. Behind a proxy, `Http.Server.trustProxy` is 
 | `POST /sign-up/complete`, `POST /invitation/accept` | public | `CompleteSignUp`, `AcceptInvitation` |
 | `POST /password/reset-request`, `POST /password/reset` | public | `RequestPasswordReset`, `ResetPassword` |
 | `POST /email/confirm` | public | `ConfirmEmail` |
-| `GET /setup`, `POST /setup` | public | `{ open }`; `CreateFirstAdministrator`. Only where `setup.token` is written |
-| `POST /providers/{provider}/start` | public | `StartProviderSignIn`, answering `{ url }` |
-| `GET /providers/{provider}/callback` | public | `CompleteProviderSignIn`, answering a redirect |
-| `POST /providers/{provider}/connect`, `DELETE /providers/{provider}` | session | `StartProviderSignIn` with `connectTo`; `DisconnectProvider` |
-| `GET /profile`, `PATCH /profile` | session | the user with their providers; `name` only |
+| `GET /setup`, `POST /setup` | public | `GetSetupStatus`; `CreateFirstAdministrator`. Only where `setup.firstRun` is written; `POST` takes `token` exactly where `firstRun.token` is |
+| `GET /profile`, `PATCH /profile` | session | the person's own user; `name` only |
+| `GET /password/policy` | public | `GetPasswordPolicy` |
 | `POST /email/change`, `POST /password/change` | session | `RequestEmailChange`, `ChangePassword` |
 | `GET /sessions`, `DELETE /sessions/{id}`, `POST /sessions/end-others` | session | the person's own sessions |
 
@@ -291,50 +294,59 @@ The client address is `request.ip`. Behind a proxy, `Http.Server.trustProxy` is 
 
 | Route | Permission | Runs |
 |---|---|---|
-| `GET /`, `GET /{subject}` | `users.read` | `Identity.ListUsers`; the user with their providers. Each is `Identity.User` with `disabled`, derived from `disabledAt` and what the list filters on |
-| `POST /`, `POST /invitations` | `users.manage` | `CreateUser`, `InviteUser` |
+| `GET /-/effective-permissions` | any caller | `Authz.GetEffectivePermissions` for the caller: `{ permissions }`, `[]` for somebody nobody authenticated |
+| `GET /`, `GET /{subject}` | `users.read` | `Identity.ListUsers`; one user. Each is `Identity.User` with `disabled`, derived from `disabledAt` and what the list filters on |
+| `POST /` | `users.manage` | `CreateUser` |
+| `GET /invitations` | `users.read` | `ListInvitations` |
+| `POST /invitations`, `DELETE /invitations/{id}` | `users.manage` | `SendInvitation`, `RevokeInvitation` |
 | `PATCH /{subject}`, `DELETE /{subject}` | `users.manage` | `UpdateUser`, where only `name` may be null; `DeleteUser` |
 | `PUT /{subject}/password`, `DELETE /{subject}/sessions` | `users.manage` | `SetUserPassword`, `EndUserSessions` |
+| `GET /-/password-policy` | `users.manage` | `GetPasswordPolicy` |
 
 **`AuthzUi.Api`**
 
 | Route | Permission | Runs |
 |---|---|---|
-| `GET /`, `GET /{role}`, `GET /-/permissions` | `roles.read` | every role of the policy, stored and declared, in one page with its exact `total`; one role; the declared permissions |
+| `GET /-/effective-permissions` | any caller | `Authz.GetEffectivePermissions` for the caller: `{ permissions }`, `[]` for somebody nobody authenticated |
+| `GET /`, `GET /{role}`, `GET /-/permissions` | `roles.read` | every role of the policy, stored and declared, in one page with its exact `total`; one role; the declared permissions, `{ choices, next: null }` of `{ name, description }` |
 | `POST /`, `PATCH /{role}`, `DELETE /{role}` | `roles.manage` | `Authz.CreateRole`, `UpdateRole`, `DeleteRole` |
 | `GET /-/assignments` | `roles.read` | `Authz.ListAssignments`; a `subject` without `issuer` is this application's own caller |
 | `GET /-/assignable` | `roles.assign` | `Authz.ListAssignableRoles`, narrowed by `search` over name and description: `{ choices, next: null }`, for the role picker |
 | `POST /-/assignments`, `DELETE /-/assignments` | `roles.assign` | `Authz.Assign`, `Authz.Unassign` |
 
-Roles are read lookup by lookup, in the policy's order: the first holding a name wins, so a shadowed role is listed once. `editable` is true for a role of the API's own `roles` store. Without `roles`, `AuthzUi.Api` has no role-writing route and nothing is editable. A permission the policy does not declare is refused by the existing `VALUE_UNKNOWN`. Both administration APIs deny a caller nobody authenticated, so one mounted without a verifier answers no data.
+Roles are read lookup by lookup, in the policy's order: the first holding a name wins, so a shadowed role is listed once. `editable` is true for a role of the API's own `roles` store. Without `roles`, `AuthzUi.Api` has no role-writing route and nothing is editable. A permission the policy does not declare is refused by the existing `VALUE_UNKNOWN`. Both administration APIs deny a caller nobody authenticated on every route but `GET /-/effective-permissions`, which answers them an empty list, so one mounted without a verifier answers no data.
 
 ### The screens
 
 | Router | Pages |
 |---|---|
-| `AccountsUi.SignInPages` | `/` sign in, with a button per provider; `/sign-up`, `/sign-up/{token}`; `/forgot-password`, `/reset-password/{token}`; `/invitation/{token}`; `/confirm-email/{token}`; `/setup` |
-| `AccountsUi.AccountPages` | `/` name, address, connected providers and "Sign out"; `/password`; `/sessions` with "Sign out" on each and "Sign out everywhere else" |
-| `AccountsUi.UserManager` | `/` the user list with search, a disabled filter, sorting and paging; `/-/new` invite or create; `/{subject}` one user with name, identifier, disable, delete, set password, end sessions and, with `roles: { api, basePath }`, their roles |
+| `AccountsUi.SignInPages` | `/` sign in; `/sign-up`, `/sign-up/{token}`; `/forgot-password`, `/reset-password/{token}`; `/invitation/{token}`; `/confirm-email/{token}`; `/setup` |
+| `AccountsUi.AccountPages` | `/` name, address and "Sign out"; `/password`; `/sessions` with "Sign out" on each and "Sign out everywhere else" |
+| `AccountsUi.UserManager` | `/` the user list with search, a disabled filter, sorting and paging; `/-/new` create with a password; `/{subject}` one user with name, identifier, disable, delete, set password (saying it signs them out everywhere), end sessions and, with `roles: { api, basePath }`, their roles |
+| `AccountsUi.InvitationManager` | `/` the pending invitations with search, an expired filter, sorting and paging, each with "Send again" and "Revoke"; `/-/new` invite somebody |
 | `AuthzUi.RoleManager` | `/` the roles; `/-/new`; `/{role}` its permissions chosen from the declared ones, edit and delete; declared roles are read-only |
 
-Mailed links are the `{token}` paths beneath `linkBaseUrl`. "Remember me" is one checkbox on the sign-in page, offered where the sessions declare `persistent`, and holds for whichever button is pressed. An account that begins with a sign-up or an invitation starts an ordinary session. Somebody with no password is told so instead of being asked for the current one. With `email` wired and a proven address, a button mails them a link to set the first; with an unproven one, the text says to confirm it first; without `email`, that an administrator can set one, where there is `administration`.
+`InvitationManager` is refused over a realm without `email.invitations`, by `telo check` or at start.
 
-The pages of `SignInPages` link to each other: sign in to forgot password and sign-up, each of those and a finished reset, confirmation or setup back to sign in, and a dead link to the page that mails another. A dead invitation says to ask whoever sent it. Nothing links to `/setup`; the docs give its address. **The screens themselves never link**, since they cannot know where the others stand: an application placing one writes its own `Ui.Link` beside it.
+Mailed links are the `{token}` paths beneath `linkBaseUrl`. "Remember me" is offered where the sessions declare `persistent`. An account that begins with a sign-up or an invitation starts an ordinary session. The pages of `SignInPages` link to each other: sign in to forgot password and sign-up, each of those and a finished reset, confirmation or setup back to sign in, and a dead link to the page that mails another. A dead invitation says to ask whoever sent it. Nothing links to `/setup`; the docs give its address. **The screens themselves never link**, since they cannot know where the others stand: an application placing one writes its own `Ui.Link` beside it.
 
-The screens below also stand on pages of the application's own, with `api` and `basePath`; the pages mailed links open come from `SignInPages`, mounted at `linkBaseUrl`. A screen for one subject or role takes it from its page's `{subject}` or `{role}`. `SubjectRoles` takes an optional `issuer`, for callers of another issuer; omitted, it is this application's own, as on `Authz.DeclaredAssignments`. `UserList` and `RoleList` take `create` and `press`, as `CrawlUi.SiteList` does.
+The screens below also stand on pages of the application's own, with `api` and `basePath`; the pages mailed links open come from `SignInPages`, mounted at `linkBaseUrl`. A screen for one person or role takes its key as a required field, a fixed value or an expression such as `role: !cel "params.role"`, judged against the page placing it: a variable that page lacks is the existing `CEL_UNKNOWN_FIELD`. It reads the page's variables only, never a surrounding `row` or `data`: each screen puts the key in the address of its own query, which admits nothing else. `SubjectRoles` takes an optional `issuer`, for callers of another issuer; omitted, it is this application's own, as on `Authz.DeclaredAssignments`. `UserList`, `InvitationList` and `RoleList` take `create`; `UserList` and `RoleList` also `press`, as `CrawlUi.SiteList` does.
 
 | Screen | Blocks |
 |---|---|
-| `SignInForm`, `SessionList` | none; the password form shows with `passwords`, the buttons with `federation` |
-| `Profile` | none; name, address and "Sign out", changing the address with `email` |
-| `SignUpForm` | `signUp`, `passwords` |
-| `ForgotPasswordForm` | `passwords`, `email` |
-| `ChangePasswordForm` | `passwords` |
-| `ConnectedProviders` | `federation` |
-| `SetupForm` | `administration.setup.token` |
+| `SignInForm`, `ChangePasswordForm`, `SessionList` | none |
+| `Profile` | none; name, address and "Sign out", changing the address with `email`, which asks for the current password. The form says the new address replaces the current name as what the person signs in with |
+| `SignUpForm` | `signUp` |
+| `ForgotPasswordForm` | `email` |
+| `SetupForm` | `administration.setup.firstRun` |
 | `UserList`, `UserCreate`, `UserDetail` | `administration` |
+| `InvitationList`, `InvitationCreate` | `administration`, `email.invitations` |
 
-Pages are not gated: they hold forms and reads, and the routes refuse. An application links to a router by reference, and reads `GET /session` where a link should show only to some people, as the example does.
+**A screen draws only what the person may do.** Every administration screen reads `GET /-/effective-permissions` of its own API and leaves out each part whose route asks for a permission the caller lacks: a list without "Add user" or its row actions, a record as plain values instead of a form. It sends no request that would be refused for that reason. A screen whose reading the caller lacks says "You do not have access to this."; `SubjectRoles`, a part of somebody's page, draws nothing. This is courtesy, not protection: the routes refuse whatever is drawn, and what depends on the person or role at hand, such as an administrator holding more than the caller, is still refused when it is tried. A permission lost while a page is open shows when it is next opened. Pages themselves are served to everybody. An application links to a router by reference, and reads `GET /session` where a link should show only to some people, as the example does.
+
+**A form setting a password says the policy first.** It reads it from its own API and draws one sentence for each rule above its fields, administrators' forms included, so the words and the realm cannot disagree.
+
+**A role's permissions are chips.** The form shows the chosen ones by name, each removable, and lists the declared ones with their descriptions beneath, narrowed by typing through `search` on `GET /-/permissions`.
 
 ### Mails
 
@@ -351,139 +363,177 @@ The built-in wording is the keyed set `Accounts.Translations`. An application re
 | `passwordResetSubject` | Set a new password for {$host} |
 | `passwordResetText` | Open this link to set a new password: {$link} — If you did not ask for this, ignore this mail. Your password has not changed. |
 | `emailChangeSubject` | Confirm your new address for {$host} |
-| `emailChangeText` | Open this link to use this address from now on: {$link} — If you did not ask for this, ignore this mail. |
+| `emailChangeText` | Open this link to make this address your sign-in name: {$link} — If you did not ask for this, ignore this mail. |
+| `emailChangedSubject` | Your address for {$host} was changed |
+| `emailChangedText` | Your account at {$host} now signs in with another address, and no longer with this one. If you did not change it, somebody else may have your account: contact the people who run {$host}. |
 
 `host` is the host of `linkBaseUrl`. The language is the operation's `lang`; null is the application's own. The screens and the refusals of `accounts-ui` and `authz-ui` are plain texts, reworded or translated by a `Telo.TextTranslations`. All three modules ship the 14 languages `ui` ships.
 
-`email.composer` takes any operation with `Accounts.MailRequest` in and a `Mail.Message` out, where a mail needs HTML or branding; the realm sends what it answers. `purpose` is one of `signUp`, `accountExists`, `invitation`, `passwordReset`, `emailChange`. `name` and `expiresAt` may be null. `accountExists` goes to somebody signing up with an address that already has an account, since the page cannot tell them.
+`email.composer` takes any operation with `Accounts.MailRequest` in and a `Mail.Message` out, where a mail needs HTML or branding; the realm sends what it answers. `purpose` is one of `signUp`, `accountExists`, `invitation`, `passwordReset`, `emailChange`, `emailChanged`. `name` and `expiresAt` may be null. `accountExists` goes to somebody signing up with an address that already has an account, since the page cannot tell them. `emailChanged` goes to the previous address once the change is confirmed, if that address was proven, in the language the change was asked for in. Its `link`, like that of `accountExists`, is the sign-in page, so a composer words both itself.
 
 A mailed link may be asked for again after a minute, an invitation at once. Where a mail goes out after the answer and fails, the failure is logged at `error`, and the page says to ask again if nothing arrives within a minute.
 
 ### Rules every flow keeps
 
-- **Losing access is immediate.** Disabling or deleting a user, or resetting a password, ends the user's sessions after the change is stored; repeating a half-finished call finishes it. A sign-in racing a disable reads the user again after starting its session, and ends it if the user is disabled.
+- **Inviting creates no user.** Only accepting does.
+- **Losing access is immediate.** Disabling or deleting a user, `ResetPassword` and `SetUserPassword` end all of the user's sessions after the change is stored, and `ChangePassword` the others; repeating a half-finished call finishes it. A sign-in racing a disable reads the user again after starting its session, and ends it if the user is disabled.
+- **A new address needs the current password.** A live session alone never changes what somebody signs in with. Confirming ends no session, and the previous address is told when it was proven.
 - **No escalation.** Nobody changes the credentials, identifier or state of a user holding a permission they lack, under `administration.policy`, on every transport.
-- **Nobody disables or deletes themselves.**
-- **The last way in stays.** A provider cannot be disconnected when the user has no password and no other provider.
+- **Taking a role away is bounded by what it grants, not by what it names.** Only permissions the policy declares count, as they do for `Authz.Assign`, so a role still naming a retired permission can be edited, unassigned and deleted. `Unassign` judges the role as the policy resolves it, `UpdateRole` and `DeleteRole` the store's own row. A role no lookup holds grants nothing, so its leftover assignments can always be removed. The role routes answer only declared permissions, so saving a role in the screen drops a retired one.
+- **Nobody disables or deletes themselves.** Taking one's own administrator role away is allowed: once no store holds it, setup is open again, by the screen or at the next start, and continues with the same user.
+- **A deleted user leaves no stored role.** `DeleteUser` takes the user's assignments out of every assignment store of the policy before it deletes the user, so an interrupted call leaves somebody still listed who can be deleted again, and no leftover holder keeps setup closed.
 - **Accounts are not revealed.** Forgot password and sign-up by email answer alike whether or not the account exists, and mail goes out after the answer. An invitation waits for its mail, because its sender must see a failure.
 - **Opening a link consumes nothing**, so a mail scanner cannot use it up. Submitting its page does.
-- **Every administrative and credential change writes one `accounts.change` record** at `info`, with `realm`, `operation`, `subject`, `actor.issuer` and `actor.subject`, never an address, password or token.
+- **Every administrative and credential change writes one `accounts.change` record** at `info`, with the attributes listed under [Surface](#surface), never an address, password or token. An invitation that is sent or revoked is named by its id in `accounts.invitation`.
 
 ### The first administrator
 
 Both ways create an ordinary stored user through `Accounts.CreateFirstAdministrator`, which does nothing once a stored assignment of `setup.role` exists:
 
-- **Declared:** a boot step in `targets:` calls it with an identifier and a password from `secrets:`. Changing the secret later does not change the password.
-- **First-run screen:** `setup.token`, at least 16 characters, comes from `secrets:`, and the screen asks for it. Leaving it set afterwards does nothing.
+- **Declared:** a boot step in `targets:` calls it with an identifier and a password from `secrets:`. Changing the secret later does not change the password. It opens no screen: when the identifier is somebody else's, or nobody holds the role any more, no visitor can claim it.
+- **First-run screen:** written as `setup.firstRun`. With nothing in it, whoever opens the application first becomes the administrator. Its `token`, at least 16 characters, comes from `secrets:`, and the screen then asks for it; an application other people can reach writes it. Leaving it set afterwards does nothing. With it written, every caller passes `token`, a boot step included, so a route of the application's own cannot leave setup open by forgetting it. A token given where none is asked is invalid input.
 
 `setup.role` is a role the manifest declares; a role kept only in a store is refused, since nobody could have created it before the first administrator. Every assignment store of `administration.policy` is asked for a holder, of any issuer. `Authz.DeclaredAssignments` neither closes setup nor blocks it. The user is created, then the assignment is written to the first of those stores, recorded as granted by that user.
 
-When the identifier already has a user, the call continues with them, writing only the assignment, if they are not disabled and:
+When the identifier already has a user, the call continues with them, writing only the assignment, if they are not disabled and the given password is theirs. This finishes a call a crash interrupted. Otherwise it grants nothing, logs `accounts.setup.identifier_taken` at `warn` and answers `identifierTaken`, so the application still starts: with open sign-up, that user may be a stranger who registered `admin`.
 
-| Realm | Continues when |
-|---|---|
-| with `passwords` | the given password is theirs |
-| without `passwords` | they are an unclaimed invitation, or their address is proven |
+Calls at the same moment take turns through the realm's `store`, so one administrator is made whatever identifiers they give.
 
-This finishes a call a crash interrupted. A password that is too short is judged only while nobody holds the role: it stops the first start, and raising `minLength` later stops none. Otherwise it grants nothing, logs `accounts.setup.identifier_taken` at `warn` and answers `identifierTaken`, so the application still starts: with open sign-up, that user may be a stranger who registered `admin`.
+The password policy is judged only while nobody holds the role: a password it refuses stops the first start, and tightening it later stops none.
 
 ### Search
 
-`search` is a case-insensitive "contains" over identifier and name, for every alphabet: the operations store the name beside its normal form, the one identifiers already have, and normalize the search the same way, so a store compares plain text. Accents count. `sort` is `{ by, direction }`, `by` one of `identifier`, `name`, `createdAt`; users without a name come last. A cursor belongs to the search and sort it was issued for; on another it is `ERR_IDENTITY_CURSOR_INVALID`. `UserAdminApi` translates the collection contract that `Ui.Listing` speaks into these inputs.
+`search` is a "contains" over identifier and name, and over address and name for invitations, that ignores case in every alphabet: two texts match when they read the same in capital letters, with `İ` counting as `I`. Accents count. The operations hand the store a folded text beside the identifier and beside the name, and fold the search the same way, so a store compares plain text. Users stored before this have no folded identifier; the SQL store fills those rows on the first search. The normal form of an identifier, which decides who somebody is, does not change. `sort` is `{ by, direction }`, `by` one of `identifier`, `name`, `createdAt`; users without a name come last. A cursor belongs to the search and sort it was issued for; on another it is `ERR_IDENTITY_CURSOR_INVALID`. `UserAdminApi` translates the collection contract that `Ui.Listing` speaks into these inputs.
 
-A store answers its contract generation. An older store has every method and would ignore `search`, return everyone and look correct, so it is refused.
+A store answers its contract generation from `abi()`. An older store has every method and would ignore `search`, return everyone and look correct, so it is refused.
 
 ### Password fields
 
 `format: password` on a model property draws it masked wherever the model is entered. `autocomplete` on `Ui.InputField` takes one HTML autofill token (`username`, `current-password`, `new-password`, `one-time-code`, `email`, `name` and the rest of the standard list). Omitted, autofill stays off as today; a form holding one such field no longer turns it off for itself.
 
-The masked box is a new control, `PasswordInput`, of the current controls generation. A control set that does not implement it gets the built-in, so no published theme can draw a password in clear. The renderer draws "Show password" beside it as a text button. A `TextInput` of an older set may ignore `autocomplete`, which keeps autofill off.
+The masked box is a new control, `PasswordInput`, of the current controls generation. A control set that does not implement it gets the built-in, so no published theme can draw a password in clear. The renderer draws an eye over the end of the box, named "Show password", as most sign-in forms do. Its glyph is no name of the controls contract, which published icon sets would not know. A `TextInput` of an older set may ignore `autocomplete`, which keeps autofill off.
 
 ### Documentation and release
 
-- `docs/` pages, a README and a hub description for each new module; an agent building screens finds the account screens by hub search. `accounts` documents the link paths beneath `linkBaseUrl`, for an application serving its own pages.
-- `identity`'s first-administrator, ending-sessions, store-contract and operations pages; `authz`'s roles, assignments and lookup-contract pages; `oauth-client`'s security page points to `federation` for identity; `one-time`'s README names its code export; `ui`'s form and field-kind pages; `ui-react`'s controls contract, styling, theme and application pages; `modules/CLAUDE.md`, only where it becomes false: taking a role away is bounded too, `ListAssignableRoles` joins the operations of `authz`, and a user store answers its generation.
-- Benefits ledger: sign-in screens, sign-in with Google, user management, role management.
+- `docs/` pages, a README and a hub description for each new module. `accounts` documents the link paths beneath `linkBaseUrl`, for an application serving its own pages.
+- `identity`'s first-administrator, ending-sessions, store-contract and operations pages, and its invitation-store contract page (new); `authz`'s roles, assignments and lookup-contract pages; `one-time`'s README names its code export; `ui`'s form and field-kind pages; `ui-react`'s controls contract, styling, theme and application pages; `modules/CLAUDE.md`, only where it becomes false: taking a role away is bounded too, `ListAssignableRoles` joins the operations of `authz`, and a user store answers its generation, as does an `Identity.InvitationStore`.
+- The hub guide for screens teaches a hand-written sign-in gate, and an agent told to add sign-in copies it. That example gives way to one short passage naming the ready routers, `format: password` with `autocomplete`, and the condition that shows a node to somebody signed in. The guide has 5 bytes left of its 32,768, so the passage is no longer than what it replaces. The hub ships it once the modules are published.
+- The authoring primer, only where it becomes false: the role operations are nine, and `Unassign` and `DeleteRole` take `policy` and `by`. Its sign-in gate sentence names the ready screens instead.
+- Benefits ledger: sign-in screens, user and invitation management, role management.
+- `accounts` documents how somebody who gave their own administrator role away gets it back, that assignments declared in the manifest and those of a user removed by a bare `Identity.DeleteUser` stay, and that an `identifier` written through `Identity.UpdateUser` skips the mailed proof.
 - Each static rule and its `ERR_` twin are pinned in their module's `tests/`. Fragments for every unit; the breaking `Unassign`, `DeleteRole`, `UpdateRole` and store-contract changes state what to write instead. Floors are measured with `telo release floor`.
-- The connectors change is one pull request in that repository, opened after the release that publishes `federation`. Its controller importing a published module's code export is the first of its kind there, so it is tried before the rest is built on it.
-- Three tests come first, because the design rests on them: a ready router declared in a library over an `api` input draws the pages of the importer's realm, with `setup.token` read from a secret and a `logo` embedded and computed; that library also checks clean on its own; `ACCOUNTS_SETUP_ROLE_UNKNOWN` refuses a typo while a role store is listed. A fourth is tried in a browser: one "Remember me" box holding for the password form and every provider button.
+- Three tests come first, because the design rests on them: a ready router declared in a library over an `api` input draws the pages of the importer's realm, with `setup.firstRun.token` read from a secret; that library also checks clean on its own; `ACCOUNTS_SETUP_ROLE_UNKNOWN` refuses a typo while a role store is listed.
 
 ## Decisions
 
-- **One plan.** Linking, sign-up admission and the user record are one set of rules; a separate provider plan would hold half of the takeover rule.
+- **An invitation is a record of its own, not a user without a password.** Otherwise somebody who never answered is counted, listed and found as a user.
+- **Invitations have a store, not the realm's key/value `store`.** That contract cannot list, count or search, and a listing on it would make Redis walk or double-index every key.
+- **The invitation store lives in `identity`, apart from the user store.** Third-party user stores owe nothing new, and no author imports another module.
+- **An invitation belongs to a realm, not to a store.** Two realms on one table would otherwise replace each other's invitations, and each one's administrators would read and revoke the other's. A rule of one store per realm cannot see two applications on one table.
+- **An invitation carries no roles.** They would be judged at acceptance, when nobody is acting.
+- **Provider sign-in is a plan of its own** (`2026-12-31-provider-sign-in.md`), built on this one. An application with passwords only is complete without it, and it rests on the proof of an address kept here.
 - **Flows live in `accounts`, not in `identity` or the API.** In `identity`, everyone importing only the password verifier would load mail and sessions. In the API, a second transport could not reuse them.
 - **`authz-ui` is separate.** It names no user store, so an application whose callers come from another issuer uses its role screens and places `SubjectRoles` with that `issuer` on its own page for a person. It has no assignments page of its own: a paged one needs a count assignment stores do not answer.
+- **A router in a library is fixed in the analyzer, not forbidden.** Requiring the routers beside the realm would remove a documented ability because of a defect, and every later template reading past an input would meet it again.
 - **Optional blocks, not switches.** A boolean such as `allowInvitations` would unlock sibling keys. A kind per account source would let the admin API send invitations the sign-in API does not accept.
+- **A new role and an existing one are two screens.** In one screen for both, a left-out `role` would silently show an empty form.
+- **Changing an address is offered to somebody with a username too.** It is how such an account gains a mailed recovery; the screen and the mail say what it replaces.
 - **Two account APIs, not one.** An application may serve administration on another host.
-- **`federation` is new rather than part of `oauth-client`.** That module answers whether an application may call an API; adding identity would load token verification into every API connector.
 - **The address is the identifier, and its proof is a separate fact.** A username beside a separate email would need two unique fields, a second lookup in every store and a rule for collisions between them. Squatting is prevented by requiring the proof and by refusing `@` in a username at sign-up.
-- **External identities are a store, not claims.** Only a store can hold a provider account unique.
-- **Link on a proven address, never on an equal one.** Linking on any equal address is the known pre-hijacking attack. Always refusing would leave an invited person with no way in.
-- **An unvouched address is refused with a next step, not mailed a link.** A mailed link would need its own binding to the browser that began the sign-in. Dropping the address silently would give an existing user a second, empty account.
-- **Google is a controller, not a kind extending `OpenIdProvider`.** A kind extending another hands over values fixed at start, and its rules read the claims of each sign-in. Data fields for them would put Google's exception into a generic kind; function references would turn every author's one-line condition into a declaration.
-- **A logo is SVG text, not an address.** An address would tell its host about every visitor to the sign-in page, or make every author serve a file; a `Ui.Icon` has one colour.
+- **The API says what its caller may do, not the session.** `authz-ui` names no session and serves callers of other issuers, and a field for it on each screen would make every author repeat what the API knows. Permissions beside the rows would not reach somebody refused the rows.
+- **What somebody may never do is hidden, not disabled.** A disabled button with a reason is for a state that changes, such as the device in use.
 - **Screens carry no links to each other.** Links beneath `linkBaseUrl` could send somebody to another host, where they are not signed in, and do not exist without `email`; keys for them would repeat what a `Ui.Link` does.
 - **A success gives the per-address unit back, a sign-up or a reset request does not.** Charging every sign-in would lock out an office each morning; returning every success would leave sign-ups and mails unbounded.
-- **An identifier is generated where no provider vouches,** rather than optional: a null one would reach every store, cursor and screen.
-- **A person without a password sets the first one by mail, not from a live session,** which is not proof enough to add a lasting way in.
-- **Connecting is a sign-in attempt carrying the signed-in person, not its own operation,** which would be a second start sharing one completion. It begins with a `POST`: a `GET` would let another site attach its own provider account to a signed-in victim.
-- **Attempts are `one-time` tokens, not records of their own.** A second single-use, browser-bound record would be a second place for the same takeover bug.
 - **The declared administrator is a stored user, not an `Identity.DeclaredUsers` entry.** A user outside the store would be missing from the account page, change password and the user list.
-- **The setup token comes from a secret.** Printed to the log, each replica would print another one, and logs are widely readable. With no token, the first stranger to reach the page claims the application.
+- **`SignUp` is not refused beside `email`.** It cannot claim an address, and `admit` can turn usernames away; one operation for both would change its inputs and answer with the realm, so a library handed a realm could not be type-checked.
+- **A missing setup token is invalid input, not a trusted call.** Trust by omission would make the most dangerous mistake a silent one, and a boot step ignores an answered reason.
+- **The setup token is optional.** Most systems let the first visitor set up; an author writes the token where strangers can reach the application. It comes from a secret: printed to the log, each replica would print another one.
+- **The first-run screen is a block of its own.** Opened by `setup` alone, it would give every application with a declared administrator a public claim page.
 - **A mailed link is bound to the identifier it was sent for, not revoked on a change.** Revoking is a second write in another store, and a crash between the two leaves the link live.
 - **`setup.role` is declared.** A typo would otherwise surface only at start, and a stored administrator role could be emptied from the role screen.
 - **The masked box is a control of its own, not a value of `TextInput`.** A set ignoring that value would draw the password in clear, and refusing such sets would take a new generation every theme must be rebuilt for.
-- **Setup is open by who holds the role, not by a marker.** Losing the store holding a marker would reopen it.
+- **The renderer submits on Enter, not the control.** In the control it would break every published set or need a new generation.
+- **Changing an address asks for the password, not for a recent sign-in.** An unlocked device is often a recent one.
+- **The previous address is told on confirmation, not on request.** Before it nothing has changed, and every abandoned attempt would alarm somebody.
+- **A password change mails no notice.** The owner's address still recovers the account.
+- **`link` is never null.** Every composer would have to branch for one mail that needs no link.
+- **Setup is open by who holds the role, not by a marker.** Losing the store holding a marker would reopen it. This holds without a token too.
 - **The first grant is written by `accounts`, not through `Authz.Assign`.** Bounded by what the actor holds, `Assign` could never grant the first role; a standing system actor holding every permission would be one more principal to guard.
 - **Taking a role away is bounded like granting it.** Otherwise a support role removes the owner's role, no longer lacks anything the owner holds, and resets the owner's password.
 - **The first assignment goes to the policy's own store, not to one named in `setup`.** A store the policy never reads would leave an administrator with no permissions and setup closed.
+- **Identity is lower-cased, search is folded.** An identifier holding `@` is a mail address, and `faß.de` and `fass.de` are different domains, so one fold for both could send a reset link to somebody else.
 - **Named list inputs, not a filter grammar.** Every third-party store would otherwise implement a query language.
 - **`total` is kept despite its count per page.** The collection contract every listing speaks requires it.
 - **Every role is listed in one page.** The role store answers no count, and adding one would change the contract of every third-party store; roles are configuration people write, not data that grows.
-- **The page an attempt began on travels in `state`, not in its record or cookie,** which are both gone in the case that needs it most, an attempt that expired.
 - **Mails are keyed texts, screens plain ones.** A mail text matched by its wording would silently lose an author's rewording when the English changes; screens follow `dashboard-ui`.
-- **Too short a password is invalid input, not a reason of its own,** so it lands on the field in the words `ui` already has in every language.
+- **A password the policy refuses is invalid input, not a reason of its own,** so it lands on the field. Its length is worded by `ui` already; missing characters are named in `detail`, because the shared issue vocabulary is closed and holds no prose.
+- **The password policy is two keys, not rules an author writes.** Every author would otherwise word and translate the same rules in 14 languages, and a password would be read by expressions whose failures can quote it.
+- **No maximum length.** No standard asks for one, and what the hasher cannot take is refused already.
+- **The policy is read from the API, not built into the page.** An operator's variable decides it at start, and a client that is no screen of ours needs it too.
 - **A composer is any operation, not an abstract of its own.** The slot is already typed by its input and output.
 - **Masking comes from the model, autofill from the field.** A masked control chosen per field would show the same password in another form. A current and a new password have the same shape, so the model cannot tell them apart.
+- **Chips are drawn by the renderer over the existing `Combobox` control.** Drawn inside `MultiSelect`, every published control set would keep the one-line trigger or need a new generation.
+- **No component library is added for it.** Radix has no such component. Base UI's cannot have its highlight set from outside and brings its own layers, which a drawer of either control set would conflict with.
+- **The filter bar's multi-select stays one line.** Its chosen values already show as chips under the bar, and a growing box would move the results.
+- **Permissions are chips, not a checklist.** At thirty, a checklist hides what is held among what is not.
 
 ## Verify
 
-- Every wired flow works in a browser against `examples/user-accounts`: password sign-in, sign-up, invitation, reset, address change, provider sign-in and connect, setup, and each administration action.
-- Removing `email` from the realm removes the invite button, the forgot-password link and their routes. The same holds for each other block.
-- Each of the cases 0 to 6 has a test. A user whose identifier is `victim@acme.example`, unproven and with a password, is never entered by a provider sign-in for that address.
-- A realm with `federation` and `email` only invites an address, and a vouched sign-in claims it; an unvouched one there is case 6, never `emailUnproven`.
-- Against a stand-in issuer, the Google preset vouches for a verified `gmail.com` address and for another domain with `hd`, not for another domain without it; the wrong `hd` under `hostedDomain` is `notAdmitted`. Each button shows `title`; a provider with a `logo` shows it in its own colours with no request to another host, one without shows the button alone. The routes of `google/consent` pass the tests `BrowserSignIn` had.
-- After an invitation's address is corrected, the first link is `linkInvalid` and inviting again mails a working one; reset and address-change links sent before a change of identifier are `linkInvalid`, and so is every link of a disabled user.
+- Every wired flow works in a browser against `examples/user-accounts`: password sign-in, sign-up, invitation, reset, address change, setup, and each administration action.
+- Removing `email` removes the forgot-password link and its routes, and every invitation route and page; an `InvitationManager` left behind is refused. The same holds for each other block.
+- After a revoke, and after sending again, the first link is `linkInvalid`; reset and address-change links sent before a change of identifier are `linkInvalid`, and so is every link of a disabled user.
+- An invited person is in no list of users until they accept, and in no list of invitations afterwards. Of two accepts at once, or an accept and a revoke, one wins. A crash between the two writes is finished by the same link and password. An expired invitation is listed as such, can be sent again, and is gone after 30 days.
+- Two realms sharing one invitation store, one table through two stores, and `users` each invite the same address: each lists its own invitation, neither can revoke the other's, and the first link still works after the second is sent. Once one is accepted, the other's link creates nobody: it is `linkInvalid`, or with the account's own password a sign-in. Two realms of one name on one invitation store are `ACCOUNTS_REALM_NAME_DUPLICATE` at check, and its twin at start where a library is handed the store.
 - With an expired cookie, `GET /session` answers nobody, `POST /sign-out` answers 204, and both clear it.
-- `TemporaryStaff` checks clean with the rule reported as `RESOURCE_RULE_SKIPPED`, and stops at start when its realm has no `email`.
+- `TemporaryStaff` checks clean with the rule reported as `RESOURCE_RULE_SKIPPED`, and stops at start when its realm has no `email.invitations`.
 - With `issuer` set, `SubjectRoles` assigns and removes only for that issuer's subject.
 - A control set built for the current generation before this change still loads and shows a masked password; "Show password" switches it; `ui-react-radix` passes `CheckTheme`.
-- A password under `minLength` is a 400 at its field on each operation taking a new one, and the same link then works with a longer one; so is one over the hasher's limit.
-- A short administrator secret stops the first start; raising `minLength` later stops none.
-- Emptying a name clears it; accepting an invitation without one keeps the administrator's.
+- In both themes, a role form with thirty permissions shows the chosen ones as wrapping chips, finds one by a word of its description, scrolls its list by wheel inside the drawer, and Escape closes the list, not the drawer. Typing there and pressing Enter adds only a permission whose name or description contains the text, also over a route that ignores `search`, never removes one and never submits. No chip and no select trigger shows a description.
+- A control set built before this change draws a list field with chips, and its selects show labels without descriptions.
+- A new password breaking the policy is a 400 at its field on each operation taking one, with one issue for each broken rule, and the same link then works with a better one.
+- With `PASSWORD_MIN_LENGTH=12` and `PASSWORD_REQUIRED_CHARACTERS='["letter","digit"]'`, every form of `examples/user-accounts` setting a password says both rules before typing, `GET /password/policy` answers them, and a password without a digit is refused naming it. A computed `minLength` outside 8 to 64 stops the start.
+- With a bcrypt hasher and no pepper, a new password over 72 bytes is a 400 with `ERR_PASSWORD_TOO_LONG`; a token never issued is `linkInvalid` without a hash being made.
+- Inviting a registered address and creating a role twice are each a 409 whose text shows beneath the form; a user deleted in another tab is a 404; with a store down each API answers 503.
+- A stored role grants `notes.write` and `notes.old`, and `notes.old` leaves the policy: an administrator holding `notes.write` can save, unassign and delete it, and an actor lacking it is refused with `data.permissions` of `[notes.write]`. An assignment of a deleted role can be removed.
+- `SignUp` over a realm with `email` creates a username account, and answers `notAdmitted` with `admit: email != null`; `POST /sign-up` there still mails a link.
+- With `firstRun: {}`, `GET /setup` answers open, `POST /setup` without a token creates the administrator and the next answers `roleHeld`; a body holding `token` is a 400; the form shows no token field.
+- With `setup: { role }` alone there is no `/setup` route and no page, also after a boot step answered `identifierTaken`.
+- A token chosen by `!if` shows the field and is required exactly where the secret is set. A nullable secret written as `token` without `!if` is refused at check and at start.
+- `examples/user-accounts` starts with no settings and is set up without a token. With a public address and a mail server but no `SETUP_TOKEN` it stops with `ERR_SETUP_TOKEN_REQUIRED`.
+- With `setup.firstRun.token`, a boot step passing none stops the start with `ERR_INPUT_INVALID` at `/token` and writes no user.
+- `RoleDetail` with `role: !cel "params.role"` on `/roles/{name}`, and `UserDetail` with `subject: !cel "params.subject"` on `/people/{user}`, are `CEL_UNKNOWN_FIELD` at that field; with the key left out they are `SCHEMA_VIOLATION`; `role: !cel "params.name"` is clean; `RoleCreate` is clean on a page with no variable.
+- `RoleCreate` over an API without `roles` is refused at check, and at start in a library handed one. Creating a role a declared role already names is a 409 and stores nothing. A role with a 128-character name can be created, opened, changed and deleted.
+- After `DeleteUser`, no store lists the subject. Of two administrators, one deleted and the other giving the role away, `GET /setup` answers open, and setup with the second one's identifier and password makes the same subject administrator again.
+- `ChangePassword` with a null `sessionId` ends every session; with `''` it is `ERR_INPUT_INVALID` and the old password still works.
+- A user `ada` confirming an address signs in with the address and no longer with `ada`, and the form named `ada` beforehand.
+- `data.user.identifer`, misspelled over `AccountsUi.CurrentSession`, is refused at check.
+- `/email/change` with a wrong current password is a 400 `mismatch`, and with the budget spent a 429; neither mails anything. Without `currentPassword` it is a 400 at `/body/currentPassword`. With the right one, a taken and a free address answer alike.
+- An address-change link asked for before `ChangePassword`, `ResetPassword` or `SetUserPassword` is `linkInvalid` after it.
+- Confirming mails the previous address once when it was proven, naming no new address; a username or an unproven address is mailed nothing. Every session stays. With the transport failing, the change stands and one `error` record names `emailChanged`.
+- Two `CreateFirstAdministrator` calls started together with different identifiers leave one user and one assignment; the other answers `roleHeld`. When the first one fails, the second succeeds.
+- After `SetUserPassword`, a request with the user's old cookie is refused.
+- `tests/e2e/mcp-guides.yaml` still passes: the guide stays within its limit.
+- An administrator secret breaking the policy stops the first start; tightening the policy later stops none.
+- Emptying a name clears it; accepting an invitation without one uses the administrator's.
 - The disabled filter finds only disabled users, and only enabled ones. A `RoleManager` over thirty roles, one shadowed, lists 29.
-- An attempt that expired, one whose cookie is gone and one from a second tab each return to their own page with `?reason=attemptInvalid`; a `state` carrying `//evil.example` goes to `returnTo`.
-- In a realm with only a provider, ticking "Remember me" keeps somebody signed in across a browser restart, and leaving it does not.
-- An application listing one shipped language of the three modules and of `ui` has no `MESSAGE_TRANSLATION_MISSING` for it.
-- Forty successful sign-ins from one address under a budget of 30 all succeed; after thirty wrong ones the next is 429 with `Retry-After`, and a provider sign-in from there still works.
-- With no `SignInPages` on the same host, a provider user with a proven address gets the reset mail from the change-password page.
-- `scopes: [email]` still asks for `openid`.
-- An invitation whose mail fails is a visible error, and an immediate repeat mails a working link.
-- A provider user with a proven address sets a password by mail, then disconnects the provider.
+- An application listing one shipped language of the three modules, of `ui` and of `http-server` has no `MESSAGE_TRANSLATION_MISSING` for it.
+- Forty successful sign-ins from one address under a budget of 30 all succeed; after thirty wrong ones the next is 429 with `Retry-After`.
+- An invitation whose mail fails is a visible error and stays listed, and sending it again mails a working link.
 - An address given at sign-up whose link is never used leaves no user; a username holding `@` is refused.
-- A callback with a wrong state, nonce, audience or signature, one from another browser, and a replayed one each start no session. One arriving with an expired session cookie still signs in.
-- A provider start with no `Origin` is 400; an application on two hosts completes a sign-in on each.
-- A provider kind declared in a test module works in a realm with no change to `federation` or `accounts`.
+- Ticking "Remember me" keeps somebody signed in across a browser restart, and leaving it does not.
 - A disabled user's next request is refused, including one whose sign-in raced the disable.
 - A support role with `users.manage`, `roles.manage` and `roles.assign` cannot reset, disable or delete an owner, unassign or delete the owner's role, or empty it.
-- With the declared way, two replicas booting at once leave one administrator, and a second boot changes nothing. Setup is closed once a stored assignment of the role exists, in any listed store, and stays open beside a declared one. A crash between the user and the assignment, then a restart, leaves one administrator in a realm of either type. `role: admin` beside a listed role store is refused at check and at creation. A taken identifier with another password starts normally, warns and grants nothing. A policy with no assignment store is refused at check and at creation.
+- With the declared way, two replicas booting at once leave one administrator, and a second boot changes nothing. Setup is closed once a stored assignment of the role exists, in any listed store, and stays open beside a declared one. A crash between the user and the assignment, then a restart, leaves one administrator. `role: admin` beside a listed role store is refused at check and at creation. A taken identifier with another password starts normally, warns and grants nothing. A policy with no assignment store is refused at check and at creation.
+- `GET /-/effective-permissions` of both administration APIs answers every permission the caller holds, `[]` for a signed-in person without a role and for somebody nobody authenticated, and 401 behind a verifier without a credential.
+- Somebody with `users.read` and `users.manage` opens a person's page and sees no roles and no error; with `users.read` only, no button on the user and invitation screens; with `roles.read` only, roles without "Add role", "Remove", "New role" or "Delete role"; with `roles.assign` only, the form giving a role and no list. None of them causes a refused request by opening a screen.
 - `UserAdminApi` mounted without a verifier answers no user data; a policy missing one of its permissions is `VALUE_UNKNOWN` at `telo check` and at load.
-- `InviteUser` over a realm without `email` is `ACCOUNTS_CAPABILITY_MISSING` at check and its twin at creation; the same pair for a screen on its own.
+- `SendInvitation` over a realm without `email.invitations` is `ACCOUNTS_CAPABILITY_MISSING` at check and its twin at creation; the same pair for a screen on its own.
 - Forgot password and sign-up by email give the same status and body for a known and an unknown address, and neither waits for the mail.
-- One contract suite runs over memory, SQLite and Postgres for users and for external identities, and finds `Łukasz` by `łuk` on each.
+- One contract suite runs over memory, SQLite and Postgres for users, and one for invitations; the first finds `Łukasz` by `łuk`, `ΟΔΟΣ` by `οδοσ`, `Straße` by `strasse` and `İbrahim` by `ibrahim` on each, as a name and as an identifier; `straße` and `strasse` stay two users. A table written before this finds its users on the first search.
 - A declared role granting nothing is listed with its description; a stored role shadowed by a declared one is listed once.
 - Each operation that changes something writes exactly one `accounts.change`.
 - A user store with no generation is refused; a cursor from one search is refused on another.
+- Pressing Enter in the password box signs in, sends one request, and sends nothing while a form is invalid, a submission is pending or an input method is composing; in an `autosave` form it only saves.
 - A password manager offers to fill the sign-in form and to save a new password; a password is in no address, state store, log or trace.
 - No `accounts` operation names `http-server` or `ui`, and `authz-ui` names no user store.
 
@@ -491,7 +541,7 @@ The masked box is a new control, `PasswordInput`, of the current controls genera
 
 ### Everything wired
 
-Password, Google and a company OpenID provider; invitations; sign-up limited to one domain; branded mail; the first-run screen; user and role management.
+Password sign-in; invitations; sign-up limited to one domain; branded mail; the first-run screen; user and role management.
 
 ```yaml
 kind: Telo.Application
@@ -501,8 +551,6 @@ imports:
   Accounts: oci://ghcr.io/telorun/accounts@<version>
   AccountsUi: oci://ghcr.io/telorun/accounts-ui@<version>
   AuthzUi: oci://ghcr.io/telorun/authz-ui@<version>
-  Federation: oci://ghcr.io/telorun/federation@<version>
-  GoogleSignIn: oci://ghcr.io/telorun/google/sign-in@<version>
   Users: oci://ghcr.io/telorun/identity-sqlite@<version>
   Roles: oci://ghcr.io/telorun/authz-sqlite@<version>
   Authz: oci://ghcr.io/telorun/authz@<version>
@@ -518,14 +566,9 @@ imports:
   Ui: oci://ghcr.io/telorun/ui@<version>
   UiReact: oci://ghcr.io/telorun/ui-react@<version>
 variables:
-  googleClientId: { env: GOOGLE_CLIENT_ID, type: string }
-  companyIssuer: { env: COMPANY_ISSUER, type: string, format: uri }
-  companyClientId: { env: COMPANY_CLIENT_ID, type: string }
   smtpHost: { env: SMTP_HOST, type: string }
   dbFile: { env: DB_FILE, type: string, x-telo-type: { name: Telo.HostPath, entry: file }, default: notes.db }
 secrets:
-  googleSecret: { env: GOOGLE_CLIENT_SECRET, type: string }
-  companySecret: { env: COMPANY_CLIENT_SECRET, type: string }
   setupToken: { env: SETUP_TOKEN, type: string, minLength: 16 }
 ports: { http: { env: PORT, protocol: http, default: 8080 } }
 needs: { site: { kind: Telo.PublicUrl, parameters: { port: http, primary: true } } }
@@ -539,9 +582,9 @@ kind: Users.UserTable
 metadata: { name: userTable }
 table: users
 ---
-kind: Users.ExternalIdentityTable
-metadata: { name: identityTable }
-table: external_identities
+kind: Users.InvitationTable
+metadata: { name: invitationTable }
+table: invitations
 ---
 kind: Roles.AssignmentTable
 metadata: { name: assignmentTable }
@@ -554,7 +597,7 @@ table: roles
 kind: SQLite.Schema
 metadata: { name: schema }
 connection: !ref db
-tables: [!ref userTable, !ref identityTable, !ref assignmentTable, !ref roleTable]
+tables: [!ref userTable, !ref invitationTable, !ref assignmentTable, !ref roleTable]
 ---
 kind: KvStoreSql.Store
 metadata: { name: records }
@@ -587,35 +630,16 @@ passwords:
   hasher: { kind: Crypto.PasswordHash, algorithm: argon2id }
   budget: { kind: RateLimit.Budget, store: !ref counters, limit: 10, window: 15m }
   minLength: 12
-federation:
-  identities: { kind: Users.ExternalIdentityStore, connection: !ref db, schema: !ref schema, table: !ref identityTable }
-  providers:
-    google:
-      kind: GoogleSignIn.IdentityProvider
-      title: Google
-      logo: { svg: !cel "GoogleSignIn.logo()" }
-      clientId: !cel "variables.googleClientId"
-      clientSecret: !cel "secrets.googleSecret"
-      hostedDomain: acme.example
-    company:
-      kind: Federation.OpenIdProvider
-      title: Acme staff
-      logo: { svg: !include-text ./acme.svg }
-      issuer: !cel "variables.companyIssuer"
-      clientId: !cel "variables.companyClientId"
-      clientSecret: !cel "secrets.companySecret"
-      scopes: [openid, email, profile]
-      authorizationParams: { prompt: select_account }
-      emailVerified: !cel "has(claims.email_verified) && claims.email_verified == true"
-      admit: !cel "has(claims.department) && claims.department == 'support'"
 email:
   transport:
     kind: Mail.Smtp
     host: !cel "variables.smtpHost"
     port: 587
     from: accounts@acme.example
-  linkBaseUrl: !cel "trimSuffix(string(resources.site.url), '/') + '/sign-in'"
-  invitationExpiresIn: 7d
+  linkBaseUrl: !cel "trimSuffix(string(needs.site.url), '/') + '/sign-in'"
+  invitations:
+    store: { kind: Users.InvitationStore, connection: !ref db, schema: !ref schema, table: !ref invitationTable }
+    expiresIn: 7d
   linkExpiresIn: 30m
   composer:
     kind: Telo.Value
@@ -623,12 +647,12 @@ email:
     outputType: !ref Mail.Message
     value: !cel >-
       {'to': inputs.to,
-       'subject': inputs.purpose == 'invitation' ? 'You are invited to Notes' : 'Your Notes account',
-       'text': 'Open this link to continue: ' + inputs.link}
+       'subject': inputs.purpose == 'invitation' ? 'You are invited to Notes' : inputs.purpose == 'emailChanged' ? 'Your address was changed' : 'Your Notes account',
+       'text': inputs.purpose == 'emailChanged' ? 'Your Notes account now signs in with another address. If you did not change it, contact us.' : 'Open this link to continue: ' + inputs.link}
 signUp: { admit: !cel "email != null && email.endsWith('@acme.example')" }
 administration:
   policy: !ref policy
-  setup: { role: administrator, token: !cel "secrets.setupToken" }
+  setup: { role: administrator, firstRun: { token: !cel "secrets.setupToken" } }
 ---
 kind: Authz.Permissions
 metadata: { name: permissions }
@@ -689,6 +713,11 @@ api: !ref userApi
 basePath: /api/users
 roles: { api: !ref roleApi, basePath: /api/roles }
 ---
+kind: AccountsUi.InvitationManager
+metadata: { name: invitationManager }
+api: !ref userApi
+basePath: /api/users
+---
 kind: AuthzUi.RoleManager
 metadata: { name: roleManager }
 api: !ref roleApi
@@ -708,17 +737,7 @@ router:
         query:
           kind: Ui.Query
           url: /api/account/session
-          model:
-            kind: Telo.JsonSchema
-            schema:
-              type: object
-              required: [user, permissions]
-              properties:
-                user:
-                  anyOf:
-                    - { type: object, required: [identifier], properties: { identifier: { type: string } } }
-                    - { type: "null" }
-                permissions: { type: array, items: { type: string } }
+          model: !ref AccountsUi.CurrentSession
         content:
           - kind: Ui.Link
             text: Sign in
@@ -733,6 +752,10 @@ router:
             to: { kind: Ui.Navigate, href: { path: !ref userManager } }
             visible: !cel "'users.read' in data.permissions"
           - kind: Ui.Link
+            text: Invitations
+            to: { kind: Ui.Navigate, href: { path: !ref invitationManager } }
+            visible: !cel "'users.read' in data.permissions"
+          - kind: Ui.Link
             text: Roles
             to: { kind: Ui.Navigate, href: { path: !ref roleManager } }
             visible: !cel "'roles.read' in data.permissions"
@@ -742,6 +765,7 @@ router:
     - { path: /sign-in, router: !ref signInPages }
     - { path: /account, router: !ref accountPages }
     - { path: /admin/users, router: !ref userManager }
+    - { path: /admin/invitations, router: !ref invitationManager }
     - { path: /admin/roles, router: !ref roleManager }
 ---
 kind: Session.Verifier
@@ -768,12 +792,36 @@ mounts:
   - { path: /, mount: !ref app, authentication: { anonymous: allow } }
 ```
 
-The operator registers `https://<site>/api/account/providers/google/callback` in Google's console and sets the token once:
+The operator sets the token once:
 
 ```console
-$ export GOOGLE_CLIENT_ID=812.apps.googleusercontent.com GOOGLE_CLIENT_SECRET=GOCSPX-4f1 COMPANY_ISSUER=https://id.acme.example
-$ export COMPANY_CLIENT_ID=notes COMPANY_CLIENT_SECRET=9c2e SMTP_HOST=smtp.acme.example SETUP_TOKEN=5f0c9a7be1d24c38
+$ export SMTP_HOST=smtp.acme.example SETUP_TOKEN=5f0c9a7be1d24c38
 $ telo run .
+```
+
+A boot step calling `CreateFirstAdministrator` on this realm passes the same `token`:
+
+```yaml
+- name: firstAdministrator
+  invoke: { kind: Accounts.CreateFirstAdministrator, realm: !ref realm }
+  inputs: { identifier: ada@acme.example, password: !cel "secrets.adminPassword", token: !cel "secrets.setupToken" }
+```
+
+Without `token` the start stops:
+
+```console
+$ telo run .
+error ERR_INPUT_INVALID: Accounts.CreateFirstAdministrator: /token is required, because the realm 'realm' has `administration.setup.firstRun.token`.
+```
+
+An application placing the screen on a page of its own writes this page into its router:
+
+```yaml
+kind: Ui.Page
+metadata: { name: setupPage }
+path: /first-run
+title: First administrator
+children: [{ kind: AccountsUi.SetupForm, api: !ref accountApi, basePath: /api/account }]
 ```
 
 Opening `/sign-in/setup` asks for that token, an identifier and a password, and signs nobody in. Once the administrator exists, the page says setup is closed.
@@ -933,13 +981,13 @@ This realm has no `email`, so there is no invitation and no forgot-password page
 
 ```yaml
 - name: inviteBob
-  invoke: { kind: Accounts.InviteUser, realm: !ref realm }
+  invoke: { kind: Accounts.SendInvitation, realm: !ref realm }
   inputs: { email: bob@acme.example, by: { issuer: null, subject: ada } }
 ```
 
 ```console
 $ telo check .
-error RESOURCE_RULE_VIOLATED (ACCOUNTS_CAPABILITY_MISSING): Accounts.InviteUser needs `email` on the realm 'realm', which has none. Write the block, or create the user with Accounts.CreateUser.
+error RESOURCE_RULE_VIOLATED (ACCOUNTS_CAPABILITY_MISSING): Accounts.SendInvitation needs `email.invitations` on the realm 'realm', which has none. Write the block, or create the user with Accounts.CreateUser.
 ```
 
 So is a first administrator whose role nobody declared, with `role: admin` in `setup`:
@@ -947,6 +995,13 @@ So is a first administrator whose role nobody declared, with `role: admin` in `s
 ```console
 $ telo check .
 error RESOURCE_RULE_VIOLATED (ACCOUNTS_SETUP_ROLE_UNKNOWN): `administration.setup.role` names 'admin', which the manifest does not declare. Declared: administrator
+```
+
+Where the policy's `roles` declare no role at all, only a store:
+
+```console
+$ telo check .
+error RESOURCE_RULE_VIOLATED (ACCOUNTS_SETUP_ROLE_UNKNOWN): `administration.setup.role` names 'admin', which the manifest does not declare. The policy's `roles` declare no role: add an Authz.DeclaredRoles with 'admin'. A role kept in a store does not count.
 ```
 
 And one whose policy lists only `Authz.DeclaredAssignments`:
@@ -960,24 +1015,26 @@ When `ada` is already somebody else's name, the application starts and says so:
 
 ```console
 $ telo run .
-WARN accounts.setup.identifier_taken: 'administrator' was granted to nobody: the identifier given to CreateFirstAdministrator already belongs to a user. Give another one. realm=workshop
+WARN accounts.setup.identifier_taken: 'administrator' was granted to nobody: the identifier given to CreateFirstAdministrator already belongs to a user. Give another one. accounts.realm=workshop
 ```
 
-### Google only, with the screens laid out by the application
+### The screens laid out by the application
 
-No passwords: people are invited by address and come in through Google. The invitation is reworded, and the ready screens and the mails are also in Polish. The front page, the account page and the administration are laid out by the application; `SignInPages` serves the addresses mails link to.
+People are invited by address. The invitation is reworded, and the ready screens and the mails are also in Polish. The front page, the account page and the administration are laid out by the application; `SignInPages` serves the addresses mails link to.
 
 ```yaml
 kind: Telo.Application
 metadata: { name: Desk, version: 1.0.0 }
 lang: en
 translations:
-  catalogs: [!ref wording, !ref Accounts.polishTranslations, !ref AccountsUi.polishTranslations, !ref AuthzUi.polishTranslations, !ref Ui.polishTranslations]
+  catalogs: [!ref wording, !ref Accounts.polishTranslations, !ref AccountsUi.polishTranslations, !ref AuthzUi.polishTranslations, !ref Ui.polishTranslations, !ref Http.polishTranslations]
 imports:
   Accounts: oci://ghcr.io/telorun/accounts@<version>
   AccountsUi: oci://ghcr.io/telorun/accounts-ui@<version>
   AuthzUi: oci://ghcr.io/telorun/authz-ui@<version>
-  GoogleSignIn: oci://ghcr.io/telorun/google/sign-in@<version>
+  Crypto: oci://ghcr.io/telorun/crypto@<version>
+  RateLimit: oci://ghcr.io/telorun/rate-limit@<version>
+  CacheMemory: oci://ghcr.io/telorun/cache-memory@<version>
   Users: oci://ghcr.io/telorun/identity-sqlite@<version>
   Roles: oci://ghcr.io/telorun/authz-sqlite@<version>
   Authz: oci://ghcr.io/telorun/authz@<version>
@@ -990,19 +1047,18 @@ imports:
   Ui: oci://ghcr.io/telorun/ui@<version>
   UiReact: oci://ghcr.io/telorun/ui-react@<version>
 variables:
-  googleClientId: { env: GOOGLE_CLIENT_ID, type: string }
   firstAdministrator: { env: FIRST_ADMINISTRATOR, type: string, format: email }
   smtpHost: { env: SMTP_HOST, type: string }
   dbFile: { env: DB_FILE, type: string, x-telo-type: { name: Telo.HostPath, entry: file }, default: desk.db }
 secrets:
-  googleSecret: { env: GOOGLE_CLIENT_SECRET, type: string }
+  adminPassword: { env: ADMIN_PASSWORD, type: string, minLength: 15 }
 ports: { http: { env: PORT, protocol: http, default: 8080 } }
 needs: { site: { kind: Telo.PublicUrl, parameters: { port: http, primary: true } } }
 targets:
   - !ref schema
   - name: firstAdministrator
     invoke: { kind: Accounts.CreateFirstAdministrator, realm: !ref realm }
-    inputs: { identifier: !cel "variables.firstAdministrator", password: null }
+    inputs: { identifier: !cel "variables.firstAdministrator", password: !cel "secrets.adminPassword" }
   - !ref server
 ---
 kind: Accounts.Translations
@@ -1010,7 +1066,7 @@ metadata: { name: wording }
 lang: en
 messages:
   invitationSubject: Join us on Desk
-  invitationText: "Sign in with your work Google account to start: {$link}"
+  invitationText: "Choose a password to start: {$link}"
 ---
 kind: SQLite.Connection
 metadata: { name: db }
@@ -1020,9 +1076,9 @@ kind: Users.UserTable
 metadata: { name: userTable }
 table: users
 ---
-kind: Users.ExternalIdentityTable
-metadata: { name: identityTable }
-table: external_identities
+kind: Users.InvitationTable
+metadata: { name: invitationTable }
+table: invitations
 ---
 kind: Roles.AssignmentTable
 metadata: { name: assignmentTable }
@@ -1035,7 +1091,7 @@ table: roles
 kind: SQLite.Schema
 metadata: { name: schema }
 connection: !ref db
-tables: [!ref userTable, !ref identityTable, !ref assignmentTable, !ref roleTable]
+tables: [!ref userTable, !ref invitationTable, !ref assignmentTable, !ref roleTable]
 ---
 kind: KvStoreSql.Store
 metadata: { name: records }
@@ -1085,18 +1141,13 @@ name: desk
 users: { kind: Users.UserStore, connection: !ref db, schema: !ref schema, table: !ref userTable }
 sessions: !ref sessions
 store: !ref records
-federation:
-  identities: { kind: Users.ExternalIdentityStore, connection: !ref db, schema: !ref schema, table: !ref identityTable }
-  providers:
-    google:
-      kind: GoogleSignIn.IdentityProvider
-      title: Google
-      logo: { svg: !cel "GoogleSignIn.logo()" }
-      clientId: !cel "variables.googleClientId"
-      clientSecret: !cel "secrets.googleSecret"
+passwords:
+  hasher: { kind: Crypto.PasswordHash, algorithm: argon2id }
+  budget: { kind: RateLimit.Budget, store: { kind: CacheMemory.Store }, limit: 10, window: 15m }
 email:
   transport: { kind: Mail.Smtp, host: !cel "variables.smtpHost", port: 587, from: desk@acme.example }
-  linkBaseUrl: !cel "trimSuffix(string(resources.site.url), '/') + '/welcome'"
+  linkBaseUrl: !cel "trimSuffix(string(needs.site.url), '/') + '/welcome'"
+  invitations: { store: { kind: Users.InvitationStore, connection: !ref db, schema: !ref schema, table: !ref invitationTable } }
 administration:
   policy: !ref policy
   setup: { role: administrator }
@@ -1122,26 +1173,32 @@ metadata: { name: userPage }
 path: /users/{subject}
 title: Person
 children:
-  - { kind: AccountsUi.UserDetail, api: !ref userApi, basePath: /api/users }
-  - { kind: AuthzUi.SubjectRoles, api: !ref roleApi, basePath: /api/roles }
+  - { kind: AccountsUi.UserDetail, api: !ref userApi, basePath: /api/users, subject: !cel "params.subject" }
+  - { kind: AuthzUi.SubjectRoles, api: !ref roleApi, basePath: /api/roles, subject: !cel "params.subject" }
 ---
 kind: Ui.Page
 metadata: { name: newUserPage }
 path: /new-user
-title: Invite somebody
+title: New person
 children: [{ kind: AccountsUi.UserCreate, api: !ref userApi, basePath: /api/users }]
+---
+kind: Ui.Page
+metadata: { name: invitePage }
+path: /invite
+title: Invite somebody
+children: [{ kind: AccountsUi.InvitationCreate, api: !ref userApi, basePath: /api/users }]
 ---
 kind: Ui.Page
 metadata: { name: rolePage }
 path: /roles/{role}
 title: Role
-children: [{ kind: AuthzUi.RoleForm, api: !ref roleApi, basePath: /api/roles }]
+children: [{ kind: AuthzUi.RoleDetail, api: !ref roleApi, basePath: /api/roles, role: !cel "params.role" }]
 ---
 kind: Ui.Page
 metadata: { name: newRolePage }
 path: /new-role
 title: New role
-children: [{ kind: AuthzUi.RoleForm, api: !ref roleApi, basePath: /api/roles }]
+children: [{ kind: AuthzUi.RoleCreate, api: !ref roleApi, basePath: /api/roles }]
 ---
 kind: UiReact.App
 metadata: { name: app }
@@ -1153,13 +1210,20 @@ router:
     - kind: Ui.Page
       path: /
       title: Desk
-      children: [{ kind: AccountsUi.SignInForm, api: !ref accountApi, basePath: /api/account }]
+      children:
+        - { kind: AccountsUi.SignInForm, api: !ref accountApi, basePath: /api/account }
+        - { kind: Ui.Link, text: "Forgot your password?", to: { kind: Ui.Navigate, href: { path: !ref forgotPage } } }
+    - kind: Ui.Page
+      metadata: { name: forgotPage }
+      path: /forgot
+      title: "Forgot your password?"
+      children: [{ kind: AccountsUi.ForgotPasswordForm, api: !ref accountApi, basePath: /api/account }]
     - kind: Ui.Page
       path: /account
       title: Your account
       children:
         - { kind: AccountsUi.Profile, api: !ref accountApi, basePath: /api/account }
-        - { kind: AccountsUi.ConnectedProviders, api: !ref accountApi, basePath: /api/account }
+        - { kind: AccountsUi.ChangePasswordForm, api: !ref accountApi, basePath: /api/account }
         - { kind: AccountsUi.SessionList, api: !ref accountApi, basePath: /api/account }
     - kind: Ui.Page
       path: /users
@@ -1168,8 +1232,16 @@ router:
         - kind: AccountsUi.UserList
           api: !ref userApi
           basePath: /api/users
-          create: { label: Invite, to: { kind: Ui.OpenPage, page: !ref newUserPage, surface: { kind: Ui.Drawer, side: end } } }
+          create: { label: Add, to: { kind: Ui.OpenPage, page: !ref newUserPage, surface: { kind: Ui.Drawer, side: end } } }
           press: { label: Open, to: { kind: Ui.Navigate, href: { path: !ref userPage, pathParams: { subject: !cel "row.subject" } } } }
+    - kind: Ui.Page
+      path: /invitations
+      title: Invited
+      children:
+        - kind: AccountsUi.InvitationList
+          api: !ref userApi
+          basePath: /api/users
+          create: { label: Invite, to: { kind: Ui.OpenPage, page: !ref invitePage, surface: { kind: Ui.Drawer, side: end } } }
     - kind: Ui.Page
       path: /roles
       title: Roles
@@ -1181,6 +1253,7 @@ router:
           press: { label: Open, to: { kind: Ui.Navigate, href: { path: !ref rolePage, pathParams: { role: !cel "row.name" } } } }
     - !ref userPage
     - !ref newUserPage
+    - !ref invitePage
     - !ref rolePage
     - !ref newRolePage
   mounts:
@@ -1210,11 +1283,11 @@ mounts:
   - { path: /, mount: !ref app, authentication: { anonymous: allow } }
 ```
 
-`ForgotPasswordForm` and `SetupForm` are placed the same way in a realm that has their blocks. Placing `{ kind: AccountsUi.ForgotPasswordForm, api: !ref accountApi, basePath: /api/account }` here is refused:
+Placing `{ kind: AccountsUi.ForgotPasswordForm, api: !ref accountApi, basePath: /api/account }` in the Workshop above, whose realm has no `email`, is refused:
 
 ```console
 $ telo check .
-error RESOURCE_RULE_VIOLATED (ACCOUNTS_UI_CAPABILITY_MISSING): AccountsUi.ForgotPasswordForm needs `passwords` on the realm of its `api`, which has none.
+error RESOURCE_RULE_VIOLATED (ACCOUNTS_UI_CAPABILITY_MISSING): AccountsUi.ForgotPasswordForm needs `email` on the realm of its `api`, which has none.
 ```
 
 ### Accounts from steps of your own
@@ -1227,7 +1300,7 @@ metadata: { name: TemporaryStaff, version: 1.0.0 }
 imports: { Accounts: "oci://ghcr.io/telorun/accounts@<version>", Authz: "oci://ghcr.io/telorun/authz@<version>" }
 resources:
   realm: { kind: Accounts.Realm, description: The accounts the staff are kept in. }
-exports: { resources: [invite, addToKiosk, endTerm, forget] }
+exports: { resources: [invite, addToKiosk, newPassword, signOut, endTerm, forget] }
 ---
 kind: Telo.JsonSchema
 metadata: { name: StaffMember }
@@ -1236,7 +1309,7 @@ schema:
   required: [subject, by]
   properties: { subject: { type: string }, by: !ref Authz.Actor }
 ---
-kind: Accounts.InviteUser
+kind: Accounts.SendInvitation
 metadata: { name: invite }
 realm: !ref realm
 ---
@@ -1253,6 +1326,28 @@ steps:
     invoke: { kind: Accounts.CreateUser, realm: !ref realm }
     inputs: { identifier: !cel "inputs.username", password: !cel "inputs.password", by: !cel "inputs.by" }
 outputs: { subject: !cel "steps.created.result.subject" }
+---
+kind: Telo.Sequence
+metadata: { name: newPassword }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [subject, password, by]
+    properties: { subject: { type: string }, password: { type: string, x-telo-sensitive: true }, by: !ref Authz.Actor }
+steps:
+  - name: changed
+    invoke: { kind: Accounts.SetUserPassword, realm: !ref realm }
+    inputs: { subject: !cel "inputs.subject", password: !cel "inputs.password", by: !cel "inputs.by" }
+---
+# For a lost phone: the password stays.
+kind: Telo.Sequence
+metadata: { name: signOut }
+inputType: !ref StaffMember
+steps:
+  - name: ended
+    invoke: { kind: Accounts.EndUserSessions, realm: !ref realm }
+    inputs: { subject: !cel "inputs.subject", by: !cel "inputs.by" }
 ---
 # The sessions end with the account; no step of its own is needed.
 kind: Telo.Sequence
@@ -1272,36 +1367,46 @@ steps:
     inputs: { subject: !cel "inputs.subject", by: !cel "inputs.by" }
 ```
 
-`SetUserPassword` and `EndUserSessions` are called the same way. An actor ending their own term is refused with `ERR_ACCOUNTS_SELF_LOCKOUT`, and one naming a user who holds more than they do with `ERR_ACCOUNTS_PERMISSION_NOT_HELD`; neither writes anything. Handed a realm without `email`, the application stops at start:
+An actor ending their own term is refused with `ERR_ACCOUNTS_SELF_LOCKOUT`, and one naming a user who holds more than they do with `ERR_ACCOUNTS_PERMISSION_NOT_HELD`; neither writes anything. Handed a realm without `email.invitations`, the application stops at start:
 
 ```console
 $ telo run .
-error ERR_ACCOUNTS_CAPABILITY_MISSING: Accounts.InviteUser 'invite' needs `email` on the realm 'realm', which has none.
+error ERR_ACCOUNTS_CAPABILITY_MISSING: Accounts.SendInvitation 'invite' needs `email.invitations` on the realm 'realm', which has none.
 ```
 
 Every change leaves one record:
 
 ```json
-{ "level": "info", "event_name": "accounts.change", "realm": "desk", "operation": "updateUser", "subject": "usr_7hD2mQ9xLkE4rN1vB6sYtZ", "actor.issuer": null, "actor.subject": "usr_4kQ1zS0mYpT8bW2nX7cVdL" }
+{ "time": "2027-01-04T09:12:00.000000000Z", "level": "INFO", "severity": 9, "msg": "Account changed", "event_name": "accounts.change", "attributes": { "accounts.realm": "desk", "accounts.operation": "updateUser", "accounts.subject": "usr_7hD2mQ9xLkE4rN1vB6sYtZ", "accounts.actor.issuer": null, "accounts.actor.subject": "usr_4kQ1zS0mYpT8bW2nX7cVdL" } }
 ```
 
-### Signing in from a mobile application
+### A mobile application
 
-The same realm behind routes of the application's own, answering a token instead of a cookie. An expected refusal is an answer, so the route picks a status by its `reason`:
+The sign-in, sign-up and credential flows behind routes of the application's own, answering a token instead of a cookie. An expected refusal is an answer, so a route picks a status by its `reason`, and its router maps the codes, as `telo check` asks of every router. The realm handed in has `email` with `invitations`, `signUp` and `administration`:
 
 ```yaml
 kind: Telo.Library
-metadata: { name: MobileSignIn, version: 1.0.0 }
-imports: { Accounts: "oci://ghcr.io/telorun/accounts@<version>", Http: "oci://ghcr.io/telorun/http-server@<version>" }
+metadata: { name: MobileAccounts, version: 1.0.0 }
+imports:
+  Accounts: oci://ghcr.io/telorun/accounts@<version>
+  Http: oci://ghcr.io/telorun/http-server@<version>
+  Session: oci://ghcr.io/telorun/session@<version>
 resources:
   realm: { kind: Accounts.Realm, description: The accounts people sign in to. }
+  sessions: { kind: Session.Sessions, description: The sessions of that realm. }
 exports: { resources: [routes] }
 ---
 kind: Http.Api
 metadata: { name: routes }
 catches:
-  - when: !cel "error.code == 'ERR_INPUT_INVALID'"
+  - when: !cel "error.code in ['ERR_INPUT_INVALID', 'ERR_PASSWORD_TOO_LONG']"
     status: 400
+    content: { application/problem+json: {} }
+  - when: !cel "error.code in ['ERR_IDENTITY_STORE_UNAVAILABLE', 'ERR_SESSION_STORE_UNAVAILABLE', 'ERR_SESSION_CONTENDED', 'ERR_ONE_TIME_STORE_UNAVAILABLE', 'ERR_ONE_TIME_CONTENDED']"
+    status: 503
+    content: { application/problem+json: {} }
+  - when: !cel "error.code in ['ERR_IDENTITY_STORE_INCONSISTENT', 'ERR_SESSION_STORE_INCONSISTENT', 'ERR_CRYPTO_UNSUPPORTED_HASH']"
+    status: 500
     content: { application/problem+json: {} }
 routes:
   - request:
@@ -1328,9 +1433,105 @@ routes:
     handler: { kind: Accounts.RequestPasswordReset, realm: !ref realm }
     inputs: { email: !cel "request.body.email", lang: !cel "request.lang" }
     returns: [{ status: 202 }]
+  - request:
+      path: /sign-up
+      method: POST
+      schema:
+        body: { type: object, required: [username, password], properties: { username: { type: string }, password: { type: string } } }
+    handler: { kind: Accounts.SignUp, realm: !ref realm }
+    inputs: { username: !cel "request.body.username", password: !cel "request.body.password", address: !cel "request.ip" }
+    returns:
+      - { status: 200, when: !cel "result.signedIn", content: { application/json: { body: { token: !cel "result.token" } } } }
+      - { status: 400, content: { application/json: { body: { reason: !cel "result.?reason.orValue('')" } } } }
+  - request:
+      path: /sign-up/request
+      method: POST
+      schema:
+        body: { type: object, required: [email], properties: { email: { type: string } } }
+    handler: { kind: Accounts.RequestSignUp, realm: !ref realm }
+    inputs: { email: !cel "request.body.email", lang: !cel "request.lang" }
+    returns:
+      - { status: 202, when: !cel "result.accepted" }
+      - { status: 400, content: { application/json: { body: { reason: !cel "result.?reason.orValue('')" } } } }
+  - request:
+      path: /sign-up/complete
+      method: POST
+      schema:
+        body: { type: object, required: [token, password], properties: { token: { type: string }, password: { type: string }, name: { type: string } } }
+    handler: { kind: Accounts.CompleteSignUp, realm: !ref realm }
+    inputs: { token: !cel "request.body.token", password: !cel "request.body.password", name: !cel "request.body.?name.orValue(null)", address: !cel "request.ip" }
+    returns:
+      - { status: 200, when: !cel "result.signedIn", content: { application/json: { body: { token: !cel "result.token" } } } }
+      - { status: 400, content: { application/json: { body: { reason: !cel "result.?reason.orValue('')" } } } }
+  - request:
+      path: /invitation/accept
+      method: POST
+      schema:
+        body: { type: object, required: [token, password], properties: { token: { type: string }, password: { type: string }, name: { type: string } } }
+    handler: { kind: Accounts.AcceptInvitation, realm: !ref realm }
+    inputs: { token: !cel "request.body.token", password: !cel "request.body.password", name: !cel "request.body.?name.orValue(null)", address: !cel "request.ip" }
+    returns:
+      - { status: 200, when: !cel "result.signedIn", content: { application/json: { body: { token: !cel "result.token" } } } }
+      - { status: 400, content: { application/json: { body: { reason: !cel "result.?reason.orValue('')" } } } }
+  - request:
+      path: /password/reset
+      method: POST
+      schema:
+        body: { type: object, required: [token, password], properties: { token: { type: string }, password: { type: string } } }
+    handler: { kind: Accounts.ResetPassword, realm: !ref realm }
+    inputs: { token: !cel "request.body.token", password: !cel "request.body.password" }
+    returns:
+      - { status: 204, when: !cel "result.reset" }
+      - { status: 400, content: { application/json: { body: { reason: !cel "result.?reason.orValue('')" } } } }
+  - request:
+      path: /password/change
+      method: POST
+      schema:
+        body: { type: object, required: [current, next], properties: { current: { type: string }, next: { type: string } } }
+    authentication:
+      verifiers:
+        - verifier: !ref sessionVerifier
+          from: !ref fromBearer
+    handler: { kind: Accounts.ChangePassword, realm: !ref realm }
+    inputs: { subject: !cel "request.principal == null ? '' : request.principal.subject", sessionId: !cel "request.principal == null ? null : request.principal.sessionId", currentPassword: !cel "request.body.current", newPassword: !cel "request.body.next" }
+    returns:
+      - { status: 204, when: !cel "result.changed" }
+      - { status: 400, content: { application/json: { body: { reason: !cel "result.?reason.orValue('')" } } } }
+  - request:
+      path: /email/change
+      method: POST
+      schema:
+        body: { type: object, required: [email, current], properties: { email: { type: string }, current: { type: string } } }
+    authentication:
+      verifiers:
+        - verifier: !ref sessionVerifier
+          from: !ref fromBearer
+    handler: { kind: Accounts.RequestEmailChange, realm: !ref realm }
+    inputs: { subject: !cel "request.principal == null ? '' : request.principal.subject", email: !cel "request.body.email", currentPassword: !cel "request.body.current", lang: !cel "request.lang" }
+    returns:
+      - { status: 202, when: !cel "result.accepted" }
+      - { status: 400, content: { application/json: { body: { reason: !cel "result.?reason.orValue('')" } } } }
+  - request:
+      path: /email/confirm
+      method: POST
+      schema:
+        body: { type: object, required: [token], properties: { token: { type: string } } }
+    handler: { kind: Accounts.ConfirmEmail, realm: !ref realm }
+    inputs: { token: !cel "request.body.token" }
+    returns:
+      - { status: 204, when: !cel "result.confirmed" }
+      - { status: 400, content: { application/json: { body: { reason: !cel "result.?reason.orValue('')" } } } }
+---
+kind: Session.Verifier
+metadata: { name: sessionVerifier }
+sessions: !ref sessions
+---
+kind: Http.FromAuthorization
+metadata: { name: fromBearer }
+schemes: [Bearer]
 ```
 
-The other operations a person uses are called the same way, with the inputs of the [operations table](#operations).
+A router nothing mounts yet types `request.principal` as nullable, so its reads are guarded. `/sign-up` creates a username account although the realm has `email`; an owner who wants proven addresses only writes `signUp: { admit: !cel "email != null" }`, and it answers `{ "reason": "notAdmitted" }`. A person's own user is `Identity.GetUser` and `Identity.UpdateUser` over the store the realm names; their sessions are `Session.List`, and signing out is `Session.End`.
 
 ### Roles for people another system signs in
 
@@ -1415,7 +1616,7 @@ router:
       path: /people/{subject}
       title: Person
       children:
-        - { kind: AuthzUi.SubjectRoles, api: !ref roleApi, basePath: /api/roles, issuer: https://login.partner.example }
+        - { kind: AuthzUi.SubjectRoles, api: !ref roleApi, basePath: /api/roles, subject: !cel "params.subject", issuer: https://login.partner.example }
   mounts:
     - { path: /roles, router: { kind: AuthzUi.RoleManager, api: !ref roleApi, basePath: /api/roles } }
 ---
@@ -1435,7 +1636,7 @@ mounts:
 
 ### On the wire
 
-Signing in, and a wrong password:
+Every problem body also carries `"type": "about:blank"`, left out below. Signing in, and a wrong password:
 
 ```http
 POST /api/account/sign-in
@@ -1444,7 +1645,7 @@ Content-Type: application/json
 { "identifier": "ada@acme.example", "password": "correct horse battery", "persistent": true }
 
 HTTP/1.1 204 No Content
-Set-Cookie: __Host-session=…; Path=/; Secure; HttpOnly; SameSite=Lax; Expires=…
+Set-Cookie: __Host-session=k3VbN8qYxT0rLw5ZsJd1uHfM7cPgAe92; Path=/; Secure; HttpOnly; SameSite=Lax; Expires=Fri, 05 Mar 2027 09:12:00 GMT
 ```
 
 ```http
@@ -1468,31 +1669,131 @@ Content-Type: application/problem+json
 { "status": 400, "title": "Bad Request", "code": "ERR_INPUT_INVALID", "data": { "issues": [{ "pointer": "/body/password", "keyword": "minLength", "params": { "limit": 12 } }] } }
 ```
 
-Beginning a Google sign-in, and coming back as somebody whose address belongs to a user with an unproven address and a password:
+The thirty-first failed attempt from one address within ten minutes:
 
 ```http
-POST /api/account/providers/google/start
-Origin: https://notes.example
-Referer: https://notes.example/sign-in
-Content-Type: application/json
+HTTP/1.1 429 Too Many Requests
+Content-Type: application/problem+json
+Retry-After: 412
 
-{ "persistent": true }
+{ "status": 429, "title": "Too Many Requests", "detail": "Too many attempts. Try again later.", "data": { "reason": "throttled" } }
+```
+
+Who is signed in, and the answer for nobody:
+
+```http
+GET /api/account/session
 
 HTTP/1.1 200 OK
-Set-Cookie: __Host-sign-in-attempt=…; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=600
+Content-Type: application/json
 
-{ "url": "https://accounts.google.com/o/oauth2/v2/auth?client_id=…&redirect_uri=https%3A%2F%2Fnotes.example%2Fapi%2Faccount%2Fproviders%2Fgoogle%2Fcallback&state=…&nonce=…&code_challenge=…" }
+{ "user": { "subject": "usr_4kQ1zS0mYpT8bW2nX7cVdL", "identifier": "ada@acme.example", "name": "Ada", "claims": {}, "emailVerifiedAt": "2027-01-04T09:12:00Z", "disabledAt": null, "hasPassword": true, "createdAt": "2027-01-04T09:10:00Z", "updatedAt": "2027-01-04T09:12:00Z" }, "permissions": ["users.manage", "users.read"] }
 ```
 
 ```http
-GET /api/account/providers/google/callback?code=…&state=…
-Cookie: __Host-sign-in-attempt=…
+HTTP/1.1 200 OK
+Content-Type: application/json
 
-HTTP/1.1 302 Found
-Location: /sign-in?reason=signInRequired
+{ "user": null, "permissions": [] }
 ```
 
-That person signs in with the password and presses Connect on the account page, which posts to `/api/account/providers/google/connect`; the same callback then links the account and returns to `/account`.
+The roles, one declared and one stored:
+
+```http
+GET /api/roles
+
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{ "rows": [{ "name": "administrator", "description": null, "permissions": ["users.read", "users.manage", "roles.read", "roles.manage", "roles.assign"], "editable": false }, { "name": "support", "description": "Helps people sign in", "permissions": ["users.read", "users.manage"], "editable": true }], "total": 2, "next": null }
+```
+
+What the role screens read: the permissions to choose from, the roles this caller may assign, and one person's roles:
+
+```http
+GET /api/roles/-/permissions
+
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{ "choices": [{ "name": "users.read", "description": null }, { "name": "users.manage", "description": null }], "next": null }
+```
+
+```http
+GET /api/roles/-/assignable?search=sup
+
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{ "choices": [{ "name": "support", "description": "Helps people sign in" }], "next": null }
+```
+
+```http
+GET /api/roles/-/assignments?subject=usr_7hD2mQ9xLkE4rN1vB6sYtZ
+
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{ "assignments": [{ "issuer": null, "subject": "usr_7hD2mQ9xLkE4rN1vB6sYtZ", "role": "support", "createdAt": "2027-01-04T09:20:00Z", "createdBy": { "issuer": null, "subject": "usr_4kQ1zS0mYpT8bW2nX7cVdL" } }], "next": null }
+```
+
+What a support person may do, which the screens read first:
+
+```http
+GET /api/roles/-/effective-permissions
+
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{ "permissions": ["users.manage", "users.read"] }
+```
+
+Whether the first administrator is still to be created:
+
+```http
+GET /api/account/setup
+
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{ "open": true }
+```
+
+Inviting an address that is registered already:
+
+```http
+POST /api/users/invitations
+Content-Type: application/json
+
+{ "email": "ada@acme.example" }
+
+HTTP/1.1 409 Conflict
+Content-Type: application/problem+json
+
+{ "status": 409, "title": "Conflict", "detail": "Somebody already signs in with this name or address.", "code": "ERR_IDENTITY_IDENTIFIER_EXISTS" }
+```
+
+Listing who has not accepted yet:
+
+```http
+GET /api/users/invitations?expired=false&limit=25
+
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{ "rows": [{ "id": "inv_2mQ9xLkE4rN1vB6sYtZ7hD", "email": "bob@acme.example", "name": "Bob", "invitedBy": { "issuer": null, "subject": "usr_4kQ1zS0mYpT8bW2nX7cVdL" }, "createdAt": "2027-01-04T09:10:00Z", "sentAt": "2027-01-04T09:10:00Z", "expiresAt": "2027-01-11T09:10:00Z", "expired": false }], "total": 1, "next": null }
+```
+
+An administrator deleting themselves:
+
+```http
+DELETE /api/users/usr_4kQ1zS0mYpT8bW2nX7cVdL
+
+HTTP/1.1 403 Forbidden
+Content-Type: application/problem+json
+
+{ "status": 403, "title": "Forbidden", "detail": "You cannot disable or delete your own account.", "code": "ERR_ACCOUNTS_SELF_LOCKOUT" }
+```
 
 A support role resetting the owner's password:
 
@@ -1521,7 +1822,7 @@ Content-Type: application/json
 
 ### Searching users and taking a role away
 
-After. `ListUsers` finds the person by part of the name, their provider accounts are listed, and the role is removed on behalf of an actor:
+After. `ListUsers` finds the person by part of the name, and the role is removed on behalf of an actor:
 
 ```yaml
 kind: Telo.Application
@@ -1534,7 +1835,7 @@ imports:
   SQLite: oci://ghcr.io/telorun/sqlite@<version>
 variables:
   dbFile: { env: DB_FILE, type: string, x-telo-type: { name: Telo.HostPath, entry: file } }
-  search: { arg: { position: 0 }, type: string }
+  search: { env: SEARCH, arg: { position: 0 }, type: string }
   actor: { env: ACTOR, type: string }
 targets: [!ref schema, !ref offboard]
 ---
@@ -1546,10 +1847,6 @@ kind: Users.UserTable
 metadata: { name: userTable }
 table: users
 ---
-kind: Users.ExternalIdentityTable
-metadata: { name: identityTable }
-table: external_identities
----
 kind: Roles.AssignmentTable
 metadata: { name: assignmentTable }
 table: role_assignments
@@ -1557,7 +1854,7 @@ table: role_assignments
 kind: SQLite.Schema
 metadata: { name: schema }
 connection: !ref db
-tables: [!ref userTable, !ref identityTable, !ref assignmentTable]
+tables: [!ref userTable, !ref assignmentTable]
 ---
 kind: Roles.AssignmentStore
 metadata: { name: assignments }
@@ -1577,11 +1874,6 @@ steps:
     if: !cel "steps.found.result.total != 1"
     then:
       - { name: ambiguous, throw: { code: USER_AMBIGUOUS, message: Name exactly one user. } }
-  - name: providers
-    invoke:
-      kind: Users.ListExternalIdentities
-      store: { kind: Users.ExternalIdentityStore, connection: !ref db, schema: !ref schema, table: !ref identityTable }
-    inputs: { subject: !cel "steps.found.result.users[0].subject" }
   - name: removed
     invoke:
       kind: Roles.Unassign
@@ -1598,7 +1890,7 @@ steps:
       by: { issuer: null, subject: !cel "variables.actor" }
   - name: report
     invoke: { kind: Console.WriteLine }
-    inputs: { output: !interpolate "removed ${{ steps.removed.result.unassigned }}, ${{ size(steps.providers.result.identities) }} provider account(s)" }
+    inputs: { output: !interpolate "removed ${{ steps.removed.result.unassigned }}" }
 ```
 
 Before, there was no search, and the removal asked for neither a policy nor an actor:
@@ -1614,6 +1906,13 @@ Run by somebody who does not hold `notes.write`, it now writes nothing:
 ```console
 $ ACTOR=usr_9bT2 DB_FILE=notes.db telo run . ada
 error ERR_AUTHZ_PERMISSION_NOT_HELD: usr_9bT2 does not hold a permission of the role 'editor': notes.write
+```
+
+With `assignments: []` in that policy, the removal would be judged by a policy that never reads the store:
+
+```console
+$ telo check .
+error RESOURCE_RULE_VIOLATED (AUTHZ_STORE_OUTSIDE_POLICY): names a 'store' that is not one of the 'assignments' of its 'policy', so the write would be bounded against a policy that never reads it. List the store in the policy.
 ```
 
 Changing and deleting a stored role, after:
@@ -1644,110 +1943,44 @@ policy: !ref policy
 
 `remove` is called with `{ name: owner, by: { issuer: null, subject: usr_9bT2 } }`; before, it took no `policy` and only `{ name: owner }`. `empty` is called with `{ name: owner, permissions: [], by: … }` as before. Both now refuse a caller who lacks a permission `owner` grants with `ERR_AUTHZ_PERMISSION_NOT_HELD`; before, both went through. `assignable` takes `{ by }` and answers `{ roles }`, the declared and stored roles that caller may assign.
 
-### Asking a provider who somebody is, without accounts
+### Changing a user without the flows
 
-An application keeping no users can still ask a provider:
-
-```yaml
-kind: Telo.Application
-metadata: { name: WhoAmI, version: 1.0.0 }
-lang: en
-imports:
-  Federation: oci://ghcr.io/telorun/federation@<version>
-  KvStoreMemory: oci://ghcr.io/telorun/kv-store-memory@<version>
-  Http: oci://ghcr.io/telorun/http-server@<version>
-  HttpDispatch: oci://ghcr.io/telorun/http-dispatch@<version>
-variables:
-  issuer: { env: ISSUER, type: string, format: uri }
-  clientId: { env: CLIENT_ID, type: string }
-secrets:
-  clientSecret: { env: CLIENT_SECRET, type: string }
-ports: { http: { env: PORT, protocol: http, default: 8080 } }
-needs: { site: { kind: Telo.PublicUrl, parameters: { port: http, primary: true } } }
-targets: [!ref server]
----
-kind: Federation.OpenIdProvider
-metadata: { name: provider }
-title: Acme
-issuer: !cel "variables.issuer"
-clientId: !cel "variables.clientId"
-clientSecret: !cel "secrets.clientSecret"
----
-kind: Federation.SignInAttempts
-metadata: { name: attempts }
-store: { kind: KvStoreMemory.Store }
-name: who-am-i
----
-kind: Http.Api
-metadata: { name: api }
-routes:
-  - request: { path: /, method: GET }
-    handler: { kind: Federation.StartSignIn, provider: !ref provider, attempts: !ref attempts }
-    inputs: { redirectUri: !cel "trimSuffix(string(resources.site.url), '/') + '/callback'" }
-    returns:
-      - status: 302
-        headers: { Location: !cel "result.url" }
-        cookies: [{ cookie: { kind: HttpDispatch.HostCookie, name: attempt }, value: !cel "result.holder", maxAge: 600s }]
-  - request:
-      path: /callback
-      method: GET
-      schema:
-        query:
-          type: object
-          properties: { code: { type: string }, state: { type: string }, error: { type: string }, iss: { type: string } }
-    handler: { kind: Federation.CompleteSignIn, provider: !ref provider, attempts: !ref attempts }
-    inputs:
-      state: !cel "request.query.?state.orValue('')"
-      code: !cel "'code' in request.query ? request.query.code : null"
-      error: !cel "'error' in request.query ? request.query.error : null"
-      iss: !cel "'iss' in request.query ? request.query.iss : null"
-      holder: !cel "'__Host-attempt' in request.cookies ? request.cookies['__Host-attempt'] : ''"
-    returns:
-      - status: 200
-        when: !cel "result.identified"
-        content: { application/json: { body: { subject: !cel "result.identity.subject", name: !cel "result.identity.name" } } }
-      - status: 400
-        content: { application/json: { body: { reason: !cel "result.reason" } } }
----
-kind: Http.Server
-metadata: { name: server }
-listen: { port: !cel "ports.http" }
-mounts: [{ path: /, mount: !ref api }]
-```
-
-`reason` is `attemptInvalid`, `denied`, `tokenInvalid` or `notAdmitted`.
-
-### Linking a provider account yourself
-
-An application moving from another system knows which provider account belongs to whom. `linked` is false when the account already belongs to somebody, whom `identity` names:
+`Identity.UpdateUser` for an application that keeps users and wires no realm:
 
 ```yaml
 kind: Telo.Library
-metadata: { name: IdentityImport, version: 1.0.0 }
+metadata: { name: Directory, version: 1.0.0 }
 imports: { Identity: "oci://ghcr.io/telorun/identity@<version>" }
-exports: { resources: [link, unlink, linked] }
+resources:
+  users: { kind: Identity.UserStore, description: The stored users. }
+exports: { resources: [update] }
 ---
-kind: Identity.MemoryExternalIdentityStore
-metadata: { name: identities }
----
-kind: Identity.LinkExternalIdentity
-metadata: { name: link }
-store: !ref identities
----
-kind: Identity.UnlinkExternalIdentity
-metadata: { name: unlink }
-store: !ref identities
----
-kind: Identity.ListExternalIdentities
-metadata: { name: linked }
-store: !ref identities
+kind: Identity.UpdateUser
+metadata: { name: update }
+store: !ref users
 ```
 
-`link` takes `{ subject, issuer, externalSubject }`, `unlink` takes `{ issuer, externalSubject }`, and `linked` takes `{ subject }`. The memory store suits tests; an engine module provides the durable one.
+| `UpdateUser` called with | Before | After |
+|---|---|---|
+| `{ subject, name: null }` | refused, no such input | the name is cleared |
+| `{ subject, identifier: bob@acme.example }` | renamed | renamed, and `emailVerifiedAt` becomes null |
+| `{ subject, identifier: bob@acme.example, emailVerifiedAt: "2027-01-04T09:12:00Z" }` | refused, no such input | renamed, and the new address counts as proven |
+| `{ subject, claims: null }` | unchanged | unchanged |
+
+An application importing people whose addresses another system proved creates them with both new inputs; before, `CreateUser` refused either:
+
+```yaml
+- name: imported
+  invoke:
+    kind: Identity.CreateUser
+    store: !ref users
+    hasher: { kind: Crypto.PasswordHash, algorithm: argon2id }
+  inputs: { identifier: bob@acme.example, name: Bob, emailVerifiedAt: !cel "timestamp('2027-01-04T09:12:00Z')" }
+```
 
 ### A password in a form of your own
 
-Before, `format: password` changed nothing and the token was shown as typed. After, it is masked, and `autocomplete` lets the browser's password manager fill it:
+Before, `format: password` changed nothing and the password was shown as typed. After, it is masked, and `autocomplete` lets the browser's password manager fill it:
 
 ```yaml
 kind: Telo.Application
@@ -1806,6 +2039,36 @@ mounts:
   - { path: /, mount: !ref app }
 ```
 
+### A theme drawing its own password box
+
+A theme that replaces the control and styles the button beside it:
+
+```yaml
+kind: Telo.Library
+metadata: { name: AcmeTheme, version: 1.0.0 }
+imports: { UiReact: "oci://ghcr.io/telorun/ui-react@<version>" }
+exports:
+  resources: [theme]
+  browser:
+    - specifier: "@acme/controls"
+      path: ./browser/controls.js
+      source: ./nodejs/src/controls.tsx
+      abi: ui_react_controls-7
+      external: [react, react/jsx-runtime, react-dom]
+      exports: [PasswordInput]
+---
+kind: UiReact.Theme
+metadata: { name: theme }
+stylesheets: [!module-path ./theme.css]
+controls: [{ kind: UiReact.Controls, entry: "@acme/controls", implements: [PasswordInput] }]
+```
+
+```css
+[data-telo-part="field-reveal"] { color: var(--telo-color-accent); }
+```
+
+`PasswordInput` takes what `TextInput` takes, without `type`, and `revealed`: true while the text is shown. The renderer owns the button and its words, so a set draws only the box. A theme that implements no `PasswordInput` gets the built-in one.
+
 ### A user store from another publisher
 
 A store written against the earlier contract stops at start, before any user is read:
@@ -1813,30 +2076,4 @@ A store written against the earlier contract stops at start, before any user is 
 ```console
 $ telo run .
 error ERR_IDENTITY_STORE_ABI_UNSUPPORTED: the user store 'users' answers no contract generation; this version of identity needs 'user_store-1'. Update the module providing AcmeUsers.UserStore.
-```
-
-### Calling a Google API (connectors repository)
-
-Before:
-
-```yaml
-imports:
-  SignIn: { source: "oci://ghcr.io/telorun/google/sign-in@<version>", needs: { site: !ref site } }
----
-kind: SignIn.BrowserSignIn
-metadata: { name: signIn }
-source: !ref tokens
-returnTo: /me
-```
-
-After, the same routes under the name of what they do:
-
-```yaml
-imports:
-  GoogleConsent: { source: "oci://ghcr.io/telorun/google/consent@<version>", needs: { site: !ref site } }
----
-kind: GoogleConsent.BrowserConsent
-metadata: { name: consent }
-source: !ref tokens
-returnTo: /me
 ```

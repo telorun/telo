@@ -1,0 +1,11 @@
+kind: Telo.Application
+metadata: { name: IdentityInvitationStoreNext, version: 1.0.0 }
+imports: { Identity: ../.., AcmeUsers: ./store-generations }
+targets: [{ name: read, invoke: !ref reader }]
+---
+kind: AcmeUsers.NextInvitations
+metadata: { name: invitations }
+---
+kind: AcmeUsers.InvitationReader
+metadata: { name: reader }
+store: !ref invitations

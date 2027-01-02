@@ -8,7 +8,7 @@ import type { Controls } from "../../contract/ui-react-controls.js";
 import { Checkbox, OptionGroup, Slider, Switch } from "./choice.js";
 import { Combobox } from "./combobox.js";
 import { DateRangeInput } from "./date-range-input.js";
-import { DateInput, DateTimeInput, NumberInput, TextArea, TextInput, TimeInput } from "./entry.js";
+import { DateInput, DateTimeInput, NumberInput, PasswordInput, TextArea, TextInput, TimeInput } from "./entry.js";
 import { FileInput } from "./file-input.js";
 import { Icon } from "./icon.js";
 import { Listbox } from "./listbox.js";
@@ -24,6 +24,7 @@ import { Tooltip } from "./tooltip.js";
 
 export const BUILT_IN_CONTROLS: Controls = {
   TextInput,
+  PasswordInput,
   NumberInput,
   TextArea,
   DateInput,

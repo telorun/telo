@@ -8,16 +8,17 @@ metadata:
   description: >-
     Where an application's users come from and how their passwords are checked.
     Users are written in the manifest or kept in a store that signs people up,
-    lists them, renames them, disables them and changes or removes their
-    password. One verifier checks a user name and password against them in order
+    searches and lists them, renames them, disables them and changes or removes
+    their password. One verifier checks a user name and password against them in order
     without the plaintext password entering the application, upgrades weak hashes
-    and gives an unknown user the cost of a wrong password.
+    and gives an unknown user the cost of a wrong password. Invited addresses are
+    kept apart from users until accepted.
 requires: { telo: ">=0.151.0" }
 imports: { Auth: ../auth, Crypto: ../crypto }
 exports:
-  kinds: [UserLookup, UserStore, DeclaredUsers, MemoryUserStore, PasswordVerifier, CreateUser, GetUser, ListUsers, UpdateUser, SetPassword, DeleteUser]
+  kinds: [UserLookup, UserStore, DeclaredUsers, MemoryUserStore, InvitationStore, MemoryInvitationStore, PasswordVerifier, CreateUser, GetUser, ListUsers, UpdateUser, SetPassword, DeleteUser]
   resources: [User]
-  # The lookup and store contract a backend implements; a store is recognised by
+  # The lookup and store contracts a backend implements; a store is recognised by
   # its methods, never by having imported this.
   code:
     - specifier: "@telorun/identity"
@@ -30,16 +31,19 @@ kind: Telo.JsonSchema
 metadata:
   name: User
   description: >-
-    A stored user as it is reported: its subject, normalized identifier, claims,
-    when it was disabled, whether it has a password, and when it was created and
-    last changed. The password hash is never reported.
+    A stored user as it is reported: its subject, normalized identifier, name, when
+    the identifier was proven, claims, when it was disabled, whether it has a
+    password, and when it was created and last changed. The password hash is never
+    reported.
 schema:
   type: object
   additionalProperties: false
-  required: [subject, identifier, claims, disabledAt, hasPassword, createdAt, updatedAt]
+  required: [subject, identifier, name, emailVerifiedAt, claims, disabledAt, hasPassword, createdAt, updatedAt]
   properties:
     subject: { description: "The user's stable identifier, `usr_` and 22 characters; never reused.", type: string }
     identifier: { description: The identifier in normal form., type: string }
+    name: { description: The person's name; null when they have none., type: [string, "null"] }
+    emailVerifiedAt: { description: When the identifier was proven to be the user's; null while it was not., anyOf: [{ x-telo-type: Telo.Timestamp }, { type: "null" }] }
     claims: { type: object, additionalProperties: true }
     disabledAt: { description: When the user was disabled; null while it is not., anyOf: [{ x-telo-type: Telo.Timestamp }, { type: "null" }] }
     hasPassword: { description: Whether the user has a password hash., type: boolean }
@@ -62,7 +66,7 @@ metadata:
     Users kept in a store that can also be created, read, listed, changed and
     deleted at run time, with the password hash set, removed or replaced only
     while it is still the one that was verified. Answers lookups like any user
-    lookup.
+    lookup, and states the generation of this contract it implements.
 extends: Self.UserLookup
 ---
 kind: Telo.Definition
@@ -123,6 +127,26 @@ extends: Self.UserStore
 controllers: [pkg:telo/local/js?path=./nodejs/identity.mjs&local_path=./nodejs/src/index.ts#MemoryUserStoreController]
 schema: { type: object, additionalProperties: false }
 ---
+kind: Telo.Abstract
+metadata:
+  name: InvitationStore
+  description: >-
+    People invited by address who have no account yet, kept until they accept or the
+    invitation is dropped: saved, found, searched and deleted at run time, each set of
+    accounts apart from every other. States the generation of this contract it implements.
+extends: Telo.Provider
+---
+kind: Telo.Definition
+metadata:
+  name: MemoryInvitationStore
+  description: >-
+    Pending invitations kept in memory. They live in one running process and are lost
+    at exit, and each replica holds its own, so it fits development, tests and
+    single-instance applications.
+extends: Self.InvitationStore
+controllers: [pkg:telo/local/js?path=./nodejs/identity.mjs&local_path=./nodejs/src/index.ts#MemoryInvitationStoreController]
+schema: { type: object, additionalProperties: false }
+---
 kind: Telo.Definition
 metadata:
   name: PasswordVerifier
@@ -160,17 +184,31 @@ kind: Telo.Definition
 metadata:
   name: CreateUser
   description: >-
-    Creates a stored user from an identifier, an optional password and optional
-    claims, minting its subject. The identifier is stored in normal form. Refuses
-    an identifier the store already holds; a refused call writes nothing. Returns
-    the user, never its hash.
+    Creates a stored user from an identifier and an optional password, name, claims
+    and proof of the identifier, minting its subject. Refuses an identifier the
+    store already holds; a refused call writes nothing. Returns the user, never its
+    hash.
 extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/identity.mjs&local_path=./nodejs/src/index.ts#CreateUserController]
 throws:
   codes:
+    ERR_IDENTITY_STORE_ABI_UNSUPPORTED:
+      retryable: false
+      description: >-
+        The user store implements another generation of the store contract than this
+        module reads, or states none. Terminal: the module providing it needs a
+        version matching this one.
+      data:
+        type: object
+        additionalProperties: false
+        required: [abi, supported]
+        properties:
+          abi: { type: [string, "null"], description: "The generation the store answered; null when it answers none." }
+          supported: { type: array, items: { type: string }, description: The generations this module reads. }
     ERR_IDENTITY_IDENTIFIER_EXISTS: { description: "The store already holds that identifier, after normalizing it. Nothing changed." }
     ERR_IDENTITY_STORE_UNAVAILABLE: { description: "The store could not be read or written; the failure is the cause." }
     ERR_IDENTITY_STORE_INCONSISTENT: { retryable: false, description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
+    ERR_PASSWORD_TOO_LONG: { description: "The password is longer than the hasher takes. Nothing changed." }
 schema:
   type: object
   additionalProperties: false
@@ -193,6 +231,8 @@ inputType:
         properties:
           identifier: { description: "The identifier as typed; stored in normal form. At least one character that is not white space, no control or format character, 256 characters at most.", type: string, pattern: "^[^\\p{Cc}\\p{Cf}]*[^\\p{Cc}\\p{Cf}\\p{Z}][^\\p{Cc}\\p{Cf}]*$", maxLength: 256 }
           password: { description: The password; the user has none when omitted or null., type: [string, "null"], minLength: 1, x-telo-sensitive: true }
+          name: { description: "The person's name; none when omitted, null or blank.", type: [string, "null"], pattern: "^[^\\p{Cc}]*$", maxLength: 256 }
+          emailVerifiedAt: { description: When the identifier was proven to be the user's; not proven when omitted or null., anyOf: [{ x-telo-type: Telo.Timestamp }, { type: "null" }] }
           claims: { description: Claims carried on the principal; none when omitted., type: [object, "null"], additionalProperties: true }
 outputType:
   kind: Telo.JsonSchema
@@ -209,6 +249,19 @@ extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/identity.mjs&local_path=./nodejs/src/index.ts#GetUserController]
 throws:
   codes:
+    ERR_IDENTITY_STORE_ABI_UNSUPPORTED:
+      retryable: false
+      description: >-
+        The user store implements another generation of the store contract than this
+        module reads, or states none. Terminal: the module providing it needs a
+        version matching this one.
+      data:
+        type: object
+        additionalProperties: false
+        required: [abi, supported]
+        properties:
+          abi: { type: [string, "null"], description: "The generation the store answered; null when it answers none." }
+          supported: { type: array, items: { type: string }, description: The generations this module reads. }
     ERR_IDENTITY_USER_NOT_FOUND: { description: "The store holds no user with that subject. Nothing changed." }
     ERR_IDENTITY_STORE_UNAVAILABLE: { description: "The store could not be read or written; the failure is the cause." }
     ERR_IDENTITY_STORE_INCONSISTENT: { retryable: false, description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
@@ -238,13 +291,27 @@ kind: Telo.Definition
 metadata:
   name: ListUsers
   description: >-
-    Lists the stored users in identifier order, one page at a time with an opaque
-    cursor and a bounded default page size, without their password hashes.
+    Searches, filters and sorts the stored users and answers one page with the
+    number that match, without password hashes. A cursor continues only the
+    listing it came from.
 extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/identity.mjs&local_path=./nodejs/src/index.ts#ListUsersController]
 throws:
   codes:
-    ERR_IDENTITY_CURSOR_INVALID: { description: "The cursor was not returned by a listing of this store's users, or the store can no longer read it." }
+    ERR_IDENTITY_STORE_ABI_UNSUPPORTED:
+      retryable: false
+      description: >-
+        The user store implements another generation of the store contract than this
+        module reads, or states none. Terminal: the module providing it needs a
+        version matching this one.
+      data:
+        type: object
+        additionalProperties: false
+        required: [abi, supported]
+        properties:
+          abi: { type: [string, "null"], description: "The generation the store answered; null when it answers none." }
+          supported: { type: array, items: { type: string }, description: The generations this module reads. }
+    ERR_IDENTITY_CURSOR_INVALID: { description: "The cursor was not returned by a listing of this store's users with the same search, filter and sort, or the store can no longer read it." }
     ERR_IDENTITY_STORE_UNAVAILABLE: { description: "The store could not be read or written; the failure is the cause." }
     ERR_IDENTITY_STORE_INCONSISTENT: { retryable: false, description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
 schema:
@@ -264,28 +331,51 @@ inputType:
         properties:
           limit: { description: "How many users at most, 1 to 1000; 100 when omitted.", type: [integer, "null"], minimum: 1, maximum: 1000 }
           cursor: { description: The `next` of the previous page; null or omitted for the first., type: [string, "null"] }
+          search: { description: "Keeps users whose identifier or name contains this text, ignoring case in every alphabet: two texts match when they read the same in capital letters, with `İ` counting as `I`. Accents count. All users when omitted, null or blank.", type: [string, "null"], pattern: "^[^\\p{Cc}]*$", maxLength: 256 }
+          disabled: { description: "True lists only disabled users, false only enabled ones; both when omitted or null.", type: [boolean, "null"] }
+          sort:
+            description: "The order; by identifier, ascending, when omitted or null. Users without a name come last in either direction."
+            type: [object, "null"]
+            additionalProperties: false
+            required: [by]
+            properties:
+              by: { type: string, enum: [identifier, name, createdAt] }
+              direction: { type: string, enum: [ascending, descending], default: ascending }
 outputType:
   kind: Telo.JsonSchema
   schema:
         type: object
         additionalProperties: false
-        required: [users, next]
+        required: [users, total, next]
         properties:
           users: { type: array, items: !ref User }
+          total: { description: How many users match the search and filter, on every page., type: integer, minimum: 0 }
           next: { description: The cursor of the next page; null when no more users exist., type: [string, "null"] }
 ---
 kind: Telo.Definition
 metadata:
   name: UpdateUser
   description: >-
-    Changes a stored user: an omitted or null member is unchanged, the claims are
-    replaced whole and disabling sets the time once. A rename takes the normal form
-    and keeps the subject. Ends nothing already issued: sessions, API keys and tokens
-    stay valid; only future password logins are affected.
+    Changes a stored user: omitted members are unchanged, a null or blank name and a
+    null proof clear them, and a new identifier without a proof clears the old one.
+    Ends nothing already issued: sessions, API keys and tokens stay valid.
 extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/identity.mjs&local_path=./nodejs/src/index.ts#UpdateUserController]
 throws:
   codes:
+    ERR_IDENTITY_STORE_ABI_UNSUPPORTED:
+      retryable: false
+      description: >-
+        The user store implements another generation of the store contract than this
+        module reads, or states none. Terminal: the module providing it needs a
+        version matching this one.
+      data:
+        type: object
+        additionalProperties: false
+        required: [abi, supported]
+        properties:
+          abi: { type: [string, "null"], description: "The generation the store answered; null when it answers none." }
+          supported: { type: array, items: { type: string }, description: The generations this module reads. }
     ERR_IDENTITY_USER_NOT_FOUND: { description: "The store holds no user with that subject. Nothing changed." }
     ERR_IDENTITY_IDENTIFIER_EXISTS: { description: "The store already holds that identifier, after normalizing it. Nothing changed." }
     ERR_IDENTITY_STORE_UNAVAILABLE: { description: "The store could not be read or written; the failure is the cause." }
@@ -308,7 +398,9 @@ inputType:
         properties:
           subject: { description: "The user's subject, as a stored user reports it.", type: string, minLength: 1 }
           identifier: { description: A new identifier as typed; stored in normal form., type: [string, "null"], pattern: "^[^\\p{Cc}\\p{Cf}]*[^\\p{Cc}\\p{Cf}\\p{Z}][^\\p{Cc}\\p{Cf}]*$", maxLength: 256 }
-          claims: { description: "The claims, replacing the current ones whole.", type: [object, "null"], additionalProperties: true }
+          name: { description: "The person's name; null or blank clears it, omitted leaves it.", type: [string, "null"], pattern: "^[^\\p{Cc}]*$", maxLength: 256 }
+          emailVerifiedAt: { description: "When the identifier was proven; null clears it. Omitted, it stays unless the identifier changes, which clears it.", anyOf: [{ x-telo-type: Telo.Timestamp }, { type: "null" }] }
+          claims: { description: "The claims, replacing the current ones whole; null leaves them.", type: [object, "null"], additionalProperties: true }
           disabled: { description: "True disables the user, false enables it.", type: [boolean, "null"] }
 outputType:
   kind: Telo.JsonSchema
@@ -327,9 +419,23 @@ extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/identity.mjs&local_path=./nodejs/src/index.ts#SetPasswordController]
 throws:
   codes:
+    ERR_IDENTITY_STORE_ABI_UNSUPPORTED:
+      retryable: false
+      description: >-
+        The user store implements another generation of the store contract than this
+        module reads, or states none. Terminal: the module providing it needs a
+        version matching this one.
+      data:
+        type: object
+        additionalProperties: false
+        required: [abi, supported]
+        properties:
+          abi: { type: [string, "null"], description: "The generation the store answered; null when it answers none." }
+          supported: { type: array, items: { type: string }, description: The generations this module reads. }
     ERR_IDENTITY_USER_NOT_FOUND: { description: "The store holds no user with that subject. Nothing changed." }
     ERR_IDENTITY_STORE_UNAVAILABLE: { description: "The store could not be read or written; the failure is the cause." }
     ERR_IDENTITY_STORE_INCONSISTENT: { retryable: false, description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
+    ERR_PASSWORD_TOO_LONG: { description: "The password is longer than the hasher takes. Nothing changed." }
 schema:
   type: object
   additionalProperties: false
@@ -368,6 +474,19 @@ extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/identity.mjs&local_path=./nodejs/src/index.ts#DeleteUserController]
 throws:
   codes:
+    ERR_IDENTITY_STORE_ABI_UNSUPPORTED:
+      retryable: false
+      description: >-
+        The user store implements another generation of the store contract than this
+        module reads, or states none. Terminal: the module providing it needs a
+        version matching this one.
+      data:
+        type: object
+        additionalProperties: false
+        required: [abi, supported]
+        properties:
+          abi: { type: [string, "null"], description: "The generation the store answered; null when it answers none." }
+          supported: { type: array, items: { type: string }, description: The generations this module reads. }
     ERR_IDENTITY_STORE_UNAVAILABLE: { description: "The store could not be read or written; the failure is the cause." }
     ERR_IDENTITY_STORE_INCONSISTENT: { retryable: false, description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
 schema:

@@ -1,0 +1,4 @@
+units:
+  modules/http-server: Added
+body: The server's refusal texts ship translated into 14 languages, listed as
+  `Http.germanTranslations` and the rest in `translations.catalogs`.

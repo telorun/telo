@@ -37,4 +37,11 @@ dataType:
 
 A handler issues with `invoke: { kind: OneTime.Issue, tokens: !ref resetLinks }` and reads the outcome with `result.?token.orValue('')` and `result.?retryAfter.orValue(1)`.
 
+## For module authors
+
+`@telorun/one-time` is a code export: a controller of a library that imports this module writes `import { LinkSet } from "@telorun/one-time"` and keeps link sets of its own.
+
+- `LinkSet` is the set behind `OneTime.Links`: `new LinkSet(store, settings, bytes, describe, clock)`, where `settings` is `{ name, expiresInMs, reissueMs, dataTyped }`. Return `set.init(ctx)` from the resource's `init()`, which claims the name on the store, then call `issue`, `redeemLink` and `revoke`. Each answers what the matching operation does.
+- `GuardedStore` wraps a `KvStore` and raises its failures as `ERR_ONE_TIME_STORE_UNAVAILABLE`, for records a flow keeps beside its links.
+
 Docs: [token sets](./docs/token-sets.md) · [operations](./docs/operations.md) · [hiding whether an account exists](./docs/hiding-accounts.md)

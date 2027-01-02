@@ -50,6 +50,71 @@
       }
     ]
   },
+  "PasswordInput": {
+    "props": { "size": "md", "id": "control", "part": "input", "value": "", "revealed": false, "invalid": false, "required": false, "disabled": false },
+    "vectors": [
+      {
+        "name": "masks what is typed, reports it, and forwards its name, its description and its conditions",
+        "props": { "label": "Password", "describedBy": "hint", "invalid": true, "required": true },
+        "steps": [
+          { "fill": { "id": "control" }, "value": "correct horse" },
+          { "expect": { "intents": [["onChange", "correct horse"]], "attributes": [{ "of": { "id": "control" }, "name": "type", "value": "password" }, { "of": { "id": "control" }, "name": "autocomplete", "value": "off" }] } }
+        ]
+      },
+      {
+        "name": "shows the text while revealed, keeping it, and masks it again",
+        "props": { "value": "correct horse" },
+        "steps": [
+          { "props": { "revealed": true } },
+          { "expect": { "attributes": [{ "of": { "id": "control" }, "name": "type", "value": "text" }, { "of": { "id": "control" }, "name": "spellcheck", "value": "false" }] } },
+          { "props": { "revealed": false } },
+          { "expect": { "attributes": [{ "of": { "id": "control" }, "name": "type", "value": "password" }] } }
+        ]
+      },
+      {
+        "name": "says what autofill it takes, revealed or not",
+        "props": { "autocomplete": "new-password" },
+        "steps": [
+          { "expect": { "attributes": [{ "of": { "id": "control" }, "name": "autocomplete", "value": "new-password" }] } },
+          { "props": { "revealed": true } },
+          { "expect": { "attributes": [{ "of": { "id": "control" }, "name": "autocomplete", "value": "new-password" }] } }
+        ]
+      },
+      {
+        "name": "means the text on Enter and on leaving it, where the renderer listens for that",
+        "props": { "part": "filter-input" },
+        "steps": [
+          { "focus": { "id": "control" } },
+          { "fill": { "id": "control" }, "value": "plan" },
+          { "expect": { "intents": [["onChange", "plan"]], "present": [{ "part": "filter-input" }] } },
+          { "key": "Enter", "on": { "id": "control" } },
+          { "expect": { "intents": [["onCommit"]] } },
+          { "blur": { "id": "control" } },
+          { "expect": { "intents": [["onCommit"]] } }
+        ]
+      },
+      {
+        "name": "is disabled where the renderer says so",
+        "props": { "disabled": true },
+        "steps": [{ "expect": { "present": [{ "part": "input" }] } }]
+      },
+      {
+        "name": "carries its size, at each of the five steps, on its root part",
+        "steps": [
+          { "props": { "size": "xs" } },
+          { "expect": { "attributes": [{ "of": { "part": "input" }, "name": "data-size", "value": "xs" }] } },
+          { "props": { "size": "sm" } },
+          { "expect": { "attributes": [{ "of": { "part": "input" }, "name": "data-size", "value": "sm" }] } },
+          { "props": { "size": "md" } },
+          { "expect": { "attributes": [{ "of": { "part": "input" }, "name": "data-size", "value": "md" }] } },
+          { "props": { "size": "lg" } },
+          { "expect": { "attributes": [{ "of": { "part": "input" }, "name": "data-size", "value": "lg" }] } },
+          { "props": { "size": "xl" } },
+          { "expect": { "attributes": [{ "of": { "part": "input" }, "name": "data-size", "value": "xl" }] } }
+        ]
+      }
+    ]
+  },
   "NumberInput": {
     "props": { "size": "md", "id": "control", "part": "input", "integer": false, "value": "", "invalid": false, "required": false, "disabled": false },
     "vectors": [
@@ -1375,6 +1440,14 @@
     },
     "vectors": [
       {
+        "name": "chooses among options with a hint",
+        "props": { "options": [{ "key": "a", "label": "A", "hint": "The first" }, { "key": "b", "label": "B", "hint": "The second" }, { "key": "c", "label": "C" }] },
+        "steps": [
+          { "click": { "part": "option", "index": 1 } },
+          { "expect": { "intents": [["onChange", ["b"]]], "attributes": [{ "of": { "part": "option", "index": 1 }, "name": "data-state", "value": "on" }] } }
+        ]
+      },
+      {
         "name": "chooses any number, each on and off on its own",
         "steps": [
           { "click": { "part": "option", "text": "B" } },
@@ -1433,6 +1506,14 @@
       "disabled": false
     },
     "vectors": [
+      {
+        "name": "chooses among options with a hint, its trigger reading the label alone",
+        "props": { "open": true, "options": [{ "key": "open", "label": "Open", "hint": "Waiting to be taken" }, { "key": "done", "label": "Done", "hint": "Nothing left to do" }] },
+        "steps": [
+          { "click": { "part": "select-item", "index": 2 } },
+          { "expect": { "intents": [["onChange", "done"], ["onOpenChange", false, "close"]], "text": [{ "of": { "id": "control" }, "value": "Done" }] } }
+        ]
+      },
       {
         "name": "asks to open from the keyboard, and draws its list outside the application",
         "props": { "size": "md", "describedBy": "hint", "invalid": true },
@@ -1534,6 +1615,14 @@
       "disabled": false
     },
     "vectors": [
+      {
+        "name": "chooses among options with a hint, its trigger reading the labels alone",
+        "props": { "open": true, "options": [{ "key": "open", "label": "Open", "hint": "Waiting to be taken" }, { "key": "done", "label": "Done", "hint": "Nothing left to do" }] },
+        "steps": [
+          { "click": { "part": "select-item", "index": 1 } },
+          { "expect": { "intents": [["onChange", ["done"]]], "text": [{ "of": { "id": "control" }, "value": "Done" }] } }
+        ]
+      },
       {
         "name": "asks to open from the keyboard, and draws its list outside the application",
         "steps": [

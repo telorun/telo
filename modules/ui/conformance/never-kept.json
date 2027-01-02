@@ -1,5 +1,5 @@
 {
-  "description": "Whether a record keeps a property in an address or a state store: never for a `writeOnly` property, a file or a list of files. Held by `Ui.neverKept` and its TS twin.",
+  "description": "Whether a record keeps a property in an address or a state store: never for a `writeOnly` property, a password (`format: password` on it, a union branch or its items), a file or a list of files. Held by `Ui.neverKept` and its TS twin.",
   "rows": [
     {
       "name": "a string",
@@ -104,6 +104,48 @@
     {
       "name": "a boolean schema",
       "property": true,
+      "neverKept": false
+    },
+    {
+      "name": "a password",
+      "property": {
+        "type": "string",
+        "format": "password"
+      },
+      "neverKept": true
+    },
+    {
+      "name": "a nullable password written as a union",
+      "property": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "password"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "neverKept": true
+    },
+    {
+      "name": "a list of passwords",
+      "property": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "format": "password"
+        }
+      },
+      "neverKept": true
+    },
+    {
+      "name": "a string of another format",
+      "property": {
+        "type": "string",
+        "format": "email"
+      },
       "neverKept": false
     }
   ]

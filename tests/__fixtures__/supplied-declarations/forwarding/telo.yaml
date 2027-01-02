@@ -1,0 +1,8 @@
+# Hands on the API it is handed.
+kind: Telo.Library
+metadata: { name: Forwarding, version: 1.0.0, description: Test fixture forwarding a supplied API. }
+imports:
+  Acme: ../acme
+  Screens: { source: ../screens, resources: { api: !ref api } }
+resources: { api: { kind: Acme.Api } }
+exports: { resources: [Screens.pages] }

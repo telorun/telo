@@ -1,0 +1,10 @@
+# A ready router over an API its importer supplies.
+kind: Telo.Library
+metadata: { name: Screens, version: 1.0.0, description: Test fixture router over a supplied API. }
+imports: { Acme: ../acme }
+resources: { api: { kind: Acme.Api } }
+exports: { resources: [pages] }
+---
+kind: Acme.Router
+metadata: { name: pages }
+api: !ref api

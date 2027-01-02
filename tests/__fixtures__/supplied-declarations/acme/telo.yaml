@@ -1,0 +1,183 @@
+# A realm, an API over it, and routers whose optional pages are chosen by what
+# the realm declares.
+kind: Telo.Library
+metadata: { name: Acme, version: 1.0.0, description: Test fixture for template choices read past supplied resources. }
+exports: { kinds: [Realm, Api, View, Page, Router, RealmRouter, ModeRouter, TokenRouter, Screen, ScreenRouter, ScreenList, HouseRouter] }
+files: ["nodejs/*.mjs"]
+---
+kind: Telo.Definition
+metadata: { name: Realm }
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./nodejs/acme.mjs#held]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    mode: { type: string, x-telo-eval: compile }
+    email:
+      type: object
+      additionalProperties: false
+      properties: { from: { type: string, x-telo-eval: compile } }
+    setup:
+      type: object
+      additionalProperties: false
+      properties: { token: { type: string, x-telo-eval: compile } }
+---
+kind: Telo.Definition
+metadata: { name: Api }
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./nodejs/acme.mjs#held]
+schema:
+  type: object
+  additionalProperties: false
+  required: [realm]
+  properties:
+    realm: { x-telo-ref: { kind: Self.Realm, use: dependency } }
+    roles: { type: object, additionalProperties: { type: string } }
+---
+kind: Telo.Definition
+metadata: { name: View }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/acme.mjs#view]
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: Page }
+extends: Telo.Task
+controllers: [pkg:telo/local/js?path=./nodejs/acme.mjs#page]
+schema:
+  type: object
+  additionalProperties: false
+  required: [title, view]
+  properties:
+    title: { type: string, x-telo-eval: compile }
+    view: { x-telo-ref: { kind: Self.View, use: call } }
+---
+kind: Telo.Definition
+metadata: { name: Router }
+extends: Telo.Task
+schema:
+  type: object
+  additionalProperties: false
+  required: [api]
+  properties: { api: { x-telo-ref: { kind: Self.Api, use: schema } } }
+resources:
+  - { kind: Self.View, metadata: { name: view } }
+targets:
+  - { kind: Self.Page, title: sign-in, view: !ref view }
+  - !if
+    if: !cel "has(self.api.realm.email)"
+    then: { kind: Self.Page, title: forgot-password, view: !ref view }
+  - !if
+    if: !cel "has(self.api.realm.setup) && 'token' in self.api.realm.setup"
+    then: { kind: Self.Page, title: setup, view: !ref view }
+---
+kind: Telo.Definition
+metadata: { name: RealmRouter }
+extends: Telo.Task
+schema:
+  type: object
+  additionalProperties: false
+  required: [realm]
+  properties: { realm: { x-telo-ref: { kind: Self.Realm, use: schema } } }
+resources:
+  - { kind: Self.View, metadata: { name: view } }
+targets:
+  - { kind: Self.Page, title: sign-in, view: !ref view }
+  - !if
+    if: !cel "has(self.realm.email)"
+    then: { kind: Self.Page, title: forgot-password, view: !ref view }
+---
+kind: Telo.Definition
+metadata: { name: ModeRouter }
+extends: Telo.Task
+schema:
+  type: object
+  additionalProperties: false
+  required: [realm]
+  properties: { realm: { x-telo-ref: { kind: Self.Realm, use: schema } } }
+resources:
+  - { kind: Self.View, metadata: { name: view } }
+targets:
+  - !if
+    if: !cel "self.realm.mode == 'open'"
+    then: { kind: Self.Page, title: open, view: !ref view }
+    else: { kind: Self.Page, title: closed, view: !ref view }
+---
+kind: Telo.Definition
+metadata: { name: TokenRouter }
+extends: Telo.Task
+schema:
+  type: object
+  additionalProperties: false
+  required: [realm]
+  properties: { realm: { x-telo-ref: { kind: Self.Realm, use: schema } } }
+resources:
+  - { kind: Self.View, metadata: { name: view } }
+targets:
+  - !if
+    if: !cel "has(self.realm.setup.token)"
+    then: { kind: Self.Page, title: has, view: !ref view }
+  - !if
+    if: !cel "'token' in self.realm.setup"
+    then: { kind: Self.Page, title: in, view: !ref view }
+---
+kind: Telo.Definition
+metadata: { name: Screen }
+extends: Telo.Task
+schema:
+  type: object
+  additionalProperties: false
+  required: [api]
+  properties: { api: { x-telo-ref: { kind: Self.Api, use: schema } } }
+resources:
+  - { kind: Self.View, metadata: { name: view } }
+targets:
+  - !if
+    if: !cel "has(self.api.roles)"
+    then: { kind: Self.Page, title: roles, view: !ref view }
+    else: { kind: Self.Page, title: no-roles, view: !ref view }
+  - !if
+    if: !cel "has(self.api.realm.email)"
+    then: { kind: Self.Page, title: forgot-password, view: !ref view }
+---
+kind: Telo.Definition
+metadata: { name: ScreenRouter }
+extends: Telo.Task
+schema:
+  type: object
+  additionalProperties: false
+  required: [api]
+  properties: { api: { x-telo-ref: { kind: Self.Api, use: dependency } } }
+targets:
+  - { kind: Self.Screen, api: !cel "self.api" }
+---
+kind: Telo.Definition
+metadata: { name: ScreenList }
+extends: Telo.Task
+schema:
+  type: object
+  additionalProperties: false
+  required: [apis]
+  properties:
+    apis: { type: object, additionalProperties: { x-telo-ref: { kind: Self.Api, use: schema } } }
+targets:
+  - !for-each
+    in: !cel "self.apis"
+    emit: { kind: Self.Screen, api: !cel "each.value" }
+---
+# Holds a screen over an API of its own.
+kind: Telo.Definition
+metadata: { name: HouseRouter }
+extends: Telo.Task
+schema: { type: object, additionalProperties: false }
+targets:
+  - { kind: Self.Screen, api: !ref houseApi }
+---
+kind: Self.Realm
+metadata: { name: houseRealm }
+---
+kind: Self.Api
+metadata: { name: houseApi }
+realm: !ref houseRealm
+roles: { owner: everything }

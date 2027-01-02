@@ -1,0 +1,12 @@
+# http-server's refusal texts in Dutch.
+kind: Telo.TextTranslations
+metadata: { name: dutchTranslations }
+lang: nl
+texts:
+  - { text: "The request body is larger than the {$maxBodyBytes} bytes this server accepts.", translation: "De inhoud van het verzoek is groter dan de {$maxBodyBytes} bytes die deze server accepteert." }
+  - { text: "This server does not serve the host {$host}.", translation: "Deze server bedient de host {$host} niet." }
+  - { text: "Authentication is required to access this resource.", translation: "Voor toegang tot deze bron is authenticatie vereist." }
+  - { text: "Too many sign-in attempts. Try again in {$retryAfter} seconds.", translation: "Te veel inlogpogingen. Probeer het over {$retryAfter} seconden opnieuw." }
+  - { text: "You are not allowed to perform this action.", translation: "Je mag deze actie niet uitvoeren." }
+  - { text: "This request came from another site and was refused.", translation: "Dit verzoek kwam van een andere site en is geweigerd." }
+  - { text: "The access check could not be completed. Try again later.", translation: "De toegangscontrole kon niet worden voltooid. Probeer het later opnieuw." }

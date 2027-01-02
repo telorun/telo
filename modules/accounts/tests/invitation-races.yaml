@@ -1,0 +1,611 @@
+kind: Telo.Application
+metadata:
+  name: AccountsInvitationRacesTest
+  version: 1.0.0
+  description: |
+    What happens to an invitation while something else happens to its address: two accepts make one
+    user, an accept and a revoke have one winner, an accept cut short after creating the user is
+    finished by the same link and password alone, and every other way of gaining the address ends
+    the invitation, even when removing it fails. A call whose turn lapsed starts over, and a
+    password changed while an accept is being finished signs nobody in.
+logging: { sinks: [!ref log] }
+imports:
+  Accounts: ../
+  Wired: ./__fixtures__/accounts
+  Admin: ./__fixtures__/administration
+  CapturedLog: ./__fixtures__/captured-log
+  InterruptedStore: ./__fixtures__/interrupted-store
+  CacheMemory: ../../cache-memory
+  Identity: ../../identity
+  Session: ../../session
+  KvStoreMemory: ../../kv-store-memory
+  Mail: ../../mail
+  RateLimit: ../../rate-limit
+  Assert: ../../assert
+targets: [!ref Admin.schema, !ref twoAccepts, !ref acceptWins, !ref revokeWins, !ref finishes, !ref leftBehind, !ref signUpEnds, !ref othersEnd, !ref outlivesFailure, !ref resetMailsNothing, !ref gainedWhileSaving, !ref acceptLapses, !ref sendLapses, !ref revokeLapses, !ref passwordMoves]
+---
+kind: CapturedLog.Sink
+metadata: { name: log }
+---
+# Each race has a realm of its own over the same users, so what one leaves decides nothing in another.
+kind: Telo.Sequence
+metadata: { name: acceptSecond }
+steps:
+  - { name: mail, invoke: !ref Wired.mailed, inputs: { to: both@acme.example } }
+  - { name: accepted, invoke: { kind: Accounts.AcceptInvitation, realm: !ref twice }, inputs: { token: !cel "steps.mail.result.token", password: a long password } }
+outputs: !cel "steps.accepted.result"
+---
+kind: InterruptedStore.Detached
+metadata: { name: secondAccept }
+operation: !ref acceptSecond
+---
+kind: Telo.Sequence
+metadata: { name: startSecondAccept }
+inputType: { kind: Telo.JsonSchema, schema: { type: object } }
+steps:
+  - { name: started, invoke: !ref secondAccept, inputs: { op: start } }
+---
+kind: Accounts.Realm
+metadata: { name: twice }
+name: twice
+users: !ref Wired.users
+sessions: !ref Wired.sessions
+store: { kind: KvStoreMemory.Store }
+passwords: { hasher: { kind: InterruptedStore.Hasher, hasher: !ref Wired.hasher, password: a long password, interruption: !ref startSecondAccept }, budget: !ref Wired.budget }
+email:
+  transport: !ref Wired.mailbox
+  linkBaseUrl: https://desk.example
+  invitations: { store: { kind: Identity.MemoryInvitationStore } }
+administration: { policy: !ref Wired.policy }
+---
+# The second accept starts while the first is making the user.
+kind: Telo.Sequence
+metadata: { name: twoAccepts }
+steps:
+  - { name: send, invoke: { kind: Accounts.SendInvitation, realm: !ref twice }, inputs: { email: both@acme.example, by: { issuer: null, subject: ada } } }
+  - { name: mail, invoke: !ref Wired.mailed, inputs: { to: both@acme.example } }
+  - { name: first, invoke: { kind: Accounts.AcceptInvitation, realm: !ref twice }, inputs: { token: !cel "steps.mail.result.token", password: a long password } }
+  - { name: second, invoke: !ref secondAccept, inputs: { op: join } }
+  - { name: users, invoke: { kind: Identity.ListUsers, store: !ref Wired.users }, inputs: { search: both@ } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: [!cel "steps.first.result.signedIn", !cel "steps.second.result.result", !cel "steps.users.result.total"]
+      expected: [true, { signedIn: false, reason: linkInvalid }, 1]
+---
+kind: Telo.Sequence
+metadata: { name: revokeOvertaken }
+steps:
+  - { name: pending, invoke: { kind: Accounts.ListInvitations, realm: !ref accepting }, inputs: {} }
+  - name: revoked
+    try:
+      - { name: revoke, invoke: { kind: Accounts.RevokeInvitation, realm: !ref accepting }, inputs: { id: !cel "steps.pending.result.invitations[0].id", by: { issuer: null, subject: ada } } }
+    catch:
+      - { name: refused, value: !cel "error.code" }
+outputs: { ended: !cel "steps.?refused.result.orValue('revoked')" }
+---
+kind: InterruptedStore.Detached
+metadata: { name: lateRevoke }
+operation: !ref revokeOvertaken
+---
+kind: Telo.Sequence
+metadata: { name: startLateRevoke }
+inputType: { kind: Telo.JsonSchema, schema: { type: object } }
+steps:
+  - { name: started, invoke: !ref lateRevoke, inputs: { op: start } }
+---
+kind: Accounts.Realm
+metadata: { name: accepting }
+name: accepting
+users: !ref Wired.users
+sessions: !ref Wired.sessions
+store: { kind: KvStoreMemory.Store }
+passwords: { hasher: { kind: InterruptedStore.Hasher, hasher: !ref Wired.hasher, password: a long password, interruption: !ref startLateRevoke }, budget: !ref Wired.budget }
+email:
+  transport: !ref Wired.mailbox
+  linkBaseUrl: https://desk.example
+  invitations: { store: { kind: Identity.MemoryInvitationStore } }
+administration: { policy: !ref Wired.policy }
+---
+# The revoke starts while the accept is making the user.
+kind: Telo.Sequence
+metadata: { name: acceptWins }
+steps:
+  - { name: send, invoke: { kind: Accounts.SendInvitation, realm: !ref accepting }, inputs: { email: quick@acme.example, by: { issuer: null, subject: ada } } }
+  - { name: mail, invoke: !ref Wired.mailed, inputs: { to: quick@acme.example } }
+  - { name: accepted, invoke: { kind: Accounts.AcceptInvitation, realm: !ref accepting }, inputs: { token: !cel "steps.mail.result.token", password: a long password } }
+  - { name: revoked, invoke: !ref lateRevoke, inputs: { op: join } }
+  - { name: users, invoke: { kind: Identity.ListUsers, store: !ref Wired.users }, inputs: { search: quick@ } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: [!cel "steps.accepted.result.signedIn", !cel "steps.revoked.result.result", !cel "steps.users.result.total"]
+      expected: [true, { ended: ERR_ACCOUNTS_INVITATION_NOT_FOUND }, 1]
+---
+kind: Telo.Sequence
+metadata: { name: acceptOvertaken }
+steps:
+  - { name: mail, invoke: !ref Wired.mailed, inputs: { to: late@acme.example } }
+  - { name: accepted, invoke: { kind: Accounts.AcceptInvitation, realm: !ref revoking }, inputs: { token: !cel "steps.mail.result.token", password: a long password } }
+outputs: !cel "steps.accepted.result"
+---
+kind: InterruptedStore.Detached
+metadata: { name: lateAccept }
+operation: !ref acceptOvertaken
+---
+kind: Telo.Sequence
+metadata: { name: startLateAccept }
+inputType: { kind: Telo.JsonSchema, schema: { type: object } }
+steps:
+  - { name: started, invoke: !ref lateAccept, inputs: { op: start } }
+---
+kind: Accounts.Realm
+metadata: { name: revoking }
+name: revoking
+users: !ref Wired.users
+sessions: !ref Wired.sessions
+store: { kind: KvStoreMemory.Store }
+passwords: { hasher: !ref Wired.hasher, budget: !ref Wired.budget }
+email:
+  transport: !ref Wired.mailbox
+  linkBaseUrl: https://desk.example
+  invitations: { store: { kind: InterruptedStore.Invitations, invitations: { kind: Identity.MemoryInvitationStore }, interruption: !ref startLateAccept } }
+administration: { policy: !ref Wired.policy }
+---
+# The accept starts while the revoke is about to delete the invitation.
+kind: Telo.Sequence
+metadata: { name: revokeWins }
+steps:
+  - { name: send, invoke: { kind: Accounts.SendInvitation, realm: !ref revoking }, inputs: { email: late@acme.example, by: { issuer: null, subject: ada } } }
+  - { name: revoked, invoke: { kind: Accounts.RevokeInvitation, realm: !ref revoking }, inputs: { id: !cel "steps.send.result.id", by: { issuer: null, subject: ada } } }
+  - { name: accepted, invoke: !ref lateAccept, inputs: { op: join } }
+  - { name: users, invoke: { kind: Identity.ListUsers, store: !ref Wired.users }, inputs: { search: late@ } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: [!cel "steps.revoked.result.id == steps.send.result.id", !cel "steps.accepted.result.result", !cel "steps.users.result.total"]
+      expected: [true, { signedIn: false, reason: linkInvalid }, 0]
+---
+# Stopped between creating the user and removing the invitation: the first removal fails.
+kind: Accounts.Realm
+metadata: { name: dying }
+name: dying
+users: !ref Wired.users
+sessions: !ref Wired.sessions
+store: { kind: KvStoreMemory.Store }
+passwords: { hasher: !ref Wired.hasher, budget: !ref Wired.budget }
+email:
+  transport: !ref Wired.mailbox
+  linkBaseUrl: https://desk.example
+  invitations: { store: { kind: InterruptedStore.Invitations, invitations: { kind: Identity.MemoryInvitationStore }, failedDeletes: 1 } }
+administration: { policy: !ref Wired.policy }
+---
+kind: Accounts.AcceptInvitation
+metadata: { name: acceptDying }
+realm: !ref dying
+---
+kind: Telo.Sequence
+metadata: { name: finishes }
+steps:
+  - { name: send, invoke: { kind: Accounts.SendInvitation, realm: !ref dying }, inputs: { email: pia@acme.example, name: Pia, by: { issuer: null, subject: ada } } }
+  - { name: mail, invoke: !ref Wired.mailed, inputs: { to: pia@acme.example } }
+  - name: cut
+    try:
+      - { name: cutTry, invoke: !ref acceptDying, inputs: { token: !cel "steps.mail.result.token", password: a long password } }
+    catch:
+      - { name: cutShort, value: !cel "error.code" }
+  - { name: between, invoke: { kind: Accounts.ListInvitations, realm: !ref dying }, inputs: {} }
+  - { name: madeLog, invoke: { kind: CapturedLog.Read, sink: !ref log }, inputs: { eventName: accounts.change } }
+  - { name: finished, invoke: !ref acceptDying, inputs: { token: !cel "steps.mail.result.token", password: a long password } }
+  - { name: after, invoke: { kind: Accounts.ListInvitations, realm: !ref dying }, inputs: {} }
+  - { name: users, invoke: { kind: Identity.ListUsers, store: !ref Wired.users }, inputs: { search: pia@ } }
+  - { name: finishedLog, invoke: { kind: CapturedLog.Read, sink: !ref log }, inputs: { eventName: accounts.change } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        cut: [!cel "steps.?cutShort.result.orValue('ran')", !cel "steps.between.result.total"]
+        finished: [!cel "steps.finished.result.signedIn", !cel "steps.after.result.total"]
+        users: !cel "steps.users.result.users.map(u, [u.name, u.subject == steps.finished.result.?subject.orValue('')])"
+        recorded: !cel "[steps.madeLog.result.records, steps.finishedLog.result.records].map(records, records.filter(r, r.attributes['accounts.realm'] == 'dying' && r.attributes['accounts.operation'] == 'acceptInvitation').map(r, r.attributes['accounts.subject'] == steps.finished.result.?subject.orValue('')))"
+      expected: { cut: [ERR_IDENTITY_STORE_UNAVAILABLE, 1], finished: [true, 0], users: [[Pia, true]], recorded: [[true], [true]] }
+---
+# For invitations left beside a user, as such a stop leaves them; two failed attempts spend the budget.
+kind: Accounts.Realm
+metadata: { name: haunted }
+name: haunted
+users: !ref Wired.users
+sessions: !ref Wired.sessions
+store: { kind: KvStoreMemory.Store }
+passwords: { hasher: !ref Wired.hasher, budget: { kind: RateLimit.Budget, store: { kind: CacheMemory.Store }, limit: 2, window: 15m } }
+email:
+  transport: !ref Wired.mailbox
+  linkBaseUrl: https://desk.example
+  invitations: { store: { kind: Identity.MemoryInvitationStore } }
+administration: { policy: !ref Wired.policy }
+---
+kind: Accounts.AcceptInvitation
+metadata: { name: acceptHaunted }
+realm: !ref haunted
+---
+# Somebody invited who gained an account past the realm, and the link they still hold.
+kind: Telo.Sequence
+metadata: { name: besideUser }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [email], properties: { email: { type: string } } }
+steps:
+  - { name: send, invoke: { kind: Accounts.SendInvitation, realm: !ref haunted }, inputs: { email: !cel "inputs.email", by: { issuer: null, subject: ada } } }
+  - { name: mail, invoke: !ref Wired.mailed, inputs: { to: !cel "inputs.email" } }
+  - { name: user, invoke: !ref Wired.seed, inputs: { identifier: !cel "inputs.email", password: a long password } }
+outputs: { token: !cel "steps.mail.result.token", subject: !cel "steps.user.result.subject" }
+---
+kind: Telo.Sequence
+metadata: { name: leftBehind }
+steps:
+  # Another password is a failed attempt like any, learns nothing and ends the invitation.
+  - { name: rae, invoke: !ref besideUser, inputs: { email: rae@acme.example } }
+  - { name: guessed, invoke: !ref acceptHaunted, inputs: { token: !cel "steps.rae.result.token", password: some other password } }
+  - { name: afterGuess, invoke: { kind: Accounts.ListInvitations, realm: !ref haunted }, inputs: {} }
+  - { name: counted, invoke: { kind: Accounts.SignIn, realm: !ref haunted }, inputs: { identifier: rae@acme.example, password: some other password } }
+  - { name: spent, invoke: { kind: Accounts.SignIn, realm: !ref haunted }, inputs: { identifier: rae@acme.example, password: a long password } }
+
+  # The right password of somebody disabled signs nobody in.
+  - { name: sol, invoke: !ref besideUser, inputs: { email: sol@acme.example } }
+  - { name: disable, invoke: { kind: Identity.UpdateUser, store: !ref Wired.users }, inputs: { subject: !cel "steps.sol.result.subject", disabled: true } }
+  - { name: disabled, invoke: !ref acceptHaunted, inputs: { token: !cel "steps.sol.result.token", password: a long password } }
+  - { name: sessions, invoke: !ref Wired.signedIn, inputs: { subject: !cel "steps.sol.result.subject" } }
+
+  # Sending again refuses the address and removes what was left.
+  - { name: tim, invoke: !ref besideUser, inputs: { email: tim@acme.example } }
+  - name: again
+    try:
+      - { name: againTry, invoke: { kind: Accounts.SendInvitation, realm: !ref haunted }, inputs: { email: tim@acme.example, by: { issuer: null, subject: ada } } }
+    catch:
+      - { name: againRefused, value: !cel "error.code" }
+  - { name: afterAgain, invoke: { kind: Accounts.ListInvitations, realm: !ref haunted }, inputs: {} }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        guessed: [!cel "steps.guessed.result", !cel "steps.afterGuess.result.total"]
+        budget: [!cel "steps.counted.result.?reason.orValue('')", !cel "steps.spent.result.?reason.orValue('')"]
+        disabled: [!cel "steps.disabled.result", !cel "size(steps.sessions.result.ids)"]
+        again: [!cel "steps.?againRefused.result.orValue('ran')", !cel "steps.afterAgain.result.total"]
+      expected:
+        guessed: [{ signedIn: false, reason: linkInvalid }, 0]
+        budget: [invalidCredentials, throttled]
+        disabled: [{ signedIn: false, reason: linkInvalid }, 0]
+        again: [ERR_IDENTITY_IDENTIFIER_EXISTS, 0]
+---
+# Every block, so an address can be gained in every way.
+kind: Accounts.Realm
+metadata: { name: everything }
+name: everything
+users: !ref Admin.users
+sessions: !ref Admin.sessions
+store: { kind: KvStoreMemory.Store }
+passwords: { hasher: !ref Admin.hasher, budget: !ref Wired.budget }
+email:
+  transport: !ref Wired.mailbox
+  linkBaseUrl: https://desk.example
+  invitations: { store: { kind: Identity.MemoryInvitationStore } }
+signUp: {}
+administration: { policy: !ref Admin.policy, setup: { role: owner } }
+---
+kind: Accounts.ListInvitations
+metadata: { name: pendingEverywhere }
+realm: !ref everything
+---
+# An address `root` invited, and the token of its invitation.
+kind: Telo.Sequence
+metadata: { name: invited }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [email], properties: { email: { type: string } } }
+steps:
+  - { name: send, invoke: { kind: Accounts.SendInvitation, realm: !ref everything }, inputs: { email: !cel "inputs.email", by: { issuer: null, subject: root } } }
+  - { name: mail, invoke: !ref Wired.mailed, inputs: { to: !cel "inputs.email" } }
+outputs: { token: !cel "steps.mail.result.token" }
+---
+# What is left of an invitation: whether it is still listed, and what its link still does.
+kind: Telo.Sequence
+metadata: { name: leftOf }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [email, token], properties: { email: { type: string }, token: { type: string } } }
+steps:
+  - { name: pending, invoke: !ref pendingEverywhere, inputs: { search: !cel "inputs.email" } }
+  - { name: accepted, invoke: { kind: Accounts.AcceptInvitation, realm: !ref everything }, inputs: { token: !cel "inputs.token", password: a long password } }
+outputs: { listed: !cel "steps.pending.result.total", link: !cel "steps.accepted.result.?reason.orValue('accepted')" }
+---
+# Somebody invited signs up with the address by themselves, and somebody else makes an invited one theirs.
+kind: Telo.Sequence
+metadata: { name: signUpEnds }
+steps:
+  - { name: una, invoke: !ref invited, inputs: { email: una@acme.example } }
+  - { name: request, invoke: { kind: Accounts.RequestSignUp, realm: !ref everything }, inputs: { email: una@acme.example } }
+  - { name: link, invoke: !ref Wired.mailed, inputs: { to: una@acme.example, count: 2 }, retry: { attempts: 100, initialDelay: 20ms, maxDelay: 50ms, jitter: none } }
+  - { name: completed, invoke: { kind: Accounts.CompleteSignUp, realm: !ref everything }, inputs: { token: !cel "steps.link.result.token", password: a long password } }
+  - { name: afterSignUp, invoke: !ref leftOf, inputs: { email: una@acme.example, token: !cel "steps.una.result.token" } }
+
+  - { name: val, invoke: !ref invited, inputs: { email: val@acme.example } }
+  - name: change
+    invoke: { kind: Accounts.RequestEmailChange, realm: !ref everything }
+    inputs: { subject: !cel "steps.completed.result.?subject.orValue('')", email: val@acme.example, currentPassword: a long password }
+  - { name: changeLink, invoke: !ref Wired.mailed, inputs: { to: val@acme.example, count: 2 }, retry: { attempts: 100, initialDelay: 20ms, maxDelay: 50ms, jitter: none } }
+  - { name: confirmed, invoke: { kind: Accounts.ConfirmEmail, realm: !ref everything }, inputs: { token: !cel "steps.changeLink.result.token" } }
+  - { name: afterConfirm, invoke: !ref leftOf, inputs: { email: val@acme.example, token: !cel "steps.val.result.token" } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: [!cel "steps.completed.result.signedIn", !cel "steps.afterSignUp.result", !cel "steps.confirmed.result", !cel "steps.afterConfirm.result"]
+      expected: [true, { listed: 0, link: linkInvalid }, { confirmed: true }, { listed: 0, link: linkInvalid }]
+---
+kind: Telo.Sequence
+metadata: { name: othersEnd }
+steps:
+  - { name: wes, invoke: !ref invited, inputs: { email: wes@acme.example } }
+  - { name: first, invoke: { kind: Accounts.CreateFirstAdministrator, realm: !ref everything }, inputs: { identifier: Wes@acme.example, password: another password } }
+  - { name: afterFirst, invoke: !ref leftOf, inputs: { email: wes@acme.example, token: !cel "steps.wes.result.token" } }
+
+  - { name: xan, invoke: !ref invited, inputs: { email: xan@acme.example } }
+  - { name: created, invoke: { kind: Accounts.CreateUser, realm: !ref everything }, inputs: { identifier: Xan@acme.example, password: another password, by: { issuer: null, subject: root } } }
+  - { name: afterCreate, invoke: !ref leftOf, inputs: { email: xan@acme.example, token: !cel "steps.xan.result.token" } }
+
+  - { name: yul, invoke: !ref invited, inputs: { email: yul@acme.example } }
+  - { name: updated, invoke: { kind: Accounts.UpdateUser, realm: !ref everything }, inputs: { subject: !cel "steps.created.result.subject", identifier: Yul@acme.example, by: { issuer: null, subject: root } } }
+  - { name: afterUpdate, invoke: !ref leftOf, inputs: { email: yul@acme.example, token: !cel "steps.yul.result.token" } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: [!cel "steps.first.result", !cel "steps.afterFirst.result", !cel "steps.afterCreate.result", !cel "steps.afterUpdate.result"]
+      expected: [{ created: true }, { listed: 0, link: linkInvalid }, { listed: 0, link: linkInvalid }, { listed: 0, link: linkInvalid }]
+---
+kind: Accounts.Realm
+metadata: { name: unremovable }
+name: unremovable
+users: !ref Wired.users
+sessions: !ref Wired.sessions
+store: { kind: KvStoreMemory.Store }
+passwords: { hasher: !ref Wired.hasher, budget: !ref Wired.budget }
+email:
+  transport: !ref Wired.mailbox
+  linkBaseUrl: https://desk.example
+  invitations: { store: { kind: InterruptedStore.Invitations, invitations: { kind: Identity.MemoryInvitationStore }, failedDeletes: 1 } }
+administration: { policy: !ref Wired.policy }
+---
+kind: Telo.Sequence
+metadata: { name: outlivesFailure }
+steps:
+  - { name: send, invoke: { kind: Accounts.SendInvitation, realm: !ref unremovable }, inputs: { email: zed@acme.example, by: { issuer: null, subject: ada } } }
+  - { name: created, invoke: { kind: Accounts.CreateUser, realm: !ref unremovable }, inputs: { identifier: zed@acme.example, password: a long password, by: { issuer: null, subject: ada } } }
+  - { name: logged, invoke: { kind: CapturedLog.Read, sink: !ref log }, inputs: { severity: WARN } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { created: !cel "steps.created.result.identifier", warned: !cel "steps.logged.result.records", addressLogged: !cel "steps.logged.result.text.contains('zed')" }
+      expected:
+        created: zed@acme.example
+        warned:
+          - severity: WARN
+            message: An invitation to an address that now has an account was not removed. The next time it is sent or accepted, it is.
+            attributes:
+              accounts.realm: unremovable
+              error.type: ERR_IDENTITY_STORE_UNAVAILABLE
+              reason: "Accounts.Realm 'unremovable': the invitation store failed — the row (email)=(<address>) is locked"
+        addressLogged: false
+---
+# An invited person has no account, so there is no password to reset.
+kind: Accounts.RequestPasswordReset
+metadata: { name: reset }
+realm: !ref everything
+---
+kind: Telo.Sequence
+metadata: { name: resetMailsNothing }
+steps:
+  - { name: abe, invoke: !ref invited, inputs: { email: abe@acme.example } }
+  - { name: forAbe, invoke: !ref reset, inputs: { email: abe@acme.example } }
+  # Mailed after the other was asked for, so that one would be in the box by now.
+  - { name: marker, invoke: { kind: Accounts.CreateUser, realm: !ref everything }, inputs: { identifier: marker@acme.example, password: a long password, by: { issuer: null, subject: root } } }
+  - { name: forMarker, invoke: !ref reset, inputs: { email: marker@acme.example } }
+  - { name: markerMail, invoke: !ref Wired.mailed, inputs: { to: marker@acme.example }, retry: { attempts: 100, initialDelay: 20ms, maxDelay: 50ms, jitter: none } }
+  - { name: mails, invoke: { kind: Mail.CaptureRead, capture: !ref Wired.mailbox }, inputs: { to: abe@acme.example } }
+  - { name: pending, invoke: !ref pendingEverywhere, inputs: { search: abe@ } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: [!cel "steps.forAbe.result", !cel "steps.mails.result.messages.map(m, m.subject)", !cel "steps.pending.result.total"]
+      expected: [{ accepted: true }, [You are invited to desk.example], 1]
+---
+# Somebody gains the address past the realm after the send looked for a user and before it saves.
+kind: Telo.Sequence
+metadata: { name: gainBeforeSave }
+inputType: { kind: Telo.JsonSchema, schema: { type: object } }
+steps:
+  - { name: user, invoke: !ref Wired.seed, inputs: { identifier: bea@acme.example, password: a long password } }
+---
+kind: Accounts.Realm
+metadata: { name: overtaken }
+name: overtaken
+users: !ref Wired.users
+sessions: !ref Wired.sessions
+store: { kind: KvStoreMemory.Store }
+passwords: { hasher: !ref Wired.hasher, budget: !ref Wired.budget }
+email:
+  transport: !ref Wired.mailbox
+  linkBaseUrl: https://desk.example
+  invitations: { store: { kind: InterruptedStore.Invitations, invitations: { kind: Identity.MemoryInvitationStore }, interruption: !ref gainBeforeSave, before: save } }
+administration: { policy: !ref Wired.policy }
+---
+kind: Telo.Sequence
+metadata: { name: gainedWhileSaving }
+steps:
+  - name: send
+    try:
+      - { name: sendTry, invoke: { kind: Accounts.SendInvitation, realm: !ref overtaken }, inputs: { email: bea@acme.example, by: { issuer: null, subject: ada } } }
+    catch:
+      - { name: refused, value: !cel "error.code" }
+  - { name: mails, invoke: { kind: Mail.CaptureRead, capture: !ref Wired.mailbox }, inputs: { to: bea@acme.example } }
+  - { name: pending, invoke: { kind: Accounts.ListInvitations, realm: !ref overtaken }, inputs: {} }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: [!cel "steps.?refused.result.orValue('sent')", !cel "size(steps.mails.result.messages)", !cel "steps.pending.result.total"]
+      expected: [ERR_IDENTITY_IDENTIFIER_EXISTS, 0, 0]
+---
+# The accept's claim is gone when it renews it, and a revoke takes the turn.
+kind: Telo.Sequence
+metadata: { name: revokeDuringAccept }
+inputType: { kind: Telo.JsonSchema, schema: { type: object } }
+steps:
+  - { name: pending, invoke: { kind: Accounts.ListInvitations, realm: !ref lapsingAccept }, inputs: {} }
+  - { name: revoke, invoke: { kind: Accounts.RevokeInvitation, realm: !ref lapsingAccept }, inputs: { id: !cel "steps.pending.result.invitations[0].id", by: { issuer: null, subject: ada } } }
+---
+kind: Accounts.Realm
+metadata: { name: lapsingAccept }
+name: lapsing-accept
+users: !ref Wired.users
+sessions: !ref Wired.sessions
+store: { kind: InterruptedStore.Store, store: { kind: KvStoreMemory.Store }, interruption: !ref revokeDuringAccept, before: renewal, call: 2 }
+passwords: { hasher: !ref Wired.hasher, budget: !ref Wired.budget }
+email:
+  transport: !ref Wired.mailbox
+  linkBaseUrl: https://desk.example
+  invitations: { store: { kind: Identity.MemoryInvitationStore } }
+administration: { policy: !ref Wired.policy }
+---
+# The send renews first, the accept second.
+kind: Telo.Sequence
+metadata: { name: acceptLapses }
+steps:
+  - { name: send, invoke: { kind: Accounts.SendInvitation, realm: !ref lapsingAccept }, inputs: { email: cal@acme.example, by: { issuer: null, subject: ada } } }
+  - { name: mail, invoke: !ref Wired.mailed, inputs: { to: cal@acme.example } }
+  - { name: accepted, invoke: { kind: Accounts.AcceptInvitation, realm: !ref lapsingAccept }, inputs: { token: !cel "steps.mail.result.token", password: a long password } }
+  - { name: users, invoke: { kind: Identity.ListUsers, store: !ref Wired.users }, inputs: { search: cal@ } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: [!cel "steps.accepted.result", !cel "steps.users.result.total"]
+      expected: [{ signedIn: false, reason: linkInvalid }, 0]
+---
+# The send's claim is gone when it renews it, and its address gains a user meanwhile. The invitation
+# store cannot delete, so a send writing all the same would leave its invitation.
+kind: Telo.Sequence
+metadata: { name: gainDuringSend }
+inputType: { kind: Telo.JsonSchema, schema: { type: object } }
+steps:
+  - { name: user, invoke: !ref Wired.seed, inputs: { identifier: dan@acme.example, password: a long password } }
+---
+kind: Accounts.Realm
+metadata: { name: lapsingSend }
+name: lapsing-send
+users: !ref Wired.users
+sessions: !ref Wired.sessions
+store: { kind: InterruptedStore.Store, store: { kind: KvStoreMemory.Store }, interruption: !ref gainDuringSend, before: renewal }
+passwords: { hasher: !ref Wired.hasher, budget: !ref Wired.budget }
+email:
+  transport: !ref Wired.mailbox
+  linkBaseUrl: https://desk.example
+  invitations: { store: { kind: InterruptedStore.Invitations, invitations: { kind: Identity.MemoryInvitationStore }, failedDeletes: 1 } }
+administration: { policy: !ref Wired.policy }
+---
+kind: Telo.Sequence
+metadata: { name: sendLapses }
+steps:
+  - name: send
+    try:
+      - { name: sendTry, invoke: { kind: Accounts.SendInvitation, realm: !ref lapsingSend }, inputs: { email: dan@acme.example, by: { issuer: null, subject: ada } } }
+    catch:
+      - { name: refused, value: !cel "error.code" }
+  - { name: mails, invoke: { kind: Mail.CaptureRead, capture: !ref Wired.mailbox }, inputs: { to: dan@acme.example } }
+  - { name: pending, invoke: { kind: Accounts.ListInvitations, realm: !ref lapsingSend }, inputs: {} }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: [!cel "steps.?refused.result.orValue('sent')", !cel "size(steps.mails.result.messages)", !cel "steps.pending.result.total"]
+      expected: [ERR_IDENTITY_IDENTIFIER_EXISTS, 0, 0]
+---
+# The revoke's claim is gone when it renews it, and an accept takes the turn.
+kind: Telo.Sequence
+metadata: { name: acceptDuringRevoke }
+inputType: { kind: Telo.JsonSchema, schema: { type: object } }
+steps:
+  - { name: mail, invoke: !ref Wired.mailed, inputs: { to: eve@acme.example } }
+  - { name: accepted, invoke: { kind: Accounts.AcceptInvitation, realm: !ref lapsingRevoke }, inputs: { token: !cel "steps.mail.result.token", password: a long password } }
+---
+kind: Accounts.Realm
+metadata: { name: lapsingRevoke }
+name: lapsing-revoke
+users: !ref Wired.users
+sessions: !ref Wired.sessions
+store: { kind: InterruptedStore.Store, store: { kind: KvStoreMemory.Store }, interruption: !ref acceptDuringRevoke, before: renewal, call: 2 }
+passwords: { hasher: !ref Wired.hasher, budget: !ref Wired.budget }
+email:
+  transport: !ref Wired.mailbox
+  linkBaseUrl: https://desk.example
+  invitations: { store: { kind: Identity.MemoryInvitationStore } }
+administration: { policy: !ref Wired.policy }
+---
+kind: Telo.Sequence
+metadata: { name: revokeLapses }
+steps:
+  - { name: send, invoke: { kind: Accounts.SendInvitation, realm: !ref lapsingRevoke }, inputs: { email: eve@acme.example, by: { issuer: null, subject: ada } } }
+  - name: revoke
+    try:
+      - { name: revokeTry, invoke: { kind: Accounts.RevokeInvitation, realm: !ref lapsingRevoke }, inputs: { id: !cel "steps.send.result.id", by: { issuer: null, subject: ada } } }
+    catch:
+      - { name: refused, value: !cel "error.code" }
+  - { name: users, invoke: { kind: Identity.ListUsers, store: !ref Wired.users }, inputs: { search: eve@ } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: [!cel "steps.?refused.result.orValue('revoked')", !cel "steps.users.result.total"]
+      expected: [ERR_ACCOUNTS_INVITATION_NOT_FOUND, 1]
+---
+# The password of the user an accept cut short left changes just before the session is written.
+kind: Identity.SetPassword
+metadata: { name: movePassword }
+store: !ref Wired.users
+hasher: !ref Wired.hasher
+---
+kind: Telo.Sequence
+metadata: { name: moveBeforeSession }
+inputType: { kind: Telo.JsonSchema, schema: { type: object } }
+steps:
+  - { name: user, invoke: { kind: Identity.ListUsers, store: !ref Wired.users }, inputs: { search: fin@ } }
+  - { name: moved, invoke: !ref movePassword, inputs: { subject: !cel "steps.user.result.users[0].subject", password: the second password } }
+---
+kind: Session.Sessions
+metadata: { name: movingSessions }
+store: { kind: InterruptedStore.Store, store: { kind: KvStoreMemory.Store }, interruption: !ref moveBeforeSession }
+name: web
+idleTimeout: 30m
+absoluteLifetime: 12h
+---
+kind: Accounts.Realm
+metadata: { name: moving }
+name: moving
+users: !ref Wired.users
+sessions: !ref movingSessions
+store: { kind: KvStoreMemory.Store }
+passwords: { hasher: !ref Wired.hasher, budget: !ref Wired.budget }
+email:
+  transport: !ref Wired.mailbox
+  linkBaseUrl: https://desk.example
+  invitations: { store: { kind: Identity.MemoryInvitationStore } }
+administration: { policy: !ref Wired.policy }
+---
+kind: Telo.Sequence
+metadata: { name: passwordMoves }
+steps:
+  - { name: send, invoke: { kind: Accounts.SendInvitation, realm: !ref moving }, inputs: { email: fin@acme.example, by: { issuer: null, subject: ada } } }
+  - { name: mail, invoke: !ref Wired.mailed, inputs: { to: fin@acme.example } }
+  - { name: user, invoke: !ref Wired.seed, inputs: { identifier: fin@acme.example, password: a long password } }
+  - { name: finished, invoke: { kind: Accounts.AcceptInvitation, realm: !ref moving }, inputs: { token: !cel "steps.mail.result.token", password: a long password } }
+  - { name: sessions, invoke: { kind: Session.List, sessions: !ref movingSessions }, inputs: { subject: !cel "steps.user.result.subject" } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: [!cel "steps.finished.result", !cel "size(steps.sessions.result.sessions)"]
+      expected: [{ signedIn: false, reason: linkInvalid }, 0]

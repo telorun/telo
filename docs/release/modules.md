@@ -145,8 +145,8 @@ Beside [what every `check` refuses](./commands.md#check):
 - every module's `requires.telo`: `REQUIRES_FLOOR_TOO_LOW` when the floor is below
   what published telo releases need to read the module, and
   `REQUIRES_FLOOR_TOO_HIGH` when it is above (a `>=unreleased` that a published
-  release now accepts, a number raised by hand, or a `>=unreleased` in a plan that
-  moves no telo version). Each names the measured value.
+  release no newer than the telo running the check accepts, a number raised by
+  hand, or a `>=unreleased` in a plan that moves no telo version). Each names the measured value.
 
 ## A module's own npm package
 

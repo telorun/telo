@@ -39,8 +39,8 @@
     {
       "id": "security",
       "title": "Security",
-      "description": "Who is calling: sign-in with sessions, and an API guarded by tokens and keys.",
-      "examples": ["sign-in", "api-key-microservice"]
+      "description": "Who is calling: sign-in with sessions, passwords and user management, and an API guarded by tokens and keys.",
+      "examples": ["sign-in", "user-accounts", "api-key-microservice"]
     },
     {
       "id": "operate",

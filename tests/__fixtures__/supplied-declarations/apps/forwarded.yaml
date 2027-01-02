@@ -1,0 +1,11 @@
+# Hands a realm to a library that builds an API over it and hands that on.
+kind: Telo.Application
+metadata: { name: Forwarded, version: 1.0.0 }
+imports:
+  Acme: ../acme
+  Building: { source: ../building, resources: { realm: !ref realm } }
+targets: [!ref Building.pages]
+---
+kind: Acme.Realm
+metadata: { name: realm }
+email: { from: shop@acme.example }

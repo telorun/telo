@@ -15,7 +15,7 @@ const addressable = (property: JsonSchema): boolean => controlFits("auto", prope
 const unsupported = (at: string, held: string) =>
   new RuntimeError(
     "ERR_UI_FORM_PARAMETER_UNSUPPORTED",
-    `${at} writes ${held}, which an address cannot hold. One parameter holds a string, a number, a boolean, one of an 'enum', or a list of those, never a 'writeOnly' property; an object is written member by member, each a plain value.`,
+    `${at} writes ${held}, which an address cannot hold. One parameter holds a string, a number, a boolean, one of an 'enum', or a list of those, never a password or a 'writeOnly' property; an object is written member by member, each a plain value.`,
   );
 
 const unknown = (at: string, what: string) =>

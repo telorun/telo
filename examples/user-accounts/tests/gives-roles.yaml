@@ -1,0 +1,133 @@
+kind: Telo.Application
+metadata:
+  name: GivesRoles
+  version: 1.0.0
+  description: >-
+    A support role manages people but not an administrator, and a role created on the screen is given and taken away.
+imports:
+  App: ../../../modules/app
+  Assert: ../../../modules/assert
+  Visitor: ./__fixtures__/visitor
+# Resolved against the working directory, so the database path built from it is absolute.
+variables:
+  scratchDir: { env: USER_ACCOUNTS_TEST_SCRATCH_DIR, type: string, x-telo-type: Telo.HostPath, default: .telo }
+targets: [!ref test]
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ../telo.yaml
+    ports: { http: 0 }
+    # A fresh database per run: the file outlives the test.
+    variables: { dbFile: !cel "variables.scratchDir.joinPath('user-accounts-' + uuidv4() + '.db')" }
+targets: [!ref app]
+steps:
+  - name: at
+    value: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}"
+  - name: setup
+    invoke: !ref Visitor.call
+    inputs:
+      method: POST
+      url: !cel "steps.at.result + '/api/account/setup'"
+      body: { identifier: ada@acme.example, name: Ada, password: the administrator password }
+  - name: ada
+    invoke: !ref Visitor.call
+    inputs:
+      method: POST
+      url: !cel "steps.at.result + '/api/account/sign-in'"
+      body: { identifier: ada@acme.example, password: the administrator password }
+  - name: adaSession
+    invoke: !ref Visitor.call
+    inputs: { url: !cel "steps.at.result + '/api/account/session'", cookie: !cel "steps.ada.result.cookie" }
+  - name: sam
+    invoke: !ref Visitor.call
+    inputs:
+      method: POST
+      url: !cel "steps.at.result + '/api/users'"
+      cookie: !cel "steps.ada.result.cookie"
+      body: { identifier: sam, password: "the password of sam" }
+  - name: support
+    invoke: !ref Visitor.call
+    inputs:
+      method: POST
+      url: !cel "steps.at.result + '/api/roles/-/assignments'"
+      cookie: !cel "steps.ada.result.cookie"
+      body: { subject: !cel "steps.sam.result.body.subject", role: support }
+  - name: samSignsIn
+    invoke: !ref Visitor.call
+    inputs:
+      method: POST
+      url: !cel "steps.at.result + '/api/account/sign-in'"
+      body: { identifier: sam, password: "the password of sam" }
+  - name: samLists
+    invoke: !ref Visitor.call
+    inputs: { url: !cel "steps.at.result + '/api/users'", cookie: !cel "steps.samSignsIn.result.cookie" }
+  # What the screens draw for sam: they manage people and see no roles.
+  - name: samHoldsOnUsers
+    invoke: !ref Visitor.call
+    inputs: { url: !cel "steps.at.result + '/api/users/-/effective-permissions'", cookie: !cel "steps.samSignsIn.result.cookie" }
+  - name: samHoldsOnRoles
+    invoke: !ref Visitor.call
+    inputs: { url: !cel "steps.at.result + '/api/roles/-/effective-permissions'", cookie: !cel "steps.samSignsIn.result.cookie" }
+  - name: takeOver
+    invoke: !ref Visitor.call
+    inputs:
+      method: PUT
+      url: !interpolate "${{ steps.at.result }}/api/users/${{ steps.adaSession.result.body.user.subject }}/password"
+      cookie: !cel "steps.samSignsIn.result.cookie"
+      body: { password: a password sam chose }
+
+  - name: role
+    invoke: !ref Visitor.call
+    inputs:
+      method: POST
+      url: !cel "steps.at.result + '/api/roles'"
+      cookie: !cel "steps.ada.result.cookie"
+      body: { name: auditor, description: Looks and changes nothing., permissions: [users.read, roles.read] }
+  - name: roles
+    invoke: !ref Visitor.call
+    inputs: { url: !cel "steps.at.result + '/api/roles'", cookie: !cel "steps.ada.result.cookie" }
+  - name: given
+    invoke: !ref Visitor.call
+    inputs:
+      method: POST
+      url: !cel "steps.at.result + '/api/roles/-/assignments'"
+      cookie: !cel "steps.ada.result.cookie"
+      body: { subject: !cel "steps.sam.result.body.subject", role: auditor }
+  - name: taken
+    invoke: !ref Visitor.call
+    inputs:
+      method: DELETE
+      url: !interpolate "${{ steps.at.result }}/api/roles/-/assignments?subject=${{ steps.sam.result.body.subject }}&role=auditor"
+      cookie: !cel "steps.ada.result.cookie"
+  - name: removed
+    invoke: !ref Visitor.call
+    inputs: { method: DELETE, url: !cel "steps.at.result + '/api/roles/auditor'", cookie: !cel "steps.ada.result.cookie" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        support: !cel "steps.support.result.status"
+        samLists: !cel "steps.samLists.result.status"
+        samHolds: !cel "[steps.samHoldsOnUsers.result.body, steps.samHoldsOnRoles.result.body]"
+        takeOver: !cel "{'status': steps.takeOver.result.status, 'code': steps.takeOver.result.body.code}"
+        role: !cel "steps.role.result.status"
+        roles: !cel "steps.roles.result.body.rows.map(r, {'name': r.name, 'editable': r.editable})"
+        given: !cel "steps.given.result.body"
+        taken: !cel "steps.taken.result.body"
+        removed: !cel "steps.removed.result.status"
+      expected:
+        support: 200
+        samLists: 200
+        samHolds: [{ permissions: [users.manage, users.read] }, { permissions: [users.manage, users.read] }]
+        takeOver: { status: 403, code: ERR_ACCOUNTS_PERMISSION_NOT_HELD }
+        role: 201
+        roles:
+          - { name: administrator, editable: false }
+          - { name: support, editable: false }
+          - { name: auditor, editable: true }
+        given: { assigned: true }
+        taken: { unassigned: true }
+        removed: 204

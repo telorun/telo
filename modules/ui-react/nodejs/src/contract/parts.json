@@ -71,7 +71,7 @@
       "form", "field", "label", "input", "textarea", "select", "checkbox", "options", "option", "tags", "tag",
       "tag-remove", "field-error", "form-error", "form-actions", "submit", "cancel", "field-group",
       "field-group-label", "field-group-description", "field-description", "field-warning", "field-clear", "form-reset", "switch", "slider",
-      "slider-value", "options-more", "option-hint", "entries", "entry", "entry-add", "entry-remove", "entry-move-up", "entry-move-down", "entry-record", "held-value"
+      "slider-value", "options-more", "option-hint", "chips", "chip", "chip-remove", "field-reveal", "entries", "entry", "entry-add", "entry-remove", "entry-move-up", "entry-move-down", "entry-record", "held-value"
     ],
     "file-input": [
       "files", "files-choose", "files-dropzone", "files-drop", "file", "file-name", "file-size", "file-remove"
@@ -114,7 +114,7 @@
       "values": ["running", "done", "failed", "interrupted", "pending", "approved", "rejected", "uploading"],
       "on": ["chat-tool", "chat-approval", "chat-attachment-item", "chat-task-status"]
     },
-    "data-invalid": { "values": ["true"], "on": ["field", "picker", "range-control", "row-field"] },
+    "data-invalid": { "values": ["true"], "on": ["field", "chips", "picker", "range-control", "row-field"] },
     "data-parameters": { "values": ["true"], "on": ["form"] },
     "data-dirty": { "values": ["true"], "on": ["form"] },
     "data-compact": { "values": ["true"], "on": ["app", "layout"] },
@@ -128,7 +128,7 @@
       "values": ["xs", "sm", "md", "lg", "xl", "full"],
       "on": [
       "surface", "cards-layout", "aside", "aside-toggle", "badge", "button", "calendar-next", "calendar-period", "calendar-prev", "cancel",
-      "chart-clear", "chart-menu", "chart-toolbar", "collapsible-toggle", "field-clear", "form-reset", "chat", "chat-approval-toggle", "chat-approve", "chat-attach", "chat-attachment-remove", "chat-branch-next", "chat-branch-previous",
+      "chart-clear", "chart-menu", "chart-toolbar", "collapsible-toggle", "field-clear", "field-reveal", "form-reset", "chips", "chip-remove", "chat", "chat-approval-toggle", "chat-approve", "chat-attach", "chat-attachment-remove", "chat-branch-next", "chat-branch-previous",
       "chat-continue", "chat-copy", "chat-edit", "chat-reasoning-toggle", "chat-regenerate", "chat-reject", "chat-retry", "chat-send", "chat-starter",
       "chat-stop", "chat-tool-preview", "chat-tool-toggle", "command", "filter-chip", "filter-remove", "filters", "filters-add",
       "filters-apply", "filters-reset", "filters-toggle", "form", "link", "listing", "listing-create", "listing-sort-option", "load-more",

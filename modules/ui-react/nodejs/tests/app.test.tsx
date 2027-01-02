@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from "vitest";
+import { act } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, type Rendered } from "./harness.js";
 import { address, formNode, memoryState, navigateTo, asideOf } from "./spec-nodes.js";
 import { boundTo } from "./delegated-support.js";
@@ -144,6 +145,44 @@ describe("the application shell", () => {
     expect(document.head.querySelectorAll("link[data-telo-stylesheet]")).toHaveLength(1);
     expect(rendered.container.childElementCount).toBe(0);
     await rendered.loadStylesheets();
+    expect(rendered.part("page").textContent).toContain("First");
+  });
+
+  it("draws nothing when the address changes while its stylesheets are loading", async () => {
+    rendered = await render({ path: "/", pages: { ...pages, "/other": { title: "Other", children: [{ type: "text", text: "Second" }] } }, holdStylesheets: true });
+    await act(async () => {
+      window.history.pushState(null, "", "/other");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await vi.waitFor(() => expect(document.title).toBe("Other · Test App"));
+    expect(rendered.container.childElementCount).toBe(0);
+    await rendered.loadStylesheets();
+    expect(rendered.part("page").textContent).toContain("Second");
+  });
+
+  it("asks again for a stylesheet that failed, in its place, before it draws", async () => {
+    rendered = await render({ path: "/", pages, holdStylesheets: true });
+    const link = () => document.head.querySelector("link[data-telo-stylesheet]")!;
+    const failed = link();
+    await act(async () => void failed.dispatchEvent(new Event("error")));
+    await vi.waitFor(() => expect(link()).not.toBe(failed));
+    expect(link().getAttribute("href")).toBe(failed.getAttribute("href"));
+    expect(document.head.querySelectorAll("link[data-telo-stylesheet]")).toHaveLength(1);
+    expect(rendered.container.childElementCount).toBe(0);
+    await act(async () => void link().dispatchEvent(new Event("load")));
+    expect(rendered.part("page").textContent).toContain("First");
+  });
+
+  it("draws without a stylesheet that keeps failing", async () => {
+    rendered = await render({ path: "/", pages, holdStylesheets: true });
+    const link = () => document.head.querySelector("link[data-telo-stylesheet]")!;
+    for (let tries = 1; tries < 4; tries++) {
+      const failed = link();
+      await act(async () => void failed.dispatchEvent(new Event("error")));
+      await vi.waitFor(() => expect(link()).not.toBe(failed), { timeout: 3000 });
+    }
+    expect(rendered.container.childElementCount).toBe(0);
+    await act(async () => void link().dispatchEvent(new Event("error")));
     expect(rendered.part("page").textContent).toContain("First");
   });
 

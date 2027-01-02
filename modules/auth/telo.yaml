@@ -31,8 +31,9 @@ metadata:
   name: normalizeIdentifier
   description: >-
     The one normal form of a user identifier: compatibility-normalized,
-    lower-cased and stripped of surrounding white space, so spellings that differ
-    only in letter case, width or decomposition are the same identifier.
+    lower-cased and stripped of surrounding white space, so spellings that
+    lower-case alike, or differ only in width or decomposition, are the same
+    identifier.
 params:
   - { name: text, schema: { type: string } }
 returns: { schema: { type: string } }

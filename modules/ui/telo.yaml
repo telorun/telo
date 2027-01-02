@@ -556,8 +556,8 @@ schema:
       title: Fields
       description: >-
         The properties kept. Omitted, every property shown is kept but those
-        never kept — a file, a list of files, a `writeOnly` property — which
-        this list may not name.
+        never kept — a file, a list of files, a password, a `writeOnly`
+        property — which this list may not name.
       type: array
       uniqueItems: true
       items: { type: string }
@@ -692,7 +692,7 @@ schema:
           row: { x-telo-context-eval: delegated, x-telo-context-ref-from: endpoint/collection/model }
     hint:
       title: Hint
-      description: Text shown beside the label.
+      description: What the option is, shown muted under its label wherever it is chosen, never once it is chosen.
       type: string
       x-telo-eval: { mode: delegated, environment: Self.Renderer }
       x-telo-context:
@@ -1224,12 +1224,15 @@ metadata:
   name: neverKept
   description: >-
     Whether a record property is never kept by an address or a state store: a
-    write-only property, a file or a list of files.
+    write-only property, a password, a file or a list of files.
 params:
   - { name: property, schema: { type: [object, boolean] } }
 returns: { schema: { type: boolean } }
 body: !cel >-
-  (type(property) == map && 'writeOnly' in property && property.writeOnly == true)
+  (type(property) == map && (('writeOnly' in property && property.writeOnly == true)
+    || ([property]
+        + ('anyOf' in property && type(property.anyOf) == list ? property.anyOf : [])
+        + ('items' in property ? [property.items] : [])).exists(n, type(n) == map && 'format' in n && n.format == 'password')))
   || Self.fileCardinality(property) != null
 ---
 # A mutation run by a press, and the effects run after its answer: the part of
@@ -2558,6 +2561,7 @@ schema:
         labels: { $ref: "#/$defs/Labels" }
         control: { $ref: "telo:Ui/Control" }
         allowBlank: { type: boolean }
+        autocomplete: { type: string }
         group: { type: string }
         visible: { $ref: "#/$defs/Visible" }
     # One or several of the options a source offers, in a list (`auto` or
@@ -9254,8 +9258,9 @@ schema:
       code: UI_FORM_PARAMETER_UNSUPPORTED
       message: >-
         writes a property an address cannot hold. One parameter holds a string, a
-        number, a boolean, one of an `enum`, or a list of those, never a `writeOnly`
-        property; an object is written member by member, each a plain value.
+        number, a boolean, one of an `enum`, or a list of those, never a password or
+        a `writeOnly` property; an object is written member by member, each a plain
+        value.
     - in: /parameters
       condition: !cel >-
         cel.bind(all, flatten(self.parameters.map(p, type(self.parameters[p]) == string ? [self.parameters[p]] : self.parameters[p].map(member, self.parameters[p][member]))),
@@ -9457,8 +9462,8 @@ schema:
       code: UI_STATE_FIELD_NOT_KEPT
       message: >-
         names a property under `state.fields` that is never kept there — a file, a
-        list of files, a `writeOnly` property, or one `parameters` keeps in the
-        page's address. Remove it from `state.fields`.
+        list of files, a password, a `writeOnly` property, or one `parameters` keeps
+        in the page's address. Remove it from `state.fields`.
 ---
 kind: Telo.Definition
 metadata:
@@ -10015,7 +10020,7 @@ schema:
       code: UI_STATE_FIELD_NOT_KEPT
       message: >-
         names a property under `policy.state.fields` that is never kept — a
-        file, a list of files or a `writeOnly` property — so it cannot be named
+        file, a list of files, a password or a `writeOnly` property — so it cannot be named
         in state.fields. Remove it from `policy.state.fields`.
     # With a placement written, the placement's own rule answers this.
     - resolve: [/fields]
@@ -10148,6 +10153,24 @@ schema:
       description: An empty control is the empty text, sent as entered, instead of no value.
       type: boolean
       default: false
+    autocomplete:
+      title: Autocomplete
+      description: >-
+        What the browser's password manager and autofill are told the field holds:
+        an HTML autofill token. Omitted, autofill is off. Applies to a field entered
+        in a text or password box.
+      type: string
+      enum:
+        [
+        name, honorific-prefix, given-name, additional-name, family-name, honorific-suffix, nickname,
+        username, new-password, current-password, one-time-code, organization-title, organization,
+        street-address, address-line1, address-line2, address-line3, address-level4, address-level3,
+        address-level2, address-level1, country, country-name, postal-code, cc-name, cc-given-name,
+        cc-additional-name, cc-family-name, cc-number, cc-exp, cc-exp-month, cc-exp-year, cc-csc, cc-type,
+        transaction-currency, transaction-amount, language, bday, bday-day, bday-month, bday-year, sex,
+        url, photo, tel, tel-country-code, tel-national, tel-area-code, tel-local, tel-local-prefix,
+        tel-local-suffix, tel-extension, email, impp,
+        ]
   x-telo-referrer-rules:
     - resolveInputs: [/model]
       condition: !cel >-
@@ -10180,9 +10203,10 @@ metadata:
   name: ChoiceField
   description: >-
     A form field choosing one value, or several for a list, from options read
-    from an API: drawn as a select list or as options side by side, narrowed
-    by other values of the form. An option value of another type than the
-    property is caught before deploy.
+    from an API: drawn as a select list, as removable chips in a box typed into
+    to find more, or as options side by side, narrowed by other values of the
+    form. An option value of another type than the property is caught before
+    deploy.
 extends: Self.Field
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#ChoiceFieldController]
 schema:
@@ -10201,8 +10225,9 @@ schema:
     control:
       title: Control
       description: >-
-        How the options are drawn: a `select` list (`auto`), or `options` side
-        by side.
+        How the options are drawn: a list that opens (`auto`, `select`), for a
+        list property a box holding the chosen values as removable chips, or
+        `options` side by side.
       $ref: "telo://Self/Control"
       default: auto
   x-telo-referrer-rules:
@@ -11242,7 +11267,7 @@ schema:
         properties: { row: { x-telo-context-from-root: "model", x-telo-context-eval: delegated } }
     hint:
       title: Hint
-      description: Text shown beside the label.
+      description: What the option is, shown muted under its label wherever it is chosen, never once it is chosen.
       type: string
       x-telo-eval: { mode: delegated, environment: Self.Renderer }
       x-telo-context:
@@ -12293,6 +12318,8 @@ keys:
   entryValue: { message: Value, description: Names the value control of one row of a key-value field. }
   addEntry: { message: Add entry, description: The button adding a row to a key-value or repeater field. }
   removeEntry: { message: Remove entry, description: "The button removing a row of a key-value or repeater field, or a value a field holds but cannot edit." }
+  showPassword: { message: Show password, description: The button showing what is typed in a password box. }
+  hidePassword: { message: Hide password, description: The button masking a shown password again. }
   duplicateKey: { message: Another entry has this key, description: Said under a key-value or repeater field where two rows share a key. }
   emptyKey: { message: A key is required, description: Said under a key-value or repeater field where a row has no key. }
   moveEntryUp: { message: Move up, description: The button moving a row of a repeater field one place earlier. }

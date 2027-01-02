@@ -1,0 +1,9 @@
+kind: Telo.Library
+metadata: { name: BorrowedStatus, version: 1.0.0, description: Fixture setup status of whichever realm the importer hands in. }
+imports: { Accounts: ../../../.. }
+resources: { realm: { kind: Accounts.Realm, description: The accounts asked about. } }
+exports: { resources: [setupStatus] }
+---
+kind: Accounts.GetSetupStatus
+metadata: { name: setupStatus }
+realm: !ref realm

@@ -1,0 +1,54 @@
+# The sweep of the SQL invitation store, run unchanged by each engine. A run supplies the connection and
+# `invitations`, a store over a table `swept_invitations` that nothing else has called: its sweep starts at
+# its first call.
+kind: Telo.Library
+metadata:
+  name: IdentitySqlInvitationSweepSuite
+  version: 1.0.0
+  description: >-
+    Test fixture: lapsed invitation rows are reclaimed, and no others.
+imports:
+  Identity: ../../../../identity
+  Calls: ../../../../identity/tests/__fixtures__/invitation-calls
+  Sql: ../../../../sql
+  Timer: ../../../../timer
+  Assert: ../../../../assert
+resources:
+  connection: { kind: Sql.Connection, description: The connection the store's table lives on. }
+  invitations: { kind: Identity.InvitationStore, description: "A store over `swept_invitations`, not yet called." }
+exports: { resources: [sweep] }
+---
+kind: Calls.Call
+metadata: { name: call }
+store: !ref invitations
+---
+kind: Sql.Query
+metadata: { name: rows }
+connection: !ref connection
+---
+# One row lapsed long ago, one expired yet still kept, one open; the store's first call is a read. The
+# lapsed row is another realm's than the call's: the sweep covers them all.
+kind: Telo.Sequence
+metadata: { name: sweep }
+steps:
+  - name: seed
+    invoke: { kind: Sql.Command, connection: !ref connection }
+    inputs:
+      sql: >-
+        INSERT INTO swept_invitations (id, public_id, realm, email, folded_email, token_digest, invited_by_subject, created_at, sent_at, expires_at, kept_until) VALUES
+        ('1', 'inv_lapsed', 'other', 'lapsed@sweep.test', 'lapsed@sweep.test', 'd1', 'usr_a', '2000-01-01T00:00:00.000Z', '2000-01-01T00:00:00.000Z', '2000-01-08T00:00:00.000Z', '2000-02-07T00:00:00.000Z'),
+        ('2', 'inv_expired', 'main', 'expired@sweep.test', 'expired@sweep.test', 'd2', 'usr_a', '2000-01-01T00:00:00.000Z', '2000-01-01T00:00:00.000Z', '2000-01-08T00:00:00.000Z', '2999-01-01T00:00:00.000Z'),
+        ('3', 'inv_open', 'main', 'open@sweep.test', 'open@sweep.test', 'd3', 'usr_a', '2000-01-01T00:00:00.000Z', '2000-01-01T00:00:00.000Z', '2999-01-01T00:00:00.000Z', '2999-01-01T00:00:00.000Z')
+  - name: firstCall
+    invoke: !ref call
+    inputs: { call: find, realm: main, key: { id: inv_open }, at: !cel "timestamp('2900-01-01T00:00:00Z')" }
+  - name: poll
+    while: !cel "!has(steps.left) || size(steps.left.result.rows) > 2"
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+      - { name: left, invoke: !ref rows, inputs: { sql: "SELECT public_id FROM swept_invitations ORDER BY public_id" } }
+  - name: verdicts
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.left.result.rows.map(r, r.public_id)"
+      expected: [inv_expired, inv_open]

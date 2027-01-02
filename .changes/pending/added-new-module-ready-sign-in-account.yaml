@@ -1,0 +1,13 @@
+units:
+  modules/accounts-ui: Added
+body: >-
+  New module: ready sign-in, account, user and invitation screens with their JSON API,
+  mounted from an `Accounts.Realm`.
+
+
+  - Every form that sets a password says the realm's password policy first, in the
+  visitor's language
+
+  - Administration screens draw only what the signed-in person's permissions allow
+
+  - `SignInPages` takes an optional `logo`, drawn at the top of every card

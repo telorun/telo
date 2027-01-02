@@ -1,0 +1,29 @@
+units:
+  modules/identity: Added
+body: >-
+  Stored users gain a name, an address proof and search, and a new invitation store
+  keeps invited people apart from users.
+
+
+  - `Identity.CreateUser` and `UpdateUser` take `name` and `emailVerifiedAt`; a new
+  identifier without a proof clears it
+
+  - `ListUsers` takes `search`, `disabled` and `sort` and answers `total`; cursors
+  issued before are refused
+
+  - `search` ignores case in every alphabet, and `foldForSearch` is exported for a store
+  filling rows it holds
+
+  - Breaking: a user store adds `abi()` as `user_store-1`, the new user fields, list
+  inputs and `total`, per the store contract
+
+  - `CreateUser` and `SetPassword` list `ERR_PASSWORD_TOO_LONG` among their codes
+
+  - `@telorun/identity` exports `StoredUsers` and `isValidIdentifier` for a module that
+  owns a flow over a user store
+
+  - `Identity.InvitationStore` and `MemoryInvitationStore` keep pending invitations, one
+  per realm and address, with no user created
+
+  - `@telorun/identity` exports `StoredInvitations` and `resolveInvitationStore`; a
+  store answers `invitation_store-1`

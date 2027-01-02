@@ -334,6 +334,8 @@ messages:
   entryValue: "Valeur"
   addEntry: "Ajouter une entrée"
   removeEntry: "Supprimer l’entrée"
+  showPassword: "Afficher le mot de passe"
+  hidePassword: "Masquer le mot de passe"
   duplicateKey: "Une autre entrée porte cette clé"
   emptyKey: "Une clé est requise"
   moveEntryUp: "Monter"

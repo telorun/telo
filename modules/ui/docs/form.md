@@ -475,7 +475,7 @@ none. Like `onSuccess` it needs `record` or `onSubmit` — under
 
 ## `autosave`
 
-`autosave` saves the record as it is edited:
+`autosave` saves the record as it is edited (Enter in a box of such a form only saves; an `onSubmit` beside it is sent by its button):
 
 | Field | | |
 | --- | --- | --- |
@@ -710,6 +710,7 @@ An input field's `control` names one ([field kinds](field-kinds.md#uiinputfield)
 | declares `enum` | select |
 | `type` includes `number` or `integer` | number input |
 | `format: date` / `date-time` / `time` | date, date-and-time, time input |
+| `format: password` | [password box](field-kinds.md#passwords), masked |
 | string with `contentMediaType` beginning `text/` | multi-line text |
 | any other string | single-line text |
 
@@ -757,9 +758,9 @@ form as its path and that text; a 400 with no issues shows its `detail`.
 | `UI_FIELD_GROUP_SPLIT` | a group's fields are not listed one after another |
 | `UI_FIELD_GROUP_DUPLICATE` | two groups share a name |
 | `UI_STATE_FIELD_UNKNOWN` | `state.fields` names a property no field shows |
-| `UI_STATE_FIELD_NOT_KEPT` | `state.fields` names a property that is never kept: a file, a list of files, a `writeOnly` property, or one under `parameters`, which the address keeps |
+| `UI_STATE_FIELD_NOT_KEPT` | `state.fields` names a property that is never kept: a file, a list of files, a password, a `writeOnly` property, or one under `parameters`, which the address keeps |
 | `UI_FORM_PARAMETER_UNKNOWN_PROPERTY` | `parameters` names a property or a member the model does not declare |
-| `UI_FORM_PARAMETER_UNSUPPORTED` | `parameters` names a property no address can hold: one that is not a plain value, a list of them or — with a parameter per member — an object of plain values, or a `writeOnly` one |
+| `UI_FORM_PARAMETER_UNSUPPORTED` | `parameters` names a property no address can hold: one that is not a plain value, a list of them or — with a parameter per member — an object of plain values, or a password or a `writeOnly` one |
 | `UI_FORM_PARAMETER_DUPLICATE` | two values are written to one parameter |
 | `UI_FORM_PARAMETER_NOT_ENTERED` | `parameters` names a property no field enters, or a member an object field's own `fields` leave out: list a field for it. An object of plain values has no field unless one is listed |
 | `UI_FORM_PARAMETER_RANGE_HALF` | a period a [date range field](field-kinds.md#uidaterangefield) enters has a parameter for one of `from` and `to` only: give both one |

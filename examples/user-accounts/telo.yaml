@@ -1,0 +1,554 @@
+kind: Telo.Application
+metadata:
+  name: UserAccounts
+  version: 1.0.0
+  purpose: example
+  categories: [Transport, Storage]
+  description: |
+    People sign in with a password and an administrator manages them: sign-up and
+    invitations by mail, forgotten passwords, address changes, a list of users
+    that can be disabled or signed out, and roles that say who may do what. The
+    screens and their API come ready; users, sessions and roles live in SQLite.
+
+    Mail is kept in the app and read on its Mailbox page, so nothing has to be
+    set up, and the first visitor creates the administrator. An app given a public
+    address requires both `SMTP_HOST`, sending mail through that server, and
+    `SETUP_TOKEN`, which whoever creates the administrator must then present.
+lang: en
+requires: { telo: ">=unreleased" }
+imports:
+  Accounts: ../../modules/accounts
+  AccountsUi: ../../modules/accounts-ui
+  AuthzUi: ../../modules/authz-ui
+  Users: ../../modules/identity-sqlite
+  Roles: ../../modules/authz-sqlite
+  Authz: ../../modules/authz
+  Session: ../../modules/session
+  RateLimit: ../../modules/rate-limit
+  Crypto: ../../modules/crypto
+  Mail: ../../modules/mail
+  CacheMemory: ../../modules/cache-memory
+  KvStoreSql: ../../modules/kv-store-sql
+  SQLite: ../../modules/sqlite
+  Http: ../../modules/http-server
+  HttpDispatch: ../../modules/http-dispatch
+  Ui: ../../modules/ui
+  UiLucide: ../../modules/ui-lucide
+  UiReact: ../../modules/ui-react
+variables:
+  dbFile:
+    env: DB_FILE
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: file }
+    default: user-accounts.db
+    description: The SQLite file the users, sessions and roles are kept in.
+  smtpHost:
+    env: SMTP_HOST
+    type: string
+    default: ""
+    description: The mail server. Empty keeps every mail in the app, readable on its Mailbox page by anyone who opens it, and is refused for an app given a public address.
+  smtpPort:
+    env: SMTP_PORT
+    type: integer
+    default: 587
+    description: The mail server's port; the connection is upgraded with STARTTLS.
+  mailFrom:
+    env: MAIL_FROM
+    type: string
+    default: accounts@acme.example
+    description: The sender of every mail.
+  trustedProxies:
+    env: TRUSTED_PROXIES
+    type: integer
+    default: 0
+    minimum: 0
+    description: How many reverse proxies stand in front of the app, so each visitor is told apart by their own address.
+  passwordMinLength: { env: PASSWORD_MIN_LENGTH, type: integer, minimum: 8, maximum: 64, default: 15, description: The least characters of a new password. }
+  passwordRequiredCharacters:
+    env: PASSWORD_REQUIRED_CHARACTERS
+    type: array
+    uniqueItems: true
+    items: { type: string, enum: [letter, uppercase, lowercase, digit, symbol] }
+    default: []
+    description: 'The kinds of character a new password must hold, as a JSON list such as ["letter", "digit"].'
+secrets:
+  setupToken:
+    env: SETUP_TOKEN
+    type: string
+    minLength: 16
+    default: null
+    description: What whoever creates the first administrator must present. Unset, nothing is asked, which is refused for an app given a public address.
+ports: { http: { env: PORT, protocol: http, default: 8080 } }
+needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
+targets:
+  # The open mailbox hands anybody every reset link and an unguarded setup screen hands the first
+  # visitor the administrator, so a published app has neither.
+  - name: publicAddress
+    invoke:
+      kind: Telo.Sequence
+      steps:
+        - name: published
+          if: !cel "needs.site != null && variables.smtpHost == ''"
+          then:
+            - name: refused
+              throw:
+                code: ERR_MAIL_SERVER_REQUIRED
+                message: "Set SMTP_HOST: this app has a public address, and without a mail server anybody could read anybody's mailed links."
+        - name: unguarded
+          if: !cel "needs.site != null && secrets.setupToken == null"
+          then:
+            - name: refusedSetup
+              throw:
+                code: ERR_SETUP_TOKEN_REQUIRED
+                message: "Set SETUP_TOKEN, at least 16 characters: this app has a public address, and without a token whoever opens it first becomes its administrator."
+  - !ref schema
+  - !ref server
+  - name: openPage
+    invoke: { kind: Telo.OpenUrl }
+    inputs:
+      url: !interpolate "${{ needs.site != null ? needs.site.url : resources.server.status.localUrl }}/"
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: !cel "variables.dbFile"
+---
+kind: Users.UserTable
+metadata: { name: userTable }
+table: users
+---
+kind: Users.InvitationTable
+metadata: { name: invitationTable }
+table: invitations
+---
+kind: Roles.AssignmentTable
+metadata: { name: assignmentTable }
+table: role_assignments
+---
+kind: Roles.RoleTable
+metadata: { name: roleTable }
+table: roles
+---
+kind: SQLite.Schema
+metadata: { name: schema }
+connection: !ref db
+tables: [!ref userTable, !ref invitationTable, !ref assignmentTable, !ref roleTable]
+---
+# Sessions and mailed links, kept beside the users so a restart loses neither.
+kind: KvStoreSql.Store
+metadata: { name: records }
+connection: !ref db
+table: account_records
+---
+# One copy of the app counts its own attempts; several share a CacheRedis.Store.
+kind: CacheMemory.Store
+metadata: { name: counters }
+---
+kind: Session.Sessions
+metadata: { name: sessions }
+store: !ref records
+name: web
+idleTimeout: 1800s
+absoluteLifetime: 43200s
+# What "Remember me" on the sign-in form asks for.
+persistent: { idleTimeout: 14d, absoluteLifetime: 60d }
+---
+kind: HttpDispatch.HostCookie
+metadata: { name: sessionCookie }
+name: session
+---
+# The stand-in for a mail server: messages are kept in memory and read on the Mailbox page.
+kind: Mail.Capture
+metadata: { name: mailbox }
+---
+# A mail transport that keeps each message in the mailbox, or hands it to the server.
+kind: Telo.Definition
+metadata: { name: Delivery }
+extends: Mail.Transport
+schema:
+  type: object
+  additionalProperties: false
+  required: [keep, mailbox, server]
+  properties:
+    keep: { type: boolean, x-telo-eval: compile }
+    mailbox: { x-telo-ref: { kind: Mail.Transport, use: call } }
+    server: { x-telo-ref: { kind: Mail.Transport, use: call } }
+resources:
+  - kind: Telo.Sequence
+    metadata: { name: deliver }
+    inputType: !ref Mail.Message
+    outputType: !ref Mail.SendResult
+    steps:
+      - name: route
+        if: !cel "self.keep"
+        then: [{ name: kept, invoke: !cel "self.mailbox", inputs: !cel "inputs" }]
+        else: [{ name: sent, invoke: !cel "self.server", inputs: !cel "inputs" }]
+    outputs: !cel "self.keep ? steps.kept.result : steps.sent.result"
+invoke: !ref deliver
+---
+kind: Accounts.Realm
+metadata: { name: realm }
+name: user-accounts
+users: { kind: Users.UserStore, connection: !ref db, schema: !ref schema, table: !ref userTable }
+sessions: !ref sessions
+store: !ref records
+passwords:
+  hasher: { kind: Crypto.PasswordHash, algorithm: argon2id }
+  budget: { kind: RateLimit.Budget, store: !ref counters, limit: 10, window: 15m }
+  minLength: !cel "variables.passwordMinLength"
+  requiredCharacters: !cel "variables.passwordRequiredCharacters"
+email:
+  transport:
+    kind: Self.Delivery
+    keep: !cel "variables.smtpHost == ''"
+    mailbox: !ref mailbox
+    server:
+      kind: Mail.Smtp
+      # Never connected to while `SMTP_HOST` is empty: the mailbox takes the mail then.
+      host: !cel "variables.smtpHost != '' ? variables.smtpHost : 'localhost'"
+      port: !cel "variables.smtpPort"
+      from: !cel "variables.mailFrom"
+  linkBaseUrl: !cel "(needs.site != null ? trimSuffix(string(needs.site.url), '/') : 'http://localhost:' + string(ports.http)) + '/sign-in'"
+  invitations:
+    store: { kind: Users.InvitationStore, connection: !ref db, schema: !ref schema, table: !ref invitationTable }
+signUp: {}
+administration:
+  policy: !ref policy
+  setup:
+    role: administrator
+    firstRun:
+      token: !if { if: !cel "secrets.setupToken != null", then: !cel "secrets.setupToken" }
+---
+kind: Authz.Permissions
+metadata: { name: permissions }
+permissions:
+  users.read: { description: See who has an account. }
+  users.manage: { description: "Invite, create, change, disable and delete people." }
+  roles.read: { description: See the roles and who holds them. }
+  roles.manage: { description: "Create, change and delete roles." }
+  roles.assign: { description: Give and take roles. }
+---
+kind: Roles.RoleStore
+metadata: { name: roles }
+connection: !ref db
+schema: !ref schema
+table: !ref roleTable
+permissions: !ref permissions
+---
+kind: Roles.AssignmentStore
+metadata: { name: assignments }
+connection: !ref db
+schema: !ref schema
+table: !ref assignmentTable
+---
+kind: Authz.RbacPolicy
+metadata: { name: policy }
+permissions: !ref permissions
+roles:
+  - kind: Authz.DeclaredRoles
+    roles:
+      administrator:
+        description: Manages people and roles.
+        permissions: [users.read, users.manage, roles.read, roles.manage, roles.assign]
+      support: { description: Helps people sign in., permissions: [users.read, users.manage] }
+  # The roles an administrator creates on the Roles screen.
+  - !ref roles
+assignments: [!ref assignments]
+---
+kind: AccountsUi.AccountApi
+metadata: { name: accountApi }
+realm: !ref realm
+cookie: !ref sessionCookie
+budget: { kind: RateLimit.Budget, store: !ref counters, limit: 30, window: 10m }
+---
+kind: AccountsUi.UserAdminApi
+metadata: { name: userApi }
+realm: !ref realm
+---
+kind: AuthzUi.Api
+metadata: { name: roleApi }
+policy: !ref policy
+roles: !ref roles
+assignments: !ref assignments
+---
+kind: AccountsUi.SignInPages
+metadata: { name: signInPages }
+api: !ref accountApi
+basePath: /api/account
+logo: { kind: Ui.Svg, markup: !include-text ./images/logo.svg, alt: Acme }
+---
+kind: AccountsUi.AccountPages
+metadata: { name: accountPages }
+api: !ref accountApi
+basePath: /api/account
+---
+kind: AccountsUi.UserManager
+metadata: { name: userManager }
+api: !ref userApi
+basePath: /api/users
+roles: { api: !ref roleApi, basePath: /api/roles }
+---
+kind: AccountsUi.InvitationManager
+metadata: { name: invitationManager }
+api: !ref userApi
+basePath: /api/users
+---
+kind: AuthzUi.RoleManager
+metadata: { name: roleManager }
+api: !ref roleApi
+basePath: /api/roles
+---
+# What the stand-in mailbox holds, and nothing once a mail server is given.
+kind: Http.Api
+metadata: { name: mailboxApi }
+routes:
+  - request: { path: /, method: GET }
+    summary: Every mail the stand-in mailbox received, newest first.
+    handler: { kind: Mail.CaptureRead, capture: !ref mailbox }
+    returns:
+      - status: 200
+        content:
+          application/json:
+            body:
+              open: !cel "variables.smtpHost == ''"
+              messages: !cel >-
+                reverse(result.messages).map(m, {
+                  'to': m.to, 'subject': m.subject, 'text': m.?text.orValue(''),
+                  'link': regexExtract(m.?text.orValue(''), 'https?://[^[:space:]]+')})
+---
+kind: Ui.Query
+metadata: { name: session }
+url: /api/account/session
+model: !ref AccountsUi.CurrentSession
+---
+kind: UiReact.App
+metadata: { name: app }
+title: Acme Accounts
+theme: !ref UiReact.defaultTheme
+defaults: { elements: { page: { width: contained } } }
+router:
+  kind: Ui.PageRouter
+  layout:
+    kind: Ui.PageLayout
+    header:
+      # Nobody signed in sees no bar: the sign-in card is the whole page.
+      - kind: Ui.Placement
+        when: !cel "request.headers[?'cookie'].orValue('').contains('__Host-session=')"
+        element:
+          kind: Ui.Navbar
+          title: Acme
+          start: [{ kind: Ui.Svg, markup: !include-text ./images/mark.svg, alt: "" }]
+          navigation:
+            items:
+              - { kind: Ui.NavigationPage, page: !ref homePage, text: Home, icon: { kind: UiLucide.Icon, name: house } }
+              - { kind: Ui.NavigationPage, page: !ref mailboxPage, icon: { kind: UiLucide.Icon, name: mail }, when: !cel "variables.smtpHost == ''" }
+          # Who is signed in decides the rest; an administrator also sees the administration.
+          end:
+            - kind: Ui.QueryView
+              query: !ref session
+              loading: []
+              content:
+                - kind: Ui.Menu
+                  text: { text: "{$name}", values: { name: !cel "data.user == null ? '' : data.user.name != null ? data.user.name : data.user.identifier" } }
+                  visible: !cel "data.user != null"
+                  items:
+                    - { text: Users, to: { kind: Ui.Navigate, href: { path: !ref userManager } }, visible: !cel "'users.read' in data.permissions" }
+                    - { text: Invitations, to: { kind: Ui.Navigate, href: { path: !ref invitationManager } }, visible: !cel "'users.read' in data.permissions" }
+                    - { text: Roles, to: { kind: Ui.Navigate, href: { path: !ref roleManager } }, visible: !cel "'roles.read' in data.permissions" }
+                    - { text: Your account, to: { kind: Ui.Navigate, href: { path: !ref accountPages } } }
+                    - { text: Change password, to: { kind: Ui.Navigate, href: { path: /account/password } } }
+                    - { text: Your devices, to: { kind: Ui.Navigate, href: { path: /account/sessions } } }
+            # Beside the menu rather than in it: a menu holds links only.
+            - kind: Ui.QueryView
+              query: !ref session
+              loading: []
+              content:
+                - kind: Ui.Button
+                  visible: !cel "data.user != null"
+                  button: { kind: Ui.IconButton, icon: { kind: UiLucide.Icon, name: log-out }, size: sm }
+                  # What the button on "Your account" does.
+                  action:
+                    mutation: { kind: Ui.Mutation, url: /api/account/sign-out, inputModel: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false } } }
+                    inputs: {}
+                    label: Sign out
+                    onSuccess: [{ kind: Ui.Navigate, href: { path: /api/account/continue } }]
+    footer:
+      - kind: Ui.Grid
+        when: !cel "variables.smtpHost == '' && !request.headers[?'cookie'].orValue('').contains('__Host-session=')"
+        cells:
+          - content:
+              kind: Ui.Bar
+              center:
+                - { kind: Ui.Text, text: "No mail server is set, so mail is kept here:", style: muted }
+                - { kind: Ui.Link, text: Mailbox, to: { kind: Ui.Navigate, href: { path: !ref mailboxPage } } }
+  pages:
+    - kind: Ui.Page
+      metadata: { name: homePage }
+      path: /
+      title: Acme Accounts
+      children:
+        # Signed out, the page is the sign-in card, in the middle of the window.
+        - { kind: Ui.Stack, children: [], fill: true, when: !cel "!request.headers[?'cookie'].orValue('').contains('__Host-session=')" }
+        - kind: Ui.Grid
+          when: !cel "!request.headers[?'cookie'].orValue('').contains('__Host-session=')"
+          cells:
+            - { columns: 3, content: { kind: Ui.Stack, children: [] } }
+            - columns: 6
+              content:
+                kind: Ui.Card
+                children:
+                  - kind: Ui.Bar
+                    center: [{ kind: Ui.Svg, markup: !include-text ./images/logo.svg, alt: Acme }]
+                  - kind: Ui.Bar
+                    center: [{ kind: Ui.Text, text: Sign in to Acme, style: title }]
+                  - { kind: AccountsUi.SignInForm, api: !ref accountApi, basePath: /api/account }
+                  # The links stand inside the read: a read drawing nothing of its own would still take
+                  # a row of the card. A bar that fills keeps no minimum height under its links.
+                  - kind: Ui.QueryView
+                    query:
+                      kind: Ui.Query
+                      url: /api/account/setup
+                      model: { kind: Telo.JsonSchema, schema: { type: object, required: [open], properties: { open: { type: boolean } } } }
+                    content:
+                      - &cardLinks
+                        kind: Ui.Bar
+                        fill: true
+                        start: [{ kind: Ui.Link, text: Create an account, to: { kind: Ui.Navigate, href: { path: /sign-in/sign-up } } }]
+                        end: [{ kind: Ui.Link, text: "Forgot your password?", to: { kind: Ui.Navigate, href: { path: /sign-in/forgot-password } } }]
+                      - kind: Ui.Bar
+                        fill: true
+                        visible: !cel "data.open"
+                        center: [{ kind: Ui.Link, text: Create the first administrator, to: { kind: Ui.Navigate, href: { path: /sign-in/setup } } }]
+                    loading: [*cardLinks]
+                    failure: [*cardLinks, { kind: Ui.Value, value: !cel "error.message" }]
+        - { kind: Ui.Stack, children: [], fill: true, when: !cel "!request.headers[?'cookie'].orValue('').contains('__Host-session=')" }
+        - kind: Ui.QueryView
+          when: !cel "request.headers[?'cookie'].orValue('').contains('__Host-session=')"
+          query: !ref session
+          loading: []
+          content:
+            - kind: Ui.Stack
+              visible: !cel "data.user != null"
+              children:
+                - kind: Ui.Text
+                  text: { text: "Welcome back, {$name}", values: { name: !cel "data.user == null ? '' : data.user.name != null ? data.user.name : data.user.identifier" } }
+                  style: title
+                - { kind: Ui.Text, text: What would you like to do?, style: muted }
+            - kind: Ui.Card
+              visible: !cel "data.user == null"
+              children:
+                - { kind: Ui.Text, text: You have been signed out, style: heading }
+                - { kind: Ui.Link, text: Sign in, to: { kind: Ui.Navigate, href: { path: !ref signInPages } }, button: { kind: Ui.TextButton } }
+        - kind: Ui.QueryView
+          when: !cel "request.headers[?'cookie'].orValue('').contains('__Host-session=')"
+          query: !ref session
+          loading: []
+          content:
+            - kind: Ui.Columns
+              visible: !cel "data.user != null"
+              children:
+                - kind: Ui.Card
+                  press: { label: Your account, to: { kind: Ui.Navigate, href: { path: !ref accountPages } } }
+                  children:
+                    - { kind: Ui.Bar, start: [{ kind: Ui.Svg, markup: !include-text ./images/account.svg, alt: "" }] }
+                    - { kind: Ui.Text, text: Your account, style: heading }
+                    - { kind: Ui.Text, text: "Your name, address and password.", style: muted }
+                - kind: Ui.Card
+                  visible: !cel "'users.read' in data.permissions"
+                  press: { label: Users, to: { kind: Ui.Navigate, href: { path: !ref userManager } } }
+                  children:
+                    - { kind: Ui.Bar, start: [{ kind: Ui.Svg, markup: !include-text ./images/users.svg, alt: "" }] }
+                    - { kind: Ui.Text, text: Users, style: heading }
+                    - { kind: Ui.Text, text: "Manage people's accounts.", style: muted }
+                - kind: Ui.Card
+                  visible: !cel "'users.read' in data.permissions"
+                  press: { label: Invitations, to: { kind: Ui.Navigate, href: { path: !ref invitationManager } } }
+                  children:
+                    - { kind: Ui.Bar, start: [{ kind: Ui.Svg, markup: !include-text ./images/invitations.svg, alt: "" }] }
+                    - { kind: Ui.Text, text: Invitations, style: heading }
+                    - { kind: Ui.Text, text: Invite people and see who has not joined yet., style: muted }
+                - kind: Ui.Card
+                  visible: !cel "'roles.read' in data.permissions"
+                  press: { label: Roles, to: { kind: Ui.Navigate, href: { path: !ref roleManager } } }
+                  children:
+                    - { kind: Ui.Bar, start: [{ kind: Ui.Svg, markup: !include-text ./images/roles.svg, alt: "" }] }
+                    - { kind: Ui.Text, text: Roles, style: heading }
+                    - { kind: Ui.Text, text: Decide who may do what., style: muted }
+    - kind: Ui.Page
+      metadata: { name: mailboxPage }
+      path: /mailbox
+      title: Mailbox
+      children:
+        - { kind: Ui.Text, text: Mailbox, style: title }
+        - { kind: Ui.Text, text: "Every mail the application would have sent, newest first.", style: muted, when: !cel "variables.smtpHost == ''" }
+        - kind: Ui.QueryView
+          query:
+            kind: Ui.Query
+            url: /api/mailbox
+            reloadEvery: 5s
+            model:
+              kind: Telo.JsonSchema
+              schema:
+                type: object
+                required: [open, messages]
+                properties:
+                  open: { type: boolean }
+                  messages:
+                    type: array
+                    items:
+                      type: object
+                      required: [to, subject, text, link]
+                      properties:
+                        to: { type: string, title: To }
+                        subject: { type: string, title: Subject }
+                        text: { type: string, title: Message }
+                        link: { type: string, title: Link }
+          content:
+            - kind: Ui.Card
+              visible: !cel "!data.open || size(data.messages) == 0"
+              children:
+                - { kind: Ui.Text, text: No mail is kept here, style: heading, visible: !cel "!data.open" }
+                - { kind: Ui.Text, text: This application sends its mail through a mail server., style: muted, visible: !cel "!data.open" }
+                - { kind: Ui.Text, text: No mail yet, style: heading, visible: !cel "data.open" }
+                - { kind: Ui.Text, text: "Invite somebody, sign up or ask for a new password, and the mail shows up here.", style: muted, visible: !cel "data.open" }
+            - kind: Ui.List
+              rows: !cel "data.messages"
+              visible: !cel "size(data.messages) > 0"
+              columns:
+                - { header: To, content: { kind: Ui.Value, value: !cel "row.to" } }
+                - { header: Subject, content: { kind: Ui.Value, value: !cel "row.subject", style: strong } }
+                - header: Link
+                  content:
+                    kind: Ui.Link
+                    text: Open the link
+                    to: { kind: Ui.Navigate, href: { path: !cel "row.link" } }
+                    button: { kind: Ui.TextButton, size: sm }
+  mounts:
+    - { path: /sign-in, router: !ref signInPages }
+    - { path: /account, router: !ref accountPages }
+    - { path: /admin/users, router: !ref userManager }
+    - { path: /admin/invitations, router: !ref invitationManager }
+    - { path: /admin/roles, router: !ref roleManager }
+---
+kind: Session.Verifier
+metadata: { name: sessionVerifier }
+sessions: !ref sessions
+---
+kind: Http.FromCookie
+metadata: { name: fromSessionCookie }
+cookie: !ref sessionCookie
+scheme: Session
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { port: !cel "ports.http" }
+trustProxy: !cel "variables.trustedProxies"
+mounts:
+  - { path: /api/account, mount: !ref accountApi, authentication: { anonymous: allow } }
+  - path: /api/users
+    mount: !ref userApi
+    authentication: { verifiers: [{ verifier: !ref sessionVerifier, from: !ref fromSessionCookie }] }
+  - path: /api/roles
+    mount: !ref roleApi
+    authentication: { verifiers: [{ verifier: !ref sessionVerifier, from: !ref fromSessionCookie }] }
+  - { path: /api/mailbox, mount: !ref mailboxApi, authentication: { anonymous: allow } }
+  - { path: /, mount: !ref app, authentication: { anonymous: allow } }

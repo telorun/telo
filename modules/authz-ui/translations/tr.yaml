@@ -1,0 +1,32 @@
+# authz-ui's texts in Turkish.
+kind: Telo.TextTranslations
+metadata: { name: turkishTranslations }
+lang: tr
+texts:
+  - { text: "Name", translation: "Ad" }
+  - { text: "Description", translation: "Açıklama" }
+  - { text: "Permissions", translation: "İzinler" }
+  - { text: "Editable", translation: "Düzenlenebilir" }
+  - { text: "Issuer", translation: "Veren" }
+  - { text: "Person", translation: "Kişi" }
+  - { text: "Role", translation: "Rol" }
+  - { text: "Roles", translation: "Roller" }
+  - { text: "New role", translation: "Yeni rol" }
+  - { text: "Open the role", translation: "Rolü aç" }
+  - { text: "Add role", translation: "Rol ekle" }
+  - { text: "Remove", translation: "Kaldır" }
+  - { text: "Delete role", translation: "Rolü sil" }
+  - { text: "A role is a named set of permissions. Open one to see what it allows. Roles that are not editable are fixed by the application.", translation: "Rol, adı olan bir izin kümesidir. Neye izin verdiğini görmek için birini açın. Düzenlenemeyen roller uygulama tarafından sabitlenmiştir." }
+  - { text: "Role {$role}", translation: "{$role} rolü" }
+  - { text: "Role created.", translation: "Rol oluşturuldu." }
+  - { text: "Role saved.", translation: "Rol kaydedildi." }
+  - { text: "Role deleted.", translation: "Rol silindi." }
+  - { text: "No roles yet.", translation: "Henüz rol yok." }
+  - { text: "Delete this role? Everyone holding it loses what it allows.", translation: "Bu rol silinsin mi? Bu role sahip herkes, rolün izin verdiklerini kaybeder." }
+  - { text: "The application fixes this role. It cannot be changed here.", translation: "Bu rol uygulama tarafından sabitlenmiştir. Burada değiştirilemez." }
+  - { text: "This is not possible right now. Try again later.", translation: "Bu şu anda mümkün değil. Daha sonra yeniden deneyin." }
+  - { text: "This role no longer exists.", translation: "Bu rol artık yok." }
+  - { text: "This change grants or takes away permissions you do not hold.", translation: "Bu değişiklik, sizde olmayan izinleri veriyor veya alıyor." }
+  - { text: "A role with this name already exists.", translation: "Bu adda bir rol zaten var." }
+  - { text: "A permission chosen here no longer exists. Reload the page and try again.", translation: "Burada seçilen bir izin artık yok. Sayfayı yeniden yükleyip tekrar deneyin." }
+  - { text: "You do not have access to this.", translation: "Buna erişiminiz yok." }

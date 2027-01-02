@@ -1,9 +1,22 @@
-import { type CelTimestamp, type ResourceContext, type ResourceInstance } from "@telorun/sdk";
-import type { CreateUserRequest, ListUsersRequest, StoredUser, UpdateUserRequest, UserStore } from "./user-contract.js";
+import { timestampNanos, type CelTimestamp, type ResourceContext, type ResourceInstance } from "@telorun/sdk";
+import {
+  USER_STORE_ABI,
+  type CreateUserRequest,
+  type ListUsersRequest,
+  type StoredUser,
+  type UpdateUserRequest,
+  type UserSort,
+  type UserStore,
+} from "./user-contract.js";
+import { comparePositions, readTail, writeTail, type Position } from "./memory-listing.js";
 
 interface Row {
   subject: string;
   identifier: string;
+  foldedIdentifier: string;
+  name: string | null;
+  foldedName: string | null;
+  emailVerifiedAt: CelTimestamp | null;
   passwordHash: string | null;
   claims: Record<string, unknown>;
   disabledAt: CelTimestamp | null;
@@ -24,7 +37,16 @@ function boundary(sorted: readonly string[], value: string, past: boolean): numb
   return low;
 }
 
-const clone = (row: Row): StoredUser => ({ ...row, claims: structuredClone(row.claims) });
+const clone = ({ foldedIdentifier, foldedName, ...row }: Row): StoredUser => ({
+  ...row,
+  claims: structuredClone(row.claims),
+});
+
+function positionOf(row: Row, by: UserSort["by"]): Position {
+  if (by === "name") return [row.foldedName, row.identifier];
+  if (by === "createdAt") return [timestampNanos(row.createdAt), row.identifier];
+  return [row.identifier, row.identifier];
+}
 
 /**
  * Identity.MemoryUserStore — users held on this instance: one process, lost at exit, and
@@ -37,6 +59,10 @@ class MemoryUserStore implements UserStore, ResourceInstance {
   private readonly sortedIdentifiers: string[] = [];
 
   constructor(private readonly now: () => CelTimestamp) {}
+
+  abi(): string {
+    return USER_STORE_ABI;
+  }
 
   private byIdentifier(identifier: string): Row | undefined {
     return this.byIdentifierIndex.get(identifier);
@@ -84,13 +110,30 @@ class MemoryUserStore implements UserStore, ResourceInstance {
   }
 
   async listUsers(request: ListUsersRequest) {
-    const start = request.after === undefined ? 0 : boundary(this.sortedIdentifiers, request.after, true);
-    const end = Math.min(start + request.limit, this.sortedIdentifiers.length);
-    const page = this.sortedIdentifiers.slice(start, end).map((identifier) => this.byIdentifierIndex.get(identifier)!);
+    const { by, direction } = request.sort;
+    const sign = direction === "ascending" ? 1 : -1;
+    const after = request.after === undefined ? undefined : readTail(request.after, { nullable: by === "name", instant: by === "createdAt" });
+    if (request.after !== undefined && after === undefined) return { outcome: "cursorInvalid" } as const;
+    const matching = this.sortedIdentifiers
+      .map((identifier) => this.byIdentifierIndex.get(identifier)!)
+      .filter(
+        (row) =>
+          (request.disabled === undefined || (row.disabledAt !== null) === request.disabled) &&
+          (request.search === undefined ||
+            row.foldedIdentifier.includes(request.search) ||
+            (row.foldedName?.includes(request.search) ?? false)),
+      );
+    // Already in identifier order, so that sort needs none.
+    if (by !== "identifier") matching.sort((a, b) => comparePositions(positionOf(a, by), positionOf(b, by), sign));
+    else if (sign < 0) matching.reverse();
+    const rest =
+      after === undefined ? matching : matching.filter((row) => comparePositions(positionOf(row, by), after, sign) > 0);
+    const page = rest.slice(0, request.limit);
     return {
       outcome: "page",
       users: page.map(clone),
-      ...(end < this.sortedIdentifiers.length ? { next: page[page.length - 1]!.identifier } : {}),
+      total: matching.length,
+      ...(rest.length > page.length ? { next: writeTail(positionOf(page[page.length - 1]!, by)) } : {}),
     } as const;
   }
 
@@ -102,10 +145,17 @@ class MemoryUserStore implements UserStore, ResourceInstance {
     }
     const at = this.now();
     if (request.identifier !== undefined && request.identifier !== row.identifier) {
+      row.emailVerifiedAt = null;
       this.unindex(row);
       row.identifier = request.identifier;
+      row.foldedIdentifier = request.foldedIdentifier!;
       this.index(row);
     }
+    if (request.name !== undefined) {
+      row.name = request.name;
+      row.foldedName = request.foldedName ?? null;
+    }
+    if (request.emailVerifiedAt !== undefined) row.emailVerifiedAt = request.emailVerifiedAt;
     if (request.claims !== undefined) row.claims = structuredClone(request.claims);
     if (request.disabled === true && row.disabledAt === null) row.disabledAt = at;
     if (request.disabled === false) row.disabledAt = null;

@@ -18,7 +18,7 @@ import type { EvaluationContext, ResourceManifest } from "@telorun/sdk";
  *
  * Weak and one-way: a declaration yields a lookup scope, never an instance.
  */
-export type DeclarationScope = Pick<EvaluationContext, "resolveDeclaredManifest" | "kindResolver">;
+export type DeclarationScope = Pick<EvaluationContext, "resolveDeclaredManifest" | "kindResolver" | "expandWith">;
 
 interface DeclarationRecord {
   readonly scope: DeclarationScope;

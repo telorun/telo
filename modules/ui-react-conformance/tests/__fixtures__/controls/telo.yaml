@@ -17,7 +17,7 @@ exports:
       external: [react, react/jsx-runtime, react-dom]
       exports:
         [
-        TextInput, NumberInput, TextArea, DateInput, DateTimeInput, TimeInput, TagsInput, DateRangeInput, RangeCalendar, Checkbox, Switch, Slider, OptionGroup, Select, MultiSelect, Combobox, Listbox, Dialog, Drawer, Popover, Confirmation, Menu, Tooltip, Toaster, Navigation, Tabs, Icon,
+        TextInput, PasswordInput, NumberInput, TextArea, DateInput, DateTimeInput, TimeInput, TagsInput, DateRangeInput, RangeCalendar, Checkbox, Switch, Slider, OptionGroup, Select, MultiSelect, Combobox, Listbox, Dialog, Drawer, Popover, Confirmation, Menu, Tooltip, Toaster, Navigation, Tabs, Icon,
         ]
     - specifier: "@fixture/broken-select"
       path: ./browser/broken-select.js
@@ -31,7 +31,7 @@ metadata: { name: builtInControls }
 entry: "@fixture/built-in-controls"
 implements:
   [
-  TextInput, NumberInput, TextArea, DateInput, DateTimeInput, TimeInput, TagsInput, DateRangeInput, RangeCalendar, Checkbox, Switch, Slider, OptionGroup, Select, MultiSelect, Combobox, Listbox, Dialog, Drawer, Popover, Confirmation, Menu, Tooltip, Toaster, Navigation, Tabs, Icon,
+  TextInput, PasswordInput, NumberInput, TextArea, DateInput, DateTimeInput, TimeInput, TagsInput, DateRangeInput, RangeCalendar, Checkbox, Switch, Slider, OptionGroup, Select, MultiSelect, Combobox, Listbox, Dialog, Drawer, Popover, Confirmation, Menu, Tooltip, Toaster, Navigation, Tabs, Icon,
   ]
 ---
 kind: UiReact.Controls

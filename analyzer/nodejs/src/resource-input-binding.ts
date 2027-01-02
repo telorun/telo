@@ -26,6 +26,9 @@ export interface InputBindingLookup<T> {
   /** The module-level declaration `name` of `module` read in the instance at
    *  `importPath` (undefined for the analysed modules' own). */
   inModule(name: string, module: string, importPath: readonly string[] | undefined): T | undefined;
+  /** What a supply a choice decides names, each option of it read by `resolve`;
+   *  undefined when `value` is no such choice. */
+  overOptions?(value: unknown, resolve: (option: unknown) => T | undefined): { readonly found: T } | undefined;
 }
 
 /** `name` is no resource input of the module it was read in. */
@@ -69,12 +72,29 @@ export function resourceInputBinding<T>(
     for (const name of Object.keys(meta.requiredResources ?? {})) inputs.add(key(module, name));
   }
 
+  /** The imports of `module` that are the one at `importPath`: named by its
+   *  last alias, in the module the path before it leads to. */
+  const importsAt = (module: string, importPath: readonly string[]): ResourceManifest[] => {
+    const named = (importsOf.get(module) ?? []).filter((m) => m.metadata?.name === importPath.at(-1));
+    if (named.length < 2) return named;
+    const importer = importPath.slice(0, -1);
+    const reached = named.filter((m) => {
+      const declaring = declaringModule(m);
+      if (importer.length === 0) return declaring === undefined || !importsOf.has(declaring);
+      return declaring !== undefined && importsAt(declaring, importer).length > 0;
+    });
+    // A scoped import's path names its holders, which no import is named by.
+    return reached.length > 0 ? reached : named;
+  };
+
   const resolveIn = (
     value: unknown,
     module: string | undefined,
     importPath: readonly string[] | undefined,
     seen: ReadonlySet<string>,
   ): T | undefined => {
+    const chosen = lookup.overOptions?.(value, (option) => resolveIn(option, module, importPath, seen));
+    if (chosen) return chosen.found;
     const target = refSentinelTarget(value) ?? (isResolvedReference(value) ? value : undefined);
     if (!target || module === undefined) return undefined;
     if (target.alias === undefined || target.alias === "Self") {
@@ -98,13 +118,10 @@ export function resourceInputBinding<T>(
     const visit = `${module}\0${(importPath ?? []).join("/")}\0${name}`;
     if (seen.has(visit)) return undefined;
     const within = new Set([...seen, visit]);
-    const reaching = importPath?.at(-1);
     // A `shared` library's instance is named by the library itself, so any of
     // its imports may be the one that supplied it.
     const shared = (importsOf.get(module) ?? []).some((m) => (m.metadata as { sharedLibrary?: unknown }).sharedLibrary === true);
-    const candidates = (importsOf.get(module) ?? []).filter(
-      (m) => shared || reaching === undefined || m.metadata?.name === reaching,
-    );
+    const candidates = shared || !importPath?.length ? (importsOf.get(module) ?? []) : importsAt(module, importPath);
     if (candidates.length === 0) return undefined;
     const importerPath = shared || !importPath || importPath.length <= 1 ? undefined : importPath.slice(0, -1);
     let found: T | undefined;

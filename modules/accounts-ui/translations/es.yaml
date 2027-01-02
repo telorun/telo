@@ -1,0 +1,109 @@
+# accounts-ui's texts in Spanish.
+kind: Telo.TextTranslations
+metadata: { name: spanishTranslations }
+lang: es
+texts:
+  - { text: "Name or email", translation: "Nombre o correo" }
+  - { text: "Password", translation: "Contraseña" }
+  - { text: "Remember me", translation: "Recordarme" }
+  - { text: "Username", translation: "Nombre de usuario" }
+  - { text: "Email", translation: "Correo electrónico" }
+  - { text: "Name", translation: "Nombre" }
+  - { text: "New password", translation: "Contraseña nueva" }
+  - { text: "Setup token", translation: "Token de configuración" }
+  - { text: "Current password", translation: "Contraseña actual" }
+  - { text: "Signed in", translation: "Sesión iniciada" }
+  - { text: "Last used", translation: "Último uso" }
+  - { text: "Device", translation: "Dispositivo" }
+  - { text: "Address", translation: "Dirección" }
+  - { text: "This device", translation: "Este dispositivo" }
+  - { text: "Disabled", translation: "Deshabilitado" }
+  - { text: "Created", translation: "Creado" }
+  - { text: "This password is too long. Choose a shorter one.", translation: "Esta contraseña es demasiado larga. Elige una más corta." }
+  - { text: "This person no longer exists.", translation: "Esta persona ya no existe." }
+  - { text: "Somebody already signs in with this name or address.", translation: "Alguien ya inicia sesión con este nombre o esta dirección." }
+  - { text: "This is not possible right now. Try again later.", translation: "Ahora mismo no es posible. Inténtalo más tarde." }
+  - { text: "Too many attempts. Try again later.", translation: "Demasiados intentos. Inténtalo más tarde." }
+  - { text: "This account is disabled.", translation: "Esta cuenta está deshabilitada." }
+  - { text: "The name or the password is not right.", translation: "El nombre o la contraseña no son correctos." }
+  - { text: "Somebody already uses this name. Choose another one.", translation: "Alguien ya usa este nombre. Elige otro." }
+  - { text: "You cannot sign up here with this name or address.", translation: "No puedes registrarte aquí con este nombre o esta dirección." }
+  - { text: "This link no longer works. Ask for a new one.", translation: "Este enlace ya no funciona. Pide uno nuevo." }
+  - { text: "This invitation no longer works. Ask whoever sent it for a new one.", translation: "Esta invitación ya no funciona. Pide una nueva a quien la envió." }
+  - { text: "Somebody already signs in with this address.", translation: "Alguien ya inicia sesión con esta dirección." }
+  - { text: "The setup token is not right.", translation: "El token de configuración no es correcto." }
+  - { text: "Setup is closed: this application has its administrator.", translation: "La configuración está cerrada: esta aplicación ya tiene su administrador." }
+  - { text: "This name is already in use. Choose another one.", translation: "Este nombre ya está en uso. Elige otro." }
+  - { text: "The current password is not right.", translation: "La contraseña actual no es correcta." }
+  - { text: "This person holds permissions you do not.", translation: "Esta persona tiene permisos que tú no tienes." }
+  - { text: "You cannot disable or delete your own account.", translation: "No puedes deshabilitar ni eliminar tu propia cuenta." }
+  - { text: "The invitation may not have been sent. Check the address and invite again.", translation: "Puede que la invitación no se haya enviado. Comprueba la dirección y vuelve a invitar." }
+  - { text: "Sign in", translation: "Iniciar sesión" }
+  - { text: "Sign up", translation: "Registrarse" }
+  - { text: "If this address can sign up, a link is on its way to it. Nothing after a minute? Ask again.", translation: "Si esta dirección puede registrarse, un enlace va en camino. ¿Nada después de un minuto? Vuelve a pedirlo." }
+  - { text: "Send the link", translation: "Enviar el enlace" }
+  - { text: "If this address has an account, a link is on its way to it. Nothing after a minute? Ask again.", translation: "Si esta dirección tiene una cuenta, un enlace va en camino. ¿Nada después de un minuto? Vuelve a pedirlo." }
+  - { text: "Create the administrator", translation: "Crear el administrador" }
+  - { text: "The administrator is created.", translation: "El administrador se ha creado." }
+  - { text: "Saved.", translation: "Guardado." }
+  - { text: "Change address", translation: "Cambiar dirección" }
+  - { text: "If the address is free, a link is on its way to it. Nothing after a minute? Ask again.", translation: "Si la dirección está libre, un enlace va en camino. ¿Nada después de un minuto? Vuelve a pedirlo." }
+  - { text: "You sign in as {$identifier}.", translation: "Inicias sesión como {$identifier}." }
+  - { text: "A new address replaces {$identifier} as what you sign in with.", translation: "Una dirección nueva sustituye a {$identifier} como nombre con el que inicias sesión." }
+  - { text: "Sign out", translation: "Cerrar sesión" }
+  - { text: "Change password", translation: "Cambiar contraseña" }
+  - { text: "Password changed. Your other devices are signed out.", translation: "Contraseña cambiada. Se ha cerrado la sesión en tus otros dispositivos." }
+  - { text: "This is the device you are using.", translation: "Este es el dispositivo que estás usando." }
+  - { text: "Sign out everywhere else", translation: "Cerrar sesión en todos los demás" }
+  - { text: "Signed out everywhere else.", translation: "Sesión cerrada en todos los demás." }
+  - { text: "Invite", translation: "Invitar" }
+  - { text: "Invitation sent.", translation: "Invitación enviada." }
+  - { text: "Create user", translation: "Crear usuario" }
+  - { text: "User created.", translation: "Usuario creado." }
+  - { text: "Set password", translation: "Establecer contraseña" }
+  - { text: "Password set. The person is signed out everywhere.", translation: "Contraseña establecida. Se ha cerrado la sesión de la persona en todas partes." }
+  - { text: "Setting a password signs the person out everywhere.", translation: "Establecer una contraseña cierra la sesión de la persona en todas partes." }
+  - { text: "Sign out everywhere", translation: "Cerrar sesión en todas partes" }
+  - { text: "Signed out everywhere.", translation: "Sesión cerrada en todas partes." }
+  - { text: "Delete user", translation: "Eliminar usuario" }
+  - { text: "Delete this user? This cannot be undone.", translation: "¿Eliminar este usuario? No se puede deshacer." }
+  - { text: "User deleted.", translation: "Usuario eliminado." }
+  - { text: "Forgot your password?", translation: "¿Has olvidado tu contraseña?" }
+  - { text: "Create an account", translation: "Crear una cuenta" }
+  - { text: "Back to sign in", translation: "Volver a iniciar sesión" }
+  - { text: "Finish signing up", translation: "Terminar el registro" }
+  - { text: "Create account", translation: "Crear cuenta" }
+  - { text: "Ask for a new link", translation: "Pedir un enlace nuevo" }
+  - { text: "Set a new password", translation: "Establecer una contraseña nueva" }
+  - { text: "Your password is changed. Sign in with the new one.", translation: "Tu contraseña se ha cambiado. Inicia sesión con la nueva." }
+  - { text: "Accept your invitation", translation: "Acepta tu invitación" }
+  - { text: "Accept", translation: "Aceptar" }
+  - { text: "Confirm your address", translation: "Confirma tu dirección" }
+  - { text: "The address replaces the name you sign in with.", translation: "La dirección sustituye al nombre con el que inicias sesión." }
+  - { text: "Confirm address", translation: "Confirmar dirección" }
+  - { text: "Your address is confirmed. Sign in with it from now on.", translation: "Tu dirección está confirmada. Inicia sesión con ella a partir de ahora." }
+  - { text: "First administrator", translation: "Primer administrador" }
+  - { text: "Your account", translation: "Tu cuenta" }
+  - { text: "Your devices", translation: "Tus dispositivos" }
+  - { text: "Users", translation: "Usuarios" }
+  - { text: "Add user", translation: "Añadir usuario" }
+  - { text: "Open the user", translation: "Abrir el usuario" }
+  - { text: "User", translation: "Usuario" }
+  - { text: "Invitations", translation: "Invitaciones" }
+  - { text: "Invite somebody", translation: "Invitar a alguien" }
+  - { text: "Sent", translation: "Enviada" }
+  - { text: "Expires", translation: "Caduca" }
+  - { text: "Expired", translation: "Caducada" }
+  - { text: "Send again", translation: "Enviar de nuevo" }
+  - { text: "Revoke", translation: "Revocar" }
+  - { text: "Revoke this invitation? Its link stops working.", translation: "¿Revocar esta invitación? Su enlace dejará de funcionar." }
+  - { text: "Invitation revoked.", translation: "Invitación revocada." }
+  - { text: "This invitation is no longer open. Reload the page.", translation: "Esta invitación ya no está abierta. Vuelve a cargar la página." }
+  - { text: "You do not have access to this.", translation: "No tienes acceso a esto." }
+  - { text: "The password needs at least {$limit} characters.", translation: "La contraseña necesita al menos {$limit} caracteres." }
+  - { text: "The password needs a letter.", translation: "La contraseña necesita una letra." }
+  - { text: "The password needs an uppercase letter.", translation: "La contraseña necesita una letra mayúscula." }
+  - { text: "The password needs a lowercase letter.", translation: "La contraseña necesita una letra minúscula." }
+  - { text: "The password needs a digit.", translation: "La contraseña necesita un dígito." }
+  - { text: "The password needs a symbol or a space.", translation: "La contraseña necesita un símbolo o un espacio." }
+  - { text: "{$name}", translation: "{$name}" }

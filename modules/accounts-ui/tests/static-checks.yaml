@@ -1,0 +1,149 @@
+kind: Telo.Application
+metadata:
+  name: AccountsUiStaticChecks
+  version: 1.0.0
+  description: |
+    A screen on its own whose block the realm lacks is refused, by `telo check` or, in a library
+    handed the API, at start; a misspelled member of the signed-in user and a policy lacking a
+    route's permission are refused; a `logo` reads what a page reads and no query's `data`; and the
+    ready pages declared by a library are decided from the realm its importer supplies.
+
+    This is also the module's completeness proof: an application serving all fourteen shipped
+    languages of `accounts`, of this module, of `authz-ui`, of `ui` and of `http-server` gets no
+    MESSAGE_TRANSLATION_MISSING from `telo check`.
+imports: { App: ../../app, Assert: ../../assert, HttpClient: ../../http-client }
+targets: [!ref screensMissing, !ref screenHandedChecks, !ref screenHandedStarts, !ref invitationsHandedChecks, !ref invitationsHandedStarts, !ref sessionTypo, !ref missingPermission, !ref missingPermissionAtLoad, !ref routerHanded, !ref routerHandedLibrary, !ref logoRequest, !ref logoData, !ref allLanguages, !ref test]
+---
+kind: Assert.Manifest
+metadata: { name: screensMissing }
+source: ./__fixtures__/static/screens-missing.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "AccountsUi.SignUpForm needs `signUp` on the realm of its `api`, which has none." }
+    - { code: RESOURCE_RULE_VIOLATED, message: "AccountsUi.ForgotPasswordForm needs `email` on the realm of its `api`, which has none." }
+    - { code: RESOURCE_RULE_VIOLATED, message: "AccountsUi.SetupForm needs `administration.setup.firstRun` on the realm of its `api`, which has none." }
+    - { code: RESOURCE_RULE_VIOLATED, message: "AccountsUi.InvitationList needs `administration` and `email.invitations` on the realm of its `api`." }
+    - { code: RESOURCE_RULE_VIOLATED, message: "AccountsUi.InvitationCreate needs `administration` and `email.invitations` on the realm of its `api`." }
+    - { code: RESOURCE_RULE_VIOLATED, message: "AccountsUi.InvitationManager needs `administration` and `email.invitations` on the realm of its `api`." }
+---
+# A library handed the `api` cannot know its realm's blocks, so the screen is judged when it is created.
+kind: Assert.Manifest
+metadata: { name: screenHandedChecks }
+source: ./__fixtures__/static/screen-handed
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: screenHandedStarts }
+source: ./__fixtures__/static/screen-handed
+expect: { runFails: ERR_ACCOUNTS_UI_CAPABILITY_MISSING }
+---
+kind: Assert.Manifest
+metadata: { name: sessionTypo }
+source: ./__fixtures__/static/session-typo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_FIELD, message: "'data.user.identifer' is not defined" }
+---
+kind: Assert.Manifest
+metadata: { name: missingPermission }
+source: ./__fixtures__/static/missing-permission.yaml
+expect:
+  errors:
+    - { code: VALUE_UNKNOWN, message: "routes[0].authorization.inputs.action" }
+    - { code: VALUE_UNKNOWN, message: "routes[2].authorization.inputs.action" }
+---
+kind: Assert.Manifest
+metadata: { name: missingPermissionAtLoad }
+source: ./__fixtures__/static/missing-permission.yaml
+expect:
+  runFails: VALUE_UNKNOWN
+  errors:
+    - { code: VALUE_UNKNOWN, message: "routes[0].authorization.inputs.action" }
+    - { code: VALUE_UNKNOWN, message: "routes[2].authorization.inputs.action" }
+---
+kind: Assert.Manifest
+metadata: { name: routerHanded }
+source: ./__fixtures__/static/router-handed
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: routerHandedLibrary }
+source: ./__fixtures__/static/router-handed/lib
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: logoRequest }
+source: ./__fixtures__/static/logo-request.yaml
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: logoData }
+source: ./__fixtures__/static/logo-data.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "'logo' is forwarded into the Ui.Page entry 'signInPage'" }
+---
+kind: Assert.Manifest
+metadata: { name: allLanguages }
+source: ./__fixtures__/static/all-languages.yaml
+expect: { errors: [] }
+---
+# A ready router handed the `api` of a realm with no invitations is refused as it starts.
+kind: Assert.Manifest
+metadata: { name: invitationsHandedChecks }
+source: ./__fixtures__/static/invitations-handed
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: invitationsHandedStarts }
+source: ./__fixtures__/static/invitations-handed
+expect: { runFails: ERR_ACCOUNTS_UI_CAPABILITY_MISSING }
+---
+# Started, the library's pages are those of the importer's realm. Its setup token is chosen by `!if`: the form
+# shows it and the route requires it exactly where the secret is set.
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: desk }
+    source: ./__fixtures__/static/router-handed
+    secrets: { setupToken: setup-token-0123456789 }
+    ports: { http: 0 }
+  # Instance names the tests of this folder share: they also share one state directory.
+  - kind: App.Instance
+    metadata: { name: workshop }
+    source: ./__fixtures__/static/router-handed
+    ports: { http: 0 }
+targets: [!ref desk, !ref workshop]
+steps:
+  - name: app
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/_telo/ui/app" }
+  - name: guardedPage
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/_telo/ui/page?path=/in/setup" }
+  - name: openPage
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.workshop.status.ports.http }}/_telo/ui/page?path=/in/setup" }
+  - name: guardedWithout
+    invoke: { kind: HttpClient.Request, throwOnHttpError: false }
+    inputs:
+      method: POST
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/account/setup"
+      headers: { sec-fetch-site: same-origin }
+      body: &claimant { identifier: ada, password: a very long passphrase }
+  - name: openWithout
+    invoke: { kind: HttpClient.Request, throwOnHttpError: false }
+    inputs:
+      method: POST
+      url: !interpolate "http://127.0.0.1:${{ resources.workshop.status.ports.http }}/api/account/setup"
+      headers: { sec-fetch-site: same-origin }
+      body: *claimant
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        pages: !cel "steps.app.result.body.pages.map(p, p.path)"
+        field: !cel "[steps.guardedPage.result.body, steps.openPage.result.body].map(b, json(b).contains('\"property\":\"token\"'))"
+        without: !cel "[steps.guardedWithout.result.status, steps.openWithout.result.status]"
+      expected: { pages: [/in, /in/setup], field: [true, false], without: [400, 204] }

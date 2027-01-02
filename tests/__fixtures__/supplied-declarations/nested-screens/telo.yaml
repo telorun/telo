@@ -1,0 +1,10 @@
+# A ready router of nested screens over an API its importer supplies.
+kind: Telo.Library
+metadata: { name: NestedScreens, version: 1.0.0, description: Test fixture router of nested screens over a supplied API. }
+imports: { Acme: ../acme }
+resources: { api: { kind: Acme.Api } }
+exports: { resources: [pages] }
+---
+kind: Acme.ScreenRouter
+metadata: { name: pages }
+api: !ref api

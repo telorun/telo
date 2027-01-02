@@ -1,0 +1,47 @@
+# What an application logged, read back as data.
+kind: Telo.Library
+metadata:
+  name: CapturedLog
+  version: 1.0.0
+  description: Fixture log sink keeping its records in memory, and the operation that reads them.
+exports: { kinds: [Sink, Read] }
+---
+kind: Telo.Definition
+metadata: { name: Sink, description: "Keeps every record of severity `info` and above." }
+extends: Telo.LogSink
+controllers: [pkg:telo/local/js?path=./captured-log.mjs#Sink]
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: Read, description: "The records of one event name, or of one severity, in order, and every record as one text." }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./captured-log.mjs#Read]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties: { eventName: { type: string }, severity: { type: string } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [records, text]
+    properties:
+      text: { type: string, description: Every record of the run written out. }
+      records:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [severity, message, attributes]
+          properties:
+            severity: { type: string }
+            message: { type: string }
+            attributes: { type: object, additionalProperties: true }
+schema:
+  type: object
+  additionalProperties: false
+  required: [sink]
+  properties: { sink: { x-telo-ref: { kind: Self.Sink, use: dependency } } }

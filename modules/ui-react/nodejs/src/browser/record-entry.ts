@@ -17,6 +17,7 @@ import {
 import { useHost, useHostStore, type HostStore } from "./host.js";
 import { readParameters, type FormParameters } from "./form-parameters.js";
 import { parsedReadiness } from "./parsed-text.js";
+import { passwordSchema, withoutPasswords } from "./password-values.js";
 import { currentPreferences } from "./range-preferences.js";
 import {
   enteredRecord,
@@ -110,8 +111,10 @@ function startRecord(
     readValueAddress(search, held, entry.state, ranges) ??
     (storage && storedAt ? readValueStore(storage, storedAt, held, entry.state, ranges) : undefined);
   const record = newRecord(entry.schema, entry.fields, defaultOf);
-  for (const field of entry.fields) if (kept && Object.hasOwn(kept.values, field.property)) record[field.property] = kept.values[field.property];
-  return { record, stale: kept?.dropped === true };
+  // An entry holding a password is rewritten without it.
+  const clean = kept && (withoutPasswords(passwordSchema(held, entry.fields), kept.values) as Record<string, unknown>);
+  for (const field of entry.fields) if (clean && Object.hasOwn(clean, field.property)) record[field.property] = clean[field.property];
+  return { record, stale: kept?.dropped === true || JSON.stringify(clean) !== JSON.stringify(kept?.values) };
 }
 
 /** Each kept property's value as compared between entries: its JSON, `""` for none. */
@@ -187,7 +190,7 @@ export function useRecordEntry(entry: EntrySpec, initial?: Record<string, unknow
   const self = useRef({}).current;
   // What this entry knows each kept property to hold: what it wrote, or followed.
   const known = useRef<Record<string, string>>({});
-  const keptRecord = keptOf(schema, fields, values, roots);
+  const keptRecord = withoutPasswords(passwordSchema(heldSchema(schema, fields), fields), keptOf(schema, fields, values, roots)) as Record<string, unknown>;
   const keptKey = JSON.stringify(state.fields.map((property) => keptRecord[property]));
   useEffect(() => {
     if (first.current) {

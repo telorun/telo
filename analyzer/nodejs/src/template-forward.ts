@@ -1,7 +1,7 @@
 import { appendConcreteKey, joinConcretePath } from "@telorun/sdk";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { declareInScopeOf } from "./scope-members.js";
-import { CEL_ENGINE, isRefSentinel, isTaggedSentinel, makeTaggedSentinel } from "@telorun/templating";
+import { CEL_ENGINE, isRefSentinel, isTaggedSentinel, makeTaggedSentinel, type TaggedSentinel } from "@telorun/templating";
 import { moduleScopedDefResolver, type AliasResolver } from "./alias-resolver.js";
 import {
   Alternatives,
@@ -64,6 +64,7 @@ import { boundReference, isResolvedReference, resolvedReference, type ReferenceB
 import { definitionAtInstance } from "./declarer-instance.js";
 import { importPathOf, importPathThrough } from "./scoped-name-resolver.js";
 import { printedKindFor } from "./kind-spelling.js";
+import { selfExpressionSource, templateExpression } from "./template-expression.js";
 import { plainSelfPath } from "./template-self-forward.js";
 import type { AnalysisDiagnostic } from "./types.js";
 import type { ViewBinding } from "./view-binding.js";
@@ -1366,6 +1367,9 @@ function forwardedEntries(
       siblingNames,
       (k) => bodyScope?.resolveKind(k) ?? k,
       union,
+      definingModule,
+      // Through a `base:` mapping `self` is what the mapping builds.
+      base == null ? input.bindingOf?.(holder.manifest, runner) : undefined,
     );
     for (const reference of foreign) {
       reference.set(boundInDefiningModule(reference.value, entry.manifest, body, entry.holding, input));
@@ -1428,8 +1432,8 @@ function forwardedEntries(
 /**
  * A body entry as one consumer instantiates it, before its forwards are
  * placed: every literal as written (an inline declaration's kind canonical),
- * every expression as written (its place
- * recorded — the definition's check types it), and every reference to a
+ * every expression as written beside what it evaluates to for the consumer
+ * (its place recorded — the definition's check types it), and every reference to a
  * sibling entry left to be aimed at that sibling's view. A reference to
  * anything else stays as written. Each container is held by the union as
  * written nowhere, so a place inside it moves nowhere.
@@ -1441,6 +1445,8 @@ function instantiatedEntry(
   /** A kind as the body writes it, in canonical form. */
   canonicalKind: (kind: string) => string,
   union: ConditionedExpansion,
+  definingModule: string | undefined,
+  binding: ViewBinding | undefined,
 ): {
   view: Record<string, unknown>;
   expressions: string[];
@@ -1499,7 +1505,7 @@ function instantiatedEntry(
     }
     if (isOpaque(value)) {
       expressions.push(formatPath(keys));
-      return value;
+      return isTaggedSentinel(value) ? computedFor(value, definingModule, binding, union.space) : value;
     }
     if (Array.isArray(value)) {
       const items: unknown[] = [];
@@ -1530,6 +1536,27 @@ function instantiatedEntry(
   return { view, expressions, references, foreign, siblings };
 }
 
+/** A body's expression as the view holds it: with what it evaluates to for the
+ *  view's consumer, an option per value where a configuration decides it. */
+function computedFor(
+  expression: TaggedSentinel,
+  module: string | undefined,
+  binding: ViewBinding | undefined,
+  space: ConditionSpace,
+): unknown {
+  // A bare forward is placed over the view itself.
+  const source = selfForwardPath(expression) ? undefined : selfExpressionSource(expression);
+  const outcomes = source === undefined ? [] : (binding?.outcomesOf(source) ?? []);
+  const held = outcomes.map((outcome) => templateExpression(expression, module, "open" in outcome ? undefined : { value: outcome.value }));
+  if (held.length === 0) return templateExpression(expression, module);
+  if (held.length === 1 && outcomes[0]!.condition === TRUE) return held[0];
+  return completeNode(
+    outcomes.map(({ condition, path }, i) => ({ condition, taken: condition, path, present: true, value: held[i], at: [], moved: false })),
+    EVERYWHERE,
+    space,
+  );
+}
+
 /**
  * A body reference to anything but a sibling, as the view holds it: BOUND to the
  * declaration it names where the body wrote it — a resource of the defining
@@ -1549,6 +1576,8 @@ function boundInDefiningModule(
   if (!reference) return value;
   const { crossing, aliases, scopes } = input;
   const definingModule = moduleOf(body);
+  const writtenHere = (bound: ResolvedReference): ResolvedReference =>
+    definingModule === undefined ? bound : { ...bound, writtenIn: definingModule };
   const reader = { ...entry, metadata: { ...(entry.metadata ?? {}), module: definingModule } } as ResourceManifest;
   const aliased = reference.alias !== undefined && reference.alias !== "Self";
   const reached = aliased
@@ -1562,10 +1591,10 @@ function boundInDefiningModule(
     // An alias the defining module does not import reaches no module: the name
     // as written, which no declaration can carry, in the defining module.
     return reached === undefined
-      ? boundReference("", `${reference.alias}.${reference.name}`, bindingIn(definingModule))
-      : boundReference("", reference.name, bindingIn(reached, aliased ? importPathThrough(reader, reference.alias!) : undefined));
+      ? writtenHere(boundReference("", `${reference.alias}.${reference.name}`, bindingIn(definingModule)))
+      : writtenHere(boundReference("", reference.name, bindingIn(reached, aliased ? importPathThrough(reader, reference.alias!) : undefined)));
   }
-  return referenceBoundTo(declaration as ResourceManifest & { metadata: { name: string } }, aliases, scopes.aliasesByModule);
+  return writtenHere(referenceBoundTo(declaration as ResourceManifest & { metadata: { name: string } }, aliases, scopes.aliasesByModule));
 }
 
 /** A reference bound to `declaration`, wherever it is read: its kind canonical

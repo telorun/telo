@@ -2,6 +2,7 @@ import { Check, ChevronDown } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import type { MultiSelectProps, SelectProps } from "../../contract/ui-react-controls.js";
 import { FloatingList, opensList } from "./floating-list.js";
+import { optionContent } from "./option-content.js";
 import { aria, invalidMark } from "./shared.js";
 
 const glyph = <Check data-telo-part="icon" aria-hidden="true" focusable="false" />;
@@ -28,7 +29,7 @@ export function Select({
   const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
   const touched = useRef(false);
   const chosen = options.find((option) => option.key === value);
-  const entries = [{ key: "", label: noneLabel }, ...options];
+  const entries: SelectProps["options"] = [{ key: "", label: noneLabel }, ...options];
   const choose = (index: number) => {
     onChange(entries[index].key);
     onOpenChange(false, "close");
@@ -71,6 +72,7 @@ export function Select({
             entries.map((entry, index) => {
               // The entry choosing nothing is never the chosen one.
               const on = index > 0 && entry.key === value;
+              const { named, content } = optionContent(`${listId}-${index}`, entry);
               return (
                 <div
                   key={index}
@@ -78,10 +80,11 @@ export function Select({
                   data-telo-part="select-item"
                   role="option"
                   aria-selected={on}
+                  {...named}
                   data-state={on ? "checked" : "unchecked"}
                   onClick={() => choose(index)}
                 >
-                  <span>{entry.label}</span>
+                  {content}
                   {on && glyph}
                 </div>
               );
@@ -147,6 +150,7 @@ export function MultiSelect({
           {(entryProps) =>
             options.map((option, index) => {
               const on = value.includes(option.key);
+              const { named, content } = optionContent(`${listId}-${index}`, option);
               return (
                 <div
                   key={option.key}
@@ -154,10 +158,11 @@ export function MultiSelect({
                   data-telo-part="select-item"
                   role="menuitemcheckbox"
                   aria-checked={on}
+                  {...named}
                   data-state={on ? "checked" : "unchecked"}
                   onClick={() => toggle(index)}
                 >
-                  {option.label}
+                  {content}
                   {on && glyph}
                 </div>
               );

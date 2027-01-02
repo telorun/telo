@@ -1,0 +1,15 @@
+kind: Telo.Application
+metadata:
+  name: AccountsMobileTest
+  version: 1.0.0
+  description: |
+    Every sign-in, sign-up and credential operation behind routes of an application's own, in a
+    library that is handed its realm: reading `reason` picks the status, and the router's
+    `catches:` cover every code the operations declare, so `telo check` finds nothing to refuse.
+imports: { Assert: ../../assert }
+targets: [!ref checks]
+---
+kind: Assert.Manifest
+metadata: { name: checks }
+source: ./__fixtures__/mobile-accounts.yaml
+expect: { errors: [] }

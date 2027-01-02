@@ -71,6 +71,7 @@ import {
   type TranslationLayer,
 } from "./translation-coverage.js";
 import { selfForwardPath } from "./template-forward.js";
+import { branchReadings, writesBranch } from "./written-branches.js";
 import { isKindDocument } from "./kind-declaration.js";
 import { isKindExample } from "./kind-example.js";
 import type { ModuleDocuments } from "./module-documents.js";
@@ -354,6 +355,11 @@ export interface ShownText {
   readonly order: readonly [number, number];
 }
 
+/** A text a call passes at a `Text` parameter, and where its expression is. */
+export interface CalledText extends ShownText {
+  readonly at: ValuePath;
+}
+
 /** A catalog a manifest holds, and the identity of each of its entries. */
 export interface CatalogRead {
   readonly manifest: ResourceManifest;
@@ -370,7 +376,7 @@ export interface ManifestTexts {
   readonly shown: ShownText[];
   /** The texts its calls pass at `Text` parameters, which a run takes after
    *  every manifest's own. */
-  readonly called: ShownText[];
+  readonly called: CalledText[];
   readonly catalogs: CatalogRead[];
   /** Every place of the manifest a judgement read. */
   readonly extents: ValuePath[];
@@ -389,8 +395,11 @@ export function bodyEntryOfWriting(writing: number): number | undefined {
   return writing >= WRITING_OF.entry(0) && writing < WRITING_OF.base ? writing - WRITING_OF.entry(0) : undefined;
 }
 
-/** A reader of one manifest's texts at a time. */
-export function textReader(options: TextReaderOptions): (manifest: ResourceManifest, module: string, judged: boolean) => ManifestTexts {
+/** A reader of one manifest's texts at a time: `asWritten` for a dependency's
+ *  document, which no pass expanded or drew an inline declaration out of. */
+export function textReader(
+  options: TextReaderOptions,
+): (manifest: ResourceManifest, module: string, judged: boolean, asWritten?: boolean) => ManifestTexts {
   const { resolveDef, scope } = options;
   const resolveNamed = (ref: string) => {
     const schema = options.schemaForId(ref);
@@ -482,19 +491,34 @@ export function textReader(options: TextReaderOptions): (manifest: ResourceManif
       : undefined;
   };
 
+  /** Every declaration within `value`, the value itself included: every branch
+   *  a choice writes and every inline declaration beneath one. */
+  const declarationsWithin = (value: unknown, path: ValuePath): { value: Record<string, unknown>; path: ValuePath }[] => {
+    if (Array.isArray(value)) return value.flatMap((item, index) => declarationsWithin(item, [...path, index]));
+    if (!isPlainObject(value) || isExpression(value) || isResolvedReference(value)) return [];
+    const beneath = Object.entries(value).flatMap(([key, child]) =>
+      key === "metadata" || key.startsWith("x-telo-") ? [] : declarationsWithin(child, [...path, key]),
+    );
+    return typeof value.kind === "string" ? [{ value, path }, ...beneath] : beneath;
+  };
+
   /** Every place a module writes text: its resources, its template bodies, its
    *  `base:` mappings. */
-  const writingsOf = (manifest: ResourceManifest, module: string): TextWriting[] => {
+  const writingsOf = (manifest: ResourceManifest, module: string, asWritten: boolean): TextWriting[] => {
     if (isModuleKind(manifest.kind as string) || manifest.kind === "Telo.Import") return [];
+    const declarationsAt = (value: unknown, path: ValuePath) =>
+      asWritten && !isKindDocument(value as ResourceManifest)
+        ? declarationsWithin(value, path)
+        : isPlainObject(value) ? [{ value, path }] : [];
     const out: TextWriting[] = [
-      {
+      ...declarationsAt(manifest, []).map(({ value, path }) => ({
         manifest,
-        base: [],
+        base: path,
         module,
         order: WRITING_OF.own,
-        walk: walkOf(schemaOfKind(manifest.kind, module), manifest),
-        ...keyedCatalogOf(manifest as unknown as Record<string, unknown>, module),
-      },
+        walk: walkOf(schemaOfKind(value.kind, module), value),
+        ...keyedCatalogOf(value, module),
+      })),
     ];
     const forwarded = baseForwardsOf(manifest, module);
     if (forwarded) out.push(forwarded);
@@ -506,16 +530,17 @@ export function textReader(options: TextReaderOptions): (manifest: ResourceManif
     };
     if (Array.isArray(definition.resources)) {
       definition.resources.forEach((entry, index) => {
-        if (!isPlainObject(entry)) return;
-        out.push({
-          manifest,
-          base: ["resources", index],
-          module,
-          order: WRITING_OF.entry(index),
-          walk: walkOf(schemaOfKind(entry.kind, module), entry),
-          forwards: true,
-          ...keyedCatalogOf(entry, module),
-        });
+        for (const { value, path } of declarationsAt(entry, ["resources", index])) {
+          out.push({
+            manifest,
+            base: path,
+            module,
+            order: WRITING_OF.entry(index),
+            walk: walkOf(schemaOfKind(value.kind, module), value),
+            forwards: true,
+            ...keyedCatalogOf(value, module),
+          });
+        }
       });
     }
     if (isPlainObject(definition.base) && typeof definition.extends === "string") {
@@ -531,14 +556,15 @@ export function textReader(options: TextReaderOptions): (manifest: ResourceManif
     return out;
   };
 
-  return (manifest, module, judged) => {
+  return (manifest, module, judged, asWritten = false) => {
     const findings: TextFinding[] = [];
     const shown: ShownText[] = [];
-    const called: ShownText[] = [];
+    const called: CalledText[] = [];
     const catalogs: CatalogRead[] = [];
     const extents: ValuePath[] = [];
-    const showText = (into: ShownText[], at: string, text: Text, order: readonly [number, number], counted = true) =>
-      into.push({ module: at, key: keyOfText(text), written: counted && messageIdentity(text.message) !== "", order });
+    const shownText = (at: string, text: Text, order: readonly [number, number], counted = true): ShownText =>
+      ({ module: at, key: keyOfText(text), written: counted && messageIdentity(text.message) !== "", order });
+    const showText = (into: ShownText[], ...text: Parameters<typeof shownText>) => into.push(shownText(...text));
     const visit = (): void => {
       const lang = scope.langOfModule(module);
       // One value reached twice — typed by the kind and forwarded by its `base:` —
@@ -551,7 +577,7 @@ export function textReader(options: TextReaderOptions): (manifest: ResourceManif
           findings.push({ diagnostic: problemDiagnostic(problem, manifest, [], "the keyed text"), order: [-1, 0] });
         }
       }
-      for (const writing of writingsOf(manifest, module)) {
+      for (const writing of writingsOf(manifest, module, asWritten)) {
         const found = (section: number, diagnostic: AnalysisDiagnostic) =>
           findings.push({ diagnostic, order: [writing.order, section] });
         if (judged && writing.keyedCatalog !== undefined) {
@@ -583,6 +609,17 @@ export function textReader(options: TextReaderOptions): (manifest: ResourceManif
               found(1, problemDiagnostic(problem, manifest, path, "the text catalog entry"));
             }
             catalogs.push({ manifest: writing.manifest, module: writing.module, base: path, entries: result.entries, order: [writing.order, 1] });
+            continue;
+          }
+          // A choice stands inside a text only in a dependency's document, whose
+          // texts are shown and never judged.
+          if (writesBranch(site.value)) {
+            if (site.fragment !== "Text") continue;
+            for (const value of branchReadings(site.value)) {
+              if (expressionsWithin(value, isExpression).length > 0 || !acceptedBy(options.accepts(site.fragment, value))) continue;
+              const { text } = judgeText(value, lang);
+              if (text) showText(shown, module, text, [writing.order, 1]);
+            }
             continue;
           }
           if (expressionsWithin(site.value, isExpression).length > 0) continue;
@@ -821,7 +858,7 @@ export function textReader(options: TextReaderOptions): (manifest: ResourceManif
     // Literal text arguments at `Text` parameters, read off the module's own CEL.
     const names = options.moduleCallNames.get(module) ?? options.moduleCallNames.get(ROOT_MODULE_KEY);
     if (names) {
-      for (const source of celSourcesOf(manifest)) {
+      for (const { source, at } of celSourcesOf(manifest)) {
         const parsed = parseCelSource(source, names);
         if (!parsed) continue;
         for (const call of writtenCalls(parsed.root)) {
@@ -830,7 +867,7 @@ export function textReader(options: TextReaderOptions): (manifest: ResourceManif
             const argument = call.arguments[parameter.index];
             if (!argument?.literal) continue;
             const read = readText(argument.value);
-            if (read.ok) showText(called, module, read.text, [0, 0]);
+            if (read.ok) called.push({ ...shownText(module, read.text, [0, 0]), at });
           }
         }
       }
@@ -1253,12 +1290,13 @@ export interface InstantiatedKind {
   module: string;
 }
 
-/** The CEL sources a manifest's values hold, in plain containers. */
-function celSourcesOf(manifest: ResourceManifest): string[] {
-  const sourcesOf = (value: unknown, keys: readonly (string | number)[]): string[] => {
+/** The CEL sources a manifest's values hold, in plain containers, each with
+ *  where its tag is. */
+function celSourcesOf(manifest: ResourceManifest): { source: string; at: ValuePath }[] {
+  const sourcesOf = (value: unknown, keys: ValuePath): { source: string; at: ValuePath }[] => {
     if (isTaggedSentinel(value)) {
       const { engine, source } = value as { engine: string; source: string };
-      return typeof source === "string" && !isKindExample(manifest, keys) ? celExpressionsOf(engine, source) : [];
+      return typeof source === "string" && !isKindExample(manifest, keys) ? celExpressionsOf(engine, source).map((each) => ({ source: each, at: keys })) : [];
     }
     if (Array.isArray(value)) return value.flatMap((item, index) => sourcesOf(item, [...keys, index]));
     if (isPlainObject(value) && Object.getPrototypeOf(value) === Object.prototype) {

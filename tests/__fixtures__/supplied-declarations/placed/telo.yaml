@@ -1,0 +1,23 @@
+# A router whose page is chosen by whether its own module's need is supplied.
+kind: Telo.Library
+metadata: { name: Placed, version: 1.0.0, description: Test fixture router over a need of its own module. }
+imports: { Acme: ../acme }
+needs: { place: { kind: Self.Place, optional: true } }
+exports: { kinds: [Place, Router] }
+---
+kind: Telo.NeedType
+metadata: { name: Place }
+fields: { url: { x-telo-type: Telo.Url } }
+required: [url]
+---
+kind: Telo.Definition
+metadata: { name: Router }
+extends: Telo.Task
+schema: { type: object, additionalProperties: false }
+resources:
+  - { kind: Acme.View, metadata: { name: view } }
+targets:
+  - !if
+    if: !cel "needs.place != null"
+    then: { kind: Acme.Page, title: here, view: !ref view }
+    else: { kind: Acme.Page, title: nowhere, view: !ref view }

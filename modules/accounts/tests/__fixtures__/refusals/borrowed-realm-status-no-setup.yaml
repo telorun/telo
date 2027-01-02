@@ -1,0 +1,15 @@
+kind: Telo.Application
+metadata: { name: BorrowedRealmStatusNoSetup, version: 1.0.0 }
+imports:
+  Accounts: ../../..
+  Parts: ./parts
+  Borrowed: { source: ./borrowed-status, resources: { realm: !ref realm } }
+targets: [{ name: status, invoke: !ref Borrowed.setupStatus }]
+---
+kind: Accounts.Realm
+metadata: { name: realm }
+name: bare
+users: !ref Parts.users
+sessions: !ref Parts.sessions
+store: !ref Parts.store
+passwords: { hasher: !ref Parts.hasher, budget: !ref Parts.budget }

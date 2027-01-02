@@ -87,7 +87,9 @@ registry that cannot be reached, or a run that cannot be attributed, fails the c
 cause printed. It fails
 with `REQUIRES_FLOOR_TOO_LOW` (the floor is below the measured one, or missing) or
 `REQUIRES_FLOOR_TOO_HIGH` (a `>=unreleased` that a published release now accepts, a number raised
-by hand, a floor nothing needs), each naming the measured value. After a rebase over the release that
+by hand, a floor nothing needs), each naming the measured value. A `>=unreleased` is compared
+only with releases no newer than the telo running the check, and is always refused in a plan that
+moves no telo version. After a rebase over the release that
 carries your syntax, the check tells you to run `telo release floor` again.
 
 `telo publish` refuses a manifest holding `>=unreleased` or `<unreleased` anywhere: publish after the telo release

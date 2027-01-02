@@ -147,6 +147,14 @@ function writtenPlaces(message: string, declaration: unknown): string[] {
  *  the text after that label, whose places are the entry's and never the declaration's reported at. */
 const BODY_ENTRY = / body entry `([^`]+)`(?:, field `[^`]*`)?: /;
 
+/** Every declaration named `name` that `value` writes, at any depth and in any branch: a body's entry, or one
+ *  written inline in an entry under a name of its own, which a message names as an entry too. */
+function declarationsNamed(name: string, value: unknown): unknown[] {
+  if (value === null || typeof value !== "object" || isTaggedSentinel(value)) return [];
+  const own = (value as { metadata?: { name?: unknown } }).metadata?.name === name ? [value] : [];
+  return [...own, ...Object.values(value).flatMap((held) => declarationsNamed(name, held))];
+}
+
 /** The places a message writes of a body entry that no definition of `manifests` holds in it. */
 function placesNoEntryHolds(message: string, manifests: Loaded["manifests"]): string[] {
   const label = BODY_ENTRY.exec(message);
@@ -156,7 +164,7 @@ function placesNoEntryHolds(message: string, manifests: Loaded["manifests"]): st
     if (m.kind !== "Telo.Definition") return [];
     const { resources, base } = m as unknown as { resources?: unknown; base?: unknown };
     const written = shown === "base" || /^base[.[]/.test(shown!) ? [valueAt({ base }, parseKeys(shown!))] : [];
-    const named = Array.isArray(resources) ? resources.filter((entry, i) => entry?.metadata?.name === shown || shown === `resources[${i}]`) : [];
+    const named = [...declarationsNamed(shown!, resources), ...(Array.isArray(resources) ? resources.filter((_, i) => shown === `resources[${i}]`) : [])];
     return [...written, ...named].filter((entry) => entry !== undefined);
   });
   const holds = (entry: unknown, keys: readonly (string | number)[]) =>

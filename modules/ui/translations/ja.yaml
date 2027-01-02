@@ -274,6 +274,8 @@ messages:
   entryValue: "値"
   addEntry: "エントリを追加"
   removeEntry: "エントリを削除"
+  showPassword: "パスワードを表示"
+  hidePassword: "パスワードを隠す"
   duplicateKey: "他のエントリが同じキーを持っています"
   emptyKey: "キーが必要です"
   moveEntryUp: "上へ移動"

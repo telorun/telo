@@ -95,6 +95,8 @@ expect:
     - { code: RESOURCE_RULE_VIOLATED, message: "createElsewhere" }
     - { code: RESOURCE_RULE_VIOLATED, message: "updateElsewhere" }
     - { code: RESOURCE_RULE_VIOLATED, message: "assignElsewhere" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "deleteElsewhere" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "unassignElsewhere" }
 ---
 kind: Assert.Manifest
 metadata: { name: permissionsMismatch }

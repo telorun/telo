@@ -1,0 +1,29 @@
+# The first day: two people are invited, and no link is in a row of the store.
+kind: Telo.Application
+metadata: { name: InvitationSent, version: 1.0.0 }
+variables:
+  file: { env: INVITATIONS_FILE, type: string, x-telo-type: { name: Telo.HostPath, entry: file } }
+imports:
+  Accounts: ../../..
+  Kept: { source: ./kept, variables: { file: !cel "variables.file" }, resources: { users: !ref Wired.users, mailbox: !ref Wired.mailbox } }
+  Wired: ../accounts
+  Sql: ../../../../sql
+  Assert: ../../../../assert
+targets: [!ref Kept.schema, !ref sends]
+---
+kind: Telo.Sequence
+metadata: { name: sends }
+steps:
+  - { name: sent, invoke: { kind: Accounts.SendInvitation, realm: !ref Kept.realm }, inputs: { email: noa@acme.example, name: Noa, by: { issuer: null, subject: ada } } }
+  - { name: mail, invoke: !ref Wired.mailed, inputs: { to: noa@acme.example } }
+  - { name: old, invoke: { kind: Accounts.SendInvitation, realm: !ref Kept.realm }, inputs: { email: old@acme.example, by: { issuer: null, subject: ada } } }
+  - name: carry
+    invoke: { kind: Sql.Command, connection: !ref Kept.db }
+    inputs: { sql: !sql "INSERT INTO mailed (email, token, invitation) VALUES ('noa@acme.example', ${{ steps.mail.result.token }}, ${{ steps.sent.result.id }}), ('old@acme.example', '', ${{ steps.old.result.id }})" }
+  - { name: rows, invoke: { kind: Sql.Query, connection: !ref Kept.db }, inputs: { sql: !sql "SELECT * FROM invitations" } }
+  - { name: pending, invoke: { kind: Accounts.ListInvitations, realm: !ref Kept.realm }, inputs: { expired: false } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { rows: !cel "size(steps.rows.result.rows)", tokenStored: !cel "json(steps.rows.result.rows).contains(steps.mail.result.token)", working: !cel "steps.pending.result.total" }
+      expected: { rows: 2, tokenStored: false, working: 2 }

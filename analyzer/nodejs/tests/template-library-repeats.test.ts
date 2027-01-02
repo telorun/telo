@@ -12,7 +12,7 @@ import type { AnalysisDiagnostic, ManifestSource } from "../src/types.js";
  * A library declaring an instance of a templated kind whose repeat reads its
  * source past references: the importer's check reads the declarations those
  * references name where the library wrote them — a resource input as the
- * declaration its importer supplied, open when that is not the importer's own.
+ * declaration its importer supplied, its own or another library's.
  */
 
 const FIXTURES = resolve(dirname(fileURLToPath(import.meta.url)), "__fixtures__/library-repeats");
@@ -70,7 +70,10 @@ describe("a repeat past references in an imported library", () => {
     ]);
   });
 
-  it("leaves a holder supplied from another library to the run", async () => {
-    expect(await errors("app-open.yaml")).toEqual([numericKey("OddStack", "oddHolder", "Board")]);
+  it("iterates a holder supplied from another library", async () => {
+    expect(await errors("app-open.yaml")).toEqual([
+      numericKey("Borrowing", "oddHolder", "Api"),
+      numericKey("OddStack", "oddHolder", "Board"),
+    ]);
   });
 });

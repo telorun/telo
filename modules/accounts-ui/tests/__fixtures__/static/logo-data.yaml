@@ -1,0 +1,48 @@
+# No query stands around a logo, so it reads no `data`.
+kind: Telo.Application
+metadata: { name: LogoReadsData, version: 1.0.0 }
+lang: en
+imports:
+  Accounts: ../../../../accounts
+  AccountsUi: ../../..
+  Crypto: ../../../../crypto
+  CacheMemory: ../../../../cache-memory
+  HttpDispatch: ../../../../http-dispatch
+  Identity: ../../../../identity
+  KvStoreMemory: ../../../../kv-store-memory
+  RateLimit: ../../../../rate-limit
+  Session: ../../../../session
+  Ui: ../../../../ui
+  UiReact: ../../../../ui-react
+targets: []
+---
+kind: KvStoreMemory.Store
+metadata: { name: records }
+---
+kind: Accounts.Realm
+metadata: { name: realm }
+name: desk
+users: { kind: Identity.MemoryUserStore }
+sessions: { kind: Session.Sessions, store: !ref records, name: web, idleTimeout: 30m, absoluteLifetime: 12h }
+store: !ref records
+passwords: { hasher: { kind: Crypto.PasswordHash, algorithm: argon2id }, budget: { kind: RateLimit.Budget, store: { kind: CacheMemory.Store }, limit: 5, window: 15m } }
+---
+kind: AccountsUi.AccountApi
+metadata: { name: accountApi }
+realm: !ref realm
+cookie: { kind: HttpDispatch.HostCookie, name: session }
+---
+kind: UiReact.App
+metadata: { name: app }
+title: Desk
+theme: !ref UiReact.defaultTheme
+router:
+  kind: Ui.PageRouter
+  pages: [{ kind: Ui.Page, path: /, title: Desk, children: [] }]
+  mounts:
+    - path: /in
+      router:
+        kind: AccountsUi.SignInPages
+        api: !ref accountApi
+        basePath: /api/account
+        logo: { kind: Ui.Text, text: !cel "data.brand" }

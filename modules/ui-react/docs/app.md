@@ -712,8 +712,10 @@ is drawn as an error node in place of its listing
   being sent.
 - A delete the API refuses stays in its confirmation, which shows the refusal
   as an `error` node; the listing and its records are left as they were.
-- The browser's autocomplete is off on every control typed into, in a form —
-  and on the form itself — and in a filter bar.
+- The browser's autocomplete is off on every control typed into, in a form and
+  in a filter bar, unless an input field names an `autocomplete` token. A form
+  or a prompt holding one such field, a nested one included, no longer turns
+  autofill off for itself.
 - A filter chosen from a list applies at once. A yes/no property and an
   enumerated one are chosen from a list whose first entry, Any, clears the
   filter; under the `in` operator the list stays open and any number of its
@@ -868,8 +870,8 @@ delete. A [`button` node](#buttons) and a markdown node's
 - An entry with `prompt` opens that confirmation on the press with the prompt's
   fields under the title, each the control a form derives for the property. Its
   button reads the entries as `prompt` in the call's `inputs`, so the record
-  sent is the bound inputs, the entered ones among them; Enter in a field does
-  the same. The entries are held to the prompt's `model` before anything is
+  sent is the bound inputs, the entered ones among them; [Enter in a
+  box](#forms) does the same. The entries are held to the prompt's `model` before anything is
   sent: a value it refuses marks its field, and the record built from `inputs`
   is then held whole to the mutation's input model — one it refuses is named
   under the fields, and nothing is sent. What was entered is kept until the
@@ -888,6 +890,31 @@ delete. A [`button` node](#buttons) and a markdown node's
 
 ## Forms
 
+- **A failed save** is drawn beneath the fields, after the submit button: a
+  record form's `error` node where a mutation form draws its `failure`. A record
+  key that is not there to read (`ERR_UI_ADDRESS_UNRESOLVED`) is drawn above the
+  fields, since nothing can be sent.
+- **Enter.** Enter in a box — text, password, number, date or parsed text, at
+  any depth — submits the form once, with what was just typed: its record write
+  or its `onSubmit`, on the same path as the button, so a record the model
+  refuses is marked and not sent, `confirm` asks first, a failing `enabled`
+  sends nothing, a pending submission takes no second and parsed text is read
+  first. It never presses Cancel, Reset, Retry or Show password. In a
+  [prompt](#row-actions) it does what the dialog's button does. A form with
+  `autosave` only saves, even beside an `onSubmit`, and a form with no write
+  only commits. Enter that ends or confirms an input method's composition
+  submits nothing, and a held-down Enter submits once. The trigger is a box's
+  control reporting `onCommit` during the press, so a control using Enter for
+  something else keeps it: a text area breaks the line, a box of tags adds the
+  item, lists, sliders, pickers and date ranges keep their keys. A date-time or
+  time box is left to the browser. Filter bars, the search box and inline fields
+  have their own Enter.
+- **Passwords.** A string property with `format: password` is entered in a
+  `PasswordInput`, masked, wherever it is entered: a form, a prompt, a nested
+  record, a key-value row, an inline field, a filter. The eye over its end
+  (`field-reveal`, named `showPassword` / `hidePassword`) shows the text and masks it
+  again, keeping what is typed; it submits nothing. A document
+  (`contentMediaType: text/…`) that is also a password is a password box.
 - A list property is entered whole. One whose `items` declare `enum` is a
   group of options, any number of them chosen, and the list sent holds the
   chosen values in the order the model lists them. Any other list of scalars
@@ -915,7 +942,19 @@ delete. A [`button` node](#buttons) and a markdown node's
   switch (off sends `false`), `slider` between the property's `minimum` and
   `maximum`, `tags` typed items; `auto` derives one as above. A choice draws
   its source's options in a list or side by side, reading the next page as the
-  list scrolls to its end (side by side, a `More` button). A picker shows the
+  list scrolls to its end (side by side, a `More` button). A list
+  property chosen from a list (a choice with `auto` or `select`, an input field
+  with `select`) draws the chosen values as removable chips, in the order chosen,
+  before a box typed into to find more: a source that searches is sent the text
+  after the typing pause, any other is narrowed over what was read, by label and
+  hint, and a further page is the list's last entry, `More`. After typing, the
+  first option whose label or hint holds the text is highlighted unless it is
+  chosen already. Enter picks the highlighted option; with none it sends at once
+  a search not yet sent, and it submits the form only with the list closed and
+  nothing typed. Backspace in the empty box removes the last chip (one held to
+  clear the text stops there), and the Left arrow moves onto the chips. An
+  option's `hint` is drawn under its label in a list and side by side, never in
+  a select's trigger or a picker's chosen values. A picker shows the
   chosen values as their labels, linked by the source's `to` under the
   address rule, and opens its surface to search — after the typing pause, or at
   once on Enter, an answer to an older search discarded — and to choose from a
@@ -973,6 +1012,8 @@ delete. A [`button` node](#buttons) and a markdown node's
   range's initial preset. Every change of a kept property is written to both,
   the address replaced and never pushed; values read back are held to the
   interpreted profile and the current fields, and to their option source.
+  A password is never written to either: a password property is not kept, and
+  one inside a nested record, a row or a variant is left out of the value kept.
   The stored entry is merged property by property, so an entry keeping fewer
   properties leaves the others another entry of the key keeps. Every form and
   open prompt mounted in the document under the same key, keeping a

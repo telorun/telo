@@ -1,0 +1,109 @@
+# accounts-ui's texts in Russian.
+kind: Telo.TextTranslations
+metadata: { name: russianTranslations }
+lang: ru
+texts:
+  - { text: "Name or email", translation: "Имя или эл. почта" }
+  - { text: "Password", translation: "Пароль" }
+  - { text: "Remember me", translation: "Запомнить меня" }
+  - { text: "Username", translation: "Имя пользователя" }
+  - { text: "Email", translation: "Эл. почта" }
+  - { text: "Name", translation: "Имя" }
+  - { text: "New password", translation: "Новый пароль" }
+  - { text: "Setup token", translation: "Токен настройки" }
+  - { text: "Current password", translation: "Текущий пароль" }
+  - { text: "Signed in", translation: "Вход выполнен" }
+  - { text: "Last used", translation: "Последнее использование" }
+  - { text: "Device", translation: "Устройство" }
+  - { text: "Address", translation: "Адрес" }
+  - { text: "This device", translation: "Это устройство" }
+  - { text: "Disabled", translation: "Отключён" }
+  - { text: "Created", translation: "Создан" }
+  - { text: "This password is too long. Choose a shorter one.", translation: "Этот пароль слишком длинный. Выберите покороче." }
+  - { text: "This person no longer exists.", translation: "Этого человека больше нет." }
+  - { text: "Somebody already signs in with this name or address.", translation: "Кто-то уже входит с этим именем или адресом." }
+  - { text: "This is not possible right now. Try again later.", translation: "Сейчас это невозможно. Повторите попытку позже." }
+  - { text: "Too many attempts. Try again later.", translation: "Слишком много попыток. Повторите попытку позже." }
+  - { text: "This account is disabled.", translation: "Эта учётная запись отключена." }
+  - { text: "The name or the password is not right.", translation: "Неверное имя или пароль." }
+  - { text: "Somebody already uses this name. Choose another one.", translation: "Это имя уже занято. Выберите другое." }
+  - { text: "You cannot sign up here with this name or address.", translation: "Зарегистрироваться здесь с этим именем или адресом нельзя." }
+  - { text: "This link no longer works. Ask for a new one.", translation: "Эта ссылка больше не работает. Запросите новую." }
+  - { text: "This invitation no longer works. Ask whoever sent it for a new one.", translation: "Это приглашение больше не действует. Попросите отправителя прислать новое." }
+  - { text: "Somebody already signs in with this address.", translation: "Кто-то уже входит с этим адресом." }
+  - { text: "The setup token is not right.", translation: "Неверный токен настройки." }
+  - { text: "Setup is closed: this application has its administrator.", translation: "Настройка закрыта: у приложения уже есть администратор." }
+  - { text: "This name is already in use. Choose another one.", translation: "Это имя уже используется. Выберите другое." }
+  - { text: "The current password is not right.", translation: "Текущий пароль неверен." }
+  - { text: "This person holds permissions you do not.", translation: "У этого человека есть права, которых нет у вас." }
+  - { text: "You cannot disable or delete your own account.", translation: "Нельзя отключить или удалить собственную учётную запись." }
+  - { text: "The invitation may not have been sent. Check the address and invite again.", translation: "Возможно, приглашение не отправлено. Проверьте адрес и пригласите снова." }
+  - { text: "Sign in", translation: "Войти" }
+  - { text: "Sign up", translation: "Зарегистрироваться" }
+  - { text: "If this address can sign up, a link is on its way to it. Nothing after a minute? Ask again.", translation: "Если этот адрес можно зарегистрировать, ссылка уже отправлена. Ничего через минуту? Запросите снова." }
+  - { text: "Send the link", translation: "Отправить ссылку" }
+  - { text: "If this address has an account, a link is on its way to it. Nothing after a minute? Ask again.", translation: "Если для этого адреса есть учётная запись, ссылка уже отправлена. Ничего через минуту? Запросите снова." }
+  - { text: "Create the administrator", translation: "Создать администратора" }
+  - { text: "The administrator is created.", translation: "Администратор создан." }
+  - { text: "Saved.", translation: "Сохранено." }
+  - { text: "Change address", translation: "Изменить адрес" }
+  - { text: "If the address is free, a link is on its way to it. Nothing after a minute? Ask again.", translation: "Если адрес свободен, ссылка уже отправлена. Ничего через минуту? Запросите снова." }
+  - { text: "You sign in as {$identifier}.", translation: "Вы входите как {$identifier}." }
+  - { text: "A new address replaces {$identifier} as what you sign in with.", translation: "Новый адрес заменит {$identifier} в качестве имени для входа." }
+  - { text: "Sign out", translation: "Выйти" }
+  - { text: "Change password", translation: "Сменить пароль" }
+  - { text: "Password changed. Your other devices are signed out.", translation: "Пароль изменён. На других ваших устройствах выполнен выход." }
+  - { text: "This is the device you are using.", translation: "Это устройство, которым вы пользуетесь сейчас." }
+  - { text: "Sign out everywhere else", translation: "Выйти на всех остальных" }
+  - { text: "Signed out everywhere else.", translation: "Выполнен выход на всех остальных." }
+  - { text: "Invite", translation: "Пригласить" }
+  - { text: "Invitation sent.", translation: "Приглашение отправлено." }
+  - { text: "Create user", translation: "Создать пользователя" }
+  - { text: "User created.", translation: "Пользователь создан." }
+  - { text: "Set password", translation: "Задать пароль" }
+  - { text: "Password set. The person is signed out everywhere.", translation: "Пароль задан. Человек вышел из системы везде." }
+  - { text: "Setting a password signs the person out everywhere.", translation: "Установка пароля завершает все сеансы этого человека." }
+  - { text: "Sign out everywhere", translation: "Выйти везде" }
+  - { text: "Signed out everywhere.", translation: "Выполнен выход везде." }
+  - { text: "Delete user", translation: "Удалить пользователя" }
+  - { text: "Delete this user? This cannot be undone.", translation: "Удалить этого пользователя? Это нельзя отменить." }
+  - { text: "User deleted.", translation: "Пользователь удалён." }
+  - { text: "Forgot your password?", translation: "Забыли пароль?" }
+  - { text: "Create an account", translation: "Создать учётную запись" }
+  - { text: "Back to sign in", translation: "Вернуться ко входу" }
+  - { text: "Finish signing up", translation: "Завершить регистрацию" }
+  - { text: "Create account", translation: "Создать аккаунт" }
+  - { text: "Ask for a new link", translation: "Запросить новую ссылку" }
+  - { text: "Set a new password", translation: "Задать новый пароль" }
+  - { text: "Your password is changed. Sign in with the new one.", translation: "Пароль изменён. Войдите с новым." }
+  - { text: "Accept your invitation", translation: "Примите приглашение" }
+  - { text: "Accept", translation: "Принять" }
+  - { text: "Confirm your address", translation: "Подтвердите адрес" }
+  - { text: "The address replaces the name you sign in with.", translation: "Этот адрес заменит имя, с которым вы входите." }
+  - { text: "Confirm address", translation: "Подтвердить адрес" }
+  - { text: "Your address is confirmed. Sign in with it from now on.", translation: "Адрес подтверждён. Теперь входите с ним." }
+  - { text: "First administrator", translation: "Первый администратор" }
+  - { text: "Your account", translation: "Ваша учётная запись" }
+  - { text: "Your devices", translation: "Ваши устройства" }
+  - { text: "Users", translation: "Пользователи" }
+  - { text: "Add user", translation: "Добавить пользователя" }
+  - { text: "Open the user", translation: "Открыть пользователя" }
+  - { text: "User", translation: "Пользователь" }
+  - { text: "Invitations", translation: "Приглашения" }
+  - { text: "Invite somebody", translation: "Пригласить человека" }
+  - { text: "Sent", translation: "Отправлено" }
+  - { text: "Expires", translation: "Истекает" }
+  - { text: "Expired", translation: "Истекло" }
+  - { text: "Send again", translation: "Отправить снова" }
+  - { text: "Revoke", translation: "Отозвать" }
+  - { text: "Revoke this invitation? Its link stops working.", translation: "Отозвать это приглашение? Ссылка из него перестанет работать." }
+  - { text: "Invitation revoked.", translation: "Приглашение отозвано." }
+  - { text: "This invitation is no longer open. Reload the page.", translation: "Это приглашение уже не действует. Обновите страницу." }
+  - { text: "You do not have access to this.", translation: "У вас нет к этому доступа." }
+  - { text: "The password needs at least {$limit} characters.", translation: { plural: limit, cases: { one: "Пароль должен содержать не менее {$limit} символа.", few: "Пароль должен содержать не менее {$limit} символов.", many: "Пароль должен содержать не менее {$limit} символов.", other: "Пароль должен содержать не менее {$limit} символа." } } }
+  - { text: "The password needs a letter.", translation: "Пароль должен содержать букву." }
+  - { text: "The password needs an uppercase letter.", translation: "Пароль должен содержать заглавную букву." }
+  - { text: "The password needs a lowercase letter.", translation: "Пароль должен содержать строчную букву." }
+  - { text: "The password needs a digit.", translation: "Пароль должен содержать цифру." }
+  - { text: "The password needs a symbol or a space.", translation: "Пароль должен содержать символ или пробел." }
+  - { text: "{$name}", translation: "{$name}" }

@@ -8,6 +8,8 @@ export function isStoredUser(value: unknown): value is StoredUser {
   return (
     typeof user.subject === "string" &&
     typeof user.identifier === "string" &&
+    (user.name === null || typeof user.name === "string") &&
+    (user.emailVerifiedAt === null || isCelTimestamp(user.emailVerifiedAt)) &&
     (user.passwordHash === null || typeof user.passwordHash === "string") &&
     typeof user.claims === "object" &&
     user.claims !== null &&

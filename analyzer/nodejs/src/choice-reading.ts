@@ -2000,9 +2000,9 @@ export function ownChoicesOf(documents: readonly ResourceManifest[]): ChoiceSite
   );
 }
 
-/** The condition or selector of every choice {@link ownChoicesOf} finds. */
-export function ownChoiceSources(documents: readonly ResourceManifest[]): WrittenExpression[] {
-  return ownChoicesOf(documents).flatMap(({ sentinel, tag, holder }) => {
+/** The condition or selector each of `choices` is decided by, a literal's left out. */
+export function ownChoiceSources(choices: readonly Pick<ChoiceSite, "sentinel" | "tag" | "holder">[]): WrittenExpression[] {
+  return choices.flatMap(({ sentinel, tag, holder }) => {
     const source = expressionSource((sentinel as Record<string, unknown>)[tag]);
     return source === undefined ? [] : [{ holder, source }];
   });

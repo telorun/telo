@@ -1,0 +1,121 @@
+kind: Telo.Application
+metadata:
+  name: AccountsSignInTest
+  version: 1.0.0
+  description: |
+    Signing in by address or username in any case, and every refusal: an unknown name and
+    a wrong password alike, a disabled account only with its right password, a spent budget,
+    and a remembered session where none may be.
+imports:
+  Accounts: ../
+  Wired: ./__fixtures__/accounts
+  Crypto: ../../crypto
+  Identity: ../../identity
+  KvStoreMemory: ../../kv-store-memory
+  Session: ../../session
+  Assert: ../../assert
+targets: [!ref test, !ref upgraded, !ref withoutPersistent]
+---
+kind: Accounts.SignIn
+metadata: { name: signIn }
+realm: !ref Wired.realm
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - { name: ada, invoke: !ref Wired.seed, inputs: { identifier: Ada@Acme.example, password: correct horse battery } }
+  - { name: bob, invoke: !ref Wired.seed, inputs: { identifier: bob, password: correct horse battery } }
+  - name: disabled
+    invoke: { kind: Identity.UpdateUser, store: !ref Wired.users }
+    inputs: { subject: !cel "steps.bob.result.subject", disabled: true }
+  - name: plain
+    invoke: !ref signIn
+    inputs: { identifier: " ADA@acme.example", password: correct horse battery, userAgent: !cel "['x'].map(c, c + c + c + c).join('') + join(range(600).map(i, 'y'), '')", address: 203.0.113.7 }
+  - name: remembered
+    invoke: !ref signIn
+    inputs: { identifier: ada@acme.example, password: correct horse battery, persistent: true }
+  - { name: sessions, invoke: { kind: Session.List, sessions: !ref Wired.sessions }, inputs: { subject: !cel "steps.ada.result.subject" } }
+  - name: verifyStarted
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        subject: !cel "steps.plain.result.?subject.orValue('')"
+        token: !cel "steps.plain.result.?token.orValue('') != ''"
+        cookies: [!cel "steps.plain.result.?cookieExpiresAt.orValue(null) == null", !cel "steps.remembered.result.?cookieExpiresAt.orValue(null) == null"]
+        listed: !cel "steps.sessions.result.sessions.map(s, {'id': s.id, 'address': s.address, 'agent': s.userAgent == null ? 0 : size(s.userAgent), 'amr': s.amr, 'persistent': s.persistent})"
+      expected:
+        subject: !cel "steps.ada.result.subject"
+        token: true
+        cookies: [true, false]
+        listed:
+          - { id: !cel "steps.plain.result.?sessionId.orValue('')", address: 203.0.113.7, agent: 512, amr: [pwd], persistent: false }
+          - { id: !cel "steps.remembered.result.?sessionId.orValue('')", address: null, agent: 0, amr: [pwd], persistent: true }
+  - { name: unknown, invoke: !ref Wired.attempt, inputs: { identifier: nobody@acme.example, password: correct horse battery } }
+  - { name: impossible, invoke: !ref Wired.attempt, inputs: { identifier: "no\u0000body", password: correct horse battery } }
+  - { name: empty, invoke: !ref Wired.attempt, inputs: { identifier: "", password: "" } }
+  - { name: disabledRight, invoke: !ref Wired.attempt, inputs: { identifier: bob, password: correct horse battery } }
+  - { name: disabledWrong, invoke: !ref Wired.attempt, inputs: { identifier: bob, password: short } }
+  # bcrypt with no pepper takes 72 bytes; a longer password typed here is a wrong one.
+  - { name: tooLong, invoke: !ref Wired.attempt, inputs: { identifier: ada@acme.example, password: !cel "join(range(80).map(i, 'x'), '')" } }
+  - { name: wrong, invoke: !ref Wired.attempt, inputs: { identifier: ADA@acme.example, password: wrong } }
+  - { name: wrongAgain, invoke: !ref Wired.attempt, inputs: { identifier: ada@acme.example, password: wrong } }
+  - { name: spent, invoke: !ref Wired.attempt, inputs: { identifier: ada@acme.example, password: correct horse battery } }
+  - name: verifyRefusals
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        unknown: !cel "steps.unknown.result.ended"
+        impossible: !cel "steps.impossible.result.ended"
+        empty: !cel "steps.empty.result.ended"
+        disabledRight: !cel "steps.disabledRight.result.ended"
+        disabledWrong: !cel "steps.disabledWrong.result.ended"
+        tooLong: !cel "steps.tooLong.result.ended"
+        wrong: !cel "steps.wrong.result.ended"
+        spent: !cel "steps.spent.result.ended"
+      expected:
+        unknown: invalidCredentials
+        impossible: invalidCredentials
+        empty: invalidCredentials
+        disabledRight: disabled
+        disabledWrong: invalidCredentials
+        tooLong: invalidCredentials
+        wrong: invalidCredentials
+        spent: throttled
+---
+# A hash weaker than the hasher's is replaced by the sign-in itself, which is no change of password.
+kind: Identity.CreateUser
+metadata: { name: seedWeaker }
+store: !ref Wired.users
+hasher: { kind: Crypto.PasswordHash, algorithm: pbkdf2, parameters: { pbkdf2: { iterations: 1000 } } }
+---
+kind: Telo.Sequence
+metadata: { name: upgraded }
+steps:
+  - { name: eve, invoke: !ref seedWeaker, inputs: { identifier: eve, password: correct horse battery } }
+  - { name: first, invoke: !ref Wired.attempt, inputs: { identifier: eve, password: correct horse battery } }
+  - { name: verify, invoke: { kind: Assert.Equals }, inputs: { actual: !cel "steps.first.result.ended", expected: signedIn } }
+---
+kind: Accounts.Realm
+metadata: { name: forgetful }
+name: forgetful
+users: !ref Wired.users
+sessions: { kind: Session.Sessions, name: brief, store: !ref Wired.records, idleTimeout: 30m, absoluteLifetime: 12h }
+store: { kind: KvStoreMemory.Store }
+passwords: { hasher: !ref Wired.hasher, budget: !ref Wired.budget }
+---
+kind: Telo.Sequence
+metadata: { name: withoutPersistent }
+steps:
+  - name: refused
+    try:
+      - name: rememberMe
+        invoke: { kind: Accounts.SignIn, realm: !ref forgetful }
+        inputs: { identifier: eve, password: correct horse battery, persistent: true }
+      - { name: started, throw: { code: TEST_FAILED, message: a remembered session started without lifetimes for one } }
+    catch:
+      - { name: failure, value: { code: !cel "error.code", data: !cel "error.data" } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.failure.result"
+      expected: { code: ERR_INPUT_INVALID, data: { issues: [{ pointer: /persistent, keyword: invalid, params: {} }] } }

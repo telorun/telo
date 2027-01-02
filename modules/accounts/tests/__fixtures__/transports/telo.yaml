@@ -1,0 +1,75 @@
+# Two ways a mail does not simply arrive: one that is handed over only once the test says so, and one that is refused.
+kind: Telo.Library
+metadata:
+  name: TestTransports
+  version: 1.0.0
+  description: Fixture mail transports that hold a message until it is released, refuse it naming its recipient, or fail the first time.
+imports: { Mail: ../../../../mail, Rendezvous: ../../../../rendezvous }
+exports: { kinds: [Held, Refusing, RefusingNotices, FailingOnce] }
+---
+kind: Telo.Definition
+metadata: { name: Held, description: Hands each message on once something is delivered at the point under `release`. }
+extends: Mail.Transport
+schema:
+  type: object
+  additionalProperties: false
+  required: [point, transport]
+  properties:
+    point: { x-telo-ref: { kind: Rendezvous.Point, use: dependency } }
+    transport: { x-telo-ref: { kind: Mail.Transport, use: call } }
+resources:
+  - kind: Telo.Sequence
+    metadata: { name: send }
+    inputType: !ref Mail.Message
+    outputType: !ref Mail.SendResult
+    steps:
+      - { name: released, invoke: { kind: Rendezvous.Await, point: !cel "self.point", timeout: 30s }, inputs: { key: release } }
+      - { name: sent, invoke: !cel "self.transport", inputs: !cel "inputs" }
+    outputs: !cel "steps.sent.result"
+invoke: !ref send
+---
+kind: Telo.Definition
+metadata: { name: Refusing, description: Refuses every message as a server does that quotes the whole mail in its reply. }
+extends: Mail.Transport
+schema: { type: object, additionalProperties: false, properties: {} }
+resources:
+  - kind: Telo.Sequence
+    metadata: { name: send }
+    inputType: !ref Mail.Message
+    outputType: !ref Mail.SendResult
+    steps:
+      - name: refused
+        throw: { code: ERR_MAIL_REJECTED, message: !interpolate "550 5.1.1 <${{ string(dyn(inputs.to)) }}>: unknown user, refused '${{ inputs.subject }}' ${{ inputs.?text.orValue('') }}" }
+    outputs: { messageId: "", accepted: [], rejected: [] }
+invoke: !ref send
+---
+kind: Telo.Definition
+metadata: { name: RefusingNotices, description: "Refuses the notice of a changed address, and hands every other message on." }
+extends: Mail.Transport
+schema:
+  type: object
+  additionalProperties: false
+  required: [transport]
+  properties: { transport: { x-telo-ref: { kind: Mail.Transport, use: call } } }
+resources:
+  - kind: Telo.Sequence
+    metadata: { name: send }
+    inputType: !ref Mail.Message
+    outputType: !ref Mail.SendResult
+    steps:
+      - name: notice
+        if: !cel "inputs.subject.startsWith('Your address for')"
+        then: [{ name: refused, throw: { code: ERR_MAIL_REJECTED, message: the server refused the notice } }]
+      - { name: sent, invoke: !cel "self.transport", inputs: !cel "inputs" }
+    outputs: !cel "steps.sent.result"
+invoke: !ref send
+---
+kind: Telo.Definition
+metadata: { name: FailingOnce, description: "Sends nothing the first time, as a server that cannot be reached, and hands every later message on." }
+extends: Mail.Transport
+controllers: [pkg:telo/local/js?path=./failing-once.mjs#FailingOnce]
+schema:
+  type: object
+  additionalProperties: false
+  required: [transport]
+  properties: { transport: { x-telo-ref: { kind: Mail.Transport, use: call } } }

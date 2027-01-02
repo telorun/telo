@@ -37,6 +37,20 @@ export interface TextInputProps extends Semantics {
   onChange(value: string): void;
   /** Given, the text is meant on Enter and on leaving the control, and Enter does nothing else. */
   onCommit?(): void;
+  /** The HTML autofill token of what is typed; absent, autofill is off. */
+  autocomplete?: string;
+}
+
+/** A password box: the text is masked unless `revealed`. The button showing it is the renderer's. */
+export interface PasswordInputProps extends Semantics {
+  part: "input" | "filter-input";
+  name?: string;
+  value: string;
+  onChange(value: string): void;
+  onCommit?(): void;
+  autocomplete?: string;
+  /** Whether the text is shown. */
+  revealed: boolean;
 }
 
 export interface NumberInputProps extends Semantics {
@@ -230,7 +244,8 @@ export interface OptionGroupProps extends Semantics {
   };
   /** Any number chosen, or at most one. */
   multiple: boolean;
-  options: Option[];
+  /** `hint`: finished text drawn under the label. */
+  options: (Option & { hint?: string })[];
   /** The chosen keys. */
   value: string[];
   onChange(value: string[]): void;
@@ -238,7 +253,8 @@ export interface OptionGroupProps extends Semantics {
 
 export interface SelectProps extends Semantics {
   part: "select" | "filter-select";
-  options: Option[];
+  /** `hint`: finished text drawn under the label in the list, never in the trigger. */
+  options: (Option & { hint?: string })[];
   /** The chosen key, or `""`. */
   value: string;
   /** Shown while nothing is chosen. */
@@ -258,7 +274,8 @@ export interface SelectProps extends Semantics {
 
 export interface MultiSelectProps extends Semantics {
   part: "select" | "filter-select";
-  options: Option[];
+  /** `hint`: finished text drawn under the label in the list, never in the trigger. */
+  options: (Option & { hint?: string })[];
   /** The chosen keys, in the options' order. */
   value: string[];
   placeholder: string;
@@ -272,7 +289,7 @@ export interface MultiSelectProps extends Semantics {
 
 /** One entry of a combobox's list. */
 export interface ComboboxEntry extends Option {
-  /** Finished text drawn beside the label. */
+  /** Finished text drawn with the label. */
   hint?: string;
   /** Given, the entry is checkable and says whether it is checked; without it, it is picked and nothing more. */
   checked?: boolean;
@@ -517,6 +534,7 @@ export interface IconProps {
  *  exports each under its name. */
 export interface Controls {
   TextInput: ComponentType<TextInputProps>;
+  PasswordInput: ComponentType<PasswordInputProps>;
   NumberInput: ComponentType<NumberInputProps>;
   TextArea: ComponentType<TextAreaProps>;
   DateInput: ComponentType<DateInputProps>;

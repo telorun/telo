@@ -1,0 +1,23 @@
+// Controller entry points, one per kind, selected by PURL fragment.
+export * as RealmController from "./realm-controller.js";
+export * as SignInController from "./sign-in-controller.js";
+export * as SignUpController from "./sign-up-controller.js";
+export * as RequestSignUpController from "./request-sign-up-controller.js";
+export * as CompleteSignUpController from "./complete-sign-up-controller.js";
+export * as AcceptInvitationController from "./accept-invitation-controller.js";
+export * as RequestPasswordResetController from "./request-password-reset-controller.js";
+export * as ResetPasswordController from "./reset-password-controller.js";
+export * as ChangePasswordController from "./change-password-controller.js";
+export * as RequestEmailChangeController from "./request-email-change-controller.js";
+export * as ConfirmEmailController from "./confirm-email-controller.js";
+export * as SendInvitationController from "./send-invitation-controller.js";
+export * as ListInvitationsController from "./list-invitations-controller.js";
+export * as RevokeInvitationController from "./revoke-invitation-controller.js";
+export * as CreateUserController from "./create-user-controller.js";
+export * as UpdateUserController from "./update-user-controller.js";
+export * as SetUserPasswordController from "./set-user-password-controller.js";
+export * as DeleteUserController from "./delete-user-controller.js";
+export * as EndUserSessionsController from "./end-user-sessions-controller.js";
+export * as CreateFirstAdministratorController from "./create-first-administrator-controller.js";
+export * as GetSetupStatusController from "./get-setup-status-controller.js";
+export * as GetPasswordPolicyController from "./get-password-policy-controller.js";

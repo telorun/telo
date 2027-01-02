@@ -1,0 +1,40 @@
+kind: Telo.Application
+metadata:
+  name: AccountsInvitationExpiryTest
+  version: 1.0.0
+  description: |
+    An invitation over time, in three starts of one application over one database, each on a clock
+    of its own: sent on the first day, expired eight days later, when it is still listed and can be
+    sent again, and gone once thirty days have passed since it expired.
+imports: { Test: ../../test }
+variables:
+  stateRoot:
+    env: ACCOUNTS_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+targets: [!ref sent, !ref expired, !ref gone]
+---
+# A database of this run alone.
+kind: Telo.DurableDirectory
+metadata: { name: scratch }
+fields:
+  path: !cel "variables.stateRoot.joinPath('invitation-expiry-' + uuidv4())"
+---
+kind: Test.Suite
+metadata: { name: sent }
+include: [__fixtures__/invitation-expiry/sent.yaml]
+exclude: []
+env: { TELO_HOST_CLOCK_START: "2026-03-01T09:00:00Z", INVITATIONS_FILE: !cel "string(resources.scratch.path.joinPath('invitations.sqlite'))" }
+---
+kind: Test.Suite
+metadata: { name: expired }
+include: [__fixtures__/invitation-expiry/expired.yaml]
+exclude: []
+env: { TELO_HOST_CLOCK_START: "2026-03-09T09:00:00Z", INVITATIONS_FILE: !cel "string(resources.scratch.path.joinPath('invitations.sqlite'))" }
+---
+kind: Test.Suite
+metadata: { name: gone }
+include: [__fixtures__/invitation-expiry/gone.yaml]
+exclude: []
+env: { TELO_HOST_CLOCK_START: "2026-04-08T09:00:00Z", INVITATIONS_FILE: !cel "string(resources.scratch.path.joinPath('invitations.sqlite'))" }

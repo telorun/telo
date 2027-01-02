@@ -1,0 +1,34 @@
+# A template handing the claim its consumer wrote to several entries, one of them behind a choice.
+kind: Telo.Library
+metadata: { name: CoCopies }
+imports: { Co: ../../kinds }
+exports: { kinds: [Pair] }
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+extends: Telo.Provider
+controllers: [pkg:npm/none@0.0.0]
+schema:
+  type: object
+  additionalProperties: false
+  required: [claim]
+  properties: { claim: { x-telo-ref: { kind: Co.Claim, use: dependency } } }
+---
+kind: Telo.Definition
+metadata: { name: Pair }
+extends: Telo.Task
+schema:
+  type: object
+  additionalProperties: false
+  required: [claim]
+  properties:
+    claim: { x-telo-ref: { kind: Co.Claim, use: dependency } }
+    third: { type: boolean }
+resources:
+  - { kind: Self.Holder, metadata: { name: one }, claim: !cel "self.claim" }
+  - { kind: Self.Holder, metadata: { name: two }, claim: !cel "self.claim" }
+  - !if
+    metadata: { name: third }
+    if: !cel "has(self.third)"
+    then: { kind: Self.Holder, claim: !cel "self.claim" }
+targets: []

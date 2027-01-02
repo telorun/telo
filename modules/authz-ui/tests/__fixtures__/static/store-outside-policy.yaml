@@ -1,0 +1,63 @@
+kind: Telo.Application
+metadata: { name: StoreOutsidePolicy, version: 1.0.0 }
+lang: en
+imports:
+  AuthzUi: ../../..
+  Roles: ../../../../authz-sqlite
+  Authz: ../../../../authz
+  SQLite: ../../../../sqlite
+  Http: ../../../../http-server
+  Ui: ../../../../ui
+  UiReact: ../../../../ui-react
+targets: [!ref server]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Roles.AssignmentTable
+metadata: { name: assignmentTable }
+table: role_assignments
+---
+kind: Roles.RoleTable
+metadata: { name: roleTable }
+table: roles
+---
+kind: SQLite.Schema
+metadata: { name: schema }
+connection: !ref db
+tables: [!ref assignmentTable, !ref roleTable]
+---
+kind: Authz.Permissions
+metadata: { name: permissions }
+permissions: { roles.read: {}, roles.manage: {}, roles.assign: {} }
+---
+kind: Roles.RoleStore
+metadata: { name: roles }
+connection: !ref db
+schema: !ref schema
+table: !ref roleTable
+permissions: !ref permissions
+---
+kind: Roles.AssignmentStore
+metadata: { name: assignments }
+connection: !ref db
+schema: !ref schema
+table: !ref assignmentTable
+---
+kind: Authz.RbacPolicy
+metadata: { name: policy }
+permissions: !ref permissions
+roles: [{ kind: Authz.DeclaredRoles, roles: { owner: { permissions: [roles.read] } } }]
+assignments: [!ref assignments]
+---
+kind: AuthzUi.Api
+metadata: { name: roleApi }
+policy: !ref policy
+roles: !ref roles
+assignments: !ref assignments
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { port: 8080 }
+mounts: [{ mount: !ref roleApi }]

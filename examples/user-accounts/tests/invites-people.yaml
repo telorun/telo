@@ -1,0 +1,127 @@
+kind: Telo.Application
+metadata:
+  name: InvitesPeople
+  version: 1.0.0
+  description: >-
+    Somebody invited is listed as an invitation and not as a user until they accept, and a revoked
+    invitation's link stops working.
+imports:
+  App: ../../../modules/app
+  Assert: ../../../modules/assert
+  Visitor: ./__fixtures__/visitor
+# Resolved against the working directory, so the database path built from it is absolute.
+variables:
+  scratchDir: { env: USER_ACCOUNTS_TEST_SCRATCH_DIR, type: string, x-telo-type: Telo.HostPath, default: .telo }
+targets: [!ref test]
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ../telo.yaml
+    ports: { http: 0 }
+    # A fresh database per run: the file outlives the test.
+    variables: { dbFile: !cel "variables.scratchDir.joinPath('user-accounts-' + uuidv4() + '.db')" }
+targets: [!ref app]
+steps:
+  - name: at
+    value: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}"
+  - name: setup
+    invoke: !ref Visitor.call
+    inputs:
+      method: POST
+      url: !cel "steps.at.result + '/api/account/setup'"
+      body: { identifier: ada@acme.example, name: Ada, password: the administrator password }
+  - name: ada
+    invoke: !ref Visitor.call
+    inputs:
+      method: POST
+      url: !cel "steps.at.result + '/api/account/sign-in'"
+      body: { identifier: ada@acme.example, password: the administrator password }
+
+  - name: invited
+    invoke: !ref Visitor.call
+    inputs:
+      method: POST
+      url: !cel "steps.at.result + '/api/users/invitations'"
+      cookie: !cel "steps.ada.result.cookie"
+      body: { email: bob@other.example, name: Bob }
+  - name: usersBefore
+    invoke: !ref Visitor.call
+    inputs: &users { url: !cel "steps.at.result + '/api/users'", cookie: !cel "steps.ada.result.cookie" }
+  - name: pendingBefore
+    invoke: !ref Visitor.call
+    inputs: &pending { url: !cel "steps.at.result + '/api/users/invitations'", cookie: !cel "steps.ada.result.cookie" }
+  - name: invitationMail
+    invoke: !ref Visitor.mailed
+    inputs: { app: !cel "steps.at.result", to: bob@other.example, subject: You are invited }
+    retry: &untilMailed { attempts: 100, initialDelay: 20ms, maxDelay: 100ms, jitter: none }
+  - name: accepted
+    invoke: !ref Visitor.call
+    inputs:
+      method: POST
+      url: !cel "steps.at.result + '/api/account/invitation/accept'"
+      body: { token: !cel "steps.invitationMail.result.token", password: the first password of bob }
+  - name: bob
+    invoke: !ref Visitor.call
+    inputs: { url: !cel "steps.at.result + '/api/account/profile'", cookie: !cel "steps.accepted.result.cookie" }
+  - name: usersAfter
+    invoke: !ref Visitor.call
+    inputs: *users
+  - name: pendingAfter
+    invoke: !ref Visitor.call
+    inputs: *pending
+
+  - name: second
+    invoke: !ref Visitor.call
+    inputs:
+      method: POST
+      url: !cel "steps.at.result + '/api/users/invitations'"
+      cookie: !cel "steps.ada.result.cookie"
+      body: { email: eve@other.example }
+  - name: secondMail
+    invoke: !ref Visitor.mailed
+    inputs: { app: !cel "steps.at.result", to: eve@other.example, subject: You are invited }
+    retry: *untilMailed
+  - name: revoked
+    invoke: !ref Visitor.call
+    inputs:
+      method: DELETE
+      url: !cel "steps.at.result + '/api/users/invitations/' + string(steps.second.result.body.id)"
+      cookie: !cel "steps.ada.result.cookie"
+  - name: refused
+    invoke: !ref Visitor.call
+    inputs:
+      method: POST
+      url: !cel "steps.at.result + '/api/account/invitation/accept'"
+      body: { token: !cel "steps.secondMail.result.token", password: the first password of eve }
+  - name: usersLast
+    invoke: !ref Visitor.call
+    inputs: *users
+
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        invited: !cel "steps.invited.result.status"
+        usersBefore: !cel "steps.usersBefore.result.body.rows.map(u, u.identifier)"
+        pendingBefore: !cel "steps.pendingBefore.result.body.rows.map(i, i.email)"
+        accepted: !cel "steps.accepted.result.status"
+        bob: !cel "steps.bob.result.body.name"
+        usersAfter: !cel "steps.usersAfter.result.body.rows.map(u, u.identifier)"
+        pendingAfter: !cel "steps.pendingAfter.result.body.total"
+        revoked: !cel "steps.revoked.result.status"
+        refused: !cel "[steps.refused.result.status, steps.refused.result.body.data.reason]"
+        usersLast: !cel "steps.usersLast.result.body.total"
+      expected:
+        invited: 201
+        usersBefore: [ada@acme.example]
+        pendingBefore: [bob@other.example]
+        accepted: 204
+        bob: Bob
+        usersAfter: [ada@acme.example, bob@other.example]
+        pendingAfter: 0
+        revoked: 204
+        refused: [400, linkInvalid]
+        usersLast: 2

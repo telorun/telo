@@ -48,4 +48,16 @@ describe("Combobox on Radix", () => {
     expect(box.getAttribute("aria-activedescendant")).toBe(layers[0].querySelector('[data-highlighted]')!.id);
     expect(document.activeElement).not.toBe(layers[0].querySelector('[data-telo-part="combobox-content"]'));
   });
+
+  it("leaves the keys to an input method that is composing: nothing is picked, moved or taken back", async () => {
+    const reported: string[] = [];
+    const heard = () => void reported.push("heard");
+    root = createRoot(document.body.appendChild(document.createElement("div")));
+    await act(async () => root!.render(createElement(Combobox, { ...props, onPick: heard, onHighlight: heard, onBackspace: heard })));
+    const box = document.getElementById("search")!;
+    for (const key of ["Enter", "ArrowDown", "Backspace"]) {
+      await act(async () => void box.dispatchEvent(new KeyboardEvent("keydown", { key, isComposing: true, bubbles: true, cancelable: true })));
+    }
+    expect(reported).toEqual([]);
+  });
 });

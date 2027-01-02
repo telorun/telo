@@ -127,6 +127,7 @@ owner with the one rule above.
 | --- | --- | --- |
 | `control` | `auto` | a `Ui.Control`: `auto`, `select`, `options`, `toggle`, `slider` or `tags` |
 | `allowBlank` | `false` | an empty control is the empty text, sent as entered, instead of no value |
+| `autocomplete` | none | the [HTML autofill token](#autofill) of what the field holds; omitted, autofill is off |
 
 With `allowBlank`, an empty control is `""` wherever the field is placed — a
 create, an edit (never `null`), a repeater row, a union variant, an object field,
@@ -141,6 +142,49 @@ matching `""` and any `format` one of `json-pointer`, `uri-reference`,
 ```yaml
 fields:
   - { kind: Ui.InputField, property: pointer, allowBlank: true }
+```
+
+### Passwords
+
+A string property with `format: password` is a password wherever the model is
+entered: it is drawn masked, with an eye in the box, named **Show password**, showing
+the text and masking it again, and it is
+[never kept](state-store.md) in the page's address or a state store —
+`parameters` naming it is `UI_FORM_PARAMETER_UNSUPPORTED`. The button's words
+are `ui`'s own texts `showPassword` and `hidePassword`. A list of passwords is
+never kept either; its items are typed as tags, which are not masked.
+
+```yaml
+kind: Telo.JsonSchema
+metadata: { name: Credentials }
+schema:
+  type: object
+  required: [email, password]
+  properties:
+    email: { type: string, format: email }
+    password: { type: string, format: password, minLength: 15 }
+```
+
+### Autofill
+
+`autocomplete` tells the browser's password manager and autofill what a field
+holds, by one HTML autofill token: `username`, `current-password`,
+`new-password`, `one-time-code`, `email`, `name` and the rest of the standard
+list, which the editor completes; any other value is `SCHEMA_VIOLATION`. A
+field entered in a text box or a password box carries it; other controls keep
+autofill off. A form holding such a field does not turn autofill off for
+itself.
+
+The model says what is masked, the field what is filled: a current and a new
+password have the same shape.
+
+```yaml
+kind: Ui.Form
+metadata: { name: signIn }
+model: !ref Credentials
+fields:
+  - { kind: Ui.InputField, property: email, autocomplete: username }
+  - { kind: Ui.InputField, property: password, autocomplete: current-password }
 ```
 
 `auto` is the renderer's [derivation table](form.md#how-a-control-is-derived).
@@ -166,7 +210,8 @@ from the property as declared (the plain form erases the value type a file is
 written as): `Ui.fileCardinality(property)` answers `'one'` for a byte stream,
 `'many'` for a list of them and `null` for anything else, and
 `Ui.neverKept(property)` is true for a property an address or a state store
-never keeps — a `writeOnly` one, a file or a list of files. A field kind of
+never keeps — a `writeOnly` one, a password (`format: password`, or a list of
+them), a file or a list of files. A field kind of
 another module judges its property with them (`Ui.fileCardinality(p) == 'one'`
 for a kind entering a single file). Their rows are
 `conformance/file-cardinality.json` and `conformance/never-kept.json`.
@@ -176,10 +221,18 @@ for a kind entering a single file). Their rows are
 | Key | | |
 | --- | --- | --- |
 | `options` | required | an [option source](#option-sources), over the form's `values` |
-| `control` | `auto` | `auto` or `select` draw a list, `options` the options side by side |
+| `control` | `auto` | `auto` or `select` draw a list that opens, for a list property a box of chips; `options` the options side by side |
 
 One value, or several for a list property. `toggle`, `slider` and `tags` do not
 fit a choice.
+
+Over a list property with `auto` or `select` the field holds the chosen values as
+removable chips, in the order chosen, which is the order they are sent in, before
+a box typed into to find more. The box grows with its chips; none is hidden or
+counted. A source that searches is sent the text as `search`, so a route behind
+`Ui.EndpointOptions` accepts it; a source that searches nothing is narrowed over
+the options read so far, by label and `hint`. A further page is the list's last
+entry, "More".
 
 ## `Ui.PickerField`
 
@@ -707,6 +760,9 @@ record holding only that value, and stays chosen.
   per scroll.
 - A search is sent after the typing pause a filter bar's `apply: typing` uses,
   or at once on Enter; an answer to an older search is discarded.
+- In a box of chips, Enter after typing adds the first option whose label or hint contains the text,
+  ignoring case, unless it is chosen already; any other option the source answers is reached with the
+  arrow keys or the pointer, and Enter with none highlighted adds nothing and submits nothing.
 - A chosen value of a collection with no label in hand — an edit's record, a model default, a
   kept value — is labelled by one request filtering `value` with `in`, in
   batches of `pageSize`; a value the request does not return is dropped.
@@ -741,8 +797,9 @@ of `address: true` and `store` written — the same record a
 [filter bar](state-store.md) uses:
 
 - `fields` lists the properties kept; omitted, every property a field shows.
-  A property that is never kept — a file, a list of files, a property the
-  model marks `writeOnly: true` — is left out of an omitted `fields`, and
+  A property that is never kept — a file, a list of files, a
+  [password](#passwords), a property the model marks `writeOnly: true` — is left
+  out of an omitted `fields`, and
   naming one in `fields` is `UI_STATE_FIELD_NOT_KEPT` (twin
   `ERR_UI_STATE_FIELD_NOT_KEPT`). Only values are kept, and `initialValues`
   never holds a file.

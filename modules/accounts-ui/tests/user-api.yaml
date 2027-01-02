@@ -1,0 +1,272 @@
+kind: Telo.Application
+metadata:
+  name: AccountsUiUserApi
+  version: 1.0.0
+  description: >-
+    The user routes list, search and filter users, answer each refusal with its status and
+    text, bound an administrator by what they hold, and answer no user data without a verifier.
+    The invitation routes list, send and revoke pending invitations, which are not users.
+    Each caller is told the permissions they hold, and who may set a password what it must be.
+imports:
+  Assert: ../../assert
+  Desk: ./__fixtures__/desk
+  Http: ../../http-server
+  HttpClient: ../../http-client
+ports: { http: { env: PORT, protocol: http, default: 0 } }
+targets: [!ref Desk.schema, !ref test]
+---
+kind: HttpClient.Request
+metadata: { name: request }
+throwOnHttpError: false
+---
+kind: Telo.Sequence
+metadata: { name: call }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [path]
+    properties:
+      method: { type: string, enum: [GET, POST, PUT, PATCH, DELETE] }
+      path: { type: string }
+      body: { type: object, additionalProperties: true }
+      cookie: { type: string }
+steps:
+  - name: sent
+    invoke: !ref request
+    inputs: !cel >-
+      {'url': 'http://127.0.0.1:' + string(ports.http) + inputs.path, 'method': inputs.?method.orValue('GET'),
+       'headers': {'sec-fetch-site': 'same-origin', 'cookie': inputs.?cookie.orValue('')},
+       ?'body': inputs.?body}
+outputs:
+  status: !cel "steps.sent.result.status"
+  body: !cel "steps.sent.result.?body.orValue(null)"
+  cookie: !cel "string(steps.sent.result.headers[?'set-cookie'].orValue('')).split(';')[0]"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    trustProxy: 1
+    mounts:
+      - { path: /api/account, mount: !ref Desk.accountApi, authentication: { anonymous: allow } }
+      - path: /api/users
+        mount: !ref Desk.userApi
+        authentication: &signedIn { verifiers: [{ verifier: !ref Desk.verifier, from: !ref Desk.fromCookie }] }
+      - { path: /api/roles, mount: !ref Desk.roleApi, authentication: *signedIn }
+      - { path: /api/unsent, mount: !ref Desk.unsentApi, authentication: *signedIn }
+      - { path: /api/down, mount: !ref Desk.downUserApi, authentication: *signedIn }
+      - { path: /api/open, mount: !ref Desk.userApi, authentication: { anonymous: allow } }
+targets: [!ref server]
+steps:
+  - name: setup
+    invoke: !ref call
+    inputs: { method: POST, path: /api/account/setup, body: { identifier: ada@acme.example, name: Ada, password: "correct horse battery", token: setup-token-0123456789 } }
+  - name: signIn
+    invoke: !ref call
+    inputs: { method: POST, path: /api/account/sign-in, body: { identifier: ada@acme.example, password: "correct horse battery" } }
+  - { name: ada, value: !cel "steps.signIn.result.cookie" }
+  - { name: who, invoke: !ref call, inputs: { path: /api/account/session, cookie: !cel "steps.ada.result" } }
+  - { name: setupSubject, value: !cel "string(steps.who.result.body.user.subject)" }
+
+  - name: sam
+    invoke: !ref call
+    inputs: { method: POST, path: /api/users, cookie: !cel "steps.ada.result", body: { identifier: sam, name: Sam, password: "sam's long password" } }
+  - name: short
+    invoke: !ref call
+    inputs: { method: POST, path: /api/users, cookie: !cel "steps.ada.result", body: { identifier: kim, password: short } }
+  - name: taken
+    invoke: !ref call
+    inputs: { method: POST, path: /api/users, cookie: !cel "steps.ada.result", body: { identifier: Sam, password: "another long password" } }
+  - name: invited
+    invoke: !ref call
+    inputs: { method: POST, path: /api/users/invitations, cookie: !cel "steps.ada.result", body: { email: joe@acme.example } }
+  - name: invitedAgain
+    invoke: !ref call
+    inputs: { method: POST, path: /api/users/invitations, cookie: !cel "steps.ada.result", body: { email: ada@acme.example } }
+  - name: unsent
+    invoke: !ref call
+    inputs: { method: POST, path: /api/unsent/invitations, cookie: !cel "steps.ada.result", body: { email: pat@acme.example } }
+  - name: invitedTwo
+    invoke: !ref call
+    inputs: { method: POST, path: /api/users/invitations, cookie: !cel "steps.ada.result", body: { email: kay@acme.example, name: Kay } }
+  - name: pending
+    invoke: !ref call
+    inputs: { path: "/api/users/invitations?sort=-email&expired=false&limit=25", cookie: !cel "steps.ada.result" }
+  - name: found
+    invoke: !ref call
+    inputs: { path: "/api/users/invitations?search=KAY", cookie: !cel "steps.ada.result" }
+  - { name: noneExpired, invoke: !ref call, inputs: { path: "/api/users/invitations?expired=true", cookie: !cel "steps.ada.result" } }
+  - { name: badInvitationCursor, invoke: !ref call, inputs: { path: "/api/users/invitations?cursor=nonsense", cookie: !cel "steps.ada.result" } }
+  - name: kayPath
+    value: !cel "'/api/users/invitations/' + string(steps.invitedTwo.result.body.id)"
+  - name: revoked
+    invoke: !ref call
+    inputs: { method: DELETE, path: !cel "steps.kayPath.result", cookie: !cel "steps.ada.result" }
+  - name: revokedAgain
+    invoke: !ref call
+    inputs: { method: DELETE, path: !cel "steps.kayPath.result", cookie: !cel "steps.ada.result" }
+
+  - name: samSignsIn
+    invoke: !ref call
+    inputs: { method: POST, path: /api/account/sign-in, body: { identifier: sam, password: "sam's long password" } }
+  - { name: samCookie, value: !cel "steps.samSignsIn.result.cookie" }
+  - name: granted
+    invoke: !ref call
+    inputs: { method: POST, path: /api/roles/-/assignments, cookie: !cel "steps.ada.result", body: { subject: !cel "steps.sam.result.body.subject", role: support } }
+  # Sam now manages users, and holds less than Ada.
+  - name: beyond
+    invoke: !ref call
+    inputs:
+      method: PUT
+      path: !cel "'/api/users/' + steps.setupSubject.result + '/password'"
+      cookie: !cel "steps.samCookie.result"
+      body: { password: "a new long password" }
+  - name: noLockout
+    invoke: !ref call
+    inputs: { method: DELETE, path: !cel "'/api/users/' + steps.setupSubject.result", cookie: !cel "steps.ada.result" }
+  - name: searched
+    invoke: !ref call
+    inputs: { path: "/api/users?search=a&disabled=false&sort=name&limit=25", cookie: !cel "steps.ada.result" }
+  - name: descending
+    invoke: !ref call
+    inputs: { path: "/api/users?sort=-identifier", cookie: !cel "steps.ada.result" }
+  - name: samPath
+    value: !cel "'/api/users/' + string(steps.sam.result.body.subject)"
+  - name: identifierEmptied
+    invoke: !ref call
+    inputs: { method: PATCH, path: !cel "steps.samPath.result", cookie: !cel "steps.ada.result", body: { identifier: null } }
+  - name: unnamed
+    invoke: !ref call
+    inputs: { method: PATCH, path: !cel "steps.samPath.result", cookie: !cel "steps.ada.result", body: { name: null } }
+  - name: reset
+    invoke: !ref call
+    inputs: { method: PUT, path: !cel "steps.samPath.result + '/password'", cookie: !cel "steps.ada.result", body: { password: "set by the administrator" } }
+  - { name: oldCookie, invoke: !ref call, inputs: { path: /api/account/profile, cookie: !cel "steps.samCookie.result" } }
+  - name: back
+    invoke: !ref call
+    inputs: { method: POST, path: /api/account/sign-in, body: { identifier: sam, password: "set by the administrator" } }
+  - name: ended
+    invoke: !ref call
+    inputs: { method: DELETE, path: !cel "steps.samPath.result + '/sessions'", cookie: !cel "steps.ada.result" }
+  - { name: endedCookie, invoke: !ref call, inputs: { path: /api/account/profile, cookie: !cel "steps.back.result.cookie" } }
+  - name: disabled
+    invoke: !ref call
+    inputs: { method: PATCH, path: !cel "steps.samPath.result", cookie: !cel "steps.ada.result", body: { disabled: true } }
+  - { name: onlyDisabled, invoke: !ref call, inputs: { path: "/api/users?disabled=true", cookie: !cel "steps.ada.result" } }
+  - { name: onlyEnabled, invoke: !ref call, inputs: { path: "/api/users?disabled=false", cookie: !cel "steps.ada.result" } }
+  - name: deleted
+    invoke: !ref call
+    inputs: { method: DELETE, path: !cel "steps.samPath.result", cookie: !cel "steps.ada.result" }
+  - name: deletedAgain
+    invoke: !ref call
+    inputs: { method: DELETE, path: !cel "steps.samPath.result", cookie: !cel "steps.ada.result" }
+  - { name: gone, invoke: !ref call, inputs: { path: !cel "steps.samPath.result", cookie: !cel "steps.ada.result" } }
+  - { name: badCursor, invoke: !ref call, inputs: { path: "/api/users?cursor=nonsense", cookie: !cel "steps.ada.result" } }
+  - { name: anonymous, invoke: !ref call, inputs: { path: /api/open } }
+  - { name: anonymousCookie, invoke: !ref call, inputs: { path: /api/open, cookie: !cel "steps.ada.result" } }
+  - { name: down, invoke: !ref call, inputs: { path: /api/down, cookie: !cel "steps.ada.result" } }
+  - { name: anonymousInvitations, invoke: !ref call, inputs: { path: /api/open/invitations } }
+  # Noa is signed in and holds no role.
+  - name: noa
+    invoke: !ref call
+    inputs: { method: POST, path: /api/users, cookie: !cel "steps.ada.result", body: { identifier: noa, password: "noa's long password" } }
+  - name: noaSignsIn
+    invoke: !ref call
+    inputs: { method: POST, path: /api/account/sign-in, body: { identifier: noa, password: "noa's long password" } }
+  - { name: roleless, invoke: !ref call, inputs: { path: /api/users/invitations, cookie: !cel "steps.noaSignsIn.result.cookie" } }
+  # Vic may look, and may not send or revoke.
+  - name: vic
+    invoke: !ref call
+    inputs: { method: POST, path: /api/users, cookie: !cel "steps.ada.result", body: { identifier: vic, password: "vic's long password" } }
+  - name: viewing
+    invoke: !ref call
+    inputs: { method: POST, path: /api/roles/-/assignments, cookie: !cel "steps.ada.result", body: { subject: !cel "steps.vic.result.body.subject", role: viewer } }
+  - name: vicSignsIn
+    invoke: !ref call
+    inputs: { method: POST, path: /api/account/sign-in, body: { identifier: vic, password: "vic's long password" } }
+  - { name: looked, invoke: !ref call, inputs: { path: /api/users/invitations, cookie: !cel "steps.vicSignsIn.result.cookie" } }
+  - name: sendRefused
+    invoke: !ref call
+    inputs: { method: POST, path: /api/users/invitations, cookie: !cel "steps.vicSignsIn.result.cookie", body: { email: lee@acme.example } }
+  - name: revokeRefused
+    invoke: !ref call
+    inputs:
+      method: DELETE
+      path: !cel "'/api/users/invitations/' + string(steps.invited.result.body.id)"
+      cookie: !cel "steps.vicSignsIn.result.cookie"
+  - { name: heldByAda, invoke: !ref call, inputs: { path: /api/users/-/effective-permissions, cookie: !cel "steps.ada.result" } }
+  - { name: heldByVic, invoke: !ref call, inputs: { path: /api/users/-/effective-permissions, cookie: !cel "steps.vicSignsIn.result.cookie" } }
+  - { name: heldByNoa, invoke: !ref call, inputs: { path: /api/users/-/effective-permissions, cookie: !cel "steps.noaSignsIn.result.cookie" } }
+  - { name: heldUnverified, invoke: !ref call, inputs: { path: /api/open/-/effective-permissions, cookie: !cel "steps.ada.result" } }
+  - { name: heldAnonymously, invoke: !ref call, inputs: { path: /api/users/-/effective-permissions } }
+  - { name: policyForAda, invoke: !ref call, inputs: { path: /api/users/-/password-policy, cookie: !cel "steps.ada.result" } }
+  - { name: policyForVic, invoke: !ref call, inputs: { path: /api/users/-/password-policy, cookie: !cel "steps.vicSignsIn.result.cookie" } }
+  - { name: policyUnverified, invoke: !ref call, inputs: { path: /api/open/-/password-policy, cookie: !cel "steps.ada.result" } }
+  - { name: policyAnonymously, invoke: !ref call, inputs: { path: /api/users/-/password-policy } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        sam: !cel "[steps.sam.result.status, steps.sam.result.body.identifier, steps.sam.result.body.disabled, steps.sam.result.body.hasPassword]"
+        short: !cel "[steps.short.result.status, steps.short.result.body.data.issues]"
+        taken: !cel "[steps.taken.result.status, steps.taken.result.body]"
+        invited: !cel "[steps.invited.result.status, steps.invited.result.body.email, steps.invited.result.body.expired, steps.invitedAgain.result.status, steps.invitedAgain.result.body.code]"
+        pending: !cel "[steps.pending.result.body.rows.map(r, r.email), steps.pending.result.body.total, steps.pending.result.body.next]"
+        found: !cel "steps.found.result.body.rows.map(r, r.name)"
+        noneExpired: !cel "steps.noneExpired.result.body.total"
+        badInvitationCursor: !cel "[steps.badInvitationCursor.result.status, steps.badInvitationCursor.result.body.code]"
+        revoked: !cel "[steps.revoked.result.status, steps.revokedAgain.result.status, steps.revokedAgain.result.body.code, steps.revokedAgain.result.body.detail]"
+        viewer: !cel "[steps.looked.result.status, steps.looked.result.body.total, steps.sendRefused.result.status, steps.revokeRefused.result.status]"
+        unsent: !cel "[steps.unsent.result.status, steps.unsent.result.body.detail]"
+        beyond: !cel "[steps.granted.result.status, steps.beyond.result.status, steps.beyond.result.body.code, steps.beyond.result.body.detail, steps.beyond.result.body.data]"
+        lockout: !cel "[steps.noLockout.result.status, steps.noLockout.result.body]"
+        searched: !cel "[steps.searched.result.body.rows.map(r, r.identifier), steps.searched.result.body.total, steps.searched.result.body.next]"
+        descending: !cel "steps.descending.result.body.rows.map(r, r.identifier)"
+        emptied: !cel "[steps.identifierEmptied.result.status, steps.identifierEmptied.result.body.data.issues.map(i, i.pointer), steps.unnamed.result.body.name]"
+        passwordSet: !cel "[steps.reset.result.status, steps.oldCookie.result.status, steps.back.result.status]"
+        ended: !cel "[steps.ended.result.status, steps.endedCookie.result.status]"
+        disabled: !cel "[steps.disabled.result.body.disabled, steps.onlyDisabled.result.body.rows.map(r, r.identifier), steps.onlyEnabled.result.body.rows.map(r, r.identifier)]"
+        deleted: !cel "[steps.deleted.result.status, steps.deletedAgain.result.status, steps.deletedAgain.result.body.code, steps.gone.result.status, steps.gone.result.body.detail]"
+        badCursor: !cel "[steps.badCursor.result.status, steps.badCursor.result.body.code]"
+        anonymous: !cel "[steps.anonymous.result.status, 'rows' in steps.anonymous.result.body, steps.anonymousCookie.result.status]"
+        down: !cel "[steps.down.result.status, steps.down.result.body.code]"
+        held: !cel "[steps.heldByAda, steps.heldByVic, steps.heldByNoa, steps.heldUnverified].map(s, [s.result.status, s.result.body.permissions])"
+        heldAnonymously: !cel "steps.heldAnonymously.result.status"
+        policy: !cel "[steps.policyForAda.result.status, steps.policyForAda.result.body, steps.policyForVic.result.status, steps.policyUnverified.result.status, steps.policyAnonymously.result.status]"
+        invitationsUnlisted: !cel "[steps.anonymousInvitations.result.status, 'rows' in steps.anonymousInvitations.result.body, steps.roleless.result.status, 'rows' in steps.roleless.result.body]"
+      expected:
+        sam: [201, sam, false, true]
+        short: [400, [{ pointer: /body/password, keyword: minLength, params: { limit: 12 } }]]
+        taken: [409, { type: "about:blank", title: Conflict, status: 409, detail: Somebody already signs in with this name or address., code: ERR_IDENTITY_IDENTIFIER_EXISTS }]
+        invited: [201, joe@acme.example, false, 409, ERR_IDENTITY_IDENTIFIER_EXISTS]
+        pending: [[kay@acme.example, joe@acme.example], 2, null]
+        found: [Kay]
+        noneExpired: 0
+        badInvitationCursor: [400, ERR_IDENTITY_CURSOR_INVALID]
+        revoked: [204, 404, ERR_ACCOUNTS_INVITATION_NOT_FOUND, This invitation is no longer open. Reload the page.]
+        viewer: [200, 1, 403, 403]
+        unsent: [503, The invitation may not have been sent. Check the address and invite again.]
+        beyond: [200, 403, ERR_ACCOUNTS_PERMISSION_NOT_HELD, This person holds permissions you do not., { permissions: [roles.assign, roles.manage, roles.read] }]
+        lockout: [403, { type: "about:blank", title: Forbidden, status: 403, detail: You cannot disable or delete your own account., code: ERR_ACCOUNTS_SELF_LOCKOUT }]
+        searched: [[ada@acme.example, sam], 2, null]
+        descending: [sam, ada@acme.example]
+        emptied: [400, [/body/identifier], null]
+        passwordSet: [204, 401, 204]
+        ended: [204, 401]
+        disabled: [true, [sam], [ada@acme.example]]
+        deleted: [204, 404, ERR_IDENTITY_USER_NOT_FOUND, 404, This person no longer exists.]
+        badCursor: [400, ERR_IDENTITY_CURSOR_INVALID]
+        anonymous: [403, false, 403]
+        down: [503, ERR_IDENTITY_STORE_UNAVAILABLE]
+        invitationsUnlisted: [403, false, 403, false]
+        held:
+          - [200, [roles.assign, roles.manage, roles.read, users.manage, users.read]]
+          - [200, [users.read]]
+          - [200, []]
+          - [200, []]
+        heldAnonymously: 401
+        policy: [200, { minLength: 12, requiredCharacters: [] }, 403, 403, 401]

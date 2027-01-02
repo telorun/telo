@@ -1,0 +1,393 @@
+kind: Telo.Application
+metadata:
+  name: AccountsAdministrationTest
+  version: 1.0.0
+  description: |
+    What an administrator does to accounts: nobody changes the account of somebody holding a
+    permission they lack, nobody disables or deletes themselves, and disabling, deleting and setting
+    a password end every session, a call cut short being finished by repeating it. Deleting takes a
+    user's roles out of every store first.
+imports:
+  Accounts: ../
+  Admin: ./__fixtures__/administration
+  Authz: ../../authz
+  Identity: ../../identity
+  KvStoreMemory: ../../kv-store-memory
+  Session: ../../session
+  FailingStore: ../../idempotency/tests/__fixtures__/failing-store
+  Assert: ../../assert
+  SQL: ../../sql
+  CacheMemory: ../../cache-memory
+  RateLimit: ../../rate-limit
+targets: [!ref Admin.schema, !ref escalation, !ref lockout, !ref changes, !ref created, !ref halfway, !ref roles]
+---
+kind: Accounts.UpdateUser
+metadata: { name: updateUser }
+realm: !ref Admin.realm
+---
+kind: Accounts.SetUserPassword
+metadata: { name: setPassword }
+realm: !ref Admin.realm
+---
+kind: Accounts.DeleteUser
+metadata: { name: deleteUser }
+realm: !ref Admin.realm
+---
+kind: Accounts.EndUserSessions
+metadata: { name: endSessions }
+realm: !ref Admin.realm
+---
+kind: Identity.GetUser
+metadata: { name: getUser }
+store: !ref Admin.users
+---
+kind: Session.List
+metadata: { name: liveSessions }
+sessions: !ref Admin.sessions
+---
+# Every way of touching an account, tried by one actor on one user; how each ended.
+kind: Telo.Sequence
+metadata: { name: attempts }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [subject, actor]
+    properties: { subject: { type: string }, actor: { type: string } }
+steps:
+  - name: disable
+    try:
+      - { name: disableTry, invoke: !ref updateUser, inputs: { subject: !cel "inputs.subject", disabled: true, by: { issuer: null, subject: !cel "inputs.actor" } } }
+      - { name: disableRan, value: ran }
+    catch:
+      - { name: disableRefused, value: !cel "[error.code, error.data.permissions]" }
+  - name: rename
+    try:
+      - { name: renameTry, invoke: !ref updateUser, inputs: { subject: !cel "inputs.subject", identifier: taken-over, by: { issuer: null, subject: !cel "inputs.actor" } } }
+      - { name: renameRan, value: ran }
+    catch:
+      - { name: renameRefused, value: !cel "[error.code, error.data.permissions]" }
+  - name: password
+    try:
+      - { name: passwordTry, invoke: !ref setPassword, inputs: { subject: !cel "inputs.subject", password: another password, by: { issuer: null, subject: !cel "inputs.actor" } } }
+      - { name: passwordRan, value: ran }
+    catch:
+      - { name: passwordRefused, value: !cel "[error.code, error.data.permissions]" }
+  - name: delete
+    try:
+      - { name: deleteTry, invoke: !ref deleteUser, inputs: { subject: !cel "inputs.subject", by: { issuer: null, subject: !cel "inputs.actor" } } }
+      - { name: deleteRan, value: ran }
+    catch:
+      - { name: deleteRefused, value: !cel "[error.code, error.data.permissions]" }
+  - name: end
+    try:
+      - { name: endTry, invoke: !ref endSessions, inputs: { subject: !cel "inputs.subject", by: { issuer: null, subject: !cel "inputs.actor" } } }
+      - { name: endRan, value: ran }
+    catch:
+      - { name: endRefused, value: !cel "[error.code, error.data.permissions]" }
+outputs:
+  ended:
+    - !cel "steps.?disableRefused.result.orValue(['ran'])"
+    - !cel "steps.?renameRefused.result.orValue(['ran'])"
+    - !cel "steps.?passwordRefused.result.orValue(['ran'])"
+    - !cel "steps.?deleteRefused.result.orValue(['ran'])"
+    - !cel "steps.?endRefused.result.orValue(['ran'])"
+---
+kind: Telo.Sequence
+metadata: { name: escalation }
+steps:
+  - { name: owner, invoke: !ref Admin.user, inputs: { identifier: olive, role: owner } }
+  - { name: support, invoke: !ref Admin.user, inputs: { identifier: sam, role: support } }
+  - { name: bySupport, invoke: !ref attempts, inputs: { subject: !cel "steps.owner.result.subject", actor: !cel "steps.support.result.subject" } }
+  - { name: byStranger, invoke: !ref attempts, inputs: { subject: !cel "steps.owner.result.subject", actor: nobody } }
+  - { name: after, invoke: !ref Admin.signIn, inputs: { identifier: olive, password: a long password } }
+  - { name: live, invoke: !ref liveSessions, inputs: { subject: !cel "steps.owner.result.subject" } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        bySupport: !cel "steps.bySupport.result.ended"
+        byStranger: !cel "steps.byStranger.result.ended"
+        after: [!cel "steps.after.result.ended", !cel "size(steps.live.result.sessions)"]
+      expected:
+        bySupport:
+          - [ERR_ACCOUNTS_PERMISSION_NOT_HELD, [notes.write]]
+          - [ERR_ACCOUNTS_PERMISSION_NOT_HELD, [notes.write]]
+          - [ERR_ACCOUNTS_PERMISSION_NOT_HELD, [notes.write]]
+          - [ERR_ACCOUNTS_PERMISSION_NOT_HELD, [notes.write]]
+          - [ERR_ACCOUNTS_PERMISSION_NOT_HELD, [notes.write]]
+        byStranger:
+          - [ERR_ACCOUNTS_PERMISSION_NOT_HELD, [notes.write, users.manage]]
+          - [ERR_ACCOUNTS_PERMISSION_NOT_HELD, [notes.write, users.manage]]
+          - [ERR_ACCOUNTS_PERMISSION_NOT_HELD, [notes.write, users.manage]]
+          - [ERR_ACCOUNTS_PERMISSION_NOT_HELD, [notes.write, users.manage]]
+          - [ERR_ACCOUNTS_PERMISSION_NOT_HELD, [notes.write, users.manage]]
+        after: [signedIn, 2]
+---
+kind: Telo.Sequence
+metadata: { name: lockout }
+steps:
+  - { name: owner, invoke: !ref Admin.user, inputs: { identifier: opal, role: owner } }
+  - name: disable
+    try:
+      - { name: disableTry, invoke: !ref updateUser, inputs: { subject: !cel "steps.owner.result.subject", name: Renamed, disabled: true, by: { issuer: null, subject: !cel "steps.owner.result.subject" } } }
+      - { name: disableRan, value: ran }
+    catch:
+      - { name: disableRefused, value: !cel "error.code" }
+  - name: delete
+    try:
+      - { name: deleteTry, invoke: !ref deleteUser, inputs: { subject: !cel "steps.owner.result.subject", by: { issuer: null, subject: !cel "steps.owner.result.subject" } } }
+      - { name: deleteRan, value: ran }
+    catch:
+      - { name: deleteRefused, value: !cel "error.code" }
+  - { name: user, invoke: !ref getUser, inputs: { subject: !cel "steps.owner.result.subject" } }
+  - { name: kept, invoke: { kind: Authz.ListAssignments, store: !ref Admin.assignments }, inputs: { issuer: null, subject: !cel "steps.owner.result.subject" } }
+  - { name: live, invoke: !ref liveSessions, inputs: { subject: !cel "steps.owner.result.subject" } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        refused: [!cel "steps.?disableRefused.result.orValue('ran')", !cel "steps.?deleteRefused.result.orValue('ran')"]
+        user: [!cel "steps.user.result.name", !cel "steps.user.result.disabledAt == null"]
+        kept: !cel "steps.kept.result.assignments.map(a, a.role)"
+        sessions: !cel "size(steps.live.result.sessions)"
+      expected:
+        refused: [ERR_ACCOUNTS_SELF_LOCKOUT, ERR_ACCOUNTS_SELF_LOCKOUT]
+        user: [Somebody, true]
+        kept: [owner]
+        sessions: 1
+---
+kind: Telo.Sequence
+metadata: { name: changes }
+steps:
+  - { name: pat, invoke: !ref Admin.user, inputs: { identifier: pat@acme.example } }
+  - { name: proven, invoke: { kind: Identity.UpdateUser, store: !ref Admin.users }, inputs: { subject: !cel "steps.pat.result.subject", emailVerifiedAt: !cel "clock.now" } }
+  - { name: untouched, invoke: !ref updateUser, inputs: { subject: !cel "steps.pat.result.subject", disabled: false, by: { issuer: null, subject: root } } }
+  - { name: cleared, invoke: !ref updateUser, inputs: { subject: !cel "steps.pat.result.subject", name: null, by: { issuer: null, subject: root } } }
+  - { name: renamed, invoke: !ref updateUser, inputs: { subject: !cel "steps.pat.result.subject", identifier: Pat.B@acme.example, by: { issuer: null, subject: root } } }
+  - name: invalid
+    try:
+      - { name: invalidTry, invoke: !ref updateUser, inputs: { subject: !cel "steps.pat.result.subject", identifier: pat@, by: { issuer: null, subject: root } } }
+      - { name: invalidRan, value: ran }
+    catch:
+      - { name: invalidRefused, value: !cel "error.data.issues" }
+  - name: short
+    try:
+      - { name: shortTry, invoke: !ref setPassword, inputs: { subject: !cel "steps.pat.result.subject", password: short, by: { issuer: null, subject: root } } }
+      - { name: shortRan, value: ran }
+    catch:
+      - { name: shortRefused, value: !cel "error.data.issues" }
+  - { name: before, invoke: !ref liveSessions, inputs: { subject: !cel "steps.pat.result.subject" } }
+  - { name: set, invoke: !ref setPassword, inputs: { subject: !cel "steps.pat.result.subject", password: the second password, by: { issuer: null, subject: root } } }
+  - { name: afterSet, invoke: !ref liveSessions, inputs: { subject: !cel "steps.pat.result.subject" } }
+  - { name: old, invoke: !ref Admin.signIn, inputs: { identifier: pat.b@acme.example, password: a long password } }
+  - { name: new, invoke: !ref Admin.signIn, inputs: { identifier: pat.b@acme.example, password: the second password } }
+  - { name: ended, invoke: !ref endSessions, inputs: { subject: !cel "steps.pat.result.subject", by: { issuer: null, subject: root } } }
+  - { name: again, invoke: !ref Admin.signIn, inputs: { identifier: pat.b@acme.example, password: the second password } }
+  - { name: disabled, invoke: !ref updateUser, inputs: { subject: !cel "steps.pat.result.subject", disabled: true, by: { issuer: null, subject: root } } }
+  - { name: afterDisable, invoke: !ref liveSessions, inputs: { subject: !cel "steps.pat.result.subject" } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        untouched: [!cel "steps.untouched.result.name", !cel "steps.untouched.result.emailVerifiedAt != null"]
+        cleared: [!cel "steps.cleared.result.name", !cel "steps.cleared.result.emailVerifiedAt != null"]
+        renamed: [!cel "steps.renamed.result.identifier", !cel "steps.renamed.result.emailVerifiedAt == null"]
+        invalid: [!cel "steps.invalidRefused.result", !cel "steps.shortRefused.result"]
+        password: [!cel "size(steps.before.result.sessions)", !cel "size(steps.afterSet.result.sessions)", !cel "steps.old.result.ended", !cel "steps.new.result.ended"]
+        ended: !cel "steps.ended.result"
+        disabled: [!cel "steps.disabled.result.disabledAt != null", !cel "size(steps.afterDisable.result.sessions)"]
+      expected:
+        untouched: [Somebody, true]
+        cleared: [null, true]
+        renamed: [pat.b@acme.example, true]
+        invalid:
+          - [{ pointer: /identifier, keyword: format, params: { format: email } }]
+          - [{ pointer: /password, keyword: minLength, params: { limit: 12 } }]
+        password: [1, 0, invalidCredentials, signedIn]
+        ended: { ended: 1 }
+        disabled: [true, 0]
+---
+kind: Accounts.CreateUser
+metadata: { name: createUser }
+realm: !ref Admin.realm
+---
+kind: Telo.Sequence
+metadata: { name: created }
+steps:
+  - { name: ada, invoke: !ref createUser, inputs: { identifier: Ada, password: a long password, name: Ada, by: { issuer: null, subject: root } } }
+  - name: twice
+    try:
+      - { name: twiceTry, invoke: !ref createUser, inputs: { identifier: ada, password: a long password, by: { issuer: null, subject: root } } }
+      - { name: twiceRan, value: ran }
+    catch:
+      - { name: twiceRefused, value: !cel "error.code" }
+  - name: invalid
+    try:
+      - { name: invalidTry, invoke: !ref createUser, inputs: { identifier: " ", password: short, by: { issuer: null, subject: root } } }
+      - { name: invalidRan, value: ran }
+    catch:
+      - { name: invalidRefused, value: !cel "error.data.issues.map(i, [i.pointer, i.keyword])" }
+  - { name: signIn, invoke: !ref Admin.signIn, inputs: { identifier: ada, password: a long password } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        user: [!cel "steps.ada.result.identifier", !cel "steps.ada.result.name", !cel "steps.ada.result.hasPassword", !cel "steps.ada.result.emailVerifiedAt == null"]
+        refused: [!cel "steps.?twiceRefused.result.orValue('ran')", !cel "steps.invalidRefused.result"]
+        signIn: !cel "steps.signIn.result.ended"
+      expected:
+        user: [ada, Ada, true, true]
+        refused: [ERR_IDENTITY_IDENTIFIER_EXISTS, [[/identifier, pattern], [/password, minLength]]]
+        signIn: signedIn
+---
+# The first session of a person is a new record; ending the only one removes it, which these stores refuse once.
+kind: Session.Sessions
+metadata: { name: unreachableForDisable }
+name: disable
+store: { kind: FailingStore.Store, store: { kind: KvStoreMemory.Store }, failedReleases: 1 }
+idleTimeout: 30m
+absoluteLifetime: 12h
+---
+kind: Session.Sessions
+metadata: { name: unreachableForDelete }
+name: delete
+store: { kind: FailingStore.Store, store: { kind: KvStoreMemory.Store }, failedReleases: 1 }
+idleTimeout: 30m
+absoluteLifetime: 12h
+---
+kind: Session.Sessions
+metadata: { name: unreachableForPassword }
+name: password
+store: { kind: FailingStore.Store, store: { kind: KvStoreMemory.Store }, failedReleases: 1 }
+idleTimeout: 30m
+absoluteLifetime: 12h
+---
+kind: Accounts.Realm
+metadata: { name: halfDisable }
+name: half-disable
+users: !ref Admin.users
+sessions: !ref unreachableForDisable
+store: { kind: KvStoreMemory.Store }
+passwords: { hasher: !ref Admin.hasher, budget: { kind: RateLimit.Budget, store: { kind: CacheMemory.Store }, limit: 20, window: 15m } }
+administration: { policy: !ref Admin.policy }
+---
+kind: Accounts.Realm
+metadata: { name: halfDelete }
+name: half-delete
+users: !ref Admin.users
+sessions: !ref unreachableForDelete
+store: { kind: KvStoreMemory.Store }
+passwords: { hasher: !ref Admin.hasher, budget: { kind: RateLimit.Budget, store: { kind: CacheMemory.Store }, limit: 20, window: 15m } }
+administration: { policy: !ref Admin.policy }
+---
+kind: Accounts.Realm
+metadata: { name: halfPassword }
+name: half-password
+users: !ref Admin.users
+sessions: !ref unreachableForPassword
+store: { kind: KvStoreMemory.Store }
+passwords: { hasher: !ref Admin.hasher, budget: { kind: RateLimit.Budget, store: { kind: CacheMemory.Store }, limit: 20, window: 15m }, minLength: 12 }
+administration: { policy: !ref Admin.policy }
+---
+kind: Telo.Sequence
+metadata: { name: halfway }
+steps:
+  - { name: rae, invoke: !ref Admin.user, inputs: { identifier: rae } }
+  - { name: raeSession, invoke: { kind: Accounts.SignIn, realm: !ref halfDisable }, inputs: { identifier: rae, password: a long password } }
+  - name: disable
+    try:
+      - { name: disableTry, invoke: { kind: Accounts.UpdateUser, realm: !ref halfDisable }, inputs: { subject: !cel "steps.rae.result.subject", disabled: true, by: { issuer: null, subject: root } } }
+      - { name: disableRan, value: ran }
+    catch:
+      - { name: disableCut, value: !cel "error.code" }
+  - { name: disableAgain, invoke: { kind: Accounts.UpdateUser, realm: !ref halfDisable }, inputs: { subject: !cel "steps.rae.result.subject", disabled: true, by: { issuer: null, subject: root } } }
+  - { name: raeLeft, invoke: { kind: Session.List, sessions: !ref unreachableForDisable }, inputs: { subject: !cel "steps.rae.result.subject" } }
+
+  - { name: sid, invoke: !ref Admin.user, inputs: { identifier: sid } }
+  - { name: sidSession, invoke: { kind: Accounts.SignIn, realm: !ref halfDelete }, inputs: { identifier: sid, password: a long password } }
+  - name: delete
+    try:
+      - { name: deleteTry, invoke: { kind: Accounts.DeleteUser, realm: !ref halfDelete }, inputs: { subject: !cel "steps.sid.result.subject", by: { issuer: null, subject: root } } }
+      - { name: deleteRan, value: ran }
+    catch:
+      - { name: deleteCut, value: !cel "error.code" }
+  - { name: deleteAgain, invoke: { kind: Accounts.DeleteUser, realm: !ref halfDelete }, inputs: { subject: !cel "steps.sid.result.subject", by: { issuer: null, subject: root } } }
+  - { name: sidLeft, invoke: { kind: Session.List, sessions: !ref unreachableForDelete }, inputs: { subject: !cel "steps.sid.result.subject" } }
+
+  - { name: tess, invoke: !ref Admin.user, inputs: { identifier: tess } }
+  - { name: tessSession, invoke: { kind: Accounts.SignIn, realm: !ref halfPassword }, inputs: { identifier: tess, password: a long password } }
+  - name: password
+    try:
+      - { name: passwordTry, invoke: { kind: Accounts.SetUserPassword, realm: !ref halfPassword }, inputs: { subject: !cel "steps.tess.result.subject", password: the second password, by: { issuer: null, subject: root } } }
+      - { name: passwordRan, value: ran }
+    catch:
+      - { name: passwordCut, value: !cel "error.code" }
+  - { name: passwordAgain, invoke: { kind: Accounts.SetUserPassword, realm: !ref halfPassword }, inputs: { subject: !cel "steps.tess.result.subject", password: the second password, by: { issuer: null, subject: root } } }
+  - { name: tessLeft, invoke: { kind: Session.List, sessions: !ref unreachableForPassword }, inputs: { subject: !cel "steps.tess.result.subject" } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        cut: [!cel "steps.?disableCut.result.orValue('ran')", !cel "steps.?deleteCut.result.orValue('ran')", !cel "steps.?passwordCut.result.orValue('ran')"]
+        left: [!cel "size(steps.raeLeft.result.sessions)", !cel "size(steps.sidLeft.result.sessions)", !cel "size(steps.tessLeft.result.sessions)"]
+        deleteAgain: !cel "steps.deleteAgain.result"
+      expected:
+        cut: [ERR_SESSION_STORE_UNAVAILABLE, ERR_SESSION_STORE_UNAVAILABLE, ERR_SESSION_STORE_UNAVAILABLE]
+        left: [0, 0, 0]
+        deleteAgain: { deleted: false }
+---
+# More stored roles than one page of a store holds, and one more in the second store.
+kind: Telo.Sequence
+metadata: { name: manyRoles }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [subject], properties: { subject: { type: string } } }
+steps:
+  - { name: made, value: 0 }
+  - name: each
+    while: !cel "steps.made.result < 101"
+    do:
+      - name: role
+        invoke: { kind: Authz.CreateRole, store: !ref Admin.storedRoles, policy: !ref Admin.policy }
+        inputs: { name: !interpolate "role-${{ inputs.subject }}-${{ steps.made.result }}", permissions: [], by: { issuer: null, subject: root } }
+      - name: assign
+        invoke: { kind: Authz.Assign, store: !ref Admin.assignments, policy: !ref Admin.policy }
+        inputs: { issuer: null, subject: !cel "inputs.subject", role: !interpolate "role-${{ inputs.subject }}-${{ steps.made.result }}", by: { issuer: null, subject: root } }
+      - { name: made, value: !cel "steps.made.result + 1" }
+  - name: archive
+    invoke: { kind: Authz.Assign, store: !ref Admin.archived, policy: !ref Admin.policy }
+    inputs: { issuer: null, subject: !cel "inputs.subject", role: support, by: { issuer: null, subject: root } }
+---
+kind: Telo.Sequence
+metadata: { name: roles }
+steps:
+  - { name: uma, invoke: !ref Admin.user, inputs: { identifier: uma } }
+  - { name: many, invoke: !ref manyRoles, inputs: { subject: !cel "steps.uma.result.subject" } }
+  - { name: deleted, invoke: !ref deleteUser, inputs: { subject: !cel "steps.uma.result.subject", by: { issuer: null, subject: root } } }
+  - { name: first, invoke: { kind: Authz.ListAssignments, store: !ref Admin.assignments }, inputs: { issuer: null, subject: !cel "steps.uma.result.subject" } }
+  - { name: second, invoke: { kind: Authz.ListAssignments, store: !ref Admin.archived }, inputs: { issuer: null, subject: !cel "steps.uma.result.subject" } }
+
+  # The second store refuses a removal: the call stops with the person still there.
+  - { name: vic, invoke: !ref Admin.user, inputs: { identifier: vic, role: support } }
+  - { name: kept, invoke: { kind: Authz.Assign, store: !ref Admin.archived, policy: !ref Admin.policy }, inputs: { issuer: null, subject: !cel "steps.vic.result.subject", role: owner, by: { issuer: null, subject: root } } }
+  - { name: block, invoke: { kind: SQL.Command, connection: !ref Admin.db }, inputs: { sql: !sql "CREATE TRIGGER keep BEFORE DELETE ON archived_assignments BEGIN SELECT RAISE(ABORT, 'kept'); END" } }
+  - name: cut
+    try:
+      - { name: cutTry, invoke: !ref deleteUser, inputs: { subject: !cel "steps.vic.result.subject", by: { issuer: null, subject: root } } }
+      - { name: cutRan, value: ran }
+    catch:
+      - { name: cutRefused, value: !cel "error.code" }
+  - { name: still, invoke: !ref getUser, inputs: { subject: !cel "steps.vic.result.subject" } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        deleted: !cel "steps.deleted.result"
+        left: [!cel "size(steps.first.result.assignments)", !cel "size(steps.second.result.assignments)"]
+        cut: [!cel "steps.?cutRefused.result.orValue('ran')", !cel "steps.still.result.identifier"]
+      expected:
+        deleted: { deleted: true }
+        left: [0, 0]
+        cut: [ERR_AUTHZ_STORE_UNAVAILABLE, vic]

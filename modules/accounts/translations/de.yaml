@@ -1,0 +1,17 @@
+# The built-in mails in German.
+kind: Self.Translations
+metadata: { name: germanTranslations }
+lang: de
+messages:
+  signUpSubject: "Bestätigen Sie Ihre Adresse für {$host}"
+  signUpText: "Öffnen Sie diesen Link, um die Registrierung abzuschließen: {$link} — Falls Sie das nicht angefordert haben, ignorieren Sie diese E-Mail."
+  accountExistsSubject: "Sie haben bereits ein Konto bei {$host}"
+  accountExistsText: "Jemand, wahrscheinlich Sie, wollte sich mit dieser Adresse registrieren. Zu ihr gibt es bereits ein Konto. Hier können Sie sich anmelden: {$link}"
+  invitationSubject: "Sie sind zu {$host} eingeladen"
+  invitationText: "Öffnen Sie diesen Link, um die Einladung anzunehmen: {$link}"
+  passwordResetSubject: "Neues Passwort für {$host} festlegen"
+  passwordResetText: "Öffnen Sie diesen Link, um ein neues Passwort festzulegen: {$link} — Falls Sie das nicht angefordert haben, ignorieren Sie diese E-Mail. Ihr Passwort wurde nicht geändert."
+  emailChangeSubject: "Bestätigen Sie Ihre neue Adresse für {$host}"
+  emailChangeText: "Öffnen Sie diesen Link, um sich künftig mit dieser Adresse anzumelden: {$link} — Falls Sie das nicht angefordert haben, ignorieren Sie diese E-Mail."
+  emailChangedSubject: "Ihre Adresse für {$host} wurde geändert"
+  emailChangedText: "Für Ihr Konto bei {$host} gilt jetzt eine andere Anmeldeadresse; mit dieser können Sie sich nicht mehr anmelden. Falls Sie das nicht geändert haben, hat möglicherweise jemand anderes Zugriff auf Ihr Konto: Wenden Sie sich an die Betreiber von {$host}."

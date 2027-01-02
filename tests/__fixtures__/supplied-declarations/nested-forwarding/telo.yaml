@@ -1,0 +1,8 @@
+# Hands the API it is handed to a library holding nested screens.
+kind: Telo.Library
+metadata: { name: NestedForwarding, version: 1.0.0, description: Test fixture forwarding a supplied API to nested screens. }
+imports:
+  Acme: ../acme
+  Screens: { source: ../nested-screens, resources: { api: !ref api } }
+resources: { api: { kind: Acme.Api } }
+exports: { resources: [Screens.pages] }

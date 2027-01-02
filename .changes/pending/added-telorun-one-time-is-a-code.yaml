@@ -1,0 +1,4 @@
+units:
+  modules/one-time: Added
+body: "`@telorun/one-time` is a code export: a controller of another library keeps link
+  sets of its own with `LinkSet` and `GuardedStore`."

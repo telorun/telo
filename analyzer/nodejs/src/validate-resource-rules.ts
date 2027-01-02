@@ -57,6 +57,8 @@ import { RuleShapeViews } from "./rule-shape-view.js";
 import { isUnanswered } from "./schema-comparison.js";
 import { readRefSlot, REF_USES, isRefUse } from "./ref-slot.js";
 import type { ReachAnchor } from "./reachable-walk.js";
+import type { WrittenPlace } from "./quoted-place.js";
+import { elementPlace, unknownValuePlace, unknownValueText, writtenPlace, type UnknownValuePlace } from "./unknown-value-place.js";
 import { manifestDeclarationKey, markDeclarationIdentity } from "./rule-binding-marks.js";
 import {
   RESOURCE_RULES_ANNOTATION,
@@ -114,7 +116,8 @@ export type ResourceRuleFinding =
       /** For a `reachable:` rule: where the reference it judged is reported. */
       reached?: ReachedAt;
     }
-  | { kind: "skipped"; rule: ResourceRule; path: string; dynamic: DynamicLeaf; reached?: ReachedAt }
+  /** `unknown`: where the value was written, where a binding of the rule places it. */
+  | { kind: "skipped"; rule: ResourceRule; path: string; dynamic: DynamicLeaf; unknown?: UnknownValuePlace; reached?: ReachedAt }
   | { kind: "unbound"; rule: ResourceRule; failure: PeerBindingFailure; reached?: ReachedAt }
   /** `in`: the expression that failed, the condition where absent. */
   | { kind: "failed"; rule: ResourceRule; path: string; reason: string; in?: "groupBy"; reached?: ReachedAt }
@@ -1004,7 +1007,8 @@ export function evaluateResourceRules(
     for (const [index, subject] of exhaustedAt === undefined ? subjects.entries() : []) {
       // The collection itself is known only once the resource is created.
       if (subject.dynamic) {
-        findings.push({ kind: "skipped", rule, path: subject.path, dynamic: subject.dynamic });
+        const unknown = writtenPlace({ declaration: manifest, view: self, path: subject.dynamic.path });
+        findings.push({ kind: "skipped", rule, path: subject.path, dynamic: subject.dynamic, ...(unknown ? { unknown } : {}) });
         continue;
       }
       const scope = scopeAt(subject);
@@ -1052,7 +1056,20 @@ export function evaluateResourceRules(
       }
       if (dynamic !== undefined) {
         if (once(subject, "skipped")) {
-          findings.push({ kind: "skipped", rule, path: subject.path, dynamic, ...(subject.reached ? { reached: subject.reached } : {}) });
+          const unknown = unknownValuePlace(dynamic.path, (binding, at) => {
+            const path = subject.reached
+              ? binding === "self" ? "" : undefined
+              : elementPlace(binding, at, subject, (each) => subjects![group!.indexes[each]!]!.path);
+            return path === undefined ? undefined : { declaration: manifest, view: self, path };
+          });
+          findings.push({
+            kind: "skipped",
+            rule,
+            path: subject.path,
+            dynamic,
+            ...(unknown ? { unknown } : {}),
+            ...(subject.reached ? { reached: subject.reached } : {}),
+          });
         }
         continue;
       }
@@ -1153,6 +1170,9 @@ export interface ResourceRuleDiagnostic {
    *  violation, the DECLARING definition for a defect in the rule itself. */
   manifest: ResourceManifest;
   path?: string;
+  /** The places of `manifest` the message quotes, in order — `path` alone
+   *  where absent. */
+  quotes?: readonly (string | WrittenPlace)[];
   rule: string;
   /** Under `PREPARED_LIMIT_EXCEEDED`, the budget a judged document's rule ran out of. */
   limit?: PreparedLimit;
@@ -1286,8 +1306,7 @@ export function reportResourceRules(
           severity: "information",
           message:
             `${lead}rule '${finding.rule.code}' did not run for a reference it reaches${detail} — ` +
-            `what it reads holds ${finding.dynamic.what} at '${finding.dynamic.path}', which is not known until ` +
-            "the resource is created. Reported rather than dropped: a check whose coverage varies invisibly reads as passing.",
+            unknownValueText(finding.dynamic, finding.unknown, subject),
         });
         continue;
       }
@@ -1329,16 +1348,18 @@ export function reportResourceRules(
       continue;
     }
     if (finding.kind === "skipped") {
+      const held = finding.unknown?.at;
+      // An element that is itself the value is one place, written once.
+      const element = at === held ? undefined : at;
       out.push({
         code: "RESOURCE_RULE_SKIPPED",
         severity: "information",
         message:
-          `${lead}rule '${finding.rule.code}' did not run` +
-          `${at ? ` at '${at}'` : ""} — the value holds ${finding.dynamic.what} at ` +
-          `'${finding.dynamic.path}', which is not known until the resource is created. ` +
-          "Reported rather than dropped: a check whose coverage varies invisibly reads as passing.",
+          `${lead}rule '${finding.rule.code}' did not run${element ? ` at '${element}'` : ""} — ` +
+          unknownValueText(finding.dynamic, finding.unknown),
         manifest,
-        path: at,
+        path: at ?? held,
+        quotes: [...(element ? [element] : []), ...(held ? [{ text: held, anywhere: true }] : [])],
         rule: finding.rule.code,
       });
       continue;

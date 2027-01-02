@@ -1,0 +1,46 @@
+kind: Telo.Application
+metadata:
+  name: RefusesAPublicAddressWithoutAMailServer
+  version: 1.0.0
+  description: >-
+    Given a public address and no mail server, the app refuses to start rather than open its mailbox to everyone;
+    with a mail server, the same address starts and serves.
+imports:
+  App: ../../../modules/app
+  Assert: ../../../modules/assert
+  Visitor: ./__fixtures__/visitor
+# Resolved against the working directory, so the database path built from it is absolute.
+variables:
+  scratchDir: { env: USER_ACCOUNTS_TEST_SCRATCH_DIR, type: string, x-telo-type: Telo.HostPath, default: .telo }
+targets: [!ref test]
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ../telo.yaml
+    ports: { http: 0 }
+    variables: { dbFile: !cel "variables.scratchDir.joinPath('user-accounts-' + uuidv4() + '.db')" }
+    secrets: { setupToken: setup-token-0123456789 }
+    needs: { site: { url: "https://accounts.acme.example" } }
+  # The control: nothing but the mail server differs, so what ends the other is its absence.
+  - kind: App.Instance
+    metadata: { name: served }
+    source: ../telo.yaml
+    ports: { http: 0 }
+    variables: { dbFile: !cel "variables.scratchDir.joinPath('user-accounts-' + uuidv4() + '.db')", smtpHost: 127.0.0.1, smtpPort: 1 }
+    secrets: { setupToken: setup-token-0123456789 }
+    needs: { site: { url: "https://accounts.acme.example" } }
+targets: [!ref app, !ref served]
+steps:
+  - name: ended
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "resources.app.status.exitCode", expected: 1 }
+    retry: { attempts: 100, initialDelay: 20ms, maxDelay: 100ms, jitter: none }
+  - name: mailbox
+    invoke: !ref Visitor.call
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.served.status.ports.http }}/api/mailbox" }
+  - name: serving
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.mailbox.result.status", expected: 200 }

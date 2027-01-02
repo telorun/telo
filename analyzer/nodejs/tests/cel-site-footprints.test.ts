@@ -622,6 +622,8 @@ describe("the per-site model's boundary", () => {
       "kind-contract-findings.ts",
       // A kind schema's walk into named shapes, joined by the reach fixpoint.
       "kind-shape-walk.ts",
+      // A library instance's own documents over the entry's configurations.
+      "library-instance-union.ts",
       // A union pass's reading of a lifted template body, unit by unit.
       "lifted-body-findings.ts",
       // Mark reach over every configuration: a pass carrying conditions.
@@ -732,6 +734,8 @@ describe("the per-site model's boundary", () => {
       // How a pass's finding reads where it holds: split by the conditions it
       // reads, or a dead branch's witness.
       "world-reader.ts",
+      // What a reference names where its holder wrote it, each answer where it holds.
+      "written-references.ts",
       // Zone regions and the checks over them: passes carrying conditions.
       "zone-region-findings.ts",
       // Zone requirements over every configuration: a pass carrying conditions.

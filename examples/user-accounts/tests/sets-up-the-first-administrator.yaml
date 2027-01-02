@@ -1,0 +1,110 @@
+kind: Telo.Application
+metadata:
+  name: SetsUpTheFirstAdministrator
+  version: 1.0.0
+  description: >-
+    The first visitor makes the first administrator, once, and with a setup token set only whoever presents
+    it does. The screens that are wired are served, and the navigation bar is drawn only for somebody signed in.
+imports:
+  App: ../../../modules/app
+  Assert: ../../../modules/assert
+  Visitor: ./__fixtures__/visitor
+# Resolved against the working directory, so the database path built from it is absolute.
+variables:
+  scratchDir: { env: USER_ACCOUNTS_TEST_SCRATCH_DIR, type: string, x-telo-type: Telo.HostPath, default: .telo }
+targets: [!ref test]
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ../telo.yaml
+    ports: { http: 0 }
+    # A fresh database per run: the file outlives the test.
+    variables: { dbFile: !cel "variables.scratchDir.joinPath('user-accounts-' + uuidv4() + '.db')" }
+  - kind: App.Instance
+    metadata: { name: served }
+    source: ../telo.yaml
+    ports: { http: 0 }
+    variables: { dbFile: !cel "variables.scratchDir.joinPath('user-accounts-' + uuidv4() + '.db')" }
+    secrets: { setupToken: setup-token-0123456789 }
+targets: [!ref app, !ref served]
+steps:
+  - name: at
+    value: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}"
+  - name: open
+    invoke: !ref Visitor.call
+    inputs: { url: !cel "steps.at.result + '/api/account/setup'" }
+  - name: guardedAt
+    value: !interpolate "http://127.0.0.1:${{ resources.served.status.ports.http }}/api/account/setup"
+  - name: guessed
+    invoke: !ref Visitor.call
+    inputs:
+      method: POST
+      url: !cel "steps.guardedAt.result"
+      body: { token: a-guess-at-the-token, identifier: eve@acme.example, password: a password of eve }
+  - name: presented
+    invoke: !ref Visitor.call
+    inputs:
+      method: POST
+      url: !cel "steps.guardedAt.result"
+      body: { token: setup-token-0123456789, identifier: ada@acme.example, password: the administrator password }
+  - name: created
+    invoke: !ref Visitor.call
+    inputs:
+      method: POST
+      url: !cel "steps.at.result + '/api/account/setup'"
+      body: { identifier: ada@acme.example, name: Ada, password: the administrator password }
+  - name: closed
+    invoke: !ref Visitor.call
+    inputs: { url: !cel "steps.at.result + '/api/account/setup'" }
+  - name: signedIn
+    invoke: !ref Visitor.call
+    inputs:
+      method: POST
+      url: !cel "steps.at.result + '/api/account/sign-in'"
+      body: { identifier: ada@acme.example, password: the administrator password }
+  - name: session
+    invoke: !ref Visitor.call
+    inputs: { url: !cel "steps.at.result + '/api/account/session'", cookie: !cel "steps.signedIn.result.cookie" }
+  - name: pages
+    invoke: !ref Visitor.call
+    inputs: { url: !cel "steps.at.result + '/_telo/ui/app'" }
+  - name: layout
+    value: !interpolate "${{ steps.at.result }}/_telo/ui/layout?id=${{ steps.pages.result.body.pages[0].layouts[0] }}"
+  - name: signedOutFrame
+    invoke: !ref Visitor.call
+    inputs: { url: !cel "steps.layout.result" }
+  - name: signedInFrame
+    invoke: !ref Visitor.call
+    inputs: { url: !cel "steps.layout.result", cookie: !cel "steps.signedIn.result.cookie" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        open: !cel "steps.open.result.body"
+        guessed: !cel "{'status': steps.guessed.result.status, 'reason': steps.guessed.result.body.data.reason}"
+        presented: !cel "steps.presented.result.status"
+        created: !cel "steps.created.result.status"
+        closed: !cel "steps.closed.result.body"
+        signedIn: !cel "steps.signedIn.result.status"
+        permissions: !cel "steps.session.result.body.permissions"
+        pages: !cel "steps.pages.result.body.pages.map(p, p.path)"
+        signedOutBar: !cel "steps.signedOutFrame.result.body.?header.orValue([]).map(n, n.type)"
+        signedInBar: !cel "steps.signedInFrame.result.body.?header.orValue([]).map(n, n.type)"
+        signOut: !cel >-
+          steps.signedInFrame.result.body.header[0].end[1].content.filter(n, n.type == 'button').map(n,
+            [n.action.label.message[0], n.action.mutation.method, n.action.mutation.url.path.value, n.action.onSuccess[0].href.path.value])
+      expected:
+        open: { open: true }
+        guessed: { status: 400, reason: tokenMismatch }
+        presented: 204
+        created: 204
+        closed: { open: false }
+        signedIn: 204
+        permissions: [roles.assign, roles.manage, roles.read, users.manage, users.read]
+        pages: [/, /mailbox, /sign-in, /sign-in/sign-up, "/sign-in/sign-up/{token}", /sign-in/forgot-password, "/sign-in/reset-password/{token}", "/sign-in/invitation/{token}", "/sign-in/confirm-email/{token}", /sign-in/setup, /account, /account/password, /account/sessions, /admin/users, /admin/users/-/new, "/admin/users/{subject}", /admin/invitations, /admin/invitations/-/new, /admin/roles, /admin/roles/-/new, "/admin/roles/{role}"]
+        signedOutBar: []
+        signedInBar: [navbar]
+        signOut: [[Sign out, POST, /api/account/sign-out, /api/account/continue]]

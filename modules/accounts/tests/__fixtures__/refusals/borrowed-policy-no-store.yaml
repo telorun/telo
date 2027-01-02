@@ -1,0 +1,14 @@
+kind: Telo.Application
+metadata: { name: BorrowedPolicyNoStore, version: 1.0.0 }
+imports:
+  Accounts: ../../..
+  Authz: ../../../../authz
+  Parts: ./parts
+  Borrowed: { source: ./borrowed-policy, resources: { policy: !ref policy } }
+targets: [{ name: signIn, invoke: { kind: Accounts.SignIn, realm: !ref Borrowed.realm }, inputs: { identifier: ada, password: a long password } }]
+---
+kind: Authz.RbacPolicy
+metadata: { name: policy }
+permissions: !ref Parts.permissions
+roles: [{ kind: Authz.DeclaredRoles, roles: { admin: { permissions: [users.manage] } } }]
+assignments: [{ kind: Authz.DeclaredAssignments, subjects: { ada: [admin] } }]

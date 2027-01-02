@@ -26,7 +26,7 @@ resources:
   assignments:
     kind: Authz.AssignmentStore
     description: The assignment store over the suite's assignment table.
-exports: { resources: [listing, management, shadowing, issuers, outage] }
+exports: { resources: [listing, management, shadowing, issuers, taking, outage] }
 ---
 kind: Authz.RbacPolicy
 metadata: { name: rbac }
@@ -36,10 +36,21 @@ roles:
     roles:
       owner: { permissions: [notes.read, notes.write, roles.manage] }
       root: { permissions: [notes.read, notes.write, notes.admin, roles.manage] }
+      member: { permissions: [], description: Signed up }
   - !ref roles
 assignments:
   - { kind: Authz.DeclaredAssignments, subjects: { boss: [owner], root: [root] } }
   - !ref assignments
+---
+# The role store alone, for a caller of another declared role: where a role named like one
+# `rbac` declares is stored.
+kind: Authz.RbacPolicy
+metadata: { name: undeclared }
+permissions: !ref permissions
+roles:
+  - { kind: Authz.DeclaredRoles, roles: { seeder: { permissions: [notes.read, notes.write, notes.admin, roles.manage] } } }
+  - !ref roles
+assignments: [{ kind: Authz.DeclaredAssignments, subjects: { boss: [seeder], root: [seeder] } }]
 ---
 kind: Authz.RbacPolicy
 metadata: { name: narrow }
@@ -62,6 +73,11 @@ metadata: { name: createRole }
 store: !ref roles
 policy: !ref rbac
 ---
+kind: Authz.CreateRole
+metadata: { name: createShadowedRole }
+store: !ref roles
+policy: !ref undeclared
+---
 kind: Authz.GetRole
 metadata: { name: getRole }
 store: !ref roles
@@ -78,6 +94,7 @@ policy: !ref rbac
 kind: Authz.DeleteRole
 metadata: { name: deleteRole }
 store: !ref roles
+policy: !ref rbac
 ---
 kind: Authz.Assign
 metadata: { name: assign }
@@ -87,6 +104,26 @@ policy: !ref rbac
 kind: Authz.Unassign
 metadata: { name: unassign }
 store: !ref assignments
+policy: !ref rbac
+---
+kind: Authz.UpdateRole
+metadata: { name: narrowUpdateRole }
+store: !ref narrowRoles
+policy: !ref narrow
+---
+kind: Authz.DeleteRole
+metadata: { name: narrowDeleteRole }
+store: !ref narrowRoles
+policy: !ref narrow
+---
+kind: Authz.Unassign
+metadata: { name: narrowUnassign }
+store: !ref assignments
+policy: !ref narrow
+---
+kind: Authz.ListAssignableRoles
+metadata: { name: assignable }
+policy: !ref rbac
 ---
 kind: Authz.ListAssignments
 metadata: { name: listAssignments }
@@ -248,8 +285,8 @@ steps:
     catch:
       - { name: updateMissing, value: !cel "error.code" }
   - { name: viewerNow, invoke: !ref getRole, inputs: { name: viewer } }
-  - { name: deleteAuthor, invoke: !ref deleteRole, inputs: { name: author } }
-  - { name: deleteAuthorAgain, invoke: !ref deleteRole, inputs: { name: author } }
+  - { name: deleteAuthor, invoke: !ref deleteRole, inputs: { name: author, by: *boss } }
+  - { name: deleteAuthorAgain, invoke: !ref deleteRole, inputs: { name: author, by: *boss } }
   - { name: daveDeleted, invoke: !ref effective, inputs: { issuer: null, subject: dave } }
   - { name: authorHolders, invoke: !ref listAssignments, inputs: { role: author } }
   - { name: recreateAuthor, invoke: !ref createRole, inputs: { name: author, permissions: [notes.read, notes.write], description: null, by: *boss } }
@@ -307,7 +344,7 @@ steps:
 kind: Telo.Sequence
 metadata: { name: shadowing }
 steps:
-  - { name: storedOwner, invoke: !ref createRole, inputs: { name: owner, permissions: [notes.admin], description: null, by: { issuer: null, subject: root } } }
+  - { name: storedOwner, invoke: !ref createShadowedRole, inputs: { name: owner, permissions: [notes.admin], description: null, by: { issuer: null, subject: root } } }
   - { name: boss, invoke: !ref effective, inputs: { issuer: null, subject: boss } }
   - { name: listed, invoke: !ref getRole, inputs: { name: owner } }
   - name: verdicts
@@ -331,9 +368,9 @@ steps:
   - { name: own, invoke: !ref effective, inputs: { issuer: null, subject: zed } }
   - { name: acme, invoke: !ref effective, inputs: { issuer: "https://login.acme.example", subject: zed } }
   - { name: elsewhere, invoke: !ref effective, inputs: { issuer: "https://elsewhere.example", subject: zed } }
-  - { name: unassignOwn, invoke: !ref unassign, inputs: { issuer: null, subject: zed, role: ro } }
-  - { name: unassignOwnAgain, invoke: !ref unassign, inputs: { issuer: null, subject: zed, role: ro } }
-  - { name: unassignDeclared, invoke: !ref unassign, inputs: { issuer: null, subject: boss, role: owner } }
+  - { name: unassignOwn, invoke: !ref unassign, inputs: { issuer: null, subject: zed, role: ro, by: *boss } }
+  - { name: unassignOwnAgain, invoke: !ref unassign, inputs: { issuer: null, subject: zed, role: ro, by: *boss } }
+  - { name: unassignDeclared, invoke: !ref unassign, inputs: { issuer: null, subject: boss, role: owner, by: *boss } }
   - { name: ownAfter, invoke: !ref effective, inputs: { issuer: null, subject: zed } }
   - { name: acmeAfter, invoke: !ref effective, inputs: { issuer: "https://login.acme.example", subject: zed } }
   - name: verdicts
@@ -353,6 +390,118 @@ steps:
         unassigned: [true, false, false]
         ownAfter: { roles: [], permissions: [] }
         acmeAfter: { roles: [rw], permissions: [notes.write] }
+---
+# Changing, revoking and deleting a role is bounded by what it grants, counting only the
+# permissions the policy declares; the roles a caller may assign are those it could give.
+kind: Telo.Sequence
+metadata: { name: taking }
+steps:
+  - { name: createSupport, invoke: !ref createRole, inputs: { name: t-support, permissions: [notes.read, roles.manage], description: Helps people, by: &boss { issuer: null, subject: boss } } }
+  - { name: createTop, invoke: !ref createRole, inputs: { name: t-top, permissions: [notes.read, notes.write], description: null, by: *boss } }
+  - { name: supportHolder, invoke: !ref assign, inputs: { issuer: null, subject: t-sup, role: t-support, by: *boss } }
+  - { name: topHolder, invoke: !ref assign, inputs: { issuer: null, subject: t-lead, role: t-top, by: *boss } }
+  - name: revokeTopAttempt
+    try:
+      - { name: revokeTopTry, invoke: !ref unassign, inputs: { issuer: null, subject: t-lead, role: t-top, by: { issuer: null, subject: t-sup } } }
+      - { name: revokeTopUnreachable, value: no error }
+    catch:
+      - { name: revokeTop, value: { code: !cel "error.code", permissions: !cel "error.data.permissions" } }
+  - name: revokeOwnerAttempt
+    try:
+      - { name: revokeOwnerTry, invoke: !ref unassign, inputs: { issuer: null, subject: boss, role: owner, by: { issuer: null, subject: t-sup } } }
+      - { name: revokeOwnerUnreachable, value: no error }
+    catch:
+      - { name: revokeOwner, value: { code: !cel "error.code", permissions: !cel "error.data.permissions" } }
+  - name: deleteTopAttempt
+    try:
+      - { name: deleteTopTry, invoke: !ref deleteRole, inputs: { name: t-top, by: { issuer: null, subject: t-sup } } }
+      - { name: deleteTopUnreachable, value: no error }
+    catch:
+      - { name: deleteTop, value: { code: !cel "error.code", permissions: !cel "error.data.permissions" } }
+  - name: emptyTopAttempt
+    try:
+      - { name: emptyTopTry, invoke: !ref updateRole, inputs: { name: t-top, permissions: [], by: { issuer: null, subject: t-sup } } }
+      - { name: emptyTopUnreachable, value: no error }
+    catch:
+      - { name: emptyTop, value: { code: !cel "error.code", permissions: !cel "error.data.permissions" } }
+  - name: narrowTopAttempt
+    try:
+      - { name: narrowTopTry, invoke: !ref updateRole, inputs: { name: t-top, permissions: [notes.read], by: { issuer: null, subject: t-sup } } }
+      - { name: narrowTopUnreachable, value: no error }
+    catch:
+      - { name: narrowTop, value: { code: !cel "error.code", permissions: !cel "error.data.permissions" } }
+  - { name: topKept, invoke: !ref getRole, inputs: { name: t-top } }
+  - { name: topStillHeld, invoke: !ref listAssignments, inputs: { issuer: null, subject: t-lead } }
+  # A stored role shadowed by a declared one is not offered in its place.
+  - { name: createShadow, invoke: !ref createShadowedRole, inputs: { name: root, permissions: [], description: Shadowed, by: *boss } }
+  - { name: supportAssignable, invoke: !ref assignable, inputs: { by: { issuer: null, subject: t-sup } } }
+  - { name: bossAssignable, invoke: !ref assignable, inputs: { by: *boss } }
+  # `notes.write` is outside the narrow policy, as a retired permission is.
+  - { name: createKeeper, invoke: !ref createRole, inputs: { name: t-keeper, permissions: [notes.read], description: null, by: *boss } }
+  - { name: createLegacy, invoke: !ref createRole, inputs: { name: t-legacy, permissions: [notes.read, notes.write], description: null, by: *boss } }
+  - { name: createDoomed, invoke: !ref createRole, inputs: { name: t-doomed, permissions: [notes.read, notes.write], description: null, by: *boss } }
+  - { name: keeperHolder, invoke: !ref assign, inputs: { issuer: null, subject: t-keep, role: t-keeper, by: *boss } }
+  - { name: legacyHolder, invoke: !ref assign, inputs: { issuer: null, subject: t-held, role: t-legacy, by: *boss } }
+  - { name: doomedHolder, invoke: !ref assign, inputs: { issuer: null, subject: t-held, role: t-doomed, by: *boss } }
+  - name: legacyUpdateAttempt
+    try:
+      - { name: legacyUpdateTry, invoke: !ref narrowUpdateRole, inputs: { name: t-legacy, permissions: [], by: { issuer: null, subject: t-none } } }
+      - { name: legacyUpdateUnreachable, value: no error }
+    catch:
+      - { name: legacyUpdate, value: { code: !cel "error.code", permissions: !cel "error.data.permissions" } }
+  - name: legacyRevokeAttempt
+    try:
+      - { name: legacyRevokeTry, invoke: !ref narrowUnassign, inputs: { issuer: null, subject: t-held, role: t-legacy, by: { issuer: null, subject: t-none } } }
+      - { name: legacyRevokeUnreachable, value: no error }
+    catch:
+      - { name: legacyRevoke, value: { code: !cel "error.code", permissions: !cel "error.data.permissions" } }
+  - name: legacyDeleteAttempt
+    try:
+      - { name: legacyDeleteTry, invoke: !ref narrowDeleteRole, inputs: { name: t-doomed, by: { issuer: null, subject: t-none } } }
+      - { name: legacyDeleteUnreachable, value: no error }
+    catch:
+      - { name: legacyDelete, value: { code: !cel "error.code", permissions: !cel "error.data.permissions" } }
+  - { name: revokedLegacy, invoke: !ref narrowUnassign, inputs: { issuer: null, subject: t-held, role: t-legacy, by: &keeper { issuer: null, subject: t-keep } } }
+  - { name: savedLegacy, invoke: !ref narrowUpdateRole, inputs: { name: t-legacy, permissions: [notes.read], by: *keeper } }
+  - { name: deletedDoomed, invoke: !ref narrowDeleteRole, inputs: { name: t-doomed, by: *keeper } }
+  - { name: revokedLeftover, invoke: !ref narrowUnassign, inputs: { issuer: null, subject: t-held, role: t-doomed, by: { issuer: null, subject: t-none } } }
+  - name: verdicts
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        revokeTop: !cel "steps.revokeTop.result"
+        revokeOwner: !cel "steps.revokeOwner.result"
+        deleteTop: !cel "steps.deleteTop.result"
+        emptyTop: !cel "steps.emptyTop.result"
+        narrowTop: !cel "steps.narrowTop.result"
+        topKept: !cel "steps.topKept.result.permissions"
+        topStillHeld: !cel "steps.topStillHeld.result.assignments.map(a, a.role)"
+        supportAssignable: !cel "steps.supportAssignable.result.roles.filter(r, r.name.startsWith('t-') || r.name in ['owner', 'root', 'member'])"
+        bossAssignable: !cel "steps.bossAssignable.result.roles.filter(r, r.name.startsWith('t-') || r.name in ['owner', 'root', 'member'])"
+        legacyUpdate: !cel "steps.legacyUpdate.result"
+        legacyRevoke: !cel "steps.legacyRevoke.result"
+        legacyDelete: !cel "steps.legacyDelete.result"
+        saved: !cel "[steps.revokedLegacy.result.unassigned, steps.savedLegacy.result.permissions, steps.deletedDoomed.result.deleted, steps.revokedLeftover.result.unassigned]"
+      expected:
+        revokeTop: &write { code: ERR_AUTHZ_PERMISSION_NOT_HELD, permissions: [notes.write] }
+        revokeOwner: *write
+        deleteTop: *write
+        emptyTop: *write
+        narrowTop: *write
+        topKept: [notes.read, notes.write]
+        topStillHeld: [t-top]
+        supportAssignable:
+          - { name: member, description: Signed up }
+          - { name: t-support, description: Helps people }
+        bossAssignable:
+          - { name: owner, description: null }
+          - { name: member, description: Signed up }
+          - { name: t-support, description: Helps people }
+          - { name: t-top, description: null }
+        legacyUpdate: &read { code: ERR_AUTHZ_PERMISSION_NOT_HELD, permissions: [notes.read] }
+        legacyRevoke: *read
+        legacyDelete: *read
+        saved: [true, [notes.read], true, true]
 ---
 # With the role table unreachable, a caller whose assignments are all declared is decided from the
 # declared roles alone, and a role only the store holds fails the decision.

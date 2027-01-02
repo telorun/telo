@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Presentation } from "./presented-text.js";
 import { FileField, refusalsOf } from "./file-field.js";
 import { ChosenFiles } from "./file-entry.js";
@@ -8,7 +8,8 @@ import { holds, type Binding } from "./delegated.js";
 import { overInside, overRead, storedInside, unchangedFrom, UnreadInput, type Entering, type Over, type StoredRecord } from "./edit-record.js";
 import { differs, setMember } from "./merge-patch.js";
 import { extendRoots, type Roots } from "./scope.js";
-import { MultiSelectList, SelectList } from "./choice-lists.js";
+import { ChipsSelect, narrowed } from "./chips-select.js";
+import { SelectList } from "./choice-lists.js";
 import { ErrorNode } from "./nodes.js";
 import { DateRangeControl, pageMoment } from "./date-range-control.js";
 import { daysOf, presetNamed, presetNames, spanOf, unavailable, type PresetsSpec, type RangeEntrySpec } from "./date-range-entry.js";
@@ -17,7 +18,10 @@ import { currentLocale } from "./ambient-roots.js";
 import { dayOfInstant, holdsInstants, instantOf, instantsReversed, readInstantRange, type RangeSide } from "./range-instants.js";
 import { useStep } from "./control-size.js";
 import { useControls } from "./effective-controls.js";
-import { optionKey, useChosenOptions, useOptionPages, type OptionSourceSpec } from "./option-source.js";
+import { PasswordEntry } from "./password-entry.js";
+import { isPassword } from "./password-values.js";
+import { optionKey, searchable, useChosenOptions, useOptionPages, type ChoiceOption, type OptionSourceSpec } from "./option-source.js";
+import { useRested } from "./rested-text.js";
 import { resolveRequest, type AddressWire } from "./address-wire.js";
 import { useHost } from "./host.js";
 import { ParsedText, parsedEntryOf, sameParsed, type FormatAnswer, type ParseAnswer, type ParsedEntry } from "./parsed-text.js";
@@ -58,6 +62,8 @@ export interface Field {
   surface?: SurfaceSpec;
   /** An input field's: its empty control is the empty text, not no value. */
   allowBlank?: boolean;
+  /** An input field's HTML autofill token; absent, autofill is off. */
+  autocomplete?: string;
   /** A date range's presets, or null where it names none. */
   presets?: PresetsSpec | null;
   /** The preset a date range starts at, written by its author; null where none is. */
@@ -184,6 +190,10 @@ const valueSchemaOf = (property: JsonSchema): JsonSchema => (isRecord(property.a
 
 /** The control of each row's value, as an input field of the key-value field's own label and control. */
 const memberOf = (field: Field): Field => ({ type: "input", property: field.property, label: field.label, control: field.control ?? "auto" });
+
+/** Whether any field, a nested one included, says what autofill it takes: its form then leaves autofill on. */
+export const holdsAutofill = (fields: readonly Field[]): boolean =>
+  fields.some((field) => field.autocomplete !== undefined || holdsAutofill(field.fields ?? []) || (field.variants ?? []).some((variant) => holdsAutofill(variant.fields)));
 
 /** The key of a field's place — a path of properties, a nested field's under the object field holding it — in the maps of errors and touched fields. */
 export const placeKey = (path: readonly string[]): string => path.map((segment) => segment.replace(/~/g, "~0").replace(/\//g, "~1")).join("/");
@@ -365,6 +375,7 @@ type Widget =
   | "datetime-local"
   | "time"
   | "textarea"
+  | "password"
   | "text"
   | "tags";
 
@@ -384,6 +395,8 @@ export function controlFor(schema: JsonSchema): Widget {
   if (schema.format === "date") return "date";
   if (schema.format === "date-time") return "datetime-local";
   if (schema.format === "time") return "time";
+  // Before a document's multi-line box, which shows what it holds.
+  if (isPassword(schema)) return "password";
   // Multi-line only where the model says the text is a document.
   if (typeof schema.contentMediaType === "string" && schema.contentMediaType.startsWith("text/")) return "textarea";
   return "text";
@@ -1045,8 +1058,8 @@ interface FieldsProps {
   prefix?: readonly string[];
   /** A field's value changed: by a choice, which is whole when it is made, or by typing. `within` names the nested field an object field's value changed at. */
   onChange: (property: string, value: unknown, how: ChangeKind, within?: string[]) => void;
-  /** Typed text is meant: Enter, leaving a field, releasing a slider. */
-  onCommit?: () => void;
+  /** Typed text is meant: Enter, leaving a field, releasing a slider. The last two, where no box reports them, say `elsewhere`. */
+  onCommit?: (from?: "elsewhere") => void;
 }
 
 /** How much of an address's text a warning repeats. */
@@ -1059,8 +1072,27 @@ const cut = (text: string): string => {
 
 const TYPED = ["number", "date", "datetime-local", "time"] as const;
 
+/** A list property's values chosen from its listed ones, as chips. */
+function ListedChips({ semantics, options, values, onChange, onCommit }: Pick<ControlProps, "semantics" | "onChange" | "onCommit"> & { options: Option[]; values: string[] }) {
+  const [typed, setTyped] = useState("");
+  return (
+    <ChipsSelect
+      semantics={semantics}
+      chosen={values.map((key) => options.find((option) => option.key === key) ?? { key, label: key })}
+      offered={narrowed(options, typed)}
+      typed={typed}
+      onType={setTyped}
+      settled
+      loading={false}
+      failed={false}
+      onChange={onChange}
+      onCommit={onCommit}
+    />
+  );
+}
+
 /** A choice from what a source offers: a list, or options side by side. */
-function Choice({ semantics, field, schema, roots, value, onChange }: ControlProps) {
+function Choice({ semantics, field, schema, roots, value, onChange, onCommit }: ControlProps) {
   const step = useStep();
   useClockPlace([field.label]);
   const text = useText();
@@ -1068,12 +1100,21 @@ function Choice({ semantics, field, schema, roots, value, onChange }: ControlPro
   const control = useControls();
   const source = field.options!;
   const many = isList(schema);
-  const pages = useOptionPages(source, roots);
+  // Several values from a list are chips; typed text is sent where the source searches.
+  const chips = many && field.control !== "options";
+  const [typed, setTyped] = useState("");
+  const searches = chips && searchable(source);
+  const [rested, send] = useRested(searches ? typed : "");
+  const pages = useOptionPages(source, roots, rested);
+  const drawnPages = useRef<ChoiceOption[]>([]);
+  // What is listed stays while another search is being answered.
+  if (pages.settled || pages.options.length > 0) drawnPages.current = pages.options;
   const chosen = value as unknown[];
   const shown = useChosenOptions(source, roots, chosen, pages, onChange);
   // The chosen ones stay listed, labelled, while their page is not read.
   const all = [...pages.options, ...shown.filter((option) => !pages.options.some((offered) => optionKey(offered.value) === optionKey(option.value)))];
-  const options: Option[] = all.map((option) => ({ key: optionKey(option.value), label: option.label }));
+  const chipOf = (option: ChoiceOption) => ({ key: optionKey(option.value), label: option.label, hint: option.hint });
+  const options = all.map(chipOf);
   const valueOf = (key: string) => all.find((option) => optionKey(option.value) === key)?.value;
   const keys = chosen.map(optionKey);
   const set = (next: string[]) => onChange(next.map(valueOf).filter((each) => each !== undefined));
@@ -1092,8 +1133,22 @@ function Choice({ semantics, field, schema, roots, value, onChange }: ControlPro
     );
   }
   const list = { ...semantics, part: "select" as const, options, loading: pages.loading, hasMore: pages.more, onEndReached: pages.next };
+  const listed = drawnPages.current.map(chipOf);
   const drawn = many ? (
-    <MultiSelectList {...list} value={keys} placeholder={say("select")} onChange={set} />
+    <ChipsSelect
+      semantics={semantics}
+      chosen={shown.map(chipOf)}
+      offered={searches ? listed : narrowed(listed, typed)}
+      typed={typed}
+      onType={setTyped}
+      settled={pages.settled && (!searches || typed === rested)}
+      onSend={searches && typed !== rested ? send : undefined}
+      loading={pages.loading}
+      failed={pages.failure !== undefined}
+      onMore={pages.more ? pages.next : undefined}
+      onChange={set}
+      onCommit={onCommit}
+    />
   ) : (
     <SelectList {...list} value={keys[0] ?? ""} placeholder={say("select")} noneLabel={say("none")} onChange={(next) => set(next === "" ? [] : [next])} />
   );
@@ -1116,7 +1171,7 @@ export interface ControlProps {
   onChange: (next: any) => void;
   /** Typed text, whole once committed or when typing pauses. */
   onType: (next: any) => void;
-  onCommit: () => void;
+  onCommit: (from?: "elsewhere") => void;
 }
 
 /** An input field's control, as it names it or as its property calls for. */
@@ -1144,7 +1199,7 @@ function Input({ semantics, field, schema, value, onChange, onType, onCommit }: 
     case "select":
       return <SelectList {...semantics} part="select" options={options} value={String(value)} placeholder={say("select")} noneLabel={say("none")} onChange={onChange} />;
     case "multiselect":
-      return <MultiSelectList {...semantics} part="select" options={options} value={value as string[]} placeholder={say("select")} onChange={onChange} />;
+      return <ListedChips semantics={semantics} options={options} values={value as string[]} onChange={onChange} onCommit={onCommit} />;
     case "options":
     case "single-options": {
       const OptionGroup = control("OptionGroup");
@@ -1176,7 +1231,7 @@ function Input({ semantics, field, schema, value, onChange, onType, onCommit }: 
           valueText={value === "" ? undefined : String(value)}
           onChange={onType}
           // Letting go is the position meant.
-          onCommit={onCommit}
+          onCommit={() => onCommit("elsewhere")}
         />
       );
     }
@@ -1214,9 +1269,11 @@ function Input({ semantics, field, schema, value, onChange, onType, onCommit }: 
       const TimeInput = control("TimeInput");
       return <TimeInput {...entry} lang={lang} />;
     }
+    case "password":
+      return <PasswordEntry {...entry} part="input" autocomplete={field.autocomplete} onCommit={onCommit} />;
     default: {
       const TextInput = control("TextInput");
-      return <TextInput {...entry} part="input" type="text" onCommit={onCommit} />;
+      return <TextInput {...entry} part="input" type="text" autocomplete={field.autocomplete} onCommit={onCommit} />;
     }
   }
 }
@@ -1275,7 +1332,7 @@ async function parsedRequest(
 /** A parsed-text field's control: the text the viewer edits, read into the
  *  property's value by the field's `parse` route and written from a held value
  *  by its `format` route. Only the value is the record's. */
-function ParsedTextInput({ semantics, field, roots, value, onChange, onType, onCommit }: ControlProps) {
+function ParsedTextInput({ semantics, field, schema, roots, value, onChange, onType, onCommit }: ControlProps) {
   const host = useHost();
   const { prefix } = useContext(RendererContext);
   const say = useSay();
@@ -1306,21 +1363,20 @@ function ParsedTextInput({ semantics, field, roots, value, onChange, onType, onC
   }, []);
   const entryKey = JSON.stringify(entry);
   useEffect(() => machine.current?.follow(latest.current.entry), [entryKey]);
+  const box = {
+    ...semantics,
+    name: field.property,
+    part: "input" as const,
+    value: entry.text,
+    onChange: (text: string) => machine.current?.type(text),
+    onCommit: () => {
+      machine.current?.commit();
+      onCommit();
+    },
+  };
+  if (isPassword(viewOf(schema))) return <PasswordEntry {...box} />;
   const TextInput = control("TextInput");
-  return (
-    <TextInput
-      {...semantics}
-      name={field.property}
-      part="input"
-      type="text"
-      value={entry.text}
-      onChange={(text) => machine.current?.type(text)}
-      onCommit={() => {
-        machine.current?.commit();
-        onCommit();
-      }}
-    />
-  );
+  return <TextInput {...box} type="text" />;
 }
 
 /** A date range field's control: its arrows and the trigger opening its presets
@@ -1399,7 +1455,7 @@ function KeyValueInput({ id, field, schema, roots, rows, invalid, onChange, onCo
               value={row.value}
               onChange={(value) => update(at, { value }, "choice")}
               onType={(value) => update(at, { value }, "typed")}
-              onCommit={() => onCommit?.()}
+              onCommit={(from) => onCommit?.(from)}
             />
           )}
           <button data-telo-part="entry-remove" data-size={step} type="button" onClick={() => onChange(rows.filter((_, index) => index !== at), "choice")}>
@@ -1648,7 +1704,7 @@ function FieldControl({ id, schema, field, values, roots, over, errors, ignored 
   const controlId = `${id}-${field.property}`;
   const set = (next: unknown) => onChange(field.property, next, "choice");
   const type = (next: unknown) => onChange(field.property, next, "typed");
-  const commit = () => onCommit?.();
+  const commit = (from?: "elsewhere") => onCommit?.(from);
   const range = field.type === "dateRange" ? (value as RangeValue) : undefined;
   const longer = range && range.from !== "" && range.to !== "" && field.warnLongerThan && rangeLongerThan(range.instants ?? { from: range.from, to: range.to }, field.warnLongerThan, rangeZone(field));
   const described = field.description != null;
@@ -1671,7 +1727,7 @@ function FieldControl({ id, schema, field, values, roots, over, errors, ignored 
   );
   return (
     // Leaving a field commits what was typed in it.
-    <div ref={wrapper} data-telo-part="field" data-invalid={error ? "true" : undefined} onBlur={commit}>
+    <div ref={wrapper} data-telo-part="field" data-invalid={error ? "true" : undefined} onBlur={() => commit("elsewhere")}>
       {!ownLabel && !nestedRecord && label}
       {field.type === "object" ? (
         <fieldset data-telo-part="field-group" id={controlId} aria-describedby={semantics.describedBy}>

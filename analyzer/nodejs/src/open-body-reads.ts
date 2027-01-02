@@ -102,10 +102,10 @@ export function openBodyReads(inputs: OpenBodyReadInputs): {
           ? named.map(({ manifest, holding }) => ({ declaration: manifest, module: moduleOf(manifest), holding }))
           : lift.declarationsAt(value, at, consumer);
       },
-      computedAt: (holder, node, rest) => {
+      computedAt: (holder, node, rest, presence) => {
         const source = (node as { source?: unknown }).source;
         const entry = entries.get(holder);
-        return entry && typeof source === "string" ? entry.writer.partOf(source, instances.get(node as object) ?? [], rest) : undefined;
+        return entry && typeof source === "string" ? entry.writer.partOf(source, instances.get(node as object) ?? [], rest, presence) : undefined;
       },
       emitted: (value, instance) => {
         const copy = Object.assign(Object.create(Object.getPrototypeOf(value)) as object, value);

@@ -1,0 +1,12 @@
+# http-server's refusal texts in Portuguese.
+kind: Telo.TextTranslations
+metadata: { name: portugueseTranslations }
+lang: pt
+texts:
+  - { text: "The request body is larger than the {$maxBodyBytes} bytes this server accepts.", translation: "O corpo da solicitação é maior que os {$maxBodyBytes} bytes que este servidor aceita." }
+  - { text: "This server does not serve the host {$host}.", translation: "Este servidor não atende o host {$host}." }
+  - { text: "Authentication is required to access this resource.", translation: "É necessária autenticação para aceder a este recurso." }
+  - { text: "Too many sign-in attempts. Try again in {$retryAfter} seconds.", translation: "Demasiadas tentativas de início de sessão. Tente novamente dentro de {$retryAfter} segundos." }
+  - { text: "You are not allowed to perform this action.", translation: "Não tem permissão para executar esta ação." }
+  - { text: "This request came from another site and was refused.", translation: "Este pedido veio de outro site e foi recusado." }
+  - { text: "The access check could not be completed. Try again later.", translation: "Não foi possível concluir a verificação de acesso. Tente novamente mais tarde." }

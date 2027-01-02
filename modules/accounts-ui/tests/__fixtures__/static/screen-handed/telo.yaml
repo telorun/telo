@@ -1,0 +1,66 @@
+# The realm behind the API handed to the library has no `email`.
+kind: Telo.Application
+metadata: { name: ScreenHanded, version: 1.0.0 }
+lang: en
+imports:
+  Pages:
+    source: ./lib
+    resources: { api: !ref accountApi }
+  Accounts: ../../../../../accounts
+  AccountsUi: ../../../..
+  Authz: ../../../../../authz
+  AuthzSqlite: ../../../../../authz-sqlite
+  CacheMemory: ../../../../../cache-memory
+  Crypto: ../../../../../crypto
+  Http: ../../../../../http-server
+  HttpDispatch: ../../../../../http-dispatch
+  Identity: ../../../../../identity
+  KvStoreMemory: ../../../../../kv-store-memory
+  Mail: ../../../../../mail
+  RateLimit: ../../../../../rate-limit
+  Session: ../../../../../session
+  SQLite: ../../../../../sqlite
+  Ui: ../../../../../ui
+  UiReact: ../../../../../ui-react
+targets: []
+---
+kind: Identity.MemoryUserStore
+metadata: { name: users }
+---
+kind: KvStoreMemory.Store
+metadata: { name: records }
+---
+kind: Session.Sessions
+metadata: { name: sessions }
+store: !ref records
+name: web
+idleTimeout: 30m
+absoluteLifetime: 12h
+---
+kind: HttpDispatch.HostCookie
+metadata: { name: cookie }
+name: session
+---
+kind: AccountsUi.AccountApi
+metadata: { name: accountApi }
+realm: !ref realm
+cookie: !ref cookie
+---
+kind: UiReact.App
+metadata: { name: app }
+title: Desk
+theme: !ref UiReact.defaultTheme
+router:
+  kind: Ui.PageRouter
+  mounts:
+    - { path: /in, router: !ref Pages.pages }
+---
+kind: Accounts.Realm
+metadata: { name: realm }
+name: desk
+users: !ref users
+sessions: !ref sessions
+store: !ref records
+passwords:
+  hasher: { kind: Crypto.PasswordHash, algorithm: argon2id }
+  budget: { kind: RateLimit.Budget, store: { kind: CacheMemory.Store }, limit: 5, window: 15m }

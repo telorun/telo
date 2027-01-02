@@ -274,6 +274,8 @@ messages:
   entryValue: "값"
   addEntry: "항목 추가"
   removeEntry: "항목 제거"
+  showPassword: "비밀번호 표시"
+  hidePassword: "비밀번호 숨기기"
   duplicateKey: "다른 항목이 이 키를 사용하고 있습니다"
   emptyKey: "키가 필요합니다"
   moveEntryUp: "위로 이동"

@@ -17,6 +17,10 @@
  * the first present of those it is loaded through — and holds where that
  * import is present and the report's own holding does.
  *
+ * A templated entry of a template body is a consumer in turn: what its
+ * expansion refuses of a value handed down to it is reported where that value
+ * was written, unless an expansion further out reports the same there.
+ *
  * Browser-safe.
  */
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
@@ -30,15 +34,17 @@ import {
   type ChoiceDecider,
   type ConditionedDeclaration,
   type ConditionedExpansion,
+  type ConditionedView,
   type Holding,
 } from "./conditioned-expansion.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
 import { aboutDeclaration } from "./placement.js";
-import { FALSE, TRUE, type Condition } from "./presence-condition.js";
+import { FALSE, TRUE, type Condition, type ConditionSpace } from "./presence-condition.js";
 import { placeByUnionKeysBy } from "./region-part.js";
-import { consumerTargetProblems, reportLead, type HeldReport, type HeldTargets } from "./template-consumer-expansion.js";
+import { consumerTargetProblems, reportLead, type HeldReport, type HeldTargets, type Location } from "./template-consumer-expansion.js";
 import type { TemplateConsumers } from "./template-consumers.js";
-import { pathText } from "./template-expansion.js";
+import { parseKeys, pathText } from "./template-expansion.js";
+import { upstreamPathOf } from "./template-forward.js";
 
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import type { DeadFinding, PassTable, ReadFinding } from "./union-passes.js";
@@ -60,6 +66,18 @@ export interface LibraryExpansion {
   /** The entry's imports the instance is loaded through, in load order: in
    *  each configuration the first present reports. */
   readonly reaches: readonly LibraryReach[];
+  /** Where the library declares `consumer`. */
+  declaredAt(consumer: ResourceManifest): Holding;
+  /** Builds the views its consumers' bodies make, each a consumer in turn. */
+  views(): readonly ExpandedView[];
+  /** Whether `report` is this analysis's to make. */
+  reports(report: HeldReport): boolean;
+}
+
+/** A forward view, as what its expansion refuses is placed by. */
+export interface ExpandedView extends Pick<ConditionedView, "manifest" | "condition" | "links"> {
+  readonly consumer: { readonly manifest: ResourceManifest };
+  readonly upstream: { readonly manifest: ResourceManifest };
 }
 
 /** An entry import a library instance is loaded through. */
@@ -108,6 +126,7 @@ export function consumerExpansionPass(inputs: ConsumerExpansionPassInputs): Cons
   const declarations = new Map<ResourceManifest, ConditionedDeclaration>(union.declarations.map((d) => [d.manifest, d]));
   for (const [manifest, nested] of inputs.nested) declarations.set(manifest, nested.declaration);
   // Each graph node written inside a declaration, by that declaration and its union keys.
+  const views = new Map(union.views.map((view) => [view.manifest, view]));
   const nodes = new Map<ConditionedDeclaration, Map<string, string>>();
   for (const node of graph.nodes) {
     if (node.keys.length === 0) continue;
@@ -131,7 +150,7 @@ export function consumerExpansionPass(inputs: ConsumerExpansionPassInputs): Cons
         id,
       );
     }
-    const declaration = declarations.get(holder);
+    const declaration = declarations.get(holder) ?? views.get(holder);
     const at = declaration && !declaration.declaredIn ? placeByUnionKeysBy(union, declaration, keys, read).at : keys;
     const meta = holder.metadata as { name?: unknown; source?: unknown } | undefined;
     return diagnostic(code, `${reportLead(holder)}${text}`, holder.kind, meta?.name, meta?.source, pathText(at));
@@ -145,6 +164,10 @@ export function consumerExpansionPass(inputs: ConsumerExpansionPassInputs): Cons
     if (held === FALSE) continue;
     found.push({ held, render: (read) => [raw(report.code, report.text, report.at.holder, report.at.keys, read)] });
     if (report.refusal) refused.push(refusalOf(report, declarations, held));
+  }
+  for (const { report, held, keys, written } of reportsOfViews(inputs.lifted, views, space)) {
+    found.push({ held, render: (read) => [raw(report.code, report.text, report.at.holder, keys, read)] });
+    if (report.refusal) refused.push(refusalOf({ ...report, at: written }, declarations, held));
   }
   for (const targets of inputs.lifted.targets) {
     const consumer = declaredOf(targets.consumer);
@@ -173,12 +196,12 @@ export function consumerExpansionPass(inputs: ConsumerExpansionPassInputs): Cons
       const reach = library.reaches.find((r) => takenIn(r.holding, branch));
       if (!reach) continue;
       for (const report of library.expanded.held) {
-        if (report.open || !takenIn(report.holding, branch)) continue;
+        if (!library.reports(report) || !takenIn(report.holding, branch) || !takenIn(library.declaredAt(report.consumer), branch)) continue;
         const diagnostic = reach.anchored(report.code, report.text, report.at.holder, report.at.keys);
         dead.push({ branch, render: () => [diagnostic] });
       }
       for (const targets of library.expanded.targets) {
-        if (targets.refusals.some((holding) => takenIn(holding, branch))) continue;
+        if (targets.refusals.some((holding) => takenIn(holding, branch)) || !takenIn(library.declaredAt(targets.consumer), branch)) continue;
         dead.push({ branch, render: (read) => targetFindings(targets, read, (code, text) => reach.anchored(code, text, targets.consumer, [])) });
       }
     }
@@ -189,20 +212,27 @@ export function consumerExpansionPass(inputs: ConsumerExpansionPassInputs): Cons
   // no configuration decides is the library's own check's.
   for (const library of inputs.libraries) {
     let earlier: Condition = FALSE;
+    const ofViews = reportsOfViews(library.expanded, new Map(library.views().map((view) => [view.manifest, view])), space);
     for (const reach of library.reaches) {
       const first = space.and(reach.holding.condition, space.not(earlier));
       earlier = space.or(earlier, reach.holding.condition);
       if (first === FALSE) continue;
       for (const report of library.expanded.held) {
-        if (report.open) continue;
+        if (!library.reports(report)) continue;
         const held = space.and(first, report.holding.condition);
         if (held === FALSE) continue;
         const diagnostic = reach.anchored(report.code, report.text, report.at.holder, report.at.keys);
         found.push({ held, render: () => [diagnostic] });
       }
+      for (const { report, held: where, written } of ofViews) {
+        const held = space.and(first, where);
+        if (held === FALSE) continue;
+        const diagnostic = reach.anchored(report.code, report.text, written.holder, written.keys);
+        found.push({ held, render: () => [diagnostic] });
+      }
       for (const targets of library.expanded.targets) {
         const refusedWhere = targets.refusals.reduce<Condition>((acc, h) => space.or(acc, h.condition), FALSE);
-        const held = space.and(first, space.not(refusedWhere));
+        const held = space.and(space.and(first, library.declaredAt(targets.consumer).condition), space.not(refusedWhere));
         if (held === FALSE) continue;
         found.push({ held, render: (read) => targetFindings(targets, read, (code, text) => reach.anchored(code, text, targets.consumer, [])) });
       }
@@ -234,6 +264,55 @@ export function consumerExpansionPass(inputs: ConsumerExpansionPassInputs): Cons
       at(problem.code, problem.text),
     );
   }
+}
+
+/** What a view's expansion refuses: about the view at `keys`, and about the
+ *  value its consumer wrote at `written` — the consumer itself, for what a body
+ *  wrote. */
+interface ViewReport {
+  readonly report: HeldReport;
+  readonly held: Condition;
+  readonly keys: Keys;
+  readonly written: Location;
+}
+
+/**
+ * What the views of `expanded`'s consumers refuse, each where it holds: a value
+ * the run settles is the run's, and a place an expansion further out reports
+ * under the same code is that one's.
+ */
+function reportsOfViews(expanded: TemplateConsumers, views: ReadonlyMap<ResourceManifest, ExpandedView>, space: ConditionSpace): ViewReport[] {
+  const claimed = new Map<string, Condition>();
+  const claim = (code: string, { holder, keys }: Location, held: Condition): Condition => {
+    const meta = holder.metadata as { name?: unknown; source?: unknown } | undefined;
+    const key = JSON.stringify([code, meta?.name, meta?.source, pathText(keys)]);
+    const known = claimed.get(key) ?? FALSE;
+    claimed.set(key, space.or(known, held));
+    return space.and(held, space.not(known));
+  };
+  for (const report of expanded.held) claim(report.code, report.at, report.holding.condition);
+  return expanded.ofViews().flatMap((report): ViewReport[] => {
+    const view = views.get(report.consumer);
+    if (!view || (report.open && !report.unsettled)) return [];
+    const handed = report.at.holder === report.consumer ? handedFrom(view, report.at.keys, views) : report.at;
+    const held = claim(report.code, handed ?? { holder: report.consumer, keys: [] }, space.and(view.condition, report.holding.condition));
+    if (held === FALSE) return [];
+    return [{ report, held, keys: handed ? report.at.keys : [], written: handed ?? { holder: view.consumer.manifest, keys: [] } }];
+  });
+}
+
+/** Where the consumer of `view` wrote the value it holds at `keys`; undefined
+ *  for one a body on the way wrote. */
+function handedFrom(view: ExpandedView, keys: Keys, views: ReadonlyMap<ResourceManifest, ExpandedView>): Location | undefined {
+  let path = pathText(keys);
+  let holder = view.manifest;
+  for (let at: ExpandedView | undefined = view; at; at = views.get(holder)) {
+    const from = upstreamPathOf(at.links, path, "");
+    if (from === undefined) return undefined;
+    path = from;
+    holder = at.upstream.manifest;
+  }
+  return { holder, keys: parseKeys(path) };
 }
 
 /** The `targets:` problems of a lifted expansion's body as `read` decides it. */

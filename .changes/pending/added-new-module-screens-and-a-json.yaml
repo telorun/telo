@@ -1,0 +1,4 @@
+units:
+  modules/authz-ui: Added
+body: "New module: screens and a JSON API for roles — list, create, edit and delete them
+  from the declared permissions, and give people roles or take them away."

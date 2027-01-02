@@ -1,0 +1,12 @@
+# Builds an API over the realm it is handed, and hands that on.
+kind: Telo.Library
+metadata: { name: Building, version: 1.0.0, description: Test fixture building an API over a supplied realm. }
+imports:
+  Acme: ../acme
+  Screens: { source: ../screens, resources: { api: !ref api } }
+resources: { realm: { kind: Acme.Realm } }
+exports: { resources: [Screens.pages, api] }
+---
+kind: Acme.Api
+metadata: { name: api }
+realm: !ref realm

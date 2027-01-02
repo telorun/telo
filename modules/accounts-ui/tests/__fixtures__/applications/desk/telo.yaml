@@ -1,0 +1,258 @@
+# The screens laid out by the application.
+kind: Telo.Application
+metadata: { name: Desk, version: 1.0.0 }
+lang: en
+translations:
+  catalogs: [!ref wording, !ref Accounts.polishTranslations, !ref AccountsUi.polishTranslations, !ref AuthzUi.polishTranslations, !ref Ui.polishTranslations, !ref Http.polishTranslations]
+imports:
+  Accounts: ../../../../../accounts
+  AccountsUi: ../../../../../accounts-ui
+  AuthzUi: ../../../../../authz-ui
+  Crypto: ../../../../../crypto
+  RateLimit: ../../../../../rate-limit
+  CacheMemory: ../../../../../cache-memory
+  Users: ../../../../../identity-sqlite
+  Roles: ../../../../../authz-sqlite
+  Authz: ../../../../../authz
+  Session: ../../../../../session
+  Mail: ../../../../../mail
+  KvStoreSql: ../../../../../kv-store-sql
+  SQLite: ../../../../../sqlite
+  Http: ../../../../../http-server
+  HttpDispatch: ../../../../../http-dispatch
+  Ui: ../../../../../ui
+  UiReact: ../../../../../ui-react
+variables:
+  firstAdministrator: { env: FIRST_ADMINISTRATOR, type: string, format: email }
+  smtpHost: { env: SMTP_HOST, type: string }
+secrets: { adminPassword: { env: ADMIN_PASSWORD, type: string, minLength: 15 } }
+ports: { http: { env: PORT, protocol: http, default: 8080 } }
+needs: { site: { kind: Telo.PublicUrl, parameters: { port: http, primary: true } } }
+targets:
+  - !ref schema
+  - name: firstAdministrator
+    invoke: { kind: Accounts.CreateFirstAdministrator, realm: !ref realm }
+    inputs: { identifier: !cel "variables.firstAdministrator", password: !cel "secrets.adminPassword" }
+  - !ref server
+---
+kind: Accounts.Translations
+metadata: { name: wording }
+lang: en
+messages:
+  invitationSubject: Join us on Desk
+  invitationText: "Choose a password to start: {$link}"
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Users.UserTable
+metadata: { name: userTable }
+table: users
+---
+kind: Users.InvitationTable
+metadata: { name: invitationTable }
+table: invitations
+---
+kind: Roles.AssignmentTable
+metadata: { name: assignmentTable }
+table: role_assignments
+---
+kind: Roles.RoleTable
+metadata: { name: roleTable }
+table: roles
+---
+kind: SQLite.Schema
+metadata: { name: schema }
+connection: !ref db
+tables: [!ref userTable, !ref invitationTable, !ref assignmentTable, !ref roleTable]
+---
+kind: KvStoreSql.Store
+metadata: { name: records }
+connection: !ref db
+table: account_records
+---
+kind: Session.Sessions
+metadata: { name: sessions }
+store: !ref records
+name: web
+idleTimeout: 1800s
+absoluteLifetime: 43200s
+---
+kind: HttpDispatch.HostCookie
+metadata: { name: sessionCookie }
+name: session
+---
+kind: Authz.Permissions
+metadata: { name: permissions }
+permissions: { users.read: {}, users.manage: {}, roles.read: {}, roles.manage: {}, roles.assign: {} }
+---
+kind: Roles.RoleStore
+metadata: { name: roles }
+connection: !ref db
+schema: !ref schema
+table: !ref roleTable
+permissions: !ref permissions
+---
+kind: Roles.AssignmentStore
+metadata: { name: assignments }
+connection: !ref db
+schema: !ref schema
+table: !ref assignmentTable
+---
+kind: Authz.RbacPolicy
+metadata: { name: policy }
+permissions: !ref permissions
+roles:
+  - kind: Authz.DeclaredRoles
+    roles: { administrator: { permissions: [users.read, users.manage, roles.read, roles.manage, roles.assign] } }
+  - !ref roles
+assignments: [!ref assignments]
+---
+kind: Accounts.Realm
+metadata: { name: realm }
+name: desk
+users: { kind: Users.UserStore, connection: !ref db, schema: !ref schema, table: !ref userTable }
+sessions: !ref sessions
+store: !ref records
+passwords:
+  hasher: { kind: Crypto.PasswordHash, algorithm: argon2id }
+  budget: { kind: RateLimit.Budget, store: { kind: CacheMemory.Store }, limit: 10, window: 15m }
+email:
+  transport: { kind: Mail.Smtp, host: !cel "variables.smtpHost", port: 587, from: desk@acme.example }
+  linkBaseUrl: !cel "trimSuffix(string(needs.site.url), '/') + '/welcome'"
+  invitations:
+    store: { kind: Users.InvitationStore, connection: !ref db, schema: !ref schema, table: !ref invitationTable }
+administration:
+  policy: !ref policy
+  setup: { role: administrator }
+---
+kind: AccountsUi.AccountApi
+metadata: { name: accountApi }
+realm: !ref realm
+cookie: !ref sessionCookie
+returnTo: /account
+---
+kind: AccountsUi.UserAdminApi
+metadata: { name: userApi }
+realm: !ref realm
+---
+kind: AuthzUi.Api
+metadata: { name: roleApi }
+policy: !ref policy
+roles: !ref roles
+assignments: !ref assignments
+---
+kind: Ui.Page
+metadata: { name: userPage }
+path: /users/{subject}
+title: Person
+children:
+  - { kind: AccountsUi.UserDetail, api: !ref userApi, basePath: /api/users, subject: !cel "params.subject" }
+  - { kind: AuthzUi.SubjectRoles, api: !ref roleApi, basePath: /api/roles, subject: !cel "params.subject" }
+---
+kind: Ui.Page
+metadata: { name: newUserPage }
+path: /new-user
+title: New person
+children: [{ kind: AccountsUi.UserCreate, api: !ref userApi, basePath: /api/users }]
+---
+kind: Ui.Page
+metadata: { name: invitePage }
+path: /invite
+title: Invite somebody
+children: [{ kind: AccountsUi.InvitationCreate, api: !ref userApi, basePath: /api/users }]
+---
+kind: Ui.Page
+metadata: { name: rolePage }
+path: /roles/{role}
+title: Role
+children: [{ kind: AuthzUi.RoleDetail, api: !ref roleApi, basePath: /api/roles, role: !cel "params.role" }]
+---
+kind: Ui.Page
+metadata: { name: newRolePage }
+path: /new-role
+title: New role
+children: [{ kind: AuthzUi.RoleCreate, api: !ref roleApi, basePath: /api/roles }]
+---
+kind: UiReact.App
+metadata: { name: app }
+title: Desk
+theme: !ref UiReact.defaultTheme
+router:
+  kind: Ui.PageRouter
+  pages:
+    - kind: Ui.Page
+      path: /
+      title: Desk
+      children:
+        - { kind: AccountsUi.SignInForm, api: !ref accountApi, basePath: /api/account }
+        - { kind: Ui.Link, text: "Forgot your password?", to: { kind: Ui.Navigate, href: { path: !ref forgotPage } } }
+    - kind: Ui.Page
+      metadata: { name: forgotPage }
+      path: /forgot
+      title: "Forgot your password?"
+      children: [{ kind: AccountsUi.ForgotPasswordForm, api: !ref accountApi, basePath: /api/account }]
+    - kind: Ui.Page
+      path: /account
+      title: Your account
+      children:
+        - { kind: AccountsUi.Profile, api: !ref accountApi, basePath: /api/account }
+        - { kind: AccountsUi.ChangePasswordForm, api: !ref accountApi, basePath: /api/account }
+        - { kind: AccountsUi.SessionList, api: !ref accountApi, basePath: /api/account }
+    - kind: Ui.Page
+      path: /users
+      title: People
+      children:
+        - kind: AccountsUi.UserList
+          api: !ref userApi
+          basePath: /api/users
+          create: { label: Add, to: { kind: Ui.OpenPage, page: !ref newUserPage, surface: { kind: Ui.Drawer, side: end } } }
+          press: { label: Open, to: { kind: Ui.Navigate, href: { path: !ref userPage, pathParams: { subject: !cel "row.subject" } } } }
+    - kind: Ui.Page
+      path: /invitations
+      title: Invited
+      children:
+        - kind: AccountsUi.InvitationList
+          api: !ref userApi
+          basePath: /api/users
+          create: { label: Invite, to: { kind: Ui.OpenPage, page: !ref invitePage, surface: { kind: Ui.Drawer, side: end } } }
+    - kind: Ui.Page
+      path: /roles
+      title: Roles
+      children:
+        - kind: AuthzUi.RoleList
+          api: !ref roleApi
+          basePath: /api/roles
+          create: { label: New role, to: { kind: Ui.Navigate, href: { path: !ref newRolePage } } }
+          press: { label: Open, to: { kind: Ui.Navigate, href: { path: !ref rolePage, pathParams: { role: !cel "row.name" } } } }
+    - !ref userPage
+    - !ref newUserPage
+    - !ref invitePage
+    - !ref rolePage
+    - !ref newRolePage
+  mounts:
+    - { path: /welcome, router: { kind: AccountsUi.SignInPages, api: !ref accountApi, basePath: /api/account } }
+---
+kind: Session.Verifier
+metadata: { name: sessionVerifier }
+sessions: !ref sessions
+---
+kind: Http.FromCookie
+metadata: { name: fromSessionCookie }
+cookie: !ref sessionCookie
+scheme: Session
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { port: !cel "ports.http" }
+trustProxy: 1
+mounts:
+  - { path: /api/account, mount: !ref accountApi, authentication: { anonymous: allow } }
+  - path: /api/users
+    mount: !ref userApi
+    authentication: { verifiers: [{ verifier: !ref sessionVerifier, from: !ref fromSessionCookie }] }
+  - path: /api/roles
+    mount: !ref roleApi
+    authentication: { verifiers: [{ verifier: !ref sessionVerifier, from: !ref fromSessionCookie }] }
+  - { path: /, mount: !ref app, authentication: { anonymous: allow } }

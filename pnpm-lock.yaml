@@ -483,6 +483,57 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
+  modules/accounts-ui/nodejs:
+    devDependencies:
+      '@telorun/sdk':
+        specifier: workspace:*
+        version: link:../../../sdk/nodejs
+      '@types/node':
+        specifier: ^20.0.0
+        version: 20.19.43
+      esbuild:
+        specifier: ^0.25.12
+        version: 0.25.12
+      typescript:
+        specifier: ^5.0.0
+        version: 5.9.3
+
+  modules/accounts/nodejs:
+    devDependencies:
+      '@telorun/auth':
+        specifier: workspace:*
+        version: link:../../auth/nodejs
+      '@telorun/authz':
+        specifier: workspace:*
+        version: link:../../authz/nodejs
+      '@telorun/identity':
+        specifier: workspace:*
+        version: link:../../identity/nodejs
+      '@telorun/kv-store':
+        specifier: workspace:*
+        version: link:../../kv-store/nodejs
+      '@telorun/one-time':
+        specifier: workspace:*
+        version: link:../../one-time/nodejs
+      '@telorun/sdk':
+        specifier: workspace:*
+        version: link:../../../sdk/nodejs
+      '@types/node':
+        specifier: ^20.0.0
+        version: 20.19.43
+      esbuild:
+        specifier: ^0.25.12
+        version: 0.25.12
+      typescript:
+        specifier: ^5.0.0
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
+      yaml:
+        specifier: 2.8.3
+        version: 2.8.3
+
   modules/ai-chat/nodejs:
     devDependencies:
       '@telorun/ai-conversation':
@@ -1077,6 +1128,24 @@ importers:
         specifier: workspace:*
         version: link:../../authz-sql/nodejs
     devDependencies:
+      '@telorun/sdk':
+        specifier: workspace:*
+        version: link:../../../sdk/nodejs
+      '@types/node':
+        specifier: ^20.0.0
+        version: 20.19.43
+      esbuild:
+        specifier: ^0.25.12
+        version: 0.25.12
+      typescript:
+        specifier: ^5.0.0
+        version: 5.9.3
+
+  modules/authz-ui/nodejs:
+    devDependencies:
+      '@telorun/authz':
+        specifier: workspace:*
+        version: link:../../authz/nodejs
       '@telorun/sdk':
         specifier: workspace:*
         version: link:../../../sdk/nodejs

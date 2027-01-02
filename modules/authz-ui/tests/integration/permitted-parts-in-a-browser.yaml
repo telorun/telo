@@ -1,0 +1,196 @@
+# What each person is drawn on the role screens, in Google Chrome.
+kind: Telo.Application
+metadata:
+  name: AuthzUiPermittedPartsInABrowser
+  version: 1.0.0
+  description: A screen draws only what its viewer may do, and sends no request that would be refused.
+imports: { Pw: ../../../playwright-local, App: ../../../app, Assert: ../../../assert, HttpClient: ../../../http-client }
+targets: [!ref test]
+---
+kind: Pw.Host
+metadata: { name: browser }
+engine: chromium
+executable: chrome
+---
+kind: HttpClient.Request
+metadata: { name: asAda }
+---
+# Waits until a query drawn on the page holds its answer, where nothing visible says so.
+kind: Pw.Evaluate
+metadata: { name: answered }
+host: !ref browser
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - { kind: App.Instance, metadata: { name: desk }, source: ../__fixtures__/role-desk/telo.yaml, ports: { http: 0 } }
+  # The header the proxy in front of the application would add.
+  - { kind: Pw.Session, metadata: { name: ritaTab }, host: !ref browser, viewport: { width: 1280, height: 900 }, extraHeaders: { x-forwarded-user: rita } }
+  - { kind: Pw.Session, metadata: { name: annTab }, host: !ref browser, viewport: { width: 1280, height: 900 }, extraHeaders: { x-forwarded-user: ann } }
+  - { kind: Pw.Session, metadata: { name: malloryTab }, host: !ref browser, viewport: { width: 1280, height: 900 }, extraHeaders: { x-forwarded-user: mallory } }
+  # No proxy stands in front of this one, so its reads are refused.
+  - { kind: Pw.Session, metadata: { name: strangerTab }, host: !ref browser, viewport: { width: 1280, height: 900 } }
+targets: [!ref desk]
+steps:
+  - name: readerRole
+    invoke: !ref asAda
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles"
+      method: POST
+      headers: { x-forwarded-user: ada }
+      body: { name: reader, permissions: [roles.read] }
+  - name: giverRole
+    invoke: !ref asAda
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles"
+      method: POST
+      headers: { x-forwarded-user: ada }
+      body: { name: giver, permissions: [roles.assign] }
+  - name: ritaReads
+    invoke: !ref asAda
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles/-/assignments"
+      method: POST
+      headers: { x-forwarded-user: ada }
+      body: { subject: rita, role: reader }
+  - name: annGives
+    invoke: !ref asAda
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles/-/assignments"
+      method: POST
+      headers: { x-forwarded-user: ada }
+      body: { subject: ann, role: giver }
+  - name: bobReads
+    invoke: !ref asAda
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles/-/assignments"
+      method: POST
+      headers: { x-forwarded-user: ada }
+      body: { subject: bob, role: reader }
+  - name: ritaList
+    invoke: { kind: Pw.Navigate, host: !ref browser }
+    inputs: { session: !cel "resources.ritaTab.status.session", url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/roles" }
+  - name: ritaListShown
+    invoke: { kind: Pw.Hover, host: !ref browser }
+    inputs: { session: !cel "resources.ritaTab.status.session", target: 'text=role01 >> visible=true' }
+  - name: ritaListRead
+    invoke: { kind: Pw.TakeSnapshot, host: !ref browser }
+    inputs: { session: !cel "resources.ritaTab.status.session" }
+  - name: ritaRole
+    invoke: { kind: Pw.Navigate, host: !ref browser }
+    inputs: { session: !cel "resources.ritaTab.status.session", url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/roles/role01" }
+  - name: ritaRoleShown
+    invoke: { kind: Pw.Hover, host: !ref browser }
+    inputs: { session: !cel "resources.ritaTab.status.session", target: 'text=Description >> visible=true' }
+  - name: ritaRoleRead
+    invoke: { kind: Pw.TakeSnapshot, host: !ref browser }
+    inputs: { session: !cel "resources.ritaTab.status.session" }
+  - name: ritaPerson
+    invoke: { kind: Pw.Navigate, host: !ref browser }
+    inputs: { session: !cel "resources.ritaTab.status.session", url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/people/bob" }
+  - name: ritaPersonShown
+    invoke: { kind: Pw.Hover, host: !ref browser }
+    inputs: { session: !cel "resources.ritaTab.status.session", target: 'role=cell[name="reader"]' }
+  - name: ritaPersonRead
+    invoke: { kind: Pw.TakeSnapshot, host: !ref browser }
+    inputs: { session: !cel "resources.ritaTab.status.session" }
+  - name: ritaNew
+    invoke: { kind: Pw.Navigate, host: !ref browser }
+    inputs: { session: !cel "resources.ritaTab.status.session", url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/new-role" }
+  - name: ritaNewShown
+    invoke: { kind: Pw.Hover, host: !ref browser }
+    inputs: { session: !cel "resources.ritaTab.status.session", target: 'text=You do not have access to this. >> visible=true' }
+  - name: ritaNewRead
+    invoke: { kind: Pw.TakeSnapshot, host: !ref browser }
+    inputs: { session: !cel "resources.ritaTab.status.session" }
+  - name: annPerson
+    invoke: { kind: Pw.Navigate, host: !ref browser }
+    inputs: { session: !cel "resources.annTab.status.session", url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/people/bob" }
+  - name: annPersonShown
+    invoke: { kind: Pw.Hover, host: !ref browser }
+    inputs: { session: !cel "resources.annTab.status.session", target: 'role=button[name="Add role"]' }
+  - name: annPersonRead
+    invoke: { kind: Pw.TakeSnapshot, host: !ref browser }
+    inputs: { session: !cel "resources.annTab.status.session" }
+  - name: malloryList
+    invoke: { kind: Pw.Navigate, host: !ref browser }
+    inputs: { session: !cel "resources.malloryTab.status.session", url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/roles" }
+  - name: malloryListShown
+    invoke: { kind: Pw.Hover, host: !ref browser }
+    inputs: { session: !cel "resources.malloryTab.status.session", target: 'text=You do not have access to this. >> visible=true' }
+  - name: malloryListRead
+    invoke: { kind: Pw.TakeSnapshot, host: !ref browser }
+    inputs: { session: !cel "resources.malloryTab.status.session" }
+  - name: malloryPerson
+    invoke: { kind: Pw.Navigate, host: !ref browser }
+    inputs: { session: !cel "resources.malloryTab.status.session", url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/people/bob" }
+  - name: malloryPersonAnswered
+    invoke: !ref answered
+    inputs:
+      session: !cel "resources.malloryTab.status.session"
+      function: >-
+        async () => {
+          while (!document.querySelector('[data-telo-part=query][data-state=idle]'))
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+        }
+  - name: malloryPersonRead
+    invoke: { kind: Pw.TakeSnapshot, host: !ref browser }
+    inputs: { session: !cel "resources.malloryTab.status.session" }
+  - name: ritaRequests
+    invoke: { kind: Pw.ListNetworkRequests, host: !ref browser }
+    inputs: { session: !cel "resources.ritaTab.status.session", all: true, limit: 1000 }
+  - name: annRequests
+    invoke: { kind: Pw.ListNetworkRequests, host: !ref browser }
+    inputs: { session: !cel "resources.annTab.status.session", all: true, limit: 1000 }
+  - name: malloryRequests
+    invoke: { kind: Pw.ListNetworkRequests, host: !ref browser }
+    inputs: { session: !cel "resources.malloryTab.status.session", all: true, limit: 1000 }
+  # Last, since its read is the one expected to be refused.
+  - name: strangerList
+    invoke: { kind: Pw.Navigate, host: !ref browser }
+    inputs: { session: !cel "resources.strangerTab.status.session", url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/roles" }
+  - name: strangerListAnswered
+    invoke: !ref answered
+    inputs:
+      session: !cel "resources.strangerTab.status.session"
+      function: >-
+        async () => {
+          while (!document.querySelector('[data-telo-part=query][data-state=error]'))
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+        }
+  - name: strangerListRead
+    invoke: { kind: Pw.TakeSnapshot, host: !ref browser }
+    inputs: { session: !cel "resources.strangerTab.status.session" }
+  # A snapshot reads the accessibility tree, which hidden parts are no part of.
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        # Role list, one role, a person's roles, the new-role page: rows, then any button at all.
+        rita:
+          list: !cel "[steps.ritaListRead.result.snapshot.contains('role01'), steps.ritaListRead.result.snapshot.contains('- button')]"
+          role: !cel "[steps.ritaRoleRead.result.snapshot.contains('heading \"Role role01\"'), steps.ritaRoleRead.result.snapshot.contains('- button'), steps.ritaRoleRead.result.snapshot.contains('- textbox')]"
+          person: !cel "[steps.ritaPersonRead.result.snapshot.contains('cell \"reader\"'), steps.ritaPersonRead.result.snapshot.contains('- button')]"
+          new: !cel "[steps.ritaNewRead.result.snapshot.contains('You do not have access to this.'), steps.ritaNewRead.result.snapshot.contains('- button'), steps.ritaNewRead.result.snapshot.contains('- textbox')]"
+        # The form giving a role; no list, neither filled nor empty.
+        ann: !cel "[steps.annPersonRead.result.snapshot.contains('button \"Add role\"'), steps.annPersonRead.result.snapshot.contains('- table'), steps.annPersonRead.result.snapshot.contains('No roles yet.')]"
+        mallory:
+          list: !cel "[steps.malloryListRead.result.snapshot.contains('You do not have access to this.'), steps.malloryListRead.result.snapshot.contains('- table')]"
+          # Nothing of the screen at all.
+          person: !cel "['- heading', '- paragraph', '- table', '- button'].filter(part, steps.malloryPersonRead.result.snapshot.contains(part))"
+        # A permission read that fails shows why, and draws no part of the screen's own.
+        stranger: !cel "['Authentication is required to access this resource.', '- table', '- button', 'You do not have access to this.'].map(part, steps.strangerListRead.result.snapshot.contains(part))"
+        refused: !cel "(steps.ritaRequests.result.requests + steps.annRequests.result.requests + steps.malloryRequests.result.requests).filter(r, r.status != null && r.status >= 400).map(r, r.url)"
+        # Every request of each browser was listed.
+        listedAll: !cel "[steps.ritaRequests.result.next == null, steps.annRequests.result.next == null, steps.malloryRequests.result.next == null]"
+      expected:
+        rita:
+          list: [true, false]
+          role: [true, false, false]
+          person: [true, false]
+          new: [true, false, false]
+        ann: [true, false, false]
+        mallory: { list: [true, false], person: [] }
+        stranger: [true, false, false, false]
+        refused: []
+        listedAll: [true, true, true]

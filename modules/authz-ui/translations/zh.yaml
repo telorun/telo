@@ -1,0 +1,32 @@
+# authz-ui's texts in Chinese.
+kind: Telo.TextTranslations
+metadata: { name: chineseTranslations }
+lang: zh
+texts:
+  - { text: "Name", translation: "名称" }
+  - { text: "Description", translation: "说明" }
+  - { text: "Permissions", translation: "权限" }
+  - { text: "Editable", translation: "可编辑" }
+  - { text: "Issuer", translation: "签发者" }
+  - { text: "Person", translation: "用户" }
+  - { text: "Role", translation: "角色" }
+  - { text: "Roles", translation: "角色" }
+  - { text: "New role", translation: "新建角色" }
+  - { text: "Open the role", translation: "打开角色" }
+  - { text: "Add role", translation: "添加角色" }
+  - { text: "Remove", translation: "移除" }
+  - { text: "Delete role", translation: "删除角色" }
+  - { text: "A role is a named set of permissions. Open one to see what it allows. Roles that are not editable are fixed by the application.", translation: "角色是一组有名称的权限。打开某个角色可查看它允许的操作。不可编辑的角色由应用程序固定。" }
+  - { text: "Role {$role}", translation: "角色 {$role}" }
+  - { text: "Role created.", translation: "角色已创建。" }
+  - { text: "Role saved.", translation: "角色已保存。" }
+  - { text: "Role deleted.", translation: "角色已删除。" }
+  - { text: "No roles yet.", translation: "还没有角色。" }
+  - { text: "Delete this role? Everyone holding it loses what it allows.", translation: "要删除此角色吗？拥有它的所有人都会失去它允许的操作。" }
+  - { text: "The application fixes this role. It cannot be changed here.", translation: "此角色由应用程序固定，无法在此更改。" }
+  - { text: "This is not possible right now. Try again later.", translation: "目前无法执行此操作。请稍后再试。" }
+  - { text: "This role no longer exists.", translation: "此角色已不存在。" }
+  - { text: "This change grants or takes away permissions you do not hold.", translation: "此更改授予或撤销了您本人没有的权限。" }
+  - { text: "A role with this name already exists.", translation: "已存在同名角色。" }
+  - { text: "A permission chosen here no longer exists. Reload the page and try again.", translation: "此处选择的某项权限已不存在。请刷新页面后重试。" }
+  - { text: "You do not have access to this.", translation: "您无权访问此内容。" }

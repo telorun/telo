@@ -19,10 +19,10 @@ async function operations() {
     create: await createCreateRole(named("create", bounded), directCtx),
     get: await createGetRole(named("get", { store: w.roles }), directCtx),
     update: await createUpdateRole(named("update", bounded), directCtx),
-    remove: await createDeleteRole(named("remove", { store: w.roles }), directCtx),
+    remove: await createDeleteRole(named("remove", bounded), directCtx),
     list: await createListRoles(named("list", { store: w.roles }), directCtx),
     assign: await createAssign(named("assign", { store: w.assignments, policy: w.policy }), directCtx),
-    unassign: await createUnassign(named("unassign", { store: w.assignments }), directCtx),
+    unassign: await createUnassign(named("unassign", { store: w.assignments, policy: w.policy }), directCtx),
     listAssignments: await createListAssignments(named("listAssignments", { store: w.assignments }), directCtx),
   };
 }
@@ -35,16 +35,18 @@ describe("role operations", () => {
     expect(created.createdBy).toEqual(owner);
     await expect(ops.create.invoke({ name: "editor", permissions: [], by: owner })).rejects.toMatchObject({ code: "ERR_AUTHZ_ROLE_EXISTS" });
 
-    const narrowed = (await ops.update.invoke({ name: "editor", permissions: ["notes.read"], by: lead })) as any;
-    expect(narrowed).toMatchObject({ permissions: ["notes.read"], description: "Writes", updatedBy: lead, createdBy: owner });
-    expect(((await ops.update.invoke({ name: "editor", description: null, by: owner })) as any)).toMatchObject({
+    const narrowed = (await ops.update.invoke({ name: "editor", permissions: ["notes.read"], by: owner })) as any;
+    expect(narrowed).toMatchObject({ permissions: ["notes.read"], description: "Writes" });
+    expect(((await ops.update.invoke({ name: "editor", description: null, by: lead })) as any)).toMatchObject({
       permissions: ["notes.read"],
       description: null,
+      updatedBy: lead,
+      createdBy: owner,
     });
     await expect(ops.update.invoke({ name: "ghost", by: owner })).rejects.toMatchObject({ code: "ERR_AUTHZ_ROLE_NOT_FOUND" });
     await expect(ops.get.invoke({ name: "ghost" })).rejects.toMatchObject({ code: "ERR_AUTHZ_ROLE_NOT_FOUND" });
-    expect(await ops.remove.invoke({ name: "editor" })).toEqual({ deleted: true });
-    expect(await ops.remove.invoke({ name: "editor" })).toEqual({ deleted: false });
+    expect(await ops.remove.invoke({ name: "editor", by: owner })).toEqual({ deleted: true });
+    expect(await ops.remove.invoke({ name: "editor", by: owner })).toEqual({ deleted: false });
   });
 
   it("refuses an unknown permission first, then a grant beyond what the caller holds, and writes nothing", async () => {
@@ -97,10 +99,10 @@ describe("assignment operations", () => {
     expect(await ops.assign.invoke({ ...row, role: "reader", by: lead })).toEqual({ assigned: true });
     expect(await ops.assign.invoke({ ...row, role: "reader", by: lead })).toEqual({ assigned: false });
     expect(ops.assignments.rows[0]!.createdBy).toEqual(lead);
-    expect(await ops.unassign.invoke({ ...row, role: "reader" })).toEqual({ unassigned: true });
-    expect(await ops.unassign.invoke({ ...row, role: "reader" })).toEqual({ unassigned: false });
+    expect(await ops.unassign.invoke({ ...row, role: "reader", by: lead })).toEqual({ unassigned: true });
+    expect(await ops.unassign.invoke({ ...row, role: "reader", by: lead })).toEqual({ unassigned: false });
     // a declared assignment is the policy's, not the store's
-    expect(await ops.unassign.invoke({ issuer: null, subject: "root", role: "owner" })).toEqual({ unassigned: false });
+    expect(await ops.unassign.invoke({ issuer: null, subject: "root", role: "owner", by: owner })).toEqual({ unassigned: false });
   });
 
   it("lists assignments by a cursor bound to the filter, telling any issuer from the null one", async () => {
@@ -145,9 +147,12 @@ describe("the store guard and the policy twin", () => {
 
   it("refuses at creation a store its policy does not list", async () => {
     const w = await world();
-    const stranger = new MemoryAssignmentStore();
-    await expect(createAssign(named("assign", { store: stranger, policy: w.policy }), directCtx)).rejects.toMatchObject({
-      code: "ERR_AUTHZ_STORE_OUTSIDE_POLICY",
-    });
+    const outside = { code: "ERR_AUTHZ_STORE_OUTSIDE_POLICY" };
+    for (const create of [createAssign, createUnassign]) {
+      const stray = { store: new MemoryAssignmentStore(), policy: w.policy };
+      await expect(create(named("stray", stray), directCtx)).rejects.toMatchObject(outside);
+    }
+    const stray = { store: new MemoryRoleStore(w.catalog), policy: w.policy };
+    await expect(createDeleteRole(named("stray", stray), directCtx)).rejects.toMatchObject(outside);
   });
 });

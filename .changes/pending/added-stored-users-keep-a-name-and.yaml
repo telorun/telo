@@ -1,0 +1,17 @@
+units:
+  modules/identity-sql: Added
+  modules/identity-sqlite: Added
+  modules/identity-postgres: Added
+body: >-
+  Stored users keep a name and can be searched, and invited people can be kept in a
+  table of their own.
+
+
+  - Stored users keep a name and an address proof and can be searched, filtered, sorted
+  and counted
+
+  - An existing user table gains the columns at the next start and is filled at the
+  first search
+
+  - `InvitationTable` and `InvitationStore` keep one pending invitation per realm and
+  address, and lapsed rows are reclaimed

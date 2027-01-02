@@ -47,7 +47,7 @@ import Fastify, {
   type FastifyRequest,
   type FastifyServerOptions,
 } from "fastify";
-import type { IncomingMessage, ServerResponse } from "node:http";
+import { maxHeaderSize, type IncomingMessage, type ServerResponse } from "node:http";
 import type { Socket } from "node:net";
 import { Readable } from "node:stream";
 import { resolveHttpsOptions, type ServerTlsSettings } from "./tls-material.js";
@@ -396,6 +396,8 @@ class HttpServer implements ResourceInstance {
       // A target whose escapes do not decode matches no route; see `MalformedTargets`.
       rewriteUrl: (req) => this.malformedTargets.rewrite(req),
       routerOptions: {
+        // The router's default of 100 characters would refuse a parameter the request line holds.
+        maxParamLength: maxHeaderSize,
         constraints: {
           teloHost: this.hostConstraint() as never,
           teloMalformedTarget: this.malformedTargets.constraint() as never,

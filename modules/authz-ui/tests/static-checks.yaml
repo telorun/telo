@@ -1,0 +1,81 @@
+kind: Telo.Application
+metadata:
+  name: AuthzUiStaticChecks
+  version: 1.0.0
+  description: |
+    The screens check clean where each is placed on its own, beside another
+    issuer's callers too; a policy that declares no `roles.assign` and a role
+    store the policy never reads are refused by `telo check`.
+
+    This is the module's completeness proof: an application serving all fourteen
+    shipped languages of this module, of `ui` and of `http-server` gets no
+    MESSAGE_TRANSLATION_MISSING from `telo check`.
+
+    A screen's key is judged against the page placing the screen.
+imports: { Assert: ../../assert }
+targets: [!ref ownPages, !ref partnerDesk, !ref missingPermission, !ref storeOutsidePolicy, !ref allLanguages, !ref screenKeys, !ref screenKeysRefused, !ref roleStoreMissing, !ref roleStoreHandedChecks, !ref roleStoreHandedStarts]
+---
+kind: Assert.Manifest
+metadata: { name: ownPages }
+source: ./__fixtures__/static/own-pages.yaml
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: partnerDesk }
+source: ./__fixtures__/static/partner-desk.yaml
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: missingPermission }
+source: ./__fixtures__/static/missing-permission.yaml
+expect:
+  errors:
+    - { code: VALUE_UNKNOWN, message: "\"roles.assign\" is not one of roles.read, roles.manage." }
+---
+kind: Assert.Manifest
+metadata: { name: storeOutsidePolicy }
+source: ./__fixtures__/static/store-outside-policy.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "names a 'store' that is not one of the 'roles' of its 'policy'" }
+---
+kind: Assert.Manifest
+metadata: { name: allLanguages }
+source: ./__fixtures__/static/all-languages.yaml
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: screenKeys }
+source: ./__fixtures__/static/screen-keys.yaml
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: screenKeysRefused }
+source: ./__fixtures__/static/screen-keys-refused.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_FIELD, message: "'params.role' is not defined" }
+    - { code: SCHEMA_VIOLATION, message: "missing required property 'role'" }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "unknown identifier 'row'" }
+    - { code: CEL_UNKNOWN_FIELD, message: "'params.nope' is not defined" }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Ui.Query entry 'heldRoles' as 'url.queryParams.subject', which checks it as its own field — !cel: unknown identifier 'values'" }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "unknown identifier 'data'" }
+---
+kind: Assert.Manifest
+metadata: { name: roleStoreMissing }
+source: ./__fixtures__/static/role-store-missing.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "AuthzUi.RoleCreate needs `roles` on its `api`, which has none, so no route creates a role." }
+---
+# A library handed the `api` cannot know whether it has a role store, so the screen is judged
+# when it is created.
+kind: Assert.Manifest
+metadata: { name: roleStoreHandedChecks }
+source: ./__fixtures__/static/role-store-handed
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: roleStoreHandedStarts }
+source: ./__fixtures__/static/role-store-handed
+expect: { runFails: ERR_AUTHZ_UI_ROLE_STORE_MISSING }

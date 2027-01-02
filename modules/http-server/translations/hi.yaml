@@ -1,0 +1,12 @@
+# http-server's refusal texts in Hindi.
+kind: Telo.TextTranslations
+metadata: { name: hindiTranslations }
+lang: hi
+texts:
+  - { text: "The request body is larger than the {$maxBodyBytes} bytes this server accepts.", translation: "अनुरोध की बॉडी इस सर्वर द्वारा स्वीकार किए जाने वाले {$maxBodyBytes} बाइट से बड़ी है।" }
+  - { text: "This server does not serve the host {$host}.", translation: "यह सर्वर होस्ट {$host} को सेवा नहीं देता।" }
+  - { text: "Authentication is required to access this resource.", translation: "इस संसाधन तक पहुँचने के लिए प्रमाणीकरण आवश्यक है।" }
+  - { text: "Too many sign-in attempts. Try again in {$retryAfter} seconds.", translation: "साइन-इन के बहुत अधिक प्रयास हुए। {$retryAfter} सेकंड बाद फिर कोशिश करें।" }
+  - { text: "You are not allowed to perform this action.", translation: "आपको यह कार्रवाई करने की अनुमति नहीं है।" }
+  - { text: "This request came from another site and was refused.", translation: "यह अनुरोध किसी दूसरी साइट से आया था और अस्वीकार कर दिया गया।" }
+  - { text: "The access check could not be completed. Try again later.", translation: "एक्सेस जाँच पूरी नहीं हो सकी। बाद में फिर कोशिश करें।" }

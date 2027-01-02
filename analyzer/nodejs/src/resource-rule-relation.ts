@@ -338,14 +338,20 @@ function coReferrerGroups(door: RuleDoor, declarer: ResourceDefinition, ruleDef:
     judged.set(key, kind ?? null);
     return kind;
   };
+  // A view's copy of a declaration its consumer wrote inline is that declaration, which is in the set itself.
+  const isCopy = (m: ResourceManifest): boolean => {
+    const at = door.requests.writtenIn?.(m);
+    return at !== undefined && door.requests.forwardedFrom?.(at.manifest, at.path) !== undefined;
+  };
   return (rule, self, target, slot) => {
+    if (isCopy(self)) return [];
     const key = `${declaring}#${rule.code}\0${slot}\0${nodeIdFor(target)}`;
     let group = groups.get(key);
     if (!group) {
       const seen = new Set<ResourceManifest>();
       const found: CoReferrer[] = [];
       for (const referrer of door.requests.referrersOf(target)) {
-        if (referrer.path !== slot || seen.has(referrer.manifest)) continue;
+        if (referrer.path !== slot || seen.has(referrer.manifest) || isCopy(referrer.manifest)) continue;
         const kind = judgedAs(referrer.manifest, rule);
         if (kind === undefined) continue;
         seen.add(referrer.manifest);
@@ -419,7 +425,7 @@ function ruleDiagnostic(report: ResourceRuleDiagnostic): AnalysisDiagnostic {
       ...report.limit,
     },
   };
-  return report.path === undefined ? diagnostic : withQuotedPath(diagnostic, report.path);
+  return report.path === undefined ? diagnostic : withQuotedPath(diagnostic, report.quotes ?? report.path);
 }
 
 /** A rule report as a carrier holds it, reported at `owner`. */

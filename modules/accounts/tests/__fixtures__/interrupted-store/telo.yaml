@@ -1,0 +1,77 @@
+# A store in which something else happens just before a session's record is written.
+kind: Telo.Library
+metadata:
+  name: InterruptedStore
+  version: 1.0.0
+  description: Fixture stores and password hasher calling an operation once, before a first write, as if another caller had acted in between, and an operation run without being awaited.
+imports: { Crypto: ../../../../crypto, Identity: ../../../../identity, KvStore: ../../../../kv-store }
+exports: { kinds: [Store, Hasher, Users, Invitations, Detached] }
+---
+kind: Telo.Definition
+metadata: { name: Store, description: "Hands every call to another store, calling `interruption` once: before the first session record is written, or (`before: renewal`) at the `call`th renewal of an invitation's turn, whose claim it drops first." }
+extends: KvStore.Store
+controllers: [pkg:telo/local/js?path=./interrupted-store.mjs#Store]
+schema:
+  type: object
+  additionalProperties: false
+  required: [store, interruption]
+  properties:
+    store: { x-telo-ref: { kind: KvStore.Store, use: dependency } }
+    interruption: { x-telo-ref: { kind: Telo.Operation, use: call } }
+    before: { type: string, enum: [session, renewal], default: session }
+    call: { type: integer, minimum: 1, default: 1 }
+---
+kind: Telo.Definition
+metadata: { name: Hasher, description: "Hands every call to another hasher, calling `interruption` once before it first hashes `password`." }
+extends: Crypto.PasswordHash
+controllers: [pkg:telo/local/js?path=./interrupted-store.mjs#Hasher]
+schema:
+  type: object
+  additionalProperties: false
+  required: [hasher, password, interruption]
+  properties:
+    password: { type: string }
+    hasher: { x-telo-ref: { kind: Crypto.PasswordHash, use: call } }
+    interruption: { x-telo-ref: { kind: Telo.Operation, use: call } }
+---
+kind: Telo.Definition
+metadata: { name: Users, description: "Hands every call to another user store, calling `interruption` with the subject once, before the `call`th call of `method`." }
+extends: Identity.UserStore
+controllers: [pkg:telo/local/js?path=./interrupted-store.mjs#Users]
+schema:
+  type: object
+  additionalProperties: false
+  required: [users, interruption]
+  properties:
+    users: { x-telo-ref: { kind: Identity.UserStore, use: dependency } }
+    interruption: { x-telo-ref: { kind: Telo.Operation, use: call } }
+    method: { type: string, enum: [setPasswordHash, getUser], default: setPasswordHash }
+    call: { type: integer, minimum: 1, default: 1 }
+---
+kind: Telo.Definition
+metadata: { name: Invitations, description: "Hands every call to another invitation store, calling `interruption` once before the first delete (`before: save`, the first save), or failing the first `failedDeletes` of them, naming the address." }
+extends: Identity.InvitationStore
+controllers: [pkg:telo/local/js?path=./interrupted-store.mjs#Invitations]
+schema:
+  type: object
+  additionalProperties: false
+  required: [invitations]
+  properties:
+    invitations: { x-telo-ref: { kind: Identity.InvitationStore, use: dependency } }
+    interruption: { x-telo-ref: { kind: Telo.Operation, use: call } }
+    failedDeletes: { type: integer, minimum: 0, default: 0 }
+    before: { type: string, enum: [delete, save], default: delete }
+---
+kind: Telo.Definition
+metadata: { name: Detached, description: "Starts `operation` without awaiting it (`op: start`), and later answers what it did (`op: join`)." }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./interrupted-store.mjs#Detached]
+schema:
+  type: object
+  additionalProperties: false
+  required: [operation]
+  properties: { operation: { x-telo-ref: { kind: Telo.Operation, use: call } } }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [op], properties: { op: { type: string, enum: [start, join] } } }
+outputType: { kind: Telo.JsonSchema, schema: { type: object } }

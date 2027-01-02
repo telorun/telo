@@ -1,0 +1,11 @@
+kind: Telo.Application
+metadata: { name: IdentityStoreUnversioned, version: 1.0.0 }
+imports: { Identity: ../.., AcmeUsers: ./store-generations }
+targets: [{ name: listed, invoke: !ref listUsers }]
+---
+kind: AcmeUsers.Unversioned
+metadata: { name: users }
+---
+kind: Identity.ListUsers
+metadata: { name: listUsers }
+store: !ref users

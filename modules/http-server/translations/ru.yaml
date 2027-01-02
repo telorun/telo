@@ -1,0 +1,12 @@
+# http-server's refusal texts in Russian.
+kind: Telo.TextTranslations
+metadata: { name: russianTranslations }
+lang: ru
+texts:
+  - { text: "The request body is larger than the {$maxBodyBytes} bytes this server accepts.", translation: "Тело запроса превышает {$maxBodyBytes} байт, принимаемых этим сервером." }
+  - { text: "This server does not serve the host {$host}.", translation: "Этот сервер не обслуживает хост {$host}." }
+  - { text: "Authentication is required to access this resource.", translation: "Для доступа к этому ресурсу требуется аутентификация." }
+  - { text: "Too many sign-in attempts. Try again in {$retryAfter} seconds.", translation: "Слишком много попыток входа. Повторите попытку через {$retryAfter} с." }
+  - { text: "You are not allowed to perform this action.", translation: "У вас нет прав на это действие." }
+  - { text: "This request came from another site and was refused.", translation: "Этот запрос пришёл с другого сайта и был отклонён." }
+  - { text: "The access check could not be completed. Try again later.", translation: "Не удалось завершить проверку доступа. Повторите попытку позже." }

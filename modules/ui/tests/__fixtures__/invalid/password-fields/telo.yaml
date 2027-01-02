@@ -1,0 +1,28 @@
+kind: Telo.Application
+metadata: { name: UiInvalidPasswordFields, version: 1.0.0, description: "A password kept where it never goes, and autofill no browser knows." }
+imports: { Ui: ../../../.. }
+---
+kind: Telo.JsonSchema
+metadata: { name: Credentials }
+schema:
+  type: object
+  properties:
+    login: { type: string }
+    password: { type: string, format: password }
+---
+kind: Ui.Form
+metadata: { name: addressed }
+model: !ref Credentials
+parameters: { password: secret }
+---
+kind: Ui.Form
+metadata: { name: kept }
+model: !ref Credentials
+state: { key: signIn, address: true, fields: [password] }
+---
+kind: Ui.Form
+metadata: { name: unknownToken }
+model: !ref Credentials
+fields:
+  - { kind: Ui.InputField, property: login, autocomplete: user-name }
+  - password

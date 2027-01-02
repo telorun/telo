@@ -1,0 +1,32 @@
+# authz-ui's texts in Japanese.
+kind: Telo.TextTranslations
+metadata: { name: japaneseTranslations }
+lang: ja
+texts:
+  - { text: "Name", translation: "名前" }
+  - { text: "Description", translation: "説明" }
+  - { text: "Permissions", translation: "権限" }
+  - { text: "Editable", translation: "編集可能" }
+  - { text: "Issuer", translation: "発行者" }
+  - { text: "Person", translation: "ユーザー" }
+  - { text: "Role", translation: "ロール" }
+  - { text: "Roles", translation: "ロール" }
+  - { text: "New role", translation: "新しいロール" }
+  - { text: "Open the role", translation: "ロールを開く" }
+  - { text: "Add role", translation: "ロールを追加" }
+  - { text: "Remove", translation: "外す" }
+  - { text: "Delete role", translation: "ロールを削除" }
+  - { text: "A role is a named set of permissions. Open one to see what it allows. Roles that are not editable are fixed by the application.", translation: "ロールは名前の付いた権限のまとまりです。開くと許可される内容を確認できます。編集できないロールはアプリケーションで固定されています。" }
+  - { text: "Role {$role}", translation: "ロール {$role}" }
+  - { text: "Role created.", translation: "ロールを作成しました。" }
+  - { text: "Role saved.", translation: "ロールを保存しました。" }
+  - { text: "Role deleted.", translation: "ロールを削除しました。" }
+  - { text: "No roles yet.", translation: "ロールはまだありません。" }
+  - { text: "Delete this role? Everyone holding it loses what it allows.", translation: "このロールを削除しますか？このロールを持つ全員が、許可されていた操作を失います。" }
+  - { text: "The application fixes this role. It cannot be changed here.", translation: "このロールはアプリケーションで固定されています。ここでは変更できません。" }
+  - { text: "This is not possible right now. Try again later.", translation: "現在この操作はできません。後でもう一度お試しください。" }
+  - { text: "This role no longer exists.", translation: "このロールはもう存在しません。" }
+  - { text: "This change grants or takes away permissions you do not hold.", translation: "この変更は、あなたが持っていない権限を付与または削除します。" }
+  - { text: "A role with this name already exists.", translation: "同じ名前のロールがすでに存在します。" }
+  - { text: "A permission chosen here no longer exists. Reload the page and try again.", translation: "ここで選んだ権限はもう存在しません。ページを再読み込みして、もう一度お試しください。" }
+  - { text: "You do not have access to this.", translation: "これにアクセスする権限がありません。" }

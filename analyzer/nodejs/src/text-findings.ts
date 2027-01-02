@@ -16,7 +16,8 @@
  * once per class of each of its units (`lifted-body-findings.ts`), keeping
  * what that unit holds: a finding in it is the body's, held over the
  * definition's own dimensions, and what it shows counts where some value the
- * definition can be given makes it.
+ * definition can be given makes it — toward `MESSAGE_TEXT_UNUSED`, wherever the
+ * definition is. A dependency's documents are read as written, every branch.
  *
  * Coverage reads those over the application: `MESSAGE_TEXT_UNUSED` holds where
  * its catalog does and no module of the catalog's closure shows the entry;
@@ -131,6 +132,9 @@ interface Held<T> {
   readonly value: T;
   readonly held: Condition;
   readonly rank: Rank;
+  /** Of a text a lifted body's unit shows: where its catalog entry counts as
+   *  used, whatever decides the branch holding it. */
+  readonly used?: Condition;
   /** A lifted body's finding: the definition, and the branch no value takes
    *  it was found in. */
   readonly body?: { readonly definition: ResourceManifest; readonly dead?: { readonly sentinel: object; readonly branch: string } };
@@ -545,13 +549,31 @@ export function textFindings(inputs: TextFindingsInputs): PassTable {
     const at = position.get(declaration)!;
     const definition = declaration.manifest;
     const unitOfWritten = (path: string): TemplateBodyUnit | "rest" => unitAt(units, path) ?? "rest";
-    const unitOfEntry = (entry: number): TemplateBodyUnit | "rest" =>
-      unitOfWritten(template.variant.expansion.relocate(pathText(["resources", entry])));
+    const entries = (reading.part!.manifests[0] as { resources?: readonly { metadata?: { xTeloOrigin?: unknown } }[] }).resources;
+    const entryUnits = new Map<number, TemplateBodyUnit | "rest">();
+    const unitOfEntry = (entry: number): TemplateBodyUnit | "rest" => {
+      let unit = entryUnits.get(entry);
+      if (!unit) {
+        let path = pathText(["resources", entry]);
+        // An entry extraction drew out of another is the unit's writing it.
+        if (entries?.[entry]?.metadata?.xTeloOrigin !== undefined) {
+          const meta = definition.metadata as { name?: unknown; source?: unknown } | undefined;
+          const data = { resource: { kind: definition.kind, name: meta?.name }, filePath: meta?.source, path };
+          const [placed] = placedInPart(reading.part!, [{ severity: DiagnosticSeverity.Hint, code: "", source: "", message: "", data }], template);
+          path = (placed!.data as { path: string }).path;
+        } else path = template.variant.expansion.relocate(path);
+        entryUnits.set(entry, (unit = unitOfWritten(path)));
+      }
+      return unit;
+    };
+    const unitOfPlace = (at: Keys): TemplateBodyUnit | "rest" =>
+      at[0] === "resources" && typeof at[1] === "number" ? unitOfEntry(at[1]) : unitOfWritten(template.variant.expansion.relocate(pathText(at)));
     const unitOfWriting = (writing: number): TemplateBodyUnit | "rest" => {
       const entry = bodyEntryOfWriting(writing);
       return entry === undefined ? "rest" : unitOfEntry(entry);
     };
     const shownHeld = keeps === "rest" ? reading.held : space.existsDefinitions(reading.held);
+    const used = keeps === "rest" ? {} : { used: space.and(declaration.condition, universe) };
     for (const { manifest, index, texts } of reading.read) {
       const rankOf = (writing: readonly [number, number], seq: number): Rank =>
         index === 0 ? [view, 0, at, writing[0], writing[1], -1, seq] : [view, 1, at, -1, index, writing[0], writing[1], seq];
@@ -572,6 +594,7 @@ export function textFindings(inputs: TextFindingsInputs): PassTable {
       }
       if (!texts) continue;
       const mine = (writing: number) => (own ? unitOfWriting(writing) : "rest") === keeps;
+      const mineAt = (at: Keys) => (own ? unitOfPlace(at) : "rest") === keeps;
       texts.findings.forEach((f, seq) => {
         const raw = f.diagnostic;
         const [placed] = keeps === "rest" ? [raw] : placedInPart(reading.part!, [raw], template);
@@ -591,8 +614,8 @@ export function textFindings(inputs: TextFindingsInputs): PassTable {
         });
       });
       if (dead) continue;
-      texts.shown.forEach((t, seq) => mine(t.order[0]) && into.shown.push({ value: t, held: shownHeld, rank: [0, 0, ...rankOf(t.order, seq)] }));
-      texts.called.forEach((t, seq) => mine(t.order[0]) && into.shown.push({ value: t, held: shownHeld, rank: [1, 0, ...rankOf(t.order, seq)] }));
+      texts.shown.forEach((t, seq) => mine(t.order[0]) && into.shown.push({ value: t, held: shownHeld, ...used, rank: [0, 0, ...rankOf(t.order, seq)] }));
+      texts.called.forEach((t, seq) => mineAt(t.at) && into.shown.push({ value: t, held: shownHeld, ...used, rank: [1, 0, ...rankOf(t.order, seq)] }));
       texts.catalogs.forEach((c, seq) => {
         if (!mine(c.order[0])) return;
         readIn.set(c, reading);
@@ -605,7 +628,7 @@ export function textFindings(inputs: TextFindingsInputs): PassTable {
   const fixedTexts: VariantTexts = { findings: [], shown: [], catalogs: [], kinds: [], listed: [] };
   libraries.forEach((library, at) => {
     library.manifests.forEach((manifest, index) => {
-      const texts = reader(manifest, library.module, false);
+      const texts = reader(manifest, library.module, false, true);
       texts.shown.forEach((s, seq) => fixedTexts.shown.push({ value: s, held: TRUE, rank: [0, 1, at, index, ...s.order, seq] }));
       texts.called.forEach((s, seq) => fixedTexts.shown.push({ value: s, held: TRUE, rank: [1, 1, at, index, ...s.order, seq] }));
       const kinds = new KindWalk();
@@ -760,12 +783,12 @@ export function textFindings(inputs: TextFindingsInputs): PassTable {
       }
     }
     // MESSAGE_TEXT_UNUSED: where its catalog holds and no module of the
-    // catalog's closure shows the entry.
+    // catalog's closure shows the entry, in any branch of a template's body.
     const shownBy = new Map<string, Map<string, Condition>>();
     for (const s of texts.shown) {
       let byModule = shownBy.get(s.value.key);
       if (!byModule) shownBy.set(s.value.key, (byModule = new Map()));
-      byModule.set(s.value.module, space.or(byModule.get(s.value.module) ?? FALSE, s.held));
+      byModule.set(s.value.module, space.or(byModule.get(s.value.module) ?? FALSE, s.used ?? s.held));
     }
     const builtin = builtinShownTexts();
     for (const c of sorted(texts.catalogs)) {

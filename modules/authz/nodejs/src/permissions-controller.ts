@@ -1,8 +1,8 @@
-import type { ResourceInstance } from "@telorun/sdk";
-import type { PermissionCatalog } from "./permission-catalog.js";
+import type { ResourceInstance, TextRecord } from "@telorun/sdk";
+import type { DeclaredPermission, PermissionCatalog } from "./permission-catalog.js";
 
 interface PermissionsResource {
-  permissions: Record<string, { description?: unknown }>;
+  permissions: Record<string, { description?: TextRecord }>;
 }
 
 /** Authz.Permissions — the closed permission vocabulary, published as its reading `permissions`. */
@@ -11,6 +11,10 @@ class Permissions implements ResourceInstance, PermissionCatalog {
 
   permissionNames(): readonly string[] {
     return Object.keys(this.permissions);
+  }
+
+  declaredPermissions(): readonly DeclaredPermission[] {
+    return Object.entries(this.permissions).map(([name, permission]) => ({ name, description: permission.description ?? null }));
   }
 
   snapshot(): Record<string, unknown> {

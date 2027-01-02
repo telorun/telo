@@ -1,0 +1,32 @@
+# authz-ui's texts in Korean.
+kind: Telo.TextTranslations
+metadata: { name: koreanTranslations }
+lang: ko
+texts:
+  - { text: "Name", translation: "이름" }
+  - { text: "Description", translation: "설명" }
+  - { text: "Permissions", translation: "권한" }
+  - { text: "Editable", translation: "편집 가능" }
+  - { text: "Issuer", translation: "발급자" }
+  - { text: "Person", translation: "사용자" }
+  - { text: "Role", translation: "역할" }
+  - { text: "Roles", translation: "역할" }
+  - { text: "New role", translation: "새 역할" }
+  - { text: "Open the role", translation: "역할 열기" }
+  - { text: "Add role", translation: "역할 추가" }
+  - { text: "Remove", translation: "제거" }
+  - { text: "Delete role", translation: "역할 삭제" }
+  - { text: "A role is a named set of permissions. Open one to see what it allows. Roles that are not editable are fixed by the application.", translation: "역할은 이름이 있는 권한 묶음입니다. 역할을 열면 무엇이 허용되는지 볼 수 있습니다. 편집할 수 없는 역할은 애플리케이션에서 고정한 것입니다." }
+  - { text: "Role {$role}", translation: "역할 {$role}" }
+  - { text: "Role created.", translation: "역할을 만들었습니다." }
+  - { text: "Role saved.", translation: "역할을 저장했습니다." }
+  - { text: "Role deleted.", translation: "역할을 삭제했습니다." }
+  - { text: "No roles yet.", translation: "아직 역할이 없습니다." }
+  - { text: "Delete this role? Everyone holding it loses what it allows.", translation: "이 역할을 삭제할까요? 이 역할을 가진 모든 사람이 허용된 작업을 잃습니다." }
+  - { text: "The application fixes this role. It cannot be changed here.", translation: "이 역할은 애플리케이션에서 고정합니다. 여기서는 바꿀 수 없습니다." }
+  - { text: "This is not possible right now. Try again later.", translation: "지금은 할 수 없습니다. 나중에 다시 시도하세요." }
+  - { text: "This role no longer exists.", translation: "이 역할은 더 이상 없습니다." }
+  - { text: "This change grants or takes away permissions you do not hold.", translation: "이 변경은 본인에게 없는 권한을 부여하거나 회수합니다." }
+  - { text: "A role with this name already exists.", translation: "같은 이름의 역할이 이미 있습니다." }
+  - { text: "A permission chosen here no longer exists. Reload the page and try again.", translation: "여기서 선택한 권한이 더 이상 없습니다. 페이지를 새로 고치고 다시 시도하세요." }
+  - { text: "You do not have access to this.", translation: "여기에 액세스할 권한이 없습니다." }

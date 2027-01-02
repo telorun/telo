@@ -1,0 +1,12 @@
+# http-server's refusal texts in Turkish.
+kind: Telo.TextTranslations
+metadata: { name: turkishTranslations }
+lang: tr
+texts:
+  - { text: "The request body is larger than the {$maxBodyBytes} bytes this server accepts.", translation: "İstek gövdesi, bu sunucunun kabul ettiği {$maxBodyBytes} baytı aşıyor." }
+  - { text: "This server does not serve the host {$host}.", translation: "Bu sunucu {$host} ana bilgisayarına hizmet vermiyor." }
+  - { text: "Authentication is required to access this resource.", translation: "Bu kaynağa erişmek için kimlik doğrulaması gerekir." }
+  - { text: "Too many sign-in attempts. Try again in {$retryAfter} seconds.", translation: "Çok fazla oturum açma denemesi. {$retryAfter} saniye sonra yeniden deneyin." }
+  - { text: "You are not allowed to perform this action.", translation: "Bu işlemi yapma izniniz yok." }
+  - { text: "This request came from another site and was refused.", translation: "Bu istek başka bir siteden geldi ve reddedildi." }
+  - { text: "The access check could not be completed. Try again later.", translation: "Erişim denetimi tamamlanamadı. Daha sonra yeniden deneyin." }

@@ -14,14 +14,15 @@
  * Browser-safe.
  */
 import { caseKeyValue, celTypeOfValue } from "./choice-reading.js";
+import type { Holding } from "./conditioned-expansion.js";
 import { FALSE, type Condition, type ConditionSpace, type DefinitionDimension } from "./presence-condition.js";
 import { OTHER_VALUE } from "./template-definition-check.js";
 
 /** One value an expression takes over a consumer, and where: `open` where it
  *  is computed, undecided or does not evaluate. */
 export type BindingOutcome =
-  | { readonly value: unknown; readonly condition: Condition }
-  | { readonly open: true; readonly condition: Condition };
+  | { readonly value: unknown; readonly condition: Condition; readonly path: Holding["path"] }
+  | { readonly open: true; readonly condition: Condition; readonly path: Holding["path"] };
 
 /** What a view's consumer gives an expression its body's choices read. */
 export interface ViewBinding {

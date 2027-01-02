@@ -1,0 +1,46 @@
+# Eight days later: the invitation is listed as expired and its link is dead, until it is sent again.
+kind: Telo.Application
+metadata: { name: InvitationExpired, version: 1.0.0 }
+variables:
+  file: { env: INVITATIONS_FILE, type: string, x-telo-type: { name: Telo.HostPath, entry: file } }
+imports:
+  Accounts: ../../..
+  Identity: ../../../../identity
+  Kept: { source: ./kept, variables: { file: !cel "variables.file" }, resources: { users: !ref Wired.users, mailbox: !ref Wired.mailbox } }
+  Wired: ../accounts
+  Sql: ../../../../sql
+  Assert: ../../../../assert
+targets: [!ref Kept.schema, !ref expires]
+---
+kind: Accounts.ListInvitations
+metadata: { name: list }
+realm: !ref Kept.realm
+---
+kind: Accounts.AcceptInvitation
+metadata: { name: accept }
+realm: !ref Kept.realm
+---
+kind: Telo.Sequence
+metadata: { name: expires }
+steps:
+  - { name: carried, invoke: { kind: Sql.Query, connection: !ref Kept.db }, inputs: { sql: !sql "SELECT token, invitation FROM mailed WHERE email = 'noa@acme.example'" } }
+  - { name: pending, invoke: !ref list, inputs: { sort: { by: email } } }
+  - { name: onlyExpired, invoke: !ref list, inputs: { expired: true } }
+  - { name: dead, invoke: !ref accept, inputs: { token: !cel "steps.carried.result.rows[0].token", password: a long password } }
+  - { name: nobody, invoke: { kind: Identity.ListUsers, store: !ref Wired.users }, inputs: {} }
+  - { name: again, invoke: { kind: Accounts.SendInvitation, realm: !ref Kept.realm }, inputs: { email: noa@acme.example, by: { issuer: null, subject: ada } } }
+  - { name: mail, invoke: !ref Wired.mailed, inputs: { to: noa@acme.example } }
+  - { name: accepted, invoke: !ref accept, inputs: { token: !cel "steps.mail.result.token", password: a long password } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        pending: !cel "steps.pending.result.invitations.map(i, [i.email, i.expired])"
+        onlyExpired: !cel "steps.onlyExpired.result.total"
+        dead: [!cel "steps.dead.result", !cel "steps.nobody.result.total"]
+        again: [!cel "steps.again.result.id == steps.carried.result.rows[0].invitation", !cel "steps.again.result.expired", !cel "steps.again.result.createdAt < steps.again.result.sentAt", !cel "steps.accepted.result.signedIn"]
+      expected:
+        pending: [[noa@acme.example, true], [old@acme.example, true]]
+        onlyExpired: 2
+        dead: [{ signedIn: false, reason: linkInvalid }, 0]
+        again: [true, false, true, true]

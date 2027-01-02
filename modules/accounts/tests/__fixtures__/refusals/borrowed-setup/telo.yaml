@@ -1,0 +1,9 @@
+kind: Telo.Library
+metadata: { name: BorrowedSetup, version: 1.0.0, description: Fixture first administrator of whichever realm the importer hands in. }
+imports: { Accounts: ../../../.. }
+resources: { realm: { kind: Accounts.Realm, description: The accounts to administer. } }
+exports: { resources: [firstAdministrator] }
+---
+kind: Accounts.CreateFirstAdministrator
+metadata: { name: firstAdministrator }
+realm: !ref realm

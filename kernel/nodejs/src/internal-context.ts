@@ -35,6 +35,9 @@ export interface LibraryAnalysisHost {
   libraries: Map<string, LibraryEntry>;
   /** What each library instance whose choices its inputs decided runs, by module. */
   libraryInstances: Map<string, LibraryInstanceDocuments[]>;
+  /** Record what the inputs of the library instance `context` holds settled
+   *  to, and its needs are bound to. */
+  settleInstance(module: string, context: ModuleContext, needs: Readonly<Record<string, unknown>>): void;
   /** An import target as the loader read it — what the import's identity is
    *  judged on — with its expressions adopted like any loaded module's. */
   loadModule(url: string, options?: LoadOptions): Promise<LoadedModule>;

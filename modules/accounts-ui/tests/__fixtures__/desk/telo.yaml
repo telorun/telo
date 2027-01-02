@@ -1,0 +1,311 @@
+# Two sets of accounts held in memory and their APIs: `desk` with every block, `workshop`
+# with usernames and neither mail nor setup, `bare` with no optional block, `claim` whose first-run screen asks for
+# no token and `declared` which opens none. Each API is exported for a test's own server.
+kind: Telo.Library
+metadata:
+  name: TestDesk
+  version: 1.0.0
+  description: Fixture accounts, their APIs and what a test reads them back through.
+imports:
+  Accounts: ../../../../accounts
+  AccountsUi: ../../..
+  Authz: ../../../../authz
+  AuthzSqlite: ../../../../authz-sqlite
+  AuthzUi: ../../../../authz-ui
+  CacheMemory: ../../../../cache-memory
+  Crypto: ../../../../crypto
+  Http: ../../../../http-server
+  HttpDispatch: ../../../../http-dispatch
+  Identity: ../../../../identity
+  IdentitySqlite: ../../../../identity-sqlite
+  KvStoreMemory: ../../../../kv-store-memory
+  Mail: ../../../../mail
+  RateLimit: ../../../../rate-limit
+  Session: ../../../../session
+  Transports: ../../../../accounts/tests/__fixtures__/transports
+  SQLite: ../../../../sqlite
+exports:
+  resources: [schema, cookie, sessions, accountApi, boundedApi, userApi, workshopApi, workshopUserApi, bareApi, downApi, downUserApi, claimApi, declaredApi, strictApi, verifier, fromCookie, mailed, roleApi, unsentApi]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: AuthzSqlite.AssignmentTable
+metadata: { name: assignmentTable }
+table: role_assignments
+---
+kind: AuthzSqlite.AssignmentTable
+metadata: { name: claimTable }
+table: claim_assignments
+---
+kind: SQLite.Schema
+metadata: { name: schema }
+connection: !ref db
+tables: [!ref assignmentTable, !ref claimTable]
+---
+# Its schema is no target, so the table is never created and every statement on it fails.
+kind: IdentitySqlite.UserTable
+metadata: { name: absentTable }
+table: absent_users
+---
+kind: SQLite.Schema
+metadata: { name: absentSchema }
+connection: !ref db
+tables: [!ref absentTable]
+---
+kind: Identity.MemoryUserStore
+metadata: { name: users }
+---
+kind: Identity.MemoryUserStore
+metadata: { name: workshopUsers }
+---
+kind: KvStoreMemory.Store
+metadata: { name: records }
+---
+kind: CacheMemory.Store
+metadata: { name: counters }
+---
+kind: Session.Sessions
+metadata: { name: sessions }
+store: !ref records
+name: web
+idleTimeout: 30m
+absoluteLifetime: 12h
+persistent: { idleTimeout: 14d, absoluteLifetime: 60d }
+---
+kind: Session.Sessions
+metadata: { name: workshopSessions }
+store: !ref records
+name: workshop
+idleTimeout: 30m
+absoluteLifetime: 12h
+---
+kind: Crypto.PasswordHash
+metadata: { name: hasher }
+algorithm: bcrypt
+parameters: { bcrypt: { cost: 4 } }
+---
+kind: RateLimit.Budget
+metadata: { name: perIdentifier }
+store: !ref counters
+limit: 5
+window: 15m
+---
+kind: Mail.Capture
+metadata: { name: mailbox }
+---
+kind: Authz.Permissions
+metadata: { name: permissions }
+permissions: { users.read: {}, users.manage: {}, roles.read: {}, roles.manage: {}, roles.assign: {} }
+---
+kind: AuthzSqlite.AssignmentStore
+metadata: { name: assignments }
+connection: !ref db
+schema: !ref schema
+table: !ref assignmentTable
+---
+kind: Authz.RbacPolicy
+metadata: { name: policy }
+permissions: !ref permissions
+roles:
+  - kind: Authz.DeclaredRoles
+    roles:
+      administrator: { permissions: [users.read, users.manage, roles.read, roles.manage, roles.assign] }
+      support: { permissions: [users.read, users.manage] }
+      viewer: { permissions: [users.read] }
+assignments: [!ref assignments]
+---
+kind: Accounts.Realm
+metadata: { name: realm }
+name: desk
+users: !ref users
+sessions: !ref sessions
+store: !ref records
+passwords: { hasher: !ref hasher, budget: !ref perIdentifier, minLength: 12 }
+email:
+  transport: !ref mailbox
+  linkBaseUrl: "https://desk.example/sign-in"
+  invitations: { store: { kind: Identity.MemoryInvitationStore } }
+signUp: { admit: !cel "email == null || !email.endsWith('@blocked.example')" }
+administration:
+  policy: !ref policy
+  setup: { role: administrator, firstRun: { token: setup-token-0123456789 } }
+---
+kind: Accounts.Realm
+metadata: { name: workshop }
+name: workshop
+users: !ref workshopUsers
+sessions: !ref workshopSessions
+store: !ref records
+passwords: { hasher: !ref hasher, budget: !ref perIdentifier }
+signUp: {}
+administration: { policy: !ref policy }
+---
+# No mail, no sign-up and no administration.
+kind: Accounts.Realm
+metadata: { name: bare }
+name: bare
+users: !ref workshopUsers
+sessions: !ref workshopSessions
+store: !ref records
+passwords: { hasher: !ref hasher, budget: !ref perIdentifier }
+---
+# The same accounts over a user table that does not exist.
+kind: Accounts.Realm
+metadata: { name: downRealm }
+name: down
+users: { kind: IdentitySqlite.UserStore, connection: !ref db, schema: !ref absentSchema, table: !ref absentTable }
+sessions: !ref sessions
+store: !ref records
+passwords: { hasher: !ref hasher, budget: !ref perIdentifier }
+administration: { policy: !ref policy }
+---
+# Nobody holds a role of this policy until somebody claims it.
+kind: Authz.RbacPolicy
+metadata: { name: claimPolicy }
+permissions: !ref permissions
+roles: [{ kind: Authz.DeclaredRoles, roles: { administrator: { permissions: [users.manage] } } }]
+assignments: [{ kind: AuthzSqlite.AssignmentStore, connection: !ref db, schema: !ref schema, table: !ref claimTable }]
+---
+kind: Accounts.Realm
+metadata: { name: claim }
+name: claim
+users: { kind: Identity.MemoryUserStore }
+sessions: !ref workshopSessions
+store: !ref records
+passwords: { hasher: !ref hasher, budget: !ref perIdentifier }
+administration: { policy: !ref claimPolicy, setup: { role: administrator, firstRun: {} } }
+---
+kind: Accounts.Realm
+metadata: { name: declared }
+name: declared
+users: !ref workshopUsers
+sessions: !ref workshopSessions
+store: !ref records
+passwords: { hasher: !ref hasher, budget: !ref perIdentifier }
+administration: { policy: !ref claimPolicy, setup: { role: administrator } }
+---
+# Usernames, and a password policy of its own.
+kind: Accounts.Realm
+metadata: { name: strict }
+name: strict
+users: !ref workshopUsers
+sessions: !ref workshopSessions
+store: !ref records
+passwords: { hasher: !ref hasher, budget: !ref perIdentifier, minLength: 8, requiredCharacters: [letter, digit] }
+signUp: {}
+---
+kind: HttpDispatch.HostCookie
+metadata: { name: cookie }
+name: session
+---
+kind: AccountsUi.AccountApi
+metadata: { name: accountApi }
+realm: !ref realm
+cookie: !ref cookie
+returnTo: /home
+---
+kind: AccountsUi.AccountApi
+metadata: { name: boundedApi }
+realm: !ref realm
+cookie: !ref cookie
+budget: { kind: RateLimit.Budget, store: !ref counters, limit: 30, window: 10m }
+---
+kind: AccountsUi.UserAdminApi
+metadata: { name: userApi }
+realm: !ref realm
+---
+kind: AccountsUi.AccountApi
+metadata: { name: workshopApi }
+realm: !ref workshop
+cookie: !ref cookie
+---
+kind: AccountsUi.UserAdminApi
+metadata: { name: workshopUserApi }
+realm: !ref workshop
+---
+kind: AccountsUi.AccountApi
+metadata: { name: bareApi }
+realm: !ref bare
+cookie: !ref cookie
+---
+kind: AccountsUi.AccountApi
+metadata: { name: downApi }
+realm: !ref downRealm
+cookie: !ref cookie
+---
+kind: AccountsUi.UserAdminApi
+metadata: { name: downUserApi }
+realm: !ref downRealm
+---
+kind: AccountsUi.AccountApi
+metadata: { name: claimApi }
+realm: !ref claim
+cookie: !ref cookie
+---
+kind: AccountsUi.AccountApi
+metadata: { name: declaredApi }
+realm: !ref declared
+cookie: !ref cookie
+---
+kind: AccountsUi.AccountApi
+metadata: { name: strictApi }
+realm: !ref strict
+cookie: !ref cookie
+---
+kind: AuthzUi.Api
+metadata: { name: roleApi }
+policy: !ref policy
+assignments: !ref assignments
+---
+# The same accounts behind a transport that refuses every mail.
+kind: Accounts.Realm
+metadata: { name: unsentRealm }
+name: unsent
+users: !ref users
+sessions: !ref sessions
+store: !ref records
+passwords: { hasher: !ref hasher, budget: !ref perIdentifier }
+email:
+  transport: { kind: Transports.Refusing }
+  linkBaseUrl: "https://desk.example/sign-in"
+  invitations: { store: { kind: Identity.MemoryInvitationStore } }
+administration: { policy: !ref policy }
+---
+kind: AccountsUi.UserAdminApi
+metadata: { name: unsentApi }
+realm: !ref unsentRealm
+---
+kind: Session.Verifier
+metadata: { name: verifier }
+sessions: !ref sessions
+
+---
+kind: Http.FromCookie
+metadata: { name: fromCookie }
+cookie: !ref cookie
+scheme: Session
+---
+# The newest mail to an address once it holds at least `count`, and the secret its link ends with.
+kind: Telo.Sequence
+metadata: { name: mailed }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [to, count]
+    properties: { to: { type: string }, count: { type: integer } }
+steps:
+  - name: read
+    invoke: { kind: Mail.CaptureRead, capture: !ref mailbox }
+    inputs: { to: !cel "inputs.to" }
+  - name: awaited
+    if: !cel "size(steps.read.result.messages) < inputs.count"
+    then:
+      - name: notYet
+        throw: { code: MAIL_NOT_YET, message: !interpolate "${{ size(steps.read.result.messages) }} of ${{ inputs.count }} mails arrived" }
+outputs:
+  text: !cel "steps.read.result.messages[size(steps.read.result.messages) - 1].?text.orValue('')"
+  token: !cel "regexExtract(steps.read.result.messages[size(steps.read.result.messages) - 1].?text.orValue(''), '[A-Za-z0-9_-]{43}')"

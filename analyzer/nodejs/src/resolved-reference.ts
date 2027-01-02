@@ -32,6 +32,9 @@ export interface ResolvedReference {
   alias?: string;
   indexes: RefIndex[];
   bound?: ReferenceBinding;
+  /** The module that wrote a bound reference, where its reader stands in
+   *  another: a template body's, held by a view in its consumer's. */
+  writtenIn?: string;
 }
 
 /**
@@ -133,11 +136,11 @@ export function isLegacyReferenceForm(
 }
 
 /** A legacy `{ kind, name }` object marked as the resolved reference it means,
- *  every other key it holds kept but a binding, which only resolution writes. */
+ *  every other key it holds kept but what only resolution writes. */
 export function asResolvedReference(
   value: Record<string, unknown> & { kind: string; name: string },
 ): ResolvedReference {
-  const kept = Object.fromEntries(Object.entries(value).filter(([key]) => key !== "bound"));
+  const kept = Object.fromEntries(Object.entries(value).filter(([key]) => key !== "bound" && key !== "writtenIn"));
   return { [RESOLVED_REFERENCE_MARKER]: true, ...kept, indexes: [] } as unknown as ResolvedReference;
 }
 

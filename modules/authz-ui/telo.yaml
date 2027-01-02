@@ -1,0 +1,1064 @@
+kind: Telo.Library
+metadata:
+  name: AuthzUi
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Security]
+  description: >-
+    Screens and a JSON API for managing roles and permissions: list, create, edit
+    and delete roles, choose what each one allows, and give people roles or take
+    them away. Nobody grants or removes more than they hold themselves. Works with
+    any sign-in, including accounts another system keeps.
+requires: { telo: ">=0.152.0" }
+restrictions:
+  - requires: { telo: ">=unreleased" }
+    reason: "Before this release a template's choice cannot read past a resource its importer supplied, so the ready router cannot tell whether its `api` has a role store."
+# The source language of the screens' texts.
+lang: en
+# Its texts translated, one `Telo.TextTranslations` per language.
+include: [./translations/de.yaml, ./translations/es.yaml, ./translations/fr.yaml, ./translations/hi.yaml, ./translations/it.yaml, ./translations/ja.yaml, ./translations/ko.yaml, ./translations/nl.yaml, ./translations/pl.yaml, ./translations/pt.yaml, ./translations/ru.yaml, ./translations/tr.yaml, ./translations/uk.yaml, ./translations/zh.yaml]
+imports: { Auth: ../auth, Authz: ../authz, DataModel: ../data-model, Http: ../http-server, I18n: ../i18n, Ui: ../ui }
+exports:
+  kinds: [Api, RoleManager, RoleList, RoleCreate, RoleDetail, SubjectRoles]
+  resources: [chineseTranslations, dutchTranslations, frenchTranslations, germanTranslations, hindiTranslations, italianTranslations, japaneseTranslations, koreanTranslations, polishTranslations, portugueseTranslations, russianTranslations, spanishTranslations, turkishTranslations, ukrainianTranslations]
+---
+kind: Telo.JsonSchema
+metadata: { name: RoleRow, description: "One role of a policy, as the role list and a read of it answer." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [name, description, permissions, editable]
+  properties:
+    name: { type: string, title: Name }
+    description: { type: [string, "null"], title: Description }
+    permissions: { type: array, title: Permissions, items: { type: string } }
+    editable: { type: boolean, title: Editable }
+---
+kind: Telo.JsonSchema
+metadata: { name: NewRole, description: A role to create. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [name]
+  properties:
+    name: { type: string, title: Name, pattern: "^[!-~]+$", maxLength: 128 }
+    description: { type: [string, "null"], title: Description, maxLength: 1024 }
+    permissions: { type: array, title: Permissions, uniqueItems: true, items: { type: string, pattern: "^[!-~]+$", maxLength: 128 } }
+---
+kind: Telo.JsonSchema
+metadata: { name: RoleEdit, description: "What of a stored role can be changed." }
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    description: { type: [string, "null"], title: Description, maxLength: 1024 }
+    permissions: { type: array, title: Permissions, uniqueItems: true, items: { type: string, pattern: "^[!-~]+$", maxLength: 128 } }
+---
+kind: Telo.JsonSchema
+metadata: { name: RoleName, description: Which role. }
+schema: { type: object, additionalProperties: false, required: [name], properties: { name: { type: string } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Choice, description: "A permission or a role offered to choose, with what it is for." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [name, description]
+  properties:
+    name: { type: string, title: Name }
+    description: { type: [string, "null"], title: Description }
+---
+kind: Telo.JsonSchema
+metadata: { name: Assignments, description: "The stored roles of a caller, as the API lists them." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [assignments, next]
+  properties:
+    assignments: { type: array, items: { $ref: "telo:Authz/Assignment" } }
+    next: { type: [string, "null"] }
+---
+kind: Telo.JsonSchema
+metadata: { name: RoleGrant, description: A role to give to the person shown. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [subject, role]
+  properties:
+    issuer: { type: string, title: Issuer, minLength: 1 }
+    subject: { type: string, title: Person, minLength: 1 }
+    role: { type: string, title: Role, pattern: "^[!-~]+$", maxLength: 128 }
+---
+kind: Telo.JsonSchema
+metadata: { name: RoleChoiceEntry, description: The role chosen to give. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [role]
+  properties:
+    role: { type: string, title: Role, pattern: "^[!-~]+$", maxLength: 128 }
+---
+kind: Telo.JsonSchema
+metadata: { name: EffectivePermissions, description: The permissions the caller holds. }
+schema: { type: object, additionalProperties: false, required: [permissions], properties: { permissions: { type: array, items: { type: string } } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Assigned, description: Whether the role was new to the person. }
+schema: { type: object, additionalProperties: false, required: [assigned], properties: { assigned: { type: boolean } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Unassigned, description: Whether the person held the role in the store. }
+schema: { type: object, additionalProperties: false, required: [unassigned], properties: { unassigned: { type: boolean } } }
+---
+kind: Telo.Function
+metadata:
+  name: actorOf
+  description: Who a change is made by, from the request's principal.
+params:
+  - name: principal
+    schema: { anyOf: [{ $ref: "telo://Auth/Principal" }, { type: "null" }] }
+returns: { schema: { $ref: "telo:Authz/Actor" } }
+# A route's authorization has denied an anonymous caller before anything reads the actor.
+body: !cel >-
+  principal == null ? {'issuer': null, 'subject': ''} : {'issuer': principal.issuer, 'subject': principal.subject}
+---
+kind: Telo.Function
+metadata: { name: problem, description: The problem document of a refused call. }
+params:
+  - { name: status, schema: { type: integer } }
+  - { name: title, schema: { type: string } }
+  - { name: detail, schema: { type: string } }
+  - { name: code, schema: { type: string } }
+  - { name: data, schema: {}, nullable: true }
+returns: { schema: { type: object } }
+body: !cel >-
+  {'type': 'about:blank', 'title': title, 'status': status, 'detail': detail, 'code': code,
+   ?'data': data != null ? optional.of(data) : optional.none()}
+---
+kind: Telo.Definition
+metadata:
+  name: ReadRoles
+  description: Reads the roles of a policy, each as the role routes answer it.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/authz-ui.mjs&local_path=./nodejs/src/index.ts#ReadRolesController]
+throws:
+  codes:
+    ERR_AUTHZ_ROLE_NOT_FOUND: { description: "No role lookup of the policy lists the name asked for." }
+    ERR_AUTHZ_LOOKUP_UNAVAILABLE: { description: "A role lookup of the policy could not be read; the cause is the lookup's own failure." }
+    ERR_AUTHZ_STORE_UNAVAILABLE: { description: "A role store of the policy could not be read; the failure is the cause." }
+    ERR_AUTHZ_STORE_INCONSISTENT: { retryable: false, description: "A store answered in a way its contract rules out. Terminal: the storage needs attention." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [policy]
+  properties:
+    policy: { title: Policy, x-telo-ref: { kind: Authz.RbacPolicy, use: dependency } }
+    store: { title: Store, description: The store whose roles are editable., x-telo-ref: { kind: Authz.RoleStore, use: dependency } }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { name: { type: string } } }
+outputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [roles], properties: { roles: { type: array, items: { $ref: "telo:AuthzUi/RoleRow" } } } }
+---
+kind: Telo.Definition
+metadata:
+  name: ReadPermissions
+  description: Reads the permissions a policy declares, their descriptions in a language.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/authz-ui.mjs&local_path=./nodejs/src/index.ts#ReadPermissionsController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [policy]
+  properties:
+    policy: { title: Policy, x-telo-ref: { kind: Authz.RbacPolicy, use: dependency } }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [lang], properties: { lang: { type: [string, "null"] } } }
+outputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [permissions], properties: { permissions: { type: array, items: { $ref: "telo:AuthzUi/Choice" } } } }
+---
+kind: Telo.Definition
+metadata:
+  name: UnmetRequirement
+  description: >-
+    Fails to be created with the code and message given: declared in a screen
+    only where its `api` lacks what the screen needs and that cannot be judged
+    before boot.
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./nodejs/authz-ui.mjs&local_path=./nodejs/src/index.ts#UnmetRequirementController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [code, message]
+  properties: { code: { type: string }, message: { type: string } }
+---
+kind: Telo.Definition
+metadata:
+  name: Api
+  description: >-
+    Serves roles and role assignments as JSON below the path it is mounted at:
+    lists, reads, creates, changes and deletes roles, and gives a person a role or
+    takes it away. Each route asks the policy for `roles.read`, `roles.manage` or
+    `roles.assign`, and nobody grants or removes more than they hold.
+extends: Telo.Mount
+schema:
+  type: object
+  additionalProperties: false
+  required: [policy, assignments]
+  examples:
+    - { policy: !ref policy, roles: !ref roles, assignments: !ref assignments }
+  properties:
+    policy:
+      title: Policy
+      description: >-
+        The policy whose roles are shown and whose permissions the caller must hold:
+        its `permissions` declare `roles.read`, `roles.manage` and `roles.assign`.
+      x-telo-ref: { kind: Authz.RbacPolicy, use: dependency }
+    roles:
+      title: Role store
+      description: >-
+        The store of the policy whose roles can be created, changed and deleted.
+        Omitted, roles are only listed and assigned.
+      x-telo-ref: { kind: Authz.RoleStore, use: dependency }
+    assignments:
+      title: Assignment store
+      description: The store of the policy that roles are given in and taken from.
+      x-telo-ref: { kind: Authz.AssignmentStore, use: dependency }
+mount: !ref api
+resources:
+  - { kind: Self.ReadRoles, metadata: { name: readRoles }, policy: !cel "self.policy", store: !cel "self.roles" }
+  - { kind: Self.ReadPermissions, metadata: { name: readPermissions }, policy: !cel "self.policy" }
+  - { kind: Authz.GetEffectivePermissions, metadata: { name: getEffectivePermissions }, policy: !cel "self.policy" }
+  - { kind: Authz.ListAssignments, metadata: { name: listAssignments }, store: !cel "self.assignments" }
+  - { kind: Authz.ListAssignableRoles, metadata: { name: listAssignable }, policy: !cel "self.policy" }
+  - { kind: Authz.Assign, metadata: { name: assign }, store: !cel "self.assignments", policy: !cel "self.policy" }
+  - { kind: Authz.Unassign, metadata: { name: unassign }, store: !cel "self.assignments", policy: !cel "self.policy" }
+  - !if
+    metadata: { name: getStoredRole }
+    if: !cel "has(self.roles)"
+    then: { kind: Authz.GetRole, store: !cel "self.roles" }
+  - !if
+    metadata: { name: createRole }
+    if: !cel "has(self.roles)"
+    then: { kind: Authz.CreateRole, store: !cel "self.roles", policy: !cel "self.policy" }
+  - !if
+    metadata: { name: updateRole }
+    if: !cel "has(self.roles)"
+    then: { kind: Authz.UpdateRole, store: !cel "self.roles", policy: !cel "self.policy" }
+  - !if
+    metadata: { name: deleteRole }
+    if: !cel "has(self.roles)"
+    then: { kind: Authz.DeleteRole, store: !cel "self.roles", policy: !cel "self.policy" }
+  - !if
+    metadata: { name: createRoute }
+    if: !cel "has(self.roles)"
+    then:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          additionalProperties: false
+          required: [role, by]
+          properties: { role: { $ref: "telo:AuthzUi/NewRole" }, by: { $ref: "telo:Authz/Actor" } }
+      steps:
+        - name: created
+          invoke: !ref createRole
+          inputs: !cel >-
+            {'name': inputs.role.name, 'by': inputs.by,
+             'permissions': has(inputs.role.permissions) ? inputs.role.permissions : [],
+             ?'description': inputs.role.?description}
+        - { name: read, invoke: !ref readRoles, inputs: { name: !cel "inputs.role.name" } }
+      outputs: { role: !cel "steps.read.result.roles[0]" }
+  # The role routes answer only declared permissions, so a change of a role naming a
+  # retired one writes the declared ones it keeps.
+  - !if
+    metadata: { name: changeRoute }
+    if: !cel "has(self.roles)"
+    then:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          additionalProperties: false
+          required: [name, change, by]
+          properties:
+            name: { type: string }
+            change:
+              type: object
+              additionalProperties: false
+              properties:
+                description: { type: [string, "null"] }
+                permissions: { type: [array, "null"], items: { type: string } }
+            by: { $ref: "telo:Authz/Actor" }
+      steps:
+        - name: written
+          value: !cel "has(inputs.change.permissions) ? (inputs.change.permissions == null ? [] : inputs.change.permissions) : null"
+        - name: untouched
+          if: !cel "!has(inputs.change.permissions)"
+          then:
+            - { name: stored, invoke: !ref getStoredRole, inputs: { name: !cel "inputs.name" } }
+            - { name: declared, invoke: !ref readPermissions, inputs: { lang: null } }
+            - name: kept
+              value: !cel "steps.stored.result.permissions.filter(p, steps.declared.result.permissions.exists(d, d.name == p))"
+            - name: retired
+              if: !cel "size(steps.kept.result) != size(steps.stored.result.permissions)"
+              then:
+                - { name: written, value: !cel "steps.kept.result" }
+        - name: changed
+          invoke: !ref updateRole
+          inputs: !cel >-
+            {'name': inputs.name, 'by': inputs.by,
+             ?'permissions': steps.written.result != null ? optional.of(steps.written.result) : optional.none(),
+             ?'description': has(inputs.change.description) ? optional.of(inputs.change.description) : optional.none()}
+        - { name: read, invoke: !ref readRoles, inputs: { name: !cel "inputs.name" } }
+      outputs: { role: !cel "steps.read.result.roles[0]" }
+  - !if
+    metadata: { name: removeRoute }
+    if: !cel "has(self.roles)"
+    then:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          additionalProperties: false
+          required: [name, by]
+          properties: { name: { type: string }, by: { $ref: "telo:Authz/Actor" } }
+      throws:
+        codes:
+          ERR_AUTHZ_ROLE_NOT_FOUND: { description: The store holds no role of that name. }
+      steps:
+        - { name: removed, invoke: !ref deleteRole, inputs: { name: !cel "inputs.name", by: !cel "inputs.by" } }
+        - name: gone
+          if: !cel "!steps.removed.result.deleted"
+          then:
+            - name: refused
+              throw: { code: ERR_AUTHZ_ROLE_NOT_FOUND, message: !interpolate "the store holds no role '${{ inputs.name }}'" }
+  # Each code a route can raise is caught on it, so the server's own 401, 403 and 429 pass by.
+  - kind: Http.Api
+    metadata: { name: api }
+    routes:
+      - request: { method: GET, path: / }
+        authorization: { policy: !cel "self.policy", inputs: { action: roles.read } }
+        handler: !ref readRoles
+        inputs: {}
+        returns:
+          - status: 200
+            content: { application/json: { body: { rows: !cel "result.roles", total: !cel "size(result.roles)", next: null } } }
+        catches:
+          - &lookupUnavailable
+            when: !cel "error.code == 'ERR_AUTHZ_LOOKUP_UNAVAILABLE'"
+            status: 503
+            content:
+              application/problem+json:
+                body: !cel "Self.problem(503, 'Service Unavailable', I18n.translate('This is not possible right now. Try again later.', request.lang), problem.code, null)"
+          - &storeUnavailable
+            when: !cel "error.code == 'ERR_AUTHZ_STORE_UNAVAILABLE'"
+            status: 503
+            content:
+              application/problem+json:
+                body: !cel "Self.problem(503, 'Service Unavailable', I18n.translate('This is not possible right now. Try again later.', request.lang), problem.code, null)"
+          - &storeInconsistent
+            when: !cel "error.code == 'ERR_AUTHZ_STORE_INCONSISTENT'"
+            status: 500
+            content: { application/problem+json: {} }
+      - request:
+          method: GET
+          path: /-/permissions
+          schema: { query: { type: object, properties: { search: { type: string } } } }
+        authorization: { policy: !cel "self.policy", inputs: { action: roles.read } }
+        handler: !ref readPermissions
+        inputs: { lang: !cel "request.lang" }
+        returns:
+          - status: 200
+            content:
+              application/json:
+                body:
+                  choices: !cel >-
+                    !('search' in request.query) ? result.permissions
+                      : result.permissions.filter(p, lower(p.name).contains(lower(request.query.search))
+                          || (p.description != null && lower(p.description).contains(lower(request.query.search))))
+                  next: null
+      # Asks for no permission; somebody nobody authenticated holds none.
+      - request: { method: GET, path: /-/effective-permissions }
+        handler: !ref getEffectivePermissions
+        inputs: !cel "Self.actorOf(request.principal)"
+        returns:
+          - status: 200
+            content: { application/json: { body: { permissions: !cel "request.principal == null ? [] : result.permissions" } } }
+        catches: [*lookupUnavailable]
+      - request:
+          method: GET
+          path: /-/assignments
+          schema:
+            query:
+              type: object
+              additionalProperties: false
+              properties:
+                issuer: { type: string, minLength: 1 }
+                subject: { type: string, minLength: 1 }
+                role: { type: string, pattern: "^[!-~]+$", maxLength: 128 }
+                limit: { type: integer, minimum: 1, maximum: 1000 }
+                cursor: { type: string }
+        authorization: { policy: !cel "self.policy", inputs: { action: roles.read } }
+        handler: !ref listAssignments
+        # A subject without an issuer is this application's own caller.
+        inputs: !cel >-
+          {?'issuer': 'issuer' in request.query || 'subject' in request.query
+              ? optional.of(request.query.?issuer.orValue(null)) : optional.none(),
+           ?'subject': request.query.?subject, ?'role': request.query.?role,
+           ?'limit': request.query.?limit, ?'cursor': request.query.?cursor}
+        returns:
+          - status: 200
+            content: { application/json: { body: { assignments: !cel "result.assignments", next: !cel "result.next" } } }
+        catches:
+          - when: !cel "error.code == 'ERR_AUTHZ_CURSOR_INVALID'"
+            status: 400
+            content: { application/problem+json: {} }
+          - *storeUnavailable
+          - *storeInconsistent
+      - request:
+          method: GET
+          path: /-/assignable
+          # The picker also sends its page size, which this one page ignores.
+          schema: { query: { type: object, properties: { search: { type: string } } } }
+        authorization: { policy: !cel "self.policy", inputs: { action: roles.assign } }
+        handler: !ref listAssignable
+        inputs: { by: !cel "Self.actorOf(request.principal)" }
+        returns:
+          - status: 200
+            content:
+              application/json:
+                body:
+                  choices: !cel >-
+                    !('search' in request.query) ? result.roles
+                      : result.roles.filter(r, lower(r.name).contains(lower(request.query.search))
+                          || (r.description != null && lower(r.description).contains(lower(request.query.search))))
+                  next: null
+        catches: [*lookupUnavailable, *storeUnavailable, *storeInconsistent]
+      - request:
+          method: POST
+          path: /-/assignments
+          schema:
+            body:
+              type: object
+              additionalProperties: false
+              required: [subject, role]
+              properties:
+                issuer: { type: [string, "null"], minLength: 1 }
+                subject: { type: string, minLength: 1 }
+                role: { type: string, pattern: "^[!-~]+$", maxLength: 128 }
+        authorization: { policy: !cel "self.policy", inputs: { action: roles.assign } }
+        handler: !ref assign
+        inputs:
+          issuer: !cel "request.body.?issuer.orValue(null)"
+          subject: !cel "request.body.subject"
+          role: !cel "request.body.role"
+          by: !cel "Self.actorOf(request.principal)"
+        returns:
+          - status: 200
+            content: { application/json: { body: { assigned: !cel "result.assigned" } } }
+        catches:
+          - &roleNotFound
+            when: !cel "error.code == 'ERR_AUTHZ_ROLE_NOT_FOUND'"
+            status: 404
+            content:
+              application/problem+json:
+                body: !cel "Self.problem(404, 'Not Found', I18n.translate('This role no longer exists.', request.lang), problem.code, null)"
+          - &permissionNotHeld
+            when: !cel "error.code == 'ERR_AUTHZ_PERMISSION_NOT_HELD'"
+            status: 403
+            content:
+              application/problem+json:
+                body: !cel "Self.problem(403, 'Forbidden', I18n.translate('This change grants or takes away permissions you do not hold.', request.lang), problem.code, problem.data)"
+          - *lookupUnavailable
+          - *storeUnavailable
+          - *storeInconsistent
+      - request:
+          method: DELETE
+          path: /-/assignments
+          schema:
+            query:
+              type: object
+              additionalProperties: false
+              required: [subject, role]
+              properties:
+                issuer: { type: string, minLength: 1 }
+                subject: { type: string, minLength: 1 }
+                role: { type: string, pattern: "^[!-~]+$", maxLength: 128 }
+        authorization: { policy: !cel "self.policy", inputs: { action: roles.assign } }
+        handler: !ref unassign
+        inputs:
+          issuer: !cel "request.query.?issuer.orValue(null)"
+          subject: !cel "request.query.subject"
+          role: !cel "request.query.role"
+          by: !cel "Self.actorOf(request.principal)"
+        returns:
+          - status: 200
+            content: { application/json: { body: { unassigned: !cel "result.unassigned" } } }
+        catches: [*permissionNotHeld, *lookupUnavailable, *storeUnavailable, *storeInconsistent]
+      - request: { method: GET, path: "/{role}" }
+        authorization: { policy: !cel "self.policy", inputs: { action: roles.read } }
+        handler: !ref readRoles
+        inputs: { name: !cel "request.params.role" }
+        returns:
+          - status: 200
+            content: { application/json: { body: !cel "result.roles[0]" } }
+        catches: [*roleNotFound, *lookupUnavailable, *storeUnavailable, *storeInconsistent]
+      - !if
+        if: !cel "has(self.roles)"
+        then:
+          request: { method: POST, path: /, schema: { body: { $ref: "telo:AuthzUi/NewRole" } } }
+          authorization: { policy: !cel "self.policy", inputs: { action: roles.manage } }
+          handler: !ref createRoute
+          inputs: { role: !cel "request.body", by: !cel "Self.actorOf(request.principal)" }
+          returns:
+            - status: 201
+              content: { application/json: { body: !cel "result.role" } }
+          catches:
+            - when: !cel "error.code == 'ERR_AUTHZ_ROLE_EXISTS'"
+              status: 409
+              content:
+                application/problem+json:
+                  body: !cel "Self.problem(409, 'Conflict', I18n.translate('A role with this name already exists.', request.lang), problem.code, null)"
+            - &permissionUnknown
+              when: !cel "error.code == 'ERR_AUTHZ_PERMISSION_UNKNOWN'"
+              status: 400
+              content:
+                application/problem+json:
+                  body: !cel "Self.problem(400, 'Bad Request', I18n.translate('A permission chosen here no longer exists. Reload the page and try again.', request.lang), problem.code, problem.data)"
+            - *roleNotFound
+            - *permissionNotHeld
+            - *lookupUnavailable
+            - *storeUnavailable
+            - *storeInconsistent
+      - !if
+        if: !cel "has(self.roles)"
+        then:
+          request:
+            method: PATCH
+            path: "/{role}"
+            schema:
+              params: &roleParams { type: object, properties: { role: { type: string, pattern: "^[!-~]+$", maxLength: 128 } } }
+              body:
+                type: object
+                additionalProperties: false
+                properties:
+                  description: { type: [string, "null"], maxLength: 1024 }
+                  permissions: { type: [array, "null"], uniqueItems: true, items: { type: string, pattern: "^[!-~]+$", maxLength: 128 } }
+          authorization: { policy: !cel "self.policy", inputs: { action: roles.manage } }
+          handler: !ref changeRoute
+          inputs: { name: !cel "request.params.role", change: !cel "request.body", by: !cel "Self.actorOf(request.principal)" }
+          returns:
+            - status: 200
+              content: { application/json: { body: !cel "result.role" } }
+          catches: [*roleNotFound, *permissionUnknown, *permissionNotHeld, *lookupUnavailable, *storeUnavailable, *storeInconsistent]
+      - !if
+        if: !cel "has(self.roles)"
+        then:
+          request: { method: DELETE, path: "/{role}", schema: { params: *roleParams } }
+          authorization: { policy: !cel "self.policy", inputs: { action: roles.manage } }
+          handler: !ref removeRoute
+          inputs: { name: !cel "request.params.role", by: !cel "Self.actorOf(request.principal)" }
+          returns: [{ status: 204 }]
+          catches: [*roleNotFound, *permissionNotHeld, *lookupUnavailable, *storeUnavailable, *storeInconsistent]
+---
+kind: Telo.Definition
+metadata:
+  name: RoleList
+  description: >-
+    Every role with what it allows, declared and stored. A create button and
+    pressing a role open pages you declare.
+extends: Ui.Composite
+schema:
+  type: object
+  additionalProperties: false
+  required: [api, basePath]
+  examples:
+    - { api: !ref roleApi, basePath: /api/roles }
+  properties:
+    api:
+      title: API
+      description: The role API the screen reads and writes.
+      x-telo-ref: { kind: Self.Api, use: schema }
+    basePath:
+      title: Base path
+      description: The app-relative path `api` is mounted at.
+      type: string
+    create:
+      title: Create
+      description: >-
+        The button adding a role: where it goes, usually a page holding the
+        new-role form, and its name. Omitted, no button.
+      $ref: "telo://Ui/Press"
+    press:
+      title: Press
+      description: >-
+        What pressing a role does, over `row.name`: usually the page showing that
+        role. Omitted, nothing.
+      $ref: "telo://Ui/Press"
+      x-telo-context:
+        type: object
+        properties:
+          row:
+            type: object
+            properties: { name: { type: string } }
+            x-telo-context-eval: delegated
+resources:
+  - kind: DataModel.Collection
+    metadata: { name: roleCollection }
+    model: !ref RoleRow
+    key: name
+    label: name
+    query: { filters: [], sort: [] }
+  - { kind: Ui.CollectionEndpoint, metadata: { name: roleEndpoint }, collection: !ref roleCollection, basePath: !cel "self.basePath" }
+  - { kind: Ui.CollectionSource, metadata: { name: roles }, collection: !ref roleCollection, basePath: !ref roleEndpoint }
+  - kind: Ui.Listing
+    metadata: { name: roleList }
+    source: !ref roles
+    model: !ref RoleRow
+    # The route answers every role at once.
+    pageSize: 100
+    paging: more
+    sort: { choosable: false }
+    layout: { kind: Ui.TableLayout, columns: [name, description, permissions, editable] }
+    create: !cel "self.create"
+    press: !cel "self.press"
+  - kind: Ui.Listing
+    metadata: { name: readOnlyRoleList }
+    source: !ref roles
+    model: !ref RoleRow
+    pageSize: 100
+    paging: more
+    sort: { choosable: false }
+    layout: { kind: Ui.TableLayout, columns: [name, description, permissions, editable] }
+    press: !cel "self.press"
+  - kind: Ui.View
+    metadata: { name: view }
+    content:
+      kind: Ui.Stack
+      children:
+        - { kind: Ui.Text, text: Roles, style: title }
+        - { kind: Ui.Text, text: "A role is a named set of permissions. Open one to see what it allows. Roles that are not editable are fixed by the application.", style: muted }
+        - kind: Ui.QueryView
+          query:
+            kind: Ui.Query
+            model: !ref EffectivePermissions
+            url: !cel "self.basePath + '/-/effective-permissions'"
+          loading: []
+          failure: [{ kind: Ui.Value, value: !cel "error.message" }]
+          content:
+            - kind: Ui.Placement
+              element: !ref roleList
+              visible: !cel "'roles.read' in data.permissions && 'roles.manage' in data.permissions"
+            - kind: Ui.Placement
+              element: !ref readOnlyRoleList
+              visible: !cel "'roles.read' in data.permissions && !('roles.manage' in data.permissions)"
+            - { kind: Ui.Text, text: You do not have access to this., style: muted, visible: !cel "!('roles.read' in data.permissions)" }
+invoke: !ref view
+---
+kind: Telo.Definition
+metadata:
+  name: RoleCreate
+  description: >-
+    A form adding a role from its name, description and the permissions it
+    allows. It closes what it was opened in once saved.
+extends: Ui.Composite
+schema:
+  type: object
+  additionalProperties: false
+  required: [api, basePath]
+  examples:
+    - { api: !ref roleApi, basePath: /api/roles }
+  properties:
+    api:
+      title: API
+      description: The role API the screen reads and writes.
+      x-telo-ref: { kind: Self.Api, use: schema }
+    basePath:
+      title: Base path
+      description: The app-relative path `api` is mounted at.
+      type: string
+  x-telo-resource-rules:
+    - resolve: [/api]
+      condition: !cel "has(self.api.roles)"
+      code: AUTHZ_UI_ROLE_STORE_MISSING
+      message: &roleStoreMissing "AuthzUi.RoleCreate needs `roles` on its `api`, which has none, so no route creates a role. Name the role store there, or leave the screen out."
+resources:
+  # A library handed its `api` leaves the rule unjudged, so the screen refuses when it is created.
+  - !if
+    metadata: { name: roleStore }
+    if: !cel "!has(self.api.roles)"
+    then:
+      kind: Self.UnmetRequirement
+      code: ERR_AUTHZ_UI_ROLE_STORE_MISSING
+      message: *roleStoreMissing
+  - kind: Ui.Form
+    metadata: { name: newRole }
+    model: !ref NewRole
+    fields:
+      - name
+      - description
+      - kind: Ui.ChoiceField
+        property: permissions
+        options:
+          kind: Ui.EndpointOptions
+          model: !ref Choice
+          value: !path "row.name"
+          label: !cel "row.name"
+          hint: !cel "row.description"
+          url: !cel "self.basePath + '/-/permissions'"
+    onSubmit:
+      mutation:
+        kind: Ui.Mutation
+        inputModel: !ref NewRole
+        outputModel: !ref RoleRow
+        url: !cel "self.basePath"
+        invalidates: [!cel "self.basePath"]
+      inputs: { name: !cel "values.name", description: !cel "values.description", permissions: !cel "values.permissions" }
+    onSuccess:
+      - { kind: Ui.Toast, text: Role created. }
+  - kind: Ui.View
+    metadata: { name: view }
+    content:
+      kind: Ui.Stack
+      children:
+        - kind: Ui.QueryView
+          query:
+            kind: Ui.Query
+            model: !ref EffectivePermissions
+            url: !cel "self.basePath + '/-/effective-permissions'"
+          loading: []
+          failure: [{ kind: Ui.Value, value: !cel "error.message" }]
+          content:
+            - kind: Ui.Placement
+              element: !ref newRole
+              # Its permission choices are read with `roles.read`.
+              visible: !cel "'roles.manage' in data.permissions && 'roles.read' in data.permissions"
+            - kind: Ui.Text
+              text: You do not have access to this.
+              style: muted
+              visible: !cel "!('roles.manage' in data.permissions && 'roles.read' in data.permissions)"
+invoke: !ref view
+---
+kind: Telo.Definition
+metadata:
+  name: RoleDetail
+  description: >-
+    One role: the permissions it allows and its description, to change and save,
+    and a button deleting it. A role fixed by the application is shown without
+    either. `role` names it, such as a variable of the page's path.
+extends: Ui.Composite
+schema:
+  type: object
+  additionalProperties: false
+  required: [api, basePath, role]
+  examples:
+    - { api: !ref roleApi, basePath: /api/roles, role: !cel "params.role" }
+  properties:
+    api:
+      title: API
+      description: The role API the screen reads and writes.
+      x-telo-ref: { kind: Self.Api, use: schema }
+    basePath:
+      title: Base path
+      description: The app-relative path `api` is mounted at.
+      type: string
+    role: { title: Role, description: "The role: a fixed value, or an expression over the page's `params`.", type: string, x-telo-eval: { mode: delegated, environment: Ui.Renderer } }
+resources:
+  - kind: DataModel.Collection
+    metadata: { name: roleCollection }
+    model: !ref RoleRow
+    key: name
+    label: name
+    query: { filters: [], sort: [] }
+    schemas: { update: !ref RoleEdit }
+  - { kind: Ui.CollectionEndpoint, metadata: { name: roleEndpoint }, collection: !ref roleCollection, basePath: !cel "self.basePath" }
+  - { kind: Ui.CollectionSource, metadata: { name: roles }, collection: !ref roleCollection, basePath: !ref roleEndpoint }
+  - kind: Ui.Form
+    metadata: { name: editRole }
+    model: !ref RoleEdit
+    record: { source: !ref roles, key: !cel "data.name" }
+    initialValues: !cel "data"
+    afterSubmit: keep
+    onSuccess:
+      - { kind: Ui.Toast, text: Role saved. }
+    fields:
+      - description
+      - kind: Ui.ChoiceField
+        property: permissions
+        options:
+          kind: Ui.EndpointOptions
+          model: !ref Choice
+          value: !path "row.name"
+          label: !cel "row.name"
+          hint: !cel "row.description"
+          url: !cel "self.basePath + '/-/permissions'"
+  - kind: Ui.Query
+    metadata: { name: oneRole }
+    model: !ref RoleRow
+    url: { path: !cel "self.basePath + '/{role}'", pathParams: { role: !cel "self.role" } }
+  - kind: Ui.View
+    metadata: { name: view }
+    content:
+      kind: Ui.Stack
+      children:
+        - { kind: Ui.Text, text: { text: "Role {$role}", values: { role: !cel "self.role" } }, style: title }
+        # An empty second column holds the cards to a readable width, and wraps away where there is no room for two.
+        - kind: Ui.Columns
+          children:
+            - kind: Ui.Stack
+              children:
+                - kind: Ui.QueryView
+                  query:
+                    kind: Ui.Query
+                    model: !ref EffectivePermissions
+                    url: !cel "self.basePath + '/-/effective-permissions'"
+                  loading: []
+                  failure: [{ kind: Ui.Value, value: !cel "error.message" }]
+                  content:
+                    - kind: Ui.Stack
+                      visible: !cel "'roles.read' in data.permissions && 'roles.manage' in data.permissions"
+                      children:
+                        - kind: Ui.QueryView
+                          query: !ref oneRole
+                          content:
+                            - { kind: Ui.Card, visible: !cel "data.editable", children: [!ref editRole] }
+                            - kind: Ui.Card
+                              visible: !cel "data.editable"
+                              children:
+                                - kind: Ui.Button
+                                  style: danger
+                                  action:
+                                    mutation:
+                                      kind: Ui.Mutation
+                                      method: DELETE
+                                      inputModel: !ref RoleName
+                                      url: { path: !cel "self.basePath + '/{name}'", pathParams: { name: !cel "input.name" } }
+                                      invalidates: [!cel "self.basePath"]
+                                    inputs: { name: !cel "data.name" }
+                                    label: Delete role
+                                    confirm: Delete this role? Everyone holding it loses what it allows.
+                                    onSuccess:
+                                      - { kind: Ui.Toast, text: Role deleted. }
+                                      - { kind: Ui.Close }
+                            - kind: Ui.Card
+                              visible: !cel "!data.editable"
+                              children: &shownRole
+                                - { kind: Ui.Text, text: The application fixes this role. It cannot be changed here., style: muted, visible: !cel "!data.editable" }
+                                - kind: Ui.Box
+                                  children:
+                                    - { kind: Ui.Text, text: Description, style: muted }
+                                    - { kind: Ui.Value, value: !cel "data.description" }
+                                - kind: Ui.List
+                                  rows: !cel "data.permissions"
+                                  columns: [{ header: Permissions, content: { kind: Ui.Value, value: !cel "row" } }]
+                    # The role as it is read, for somebody who may not change any.
+                    - kind: Ui.Stack
+                      visible: !cel "'roles.read' in data.permissions && !('roles.manage' in data.permissions)"
+                      children:
+                        - { kind: Ui.QueryView, query: !ref oneRole, content: [{ kind: Ui.Card, children: *shownRole }] }
+                    - { kind: Ui.Text, text: You do not have access to this., style: muted, visible: !cel "!('roles.read' in data.permissions)" }
+            - { kind: Ui.Stack, children: [] }
+invoke: !ref view
+---
+kind: Telo.Definition
+metadata:
+  name: SubjectRoles
+  description: >-
+    One person's roles in a card, with a button removing each and a picker giving
+    another that you are allowed to give. `subject` names the person, such as a variable
+    of the page's path.
+extends: Ui.Composite
+schema:
+  type: object
+  additionalProperties: false
+  required: [api, basePath, subject]
+  examples:
+    - { api: !ref roleApi, basePath: /api/roles, subject: !cel "params.subject", issuer: "https://login.example.com" }
+  properties:
+    api:
+      title: API
+      description: The role API the screen reads and writes.
+      x-telo-ref: { kind: Self.Api, use: schema }
+    basePath:
+      title: Base path
+      description: The app-relative path `api` is mounted at.
+      type: string
+    subject: { title: Person, description: "The person: a fixed value, or an expression over the page's `params`.", type: string, minLength: 1, x-telo-eval: { mode: delegated, environment: Ui.Renderer } }
+    issuer:
+      title: Issuer
+      description: The issuer whose caller the subject is; omitted, this application's own callers.
+      type: string
+      minLength: 1
+resources:
+  - kind: Ui.Form
+    metadata: { name: addRole }
+    model: !ref RoleChoiceEntry
+    afterSubmit: again
+    fields:
+      - kind: Ui.PickerField
+        property: role
+        options:
+          kind: Ui.EndpointOptions
+          model: !ref Choice
+          value: !path "row.name"
+          label: !cel "row.name"
+          hint: !cel "row.description"
+          url: !cel "self.basePath + '/-/assignable'"
+    onSubmit:
+      label: Add role
+      mutation:
+        kind: Ui.Mutation
+        inputModel: !ref RoleGrant
+        outputModel: !ref Assigned
+        url: !cel "self.basePath + '/-/assignments'"
+      inputs:
+        issuer: !if { if: !cel "has(self.issuer)", then: !cel "self.issuer" }
+        # The list's query takes `subject` too, and admits no root this form binds.
+        subject: !cel "self.subject"
+        role: !cel "values.role"
+  - kind: Ui.Query
+    metadata: { name: heldRoles }
+    model: !ref Assignments
+    url:
+      path: !cel "self.basePath + '/-/assignments'"
+      queryParams:
+        issuer: !if { if: !cel "has(self.issuer)", then: !cel "self.issuer" }
+        subject: !cel "self.subject"
+        limit: 1000
+  - kind: Ui.View
+    metadata: { name: view }
+    content:
+      kind: Ui.Stack
+      children:
+        - kind: Ui.QueryView
+          query:
+            kind: Ui.Query
+            model: !ref EffectivePermissions
+            url: !cel "self.basePath + '/-/effective-permissions'"
+          loading: []
+          failure: [{ kind: Ui.Value, value: !cel "error.message" }]
+          content:
+            - kind: Ui.Card
+              visible: !cel "'roles.read' in data.permissions || 'roles.assign' in data.permissions"
+              children:
+                - { kind: Ui.Text, text: Roles, style: heading }
+                - kind: Ui.Stack
+                  visible: !cel "'roles.read' in data.permissions && 'roles.assign' in data.permissions"
+                  children:
+                    - kind: Ui.QueryView
+                      query: !ref heldRoles
+                      content:
+                        - { kind: Ui.Text, text: No roles yet., style: muted, visible: !cel "size(data.assignments) == 0" }
+                        - kind: Ui.List
+                          visible: !cel "size(data.assignments) > 0"
+                          rows: !cel "data.assignments"
+                          columns:
+                            - { header: Role, content: { kind: Ui.Value, value: !cel "row.role" } }
+                          rowActions:
+                            - label: Remove
+                              mutation:
+                                kind: Ui.Mutation
+                                method: DELETE
+                                inputModel: !ref RoleGrant
+                                outputModel: !ref Unassigned
+                                url:
+                                  path: !cel "self.basePath + '/-/assignments'"
+                                  queryParams:
+                                    issuer: !cel "input.issuer"
+                                    subject: !cel "input.subject"
+                                    role: !cel "input.role"
+                              inputs:
+                                issuer: !if { if: !cel "has(self.issuer)", then: !cel "self.issuer" }
+                                subject: !cel "row.subject"
+                                role: !cel "row.role"
+                - kind: Ui.Stack
+                  visible: !cel "'roles.read' in data.permissions && !('roles.assign' in data.permissions)"
+                  children:
+                    - kind: Ui.QueryView
+                      query: !ref heldRoles
+                      content:
+                        - { kind: Ui.Text, text: No roles yet., style: muted, visible: !cel "size(data.assignments) == 0" }
+                        - kind: Ui.List
+                          visible: !cel "size(data.assignments) > 0"
+                          rows: !cel "data.assignments"
+                          columns:
+                            - { header: Role, content: { kind: Ui.Value, value: !cel "row.role" } }
+                - { kind: Ui.Placement, element: !ref addRole, visible: !cel "'roles.assign' in data.permissions" }
+invoke: !ref view
+---
+kind: Telo.Definition
+metadata:
+  name: RoleManager
+  description: >-
+    Every screen managing roles, as one set of pages to serve or mount under a
+    prefix: the list of roles, the form adding one and each role's permissions to
+    change or delete, linked to each other wherever the set is mounted.
+extends: Ui.Router
+schema:
+  type: object
+  additionalProperties: false
+  required: [api, basePath]
+  examples:
+    - { api: !ref roleApi, basePath: /api/roles }
+  properties:
+    api:
+      title: API
+      description: The role API the screens read and write.
+      x-telo-ref: { kind: Self.Api, use: schema }
+    basePath:
+      title: Base path
+      description: The app-relative path `api` is mounted at.
+      type: string
+resources:
+  - kind: Ui.PageRouter
+    metadata: { name: router }
+    pages:
+      - kind: Ui.Page
+        metadata: { name: rolesPage }
+        path: /
+        title: Roles
+        children:
+          - kind: Self.RoleList
+            api: !cel "self.api"
+            basePath: !cel "self.basePath"
+            create: !if
+              if: !cel "has(self.api.roles)"
+              then:
+                label: New role
+                to: { kind: Ui.OpenPage, page: !ref newRolePage, surface: { kind: Ui.Drawer, side: end } }
+            press:
+              label: Open the role
+              to:
+                kind: Ui.OpenPage
+                page: !ref rolePage
+                pathParams: { role: !cel "row.name" }
+                surface: { kind: Ui.Drawer, side: end }
+      - !if
+        if: !cel "has(self.api.roles)"
+        then:
+          kind: Ui.Page
+          metadata: { name: newRolePage }
+          path: /-/new
+          title: New role
+          children:
+            - { kind: Ui.Text, text: New role, style: title }
+            # The empty column holds the form to a readable width on the page; in a drawer it wraps away.
+            - kind: Ui.Columns
+              children:
+                - { kind: Self.RoleCreate, api: !cel "self.api", basePath: !cel "self.basePath" }
+                - { kind: Ui.Stack, children: [] }
+      - kind: Ui.Page
+        metadata: { name: rolePage }
+        path: /{role}
+        title: Role
+        children:
+          - { kind: Self.RoleDetail, api: !cel "self.api", basePath: !cel "self.basePath", role: !cel "params.role" }
+invoke: !ref router

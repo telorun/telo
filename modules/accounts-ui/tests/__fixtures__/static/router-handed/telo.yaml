@@ -1,0 +1,100 @@
+# The setup token is a secret that may be unset: whether it is written decides the form and the route.
+kind: Telo.Application
+metadata: { name: RouterHanded, version: 1.0.0 }
+lang: en
+imports:
+  Pages:
+    source: ./lib
+    resources: { api: !ref accountApi }
+  Accounts: ../../../../../accounts
+  AccountsUi: ../../../..
+  Authz: ../../../../../authz
+  AuthzSqlite: ../../../../../authz-sqlite
+  CacheMemory: ../../../../../cache-memory
+  Crypto: ../../../../../crypto
+  Http: ../../../../../http-server
+  HttpDispatch: ../../../../../http-dispatch
+  Identity: ../../../../../identity
+  KvStoreMemory: ../../../../../kv-store-memory
+  Mail: ../../../../../mail
+  RateLimit: ../../../../../rate-limit
+  Session: ../../../../../session
+  SQLite: ../../../../../sqlite
+  Ui: ../../../../../ui
+  UiReact: ../../../../../ui-react
+secrets: { setupToken: { env: SETUP_TOKEN, type: string, minLength: 16, default: null } }
+ports: { http: { env: PORT, protocol: http, default: 8080 } }
+targets: [!ref schema, !ref server]
+---
+kind: Identity.MemoryUserStore
+metadata: { name: users }
+---
+kind: KvStoreMemory.Store
+metadata: { name: records }
+---
+kind: Session.Sessions
+metadata: { name: sessions }
+store: !ref records
+name: web
+idleTimeout: 30m
+absoluteLifetime: 12h
+---
+kind: HttpDispatch.HostCookie
+metadata: { name: cookie }
+name: session
+---
+kind: AccountsUi.AccountApi
+metadata: { name: accountApi }
+realm: !ref realm
+cookie: !ref cookie
+---
+kind: UiReact.App
+metadata: { name: app }
+title: Desk
+theme: !ref UiReact.defaultTheme
+router:
+  kind: Ui.PageRouter
+  mounts:
+    - { path: /in, router: !ref Pages.pages }
+---
+kind: Accounts.Realm
+metadata: { name: realm }
+name: desk
+users: !ref users
+sessions: !ref sessions
+store: !ref records
+passwords:
+  hasher: { kind: Crypto.PasswordHash, algorithm: argon2id }
+  budget: { kind: RateLimit.Budget, store: { kind: CacheMemory.Store }, limit: 5, window: 15m }
+administration:
+  policy: !ref policy
+  setup:
+    role: administrator
+    firstRun:
+      token: !if { if: !cel "secrets.setupToken != null", then: !cel "secrets.setupToken" }
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: AuthzSqlite.AssignmentTable
+metadata: { name: assignmentTable }
+table: role_assignments
+---
+kind: SQLite.Schema
+metadata: { name: schema }
+connection: !ref db
+tables: [!ref assignmentTable]
+---
+kind: Authz.RbacPolicy
+metadata: { name: policy }
+permissions: { kind: Authz.Permissions, permissions: { users.manage: {} } }
+roles: [{ kind: Authz.DeclaredRoles, roles: { administrator: { permissions: [users.manage] } } }]
+assignments: [{ kind: AuthzSqlite.AssignmentStore, connection: !ref db, schema: !ref schema, table: !ref assignmentTable }]
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { port: !cel "ports.http" }
+mounts:
+  - { path: /api/account, mount: !ref accountApi, authentication: { anonymous: allow } }
+  - { path: /, mount: !ref app, authentication: { anonymous: allow } }

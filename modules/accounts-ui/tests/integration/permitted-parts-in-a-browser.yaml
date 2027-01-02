@@ -1,0 +1,139 @@
+# What each person is drawn on the user and invitation screens, in Google Chrome.
+kind: Telo.Application
+metadata:
+  name: AccountsUiPermittedPartsInABrowser
+  version: 1.0.0
+  description: A screen draws only what its viewer may do, and sends no request that would be refused.
+imports: { Pw: ../../../playwright-local, App: ../../../app, Assert: ../../../assert }
+targets: [!ref test]
+---
+kind: Pw.Host
+metadata: { name: browser }
+engine: chromium
+executable: chrome
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: desk }
+    source: ../__fixtures__/browser-notes.yaml
+    secrets: { setupToken: setup-token-0123456789 }
+    needs: { site: { url: "http://localhost" } }
+    ports: { http: 0 }
+  - { kind: Pw.Session, metadata: { name: tab }, host: !ref browser, viewport: { width: 1280, height: 900 } }
+targets: [!ref desk]
+steps:
+  - name: open
+    invoke: { kind: Pw.Navigate, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", url: !interpolate "http://localhost:${{ resources.desk.status.ports.http }}/" }
+  - name: people
+    invoke: { kind: Pw.RunCode, host: !ref browser }
+    inputs:
+      session: !cel "resources.tab.status.session"
+      timeout: 3m
+      code: |
+        async (page) => {
+          const base = new URL(page.url()).origin;
+          const send = (path, body) =>
+            page.evaluate(async ([path, body]) => {
+              const answer = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+              if (!answer.ok) throw new Error(path + ' answered ' + answer.status);
+              return answer.status === 204 ? null : answer.json();
+            }, [path, body]);
+          const password = 'a long enough password';
+          await send('/api/account/setup', { token: 'setup-token-0123456789', identifier: 'ada@acme.example', password });
+          await send('/api/account/sign-in', { identifier: 'ada@acme.example', password });
+          await send('/api/roles', { name: 'support', permissions: ['users.read', 'users.manage'] });
+          await send('/api/roles', { name: 'viewer', permissions: ['users.read'] });
+          const person = async (identifier, role) => {
+            const { subject } = await send('/api/users', { identifier, name: 'Person ' + identifier, password });
+            if (role) await send('/api/roles/-/assignments', { subject, role });
+            return subject;
+          };
+          await person('sue@acme.example', 'support');
+          await person('vic@acme.example', 'viewer');
+          await person('noa@acme.example');
+          const pat = await person('pat@acme.example');
+          await send('/api/users/invitations', { email: 'joe@acme.example' });
+
+          const refused = [];
+          const asSomebody = async (identifier) => {
+            page.removeAllListeners('response');
+            await page.context().clearCookies();
+            await page.goto(base + '/');
+            await send('/api/account/sign-in', { identifier, password });
+            page.on('response', (response) => {
+              if (response.status() >= 400) refused.push(identifier + ' ' + response.status() + ' ' + response.url());
+            });
+          };
+          const at = (path) => page.goto(base + path);
+          // Hidden parts are no part of what is found by role.
+          const button = (name) => page.getByRole('button', { name, exact: true });
+          const control = (name) => button(name).or(page.getByRole('link', { name, exact: true }));
+          const shown = (text) => page.locator('text=' + text + ' >> visible=true').first().waitFor();
+          const count = async (controls) => {
+            const found = {};
+            for (const [key, locator] of Object.entries(controls)) found[key] = await locator.count();
+            return found;
+          };
+          const sentence = 'You do not have access to this.';
+
+          await asSomebody('sue@acme.example');
+          await at('/admin/users/' + pat);
+          await button('Delete user').waitFor();
+          await button('Set password').waitFor();
+          // Their roles are a part of their own, which draws nothing here. The outermost queries are the
+          // header's session and each part's permissions: all idle, every part has been answered.
+          await page.waitForFunction(() => {
+            const parts = [...document.querySelectorAll('[data-telo-part=query]')].filter(
+              (part) => !part.parentElement.closest('[data-telo-part=query]'),
+            );
+            return parts.length === 3 && parts.every((part) => part.dataset.state === 'idle');
+          });
+          const support = await count({
+            signOutEverywhere: button('Sign out everywhere'),
+            roles: page.getByRole('heading', { name: 'Roles' }),
+            addRole: button('Add role'),
+          });
+
+          await asSomebody('vic@acme.example');
+          await at('/admin/users');
+          await page.getByRole('row', { name: /pat@/ }).waitFor();
+          const viewerList = await count({ addUser: control('Add user') });
+          await at('/admin/users/' + pat);
+          await shown('pat@acme.example');
+          const viewerPerson = await count({
+            buttons: page.getByRole('button'),
+            textboxes: page.getByRole('textbox'),
+            name: page.locator('text=Person pat@acme.example >> visible=true'),
+          });
+          await at('/admin/users/-/new');
+          await shown(sentence);
+          await at('/admin/invitations');
+          await page.getByRole('row', { name: /joe@/ }).waitFor();
+          const viewerInvitations = await count({ invite: control('Invite'), sendAgain: button('Send again'), revoke: button('Revoke') });
+
+          await asSomebody('noa@acme.example');
+          await at('/admin/users');
+          await shown(sentence);
+          const rolelessUsers = await count({ tables: page.getByRole('table'), addUser: control('Add user') });
+          await at('/admin/invitations');
+          await shown(sentence);
+          const rolelessInvitations = await count({ tables: page.getByRole('table'), invite: control('Invite') });
+          page.removeAllListeners('response');
+          return { support, viewerList, viewerPerson, viewerInvitations, rolelessUsers, rolelessInvitations, refused };
+        }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.people.result.value"
+      expected:
+        support: { signOutEverywhere: 1, roles: 0, addRole: 0 }
+        viewerList: { addUser: 0 }
+        # The name titles the page and stands under its label.
+        viewerPerson: { buttons: 0, textboxes: 0, name: 2 }
+        viewerInvitations: { invite: 0, sendAgain: 0, revoke: 0 }
+        rolelessUsers: { tables: 0, addUser: 0 }
+        rolelessInvitations: { tables: 0, invite: 0 }
+        refused: []

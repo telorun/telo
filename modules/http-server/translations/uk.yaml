@@ -1,0 +1,12 @@
+# http-server's refusal texts in Ukrainian.
+kind: Telo.TextTranslations
+metadata: { name: ukrainianTranslations }
+lang: uk
+texts:
+  - { text: "The request body is larger than the {$maxBodyBytes} bytes this server accepts.", translation: "Тіло запиту перевищує {$maxBodyBytes} байт, які приймає цей сервер." }
+  - { text: "This server does not serve the host {$host}.", translation: "Цей сервер не обслуговує хост {$host}." }
+  - { text: "Authentication is required to access this resource.", translation: "Для доступу до цього ресурсу потрібна автентифікація." }
+  - { text: "Too many sign-in attempts. Try again in {$retryAfter} seconds.", translation: "Забагато спроб входу. Повторіть спробу за {$retryAfter} с." }
+  - { text: "You are not allowed to perform this action.", translation: "У вас немає прав на цю дію." }
+  - { text: "This request came from another site and was refused.", translation: "Цей запит надійшов з іншого сайту й був відхилений." }
+  - { text: "The access check could not be completed. Try again later.", translation: "Не вдалося завершити перевірку доступу. Повторіть спробу пізніше." }

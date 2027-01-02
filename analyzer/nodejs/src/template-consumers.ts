@@ -5,8 +5,7 @@
  * holding an expansion construct gets that body expanded by what the consumer
  * wrote, through the one expansion the kernel also runs at the instance's
  * `init()` (`template-consumer-expansion.ts`). This file is the analyzer's
- * seams: a reference resolved by name through the scoped name resolver (a
- * dependency's resource input through what its importer supplied), and an
+ * seams: a reference resolved where its holder wrote it, and an
  * emitted item's forwarded value as a marker the forward views are built over.
  *
  * What the consumer is owed is reported where it wrote it: `REPEAT_COMPUTED`,
@@ -32,9 +31,7 @@ import { namedShapeReading } from "./named-shape-reading.js";
 import { refSentinelTarget } from "./ref-sentinel-target.js";
 import { isResolvedReference } from "./resolved-reference.js";
 import { isInjectedDeclaration } from "./resource-input.js";
-import { NOT_AN_INPUT, type ResourceInputBinding } from "./resource-input-binding.js";
 import { declarationOf, resolveReferenceOutcome, type NameResolution } from "./reference-resolution.js";
-import { importPathOf } from "./scoped-name-resolver.js";
 import {
   createConsumerExpander,
   forwardMarker,
@@ -48,6 +45,7 @@ import {
 import { holdsTemplateConstructs } from "./template-definition-check.js";
 import type { AnalysisDiagnostic } from "./types.js";
 import type { ViewBinding } from "./view-binding.js";
+import { writerOfReference, type WrittenReferences } from "./written-references.js";
 
 export type { ConsumerExpansion } from "./template-consumer-expansion.js";
 
@@ -67,9 +65,12 @@ export interface TemplateConsumers {
   readonly held: readonly HeldReport[];
   /** LIFTED: every expansion whose `targets:` are judged. */
   readonly targets: readonly HeldTargets[];
+  /** LIFTED: what the views expanded so far refuse, each about its view — and
+   *  not where an earlier report says the same. */
+  readonly ofViews: () => readonly HeldReport[];
   /** The body `holder` runs as it expands it: a consumer's expansion, or — for
    *  a view a body entry of one makes — that of the declaration the view is,
-   *  whose refusals are the entry's own to report. Nothing for a body holding no
+   *  whose refusals are {@link ofViews}. Nothing for a body holding no
    *  construct, or one no reading of `holder` decides. `standing` is the
    *  declaration a view stands for, as the body writes it: which instance of
    *  its module the runner is read in. */
@@ -106,10 +107,13 @@ export interface TemplateConsumerInputs {
   /** LIFTED: each consumer expanded over every configuration at once — its
    *  values the union's, every choice inside them an option node. */
   readonly lift?: ConsumerLift;
-  /** For a dependency's consumers: what a library's resource input names, the
-   *  declaration its importer supplied — read when that is one of the analysed
-   *  modules', left to the run otherwise. */
-  readonly resourceInputs?: ResourceInputBinding<ResourceManifest>;
+  /** A declaration as it is read past a reference, where that is not among
+   *  `manifests`' own shapes. */
+  readonly readDeclaration?: (declaration: ResourceManifest) => ResourceManifest;
+  /** What a reference names where its holder wrote it, in every module
+   *  instance — read in place of `names`, which holds the analysed modules'
+   *  own alone. */
+  readonly references?: WrittenReferences;
 }
 
 /** Expand every consumer's runner body. */
@@ -123,7 +127,8 @@ export function readTemplateConsumers(inputs: TemplateConsumerInputs): TemplateC
   const expansions = new Map<ResourceManifest, ConsumerExpansion>();
   const sitesByRunner = new Map<ResourceDefinition, Map<unknown, ExpansionSite>>();
 
-  const expanderOf = () => createConsumerExpander({
+  const expanderOf = (ofViews = false) => createConsumerExpander({
+    ofViews,
     registry,
     ...(inputs.shapes ? { shapes: inputs.shapes } : {}),
     aliases,
@@ -132,15 +137,8 @@ export function readTemplateConsumers(inputs: TemplateConsumerInputs): TemplateC
       // A dependency's declaration as written still holds the `!ref`.
       const reference = isResolvedReference(value) ? value : refSentinelTarget(value);
       if (!reference) return undefined;
+      if (inputs.references) return inputs.references.named(value, at.holder)?.[0];
       const module = moduleOf(at.holder);
-      if (inputs.resourceInputs && (reference.alias === undefined || reference.alias === "Self")) {
-        const supplied = inputs.resourceInputs.bound(reference.name, module, importPathOf(at.holder));
-        if (supplied !== NOT_AN_INPUT) {
-          return supplied
-            ? { declaration: supplied, module: moduleOf(supplied), borrowed: true }
-            : { declaration: undefined, module: undefined, undecided: true };
-        }
-      }
       const scope = moduleAliasScope(at.holder.metadata, aliases, aliasesByModule);
       const declaration = declarationOf(resolveReferenceOutcome(
         names,
@@ -150,9 +148,10 @@ export function readTemplateConsumers(inputs: TemplateConsumerInputs): TemplateC
         undefined,
         at.holder,
       ));
-      return { declaration, module: declaration ? moduleOf(declaration) : undefined };
+      const writer = writerOfReference(value);
+      return { declaration, module: declaration ? moduleOf(declaration) : undefined, ...(writer ? { writer } : {}) };
     },
-    readDeclaration: namedShapeReading(listRequests(manifests)),
+    readDeclaration: inputs.readDeclaration ?? namedShapeReading(listRequests(manifests)),
     emitted: (value, instance, forward, self) =>
       forward ? forwardMarker(forward) : self ? selfForwardMarker(value, self) : value,
     decidedValue: (holder, source) => inputs.decidedValue(holder, source),
@@ -167,6 +166,12 @@ export function readTemplateConsumers(inputs: TemplateConsumerInputs): TemplateC
       }),
   });
 
+  const constructed = new Map<ResourceDefinition, boolean>();
+  const holdsConstructs = (runner: ResourceDefinition): boolean => {
+    let known = constructed.get(runner);
+    if (known === undefined) constructed.set(runner, (known = holdsTemplateConstructs(runner as unknown as ResourceManifest)));
+    return known;
+  };
   const sitesOf = (runner: ResourceDefinition): Map<unknown, ExpansionSite> => {
     let sites = sitesByRunner.get(runner);
     if (!sites) {
@@ -193,17 +198,16 @@ export function readTemplateConsumers(inputs: TemplateConsumerInputs): TemplateC
     const runner = hasOwnControllerOrTemplate(definition)
       ? definition
       : controllerBearingAncestor(definition, resolveDef);
-    if (!runner || !holdsTemplateConstructs(runner as unknown as ResourceManifest)) continue;
+    if (!runner || !holdsConstructs(runner)) continue;
     expansions.set(consumer, expander.expand(consumer, runner, sitesOf(runner)));
   }
-  // What a view's expansion records is its body entry's own to report.
   let viewExpander: ReturnType<typeof expanderOf> | undefined;
   const viewExpansions = new Map<ResourceManifest, Map<ResourceDefinition, ConsumerExpansion>>();
   const viewExpansionOf = (view: ResourceManifest, runner: ResourceDefinition, standing?: ResourceManifest): ConsumerExpansion => {
     let byRunner = viewExpansions.get(view);
     if (!byRunner) viewExpansions.set(view, (byRunner = new Map()));
     let expansion = byRunner.get(runner);
-    if (!expansion) byRunner.set(runner, (expansion = (viewExpander ??= expanderOf()).expand(view, runner, sitesOf(runner), standing)));
+    if (!expansion) byRunner.set(runner, (expansion = (viewExpander ??= expanderOf(true)).expand(view, runner, sitesOf(runner), standing)));
     return expansion;
   };
   return {
@@ -214,9 +218,10 @@ export function readTemplateConsumers(inputs: TemplateConsumerInputs): TemplateC
     open: expander.records.open,
     held: expander.records.held,
     targets: expander.records.targets,
+    ofViews: () => viewExpander?.records.held ?? [],
     expansionOf: (holder, runner, standing) => {
       const known = expansions.get(holder);
-      if (known || manifestsRead.has(holder) || !holdsTemplateConstructs(runner as unknown as ResourceManifest)) return known;
+      if (known || manifestsRead.has(holder) || !holdsConstructs(runner)) return known;
       const expansion = viewExpansionOf(holder, runner, standing);
       return expansion.refused && expansion.bound.length === 0 ? undefined : expansion;
     },

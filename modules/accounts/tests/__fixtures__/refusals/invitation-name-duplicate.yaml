@@ -1,0 +1,21 @@
+kind: Telo.Application
+metadata: { name: InvitationNameDuplicate, version: 1.0.0 }
+imports: { Accounts: ../../.., Parts: ./parts, KvStoreMemory: ../../../../kv-store-memory }
+---
+kind: Accounts.Realm
+metadata: { name: staff }
+name: desk
+users: !ref Parts.users
+sessions: !ref Parts.sessions
+store: { kind: KvStoreMemory.Store }
+passwords: { hasher: !ref Parts.hasher, budget: !ref Parts.budget }
+email: { transport: !ref Parts.mailbox, linkBaseUrl: "https://desk.example", invitations: { store: !ref Parts.invitations } }
+---
+kind: Accounts.Realm
+metadata: { name: customers }
+name: desk
+users: !ref Parts.users
+sessions: !ref Parts.sessions
+store: { kind: KvStoreMemory.Store }
+passwords: { hasher: !ref Parts.hasher, budget: !ref Parts.budget }
+email: { transport: !ref Parts.mailbox, linkBaseUrl: "https://shop.example", invitations: { store: !ref Parts.invitations } }

@@ -346,6 +346,8 @@ messages:
   entryValue: "Значення"
   addEntry: "Додати запис"
   removeEntry: "Видалити запис"
+  showPassword: "Показати пароль"
+  hidePassword: "Сховати пароль"
   duplicateKey: "Інший запис має такий самий ключ"
   emptyKey: "Потрібен ключ"
   moveEntryUp: "Перемістити вгору"

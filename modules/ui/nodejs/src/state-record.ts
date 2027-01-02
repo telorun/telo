@@ -22,7 +22,7 @@ export interface StateSpec {
 /**
  * The state record a renderer receives: the properties kept — the ones
  * listed, which must be shown and kept, or every one shown but those never
- * kept (a `writeOnly` property, a file, a list of files, one `addressed`
+ * kept (a `writeOnly` property, a password, a file, a list of files, one `addressed`
  * keeps in the page's own parameters) — the address, and
  * the store (`memory` when none is named).
  * `at` names the record's place in the owner.
@@ -55,7 +55,7 @@ export async function stateSpec(
     if (Object.hasOwn(properties, property) && isNeverKept(properties[property])) {
       throw new RuntimeError(
         "ERR_UI_STATE_FIELD_NOT_KEPT",
-        `${owner}: '${at}.fields[${index}]' names '${property}', which is never kept, so it cannot be named in ${at}.fields. A file, a list of files and a 'writeOnly' property stay out of the address and the store: remove it from '${at}.fields'.`,
+        `${owner}: '${at}.fields[${index}]' names '${property}', which is never kept, so it cannot be named in ${at}.fields. A file, a list of files, a password and a 'writeOnly' property stay out of the address and the store: remove it from '${at}.fields'.`,
       );
     }
   });

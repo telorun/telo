@@ -1,0 +1,18 @@
+kind: Telo.Application
+metadata: { name: SetupStoreMissing, version: 1.0.0 }
+imports: { Accounts: ../../.., Authz: ../../../../authz, Parts: ./parts }
+---
+kind: Authz.RbacPolicy
+metadata: { name: policy }
+permissions: !ref Parts.permissions
+roles: [{ kind: Authz.DeclaredRoles, roles: { administrator: { permissions: [users.manage] } } }]
+assignments: [{ kind: Authz.DeclaredAssignments, subjects: { ada: [administrator] } }]
+---
+kind: Accounts.Realm
+metadata: { name: realm }
+name: desk
+users: !ref Parts.users
+sessions: !ref Parts.sessions
+store: !ref Parts.store
+passwords: { hasher: !ref Parts.hasher, budget: !ref Parts.budget }
+administration: { policy: !ref policy, setup: { role: administrator } }

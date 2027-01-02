@@ -3,8 +3,8 @@ metadata:
   name: IdentitySqliteSuite
   version: 1.0.0
   description: |
-    The stored user behaviour on an in-memory SQLite database: the contract suite every user store
-    passes, a store that cannot be read, and what the SQL family adds — a caller's transaction that
+    The stored user behaviour on an in-memory SQLite database: the contract suites every user store and
+    invitation store passes, a store that cannot be read, and what the SQL family adds — a caller's transaction that
     goes on after a refused identifier, the hash cost a login upgrades, and the warning a login logs
     when the new hash cannot be written, read from the output of a child application.
 imports:
@@ -22,23 +22,48 @@ imports:
       users: !ref users
       connection: !ref db
       makeReadOnly: !ref makeReadOnly
+      legacyUsers: !ref legacyUsers
+      legacyReplica: !ref legacyReplica
+  Invitations:
+    source: ../../identity/tests/__fixtures__/invitation-store-suite
+    resources:
+      invitations: !ref invitations
+      replica: !ref invitationReplica
+  Sweep:
+    source: ../../identity-sql/tests/__fixtures__/invitation-sweep-suite
+    resources:
+      connection: !ref db
+      invitations: !ref sweptInvitations
   Warning:
     source: ../../identity-sql/tests/__fixtures__/read-only-warning-suite
     resources:
       child: !ref readOnlyChild
   App: ../../app
   SQLite: ../../sqlite
+  Sql: ../../sql
   Store: ../
 targets:
+  - !ref createLegacy
+  - !ref SqlSuite.legacySeed
   - !ref appSchema
   - !ref Contract.lifecycle
   - !ref Contract.lookups
   - !ref Contract.rehash
+  - !ref Contract.directory
+  - !ref Contract.profiles
   - !ref Contract.longIdentifiers
   - !ref Unavailable.outage
+  - !ref Invitations.listing
+  - !ref Invitations.records
+  - !ref Invitations.lapse
+  - !ref Invitations.racing
+  - !ref Invitations.realms
+  - !ref Sweep.sweep
   - !ref SqlSuite.rehashCost
+  - !ref SqlSuite.forgedTails
   - !ref SqlSuite.transactions
   - !ref SqlSuite.concurrentRenames
+  - !ref SqlSuite.legacyFill
   - !ref readOnlyChild
   - !ref Warning.rehashWarning
 ---
@@ -62,7 +87,61 @@ columns: { id: { type: text, primaryKey: true } }
 kind: SQLite.Schema
 metadata: { name: appSchema }
 connection: !ref db
-tables: [!ref userTable, !ref probes]
+tables: [!ref userTable, !ref probes, !ref legacyTable, !ref invitationTable, !ref sweptTable]
+---
+kind: Store.UserTable
+metadata: { name: legacyTable }
+table: legacy_users
+---
+# The table as the published engine module declared it, before the schema adds what has come since.
+kind: Telo.Sequence
+metadata: { name: createLegacy }
+steps:
+  - name: table
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs:
+      sql: >-
+        CREATE TABLE legacy_users (id text PRIMARY KEY NOT NULL, subject text NOT NULL UNIQUE, identifier text NOT NULL UNIQUE,
+        password_hash text, claims text NOT NULL, disabled_at text, created_at text NOT NULL, updated_at text NOT NULL)
+---
+kind: Store.UserStore
+metadata: { name: legacyUsers }
+connection: !ref db
+schema: !ref appSchema
+table: !ref legacyTable
+---
+kind: Store.UserStore
+metadata: { name: legacyReplica }
+connection: !ref db
+schema: !ref appSchema
+table: !ref legacyTable
+---
+kind: Store.InvitationTable
+metadata: { name: invitationTable }
+table: invitations
+---
+kind: Store.InvitationTable
+metadata: { name: sweptTable }
+table: swept_invitations
+---
+kind: Store.InvitationStore
+metadata: { name: invitations }
+connection: !ref db
+schema: !ref appSchema
+table: !ref invitationTable
+---
+# A second replica's store over the same table.
+kind: Store.InvitationStore
+metadata: { name: invitationReplica }
+connection: !ref db
+schema: !ref appSchema
+table: !ref invitationTable
+---
+kind: Store.InvitationStore
+metadata: { name: sweptInvitations }
+connection: !ref db
+schema: !ref appSchema
+table: !ref sweptTable
 ---
 # Lists a table the run never creates: the schema is no target.
 kind: SQLite.Schema

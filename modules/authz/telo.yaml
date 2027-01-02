@@ -16,7 +16,7 @@ metadata:
 requires: { telo: ">=0.151.0" }
 imports: { Auth: ../auth }
 exports:
-  kinds: [CelPolicy, Permissions, RoleLookup, DeclaredRoles, RoleStore, CreateRole, GetRole, ListRoles, UpdateRole, DeleteRole, AssignmentLookup, DeclaredAssignments, AssignmentStore, Assign, Unassign, ListAssignments, RbacPolicy, Authorize, GetEffectivePermissions]
+  kinds: [CelPolicy, Permissions, RoleLookup, DeclaredRoles, RoleStore, CreateRole, GetRole, ListRoles, UpdateRole, DeleteRole, AssignmentLookup, DeclaredAssignments, AssignmentStore, Assign, Unassign, ListAssignments, ListAssignableRoles, RbacPolicy, Authorize, GetEffectivePermissions]
   resources: [Actor, Role, Assignment]
   # The lookup and store contracts a backend implements; a store is recognised by
   # its methods, never by having imported this.
@@ -257,14 +257,14 @@ metadata:
   name: CreateRole
   description: >-
     Creates a stored role with a set of permissions and an optional description.
-    Refuses a name the store holds, a permission the store's vocabulary lacks and
+    Refuses a name any role lookup of the policy holds, a permission the store's vocabulary lacks and
     any permission the caller named by `by` does not itself hold under the policy;
     a refused call writes nothing. Returns the role.
 extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/authz.mjs&local_path=./nodejs/src/index.ts#CreateRoleController]
 throws:
   codes:
-    ERR_AUTHZ_ROLE_EXISTS: { description: "The store already holds a role of that name. Nothing was written." }
+    ERR_AUTHZ_ROLE_EXISTS: { description: "A role lookup of the policy, or the store, already holds a role of that name. Nothing was written." }
     ERR_AUTHZ_PERMISSION_UNKNOWN:
       description: "A permission is not among the store's `permissions`. Nothing was written."
       data:
@@ -404,9 +404,9 @@ metadata:
   description: >-
     Changes a stored role: an omitted member is unchanged, the permissions are
     replaced whole and a null description clears it. Refuses an unknown role, a
-    permission the store's vocabulary lacks and any permission the caller named by
-    `by` does not hold under the policy; a refused call writes nothing. Returns the
-    role.
+    permission the store's vocabulary lacks and, when permissions are replaced,
+    any permission put in or taken out that the caller named by `by` does not hold
+    under the policy; a refused call writes nothing. Returns the role.
 extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/authz.mjs&local_path=./nodejs/src/index.ts#UpdateRoleController]
 throws:
@@ -420,7 +420,7 @@ throws:
         properties:
           permissions: { type: array, items: { type: string }, description: The permissions no catalog declares. }
     ERR_AUTHZ_PERMISSION_NOT_HELD:
-      description: "The caller does not hold a permission the write grants. Nothing was written."
+      description: "The caller does not hold a permission the write grants or takes out. Nothing was written."
       data:
         type: object
         additionalProperties: false
@@ -442,7 +442,7 @@ schema:
       title: Policy
       description: >-
         The policy whose roles and assignments bound the write: the caller named by `by` may
-        grant only permissions it holds under it. It must list `store`.
+        grant or take out only permissions it holds under it. It must list `store`.
       x-telo-ref: { kind: Self.RbacPolicy, use: dependency }
   x-telo-resource-rules:
     - resolve: [/store, /policy/roles]
@@ -472,31 +472,55 @@ kind: Telo.Definition
 metadata:
   name: DeleteRole
   description: >-
-    Deletes a stored role by name and answers whether it existed. Assignments of
-    the role are left in place: they grant nothing and are still listed, and
-    creating the name again restores them.
+    Deletes a stored role by name and answers whether it existed. Refuses a role
+    granting a permission the caller named by `by` does not hold under the policy.
+    Assignments of the role are left in place: they grant nothing and are still
+    listed, and creating the name again restores them.
 extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/authz.mjs&local_path=./nodejs/src/index.ts#DeleteRoleController]
 throws:
   codes:
+    ERR_AUTHZ_PERMISSION_NOT_HELD:
+      description: "The caller does not hold a permission the role grants. Nothing was written."
+      data:
+        type: object
+        additionalProperties: false
+        properties:
+          permissions: { type: array, items: { type: string }, description: The permissions the caller lacks. }
+    ERR_AUTHZ_LOOKUP_UNAVAILABLE: { description: "An assignment or role lookup of the policy could not be read; the cause is the lookup's own failure." }
     ERR_AUTHZ_STORE_UNAVAILABLE: { description: "The store could not be read or written; the failure is the cause." }
     ERR_AUTHZ_STORE_INCONSISTENT: { retryable: false, description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
 schema:
   type: object
   additionalProperties: false
-  required: [store]
+  required: [store, policy]
   properties:
     store:
       title: Store
       description: The store the role is deleted from.
       x-telo-ref: { kind: Self.RoleStore, use: dependency }
+    policy:
+      title: Policy
+      description: >-
+        The policy whose roles and assignments bound the write: the caller named by `by` may
+        delete a role only when it holds every permission the role grants under it. It must list `store`.
+      x-telo-ref: { kind: Self.RbacPolicy, use: dependency }
+  x-telo-resource-rules:
+    - resolve: [/store, /policy/roles]
+      condition: !cel "!has(self.store.metadata.name) || self.policy.roles.exists(l, has(l.metadata.name) && l.metadata.name == self.store.metadata.name && (has(l.metadata.module) ? l.metadata.module : '') == (has(self.store.metadata.module) ? self.store.metadata.module : ''))"
+      code: AUTHZ_STORE_OUTSIDE_POLICY
+      message: >-
+        names a 'store' that is not one of the 'roles' of its 'policy', so the write would be
+        bounded against a policy that never reads it. List the store in the policy.
 inputType:
   kind: Telo.JsonSchema
   schema:
     type: object
     additionalProperties: false
-    required: [name]
-    properties: { name: { type: string, pattern: "^[!-~]+$", maxLength: 128 } }
+    required: [name, by]
+    properties:
+      name: { type: string, pattern: "^[!-~]+$", maxLength: 128 }
+      by: !ref Actor
 outputType:
   kind: Telo.JsonSchema
   schema:
@@ -633,33 +657,56 @@ metadata:
   name: Unassign
   description: >-
     Revokes a role of a caller named by issuer and subject from the store and
-    answers whether the store held the assignment. A declared assignment is not
-    the store's and is never removed.
+    answers whether the store held the assignment. Refuses a role granting a
+    permission the administrator named by `by` does not hold under the policy. A
+    declared assignment is not the store's and is never removed.
 extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/authz.mjs&local_path=./nodejs/src/index.ts#UnassignController]
 throws:
   codes:
+    ERR_AUTHZ_PERMISSION_NOT_HELD:
+      description: "The caller does not hold a permission the role grants. Nothing was written."
+      data:
+        type: object
+        additionalProperties: false
+        properties:
+          permissions: { type: array, items: { type: string }, description: The permissions the caller lacks. }
+    ERR_AUTHZ_LOOKUP_UNAVAILABLE: { description: "An assignment or role lookup of the policy could not be read; the cause is the lookup's own failure." }
     ERR_AUTHZ_STORE_UNAVAILABLE: { description: "The store could not be read or written; the failure is the cause." }
     ERR_AUTHZ_STORE_INCONSISTENT: { retryable: false, description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
 schema:
   type: object
   additionalProperties: false
-  required: [store]
+  required: [store, policy]
   properties:
     store:
       title: Store
       description: The store the assignment is removed from.
       x-telo-ref: { kind: Self.AssignmentStore, use: dependency }
+    policy:
+      title: Policy
+      description: >-
+        The policy whose roles and assignments bound the write: the caller named by `by` may
+        revoke a role only when it holds every permission the role grants under it. It must list `store`.
+      x-telo-ref: { kind: Self.RbacPolicy, use: dependency }
+  x-telo-resource-rules:
+    - resolve: [/store, /policy/assignments]
+      condition: !cel "!has(self.store.metadata.name) || self.policy.assignments.exists(l, has(l.metadata.name) && l.metadata.name == self.store.metadata.name && (has(l.metadata.module) ? l.metadata.module : '') == (has(self.store.metadata.module) ? self.store.metadata.module : ''))"
+      code: AUTHZ_STORE_OUTSIDE_POLICY
+      message: >-
+        names a 'store' that is not one of the 'assignments' of its 'policy', so the write would be
+        bounded against a policy that never reads it. List the store in the policy.
 inputType:
   kind: Telo.JsonSchema
   schema:
     type: object
     additionalProperties: false
-    required: [issuer, subject, role]
+    required: [issuer, subject, role, by]
     properties:
       issuer: { description: The holder's issuer; null for this application's own callers., type: [string, "null"], minLength: 1 }
       subject: { type: string, minLength: 1 }
       role: { type: string, pattern: "^[!-~]+$", maxLength: 128 }
+      by: !ref Actor
 outputType:
   kind: Telo.JsonSchema
   schema:
@@ -847,3 +894,52 @@ outputType:
     properties:
       roles: { description: "The assigned roles a role lookup holds, in name order.", type: array, items: { type: string } }
       permissions: { description: "The permissions the caller holds, in name order.", type: array, items: { type: string } }
+---
+kind: Telo.Definition
+metadata:
+  name: ListAssignableRoles
+  description: >-
+    Lists the roles the caller named by `by` may assign under the policy, declared
+    and stored, each with its name and description: those whose every permission
+    the caller holds. A lookup or store that cannot be read is an error, never a
+    shorter list.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/authz.mjs&local_path=./nodejs/src/index.ts#ListAssignableRolesController]
+throws:
+  codes:
+    ERR_AUTHZ_LOOKUP_UNAVAILABLE: { description: "An assignment or role lookup of the policy could not be read; the cause is the lookup's own failure." }
+    ERR_AUTHZ_STORE_UNAVAILABLE: { description: "A role store of the policy could not be read; the failure is the cause." }
+    ERR_AUTHZ_STORE_INCONSISTENT: { retryable: false, description: "A store answered in a way its contract rules out. Terminal: the storage needs attention." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [policy]
+  properties:
+    policy:
+      title: Policy
+      description: The policy whose roles are listed and whose assignments say what the caller holds.
+      x-telo-ref: { kind: Self.RbacPolicy, use: dependency }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [by]
+    properties: { by: !ref Actor }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [roles]
+    properties:
+      roles:
+        description: The roles, lookup by lookup in the policy's order, each name once.
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [name, description]
+          properties:
+            name: { type: string }
+            description: { description: "What the role is for, as plain text; null when none.", type: [string, "null"] }

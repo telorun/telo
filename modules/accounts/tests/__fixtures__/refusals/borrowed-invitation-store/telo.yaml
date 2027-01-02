@@ -1,0 +1,14 @@
+kind: Telo.Library
+metadata: { name: BorrowedInvitationStore, version: 1.0.0, description: Fixture realm keeping its invitations in whichever store the importer hands in. }
+imports: { Accounts: ../../../.., Identity: ../../../../../identity, KvStoreMemory: ../../../../../kv-store-memory, Parts: ../parts }
+resources: { invitations: { kind: Identity.InvitationStore, description: Where the invitations are kept. } }
+exports: { resources: [realm] }
+---
+kind: Accounts.Realm
+metadata: { name: realm }
+name: desk
+users: !ref Parts.users
+sessions: !ref Parts.sessions
+store: { kind: KvStoreMemory.Store }
+passwords: { hasher: !ref Parts.hasher, budget: !ref Parts.budget }
+email: { transport: !ref Parts.mailbox, linkBaseUrl: "https://desk.example", invitations: { store: !ref invitations } }

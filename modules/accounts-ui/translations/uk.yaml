@@ -1,0 +1,109 @@
+# accounts-ui's texts in Ukrainian.
+kind: Telo.TextTranslations
+metadata: { name: ukrainianTranslations }
+lang: uk
+texts:
+  - { text: "Name or email", translation: "Ім’я або ел. пошта" }
+  - { text: "Password", translation: "Пароль" }
+  - { text: "Remember me", translation: "Запам’ятати мене" }
+  - { text: "Username", translation: "Ім’я користувача" }
+  - { text: "Email", translation: "Ел. пошта" }
+  - { text: "Name", translation: "Ім’я" }
+  - { text: "New password", translation: "Новий пароль" }
+  - { text: "Setup token", translation: "Токен налаштування" }
+  - { text: "Current password", translation: "Поточний пароль" }
+  - { text: "Signed in", translation: "Вхід виконано" }
+  - { text: "Last used", translation: "Останнє використання" }
+  - { text: "Device", translation: "Пристрій" }
+  - { text: "Address", translation: "Адреса" }
+  - { text: "This device", translation: "Цей пристрій" }
+  - { text: "Disabled", translation: "Вимкнено" }
+  - { text: "Created", translation: "Створено" }
+  - { text: "This password is too long. Choose a shorter one.", translation: "Цей пароль задовгий. Виберіть коротший." }
+  - { text: "This person no longer exists.", translation: "Цієї людини більше немає." }
+  - { text: "Somebody already signs in with this name or address.", translation: "Хтось уже входить із цим іменем або адресою." }
+  - { text: "This is not possible right now. Try again later.", translation: "Зараз це неможливо. Спробуйте пізніше." }
+  - { text: "Too many attempts. Try again later.", translation: "Забагато спроб. Спробуйте пізніше." }
+  - { text: "This account is disabled.", translation: "Цей обліковий запис вимкнено." }
+  - { text: "The name or the password is not right.", translation: "Неправильне ім’я або пароль." }
+  - { text: "Somebody already uses this name. Choose another one.", translation: "Це ім’я вже зайняте. Виберіть інше." }
+  - { text: "You cannot sign up here with this name or address.", translation: "Тут не можна зареєструватися з цим іменем або адресою." }
+  - { text: "This link no longer works. Ask for a new one.", translation: "Це посилання більше не працює. Попросіть нове." }
+  - { text: "This invitation no longer works. Ask whoever sent it for a new one.", translation: "Це запрошення більше не діє. Попросіть нове в того, хто його надіслав." }
+  - { text: "Somebody already signs in with this address.", translation: "Хтось уже входить із цією адресою." }
+  - { text: "The setup token is not right.", translation: "Неправильний токен налаштування." }
+  - { text: "Setup is closed: this application has its administrator.", translation: "Налаштування закрито: застосунок уже має адміністратора." }
+  - { text: "This name is already in use. Choose another one.", translation: "Це ім’я вже використовується. Виберіть інше." }
+  - { text: "The current password is not right.", translation: "Поточний пароль неправильний." }
+  - { text: "This person holds permissions you do not.", translation: "Ця людина має дозволи, яких немає у вас." }
+  - { text: "You cannot disable or delete your own account.", translation: "Не можна вимкнути або видалити власний обліковий запис." }
+  - { text: "The invitation may not have been sent. Check the address and invite again.", translation: "Можливо, запрошення не надіслано. Перевірте адресу та запросіть ще раз." }
+  - { text: "Sign in", translation: "Увійти" }
+  - { text: "Sign up", translation: "Зареєструватися" }
+  - { text: "If this address can sign up, a link is on its way to it. Nothing after a minute? Ask again.", translation: "Якщо ця адреса може зареєструватися, посилання вже в дорозі. Нічого за хвилину? Попросіть ще раз." }
+  - { text: "Send the link", translation: "Надіслати посилання" }
+  - { text: "If this address has an account, a link is on its way to it. Nothing after a minute? Ask again.", translation: "Якщо для цієї адреси є обліковий запис, посилання вже в дорозі. Нічого за хвилину? Попросіть ще раз." }
+  - { text: "Create the administrator", translation: "Створити адміністратора" }
+  - { text: "The administrator is created.", translation: "Адміністратора створено." }
+  - { text: "Saved.", translation: "Збережено." }
+  - { text: "Change address", translation: "Змінити адресу" }
+  - { text: "If the address is free, a link is on its way to it. Nothing after a minute? Ask again.", translation: "Якщо адреса вільна, посилання вже в дорозі. Нічого за хвилину? Попросіть ще раз." }
+  - { text: "You sign in as {$identifier}.", translation: "Ви входите як {$identifier}." }
+  - { text: "A new address replaces {$identifier} as what you sign in with.", translation: "Нова адреса замінить {$identifier} як ім’я для входу." }
+  - { text: "Sign out", translation: "Вийти" }
+  - { text: "Change password", translation: "Змінити пароль" }
+  - { text: "Password changed. Your other devices are signed out.", translation: "Пароль змінено. На інших ваших пристроях виконано вихід." }
+  - { text: "This is the device you are using.", translation: "Це пристрій, яким ви зараз користуєтеся." }
+  - { text: "Sign out everywhere else", translation: "Вийти на всіх інших" }
+  - { text: "Signed out everywhere else.", translation: "Виконано вихід на всіх інших." }
+  - { text: "Invite", translation: "Запросити" }
+  - { text: "Invitation sent.", translation: "Запрошення надіслано." }
+  - { text: "Create user", translation: "Створити користувача" }
+  - { text: "User created.", translation: "Користувача створено." }
+  - { text: "Set password", translation: "Задати пароль" }
+  - { text: "Password set. The person is signed out everywhere.", translation: "Пароль задано. Людина вийшла з системи всюди." }
+  - { text: "Setting a password signs the person out everywhere.", translation: "Встановлення пароля завершує всі сеанси цієї людини." }
+  - { text: "Sign out everywhere", translation: "Вийти всюди" }
+  - { text: "Signed out everywhere.", translation: "Виконано вихід всюди." }
+  - { text: "Delete user", translation: "Видалити користувача" }
+  - { text: "Delete this user? This cannot be undone.", translation: "Видалити цього користувача? Це не можна скасувати." }
+  - { text: "User deleted.", translation: "Користувача видалено." }
+  - { text: "Forgot your password?", translation: "Забули пароль?" }
+  - { text: "Create an account", translation: "Створити обліковий запис" }
+  - { text: "Back to sign in", translation: "Повернутися до входу" }
+  - { text: "Finish signing up", translation: "Завершити реєстрацію" }
+  - { text: "Create account", translation: "Створити акаунт" }
+  - { text: "Ask for a new link", translation: "Попросити нове посилання" }
+  - { text: "Set a new password", translation: "Задати новий пароль" }
+  - { text: "Your password is changed. Sign in with the new one.", translation: "Пароль змінено. Увійдіть із новим." }
+  - { text: "Accept your invitation", translation: "Прийміть запрошення" }
+  - { text: "Accept", translation: "Прийняти" }
+  - { text: "Confirm your address", translation: "Підтвердьте адресу" }
+  - { text: "The address replaces the name you sign in with.", translation: "Ця адреса замінить ім’я, з яким ви входите." }
+  - { text: "Confirm address", translation: "Підтвердити адресу" }
+  - { text: "Your address is confirmed. Sign in with it from now on.", translation: "Адресу підтверджено. Відтепер входьте з нею." }
+  - { text: "First administrator", translation: "Перший адміністратор" }
+  - { text: "Your account", translation: "Ваш обліковий запис" }
+  - { text: "Your devices", translation: "Ваші пристрої" }
+  - { text: "Users", translation: "Користувачі" }
+  - { text: "Add user", translation: "Додати користувача" }
+  - { text: "Open the user", translation: "Відкрити користувача" }
+  - { text: "User", translation: "Користувач" }
+  - { text: "Invitations", translation: "Запрошення" }
+  - { text: "Invite somebody", translation: "Запросити людину" }
+  - { text: "Sent", translation: "Надіслано" }
+  - { text: "Expires", translation: "Діє до" }
+  - { text: "Expired", translation: "Прострочено" }
+  - { text: "Send again", translation: "Надіслати знову" }
+  - { text: "Revoke", translation: "Відкликати" }
+  - { text: "Revoke this invitation? Its link stops working.", translation: "Відкликати це запрошення? Посилання з нього перестане працювати." }
+  - { text: "Invitation revoked.", translation: "Запрошення відкликано." }
+  - { text: "This invitation is no longer open. Reload the page.", translation: "Це запрошення вже не діє. Оновіть сторінку." }
+  - { text: "You do not have access to this.", translation: "У вас немає до цього доступу." }
+  - { text: "The password needs at least {$limit} characters.", translation: { plural: limit, cases: { one: "Пароль має містити щонайменше {$limit} символ.", few: "Пароль має містити щонайменше {$limit} символи.", many: "Пароль має містити щонайменше {$limit} символів.", other: "Пароль має містити щонайменше {$limit} символу." } } }
+  - { text: "The password needs a letter.", translation: "Пароль має містити літеру." }
+  - { text: "The password needs an uppercase letter.", translation: "Пароль має містити велику літеру." }
+  - { text: "The password needs a lowercase letter.", translation: "Пароль має містити малу літеру." }
+  - { text: "The password needs a digit.", translation: "Пароль має містити цифру." }
+  - { text: "The password needs a symbol or a space.", translation: "Пароль має містити символ або пробіл." }
+  - { text: "{$name}", translation: "{$name}" }

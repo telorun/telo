@@ -274,6 +274,8 @@ messages:
   entryValue: "Değer"
   addEntry: "Girdi ekle"
   removeEntry: "Girdiyi kaldır"
+  showPassword: "Şifreyi göster"
+  hidePassword: "Şifreyi gizle"
   duplicateKey: "Başka bir girdi bu anahtara sahip"
   emptyKey: "Anahtar gerekli"
   moveEntryUp: "Yukarı taşı"

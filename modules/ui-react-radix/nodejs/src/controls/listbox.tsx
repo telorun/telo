@@ -1,9 +1,12 @@
+import { useId } from "react";
 import type { ListboxProps } from "../../../../ui-react/nodejs/src/contract/ui-react-controls.js";
 import { atEnd } from "./intents.js";
+import { optionContent } from "./option-content.js";
 
 /** The options read so far, each chosen by a click, Enter or Space; one more
  *  page is asked for at the end of the list. */
 export function Listbox({ size, label, multiple, options, value, loading, onChange, onEndReached }: ListboxProps) {
+  const optionId = useId();
   const choose = (key: string) =>
     onChange(multiple ? (value.includes(key) ? value.filter((held) => held !== key) : [...value, key]) : [key]);
   return (
@@ -16,8 +19,9 @@ export function Listbox({ size, label, multiple, options, value, loading, onChan
       data-state={loading ? "loading" : "idle"}
       onScroll={(event) => atEnd(event.currentTarget) && onEndReached?.()}
     >
-      {options.map((option) => {
+      {options.map((option, index) => {
         const on = value.includes(option.key);
+        const { named, content } = optionContent(`${optionId}-${index}`, option);
         return (
           <li
             key={option.key}
@@ -26,6 +30,7 @@ export function Listbox({ size, label, multiple, options, value, loading, onChan
             aria-selected={on}
             data-state={on ? "on" : "off"}
             tabIndex={0}
+            {...named}
             onClick={() => choose(option.key)}
             onKeyDown={(event) => {
               if (event.key === "Enter" || event.key === " ") {
@@ -34,8 +39,7 @@ export function Listbox({ size, label, multiple, options, value, loading, onChan
               }
             }}
           >
-            {option.label}
-            {option.hint !== undefined && <span data-telo-part="option-hint">{option.hint}</span>}
+            {content}
           </li>
         );
       })}

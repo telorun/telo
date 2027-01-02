@@ -6,7 +6,7 @@ import {
   type ResourceContext,
 } from "@telorun/sdk";
 import { storeFailure } from "./store-answers.js";
-import { isUserStore, type StoredUser, type UserStore } from "./user-contract.js";
+import { resolveUserStore, type StoredUser, type UserStore } from "./user-contract.js";
 
 export const ERR_IDENTITY_IDENTIFIER_EXISTS = "ERR_IDENTITY_IDENTIFIER_EXISTS";
 export const ERR_IDENTITY_USER_NOT_FOUND = "ERR_IDENTITY_USER_NOT_FOUND";
@@ -36,7 +36,7 @@ export class BoundUserOperation {
   }
 
   get store(): UserStore {
-    return this.ctx.resolveRef(this.resource.store, isUserStore, () => `${this.describe}: 'store'`, "Identity.UserStore");
+    return resolveUserStore(this.ctx, this.resource.store, () => `${this.describe}: 'store'`);
   }
 
   /** One store call: a failure is raised as the store's unavailability, a cancellation as it is. */
@@ -72,6 +72,8 @@ export function userRecord(user: StoredUser) {
   return {
     subject: user.subject,
     identifier: user.identifier,
+    name: user.name,
+    emailVerifiedAt: user.emailVerifiedAt,
     claims: { ...user.claims },
     disabledAt: user.disabledAt,
     hasPassword: user.passwordHash !== null,

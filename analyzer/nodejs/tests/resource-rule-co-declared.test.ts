@@ -36,7 +36,7 @@ describe("resource rules — coDeclared", () => {
 
   it("skips, rather than passes, where a co-declared name is computed", async () => {
     expect(await findings("computed/telo.yaml")).toEqual([
-      "RESOURCE_RULE_SKIPPED computed",
+      "RESOURCE_RULE_SKIPPED computed name",
       "RESOURCE_RULE_SKIPPED first",
     ]);
   }, 120_000);

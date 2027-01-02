@@ -1,0 +1,109 @@
+# accounts-ui's texts in Dutch.
+kind: Telo.TextTranslations
+metadata: { name: dutchTranslations }
+lang: nl
+texts:
+  - { text: "Name or email", translation: "Naam of e-mail" }
+  - { text: "Password", translation: "Wachtwoord" }
+  - { text: "Remember me", translation: "Onthoud mij" }
+  - { text: "Username", translation: "Gebruikersnaam" }
+  - { text: "Email", translation: "E-mail" }
+  - { text: "Name", translation: "Naam" }
+  - { text: "New password", translation: "Nieuw wachtwoord" }
+  - { text: "Setup token", translation: "Installatietoken" }
+  - { text: "Current password", translation: "Huidig wachtwoord" }
+  - { text: "Signed in", translation: "Ingelogd" }
+  - { text: "Last used", translation: "Laatst gebruikt" }
+  - { text: "Device", translation: "Apparaat" }
+  - { text: "Address", translation: "Adres" }
+  - { text: "This device", translation: "Dit apparaat" }
+  - { text: "Disabled", translation: "Uitgeschakeld" }
+  - { text: "Created", translation: "Aangemaakt" }
+  - { text: "This password is too long. Choose a shorter one.", translation: "Dit wachtwoord is te lang. Kies een korter wachtwoord." }
+  - { text: "This person no longer exists.", translation: "Deze persoon bestaat niet meer." }
+  - { text: "Somebody already signs in with this name or address.", translation: "Iemand logt al in met deze naam of dit adres." }
+  - { text: "This is not possible right now. Try again later.", translation: "Dit kan nu niet. Probeer het later opnieuw." }
+  - { text: "Too many attempts. Try again later.", translation: "Te veel pogingen. Probeer het later opnieuw." }
+  - { text: "This account is disabled.", translation: "Dit account is uitgeschakeld." }
+  - { text: "The name or the password is not right.", translation: "De naam of het wachtwoord klopt niet." }
+  - { text: "Somebody already uses this name. Choose another one.", translation: "Iemand gebruikt deze naam al. Kies een andere." }
+  - { text: "You cannot sign up here with this name or address.", translation: "Je kunt je hier niet registreren met deze naam of dit adres." }
+  - { text: "This link no longer works. Ask for a new one.", translation: "Deze link werkt niet meer. Vraag een nieuwe aan." }
+  - { text: "This invitation no longer works. Ask whoever sent it for a new one.", translation: "Deze uitnodiging werkt niet meer. Vraag de afzender om een nieuwe." }
+  - { text: "Somebody already signs in with this address.", translation: "Iemand logt al in met dit adres." }
+  - { text: "The setup token is not right.", translation: "Het installatietoken klopt niet." }
+  - { text: "Setup is closed: this application has its administrator.", translation: "De installatie is gesloten: deze applicatie heeft al een beheerder." }
+  - { text: "This name is already in use. Choose another one.", translation: "Deze naam is al in gebruik. Kies een andere." }
+  - { text: "The current password is not right.", translation: "Het huidige wachtwoord klopt niet." }
+  - { text: "This person holds permissions you do not.", translation: "Deze persoon heeft rechten die jij niet hebt." }
+  - { text: "You cannot disable or delete your own account.", translation: "Je kunt je eigen account niet uitschakelen of verwijderen." }
+  - { text: "The invitation may not have been sent. Check the address and invite again.", translation: "De uitnodiging is mogelijk niet verzonden. Controleer het adres en nodig opnieuw uit." }
+  - { text: "Sign in", translation: "Inloggen" }
+  - { text: "Sign up", translation: "Registreren" }
+  - { text: "If this address can sign up, a link is on its way to it. Nothing after a minute? Ask again.", translation: "Als dit adres zich kan registreren, is er een link onderweg. Niets na een minuut? Vraag hem opnieuw aan." }
+  - { text: "Send the link", translation: "Link versturen" }
+  - { text: "If this address has an account, a link is on its way to it. Nothing after a minute? Ask again.", translation: "Als dit adres een account heeft, is er een link onderweg. Niets na een minuut? Vraag hem opnieuw aan." }
+  - { text: "Create the administrator", translation: "Beheerder aanmaken" }
+  - { text: "The administrator is created.", translation: "De beheerder is aangemaakt." }
+  - { text: "Saved.", translation: "Opgeslagen." }
+  - { text: "Change address", translation: "Adres wijzigen" }
+  - { text: "If the address is free, a link is on its way to it. Nothing after a minute? Ask again.", translation: "Als het adres vrij is, is er een link onderweg. Niets na een minuut? Vraag hem opnieuw aan." }
+  - { text: "You sign in as {$identifier}.", translation: "Je logt in als {$identifier}." }
+  - { text: "A new address replaces {$identifier} as what you sign in with.", translation: "Een nieuw adres vervangt {$identifier} als de naam waarmee je inlogt." }
+  - { text: "Sign out", translation: "Uitloggen" }
+  - { text: "Change password", translation: "Wachtwoord wijzigen" }
+  - { text: "Password changed. Your other devices are signed out.", translation: "Wachtwoord gewijzigd. Je andere apparaten zijn uitgelogd." }
+  - { text: "This is the device you are using.", translation: "Dit is het apparaat dat je nu gebruikt." }
+  - { text: "Sign out everywhere else", translation: "Overal elders uitloggen" }
+  - { text: "Signed out everywhere else.", translation: "Overal elders uitgelogd." }
+  - { text: "Invite", translation: "Uitnodigen" }
+  - { text: "Invitation sent.", translation: "Uitnodiging verzonden." }
+  - { text: "Create user", translation: "Gebruiker aanmaken" }
+  - { text: "User created.", translation: "Gebruiker aangemaakt." }
+  - { text: "Set password", translation: "Wachtwoord instellen" }
+  - { text: "Password set. The person is signed out everywhere.", translation: "Wachtwoord ingesteld. De persoon is overal uitgelogd." }
+  - { text: "Setting a password signs the person out everywhere.", translation: "Een wachtwoord instellen logt de persoon overal uit." }
+  - { text: "Sign out everywhere", translation: "Overal uitloggen" }
+  - { text: "Signed out everywhere.", translation: "Overal uitgelogd." }
+  - { text: "Delete user", translation: "Gebruiker verwijderen" }
+  - { text: "Delete this user? This cannot be undone.", translation: "Deze gebruiker verwijderen? Dit kan niet ongedaan worden gemaakt." }
+  - { text: "User deleted.", translation: "Gebruiker verwijderd." }
+  - { text: "Forgot your password?", translation: "Wachtwoord vergeten?" }
+  - { text: "Create an account", translation: "Een account aanmaken" }
+  - { text: "Back to sign in", translation: "Terug naar inloggen" }
+  - { text: "Finish signing up", translation: "Registratie afronden" }
+  - { text: "Create account", translation: "Account aanmaken" }
+  - { text: "Ask for a new link", translation: "Nieuwe link aanvragen" }
+  - { text: "Set a new password", translation: "Nieuw wachtwoord instellen" }
+  - { text: "Your password is changed. Sign in with the new one.", translation: "Je wachtwoord is gewijzigd. Log in met het nieuwe." }
+  - { text: "Accept your invitation", translation: "Accepteer je uitnodiging" }
+  - { text: "Accept", translation: "Accepteren" }
+  - { text: "Confirm your address", translation: "Bevestig je adres" }
+  - { text: "The address replaces the name you sign in with.", translation: "Het adres vervangt de naam waarmee je inlogt." }
+  - { text: "Confirm address", translation: "Adres bevestigen" }
+  - { text: "Your address is confirmed. Sign in with it from now on.", translation: "Je adres is bevestigd. Log er voortaan mee in." }
+  - { text: "First administrator", translation: "Eerste beheerder" }
+  - { text: "Your account", translation: "Je account" }
+  - { text: "Your devices", translation: "Je apparaten" }
+  - { text: "Users", translation: "Gebruikers" }
+  - { text: "Add user", translation: "Gebruiker toevoegen" }
+  - { text: "Open the user", translation: "Gebruiker openen" }
+  - { text: "User", translation: "Gebruiker" }
+  - { text: "Invitations", translation: "Uitnodigingen" }
+  - { text: "Invite somebody", translation: "Iemand uitnodigen" }
+  - { text: "Sent", translation: "Verzonden" }
+  - { text: "Expires", translation: "Verloopt" }
+  - { text: "Expired", translation: "Verlopen" }
+  - { text: "Send again", translation: "Opnieuw verzenden" }
+  - { text: "Revoke", translation: "Intrekken" }
+  - { text: "Revoke this invitation? Its link stops working.", translation: "Deze uitnodiging intrekken? De link werkt dan niet meer." }
+  - { text: "Invitation revoked.", translation: "Uitnodiging ingetrokken." }
+  - { text: "This invitation is no longer open. Reload the page.", translation: "Deze uitnodiging staat niet meer open. Laad de pagina opnieuw." }
+  - { text: "You do not have access to this.", translation: "Je hebt hier geen toegang toe." }
+  - { text: "The password needs at least {$limit} characters.", translation: "Het wachtwoord heeft minstens {$limit} tekens nodig." }
+  - { text: "The password needs a letter.", translation: "Het wachtwoord heeft een letter nodig." }
+  - { text: "The password needs an uppercase letter.", translation: "Het wachtwoord heeft een hoofdletter nodig." }
+  - { text: "The password needs a lowercase letter.", translation: "Het wachtwoord heeft een kleine letter nodig." }
+  - { text: "The password needs a digit.", translation: "Het wachtwoord heeft een cijfer nodig." }
+  - { text: "The password needs a symbol or a space.", translation: "Het wachtwoord heeft een symbool of een spatie nodig." }
+  - { text: "{$name}", translation: "{$name}" }

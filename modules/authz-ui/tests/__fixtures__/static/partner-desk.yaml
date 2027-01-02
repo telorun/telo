@@ -1,0 +1,95 @@
+# The application of the sign-in plan whose callers another system signs in.
+kind: Telo.Application
+metadata: { name: PartnerDesk, version: 1.0.0 }
+lang: en
+imports:
+  AuthzUi: ../../..
+  Roles: ../../../../authz-sqlite
+  Authz: ../../../../authz
+  Auth: ../../../../auth
+  SQLite: ../../../../sqlite
+  Http: ../../../../http-server
+  Ui: ../../../../ui
+  UiReact: ../../../../ui-react
+variables:
+  dbFile: { env: DB_FILE, type: string, x-telo-type: { name: Telo.HostPath, entry: file }, default: roles.db }
+ports: { http: { env: PORT, protocol: http, default: 8080 } }
+targets: [!ref schema, !ref server]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: !cel "variables.dbFile"
+---
+kind: Roles.AssignmentTable
+metadata: { name: assignmentTable }
+table: role_assignments
+---
+kind: Roles.RoleTable
+metadata: { name: roleTable }
+table: roles
+---
+kind: SQLite.Schema
+metadata: { name: schema }
+connection: !ref db
+tables: [!ref assignmentTable, !ref roleTable]
+---
+kind: Authz.Permissions
+metadata: { name: permissions }
+permissions: { roles.read: {}, roles.manage: {}, roles.assign: {}, orders.read: {} }
+---
+kind: Roles.RoleStore
+metadata: { name: roles }
+connection: !ref db
+schema: !ref schema
+table: !ref roleTable
+permissions: !ref permissions
+---
+kind: Roles.AssignmentStore
+metadata: { name: assignments }
+connection: !ref db
+schema: !ref schema
+table: !ref assignmentTable
+---
+kind: AuthzUi.Api
+metadata: { name: roleApi }
+policy:
+  kind: Authz.RbacPolicy
+  permissions: !ref permissions
+  roles:
+    - { kind: Authz.DeclaredRoles, roles: { owner: { permissions: [roles.read, roles.manage, roles.assign, orders.read] } } }
+    - !ref roles
+  assignments:
+    - kind: Authz.DeclaredAssignments
+      issuer: https://login.partner.example
+      subjects: { ada: [owner] }
+    - !ref assignments
+roles: !ref roles
+assignments: !ref assignments
+---
+kind: UiReact.App
+metadata: { name: app }
+title: Partner desk
+theme: !ref UiReact.defaultTheme
+router:
+  kind: Ui.PageRouter
+  pages:
+    - kind: Ui.Page
+      path: /people/{subject}
+      title: Person
+      children:
+        - { kind: AuthzUi.SubjectRoles, api: !ref roleApi, basePath: /api/roles, subject: !cel "params.subject", issuer: https://login.partner.example }
+  mounts:
+    - { path: /roles, router: { kind: AuthzUi.RoleManager, api: !ref roleApi, basePath: /api/roles } }
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { port: !cel "ports.http" }
+trustProxy: 1
+mounts:
+  - path: /api/roles
+    mount: !ref roleApi
+    authentication:
+      verifiers:
+        - verifier: { kind: Auth.TrustedHeader, principalIssuer: https://login.partner.example }
+          from: { kind: Http.FromForwardedIdentity, header: x-forwarded-user, scheme: Proxy }
+  - { path: /, mount: !ref app, authentication: { anonymous: allow } }

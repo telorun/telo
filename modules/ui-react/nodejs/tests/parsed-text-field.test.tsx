@@ -65,7 +65,7 @@ describe("a parsed-text field", () => {
     const refusal = { type: "about:blank", title: "Bad Request", status: 400, code: "ERR_INPUT_INVALID", data: { issues: [{ pointer: "/body/text", keyword: "format", params: { format: "promql" } }] } };
     rendered = await show({ "/admin/api/expr/parse": () => json(refusal, 400) });
     await rendered.enter(field(rendered), "up >");
-    await rendered.commit(field(rendered), "enter");
+    await rendered.commit(field(rendered), "blur");
     await vi.waitFor(() => expect(error(rendered!)).toBe("Is not a valid promql"));
     await rendered.click(rendered.part("submit"));
     await rendered.settle();

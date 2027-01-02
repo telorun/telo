@@ -1,0 +1,23 @@
+kind: Telo.Application
+metadata:
+  name: IdentityMemoryInvitationStoreTest
+  version: 1.0.0
+  description: |
+    The invitation store behaviour every backend promises, run against `Identity.MemoryInvitationStore`:
+    one record per realm and address, searching, filtering, sorting and paging, and records past their time.
+imports:
+  Suite:
+    source: ./__fixtures__/invitation-store-suite
+    resources:
+      invitations: !ref invitations
+      replica: !ref invitations
+  Identity: ../
+targets:
+  - !ref Suite.listing
+  - !ref Suite.records
+  - !ref Suite.lapse
+  - !ref Suite.racing
+  - !ref Suite.realms
+---
+kind: Identity.MemoryInvitationStore
+metadata: { name: invitations }

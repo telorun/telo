@@ -42,6 +42,7 @@ import { appendConcreteKey, getRefIdentity } from "@telorun/sdk";
 import { readRefSlot, type RefSlot } from "./ref-slot.js";
 import { resolveSchemaReference } from "./schema-reference.js";
 import { schemaPattern, type SchemaPatternMatcher } from "@telorun/sdk";
+import { isExpansionSentinel, SPLICE_KEY } from "@telorun/templating";
 
 /** A path into a value: property names and array indices. */
 export type ValuePath = readonly (string | number)[];
@@ -167,7 +168,9 @@ const RESOURCE_ENVELOPE = new Set(["kind", "metadata"]);
  * value holds a member it neither declares nor matches by pattern. Any doubt
  * keeps the branch: a reference that does not resolve says nothing. At a
  * resource's root the value carries `kind` and `metadata`, which no branch
- * declares, so they never count as extra.
+ * declares, so they never count as extra — nor does a member written behind a
+ * choice, which may be absent. A mapping splicing entries is never excluded:
+ * only its expansion knows their keys.
  */
 export function branchExcludes(
   branch: unknown,
@@ -176,8 +179,10 @@ export function branchExcludes(
   path: ValuePath,
   resolveRef: NamedShapeResolver | undefined,
 ): boolean {
-  if (!isWrittenObject(value)) return false;
-  const keys = Object.keys(value).filter((key) => path.length > 0 || !RESOURCE_ENVELOPE.has(key));
+  if (!isWrittenObject(value) || Object.hasOwn(value, SPLICE_KEY)) return false;
+  const keys = Object.keys(value).filter(
+    (key) => (path.length > 0 || !RESOURCE_ENVELOPE.has(key)) && !isExpansionSentinel(value[key]),
+  );
   const ancestry = new Set<object>();
   const excludes = (node: unknown, at: Record<string, any>): boolean => {
     if (!isPlainObject(node) || ancestry.has(node)) return false;
@@ -364,7 +369,8 @@ export function walkValueSchema(
       }
       let matched = false;
       for (const [pattern, patternSchema] of Object.entries(patterns)) {
-        if (safeRegExp(pattern)?.test(name)) {
+        // A spliced entry's key is known once expanded.
+        if (name === SPLICE_KEY || safeRegExp(pattern)?.test(name)) {
           matched = true;
           walk(patternSchema, root, child, childPath, here, excluded, undefined);
         }

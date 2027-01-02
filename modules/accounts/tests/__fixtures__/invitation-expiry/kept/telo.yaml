@@ -1,0 +1,52 @@
+# Accounts whose invitations outlive the process, and a table carrying a mailed token from one start to the next.
+kind: Telo.Library
+metadata:
+  name: KeptInvitations
+  version: 1.0.0
+  description: Fixture realm keeping its invitations in a SQLite file, and the links it mailed beside them.
+imports:
+  Accounts: ../../../..
+  Wired: ../../accounts
+  IdentitySqlite: ../../../../../identity-sqlite
+  Identity: ../../../../../identity
+  Mail: ../../../../../mail
+  SQLite: ../../../../../sqlite
+variables: { file: { type: string, x-telo-type: { name: Telo.HostPath, entry: file } } }
+resources:
+  users: { kind: Identity.UserStore, description: Where whoever accepts becomes a user. }
+  mailbox: { kind: Mail.Transport, description: Where the invitations are mailed. }
+exports: { resources: [db, schema, realm] }
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: !cel "variables.file"
+---
+kind: IdentitySqlite.InvitationTable
+metadata: { name: invitationTable }
+table: invitations
+---
+kind: SQLite.Table
+metadata: { name: mailedTable }
+table: mailed
+columns:
+  email: { type: text, primaryKey: true, nullable: false }
+  token: { type: text, nullable: false }
+  invitation: { type: text, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: schema }
+connection: !ref db
+tables: [!ref invitationTable, !ref mailedTable]
+---
+kind: Accounts.Realm
+metadata: { name: realm }
+name: kept
+users: !ref users
+sessions: !ref Wired.sessions
+store: !ref Wired.records
+passwords: { hasher: !ref Wired.hasher, budget: !ref Wired.budget }
+email:
+  transport: !ref mailbox
+  linkBaseUrl: https://desk.example
+  invitations: { store: { kind: IdentitySqlite.InvitationStore, connection: !ref db, schema: !ref schema, table: !ref invitationTable } }
+administration: { policy: !ref Wired.policy }

@@ -1,0 +1,1445 @@
+kind: Telo.Library
+metadata:
+  name: Accounts
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Security]
+  description: >-
+    User accounts with password sign-in, ready as steps and handlers: sign-up,
+    invitations, forgotten passwords, address changes with their mails, and user
+    management with a first administrator. Protects against password guessing and
+    privilege escalation, never reveals who has an account, and signs people out
+    when their access ends.
+requires: { telo: ">=0.151.0" }
+# The source language of the texts in `Translations`.
+lang: en
+include: [./translations/de.yaml, ./translations/es.yaml, ./translations/fr.yaml, ./translations/hi.yaml, ./translations/it.yaml, ./translations/ja.yaml, ./translations/ko.yaml, ./translations/nl.yaml, ./translations/pl.yaml, ./translations/pt.yaml, ./translations/ru.yaml, ./translations/tr.yaml, ./translations/uk.yaml, ./translations/zh.yaml]
+imports:
+  Auth: ../auth
+  Authz: ../authz
+  Crypto: ../crypto
+  Identity: ../identity
+  KvStore: ../kv-store
+  Mail: ../mail
+  OneTime: ../one-time
+  Protection: ../protection
+  RateLimit: ../rate-limit
+  Session: ../session
+exports:
+  kinds: [Realm, SignIn, SignUp, RequestSignUp, CompleteSignUp, AcceptInvitation, RequestPasswordReset, ResetPassword, ChangePassword, RequestEmailChange, ConfirmEmail, SendInvitation, ListInvitations, RevokeInvitation, CreateUser, UpdateUser, SetUserPassword, DeleteUser, EndUserSessions, CreateFirstAdministrator, GetSetupStatus, GetPasswordPolicy, Translations]
+  resources: [MailRequest, Invitation, PasswordPolicy, chineseTranslations, dutchTranslations, frenchTranslations, germanTranslations, hindiTranslations, italianTranslations, japaneseTranslations, koreanTranslations, polishTranslations, portugueseTranslations, russianTranslations, spanishTranslations, turkishTranslations, ukrainianTranslations]
+---
+# The texts of the built-in mails, in English; translations are in `translations/`.
+kind: Telo.KeyedTranslations
+metadata: { name: Translations }
+keys:
+  signUpSubject: { message: "Confirm your address for {$host}", values: { host: { type: string } }, description: "Subject of the mail to somebody signing up. `host` is where the application is reached, in every text here." }
+  signUpText: { message: "Open this link to finish signing up: {$link} — If you did not ask for this, ignore this mail.", values: { link: { type: string } }, description: "`link` opens the page choosing a password, in every text here unless it says otherwise." }
+  accountExistsSubject: { message: "You already have an account at {$host}", values: { host: { type: string } }, description: Subject of the mail to somebody signing up with an address that has an account. }
+  accountExistsText: { message: "Somebody, probably you, tried to sign up with this address. It already has an account. Sign in here: {$link}", values: { link: { type: string } }, description: "`link` is the sign-in page." }
+  invitationSubject: { message: "You are invited to {$host}", values: { host: { type: string } }, description: Subject of an invitation. }
+  invitationText: { message: "Open this link to accept the invitation: {$link}", values: { link: { type: string } } }
+  passwordResetSubject: { message: "Set a new password for {$host}", values: { host: { type: string } }, description: Subject of the mail to somebody who forgot their password. }
+  passwordResetText: { message: "Open this link to set a new password: {$link} — If you did not ask for this, ignore this mail. Your password has not changed.", values: { link: { type: string } } }
+  emailChangeSubject: { message: "Confirm your new address for {$host}", values: { host: { type: string } }, description: "Subject of the mail to the new address of somebody changing it." }
+  emailChangeText: { message: "Open this link to make this address your sign-in name: {$link} — If you did not ask for this, ignore this mail.", values: { link: { type: string } }, description: "`link` opens the page confirming the address, which then replaces the name the person signs in with." }
+  emailChangedSubject: { message: "Your address for {$host} was changed", values: { host: { type: string } }, description: Subject of the mail to the previous address of somebody who changed it. }
+  emailChangedText: { message: "Your account at {$host} now signs in with another address, and no longer with this one. If you did not change it, somebody else may have your account: contact the people who run {$host}.", values: { host: { type: string } }, description: "Goes to the previous address, so it names no new one and holds no link." }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: MailRequest
+  description: >-
+    What a mail composer is asked to write: why the mail is sent, to whom, the
+    link it must hold, until when the link works and in which language.
+schema:
+  type: object
+  additionalProperties: false
+  required: [purpose, to, name, link, expiresAt, lang]
+  properties:
+    purpose:
+      description: >-
+        `signUp` confirms an address, `accountExists` tells somebody signing up that they have an
+        account, `invitation` invites, `passwordReset` sets a new password, `emailChange` confirms a new address,
+        `emailChanged` tells the previous address that it was replaced.
+      type: string
+      enum: [signUp, accountExists, invitation, passwordReset, emailChange, emailChanged]
+    to: { description: The address the mail goes to., type: string }
+    name: { description: The person's name; null when none is known., type: [string, "null"] }
+    link: { description: "The address to open. It holds a secret, except for `accountExists` and `emailChanged`, where it is the sign-in page.", type: string, x-telo-sensitive: true }
+    expiresAt: { description: When the link stops working; null when it does not., anyOf: [{ x-telo-type: Telo.Timestamp }, { type: "null" }] }
+    lang: { description: The language to write in., type: string }
+---
+# The realm's optional blocks, shared by the kind an author writes and the one its controller takes.
+kind: Telo.JsonSchema
+metadata: { name: EmailWiring, description: How a realm mails its links. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [transport, linkBaseUrl]
+  properties:
+    transport:
+      title: Transport
+      description: Sends every mail of the realm.
+      x-telo-ref: { kind: Mail.Transport, use: call }
+    linkBaseUrl:
+      title: Link base URL
+      description: >-
+        Where the sign-in pages are reached from outside, an `http` or `https` address with no query.
+        Mailed links are paths beneath it. Never take it from a request.
+      type: string
+      pattern: "^https?://[^/?#\\s]+(/[^?#\\s]*)?$"
+    composer:
+      title: Composer
+      description: Writes each mail instead of the built-in wording, for HTML or branding. It takes an `Accounts.MailRequest` and answers the message that is sent.
+      x-telo-ref:
+        kind: Telo.Operation
+        use: call
+        inputType:
+          type: object
+          properties:
+            purpose: { type: string, enum: [signUp, accountExists, invitation, passwordReset, emailChange, emailChanged] }
+            to: { type: string }
+            name: { type: [string, "null"] }
+            link: { type: string }
+            expiresAt: { anyOf: [{ x-telo-type: Telo.Timestamp }, { type: "null" }] }
+            lang: { type: string }
+        outputType: { $ref: "telo://Mail/Message" }
+    linkExpiresIn:
+      title: Link expires in
+      description: How long a mailed link works, an invitation aside; 1 hour when omitted.
+      x-telo-type: { name: Telo.Duration, exclusiveMinimum: 0s }
+    invitations:
+      title: Invitations
+      description: "Lets administrators invite people by mail: where invitations are kept until somebody accepts. Needs `administration`."
+      type: object
+      additionalProperties: false
+      required: [store]
+      properties:
+        store:
+          title: Store
+          description: "Where the pending invitations are kept, one per address. Realms of different names may share it, and each sees only its own."
+          x-telo-ref: { kind: Identity.InvitationStore, use: dependency }
+        expiresIn:
+          title: Expires in
+          description: How long an invitation works, from its last sending; 7 days when omitted.
+          x-telo-type: { name: Telo.Duration, exclusiveMinimum: 0s }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: Invitation
+  description: >-
+    A pending invitation: who was invited and by whom, and until when its link works.
+    The person is no user until they accept it. It never holds the link.
+schema:
+  type: object
+  additionalProperties: false
+  required: [id, email, name, invitedBy, createdAt, sentAt, expiresAt, expired]
+  properties:
+    id: { description: "The invitation's id, kept when it is sent again.", type: string, pattern: "^inv_[0-9A-Za-z]{22}$" }
+    email: { description: "The address invited, in lower case.", type: string }
+    name: { description: The person's name; null when none was given., type: [string, "null"] }
+    invitedBy: !ref Authz.Actor
+    createdAt: { description: When the address was first invited., x-telo-type: Telo.Timestamp }
+    sentAt: { description: When the invitation was last sent., x-telo-type: Telo.Timestamp }
+    expiresAt: { description: When its link stops working., x-telo-type: Telo.Timestamp }
+    expired: { description: "Whether the link no longer works. An expired invitation can be sent again, and is gone 30 days after expiring.", type: boolean }
+---
+kind: Telo.JsonSchema
+metadata: { name: PasswordPolicy, description: What a realm asks of a new password. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [minLength, requiredCharacters]
+  properties:
+    minLength: { description: The least characters it has., type: integer, minimum: 8, maximum: 64 }
+    requiredCharacters:
+      description: The kinds of character it holds at least one of. A space counts as a symbol.
+      type: array
+      uniqueItems: true
+      items: { type: string, enum: [letter, uppercase, lowercase, digit, symbol] }
+---
+kind: Telo.JsonSchema
+metadata: { name: SignUpWiring, description: Who may create an account for themselves. }
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    admit:
+      title: Admit
+      description: >-
+        Whether somebody signing up is let in. `email` is the address they are asked to prove, in lower
+        case, or null for somebody choosing a username. Everyone is admitted when omitted.
+      type: boolean
+      x-telo-eval: runtime
+  x-telo-context:
+    type: object
+    properties:
+      email: { description: "The address being signed up with, in normal form; null for a username.", type: [string, "null"] }
+---
+kind: Telo.JsonSchema
+metadata: { name: AdministrationWiring, description: Who administers the accounts of a realm. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [policy]
+  properties:
+    policy:
+      title: Policy
+      description: Says which permissions a person holds, so nobody changes the account of somebody holding more than they do.
+      x-telo-ref: { kind: Authz.RbacPolicy, use: dependency }
+    setup:
+      title: Setup
+      description: How the first administrator comes to be. Needs an assignment store among the policy's `assignments`.
+      type: object
+      additionalProperties: false
+      required: [role]
+      properties:
+        role:
+          title: Role
+          description: The role the first administrator is given. The policy's declared roles must hold it; a role kept only in a store does not count.
+          type: string
+          pattern: "^[!-~]+$"
+          maxLength: 128
+        firstRun:
+          title: First-run screen
+          description: Lets whoever opens the application first create the administrator. Omitted, only a step of the application does.
+          type: object
+          additionalProperties: false
+          properties:
+            token:
+              title: Token
+              description: >-
+                A secret that whoever creates the first administrator must present, from `secrets:`. Write it
+                for an application other people can reach; without it, whoever arrives first becomes the
+                administrator.
+              type: string
+              minLength: 16
+---
+# Normative: docs/*.md.
+kind: Telo.Definition
+metadata:
+  name: WiredRealm
+  description: What a realm's controller is given, the password check and the operations it calls included.
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./nodejs/accounts.mjs&local_path=./nodejs/src/index.ts#RealmController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [name, users, sessions, store, hasher, passwordCheck, createUser, getUser, updateUser, setPassword, deleteUser, startSession, endSession, endSessions]
+  x-telo-text-keys: [Self.Translations]
+  properties:
+    name: { description: The realm's durable name., type: string }
+    users: { description: The users., x-telo-ref: { kind: Identity.UserStore, use: dependency } }
+    sessions: { description: The sessions people sign in to., x-telo-ref: { kind: Session.Sessions, use: dependency } }
+    store: { description: Where mailed links and the turns of concurrent calls are kept., x-telo-ref: { kind: KvStore.Store, use: dependency } }
+    hasher: { description: Makes and verifies password hashes., x-telo-ref: { kind: Crypto.PasswordHash, use: call } }
+    minLength: { $ref: "telo://Self/PasswordPolicy#/properties/minLength" }
+    requiredCharacters: { $ref: "telo://Self/PasswordPolicy#/properties/requiredCharacters" }
+    passwordCheck: { description: Checks an identifier and password within the budget., x-telo-ref: { kind: Auth.PasswordVerifier, use: call } }
+    createUser: { description: Creates a user., x-telo-ref: { kind: Identity.CreateUser, use: call } }
+    getUser: { description: Reads a user., x-telo-ref: { kind: Identity.GetUser, use: call } }
+    updateUser: { description: Changes a user., x-telo-ref: { kind: Identity.UpdateUser, use: call } }
+    setPassword: { description: Sets a user's password., x-telo-ref: { kind: Identity.SetPassword, use: call } }
+    deleteUser: { description: Deletes a user., x-telo-ref: { kind: Identity.DeleteUser, use: call } }
+    startSession: { description: Starts a session., x-telo-ref: { kind: Session.Start, use: call } }
+    endSession: { description: Ends one session., x-telo-ref: { kind: Session.End, use: call } }
+    endSessions: { description: Ends a person's sessions., x-telo-ref: { kind: Session.EndAll, use: call } }
+    email: { $ref: "telo://Self/EmailWiring" }
+    signUp: { $ref: "telo://Self/SignUpWiring" }
+    administration: { $ref: "telo://Self/AdministrationWiring" }
+---
+kind: Telo.Definition
+metadata:
+  name: Realm
+  description: >-
+    One set of accounts: where its users, sessions and mailed links are kept and how
+    passwords are checked. Optional parts add mail, sign-up and administration; a
+    flow works only over a realm that has the parts it needs.
+extends: Self.WiredRealm
+schema:
+  type: object
+  additionalProperties: false
+  required: [name, users, sessions, store, passwords]
+  properties:
+    name:
+      title: Name
+      description: >-
+        The durable identity of these accounts: part of every record they keep in `store` and of every
+        invitation, so a changed name voids the links already mailed and leaves pending invitations
+        unlisted. Two realms may not claim one name on one invitation store, nor, with `email`, on one
+        `store`.
+      type: string
+      pattern: "^[A-Za-z0-9_.-]{1,64}$"
+    users:
+      title: Users
+      description: The store the users are kept in.
+      x-telo-ref: { kind: Identity.UserStore, use: dependency }
+    sessions:
+      title: Sessions
+      description: The sessions signing in starts, and losing access ends.
+      x-telo-ref: { kind: Session.Sessions, use: dependency }
+    store:
+      title: Store
+      description: Durable storage for mailed links, half-finished password changes and the turns of whoever creates the first administrator or works on one invitation. Share it between replicas, with or without `email`.
+      x-telo-ref: { kind: KvStore.Store, use: dependency }
+    passwords:
+      title: Passwords
+      description: How passwords are hashed, how many wrong ones are allowed and what a new one must be.
+      type: object
+      additionalProperties: false
+      required: [hasher, budget]
+      properties:
+        hasher:
+          title: Hasher
+          description: Makes the stored hashes and verifies them; a weaker stored hash is upgraded at the next sign-in.
+          x-telo-ref: { kind: Crypto.PasswordHash, use: call }
+        budget:
+          title: Budget
+          description: How many failed attempts one identifier is allowed in a window; once spent, attempts answer `throttled`.
+          x-telo-ref: { kind: RateLimit.Budget, use: call }
+        minLength:
+          title: Minimum length
+          description: The least characters a new password has. It never applies to a password typed to sign in.
+          default: 15
+          $ref: "telo://Self/PasswordPolicy#/properties/minLength"
+        requiredCharacters:
+          title: Required characters
+          description: "The kinds of character a new password must hold; none when omitted. NIST and OWASP advise against such rules: write them only where a policy you answer to asks."
+          default: []
+          $ref: "telo://Self/PasswordPolicy#/properties/requiredCharacters"
+    email:
+      title: Email
+      description: Mailed links. Confirmed sign-up, forgotten passwords, invitations and address changes need it.
+      $ref: "telo://Self/EmailWiring"
+    signUp:
+      title: Sign-up
+      description: Lets people create their own account; `{}` admits everyone.
+      $ref: "telo://Self/SignUpWiring"
+    administration:
+      title: Administration
+      description: Lets administrators manage the accounts; invitations need it.
+      $ref: "telo://Self/AdministrationWiring"
+  x-telo-resource-rules:
+    - coReferrers: /store
+      condition: !cel "!has(self.email) || !coReferrers.exists(o, o.name == self.name && has(o.email))"
+      code: ONE_TIME_NAME_DUPLICATE
+      message: >-
+        claims a name another realm on this store already claims. Their mailed links would collide
+        and a link of one would be redeemable on the other — give each realm a name of its own.
+    - coReferrers: /email/invitations/store
+      condition: !cel "!coReferrers.exists(o, o.name == self.name)"
+      code: ACCOUNTS_REALM_NAME_DUPLICATE
+      message: >-
+        claims a name another realm on this invitation store already claims. Each would replace the
+        other's invitations, and its administrators would see and revoke them — give each realm a name of its own.
+    - resolve: [/administration/policy/roles]
+      kinds: { declared: Authz.DeclaredRoles }
+      condition: !cel >-
+        !has(self.administration) || !has(self.administration.setup) ||
+        self.administration.policy.roles.exists(l, satisfies(l, kinds.declared) && self.administration.setup.role in l.roles)
+      code: ACCOUNTS_SETUP_ROLE_UNKNOWN
+      message: !interpolate >-
+        `administration.setup.role` names '${{ self.administration.setup.role }}', which the manifest does not declare. ${{ size(self.administration.policy.roles.filter(l, satisfies(l, kinds.declared))) > 0 ? 'Declared: ' + join(flatten(self.administration.policy.roles.filter(l, satisfies(l, kinds.declared)).map(l, keys(l.roles))), ', ') : 'The policy\'s `roles` declare no role: add an Authz.DeclaredRoles with \'' + self.administration.setup.role + '\'. A role kept in a store does not count.' }}
+    - resolve: [/administration/policy/assignments]
+      kinds: { store: Authz.AssignmentStore }
+      condition: !cel >-
+        !has(self.administration) || !has(self.administration.setup) ||
+        self.administration.policy.assignments.exists(l, satisfies(l, kinds.store))
+      code: ACCOUNTS_SETUP_STORE_MISSING
+      message: "`administration.setup` needs an assignment store in the `assignments` of its policy, to write the first assignment to."
+base:
+  name: !cel "self.name"
+  users: !cel "self.users"
+  sessions: !cel "self.sessions"
+  store: !cel "self.store"
+  hasher: !cel "self.passwords.hasher"
+  minLength: !cel "self.passwords.minLength"
+  requiredCharacters: !cel "self.passwords.requiredCharacters"
+  passwordCheck:
+    kind: Protection.PasswordThrottle
+    budget: !cel "self.passwords.budget"
+    passwords:
+      kind: Identity.PasswordVerifier
+      lookups: [!cel "self.users"]
+      hasher: !cel "self.passwords.hasher"
+  createUser: { kind: Identity.CreateUser, store: !cel "self.users", hasher: !cel "self.passwords.hasher" }
+  getUser: { kind: Identity.GetUser, store: !cel "self.users" }
+  updateUser: { kind: Identity.UpdateUser, store: !cel "self.users" }
+  setPassword: { kind: Identity.SetPassword, store: !cel "self.users", hasher: !cel "self.passwords.hasher" }
+  deleteUser: { kind: Identity.DeleteUser, store: !cel "self.users" }
+  startSession: { kind: Session.Start, sessions: !cel "self.sessions" }
+  endSession: { kind: Session.End, sessions: !cel "self.sessions" }
+  endSessions: { kind: Session.EndAll, sessions: !cel "self.sessions" }
+  email: !cel "self.email"
+  signUp: !cel "self.signUp"
+  administration: !cel "self.administration"
+---
+kind: Telo.Definition
+metadata:
+  name: SignIn
+  description: >-
+    Signs somebody in with their identifier and password and starts a session, answering
+    its token once. Wrong credentials, a disabled account and too many failed attempts
+    are answers with a reason; an unknown name and a wrong password are not told apart.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/accounts.mjs&local_path=./nodejs/src/index.ts#SignInController]
+throws:
+  codes:
+    ERR_IDENTITY_STORE_UNAVAILABLE: { description: "The user store could not be read or written; the failure is the cause." }
+    ERR_IDENTITY_STORE_INCONSISTENT: { retryable: false, description: "The user store answered in a way its contract rules out. Terminal: the storage needs attention." }
+    ERR_SESSION_STORE_UNAVAILABLE: { description: The sessions could not be reached. Repeating the call is safe. }
+    ERR_SESSION_CONTENDED: { description: "The person's session list kept changing under the call. Repeat it." }
+    ERR_SESSION_STORE_INCONSISTENT: { retryable: false, description: "The session store answered in a way a key/value store cannot. Terminal: the storage needs attention." }
+    ERR_CRYPTO_UNSUPPORTED_HASH: { description: The stored password hash is in an encoding the hasher does not know. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [realm]
+  properties:
+    realm:
+      title: Realm
+      description: The accounts the operation works on.
+      x-telo-ref: { kind: Self.Realm, use: dependency }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [identifier, password]
+    properties:
+      identifier: { description: "The email address or username, in any case.", type: string }
+      password: { description: "The password as typed, of any length.", type: string, x-telo-sensitive: true }
+      persistent: { description: "Whether to remember the person across browser restarts; the sessions must declare `persistent` lifetimes. False when omitted.", type: [boolean, "null"] }
+      userAgent: { description: "The client's user agent, kept for the person to recognise the session by; cut after 512 characters.", type: [string, "null"] }
+      address: { description: "The client's address, kept for the same; cut after 128 characters.", type: [string, "null"] }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [signedIn]
+    properties:
+      signedIn: { description: Whether a session was started., type: boolean }
+      subject: { description: The person's stable identifier; only when signed in., type: string }
+      token: { description: The session token; only when signed in. It is not stored and cannot be read again., type: string, x-telo-sensitive: true }
+      sessionId: { description: The session's public id; only when signed in., type: string }
+      cookieExpiresAt: { description: The expiry a cookie holding the token carries; null for one that ends with the browser. Only when signed in., anyOf: [{ x-telo-type: Telo.Timestamp }, { type: "null" }] }
+      reason: { description: "Why not; only on a refusal. `invalidCredentials`: no such account or a wrong password. `disabled`: the right password of a disabled account. `throttled`: too many failed attempts for this identifier.", type: string, enum: [invalidCredentials, disabled, throttled] }
+---
+kind: Telo.Definition
+metadata:
+  name: SignUp
+  description: >-
+    Creates an account under a username the person chose, with a password, and signs them
+    in. A username that is taken, or a person the realm does not admit, is an answer with
+    a reason and creates nothing.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/accounts.mjs&local_path=./nodejs/src/index.ts#SignUpController]
+throws:
+  codes:
+    ERR_IDENTITY_STORE_UNAVAILABLE: { description: "The user store could not be read or written; the failure is the cause." }
+    ERR_IDENTITY_STORE_INCONSISTENT: { retryable: false, description: "The user store answered in a way its contract rules out. Terminal: the storage needs attention." }
+    ERR_SESSION_STORE_UNAVAILABLE: { description: The sessions could not be reached. Repeating the call is safe. }
+    ERR_SESSION_CONTENDED: { description: "The person's session list kept changing under the call. Repeat it." }
+    ERR_SESSION_STORE_INCONSISTENT: { retryable: false, description: "The session store answered in a way a key/value store cannot. Terminal: the storage needs attention." }
+    ERR_PASSWORD_TOO_LONG: { description: "The new password is longer than the hasher takes, as with bcrypt and no pepper. The password did not change." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [realm]
+  properties:
+    realm:
+      title: Realm
+      description: The accounts the operation works on.
+      x-telo-ref: { kind: Self.Realm, use: dependency }
+  x-telo-resource-rules:
+    - resolve: [/realm]
+      condition: !cel "has(self.realm.signUp)"
+      code: ACCOUNTS_CAPABILITY_MISSING
+      message: !interpolate >-
+        Accounts.SignUp needs `signUp` on the realm${{ has(self.realm.metadata.name) ? " '" + self.realm.metadata.name + "'" : '' }}, which has none. Write the block.
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [username, password]
+    properties:
+      username: { description: "The username, 256 characters at most. `@` marks an address, so it is invalid here, as are a blank name and control characters.", type: string }
+      password: { description: "The new password, held to the realm's password policy.", type: string, x-telo-sensitive: true }
+      userAgent: { description: "The client's user agent, kept for the person to recognise the session by; cut after 512 characters.", type: [string, "null"] }
+      address: { description: "The client's address, kept for the same; cut after 128 characters.", type: [string, "null"] }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [signedIn]
+    properties:
+      signedIn: { description: Whether a session was started., type: boolean }
+      subject: { description: The person's stable identifier; only when signed in., type: string }
+      token: { description: The session token; only when signed in. It is not stored and cannot be read again., type: string, x-telo-sensitive: true }
+      sessionId: { description: The session's public id; only when signed in., type: string }
+      cookieExpiresAt: { description: The expiry a cookie holding the token carries; null for one that ends with the browser. Only when signed in., anyOf: [{ x-telo-type: Telo.Timestamp }, { type: "null" }] }
+      reason: { description: "Why not; only on a refusal. `usernameTaken`: somebody has this username. `notAdmitted`: the realm's `signUp.admit` is false for somebody with no address.", type: string, enum: [usernameTaken, notAdmitted] }
+---
+kind: Telo.Definition
+metadata:
+  name: RequestSignUp
+  description: >-
+    Starts signing up with an email address by mailing it a link. Answers alike whether or
+    not the address already has an account, without waiting for the mail; an address with
+    one is told so by mail. An address the realm does not admit is refused first.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/accounts.mjs&local_path=./nodejs/src/index.ts#RequestSignUpController]
+throws:
+  codes:
+    ERR_IDENTITY_STORE_UNAVAILABLE: { description: "The user store could not be read or written; the failure is the cause." }
+    ERR_IDENTITY_STORE_INCONSISTENT: { retryable: false, description: "The user store answered in a way its contract rules out. Terminal: the storage needs attention." }
+    ERR_ONE_TIME_STORE_UNAVAILABLE: { description: The store of mailed links could not be reached. Repeating the call is safe. }
+    ERR_ONE_TIME_CONTENDED: { description: Writes to the link kept losing races. Repeat the call. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [realm]
+  properties:
+    realm:
+      title: Realm
+      description: The accounts the operation works on.
+      x-telo-ref: { kind: Self.Realm, use: dependency }
+  x-telo-resource-rules:
+    - resolve: [/realm]
+      condition: !cel "has(self.realm.signUp) && has(self.realm.email)"
+      code: ACCOUNTS_CAPABILITY_MISSING
+      message: !interpolate >-
+        Accounts.RequestSignUp needs ${{ has(self.realm.signUp) ? '`email`' : has(self.realm.email) ? '`signUp`' : '`signUp` and `email`' }} on the realm${{ has(self.realm.metadata.name) ? " '" + self.realm.metadata.name + "'" : '' }}, which has ${{ has(self.realm.signUp) || has(self.realm.email) ? 'none. Write the block.' : 'neither. Write both blocks.' }}
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [email]
+    properties:
+      email: { description: "The address to sign up with. Anything that is no address is invalid input.", type: string }
+      lang: { description: "The language to write the mail in, as a language tag; the application's own when omitted or null.", type: [string, "null"] }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [accepted]
+    properties:
+      accepted: { type: boolean }
+      reason: { description: "Why not; only on a refusal. The realm's `signUp.admit` is false for this address.", type: string, enum: [notAdmitted] }
+---
+kind: Telo.Definition
+metadata:
+  name: CompleteSignUp
+  description: >-
+    Finishes a sign-up from its mailed link: creates the account with its address
+    confirmed and the chosen password, and signs the person in. A link that is unknown,
+    used or expired, or whose address has an account by then, is an answer and creates nothing.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/accounts.mjs&local_path=./nodejs/src/index.ts#CompleteSignUpController]
+throws:
+  codes:
+    ERR_IDENTITY_STORE_UNAVAILABLE: { description: "The user store could not be read or written; the failure is the cause." }
+    ERR_IDENTITY_STORE_INCONSISTENT: { retryable: false, description: "The user store answered in a way its contract rules out. Terminal: the storage needs attention." }
+    ERR_SESSION_STORE_UNAVAILABLE: { description: The sessions could not be reached. Repeating the call is safe. }
+    ERR_SESSION_CONTENDED: { description: "The person's session list kept changing under the call. Repeat it." }
+    ERR_SESSION_STORE_INCONSISTENT: { retryable: false, description: "The session store answered in a way a key/value store cannot. Terminal: the storage needs attention." }
+    ERR_ONE_TIME_STORE_UNAVAILABLE: { description: The store of mailed links could not be reached. Repeating the call is safe. }
+    ERR_ONE_TIME_CONTENDED: { description: Writes to the link kept losing races. Repeat the call. }
+    ERR_PASSWORD_TOO_LONG: { description: "The new password is longer than the hasher takes, as with bcrypt and no pepper. The password did not change." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [realm]
+  properties:
+    realm:
+      title: Realm
+      description: The accounts the operation works on.
+      x-telo-ref: { kind: Self.Realm, use: dependency }
+  x-telo-resource-rules:
+    - resolve: [/realm]
+      condition: !cel "has(self.realm.signUp) && has(self.realm.email)"
+      code: ACCOUNTS_CAPABILITY_MISSING
+      message: !interpolate >-
+        Accounts.CompleteSignUp needs ${{ has(self.realm.signUp) ? '`email`' : has(self.realm.email) ? '`signUp`' : '`signUp` and `email`' }} on the realm${{ has(self.realm.metadata.name) ? " '" + self.realm.metadata.name + "'" : '' }}, which has ${{ has(self.realm.signUp) || has(self.realm.email) ? 'none. Write the block.' : 'neither. Write both blocks.' }}
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [token, password]
+    properties:
+      token: { description: "The secret at the end of the mailed link.", type: string, x-telo-sensitive: true }
+      password: { description: "The new password, held to the realm's password policy.", type: string, x-telo-sensitive: true }
+      name: { description: "The person's name; none when omitted, null or blank.", type: [string, "null"], pattern: "^[^\\p{Cc}]*$", maxLength: 256 }
+      userAgent: { description: "The client's user agent, kept for the person to recognise the session by; cut after 512 characters.", type: [string, "null"] }
+      address: { description: "The client's address, kept for the same; cut after 128 characters.", type: [string, "null"] }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [signedIn]
+    properties:
+      signedIn: { description: Whether a session was started., type: boolean }
+      subject: { description: The person's stable identifier; only when signed in., type: string }
+      token: { description: The session token; only when signed in. It is not stored and cannot be read again., type: string, x-telo-sensitive: true }
+      sessionId: { description: The session's public id; only when signed in., type: string }
+      cookieExpiresAt: { description: The expiry a cookie holding the token carries; null for one that ends with the browser. Only when signed in., anyOf: [{ x-telo-type: Telo.Timestamp }, { type: "null" }] }
+      reason: { description: "Why not; only on a refusal. The link is unknown, used or expired, or its address has an account.", type: string, enum: [linkInvalid] }
+---
+kind: Telo.Definition
+metadata:
+  name: AcceptInvitation
+  description: >-
+    Accepts an invitation from its mailed link: creates the person's account with their
+    address confirmed and the chosen password, and signs them in. A link that is unknown,
+    used, revoked, replaced or expired, or whose address has an account by then, is an
+    answer and creates nothing.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/accounts.mjs&local_path=./nodejs/src/index.ts#AcceptInvitationController]
+throws:
+  codes:
+    ERR_IDENTITY_STORE_UNAVAILABLE: { description: "The user or invitation store could not be read or written; the failure is the cause." }
+    ERR_IDENTITY_STORE_INCONSISTENT: { retryable: false, description: "The user or invitation store answered in a way its contract rules out. Terminal: the storage needs attention." }
+    ERR_SESSION_STORE_UNAVAILABLE: { description: The sessions could not be reached. Repeating the call is safe. }
+    ERR_SESSION_CONTENDED: { description: "The person's session list kept changing under the call. Repeat it." }
+    ERR_SESSION_STORE_INCONSISTENT: { retryable: false, description: "The session store answered in a way a key/value store cannot. Terminal: the storage needs attention." }
+    ERR_ONE_TIME_STORE_UNAVAILABLE: { description: The realm's `store` could not be reached. Repeating the call is safe. }
+    ERR_ONE_TIME_CONTENDED: { description: Another call held the address's invitation for a minute. Repeat the call. }
+    ERR_PASSWORD_TOO_LONG: { description: "The new password is longer than the hasher takes, as with bcrypt and no pepper. The invitation still works." }
+    ERR_CRYPTO_UNSUPPORTED_HASH: { description: The stored password hash is in an encoding the hasher does not know. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [realm]
+  properties:
+    realm:
+      title: Realm
+      description: The accounts the operation works on.
+      x-telo-ref: { kind: Self.Realm, use: dependency }
+  x-telo-resource-rules:
+    - resolve: [/realm]
+      condition: !cel "has(self.realm.administration) && has(self.realm.email) && has(self.realm.email.invitations)"
+      code: ACCOUNTS_CAPABILITY_MISSING
+      message: !interpolate >-
+        Accounts.AcceptInvitation needs ${{ has(self.realm.administration) ? '`email.invitations`' : has(self.realm.email) && has(self.realm.email.invitations) ? '`administration`' : '`administration` and `email.invitations`' }} on the realm${{ has(self.realm.metadata.name) ? " '" + self.realm.metadata.name + "'" : '' }}, which has ${{ has(self.realm.administration) || (has(self.realm.email) && has(self.realm.email.invitations)) ? 'none. Write the block.' : 'neither. Write both blocks.' }}
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [token, password]
+    properties:
+      token: { description: "The secret at the end of the mailed link.", type: string, x-telo-sensitive: true }
+      password: { description: "The new password, held to the realm's password policy.", type: string, x-telo-sensitive: true }
+      name: { description: "The person's name; the one they were invited with when omitted, null or blank.", type: [string, "null"], pattern: "^[^\\p{Cc}]*$", maxLength: 256 }
+      userAgent: { description: "The client's user agent, kept for the person to recognise the session by; cut after 512 characters.", type: [string, "null"] }
+      address: { description: "The client's address, kept for the same; cut after 128 characters.", type: [string, "null"] }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [signedIn]
+    properties:
+      signedIn: { description: Whether a session was started., type: boolean }
+      subject: { description: The person's stable identifier; only when signed in., type: string }
+      token: { description: The session token; only when signed in. It is not stored and cannot be read again., type: string, x-telo-sensitive: true }
+      sessionId: { description: The session's public id; only when signed in., type: string }
+      cookieExpiresAt: { description: The expiry a cookie holding the token carries; null for one that ends with the browser. Only when signed in., anyOf: [{ x-telo-type: Telo.Timestamp }, { type: "null" }] }
+      reason: { description: "Why not; only on a refusal. The link is unknown, used, revoked, replaced or expired, or its address has an account.", type: string, enum: [linkInvalid] }
+---
+kind: Telo.Definition
+metadata:
+  name: RequestPasswordReset
+  description: >-
+    Mails a link to set a new password, for somebody who forgot theirs. Always answers the
+    same, without waiting for the mail, so nobody learns which addresses have an account. A
+    disabled account is mailed nothing, and one account at most once a minute.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/accounts.mjs&local_path=./nodejs/src/index.ts#RequestPasswordResetController]
+throws:
+  codes:
+    ERR_IDENTITY_STORE_UNAVAILABLE: { description: "The user store could not be read or written; the failure is the cause." }
+    ERR_IDENTITY_STORE_INCONSISTENT: { retryable: false, description: "The user store answered in a way its contract rules out. Terminal: the storage needs attention." }
+    ERR_ONE_TIME_STORE_UNAVAILABLE: { description: The store of mailed links could not be reached. Repeating the call is safe. }
+    ERR_ONE_TIME_CONTENDED: { description: Writes to the link kept losing races. Repeat the call. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [realm]
+  properties:
+    realm:
+      title: Realm
+      description: The accounts the operation works on.
+      x-telo-ref: { kind: Self.Realm, use: dependency }
+  x-telo-resource-rules:
+    - resolve: [/realm]
+      condition: !cel "has(self.realm.email)"
+      code: ACCOUNTS_CAPABILITY_MISSING
+      message: !interpolate >-
+        Accounts.RequestPasswordReset needs `email` on the realm${{ has(self.realm.metadata.name) ? " '" + self.realm.metadata.name + "'" : '' }}, which has none. Write the block.
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [email]
+    properties:
+      email: { description: "The address the person signs in with. Anything that is no address is invalid input.", type: string }
+      lang: { description: "The language to write the mail in, as a language tag; the application's own when omitted or null.", type: [string, "null"] }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [accepted]
+    properties: { accepted: { const: true } }
+---
+kind: Telo.Definition
+metadata:
+  name: ResetPassword
+  description: >-
+    Sets a new password from a mailed link, confirms the address it was sent to and ends
+    every session of the person. A link that is unknown, used or expired, or whose account
+    is gone, disabled or renamed, is an answer and changes nothing.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/accounts.mjs&local_path=./nodejs/src/index.ts#ResetPasswordController]
+throws:
+  codes:
+    ERR_IDENTITY_STORE_UNAVAILABLE: { description: "The user store could not be read or written; the failure is the cause." }
+    ERR_IDENTITY_STORE_INCONSISTENT: { retryable: false, description: "The user store answered in a way its contract rules out. Terminal: the storage needs attention." }
+    ERR_SESSION_STORE_UNAVAILABLE: { description: The sessions could not be reached. Repeating the call is safe. }
+    ERR_SESSION_CONTENDED: { description: "The person's session list kept changing under the call. Repeat it." }
+    ERR_ONE_TIME_STORE_UNAVAILABLE: { description: The store of mailed links could not be reached. Repeating the call is safe. }
+    ERR_ONE_TIME_CONTENDED: { description: Writes to the link kept losing races. Repeat the call. }
+    ERR_PASSWORD_TOO_LONG: { description: "The new password is longer than the hasher takes, as with bcrypt and no pepper. The password did not change." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [realm]
+  properties:
+    realm:
+      title: Realm
+      description: The accounts the operation works on.
+      x-telo-ref: { kind: Self.Realm, use: dependency }
+  x-telo-resource-rules:
+    - resolve: [/realm]
+      condition: !cel "has(self.realm.email)"
+      code: ACCOUNTS_CAPABILITY_MISSING
+      message: !interpolate >-
+        Accounts.ResetPassword needs `email` on the realm${{ has(self.realm.metadata.name) ? " '" + self.realm.metadata.name + "'" : '' }}, which has none. Write the block.
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [token, password]
+    properties:
+      token: { description: "The secret at the end of the mailed link.", type: string, x-telo-sensitive: true }
+      password: { description: "The new password, held to the realm's password policy.", type: string, x-telo-sensitive: true }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [reset]
+    properties:
+      reset: { type: boolean }
+      reason: { description: "Why not; only on a refusal. The link is unknown, used or expired, or its account is gone, disabled or renamed.", type: string, enum: [linkInvalid] }
+---
+kind: Telo.Definition
+metadata:
+  name: ChangePassword
+  description: >-
+    Changes the password of a signed-in person who gives their current one, and ends their
+    other sessions. A wrong current password counts as a failed sign-in; it and too many
+    of them are answers with a reason and change nothing.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/accounts.mjs&local_path=./nodejs/src/index.ts#ChangePasswordController]
+throws:
+  codes:
+    ERR_IDENTITY_STORE_UNAVAILABLE: { description: "The user store could not be read or written; the failure is the cause." }
+    ERR_IDENTITY_STORE_INCONSISTENT: { retryable: false, description: "The user store answered in a way its contract rules out. Terminal: the storage needs attention." }
+    ERR_SESSION_STORE_UNAVAILABLE: { description: The sessions could not be reached. Repeating the call is safe. }
+    ERR_SESSION_CONTENDED: { description: "The person's session list kept changing under the call. Repeat it." }
+    ERR_ONE_TIME_STORE_UNAVAILABLE: { description: The store of mailed links could not be reached. Repeating the call is safe. }
+    ERR_CRYPTO_UNSUPPORTED_HASH: { description: The stored password hash is in an encoding the hasher does not know. }
+    ERR_PASSWORD_TOO_LONG: { description: "The new password is longer than the hasher takes, as with bcrypt and no pepper. The password did not change." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [realm]
+  properties:
+    realm:
+      title: Realm
+      description: The accounts the operation works on.
+      x-telo-ref: { kind: Self.Realm, use: dependency }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [subject, sessionId, currentPassword, newPassword]
+    properties:
+      subject: { description: "The person changing their password, as their session names them.", type: string, minLength: 1 }
+      sessionId: { description: "The public id of the session to keep, the one the call comes from; null ends them all.", type: [string, "null"], pattern: "^ses_[0-9A-Za-z]{22}$" }
+      currentPassword: { description: "The current password as typed, of any length.", type: string, x-telo-sensitive: true }
+      newPassword: { description: "The new password, held to the realm's password policy.", type: string, x-telo-sensitive: true }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [changed]
+    properties:
+      changed: { type: boolean }
+      reason: { description: "Why not; only on a refusal. `mismatch`: the current password is wrong. `throttled`: too many failed attempts for this person.", type: string, enum: [mismatch, throttled] }
+---
+kind: Telo.Definition
+metadata:
+  name: RequestEmailChange
+  description: >-
+    Mails a link to the new address of a signed-in person who gives their current
+    password; opened, it makes that address what they sign in with. Answers without
+    waiting for the mail and the same whoever holds the address. One person is mailed
+    at most once a minute.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/accounts.mjs&local_path=./nodejs/src/index.ts#RequestEmailChangeController]
+throws:
+  codes:
+    ERR_IDENTITY_STORE_UNAVAILABLE: { description: "The user store could not be read or written; the failure is the cause." }
+    ERR_IDENTITY_STORE_INCONSISTENT: { retryable: false, description: "The user store answered in a way its contract rules out. Terminal: the storage needs attention." }
+    ERR_ONE_TIME_STORE_UNAVAILABLE: { description: The store of mailed links could not be reached. Repeating the call is safe. }
+    ERR_ONE_TIME_CONTENDED: { description: Writes to the link kept losing races. Repeat the call. }
+    ERR_CRYPTO_UNSUPPORTED_HASH: { description: The stored password hash is in an encoding the hasher does not know. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [realm]
+  properties:
+    realm:
+      title: Realm
+      description: The accounts the operation works on.
+      x-telo-ref: { kind: Self.Realm, use: dependency }
+  x-telo-resource-rules:
+    - resolve: [/realm]
+      condition: !cel "has(self.realm.email)"
+      code: ACCOUNTS_CAPABILITY_MISSING
+      message: !interpolate >-
+        Accounts.RequestEmailChange needs `email` on the realm${{ has(self.realm.metadata.name) ? " '" + self.realm.metadata.name + "'" : '' }}, which has none. Write the block.
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [subject, email, currentPassword]
+    properties:
+      subject: { description: "The person changing their address, as their session names them.", type: string, minLength: 1 }
+      email: { description: "The new address. Anything that is no address is invalid input.", type: string }
+      currentPassword: { description: "The current password as typed, of any length.", type: string, x-telo-sensitive: true }
+      lang: { description: "The language to write the mail in, as a language tag; the application's own when omitted or null.", type: [string, "null"] }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [accepted]
+    properties:
+      accepted: { type: boolean }
+      reason: { description: "Why not; only on a refusal. `mismatch`: the current password is wrong. `throttled`: too many failed attempts for this person.", type: string, enum: [mismatch, throttled] }
+---
+kind: Telo.Definition
+metadata:
+  name: ConfirmEmail
+  description: >-
+    Makes a confirmed address the one a person signs in with, from the link mailed to it;
+    it replaces their previous address or username, and a proven previous address is told.
+    An invalid link, or an address somebody else has by then, is an answer and changes
+    nothing.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/accounts.mjs&local_path=./nodejs/src/index.ts#ConfirmEmailController]
+throws:
+  codes:
+    ERR_IDENTITY_STORE_UNAVAILABLE: { description: "The user store could not be read or written; the failure is the cause." }
+    ERR_IDENTITY_STORE_INCONSISTENT: { retryable: false, description: "The user store answered in a way its contract rules out. Terminal: the storage needs attention." }
+    ERR_ONE_TIME_STORE_UNAVAILABLE: { description: The store of mailed links could not be reached. Repeating the call is safe. }
+    ERR_ONE_TIME_CONTENDED: { description: Writes to the link kept losing races. Repeat the call. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [realm]
+  properties:
+    realm:
+      title: Realm
+      description: The accounts the operation works on.
+      x-telo-ref: { kind: Self.Realm, use: dependency }
+  x-telo-resource-rules:
+    - resolve: [/realm]
+      condition: !cel "has(self.realm.email)"
+      code: ACCOUNTS_CAPABILITY_MISSING
+      message: !interpolate >-
+        Accounts.ConfirmEmail needs `email` on the realm${{ has(self.realm.metadata.name) ? " '" + self.realm.metadata.name + "'" : '' }}, which has none. Write the block.
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [token]
+    properties:
+      token: { description: "The secret at the end of the mailed link.", type: string, x-telo-sensitive: true }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [confirmed]
+    properties:
+      confirmed: { type: boolean }
+      reason: { description: "Why not; only on a refusal. `linkInvalid`: the link is unknown, used or expired, or its account is gone, disabled, renamed or has another password since. `emailTaken`: somebody else has the address.", type: string, enum: [linkInvalid, emailTaken] }
+---
+kind: Telo.Definition
+metadata:
+  name: SendInvitation
+  description: >-
+    Invites somebody by mail, waiting for the mail so its failure is seen. They become a
+    user only when they accept. Sending to the same address again mails a new link and
+    ends the earlier one; an address with an account is refused.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/accounts.mjs&local_path=./nodejs/src/index.ts#SendInvitationController]
+throws:
+  codes:
+    ERR_IDENTITY_IDENTIFIER_EXISTS: { description: "The address already has an account, disabled ones included. Nobody was invited." }
+    ERR_IDENTITY_STORE_UNAVAILABLE: { description: "The user or invitation store could not be read or written; the failure is the cause." }
+    ERR_IDENTITY_STORE_INCONSISTENT: { retryable: false, description: "The user or invitation store answered in a way its contract rules out. Terminal: the storage needs attention." }
+    ERR_ONE_TIME_STORE_UNAVAILABLE: { description: The realm's `store` could not be reached. Repeating the call is safe. }
+    ERR_ONE_TIME_CONTENDED: { description: Another call held the address's invitation for a minute. Repeat the call. }
+    ERR_MAIL_REJECTED: { description: "The mail was refused. The invitation is kept; sending it again mails a new link." }
+    ERR_MAIL_NOT_SENT: { description: "Nothing was sent, for a reason that may pass. The invitation is kept; sending it again mails a new link." }
+    ERR_MAIL_UNAVAILABLE: { description: "Whether the mail was sent is unknown. The invitation is kept; sending it again mails a new link." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [realm]
+  properties:
+    realm:
+      title: Realm
+      description: The accounts the operation works on.
+      x-telo-ref: { kind: Self.Realm, use: dependency }
+  x-telo-resource-rules:
+    - resolve: [/realm]
+      condition: !cel "has(self.realm.administration) && has(self.realm.email) && has(self.realm.email.invitations)"
+      code: ACCOUNTS_CAPABILITY_MISSING
+      message: !interpolate >-
+        Accounts.SendInvitation needs ${{ has(self.realm.administration) ? '`email.invitations`' : has(self.realm.email) && has(self.realm.email.invitations) ? '`administration`' : '`administration` and `email.invitations`' }} on the realm${{ has(self.realm.metadata.name) ? " '" + self.realm.metadata.name + "'" : '' }}, which has ${{ has(self.realm.administration) ? 'none. Write the block, or create the user with Accounts.CreateUser.' : has(self.realm.email) && has(self.realm.email.invitations) ? 'none. Write the block.' : 'neither. Write both blocks.' }}
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [email, by]
+    properties:
+      email: { description: "The address to invite. Anything that is no address is invalid input.", type: string }
+      name: { description: "The person's name, which they may change when accepting. Omitted, null or blank, none is stored, and one stored by an earlier sending stays.", type: [string, "null"], pattern: "^[^\\p{Cc}]*$", maxLength: 256 }
+      lang: { description: "The language to write the mail in, as a language tag; the application's own when omitted or null.", type: [string, "null"] }
+      by: !ref Authz.Actor
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    !ref Invitation
+---
+kind: Telo.Definition
+metadata:
+  name: ListInvitations
+  description: >-
+    Searches, filters and sorts the people invited who have not accepted yet, and answers
+    one page with the number that match, the last sent first. Expired invitations are
+    listed and marked, until 30 days after they expired.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/accounts.mjs&local_path=./nodejs/src/index.ts#ListInvitationsController]
+throws:
+  codes:
+    ERR_IDENTITY_CURSOR_INVALID: { description: "The cursor was not returned by a listing of this realm's invitations with the same search, filter and sort, or the store can no longer read it." }
+    ERR_IDENTITY_STORE_UNAVAILABLE: { description: "The invitation store could not be read or written; the failure is the cause." }
+    ERR_IDENTITY_STORE_INCONSISTENT: { retryable: false, description: "The invitation store answered in a way its contract rules out. Terminal: the storage needs attention." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [realm]
+  properties:
+    realm:
+      title: Realm
+      description: The accounts the operation works on.
+      x-telo-ref: { kind: Self.Realm, use: dependency }
+  x-telo-resource-rules:
+    - resolve: [/realm]
+      condition: !cel "has(self.realm.administration) && has(self.realm.email) && has(self.realm.email.invitations)"
+      code: ACCOUNTS_CAPABILITY_MISSING
+      message: !interpolate >-
+        Accounts.ListInvitations needs ${{ has(self.realm.administration) ? '`email.invitations`' : has(self.realm.email) && has(self.realm.email.invitations) ? '`administration`' : '`administration` and `email.invitations`' }} on the realm${{ has(self.realm.metadata.name) ? " '" + self.realm.metadata.name + "'" : '' }}, which has ${{ has(self.realm.administration) || (has(self.realm.email) && has(self.realm.email.invitations)) ? 'none. Write the block.' : 'neither. Write both blocks.' }}
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      limit: { description: "How many invitations at most, 1 to 1000; 100 when omitted or null.", type: [integer, "null"], minimum: 1, maximum: 1000 }
+      cursor: { description: The `next` of the previous page; null or omitted for the first., type: [string, "null"] }
+      search: { description: "Keeps invitations whose address or name contains this text, ignoring case in every alphabet. Accents count. All when omitted, null or blank.", type: [string, "null"], pattern: "^[^\\p{Cc}]*$", maxLength: 256 }
+      expired: { description: "True lists only expired invitations, false only those that still work; both when omitted or null.", type: [boolean, "null"] }
+      sort:
+        description: "The order; by `sentAt`, descending, when omitted or null. Invitations without a name come last in either direction."
+        type: [object, "null"]
+        additionalProperties: false
+        required: [by]
+        properties:
+          by: { type: string, enum: [email, name, sentAt] }
+          direction: { type: string, enum: [ascending, descending], default: ascending }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [invitations, total, next]
+    properties:
+      invitations: { type: array, items: !ref Invitation }
+      total: { description: How many invitations match the search and filter, on every page., type: integer, minimum: 0 }
+      next: { description: The cursor of the next page; null when no more invitations exist., type: [string, "null"] }
+---
+kind: Telo.Definition
+metadata:
+  name: RevokeInvitation
+  description: >-
+    Takes back an invitation nobody has accepted, so its link stops working, and answers
+    the invitation it ended. One that was accepted, revoked or removed is refused. To
+    correct a mistyped address, revoke its invitation and send another.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/accounts.mjs&local_path=./nodejs/src/index.ts#RevokeInvitationController]
+throws:
+  codes:
+    ERR_ACCOUNTS_INVITATION_NOT_FOUND: { retryable: false, description: "There is no such invitation. It was accepted, revoked or removed." }
+    ERR_IDENTITY_STORE_UNAVAILABLE: { description: "The invitation store could not be read or written; the failure is the cause." }
+    ERR_IDENTITY_STORE_INCONSISTENT: { retryable: false, description: "The invitation store answered in a way its contract rules out. Terminal: the storage needs attention." }
+    ERR_ONE_TIME_STORE_UNAVAILABLE: { description: The realm's `store` could not be reached. Repeating the call is safe. }
+    ERR_ONE_TIME_CONTENDED: { description: Another call held the address's invitation for a minute. Repeat the call. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [realm]
+  properties:
+    realm:
+      title: Realm
+      description: The accounts the operation works on.
+      x-telo-ref: { kind: Self.Realm, use: dependency }
+  x-telo-resource-rules:
+    - resolve: [/realm]
+      condition: !cel "has(self.realm.administration) && has(self.realm.email) && has(self.realm.email.invitations)"
+      code: ACCOUNTS_CAPABILITY_MISSING
+      message: !interpolate >-
+        Accounts.RevokeInvitation needs ${{ has(self.realm.administration) ? '`email.invitations`' : has(self.realm.email) && has(self.realm.email.invitations) ? '`administration`' : '`administration` and `email.invitations`' }} on the realm${{ has(self.realm.metadata.name) ? " '" + self.realm.metadata.name + "'" : '' }}, which has ${{ has(self.realm.administration) || (has(self.realm.email) && has(self.realm.email.invitations)) ? 'none. Write the block.' : 'neither. Write both blocks.' }}
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [id, by]
+    properties:
+      id: { description: "The invitation's id, as it was answered when sent or listed.", type: string, pattern: "^inv_[0-9A-Za-z]{22}$" }
+      by: !ref Authz.Actor
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    !ref Invitation
+---
+kind: Telo.Definition
+metadata:
+  name: CreateUser
+  description: >-
+    Creates an account with a password an administrator chose, under a username or an
+    address that is not marked as proven. Nothing is mailed and nobody is signed in. A
+    name or address in use is refused.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/accounts.mjs&local_path=./nodejs/src/index.ts#CreateUserController]
+throws:
+  codes:
+    ERR_IDENTITY_IDENTIFIER_EXISTS: { description: "Somebody already has the identifier. Nothing changed." }
+    ERR_IDENTITY_STORE_UNAVAILABLE: { description: "The user store could not be read or written; the failure is the cause." }
+    ERR_IDENTITY_STORE_INCONSISTENT: { retryable: false, description: "The user store answered in a way its contract rules out. Terminal: the storage needs attention." }
+    ERR_PASSWORD_TOO_LONG: { description: "The password is longer than the hasher takes, as with bcrypt and no pepper. Nothing changed." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [realm]
+  properties:
+    realm:
+      title: Realm
+      description: The accounts the operation works on.
+      x-telo-ref: { kind: Self.Realm, use: dependency }
+  x-telo-resource-rules:
+    - resolve: [/realm]
+      condition: !cel "has(self.realm.administration)"
+      code: ACCOUNTS_CAPABILITY_MISSING
+      message: !interpolate >-
+        Accounts.CreateUser needs `administration` on the realm${{ has(self.realm.metadata.name) ? " '" + self.realm.metadata.name + "'" : '' }}, which has none. Write the block.
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [identifier, password, by]
+    properties:
+      identifier: { description: "The username or email address; one holding `@` must be an address.", type: string }
+      password: { description: "The new password, held to the realm's password policy.", type: string, x-telo-sensitive: true }
+      name: { description: "The person's name; none when omitted, null or blank.", type: [string, "null"], pattern: "^[^\\p{Cc}]*$", maxLength: 256 }
+      by: !ref Authz.Actor
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    !ref Identity.User
+---
+kind: Telo.Definition
+metadata:
+  name: UpdateUser
+  description: >-
+    Renames, names, disables or enables a user for an administrator. Disabling ends
+    every session of the person. Refused for somebody holding a permission the
+    administrator lacks, and for disabling oneself.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/accounts.mjs&local_path=./nodejs/src/index.ts#UpdateUserController]
+throws:
+  codes:
+    ERR_ACCOUNTS_PERMISSION_NOT_HELD:
+      description: "The person holds a permission the actor named by `by` does not. Nothing was changed."
+      data:
+        type: object
+        additionalProperties: false
+        properties:
+          permissions: { type: array, items: { type: string }, description: The permissions the actor lacks. }
+    ERR_ACCOUNTS_SELF_LOCKOUT: { description: "The actor named by `by` is the person themself. Nothing was changed." }
+    ERR_IDENTITY_USER_NOT_FOUND: { description: "The store holds no user with that subject. Nothing changed." }
+    ERR_IDENTITY_IDENTIFIER_EXISTS: { description: "Somebody already has the identifier. Nothing changed." }
+    ERR_IDENTITY_STORE_UNAVAILABLE: { description: "The user store could not be read or written; the failure is the cause." }
+    ERR_IDENTITY_STORE_INCONSISTENT: { retryable: false, description: "The user store answered in a way its contract rules out. Terminal: the storage needs attention." }
+    ERR_AUTHZ_LOOKUP_UNAVAILABLE: { description: "An assignment or role lookup of the realm's policy could not be read; the cause is the lookup's own failure." }
+    ERR_SESSION_STORE_UNAVAILABLE: { description: The sessions could not be reached. Repeating the call is safe. }
+    ERR_SESSION_CONTENDED: { description: "The person's session list kept changing under the call. Repeat it." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [realm]
+  properties:
+    realm:
+      title: Realm
+      description: The accounts the operation works on.
+      x-telo-ref: { kind: Self.Realm, use: dependency }
+  x-telo-resource-rules:
+    - resolve: [/realm]
+      condition: !cel "has(self.realm.administration)"
+      code: ACCOUNTS_CAPABILITY_MISSING
+      message: !interpolate >-
+        Accounts.UpdateUser needs `administration` on the realm${{ has(self.realm.metadata.name) ? " '" + self.realm.metadata.name + "'" : '' }}, which has none. Write the block.
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [subject, by]
+    properties:
+      subject: { description: "The user acted on, as a stored user reports it.", type: string, minLength: 1 }
+      identifier: { description: "A new username or address; unchanged when omitted or null. Another one is not marked as proven.", type: [string, "null"] }
+      name: { description: "The person's name; null or blank clears it, omitted leaves it.", type: [string, "null"], pattern: "^[^\\p{Cc}]*$", maxLength: 256 }
+      disabled: { description: "True disables the user, false enables them; unchanged when omitted or null.", type: [boolean, "null"] }
+      by: !ref Authz.Actor
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    !ref Identity.User
+---
+kind: Telo.Definition
+metadata:
+  name: SetUserPassword
+  description: >-
+    Sets the password of a user for an administrator and ends every session of that
+    person. Refused for somebody holding a permission the administrator lacks.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/accounts.mjs&local_path=./nodejs/src/index.ts#SetUserPasswordController]
+throws:
+  codes:
+    ERR_ACCOUNTS_PERMISSION_NOT_HELD:
+      description: "The person holds a permission the actor named by `by` does not. Nothing was changed."
+      data:
+        type: object
+        additionalProperties: false
+        properties:
+          permissions: { type: array, items: { type: string }, description: The permissions the actor lacks. }
+    ERR_IDENTITY_USER_NOT_FOUND: { description: "The store holds no user with that subject. Nothing changed." }
+    ERR_IDENTITY_STORE_UNAVAILABLE: { description: "The user store could not be read or written; the failure is the cause." }
+    ERR_IDENTITY_STORE_INCONSISTENT: { retryable: false, description: "The user store answered in a way its contract rules out. Terminal: the storage needs attention." }
+    ERR_AUTHZ_LOOKUP_UNAVAILABLE: { description: "An assignment or role lookup of the realm's policy could not be read; the cause is the lookup's own failure." }
+    ERR_PASSWORD_TOO_LONG: { description: "The password is longer than the hasher takes, as with bcrypt and no pepper. Nothing changed." }
+    ERR_SESSION_STORE_UNAVAILABLE: { description: The sessions could not be reached. Repeating the call is safe. }
+    ERR_SESSION_CONTENDED: { description: "The person's session list kept changing under the call. Repeat it." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [realm]
+  properties:
+    realm:
+      title: Realm
+      description: The accounts the operation works on.
+      x-telo-ref: { kind: Self.Realm, use: dependency }
+  x-telo-resource-rules:
+    - resolve: [/realm]
+      condition: !cel "has(self.realm.administration)"
+      code: ACCOUNTS_CAPABILITY_MISSING
+      message: !interpolate >-
+        Accounts.SetUserPassword needs `administration` on the realm${{ has(self.realm.metadata.name) ? " '" + self.realm.metadata.name + "'" : '' }}, which has none. Write the block.
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [subject, password, by]
+    properties:
+      subject: { description: "The user acted on, as a stored user reports it.", type: string, minLength: 1 }
+      password: { description: "The new password, held to the realm's password policy.", type: string, x-telo-sensitive: true }
+      by: !ref Authz.Actor
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    !ref Identity.User
+---
+kind: Telo.Definition
+metadata:
+  name: DeleteUser
+  description: >-
+    Deletes a user for an administrator: their stored roles first, then the account,
+    then their sessions. Refused for somebody holding a permission the administrator
+    lacks, and for deleting oneself.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/accounts.mjs&local_path=./nodejs/src/index.ts#DeleteUserController]
+throws:
+  codes:
+    ERR_ACCOUNTS_PERMISSION_NOT_HELD:
+      description: "The person holds a permission the actor named by `by` does not. Nothing was changed."
+      data:
+        type: object
+        additionalProperties: false
+        properties:
+          permissions: { type: array, items: { type: string }, description: The permissions the actor lacks. }
+    ERR_ACCOUNTS_SELF_LOCKOUT: { description: "The actor named by `by` is the person themself. Nothing was changed." }
+    ERR_IDENTITY_STORE_UNAVAILABLE: { description: "The user store could not be read or written; the failure is the cause." }
+    ERR_IDENTITY_STORE_INCONSISTENT: { retryable: false, description: "The user store answered in a way its contract rules out. Terminal: the storage needs attention." }
+    ERR_AUTHZ_LOOKUP_UNAVAILABLE: { description: "An assignment or role lookup of the realm's policy could not be read; the cause is the lookup's own failure." }
+    ERR_AUTHZ_STORE_UNAVAILABLE: { description: "An assignment store of the policy could not be read or written; the failure is the cause." }
+    ERR_AUTHZ_STORE_INCONSISTENT: { retryable: false, description: "An assignment store answered in a way its contract rules out. Terminal: the storage needs attention." }
+    ERR_SESSION_STORE_UNAVAILABLE: { description: The sessions could not be reached. Repeating the call is safe. }
+    ERR_SESSION_CONTENDED: { description: "The person's session list kept changing under the call. Repeat it." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [realm]
+  properties:
+    realm:
+      title: Realm
+      description: The accounts the operation works on.
+      x-telo-ref: { kind: Self.Realm, use: dependency }
+  x-telo-resource-rules:
+    - resolve: [/realm]
+      condition: !cel "has(self.realm.administration)"
+      code: ACCOUNTS_CAPABILITY_MISSING
+      message: !interpolate >-
+        Accounts.DeleteUser needs `administration` on the realm${{ has(self.realm.metadata.name) ? " '" + self.realm.metadata.name + "'" : '' }}, which has none. Write the block.
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [subject, by]
+    properties:
+      subject: { description: "The user acted on, as a stored user reports it.", type: string, minLength: 1 }
+      by: !ref Authz.Actor
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [deleted]
+    properties:
+      deleted: { description: False when the store held no such user., type: boolean }
+---
+kind: Telo.Definition
+metadata:
+  name: EndUserSessions
+  description: >-
+    Signs a person out everywhere for an administrator, keeping their account and
+    password. Refused for somebody holding a permission the administrator lacks.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/accounts.mjs&local_path=./nodejs/src/index.ts#EndUserSessionsController]
+throws:
+  codes:
+    ERR_ACCOUNTS_PERMISSION_NOT_HELD:
+      description: "The person holds a permission the actor named by `by` does not. Nothing was changed."
+      data:
+        type: object
+        additionalProperties: false
+        properties:
+          permissions: { type: array, items: { type: string }, description: The permissions the actor lacks. }
+    ERR_AUTHZ_LOOKUP_UNAVAILABLE: { description: "An assignment or role lookup of the realm's policy could not be read; the cause is the lookup's own failure." }
+    ERR_SESSION_STORE_UNAVAILABLE: { description: The sessions could not be reached. Repeating the call is safe. }
+    ERR_SESSION_CONTENDED: { description: "The person's session list kept changing under the call. Repeat it." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [realm]
+  properties:
+    realm:
+      title: Realm
+      description: The accounts the operation works on.
+      x-telo-ref: { kind: Self.Realm, use: dependency }
+  x-telo-resource-rules:
+    - resolve: [/realm]
+      condition: !cel "has(self.realm.administration)"
+      code: ACCOUNTS_CAPABILITY_MISSING
+      message: !interpolate >-
+        Accounts.EndUserSessions needs `administration` on the realm${{ has(self.realm.metadata.name) ? " '" + self.realm.metadata.name + "'" : '' }}, which has none. Write the block.
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [subject, by]
+    properties:
+      subject: { description: "The user acted on, as a stored user reports it.", type: string, minLength: 1 }
+      by: !ref Authz.Actor
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [ended]
+    properties: { ended: { description: How many sessions were ended., type: integer } }
+---
+kind: Telo.Definition
+metadata:
+  name: CreateFirstAdministrator
+  description: >-
+    Creates the first administrator of an application, for a boot step or a first-run
+    screen, and does nothing once somebody holds the role. A wrong setup token, where one
+    is asked for, or an identifier somebody else has is an answer with a reason.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/accounts.mjs&local_path=./nodejs/src/index.ts#CreateFirstAdministratorController]
+throws:
+  codes:
+    ERR_ONE_TIME_STORE_UNAVAILABLE: { description: The realm's `store` could not be reached. Repeating the call is safe. }
+    ERR_ONE_TIME_CONTENDED: { description: Another call held the setup for a minute. Repeat the call. }
+    ERR_IDENTITY_STORE_UNAVAILABLE: { description: "The user store could not be read or written; the failure is the cause." }
+    ERR_IDENTITY_STORE_INCONSISTENT: { retryable: false, description: "The user store answered in a way its contract rules out. Terminal: the storage needs attention." }
+    ERR_PASSWORD_TOO_LONG: { description: "The password is longer than the hasher takes, as with bcrypt and no pepper. Nothing changed." }
+    ERR_CRYPTO_UNSUPPORTED_HASH: { description: The stored password hash is in an encoding the hasher does not know. }
+    ERR_AUTHZ_STORE_UNAVAILABLE: { description: "An assignment store of the policy could not be read or written; the failure is the cause." }
+    ERR_AUTHZ_STORE_INCONSISTENT: { retryable: false, description: "An assignment store answered in a way its contract rules out. Terminal: the storage needs attention." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [realm]
+  properties:
+    realm:
+      title: Realm
+      description: The accounts the operation works on.
+      x-telo-ref: { kind: Self.Realm, use: dependency }
+  x-telo-resource-rules:
+    - resolve: [/realm]
+      condition: !cel "has(self.realm.administration) && has(self.realm.administration.setup)"
+      code: ACCOUNTS_CAPABILITY_MISSING
+      message: !interpolate >-
+        Accounts.CreateFirstAdministrator needs `administration.setup` on the realm${{ has(self.realm.metadata.name) ? " '" + self.realm.metadata.name + "'" : '' }}, which has none. Write the block.
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [identifier, password]
+    properties:
+      identifier: { description: "The username or email address; one holding `@` must be an address.", type: string }
+      password: { description: "The password, held to the realm's password policy while nobody holds the role.", type: string, x-telo-sensitive: true }
+      name: { description: "The person's name; none when omitted, null or blank.", type: [string, "null"], pattern: "^[^\\p{Cc}]*$", maxLength: 256 }
+      token: { description: "The realm's `administration.setup.firstRun.token`; required where it is written, and invalid input where none is.", type: [string, "null"], x-telo-sensitive: true }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [created]
+    properties:
+      created: { type: boolean }
+      reason: { description: "Why not; only on a refusal. `roleHeld`: somebody holds the role. `tokenMismatch`: the token is wrong. `identifierTaken`: the identifier has another user, or their password did not match.", type: string, enum: [roleHeld, tokenMismatch, identifierTaken] }
+---
+kind: Telo.Definition
+metadata:
+  name: GetSetupStatus
+  description: >-
+    Says whether an application still has no administrator, so a page can decide to
+    show its first-run screen. Answers `open`, true while nobody holds the role; it
+    takes no setup token and changes nothing.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/accounts.mjs&local_path=./nodejs/src/index.ts#GetSetupStatusController]
+throws:
+  codes:
+    ERR_AUTHZ_STORE_UNAVAILABLE: { description: "An assignment store of the policy could not be read; the failure is the cause." }
+    ERR_AUTHZ_STORE_INCONSISTENT: { retryable: false, description: "An assignment store answered in a way its contract rules out. Terminal: the storage needs attention." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [realm]
+  properties:
+    realm:
+      title: Realm
+      description: The accounts the operation works on.
+      x-telo-ref: { kind: Self.Realm, use: dependency }
+  x-telo-resource-rules:
+    - resolve: [/realm]
+      condition: !cel "has(self.realm.administration) && has(self.realm.administration.setup)"
+      code: ACCOUNTS_CAPABILITY_MISSING
+      message: !interpolate >-
+        Accounts.GetSetupStatus needs `administration.setup` on the realm${{ has(self.realm.metadata.name) ? " '" + self.realm.metadata.name + "'" : '' }}, which has none. Write the block.
+inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [open]
+    properties:
+      open: { description: "Whether no assignment store of the policy holds `administration.setup.role`, for a caller of any issuer.", type: boolean }
+---
+kind: Telo.Definition
+metadata:
+  name: GetPasswordPolicy
+  description: >-
+    Answers what a realm asks of a new password: its least length and the kinds of
+    character it must hold. For a form that says so before somebody types; it reads no
+    account and reveals no secret.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/accounts.mjs&local_path=./nodejs/src/index.ts#GetPasswordPolicyController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [realm]
+  properties:
+    realm:
+      title: Realm
+      description: The accounts the operation works on.
+      x-telo-ref: { kind: Self.Realm, use: dependency }
+inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    !ref PasswordPolicy

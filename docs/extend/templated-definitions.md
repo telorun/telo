@@ -356,9 +356,8 @@ targets:
   (`self.api.evaluator.sources`), read off the declaration the reference names
   in the module that wrote it — a library's own declaration for an instance the
   library declares, and for one of its `resources:` inputs the declaration its
-  importer supplied (an application's own is read by `telo check`; one supplied
-  from another library is left to the run) — and may index a map by an
-  enclosing loop's key or a list by its index
+  importer supplied, the application's own or another library's export — and may
+  index a map by an enclosing loop's key or a list by its index
   (`self.groups[group.key]`); a source that is neither is `REPEAT_SOURCE_INVALID`.
   A computed source is `REPEAT_COMPUTED` at the consumer's key, a map key that is
   an integer (`"2024"`) `REPEAT_NUMERIC_KEY`.
@@ -416,12 +415,26 @@ targets:
   repeat's source), `module.<field>` or the module's own inputs and needs. At a `resources:` entry the tag
   carries the entry's `metadata` and each branch is one unnamed declaration, so
   the entry's name is the same whatever is chosen. A value the consumer
-  computes, or one read across a reference into another module's declaration
-  (an export it imports), is not known before boot. Where the choice depends on
-  it, it is `BRANCH_UNDECIDABLE` at the consumer's value — and for an input or a
-  need an import computes, once at that import. Where it does not
-  (`self.report && variables.detailed` with `report: false`), the choice is
-  decided, and a choice inside a branch not taken is not read at all.
+  computes from anything its own inputs and needs do not decide before boot, or
+  one read across a reference into another module's declaration (an export it
+  imports), is not known before boot. Where the choice depends on it, it is
+  `BRANCH_UNDECIDABLE` at the consumer's value — for a library's own resource at
+  the application's `imports.<Alias>`, and for an input or a need an import
+  computes once, at that import. Where it does not (`self.report &&
+  variables.detailed` with `report: false`), the choice is decided, and a choice
+  inside a branch not taken is not read at all.
+- **Every name and expression belongs to the module that wrote it.** A
+  declaration an importer supplied is read with the names, named shapes,
+  variables, secrets and needs of the module it is written in, through any number of
+  libraries handing it on, and each import of a library is decided by what that
+  import supplies. An entry that is itself a template reads what it is handed
+  the same way: `api: !cel "self.api"` hands on the consumer's own reference, and
+  what the entry decides on it is decided where the consumer wrote it.
+- **A presence test reads no value.** `has(self.realm.email)` and
+  `'email' in self.realm` ask the same thing, whether the consumer wrote the
+  key, and answer alike for a literal, a secret, any other expression, a key an
+  `!if` leaves out (absent where its branch is not taken) and a key beneath one
+  that is itself absent (`false`).
 
 ```yaml
 resources:

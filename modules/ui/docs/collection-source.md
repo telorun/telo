@@ -60,7 +60,7 @@ An entry is a `Ui.Relation`:
 | --- | --- | --- |
 | `endpoint` | required | the [`Ui.CollectionEndpoint`](collection-endpoint.md) the related records are read from; its collection is the relation's target |
 | `label` | the target's | how a related record is shown: a path into it (`row.name`) or a fixed text. Omitted, the target collection's `label` property |
-| `hint` | none | text shown beside the label, a path into the record |
+| `hint` | none | what the related record is, a path into it, shown muted under its label wherever it is chosen and never once it is chosen |
 | `to` | none | where a related record's label goes: a [destination](presses.md) over `row`, the related record, such as `{ kind: Ui.OpenPage, page: !ref authorPage, pathParams: { id: !cel "row.id" } }` |
 | `search` | the target's | the filter what the viewer types is sent as when choosing one: a `{ property, operator }` pair the target collection accepts. Omitted, the text is sent as `search=<text>` where the target declares `query.search`, and the choices are not searched otherwise |
 | `pageSize` | `25` | related records per request, 1–100: a page of choices, and at most this many keys per label lookup |

@@ -346,6 +346,8 @@ messages:
   entryValue: "Wartość"
   addEntry: "Dodaj wpis"
   removeEntry: "Usuń wpis"
+  showPassword: "Pokaż hasło"
+  hidePassword: "Ukryj hasło"
   duplicateKey: "Inny wpis ma ten klucz"
   emptyKey: "Klucz jest wymagany"
   moveEntryUp: "Przesuń w górę"

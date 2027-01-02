@@ -1,0 +1,108 @@
+# Each place a screen's key is written that is right.
+kind: Telo.Application
+metadata: { name: ScreenKeys, version: 1.0.0 }
+lang: en
+imports:
+  AuthzUi: ../../..
+  Roles: ../../../../authz-sqlite
+  Authz: ../../../../authz
+  SQLite: ../../../../sqlite
+  Http: ../../../../http-server
+  Ui: ../../../../ui
+  UiReact: ../../../../ui-react
+targets: []
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Roles.AssignmentTable
+metadata: { name: assignmentTable }
+table: role_assignments
+---
+kind: Roles.RoleTable
+metadata: { name: roleTable }
+table: roles
+---
+kind: SQLite.Schema
+metadata: { name: schema }
+connection: !ref db
+tables: [!ref assignmentTable, !ref roleTable]
+---
+kind: Authz.Permissions
+metadata: { name: permissions }
+permissions: { roles.read: {}, roles.manage: {}, roles.assign: {} }
+---
+kind: Roles.RoleStore
+metadata: { name: roles }
+connection: !ref db
+schema: !ref schema
+table: !ref roleTable
+permissions: !ref permissions
+---
+kind: Roles.AssignmentStore
+metadata: { name: assignments }
+connection: !ref db
+schema: !ref schema
+table: !ref assignmentTable
+---
+kind: Authz.RbacPolicy
+metadata: { name: policy }
+permissions: !ref permissions
+roles: [{ kind: Authz.DeclaredRoles, roles: { owner: { permissions: [roles.read] } } }, !ref roles]
+assignments: [!ref assignments]
+---
+kind: AuthzUi.Api
+metadata: { name: roleApi }
+policy: !ref policy
+roles: !ref roles
+assignments: !ref assignments
+---
+kind: Telo.Definition
+metadata: { name: RoleCard }
+extends: Ui.Composite
+schema: { type: object, additionalProperties: false }
+resources:
+  - kind: Ui.View
+    metadata: { name: view }
+    content:
+      kind: Ui.Stack
+      children: [{ kind: AuthzUi.RoleDetail, api: !ref roleApi, basePath: /api/roles, role: !cel "params.role" }]
+invoke: !ref view
+---
+kind: UiReact.App
+metadata: { name: app }
+title: Roles
+theme: !ref UiReact.defaultTheme
+router:
+  kind: Ui.PageRouter
+  pages:
+    - kind: Ui.Page
+      path: "/roles/{name}"
+      title: Role
+      children: [{ kind: AuthzUi.RoleDetail, api: !ref roleApi, basePath: /api/roles, role: !cel "params.name" }]
+    - kind: Ui.Page
+      path: "/fixed-role"
+      title: Role
+      children: [{ kind: AuthzUi.RoleDetail, api: !ref roleApi, basePath: /api/roles, role: owner }]
+    - kind: Ui.Page
+      path: "/cards/{role}"
+      title: Role
+      children: [{ kind: Self.RoleCard }]
+    - kind: Ui.Page
+      path: "/opener"
+      title: Role
+      children: [{ kind: Ui.Link, text: Open, to: { kind: Ui.OpenPage, page: !ref drawerRole, pathParams: { role: owner }, surface: { kind: Ui.Drawer, side: end } } }]
+    - kind: Ui.Page
+      metadata: { name: drawerRole }
+      path: "/drawer/{role}"
+      title: Role
+      children: [{ kind: AuthzUi.RoleDetail, api: !ref roleApi, basePath: /api/roles, role: !cel "params.role" }]
+    - kind: Ui.Page
+      path: "/people/{subject}"
+      title: Role
+      children: [{ kind: AuthzUi.SubjectRoles, api: !ref roleApi, basePath: /api/roles, subject: !cel "params.subject" }]
+    - kind: Ui.Page
+      path: "/somebody"
+      title: Role
+      children: [{ kind: AuthzUi.SubjectRoles, api: !ref roleApi, basePath: /api/roles, subject: ada }]

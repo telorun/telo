@@ -1,0 +1,125 @@
+kind: Telo.Application
+metadata:
+  name: PeopleGetAccounts
+  version: 1.0.0
+  description: >-
+    People sign up, set a forgotten password and change their address, each by the link mailed to the app's mailbox.
+imports:
+  App: ../../../modules/app
+  Assert: ../../../modules/assert
+  Visitor: ./__fixtures__/visitor
+# Resolved against the working directory, so the database path built from it is absolute.
+variables:
+  scratchDir: { env: USER_ACCOUNTS_TEST_SCRATCH_DIR, type: string, x-telo-type: Telo.HostPath, default: .telo }
+targets: [!ref test]
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ../telo.yaml
+    ports: { http: 0 }
+    # A fresh database per run: the file outlives the test.
+    variables: { dbFile: !cel "variables.scratchDir.joinPath('user-accounts-' + uuidv4() + '.db')" }
+targets: [!ref app]
+steps:
+  - name: at
+    value: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}"
+  - name: setup
+    invoke: !ref Visitor.call
+    inputs:
+      method: POST
+      url: !cel "steps.at.result + '/api/account/setup'"
+      body: { identifier: ada@acme.example, name: Ada, password: the administrator password }
+  - name: ada
+    invoke: !ref Visitor.call
+    inputs:
+      method: POST
+      url: !cel "steps.at.result + '/api/account/sign-in'"
+      body: { identifier: ada@acme.example, password: the administrator password }
+
+  # Sign-up: the address is proven before there is a user.
+  - name: asked
+    invoke: !ref Visitor.call
+    inputs: { method: POST, url: !cel "steps.at.result + '/api/account/sign-up'", body: { email: dora@acme.example } }
+  - name: signUpMail
+    invoke: !ref Visitor.mailed
+    inputs: { app: !cel "steps.at.result", to: dora@acme.example, subject: Confirm your address }
+    retry: &untilMailed { attempts: 100, initialDelay: 20ms, maxDelay: 100ms, jitter: none }
+  - name: signedUp
+    invoke: !ref Visitor.call
+    inputs:
+      method: POST
+      url: !cel "steps.at.result + '/api/account/sign-up/complete'"
+      body: { token: !cel "steps.signUpMail.result.token", name: Dora, password: the first password of dora }
+
+  - name: forgot
+    invoke: !ref Visitor.call
+    inputs: { method: POST, url: !cel "steps.at.result + '/api/account/password/reset-request'", body: { email: dora@acme.example } }
+  - name: resetMail
+    invoke: !ref Visitor.mailed
+    inputs: { app: !cel "steps.at.result", to: dora@acme.example, subject: Set a new password }
+    retry: *untilMailed
+  - name: tooShort
+    invoke: !ref Visitor.call
+    inputs: { method: POST, url: !cel "steps.at.result + '/api/account/password/reset'", body: { token: !cel "steps.resetMail.result.token", password: short } }
+  - name: reset
+    invoke: !ref Visitor.call
+    inputs:
+      method: POST
+      url: !cel "steps.at.result + '/api/account/password/reset'"
+      body: { token: !cel "steps.resetMail.result.token", password: the second password of dora }
+  - name: oldSession
+    invoke: !ref Visitor.call
+    inputs: { url: !cel "steps.at.result + '/api/account/profile'", cookie: !cel "steps.signedUp.result.cookie" }
+  - name: dora
+    invoke: !ref Visitor.call
+    inputs:
+      method: POST
+      url: !cel "steps.at.result + '/api/account/sign-in'"
+      body: { identifier: dora@acme.example, password: the second password of dora }
+
+  - name: change
+    invoke: !ref Visitor.call
+    inputs:
+      method: POST
+      url: !cel "steps.at.result + '/api/account/email/change'"
+      cookie: !cel "steps.dora.result.cookie"
+      body: { email: dora.new@acme.example, currentPassword: the second password of dora }
+  - name: changeMail
+    invoke: !ref Visitor.mailed
+    inputs: { app: !cel "steps.at.result", to: dora.new@acme.example, subject: Confirm your new address }
+    retry: *untilMailed
+  - name: confirmed
+    invoke: !ref Visitor.call
+    inputs: { method: POST, url: !cel "steps.at.result + '/api/account/email/confirm'", body: { token: !cel "steps.changeMail.result.token" } }
+  - name: renamed
+    invoke: !ref Visitor.call
+    inputs:
+      method: POST
+      url: !cel "steps.at.result + '/api/account/sign-in'"
+      body: { identifier: dora.new@acme.example, password: the second password of dora }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        asked: !cel "steps.asked.result.status"
+        signedUp: !cel "steps.signedUp.result.status"
+        forgot: !cel "steps.forgot.result.status"
+        tooShort: !cel "{'status': steps.tooShort.result.status, 'at': steps.tooShort.result.body.data.issues[0].pointer}"
+        reset: !cel "steps.reset.result.status"
+        oldSession: !cel "steps.oldSession.result.status"
+        change: !cel "steps.change.result.status"
+        confirmed: !cel "steps.confirmed.result.status"
+        renamed: !cel "steps.renamed.result.status"
+      expected:
+        asked: 204
+        signedUp: 204
+        forgot: 204
+        tooShort: { status: 400, at: /body/password }
+        reset: 204
+        oldSession: 401
+        change: 204
+        confirmed: 204
+        renamed: 204

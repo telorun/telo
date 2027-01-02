@@ -465,19 +465,16 @@ A `Ui.Query` or `Ui.Listing` with `form: !ref f` reads the settled valid form as
 
 Data a screen opens with is a `Ui.Query` (`model`, `url` an address
 over `query` and `params`, optional `query`, `reloadOn`, `reloadEvery`), drawn
-by a `Ui.QueryView`. A sign-in gate is an inline query plus conditions:
+by a `Ui.QueryView`.
+
+Sign-in is ready-made: routers `AccountsUi.SignInPages`, `AccountPages`,
+`UserManager` and `AuthzUi.RoleManager`; a password of your own is `format:
+password` with the field's `autocomplete`. For somebody signed in:
 
 ```yaml
 - kind: Ui.QueryView
-  query:
-    kind: Ui.Query
-    model: !ref Auth
-    query:
-      signin: { type: string, enum: [denied, expired] }
-    url: { path: /api/auth, queryParams: { reason: !cel "query.signin" } }
-  content:
-    - { kind: Ui.Value, value: !cel "data.email", visible: !cel "data.authorized" }
-    - { kind: Ui.Text, text: Sign in., visible: !cel "!data.authorized" }
+  query: { kind: Ui.Query, url: /api/account/session, model: !ref AccountsUi.CurrentSession }
+  content: [{ kind: Ui.Text, text: Yours., visible: !cel "data.user != null" }]
 ```
 
 - A named query several nodes place (`query: !ref session`) is one request;

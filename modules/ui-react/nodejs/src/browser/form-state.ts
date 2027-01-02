@@ -1,6 +1,7 @@
 import { readKeptRange } from "./date-ranges.js";
 import { holdsInstants, instantsReversed, readInstantRange } from "./range-instants.js";
 import { browserStorage } from "./filter-state.js";
+import { withoutRequiredPasswords } from "./password-values.js";
 import { validate, type JsonSchema } from "./validation.js";
 
 /** Where a form's or an action's values are kept, as the page document says. */
@@ -34,7 +35,8 @@ export function keepable(schema: JsonSchema, ranges: KeptRanges, property: strin
     const instants = holdsInstants(declared) ? readInstantRange(value, "UTC") : undefined;
     return instants !== undefined && !instantsReversed(instants);
   }
-  return validate(declared, value).length === 0;
+  // A nested password is left out of what is kept, so it is not missed on reading back.
+  return validate(withoutRequiredPasswords(declared), value).length === 0;
 }
 
 /** What was kept for a form, held to what it keeps now; `dropped` says whether

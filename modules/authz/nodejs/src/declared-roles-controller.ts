@@ -1,5 +1,5 @@
 import type { ResourceInstance } from "@telorun/sdk";
-import type { DeclaredGrant, RoleGrant, RoleLookup } from "./lookup-contract.js";
+import type { DeclaredRole, RoleGrant, RoleLookup } from "./lookup-contract.js";
 
 interface DeclaredRolesResource {
   roles: Record<string, { permissions: string[]; description?: string }>;
@@ -21,8 +21,12 @@ class DeclaredRoles implements ResourceInstance, RoleLookup {
     return { outcome: "answered", roles };
   }
 
-  declaredGrants(): readonly DeclaredGrant[] {
-    return [...this.roles].flatMap(([role, permissions]) => permissions.map((permission) => ({ role, permission })));
+  declaredRoles(): readonly DeclaredRole[] {
+    return [...this.roles].map(([name, permissions]) => ({
+      name,
+      permissions,
+      description: this.declared[name]?.description ?? null,
+    }));
   }
 
   snapshot(): Record<string, unknown> {

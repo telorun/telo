@@ -1,0 +1,15 @@
+# A page of a library's own over an API it is handed.
+kind: Telo.Library
+metadata: { name: ForgotPages, version: 1.0.0, description: A forgotten-password page over the account API it is handed. }
+lang: en
+imports: { AccountsUi: ../../../../.., Ui: ../../../../../../ui }
+resources: { api: { kind: AccountsUi.AccountApi, description: The account API. } }
+exports: { resources: [pages] }
+---
+kind: Ui.PageRouter
+metadata: { name: pages }
+pages:
+  - kind: Ui.Page
+    path: /
+    title: Forgot
+    children: [{ kind: AccountsUi.ForgotPasswordForm, api: !ref api, basePath: /api/account }]

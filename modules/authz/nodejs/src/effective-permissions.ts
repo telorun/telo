@@ -1,6 +1,8 @@
 import type { InvokeContext } from "@telorun/sdk";
 import { callLookup, lookupInconsistent } from "./lookup-failure.js";
 import type { AssignmentLookup, RoleGrant, RoleLookup, Subject } from "./lookup-contract.js";
+import type { DeclaredPermission } from "./permission-catalog.js";
+import type { PolicyRole } from "./role-listing.js";
 
 /** What a caller holds: the assigned roles some role lookup holds, and the permissions they grant. */
 export interface EffectiveSet {
@@ -39,12 +41,19 @@ export interface AdministeredPolicy extends EffectiveReader {
   /** The permissions `role` grants under the policy (inside its catalog, in name order),
    *  or null when no role lookup holds it. */
   grantsOf(role: string, ctx?: InvokeContext): Promise<readonly string[] | null>;
+  /** Those of `permissions` the policy declares, in name order, none repeated. */
+  withinCatalog(permissions: Iterable<string>): readonly string[];
+  /** The permissions the policy declares, in declared order, each with its description. */
+  declaredPermissions(): readonly DeclaredPermission[];
+  /** Every role the policy's lookups can enumerate, declared and stored: lookup by lookup
+   *  in the policy's order, a name once, as the policy resolves it. */
+  policyRoles(ctx?: InvokeContext): Promise<readonly PolicyRole[]>;
 }
 
 export function isAdministeredPolicy(value: unknown): value is AdministeredPolicy {
   return (
     isEffectiveReader(value) &&
-    ["roleLookups", "assignmentLookups", "grantsOf"].every(
+    ["roleLookups", "assignmentLookups", "grantsOf", "withinCatalog", "policyRoles", "declaredPermissions"].every(
       (name) => typeof (value as unknown as Record<string, unknown>)[name] === "function",
     )
   );
@@ -62,6 +71,11 @@ function isRoleGrant(value: unknown): value is RoleGrant {
 }
 
 const byName = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/** Those of `permissions` the catalog declares, in name order, none repeated. */
+export function permissionsWithin(catalog: ReadonlySet<string>, permissions: Iterable<string>): string[] {
+  return [...new Set(permissions)].filter((p) => catalog.has(p)).sort(byName);
+}
 
 /**
  * The one resolution of a caller's effective set; the policy's decision and every
@@ -88,11 +102,10 @@ export async function resolveEffective(
 
   const held = await resolveRoleGrants(sources, assigned, ctx);
 
-  const permissions = new Set<string>();
-  for (const granted of held.values()) {
-    for (const permission of granted) if (sources.catalog.has(permission)) permissions.add(permission);
-  }
-  return { roles: [...held.keys()].sort(byName), permissions: [...permissions].sort(byName) };
+  return {
+    roles: [...held.keys()].sort(byName),
+    permissions: permissionsWithin(sources.catalog, [...held.values()].flat()),
+  };
 }
 
 /**
@@ -131,6 +144,5 @@ export async function resolveRoleGrantsWithinCatalog(
   ctx?: InvokeContext,
 ): Promise<readonly string[] | null> {
   const granted = (await resolveRoleGrants(sources, [role], ctx)).get(role);
-  if (granted === undefined) return null;
-  return [...new Set(granted)].filter((p) => sources.catalog.has(p)).sort(byName);
+  return granted === undefined ? null : permissionsWithin(sources.catalog, granted);
 }

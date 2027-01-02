@@ -20,15 +20,35 @@ What a store guarantees, how a write behaves and how a listing pages are [`ident
 | --- | --- |
 | column `id` | `text`, primary key |
 | columns `subject`, `identifier` | `text`, not null, unique |
-| column `password_hash` | `text`, nullable |
+| columns `folded_identifier`, `name`, `folded_name`, `password_hash` | `text`, nullable, none unique |
 | column `claims` | `text` (JSON), not null |
 | columns `created_at`, `updated_at` | `timestamptz`, not null |
-| column `disabled_at` | `timestamptz`, nullable |
+| columns `disabled_at`, `email_verified_at` | `timestamptz`, nullable |
+
+A table of an earlier layout gains the new columns when the schema next runs, and the first search [fills the folded identifiers](https://hub.telo.run/module/oci/ghcr.io/telorun/identity-sql/).
 
 ## Order of listings
 
-A listing pages in the database's own collation, which is not binary order for most locales. The order is stable and consistent across the pages of one store, so a cursor resumes where it left off; no collation clause is added, so the unique index over `identifier` serves it.
+A listing by identifier or name pages in the database's own collation, which is not binary order for most locales. The order is stable and consistent across the pages of one store, so a cursor resumes where it left off; no collation clause is added, so the unique index over `identifier` serves the identifier order.
 
 ## Concurrent creates and transactions
 
 Two replicas creating one identifier at once answer one `created` and one `taken`: the loser's insert waits for the winner's transaction and then finds the identifier held. A failed statement aborts a PostgreSQL transaction, so the store never lets a taken identifier fail one: a create is a conflict-ignoring insert, and a rename or a re-hash runs in a savepoint. A caller that catches `ERR_IDENTITY_IDENTIFIER_EXISTS` inside its `Postgres.Transaction` goes on and commits.
+
+## Invitations
+
+- **`Users.InvitationTable`** — a `Postgres.Table`, the author writing `table`. List it in the `Postgres.Schema` beside the user table.
+- **`Users.InvitationStore`** — `connection`, `schema` and `table` (an `InvitationTable`).
+
+| Object | Definition |
+| --- | --- |
+| column `id` | `text`, primary key |
+| columns `public_id`, `token_digest` | `text`, not null, unique |
+| columns `realm`, `email` | `text`, not null |
+| columns `folded_email`, `invited_by_subject` | `text`, not null |
+| columns `name`, `folded_name`, `invited_by_issuer` | `text`, nullable |
+| columns `created_at`, `sent_at`, `expires_at`, `kept_until` | `timestamptz`, not null |
+| index `invitation_<table>_address` | `realm`, `email`; unique |
+| index `invitation_<table>_kept` | `kept_until` |
+
+What the store guarantees is [`identity-sql`'s](https://hub.telo.run/module/oci/ghcr.io/telorun/identity-sql/).

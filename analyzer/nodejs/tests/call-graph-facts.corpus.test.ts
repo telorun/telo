@@ -107,6 +107,7 @@ const REFERRER_FIXTURES = [
   "analyzer/nodejs/tests/__fixtures__/referrer-facts/telo.yaml",
   "analyzer/nodejs/tests/__fixtures__/resource-rule-co-referrers/telo.yaml",
   "analyzer/nodejs/tests/__fixtures__/resource-rule-co-referrers/choice.yaml",
+  "analyzer/nodejs/tests/__fixtures__/resource-rule-co-referrers/copies/telo.yaml",
   "analyzer/nodejs/tests/__fixtures__/referrer-variants/telo.yaml",
   "analyzer/nodejs/tests/__fixtures__/context-withheld/destination/choice.yaml",
   "analyzer/nodejs/tests/__fixtures__/co-referrers/scoped/telo.yaml",

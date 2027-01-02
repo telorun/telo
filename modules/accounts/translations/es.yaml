@@ -1,0 +1,17 @@
+# The built-in mails in Spanish.
+kind: Self.Translations
+metadata: { name: spanishTranslations }
+lang: es
+messages:
+  signUpSubject: "Confirma tu dirección para {$host}"
+  signUpText: "Abre este enlace para terminar de registrarte: {$link} — Si no lo has solicitado, ignora este correo."
+  accountExistsSubject: "Ya tienes una cuenta en {$host}"
+  accountExistsText: "Alguien, probablemente tú, ha intentado registrarse con esta dirección. Ya tiene una cuenta. Inicia sesión aquí: {$link}"
+  invitationSubject: "Te han invitado a {$host}"
+  invitationText: "Abre este enlace para aceptar la invitación: {$link}"
+  passwordResetSubject: "Establece una contraseña nueva para {$host}"
+  passwordResetText: "Abre este enlace para establecer una contraseña nueva: {$link} — Si no lo has solicitado, ignora este correo. Tu contraseña no ha cambiado."
+  emailChangeSubject: "Confirma tu nueva dirección para {$host}"
+  emailChangeText: "Abre este enlace para iniciar sesión con esta dirección a partir de ahora: {$link} — Si no lo has solicitado, ignora este correo."
+  emailChangedSubject: "Tu dirección para {$host} ha cambiado"
+  emailChangedText: "Tu cuenta de {$host} usa ahora otra dirección para iniciar sesión; esta ya no sirve. Si no has hecho tú el cambio, es posible que otra persona tenga acceso a tu cuenta: ponte en contacto con los responsables de {$host}."

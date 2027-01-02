@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import type { ComboboxEntry, ComboboxGroup, ComboboxProps, Size } from "../../contract/ui-react-controls.js";
 import { LAYER, useLayer } from "./layers.js";
+import { optionContent } from "./option-content.js";
 import { usePlacement } from "./placement.js";
 import { aria, invalidMark, refs } from "./shared.js";
 
@@ -74,6 +75,8 @@ export function Combobox({
         }}
         onClick={() => open || onOpenChange(true)}
         onKeyDown={(event) => {
+          // While an input method is composing, every key is its own (229 where a browser tells it no other way).
+          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
           if (event.key === "ArrowDown" || event.key === "ArrowUp") move(event);
           else if (event.key === "Enter" && listed && active !== -1) {
             event.preventDefault();
@@ -184,6 +187,7 @@ function Entry({
   onPick: ComboboxProps["onPick"];
 }) {
   const checked = entry.checked;
+  const { named, content } = optionContent(id, entry);
   return (
     <div
       id={id}
@@ -195,9 +199,9 @@ function Entry({
       data-highlighted={highlighted ? "" : undefined}
       onMouseMove={() => highlighted || onHighlight(entry.key)}
       onClick={() => onPick(entry.key)}
+      {...named}
     >
-      <span>{entry.label}</span>
-      {entry.hint !== undefined && <span>{entry.hint}</span>}
+      {content}
       {checked && glyph}
     </div>
   );

@@ -1,0 +1,17 @@
+# Hands its API to a library holding the router, directly and through another.
+kind: Telo.Application
+metadata: { name: NestedHanded, version: 1.0.0 }
+imports:
+  Acme: ../acme
+  Screens: { source: ../nested-screens, resources: { api: !ref api } }
+  Forwarding: { source: ../nested-forwarding, resources: { api: !ref api } }
+targets: [!ref Screens.pages, !ref Forwarding.pages]
+---
+kind: Acme.Realm
+metadata: { name: realm }
+email: { from: shop@acme.example }
+---
+kind: Acme.Api
+metadata: { name: api }
+realm: !ref realm
+roles: { owner: everything }

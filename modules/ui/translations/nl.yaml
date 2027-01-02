@@ -298,6 +298,8 @@ messages:
   entryValue: "Waarde"
   addEntry: "Item toevoegen"
   removeEntry: "Item verwijderen"
+  showPassword: "Wachtwoord tonen"
+  hidePassword: "Wachtwoord verbergen"
   duplicateKey: "Een ander item heeft deze sleutel"
   emptyKey: "Een sleutel is vereist"
   moveEntryUp: "Omhoog verplaatsen"

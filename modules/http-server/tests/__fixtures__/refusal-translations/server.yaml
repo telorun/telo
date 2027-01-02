@@ -1,0 +1,102 @@
+kind: Telo.Application
+metadata: { name: RefusingServer, version: 1.0.0, description: A server drawing each of its refusals in Polish. }
+lang: en
+translations:
+  catalogs: [!ref Http.polishTranslations]
+include: [../authentication/keys.yaml]
+imports:
+  Http: ../../..
+  HttpDispatch: ../../../../http-dispatch
+  Authz: ../../../../authz
+  AuthBearer: ../../../../auth-bearer
+  Jose: ../../../../jose
+  RateLimit: ../../../../rate-limit
+  CacheMemory: ../../../../cache-memory
+ports: { http: { env: PORT, protocol: http, default: 8080 } }
+needs: { site: { kind: Telo.PublicUrl, parameters: { port: http, primary: true } } }
+targets: [!ref server]
+---
+kind: Http.Api
+metadata: { name: api }
+routes:
+  - request: { path: /ping, method: GET }
+    returns: [{ status: 204 }]
+  - request: { path: /ping, method: POST }
+    returns: [{ status: 204 }]
+---
+kind: AuthBearer.Jwt
+metadata: { name: tokens }
+keys: !ref issuerKeys
+issuer: https://login.test
+algorithms: [ES256]
+audience: !cel "['desk']"
+---
+kind: RateLimit.Budget
+metadata: { name: guesses }
+store: { kind: CacheMemory.Store }
+limit: 1
+window: 60s
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { port: !cel "ports.http" }
+unknownHosts: reject
+mounts:
+  - path: /open
+    mount: !ref api
+    authentication: { anonymous: allow }
+  # `unknownHosts: reject` takes a mount naming hosts.
+  - path: /site
+    hostnames: [!ref site]
+    mount: !ref api
+    authentication: { anonymous: allow }
+  - path: /limited
+    authentication: { anonymous: allow }
+    mount:
+      kind: Http.Api
+      routes:
+        - request: { path: /in, method: POST }
+          maxBodyBytes: 8
+          returns: [{ status: 204 }]
+  - path: /signed
+    mount: !ref api
+    authentication:
+      verifiers:
+        - verifier: !ref tokens
+          from: { kind: Http.FromAuthorization, schemes: [Bearer] }
+  - path: /throttled
+    mount: !ref api
+    authentication:
+      throttle: { budget: !ref guesses }
+      verifiers:
+        - verifier: !ref tokens
+          from: { kind: Http.FromAuthorization, schemes: [Bearer] }
+  - path: /forbidden
+    mount: !ref api
+    authentication:
+      verifiers:
+        - verifier: !ref tokens
+          from: { kind: Http.FromAuthorization, schemes: [Bearer] }
+    authorization:
+      policy: { kind: Authz.CelPolicy, rules: [{ when: !cel "false", allow: true }] }
+      inputs: { action: ping }
+  - path: /cookie
+    mount: !ref api
+    authentication:
+      verifiers:
+        - verifier: !ref tokens
+          from:
+            kind: Http.FromCookie
+            cookie: { kind: HttpDispatch.UnprefixedCookie, name: session, secure: false }
+            scheme: Session
+  - path: /down
+    mount: !ref api
+    authentication:
+      verifiers:
+        - verifier:
+            kind: AuthBearer.Jwt
+            keys: { kind: Jose.RemoteKeySet, url: "http://127.0.0.1:1/jwks.json", timeout: 2s }
+            issuer: https://login.test
+            algorithms: [ES256]
+            audience: !cel "['desk']"
+          from: { kind: Http.FromAuthorization, schemes: [Bearer] }

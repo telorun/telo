@@ -5,8 +5,10 @@ Keep sign-in users in a SQLite table beside the application's own data, so every
 ## Why use this
 
 - **One import to configure it** — `CreateUser`, `GetUser`, `ListUsers`, `UpdateUser`, `SetPassword`, `DeleteUser` and the `User` shape are written under this module's alias. Import `identity` itself only for `PasswordVerifier` and `DeclaredUsers`.
+- **Search and sort** — `ListUsers` finds people by part of their identifier or name, filters the disabled and sorts by identifier, name or age.
 - **One identifier, one user** — identifiers are stored in normal form, and a sign-up or rename to a taken one is refused on every replica.
 - **A change holds everywhere at once** — nothing is cached, and a write is one statement.
+- **Pending invitations, kept apart** — an invited address is a row of its own table, never a user.
 - **Declared storage** — the table is a resource you declare and list in the `SQLite.Schema`, which creates and migrates it. The module issues no DDL.
 
 ## Kinds
@@ -15,6 +17,8 @@ Keep sign-in users in a SQLite table beside the application's own data, so every
 | --- | --- | --- |
 | `IdentitySqlite.UserTable` | Provider | A table of the engine holding users: `table` (the physical name). Every column is internal. |
 | `IdentitySqlite.UserStore` | Provider | `connection`, `schema`, `table` (a `UserTable`). |
+| `IdentitySqlite.InvitationTable` | Provider | A table holding pending invitations: `table` (the physical name). |
+| `IdentitySqlite.InvitationStore` | Provider | `connection`, `schema`, `table` (an `InvitationTable`). |
 
 ## Example
 
@@ -58,7 +62,23 @@ lookups:
 
 The administrator is declared, so it exists with no bootstrap write; every other user is a row, written with `Users.CreateUser` (`store: !ref users, hasher: !ref hasher`) and signed in through the verifier.
 
+## Invitations
+
+```yaml
+kind: Users.InvitationTable
+metadata: { name: invitationTable }
+table: invitations
+---
+kind: Users.InvitationStore
+metadata: { name: invitations }
+connection: !ref db
+schema: !ref appSchema
+table: !ref invitationTable
+```
+
+List `!ref invitationTable` in the schema's `tables` beside the user table, and give the store to whatever invites people.
+
 ## Docs
 
 - [SQLite engine](./docs/sqlite.md) — the table, what is created, and what is particular to SQLite.
-- [The SQL user store](https://hub.telo.run/module/oci/ghcr.io/telorun/identity-sql/) — what a store guarantees, shared by every engine.
+- [The SQL user and invitation stores](https://hub.telo.run/module/oci/ghcr.io/telorun/identity-sql/) — what a store guarantees, shared by every engine.

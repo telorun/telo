@@ -1,0 +1,294 @@
+kind: Telo.Application
+metadata:
+  name: AccountsInvitationsTest
+  version: 1.0.0
+  description: |
+    An invitation is no user: whoever is invited is listed among the invitations alone until they
+    accept, which creates them with the address proven, signs them in and ends the invitation.
+    Sending again replaces the link, revoking voids it, an address with an account is refused, and
+    an invitation whose mail failed is kept to be sent again. Two realms on one invitation store keep
+    invitations apart.
+imports:
+  Accounts: ../
+  Wired: ./__fixtures__/accounts
+  KvStoreMemory: ../../kv-store-memory
+  Transports: ./__fixtures__/transports
+  Identity: ../../identity
+  Assert: ../../assert
+targets: [!ref accepts, !ref repeated, !ref refused, !ref revokes, !ref lists, !ref failed, !ref apart]
+---
+kind: Accounts.SendInvitation
+metadata: { name: send }
+realm: !ref Wired.realm
+---
+kind: Accounts.ListInvitations
+metadata: { name: list }
+realm: !ref Wired.realm
+---
+kind: Accounts.RevokeInvitation
+metadata: { name: revoke }
+realm: !ref Wired.realm
+---
+kind: Accounts.AcceptInvitation
+metadata: { name: accept }
+realm: !ref Wired.realm
+---
+kind: Identity.ListUsers
+metadata: { name: users }
+store: !ref Wired.users
+---
+# Somebody an administrator called "Given Name", and the token of their invitation.
+kind: Telo.Sequence
+metadata: { name: invited }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [email], properties: { email: { type: string } } }
+steps:
+  - { name: sent, invoke: !ref send, inputs: { email: !cel "inputs.email", name: Given Name, by: { issuer: null, subject: ada } } }
+  - { name: mail, invoke: !ref Wired.mailed, inputs: { to: !cel "inputs.email" } }
+outputs: { id: !cel "steps.sent.result.id", sent: !cel "steps.sent.result", token: !cel "steps.mail.result.token", mail: [!cel "steps.mail.result.subject", !cel "steps.mail.result.text"] }
+---
+kind: Telo.Sequence
+metadata: { name: accepts }
+steps:
+  - { name: eve, invoke: !ref invited, inputs: { email: eve@acme.example } }
+  - { name: nobodyYet, invoke: !ref users, inputs: {} }
+  - { name: pending, invoke: !ref list, inputs: { search: EVE } }
+  - name: short
+    try:
+      - { name: shortTry, invoke: !ref accept, inputs: { token: !cel "steps.eve.result.token", password: short } }
+      - { name: shortAccepted, throw: { code: TEST_FAILED, message: a short password was taken } }
+    catch:
+      - { name: shortFailure, value: !cel "error.data.issues" }
+  # More than the hasher takes, which only hashing tells: the invitation still works.
+  - name: long
+    try:
+      - { name: longTry, invoke: !ref accept, inputs: { token: !cel "steps.eve.result.token", password: a password of more than seventy-two bytes is one that bcrypt without a pepper refuses } }
+    catch:
+      - { name: longRefused, value: !cel "error.code" }
+  # A link of one purpose is unknown to every other.
+  - { name: asReset, invoke: { kind: Accounts.ResetPassword, realm: !ref Wired.realm }, inputs: { token: !cel "steps.eve.result.token", password: a long password } }
+  - { name: accepted, invoke: !ref accept, inputs: { token: !cel "steps.eve.result.token", password: a long password, name: " " } }
+  - { name: again, invoke: !ref accept, inputs: { token: !cel "steps.eve.result.token", password: a long password } }
+  - { name: left, invoke: !ref list, inputs: {} }
+  - { name: user, invoke: !ref users, inputs: { search: eve } }
+  - { name: sessions, invoke: !ref Wired.signedIn, inputs: { subject: !cel "steps.accepted.result.?subject.orValue('')" } }
+  - { name: signIn, invoke: !ref Wired.attempt, inputs: { identifier: eve@acme.example, password: a long password } }
+
+  # The realm's `signUp.admit` turns this address away; an administrator decided otherwise.
+  - { name: finn, invoke: !ref invited, inputs: { email: finn@blocked.example } }
+  - { name: renamed, invoke: !ref accept, inputs: { token: !cel "steps.finn.result.token", password: a long password, name: Finn } }
+  - { name: finnUser, invoke: !ref users, inputs: { search: finn@ } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        mail: [!cel "steps.eve.result.mail[0]", !cel "replace(steps.eve.result.mail[1], steps.eve.result.token, '<token>')"]
+        nobodyYet: !cel "steps.nobodyYet.result.total"
+        pending: !cel "steps.pending.result.invitations.map(i, [i.email, i.name, i.invitedBy.subject, i.expired, i.expiresAt - i.sentAt == duration('168h')])"
+        reported: !cel "steps.pending.result.invitations == [steps.eve.result.sent]"
+        linkReported: !cel "json(steps.eve.result.sent).contains(steps.eve.result.token)"
+        short: !cel "steps.shortFailure.result"
+        long: !cel "steps.?longRefused.result.orValue('ran')"
+        asReset: !cel "steps.asReset.result"
+        accepted: !cel "steps.accepted.result.signedIn"
+        again: !cel "steps.again.result"
+        left: [!cel "steps.left.result.total", !cel "steps.left.result.invitations"]
+        user: !cel "steps.user.result.users.map(u, [u.subject == steps.accepted.result.?subject.orValue(''), u.name, u.emailVerifiedAt != null])"
+        sessions: !cel "size(steps.sessions.result.ids)"
+        signIn: !cel "steps.signIn.result.ended"
+        givenName: !cel "steps.finnUser.result.users.map(u, u.name)"
+      expected:
+        mail: [You are invited to desk.example, "Open this link to accept the invitation: https://desk.example/sign-in/invitation/<token>"]
+        nobodyYet: 0
+        pending: [[eve@acme.example, Given Name, ada, false, true]]
+        reported: true
+        linkReported: false
+        short: [{ pointer: /password, keyword: minLength, params: { limit: 12 } }]
+        long: ERR_PASSWORD_TOO_LONG
+        asReset: { reset: false, reason: linkInvalid }
+        accepted: true
+        again: { signedIn: false, reason: linkInvalid }
+        left: [0, []]
+        user: [[true, Given Name, true]]
+        sessions: 1
+        signIn: signedIn
+        givenName: [Finn]
+---
+kind: Telo.Sequence
+metadata: { name: repeated }
+steps:
+  # Sent again at once: the same invitation under a new link, and the earlier one stops working.
+  - { name: first, invoke: !ref invited, inputs: { email: kim@acme.example } }
+  - { name: unnamed, invoke: !ref send, inputs: { email: kim@acme.example, by: { issuer: null, subject: bea } } }
+  - { name: named, invoke: !ref send, inputs: { email: Kim@acme.example, name: Another, by: { issuer: "https://idp.example", subject: cal } } }
+  - { name: lastMail, invoke: !ref Wired.mailed, inputs: { to: kim@acme.example, count: 3 } }
+  - { name: pending, invoke: !ref list, inputs: { search: kim@ } }
+  - { name: older, invoke: !ref accept, inputs: { token: !cel "steps.first.result.token", password: a long password } }
+  - { name: newer, invoke: !ref accept, inputs: { token: !cel "steps.lastMail.result.token", password: a long password } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        same: [!cel "steps.unnamed.result.id == steps.first.result.id", !cel "steps.named.result.id == steps.first.result.id", !cel "steps.pending.result.total"]
+        names: [!cel "steps.unnamed.result.name", !cel "steps.named.result.name"]
+        lastSentBy: !cel "steps.pending.result.invitations[0].invitedBy"
+        links: [!cel "steps.older.result", !cel "steps.newer.result.signedIn"]
+      expected:
+        same: [true, true, 1]
+        names: [Given Name, Another]
+        lastSentBy: { issuer: "https://idp.example", subject: cal }
+        links: [{ signedIn: false, reason: linkInvalid }, true]
+---
+kind: Telo.Sequence
+metadata: { name: refused }
+steps:
+  - { name: registered, invoke: !ref Wired.seed, inputs: { identifier: lou@acme.example, password: a long password } }
+  - name: toRegistered
+    try:
+      - { name: registeredTry, invoke: !ref send, inputs: { email: lou@acme.example, by: { issuer: null, subject: ada } } }
+    catch:
+      - { name: registeredRefused, value: !cel "error.code" }
+  - { name: disable, invoke: { kind: Identity.UpdateUser, store: !ref Wired.users }, inputs: { subject: !cel "steps.registered.result.subject", disabled: true } }
+  - name: toDisabled
+    try:
+      - { name: disabledTry, invoke: !ref send, inputs: { email: lou@acme.example, by: { issuer: null, subject: ada } } }
+    catch:
+      - { name: disabledRefused, value: !cel "error.code" }
+  - name: toNowhere
+    try:
+      - { name: nowhereTry, invoke: !ref send, inputs: { email: not an address, by: { issuer: null, subject: ada } } }
+    catch:
+      - { name: nowhereRefused, value: !cel "error.data.issues" }
+  - { name: pending, invoke: !ref list, inputs: {} }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: [!cel "steps.?registeredRefused.result.orValue('ran')", !cel "steps.?disabledRefused.result.orValue('ran')", !cel "steps.?nowhereRefused.result.orValue([])", !cel "steps.pending.result.total"]
+      expected: [ERR_IDENTITY_IDENTIFIER_EXISTS, ERR_IDENTITY_IDENTIFIER_EXISTS, [{ pointer: /email, keyword: format, params: { format: email } }], 0]
+---
+kind: Telo.Sequence
+metadata: { name: revokes }
+steps:
+  - { name: mia, invoke: !ref invited, inputs: { email: mia@acme.example } }
+  - { name: revoked, invoke: !ref revoke, inputs: { id: !cel "steps.mia.result.id", by: { issuer: null, subject: ada } } }
+  - { name: afterwards, invoke: !ref accept, inputs: { token: !cel "steps.mia.result.token", password: a long password } }
+  - { name: nobody, invoke: !ref users, inputs: { search: mia } }
+  - { name: pending, invoke: !ref list, inputs: {} }
+  - name: twice
+    try:
+      - { name: twiceTry, invoke: !ref revoke, inputs: { id: !cel "steps.mia.result.id", by: { issuer: null, subject: ada } } }
+    catch:
+      - { name: twiceRefused, value: !cel "error.code" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        revoked: !cel "steps.revoked.result == steps.mia.result.sent"
+        afterwards: !cel "steps.afterwards.result"
+        left: [!cel "steps.nobody.result.total", !cel "steps.pending.result.total"]
+        twice: !cel "steps.?twiceRefused.result.orValue('ran')"
+      expected: { revoked: true, afterwards: { signedIn: false, reason: linkInvalid }, left: [0, 0], twice: ERR_ACCOUNTS_INVITATION_NOT_FOUND }
+---
+# The caller's page, order and filter reach the store, and the last sent comes first unless it says otherwise.
+kind: Telo.Sequence
+metadata: { name: lists }
+steps:
+  - { name: amy, invoke: !ref send, inputs: { email: amy@acme.example, by: { issuer: null, subject: ada } } }
+  - { name: zoe, invoke: !ref send, inputs: { email: zoe@acme.example, by: { issuer: null, subject: ada } } }
+  - { name: newest, invoke: !ref list, inputs: {} }
+  - { name: first, invoke: !ref list, inputs: { limit: 1, expired: false, sort: { by: email, direction: ascending } } }
+  - { name: second, invoke: !ref list, inputs: { limit: 1, expired: false, sort: { by: email, direction: ascending }, cursor: !cel "steps.first.result.next" } }
+  - { name: expired, invoke: !ref list, inputs: { expired: true } }
+  - name: foreign
+    try:
+      - { name: foreignTry, invoke: !ref list, inputs: { cursor: !cel "steps.first.result.next" } }
+    catch:
+      - { name: foreignRefused, value: !cel "error.code" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        newest: !cel "steps.newest.result.invitations.map(i, i.email)"
+        first: [!cel "steps.first.result.invitations.map(i, i.email)", !cel "steps.first.result.total"]
+        second: [!cel "steps.second.result.invitations.map(i, i.email)", !cel "steps.second.result.next"]
+        expired: !cel "steps.expired.result.total"
+        foreign: !cel "steps.?foreignRefused.result.orValue('ran')"
+      expected: { newest: [zoe@acme.example, amy@acme.example], first: [[amy@acme.example], 2], second: [[zoe@acme.example], null], expired: 0, foreign: ERR_IDENTITY_CURSOR_INVALID }
+---
+# A server that cannot be reached the first time an invitation is sent.
+kind: Accounts.Realm
+metadata: { name: flaky }
+name: flaky
+users: !ref Wired.users
+sessions: !ref Wired.sessions
+store: { kind: KvStoreMemory.Store }
+passwords: { hasher: !ref Wired.hasher, budget: !ref Wired.budget }
+email:
+  transport: { kind: Transports.FailingOnce, transport: !ref Wired.mailbox }
+  linkBaseUrl: https://desk.example
+  invitations: { store: { kind: Identity.MemoryInvitationStore } }
+administration: { policy: !ref Wired.policy }
+---
+kind: Telo.Sequence
+metadata: { name: failed }
+steps:
+  - name: unsent
+    try:
+      - { name: unsentTry, invoke: { kind: Accounts.SendInvitation, realm: !ref flaky }, inputs: { email: lee@acme.example, by: { issuer: null, subject: ada } } }
+    catch:
+      - { name: unsentRefused, value: !cel "error.code" }
+  - { name: kept, invoke: { kind: Accounts.ListInvitations, realm: !ref flaky }, inputs: {} }
+  - { name: retried, invoke: { kind: Accounts.SendInvitation, realm: !ref flaky }, inputs: { email: lee@acme.example, by: { issuer: null, subject: ada } } }
+  - { name: mail, invoke: !ref Wired.mailed, inputs: { to: lee@acme.example } }
+  - { name: accepted, invoke: { kind: Accounts.AcceptInvitation, realm: !ref flaky }, inputs: { token: !cel "steps.mail.result.token", password: a long password } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: [!cel "steps.?unsentRefused.result.orValue('ran')", !cel "steps.kept.result.invitations.map(i, i.id == steps.retried.result.id)", !cel "steps.mail.result.count", !cel "steps.accepted.result.signedIn"]
+      expected: [ERR_MAIL_NOT_SENT, [true], 1, true]
+---
+# A second set of accounts over the same users, invitation store and policy.
+kind: Accounts.Realm
+metadata: { name: shop }
+name: shop
+users: !ref Wired.users
+sessions: !ref Wired.sessions
+store: { kind: KvStoreMemory.Store }
+passwords: { hasher: !ref Wired.hasher, budget: !ref Wired.budget }
+email: { transport: !ref Wired.mailbox, linkBaseUrl: "https://shop.example", invitations: { store: !ref Wired.invitations } }
+administration: { policy: !ref Wired.policy }
+---
+kind: Telo.Sequence
+metadata: { name: apart }
+steps:
+  - { name: desk, invoke: !ref invited, inputs: { email: noa@acme.example } }
+  - { name: shopSent, invoke: { kind: Accounts.SendInvitation, realm: !ref shop }, inputs: { email: noa@acme.example, by: { issuer: null, subject: ada } } }
+  - { name: shopMail, invoke: !ref Wired.mailed, inputs: { to: noa@acme.example, count: 2 } }
+  - { name: deskList, invoke: !ref list, inputs: { search: noa@ } }
+  - { name: shopList, invoke: { kind: Accounts.ListInvitations, realm: !ref shop }, inputs: { search: noa@ } }
+  - name: foreign
+    try:
+      - { name: foreignTry, invoke: { kind: Accounts.RevokeInvitation, realm: !ref shop }, inputs: { id: !cel "steps.desk.result.id", by: { issuer: null, subject: ada } } }
+    catch:
+      - { name: foreignRefused, value: !cel "error.code" }
+  - { name: accepted, invoke: !ref accept, inputs: { token: !cel "steps.desk.result.token", password: a long password } }
+  - { name: late, invoke: { kind: Accounts.AcceptInvitation, realm: !ref shop }, inputs: { token: !cel "steps.shopMail.result.token", password: another long password } }
+  - { name: shopLeft, invoke: { kind: Accounts.ListInvitations, realm: !ref shop }, inputs: { search: noa@ } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        own: [!cel "steps.deskList.result.invitations.map(i, i.id == steps.desk.result.id)", !cel "steps.shopList.result.invitations.map(i, i.id == steps.shopSent.result.id)"]
+        ids: !cel "steps.desk.result.id != steps.shopSent.result.id"
+        foreign: !cel "steps.?foreignRefused.result.orValue('ran')"
+        accepted: !cel "steps.accepted.result.signedIn"
+        late: !cel "steps.late.result"
+        left: !cel "steps.shopLeft.result.total"
+      expected:
+        own: [[true], [true]]
+        ids: true
+        foreign: ERR_ACCOUNTS_INVITATION_NOT_FOUND
+        accepted: true
+        late: { signedIn: false, reason: linkInvalid }
+        left: 0

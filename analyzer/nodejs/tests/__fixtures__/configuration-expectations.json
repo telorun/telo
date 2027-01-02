@@ -1,5 +1,45 @@
 {
   "blueprints/agent-app/telo.yaml": [],
+  "examples/user-accounts/telo.yaml": [
+    {
+      "code": "RESOURCE_RULE_SKIPPED",
+      "severity": 3,
+      "file": "examples/user-accounts/telo.yaml",
+      "path": "",
+      "message": "AccountsUi.SignInPages/signInPages: `AccountsUi.SignInPages` body entry `completeSignUpPage`, field `children[1].cells[1].content.children[3].onSubmit.mutation.url`: rule 'UI_MUTATION_INPUT_UNSENT' did not run — the value holds a CEL expression at 'children[1].cells[1].content.children[3].onSubmit.mutation.url', which is not known until the resource is created. Reported rather than dropped: a check whose coverage varies invisibly reads as passing."
+    },
+    {
+      "code": "RESOURCE_RULE_SKIPPED",
+      "severity": 3,
+      "file": "examples/user-accounts/telo.yaml",
+      "path": "",
+      "message": "AccountsUi.SignInPages/signInPages: `AccountsUi.SignInPages` body entry `confirmPage`, field `children[1].cells[1].content.children[3].action.mutation.url`: rule 'UI_MUTATION_INPUT_UNSENT' did not run — the value holds a CEL expression at 'children[1].cells[1].content.children[3].action.mutation.url', which is not known until the resource is created. Reported rather than dropped: a check whose coverage varies invisibly reads as passing."
+    },
+    {
+      "code": "RESOURCE_RULE_SKIPPED",
+      "severity": 3,
+      "file": "examples/user-accounts/telo.yaml",
+      "path": "",
+      "message": "AccountsUi.SignInPages/signInPages: `AccountsUi.SignInPages` body entry `invitationPage`, field `children[1].cells[1].content.children[3].onSubmit.mutation.url`: rule 'UI_MUTATION_INPUT_UNSENT' did not run — the value holds a CEL expression at 'children[1].cells[1].content.children[3].onSubmit.mutation.url', which is not known until the resource is created. Reported rather than dropped: a check whose coverage varies invisibly reads as passing."
+    },
+    {
+      "code": "RESOURCE_RULE_SKIPPED",
+      "severity": 3,
+      "file": "examples/user-accounts/telo.yaml",
+      "path": "",
+      "message": "AccountsUi.SignInPages/signInPages: `AccountsUi.SignInPages` body entry `resetPage`, field `children[1].cells[1].content.children[3].onSubmit.mutation.url`: rule 'UI_MUTATION_INPUT_UNSENT' did not run — the value holds a CEL expression at 'children[1].cells[1].content.children[3].onSubmit.mutation.url', which is not known until the resource is created. Reported rather than dropped: a check whose coverage varies invisibly reads as passing."
+    },
+    {
+      "code": "RESOURCE_RULE_SKIPPED",
+      "severity": 3,
+      "file": "examples/user-accounts/telo.yaml",
+      "path": "trustProxy",
+      "message": "Http.Server (HttpServer.Server)/server: rule 'HTTP_FORWARDED_CERTIFICATE_UNTRUSTED' did not run — the value holds a CEL expression at 'trustProxy', which is not known until the resource is created. Reported rather than dropped: a check whose coverage varies invisibly reads as passing."
+    }
+  ],
+  "modules/accounts-ui/telo.yaml": [],
+  "modules/accounts-ui/tests/__fixtures__/static/router-handed/telo.yaml": [],
+  "modules/authz-ui/telo.yaml": [],
   "modules/ui/tests/__fixtures__/chart-library/telo.yaml": [
     {
       "code": "CEL_UNKNOWN_IDENTIFIER",
@@ -874,6 +914,38 @@
           "variables.flag1": true
         }
       ]
+    }
+  ],
+  "tests/__fixtures__/check-run-agreement/self-name-undeclared/deciding-field/lib/telo.yaml": [
+    {
+      "code": "CEL_UNKNOWN_FIELD",
+      "severity": 1,
+      "file": "tests/__fixtures__/check-run-agreement/self-name-undeclared/deciding-field/lib/telo.yaml",
+      "path": "resources[0].value.if",
+      "message": "Telo.Definition/Chosen: !cel: 'self.region' is not defined (available: kind, metadata)"
+    },
+    {
+      "code": "CEL_UNKNOWN_FIELD",
+      "severity": 1,
+      "file": "tests/__fixtures__/check-run-agreement/self-name-undeclared/deciding-field/lib/telo.yaml",
+      "path": "resources[0].value.....key",
+      "message": "Telo.Definition/Keyed: !cel: 'self.region' is not defined (available: rows, kind, metadata)"
+    }
+  ],
+  "tests/__fixtures__/check-run-agreement/self-name-undeclared/deciding-name/lib/telo.yaml": [
+    {
+      "code": "CEL_UNKNOWN_FIELD",
+      "severity": 1,
+      "file": "tests/__fixtures__/check-run-agreement/self-name-undeclared/deciding-name/lib/telo.yaml",
+      "path": "resources[0].value.if",
+      "message": "Telo.Definition/Chosen: !cel: 'self.name' is not defined (available: kind, metadata). `self` holds the fields this kind declares. The resource's own name is `self.metadata.name`."
+    },
+    {
+      "code": "CEL_UNKNOWN_FIELD",
+      "severity": 1,
+      "file": "tests/__fixtures__/check-run-agreement/self-name-undeclared/deciding-name/lib/telo.yaml",
+      "path": "resources[0].value.....key",
+      "message": "Telo.Definition/Keyed: !cel: 'self.name' is not defined (available: rows, kind, metadata). `self` holds the fields this kind declares. The resource's own name is `self.metadata.name`."
     }
   ],
   "tests/__fixtures__/check-run-agreement/supplied-need/chosen/telo.yaml": [],
@@ -7546,12 +7618,15 @@
   "tests/__fixtures__/scoped-imports/choice-need-on.yaml": [],
   "tests/__fixtures__/scoped-imports/choice-unresolved-off.yaml": [],
   "tests/__fixtures__/scoped-imports/choice-unresolved-on.yaml": [],
+  "tests/__fixtures__/supplied-declarations/acme/telo.yaml": [],
+  "tests/__fixtures__/supplied-declarations/placed/telo.yaml": [],
   "tests/__fixtures__/undeclared-listener/choice-endpoint-taken.yaml": [],
   "tests/__fixtures__/undeclared-listener/choice-plain-taken.yaml": [],
   "tests/template-choice-reference.yaml": [],
   "tests/template-declared-integers.yaml": [],
   "tests/template-expansion-servers.yaml": [],
   "tests/template-expansion.yaml": [],
+  "tests/template-self-name.yaml": [],
   "analyzer/nodejs/tests/__generated__/configuration-cost-isolated-0.yaml": [
     {
       "code": "UNUSED_DECLARATION",
@@ -7896,39 +7971,6 @@
       "path": "steps[2].else.else.value",
       "message": "Telo.Sequence/sequence: !cel: 'steps.p.result.c' is not defined (available: a) (in a branch no configuration takes)",
       "configurations": []
-    }
-  ],
-  "tests/__fixtures__/check-run-agreement/self-name-undeclared/deciding-field/lib/telo.yaml": [
-    {
-      "code": "CEL_UNKNOWN_FIELD",
-      "severity": 1,
-      "file": "tests/__fixtures__/check-run-agreement/self-name-undeclared/deciding-field/lib/telo.yaml",
-      "path": "resources[0].value.if",
-      "message": "Telo.Definition/Chosen: !cel: 'self.region' is not defined (available: kind, metadata)"
-    },
-    {
-      "code": "CEL_UNKNOWN_FIELD",
-      "severity": 1,
-      "file": "tests/__fixtures__/check-run-agreement/self-name-undeclared/deciding-field/lib/telo.yaml",
-      "path": "resources[0].value.....key",
-      "message": "Telo.Definition/Keyed: !cel: 'self.region' is not defined (available: rows, kind, metadata)"
-    }
-  ],
-  "tests/template-self-name.yaml": [],
-  "tests/__fixtures__/check-run-agreement/self-name-undeclared/deciding-name/lib/telo.yaml": [
-    {
-      "code": "CEL_UNKNOWN_FIELD",
-      "severity": 1,
-      "file": "tests/__fixtures__/check-run-agreement/self-name-undeclared/deciding-name/lib/telo.yaml",
-      "path": "resources[0].value.if",
-      "message": "Telo.Definition/Chosen: !cel: 'self.name' is not defined (available: kind, metadata). `self` holds the fields this kind declares. The resource's own name is `self.metadata.name`."
-    },
-    {
-      "code": "CEL_UNKNOWN_FIELD",
-      "severity": 1,
-      "file": "tests/__fixtures__/check-run-agreement/self-name-undeclared/deciding-name/lib/telo.yaml",
-      "path": "resources[0].value.....key",
-      "message": "Telo.Definition/Keyed: !cel: 'self.name' is not defined (available: rows, kind, metadata). `self` holds the fields this kind declares. The resource's own name is `self.metadata.name`."
     }
   ]
 }

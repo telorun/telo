@@ -13,7 +13,14 @@ metadata:
     token, at most once per waiting period.
 requires: { telo: ">=0.148.0" }
 imports: { KvStore: ../kv-store }
-exports: { kinds: [Tokens, Links, Codes, Issue, RedeemLink, RedeemCode, Revoke] }
+exports:
+  kinds: [Tokens, Links, Codes, Issue, RedeemLink, RedeemCode, Revoke]
+  # Link sets for a module that owns a whole flow, such as a password reset.
+  code:
+    - specifier: "@telorun/one-time"
+      format: js
+      path: ./nodejs/one-time.mjs
+      source: ./nodejs/src/index.ts
 ---
 # Normative: docs/*.md.
 kind: Telo.Abstract

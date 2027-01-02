@@ -5,7 +5,7 @@
  * refused load leaves nothing behind and an adopted one takes over at once.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
-import { AnalysisRegistry, type CoReferrerCall, type DeclarationRequests, type JudgedLoad, type LibraryInstanceDocuments, type LoadedGraph, type ManifestAnalysis, type NeedTable } from "@telorun/analyzer";
+import { AnalysisRegistry, type CoReferrerCall, type DeclarationRequests, type InstanceInputsOf, type JudgedLoad, type LibraryInstanceDocuments, type LoadedGraph, type ManifestAnalysis, type NeedTable } from "@telorun/analyzer";
 import type { ResourceManifest } from "@telorun/sdk";
 import { BesideValue } from "./beside-build.js";
 import { EmbeddedFiles } from "./embedded-files.js";
@@ -19,11 +19,16 @@ import { ControllerRegistry } from "./controller-registry.js";
 import { RegisteredDefinitions } from "./controllers/resource-definition/registered-definitions.js";
 import type { LibraryEntry } from "./controllers/module/library-scope.js";
 import type { NativeFileModule, ResolvedNativeEntry } from "./module-file-resolution.js";
+import type { ModuleContext } from "./module-context.js";
 import { registryKindNames } from "./module-names.js";
 import type { OutgoingGeneration } from "./outgoing-generation.js";
 import { RemoteModuleFiles } from "./remote-module-files.js";
 import type { IncludeCache } from "./resolve-include-sentinels.js";
 import { SchemaValidator } from "./schema-validator.js";
+
+/** The values a module instance's own inputs and needs settled to, as its
+ *  expressions read them. */
+export type SettledInputs = Pick<ModuleContext, "variables" | "secrets" | "needs" | "module">;
 
 export class LoadedState {
   graph: LoadedGraph | undefined;
@@ -119,7 +124,35 @@ export class LoadedState {
     /** What every value is validated with, over the named shapes the load's
      *  resources register. */
     readonly validator: SchemaValidator = new SchemaValidator(),
+    /** The application's own context. */
+    private readonly root: () => ModuleContext | undefined = () => undefined,
   ) {}
+
+  /** What each library instance's inputs settled to, by module. */
+  private readonly settledInputs = new Map<string, { readonly path: string; readonly inputs: SettledInputs }[]>();
+
+  /** `needs` is what each need of the instance is bound to, given apart since
+   *  its context binds them later. */
+  settleInstance(module: string, { needPath, variables, secrets, module: metadata }: ModuleContext, needs: SettledInputs["needs"]): void {
+    const path = needPath.join("\0");
+    const others = (this.settledInputs.get(module) ?? []).filter((each) => each.path !== path);
+    this.settledInputs.set(module, [...others, { path, inputs: { variables, secrets, needs, module: metadata } }]);
+    // Something was read of an instance that had not settled: it may be this one.
+    if (this.heldAnalysis?.awaitsInputs()) this.heldAnalysis = undefined;
+  }
+
+  /** The inputs of the instance that wrote `holder`: the one at its import
+   *  path, else the only one of its module settled so far, which `sole` says. */
+  private inputsOf(holder: ResourceManifest): { readonly inputs: SettledInputs; readonly sole?: true } | undefined {
+    const { module, importPath } = holder.metadata as { module?: string; importPath?: readonly string[] };
+    const root = this.root();
+    if (module === undefined || module === root?.ownModule()) return root && { inputs: root };
+    const settled = this.settledInputs.get(module) ?? [];
+    return (
+      settled.find((each) => each.path === importPath?.join("\0")) ??
+      (settled.length === 1 ? { inputs: settled[0]!.inputs, sole: true } : undefined)
+    );
+  }
 
   /** What the declarations of {@link analysis} read of one another: held while
    *  the load, the registered kinds and what each library instance runs stay
@@ -131,8 +164,16 @@ export class LoadedState {
     if (held?.generation === generation && sameEntries(held.libraryInstances, libraryInstances)) return held.analysis;
     // A copy, since an import initialized later adds what its library runs.
     const instances = new Map(libraryInstances);
-    const analysis = registry.analysisOf(load.manifests, instances);
-    this.heldAnalysis = { analysis, generation, libraryInstances: instances };
+    let awaits = false;
+    const inputsOf: InstanceInputsOf = (holder) => {
+      const found = this.inputsOf(holder);
+      // Another import's may yet settle to something else.
+      if (!found || found.sole) awaits = true;
+      const inputs = found?.inputs;
+      return inputs && { variables: inputs.variables, secrets: inputs.secrets, needs: inputs.needs, module: inputs.module };
+    };
+    const analysis = registry.analysisOf(load.manifests, instances, inputsOf);
+    this.heldAnalysis = { analysis, generation, libraryInstances: instances, awaitsInputs: () => awaits };
     return analysis;
   }
 }
@@ -142,6 +183,8 @@ interface HeldAnalysis {
   readonly analysis: ManifestAnalysis;
   readonly generation: number;
   readonly libraryInstances: ReadonlyMap<string, LibraryInstanceDocuments[]>;
+  /** Whether it read a value of an instance that had not settled its inputs. */
+  awaitsInputs(): boolean;
 }
 
 function sameEntries<V>(a: ReadonlyMap<string, V>, b: ReadonlyMap<string, V>): boolean {
@@ -182,8 +225,12 @@ const cycles = new AsyncLocalStorage<ActiveCycle>();
 /** The load one kernel runs, the one a reconcile is making, and the ones what
  *  it replaced goes on reading. */
 export class LoadedStates {
-  private readonly held = new BesideValue(new LoadedState());
+  private readonly held: BesideValue<LoadedState>;
   private cycle: LoadCycle | undefined;
+
+  constructor(private readonly root: () => ModuleContext | undefined) {
+    this.held = new BesideValue(new LoadedState(undefined, undefined, root));
+  }
 
   /** The state of whoever asks. */
   get current(): LoadedState {
@@ -199,7 +246,7 @@ export class LoadedStates {
   async replacing<T>(body: () => Promise<T>): Promise<T> {
     const cycle = new LoadCycle();
     this.cycle = cycle;
-    this.held.open(cycle, new LoadedState(this.running.controllers, this.running.validator.fork()));
+    this.held.open(cycle, new LoadedState(this.running.controllers, this.running.validator.fork(), this.root));
     try {
       return await cycle.run(body);
     } finally {

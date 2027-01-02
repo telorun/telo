@@ -41,6 +41,7 @@ import type { FormPlace } from "./validate-reference-forms.js";
 import type { AnalysisDiagnostic } from "./types.js";
 import { isAtWrittenPlace, withoutWrittenMark } from "./declared-place.js";
 import { kindScopeOf, printWrittenKind, printedKindOf } from "./kind-spelling.js";
+import { RULE_SKIPPED_CODES } from "./unknown-value-place.js";
 
 type Segment = string | number;
 
@@ -324,7 +325,7 @@ function inWrittenBody(
  * Each finding about a view placed by the view's place map: moved to where its
  * consumer wrote the forward, or — at a place the body wrote — reported at the
  * consumer, naming the entry and field; dropped only at a place of the view's
- * no-place set. One about a view's extraction is first moved onto the view.
+ * no-place set, unless it says a rule was skipped over what stands there. One about a view's extraction is first moved onto the view.
  * The consumer's own findings come first, then the moved ones, then those at
  * body places.
  */
@@ -350,7 +351,8 @@ function throughViews(views: ViewPlacing, tracked: Tracked[], read: ChoiceDecide
       links.push({ entry, link });
       continue;
     }
-    if (entry.body.noPlace.has(path)) continue;
+    // A rule skipped over an expression of the body is reported nowhere else.
+    if (entry.body.noPlace.has(path) && !RULE_SKIPPED_CODES.has(String(d.code))) continue;
     const { writer, incomplete } = entry.body;
     const written = writer.at(path);
     // What the definition writing it reports there itself.

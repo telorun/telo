@@ -1,0 +1,5 @@
+units:
+  cli: Fixed
+body: "`telo release check` no longer fails a `>=unreleased` floor with
+  `REQUIRES_FLOOR_TOO_HIGH` because of a published telo newer than the one running the
+  check."
