@@ -779,7 +779,8 @@
     "`/accounts/{account}/tiers…`, `/catalog/tiers…`, `/subscriptions…`, `/provider`: hosting tiers and billing",
     "`/projects/{project}/repository…`, `/repository-authorizations…`, `/repository-providers…`: repositories",
     "`/projects/{project}/modules…`, `/publications…`, `/registry/…`: publications",
-    "`/projects/{project}/members…`, `/orgs…`, `/principal/accounts…`, `/staff/…`: members and accounts",
+    "`/orgs…`, `/principal/accounts…`, `/staff/…`: accounts and organisations, which the protocol has none of",
+    "`/projects/{project}/members…`: Cloud's member routes; a project's members and invitations are the protocol's (feature `members`), with requests of their own",
     "`/runners…`, `/session…`: sessions of the editor and of the browser"
   ]
 }

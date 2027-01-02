@@ -444,7 +444,8 @@ A `stages` entry only says how that stage differs; the stages themselves are kep
 at the control plane, and a stage name is a slug (lowercase letters, digits and
 `-`, starting with a letter). `project` alone in a stage is another project on the
 block's control plane. `controlPlane` alone in a stage never inherits the block's
-project, so a deploy there offers to create one. An entry with neither is refused.
+project, so a deploy there asks which project at a terminal and needs `--project`
+in a pipeline. An entry with neither is refused.
 
 **You rarely write either block.** The first `telo deploy` writes `deploy:` with the
 control plane and the project it created or chose, and `telo:` with the telo it

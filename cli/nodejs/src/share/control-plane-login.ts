@@ -22,6 +22,8 @@ export async function loginAtTerminal(address: string, access: DeployAccess): Pr
       access,
       prompts: null,
       oauthOnly: true,
+      // Sharing takes an account beside whatever this machine deploys with.
+      replacesDeployToken: false,
       onEvent: showSignInEvent,
       signal: controller.signal,
     });

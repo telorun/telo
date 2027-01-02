@@ -191,7 +191,7 @@ describe("telo run --share before boot", () => {
     await accounts.close();
 
     expect(text()).toContain(`Sign in to ${identified.url} now? [Y/n] `);
-    expect(text()).toContain(`Signed in to ${identified.url} as alice (admin)`);
+    expect(text()).toContain(`Signed in to ${identified.url} as alice, usr_alice (admin)`);
     expect(taken).toBeInstanceOf(ShareSession);
     expect(created!.headers.authorization).toMatch(/^DPoP /);
     expect(process.exitCode).toBeUndefined();

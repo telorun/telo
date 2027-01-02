@@ -56,7 +56,7 @@ export function problemOf(error: unknown): ReportedProblem | undefined {
     return {
       code,
       status,
-      message: `${error.address}: ${error.message}${problemHint(error)}`,
+      message: `${error.presentation.plain ? "" : `${error.address}: `}${error.message}${problemHint(error)}`,
       details: { ...extensions, ...(errors ? { errors } : {}) },
     };
   }
@@ -73,9 +73,10 @@ function problemHint(error: ControlPlaneRefusal): string {
   const problem = error.problem as Record<string, unknown>;
   const named = (list: unknown): string =>
     Array.isArray(list) ? list.map((item) => (item && typeof item === "object" ? String((item as Record<string, unknown>).slug ?? (item as Record<string, unknown>).id) : String(item))).join(", ") : "";
+  const { nextCommand, offeredTargets, stageNamedBy } = error.presentation;
   switch (error.code) {
     case "stage_required":
-      return error.stageNamedBy === "--from" ? ` Name the source with --from: ${named(problem.stages)}.` : ` Name one with -s: ${named(problem.stages)}.`;
+      return stageNamedBy === "--from" ? ` Name the source with --from: ${named(problem.stages)}.` : ` Name one with -s: ${named(problem.stages)}.`;
     case "insufficient_role":
       if (typeof problem.requiredRole !== "string") return "";
       return typeof problem.stageId === "string"
@@ -84,9 +85,12 @@ function problemHint(error: ControlPlaneRefusal): string {
     case "app_source_mismatch":
       return ` It may be ${named(problem.apps)}.`;
     case "recorded_value_erased":
-      return error.nextCommand === undefined ? "" : ` Redeploy instead: \`${error.nextCommand}\`.`;
+      return nextCommand === undefined ? "" : ` Redeploy instead: \`${nextCommand}\`.`;
     case "environment_exists":
-      return error.nextCommand === undefined ? "" : ` Move them first: \`${error.nextCommand}\`.`;
+    case "stage_in_use":
+      return nextCommand === undefined ? "" : `\n  ${nextCommand}`;
+    case "placement_required":
+      return offeredTargets?.length ? ` Name one with --target: ${offeredTargets.join(", ")}.` : "";
     case "source_deployment_changed":
       return " Read what it runs again and promote that.";
     default:

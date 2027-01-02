@@ -51,8 +51,16 @@ async function runControlPlaneLogin(target: string, deviceCode: boolean, access:
   const onInterrupt = (): void => controller.abort(new Error("login cancelled"));
   process.once("SIGINT", onInterrupt);
   try {
-    const status = await loginToControlPlane(target, { access, prompts: terminalPrompts(), deviceCode, onEvent: showSignInEvent, signal: controller.signal });
+    const { replacedDeployToken, ...status } = await loginToControlPlane(target, {
+      access,
+      prompts: terminalPrompts(),
+      deviceCode,
+      replacesDeployToken: true,
+      onEvent: showSignInEvent,
+      signal: controller.signal,
+    });
     outErrLine(signInLine(status));
+    if (replacedDeployToken) outErrLine("  the deploy token kept for it is no longer used here; it stays valid until it is revoked");
     output().emit({ ok: true, ...status });
   } catch (error) {
     reportFailure(await namingHub(error, target, controller.signal), { address: target.startsWith("tsc_") ? null : target, verified: false });
@@ -136,7 +144,7 @@ export async function runAuthStatus(services: CliServices, access: DeployAccess 
       outErrLine(`${output().stderr.error("error")}  ${error.message}`);
       process.exitCode = 1;
     }
-    output().emit({ ...status, controlPlanes: controlPlanes.map(({ address, verified, role, problem }) => ({ address, verified, role, ...(problem ? { problem } : {}) })) });
+    output().emit({ ...status, controlPlanes: controlPlanes.map(({ address, verified, role, principal, problem }) => ({ address, verified, role, ...(principal ? { principal } : {}), ...(problem ? { problem } : {}) })) });
     for (const controlPlane of controlPlanes) outErrLine(signInLine(controlPlane));
     if (status.signedIn) printSignedIn(status);
     else outErrLine(`Not signed in to ${status.issuer}`);

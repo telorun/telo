@@ -1,0 +1,29 @@
+units:
+  cli: Added
+body: >-
+  Breaking: `telo deploy --create` alone no longer names a project after a directory, so
+  add `--project <slug>`; project members, invitations and `telo deploy stages move` are
+  new.
+
+
+  - `telo deploy` at a terminal asks which project an app goes to where that is open; a
+  pipeline that sees none or several and names none exits 1 with
+  `ERR_DEPLOY_PROJECT_REQUIRED`.
+
+  - `telo deploy stages move <stage> --target <target>` moves a stage and its apps,
+  addresses unchanged; `stages update --target` is refused while an app is deployed
+  there.
+
+  - `telo deploy members` and `telo deploy invitations` manage who has which role in a
+  project, for all of it or for named stages.
+
+  - `--target <name>` finds a target among those offered to you, so a project admin who
+  may not list targets can name one.
+
+  - `telo auth login <address>` with an account replaces the deploy token kept for that
+  address, and it and `telo auth status` show the account id.
+
+  - The CLI signs in by the `telo-cli` entry where a host lists one; a sign-in made for
+  another client there is asked for once more.
+
+  - `telo deploy stages list` prints your role in each stage.

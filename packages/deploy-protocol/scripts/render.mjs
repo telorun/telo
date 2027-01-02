@@ -114,7 +114,9 @@ const said = (entry) => (entry === null ? "no body" : typeof entry === "string" 
 
 function roleOf(request) {
   if (request.scope === "none") return "no credential";
+  if (request.scope === "project-creation") return "whoever may create projects";
   if (!request.role) return "any credential";
+  if (request.scope === "project-or-self") return `${code(request.role)}, or the member themselves`;
   return `${code(request.role)}${request.protectedStage ? " †" : ""}${request.scope === "host" && request.role === "admin" ? " of the host" : ""}`;
 }
 

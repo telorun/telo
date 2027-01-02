@@ -1,6 +1,5 @@
 import { checkOverridePaths, editDeployMarker, isExactTeloVersion, type ApplicationProbe, type DeployMarkerEdit, type TeloSettings } from "@telorun/analyzer";
 import {
-  isId,
   type App,
   type AppSourceChoice,
   type CreateApp,
@@ -21,8 +20,10 @@ import { WORKSPACE_FILENAME } from "../workspace-marker.js";
 import { buildWithRelease, thisTelo, type BuildWithReleaseOptions, type ReleaseBuild, type RunningTelo } from "./build-with-release.js";
 import type { ControlPlane } from "./control-plane-client.js";
 import { releaseMirrorOf } from "./control-plane-release-mirror.js";
-import { ControlPlaneRefusal, DeployCanceled, DeployError, notFound, type DeployErrorCode } from "./deploy-error.js";
+import { ControlPlaneRefusal, DeployCanceled, DeployError, type DeployErrorCode } from "./deploy-error.js";
 import { requiredInputs, supplyMissingInputs } from "./deploy-inputs.js";
+import { namingOffered, placementOf } from "./deploy-placement.js";
+import { chooseProject } from "./deploy-project-choice.js";
 import type { DeployPrompts } from "./deploy-prompts.js";
 import { BuildRefused, buildDiagnosticLine, followDeployment, printOutcome, printScope, sourceLine, succeeded } from "./deploy-report.js";
 import { ociRepository, type DeployDestination, type DeploySession } from "./deploy-session.js";
@@ -93,7 +94,6 @@ export async function deployApplication(options: DeployFlowOptions, deps: Deploy
 
   const destination = await session.destination(options.stage);
   const controlPlane = await session.controlPlane(destination.address);
-  let project = await session.project(destination, { allowNone: true });
   const marker = await plannedMarker(destination, options.stage, workspace, read, session.cwd);
   // A first deploy records the app's path in the workspace its marker lines make.
   const source: Source =
@@ -102,9 +102,21 @@ export async function deployApplication(options: DeployFlowOptions, deps: Deploy
   const displayName = source.kind === "path" ? source.name : source.repository.split("/").pop()!;
   const appSource: AppSourceChoice =
     source.kind === "path" ? { type: "workspace", name: source.name, ...(source.path !== null ? { path: source.path } : {}) } : { type: "oci", ref: source.repository };
+  const appSlug = options.name ?? (slugOf(displayName) || "app");
+  const choice = await chooseProject({
+    session,
+    controlPlane,
+    destination,
+    app: appSlug,
+    create: options.create,
+    holdsApp: async (candidate) => (await findApp(session, controlPlane, candidate, source, options.name)) !== undefined,
+    prompts,
+    ...(signal ? { signal } : {}),
+  });
+  let project = "existing" in choice ? choice.existing : undefined;
   const appRequest: CreateApp = {
     name: displayName.slice(0, 100),
-    slug: options.name ?? slugOf(displayName),
+    slug: appSlug,
     source: appSource,
     ...(source.kind === "path" && workspace && project ? { missingPaths: await missingPaths(session, controlPlane, project, workspace.root) } : {}),
   };
@@ -121,24 +133,24 @@ export async function deployApplication(options: DeployFlowOptions, deps: Deploy
     if (!stage) creation.stage = options.stage ?? "production";
     if (!app) creation.app = appRequest;
     if (!environment) creation.environment = true;
-  } else {
-    // The project `--project` names, else one named after the workspace.
-    const named = destination.project ?? path.basename(workspace?.root ?? (source.kind === "path" ? path.dirname(source.manifest) : session.cwd));
-    creation.project = { name: named.slice(0, 100), slug: slugOf(named), stage: options.stage };
+  } else if ("create" in choice) {
+    creation.project = { ...choice.create, stage: options.stage };
     creation.app = appRequest;
     creation.environment = true;
   }
 
   const created: string[] = [];
   if (Object.keys(creation).length > 0) {
-    await confirmCreation(creation, destination, marker, session.cwd, options, prompts);
-    const placement = await placementOf(controlPlane, options.placement, signal);
+    await confirmCreation(creation, project, destination, marker, session.cwd, options, prompts);
+    // `--target` places a project or a stage: a deploy that creates neither looks nothing up.
+    const placement = options.placement !== undefined && (creation.project || creation.stage) ? await placementOf(controlPlane, options.placement, project ?? null, signal) : undefined;
     if (!project) {
-      project = await createProject(controlPlane, creation.project!, placement, signal);
+      project = await namingOffered(controlPlane, null, options.placement, signal, () => createProject(controlPlane, creation.project!, placement, signal));
       created.push(`project ${project.slug}`);
     }
     if (creation.stage) {
-      stage = await createStage(controlPlane, project, creation.stage, placement, signal);
+      const [into, slug] = [project, creation.stage];
+      stage = await namingOffered(controlPlane, into, options.placement, signal, () => createStage(controlPlane, into, slug, placement, signal));
       created.push(`stage ${stage.slug}`);
     }
     if (!app) {
@@ -335,32 +347,22 @@ async function repositoryRoot(directory: string): Promise<string | undefined> {
 }
 
 /** One confirmation for everything a deploy creates; CI passes `--create`. */
-async function confirmCreation(creation: Creation, destination: DeployDestination, marker: MarkerWrite | undefined, cwd: string, options: DeployFlowOptions, prompts: DeployPrompts | null): Promise<void> {
+async function confirmCreation(creation: Creation, project: Project | undefined, destination: DeployDestination, marker: MarkerWrite | undefined, cwd: string, options: DeployFlowOptions, prompts: DeployPrompts | null): Promise<void> {
   const parts = [
-    ...(creation.project ? [`project '${creation.project.name}' with stage '${creation.project.stage ?? "production"}'`] : []),
+    ...(creation.project ? [`project '${creation.project.name}' (${creation.project.slug}) with stage '${creation.project.stage ?? "production"}'`] : []),
     ...(creation.stage ? [`stage '${creation.stage}'`] : []),
     ...(creation.app ? [`app '${creation.app.slug}'`] : []),
     ...(!creation.app && creation.environment ? ["the app in that stage"] : []),
   ];
   const writes = marker?.edit.deploy ? ` and write deploy: into ${path.relative(cwd, marker.file) || marker.file}` : "";
-  const question = `Create at ${destination.address}: ${parts.join(", ")}${writes}?`;
+  const into = project ? ` in project '${project.slug}'` : "";
+  const question = `Create at ${destination.address}: ${parts.join(", ")}${into}${writes}?`;
   if (options.create) return;
   if (!prompts) {
     const code: DeployErrorCode = creation.project ? "ERR_DEPLOY_PROJECT_REQUIRED" : creation.app || creation.environment ? "ERR_DEPLOY_APP_REQUIRED" : "ERR_DEPLOY_NOT_CONFIGURED";
-    throw new DeployError(code, `Nothing was created: ${parts.join(", ")} would be created at ${destination.address}${writes}. Pass --create, or deploy at a terminal to be asked.`, { create: parts });
+    throw new DeployError(code, `Nothing was created: ${parts.join(", ")}${into} would be created at ${destination.address}${writes}. Pass --create, or deploy at a terminal to be asked.`, { create: parts });
   }
   if (!(await prompts.confirm(question, creation.project !== undefined))) throw new DeployCanceled("Nothing was created or deployed.");
-}
-
-/** The placement a target names, by id or name. */
-export async function placementOf(controlPlane: ControlPlane, placement: string | undefined, signal: AbortSignal | undefined): Promise<PlacementChoice | undefined> {
-  if (placement === undefined) return undefined;
-  if (isId(placement)) return { kind: "target", targetId: placement };
-  controlPlane.requireFeatures("listTargets");
-  const targets = (await controlPlane.call("listTargets", { query: { limit: 100 }, ...(signal ? { signal } : {}) })).body.items;
-  const target = targets.find((candidate) => candidate.name === placement);
-  if (!target) throw notFound(controlPlane.address, `There is no target named '${placement}' (${targets.map((candidate) => candidate.name).join(", ") || "there are none"}).`);
-  return { kind: "target", targetId: target.id };
 }
 
 async function createProject(controlPlane: ControlPlane, project: NonNullable<Creation["project"]>, placement: PlacementChoice | undefined, signal: AbortSignal | undefined): Promise<Project> {

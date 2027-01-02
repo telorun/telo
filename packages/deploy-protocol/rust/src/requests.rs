@@ -6,7 +6,7 @@ use url::Url;
 
 use crate::generated::codes::{Feature, ProblemCode};
 use crate::generated::request_table::{RequestId, MEMBER_FEATURES, REQUESTS};
-use crate::generated::shapes::Role;
+use crate::generated::shapes::{Id, Role};
 
 /// What a message's body is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,6 +25,11 @@ pub enum Scope {
     Project,
     /// With the role `admin`: one whose credential is limited to no project or stage.
     Host,
+    /// Whoever `Access.canCreateProjects` is true for; an `admin` limited to nothing where a host does
+    /// not send it.
+    ProjectCreation,
+    /// The role in the project, or any member where the account in the path is their own.
+    ProjectOrSelf,
     /// No credential.
     None,
 }
@@ -56,7 +61,7 @@ pub struct RequestDefinition {
     /// The least role; `None` for any credential.
     pub role: Option<Role>,
     pub scope: Scope,
-    /// In a protected stage it takes `admin`, or a token naming the stage.
+    /// In a protected stage it takes an `admin`, or a `deployer` whose stage limit names the stage.
     pub protected_stage: bool,
     pub query: &'static [&'static str],
     pub if_match: IfMatch,
@@ -273,4 +278,63 @@ pub fn is_known_feature(feature: &str) -> bool {
 pub fn permits(role: Option<&str>, minimum: Role) -> bool {
     // The roles are generated from the least to the most.
     role.and_then(|role| role.parse::<Role>().ok()).is_some_and(|role| role >= minimum)
+}
+
+/// One thing that gives a caller a role: the role of the credential itself, or a membership.
+#[derive(Debug, Clone, Copy)]
+pub struct RoleSource<'a> {
+    pub role: Option<&'a str>,
+    /// The only projects it gives a role in; `None` for no such limit. An empty list is a limit. A
+    /// membership names its one project.
+    pub projects: Option<&'a [Id]>,
+    /// The only stages in which it is more than a viewer; `None` for no such limit. An empty list is a
+    /// limit.
+    pub stages: Option<&'a [Id]>,
+}
+
+/// Where a role is judged.
+#[derive(Debug, Clone, Copy)]
+pub enum RolePlace<'a> {
+    /// A project as a whole. `stage_ids`: its stages, or at least those of them a source's `stages`
+    /// names.
+    Project {
+        project_id: &'a str,
+        stage_ids: &'a [Id],
+    },
+    Stage {
+        project_id: &'a str,
+        id: &'a str,
+        protected: bool,
+    },
+}
+
+/// The role the sources give in a place, their limits applied here: the highest that one source alone
+/// gives there, so two limited ones never add up. `None` when none gives one, and then the project does
+/// not exist for the caller; a role not known gives nothing.
+pub fn effective_role(sources: &[RoleSource], place: RolePlace) -> Option<Role> {
+    sources.iter().filter_map(|source| role_from(source, place)).max()
+}
+
+fn role_from(source: &RoleSource, place: RolePlace) -> Option<Role> {
+    let role = source.role?.parse::<Role>().ok()?;
+    let (RolePlace::Project { project_id, .. } | RolePlace::Stage { project_id, .. }) = place;
+    if source.projects.is_some_and(|projects| !projects.iter().any(|named| named == project_id)) {
+        return None;
+    }
+    if role == Role::Viewer {
+        return Some(Role::Viewer);
+    }
+    Some(match (source.stages, place) {
+        (None, RolePlace::Stage { protected: true, .. }) if role == Role::Deployer => Role::Viewer,
+        (None, _) => role,
+        (Some(stages), RolePlace::Project { stage_ids, .. }) => {
+            if stages.iter().any(|named| stage_ids.contains(named)) {
+                Role::Deployer
+            } else {
+                Role::Viewer
+            }
+        }
+        (Some(stages), RolePlace::Stage { id, .. }) if stages.iter().any(|named| named == id) => role,
+        (Some(_), RolePlace::Stage { .. }) => Role::Viewer,
+    })
 }

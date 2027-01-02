@@ -4,7 +4,7 @@ import { ControlPlane } from "./control-plane-client.js";
 import { connectControlPlane, environmentAddresses, type DeployAccess } from "./control-plane-connection.js";
 import { DeployError, notFound } from "./deploy-error.js";
 import { applicationManifest, findDeploySettings, resolveDeployTarget, surroundingApplication, workspacePath, type FoundDeploySettings } from "./deploy-settings.js";
-import { slugOf } from "./deploy-slug.js";
+import { isSlug } from "./deploy-slug.js";
 
 /** The options every `telo deploy` command takes. */
 export interface DeployGlobals {
@@ -19,7 +19,7 @@ export interface DeployDestination {
   readonly address: string;
   /** An id or a slug; null when nothing named one. */
   readonly project: string | null;
-  /** The marker maps the stage to a control plane of its own and names no project there: a deploy creates one, nothing else may guess. */
+  /** The marker maps the stage to a control plane of its own and names no project there: a deploy asks a person, nothing else may guess. */
   readonly projectRequired: boolean;
   /** What said where: shown when a refusal needs it. */
   readonly from: string;
@@ -111,30 +111,28 @@ export class DeploySession {
   }
 
   /**
-   * The project the destination names, or the only one the credential sees. `undefined` when it sees
-   * none, or it names a slug no project has, and `allowNone` (a first deploy creates it); every other
-   * case without one is refused.
+   * The project the destination names, or the only one the credential sees. `undefined` when it names
+   * a slug no project has and `allowUnknownSlug` (a deploy creates it); every other case without one
+   * is refused.
    */
-  async project(destination: DeployDestination, options: { allowNone?: boolean } = {}): Promise<Project | undefined> {
+  async project(destination: DeployDestination, options: { allowUnknownSlug?: boolean } = {}): Promise<Project | undefined> {
     const controlPlane = await this.controlPlane(destination.address);
     if (destination.project !== null) {
       const named = destination.project;
       const found = (await this.projects(controlPlane)).find((project) => project.id === named || project.slug === named);
       if (found) return found;
-      if (options.allowNone && slugOf(named) === named) return undefined;
+      if (options.allowUnknownSlug && isSlug(named)) return undefined;
       return missing("project", named, controlPlane.address);
     }
     if (destination.projectRequired) {
-      if (options.allowNone) return undefined;
       throw new DeployError(
         "ERR_DEPLOY_PROJECT_REQUIRED",
-        `${destination.from} sends this stage to ${destination.address} and names no project there. Name it with --project, or deploy once to create it.`,
+        `${destination.from} sends this stage to ${destination.address} and names no project there. Name it with --project, or deploy once at a terminal to be asked.`,
         { controlPlane: destination.address },
       );
     }
     const projects = await this.projects(controlPlane);
     if (projects.length === 1) return projects[0];
-    if (projects.length === 0 && options.allowNone) return undefined;
     throw new DeployError(
       "ERR_DEPLOY_PROJECT_REQUIRED",
       projects.length === 0
@@ -220,7 +218,14 @@ export class DeploySession {
 
   /** The stage a slug or id names in the project. */
   async stageOf(controlPlane: ControlPlane, project: Project, name: string): Promise<Stage> {
-    return (await this.stages(controlPlane, project)).find((stage) => stage.id === name || stage.slug === name) ?? missing("stage", name, controlPlane.address, project);
+    return (await this.stagesNamed(controlPlane, project, [name]))[0]!;
+  }
+
+  /** The stages the names mean, each a slug or id, in their order: the project's stages are listed once. */
+  async stagesNamed(controlPlane: ControlPlane, project: Project, names: readonly string[]): Promise<Stage[]> {
+    if (names.length === 0) return [];
+    const stages = await this.stages(controlPlane, project);
+    return names.map((name) => stages.find((stage) => stage.id === name || stage.slug === name) ?? missing("stage", name, controlPlane.address, project));
   }
 
   /** One app in one stage: `lookup`, the stage the command's `-s` names or the project's default. */

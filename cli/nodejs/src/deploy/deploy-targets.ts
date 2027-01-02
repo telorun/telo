@@ -4,6 +4,7 @@ import { output } from "../output.js";
 import { pause, type ControlPlane } from "./control-plane-client.js";
 import type { DeployArgv, DeployCommandRegistration } from "./deploy-command-options.js";
 import { ControlPlaneRefusal, DeployCanceled, DeployInvocationRefused, notFound } from "./deploy-error.js";
+import { followMoves, moveLine } from "./deploy-moves.js";
 import type { DeployPrompts } from "./deploy-prompts.js";
 import { allPages, type DeploySession } from "./deploy-session.js";
 
@@ -371,7 +372,7 @@ export async function deleteTarget(session: DeploySession, name: string, options
   try {
     deleted = (await controlPlane.call("deleteTarget", { path: { target: target.id }, ...(signal ? { signal } : {}) })).body;
   } catch (error) {
-    if (error instanceof ControlPlaneRefusal && error.code === "environment_exists") throw error.suggesting(`telo deploy targets drain ${target.name}`);
+    if (error instanceof ControlPlaneRefusal && error.code === "environment_exists") throw error.suggesting(`telo deploy targets drain ${target.name}`).plain();
     throw error;
   }
   const out = output();
@@ -425,29 +426,11 @@ export function sessionLines(target: Target, sessions: readonly TargetSession[])
   ];
 }
 
-/** How often `targets drain` looks at the moves. */
-const DRAIN_LOOK_MS = 2000;
-
 /** Every environment a drained target lists, the deleted ones that can be restored included. */
 async function drainedEnvironments(controlPlane: ControlPlane, target: Target, signal?: AbortSignal): Promise<TargetEnvironment[]> {
   const page = (deleted: boolean) =>
     allPages((cursor) => controlPlane.call("listTargetEnvironments", { path: { target: target.id }, query: { cursor, limit: 100, ...(deleted ? { deleted: true } : {}) }, ...(signal ? { signal } : {}) }).then(({ body }) => body));
   return [...(await page(false)), ...(await page(true))];
-}
-
-/** One line of an environment's move: `moved`, `moving …`, `blocked <code> <message>`, or `waiting`. */
-export function moveLine(item: TargetEnvironment): string {
-  const name = `${item.app.slug} · ${item.stage.slug}${item.environment.deletedAt ? " (deleted)" : ""}`;
-  const move = item.move;
-  if (!move) return `  ${name}`;
-  switch (move.status) {
-    case "moving":
-      return `  ${name}  moving${move.deployment ? ` (${move.deployment.status})` : ""}`;
-    case "blocked":
-      return `  ${name}  blocked ${move.error?.code ?? ""} ${move.error?.message ?? ""}${move.error?.detail ? ` (${move.error.detail})` : ""}`;
-    default:
-      return `  ${name}  ${move.status}`;
-  }
 }
 
 /**
@@ -488,12 +471,8 @@ function printDrain(target: Target, destination: Target, environments: readonly 
  * Follows a drain until nothing more moves by itself: everything has moved, or what is left is blocked.
  * Answers the target as it was last read.
  */
-export async function followDrain(read: () => Promise<Target>, pauseFor: (ms: number) => Promise<void>): Promise<Target> {
-  for (;;) {
-    const target = await read();
-    if (!target.drain || target.drain.remaining === target.drain.blocked) return target;
-    await pauseFor(DRAIN_LOOK_MS);
-  }
+export function followDrain(read: () => Promise<Target>, pauseFor: (ms: number) => Promise<void>): Promise<Target> {
+  return followMoves(read, (target) => !target.drain || target.drain.remaining === target.drain.blocked, pauseFor);
 }
 
 /**
@@ -508,7 +487,7 @@ export async function drainTarget(session: DeploySession, name: string, options:
   let drained = (await controlPlane.call("drainTarget", { path: { target: target.id }, body: to ? { toTargetId: to.id } : {}, ...(signal ? { signal } : {}) })).body;
   const destination = await targetNamed(controlPlane, drained.drain!.toTargetId, signal);
   const out = output();
-  out.errLine(`  ${target.name} takes no new environment; what runs there moves to ${destination.name}`);
+  if (drained.drain!.remaining > 0) out.errLine(`  ${target.name} takes no new environment; what runs there moves to ${destination.name}`);
   if (!options.noWait) {
     const read = async (): Promise<Target> => (await controlPlane.call("getTarget", { path: { target: target.id }, ...(signal ? { signal } : {}) })).body;
     drained = await followDrain(read, (ms) => pause(ms, signal));

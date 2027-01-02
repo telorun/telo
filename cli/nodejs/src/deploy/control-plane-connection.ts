@@ -3,7 +3,7 @@ import type { BrowserOpener } from "../sign-in/authorization-flows.js";
 import type { RunnerSignIn } from "../sign-in/runner-sign-in.js";
 import { caFingerprintFromEnvironment, pinnedAuthority, pinnedFingerprint } from "./control-plane-authority.js";
 import { ControlPlane, discover, type ControlPlaneCredential, type DiscoveredHost } from "./control-plane-client.js";
-import { oauthAuthorization, storedOAuthCredential } from "./control-plane-oauth.js";
+import { cliOAuthAuthorization, storedOAuthCredential } from "./control-plane-oauth.js";
 import { openRequest, readBody, WireUnreachable } from "./control-plane-wire.js";
 import { DeployCredentialsFile } from "./deploy-credentials-file.js";
 import { DeployError } from "./deploy-error.js";
@@ -85,16 +85,29 @@ export async function connectControlPlane(address: string, access: DeployAccess,
     if (exchanged !== undefined) return new ControlPlane(host, bearerCredential(exchanged, `the token ${DEPLOY_ID_TOKEN_ENV} was exchanged for`, true));
   }
   if (stored !== undefined) return new ControlPlane(host, bearerCredential(stored, "the sign-in kept on this machine", false));
-  for (const entry of host.discovery.authorization) {
-    const oauth = oauthAuthorization(entry);
-    if (!oauth) continue;
-    const credential = await storedOAuthCredential(host, oauth, access, signal ?? new AbortController().signal);
-    if (credential) return new ControlPlane(host, credential);
-  }
+  const credential = await accountCredential(host, access, signal);
+  if (credential) return new ControlPlane(host, credential);
   const withheld = idToken && !audiences.includes(host.address)
     ? ` ${DEPLOY_ID_TOKEN_ENV} is sent only to the address its audience names, ${audiences.length === 0 ? "and it names none" : audiences.join(", ")}.`
     : "";
   throw notSignedIn(host, withheld);
+}
+
+/**
+ * The control plane at `address` as the account signed in there: for a request only a person may
+ * send. `TELO_DEPLOY_TOKEN`, `TELO_DEPLOY_ID_TOKEN` and a kept deploy token are neither read nor sent.
+ */
+export async function connectWithAccount(address: string, ca: string | undefined, access: DeployAccess, signal?: AbortSignal): Promise<ControlPlane> {
+  const host = await discoverWithTrust(normalizeAddress(address), ca, access.env, signal);
+  const credential = await accountCredential(host, access, signal);
+  if (credential) return new ControlPlane(host, credential);
+  throw new DeployError("ERR_DEPLOY_NOT_SIGNED_IN", `Not signed in to ${host.address} with an account. Run \`telo auth login ${host.address}\`.`, { address: host.address });
+}
+
+/** The credential of the account signed in to the host by the CLI's `oauth` entry; `undefined` when none is. */
+async function accountCredential(host: DiscoveredHost, access: DeployAccess, signal: AbortSignal | undefined): Promise<ControlPlaneCredential | undefined> {
+  const oauth = cliOAuthAuthorization(host);
+  return oauth && storedOAuthCredential(host, oauth, access, signal ?? new AbortController().signal);
 }
 
 /**

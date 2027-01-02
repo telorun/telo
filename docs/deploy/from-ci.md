@@ -29,7 +29,10 @@ token carries its control plane's address and the fingerprint of the authority t
 address is verified by, and is sent there and nowhere else — so a pull request that
 edits the marker to name another host cannot collect it. A token is limited to the
 command's project unless `--all-projects`, and to the stages `--allow-stage` names;
-naming a protected stage admits it. It stops working at `--expires` (an RFC 3339 date
+naming a protected stage admits it. A token limited to stages is a viewer in every other
+stage and a `deployer` at most in the project as a whole: it deploys in the stages it
+names, creates and changes apps and uploads what they run, and it creates or changes no
+stage and no project setting. It stops working at `--expires` (an RFC 3339 date
 or instant, or `30d`), after 90 days unused, or when `telo deploy tokens revoke <id>`
 revokes it. `TELO_DEPLOY_TOKEN` may hold several tokens separated by whitespace, each
 for another control plane, as a promotion between two of them needs.
@@ -105,11 +108,30 @@ It deploys with the trust from above (`trusts add github acme/shop --environment
 production --allow-stage production`). The same job deploying to another stage is
 refused (`insufficient_role`).
 
+## Which project a deploy goes to
+
+A pipeline uses the project the marker links or `--project` names, else the only one its
+credential sees. It never chooses among several, and it never invents a project's name:
+where several are seen, or none exists and none is named, `telo deploy` exits 1 with
+`ERR_DEPLOY_PROJECT_REQUIRED` and creates nothing, `--create` or not. A marker that
+sends the stage to a control plane of its own and names no project there needs
+`--project` too.
+
+To have a pipeline create the project, name it:
+
+```sh
+telo deploy ./apps/shop --create --project acme
+```
+
+The project is created with that name and slug. At a terminal the same command without
+these flags asks instead: which project, where there is a choice, and what to name a new
+one.
+
 ## Flags a pipeline uses
 
 - `--create` creates the project, stage and app that are missing without asking; a
-  terminal would ask once. It never creates an app whose source the control plane
-  recorded for another.
+  terminal would ask once. A project is created only under the name `--project` gives.
+  It never creates an app whose source the control plane recorded for another.
 - `--accept-source` creates a new app where the control plane recorded the
   application's path or name for another one — a directory moved or an Application
   renamed. A terminal asks "same app, moved" or "a new app"; a pipeline is refused

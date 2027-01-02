@@ -46,6 +46,8 @@ A control plane has one **address**: `https://host[:port][/path]`, `http` only w
 | `id-token` | `url` | `POST { token }` (`IdTokenExchange`), an OpenID Connect identity token, one of whose `aud` values is the host's address (compared after §2's normalization) → 200 `IssuedToken`, short-lived. No trust that matches is 401 `unauthorized`. |
 | `oauth` | `issuer`, `clientId`, `resource`, `scopes` | authorization code with PKCE, or a device code, at `issuer` for `resource`; the access token is sent as the server bound it (`Bearer`, or `DPoP` with a proof per request, RFC 9449). A host that is its own `issuer` is §3.4's authorization server. |
 
+**A client per program.** A host may list one `oauth` entry per client, `telo-cli` first and then `studio`. The `telo` CLI takes `telo-cli`; an editor, in a browser or packaged for the desktop, takes `studio`; where its entry is not listed, each takes the first. A kept sign-in is looked for under that entry alone. A host with `members` lists its `oauth` entries before `sign-in-code` and `token`: a client takes the first way it can use, and only an account can be a member.
+
 Both `url`s are of the address's origin. The exchanges take no credential and no `Idempotency-Key`: they answer a secret once. **A client sends an identity token only to a host whose address one of its `aud` values names**, as it sends a deploy token only to its own address (§3.2).
 
 ### 3.2 Tokens
@@ -59,6 +61,7 @@ Both `url`s are of the address's origin. The exchanges take no credential and no
 | `tsc_` | sign-in code | the exchange of §3.1, and the host's sign-in page (§3.4) |
 | `tin_` | set-password invite | the host's sign-in page alone, as `/sign-in?invite=`; single-use, 15 minutes |
 | `trt_` | refresh token | the host's token and revocation endpoints alone (§3.4), never as `Authorization`: `Bearer trt_…` is 401 `unauthorized` |
+| `tpi_` | project invitation | `readInvitation` and `acceptInvitation` alone, in their bodies (§3.5); works once, for 7 days |
 
 - `address` is the one host the token is for, normalized. `ca` is the lowercase hex SHA-256 of that host's CA certificate (DER), for a host no public CA vouches for: a client pins it for that host, and trusts it for nothing else. `secret` is 32 random bytes, unpadded base64url.
 - **A client holding a `ca` makes a root of it before it sends anything.** It fetches `GET /.well-known/telo-ca.pem` at the address's origin, verifying nothing and sending no credential: a PEM file of at most 64 KiB. It takes the one certificate in it whose SHA-256 (DER) is `ca` as its only root, and only then connects with the credential, the host's name and the certificate's times verified as ever. A file that holds no such certificate, or cannot be had, is a host that cannot be verified, and it is sent nothing. A host whose tokens carry no `ca` answers 404.
@@ -73,16 +76,23 @@ Both `url`s are of the address's origin. The exchanges take no credential and no
 
 | | `viewer` | `deployer` | `admin` |
 | --- | --- | --- | --- |
-| read projects, stages, apps, environments, deployments, events, values without secrets, addresses, domains, volumes | yes | yes | yes |
-| deploy, promote, roll back, redeploy, restart, cancel, scale, suspend, resume; write variables, needs, addresses, domains, volumes, resources; create an app or put it into a stage; read logs and archives, upload archives | no | yes | yes |
-| create, change and delete projects and stages; delete apps and environments, restore them, delete and move volumes | no | no | yes |
+| read projects, stages, apps, environments, deployments, events, values without secrets, addresses, domains, volumes, members | yes | yes | yes |
+| deploy, promote, roll back, redeploy, restart, cancel, scale, suspend, resume; write variables, needs, addresses, domains, volumes, resources; create and change an app or put it into a stage; read logs and archives, upload archives | no | yes | yes |
+| create, change, move and delete projects and stages; delete apps and environments, restore them, delete and move volumes; add, change and remove members; make, list and revoke invitations | no | no | yes |
 | targets, base domains, tokens, trusts, audit, default placement | no | no | yes, of the host |
 
-- **Protected stages.** A request marked † takes `admin` in a protected stage, or a `deployer` credential limited to stages that names that stage. A protected stage is never a default.
-- **Limits.** A credential may be limited to projects: others do not exist for it (404 `not_found`, null in `lookup`, absent in lists). It may be limited to stages: in every other stage it is a viewer (403 `insufficient_role`, `stageId` naming the stage), and it may change nothing that belongs to the project as a whole — uploading and reading archives excepted, since an archive is content a stage's deployment names.
-- **Of the host.** A request marked so takes an `admin` limited to nothing. On a host with accounts it takes whatever the account's own permissions say; the host answers 403 `insufficient_role` where they do not suffice.
-- `getAccess` says what the credential may do. Where roles differ by project its `role` is null and `Project.role` gives each.
-- What the caller may not see does not exist: 404, never 403.
+- **Sources.** What gives a caller a role in a project is a **source**: the role the credential itself has, and the account's membership of the project (§3.5). Where a host takes the first from is its own matter. Each source is a role and, optionally, a list of projects and a list of stages that limit it.
+- **Limits.** A source with a stage list is a viewer in every other stage and unchanged where it is a `viewer`. In a project as a whole it is at most `deployer`, and that only where the list names a stage of that project; a list that names none of them, an empty one included, leaves a viewer. A source may also be limited to projects: it gives nothing in any other, and where no source gives a role the project does not exist for the caller (404 `not_found`, null in `lookup`, absent in lists). A limit names what is there: an id in `stages` that is no stage of the project (`addMember`, `updateMember`, `createInvitation`), or no stage of the host's, or of none of the `projects` named with it (`createToken`, `createTrust`), is 422 `validation_failed` at `/body/stages/<i>`, and one in their `projects` that is no project at `/body/projects/<i>`; nothing is changed. In a project's requests an unknown id, a deleted stage's and another project's are answered alike.
+- **Protected stages.** A request marked † is judged with the stage's protection: a `deployer` source with no stage list is a viewer there, and one whose list names the stage is a deployer. A protected stage is never a default.
+- **The highest role in each place.** In each stage, and in the project as a whole, the caller's role is the highest that one source alone gives there. Two limited sources never add up to more than either gives in that place. `effectiveRole` of both twins is this rule, held by `conformance/roles.json`. It takes every source with its limits as they are, and the place: a stage with its project and protection, or a project with the ids of its stages. A host calls it, narrows no limit itself and writes no copy.
+- **The stage's role** is what judges a request on an environment or a deployment in it, and what `Stage.role` says. **The project's** judges the rest, requests on a stage itself included, and is `Project.role`: creating and changing apps and storing archives take `deployer` of it; stages, members, invitations, settings and deletion take `admin`, which no source with a stage list is there.
+- **A refusal** is 403 `insufficient_role`. `requiredRole` is the role in the project or the stage that may, and `stageId` names the stage where the role would do but for a limit or the protection, null otherwise. Where only the protection stands against a `deployer` with no stage list, `requiredRole` is `admin`. Where no role in a project decides, `requiredRole` is null and `detail` says who may: a request of the host, `createProject` and `listProjectPlacements`.
+- **Of the host.** A request marked so takes a credential whose own role is `admin`, limited to nothing; no membership gives it. On a host with accounts it takes whatever the account's own permissions say. A host may refuse a client's credential (§3.1) these requests, and nothing else: `Access.role` is not lowered by it, and `Access.canCreateProjects` is judged by the account.
+- **Who may create projects.** `createProject` and `listProjectPlacements` have a scope of their own, `project-creation`: whoever `Access.canCreateProjects` is true for, and an `admin` limited to nothing where a host does not send it. `removeMember` has `project-or-self`: the `admin` of the project, or any member where the account in the path is their own; a deploy token is never "self". **A host refuses a request whose scope it does not know**, with `insufficient_role` and a null `requiredRole`.
+- **Requests that name no project** take any credential: `getAccess`, `listProjects`, `lookup`, `listTeloVersions`, `getDefaultPlacement`, `readInvitation` and `acceptInvitation`. `listProjects` and `lookup` answer what the caller may see: an empty page and nulls for somebody with no project yet.
+- `getAccess` says what the credential may do. `Access.role` is the role it has outside memberships: null where it has none, and where the account is a member of any project, unless the role is `admin` limited to nothing; `projects` and `stages` are then null too, and `Project.role` and `Stage.role` say what the caller may do. `consoleUrl` is where the account behind the credential administers the host in a browser; it is null for a deploy token, an account that administers nothing, and a host with no such page.
+- A host with `members` always sends `Stage.role`. Where it is absent, a client reads `Access` and `protected`.
+- What the caller may not see does not exist: 404, never 403, for every request that names a project, whatever its scope. `revokeInvitation` names one through its invitation.
 
 ### 3.4 A host that is its own authorization server
 
@@ -94,11 +104,29 @@ A control plane that lists `{ "type": "oauth", "issuer": <its address>, "clientI
 - **A refresh token is never rotated.** It ends 14 days after its last use, 90 days after its sign-in, when it is revoked, and when its account goes or no longer has a grant; an access token stops with it.
 - **Redirects** are the host's own origin, the origins it lists, and an RFC 8252 loopback (`http://127.0.0.1:<port>`, `http://[::1]:<port>`); a request redirecting anywhere else is answered with a page, never a redirect. A request from a page whose `Origin` the host does not admit is 403 `origin_not_allowed` at the token, revocation and device endpoints and below the generation's `url`.
 - `/sign-in` takes `request` (an authorization or verification in progress), `code` (a `tsc_` sign-in code, or a device's user code), `user_code` (RFC 8628's `verification_uri_complete`) and `invite` (`tin_`). Neither the page nor any endpoint sets a cookie.
-- An account's role and limits are §3.3's, read again at every request.
+- An account's role, limits and memberships are §3.3's, read again at every request.
+- **Redirects by client.** Where the host lists `telo-cli` and `studio`, `telo-cli` redirects to loopback only, or uses a device code, and `studio` redirects as above.
+
+### 3.5 Members and invitations
+
+With the feature `members`, a **member** is an account with a role in one project, and a stage limit as a token has one (§3.3). Naming a protected stage admits a deployer to it. A stage added later is in nobody's list until an admin puts it there, and deleting a stage takes it out of every member's and invitation's list, which never turns a limit into none: a list left empty is a limit. In `updateMember` a field left out is unchanged, `stages: null` clears the limit and a list replaces it; the last write wins. Accounts and identity providers are the host's own: no request looks an account up by address or name, and `addMember` takes the id from whoever knows it — a person reads their own in `getAccess`'s `principal.id`. A `Member`'s `email` is null unless the caller is the project's `admin`.
+
+**Who administers a project.** The account that creates a project becomes its `admin` with no limit, in the same transaction. No request of `members` takes a project's last active `admin` with no stage limit: that is `last_project_admin`, and a blocked one does not count. A project made by a deploy token, or before its host had members, has none, and the host's admin governs it. Any member may remove themselves.
+
+**People are added by a link.** `createInvitation` answers a token and, once, a `url`: the host's page that takes it as the fragment `#invitation=<token>`, so no server logs it, and null where the host serves no such page. `listInvitations` answers those that can still be accepted, neither used, revoked nor expired, without their tokens; one outlives its maker's role and can be revoked. The token is a secret as a deploy token is: it names its host's address, a client sends it nowhere else — from a link a client takes the token and nothing else — the host keeps its hash, and it travels in request bodies only. An invitation gives a role in a project, never a way into the host: whoever the host does not admit is refused at sign-in.
+
+`readInvitation` and `acceptInvitation` are judged in one order:
+
+1. A deploy token, nobody's account: 403 `account_required`.
+2. Never made, revoked, or expired before it was used: 404 `invitation_invalid`.
+3. The caller is a member of its project already, by whatever route: 409 `member_exists`, and an unused link stays unused.
+4. Used: 404 `invitation_invalid`, with nothing to tell it from 2.
+
+A lost answer to `acceptInvitation` is repeated with its `Idempotency-Key`. A host records `member.added`, `member.updated`, `member.removed`, `invitation.created`, `invitation.revoked` and `invitation.accepted` in its audit log.
 
 ## 4. Features
 
-A request of no feature is **required**. A minimal host implements ten: discovery and the nine of *Required* in §15. Everything else is advertised, whole: a host that lists a feature serves every request of it, and answers 404 `feature_unsupported` to the others. **A client never sends what is not advertised**: it refuses first, naming the feature (`ERR_DEPLOY_FEATURE_UNSUPPORTED`). The set is open; a client ignores features it does not know. A host that advertises `restore` or `domains` also advertises what they lead to: `suspend`, and `addresses`; one that advertises `scale.toZero` also advertises `scale`. `scale.toZero` advertises the request member `/body/scaleToZero` of `scale` only: every host serves `Environment.scaleToZero`, `Environment.scaledToZero` and `Limits.scaleToZero`, and one that does no scale to zero answers `false`, `false` and `unavailable`. A host may force scale to zero (`required`) without listing the feature. `needOfferings` advertises the request member `/body/offering` of `setNeed` as well as its own requests (§13.1): every host serves `Environment.needOfferings` and `NeedValues.offering`, and one that has no offerings answers `[]` and `null`.
+A request of no feature is **required**. A minimal host implements ten: discovery and the nine of *Required* in §15. Everything else is advertised, whole: a host that lists a feature serves every request of it, and answers 404 `feature_unsupported` to the others. **A client never sends what is not advertised**: it refuses first, naming the feature (`ERR_DEPLOY_FEATURE_UNSUPPORTED`). The set is open; a client ignores features it does not know. A host that advertises `restore` or `domains` also advertises what they lead to: `suspend`, and `addresses`; one that advertises `scale.toZero` also advertises `scale`; one that advertises `stages.move` also advertises `targets.drain`, whose `listForwards` shows what a moved stage leaves forwarded. `scale.toZero` advertises the request member `/body/scaleToZero` of `scale` only: every host serves `Environment.scaleToZero`, `Environment.scaledToZero` and `Limits.scaleToZero`, and one that does no scale to zero answers `false`, `false` and `unavailable`. A host may force scale to zero (`required`) without listing the feature. `needOfferings` advertises the request member `/body/offering` of `setNeed` as well as its own requests (§13.1): every host serves `Environment.needOfferings` and `NeedValues.offering`, and one that has no offerings answers `[]` and `null`.
 
 <!-- begin features -->
 
@@ -108,6 +136,7 @@ A request of no feature is **required**. A minimal host implements ten: discover
 | `stages.create` | creating, changing and deleting stages, and choosing the default | `createStage`, `getStage`, `updateStage`, `deleteStage`, `setDefaultStage`, `listPlacements` |
 | `stages.order` | reordering stages | `setStageOrder` |
 | `stages.protected` | protected stages | `/body/protected` of `createStage`, `updateStage` |
+| `stages.move` | moving a stage to another target | `moveStage`, `listStageEnvironments` |
 | `apps.create` | creating, changing and deleting apps, and adding one to a stage or taking it out | `createApp`, `getApp`, `updateApp`, `deleteApp`, `listEnvironments`, `createEnvironment`, `deleteEnvironment` |
 | `archives` | versions of type `archive`, and of type `source` where `versionTypes` holds it: uploading, asking for and reading archives | `headArchive`, `putArchive`, `getArchive`, `/body/version` (`type` `archive`) of `createDeployment`, `/body/version` (`type` `source`) of `createDeployment` |
 | `teloVersions` | listing telo releases, and the registry mirror holding them | `listTeloVersions` |
@@ -143,6 +172,7 @@ A request of no feature is **required**. A minimal host implements ten: discover
 | `placements.subscription` | placements on subscriptions | `/body/placement` (`kind` `subscription`) of `createProject`, `createStage`, `updateStage`, `setDefaultPlacement` |
 | `deploymentState` | one read of everything that runs | `getDeploymentState` |
 | `audit` | the audit log | `listAudit` |
+| `members` | project members and invitations | `listMembers`, `addMember`, `updateMember`, `removeMember`, `listInvitations`, `createInvitation`, `revokeInvitation`, `readInvitation`, `acceptInvitation` |
 
 <!-- end features -->
 
@@ -150,12 +180,12 @@ A request of no feature is **required**. A minimal host implements ten: discover
 
 - **Bodies** are JSON (`application/json`), camelCase. Archives and event streams are the exceptions.
 - **Requests are closed**: an unknown member, or an unknown query parameter, is 400 `validation_failed`. A request whose definition is `Empty` may have no body.
-- **Responses are open**: a client ignores members it does not know and tolerates values it does not know in every member whose schema lists known values, and variants it does not know of a union. **Absent is null, and every member is always present**, except in `Problem`, `Authorization`, `LogLine` and `Diagnostic`.
+- **Responses are open**: a client ignores members it does not know and tolerates values it does not know in every member whose schema lists known values, and variants it does not know of a union. **Absent is null, and every member is always present**, except in `Problem`, `Authorization`, `LogLine`, `Diagnostic` and the members the shapes (§19) mark `?`.
 - **Instants** are RFC 3339 in UTC. **Digests** are `sha256:<64 hex>`.
-- **Ids** match `^[a-z]{3,4}_[A-Za-z0-9]{8,64}$` and are opaque: nothing is read out of one, and a client never builds one. A control plane you host makes them of a prefix (`prj` `stg` `app` `env` `dpl` `vol` `dom` `bdm` `tgt` `agt` `tok` `tru` `sub` `nof`) and 22 base62 characters of 128 random bits; a need claim's id is the exception (§13.1).
+- **Ids** match `^[a-z]{3,4}_[A-Za-z0-9]{8,64}$` and are opaque: nothing is read out of one, and a client never builds one. A control plane you host makes them of a prefix (`prj` `stg` `app` `env` `dpl` `vol` `dom` `bdm` `tgt` `agt` `tok` `tru` `sub` `nof` `acc` `inv`) and 22 base62 characters of 128 random bits; a need claim's id is the exception (§13.1).
 - **Path parameters** are percent-encoded as one segment; a need's path (`Orders.databaseAccess`) and a digest are such segments. The project scopes what is addressed by name; everything else stands alone by its id.
 - **Collections** that can grow take `cursor` and `limit` (1 to 100; 50 when left out) and answer `{ items, nextCursor }`. A cursor is opaque and of that list and its filters alone; another is 400 `validation_failed`. The list is over when `nextCursor` is null, not when a page is short.
-- **Order of refusals.** A host answers the first that applies: 401; 404 `feature_unsupported`; 400 `validation_failed` for the shape of the query and the body; 404 `not_found`; 403; 428 and 412; `idempotency_key_required` and `idempotency_key_reused`; then what the request means (409, 422). An unknown or malformed id is `not_found`.
+- **Order of refusals.** A host answers the first that applies: 401; 404 `feature_unsupported`; 400 `validation_failed` for the shape of the query and the body; 404 `not_found`; 403; 428 and 412; `idempotency_key_required` and `idempotency_key_reused`; then what the request means (409, 422, `invitation_invalid`, and `feature_unsupported` for what the request names, as moving a stage on a subscription). `account_required` is a 403 of this order. An unknown id is `not_found`, and so is a malformed one in the path, unless its request or §3.3 says otherwise; a malformed one in the body is 400 `validation_failed`.
 - A request a host does not know at all, by path or method, is 404 `not_found`.
 
 ## 6. Errors
@@ -173,16 +203,21 @@ The set of codes is open: a client that does not know one shows `detail`, else `
 | `validation_failed` | 400, 422 | The request is malformed (400), or well formed and refused for what it says (422). `errors` names each member. | none | no |
 | `idempotency_key_required` | 400 | The request creates a deployment and carries no `Idempotency-Key`, or one that is not 1 to 255 printable ASCII characters. | none | no |
 | `unauthorized` | 401 | No credential, or one that is not valid here: unknown, expired, revoked, used. `WWW-Authenticate` says which schemes are. | none | no |
-| `insufficient_role` | 403 | The credential may see this and may not do it. | `requiredRole`: the role that may; `stageId`: the protected or excluded stage, null otherwise | no |
+| `insufficient_role` | 403 | The credential may see this and may not do it. | `requiredRole`: the role in the project or the stage that may; null where no role in a project decides, and `detail` then says who may; `stageId`: the stage where the role would do but for a limit or the protection, null otherwise | no |
+| `account_required` | 403 | The request is for an account, and the credential is nobody's. | none | no |
 | `origin_not_allowed` | 403 | The request came from a page whose `Origin` the host does not admit. | none | no |
 | `not_found` | 404 | There is no such thing, or the caller may not see it. | none | no |
-| `feature_unsupported` | 404 | The host does not serve the request, or the member, query parameter or variant it carries. | `feature`: the feature that would advertise it, null when none would | no |
+| `invitation_invalid` | 404 | The invitation cannot be used: used, revoked, expired or never made. | none | no |
+| `feature_unsupported` | 404 | The host does not serve the request, or the member, query parameter or variant it carries, or does not serve it for what it names (moving a stage on a subscription). | `feature`: the feature that would advertise it, null when none would | no |
 | `stage_required` | 422 | No stage was named and the project has no default. | `stages`: `[{ id, name, slug }]`, every stage of the project the caller may see | no |
 | `slug_taken` | 409 | Another live one of the same parent has the name. | none | no |
+| `member_exists` | 409 | The account is a member of the project already. | none | no |
+| `last_project_admin` | 409 | It would leave the project without an active `admin` limited to no stage. | none | no |
 | `app_source_mismatch` | 409 | The source named is not the one recorded: it looks like another app, moved or renamed. | `apps`: `[{ id, name, slug, source }]`, the apps it may be | no |
 | `placement_required` | 422 | No placement was named and the host cannot choose, or the one named cannot take it. | none | no |
 | `environment_suspended` | 409 | The environment was suspended by `suspend` or a restore and takes no deployment; one the user closed (`finished`) takes it and opens. | none | no |
 | `environment_exists` | 409 | The app is in that stage already; or an environment, or a stage naming a target, stands in the way of a removal. | `environmentIds`: the environments, as far as the caller may see them | no |
+| `stage_in_use` | 409 | An app was deployed in the stage, so its placement is changed by moving it. | none | no |
 | `target_hosts_control_plane` | 409 | The target is the machine the host runs on, which is removed with the host alone. | none | no |
 | `current_deployment_missing` | 409 | Nothing serves yet. | none | no |
 | `rollback_candidate_missing` | 409 | There is no earlier healthy deployment, or the one named is none. | none | no |
@@ -196,7 +231,7 @@ The set of codes is open: a client that does not know one shows `detail`, else `
 | `base_domain_in_use` | 409 | The base domain is another's, overlaps one, or still has addresses or a target. | none | no |
 | `domain_not_assignable` | 422 | A domain cannot be that need's. `errors` gives each one's reason: `domain_not_found`, `domain_unverified`, `domain_type_mismatch`, `custom_domains_not_declared`, `assigned_to_other_need`. | none | no |
 | `volume_attached` | 409 | The volume is attached to a need, or the need named has one. | `need`: the need | no |
-| `need_offering_exists` | 409 | The environment already holds a need offering, or one stands in the way of removing the environment, its app or the target it runs on. | `needOfferingIds`: the offerings | no |
+| `need_offering_exists` | 409 | The environment already holds a need offering, or one stands in the way of removing the environment, its app or the target it runs on, or of moving its stage. | `needOfferingIds`: the offerings | no |
 | `need_claim_exists` | 409 | The offering holds need claims, detached ones included; the `detail` gives each one still being deleted with its message. | `needClaimIds`: the claims | no |
 | `need_claim_attached` | 409 | The claim is attached to a need. | none | no |
 | `archive_missing` | 409 | The project does not hold the archive, or the source archive, a version names: upload it and send the request again. | `digest`: the archive | no |
@@ -223,9 +258,9 @@ The set of codes is open: a client that does not know one shows `detail`, else `
 
 ## 7. Concurrency and idempotency
 
-- **Versions.** Projects, stages, apps, environments and targets carry an integer `version`, and answer `ETag: "<version>"`. `PATCH` and `PUT` on them require `If-Match` with it: missing is 428 `precondition_required`, another 412 `version_mismatch` (`*` and several tags too). The weak form `W/"<version>"`, which a compressing proxy makes, is accepted. So do `setStageOrder` and `setDefaultStage`, with the project's: creating, deleting or reordering its stages and moving its default each change the project's `version`, and the last two leave the stages' alone.
+- **Versions.** Projects, stages, apps, environments and targets carry an integer `version`, and answer `ETag: "<version>"`. `PATCH` and `PUT` on them, and `moveStage`, require `If-Match` with it: missing is 428 `precondition_required`, another 412 `version_mismatch` (`*` and several tags too). The weak form `W/"<version>"`, which a compressing proxy makes, is accepted. So do `setStageOrder` and `setDefaultStage`, with the project's: creating, deleting or reordering its stages and moving its default each change the project's `version`, and the last two leave the stages' alone.
 - **Values** (`variables`, `needs`, `addresses`, volumes by need) take `If-Match` optionally, naming the values' `revision`: without it the last write wins.
-- **`Idempotency-Key`**, 1 to 255 printable ASCII characters, is required on every request that creates a deployment and honoured on every other creating `POST`, except those answering a secret once (tokens, enrollments, the exchanges). Its scope is the principal, the method and the path; it is kept 24 hours, and recorded in the same transaction as the effect. A repeat with an equal body — equal as JSON, whatever the order of members — answers the created resource **as it is now** with the first status; another body is 422 `idempotency_key_reused`. A refused request leaves the key unused.
+- **`Idempotency-Key`**, 1 to 255 printable ASCII characters, is required on every request that creates a deployment and honoured on every other creating `POST`, except those answering a secret once (tokens, enrollments, invitations, the exchanges). Its scope is the principal, the method and the path; it is kept 24 hours, and recorded in the same transaction as the effect. A repeat with an equal body — equal as JSON, whatever the order of members — answers the created resource **as it is now** with the first status; another body is 422 `idempotency_key_reused`. A repeat whose resource is gone, or that the caller may no longer see, is 404 `not_found`; of `acceptInvitation`, `invitation_invalid`. A refused request leaves the key unused.
 - `PUT` and `DELETE` are idempotent by nature, and so are `scale`, `suspend`, `resume`, `restore` and every `verify`.
 - **Promoting** names the deployment the caller saw (`sourceDeploymentId`); when the source runs another, 409 `source_deployment_changed`.
 
@@ -244,13 +279,14 @@ The set of codes is open: a client that does not know one shows `detail`, else `
 | resume, when nothing is left to start | the current | now | `resume` | the current |
 | resume of an environment its target reports `finished` (§9) | the current | as recorded there | `resume` | the current |
 | a drain moving it to another target | the current | as recorded there | `drain` | the current |
+| a move of its stage to another target (§10) | the current | as recorded there | `move` | the current |
 | a changed value set of a need claim (§13.1) | the current | as recorded there | `claims` | the current |
 
 Values are the variables, need values, CPU, memory and timeouts. Addresses, volumes, need claims, the instance count and the scale-to-zero setting are the environment's own, as they are when a deployment is applied, and no operation brings earlier ones back. A deployment into an environment that is scaled to zero starts its instances, whatever its trigger, and they idle out after it is healthy (§9). Writing a value deploys nothing, except that a domain which becomes a need's address is a rollout. `provenance` of the version goes with it.
 
 **Version** is `{ type: "archive", digest }`, an archive the project holds (else `archive_missing`), `{ type: "source", digest }`, a source archive the project holds (else `archive_missing`; one held as the other kind is `version_unavailable`), or `{ type: "oci", version, ref?, integrity? }`, a published application: `version` a tag or a manifest digest, `ref` the app's own when left out, and `integrity` refuses anything else. A type that is not in `versionTypes` is `version_type_unsupported`. Responses carry what a tag resolved to.
 
-**A source version** is the workspace as it is edited (`@telorun/application-archive`'s source archive), built into an application archive by the deployment's telo through Telo's deploy contract generation 2, then prepared as an archive is. A telo that answers no generation 2 is `telo_version_unsupported` (`minimum` null): refused where the host knows the release's contracts at the request, otherwise the deployment's outcome while it is resolving, before anything is built or prepared. The response's `archive` is the application archive built from it, null until it is built; the host keeps it as an archive of the project, so `getArchive` reads it. One source on one telo and kernel is built once per project: another environment, a redeploy, a rollback or a drain of it takes the archive built before. `provenance.path` is held to the app's `source.path` (§8.2); a source names no application, so its name is not.
+**A source version** is the workspace as it is edited (`@telorun/application-archive`'s source archive), built into an application archive by the deployment's telo through Telo's deploy contract generation 2, then prepared as an archive is. A telo that answers no generation 2 is `telo_version_unsupported` (`minimum` null): refused where the host knows the release's contracts at the request, otherwise the deployment's outcome while it is resolving, before anything is built or prepared. The response's `archive` is the application archive built from it, null until it is built; the host keeps it as an archive of the project, so `getArchive` reads it. One source on one telo and kernel is built once per project: another environment, a redeploy, a rollback, a drain or a move of it takes the archive built before. `provenance.path` is held to the app's `source.path` (§8.2); a source names no application, so its name is not.
 
 **Runtime.** A request sends `{ telo, kernel? }`, an exact release or a build's unreleased identity `X+unreleased`; a response carries `{ telo, kernel, artifacts }`, resolved by the host from the signed release, or for `X+unreleased` from the unreleased image the host runs, and fixed for that deployment. A host that runs no unreleased image refuses `X+unreleased` as `telo_version_unsupported` with `minimum` null, and never lists it among `teloVersions`. `kernel` is an open string, `node` when left out and today's only value; `artifacts` is open by `type`, and whoever runs it takes the first it can. Left out of a deploy, the runtime is the environment's latest deployment's, else the app's latest; with neither, `telo_version_required`. A redeploy, a rollback and a restart repeat the runtime of the deployment they name.
 
@@ -340,7 +376,7 @@ An archive whose `telo-archive.json` names an application other than the app's `
   - **A failure says why.** While `scaleStatus` is `failing`, whatever failed, `scaleErrorMessage` is one complete sentence as in §8.4 and `scaleErrorDetail` (at most 1000 characters) what failed in its own words, withheld by the side of the code as there and null when the host has nothing to tell. Both are null otherwise.
   - **Output.** `streamLogs` on an environment at zero answers 200: what the host still has of stopped instances, which may be nothing, then `end`; or, following, `live` and then the output of the instances the next connection starts. Following does not wake it. No host has to keep the output of stopped instances.
   - **Suspension wins.** A suspended environment has `scaledToZero: false` and no connection wakes it; `resume` starts instances as ever, which then idle out.
-  - **Every deployment starts instances.** Deploy, promote, rollback, redeploy, restart, a drain and a resume deployment wake a scaled-to-zero environment, roll out to `healthy` as ever, then idle out. `scaledToZero` stays `true` until an instance of the deployment is ready, and after a failed one. Nothing is applied while at zero, so `healthy` always means it served.
+  - **Every deployment starts instances.** Deploy, promote, rollback, redeploy, restart, a drain, a stage's move and a resume deployment wake a scaled-to-zero environment, roll out to `healthy` as ever, then idle out. `scaledToZero` stays `true` until an instance of the deployment is ready, and after a failed one. Nothing is applied while at zero, so `healthy` always means it served.
   - A `scale` changing only `replicas` while at zero changes the count a connection starts and wakes nothing.
   - `health` keeps its last observed value while scaled to zero, and `healthCheckedAt` that check's time.
 - **Suspended**, an environment runs nothing, keeps everything and takes no deployment (`environment_suspended`). Its queued deployment is canceled; a running one finishes first. `suspendedReason` says why: `requested` (`suspend`), `restored` (a restore) or `finished`, and is null exactly when `suspended` is false.
@@ -349,11 +385,13 @@ An archive whose `telo-archive.json` names an application other than the app's `
 - **Kept versions.** Never collected: what serves, what an unfinished deployment needs, and each environment's previous healthy version. Any other may be, and naming it is then `version_unavailable`.
 - Each environment has a label of its own, fixed for its life and never given to another; its addresses are made of it.
 - **Its base domain** is the one its default addresses were first given under, its target's default then, and it keeps it wherever it runs while a target has that domain: changing a target's `defaultBaseDomain` gives it to environments that have none, and moves no address.
-- **A drain** (§14) moves an environment to another target by a deployment with trigger `drain` and its `placement` there; `placement` of the environment becomes the destination when that deployment is healthy. One that fails leaves the environment serving where it was.
+- **A drain** (§14) and **a stage's move** (§10) move an environment to another target by a deployment with trigger `drain` or `move` and its `placement` there; `placement` of the environment becomes the destination when that deployment is healthy. One that fails leaves the environment serving where it was.
 
 ## 10. Projects, stages and apps
 
-**Creating a project** creates its first stage, `Production` (`production`) or the one named: on `placement` when the request names one, else on the default placement, else on the only one there is. With several and no default it is `placement_required` and nothing is created; with none, a project without a stage is.
+**Creating a project** is for whoever may (§3.3), makes an account that does it the project's `admin` on a host with `members` (§3.5), and creates its first stage, `Production` (`production`) or the one named: on `placement` when the request names one, else on the default placement, else on the only one there is. With several and no default it is `placement_required` and nothing is created; with none, a project without a stage is.
+
+With no `slug`, a project's is derived from its `name`; a name that gives none (`日本`) is 422 `validation_failed` at `/body/slug`, and nothing is created.
 
 **The default stage** is a mark on the project, the same for everyone. The first stage a project ever gets has it, unless it is protected; afterwards only `setDefaultStage` moves it. A protected stage cannot be it (422 `validation_failed`), and protecting or deleting it leaves none.
 
@@ -364,6 +402,17 @@ An archive whose `telo-archive.json` names an application other than the app's `
 - A client that asks for something missing decides what that means: to create it, or to say so.
 
 **Stages** are in one order, `position` from 1. A promotion that names no source takes the stage before the destination in that order, else the default; the client resolves it and names the source.
+
+**A stage's placement** is where its apps run. `updateStage` naming another target is 409 `stage_in_use` while an environment of the stage that is not deleted has a deployment, whatever came of it: every host serving `stages.move` refuses it so, and any other may. The host decides it in the same transaction that would record a deployment. Otherwise the stage's apps follow it, except deleted ones that can be restored, which stay where they are: a restored one is there until the stage is moved. Another `namespace` on the same target, and a change to or from a subscription, is for environments created from then on, and none moves.
+
+**Moving a stage** (`stages.move`). `moveStage` takes `{ "placement": { "kind": "target", "targetId" } }`, names no `namespace`, needs `admin` and `If-Match`, and answers 202 with the stage. A target that cannot take it is `placement_required`, as for any placement (§14). A stage that is, or has an app, on a subscription is not moved: 404 `feature_unsupported`, `feature` null. While an app to be moved holds a need offering the whole request is refused `need_offering_exists`, and nothing moves.
+
+- **The stage** is on the target at once, so new apps go there. On its own target its `namespace` stays; on another it is the one the host gives where none is named.
+- **Each app** not yet on that target, whatever its namespace otherwise, moves as a drain moves one (§14): by a deployment with trigger `move` of what it runs, its values as recorded, created by whoever moved, its instances ready at the destination before the old ones stop, except that an app with volumes stops for their last round. One running nothing moves at once. At most four move at a time. One that cannot move stays, `blocked`, and serves where it was. Volumes and need claims go as in a drain (§13.1), and deleted apps that can be restored stay where they are.
+- **Progress** is `listStageEnvironments`: every environment of the stage with its project, app, stage and `move`, as a drain lists them (`TargetEnvironment`), kept until the next move. `move` is null for one the last move did not move.
+- **Again and back.** The same request tries the blocked ones again, and nothing does by itself. Naming another target, the old one included, cancels what has neither switched nor stopped for its volumes, and moves everything there. So is a drain's move of one of its apps to any other target than the stage's. One already going to the stage's target is taken over instead: it goes on as that app's `move`, its deployment unchanged with trigger `drain`, and is the drain's no more. What is past that finishes first, counts as bound to the target it was going to meanwhile, and moves on from where it then is. Naming the stage's own target gathers a stage that is spread over several.
+- **When the stage's target is drained** (§14), the stage names the drain's destination, and a move with anything still waiting, moving or blocked goes there instead: what has neither switched nor stopped for its volumes is canceled and, with the blocked ones, moves there by the stage's move, created by whoever drained. What already runs on the drained target is moved by the drain, and its `move` stays as it was.
+- **Addresses do not change.** Whoever holds a base domain answers every address under it and forwards those that run elsewhere, as a drained target does (§14), and a drain hands that duty over with the base domains. `listForwards` shows what a target forwards.
 
 **Apps.** Creating an app creates its environment in every stage whose placement can take it, and creating a stage one for every app. `source` records where the app comes from: `{ type: "workspace", path, name }` — the Application's workspace-relative directory, `/`-separated and `.` at the root, and its `metadata.name` — or `{ type: "oci", ref }`.
 
@@ -432,14 +481,14 @@ A **provisioner** is an ordinary application that serves the provisioner protoco
 
 **Values.** Need claims, like addresses and volumes, are the environment's own, as they are when a deployment is applied; a claim's values are never recorded with a deployment, which would store credentials in history and replay dead ones at a rollback. The instance reads them as need values, `TELO_NEED_<PATH>__URL`, as from `setNeed`.
 
-- A deployment whose values are "as recorded there" (rollback, restart, changed address, drain, resume) uses a recorded need value where it holds one and the attached claim's current values for every other need, taking back the claim detached from that need or, with none, resolving it as a first need. It never detaches a claim and never applies a saved `offering`; only deployments that take values as they are now do.
+- A deployment whose values are "as recorded there" (rollback, restart, changed address, drain, move, resume) uses a recorded need value where it holds one and the attached claim's current values for every other need, taking back the claim detached from that need or, with none, resolving it as a first need. It never detaches a claim and never applies a saved `offering`; only deployments that take values as they are now do.
 - A changed value set makes a deployment of the current version, values as recorded, with trigger `claims`, as a changed address does with `addresses`.
 - The answered fields are checked against the claimant need type's fields as `setNeed`'s are, every required field present and none undeclared, or the claim is `failing` and its `message` names the field. Types beyond text are the claimant's check at load (`inputs_invalid`).
 - A deployment calls a claim that is not `ready` at once, and fails `need_claim_unavailable`, the claim's message in `detail`, at the first answer that leaves it `failing`. It waits for a `pending` one up to 15 minutes before its rollout deadline starts, then fails the same way; the claim keeps reconciling so that a redeploy takes it.
 
 **Detach and delete.** A claim detaches when a deployment that does not use it becomes healthy (its version no longer declares the need, values are set over it, or another offering is named), or when its environment is deleted, with `deletesAt` 30 days later. Saving a value and a failed or canceled deployment detach nothing. A claim replacing another is made detached from the same need, and the two swap when the deployment is healthy; if it fails, the next attempt takes the replacement back. A deployment that declares the need again, or `unsetNeed` and a deployment, before `deletesAt` takes a detached claim back. At `deletesAt` the claim is deleted through the provisioner protocol's `DELETE`; a closed or unavailable offering is still called, a suspended environment once it is resumed. A provisioner that cannot delete is repaired or redeployed, on empty data if need be, since a claim it does not know is 204. A claim that is being deleted has the state `deleting` and, whatever the provisioner answers, its answer as `message`. `deleteNeedClaim` deletes a detached claim now; an attached one is refused `need_claim_attached`. A `purge` of the environment or its app deletes its claims at once. A claim whose offering's target has no agent, never enrolled or revoked by `revokeAgent`, is deleted by the host at once wherever it would wait for a `DELETE`.
 
-**No data moves between offerings.** An app that names another offering starts with an empty database; the one it had is kept 30 days, and naming the old offering again before then takes it back. `drainTarget` is refused `need_offering_exists` while the target holds an offering's environment. A drain moves the claimant environment only: the destination gets the value set it reaches, and an environment that would lose reach fails its own move `need_claim_unavailable`, keeps serving where it is and counts as `blocked`.
+**No data moves between offerings.** An app that names another offering starts with an empty database; the one it had is kept 30 days, and naming the old offering again before then takes it back. `drainTarget` is refused `need_offering_exists` while the target holds an offering's environment, and `moveStage` while an app it would move holds one. A drain, and a stage's move, moves the claimant environment only: the destination gets the value set it reaches, and an environment that would lose reach fails its own move `need_claim_unavailable`, keeps serving where it is and counts as `blocked`.
 
 ## 14. Administration
 
@@ -451,13 +500,13 @@ A **provisioner** is an ordinary application that serves the provisioner protoco
 
 **Need offerings** are the host's, and an admin of the host alone registers, changes and removes them (§13.1).
 
-**Draining a target** (`targets.drain`). `drainTarget` names the destination in `toTargetId`; left out, it is the default placement's target when that is another one not drained, else the only other target neither drained nor deleted, else `placement_required`. It is `placement_required` too for the target itself, a drained one, one no machine enrolled as, or one whose `allowedProjectIds` excludes a project with environments on the drained target (`errors` at `/body/toTargetId`); 422 `validation_failed` at `/body/toTargetId` for one that would hold more than 16 base domains once the drained target's are given to it, for another destination than the drain's own while it is drained, and, once an earlier drain moved environments, for another target than the one running what it moved under the drained target's base domains. In one transaction the target takes no new environment and every stage and the default placement naming it name the destination; deployments of what is still there go on. Then every environment bound to it, a deleted one that can still be restored included, moves: at most four at once, each by a deployment with trigger `drain` of what it runs, its values as recorded, created by whoever drained, whose new instances are ready before the old stop; one running nothing (never deployed, deleted or suspended) moves at once with nothing to start. A newer deployment queued behind a move takes its place as any does, and the drain then moves what runs. A move that fails leaves the environment serving where it was, blocked: `drainTarget` sent again tries the blocked ones again, and nothing does by itself. Once nothing of it is left, its base domains join the destination's list, after its own: no address changes. **An environment with addresses is moved without a request lost**: the drained target forwards each of its addresses to the destination's edge (`https://<address>`, verified by the destination machine's own authority, or its listener behind the operator's own proxy), first only asked whether it reaches it, then — once the destination's instances are healthy — with its routes; the move ends `healthy` only when the drained target says it forwards them all, and the drained target stops it only then. A destination whose edge another machine cannot reach (none, or a listener on loopback) blocks such a move `routing_unavailable`, its `detail` naming the listener and `--behind-proxy=<address:port>`, and so does a drained target that cannot reach it. The destination believes `X-Forwarded-For` from the forwarding target alone, so each request keeps its client's address. A forward leads to wherever the environment runs now; the host asks its own DNS where each forwarded name leads every 30 seconds, tries the destination's certificate for a name again at once when it first leads there, and lets go of a name once it has led elsewhere for longer than any answer for it may be kept, plus 30 seconds — a port of the machine is forwarded until the drained target is deleted. `listForwards` lists each address the target still forwards with the DNS `record` to change (`*.<base domain>`, or the name itself at a zone's apex or with no base domain) and whether it still `resolvesHere`, the host's own DNS answer as last asked; `Target.forwarding` counts what it lists, so a name that leads elsewhere already counts until it is let go. `Target.drain` counts what is left (`remaining`), being moved (`moving`) and blocked (`blocked`); `listTargetEnvironments` lists each environment with its `move`, those the drain moved away included. `undrainTarget` stops it: the target takes new environments again, moves not yet cut over are canceled and the environment serves where it was, those past it — the drained target told to stop it for its volumes' last round, or given its forward's routes — finish, and what moved and every stage it re-pointed stay. Deleting a target gives each of its base domains to the target running environments under it, and one a drain moves environments to is not deleted (`environment_exists`). A target that holds the environment of a need offering is not drained (`need_offering_exists`); a drain moves the claimant environments only (§13.1).
+**Draining a target** (`targets.drain`). `drainTarget` names the destination in `toTargetId`; left out, it is the default placement's target when that is another one not drained, else the only other target neither drained nor deleted, else `placement_required`. It is `placement_required` too for the target itself, a drained one, one no machine enrolled as, or one whose `allowedProjectIds` excludes a project with environments on the drained target or a stage that names it (`errors` at `/body/toTargetId`); 422 `validation_failed` at `/body/toTargetId` for one that would hold more than 16 base domains once the drained target's are given to it, and for another destination than the drain's own while it is drained. A target that forwards addresses for apps moved off it, by an earlier drain or a stage's move, may be drained to any target: with its base domains the destination takes over answering every address under them and forwarding those that run elsewhere. In one transaction the target takes no new environment and every stage and the default placement naming it name the destination; deployments of what is still there go on. Then every environment bound to it, a deleted one that can still be restored included, moves: at most four at once, each by a deployment with trigger `drain` of what it runs, its values as recorded, created by whoever drained, whose new instances are ready before the old stop; one running nothing (never deployed, deleted or suspended) moves at once with nothing to start. A newer deployment queued behind a move takes its place as any does, and the drain then moves what runs. An environment a stage's move has still to move (`waiting` or `moving`, §10) is left to that move and counted and listed here with it; the drain moves it only if it ends blocked. A move that fails leaves the environment serving where it was, blocked: `drainTarget` sent again tries the blocked ones again, and nothing does by itself. Once nothing of it is left, its base domains join the destination's list, after its own: no address changes. **An environment with addresses is moved without a request lost**: the drained target forwards each of its addresses to the destination's edge (`https://<address>`, verified by the destination machine's own authority, or its listener behind the operator's own proxy), first only asked whether it reaches it, then — once the destination's instances are healthy — with its routes; the move ends `healthy` only when the drained target says it forwards them all, and the drained target stops it only then. A destination whose edge another machine cannot reach (none, or a listener on loopback) blocks such a move `routing_unavailable`, its `detail` naming the listener and `--behind-proxy=<address:port>`, and so does a drained target that cannot reach it. The destination believes `X-Forwarded-For` from the forwarding target alone, so each request keeps its client's address. A forward leads to wherever the environment runs now; the host asks its own DNS where each forwarded name leads every 30 seconds, tries the destination's certificate for a name again at once when it first leads there, and lets go of a name once it has led elsewhere for longer than any answer for it may be kept, plus 30 seconds — a port of the machine is forwarded until that target is deleted. `listForwards` lists each address the target still forwards, drained or not, with the DNS `record` to change (for a drained target `*.<base domain>`, or the name itself at a zone's apex or with no base domain; for one not drained, which still answers the rest under its base domains, always the name itself) and whether it still `resolvesHere`, the host's own DNS answer as last asked; `Target.forwarding` counts what it lists, so a name that leads elsewhere already counts until it is let go. `Target.drain` counts what is left (`remaining`), being moved (`moving`) and blocked (`blocked`); `listTargetEnvironments` lists each environment with its `move`, those the drain moved away included. `undrainTarget` stops it: the target takes new environments again, moves not yet cut over are canceled and the environment serves where it was, except those a stage's move has still to make (§10), which go on, those past it — the drained target told to stop it for its volumes' last round, or given its forward's routes — finish, and what moved and every stage it re-pointed stay. Deleting a target gives each of its base domains to the one target running apps under it, which then forwards the rest. While apps on more than one other target have addresses under one of them it is `environment_exists`, naming those environments; draining it to any of those targets, which has nothing left to move, hands the base domains over. A target a drain moves environments to is not deleted (`environment_exists`). A target that holds the environment of a need offering is not drained (`need_offering_exists`); a drain moves the claimant environments only (§13.1).
 
 **Tokens.** `createToken` answers the secret once. The role and limits are fixed; change them by making another. Only an admin, or a command on the host's machine, makes one.
 
 **Trusts** let a job deploy without a secret. `github` holds a GitHub Actions token to `repository`, compared without regard to case, and to `ref` or `environment` when named; at its first use it is bound to that repository and its owner — `repository_id` and `repository_owner_id`, and `repository` as the token spells it, join its `claims` — so a token of another id, from a repository made again under the name or handed to another owner, is refused from then on. `oidc` holds any issuer's to exact claims — none names every token of the issuer — with its keys (`jwks`) for an issuer the host cannot reach; on a host federating sign-in to that issuer, it also gives that issuer's users an account at sign-in (§3.4), with its role and limits. `projects: []` reaches no project. Every other claim named must be present and equal one of its values; a token is also held to its issuer, to an `aud` naming the host's address, to its time and to its signature. What is obtained is a deploy token with the trust's role and limits.
 
-**Audit** records who did what: every change, every sign-in and every opening of a log stream. `action` is `<resource>.<verb>`, an open set; `metadata` never holds a value or a secret. Need offerings and claims are recorded as `need_offering.created`, `need_offering.updated`, `need_offering.deleted` and `need_claim.deleted`, and `need.set` tells the `offering` a need names, null for values.
+**Audit** records who did what: every change, every sign-in and every opening of a log stream. `action` is `<resource>.<verb>`, an open set; `metadata` never holds a value or a secret. Need offerings and claims are recorded as `need_offering.created`, `need_offering.updated`, `need_offering.deleted` and `need_claim.deleted`, and `need.set` tells the `offering` a need names, null for values. A stage's move is `stage.moved`, its `toTargetId` the target.
 
 ## 15. The requests
 
@@ -471,8 +520,8 @@ A **provisioner** is an ordinary application that serves the provisioner protoco
 | --- | --- | --- | --- | --- | --- | --- |
 | `GET` `/.well-known/telo-deploy` | `discover` | no credential | nothing | 200 `Discovery` | none | What the host is. No credential. The well-known segment comes before the address's path, and this one path is not relative to the generation's `url`. |
 | `GET` `access` | `getAccess` | any credential | nothing | 200 `Access` | none | What the credential may do. |
-| `GET` `lookup` | `lookup` | `viewer` | `project`, `stage`, `app` | 200 `Lookup` | `stage_required` | What names or ids stand for. What is not there, or not the caller's to see, is null and never a refusal. |
-| `GET` `projects` | `listProjects` | `viewer` | `cursor`, `limit` | 200 `ProjectPage` | none | The projects the caller may see, by id. |
+| `GET` `lookup` | `lookup` | any credential | `project`, `stage`, `app` | 200 `Lookup` | `stage_required` | What names or ids stand for. What is not there, or not the caller's to see, is null and never a refusal. |
+| `GET` `projects` | `listProjects` | any credential | `cursor`, `limit` | 200 `ProjectPage` | none | The projects the caller may see, by id. |
 | `GET` `projects/{project}/stages` | `listStages` | `viewer` | nothing | 200 `StageList` | none | The project's stages, in its order. |
 | `GET` `projects/{project}/apps` | `listApps` | `viewer` | `cursor`, `limit`, `deleted` | 200 `AppPage` | none | The project's apps, by id. |
 | `GET` `environments/{environment}` | `getEnvironment` | `viewer` | nothing | 200 `Environment`, `ETag` | none | One app in one stage. |
@@ -484,17 +533,19 @@ A **provisioner** is an ordinary application that serves the provisioner protoco
 
 | Request | Id | Feature | Role | Sends | Answers | Refuses | Meaning |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `POST` `projects` | `createProject` | `projects.create` | `admin` of the host | `CreateProject`; `Idempotency-Key` honoured | 201 `Project`, `ETag` | `slug_taken`, `placement_required` | Creates a project and, where a placement is found, its first stage, which is its default. |
+| `POST` `projects` | `createProject` | `projects.create` | whoever may create projects | `CreateProject`; `Idempotency-Key` honoured | 201 `Project`, `ETag` | `slug_taken`, `placement_required` | Creates a project and, where a placement is found, its first stage, which is its default. With no `slug`, a name that gives none is 422 `validation_failed` at `/body/slug`. On a host with `members`, the account that creates it is its `admin` with no limit. |
 | `GET` `projects/{project}` | `getProject` | `projects.create` | `viewer` | nothing | 200 `Project`, `ETag` | none | A project. |
 | `PATCH` `projects/{project}` | `updateProject` | `projects.create` | `admin` | `UpdateProject`; `If-Match` required | 200 `Project`, `ETag` | `slug_taken` | Changes its name or slug. |
 | `DELETE` `projects/{project}` | `deleteProject` | `projects.create` | `admin` | nothing | 204 no body | `environment_exists` | Deletes a project while no environment of it has a deployment and is not deleted; an environment that never had one is deleted with it, its saved values included. There is no restore. |
-| `GET` `project-placements` | `listProjectPlacements` | `projects.create` | `admin` of the host | `cursor`, `limit` | 200 `PlacementOptionPage` | none | The placements a new project's first stage may name. |
+| `GET` `project-placements` | `listProjectPlacements` | `projects.create` | whoever may create projects | `cursor`, `limit` | 200 `PlacementOptionPage` | none | The placements a new project's first stage may name. |
 | `POST` `projects/{project}/stages` | `createStage` | `stages.create` | `admin` | `CreateStage`; `Idempotency-Key` honoured | 201 `Stage`, `ETag` | `slug_taken`, `placement_required` | Appends a stage, with an environment for every app of the project. The first stage a project ever has becomes its default; no other does. |
 | `GET` `stages/{stage}` | `getStage` | `stages.create` | `viewer` | nothing | 200 `Stage`, `ETag` | none | A stage. |
-| `PATCH` `stages/{stage}` | `updateStage` | `stages.create` | `admin` | `UpdateStage`; `If-Match` required | 200 `Stage`, `ETag` | `slug_taken`, `placement_required` | Changes a stage. Protecting the default stage leaves the project without one. |
+| `PATCH` `stages/{stage}` | `updateStage` | `stages.create` | `admin` | `UpdateStage`; `If-Match` required | 200 `Stage`, `ETag` | `slug_taken`, `placement_required`, `stage_in_use` | Changes a stage. Protecting the default stage leaves the project without one. Another target is refused `stage_in_use` while an environment of it that is not deleted has a deployment (a host that does not serve `stages.move` need not refuse it); otherwise its apps follow the stage. |
 | `DELETE` `stages/{stage}` | `deleteStage` | `stages.create` | `admin` | nothing | 204 no body | `environment_exists` | Deletes a stage while no environment of it has a deployment and is not deleted; an environment that never had one is deleted with it, its saved values included, as are the deleted ones that could still be restored. Deleting the default stage leaves the project without one. |
+| `POST` `stages/{stage}/move` | `moveStage` | `stages.move` | `admin` | `MoveStage`; `If-Match` required | 202 `Stage`, `ETag` | `placement_required`, `need_offering_exists` | Moves a stage to a target (§10): its placement changes at once, and every app in it moves there, at most four at a time, each as a drain moves one. Sent again it tries the blocked ones again; naming another target cancels what has not switched and moves everything there. A stage that is, or has an app, on a subscription is 404 `feature_unsupported`. |
+| `GET` `stages/{stage}/environments` | `listStageEnvironments` | `stages.move` | `viewer` | `cursor`, `limit` | 200 `TargetEnvironmentPage` | none | The environments of the stage, by id, each with its move in the stage's last move, null where that moved none of it. |
 | `PUT` `projects/{project}/stages/order` | `setStageOrder` | `stages.order` | `admin` | `SetStageOrder`; `If-Match` required | 200 `StageList` | none | Reorders the stages; `If-Match` names the project's version. A list that is not exactly the project's stages is 422 `validation_failed`. |
-| `PUT` `projects/{project}/default-stage` | `setDefaultStage` | `stages.create` | `admin` | `SetDefaultStage`; `If-Match` required | 200 `Project`, `ETag` | none | Makes a stage the default; `If-Match` names the project's version. A protected one, or one of another project, is 422 `validation_failed`. |
+| `PUT` `projects/{project}/default-stage` | `setDefaultStage` | `stages.create` | `admin` | `SetDefaultStage`; `If-Match` required | 200 `Project`, `ETag` | none | Makes a stage the default; `If-Match` names the project's version. A protected one, or an id that is no stage of the project, is 422 `validation_failed`. |
 | `GET` `projects/{project}/placements` | `listPlacements` | `stages.create` | `admin` | `cursor`, `limit` | 200 `PlacementOptionPage` | none | The placements a stage of the project may name. |
 | `POST` `projects/{project}/apps` | `createApp` | `apps.create` | `deployer` | `CreateApp`; `Idempotency-Key` honoured | 201 `App`, `ETag` | `slug_taken`, `app_source_mismatch` | Creates an app, with an environment in every stage whose placement can take it. |
 | `GET` `apps/{app}` | `getApp` | `apps.create` | `viewer` | nothing | 200 `App`, `ETag` | none | An app. |
@@ -507,9 +558,23 @@ A **provisioner** is an ordinary application that serves the provisioner protoco
 | `DELETE` `environments/{environment}` | `deleteEnvironment` | `apps.create` | `admin` † | `purge` | 202 `Environment` | `need_offering_exists` | Takes the app out of the stage: it stops, and its addresses are released. Restorable for 30 days unless purged. An environment that holds a need offering is not deleted, purged or not. |
 | `POST` `environments/{environment}/restore` | `restoreEnvironment` | `restore` | `admin` † | nothing | 200 `Environment` | `environment_exists` | Brings a deleted environment back, suspended, with its data, values and history and without its custom domains. |
 | `GET` `projects/{project}/deployment-state` | `getDeploymentState` | `deploymentState` | `viewer` | `cursor`, `limit` | 200 `DeploymentStatePage` | none | Every app and what each of its environments runs: one read for an overview. |
-| `GET` `default-placement` | `getDefaultPlacement` | `defaultPlacement` | `viewer` | nothing | 200 `DefaultPlacement` | none | The default placement; 404 `not_found` without one. |
+| `GET` `default-placement` | `getDefaultPlacement` | `defaultPlacement` | any credential | nothing | 200 `DefaultPlacement` | none | The default placement; 404 `not_found` without one. |
 | `PUT` `default-placement` | `setDefaultPlacement` | `defaultPlacement` | `admin` of the host | `SetDefaultPlacement` | 200 `DefaultPlacement` | `placement_required` | Sets it; nothing that exists moves. |
 | `DELETE` `default-placement` | `clearDefaultPlacement` | `defaultPlacement` | `admin` of the host | nothing | 204 no body | none | Clears it; 204 also when there is none. |
+
+#### Members
+
+| Request | Id | Feature | Role | Sends | Answers | Refuses | Meaning |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `GET` `projects/{project}/members` | `listMembers` | `members` | `viewer` | `cursor`, `limit` | 200 `MemberPage` | none | The project's members; an address is told to the project's `admin` alone. |
+| `POST` `projects/{project}/members` | `addMember` | `members` | `admin` | `AddMember`; `Idempotency-Key` honoured | 201 `Member` | `member_exists` | Makes an account a member. An id no account has is `not_found`. |
+| `PATCH` `projects/{project}/members/{account}` | `updateMember` | `members` | `admin` | `UpdateMember` | 200 `Member` | `last_project_admin` | Changes a member's role or limit. |
+| `DELETE` `projects/{project}/members/{account}` | `removeMember` | `members` | `admin`, or the member themselves | nothing | 204 no body | `last_project_admin` | Removes a member; any member may remove themselves. |
+| `GET` `projects/{project}/invitations` | `listInvitations` | `members` | `admin` | `cursor`, `limit` | 200 `InvitationPage` | none | The invitations that can still be accepted, without their tokens. |
+| `POST` `projects/{project}/invitations` | `createInvitation` | `members` | `admin` | `CreateInvitation` | 201 `CreatedInvitation` | none | Makes an invitation, which works once, for 7 days, and shows it once. |
+| `DELETE` `invitations/{invitation}` | `revokeInvitation` | `members` | `admin` | nothing | 204 no body | none | Ends an invitation at once. |
+| `POST` `invitations/read` | `readInvitation` | `members` | any credential | `InvitationToken` | 200 `InvitationOffer` | `account_required`, `invitation_invalid`, `member_exists` | What an invitation offers; it refuses as `acceptInvitation` does. |
+| `POST` `invitations/accept` | `acceptInvitation` | `members` | any credential | `InvitationToken`; `Idempotency-Key` honoured | 200 `Project` | `account_required`, `invitation_invalid`, `member_exists` | Makes the caller's account a member as the invitation says, and uses it up. |
 
 #### Operations
 
@@ -560,7 +625,7 @@ A **provisioner** is an ordinary application that serves the provisioner protoco
 | `HEAD` `projects/{project}/archives/{digest}` | `headArchive` | `archives` | `deployer` | nothing | 200 no body | none | Whether the project holds the archive, an application or a source one; 404 when not. |
 | `PUT` `projects/{project}/archives/{digest}` | `putArchive` | `archives` | `deployer` | bytes | 200 no body; 201 no body | `archive_digest_mismatch`, `archive_too_large`, `storage_full` | Stores an archive under its digest, read as its media type says: an application archive, or a source archive (`source`, where `versionTypes` holds it); 201 when new, 200 when the project holds it. Nothing is kept of a refused or cut-off upload. |
 | `GET` `projects/{project}/archives/{digest}` | `getArchive` | `archives` | `deployer` | nothing | 200 bytes; 206 bytes | none | The archive's bytes, as the media type it was stored as; `Range` is honoured. |
-| `GET` `telo-versions` | `listTeloVersions` | `teloVersions` | `viewer` | `cursor`, `limit` | 200 `TeloReleasePage` | none | The telo releases the host can run. |
+| `GET` `telo-versions` | `listTeloVersions` | `teloVersions` | any credential | `cursor`, `limit` | 200 `TeloReleasePage` | none | The telo releases the host can run. |
 
 #### Administration
 
@@ -570,11 +635,11 @@ A **provisioner** is an ordinary application that serves the provisioner protoco
 | `POST` `targets` | `createTarget` | `targets` | `admin` of the host | `CreateTarget`; `Idempotency-Key` honoured | 201 `Target`, `ETag` | `slug_taken`, `base_domain_in_use` | Registers a target. With an agent's driver, or with none named, it awaits an enrollment. A name another target has is `slug_taken`. |
 | `GET` `targets/{target}` | `getTarget` | `targets` | `admin` of the host | nothing | 200 `Target`, `ETag` | none | A target. |
 | `PATCH` `targets/{target}` | `updateTarget` | `targets` | `admin` of the host | `UpdateTarget`; `If-Match` required | 200 `Target`, `ETag` | `slug_taken`, `base_domain_in_use` | Changes a target. Settings the driver refuses are 422 `validation_failed`. |
-| `DELETE` `targets/{target}` | `deleteTarget` | `targets` | `admin` of the host | nothing | 202 `Target` | `environment_exists`, `target_hosts_control_plane` | Removes a target no environment, restorable or not, is bound to, no stage names and no volume is on. With an agent it answers with `deletedAt` set: the target takes nothing more, and its agent is asked to remove everything the host put on its machine, itself included, volumes and identity too; the target is gone once the agent says it did. With none it is gone at once. |
+| `DELETE` `targets/{target}` | `deleteTarget` | `targets` | `admin` of the host | nothing | 202 `Target` | `environment_exists`, `target_hosts_control_plane` | Removes a target no environment, restorable or not, is bound to, no stage names and no volume is on. Each of its base domains goes to the one target running apps under it, which forwards the rest; while apps on more than one other target have addresses under one, it is `environment_exists`. With an agent it answers with `deletedAt` set: the target takes nothing more, and its agent is asked to remove everything the host put on its machine, itself included, volumes and identity too; the target is gone once the agent says it did. With none it is gone at once. |
 | `POST` `targets/{target}/test` | `testTarget` | `targets` | `admin` of the host | `Empty` | 202 `TargetTest` | none | Tests it; one already running absorbs the request. |
 | `POST` `targets/{target}/enrollments` | `createEnrollment` | `targets` | `admin` of the host | `Empty` | 201 `Enrollment` | none | A single-use enrollment token, valid 15 minutes; a host may say otherwise in `expiresAt`. It replaces an unused one; the agent stays until another enrolls. 404 `feature_unsupported` for a target the host connects to itself. |
 | `DELETE` `targets/{target}/agent` | `revokeAgent` | `targets` | `admin` of the host | nothing | 204 no body | none | Ends the agent's identity and its unused enrollment. What runs keeps running. A deleted target goes with it, at once. |
-| `PUT` `targets/{target}/drain` | `drainTarget` | `targets.drain` | `admin` of the host | `SetDrain` | 200 `Target` | `placement_required`, `need_offering_exists` | Drains a target: it takes no new environment, every stage and the default placement naming it name the destination, and everything bound to it moves there, a few at a time, each a deployment (trigger `drain`) whose new instances are ready before the old stop. A move that fails leaves its environment serving where it was. Sent again, it tries the blocked ones again. Refused while the target holds the environment of a need offering. |
+| `PUT` `targets/{target}/drain` | `drainTarget` | `targets.drain` | `admin` of the host | `SetDrain` | 200 `Target` | `placement_required`, `need_offering_exists` | Drains a target: it takes no new environment, every stage and the default placement naming it name the destination, and everything bound to it moves there, a few at a time, each a deployment (trigger `drain`) whose new instances are ready before the old stop. A move that fails leaves its environment serving where it was. Sent again, it tries the blocked ones again. A target that forwards addresses for apps moved off it may be drained to any target. Refused while the target holds the environment of a need offering. |
 | `DELETE` `targets/{target}/drain` | `undrainTarget` | `targets.drain` | `admin` of the host | nothing | 200 `Target` | none | Stops the drain: the target takes new environments again, moves not yet being put in place are canceled, and what moved stays where it is. |
 | `GET` `targets/{target}/environments` | `listTargetEnvironments` | `targets.drain` | `admin` of the host | `cursor`, `limit`, `deleted` | 200 `TargetEnvironmentPage` | none | The environments bound to the target, by id, and while it is drained those its drain moved away, each with its move. |
 | `GET` `targets/{target}/forwards` | `listForwards` | `targets.drain` | `admin` of the host | `cursor`, `limit` | 200 `ForwardPage` | none | The addresses the target answers for environments that run elsewhere now, each handed to the edge of the target it runs on, with the DNS record that leads it there and whether it still does. |
@@ -608,8 +673,8 @@ A **provisioner** is an ordinary application that serves the provisioner protoco
 | `project` | `lookup` | An id or a slug. Required. |
 | `stage` | `lookup` | An id or a slug; the project's default stage when left out. |
 | `app` | `lookup` | An id or a slug. |
-| `cursor` | 25 collections | The cursor of an earlier page. |
-| `limit` | 25 collections | At most this many; 50 when left out. (1 to 100) |
+| `cursor` | 28 collections | The cursor of an earlier page. |
+| `limit` | 28 collections | At most this many; 50 when left out. (1 to 100) |
 | `deleted` | `listApps` | The deleted apps that can still be restored instead; needs `admin` and the feature `restore`. |
 | `purge` | `deleteApp`, `deleteEnvironment` | Destroys its data, values, need claims and history now. Needs the feature `purge`. |
 | `deleted` | `listEnvironments` | The deleted environments that can still be restored instead; needs `admin` and the feature `restore`. |
@@ -655,17 +720,17 @@ Log events are `line` (with an `id`), `instance`, `gap`, `live` (once, after the
 - `REQUESTS`, `MEMBER_FEATURES`: the request table and the members a feature advertises, as data both sides use; `requestUrl`, `matchRequest`, `missingFeatures`, `permits`.
 - `FEATURES`, `PROBLEMS`, `OUTCOMES`, `ROLES`, `TRIGGERS`, `DEPLOYMENT_STATUSES`, `VERSION_TYPES`, `AUTHORIZATION_TYPES`: the codes and lists. Each but `ROLES` is an open set.
 - `certificatesUrl`, `readCertificates`, `CERTIFICATES_PATH`: the authorities of a host whose tokens carry a `ca` (§3.2).
-- `normalizeAddress`, `sameAddress`, `discoveryUrl`, `sharesOrigin`; `encodeToken`, `decodeToken`, `decodeTokens`; `isId`, `idFrom`; `parseProblem`, `problem`, `isRetryable`, `retryAfter`; `etagOf`, `versionOfEtag`, `isIdempotencyKey`; `EventStreamDecoder`, `encodeEvent`, `encodeComment`; `isFinished`; `withoutCredentials`.
+- `normalizeAddress`, `sameAddress`, `discoveryUrl`, `sharesOrigin`; `encodeToken`, `decodeToken`, `decodeTokens`; `isId`, `idFrom`; `effectiveRole` (the role of §3.3, from the sources and a place); `parseProblem`, `problem`, `isRetryable`, `retryAfter`; `etagOf`, `versionOfEtag`, `isIdempotencyKey`; `EventStreamDecoder`, `encodeEvent`, `encodeComment`; `isFinished`; `withoutCredentials`.
 - `violations(definition, value)`, `queryViolations(id, query)`: what is wrong with a body or a request's query parameters, by JSON Pointer; empty when it is valid, at most 64 otherwise. This is what a host holds a request to.
 - A type per definition, and `RequestShapes`, the body and the answer of each request.
 - `@telorun/deploy-protocol/conformance`: `runConformance({ address, token, version? })` checks a live host and reports each check as passed, failed or skipped. `telo-deploy-conformance <address>` runs it, reading the admin token from `TELO_DEPLOY_TOKEN`. It works in a project it makes and removes, where the host creates projects. Without a `version` the checks that need something running are skipped.
-- `@telorun/deploy-protocol/fixture-host` (Node): `startFixtureHost()`, an in-memory host of exactly the ten required requests on a loopback port, for testing a client. It runs nothing.
+- `@telorun/deploy-protocol/fixture-host` (Node): `startFixtureHost()`, an in-memory host of exactly the ten required requests on a loopback port, for testing a client. It runs nothing. `judge` and `roleSources` are how it refuses a request by §3.3.
 
 The schema is written in a part of JSON Schema draft-07: `$ref` to a definition, `type`, `const` and `enum` of scalars, the bounds of text, numbers, lists and objects, `pattern`, `format: date-time`, `properties`, `required`, `additionalProperties`, `propertyNames`, `dependencies`, `items`, `uniqueItems`, `allOf`, `anyOf`, `not`, `if` / `then`. Any other keyword is refused where it is met, and so is another `format`: one nothing reads would pass silently. An integer is one JavaScript holds exactly. A `pattern` holds nothing JavaScript's engine and Rust's read differently: no `\s`, `\w`, `\b`, `.` outside a set, lookaround or backreference. The same part is what a target driver's `settingsSchema` may be written in.
 
 ### Rust
 
-The crate `telorun-deploy-protocol` is the twin: the same tables, codes and helpers under their Rust names, rendered from the same schema and held to the same vectors. It does no I/O and chooses no TLS provider or runtime.
+The crate `telorun-deploy-protocol` is the twin: the same tables, codes and helpers under their Rust names (`effective_role` among them), rendered from the same schema and held to the same vectors. It does no I/O and chooses no TLS provider or runtime.
 
 - `shapes` holds a type per definition. A request's is closed (`deny_unknown_fields`) and an answer's open; a known word is a variant and any other is carried in `Other`, as is an object of a kind not known. `read_shape::<T>(value)` holds a body to its definition first, so a refusal names every member at fault, and then reads it.
 - `RequestId`, `Feature`, `ProblemCode` and `OutcomeCode` are the words of this generation; `RequestId::definition()`, `ProblemCode::info()` and `OutcomeCode::info()` are their rows. `match_request` finds a request, `missing_features` what it takes, `problem(code)` the refusal.
@@ -767,7 +832,7 @@ One way to obtain a credential.
 | `type` | string, known: `token`, `sign-in-code`, `id-token`, `oauth` |  |
 | `url?` | string | `sign-in-code`, `id-token`: where the exchange is posted. |
 | `issuer?` | string | `oauth`: the authorization server. |
-| `clientId?` | string | `oauth`: the client to act as. |
+| `clientId?` | string | `oauth`: the client to act as. A host may list one entry per client, `telo-cli` and `studio`. |
 | `resource?` | string | `oauth`: the resource the access token is for. |
 | `scopes?` | list of string | `oauth`: the scopes to ask for. |
 
@@ -816,7 +881,7 @@ Who made a request.
 | Member | Type | Meaning |
 | --- | --- | --- |
 | `type` | string, known: `token`, `user`, `workload`, `agent`, `system` | `token`: a deploy token. `user`: a person who signed in. `workload`: a job trusted by its identity token. `agent`: a target's agent. `system`: the host itself. |
-| `id` | string | Stable for the principal. |
+| `id` | string | Stable for the principal; a `user`'s is the account's id. |
 | `name` | string or null | What to call it. |
 
 ##### Access
@@ -826,10 +891,12 @@ What the credential may do.
 | Member | Type | Meaning |
 | --- | --- | --- |
 | `principal` | `Principal` |  |
-| `role` | string, known: `viewer`, `deployer`, `admin` or null | The role held in every project the credential reaches; null when each project gives its own (`Project.role`). |
-| `projects` | list of `Id` or null | The only projects reached; null for no such limit. |
-| `stages` | list of `Id` or null | The only stages in which it may do more than a viewer; null for no such limit. |
+| `role` | string, known: `viewer`, `deployer`, `admin` or null | The role the credential has outside memberships: null where it has none, and where the account is a member of any project, unless the role is `admin` limited to nothing. `Project.role` and `Stage.role` say what the caller may do. |
+| `projects` | list of `Id` or null | The only projects reached; null for no such limit, and with a null `role`. |
+| `stages` | list of `Id` or null | The only stages in which it may do more than a viewer; null for no such limit, and with a null `role`. |
 | `expiresAt` | `Timestamp` or null | When the credential stops working; null when only disuse ends it. |
+| `canCreateProjects?` | boolean | Whether this credential may create a project. |
+| `consoleUrl?` | string or null | Where the account behind the credential administers the host in a browser; null for a deploy token, an account that administers nothing, and a host with no such page. |
 
 ##### Lookup
 
@@ -937,6 +1004,7 @@ Where an environment runs.
 | `namespace` | string or null | The namespace shared on the target; null when each environment has its own. |
 | `name` | string | What to call it. |
 | `provider` | `PlacementProvider` or null |  |
+| `isolated?` | boolean or null | Whether the target isolates what runs there, as `Target.isolated`; null when not known. |
 
 **SubscriptionPlacement** On a subscription.
 
@@ -1021,7 +1089,7 @@ A project.
 | `name` | `DisplayName` |  |
 | `slug` | `Slug` |  |
 | `defaultStageId` | `Id` or null | The stage a request without one means; null for none. |
-| `role` | string, known: `viewer`, `deployer`, `admin` | The caller's role in it. |
+| `role` | string, known: `viewer`, `deployer`, `admin` | The caller's role for what belongs to the project as a whole; an `admin` limited to stages reads `deployer`. |
 | `version` | `ResourceVersion` |  |
 | `createdAt` | `Timestamp` |  |
 | `updatedAt` | `Timestamp` |  |
@@ -1042,7 +1110,7 @@ Request, closed.
 | Member | Type | Meaning |
 | --- | --- | --- |
 | `name` | `DisplayName` |  |
-| `slug?` | `Slug` | Derived from `name` when left out. |
+| `slug?` | `Slug` | Derived from `name` when left out; a name that gives none is 422 `validation_failed` at `/body/slug`. |
 | `placement?` | `PlacementChoice` | Where its first stage runs. |
 | `stage?` | object: `name` `DisplayName`, `slug?` `Slug` | Its first stage; `Production` (`production`) when left out. |
 
@@ -1067,7 +1135,8 @@ A stage.
 | `slug` | `Slug` |  |
 | `position` | integer (at least 1) | Its place in the project's order, 1 for the first. Not part of `version`. |
 | `isDefault` | boolean | Whether it is the project's default stage. Not part of `version`. |
-| `protected` | boolean | Changing anything in it needs `admin`, or a token naming it. |
+| `protected` | boolean | Changing anything in it needs `admin`, or a `deployer` whose stage limit names it. |
+| `role?` | string, known: `viewer`, `deployer`, `admin` | The role the caller's requests in the stage are judged by, limits and protection applied; a host with `members` always sends it. |
 | `placement` | `Placement` | Where environments created in it from now on run. |
 | `version` | `ResourceVersion` |  |
 | `createdAt` | `Timestamp` |  |
@@ -1100,7 +1169,7 @@ Request, closed.
 | --- | --- | --- |
 | `name?` | `DisplayName` |  |
 | `slug?` | `Slug` |  |
-| `placement?` | `PlacementChoice` | For environments created from now on; none moves. |
+| `placement?` | `PlacementChoice` | Another target is refused `stage_in_use` while an environment of it that is not deleted has a deployment; otherwise its apps follow the stage. Another `namespace` on the same target, and a change to or from a subscription, is for environments created from now on; none moves. |
 | `protected?` | boolean | Needs the feature `stages.protected`. |
 
 ##### SetStageOrder
@@ -1118,6 +1187,14 @@ Request, closed.
 | Member | Type | Meaning |
 | --- | --- | --- |
 | `stageId` | `Id` |  |
+
+##### MoveStage
+
+Where to move a stage. Request, closed.
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `placement` | object: `kind` `"target"`, `targetId` `Id` | The target. Its namespace stays on the stage's own target; on another it is the one the host gives where none is named. |
 
 ##### AppSource
 
@@ -1333,7 +1410,7 @@ The project's apps, in the order `projects/{project}/apps` lists them.
 
 ##### Trigger
 
-What made a deployment. String, known: `deploy`, `promote`, `redeploy`, `rollback`, `restart`, `addresses`, `resume`, `drain`, `claims`.
+What made a deployment. String, known: `deploy`, `promote`, `redeploy`, `rollback`, `restart`, `addresses`, `resume`, `drain`, `claims`, `move`.
 
 ##### DeploymentStatus
 
@@ -1542,7 +1619,7 @@ A deployment.
 | --- | --- | --- |
 | `id` | `Id` |  |
 | `environmentId` | `Id` |  |
-| `placement` | `Placement` or null | Where it runs: where its environment runs, or for one moving it (`drain`) where it moves it to. Null where the host does not say. |
+| `placement` | `Placement` or null | Where it runs: where its environment runs, or for one moving it (`drain`, `move`) where it moves it to. Null where the host does not say. |
 | `trigger` | `Trigger` |  |
 | `status` | `DeploymentStatus` |  |
 | `version` | `Version` |  |
@@ -2349,12 +2426,12 @@ Something that was done.
 | `id` | `Id` |  |
 | `at` | `Timestamp` |  |
 | `actor` | `Principal` |  |
-| `action` | string | `<resource>.<verb>`: `deployment.created`. An open set; those of need offerings and claims are `need_offering.created`, `need_offering.updated`, `need_offering.deleted` and `need_claim.deleted`. |
+| `action` | string | `<resource>.<verb>`: `deployment.created`. An open set; those of need offerings and claims are `need_offering.created`, `need_offering.updated`, `need_offering.deleted` and `need_claim.deleted`, and a stage's move is `stage.moved`. Members' and invitations' are `member.added`, `member.updated`, `member.removed`, `invitation.created`, `invitation.revoked` and `invitation.accepted`. |
 | `target` | object: `type` string, `id` string or null | What it was done to. |
 | `projectId` | `Id` or null |  |
 | `clientAddress` | string or null |  |
 | `userAgent` | string or null |  |
-| `metadata` | object | Told by `action`; never a value or a secret. `need.set` tells the `offering` the need names, null for values. |
+| `metadata` | object | Told by `action`; never a value or a secret. `need.set` tells the `offering` the need names, null for values. `stage.moved` tells `toTargetId`, where the stage was moved. |
 
 ##### AuditPage
 
@@ -2388,17 +2465,17 @@ A drain to start, or to try again. Request, closed.
 
 ##### TargetMove
 
-How an environment's move off a drained target stands.
+How an environment's move off a drained target, or with its stage, stands.
 
 | Member | Type | Meaning |
 | --- | --- | --- |
-| `status` | string, known: `waiting`, `moving`, `moved`, `blocked` | `waiting`: not begun. `moving`: `deployment` moves it. `moved`: it runs at the destination. `blocked`: its move failed, `error` says why, and it serves where it was. |
+| `status` | string, known: `waiting`, `moving`, `moved`, `blocked` | `waiting`: not begun. `moving`: `deployment` moves it. `moved`: its move is done; `environment.placement` says where it runs now. `blocked`: its move failed, `error` says why, and it serves where it was. |
 | `deployment` | `DeploymentSummary` or null | The deployment moving it, or that last tried; null for one moved with nothing running. |
 | `error` | `DeploymentError` or null | Why it is blocked; null otherwise. |
 
 ##### TargetEnvironment
 
-An environment on a target, with what it belongs to.
+An environment on a target or in a stage, with what it belongs to.
 
 | Member | Type | Meaning |
 | --- | --- | --- |
@@ -2406,11 +2483,11 @@ An environment on a target, with what it belongs to.
 | `project` | `Project` |  |
 | `app` | `App` |  |
 | `stage` | `Stage` |  |
-| `move` | `TargetMove` or null | Its move while the target is drained; null otherwise. |
+| `move` | `TargetMove` or null | Of a target's list: its move while the target is drained. Of a stage's list: its move in the stage's last move. Null otherwise. |
 
 ##### TargetEnvironmentPage
 
-Environments on a target.
+Environments on a target, or in a stage.
 
 | Member | Type | Meaning |
 | --- | --- | --- |
@@ -2428,7 +2505,7 @@ An address a target answers for an environment that runs on another target now, 
 | `app` | `App` |  |
 | `stage` | `Stage` |  |
 | `address` | string | The URL it is, or the pattern of a family of hosts. |
-| `record` | string or null | The DNS record that leads it to this target, to be pointed where the environment runs now: `*.<base domain>` for a name under a base domain and for a custom domain whose record is a CNAME, the name itself at a zone's apex or with no base domain; null for a port of the machine. |
+| `record` | string or null | The DNS record that leads it to this target, to be pointed where the environment runs now. For a drained target: `*.<base domain>` for a name under a base domain and for a custom domain whose record is a CNAME, the name itself at a zone's apex or with no base domain. For a target that is not drained: the name itself, never `*.<base domain>`. Null for a port of the machine. |
 | `resolvesHere` | boolean or null | Whether it leads to this target still, as the host's own DNS checks last found; true for a port of the machine; null before it was checked, and where this target's addresses are not known (behind a proxy). |
 | `checkedAt` | `Timestamp` or null | When its name was last checked; null for a port of the machine, and before the first check. |
 | `error` | `AddressError` or null | Why the target does not forward it (`routing_unavailable` while its agent says it cannot); null otherwise. |
@@ -2480,5 +2557,109 @@ Sessions on a target.
 | --- | --- | --- |
 | `items` | list of `TargetSession` |  |
 | `nextCursor` | string or null | The cursor of the next page, null on the last. |
+
+##### Member
+
+An account with a role in one project.
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `accountId` | `Id` |  |
+| `name` | string | What to call the account. |
+| `email` | string or null | Null unless the caller is the project's `admin`, and where the host holds no address. |
+| `role` | string, known: `viewer`, `deployer`, `admin` | The role of the membership. |
+| `stages` | list of `Id` or null | The stages it is limited to; null for no such limit. An empty list is a limit. |
+| `status` | string, known: `active`, `blocked` | `blocked`: the host has blocked the account. |
+| `addedBy` | `Principal` |  |
+| `addedAt` | `Timestamp` |  |
+
+##### MemberPage
+
+In the order they were added.
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `items` | list of `Member` |  |
+| `nextCursor` | string or null | The cursor of the next page, null on the last. |
+
+##### AddMember
+
+Request, closed.
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `accountId` | `Id` |  |
+| `role` | `Role` |  |
+| `stages?` | list of `Id` (at most 100) | The stages it is limited to; no limit when left out. A viewer in every other stage; naming a protected one admits a deployer. |
+
+##### UpdateMember
+
+What is left out is unchanged; the last write wins. Request, closed.
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `role?` | `Role` |  |
+| `stages?` | list of `Id` or null (at most 100) | Null clears the limit, a list replaces it. |
+
+##### Invitation
+
+An invitation that can still be accepted, without its token.
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `id` | `Id` |  |
+| `role` | string, known: `viewer`, `deployer`, `admin` | The role it gives. |
+| `stages` | list of `Id` or null | The stages the membership is limited to; null for no such limit. |
+| `createdBy` | `Principal` |  |
+| `createdAt` | `Timestamp` |  |
+| `expiresAt` | `Timestamp` |  |
+
+##### InvitationPage
+
+Newest first.
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `items` | list of `Invitation` |  |
+| `nextCursor` | string or null | The cursor of the next page, null on the last. |
+
+##### CreateInvitation
+
+Request, closed.
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `role` | `Role` |  |
+| `stages?` | list of `Id` (at most 100) | The stages it is limited to; no limit when left out. A viewer in every other stage; naming a protected one admits a deployer. |
+
+##### CreatedInvitation
+
+An invitation and its secret, told once.
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `token` | string | The whole token, `tpi_…`. |
+| `url` | string or null | The host's page that takes it, holding the token as the fragment `#invitation=<token>`; null where the host serves no such page. |
+| `record` | `Invitation` |  |
+
+##### InvitationToken
+
+Request, closed.
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `token` | string (1 to 4096 characters) | The invitation's whole token, `tpi_…`. |
+
+##### InvitationOffer
+
+What an invitation offers.
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `projectName` | `DisplayName` |  |
+| `role` | string, known: `viewer`, `deployer`, `admin` | The role it gives. |
+| `stageNames` | list of string or null | The names of the stages the membership would be limited to; null for no such limit. |
+| `invitedBy` | `Principal` |  |
+| `expiresAt` | `Timestamp` |  |
 
 <!-- end shapes -->

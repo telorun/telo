@@ -199,7 +199,7 @@ const DEPLOY_OPTIONS = {
   telo: { type: "string", requiresArg: true, global: false, describe: "The telo it is deployed on, instead of the marker's or the one it ran before" },
   target: { type: "string", requiresArg: true, global: false, describe: "The target, by its id or name, that a project or stage this deploy creates runs on" },
   name: { type: "string", requiresArg: true, global: false, describe: "The app's name at the control plane; derived from the Application's metadata.name when left out" },
-  create: { type: "boolean", default: false, global: false, describe: "Create the project, stage and app that are missing, without asking" },
+  create: { type: "boolean", default: false, global: false, describe: "Create the project, stage and app that are missing, without asking; without a terminal, a project is created only when --project names it" },
   "allow-dirty": { type: "boolean", default: false, global: false, describe: "Deploy files the commit does not fix, recorded on the deployment as dirty" },
   "accept-source": { type: "boolean", default: false, global: false, describe: "Create a new app where the host takes the source for another app's, moved or renamed" },
   wait: { type: "boolean", default: true, global: false, describe: "Follow the deployment until it is over; --no-wait returns once it is queued" },

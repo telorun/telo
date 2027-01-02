@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 import { runConformance } from "../src/conformance/index.js";
-import { Refusal, startFixtureHost, TenRequestHost } from "../src/fixture-host/index.js";
+import { Refusal, startFixtureHost, TenRequestHost, type HandledRequest } from "../src/fixture-host/index.js";
 import { fullHost, fullHostWorld } from "./full-host.js";
 
 const address = "https://telo.example.com/acme";
@@ -15,7 +15,8 @@ describe("the conformance runner", () => {
   it("passes on the ten-request host, every required check made", async () => {
     const report = await run(new TenRequestHost({ address }));
     expect(failures(report)).toEqual([]);
-    expect(report.checks.filter(({ outcome }) => outcome === "skipped")).toEqual([]);
+    // The checks of members are told apart as skipped on a host without them.
+    expect(report.checks.filter(({ outcome }) => outcome === "skipped").map(({ id }) => id)).toEqual(["members.invitations", "members.account_required", "members.none_made", "members.unknown_account", "members.unknown_stage", "members.limited"]);
     expect(report.features).toEqual([]);
   });
 
@@ -85,9 +86,75 @@ describe("the conformance runner", () => {
     expect(failures(await run(hidden))).toEqual(["needOfferings.listed: Environment.needOfferings holds postgres, which no new claim of the project can be made from"]);
   });
 
+  /** What the host lists, read with its admin's token. */
+  const listed = async (host: TenRequestHost, path: string): Promise<unknown[]> => ((await (await host.handle(new Request(`${host.core.discovery().generations[0]!.url}/${path}`, { headers: { authorization: `Bearer ${host.token}` } }))).json()) as { items: unknown[] }).items;
+  /** The run against a host that answers a `createProject` it would refuse a credential as `answer` does. */
+  const askedForAProject = async (answer: (host: TenRequestHost, request: Request, refused: Response) => Response | Promise<Response>) => {
+    const host = fullHost(address);
+    const before = await listed(host, "projects");
+    const report = await run(host, {
+      fetch: async (input: string | URL | Request, init?: RequestInit) => {
+        const request = new Request(input as string, init);
+        const sent = request.clone();
+        const answered = await host.handle(request);
+        const refused = request.method === "POST" && new URL(request.url).pathname.endsWith("/projects") && answered.status === 403;
+        return refused ? answer(host, sent, answered) : answered;
+      },
+    });
+    expect([await listed(host, "tokens"), await listed(host, "projects")]).toEqual([[], before]);
+    return failures(report);
+  };
+
+  it("fails a host that names a role for what only its admin may do, and keeps no token", async () => {
+    const found = await askedForAProject(async (_host, _sent, refused) => new Response(JSON.stringify({ ...((await refused.json()) as object), requiredRole: "admin" }), { status: refused.status, headers: refused.headers }));
+    expect(found).toEqual(["tokens.host: createProject names a role, or does not say who may"]);
+  });
+
+  it("fails a host that makes a project for a limited credential, and keeps neither token nor project", async () => {
+    const found = await askedForAProject((host, request) => {
+      request.headers.set("authorization", `Bearer ${host.token}`);
+      return host.handle(request);
+    });
+    expect(found).toEqual(["tokens.host: createProject answered 201  where insufficient_role was due"]);
+  });
+
+  it("fails a host that takes a limit naming no stage or project, and removes what it made", async () => {
+    /** The request without the id nothing has, every other limit as sent. */
+    const forgetting = (request: HandledRequest): HandledRequest => {
+      const { stages, projects } = request.body;
+      return { ...request, body: { ...request.body, stages: stages?.includes("stg_0000000000000000000000") ? undefined : stages, projects: projects?.includes("prj_0000000000000000000000") ? undefined : projects } };
+    };
+    const host = fullHost(address, undefined, {
+      handlers: (own) => ({
+        createToken: (request) => own.createToken!(forgetting(request)),
+        createTrust: (request) => own.createTrust!(forgetting(request)),
+      }),
+    });
+    expect(failures(await run(host))).toEqual([
+      "tokens.unknown_stage: createToken answered 201  to a stage id nothing has, where 422 validation_failed at /body/stages/0 was due",
+      "tokens.unknown_project: createToken answered 201  to a project id nothing has, where 422 validation_failed at /body/projects/0 was due",
+      "trusts.unknown_stage: createTrust answered 201  to a stage id nothing has, where 422 validation_failed at /body/stages/0 was due",
+      "trusts.unknown_project: createTrust answered 201  to a project id nothing has, where 422 validation_failed at /body/projects/0 was due",
+    ]);
+    expect([await listed(host, "tokens"), await listed(host, "trusts")]).toEqual([[], []]);
+  });
+
   it("fails a host that accepts an offering nobody registered", async () => {
     const host = fullHost(address, undefined, { handlers: (own) => ({ setNeed: (request) => (request.body.offering === "conformancenone" ? { status: 200, body: { need: request.parameters.need, fields: [], offering: "conformancenone", updatedAt: new Date().toISOString(), updatedBy: { type: "token", id: "x", name: null } } } : own.setNeed!(request)) }) });
     expect(failures(await run(host))).toEqual(["needOfferings.named: setNeed answered 200  where validation_failed was due"]);
+  });
+
+  it("fails a host that keeps refusing another target once the deployed environment is deleted", async () => {
+    const host: TenRequestHost = fullHost(address, undefined, {
+      handlers: (own) => ({
+        updateStage: (request) => {
+          const deployedIn = [...host.environments.values()].some((environment) => environment.stageId === request.parameters.stage && host.deploymentsOf(environment.id).length > 0);
+          if (request.body.placement !== undefined && deployedIn) throw new Refusal("stage_in_use");
+          return own.updateStage!(request);
+        },
+      }),
+    });
+    expect(failures(await run(host))).toEqual(["stages.move.in_use: updateStage answered 409 stage_in_use once the deployed environment was deleted, where 200 with the new placement was due"]);
   });
 
   it("names the first placement when the host offers several and no default", async () => {

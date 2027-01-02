@@ -4,7 +4,8 @@ import { encodeToken } from "../tokens.js";
 import { encodeBase64url } from "../base64url.js";
 import { withoutCredentials } from "../provenance.js";
 import { normalizeAddress } from "../address.js";
-import { HostCore, pageOf, Refusal, type Caller, type Handler, type HandledRequest, type HostDescription } from "./host.js";
+import { HostCore, pageOf, type Caller, type Handler, type HandledRequest, type HostDescription } from "./host.js";
+import { Refusal } from "./refusal.js";
 import type { RequestId } from "../requests.js";
 
 type Mutable<Shape> = { -readonly [Key in keyof Shape]: Shape[Key] };
@@ -61,6 +62,7 @@ export class TenRequestHost {
       versionTypes: ["oci"],
       authenticate: (token) => this.callers.get(token) ?? null,
       scopeOf: (request) => this.scopeOf(request),
+      stageIdsOf: (projectId) => this.stagesOf(projectId).map(({ id }) => id),
       ...extended,
       handlers: { ...this.handlers(), ...extended.handlers },
     });
@@ -167,21 +169,24 @@ export class TenRequestHost {
     return { version: 1, createdAt: at, updatedAt: at };
   }
 
-  private scopeOf({ definition, parameters, body }: HandledRequest): { projectId: string | null; stageId: string | null; protected: boolean } | null {
+  scopeOf({ definition, parameters, body }: HandledRequest): { projectId: string | null; stageId: string | null; protected: boolean } | null {
     const of = (projectId: string | null, stage?: Stage) => ({ projectId, stageId: stage?.id ?? null, protected: stage?.protected ?? false });
     const environmentId = parameters.environment ?? (parameters.deployment === undefined ? undefined : this.deployments.get(parameters.deployment)?.environmentId);
     if (environmentId !== undefined) {
       const environment = this.environments.get(environmentId);
       return environment ? of(environment.projectId, this.stages.get(environment.stageId)) : null;
     }
+    // A request on a stage itself is of the project as a whole.
     if (parameters.stage !== undefined) {
       const stage = this.stages.get(parameters.stage);
-      return stage ? of(stage.projectId, stage) : null;
+      return stage ? of(stage.projectId) : null;
     }
     if (parameters.app !== undefined) {
       const app = this.apps.get(parameters.app);
+      if (!app) return null;
+      // A stage of another project is none of this one's: it gives the request no stage's role.
       const stage = definition.id === "createEnvironment" ? this.stages.get(body.stageId) : undefined;
-      return app ? of(app.projectId, stage) : null;
+      return of(app.projectId, stage?.projectId === app.projectId ? stage : undefined);
     }
     return parameters.project === undefined ? null : of(parameters.project);
   }
@@ -189,11 +194,10 @@ export class TenRequestHost {
   private handlers(): Partial<Record<RequestId, Handler>> {
     const find = <Item extends { id: string; slug: string; deletedAt?: string | null }>(items: Iterable<Item>, name: string | null): Item | null =>
       name === null ? null : ([...items].find((item) => (item.id === name || item.slug === name) && (item.deletedAt ?? null) === null) ?? null);
-    const visible = (caller: Caller): Mutable<Project>[] => [...this.projects.values()].filter(({ id }) => caller.projects === null || caller.projects.includes(id));
-    const shown = (project: Project, caller: Caller): Project => ({ ...project, role: caller.role });
+    const visible = (caller: Caller): Mutable<Project>[] => [...this.projects.values()].filter(({ id }) => this.core.projectRole(caller, id) !== null);
     return {
       getAccess: ({ caller: { expiresAt, principal, projects, role, stages } }) => ({ status: 200, body: { principal, role, projects, stages, expiresAt } }),
-      listProjects: ({ caller, query }) => ({ status: 200, body: pageOf(visible(caller).map((project) => shown(project, caller)), query) }),
+      listProjects: ({ caller, query }) => ({ status: 200, body: pageOf(visible(caller), query) }),
       lookup: ({ caller, query }) => {
         if (query.get("project") === null) throw new Refusal("validation_failed", "Name a project.", { status: 400, errors: [{ pointer: "/query/project", code: "required", message: "is missing" }] });
         const project = find(visible(caller), query.get("project"));
@@ -203,7 +207,7 @@ export class TenRequestHost {
         }
         const stage = find(stages, query.get("stage") ?? project?.defaultStageId ?? null);
         const app = project ? find(this.appsOf(project.id), query.get("app")) : null;
-        const answer: Lookup = { project: project && shown(project, caller), stage, app, environment: app && stage ? this.environmentOf(app.id, stage.id) : null };
+        const answer: Lookup = { project, stage, app, environment: app && stage ? this.environmentOf(app.id, stage.id) : null };
         return { status: 200, body: answer };
       },
       listStages: ({ parameters }) => ({ status: 200, body: { items: this.stagesOf(this.named(this.projects, parameters.project).id) } }),
@@ -230,7 +234,9 @@ export class TenRequestHost {
           provenance: provenance ? { repository: provenance.repository === undefined ? null : withoutCredentials(provenance.repository), commit: provenance.commit ?? null, path: provenance.path ?? null, dirty: provenance.dirty ?? false, gitIgnoredFiles: provenance.gitIgnoredFiles ?? null } : null,
           origin: origin ? { address: origin.address, deploymentId: origin.deploymentId, stage: origin.stage ?? null } : null,
         });
-        return { status: 202, body: { ...deployment }, again: () => ({ ...deployment }) };
+        // A repeat answers the deployment as it is, and `not_found` once what it was made in is gone.
+        const again = (): object => (this.named(this.environments, deployment.environmentId), { ...this.named(this.deployments, deployment.id) });
+        return { status: 202, body: { ...deployment }, again };
       },
     };
   }

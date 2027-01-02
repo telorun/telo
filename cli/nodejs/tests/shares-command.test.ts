@@ -9,7 +9,8 @@ import { Output, installOutput } from "../src/output.js";
 import { userAppDirectory } from "../src/desktop/desktop-app-directory.js";
 import { DeployCredentialsFile, grantKey, type DeployGrant } from "../src/deploy/deploy-credentials-file.js";
 import { defaultCliServices } from "../src/share/cli-services.js";
-import { FakeRunner, runnerIdentity, TestCredentialProvider } from "./__fixtures__/share/fake-runner.js";
+import { DpopKey } from "../src/sign-in/dpop-key.js";
+import { FAKE_ISSUER, FakeRunner, runnerIdentity, TestCredentialProvider } from "./__fixtures__/share/fake-runner.js";
 
 const LIMITS = { maxPerOwner: 10, maxConnectedPerOwner: 3, retentionSeconds: 604800 };
 const SHARES = [
@@ -134,6 +135,28 @@ describe("telo shares", () => {
     expect(host.requests.map((request) => request.path)).toEqual(["/.well-known/telo-deploy"]);
     expect(stderr.join("")).toContain(`ERR_SHARE_CONTROL_PLANE_UNRECOGNIZED: ${host.url} is no control plane this telo recognizes: `);
     expect(process.exitCode).toBe(1);
+  });
+
+  it("signs with the sign-in made for telo-cli, whichever client the control plane lists first", async () => {
+    const runner = await FakeRunner.start({ shares: LIMITS, clients: ["studio", "telo-cli"], respond: (r) => (r.url === "/v1/shares" ? { status: 200, body: { shares: [] } } : undefined) });
+    const grant = (clientId: string): DeployGrant => ({
+      issuer: FAKE_ISSUER,
+      clientId,
+      dpopKey: DpopKey.generate().jwk,
+      refreshToken: null,
+      resources: { [runner.url]: runner.url },
+      account: null,
+      accessTokens: { [runner.url]: { token: `access-${clientId}`, tokenType: "DPoP", expiresAt: new Date(Date.now() + 3_600_000).toISOString() } },
+      signedInAt: new Date().toISOString(),
+    });
+    await new DeployCredentialsFile(userAppDirectory("telo")!).update((document) => ({
+      document: { ...document, grants: Object.fromEntries(["studio", "telo-cli"].map((clientId) => [grantKey(FAKE_ISSUER, clientId), grant(clientId)])) },
+      result: undefined,
+    }));
+    await runSharesList({ controlPlane: runner.url }, defaultCliServices());
+    await runner.close();
+    expect(runner.requests.at(-1)!.headers.authorization).toBe("DPoP access-telo-cli");
+    expect(process.exitCode).toBeUndefined();
   });
 
   it("is refused for a sign-in under the default wiring", async () => {

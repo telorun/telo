@@ -20,7 +20,8 @@ export type DeployErrorCode =
   | "ERR_DEPLOY_PROTOCOL_UNSUPPORTED"
   | "ERR_DEPLOY_FEATURE_UNSUPPORTED"
   | "ERR_DEPLOY_PROMOTION_SOURCE_UNAVAILABLE"
-  | "ERR_DEPLOY_CA_SHA256_INVALID";
+  | "ERR_DEPLOY_CA_SHA256_INVALID"
+  | "ERR_DEPLOY_INVITATION_INVALID";
 
 /** A refusal of the client's own. Its message never quotes a token or a secret value. */
 export class DeployError extends Error {
@@ -35,18 +36,27 @@ export class DeployError extends Error {
   }
 }
 
+/** How a command says a refusal, beyond what the problem itself carries. */
+export interface RefusalPresentation {
+  /** How the command names the stage a `stage_required` asks for: `-s`, or `--from` for the stage promoted from. */
+  readonly stageNamedBy?: "-s" | "--from";
+  /** The command the refusal leaves the person to run instead, as the command that met it renders it. */
+  readonly nextCommand?: string;
+  /** The targets offered to the caller, where a placement was required and none named. */
+  readonly offeredTargets?: readonly string[];
+  /** Said as the problem's sentence alone: no address before it, no members after it. */
+  readonly plain?: boolean;
+}
+
 /** A refusal a control plane answered: its problem, read by `code` and status, never by title. */
 export class ControlPlaneRefusal extends Error {
   constructor(
     readonly address: string,
     readonly status: number,
     readonly problem: Problem & Readonly<Record<string, unknown>>,
-    /** How the command names the stage a `stage_required` asks for: `-s`, or `--from` for the stage promoted from. */
-    readonly stageNamedBy: "-s" | "--from" = "-s",
-    /** The command the refusal leaves the person to run instead, as the command that met it renders it. */
-    readonly nextCommand?: string,
+    readonly presentation: RefusalPresentation = {},
   ) {
-    super(problemSentence(problem));
+    super(presentation.plain ? (problem.detail ?? problem.title) : problemSentence(problem));
     this.name = "ControlPlaneRefusal";
   }
 
@@ -56,12 +66,26 @@ export class ControlPlaneRefusal extends Error {
 
   /** The same refusal, of a stage the command names by `flag`. */
   namingStageBy(flag: "-s" | "--from"): ControlPlaneRefusal {
-    return new ControlPlaneRefusal(this.address, this.status, this.problem, flag, this.nextCommand);
+    return this.said({ stageNamedBy: flag });
   }
 
   /** The same refusal, leaving the person `command` to run instead. */
   suggesting(command: string): ControlPlaneRefusal {
-    return new ControlPlaneRefusal(this.address, this.status, this.problem, this.stageNamedBy, command);
+    return this.said({ nextCommand: command });
+  }
+
+  /** The same refusal, naming the targets the caller may choose from. */
+  offering(targets: readonly string[]): ControlPlaneRefusal {
+    return this.said({ offeredTargets: targets });
+  }
+
+  /** The same refusal, said as its sentence alone. */
+  plain(): ControlPlaneRefusal {
+    return this.said({ plain: true });
+  }
+
+  private said(presentation: RefusalPresentation): ControlPlaneRefusal {
+    return new ControlPlaneRefusal(this.address, this.status, this.problem, { ...this.presentation, ...presentation });
   }
 }
 

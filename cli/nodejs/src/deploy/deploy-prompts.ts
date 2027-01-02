@@ -6,8 +6,8 @@ import { personIsAtTerminal } from "../person-at-terminal.js";
 export interface DeployPrompts {
   /** Anything but yes, and the end of input, is no; an empty answer is yes with `defaultYes`. */
   confirm(question: string, defaultYes: boolean): Promise<boolean>;
-  /** One answer; `null` when the input ended. `hidden` echoes nothing. */
-  ask(label: string, hidden: boolean): Promise<string | null>;
+  /** One answer; `null` when the input ended. `hidden` echoes nothing, and says so unless `unmarked`. */
+  ask(label: string, hidden: boolean, options?: { readonly unmarked?: boolean }): Promise<string | null>;
   /** The index of one of `options`, by its number; `null` when the input ended. */
   choose(question: string, options: readonly string[]): Promise<number | null>;
 }
@@ -25,8 +25,8 @@ export function terminalPrompts(input: PromptInput = process.stdin, stderr: { is
       }
       return /^\s*y(es)?\s*$/i.test(answer) || (defaultYes && answer.trim() === "");
     },
-    async ask(label, hidden) {
-      output().errPrompt(`${label}${hidden ? " (hidden)" : ""}: `);
+    async ask(label, hidden, options) {
+      output().errPrompt(`${label}${hidden && !options?.unmarked ? " (hidden)" : ""}: `);
       const answer = await readAnswerLine(input, hidden, processInterrupts);
       if (hidden || answer === null) output().errLine();
       return answer;

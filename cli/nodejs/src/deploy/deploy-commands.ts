@@ -19,6 +19,8 @@ import { needsCommand, variablesCommand } from "./deploy-values.js";
 import { volumesCommand } from "./deploy-volumes.js";
 import { claimsCommand } from "./deploy-claims.js";
 import { offeringsCommand } from "./deploy-offerings.js";
+import { invitationsCommand } from "./deploy-invitations.js";
+import { membersCommand } from "./deploy-members.js";
 import { teloFlagProblem } from "./deploy-telo.js";
 
 /**
@@ -220,6 +222,8 @@ export const DEPLOY_COMMANDS: readonly DeployCommandRegistration[] = [
   appsCommand,
   stagesCommand,
   projectsCommand,
+  membersCommand,
+  invitationsCommand,
   targetsCommand,
   tokensCommand,
   trustsCommand,

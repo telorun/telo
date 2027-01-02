@@ -169,6 +169,7 @@ async function discover({ client, options }: CheckContext): Promise<void> {
   expect(new Set(discovery.features).size === discovery.features.length, "a feature is listed twice");
   expect(discovery.features.includes("archives") === discovery.versionTypes.includes("archive"), "`archives` and the version type `archive` come together");
   expect(!discovery.versionTypes.includes("source") || discovery.features.includes("archives"), "the version type `source` is advertised without `archives`");
+  expect(!discovery.features.includes("stages.move") || discovery.features.includes("targets.drain"), "`stages.move` is advertised without `targets.drain`, which lists what a moved stage leaves forwarded");
   client.discovery = discovery;
 }
 

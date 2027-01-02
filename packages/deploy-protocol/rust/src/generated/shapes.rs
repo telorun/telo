@@ -116,7 +116,7 @@ pub struct Authorization {
     /// `oauth`: the authorization server.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issuer: Option<String>,
-    /// `oauth`: the client to act as.
+    /// `oauth`: the client to act as. A host may list one entry per client, `telo-cli` and `studio`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client_id: Option<String>,
     /// `oauth`: the resource the access token is for.
@@ -200,7 +200,7 @@ open_words! {
 pub struct Principal {
     /// `token`: a deploy token. `user`: a person who signed in. `workload`: a job trusted by its identity token. `agent`: a target's agent. `system`: the host itself.
     pub r#type: PrincipalType,
-    /// Stable for the principal.
+    /// Stable for the principal; a `user`'s is the account's id.
     pub id: String,
     /// What to call it.
     pub name: Option<String>,
@@ -219,14 +219,20 @@ open_words! {
 #[serde(rename_all = "camelCase")]
 pub struct Access {
     pub principal: Principal,
-    /// The role held in every project the credential reaches; null when each project gives its own (`Project.role`).
+    /// The role the credential has outside memberships: null where it has none, and where the account is a member of any project, unless the role is `admin` limited to nothing. `Project.role` and `Stage.role` say what the caller may do.
     pub role: Option<KnownRole>,
-    /// The only projects reached; null for no such limit.
+    /// The only projects reached; null for no such limit, and with a null `role`.
     pub projects: Option<Vec<Id>>,
-    /// The only stages in which it may do more than a viewer; null for no such limit.
+    /// The only stages in which it may do more than a viewer; null for no such limit, and with a null `role`.
     pub stages: Option<Vec<Id>>,
     /// When the credential stops working; null when only disuse ends it.
     pub expires_at: Option<Timestamp>,
+    /// Whether this credential may create a project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_create_projects: Option<bool>,
+    /// Where the account behind the credential administers the host in a browser; null for a deploy token, an account that administers nothing, and a host with no such page.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+    pub console_url: Option<Option<String>>,
 }
 
 /// What names or ids stand for; each null when there is none the caller may see.
@@ -372,6 +378,9 @@ pub struct TargetPlacement {
     /// What to call it.
     pub name: String,
     pub provider: Option<PlacementProvider>,
+    /// Whether the target isolates what runs there, as `Target.isolated`; null when not known.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+    pub isolated: Option<Option<bool>>,
 }
 
 open_words! {
@@ -489,7 +498,7 @@ pub struct Project {
     pub slug: Slug,
     /// The stage a request without one means; null for none.
     pub default_stage_id: Option<Id>,
-    /// The caller's role in it.
+    /// The caller's role for what belongs to the project as a whole; an `admin` limited to stages reads `deployer`.
     pub role: KnownRole,
     pub version: ResourceVersion,
     pub created_at: Timestamp,
@@ -518,7 +527,7 @@ pub struct CreateProjectStage {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateProject {
     pub name: DisplayName,
-    /// Derived from `name` when left out.
+    /// Derived from `name` when left out; a name that gives none is 422 `validation_failed` at `/body/slug`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slug: Option<Slug>,
     /// Where its first stage runs.
@@ -550,8 +559,11 @@ pub struct Stage {
     pub position: i64,
     /// Whether it is the project's default stage. Not part of `version`.
     pub is_default: bool,
-    /// Changing anything in it needs `admin`, or a token naming it.
+    /// Changing anything in it needs `admin`, or a `deployer` whose stage limit names it.
     pub protected: bool,
+    /// The role the caller's requests in the stage are judged by, limits and protection applied; a host with `members` always sends it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<KnownRole>,
     /// Where environments created in it from now on run.
     pub placement: Placement,
     pub version: ResourceVersion,
@@ -587,7 +599,7 @@ pub struct UpdateStage {
     pub name: Option<DisplayName>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slug: Option<Slug>,
-    /// For environments created from now on; none moves.
+    /// Another target is refused `stage_in_use` while an environment of it that is not deleted has a deployment; otherwise its apps follow the stage. Another `namespace` on the same target, and a change to or from a subscription, is for environments created from now on; none moves.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub placement: Option<PlacementChoice>,
     /// Needs the feature `stages.protected`.
@@ -606,6 +618,24 @@ pub struct SetStageOrder {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SetDefaultStage {
     pub stage_id: Id,
+}
+
+literal!(MoveStagePlacementKind, "target");
+
+/// The target. Its namespace stays on the stage's own target; on another it is the one the host gives where none is named.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MoveStagePlacement {
+    pub kind: MoveStagePlacementKind,
+    pub target_id: Id,
+}
+
+/// Where to move a stage.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MoveStage {
+    /// The target. Its namespace stays on the stage's own target; on another it is the one the host gives where none is named.
+    pub placement: MoveStagePlacement,
 }
 
 /// A directory of a workspace.
@@ -928,6 +958,7 @@ open_words! {
         Resume = "resume",
         Drain = "drain",
         Claims = "claims",
+        Move = "move",
     }
 }
 
@@ -1237,7 +1268,7 @@ pub struct DeploymentSpec {
 pub struct Deployment {
     pub id: Id,
     pub environment_id: Id,
-    /// Where it runs: where its environment runs, or for one moving it (`drain`) where it moves it to. Null where the host does not say.
+    /// Where it runs: where its environment runs, or for one moving it (`drain`, `move`) where it moves it to. Null where the host does not say.
     pub placement: Option<Placement>,
     pub trigger: Trigger,
     pub status: DeploymentStatus,
@@ -2427,14 +2458,14 @@ pub struct AuditEntry {
     pub id: Id,
     pub at: Timestamp,
     pub actor: Principal,
-    /// `<resource>.<verb>`: `deployment.created`. An open set; those of need offerings and claims are `need_offering.created`, `need_offering.updated`, `need_offering.deleted` and `need_claim.deleted`.
+    /// `<resource>.<verb>`: `deployment.created`. An open set; those of need offerings and claims are `need_offering.created`, `need_offering.updated`, `need_offering.deleted` and `need_claim.deleted`, and a stage's move is `stage.moved`. Members' and invitations' are `member.added`, `member.updated`, `member.removed`, `invitation.created`, `invitation.revoked` and `invitation.accepted`.
     pub action: String,
     /// What it was done to.
     pub target: Option<AuditEntryTarget>,
     pub project_id: Option<Id>,
     pub client_address: Option<String>,
     pub user_agent: Option<String>,
-    /// Told by `action`; never a value or a secret. `need.set` tells the `offering` the need names, null for values.
+    /// Told by `action`; never a value or a secret. `need.set` tells the `offering` the need names, null for values. `stage.moved` tells `toTargetId`, where the stage was moved.
     pub metadata: Map<String, Value>,
 }
 
@@ -2481,11 +2512,11 @@ open_words! {
     }
 }
 
-/// How an environment's move off a drained target stands.
+/// How an environment's move off a drained target, or with its stage, stands.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TargetMove {
-    /// `waiting`: not begun. `moving`: `deployment` moves it. `moved`: it runs at the destination. `blocked`: its move failed, `error` says why, and it serves where it was.
+    /// `waiting`: not begun. `moving`: `deployment` moves it. `moved`: its move is done; `environment.placement` says where it runs now. `blocked`: its move failed, `error` says why, and it serves where it was.
     pub status: TargetMoveStatus,
     /// The deployment moving it, or that last tried; null for one moved with nothing running.
     pub deployment: Option<DeploymentSummary>,
@@ -2493,7 +2524,7 @@ pub struct TargetMove {
     pub error: Option<DeploymentError>,
 }
 
-/// An environment on a target, with what it belongs to.
+/// An environment on a target or in a stage, with what it belongs to.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TargetEnvironment {
@@ -2501,11 +2532,11 @@ pub struct TargetEnvironment {
     pub project: Project,
     pub app: App,
     pub stage: Stage,
-    /// Its move while the target is drained; null otherwise.
+    /// Of a target's list: its move while the target is drained. Of a stage's list: its move in the stage's last move. Null otherwise.
     pub r#move: Option<TargetMove>,
 }
 
-/// Environments on a target.
+/// Environments on a target, or in a stage.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TargetEnvironmentPage {
@@ -2524,7 +2555,7 @@ pub struct Forward {
     pub stage: Stage,
     /// The URL it is, or the pattern of a family of hosts.
     pub address: String,
-    /// The DNS record that leads it to this target, to be pointed where the environment runs now: `*.<base domain>` for a name under a base domain and for a custom domain whose record is a CNAME, the name itself at a zone's apex or with no base domain; null for a port of the machine.
+    /// The DNS record that leads it to this target, to be pointed where the environment runs now. For a drained target: `*.<base domain>` for a name under a base domain and for a custom domain whose record is a CNAME, the name itself at a zone's apex or with no base domain. For a target that is not drained: the name itself, never `*.<base domain>`. Null for a port of the machine.
     pub record: Option<String>,
     /// Whether it leads to this target still, as the host's own DNS checks last found; true for a port of the machine; null before it was checked, and where this target's addresses are not known (behind a proxy).
     pub resolves_here: Option<bool>,
@@ -2590,6 +2621,125 @@ pub struct TargetSessionPage {
     pub items: Vec<TargetSession>,
     /// The cursor of the next page, null on the last.
     pub next_cursor: Option<String>,
+}
+
+open_words! {
+    pub enum MemberStatus {
+        Active = "active",
+        Blocked = "blocked",
+    }
+}
+
+/// An account with a role in one project.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Member {
+    pub account_id: Id,
+    /// What to call the account.
+    pub name: String,
+    /// Null unless the caller is the project's `admin`, and where the host holds no address.
+    pub email: Option<String>,
+    /// The role of the membership.
+    pub role: KnownRole,
+    /// The stages it is limited to; null for no such limit. An empty list is a limit.
+    pub stages: Option<Vec<Id>>,
+    /// `blocked`: the host has blocked the account.
+    pub status: MemberStatus,
+    pub added_by: Principal,
+    pub added_at: Timestamp,
+}
+
+/// In the order they were added.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemberPage {
+    pub items: Vec<Member>,
+    /// The cursor of the next page, null on the last.
+    pub next_cursor: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AddMember {
+    pub account_id: Id,
+    pub role: Role,
+    /// The stages it is limited to; no limit when left out. A viewer in every other stage; naming a protected one admits a deployer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stages: Option<Vec<Id>>,
+}
+
+/// What is left out is unchanged; the last write wins.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UpdateMember {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<Role>,
+    /// Null clears the limit, a list replaces it.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+    pub stages: Option<Option<Vec<Id>>>,
+}
+
+/// An invitation that can still be accepted, without its token.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Invitation {
+    pub id: Id,
+    /// The role it gives.
+    pub role: KnownRole,
+    /// The stages the membership is limited to; null for no such limit.
+    pub stages: Option<Vec<Id>>,
+    pub created_by: Principal,
+    pub created_at: Timestamp,
+    pub expires_at: Timestamp,
+}
+
+/// Newest first.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InvitationPage {
+    pub items: Vec<Invitation>,
+    /// The cursor of the next page, null on the last.
+    pub next_cursor: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CreateInvitation {
+    pub role: Role,
+    /// The stages it is limited to; no limit when left out. A viewer in every other stage; naming a protected one admits a deployer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stages: Option<Vec<Id>>,
+}
+
+/// An invitation and its secret, told once.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreatedInvitation {
+    /// The whole token, `tpi_…`.
+    pub token: String,
+    /// The host's page that takes it, holding the token as the fragment `#invitation=<token>`; null where the host serves no such page.
+    pub url: Option<String>,
+    pub record: Invitation,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct InvitationToken {
+    /// The invitation's whole token, `tpi_…`.
+    pub token: String,
+}
+
+/// What an invitation offers.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InvitationOffer {
+    pub project_name: DisplayName,
+    /// The role it gives.
+    pub role: KnownRole,
+    /// The names of the stages the membership would be limited to; null for no such limit.
+    pub stage_names: Option<Vec<String>>,
+    pub invited_by: Principal,
+    pub expires_at: Timestamp,
 }
 
 impl Shape for Discovery {
@@ -2687,6 +2837,9 @@ impl Shape for SetStageOrder {
 }
 impl Shape for SetDefaultStage {
     const SCHEMA: &'static SchemaNode = &super::definitions::SET_DEFAULT_STAGE;
+}
+impl Shape for MoveStage {
+    const SCHEMA: &'static SchemaNode = &super::definitions::MOVE_STAGE;
 }
 impl Shape for AppSource {
     const SCHEMA: &'static SchemaNode = &super::definitions::APP_SOURCE;
@@ -3000,6 +3153,36 @@ impl Shape for TargetSession {
 impl Shape for TargetSessionPage {
     const SCHEMA: &'static SchemaNode = &super::definitions::TARGET_SESSION_PAGE;
 }
+impl Shape for Member {
+    const SCHEMA: &'static SchemaNode = &super::definitions::MEMBER;
+}
+impl Shape for MemberPage {
+    const SCHEMA: &'static SchemaNode = &super::definitions::MEMBER_PAGE;
+}
+impl Shape for AddMember {
+    const SCHEMA: &'static SchemaNode = &super::definitions::ADD_MEMBER;
+}
+impl Shape for UpdateMember {
+    const SCHEMA: &'static SchemaNode = &super::definitions::UPDATE_MEMBER;
+}
+impl Shape for Invitation {
+    const SCHEMA: &'static SchemaNode = &super::definitions::INVITATION;
+}
+impl Shape for InvitationPage {
+    const SCHEMA: &'static SchemaNode = &super::definitions::INVITATION_PAGE;
+}
+impl Shape for CreateInvitation {
+    const SCHEMA: &'static SchemaNode = &super::definitions::CREATE_INVITATION;
+}
+impl Shape for CreatedInvitation {
+    const SCHEMA: &'static SchemaNode = &super::definitions::CREATED_INVITATION;
+}
+impl Shape for InvitationToken {
+    const SCHEMA: &'static SchemaNode = &super::definitions::INVITATION_TOKEN;
+}
+impl Shape for InvitationOffer {
+    const SCHEMA: &'static SchemaNode = &super::definitions::INVITATION_OFFER;
+}
 
 /// A body read as the shape of its definition and written back.
 #[cfg(test)]
@@ -3040,6 +3223,7 @@ pub(crate) fn round_trip(name: &str, value: Value) -> Option<Result<Value, Vec<c
         "UpdateStage" => of::<UpdateStage>(value),
         "SetStageOrder" => of::<SetStageOrder>(value),
         "SetDefaultStage" => of::<SetDefaultStage>(value),
+        "MoveStage" => of::<MoveStage>(value),
         "AppSource" => of::<AppSource>(value),
         "AppSourceChoice" => of::<AppSourceChoice>(value),
         "App" => of::<App>(value),
@@ -3144,6 +3328,16 @@ pub(crate) fn round_trip(name: &str, value: Value) -> Option<Result<Value, Vec<c
         "SetTargetSessions" => of::<SetTargetSessions>(value),
         "TargetSession" => of::<TargetSession>(value),
         "TargetSessionPage" => of::<TargetSessionPage>(value),
+        "Member" => of::<Member>(value),
+        "MemberPage" => of::<MemberPage>(value),
+        "AddMember" => of::<AddMember>(value),
+        "UpdateMember" => of::<UpdateMember>(value),
+        "Invitation" => of::<Invitation>(value),
+        "InvitationPage" => of::<InvitationPage>(value),
+        "CreateInvitation" => of::<CreateInvitation>(value),
+        "CreatedInvitation" => of::<CreatedInvitation>(value),
+        "InvitationToken" => of::<InvitationToken>(value),
+        "InvitationOffer" => of::<InvitationOffer>(value),
         _ => return None,
     })
 }

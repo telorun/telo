@@ -15,6 +15,7 @@
     "stages.create": "creating, changing and deleting stages, and choosing the default",
     "stages.order": "reordering stages",
     "stages.protected": "protected stages",
+    "stages.move": "moving a stage to another target",
     "apps.create": "creating, changing and deleting apps, and adding one to a stage or taking it out",
     "archives": "versions of type `archive`, and of type `source` where `versionTypes` holds it: uploading, asking for and reading archives",
     "teloVersions": "listing telo releases, and the registry mirror holding them",
@@ -49,7 +50,8 @@
     "defaultPlacement": "the default placement",
     "placements.subscription": "placements on subscriptions",
     "deploymentState": "one read of everything that runs",
-    "audit": "the audit log"
+    "audit": "the audit log",
+    "members": "project members and invitations"
   },
   "x-telo-requests": [
     {
@@ -98,7 +100,7 @@
       "method": "GET",
       "path": "lookup",
       "feature": null,
-      "role": "viewer",
+      "role": null,
       "scope": "project",
       "protectedStage": false,
       "query": [
@@ -148,7 +150,7 @@
       "method": "GET",
       "path": "projects",
       "feature": null,
-      "role": "viewer",
+      "role": null,
       "scope": "project",
       "protectedStage": false,
       "query": [
@@ -364,7 +366,7 @@
       "path": "projects",
       "feature": "projects.create",
       "role": "admin",
-      "scope": "host",
+      "scope": "project-creation",
       "protectedStage": false,
       "query": [],
       "ifMatch": null,
@@ -378,7 +380,7 @@
         "slug_taken",
         "placement_required"
       ],
-      "description": "Creates a project and, where a placement is found, its first stage, which is its default."
+      "description": "Creates a project and, where a placement is found, its first stage, which is its default. With no `slug`, a name that gives none is 422 `validation_failed` at `/body/slug`. On a host with `members`, the account that creates it is its `admin` with no limit."
     },
     {
       "id": "getProject",
@@ -451,7 +453,7 @@
       "path": "project-placements",
       "feature": "projects.create",
       "role": "admin",
-      "scope": "host",
+      "scope": "project-creation",
       "protectedStage": false,
       "query": [
         {
@@ -545,9 +547,10 @@
       },
       "refusals": [
         "slug_taken",
-        "placement_required"
+        "placement_required",
+        "stage_in_use"
       ],
-      "description": "Changes a stage. Protecting the default stage leaves the project without one."
+      "description": "Changes a stage. Protecting the default stage leaves the project without one. Another target is refused `stage_in_use` while an environment of it that is not deleted has a deployment (a host that does not serve `stages.move` need not refuse it); otherwise its apps follow the stage."
     },
     {
       "id": "deleteStage",
@@ -570,6 +573,68 @@
         "environment_exists"
       ],
       "description": "Deletes a stage while no environment of it has a deployment and is not deleted; an environment that never had one is deleted with it, its saved values included, as are the deleted ones that could still be restored. Deleting the default stage leaves the project without one."
+    },
+    {
+      "id": "moveStage",
+      "area": "Projects, stages and apps",
+      "method": "POST",
+      "path": "stages/{stage}/move",
+      "feature": "stages.move",
+      "role": "admin",
+      "scope": "project",
+      "protectedStage": false,
+      "query": [],
+      "ifMatch": "required",
+      "idempotencyKey": null,
+      "etag": true,
+      "request": "MoveStage",
+      "responses": {
+        "202": "Stage"
+      },
+      "refusals": [
+        "placement_required",
+        "need_offering_exists"
+      ],
+      "description": "Moves a stage to a target (§10): its placement changes at once, and every app in it moves there, at most four at a time, each as a drain moves one. Sent again it tries the blocked ones again; naming another target cancels what has not switched and moves everything there. A stage that is, or has an app, on a subscription is 404 `feature_unsupported`."
+    },
+    {
+      "id": "listStageEnvironments",
+      "area": "Projects, stages and apps",
+      "method": "GET",
+      "path": "stages/{stage}/environments",
+      "feature": "stages.move",
+      "role": "viewer",
+      "scope": "project",
+      "protectedStage": false,
+      "query": [
+        {
+          "name": "cursor",
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "description": "The cursor of an earlier page."
+        },
+        {
+          "name": "limit",
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "description": "At most this many; 50 when left out."
+        }
+      ],
+      "ifMatch": null,
+      "idempotencyKey": null,
+      "etag": false,
+      "request": null,
+      "responses": {
+        "200": "TargetEnvironmentPage"
+      },
+      "refusals": [],
+      "description": "The environments of the stage, by id, each with its move in the stage's last move, null where that moved none of it."
     },
     {
       "id": "setStageOrder",
@@ -609,7 +674,7 @@
         "200": "Project"
       },
       "refusals": [],
-      "description": "Makes a stage the default; `If-Match` names the project's version. A protected one, or one of another project, is 422 `validation_failed`."
+      "description": "Makes a stage the default; `If-Match` names the project's version. A protected one, or an id that is no stage of the project, is 422 `validation_failed`."
     },
     {
       "id": "listPlacements",
@@ -955,7 +1020,7 @@
       "method": "GET",
       "path": "default-placement",
       "feature": "defaultPlacement",
-      "role": "viewer",
+      "role": null,
       "scope": "host",
       "protectedStage": false,
       "query": [],
@@ -1010,6 +1075,238 @@
       },
       "refusals": [],
       "description": "Clears it; 204 also when there is none."
+    },
+    {
+      "id": "listMembers",
+      "area": "Members",
+      "method": "GET",
+      "path": "projects/{project}/members",
+      "feature": "members",
+      "role": "viewer",
+      "scope": "project",
+      "protectedStage": false,
+      "query": [
+        {
+          "name": "cursor",
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "description": "The cursor of an earlier page."
+        },
+        {
+          "name": "limit",
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "description": "At most this many; 50 when left out."
+        }
+      ],
+      "ifMatch": null,
+      "idempotencyKey": null,
+      "etag": false,
+      "request": null,
+      "responses": {
+        "200": "MemberPage"
+      },
+      "refusals": [],
+      "description": "The project's members; an address is told to the project's `admin` alone."
+    },
+    {
+      "id": "addMember",
+      "area": "Members",
+      "method": "POST",
+      "path": "projects/{project}/members",
+      "feature": "members",
+      "role": "admin",
+      "scope": "project",
+      "protectedStage": false,
+      "query": [],
+      "ifMatch": null,
+      "idempotencyKey": "honoured",
+      "etag": false,
+      "request": "AddMember",
+      "responses": {
+        "201": "Member"
+      },
+      "refusals": [
+        "member_exists"
+      ],
+      "description": "Makes an account a member. An id no account has is `not_found`."
+    },
+    {
+      "id": "updateMember",
+      "area": "Members",
+      "method": "PATCH",
+      "path": "projects/{project}/members/{account}",
+      "feature": "members",
+      "role": "admin",
+      "scope": "project",
+      "protectedStage": false,
+      "query": [],
+      "ifMatch": null,
+      "idempotencyKey": null,
+      "etag": false,
+      "request": "UpdateMember",
+      "responses": {
+        "200": "Member"
+      },
+      "refusals": [
+        "last_project_admin"
+      ],
+      "description": "Changes a member's role or limit."
+    },
+    {
+      "id": "removeMember",
+      "area": "Members",
+      "method": "DELETE",
+      "path": "projects/{project}/members/{account}",
+      "feature": "members",
+      "role": "admin",
+      "scope": "project-or-self",
+      "protectedStage": false,
+      "query": [],
+      "ifMatch": null,
+      "idempotencyKey": null,
+      "etag": false,
+      "request": null,
+      "responses": {
+        "204": null
+      },
+      "refusals": [
+        "last_project_admin"
+      ],
+      "description": "Removes a member; any member may remove themselves."
+    },
+    {
+      "id": "listInvitations",
+      "area": "Members",
+      "method": "GET",
+      "path": "projects/{project}/invitations",
+      "feature": "members",
+      "role": "admin",
+      "scope": "project",
+      "protectedStage": false,
+      "query": [
+        {
+          "name": "cursor",
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "description": "The cursor of an earlier page."
+        },
+        {
+          "name": "limit",
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "description": "At most this many; 50 when left out."
+        }
+      ],
+      "ifMatch": null,
+      "idempotencyKey": null,
+      "etag": false,
+      "request": null,
+      "responses": {
+        "200": "InvitationPage"
+      },
+      "refusals": [],
+      "description": "The invitations that can still be accepted, without their tokens."
+    },
+    {
+      "id": "createInvitation",
+      "area": "Members",
+      "method": "POST",
+      "path": "projects/{project}/invitations",
+      "feature": "members",
+      "role": "admin",
+      "scope": "project",
+      "protectedStage": false,
+      "query": [],
+      "ifMatch": null,
+      "idempotencyKey": null,
+      "etag": false,
+      "request": "CreateInvitation",
+      "responses": {
+        "201": "CreatedInvitation"
+      },
+      "refusals": [],
+      "description": "Makes an invitation, which works once, for 7 days, and shows it once."
+    },
+    {
+      "id": "revokeInvitation",
+      "area": "Members",
+      "method": "DELETE",
+      "path": "invitations/{invitation}",
+      "feature": "members",
+      "role": "admin",
+      "scope": "project",
+      "protectedStage": false,
+      "query": [],
+      "ifMatch": null,
+      "idempotencyKey": null,
+      "etag": false,
+      "request": null,
+      "responses": {
+        "204": null
+      },
+      "refusals": [],
+      "description": "Ends an invitation at once."
+    },
+    {
+      "id": "readInvitation",
+      "area": "Members",
+      "method": "POST",
+      "path": "invitations/read",
+      "feature": "members",
+      "role": null,
+      "scope": "host",
+      "protectedStage": false,
+      "query": [],
+      "ifMatch": null,
+      "idempotencyKey": null,
+      "etag": false,
+      "request": "InvitationToken",
+      "responses": {
+        "200": "InvitationOffer"
+      },
+      "refusals": [
+        "account_required",
+        "invitation_invalid",
+        "member_exists"
+      ],
+      "description": "What an invitation offers; it refuses as `acceptInvitation` does."
+    },
+    {
+      "id": "acceptInvitation",
+      "area": "Members",
+      "method": "POST",
+      "path": "invitations/accept",
+      "feature": "members",
+      "role": null,
+      "scope": "host",
+      "protectedStage": false,
+      "query": [],
+      "ifMatch": null,
+      "idempotencyKey": "honoured",
+      "etag": false,
+      "request": "InvitationToken",
+      "responses": {
+        "200": "Project"
+      },
+      "refusals": [
+        "account_required",
+        "invitation_invalid",
+        "member_exists"
+      ],
+      "description": "Makes the caller's account a member as the invitation says, and uses it up."
     },
     {
       "id": "promote",
@@ -2010,7 +2307,7 @@
       "method": "GET",
       "path": "telo-versions",
       "feature": "teloVersions",
-      "role": "viewer",
+      "role": null,
       "scope": "host",
       "protectedStage": false,
       "query": [
@@ -2169,7 +2466,7 @@
         "environment_exists",
         "target_hosts_control_plane"
       ],
-      "description": "Removes a target no environment, restorable or not, is bound to, no stage names and no volume is on. With an agent it answers with `deletedAt` set: the target takes nothing more, and its agent is asked to remove everything the host put on its machine, itself included, volumes and identity too; the target is gone once the agent says it did. With none it is gone at once."
+      "description": "Removes a target no environment, restorable or not, is bound to, no stage names and no volume is on. Each of its base domains goes to the one target running apps under it, which forwards the rest; while apps on more than one other target have addresses under one, it is `environment_exists`. With an agent it answers with `deletedAt` set: the target takes nothing more, and its agent is asked to remove everything the host put on its machine, itself included, volumes and identity too; the target is gone once the agent says it did. With none it is gone at once."
     },
     {
       "id": "testTarget",
@@ -2252,7 +2549,7 @@
         "placement_required",
         "need_offering_exists"
       ],
-      "description": "Drains a target: it takes no new environment, every stage and the default placement naming it name the destination, and everything bound to it moves there, a few at a time, each a deployment (trigger `drain`) whose new instances are ready before the old stop. A move that fails leaves its environment serving where it was. Sent again, it tries the blocked ones again. Refused while the target holds the environment of a need offering."
+      "description": "Drains a target: it takes no new environment, every stage and the default placement naming it name the destination, and everything bound to it moves there, a few at a time, each a deployment (trigger `drain`) whose new instances are ready before the old stop. A move that fails leaves its environment serving where it was. Sent again, it tries the blocked ones again. A target that forwards addresses for apps moved off it may be drained to any target. Refused while the target holds the environment of a need offering."
     },
     {
       "id": "undrainTarget",
@@ -2997,9 +3294,17 @@
       ],
       "meaning": "The credential may see this and may not do it.",
       "extensions": {
-        "requiredRole": "the role that may",
-        "stageId": "the protected or excluded stage, null otherwise"
+        "requiredRole": "the role in the project or the stage that may; null where no role in a project decides, and `detail` then says who may",
+        "stageId": "the stage where the role would do but for a limit or the protection, null otherwise"
       },
+      "retry": "no"
+    },
+    "account_required": {
+      "status": [
+        403
+      ],
+      "meaning": "The request is for an account, and the credential is nobody's.",
+      "extensions": {},
       "retry": "no"
     },
     "origin_not_allowed": {
@@ -3018,11 +3323,19 @@
       "extensions": {},
       "retry": "no"
     },
+    "invitation_invalid": {
+      "status": [
+        404
+      ],
+      "meaning": "The invitation cannot be used: used, revoked, expired or never made.",
+      "extensions": {},
+      "retry": "no"
+    },
     "feature_unsupported": {
       "status": [
         404
       ],
-      "meaning": "The host does not serve the request, or the member, query parameter or variant it carries.",
+      "meaning": "The host does not serve the request, or the member, query parameter or variant it carries, or does not serve it for what it names (moving a stage on a subscription).",
       "extensions": {
         "feature": "the feature that would advertise it, null when none would"
       },
@@ -3043,6 +3356,22 @@
         409
       ],
       "meaning": "Another live one of the same parent has the name.",
+      "extensions": {},
+      "retry": "no"
+    },
+    "member_exists": {
+      "status": [
+        409
+      ],
+      "meaning": "The account is a member of the project already.",
+      "extensions": {},
+      "retry": "no"
+    },
+    "last_project_admin": {
+      "status": [
+        409
+      ],
+      "meaning": "It would leave the project without an active `admin` limited to no stage.",
       "extensions": {},
       "retry": "no"
     },
@@ -3080,6 +3409,14 @@
       "extensions": {
         "environmentIds": "the environments, as far as the caller may see them"
       },
+      "retry": "no"
+    },
+    "stage_in_use": {
+      "status": [
+        409
+      ],
+      "meaning": "An app was deployed in the stage, so its placement is changed by moving it.",
+      "extensions": {},
       "retry": "no"
     },
     "target_hosts_control_plane": {
@@ -3199,7 +3536,7 @@
       "status": [
         409
       ],
-      "meaning": "The environment already holds a need offering, or one stands in the way of removing the environment, its app or the target it runs on.",
+      "meaning": "The environment already holds a need offering, or one stands in the way of removing the environment, its app or the target it runs on, or of moving its stage.",
       "extensions": {
         "needOfferingIds": "the offerings"
       },
@@ -3633,6 +3970,7 @@
               "stages.create",
               "stages.order",
               "stages.protected",
+              "stages.move",
               "apps.create",
               "archives",
               "teloVersions",
@@ -3667,7 +4005,8 @@
               "defaultPlacement",
               "placements.subscription",
               "deploymentState",
-              "audit"
+              "audit",
+              "members"
             ]
           },
           "description": "The optional parts the host serves."
@@ -3727,7 +4066,7 @@
         },
         "clientId": {
           "type": "string",
-          "description": "`oauth`: the client to act as."
+          "description": "`oauth`: the client to act as. A host may list one entry per client, `telo-cli` and `studio`."
         },
         "resource": {
           "type": "string",
@@ -3933,7 +4272,7 @@
         },
         "id": {
           "type": "string",
-          "description": "Stable for the principal."
+          "description": "Stable for the principal; a `user`'s is the account's id."
         },
         "name": {
           "type": [
@@ -3966,7 +4305,7 @@
             "deployer",
             "admin"
           ],
-          "description": "The role held in every project the credential reaches; null when each project gives its own (`Project.role`)."
+          "description": "The role the credential has outside memberships: null where it has none, and where the account is a member of any project, unless the role is `admin` limited to nothing. `Project.role` and `Stage.role` say what the caller may do."
         },
         "projects": {
           "type": [
@@ -3976,7 +4315,7 @@
           "items": {
             "$ref": "#/$defs/Id"
           },
-          "description": "The only projects reached; null for no such limit."
+          "description": "The only projects reached; null for no such limit, and with a null `role`."
         },
         "stages": {
           "type": [
@@ -3986,7 +4325,7 @@
           "items": {
             "$ref": "#/$defs/Id"
           },
-          "description": "The only stages in which it may do more than a viewer; null for no such limit."
+          "description": "The only stages in which it may do more than a viewer; null for no such limit, and with a null `role`."
         },
         "expiresAt": {
           "anyOf": [
@@ -3998,6 +4337,17 @@
             }
           ],
           "description": "When the credential stops working; null when only disuse ends it."
+        },
+        "canCreateProjects": {
+          "type": "boolean",
+          "description": "Whether this credential may create a project."
+        },
+        "consoleUrl": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Where the account behind the credential administers the host in a browser; null for a deploy token, an account that administers nothing, and a host with no such page."
         }
       },
       "required": [
@@ -4372,6 +4722,13 @@
                   "type": "null"
                 }
               ]
+            },
+            "isolated": {
+              "type": [
+                "boolean",
+                "null"
+              ],
+              "description": "Whether the target isolates what runs there, as `Target.isolated`; null when not known."
             }
           },
           "required": [
@@ -4655,7 +5012,7 @@
             "deployer",
             "admin"
           ],
-          "description": "The caller's role in it."
+          "description": "The caller's role for what belongs to the project as a whole; an `admin` limited to stages reads `deployer`."
         },
         "version": {
           "$ref": "#/$defs/ResourceVersion"
@@ -4713,7 +5070,7 @@
               "$ref": "#/$defs/Slug"
             }
           ],
-          "description": "Derived from `name` when left out."
+          "description": "Derived from `name` when left out; a name that gives none is 422 `validation_failed` at `/body/slug`."
         },
         "placement": {
           "allOf": [
@@ -4785,7 +5142,16 @@
         },
         "protected": {
           "type": "boolean",
-          "description": "Changing anything in it needs `admin`, or a token naming it."
+          "description": "Changing anything in it needs `admin`, or a `deployer` whose stage limit names it."
+        },
+        "role": {
+          "type": "string",
+          "x-telo-known": [
+            "viewer",
+            "deployer",
+            "admin"
+          ],
+          "description": "The role the caller's requests in the stage are judged by, limits and protection applied; a host with `members` always sends it."
         },
         "placement": {
           "allOf": [
@@ -4876,7 +5242,7 @@
               "$ref": "#/$defs/PlacementChoice"
             }
           ],
-          "description": "For environments created from now on; none moves."
+          "description": "Another target is refused `stage_in_use` while an environment of it that is not deleted has a deployment; otherwise its apps follow the stage. Another `namespace` on the same target, and a change to or from a subscription, is for environments created from now on; none moves."
         },
         "protected": {
           "type": "boolean",
@@ -4913,6 +5279,34 @@
       },
       "required": [
         "stageId"
+      ],
+      "additionalProperties": false
+    },
+    "MoveStage": {
+      "type": "object",
+      "description": "Where to move a stage.",
+      "properties": {
+        "placement": {
+          "type": "object",
+          "description": "The target. Its namespace stays on the stage's own target; on another it is the one the host gives where none is named.",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "target"
+            },
+            "targetId": {
+              "$ref": "#/$defs/Id"
+            }
+          },
+          "required": [
+            "kind",
+            "targetId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "placement"
       ],
       "additionalProperties": false
     },
@@ -5734,7 +6128,8 @@
         "addresses",
         "resume",
         "drain",
-        "claims"
+        "claims",
+        "move"
       ],
       "description": "What made a deployment."
     },
@@ -6470,7 +6865,7 @@
               "type": "null"
             }
           ],
-          "description": "Where it runs: where its environment runs, or for one moving it (`drain`) where it moves it to. Null where the host does not say."
+          "description": "Where it runs: where its environment runs, or for one moving it (`drain`, `move`) where it moves it to. Null where the host does not say."
         },
         "trigger": {
           "$ref": "#/$defs/Trigger"
@@ -9521,7 +9916,7 @@
         },
         "action": {
           "type": "string",
-          "description": "`<resource>.<verb>`: `deployment.created`. An open set; those of need offerings and claims are `need_offering.created`, `need_offering.updated`, `need_offering.deleted` and `need_claim.deleted`."
+          "description": "`<resource>.<verb>`: `deployment.created`. An open set; those of need offerings and claims are `need_offering.created`, `need_offering.updated`, `need_offering.deleted` and `need_claim.deleted`, and a stage's move is `stage.moved`. Members' and invitations' are `member.added`, `member.updated`, `member.removed`, `invitation.created`, `invitation.revoked` and `invitation.accepted`."
         },
         "target": {
           "type": [
@@ -9566,7 +9961,7 @@
         },
         "metadata": {
           "type": "object",
-          "description": "Told by `action`; never a value or a secret. `need.set` tells the `offering` the need names, null for values."
+          "description": "Told by `action`; never a value or a secret. `need.set` tells the `offering` the need names, null for values. `stage.moved` tells `toTargetId`, where the stage was moved."
         }
       },
       "required": [
@@ -9653,7 +10048,7 @@
     },
     "TargetMove": {
       "type": "object",
-      "description": "How an environment's move off a drained target stands.",
+      "description": "How an environment's move off a drained target, or with its stage, stands.",
       "properties": {
         "status": {
           "type": "string",
@@ -9663,7 +10058,7 @@
             "moved",
             "blocked"
           ],
-          "description": "`waiting`: not begun. `moving`: `deployment` moves it. `moved`: it runs at the destination. `blocked`: its move failed, `error` says why, and it serves where it was."
+          "description": "`waiting`: not begun. `moving`: `deployment` moves it. `moved`: its move is done; `environment.placement` says where it runs now. `blocked`: its move failed, `error` says why, and it serves where it was."
         },
         "deployment": {
           "anyOf": [
@@ -9696,7 +10091,7 @@
     },
     "TargetEnvironment": {
       "type": "object",
-      "description": "An environment on a target, with what it belongs to.",
+      "description": "An environment on a target or in a stage, with what it belongs to.",
       "properties": {
         "environment": {
           "$ref": "#/$defs/Environment"
@@ -9719,7 +10114,7 @@
               "type": "null"
             }
           ],
-          "description": "Its move while the target is drained; null otherwise."
+          "description": "Of a target's list: its move while the target is drained. Of a stage's list: its move in the stage's last move. Null otherwise."
         }
       },
       "required": [
@@ -9732,7 +10127,7 @@
     },
     "TargetEnvironmentPage": {
       "type": "object",
-      "description": "Environments on a target.",
+      "description": "Environments on a target, or in a stage.",
       "properties": {
         "items": {
           "type": "array",
@@ -9778,7 +10173,7 @@
             "string",
             "null"
           ],
-          "description": "The DNS record that leads it to this target, to be pointed where the environment runs now: `*.<base domain>` for a name under a base domain and for a custom domain whose record is a CNAME, the name itself at a zone's apex or with no base domain; null for a port of the machine."
+          "description": "The DNS record that leads it to this target, to be pointed where the environment runs now. For a drained target: `*.<base domain>` for a name under a base domain and for a custom domain whose record is a CNAME, the name itself at a zone's apex or with no base domain. For a target that is not drained: the name itself, never `*.<base domain>`. Null for a port of the machine."
         },
         "resolvesHere": {
           "type": [
@@ -9941,6 +10336,310 @@
       "required": [
         "items",
         "nextCursor"
+      ]
+    },
+    "Member": {
+      "type": "object",
+      "description": "An account with a role in one project.",
+      "properties": {
+        "accountId": {
+          "$ref": "#/$defs/Id"
+        },
+        "name": {
+          "type": "string",
+          "description": "What to call the account."
+        },
+        "email": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Null unless the caller is the project's `admin`, and where the host holds no address."
+        },
+        "role": {
+          "type": "string",
+          "x-telo-known": [
+            "viewer",
+            "deployer",
+            "admin"
+          ],
+          "description": "The role of the membership."
+        },
+        "stages": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "description": "The stages it is limited to; null for no such limit. An empty list is a limit."
+        },
+        "status": {
+          "type": "string",
+          "x-telo-known": [
+            "active",
+            "blocked"
+          ],
+          "description": "`blocked`: the host has blocked the account."
+        },
+        "addedBy": {
+          "$ref": "#/$defs/Principal"
+        },
+        "addedAt": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "accountId",
+        "name",
+        "email",
+        "role",
+        "stages",
+        "status",
+        "addedBy",
+        "addedAt"
+      ]
+    },
+    "MemberPage": {
+      "type": "object",
+      "description": "In the order they were added.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Member"
+          }
+        },
+        "nextCursor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The cursor of the next page, null on the last."
+        }
+      },
+      "required": [
+        "items",
+        "nextCursor"
+      ]
+    },
+    "AddMember": {
+      "type": "object",
+      "properties": {
+        "accountId": {
+          "$ref": "#/$defs/Id"
+        },
+        "role": {
+          "$ref": "#/$defs/Role"
+        },
+        "stages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "uniqueItems": true,
+          "maxItems": 100,
+          "description": "The stages it is limited to; no limit when left out. A viewer in every other stage; naming a protected one admits a deployer."
+        }
+      },
+      "required": [
+        "accountId",
+        "role"
+      ],
+      "additionalProperties": false
+    },
+    "UpdateMember": {
+      "type": "object",
+      "description": "What is left out is unchanged; the last write wins.",
+      "properties": {
+        "role": {
+          "$ref": "#/$defs/Role"
+        },
+        "stages": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "uniqueItems": true,
+          "maxItems": 100,
+          "description": "Null clears the limit, a list replaces it."
+        }
+      },
+      "additionalProperties": false,
+      "minProperties": 1
+    },
+    "Invitation": {
+      "type": "object",
+      "description": "An invitation that can still be accepted, without its token.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "role": {
+          "type": "string",
+          "x-telo-known": [
+            "viewer",
+            "deployer",
+            "admin"
+          ],
+          "description": "The role it gives."
+        },
+        "stages": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "description": "The stages the membership is limited to; null for no such limit."
+        },
+        "createdBy": {
+          "$ref": "#/$defs/Principal"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "expiresAt": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "id",
+        "role",
+        "stages",
+        "createdBy",
+        "createdAt",
+        "expiresAt"
+      ]
+    },
+    "InvitationPage": {
+      "type": "object",
+      "description": "Newest first.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Invitation"
+          }
+        },
+        "nextCursor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The cursor of the next page, null on the last."
+        }
+      },
+      "required": [
+        "items",
+        "nextCursor"
+      ]
+    },
+    "CreateInvitation": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "$ref": "#/$defs/Role"
+        },
+        "stages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "uniqueItems": true,
+          "maxItems": 100,
+          "description": "The stages it is limited to; no limit when left out. A viewer in every other stage; naming a protected one admits a deployer."
+        }
+      },
+      "required": [
+        "role"
+      ],
+      "additionalProperties": false
+    },
+    "CreatedInvitation": {
+      "type": "object",
+      "description": "An invitation and its secret, told once.",
+      "properties": {
+        "token": {
+          "type": "string",
+          "description": "The whole token, `tpi_…`."
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The host's page that takes it, holding the token as the fragment `#invitation=<token>`; null where the host serves no such page."
+        },
+        "record": {
+          "$ref": "#/$defs/Invitation"
+        }
+      },
+      "required": [
+        "token",
+        "url",
+        "record"
+      ]
+    },
+    "InvitationToken": {
+      "type": "object",
+      "properties": {
+        "token": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "The invitation's whole token, `tpi_…`."
+        }
+      },
+      "required": [
+        "token"
+      ],
+      "additionalProperties": false
+    },
+    "InvitationOffer": {
+      "type": "object",
+      "description": "What an invitation offers.",
+      "properties": {
+        "projectName": {
+          "$ref": "#/$defs/DisplayName"
+        },
+        "role": {
+          "type": "string",
+          "x-telo-known": [
+            "viewer",
+            "deployer",
+            "admin"
+          ],
+          "description": "The role it gives."
+        },
+        "stageNames": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "The names of the stages the membership would be limited to; null for no such limit."
+        },
+        "invitedBy": {
+          "$ref": "#/$defs/Principal"
+        },
+        "expiresAt": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "projectName",
+        "role",
+        "stageNames",
+        "invitedBy",
+        "expiresAt"
       ]
     }
   }

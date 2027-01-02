@@ -279,7 +279,7 @@ describe("the sign-in offered at a terminal", () => {
   it("signs in to the control plane on Enter and carries the command on", async () => {
     await runSharesList({ controlPlane: runner.url }, services(), terminal("\n"));
     expect(stderrText()).toContain(`Sign in to ${runner.url} now? [Y/n] `);
-    expect(stderrText()).toContain(`Signed in to ${runner.url} as alice (admin)\n`);
+    expect(stderrText()).toContain(`Signed in to ${runner.url} as alice, usr_alice (admin)\n`);
     expect(runner.requests.some((request) => request.url === "/v1/shares" && request.headers.authorization?.startsWith("DPoP "))).toBe(true);
     expect(stdout.join("")).toContain("ID");
     expect(process.exitCode).toBeUndefined();

@@ -49,7 +49,7 @@ export const REQUESTS: readonly RequestDefinition<keyof RequestShapes>[] = [
     "method": "GET",
     "path": "lookup",
     "feature": null,
-    "role": "viewer",
+    "role": null,
     "scope": "project",
     "protectedStage": false,
     "query": [
@@ -74,7 +74,7 @@ export const REQUESTS: readonly RequestDefinition<keyof RequestShapes>[] = [
     "method": "GET",
     "path": "projects",
     "feature": null,
-    "role": "viewer",
+    "role": null,
     "scope": "project",
     "protectedStage": false,
     "query": [
@@ -229,7 +229,7 @@ export const REQUESTS: readonly RequestDefinition<keyof RequestShapes>[] = [
     "path": "projects",
     "feature": "projects.create",
     "role": "admin",
-    "scope": "host",
+    "scope": "project-creation",
     "protectedStage": false,
     "query": [],
     "ifMatch": null,
@@ -312,7 +312,7 @@ export const REQUESTS: readonly RequestDefinition<keyof RequestShapes>[] = [
     "path": "project-placements",
     "feature": "projects.create",
     "role": "admin",
-    "scope": "host",
+    "scope": "project-creation",
     "protectedStage": false,
     "query": [
       "cursor",
@@ -387,7 +387,8 @@ export const REQUESTS: readonly RequestDefinition<keyof RequestShapes>[] = [
     },
     "refusals": [
       "slug_taken",
-      "placement_required"
+      "placement_required",
+      "stage_in_use"
     ]
   },
   {
@@ -410,6 +411,50 @@ export const REQUESTS: readonly RequestDefinition<keyof RequestShapes>[] = [
     "refusals": [
       "environment_exists"
     ]
+  },
+  {
+    "id": "moveStage",
+    "area": "Projects, stages and apps",
+    "method": "POST",
+    "path": "stages/{stage}/move",
+    "feature": "stages.move",
+    "role": "admin",
+    "scope": "project",
+    "protectedStage": false,
+    "query": [],
+    "ifMatch": "required",
+    "idempotencyKey": null,
+    "etag": true,
+    "request": "MoveStage",
+    "responses": {
+      "202": "Stage"
+    },
+    "refusals": [
+      "placement_required",
+      "need_offering_exists"
+    ]
+  },
+  {
+    "id": "listStageEnvironments",
+    "area": "Projects, stages and apps",
+    "method": "GET",
+    "path": "stages/{stage}/environments",
+    "feature": "stages.move",
+    "role": "viewer",
+    "scope": "project",
+    "protectedStage": false,
+    "query": [
+      "cursor",
+      "limit"
+    ],
+    "ifMatch": null,
+    "idempotencyKey": null,
+    "etag": false,
+    "request": null,
+    "responses": {
+      "200": "TargetEnvironmentPage"
+    },
+    "refusals": []
   },
   {
     "id": "setStageOrder",
@@ -715,7 +760,7 @@ export const REQUESTS: readonly RequestDefinition<keyof RequestShapes>[] = [
     "method": "GET",
     "path": "default-placement",
     "feature": "defaultPlacement",
-    "role": "viewer",
+    "role": null,
     "scope": "host",
     "protectedStage": false,
     "query": [],
@@ -767,6 +812,197 @@ export const REQUESTS: readonly RequestDefinition<keyof RequestShapes>[] = [
       "204": null
     },
     "refusals": []
+  },
+  {
+    "id": "listMembers",
+    "area": "Members",
+    "method": "GET",
+    "path": "projects/{project}/members",
+    "feature": "members",
+    "role": "viewer",
+    "scope": "project",
+    "protectedStage": false,
+    "query": [
+      "cursor",
+      "limit"
+    ],
+    "ifMatch": null,
+    "idempotencyKey": null,
+    "etag": false,
+    "request": null,
+    "responses": {
+      "200": "MemberPage"
+    },
+    "refusals": []
+  },
+  {
+    "id": "addMember",
+    "area": "Members",
+    "method": "POST",
+    "path": "projects/{project}/members",
+    "feature": "members",
+    "role": "admin",
+    "scope": "project",
+    "protectedStage": false,
+    "query": [],
+    "ifMatch": null,
+    "idempotencyKey": "honoured",
+    "etag": false,
+    "request": "AddMember",
+    "responses": {
+      "201": "Member"
+    },
+    "refusals": [
+      "member_exists"
+    ]
+  },
+  {
+    "id": "updateMember",
+    "area": "Members",
+    "method": "PATCH",
+    "path": "projects/{project}/members/{account}",
+    "feature": "members",
+    "role": "admin",
+    "scope": "project",
+    "protectedStage": false,
+    "query": [],
+    "ifMatch": null,
+    "idempotencyKey": null,
+    "etag": false,
+    "request": "UpdateMember",
+    "responses": {
+      "200": "Member"
+    },
+    "refusals": [
+      "last_project_admin"
+    ]
+  },
+  {
+    "id": "removeMember",
+    "area": "Members",
+    "method": "DELETE",
+    "path": "projects/{project}/members/{account}",
+    "feature": "members",
+    "role": "admin",
+    "scope": "project-or-self",
+    "protectedStage": false,
+    "query": [],
+    "ifMatch": null,
+    "idempotencyKey": null,
+    "etag": false,
+    "request": null,
+    "responses": {
+      "204": null
+    },
+    "refusals": [
+      "last_project_admin"
+    ]
+  },
+  {
+    "id": "listInvitations",
+    "area": "Members",
+    "method": "GET",
+    "path": "projects/{project}/invitations",
+    "feature": "members",
+    "role": "admin",
+    "scope": "project",
+    "protectedStage": false,
+    "query": [
+      "cursor",
+      "limit"
+    ],
+    "ifMatch": null,
+    "idempotencyKey": null,
+    "etag": false,
+    "request": null,
+    "responses": {
+      "200": "InvitationPage"
+    },
+    "refusals": []
+  },
+  {
+    "id": "createInvitation",
+    "area": "Members",
+    "method": "POST",
+    "path": "projects/{project}/invitations",
+    "feature": "members",
+    "role": "admin",
+    "scope": "project",
+    "protectedStage": false,
+    "query": [],
+    "ifMatch": null,
+    "idempotencyKey": null,
+    "etag": false,
+    "request": "CreateInvitation",
+    "responses": {
+      "201": "CreatedInvitation"
+    },
+    "refusals": []
+  },
+  {
+    "id": "revokeInvitation",
+    "area": "Members",
+    "method": "DELETE",
+    "path": "invitations/{invitation}",
+    "feature": "members",
+    "role": "admin",
+    "scope": "project",
+    "protectedStage": false,
+    "query": [],
+    "ifMatch": null,
+    "idempotencyKey": null,
+    "etag": false,
+    "request": null,
+    "responses": {
+      "204": null
+    },
+    "refusals": []
+  },
+  {
+    "id": "readInvitation",
+    "area": "Members",
+    "method": "POST",
+    "path": "invitations/read",
+    "feature": "members",
+    "role": null,
+    "scope": "host",
+    "protectedStage": false,
+    "query": [],
+    "ifMatch": null,
+    "idempotencyKey": null,
+    "etag": false,
+    "request": "InvitationToken",
+    "responses": {
+      "200": "InvitationOffer"
+    },
+    "refusals": [
+      "account_required",
+      "invitation_invalid",
+      "member_exists"
+    ]
+  },
+  {
+    "id": "acceptInvitation",
+    "area": "Members",
+    "method": "POST",
+    "path": "invitations/accept",
+    "feature": "members",
+    "role": null,
+    "scope": "host",
+    "protectedStage": false,
+    "query": [],
+    "ifMatch": null,
+    "idempotencyKey": "honoured",
+    "etag": false,
+    "request": "InvitationToken",
+    "responses": {
+      "200": "Project"
+    },
+    "refusals": [
+      "account_required",
+      "invitation_invalid",
+      "member_exists"
+    ]
   },
   {
     "id": "promote",
@@ -1532,7 +1768,7 @@ export const REQUESTS: readonly RequestDefinition<keyof RequestShapes>[] = [
     "method": "GET",
     "path": "telo-versions",
     "feature": "teloVersions",
-    "role": "viewer",
+    "role": null,
     "scope": "host",
     "protectedStage": false,
     "query": [

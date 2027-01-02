@@ -348,7 +348,159 @@
       }
     },
     {
-      "name": "validation-failed-400-14",
+      "name": "stage-in-use",
+      "request": "updateStage",
+      "parameters": {
+        "stage": "stg_1111111111111111111111"
+      },
+      "headers": {
+        "If-Match": "\"1\""
+      },
+      "body": {
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_2222222222222222222222"
+        }
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "stage in use",
+          "status": 409,
+          "code": "stage_in_use",
+          "detail": "An app was deployed in the stage, so its placement is changed by moving it.",
+          "errors": [
+            {
+              "pointer": "/body/placement",
+              "code": "stage_in_use",
+              "message": "An app was deployed in the stage, so its placement is changed by moving it."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "validation-failed-422-15",
+      "request": "createProject",
+      "headers": {
+        "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+      },
+      "body": {
+        "name": "日本"
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "validation failed",
+          "status": 422,
+          "code": "validation_failed",
+          "detail": "The name gives no slug; send one.",
+          "errors": [
+            {
+              "pointer": "/body/slug",
+              "code": "required",
+              "message": "The name gives no slug; send one."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "feature-unsupported-404-16",
+      "request": "moveStage",
+      "parameters": {
+        "stage": "stg_1111111111111111111111"
+      },
+      "headers": {
+        "If-Match": "\"1\""
+      },
+      "body": {
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_2222222222222222222222"
+        }
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "feature unsupported",
+          "status": 404,
+          "code": "feature_unsupported",
+          "feature": null,
+          "detail": "The stage has apps on a subscription, and only apps on a target are moved."
+        }
+      }
+    },
+    {
+      "name": "need-offering-exists",
+      "request": "moveStage",
+      "parameters": {
+        "stage": "stg_1111111111111111111111"
+      },
+      "headers": {
+        "If-Match": "\"1\""
+      },
+      "body": {
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_2222222222222222222222"
+        }
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "need offering exists",
+          "status": 409,
+          "code": "need_offering_exists",
+          "detail": "An app in the stage holds a need offering, so the stage is not moved.",
+          "needOfferingIds": [
+            "nof_1111111111111111111111"
+          ]
+        }
+      }
+    },
+    {
+      "name": "environment-exists",
+      "request": "deleteTarget",
+      "parameters": {
+        "target": "tgt_1111111111111111111111"
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "environment exists",
+          "status": 409,
+          "code": "environment_exists",
+          "detail": "Apps on several targets have addresses under eu.example.com, a base domain of this target.",
+          "environmentIds": [
+            "env_1111111111111111111111",
+            "env_2222222222222222222222"
+          ]
+        }
+      }
+    },
+    {
+      "name": "validation-failed-400-19",
       "request": "scale",
       "parameters": {
         "environment": "env_1111111111111111111111"
@@ -375,7 +527,7 @@
       }
     },
     {
-      "name": "validation-failed-422-15",
+      "name": "validation-failed-422-20",
       "request": "scale",
       "parameters": {
         "environment": "env_1111111111111111111111"
@@ -404,7 +556,7 @@
       }
     },
     {
-      "name": "validation-failed-422-16",
+      "name": "validation-failed-422-21",
       "request": "scale",
       "parameters": {
         "environment": "env_1111111111111111111111"
@@ -455,7 +607,7 @@
       }
     },
     {
-      "name": "validation-failed-422-18",
+      "name": "validation-failed-422-23",
       "request": "createNeedOffering",
       "body": {
         "name": "analytics",
@@ -482,7 +634,7 @@
       }
     },
     {
-      "name": "validation-failed-422-19",
+      "name": "validation-failed-422-24",
       "request": "setNeed",
       "parameters": {
         "environment": "env_1111111111111111111111",
@@ -515,7 +667,7 @@
       }
     },
     {
-      "name": "validation-failed-422-20",
+      "name": "validation-failed-422-25",
       "request": "setNeed",
       "parameters": {
         "environment": "env_1111111111111111111111",
@@ -545,7 +697,7 @@
       }
     },
     {
-      "name": "slug-taken-409-21",
+      "name": "slug-taken-409-26",
       "request": "createNeedOffering",
       "body": {
         "name": "postgres",
@@ -565,7 +717,7 @@
       }
     },
     {
-      "name": "need-offering-exists",
+      "name": "need-offering-exists-409-27",
       "request": "createNeedOffering",
       "body": {
         "name": "postgres-two",
@@ -589,7 +741,7 @@
       }
     },
     {
-      "name": "need-offering-exists-409-23",
+      "name": "need-offering-exists-409-28",
       "request": "deleteEnvironment",
       "parameters": {
         "environment": "env_3333333333333333333333"
@@ -612,7 +764,7 @@
       }
     },
     {
-      "name": "need-offering-exists-409-24",
+      "name": "need-offering-exists-409-29",
       "request": "deleteApp",
       "parameters": {
         "app": "app_1111111111111111111111"
@@ -638,7 +790,7 @@
       }
     },
     {
-      "name": "need-offering-exists-409-25",
+      "name": "need-offering-exists-409-30",
       "request": "drainTarget",
       "parameters": {
         "target": "tgt_1111111111111111111111"
@@ -732,7 +884,7 @@
       }
     },
     {
-      "name": "environment-exists",
+      "name": "environment-exists-409-34",
       "request": "createEnvironment",
       "parameters": {
         "app": "app_1111111111111111111111"
@@ -1111,7 +1263,7 @@
       }
     },
     {
-      "name": "archive-missing-409-44",
+      "name": "archive-missing-409-49",
       "request": "createDeployment",
       "parameters": {
         "environment": "env_1111111111111111111111"
@@ -1300,7 +1452,7 @@
       }
     },
     {
-      "name": "telo-version-unsupported-422-51",
+      "name": "telo-version-unsupported-422-56",
       "request": "createDeployment",
       "parameters": {
         "environment": "env_1111111111111111111111"
@@ -1332,7 +1484,7 @@
       }
     },
     {
-      "name": "telo-version-unsupported-422-52",
+      "name": "telo-version-unsupported-422-57",
       "request": "createDeployment",
       "parameters": {
         "environment": "env_1111111111111111111111"
@@ -1577,7 +1729,7 @@
       }
     },
     {
-      "name": "internal-error-503-62",
+      "name": "internal-error-503-67",
       "request": "getAccess",
       "response": {
         "status": 503,
@@ -1590,6 +1742,347 @@
           "title": "internal error",
           "status": 503,
           "code": "internal_error"
+        }
+      }
+    },
+    {
+      "name": "account-required",
+      "request": "acceptInvitation",
+      "body": {
+        "token": "tpi_eyJhZGRyZXNzIjoiaHR0cHM6Ly90ZWxvLmFwcHMuZXhhbXBsZS5jb20iLCJzZWNyZXQiOiJCd2NIQndjSEJ3Y0hCd2NIQndjSEJ3Y0hCd2NIQndjSEJ3Y0hCd2NIQndjIn0"
+      },
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "account required",
+          "status": 403,
+          "code": "account_required",
+          "detail": "A deploy token is nobody's account: sign in to accept an invitation."
+        }
+      }
+    },
+    {
+      "name": "invitation-invalid",
+      "request": "readInvitation",
+      "body": {
+        "token": "tpi_eyJhZGRyZXNzIjoiaHR0cHM6Ly90ZWxvLmFwcHMuZXhhbXBsZS5jb20iLCJzZWNyZXQiOiJCd2NIQndjSEJ3Y0hCd2NIQndjSEJ3Y0hCd2NIQndjSEJ3Y0hCd2NIQndjIn0"
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "invitation invalid",
+          "status": 404,
+          "code": "invitation_invalid",
+          "detail": "This invitation cannot be used. Ask for another."
+        }
+      }
+    },
+    {
+      "name": "member-exists",
+      "request": "acceptInvitation",
+      "body": {
+        "token": "tpi_eyJhZGRyZXNzIjoiaHR0cHM6Ly90ZWxvLmFwcHMuZXhhbXBsZS5jb20iLCJzZWNyZXQiOiJCd2NIQndjSEJ3Y0hCd2NIQndjSEJ3Y0hCd2NIQndjSEJ3Y0hCd2NIQndjIn0"
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "member exists",
+          "status": 409,
+          "code": "member_exists",
+          "detail": "Cleo is a member of Shop already."
+        }
+      }
+    },
+    {
+      "name": "member-exists-409-71",
+      "request": "addMember",
+      "parameters": {
+        "project": "prj_1111111111111111111111"
+      },
+      "body": {
+        "accountId": "acc_2222222222222222222222",
+        "role": "viewer"
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "member exists",
+          "status": 409,
+          "code": "member_exists",
+          "detail": "Cleo is a member of Shop already."
+        }
+      }
+    },
+    {
+      "name": "validation-failed-422-72",
+      "request": "addMember",
+      "parameters": {
+        "project": "prj_1111111111111111111111"
+      },
+      "body": {
+        "accountId": "acc_2222222222222222222222",
+        "role": "deployer",
+        "stages": [
+          "stg_2222222222222222222222",
+          "stg_9999999999999999999999"
+        ]
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "validation failed",
+          "status": 422,
+          "code": "validation_failed",
+          "detail": "The limit names a stage this project does not have.",
+          "errors": [
+            {
+              "pointer": "/body/stages/1",
+              "code": "invalid_value",
+              "message": "is no stage of the project"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "validation-failed-422-73",
+      "request": "updateMember",
+      "parameters": {
+        "project": "prj_1111111111111111111111",
+        "account": "acc_2222222222222222222222"
+      },
+      "body": {
+        "stages": [
+          "stg_9999999999999999999999"
+        ]
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "validation failed",
+          "status": 422,
+          "code": "validation_failed",
+          "detail": "The limit names a stage this project does not have.",
+          "errors": [
+            {
+              "pointer": "/body/stages/0",
+              "code": "invalid_value",
+              "message": "is no stage of the project"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "validation-failed-422-74",
+      "request": "createInvitation",
+      "parameters": {
+        "project": "prj_1111111111111111111111"
+      },
+      "body": {
+        "role": "deployer",
+        "stages": [
+          "stg_9999999999999999999999"
+        ]
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "validation failed",
+          "status": 422,
+          "code": "validation_failed",
+          "detail": "The limit names a stage this project does not have.",
+          "errors": [
+            {
+              "pointer": "/body/stages/0",
+              "code": "invalid_value",
+              "message": "is no stage of the project"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "validation-failed-422-75",
+      "request": "createToken",
+      "body": {
+        "name": "ci",
+        "role": "deployer",
+        "projects": [
+          "prj_1111111111111111111111"
+        ],
+        "stages": [
+          "stg_9999999999999999999999"
+        ]
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "validation failed",
+          "status": 422,
+          "code": "validation_failed",
+          "detail": "The limit names a stage or a project that is not there.",
+          "errors": [
+            {
+              "pointer": "/body/stages/0",
+              "code": "invalid_value",
+              "message": "is a stage of none of the projects"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "validation-failed-422-76",
+      "request": "createTrust",
+      "body": {
+        "type": "github",
+        "name": "main",
+        "repository": "acme/shop",
+        "role": "deployer",
+        "projects": [
+          "prj_9999999999999999999999"
+        ]
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "validation failed",
+          "status": 422,
+          "code": "validation_failed",
+          "detail": "The limit names a stage or a project that is not there.",
+          "errors": [
+            {
+              "pointer": "/body/projects/0",
+              "code": "invalid_value",
+              "message": "is no project"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "last-project-admin",
+      "request": "removeMember",
+      "parameters": {
+        "project": "prj_1111111111111111111111",
+        "account": "acc_1111111111111111111111"
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "last project admin",
+          "status": 409,
+          "code": "last_project_admin",
+          "detail": "Ana is the last admin of Shop: make somebody else its admin first."
+        }
+      }
+    },
+    {
+      "name": "last-project-admin-409-78",
+      "request": "updateMember",
+      "parameters": {
+        "project": "prj_1111111111111111111111",
+        "account": "acc_1111111111111111111111"
+      },
+      "body": {
+        "role": "viewer"
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "last project admin",
+          "status": 409,
+          "code": "last_project_admin",
+          "detail": "Ana is the last admin of Shop who is not blocked: make somebody else its admin first."
+        }
+      }
+    },
+    {
+      "name": "insufficient-role-403-79",
+      "request": "createProject",
+      "headers": {
+        "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+      },
+      "body": {
+        "name": "Shop"
+      },
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "insufficient role",
+          "status": 403,
+          "code": "insufficient_role",
+          "detail": "This account may not create projects here. Ask for an invitation to one, or ask the host's admin to let you create them.",
+          "requiredRole": null,
+          "stageId": null
+        }
+      }
+    },
+    {
+      "name": "insufficient-role-403-80",
+      "request": "listTargets",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "insufficient role",
+          "status": 403,
+          "code": "insufficient_role",
+          "detail": "Only the host's admin, with a credential limited to nothing, may do this.",
+          "requiredRole": null,
+          "stageId": null
         }
       }
     }
@@ -1966,12 +2459,52 @@
       "pointer": ""
     },
     {
+      "name": "move-with-a-namespace",
+      "definition": "MoveStage",
+      "value": {
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": "shop"
+        }
+      },
+      "pointer": "/placement/namespace"
+    },
+    {
       "name": "instances-in-parts",
       "definition": "Scale",
       "value": {
         "replicas": 1.5
       },
       "pointer": "/replicas"
+    },
+    {
+      "name": "member-without-an-account",
+      "definition": "AddMember",
+      "value": {
+        "role": "viewer"
+      },
+      "pointer": "/accountId"
+    },
+    {
+      "name": "member-change-of-nothing",
+      "definition": "UpdateMember",
+      "value": {},
+      "pointer": ""
+    },
+    {
+      "name": "invitation-to-a-role-nobody-has",
+      "definition": "CreateInvitation",
+      "value": {
+        "role": "owner"
+      },
+      "pointer": "/role"
+    },
+    {
+      "name": "invitation-without-its-token",
+      "definition": "InvitationToken",
+      "value": {},
+      "pointer": "/token"
     }
   ]
 }

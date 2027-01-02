@@ -37,8 +37,7 @@ export function expiresAtOf(value: string, now: Date = new Date()): string | { p
 async function limitsOf(session: DeploySession, controlPlane: ControlPlane, limits: AccessLimits): Promise<{ projects?: string[]; stages?: string[]; shown: string }> {
   if (limits.allProjects) return { shown: "every project" };
   const { project } = await session.locateProject();
-  const stages = [];
-  for (const name of limits.allowStages) stages.push(await session.stageOf(controlPlane, project, name));
+  const stages = await session.stagesNamed(controlPlane, project, limits.allowStages);
   return {
     projects: [project.id],
     ...(stages.length ? { stages: stages.map((stage) => stage.id) } : {}),

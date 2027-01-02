@@ -115,6 +115,17 @@ v("create-stage-protected-namespace", "createStage", { parameters: P, body: { na
 v("create-stage-subscription", "createStage", { parameters: P, body: { name: "Production", placement: { kind: "subscription", subscriptionId: ids.subscription } } }, 201, stage({ placement: subscription }), { headers: etag });
 v("get-stage", "getStage", { parameters: S }, 200, stage(), { headers: etag });
 v("update-stage", "updateStage", { parameters: S, headers: match, body: { protected: true } }, 200, stage({ version: 2 }), { headers: { ETag: '"2"' } });
+v("update-stage-namespace", "updateStage", { parameters: S, headers: match, body: { placement: { kind: "target", targetId: ids.target, namespace: "shop-next" } } }, 200, stage({ version: 2, placement: { ...placement, namespace: "shop-next" } }), { headers: { ETag: '"2"' } });
+v("update-stage-from-an-ended-subscription", "updateStage", { parameters: S, headers: match, body: { placement: { kind: "target", targetId: ids.target } } }, 200, stage({ version: 2 }), { headers: { ETag: '"2"' } });
+const destination = { ...placement, targetId: id("tgt", "2"), name: "eu-2" };
+const movedStage = stage({ protected: false, placement: destination, version: 5 });
+const toDestination = { placement: { kind: "target", targetId: destination.targetId } };
+v("move-stage", "moveStage", { parameters: S, headers: { "If-Match": '"4"' }, body: toDestination }, 202, movedStage, { headers: { ETag: '"5"' } });
+const move = { ...summary, trigger: "move", status: "failed", errorCode: "capacity_exceeded" };
+const noRoom = { code: "capacity_exceeded", message: "There is no room for this where the environment runs.", detail: "512 MiB asked, 128 MiB free", diagnostics: [] };
+const inStage = (over) => ({ environment: { ...environment, protected: false }, project, app, stage: movedStage, ...over });
+v("list-stage-environments", "listStageEnvironments", { parameters: S, query: { limit: "1" } }, 200, { items: [inStage({ move: { status: "blocked", deployment: move, error: noRoom } })], nextCursor: "opaque" });
+v("list-stage-environments-moved", "listStageEnvironments", { parameters: S }, 200, { items: [inStage({ environment: { ...environment, placement: destination }, move: { status: "moved", deployment: { ...move, status: "healthy", errorCode: null }, error: null } }), inStage({ environment: { ...environment, id: ids.stagingEnvironment, placement: destination }, move: null })], nextCursor: null });
 v("delete-stage", "deleteStage", { parameters: S }, 204);
 v("set-stage-order", "setStageOrder", { parameters: P, headers: match, body: { stageIds: [ids.staging, ids.production] } }, 200, { items: [staging, stage()] });
 v("set-default-stage", "setDefaultStage", { parameters: P, headers: match, body: { stageId: ids.staging } }, 200, { ...project, version: 2 }, { headers: { ETag: '"2"' } });
@@ -230,9 +241,11 @@ v("revoke-agent", "revokeAgent", { parameters: T }, 204);
 const drain = { toTargetId: id("tgt", "2"), startedAt: later, startedBy: principal, remaining: 2, moving: 1, blocked: 0 };
 v("drain-target", "drainTarget", { parameters: T, body: { toTargetId: id("tgt", "2") } }, 200, { ...target, drain });
 v("drain-target-chosen", "drainTarget", { parameters: T, body: {} }, 200, { ...target, drain });
+v("drain-target-forwarding", "drainTarget", { parameters: T, body: { toTargetId: id("tgt", "2") } }, 200, { ...target, drain: { ...drain, remaining: 0, moving: 0 }, forwarding: 2 });
 v("undrain-target", "undrainTarget", { parameters: T }, 200, target);
 v("list-target-environments", "listTargetEnvironments", { parameters: T }, 200, page({ environment, project, app, stage: stage(), move: { status: "moving", deployment: { ...summary, trigger: "drain", status: "preparing", finishedAt: null }, error: null } }));
 v("list-forwards", "listForwards", { parameters: T }, 200, page({ environmentId: environment.id, project, app, stage: stage(), address: "https://shop.apps.example.com", record: "*.apps.example.com", resolvesHere: true, checkedAt: later, error: null }));
+v("list-forwards-of-a-moved-stage", "listForwards", { parameters: T }, 200, page({ environmentId: environment.id, project, app, stage: movedStage, address: environment.url, record: new URL(environment.url).host, resolvesHere: true, checkedAt: later, error: null }));
 v("list-need-offerings", "listNeedOfferings", {}, 200, page(needOffering));
 v("create-need-offering", "createNeedOffering", { body: { name: "postgres", environmentId: ids.provisioner, allowedProjectIds: [ids.project] } }, 201, { ...needOffering, type: null, version: null, features: null, external: null, available: false });
 v("create-need-offering-open-to-all", "createNeedOffering", { body: { name: "postgres", environmentId: ids.provisioner } }, 201, { ...needOffering, allowedProjectIds: null, type: null, version: null, features: null, external: null, available: false });
@@ -255,6 +268,37 @@ v("create-trust-github", "createTrust", { headers: key, body: { type: "github", 
 v("create-trust-oidc", "createTrust", { body: { type: "oidc", name: "ci", issuer: "https://ci.example.com", claims: { sub: ["pipeline:acme/shop:main"] }, jwks: { keys: [] }, role: "deployer", stages: [ids.staging] } }, 201, { ...trust, name: "ci", type: "oidc", issuer: "https://ci.example.com", claims: { sub: ["pipeline:acme/shop:main"] }, projects: null, stages: [ids.staging] });
 v("delete-trust", "deleteTrust", { parameters: { trust: ids.trust } }, 204);
 v("list-audit", "listAudit", { query: { action: "deployment.created", actorId: ids.token, since: at, until: later } }, 200, page(entry));
+v("list-audit-stage-moved", "listAudit", { query: { action: "stage.moved" } }, 200, page({ ...entry, action: "stage.moved", target: { type: "stage", id: ids.production }, metadata: { toTargetId: id("tgt", "2") } }));
+
+// ---- members
+const account = { type: "user", id: id("acc", "1"), name: "Ana" };
+const newcomer = id("acc", "2");
+const M = { ...P, account: newcomer };
+const member = { accountId: newcomer, name: "Cleo", email: "cleo@example.net", role: "viewer", stages: null, status: "active", addedBy: account, addedAt: at };
+const invitation = { id: id("inv", "1"), role: "deployer", stages: [ids.staging], createdBy: account, createdAt: at, expiresAt: "2026-12-08T10:00:00.000Z" };
+const invitationToken = tokenOf("tpi_", { address, secret });
+const offer = { projectName: "Shop", role: "deployer", stageNames: ["Staging"], invitedBy: account, expiresAt: invitation.expiresAt };
+const signIn = (clientId) => ({ type: "oauth", issuer: address, clientId, resource: address, scopes: [] });
+const isolated = { ...placement, isolated: true };
+v("discover-one-sign-in-per-client", "discover", {}, 200, { ...discovery, features: ["members"], versionTypes: ["oci"], authorization: [signIn("telo-cli"), signIn("studio"), { type: "token" }] });
+v("get-access-of-a-member", "getAccess", {}, 200, { principal: account, role: null, projects: null, stages: null, expiresAt: later, canCreateProjects: true, consoleUrl: null });
+v("get-access-of-the-host-admin", "getAccess", {}, 200, { principal: account, role: "admin", projects: null, stages: null, expiresAt: later, canCreateProjects: true, consoleUrl: `${address}/console` });
+v("list-stages-with-the-callers-role", "listStages", { parameters: P }, 200, { items: [stage({ role: "viewer", protected: true, placement: isolated }), { ...staging, role: "deployer", placement: { ...placement, isolated: null } }] });
+v("list-members", "listMembers", { parameters: P, query: { limit: "1" } }, 200, { items: [{ ...member, accountId: account.id, name: "Ana", email: null, role: "admin" }], nextCursor: "opaque" });
+v("list-members-limited-and-blocked", "listMembers", { parameters: P }, 200, page({ ...member, role: "deployer", stages: [], status: "blocked" }));
+v("add-member", "addMember", { parameters: P, headers: key, body: { accountId: newcomer, role: "viewer" } }, 201, member);
+v("add-member-limited", "addMember", { parameters: P, body: { accountId: newcomer, role: "deployer", stages: [ids.staging] } }, 201, { ...member, role: "deployer", stages: [ids.staging] });
+v("update-member", "updateMember", { parameters: M, body: { stages: [ids.staging, ids.production] } }, 200, { ...member, role: "deployer", stages: [ids.staging, ids.production], email: null });
+v("update-member-lifting-the-limit", "updateMember", { parameters: M, body: { role: "admin", stages: null } }, 200, { ...member, role: "admin" });
+v("remove-member", "removeMember", { parameters: M }, 204);
+v("list-invitations", "listInvitations", { parameters: P }, 200, page(invitation));
+v("create-invitation", "createInvitation", { parameters: P, body: { role: "deployer", stages: [ids.staging] } }, 201, { token: invitationToken, url: `${address}/#invitation=${invitationToken}`, record: invitation });
+v("create-invitation-of-a-host-with-no-page", "createInvitation", { parameters: P, body: { role: "viewer" } }, 201, { token: invitationToken, url: null, record: { ...invitation, role: "viewer", stages: null } });
+v("revoke-invitation", "revokeInvitation", { parameters: { invitation: invitation.id } }, 204);
+v("read-invitation", "readInvitation", { body: { token: invitationToken } }, 200, offer);
+v("read-invitation-with-no-limit", "readInvitation", { body: { token: invitationToken } }, 200, { ...offer, stageNames: null });
+v("accept-invitation", "acceptInvitation", { headers: key, body: { token: invitationToken } }, 200, { ...project, role: "deployer" });
+v("list-audit-invitation-accepted", "listAudit", { query: { action: "invitation.accepted" } }, 200, page({ ...entry, actor: account, action: "invitation.accepted", target: { type: "invitation", id: invitation.id }, metadata: {} }));
 write("requests.json", vectors);
 
 // ---- refusals
@@ -274,6 +318,13 @@ r("slug_taken", "createApp", 409, { parameters: P, body: { name: "Shop", source:
 r("app_source_mismatch", "createApp", 409, { parameters: P, body: { name: "Store", source: { type: "workspace", path: "apps/store", name: "Store" }, missingPaths: ["apps/shop"] } }, { apps: [{ id: ids.app, name: "Shop", slug: "shop", source: app.source }] });
 r("placement_required", "createStage", 422, { parameters: P, body: { name: "Staging" } });
 r("placement_required", "drainTarget", 422, { parameters: T, body: {} });
+const inUse = "An app was deployed in the stage, so its placement is changed by moving it.";
+r("stage_in_use", "updateStage", 409, { parameters: S, headers: match, body: { placement: { kind: "target", targetId: id("tgt", "2") } } }, { detail: inUse }, [{ pointer: "/body/placement", code: "stage_in_use", message: inUse }]);
+const noSlug = "The name gives no slug; send one.";
+r("validation_failed", "createProject", 422, { headers: key, body: { name: "日本" } }, { detail: noSlug }, [{ pointer: "/body/slug", code: "required", message: noSlug }]);
+r("feature_unsupported", "moveStage", 404, { parameters: S, headers: match, body: { placement: { kind: "target", targetId: id("tgt", "2") } } }, { feature: null, detail: "The stage has apps on a subscription, and only apps on a target are moved." });
+r("need_offering_exists", "moveStage", 409, { parameters: S, headers: match, body: { placement: { kind: "target", targetId: id("tgt", "2") } } }, { detail: "An app in the stage holds a need offering, so the stage is not moved.", needOfferingIds: [ids.needOffering] });
+r("environment_exists", "deleteTarget", 409, { parameters: T }, { detail: "Apps on several targets have addresses under eu.example.com, a base domain of this target.", environmentIds: [ids.environment, ids.stagingEnvironment] });
 r("validation_failed", "scale", 400, { parameters: E, body: {} }, {}, [{ pointer: "/body", code: "validation_failed", message: "names neither replicas nor scaleToZero" }]);
 r("validation_failed", "scale", 422, { parameters: E, body: { scaleToZero: false } }, {}, [{ pointer: "/body/scaleToZero", code: "validation_failed", message: "this placement scales every environment to zero" }]);
 r("validation_failed", "scale", 422, { parameters: E, body: { scaleToZero: true } }, {}, [{ pointer: "/body/scaleToZero", code: "validation_failed", message: "this placement cannot scale an environment to zero" }]);
@@ -323,6 +374,23 @@ r("rate_limited", "verifyDomain", 429, { parameters: { ...E, domain: ids.domain 
 r("overloaded", "putArchive", 503, { parameters: { ...P, digest } });
 r("internal_error", "getAccess", 500);
 r("internal_error", "getAccess", 503);
+const accept = { body: { token: tokenOf("tpi_", { address, secret }) } };
+r("account_required", "acceptInvitation", 403, accept, { detail: "A deploy token is nobody's account: sign in to accept an invitation." });
+r("invitation_invalid", "readInvitation", 404, accept, { detail: "This invitation cannot be used. Ask for another." });
+r("member_exists", "acceptInvitation", 409, accept, { detail: "Cleo is a member of Shop already." });
+r("member_exists", "addMember", 409, { parameters: P, body: { accountId: id("acc", "2"), role: "viewer" } }, { detail: "Cleo is a member of Shop already." });
+const strange = id("stg", "9");
+const noStage = (pointer, message = "is no stage of the project") => ({ pointer, code: "invalid_value", message });
+const limited = { detail: "The limit names a stage this project does not have." };
+r("validation_failed", "addMember", 422, { parameters: P, body: { accountId: newcomer, role: "deployer", stages: [ids.staging, strange] } }, limited, [noStage("/body/stages/1")]);
+r("validation_failed", "updateMember", 422, { parameters: M, body: { stages: [strange] } }, limited, [noStage("/body/stages/0")]);
+r("validation_failed", "createInvitation", 422, { parameters: P, body: { role: "deployer", stages: [strange] } }, limited, [noStage("/body/stages/0")]);
+r("validation_failed", "createToken", 422, { body: { name: "ci", role: "deployer", projects: [ids.project], stages: [strange] } }, { detail: "The limit names a stage or a project that is not there." }, [noStage("/body/stages/0", "is a stage of none of the projects")]);
+r("validation_failed", "createTrust", 422, { body: { type: "github", name: "main", repository: "acme/shop", role: "deployer", projects: [id("prj", "9")] } }, { detail: "The limit names a stage or a project that is not there." }, [{ pointer: "/body/projects/0", code: "invalid_value", message: "is no project" }]);
+r("last_project_admin", "removeMember", 409, { parameters: { ...P, account: id("acc", "1") } }, { detail: "Ana is the last admin of Shop: make somebody else its admin first." });
+r("last_project_admin", "updateMember", 409, { parameters: { ...P, account: id("acc", "1") }, body: { role: "viewer" } }, { detail: "Ana is the last admin of Shop who is not blocked: make somebody else its admin first." });
+r("insufficient_role", "createProject", 403, { headers: key, body: { name: "Shop" } }, { detail: "This account may not create projects here. Ask for an invitation to one, or ask the host's admin to let you create them.", requiredRole: null, stageId: null });
+r("insufficient_role", "listTargets", 403, {}, { detail: "Only the host's admin, with a credential limited to nothing, may do this.", requiredRole: null, stageId: null });
 
 const bad = [];
 const b = (name, definition, value, pointer) => bad.push({ name, definition, value, pointer });
@@ -360,7 +428,12 @@ b("offering-without-an-environment", "CreateNeedOffering", { name: "postgres" },
 b("offering-project-named-twice", "UpdateNeedOffering", { allowedProjectIds: [ids.project, ids.project] }, "/allowedProjectIds");
 b("offering-update-without-projects", "UpdateNeedOffering", {}, "/allowedProjectIds");
 b("empty-scale", "Scale", {}, "");
+b("move-with-a-namespace", "MoveStage", { placement: { kind: "target", targetId: ids.target, namespace: "shop" } }, "/placement/namespace");
 b("instances-in-parts", "Scale", { replicas: 1.5 }, "/replicas");
+b("member-without-an-account", "AddMember", { role: "viewer" }, "/accountId");
+b("member-change-of-nothing", "UpdateMember", {}, "");
+b("invitation-to-a-role-nobody-has", "CreateInvitation", { role: "owner" }, "/role");
+b("invitation-without-its-token", "InvitationToken", {}, "/token");
 write("refusals.json", { refusals, requests: bad });
 
 // ---- tokens
@@ -372,6 +445,8 @@ write("tokens.json", {
     { name: "sign-in-code", text: tokenOf("tsc_", { address, ca, secret }), content: { kind: "sign-in-code", address, ca, secret } },
     { name: "invite", text: tokenOf("tin_", { address, secret }), content: { kind: "invite", address, secret } },
     { name: "refresh", text: tokenOf("trt_", { address, ca, secret }), content: { kind: "refresh", address, ca, secret } },
+    { name: "project-invitation", text: tokenOf("tpi_", { address, secret }), content: { kind: "project-invitation", address, secret } },
+    { name: "project-invitation-with-ca", text: tokenOf("tpi_", { address, ca, secret }), content: { kind: "project-invitation", address, ca, secret } },
     { name: "loopback", text: tokenOf("tdt_", { address: "http://127.0.0.1:8080", secret }), content: { kind: "deploy", address: "http://127.0.0.1:8080", secret } },
     { name: "unknown-member-ignored", text: tokenOf("tdt_", { address, hint: "x", secret }), content: { kind: "deploy", address, secret }, reencodes: false },
   ],
@@ -385,6 +460,8 @@ write("tokens.json", {
     { name: "invite-cut-short", text: tokenOf("tin_", { address, secret }).slice(0, -5) },
     { name: "refresh-padded", text: `${tokenOf("trt_", { address, secret })}=` },
     { name: "refresh-cut-short", text: tokenOf("trt_", { address, secret }).slice(0, -5) },
+    { name: "project-invitation-padded", text: `${tokenOf("tpi_", { address, secret })}=` },
+    { name: "project-invitation-cut-short", text: tokenOf("tpi_", { address, secret }).slice(0, -5) },
     { name: "standard-base64-alphabet", text: "tdt_+/+/" },
     { name: "spaces", text: `${deployToken} ` },
     { name: "not-json", text: tokenOf("tdt_", "not json") },

@@ -108,6 +108,33 @@ fn refusal_vectors_are_problems_of_their_code_and_bad_bodies_are_refused() {
 }
 
 #[test]
+fn effective_roles() {
+    for vector in rows(&vectors(include_str!("../../conformance/roles.json"))) {
+        let ids = |value: &Value| -> Option<Vec<String>> { serde_json::from_value(value.clone()).unwrap() };
+        let listed = vector["sources"].as_array().unwrap();
+        let limits: Vec<_> = listed.iter().map(|source| (ids(&source["projects"]), ids(&source["stages"]))).collect();
+        let sources: Vec<RoleSource> = listed
+            .iter()
+            .zip(&limits)
+            .map(|(source, (projects, stages))| RoleSource {
+                role: source["role"].as_str(),
+                projects: projects.as_deref(),
+                stages: stages.as_deref(),
+            })
+            .collect();
+        let place = &vector["place"];
+        let project_id = text(place, "projectId");
+        let stage_ids = ids(&place["stageIds"]);
+        let place = match &stage_ids {
+            Some(stage_ids) => RolePlace::Project { project_id, stage_ids },
+            None => RolePlace::Stage { project_id, id: text(place, "id"), protected: place["protected"] == true },
+        };
+        let role = effective_role(&sources, place);
+        assert_eq!(serde_json::to_value(role).unwrap(), vector["role"], "{}", vector["name"]);
+    }
+}
+
+#[test]
 fn tokens() {
     let vectors = vectors(include_str!("../../conformance/tokens.json"));
     for vector in rows(&vectors["valid"]) {

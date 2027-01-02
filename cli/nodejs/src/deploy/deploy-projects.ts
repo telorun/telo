@@ -5,9 +5,10 @@ import * as path from "node:path";
 import { output } from "../output.js";
 import { findWorkspaceRoot, WORKSPACE_FILENAME } from "../workspace-marker.js";
 import type { DeployArgv, DeployCommandRegistration } from "./deploy-command-options.js";
-import { placementOf } from "./deploy-flow.js";
+import { namingOffered, placementOf } from "./deploy-placement.js";
 import type { DeploySession } from "./deploy-session.js";
 import { DEPLOY_LINK_FILE, DEPLOY_LINK_VERSION, DeploySettingsError, type DeployLink } from "./deploy-settings.js";
+import { slugOf } from "./deploy-slug.js";
 
 /** `telo deploy projects`: the projects a credential sees, making one, and linking a directory to one. */
 
@@ -27,14 +28,16 @@ export async function createProject(session: DeploySession, name: string, option
   const destination = await session.destination(undefined);
   const controlPlane = await session.controlPlane(destination.address);
   controlPlane.requireFeatures("createProject");
-  const placement = await placementOf(controlPlane, options.target, signal);
+  const placement = options.target === undefined ? undefined : await placementOf(controlPlane, options.target, null, signal);
   const body = {
     name,
     ...(options.slug !== undefined ? { slug: options.slug } : {}),
     ...(placement ? { placement } : {}),
     ...(options.stage !== undefined ? { stage: { name: options.stage } } : {}),
   };
-  const { body: project } = await controlPlane.call("createProject", { body, idempotencyKey: randomUUID(), ...(signal ? { signal } : {}) });
+  const { body: project } = await namingOffered(controlPlane, null, options.target, signal, () =>
+    controlPlane.call("createProject", { body, idempotencyKey: randomUUID(), ...(signal ? { signal } : {}) }),
+  );
   output().line(`${project.slug}  ${project.id}  ${project.name}`);
   output().errLine(`  link a directory to it with telo deploy projects link ${project.slug}`);
   output().emit({ ok: true, controlPlane: controlPlane.address, project });
@@ -89,7 +92,11 @@ export const projectsCommand: DeployCommandRegistration = (yargs, context) =>
             .positional("name", { type: "string", demandOption: true, describe: "Its display name; its slug is derived from it when left out" })
             .option("slug", { type: "string", requiresArg: true, describe: "The name it is addressed by" })
             .option("stage", { type: "string", requiresArg: true, describe: "Its first stage's name; Production when left out" })
-            .option("target", { type: "string", requiresArg: true, describe: "The target, by its id or name, its first stage runs on" }),
+            .option("target", { type: "string", requiresArg: true, describe: "The target, by its id or name, its first stage runs on" })
+            .check((argv) => {
+              if (argv.slug === undefined && slugOf(argv.name as string) === "") throw new Error(`The name '${argv.name as string}' gives no slug: pass --slug <slug> (lowercase letters, digits and dashes).`);
+              return true;
+            }),
         (argv) =>
           context.run(() =>
             createProject(context.session({ ...(argv as DeployArgv), stage: undefined }), argv.name as string, {

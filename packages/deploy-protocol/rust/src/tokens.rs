@@ -17,10 +17,13 @@ pub enum TokenKind {
     Invite,
     /// A refresh token, sent only to the host's token and revocation endpoints.
     Refresh,
+    /// An invitation to a project, sent only in the bodies of `readInvitation` and `acceptInvitation`.
+    ProjectInvitation,
 }
 
 impl TokenKind {
-    const ALL: [Self; 5] = [Self::Deploy, Self::Enrollment, Self::SignInCode, Self::Invite, Self::Refresh];
+    const ALL: [Self; 6] =
+        [Self::Deploy, Self::Enrollment, Self::SignInCode, Self::Invite, Self::Refresh, Self::ProjectInvitation];
 
     pub fn as_str(self) -> &'static str {
         match self {
@@ -29,6 +32,7 @@ impl TokenKind {
             Self::SignInCode => "sign-in-code",
             Self::Invite => "invite",
             Self::Refresh => "refresh",
+            Self::ProjectInvitation => "project-invitation",
         }
     }
 
@@ -39,6 +43,7 @@ impl TokenKind {
             Self::SignInCode => "tsc_",
             Self::Invite => "tin_",
             Self::Refresh => "trt_",
+            Self::ProjectInvitation => "tpi_",
         }
     }
 }

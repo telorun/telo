@@ -3,7 +3,7 @@ import { output } from "../output.js";
 import type { SignInEvent } from "../sign-in/authorization-flows.js";
 import { ControlPlane, type DiscoveredHost } from "./control-plane-client.js";
 import { bearerCredential, connectControlPlane, discoverWithTrust, exchangeSignInCode, notSignedIn, type DeployAccess } from "./control-plane-connection.js";
-import { authorizeOAuth, forgetGrantsOf, oauthAuthorization, storedOAuthCredential } from "./control-plane-oauth.js";
+import { authorizeOAuth, cliOAuthAuthorization, forgetGrantsOf } from "./control-plane-oauth.js";
 import { DeployError, problemSentence, ControlPlaneRefusal } from "./deploy-error.js";
 import type { DeployPrompts } from "./deploy-prompts.js";
 import { problemOf } from "./deploy-report.js";
@@ -15,6 +15,8 @@ export interface ControlPlaneSignInStatus {
   readonly role: string | null;
   readonly principal?: Access["principal"];
   readonly expiresAt?: string | null;
+  /** The sign-in replaced the deploy token kept for the address. */
+  readonly replacedDeployToken?: boolean;
   readonly problem?: { readonly code: string; readonly message: string };
 }
 
@@ -29,6 +31,8 @@ export interface ControlPlaneLoginOptions {
   readonly deviceCode?: boolean;
   /** Use only the host's `oauth` way: no deploy token or sign-in code is asked for. */
   readonly oauthOnly?: boolean;
+  /** An account sign-in forgets the deploy token kept for the address, which would go before it. */
+  readonly replacesDeployToken: boolean;
   readonly onEvent: (event: SignInEvent) => void;
   readonly signal: AbortSignal;
 }
@@ -44,6 +48,7 @@ export async function loginToControlPlane(argument: string, options: ControlPlan
   if (isSignInCode(argument)) return keepIssued(await exchangeCode(argument, access, signal), access, signal);
   const address = normalizeAddress(argument);
   const host = await discoverWithTrust(address, undefined, access.env, signal);
+  const oauth = cliOAuthAuthorization(host);
   for (const entry of host.discovery.authorization) {
     if ((entry.type === "token" || entry.type === "sign-in-code") && prompts && options.oauthOnly !== true) {
       const answer = (await prompts.ask(entry.type === "token" ? `Deploy token for ${address}` : `Sign-in code for ${address} (telo-control-plane sign-in prints one)`, true))?.trim();
@@ -51,17 +56,16 @@ export async function loginToControlPlane(argument: string, options: ControlPlan
       if (entry.type === "sign-in-code") return keepIssued(await exchangeCode(answer, access, signal, address), access, signal);
       return keepIssued({ host: await hostForToken(answer, address, access, signal), token: answer, expiresAt: null }, access, signal);
     }
-    const oauth = oauthAuthorization(entry);
-    if (oauth) {
-      const { warning } = await authorizeOAuth(host, oauth, access, {
+    if (entry.type === "oauth" && oauth) {
+      const { confirmed: status, replacedDeployToken } = await authorizeOAuth(host, oauth, access, {
         signal,
         onEvent: options.onEvent,
+        onWarning: (warning) => output().errLine(`${output().stderr.warn("warning")}  ${warning}`),
+        confirm: (credential) => confirmed(new ControlPlane(host, credential), signal),
+        replacesDeployToken: options.replacesDeployToken,
         ...(options.deviceCode ? { deviceCode: true } : {}),
       });
-      if (warning) output().errLine(`${output().stderr.warn("warning")}  ${warning}`);
-      const credential = await storedOAuthCredential(host, oauth, access, signal);
-      if (!credential) throw notSignedIn(host);
-      return confirmed(new ControlPlane(host, credential), signal);
+      return replacedDeployToken ? { ...status, replacedDeployToken } : status;
     }
   }
   const error = notSignedIn(host);
@@ -132,8 +136,13 @@ async function confirmed(controlPlane: ControlPlane, signal: AbortSignal): Promi
 export function signInLine(status: ControlPlaneSignInStatus): string {
   if (status.verified) {
     const principal = status.principal;
+    // A person's `principal.id` is their account's, which `telo deploy members add` takes.
     const who =
-      principal?.type === "token" ? `a token${principal.name ?? principal.id ? ` (${principal.name ?? principal.id})` : ""}` : (principal?.name ?? principal?.id ?? "a credential");
+      principal?.type === "token"
+        ? `a token${principal.name ?? principal.id ? ` (${principal.name ?? principal.id})` : ""}`
+        : principal?.type === "user"
+          ? [principal.name, principal.id].filter(Boolean).join(", ")
+          : (principal?.name ?? principal?.id ?? "a credential");
     return `Signed in to ${status.address} as ${who}${status.role ? ` (${status.role})` : ""}`;
   }
   return `Signed in to ${status.address}, not confirmed: ${status.problem?.message ?? "it did not answer"}`;

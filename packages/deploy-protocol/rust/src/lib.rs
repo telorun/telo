@@ -50,9 +50,9 @@ pub use problems::{
 };
 pub use provenance::without_credentials;
 pub use requests::{
-    decode_segment, encode_segment, is_known_feature, match_request, missing_features, permits, request_url,
-    served_requests, Content, IdempotencyKey, IfMatch, MatchedRequest, MemberFeature, RequestDefinition, RequestPart,
-    RequestUrlError, Scope,
+    decode_segment, effective_role, encode_segment, is_known_feature, match_request, missing_features, permits,
+    request_url, served_requests, Content, IdempotencyKey, IfMatch, MatchedRequest, MemberFeature,
+    RequestDefinition, RequestPart, RequestUrlError, RolePlace, RoleSource, Scope,
 };
 pub use schema_validator::{
     query_violations, violations, SchemaError, SchemaNode, Violation, MAX_COMPILED_PATTERN_BYTES, MAX_KEYWORDS,

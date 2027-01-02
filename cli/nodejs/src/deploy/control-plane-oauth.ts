@@ -6,6 +6,7 @@ import { endpointOf, readIssuerEndpoints, type IssuerEndpoints } from "../sign-i
 import { failureCause } from "../sign-in/request-failure.js";
 import { accountFromIdToken, prefersDeviceCode, type RunnerSignIn } from "../sign-in/runner-sign-in.js";
 import { sameResource } from "../sign-in/runner-identity.js";
+import { CLI_CLIENT_ID } from "../sign-in/sign-in-config.js";
 import { SignInError } from "../sign-in/sign-in-error.js";
 import { refusalText, TOKEN_REQUEST_TIMEOUT_MS, TokenEndpoint } from "../sign-in/token-endpoint.js";
 import type { ControlPlaneCredential, DiscoveredHost } from "./control-plane-client.js";
@@ -27,10 +28,19 @@ export interface OAuthAuthorization {
 }
 
 /** The `oauth` entry of a discovery, when it carries every member it needs. */
-export function oauthAuthorization(entry: Authorization): OAuthAuthorization | undefined {
+function oauthAuthorization(entry: Authorization): OAuthAuthorization | undefined {
   if (entry.type !== "oauth" || typeof entry.issuer !== "string" || typeof entry.clientId !== "string" || typeof entry.resource !== "string") return undefined;
   if (!URL.canParse(entry.issuer) || !URL.canParse(entry.resource)) return undefined;
   return { issuer: entry.issuer, clientId: entry.clientId, resource: entry.resource, scopes: Array.isArray(entry.scopes) ? entry.scopes.filter((scope) => typeof scope === "string") : [] };
+}
+
+/**
+ * The one `oauth` entry the CLI signs in by: its own, else the first a host lists. A kept sign-in is
+ * looked for under this entry alone, so one made for another client is never sent.
+ */
+export function cliOAuthAuthorization(host: DiscoveredHost): OAuthAuthorization | undefined {
+  const entries = host.discovery.authorization.map(oauthAuthorization).filter((entry) => entry !== undefined);
+  return entries.find((entry) => entry.clientId === CLI_CLIENT_ID) ?? entries[0];
 }
 
 export interface OAuthDependencies {
@@ -82,20 +92,21 @@ export async function storedOAuthToken(
   const grant = (await deps.credentials.read()).grants[key];
   if (!grant || !sameResource(grant.resources[host.address] ?? "", oauth.resource)) return undefined;
   const token = await freshToken(grant, oauth, deps, signal, host.address, minLifetimeMs);
-  const dpop = token.tokenType.toLowerCase() === "dpop";
-  const dpopKey = dpop ? DpopKey.fromJwk(grant.dpopKey) : undefined;
   return {
     accessToken: token.token,
     expiresAt: new Date(token.expiresAt),
     tokenType: token.tokenType,
-    proof: (request) => dpopKey?.proof({ ...request, accessToken: token.token }),
+    proof: proofsOf(token, () => DpopKey.fromJwk(grant.dpopKey)),
   };
 }
 
 /** The credential a stored grant gives for the host; `undefined` when none here covers it. */
 export async function storedOAuthCredential(host: DiscoveredHost, oauth: OAuthAuthorization, deps: OAuthDependencies, signal: AbortSignal): Promise<ControlPlaneCredential | undefined> {
   const token = await storedOAuthToken(host, oauth, deps, signal);
-  if (!token) return undefined;
+  return token && oauthCredential(oauth, token);
+}
+
+function oauthCredential(oauth: OAuthAuthorization, token: Pick<OAuthToken, "accessToken" | "proof">): ControlPlaneCredential {
   return {
     source: `the sign-in at ${oauth.issuer}`,
     fromEnvironment: false,
@@ -104,6 +115,13 @@ export async function storedOAuthCredential(host: DiscoveredHost, oauth: OAuthAu
       return proof === undefined ? { authorization: `Bearer ${token.accessToken}` } : { authorization: `DPoP ${token.accessToken}`, dpop: proof };
     },
   };
+}
+
+/** The proof of one request for a token bound to `key`; none for a token that is no DPoP one. */
+function proofsOf(token: GrantAccessToken, key: () => DpopKey): OAuthToken["proof"] {
+  if (token.tokenType.toLowerCase() !== "dpop") return () => undefined;
+  const bound = key();
+  return (request) => bound.proof({ ...request, accessToken: token.token });
 }
 
 /** The grant's token for the resource, refreshed under the file's lock when it is about to end. */
@@ -159,25 +177,32 @@ function endpointsOf(issuer: string, deps: OAuthDependencies, signal: AbortSigna
   return read;
 }
 
-export interface AuthorizeOptions {
+export interface AuthorizeOptions<Confirmed> {
   readonly deviceCode?: boolean;
   readonly onEvent: (event: SignInEvent) => void;
   readonly signal: AbortSignal;
   readonly openBrowser?: BrowserOpener;
   readonly platform?: NodeJS.Platform;
+  /** Asks the host who the new sign-in is; a sign-in it refuses is revoked and nothing is written. */
+  readonly confirm: (credential: ControlPlaneCredential) => Promise<Confirmed>;
+  /** Forgets the deploy token kept for the host, in the write that keeps the grant. */
+  readonly replacesDeployToken: boolean;
+  /** An earlier or refused sign-in that stays valid at the issuer. */
+  readonly onWarning: (warning: string) => void;
 }
 
 /**
  * Authorizes anew at the issuer for the resource — authorization code with PKCE on a loopback
- * redirect, or a device code — bound to a fresh DPoP key, and keeps the grant in
- * `deploy-credentials.json`, revoking the one it replaces. Throws a {@link SignInError}.
+ * redirect, or a device code — bound to a fresh DPoP key, confirms it with the host, and keeps the
+ * grant in `deploy-credentials.json`, revoking the one it replaces. Throws a {@link SignInError} for
+ * a sign-in the issuer did not give, and whatever `confirm` throws.
  */
-export async function authorizeOAuth(
+export async function authorizeOAuth<Confirmed>(
   host: DiscoveredHost,
   oauth: OAuthAuthorization,
   deps: OAuthDependencies,
-  options: AuthorizeOptions,
-): Promise<{ grant: DeployGrant; warning?: string }> {
+  options: AuthorizeOptions<Confirmed>,
+): Promise<{ confirmed: Confirmed; replacedDeployToken: boolean }> {
   const { signal } = options;
   if (!deps.credentials) throw new SignInError(undefined, "this machine has no per-user state directory to keep the sign-in in (HOME, or LOCALAPPDATA on Windows, is unset)");
   await deps.credentials.read().catch((error: unknown) => {
@@ -204,6 +229,18 @@ export async function authorizeOAuth(
   const account = body.id_token === undefined ? null : accountFromIdToken(body.id_token, oauth.issuer, oauth.clientId, nonce);
   const key = grantKey(oauth.issuer, oauth.clientId);
   const token: GrantAccessToken = { token: body.access_token, tokenType: body.token_type, expiresAt: new Date(sentAt + body.expires_in * 1000).toISOString() };
+  const revoke = async (refreshToken: string | null | undefined, which: string): Promise<void> => {
+    if (!refreshToken) return;
+    const failure = await revokeRefreshToken(endpoints, oauth.clientId, refreshToken, fetchImpl);
+    if (failure !== undefined) options.onWarning(`${which} at ${oauth.issuer} could not be revoked (${failure}); it stays valid until it is revoked there`);
+  };
+  let confirmed: Confirmed;
+  try {
+    confirmed = await options.confirm(oauthCredential(oauth, { accessToken: token.token, proof: proofsOf(token, () => request.key) }));
+  } catch (error) {
+    await revoke(body.refresh_token, "the sign-in that was not kept");
+    throw error;
+  }
   const replaced = await deps.credentials.update((document) => {
     const earlier = document.grants[key];
     const grant: DeployGrant = {
@@ -217,14 +254,14 @@ export async function authorizeOAuth(
       accessTokens: { [oauth.resource]: token },
       signedInAt: new Date().toISOString(),
     };
-    return { document: { ...document, grants: { ...document.grants, [key]: grant } }, result: earlier };
+    const { [host.address]: kept, ...others } = document.controlPlanes;
+    return {
+      document: { ...document, controlPlanes: options.replacesDeployToken ? others : document.controlPlanes, grants: { ...document.grants, [key]: grant } },
+      result: { refreshToken: earlier?.refreshToken, deployToken: options.replacesDeployToken && kept !== undefined },
+    };
   }, signal);
-  const grant = (await deps.credentials.read()).grants[key]!;
-  if (!replaced?.refreshToken) return { grant };
-  const failure = await revokeRefreshToken(endpoints, replaced.clientId, replaced.refreshToken, fetchImpl);
-  return failure === undefined
-    ? { grant }
-    : { grant, warning: `the earlier sign-in at ${oauth.issuer} could not be revoked (${failure}); it stays valid until it is revoked there` };
+  await revoke(replaced.refreshToken, "the earlier sign-in");
+  return { confirmed, replacedDeployToken: replaced.deployToken };
 }
 
 /** Forgets that `address` is reached through a kept grant; the grant itself is revoked and removed once it serves no control plane. */
