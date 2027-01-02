@@ -4,51 +4,39 @@ metadata:
   version: 1.0.0
   description: |
     Test fixture: a library that defines an Http.Api whose route handlers use the
-    library's OWN import alias (`Run`) — both an inline `kind:` handler and a
+    library's OWN import alias (`Timer`) — both an inline `kind:` handler and a
     `!ref` to a library-local resource. Importers mount the Api in their own
     Http.Server. These handlers are anonymous children / local references of THIS
-    document and must resolve `Run` against THIS library's import map, not the
-    consumer's (which never imports run under the alias `Run`).
-imports:
-  Http: ../../../
-exports:
-  resources:
-    - api
+    document and must resolve `Timer` against THIS library's import map, not the
+    consumer's (which declares no `Timer` alias).
+imports: { Http: ../../../, Timer: ../../../../timer }
+exports: { resources: [api] }
 ---
-kind: Telo.Value
+kind: Timer.Delay
 metadata: { name: localGreet }
-value: { message: "ref handler in scope-lib" }
 ---
 kind: Http.Api
 metadata: { name: api }
 routes:
   # Inline `kind:` handler — an anonymous child declared in this library.
-  - request:
-      path: /inline
-      method: GET
-    handler:
-      kind: Telo.Value
-      value: { message: "inline handler in scope-lib" }
+  - request: { path: /inline, method: GET }
+    handler: { kind: Timer.Delay }
+    inputs: { duration: 0s, value: { message: "inline handler in scope-lib" } }
     returns:
       - status: 200
         content:
           application/json:
-            schema:
-              type: object
-              properties:
-                message: { type: string }
-              required: [ message ]
+            schema: { type: object, properties: { message: { type: string } }, required: [message] }
+            body:
+              message: !cel "result.value.message"
   # `!ref` to a library-local resource.
-  - request:
-      path: /ref
-      method: GET
+  - request: { path: /ref, method: GET }
     handler: !ref localGreet
+    inputs: { duration: 0s, value: { message: "ref handler in scope-lib" } }
     returns:
       - status: 200
         content:
           application/json:
-            schema:
-              type: object
-              properties:
-                message: { type: string }
-              required: [ message ]
+            schema: { type: object, properties: { message: { type: string } }, required: [message] }
+            body:
+              message: !cel "result.value.message"

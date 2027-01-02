@@ -17,7 +17,7 @@ imports:
   Stream: ../../stream
   Codec: ../../codec
   PlainText: ../../plain-text-codec
-  JS: ../../javascript
+  HttpClient: ../../http-client
   Assert: ../../assert
 ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
@@ -64,41 +64,9 @@ metadata: { name: sseEnc }
 kind: PlainText.Encoder
 metadata: { name: plainEnc }
 ---
-# Helper: POST to a URL with {prompt}, drain the body, return {status, contentType, body}.
-kind: JS.Script
-metadata: { name: fetchAndDrain }
-code: |
-  async function main({ url, prompt, accept }) {
-    const headers = { "Content-Type": "application/json" };
-    if (accept) headers["Accept"] = accept;
-    const r = await fetch(url, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ prompt }),
-    });
-    const chunks = [];
-    for await (const chunk of r.body) chunks.push(Buffer.from(chunk));
-    return {
-      status: r.status,
-      contentType: r.headers.get("content-type") || "",
-      body: Buffer.concat(chunks).toString("utf8"),
-    };
-  }
-inputType:
-  kind: Telo.JsonSchema
-  schema:
-    type: object
-    properties: { url: { type: string }, prompt: { type: string }, accept: { type: string } }
-    required: [ url, prompt ]
-outputType:
-  kind: Telo.JsonSchema
-  schema:
-    type: object
-    properties:
-      status: { type: integer }
-      contentType: { type: string }
-      body: { type: string }
-    required: [ status, contentType, body ]
+kind: HttpClient.Request
+metadata: { name: promptRequest }
+inputs: { method: POST, body: { prompt: hi }, responseType: text }
 ---
 kind: Http.Api
 metadata: { name: api }
@@ -217,116 +185,86 @@ targets:
   - !ref server
 steps:
   - name: hitNdjson
-    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/ndjson", prompt: "hi" }
-    invoke: !ref fetchAndDrain
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/ndjson" }
+    invoke: !ref promptRequest
   - name: assertNdjson
     inputs:
-      status: !cel "steps.hitNdjson.result.status"
-      contentType: !cel "steps.hitNdjson.result.contentType"
-      body: !cel "steps.hitNdjson.result.body"
-    invoke:
-      kind: Assert.Schema
-      schema:
-        type: object
-        properties:
-          status: { const: 200 }
-          contentType: { const: "application/x-ndjson" }
-          body:
-            const: |
-              {"type":"text-delta","delta":"h"}
-              {"type":"text-delta","delta":"i"}
-              {"type":"finish","usage":{"promptTokens":0,"completionTokens":0,"totalTokens":0,"unit":"tokens","total":0},"finishReason":"stop"}
-        required: [ status, contentType, body ]
+      actual:
+        status: !cel "steps.hitNdjson.result.status"
+        contentType: !cel "steps.hitNdjson.result.headers['content-type']"
+        body: !cel "steps.hitNdjson.result.body"
+      expected:
+        status: 200
+        contentType: application/x-ndjson
+        body: |
+          {"type":"text-delta","delta":"h"}
+          {"type":"text-delta","delta":"i"}
+          {"type":"finish","usage":{"promptTokens":0,"completionTokens":0,"totalTokens":0,"unit":"tokens","total":0},"finishReason":"stop"}
+    invoke: { kind: Assert.Equals }
 
   - name: hitSse
-    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/sse", prompt: "hi" }
-    invoke: !ref fetchAndDrain
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/sse" }
+    invoke: !ref promptRequest
   - name: assertSse
     inputs:
-      status: !cel "steps.hitSse.result.status"
-      contentType: !cel "steps.hitSse.result.contentType"
-      body: !cel "steps.hitSse.result.body"
-    invoke:
-      kind: Assert.Schema
-      schema:
-        type: object
-        properties:
-          status: { const: 200 }
-          contentType: { const: "text/event-stream" }
-          body:
-            const: "event: text-delta\ndata: {\"type\":\"text-delta\",\"delta\":\"h\"}\n\nevent: text-delta\ndata: {\"type\":\"text-delta\",\"delta\":\"i\"}\n\nevent: finish\ndata: {\"type\":\"finish\",\"usage\":{\"promptTokens\":0,\"completionTokens\":0,\"totalTokens\":0,\"unit\":\"tokens\",\"total\":0},\"finishReason\":\"stop\"}\n\n"
-        required: [ status, contentType, body ]
+      actual:
+        status: !cel "steps.hitSse.result.status"
+        contentType: !cel "steps.hitSse.result.headers['content-type']"
+        body: !cel "steps.hitSse.result.body"
+      expected:
+        status: 200
+        contentType: text/event-stream
+        body: "event: text-delta\ndata: {\"type\":\"text-delta\",\"delta\":\"h\"}\n\nevent: text-delta\ndata: {\"type\":\"text-delta\",\"delta\":\"i\"}\n\nevent: finish\ndata: {\"type\":\"finish\",\"usage\":{\"promptTokens\":0,\"completionTokens\":0,\"totalTokens\":0,\"unit\":\"tokens\",\"total\":0},\"finishReason\":\"stop\"}\n\n"
+    invoke: { kind: Assert.Equals }
 
   - name: hitPlain
-    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/plain", prompt: "hi" }
-    invoke: !ref fetchAndDrain
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/plain" }
+    invoke: !ref promptRequest
   - name: assertPlain
     inputs:
-      status: !cel "steps.hitPlain.result.status"
-      contentType: !cel "steps.hitPlain.result.contentType"
-      body: !cel "steps.hitPlain.result.body"
-    invoke:
-      kind: Assert.Schema
-      schema:
-        type: object
-        properties:
-          status: { const: 200 }
-          contentType: { const: "text/plain; charset=utf-8" }
-          body: { const: "hi" }
-        required: [ status, contentType, body ]
+      actual:
+        status: !cel "steps.hitPlain.result.status"
+        contentType: !cel "steps.hitPlain.result.headers['content-type']"
+        body: !cel "steps.hitPlain.result.body"
+      expected: { status: 200, contentType: text/plain; charset=utf-8, body: hi }
+    invoke: { kind: Assert.Equals }
 
   # Negotiation — Accept: application/x-ndjson picks NDJSON.
   - name: negotiateNdjson
-    inputs:
-      url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat"
-      prompt: "hi"
-      accept: "application/x-ndjson"
-    invoke: !ref fetchAndDrain
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat", headers: { accept: "application/x-ndjson" } }
+    invoke: !ref promptRequest
   - name: assertNegotiateNdjson
     inputs:
-      contentType: !cel "steps.negotiateNdjson.result.contentType"
-    invoke:
-      kind: Assert.Schema
-      schema:
-        type: object
-        properties: { contentType: { const: "application/x-ndjson" } }
-        required: [ contentType ]
+      actual: !cel "steps.negotiateNdjson.result.headers['content-type']"
+      expected: application/x-ndjson
+    invoke: { kind: Assert.Equals }
 
   # Accept: text/event-stream picks SSE.
   - name: negotiateSse
-    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat", prompt: "hi", accept: "text/event-stream" }
-    invoke: !ref fetchAndDrain
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat", headers: { accept: "text/event-stream" } }
+    invoke: !ref promptRequest
   - name: assertNegotiateSse
     inputs:
-      contentType: !cel "steps.negotiateSse.result.contentType"
-    invoke:
-      kind: Assert.Schema
-      schema:
-        type: object
-        properties: { contentType: { const: "text/event-stream" } }
-        required: [ contentType ]
+      actual: !cel "steps.negotiateSse.result.headers['content-type']"
+      expected: text/event-stream
+    invoke: { kind: Assert.Equals }
 
   # No Accept (or */*) — first declared key wins (NDJSON, by declaration order).
   - name: negotiateDefault
-    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat", prompt: "hi", accept: "*/*" }
-    invoke: !ref fetchAndDrain
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat", headers: { accept: "*/*" } }
+    invoke: !ref promptRequest
   - name: assertNegotiateDefault
     inputs:
-      contentType: !cel "steps.negotiateDefault.result.contentType"
-    invoke:
-      kind: Assert.Schema
-      schema:
-        type: object
-        properties: { contentType: { const: "application/x-ndjson" } }
-        required: [ contentType ]
+      actual: !cel "steps.negotiateDefault.result.headers['content-type']"
+      expected: application/x-ndjson
+    invoke: { kind: Assert.Equals }
 
   # No matching Accept → 406.
   - name: notAcceptable
-    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat", prompt: "hi", accept: "image/png" }
-    invoke: !ref fetchAndDrain
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat", headers: { accept: "image/png" } }
+    invoke: !ref promptRequest
   - name: assert406
     inputs:
-      status: !cel "steps.notAcceptable.result.status"
-    invoke:
-      kind: Assert.Schema
-      schema: { type: object, properties: { status: { const: 406 } }, required: [status] }
+      actual: !cel "steps.notAcceptable.result.status"
+      expected: 406
+    invoke: { kind: Assert.Equals }

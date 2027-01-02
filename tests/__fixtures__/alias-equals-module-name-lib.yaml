@@ -14,13 +14,17 @@ metadata:
   name: Public
   description: Listed in exports.kinds — importers may reference it.
 extends: Telo.Operation
-controllers: [pkg:telo/local/js?path=../../modules/javascript/nodejs/script.mjs&local_path=../../modules/javascript/nodejs/src/script.ts]
 schema: { type: object, additionalProperties: false }
+resources:
+  - { kind: Telo.Value, metadata: { name: echo }, value: {} }
+invoke: !ref echo
 ---
 kind: Telo.Definition
 metadata:
   name: Private
   description: Absent from exports.kinds — referencing it must raise KIND_NOT_EXPORTED.
 extends: Telo.Operation
-controllers: [pkg:telo/local/js?path=../../modules/javascript/nodejs/script.mjs&local_path=../../modules/javascript/nodejs/src/script.ts]
 schema: { type: object, additionalProperties: false }
+resources:
+  - { kind: Telo.Value, metadata: { name: echo }, value: {} }
+invoke: !ref echo

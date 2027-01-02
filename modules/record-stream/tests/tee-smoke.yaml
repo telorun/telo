@@ -8,7 +8,7 @@ metadata:
     a source error propagates to both branches.
 imports:
   RecordStream: ../
-  JS: ../../javascript
+  Run: ../../run
   Stream: ../../stream
   Assert: ../../assert
 targets:
@@ -23,37 +23,6 @@ items: [ 1, 2, 3 ]
 kind: Stream.Of
 metadata: { name: fiveItemSource }
 items: [ 1, 2, 3, 4, 5 ]
----
-# Drains only the first two items then breaks. The Tee's `return()` should
-# fire, marking side A closed; side B must still see every item from source.
-kind: JS.Script
-metadata: { name: takeTwo }
-code: |
-  async function main({ input }) {
-    const items = [];
-    for await (const x of input) {
-      items.push(x);
-      if (items.length >= 2) break;
-    }
-    return { items, count: items.length };
-  }
----
-kind: JS.Script
-metadata: { name: errorSource }
-code: |
-  async function main() {
-    async function* gen() { yield 1; throw new Error("boom"); }
-    return { output: new Stream(gen()) };
-  }
----
-kind: JS.Script
-metadata: { name: collectArray }
-code: |
-  async function main({ input }) {
-    const items = [];
-    for await (const x of input) items.push(x);
-    return { items, count: items.length };
-  }
 ---
 kind: RecordStream.Tee
 metadata: { name: teeStream }
@@ -71,23 +40,21 @@ steps:
   - name: seqDrainA
     inputs:
       input: !cel "steps.seqTee.result.outputA"
-    invoke: !ref collectArray
+    invoke: { kind: Stream.Collect }
   - name: seqDrainB
     inputs:
       input: !cel "steps.seqTee.result.outputB"
-    invoke: !ref collectArray
+    invoke: { kind: Stream.Collect }
   - name: seqAssertA
     inputs:
-      count: !cel "steps.seqDrainA.result.count"
-    invoke:
-      kind: Assert.Schema
-      schema: { type: object, properties: { count: { const: 3 } }, required: [count] }
+      actual: !cel "steps.seqDrainA.result.items"
+      expected: [1, 2, 3]
+    invoke: { kind: Assert.Equals }
   - name: seqAssertB
     inputs:
-      count: !cel "steps.seqDrainB.result.count"
-    invoke:
-      kind: Assert.Schema
-      schema: { type: object, properties: { count: { const: 3 } }, required: [count] }
+      actual: !cel "steps.seqDrainB.result.items"
+      expected: [1, 2, 3]
+    invoke: { kind: Assert.Equals }
 ---
 # Source throws after the first item. Consumer A drains the buffered first
 # item then sees the error. (Consumer B's behaviour after A's error is also
@@ -96,8 +63,17 @@ steps:
 kind: Telo.Sequence
 metadata: { name: testErrorPropagation }
 steps:
+  - { name: errItems, invoke: { kind: Stream.Of, items: [1, 2] } }
   - name: errSource
-    invoke: !ref errorSource
+    invoke:
+      kind: Stream.Tap
+      when: !cel "index == 1"
+      invoke:
+        kind: Telo.Sequence
+        steps:
+          - { name: fail, throw: { code: ACME_SOURCE_FAILED, message: boom } }
+    inputs:
+      input: !cel "steps.errItems.result.output"
   - name: errTee
     inputs:
       input: !cel "steps.errSource.result.output"
@@ -107,7 +83,7 @@ steps:
       - name: errDrainA
         inputs:
           input: !cel "steps.errTee.result.outputA"
-        invoke: !ref collectArray
+        invoke: { kind: Stream.Collect }
     catch:
       - name: assertErrCaught
         inputs:
@@ -130,23 +106,44 @@ steps:
     inputs:
       input: !cel "steps.earlySource.result.output"
     invoke: !ref teeStream
-  - name: earlyTakeTwo
-    inputs:
-      input: !cel "steps.earlyTee.result.outputA"
-    invoke: !ref takeTwo
+  - name: earlyTried
+    try:
+      - name: earlyTakeTwo
+        inputs:
+          input: !cel "steps.earlyTee.result.outputA"
+        invoke:
+          kind: Run.Iteration
+          inputType:
+            kind: Telo.JsonSchema
+            schema:
+              type: object
+              required: [input]
+              properties: { input: { x-telo-type: { name: Telo.Stream, of: { type: integer } } } }
+          collection: !cel "inputs.input"
+          concurrency: 1
+          steps:
+            - name: stop
+              if: !cel "index == 1"
+              then:
+                - name: enough
+                  throw:
+                    code: ACME_ENOUGH
+                    message: enough
+                    data: { item: !cel "item" }
+      - name: notStopped
+        throw: { code: NOT_STOPPED, message: the consumer was expected to stop early }
+    catch:
+      - name: assertEarlyA
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: { code: !cel "error.code", item: !cel "error.data.item" }
+          expected: { code: ACME_ENOUGH, item: 2 }
   - name: earlyDrainAll
     inputs:
       input: !cel "steps.earlyTee.result.outputB"
-    invoke: !ref collectArray
-  - name: assertEarlyA
-    inputs:
-      count: !cel "steps.earlyTakeTwo.result.count"
-    invoke:
-      kind: Assert.Schema
-      schema: { type: object, properties: { count: { const: 2 } }, required: [count] }
+    invoke: { kind: Stream.Collect }
   - name: assertEarlyB
     inputs:
-      count: !cel "steps.earlyDrainAll.result.count"
-    invoke:
-      kind: Assert.Schema
-      schema: { type: object, properties: { count: { const: 5 } }, required: [count] }
+      actual: !cel "steps.earlyDrainAll.result.items"
+      expected: [1, 2, 3, 4, 5]
+    invoke: { kind: Assert.Equals }

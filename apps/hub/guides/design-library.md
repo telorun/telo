@@ -7,7 +7,7 @@ list of what importers may see (`exports`). A library inside another module's di
 The exact schema of every kind and each module's `imports:` line (version and
 integrity pin) come from the [hub](https://hub.telo.run) (`get_kinds`);
 snippets write `<ref>@<version>#<pin>`. A `Telo.*` kind and every schema
-fragment is built in: import nothing; `get_kinds` returns it at the `telo` you pass. Never write a `JS.Script`: compose a kind
+fragment is built in: import nothing; `get_kinds` returns it at the `telo` you pass. Compose a kind
 from existing kinds, specialize one, or give new runtime behaviour a
 controller in its own module.
 

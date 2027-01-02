@@ -10,8 +10,11 @@ metadata:
     the shape was hand-restated per composer, and the boot copy never grew
     `retry:` — so this manifest was a schema error one line away from working
     inside a `Telo.Sequence`, for no reason anyone decided about boot.
-imports: { JS: ../../javascript, Assert: ../../assert }
+imports: { Assert: ../../assert, Sql: ../../sql, SQLite: ../../sqlite }
 targets:
+  - name: schema
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: "CREATE TABLE flaky_calls (n INTEGER)" }
   # Fails twice, then succeeds — `attempt: 3` is the assertion that the boot
   # runner re-issued it rather than merely not raising.
   - name: recovers
@@ -23,7 +26,11 @@ targets:
       actual: !cel "steps.recovers.result.attempt"
       expected: 3
 ---
-kind: JS.Script
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Telo.Sequence
 metadata: { name: flakyTwice }
 outputType:
   kind: Telo.JsonSchema
@@ -31,12 +38,18 @@ outputType:
     type: object
     required: [attempt]
     properties: { attempt: { type: integer } }
-code: |
-  function main() {
-    globalThis.__bootFlaky = (globalThis.__bootFlaky ?? 0) + 1;
-    if (globalThis.__bootFlaky < 3) throw new Error(`attempt ${globalThis.__bootFlaky} failed`);
-    return { attempt: globalThis.__bootFlaky };
-  }
+steps:
+  - name: call
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: "INSERT INTO flaky_calls (n) VALUES (1)" }
+  - name: calls
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: "SELECT count(*) AS n FROM flaky_calls" }
+  - name: early
+    if: !cel "steps.calls.result.rows[0].n < 3"
+    then:
+      - { name: fail, throw: { code: ACME_FLAKY, message: not yet } }
+outputs: { attempt: !cel "steps.calls.result.rows[0].n" }
 ---
 kind: Assert.Equals
 metadata: { name: checkEquals }

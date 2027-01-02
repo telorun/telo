@@ -20,7 +20,7 @@ metadata:
     works standalone but silently fails under the suite.
 
     Contract-level coverage of the rendering shape requires either (a)
-    a stdout-capture path through ctx.stdout exposed to JS.Script, or
+    a stdout-capture path through ctx.stdout exposed to a manifest, or
     (b) TS unit tests on the markup module. Neither exists yet.
 
     Visual ANSI rendering on a real TTY is not automated either; verify

@@ -14,7 +14,7 @@ imports:
   KvStore: ../../../../../../modules/kv-store-memory
   Schedule: ../../../../../../modules/scheduler
   Console: ../../../../../../modules/console
-  JS: ../../../../../../modules/javascript
+  Stamps: ./stamp-lib
 targets:
   - !ref migrate
   - !ref server
@@ -72,12 +72,8 @@ kind: Sql.Query
 metadata: { name: audit }
 connection: !ref db
 ---
-kind: JS.Script
+kind: Stamps.Stamp
 metadata: { name: stamp }
-code: |
-  function main() {
-    return { at: new Date().toISOString() };
-  }
 ---
 kind: Telo.Sequence
 metadata: { name: recordOrder }

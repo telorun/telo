@@ -7,11 +7,10 @@ metadata:
     Each successful target proves the kind handles its happy path; failure
     paths are exercised inside try/catch blocks that assert the resulting
     InvokeError carries `code: ERR_ASSERTION_FAILED`.
-imports: { Assert: ../, Run: ../../run, JS: ../../javascript }
+imports: { Assert: ../, Run: ../../run }
 targets:
   - !ref testEqualsHappy
   - !ref testEqualsFails
-  - !ref testEqualsRejectsNonPlainObjects
   - !ref testMatchesHappy
   - !ref testMatchesFails
   - !ref testContainsString
@@ -50,66 +49,6 @@ steps:
         inputs: { actual: "hello", expected: "world" }
     catch:
       - name: assertCaught
-        invoke: { kind: Assert.Equals }
-        inputs:
-          actual: !cel "error.code"
-          expected: "ERR_ASSERTION_FAILED"
----
-# Regression coverage: two distinct non-plain objects (Date instances
-# representing different moments) must NOT compare equal. Earlier impl
-# of deepEquals fell through to `Object.keys(date)` which is empty for
-# both, returning true — silent false positive on clearly-different
-# values. The fix refuses structural compare for non-plain objects;
-# only `Object.is`-equal instances pass.
-kind: JS.Script
-metadata: { name: buildDistinctDates }
-code: |
-  async function main() {
-    return {
-      a: new Date(2024, 0, 1),
-      b: new Date(2024, 5, 15),
-    };
-  }
----
-kind: JS.Script
-metadata: { name: buildDistinctMaps }
-code: |
-  async function main() {
-    return {
-      a: new Map([["k", 1]]),
-      b: new Map([["k", 2]]),
-    };
-  }
----
-kind: Telo.Sequence
-metadata: { name: testEqualsRejectsNonPlainObjects }
-steps:
-  - name: dates
-    invoke: !ref buildDistinctDates
-  - name: datesTried
-    try:
-      - name: shouldFail
-        invoke: { kind: Assert.Equals }
-        inputs:
-          actual: !cel "steps.dates.result.a"
-          expected: !cel "steps.dates.result.b"
-    catch:
-      - name: assertDateMismatchCaught
-        invoke: { kind: Assert.Equals }
-        inputs:
-          actual: !cel "error.code"
-          expected: "ERR_ASSERTION_FAILED"
-  - name: maps
-    invoke: !ref buildDistinctMaps
-  - name: mapsTried
-    try:
-      - name: shouldFail
-        invoke: { kind: Assert.Equals }
-        inputs:
-          actual: !cel "steps.maps.result.a"
-          expected: !cel "steps.maps.result.b"
-    catch:
-      - name: assertMapMismatchCaught
         invoke: { kind: Assert.Equals }
         inputs:
           actual: !cel "error.code"

@@ -136,11 +136,11 @@ describe("diffManifests", () => {
     // manifest on the previous side is no longer a declaration and signs as
     // opaque, so without the signature taken at load time this reports a change
     // that never happened — on a module document, every single time.
-    const declaration = res("api", { routes: [{ handler: { kind: "Js.Script", name: "h" } }] });
+    const declaration = res("api", { routes: [{ handler: { kind: "Acme.Script", name: "h" } }] });
     const signature = declarationSignature(declaration);
 
     const injected = res("api", { routes: [{ handler: new (class Live {})() }] });
-    const reloaded = res("api", { routes: [{ handler: { kind: "Js.Script", name: "h" } }] });
+    const reloaded = res("api", { routes: [{ handler: { kind: "Acme.Script", name: "h" } }] });
 
     expect(diffManifests([injected], [reloaded]).entries).toHaveLength(1);
     expect(

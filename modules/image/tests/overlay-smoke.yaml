@@ -9,7 +9,7 @@ metadata:
     a zero-width shape and undecodable bytes raise ERR_INVALID_INPUT, and
     that an `image` that is not bytes is refused with ERR_INPUT_INVALID. A PNG
     cut short after its header is an ERR_INVALID_INPUT decode failure too.
-imports: { Image: ../, JS: ../../javascript, Assert: ../../assert }
+imports: { Image: ../, Assert: ../../assert }
 targets:
   - !ref testOverlay
   - !ref testZeroWidthShape
@@ -24,18 +24,6 @@ kind: Image.Overlay
 metadata: { name: draw }
 stroke: { color: "#FF3B30", width: 3 }
 label: { color: "#FFFFFF", placement: top-left }
----
-kind: JS.Script
-metadata: { name: checkPngMagic }
-code: |
-  async function main(input) {
-    const img = input.image;
-    return {
-      isPng:
-        img instanceof Uint8Array &&
-        img[0] === 0x89 && img[1] === 0x50 && img[2] === 0x4e && img[3] === 0x47,
-    };
-  }
 ---
 kind: Telo.Sequence
 metadata: { name: testOverlay }
@@ -64,16 +52,11 @@ steps:
           height: { const: 80 }
           mediaType: { const: image/png }
         required: [ width, height, mediaType ]
-  - name: checkPng
-    inputs:
-      image: !cel "steps.draw.result.image"
-    invoke: !ref checkPngMagic
   - name: assertPng
     inputs:
-      isPng: !cel "steps.checkPng.result.isPng"
-    invoke:
-      kind: Assert.Schema
-      schema: { type: object, properties: { isPng: { const: true } }, required: [isPng] }
+      actual: !cel "bytesToBase64(steps.draw.result.image).startsWith('iVBORw0KGgo')"
+      expected: true
+    invoke: { kind: Assert.Equals }
   - name: drawWebp
     inputs:
       image: !cel "steps.fixture.result.image"
@@ -121,18 +104,11 @@ steps:
 kind: Telo.Sequence
 metadata: { name: testUndecodableBytes }
 steps:
-  - name: notAnImage
-    invoke:
-      kind: JS.Script
-      code: |
-        async function main() {
-          return { image: new Uint8Array([1, 2, 3, 4]) };
-        }
   - name: tryDraw
     try:
       - name: draw
         inputs:
-          image: !cel "steps.notAnImage.result.image"
+          image: !cel "bytesFromBase64('AQIDBA==')"
           shapes:
             - { x: 0, y: 0, width: 5, height: 5 }
         invoke: !ref draw

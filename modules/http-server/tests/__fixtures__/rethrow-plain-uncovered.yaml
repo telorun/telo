@@ -1,24 +1,22 @@
 kind: Telo.Library
-metadata:
-  name: RethrowPlainUncoveredFixture
-  version: 1.0.0
-imports:
-  Http: ../..
-  JavaScript: ../../../javascript
+metadata: { name: RethrowPlainUncoveredFixture, version: 1.0.0 }
+imports: { Http: ../.. }
 ---
-# try invokes a resource (can throw a plain Error → INTERNAL_ERROR in the catch);
+# try invokes a resource that fails without a code (→ INTERNAL_ERROR in the catch);
 # catch rethrows error.code. The handler's resolved union is {INTERNAL_ERROR}.
 kind: Telo.Sequence
-metadata:
-  name: invokeThenRethrow
+metadata: { name: invokeThenRethrow }
 steps:
   - name: outer
     try:
       - name: work
         invoke:
-          kind: JavaScript.Script
-          code: |
-            function main() { throw new Error("boom") }
+          kind: Telo.Value
+          inputType:
+            kind: Telo.JsonSchema
+            schema: { type: object, required: [d], properties: { d: { type: integer } } }
+          value: !cel "1 / inputs.d"
+        inputs: { d: 0 }
     catch:
       - name: rethrow
         throw:
@@ -30,18 +28,12 @@ steps:
 # without the fold-in the union is empty and this `when:` would be flagged
 # UNDECLARED_THROW_CODE.
 kind: Http.Api
-metadata:
-  name: rethrowPlainApi
+metadata: { name: rethrowPlainApi }
 routes:
-  - request:
-      path: /x
-      method: GET
+  - request: { path: /x, method: GET }
     handler: !ref invokeThenRethrow
     returns:
-      - status: 200
-        content:
-          application/json:
-            body: { ok: true }
+      - { status: 200, content: { application/json: { body: { ok: true } } } }
     catches:
       - when: !cel "error.code == 'INTERNAL_ERROR'"
         status: 500

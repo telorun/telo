@@ -17,7 +17,7 @@ import { withSyntheticPositions } from "../src/with-synthetic-positions.js";
 const deprecatedDef = (deprecated: unknown): ResourceManifest =>
   ({
     kind: "Telo.Definition",
-    metadata: { name: "Script", module: "javascript", deprecated },
+    metadata: { name: "Script", module: "acme", deprecated },
     extends: "Telo.Operation",
     schema: { type: "object", additionalProperties: true },
   }) as unknown as ResourceManifest;
@@ -46,11 +46,11 @@ const use = (kind: string, module?: string): ResourceManifest =>
 describe("declaring a deprecated kind", () => {
   it("warns with the author's reason", () => {
     const [message] = analyze([
-      deprecatedDef({ reason: "Inline JavaScript is opaque to static analysis." }),
-      use("javascript.Script"),
+      deprecatedDef({ reason: "Opaque to static analysis." }),
+      use("acme.Script"),
     ]);
-    expect(message).toContain("'javascript.Script' is deprecated");
-    expect(message).toContain("Inline JavaScript is opaque to static analysis.");
+    expect(message).toContain("'acme.Script' is deprecated");
+    expect(message).toContain("Opaque to static analysis.");
   });
 
   it("says nothing about a kind that is not deprecated", () => {
@@ -60,7 +60,7 @@ describe("declaring a deprecated kind", () => {
   it("names the successor when one is declared", () => {
     const [message] = analyze([
       deprecatedDef({ reason: "Superseded.", replacedBy: "Telo.JsonSchema" }),
-      use("javascript.Script"),
+      use("acme.Script"),
     ]);
     expect(message).toContain("Use 'Telo.JsonSchema' instead.");
   });
@@ -72,7 +72,7 @@ describe("declaring a deprecated kind", () => {
   it("quotes an unresolvable successor verbatim rather than dropping it", () => {
     const [message] = analyze([
       deprecatedDef({ reason: "Superseded.", replacedBy: "Absent.Thing" }),
-      use("javascript.Script"),
+      use("acme.Script"),
     ]);
     expect(message).toContain("Use 'Absent.Thing' instead.");
   });
@@ -81,16 +81,16 @@ describe("declaring a deprecated kind", () => {
   // as absent here so a dependency's bad declaration never becomes a warning at
   // a use site the consumer cannot fix either way.
   it("ignores a block with no usable reason", () => {
-    expect(analyze([deprecatedDef(true), use("javascript.Script")])).toEqual([]);
-    expect(analyze([deprecatedDef({ reason: "   " }), use("javascript.Script")])).toEqual([]);
-    expect(analyze([deprecatedDef({ replacedBy: "Telo.JsonSchema" }), use("javascript.Script")])).toEqual([]);
+    expect(analyze([deprecatedDef(true), use("acme.Script")])).toEqual([]);
+    expect(analyze([deprecatedDef({ reason: "   " }), use("acme.Script")])).toEqual([]);
+    expect(analyze([deprecatedDef({ replacedBy: "Telo.JsonSchema" }), use("acme.Script")])).toEqual([]);
   });
 
   // Entry-module-scoped, like every other "not the consumer's to fix" check: a
   // library's own use of a kind its author deprecated is that author's concern.
   it("does not report a use declared by a module the entry does not own", () => {
     expect(
-      analyze([deprecatedDef({ reason: "Superseded." }), use("javascript.Script", "vendor")]),
+      analyze([deprecatedDef({ reason: "Superseded." }), use("acme.Script", "vendor")]),
     ).toEqual([]);
   });
 
@@ -108,7 +108,7 @@ describe("declaring a deprecated kind", () => {
         withSyntheticPositions([
           app,
           deprecatedDef({ reason: "Superseded." }),
-          use("javascript.Script"),
+          use("acme.Script"),
         ]),
       )
       .filter((x) => x.code === "DEPRECATED_KIND");

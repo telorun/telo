@@ -37,7 +37,7 @@ that cost a whole extra round:
 - **Tests prove the task's behaviour, once each.** One test per behaviour, at the lowest level
   that proves it. No second test of a behaviour already proven, no test of machinery another
   package owns and tests, no assertions on internals the task does not name.
-- **`JS.Script` is forbidden.** If a task seems to need one, stop and report that instead.
+- **No inline-script kind.** If a task seems to need inline code, stop and report that instead.
 - **Docs and release bookkeeping are part of the change.** A module you touch needs its docs
   updated; a released unit (published package, module, image or chart) needs a fragment (`telo release add --unit <path> --kind <Kind> --body "…"`, never written by hand). `CLAUDE.md`
   makes both mandatory.

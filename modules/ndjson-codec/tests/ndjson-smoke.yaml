@@ -5,13 +5,8 @@ metadata:
   description: |
     Smoke test for ndjson-codec. Pipes a small AsyncIterable of records through
     Ndjson.Encoder and asserts the byte-exact wire output (one JSON record per
-    line). Byte→string conversion happens in a JS.Script Drain — keeps the test
-    self-contained, no cross-module decoder dependency.
-imports:
-  Ndjson: ../
-  JS: ../../javascript
-  Stream: ../../stream
-  Assert: ../../assert
+    line), with no cross-module decoder dependency.
+imports: { Ndjson: ../, Stream: ../../stream, Assert: ../../assert }
 targets:
   - !ref testEncode
 ---
@@ -21,17 +16,6 @@ items:
   - { type: "text-delta", delta: "h" }
   - { type: "text-delta", delta: "i" }
   - { type: "finish", usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 }, finishReason: "stop" }
----
-# Local byte→text drain. Avoids depending on plain-text-codec — keeps this test
-# focused on Ndjson.Encoder alone.
-kind: JS.Script
-metadata: { name: drain }
-code: |
-  async function main({ bytes }) {
-    const chunks = [];
-    for await (const chunk of bytes) chunks.push(Buffer.from(chunk));
-    return { text: Buffer.concat(chunks).toString("utf8") };
-  }
 ---
 kind: Ndjson.Encoder
 metadata: { name: encoder }
@@ -47,19 +31,13 @@ steps:
     invoke: !ref encoder
   - name: drain
     inputs:
-      bytes: !cel "steps.encode.result.output"
-    invoke: !ref drain
+      input: !cel "steps.encode.result.output"
+    invoke: { kind: Stream.Collect }
   - name: assert
     inputs:
-      text: !cel "steps.drain.result.text"
-    invoke:
-      kind: Assert.Schema
-      schema:
-        type: object
-        properties:
-          text:
-            const: |
-              {"type":"text-delta","delta":"h"}
-              {"type":"text-delta","delta":"i"}
-              {"type":"finish","usage":{"promptTokens":0,"completionTokens":0,"totalTokens":0},"finishReason":"stop"}
-        required: [ text ]
+      actual: !cel "steps.drain.result.items.map(c, string(c)).join('')"
+      expected: |
+        {"type":"text-delta","delta":"h"}
+        {"type":"text-delta","delta":"i"}
+        {"type":"finish","usage":{"promptTokens":0,"completionTokens":0,"totalTokens":0},"finishReason":"stop"}
+    invoke: { kind: Assert.Equals }

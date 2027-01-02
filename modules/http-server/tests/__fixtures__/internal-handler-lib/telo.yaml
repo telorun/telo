@@ -4,27 +4,16 @@ metadata:
   version: 1.0.0
   description: |
     Regression fixture for cross-import handler injection. Defines an Http.Api
-    (`api`) whose route handler is a `!ref` to a library-INTERNAL Telo.Value
-    (`Greet`). The handler's module (run) is imported only HERE, never by
+    (`api`) whose route handler is a `!ref` to a library-INTERNAL Timer.Delay
+    (`greet`). The handler's module (timer) is imported only HERE, never by
     the consumer — so the consumer preloads the Http.Api controller (it imports
     http-server) but NOT the handler's controller. Mounting this Api must still
-    inject the live `Greet` instance across the import boundary.
-imports:
-  Http: ../../../
-exports:
-  resources:
-    - api
+    inject the live `greet` instance across the import boundary.
+imports: { Http: ../../../, Timer: ../../../../timer }
+exports: { resources: [api] }
 ---
-kind: Telo.Value
+kind: Timer.Delay
 metadata: { name: greet }
-inputType:
-  kind: Telo.JsonSchema
-  schema:
-    type: object
-    properties:
-      name: { type: string }
-value:
-  message: !cel "'Hello ' + inputs.name + '!'"
 ---
 kind: Http.Api
 metadata: { name: api }
@@ -33,22 +22,15 @@ routes:
       path: /greet
       method: GET
       schema:
-        query:
-          type: object
-          properties:
-            name: { type: string }
-          required: [ name ]
+        query: { type: object, properties: { name: { type: string } }, required: [name] }
     handler: !ref greet
     inputs:
-      name: !cel "request.query.name"
+      duration: 0s
+      value: !cel "'Hello ' + request.query.name + '!'"
     returns:
       - status: 200
         content:
           application/json:
-            schema:
-              type: object
-              properties:
-                message: { type: string }
-              required: [ message ]
+            schema: { type: object, properties: { message: { type: string } }, required: [message] }
             body:
-              message: !cel "result.message"
+              message: !cel "result.value"

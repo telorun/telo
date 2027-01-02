@@ -1,17 +1,11 @@
 kind: Telo.Application
-metadata:
-  name: OwnerIdentityApp
-  version: 1.0.0
-imports:
-  JS: ../../../../../modules/javascript
-  Lib: ./lib
+metadata: { name: OwnerIdentityApp, version: 1.0.0 }
+imports: { Lib: ./lib }
 ---
 kind: Lib.Boxed
-metadata:
-  name: alpha
+metadata: { name: alpha }
 value: a
 ---
 kind: Lib.Boxed
-metadata:
-  name: beta
+metadata: { name: beta }
 value: b

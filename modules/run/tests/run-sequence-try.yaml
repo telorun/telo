@@ -1,6 +1,6 @@
 kind: Telo.Application
 metadata: { name: RunSequenceTry, version: 1.0.0 }
-imports: { Run: ../, JavaScript: ../../javascript, Assert: ../../assert }
+imports: { Run: ../, Assert: ../../assert }
 targets:
   - !ref testTryBlocks
 ---
@@ -11,10 +11,8 @@ steps:
   - name: catchError
     try:
       - name: thrower
-        invoke:
-          kind: JavaScript.Script
-          code: |
-            function main() { throw new Error("caught me") }
+        invoke: !ref divideByZero
+        inputs: { d: 0 }
     catch:
       - name: caughtMessage
         inputs:
@@ -42,11 +40,7 @@ steps:
   # --- try/finally: success path, finally always runs with error==null ---
   - name: trySuccess
     try:
-      - name: workDone
-        invoke:
-          kind: JavaScript.Script
-          code: |
-            function main() { return { done: true } }
+      - { name: workDone, invoke: { kind: Telo.Value, value: { done: true } } }
     finally:
       - name: finallyOnSuccess
         inputs:
@@ -65,11 +59,7 @@ steps:
   # --- try/catch/finally: error thrown, catch runs, finally always runs ---
   - name: fullTryCatchFinally
     try:
-      - name: failStep
-        invoke:
-          kind: JavaScript.Script
-          code: |
-            function main() { throw new Error("boom") }
+      - { name: failStep, throw: { code: ACME_BOOM, message: boom } }
     catch:
       - name: catchRan
         inputs:
@@ -115,11 +105,7 @@ steps:
     then:
       - name: innerTry
         try:
-          - name: innerFail
-            invoke:
-              kind: JavaScript.Script
-              code: |
-                function main() { throw new Error("inner") }
+          - { name: innerFail, throw: { code: ACME_INNER, message: inner } }
         catch:
           - name: innerCaught
             inputs:
@@ -146,10 +132,8 @@ steps:
           - name: unchangedRethrow
             try:
               - name: plainFail
-                invoke:
-                  kind: JavaScript.Script
-                  code: |
-                    function main() { throw new Error("deep") }
+                invoke: !ref divideByZero
+                inputs: { d: 0 }
             catch:
               - { name: again, rethrow: {} }
         catch:
@@ -159,7 +143,7 @@ steps:
               actual:
                 code: !cel "error.code"
                 message: !cel "error.message"
-              expected: { code: INTERNAL_ERROR, message: deep }
+              expected: { code: INTERNAL_ERROR, message: 'Expression !cel "1 / inputs.d" failed: division by zero' }
           - name: reraise
             throw:
               code: !cel "error.code"
@@ -173,4 +157,12 @@ steps:
           kind: Assert.Schema
           schema:
             type: object
-            properties: { code: { const: "INTERNAL_ERROR" }, msg: { const: "deep" } }
+            properties: { code: { const: "INTERNAL_ERROR" }, msg: { const: 'Expression !cel "1 / inputs.d" failed: division by zero' } }
+---
+# A failure carrying no code of its own.
+kind: Telo.Value
+metadata: { name: divideByZero }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [d], properties: { d: { type: integer } } }
+value: !cel "1 / inputs.d"

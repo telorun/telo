@@ -178,7 +178,7 @@ For slots that accept multiple kinds, give `kind` a **list**:
 ```yaml
 handler:
   x-telo-ref:
-    kind: [Http.Middleware, Js.Script]
+    kind: [Http.Middleware, Telo.Value]
     use: trigger.inbound
 ```
 
@@ -332,24 +332,24 @@ Concrete implementations extend it and declare their `$defs` slots independently
 
 A reference slot accepts two forms: a named reference or an inline resource definition.
 
-**Named reference** — `kind` + `name` only:
+**Named reference** — `!ref` to a declared resource:
 
 ```yaml
-invoke:
-  kind: JavaScript.Script
-  name: MyHandler
+invoke: !ref MyHandler
 ```
 
 **Inline definition** — `kind` + the resource's own config fields (no `name` required):
 
 ```yaml
 invoke:
-  kind: JavaScript.Script
-  outputSchema:
-    sum:
-      type: number
-  code: |
-    function main({ a, b }) { return { sum: a + b } }
+  kind: Telo.Value
+  inputType:
+    kind: Telo.JsonSchema
+    schema:
+      type: object
+      properties: { a: { type: number }, b: { type: number } }
+  value:
+    sum: !cel "inputs.a + inputs.b"
 ```
 
 Inline resources are detected during the normalization phase (Phase 2) by the presence of keys beyond `kind`/`name`/`metadata`. They are extracted into first-class manifests — under the `metadata.name` they write, else a deterministic one — and replaced in-place with a `{kind, name}` reference before Phase 3 runs. By the time Phase 3 begins, all inline resources are registered and indistinguishable from named resources.
@@ -633,7 +633,7 @@ invoke          → { refs: [Telo.Operation],                                   
 middlewares[]   → { refs: [Http.Middleware],                              true    }
 mounts[].mount  → { refs: ["Telo.Service"],                                          true    }
 server          → { refs: [Http.Server],                                  false   }
-handler         → { refs: [Http.Middleware, Js.Script],     false   }
+handler         → { refs: [Http.Middleware, Telo.Value],     false   }
 with            → { scope: "/steps" }
 ```
 
@@ -718,7 +718,7 @@ notFoundHandler.invoke  → { refs: [Telo.Operation]                            
 mounts[].mount          → { refs: ["Telo.Service"]                                          }
 middlewares[]           → { refs: [Http.Middleware]                              }
 steps[].invoke          → { refs: [Telo.Operation]                                        }
-handler                 → { refs: [Http.Middleware, Js.Script]     }
+handler                 → { refs: [Http.Middleware, Telo.Value]     }
 ```
 
 At interaction time, when a user focuses a reference field, the editor performs one lookup per ref and unions the results:

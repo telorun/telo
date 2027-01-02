@@ -160,4 +160,4 @@ serving other applications*; *MCP server protected by its own authorization serv
 Each phase ends with a manifest test suite per module, the phase's example application under
 `examples/`, and `telo check` clean on every example. The two external oracles are the OpenID
 conformance suite for phase 5 and a passing FAPI 2.0 profile after it. A phase is not done
-while its example application needs a `JS.Script`.
+while its example application needs inline code.

@@ -1,6 +1,6 @@
 # Telo Standard Library
 
-The Telo standard library is the collection of modules that ship with the kernel — ready-to-import building blocks for AI, HTTP, storage, durable execution, encoding, runtime targets, scripting, and ops. Each module is self-contained, declared by its own `telo.yaml`, and composes into your application through `Telo.Import`.
+The Telo standard library is the collection of modules that ship with the kernel — ready-to-import building blocks for AI, HTTP, storage, durable execution, encoding, runtime targets, and ops. Each module is self-contained, declared by its own `telo.yaml`, and composes into your application through `Telo.Import`.
 
 For how modules are defined, imported, and composed, see the [Module Specification](../kernel/docs/modules.md).
 
@@ -70,12 +70,6 @@ For how modules are defined, imported, and composed, see the [Module Specificati
 | Module | Description |
 | --- | --- |
 | [lambda](https://hub.telo.run/module/oci/ghcr.io/telorun/lambda/) | Run your manifest as an AWS Lambda function (`Lambda.Function`, `Lambda.HttpApi`, `Lambda.Sqs`, `Lambda.Direct`). |
-
-### Scripting
-
-| Module | Description |
-| --- | --- |
-| [javascript](./javascript/README.md) | Inline JavaScript execution via `JavaScript.Script`. |
 
 ### Configuration & Ops
 

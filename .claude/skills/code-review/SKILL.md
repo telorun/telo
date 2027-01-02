@@ -33,7 +33,7 @@ Focus on:
 - check if new kind keeps the schema open with `additionalProperties: true` for no reason which allows arbitrary properties to be added to the manifest, making it impossible to validate statically.
 - check if file was added to cross-language space, for example `.js` file not wrapped in `nodejs` directory (where applicable) or documentation explaining single language implementation inside `modules/*/docs` which should live in `modules/*/nodejs/docs`.
 - check if kernel or analyzer makes kind name heuristics, eg. checks for alias by name or resource name suffix - those are forbidden and fragile.
-- check if implementation uses `JS.Script`, if yes then propose an existing resource from standard lib or propose a shape for a new kind. Using `JS.Script` is forbidden.
+- check if the implementation puts code inline in a manifest; if so, propose an existing resource from the standard library or the shape of a new kind. Inline code is forbidden.
 - check if nodejs/rust/go implementations were aligned under same file path and same shape, unless the implementation is language-specific and cannot be aligned.
 - check if the change is larger than the feature: fixes to pre-existing issues the feature only passes through, the same fix applied to sibling kinds, tests proving a behaviour another test already proves, or tests of machinery another package owns. Recommend removal, not more coverage.
 

@@ -25,7 +25,6 @@ logging:
 imports:
   Http: ../
   HttpClient: ../../http-client
-  JS: ../../javascript
   Fs: ../../fs
   Timer: ../../timer
   Assert: ../../assert
@@ -33,79 +32,19 @@ ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref testLogEvents
 ---
-kind: JS.Script
-metadata: { name: slow }
-code: |
-  async function main() {
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    return { ok: true };
-  }
----
 kind: Http.Api
 metadata: { name: api }
 routes:
   # Quoted: an unquoted `{id}` would open a nested YAML flow map.
   - request: { path: "/things/{id}", method: GET }
-    handler: !ref slow
+    # Slow on purpose: a duration of ~30ms is ~0.03 in seconds, ~30 in milliseconds.
+    handler: { kind: Timer.Delay }
+    inputs: { duration: 30ms, value: { ok: true } }
     returns:
       - status: 200
         content:
           application/json:
-            body: { ok: !cel "result.ok" }
----
-kind: JS.Script
-metadata: { name: summarize }
-inputType:
-  kind: Telo.JsonSchema
-  schema:
-    type: object
-    properties: { text: { type: string } }
-    required: [text]
-    additionalProperties: false
-outputType:
-  kind: Telo.JsonSchema
-  schema:
-    type: object
-    properties:
-      events: { type: array, items: { type: string } }
-      matchedRoute: { type: string }
-      unmatchedHasRoute: { type: boolean }
-      durationLooksLikeSeconds: { type: boolean }
-      startedAttributes: { type: array, items: { type: string } }
-      completedAttributes: { type: array, items: { type: string } }
-    required: [events, matchedRoute, unmatchedHasRoute, durationLooksLikeSeconds, startedAttributes, completedAttributes]
-    additionalProperties: false
-code: |
-  function main({ text }) {
-    const all = text
-      .split("\n")
-      .filter((line) => line.trim().startsWith("{"))
-      .map((line) => JSON.parse(line))
-      .filter((r) => typeof r.event_name === "string");
-    // The sink appends, and the destination is a fixed path (it is not a CEL
-    // slot, so it cannot be made unique per run), so an earlier run's records
-    // are still in the file. This run's are the ones after the last server
-    // start — which is also why `http.server.started` being emitted exactly
-    // once per listen matters.
-    const start = all.findLastIndex((r) => r.event_name === "http.server.started");
-    const records = all.slice(Math.max(0, start));
-    const requests = records.filter((r) => r.event_name === "http.server.request");
-    const matched = requests.find((r) => r.attributes["http.response.status_code"] === 200);
-    const unmatched = requests.find((r) => r.attributes["http.response.status_code"] === 404);
-    // The handler sleeps 30ms. In seconds that is ~0.03; in milliseconds it would
-    // be ~30. A unit slip is a factor of 1000, so any bound in between catches it.
-    const duration = matched.attributes["telo.unit.duration"];
-    return {
-      events: records.map((r) => r.event_name),
-      matchedRoute: matched.attributes["http.route"],
-      unmatchedHasRoute: "http.route" in unmatched.attributes,
-      durationLooksLikeSeconds: duration > 0.001 && duration < 1,
-      startedAttributes: Object.keys(
-        records.find((r) => r.event_name === "http.server.started").attributes,
-      ).sort(),
-      completedAttributes: Object.keys(matched.attributes).sort(),
-    };
-  }
+            body: { ok: !cel "result.value.ok" }
 ---
 kind: Telo.Sequence
 metadata: { name: testLogEvents }
@@ -135,13 +74,28 @@ steps:
   - name: read
     invoke: !ref readLog
     inputs: { path: /tmp/telo-http-log-events.jsonl }
-  - name: summary
-    invoke: !ref summarize
-    inputs: { text: !cel "steps.read.result.content" }
+  - name: parsed
+    value: !cel "steps.read.result.content.split('\\n').filter(l, l.trim().startsWith('{')).map(l, parseJson(l)).filter(r, has(r.event_name) && type(r.event_name) == string)"
+  # The sink appends to a fixed path (the destination is not a CEL slot, so it
+  # cannot be unique per run): this run's records start at the last server start,
+  # which is also why `http.server.started` must be emitted once per listen.
+  - name: records
+    value: !cel "cel.bind(all, steps.parsed.result, slice(all, int(default(max(range(size(all)).filter(i, all[i].event_name == 'http.server.started')), 0)), size(all)))"
+  - name: matchedRecord
+    value: !cel "steps.records.result.filter(r, r.event_name == 'http.server.request' && r.attributes['http.response.status_code'] == 200.0)[0]"
+  - name: unmatchedRecord
+    value: !cel "steps.records.result.filter(r, r.event_name == 'http.server.request' && r.attributes['http.response.status_code'] == 404.0)[0]"
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:
-      actual: !cel "steps.summary.result"
+      actual:
+        events: !cel "steps.records.result.map(r, r.event_name)"
+        matchedRoute: !cel "steps.matchedRecord.result.attributes['http.route']"
+        unmatchedHasRoute: !cel "'http.route' in steps.unmatchedRecord.result.attributes"
+        # A unit slip is a factor of 1000, so any bound in between catches it.
+        durationLooksLikeSeconds: !cel "steps.matchedRecord.result.attributes['telo.unit.duration'] > 0.001 && steps.matchedRecord.result.attributes['telo.unit.duration'] < 30.0"
+        startedAttributes: !cel "sort(keys(steps.records.result.filter(r, r.event_name == 'http.server.started')[0].attributes))"
+        completedAttributes: !cel "sort(keys(steps.matchedRecord.result.attributes))"
       expected:
         # `http.server.stopped` is absent: teardown has not run while the sequence
         # that owns the server is still executing. That it does not appear here is

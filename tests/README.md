@@ -27,10 +27,9 @@ metadata:
   name: AddTwoNumbers
   version: 1.0.0
 imports:
-  JavaScript: ../../javascript
   Assert: ../../assert
 targets:
-  - TestAdd
+  - !ref TestAdd
 ---
 kind: Telo.Sequence
 metadata:
@@ -41,11 +40,14 @@ steps:
       a: 5
       b: 3
     invoke:
-      kind: JavaScript.Script
-      code: |
-        function main({ a, b }) {
-          return { sum: a + b }
-        }
+      kind: Telo.Value
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          properties: { a: { type: integer }, b: { type: integer } }
+      value:
+        sum: !cel "inputs.a + inputs.b"
   - name: VerifySum
     inputs:
       sum: !cel "steps.AddNumbers.result.sum"
@@ -94,21 +96,13 @@ A do-while pattern emerges naturally from sharing a step name between a pre-loop
 
 ```yaml
 - name: Counter
-  inputs: { n: 0 }
-  invoke:
-    kind: JavaScript.Script
-    code: |
-      function main({ n }) { return { n } }
+  value: 0
 
 - name: Increment
-  while: !cel "steps.Counter.result.n < 3"
+  while: !cel "steps.Counter.result < 3"
   do:
     - name: Counter            # shared name overwrites prior result each iteration
-      inputs: { n: !cel "steps.Counter.result.n" }
-      invoke:
-        kind: JavaScript.Script
-        code: |
-          function main({ n }) { return { n: n + 1 } }
+      value: !cel "steps.Counter.result + 1"
 ```
 
 ### Switch — `switch/cases/default`
@@ -136,10 +130,9 @@ A do-while pattern emerges naturally from sharing a step name between a pre-loop
 - name: Outer
   try:
     - name: Boom
-      invoke:
-        kind: JavaScript.Script
-        code: |
-          function main() { throw new Error("caught me") }
+      throw:
+        code: BOOM
+        message: caught me
   catch:
     - name: Inspect
       inputs:
@@ -208,7 +201,7 @@ metadata: { name: ExpectEvents }
 filter:
   - type: "*"
 expect:
-  - event: JavaScript.Script.*.Invoked
+  - event: Telo.Value.*.Invoked
     payload:
       outputs: { sum: 8 }
   - event: Assert.Schema.*.Invoked

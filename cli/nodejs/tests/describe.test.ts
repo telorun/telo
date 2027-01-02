@@ -95,7 +95,7 @@ describe("telo describe", () => {
     const fields = ["id", "name", "kind", "canonicalKind", "module", "role", "deprecated", "rows", "edges"];
     expect(Object.keys(leaf("stamp")).sort()).toEqual([...fields].sort());
     expect(Object.keys(leaf("exec")).sort()).toEqual(fields.filter((f) => f !== "deprecated").sort());
-    expect(leaf("stamp").deprecated.reason).toContain("Inline JavaScript");
+    expect(leaf("stamp").deprecated.reason).toContain("Superseded by the row's own timestamp");
   });
 
   it("prints a literal mapping apart from the expression it spells, a string inside a list or a mapping quoted", () => {

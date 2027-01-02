@@ -16,7 +16,6 @@ imports:
   Http: ../../../http-client
   Ndjson: ../../../ndjson-codec
   PlainText: ../../../plain-text-codec
-  JS: ../../../javascript
   Assert: ../../../assert
 targets:
   - !ref liveTextStream
@@ -55,34 +54,6 @@ metadata: { name: ndjsonEnc }
 kind: PlainText.Decoder
 metadata: { name: textDec }
 ---
-# Inspect the assembled NDJSON wire output: extract the last line, parse it as
-# JSON, and surface usage/finishReason/deltaCount fields the live assertion
-# verifies. Done in JS so we don't pull a JSON-line-decoder dependency just for
-# the live test.
-kind: JS.Script
-metadata: { name: analyzeNdjson }
-code: |
-  async function main({ ndjson }) {
-    const lines = ndjson.split("\n").filter(l => l.length > 0);
-    if (lines.length === 0) {
-      throw new Error("Empty NDJSON output from Ai.TextStream live run");
-    }
-    const parsed = lines.map((l) => JSON.parse(l));
-    const finish = parsed.find((p) => p.type === "finish");
-    if (!finish) {
-      throw new Error("No finish part in NDJSON output: " + ndjson);
-    }
-    const deltas = parsed.filter((p) => p.type === "text-delta");
-    const text = deltas.map((d) => d.delta).join("");
-    return {
-      lineCount: lines.length,
-      deltaCount: deltas.length,
-      text,
-      finishReason: finish.finishReason,
-      totalTokens: finish.usage.totalTokens,
-    };
-  }
----
 kind: Telo.Sequence
 metadata: { name: liveTextStream }
 steps:
@@ -100,17 +71,21 @@ steps:
         inputs:
           input: !cel "steps.encode.result.output"
         invoke: !ref textDec
-      - name: analyze
-        inputs:
-          ndjson: !cel "steps.decode.result.text"
-        invoke: !ref analyzeNdjson
+      # The assembled NDJSON wire output, one part per line; a run with no output or
+      # no finish part fails on the index below.
+      - name: parts
+        value: !cel "steps.decode.result.text.split('\\n').filter(l, l.size() > 0).map(l, parseJson(l))"
+      - name: finish
+        value: !cel "steps.parts.result.filter(p, p.type == 'finish')[0]"
+      - name: deltas
+        value: !cel "steps.parts.result.filter(p, p.type == 'text-delta').map(p, p.delta)"
       - name: assert
         inputs:
-          lineCount: !cel "steps.analyze.result.lineCount"
-          deltaCount: !cel "steps.analyze.result.deltaCount"
-          text: !cel "steps.analyze.result.text"
-          finishReason: !cel "steps.analyze.result.finishReason"
-          totalTokens: !cel "steps.analyze.result.totalTokens"
+          lineCount: !cel "size(steps.parts.result)"
+          deltaCount: !cel "size(steps.deltas.result)"
+          text: !cel "join(steps.deltas.result, '')"
+          finishReason: !cel "steps.finish.result.finishReason"
+          totalTokens: !cel "steps.finish.result.usage.totalTokens"
         invoke:
           kind: Assert.Schema
           schema:
@@ -119,6 +94,6 @@ steps:
               lineCount: { type: integer, minimum: 2 }
               deltaCount: { type: integer, minimum: 1 }
               text: { type: string, minLength: 1 }
-              finishReason: { type: string, enum: [ stop, length, content-filter, error, other ] }
+              finishReason: { type: string, enum: [stop, length, content-filter, error, other] }
               totalTokens: { type: integer, minimum: 1 }
-            required: [ lineCount, deltaCount, text, finishReason, totalTokens ]
+            required: [lineCount, deltaCount, text, finishReason, totalTokens]

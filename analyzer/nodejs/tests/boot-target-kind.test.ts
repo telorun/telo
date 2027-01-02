@@ -17,7 +17,7 @@ import { withSyntheticPositions } from "../src/with-synthetic-positions.js";
 
 const invocableDef = {
   kind: "Telo.Definition",
-  metadata: { name: "Script", module: "javascript" },
+  metadata: { name: "Script", module: "acme" },
   extends: "Telo.Operation",
   schema: { type: "object", additionalProperties: true },
 } as unknown as ResourceManifest;
@@ -50,7 +50,7 @@ function analyze(targets: unknown[], docs: ResourceManifest[]): string[] {
     .map((d) => d.message);
 }
 
-const script = { kind: "javascript.Script", metadata: { name: "script" } } as unknown as ResourceManifest;
+const script = { kind: "acme.Script", metadata: { name: "script" } } as unknown as ResourceManifest;
 const sequence = { kind: "run.Sequence", metadata: { name: "pipeline" } } as unknown as ResourceManifest;
 const task = { kind: "vendor.Task", metadata: { name: "task" } } as unknown as ResourceManifest;
 

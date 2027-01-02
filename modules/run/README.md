@@ -6,10 +6,10 @@ An ordered list of steps — `if`, `while`, `switch`, `try`/`catch` over invocab
 
 ## Why use this
 
-- **Manifest-native flow control** — branching and looping live in YAML, not in a `JS.Script` escape hatch.
+- **Manifest-native flow control** — branching and looping live in YAML, not in code.
 - **Typed step results** — each step's output is statically typed inside `!cel "steps.<name>.result"`, so downstream CEL expressions are validated by the analyzer.
 - **Structured error handling** — `try`/`catch` matches on `InvokeError` codes; see [Structured Errors](docs/structured-errors.md) for the end-to-end flow.
-- **Composes with everything** — any `Telo.Operation` resource can be a step, so AI calls, HTTP requests, SQL queries, and your own scripts mix freely.
+- **Composes with everything** — any `Telo.Operation` resource can be a step, so AI calls, HTTP requests, SQL queries, and your own kinds mix freely.
 
 ## Kinds
 

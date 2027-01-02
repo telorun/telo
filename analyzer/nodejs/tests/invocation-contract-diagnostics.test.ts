@@ -19,7 +19,7 @@ const codes = (diags: Array<{ code?: string }>) => diags.map((d) => d.code);
 /** A concrete invocable kind with a controller — a valid `extends` parent. */
 const scriptKind = {
   kind: "Telo.Definition",
-  metadata: { name: "Script", module: "javascript" },
+  metadata: { name: "Script", module: "acme" },
   extends: "Telo.Operation",
   controllers: [{ runtime: "node", entry: "x" }],
   schema: {
@@ -49,7 +49,7 @@ describe("CONTRACT_MISSING_MAPPING", () => {
   const child = (extra: Record<string, unknown>) => ({
     kind: "Telo.Definition",
     metadata: { name: "Shout", module: "demo" },
-    extends: "javascript.Script",
+    extends: "acme.Script",
     schema: { type: "object", properties: {} },
     base: { code: "function main(i) { return i }" },
     inputType: {

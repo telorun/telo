@@ -5,7 +5,7 @@ sidebar_label: Ai.ToolProvider
 
 # `Ai.ToolProvider` & `Ai.Tools`
 
-> Examples assume aliases `Ai` (this module) and `Js` (`javascript`).
+> Examples assume the alias `Ai` (this module).
 
 ## `Ai.ToolProvider`
 
@@ -53,10 +53,12 @@ Implementing one: declare `extends: Ai.ToolProvider` (use `Self.ToolProvider` fr
 `Ai.Tools` is the built-in provider: a **static list** of tools, each wrapping a `Telo.Operation`. A task answers nothing, so it cannot be a tool. A `Telo.Sequence` (an operation with its own inputs and outputs) can wrap a multi-step pipeline — fetch → render → annotate → return an image — as one tool the model calls.
 
 ```yaml
-kind: Js.Script
+kind: Telo.Value
 metadata: { name: Multiplier }
-code: |
-  function main({ a, b }) { return { product: a * b }; }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [a, b], properties: { a: { type: number }, b: { type: number } } }
+value: { product: !cel "inputs.a * inputs.b" }
 ---
 kind: Ai.Tools
 metadata: { name: LocalTools }
@@ -82,7 +84,7 @@ tools:
 
 | Field         | Type                   | Required | Purpose                                                                          |
 | ------------- | ---------------------- | -------- | -------------------------------------------------------------------------------- |
-| `tool`        | ref (`Telo.Operation`) | yes | Any operation — `Js.Script`, `Http.Client.Request`, `Sql.Selection`, another `Ai.Text`, a `Telo.Sequence` pipeline, … |
+| `tool`        | ref (`Telo.Operation`) | yes | Any operation — `Telo.Value`, `Http.Client.Request`, `Sql.Selection`, another `Ai.Text`, a `Telo.Sequence` pipeline, … |
 | `name`        | string                 | no       | Tool name the model sees. Defaults to the referenced resource name.              |
 | `description` | string                 | no       | What the tool does (the model reads this).                                       |
 | `parameters`  | JSON Schema            | yes      | The schema the model produces arguments against.                                 |

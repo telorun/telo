@@ -10,42 +10,12 @@ metadata:
       - absolute from X-Forwarded-Proto / X-Forwarded-Host when
         `trustForwardedHeaders` is on.
     Also asserts the documented path carries the mount prefix (`/v1/ping`).
-imports: { Http: ../, JS: ../../javascript, Assert: ../../assert }
+imports: { Http: ../, HttpClient: ../../http-client, Assert: ../../assert }
 ports:
   http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
   http2: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
 targets:
   - !ref test
----
-# Fetch the served OpenAPI document and surface its first server URL, so the
-# assertion compares a plain string instead of indexing a dynamic body.
-kind: JS.Script
-metadata: { name: fetchServerUrl }
-code: |
-  async function main({ url, headers }) {
-    const r = await fetch(url, { headers: headers || {} });
-    const body = await r.json();
-    const serverUrl = (body && body.servers && body.servers[0] && body.servers[0].url) || "";
-    const path = (body && body.paths && Object.keys(body.paths)[0]) || "";
-    return { status: r.status, serverUrl, path };
-  }
-inputType:
-  kind: Telo.JsonSchema
-  schema:
-    type: object
-    properties:
-      url: { type: string }
-      headers: { type: object, additionalProperties: { type: string } }
-    required: [ url ]
-outputType:
-  kind: Telo.JsonSchema
-  schema:
-    type: object
-    properties:
-      status: { type: integer }
-      serverUrl: { type: string }
-      path: { type: string }
-    required: [ status, serverUrl, path ]
 ---
 kind: Telo.Value
 metadata: { name: ping }
@@ -105,30 +75,24 @@ targets:
   - !ref forwardedServer
 steps:
   - name: hitRelative
-    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/reference/openapi.json"}
-    invoke: !ref fetchServerUrl
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/reference/openapi.json" }
+    invoke: { kind: HttpClient.Request }
   - name: assertRelative
     inputs:
-      serverUrl: !cel "steps.hitRelative.result.serverUrl"
-      path: !cel "steps.hitRelative.result.path"
-    invoke:
-      kind: Assert.Schema
-      schema:
-        type: object
-        properties: { serverUrl: { const: "/" }, path: { const: "/v1/ping" } }
-        required: [ serverUrl, path ]
+      actual:
+        serverUrl: !cel "steps.hitRelative.result.body.servers[0].url"
+        path: !cel "keys(steps.hitRelative.result.body.paths)[0]"
+      expected: { serverUrl: "/", path: /v1/ping }
+    invoke: { kind: Assert.Equals }
   - name: hitForwarded
     inputs:
       url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/reference/openapi.json"
       headers: { X-Forwarded-Host: api.example.com, X-Forwarded-Proto: https }
-    invoke: !ref fetchServerUrl
+    invoke: { kind: HttpClient.Request }
   - name: assertForwarded
     inputs:
-      serverUrl: !cel "steps.hitForwarded.result.serverUrl"
-      path: !cel "steps.hitForwarded.result.path"
-    invoke:
-      kind: Assert.Schema
-      schema:
-        type: object
-        properties: { serverUrl: { const: "https://api.example.com" }, path: { const: "/v1/ping" } }
-        required: [ serverUrl, path ]
+      actual:
+        serverUrl: !cel "steps.hitForwarded.result.body.servers[0].url"
+        path: !cel "keys(steps.hitForwarded.result.body.paths)[0]"
+      expected: { serverUrl: "https://api.example.com", path: /v1/ping }
+    invoke: { kind: Assert.Equals }

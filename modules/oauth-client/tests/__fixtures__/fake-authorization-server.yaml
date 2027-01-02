@@ -7,141 +7,6 @@
 # Deliberately stateless: the device grant encodes its own outcome in the
 # device_code (`approve:<epochMs>`, `deny`, `slow`, `expire`) rather than counting
 # polls, so a poll sequence is reproducible without the fake keeping a tally.
-kind: JS.Script
-metadata: { name: tokenEndpoint }
-code: |
-  async function main({ body }) {
-    const p = new URLSearchParams(body ?? "");
-    const grant = p.get("grant_type");
-
-    if (grant === "authorization_code") {
-      if (p.get("code") !== "good-code") return { error: "invalid_grant" };
-      if (p.get("code_verifier") == null) return { error: "invalid_request" };
-      return {
-        access_token: "at-code", token_type: "Bearer", expires_in: 3600,
-        refresh_token: "rt-1", scope: "read write",
-      };
-    }
-
-    if (grant === "refresh_token") {
-      if (p.get("refresh_token") !== "rt-1") return { error: "invalid_grant" };
-      // Rotates: the stored refresh token must be replaced by this one.
-      return {
-        access_token: "at-fresh", token_type: "Bearer", expires_in: 3600,
-        refresh_token: "rt-2", scope: "read write",
-      };
-    }
-
-    if (grant === "client_credentials") {
-      return { access_token: "at-machine", token_type: "Bearer", expires_in: 3600, scope: "api" };
-    }
-
-    if (grant === "urn:ietf:params:oauth:grant-type:device_code") {
-      const code = p.get("device_code") ?? "";
-      if (code === "deny") return { error: "access_denied" };
-      if (code === "expire") return { error: "expired_token" };
-      if (code === "slow") return { error: "slow_down" };
-      if (code.startsWith("approve:")) {
-        const at = Number(code.slice("approve:".length));
-        if (Date.now() < at) return { error: "authorization_pending" };
-        return {
-          access_token: "at-device", token_type: "Bearer", expires_in: 3600, scope: "read",
-        };
-      }
-      return { error: "invalid_grant" };
-    }
-
-    return { error: "unsupported_grant_type" };
-  }
-inputType:
-  kind: Telo.JsonSchema
-  schema: { type: object, properties: { body: { type: string } } }
-outputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: true } }
----
-kind: JS.Script
-metadata: { name: deviceEndpoint }
-code: |
-  async function main({ body }) {
-    const p = new URLSearchParams(body ?? "");
-    // The scope carries which outcome this test wants, so one fake endpoint
-    // serves the approve / deny / expire cases.
-    const scope = p.get("scope") ?? "";
-    const deviceCode =
-      scope.includes("deny") ? "deny"
-      : scope.includes("expire") ? "expire"
-      : "approve:" + (Date.now() + 700);
-    return {
-      device_code: deviceCode,
-      user_code: "WDJB-MJHT",
-      verification_uri: "https://example.test/device",
-      verification_uri_complete: "https://example.test/device?user_code=WDJB-MJHT",
-      expires_in: 30,
-      interval: 1,
-    };
-  }
-inputType:
-  kind: Telo.JsonSchema
-  schema: { type: object, properties: { body: { type: string } } }
-outputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: true } }
----
-# A protected resource: 200 only for the token a refresh produces, so a call
-# carrying a stale token exercises the 401 refresh-and-retry-once path in
-# http-client's request controller.
-kind: JS.Script
-metadata: { name: protectedResource }
-code: |
-  async function main({ authorization }) {
-    return { authorized: authorization === "Bearer at-fresh", seen: authorization ?? "" };
-  }
-inputType:
-  kind: Telo.JsonSchema
-  schema: { type: object, properties: { authorization: { type: string } } }
-outputType:
-  kind: Telo.JsonSchema
-  schema:
-    type: object
-    additionalProperties: false
-    required: [authorized, seen]
-    properties: { authorized: { type: boolean }, seen: { type: string } }
----
-# Echoes what the request actually carried, so a credentialed POST can assert that
-# attaching a credential did not strip the content-type derived from the body.
-kind: JS.Script
-metadata: { name: echoRequest }
-code: |
-  async function main({ contentType, body }) {
-    return { contentType: contentType ?? "", parsedBody: body ?? null };
-  }
-inputType:
-  kind: Telo.JsonSchema
-  schema: { type: object, properties: { contentType: { type: string }, body: {} } }
-outputType:
-  kind: Telo.JsonSchema
-  schema:
-    type: object
-    additionalProperties: false
-    required: [contentType, parsedBody]
-    properties: { contentType: { type: string }, parsedBody: {} }
----
-kind: JS.Script
-metadata: { name: discoveryDocument }
-code: |
-  async function main({ issuer }) {
-    return {
-      issuer,
-      authorization_endpoint: issuer + "/authorize",
-      token_endpoint: issuer + "/token",
-      device_authorization_endpoint: issuer + "/device",
-      // Advertised, so a response arriving without `iss` must be REFUSED rather
-      // than waved through — the case the module has to get right.
-      authorization_response_iss_parameter_supported: true,
-    };
-  }
-inputType:
-  kind: Telo.JsonSchema
-  schema: { type: object, properties: { issuer: { type: string } } }
-outputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: true } }
----
 kind: Http.Api
 metadata: { name: fakeServerApi }
 routes:
@@ -149,7 +14,31 @@ routes:
     request: { method: GET, path: /.well-known/openid-configuration }
     inputs:
       issuer: !cel "'http://127.0.0.1:' + string(ports.http)"
-    handler: !ref discoveryDocument
+    handler:
+      kind: Telo.Value
+      inputType:
+        kind: Telo.JsonSchema
+        schema: { type: object, required: [issuer], properties: { issuer: { type: string } } }
+      outputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          additionalProperties: false
+          required: [issuer, authorization_endpoint, token_endpoint, device_authorization_endpoint, authorization_response_iss_parameter_supported]
+          properties:
+            issuer: { type: string }
+            authorization_endpoint: { type: string }
+            token_endpoint: { type: string }
+            device_authorization_endpoint: { type: string }
+            authorization_response_iss_parameter_supported: { type: boolean }
+      value:
+        issuer: !cel "inputs.issuer"
+        authorization_endpoint: !cel "inputs.issuer + '/authorize'"
+        token_endpoint: !cel "inputs.issuer + '/token'"
+        device_authorization_endpoint: !cel "inputs.issuer + '/device'"
+        # Advertised, so a response arriving without `iss` must be REFUSED rather
+        # than waved through — the case the module has to get right.
+        authorization_response_iss_parameter_supported: true
     returns:
       - status: 200
         content:
@@ -159,17 +48,96 @@ routes:
     request: { method: POST, path: /token, schema: { body: { type: string } } }
     inputs:
       body: !cel "request.body"
-    handler: !ref tokenEndpoint
+    handler:
+      kind: Run.Choice
+      inputType:
+        kind: Telo.JsonSchema
+        schema: { type: object, required: [body], properties: { body: { type: string } } }
+      outputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          additionalProperties: false
+          properties:
+            error: { type: string }
+            access_token: { type: string }
+            token_type: { type: string }
+            expires_in: { type: integer }
+            refresh_token: { type: string }
+            scope: { type: string }
+      # Each form field is its first occurrence, decoded; '' when not sent.
+      bindings:
+        grant: !cel "cel.bind(m, regexGroups(inputs.body, '(?:^|&)grant_type=([^&]*)'), size(m) > 0 ? urlDecode(replace(m[0], '+', ' ')) : '')"
+        code: !cel "cel.bind(m, regexGroups(inputs.body, '(?:^|&)code=([^&]*)'), size(m) > 0 ? urlDecode(replace(m[0], '+', ' ')) : '')"
+        refreshToken: !cel "cel.bind(m, regexGroups(inputs.body, '(?:^|&)refresh_token=([^&]*)'), size(m) > 0 ? urlDecode(replace(m[0], '+', ' ')) : '')"
+        deviceCode: !cel "cel.bind(m, regexGroups(inputs.body, '(?:^|&)device_code=([^&]*)'), size(m) > 0 ? urlDecode(replace(m[0], '+', ' ')) : '')"
+        hasVerifier: !cel "size(regexGroups(inputs.body, '(?:^|&)code_verifier=([^&]*)')) > 0"
+      choices:
+        - when: !cel "grant == 'authorization_code' && code != 'good-code'"
+          value: { error: invalid_grant }
+        - when: !cel "grant == 'authorization_code' && !hasVerifier"
+          value: { error: invalid_request }
+        - when: !cel "grant == 'authorization_code'"
+          value: { access_token: at-code, token_type: Bearer, expires_in: 3600, refresh_token: rt-1, scope: read write }
+        - when: !cel "grant == 'refresh_token' && refreshToken != 'rt-1'"
+          value: { error: invalid_grant }
+        # Rotates: the stored refresh token must be replaced by this one.
+        - when: !cel "grant == 'refresh_token'"
+          value: { access_token: at-fresh, token_type: Bearer, expires_in: 3600, refresh_token: rt-2, scope: read write }
+        - when: !cel "grant == 'client_credentials'"
+          value: { access_token: at-machine, token_type: Bearer, expires_in: 3600, scope: api }
+        - when: !cel "grant != 'urn:ietf:params:oauth:grant-type:device_code'"
+          value: { error: unsupported_grant_type }
+        - when: !cel "deviceCode == 'deny'"
+          value: { error: access_denied }
+        - when: !cel "deviceCode == 'expire'"
+          value: { error: expired_token }
+        - when: !cel "deviceCode == 'slow'"
+          value: { error: slow_down }
+        - when: !cel "!deviceCode.startsWith('approve:')"
+          value: { error: invalid_grant }
+        - when: !cel "int(clock.now) * 1000 + clock.now.getMilliseconds() < int(deviceCode.substring(8))"
+          value: { error: authorization_pending }
+      default:
+        value: { access_token: at-device, token_type: Bearer, expires_in: 3600, scope: read }
     returns:
       - status: 200
         content:
           application/json:
             body: !cel "result"
+    catches:
+      - { status: 500, content: { application/json: { body: { error: server_error } } } }
   - operationId: device
     request: { method: POST, path: /device, schema: { body: { type: string } } }
     inputs:
       body: !cel "request.body"
-    handler: !ref deviceEndpoint
+    # The scope carries which outcome a test wants, so one fake endpoint serves
+    # the approve / deny / expire cases.
+    handler:
+      kind: Telo.Value
+      inputType:
+        kind: Telo.JsonSchema
+        schema: { type: object, required: [body], properties: { body: { type: string } } }
+      outputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          additionalProperties: false
+          required: [device_code, user_code, verification_uri, verification_uri_complete, expires_in, interval]
+          properties:
+            device_code: { type: string }
+            user_code: { type: string }
+            verification_uri: { type: string }
+            verification_uri_complete: { type: string }
+            expires_in: { type: integer }
+            interval: { type: integer }
+      value:
+        device_code: !cel "cel.bind(m, regexGroups(inputs.body, '(?:^|&)scope=([^&]*)'), cel.bind(scope, size(m) > 0 ? urlDecode(replace(m[0], '+', ' ')) : '', scope.contains('deny') ? 'deny' : scope.contains('expire') ? 'expire' : 'approve:' + string(int(clock.now) * 1000 + clock.now.getMilliseconds() + 700)))"
+        user_code: WDJB-MJHT
+        verification_uri: https://example.test/device
+        verification_uri_complete: https://example.test/device?user_code=WDJB-MJHT
+        expires_in: 30
+        interval: 1
     returns:
       - status: 200
         content:
@@ -183,7 +151,24 @@ routes:
     inputs:
       contentType: !cel "request.headers['content-type']"
       body: !cel "request.body"
-    handler: !ref echoRequest
+    # Echoes what the request actually carried, so a credentialed POST can assert
+    # that attaching a credential did not strip the content-type derived from the
+    # body.
+    handler:
+      kind: Telo.Value
+      inputType:
+        kind: Telo.JsonSchema
+        schema: { type: object, properties: { contentType: { type: string }, body: {} } }
+      outputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          additionalProperties: false
+          required: [contentType, parsedBody]
+          properties: { contentType: { type: string }, parsedBody: {} }
+      value:
+        contentType: !cel "has(inputs.contentType) ? inputs.contentType : ''"
+        parsedBody: !cel "has(inputs.body) ? inputs.body : null"
     returns:
       - status: 200
         content:
@@ -193,7 +178,24 @@ routes:
     request: { method: GET, path: /resource }
     inputs:
       authorization: !cel "request.headers.authorization"
-    handler: !ref protectedResource
+    # A protected resource: 200 only for the token a refresh produces, so a call
+    # carrying a stale token exercises the 401 refresh-and-retry-once path in
+    # http-client's request controller.
+    handler:
+      kind: Telo.Value
+      inputType:
+        kind: Telo.JsonSchema
+        schema: { type: object, properties: { authorization: { type: string } } }
+      outputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          additionalProperties: false
+          required: [authorized, seen]
+          properties: { authorized: { type: boolean }, seen: { type: string } }
+      value:
+        authorized: !cel "has(inputs.authorization) && inputs.authorization == 'Bearer at-fresh'"
+        seen: !cel "has(inputs.authorization) ? inputs.authorization : ''"
     returns:
       - when: !cel "result.authorized"
         status: 200

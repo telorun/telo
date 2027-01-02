@@ -22,12 +22,24 @@ class Capture {
   }
 }
 
-async function freePort(): Promise<number> {
-  const probe = net.createServer();
-  await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
-  const { port } = probe.address() as net.AddressInfo;
-  await new Promise<void>((resolve) => probe.close(() => resolve()));
-  return port;
+/** A fixed number the application's own server can bind (`0` would have the kernel
+ *  supply the socket). It lies below every platform's ephemeral range, so no
+ *  outgoing connection or system-assigned port takes it once the probe closes, and
+ *  starts at this process's own number, so parallel test processes do not meet. */
+async function bindablePort(): Promise<number> {
+  for (let port = 20_000 + (process.pid % 10_000); port < 32_000; port++) {
+    const probe = net.createServer();
+    const free = await new Promise<boolean>((resolve, reject) => {
+      probe.once("error", (error: NodeJS.ErrnoException) =>
+        error.code === "EADDRINUSE" || error.code === "EACCES" ? resolve(false) : reject(error),
+      );
+      probe.listen(port, "127.0.0.1", () => resolve(true));
+    });
+    if (!free) continue;
+    await new Promise<void>((resolve) => probe.close(() => resolve()));
+    return port;
+  }
+  throw new Error("no bindable port below 32000");
 }
 
 const cleanups: Array<() => Promise<void>> = [];
@@ -35,9 +47,10 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-/** The host's own socket on `port`: it reads each connection's first bytes, as
- *  admission does, then admits it with those bytes. */
-async function hostSocket(listeners: HostListeners, port: number): Promise<void> {
+/** The host's own socket, on a port the system assigns and it never lets go of:
+ *  it reads each connection's first bytes, as admission does, then admits it with
+ *  those bytes. */
+async function hostSocket(): Promise<{ port: number; listeners: HostListeners }> {
   const server = net.createServer((socket) => {
     socket.on("error", (error) => {
       throw error;
@@ -47,8 +60,17 @@ async function hostSocket(listeners: HostListeners, port: number): Promise<void>
       listeners.admit(port, { socket, head, peer: `${socket.remoteAddress}:${socket.remotePort}` });
     });
   });
-  await new Promise<void>((resolve) => server.listen(port, "127.0.0.1", resolve));
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
   cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  const { port } = server.address() as net.AddressInfo;
+  const listeners = new HostListeners({
+    ports: [{ port, address: "127.0.0.1" }],
+    unavailable: ({ port }) => ({ contentType: "text/plain", body: `starting ${port}` }),
+  });
+  return { port, listeners };
 }
 
 /** One request over a fresh connection; the whole response as text. */
@@ -65,13 +87,6 @@ function request(port: number, probe: string): Promise<string> {
   });
 }
 
-function hostListeners(...ports: number[]): HostListeners {
-  return new HostListeners({
-    ports: ports.map((port) => ({ port, address: "127.0.0.1" })),
-    unavailable: ({ port }) => ({ contentType: "text/plain", body: `starting ${port}` }),
-  });
-}
-
 async function booted(entry: string, env: Record<string, string>, listeners: HostListeners, stderr = new Capture()) {
   const kernel = new Kernel({ sources: [new LocalFileSource()], env, listeners, stderr: stderr.stream });
   cleanups.push(() => kernel.teardown());
@@ -83,10 +98,9 @@ async function booted(entry: string, env: Record<string, string>, listeners: Hos
 
 describe("a host-supplied listener", () => {
   it("is served by the server configured with its port, which binds nothing; another port binds as usual", async () => {
-    const [held, plain] = [await freePort(), await freePort()];
-    const listeners = hostListeners(held);
     // The host holds the port, so a server binding it would fail to start.
-    await hostSocket(listeners, held);
+    const { port: held, listeners } = await hostSocket();
+    const plain = await bindablePort();
     // Admitted before any server claims the socket: held, then served.
     const early = request(held, "early");
     const kernel = await booted("web", { WEB_PORT: String(held), PLAIN_PORT: String(plain) }, listeners);
@@ -110,10 +124,8 @@ describe("a host-supplied listener", () => {
   }, 60_000);
 
   it("is given back by a server that stops, so the next application's server claims it", async () => {
-    const [held, plain] = [await freePort(), await freePort()];
-    const listeners = hostListeners(held);
-    await hostSocket(listeners, held);
-    const env = { WEB_PORT: String(held), PLAIN_PORT: String(plain) };
+    const { port: held, listeners } = await hostSocket();
+    const env = { WEB_PORT: String(held), PLAIN_PORT: "0" };
     const first = await booted("web", env, listeners);
     await first.teardown();
     await booted("web", env, listeners);
@@ -121,17 +133,13 @@ describe("a host-supplied listener", () => {
   }, 60_000);
 
   it("follows its port number into a child application", async () => {
-    const [held, plain] = [await freePort(), await freePort()];
-    const listeners = hostListeners(held);
-    await hostSocket(listeners, held);
-    await booted("supervisor", { SUPERVISOR_PORT: String(held), SUPERVISOR_PLAIN_PORT: String(plain) }, listeners);
+    const { port: held, listeners } = await hostSocket();
+    await booted("supervisor", { SUPERVISOR_PORT: String(held), SUPERVISOR_PLAIN_PORT: "0" }, listeners);
     expect(await request(held, "child")).toMatch(/\{"probe":"child"\}$/);
   }, 60_000);
 
   it("unclaimed by the end of startup, answers the host's 503 and is warned about by its port key", async () => {
-    const idle = await freePort();
-    const listeners = hostListeners(idle);
-    await hostSocket(listeners, idle);
+    const { port: idle, listeners } = await hostSocket();
     const answer = request(idle, "nobody");
     const stderr = new Capture();
     const kernel = new Kernel({ sources: [new LocalFileSource()], env: { IDLE_PORT: String(idle) }, listeners, stderr: stderr.stream });

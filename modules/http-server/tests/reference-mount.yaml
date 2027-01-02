@@ -7,28 +7,18 @@ metadata:
     OpenAPI document and its reference page under the prefix the mount declares,
     and a `when:` that resolves false leaves it out of the server entirely — the
     prefix answers 404 rather than being registered and hidden.
-imports: { Http: ../, JS: ../../javascript, Assert: ../../assert }
+imports: { Http: ../, HttpClient: ../../http-client, Assert: ../../assert }
 ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
   - !ref testMissingOpenApi
 ---
-kind: JS.Script
-metadata: { name: fetchStatus }
-code: |
-  async function main({ url }) {
-    const r = await fetch(url);
-    return { status: r.status, contentType: r.headers.get("content-type") || "" };
-  }
-inputType:
-  kind: Telo.JsonSchema
-  schema: { type: object, properties: { url: { type: string } }, required: [url] }
-outputType:
-  kind: Telo.JsonSchema
-  schema:
-    type: object
-    properties: { status: { type: integer }, contentType: { type: string } }
-    required: [ status, contentType ]
+# One of the pages is the multi-megabyte browser bundle, which a loaded machine
+# can take longer than the default 10 s to serve.
+kind: HttpClient.Request
+metadata: { name: fetch }
+timeout: 60000
+inputs: { responseType: text }
 ---
 kind: Telo.Value
 metadata: { name: ping }
@@ -76,26 +66,26 @@ targets:
 steps:
   - name: hitDocument
     inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/docs/openapi.json" }
-    invoke: !ref fetchStatus
+    invoke: !ref fetch
   - name: hitPage
     inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/docs/" }
-    invoke: !ref fetchStatus
+    invoke: !ref fetch
   # The browser bundle the page loads, served from the module's own asset.
   - name: hitBundle
     inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/docs/js/scalar.js" }
-    invoke: !ref fetchStatus
+    invoke: !ref fetch
   - name: hitExcluded
     inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/internal-docs/" }
-    invoke: !ref fetchStatus
+    invoke: !ref fetch
   - name: verify
     inputs:
       actual:
         document: !cel "steps.hitDocument.result.status"
-        documentIsJson: !cel "steps.hitDocument.result.contentType.startsWith('application/json')"
+        documentIsJson: !cel "steps.hitDocument.result.headers['content-type'].startsWith('application/json')"
         page: !cel "steps.hitPage.result.status"
-        pageIsHtml: !cel "steps.hitPage.result.contentType.startsWith('text/html')"
+        pageIsHtml: !cel "steps.hitPage.result.headers['content-type'].startsWith('text/html')"
         bundle: !cel "steps.hitBundle.result.status"
-        bundleIsJavaScript: !cel "steps.hitBundle.result.contentType.startsWith('application/javascript')"
+        bundleIsJavaScript: !cel "steps.hitBundle.result.headers['content-type'].startsWith('application/javascript')"
         excluded: !cel "steps.hitExcluded.result.status"
       expected:
         document: 200

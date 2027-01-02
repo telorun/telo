@@ -9,7 +9,9 @@ variables:
     env: TEST_TYPE_WITHOUT_TIMESTAMP
     type: object
     default: { id: x-2, label: Oops }
-imports: { JavaScript: ../modules/javascript, Assert: ../modules/assert }
+  # The same for a result: a shape `telo check` cannot see through.
+  wrongOutput: { env: TEST_TYPE_WRONG_OUTPUT, type: object, default: { wrong: field } }
+imports: { Assert: ../modules/assert }
 targets:
   - !ref testTypeValidation
   - !ref testTypeRejection
@@ -42,24 +44,19 @@ metadata: { name: NamedEntity }
 extends: Entity
 schema: { type: object, required: [name], properties: { name: { type: string } } }
 ---
-# ─── Scripts ──────────────────────────────────────────────────────────────────
+# ─── Operations ─────────────────────────────────────────────────────────────────
 
-kind: JavaScript.Script
+kind: Telo.Value
 metadata: { name: addNumbers }
 inputType: !ref AdditionInput
 outputType: !ref AdditionOutput
-code: |
-  function main({ a, b }) {
-    return { sum: a + b }
-  }
+value:
+  sum: !cel "inputs.a + inputs.b"
 ---
-kind: JavaScript.Script
+kind: Telo.Value
 metadata: { name: identity }
 inputType: !ref NamedEntity
-code: |
-  function main(input) {
-    return input
-  }
+value: !cel "inputs"
 ---
 kind: Telo.JsonSchema
 metadata: { name: PositiveAmount }
@@ -69,13 +66,11 @@ rules:
     code: "ERR_NON_POSITIVE"
     message: "Amount must be positive"
 ---
-kind: JavaScript.Script
+kind: Telo.Value
 metadata: { name: processAmount }
 inputType: !ref PositiveAmount
-code: |
-  function main({ amount }) {
-    return { doubled: amount * 2 }
-  }
+value:
+  doubled: !cel "inputs.amount + inputs.amount"
 ---
 # ─── Test 1: valid input passes through ───────────────────────────────────────
 
@@ -196,13 +191,11 @@ rules:
     code: "ERR_OVER_LIMIT"
     message: "Amount exceeds limit of 1000"
 ---
-kind: JavaScript.Script
+kind: Telo.Value
 metadata: { name: processNonNegative }
 inputType: !ref NonNegativeAmount
-code: |
-  function main({ amount }) {
-    return { result: amount }
-  }
+value:
+  result: !cel "inputs.amount"
 ---
 kind: Telo.JsonSchema
 metadata: { name: Timestamped }
@@ -216,21 +209,15 @@ metadata: { name: FullEntity }
 extends: [Entity, Timestamped]
 schema: { type: object, required: [label], properties: { label: { type: string } } }
 ---
-kind: JavaScript.Script
+kind: Telo.Value
 metadata: { name: fullIdentity }
 inputType: !ref FullEntity
-code: |
-  function main(input) {
-    return input
-  }
+value: !cel "inputs"
 ---
-kind: JavaScript.Script
+kind: Telo.Value
 metadata: { name: badOutput }
 outputType: !ref AdditionOutput
-code: |
-  function main() {
-    return { wrong: "field" }
-  }
+value: !cel "variables.wrongOutput"
 ---
 # ─── Test 5: outputType validation — wrong return shape ──────────────────────
 
@@ -241,13 +228,14 @@ steps:
     try:
       - name: callBadOutput
         invoke: !ref badOutput
+      - { name: notRefused, throw: { code: NOT_REFUSED, message: the output was accepted } }
     catch:
       - name: verifyOutputError
         inputs:
-          msg: !cel "error.message"
+          code: !cel "error.code"
         invoke:
           kind: Assert.Schema
-          schema: { type: object, properties: { msg: { type: string } } }
+          schema: { type: object, properties: { code: { const: ERR_OUTPUT_INVALID } } }
 ---
 # ─── Test 6: multiple CEL rules — first passes, second fails ─────────────────
 
@@ -343,11 +331,10 @@ schema:
   allOf:
     - { properties: { score: { minimum: 10 } } }
 ---
-kind: JavaScript.Script
+kind: Telo.Value
 metadata: { name: useScored }
 inputType: !ref Scored
-code: |
-  function main(input) { return input }
+value: !cel "inputs"
 ---
 kind: Telo.Sequence
 metadata: { name: testExtendsComposition }

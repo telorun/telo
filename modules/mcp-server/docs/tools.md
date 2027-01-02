@@ -5,7 +5,7 @@ sidebar_label: Mcp.Tools
 
 # `Mcp.Tools`
 
-> Examples below assume `mcp-server` is imported as `Mcp` and `javascript` as `JS`.
+> Examples below assume `mcp-server` is imported as `Mcp`.
 
 A passive bundle declaring tools that any `Mcp.StdioServer` or `Mcp.HttpEndpoint`
 can advertise. Bundles are referenced by name from a transport's `tools:`

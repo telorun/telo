@@ -8,8 +8,8 @@ metadata:
     The ordered form is a subsequence matcher: it scans forward for each expected
     entry and ignores everything else, so it can say "was invoked" and never "was
     invoked exactly once". That gap is why tests reached for a counter kept inside
-    the work itself — a global in a script's realm standing in for a fact the kernel
-    already records on every dispatch.
+    the work itself, standing in for a fact the kernel already records on every
+    dispatch.
 
     A counted entry reads the WHOLE capture and does not consume a position, so the
     number does not change when an unrelated expectation moves, and the two forms can

@@ -107,7 +107,7 @@ describe("precompileDefinitionSchemas", () => {
       const warm = buildValidator();
       warm.setCacheDir(cacheDir);
       precompileDefinitionSchemas(
-        [{ kind: "JS.Script", metadata: { name: "Narrowed" }, outputType: { schema: inner } }],
+        [{ kind: "Acme.Script", metadata: { name: "Narrowed" }, outputType: { schema: inner } }],
         warm,
       );
 

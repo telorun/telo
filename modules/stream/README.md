@@ -2,7 +2,7 @@
 
 Generic stream substrate — value-agnostic stream construction. `Stream.Of`
 emits a declared list of literal items as a stream, in order. It's the telo-
-native way to seed a pipeline with fixed data (instead of a `JS.Script`).
+native way to seed a pipeline with fixed data.
 
 ## Why use this
 

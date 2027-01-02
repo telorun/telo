@@ -1,44 +1,34 @@
 kind: Telo.Application
-metadata:
-  name: ValidTypeAccess
-  version: 1.0.0
-imports:
-  JavaScript: ../../../modules/javascript
+metadata: { name: ValidTypeAccess, version: 1.0.0 }
 targets:
   - !ref testValidAccess
 ---
 kind: Telo.JsonSchema
-metadata:
-  name: SumOutput
+metadata: { name: SumOutput }
 schema:
   type: object
   required: [ sum ]
-  properties:
-    sum: { type: number }
+  properties: { sum: { type: number } }
   additionalProperties: false
 ---
-kind: JavaScript.Script
-metadata:
-  name: addNumbers
+kind: Telo.Value
+metadata: { name: addNumbers }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [a, b], properties: { a: { type: number }, b: { type: number } } }
 outputType: !ref SumOutput
-code: |
-  function main({ a, b }) {
-    return { sum: a + b }
-  }
+value:
+  sum: !cel "inputs.a + inputs.b"
 ---
 kind: Telo.Sequence
-metadata:
-  name: testValidAccess
+metadata: { name: testValidAccess }
 steps:
   - name: add
-    inputs:
-      a: 1
-      b: 2
+    inputs: { a: 1, b: 2 }
     invoke: !ref addNumbers
   - name: useResult
     inputs:
       value: !cel "steps.add.result.sum"
     invoke:
-      kind: JavaScript.Script
-      code: |
-        function main(input) { return input }
+      kind: Telo.Value
+      value: !cel "inputs"

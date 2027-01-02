@@ -7,35 +7,14 @@ metadata:
     the index file at the mount root, a sibling asset with its inferred MIME type,
     and the SPA fallback (an unmatched deep path returns the index, not a 404), so
     client-side routing survives a refresh.
-imports: { Http: ../, JS: ../../javascript, Assert: ../../assert }
+imports: { Http: ../, HttpClient: ../../http-client, Assert: ../../assert }
 ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
-# Fetch a URL, returning status, content-type, and the (text) body.
-kind: JS.Script
+kind: HttpClient.Request
 metadata: { name: fetch }
-code: |
-  async function main({ url }) {
-    const r = await fetch(url);
-    return {
-      status: r.status,
-      contentType: r.headers.get("content-type") ?? "",
-      body: await r.text(),
-    };
-  }
-inputType:
-  kind: Telo.JsonSchema
-  schema: { type: object, properties: { url: { type: string } }, required: [url] }
-outputType:
-  kind: Telo.JsonSchema
-  schema:
-    type: object
-    properties:
-      status: { type: integer }
-      contentType: { type: string }
-      body: { type: string }
-    required: [ status, contentType, body ]
+inputs: { responseType: text }
 ---
 kind: Http.Static
 metadata: { name: site }
@@ -56,44 +35,35 @@ targets:
   - !ref server
 steps:
   - name: hitIndex
-    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/"}
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/" }
     invoke: !ref fetch
   - name: assertIndex
     inputs:
-      status: !cel "steps.hitIndex.result.status"
-      hasMarker: !cel "steps.hitIndex.result.body.contains('TELO_STATIC_INDEX')"
-    invoke:
-      kind: Assert.Schema
-      schema:
-        type: object
-        properties: { status: { const: 200 }, hasMarker: { const: true } }
-        required: [ status, hasMarker ]
+      actual:
+        status: !cel "steps.hitIndex.result.status"
+        hasMarker: !cel "steps.hitIndex.result.body.contains('TELO_STATIC_INDEX')"
+      expected: { status: 200, hasMarker: true }
+    invoke: { kind: Assert.Equals }
 
   - name: hitAsset
-    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/app.js"}
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/app.js" }
     invoke: !ref fetch
   - name: assertAsset
     inputs:
-      status: !cel "steps.hitAsset.result.status"
-      isJs: !cel "steps.hitAsset.result.contentType.startsWith('text/javascript') || steps.hitAsset.result.contentType.startsWith('application/javascript')"
-      hasMarker: !cel "steps.hitAsset.result.body.contains('TELO_STATIC_APP')"
-    invoke:
-      kind: Assert.Schema
-      schema:
-        type: object
-        properties: { status: { const: 200 }, isJs: { const: true }, hasMarker: { const: true } }
-        required: [ status, isJs, hasMarker ]
+      actual:
+        status: !cel "steps.hitAsset.result.status"
+        isJs: !cel "steps.hitAsset.result.headers['content-type'].startsWith('text/javascript') || steps.hitAsset.result.headers['content-type'].startsWith('application/javascript')"
+        hasMarker: !cel "steps.hitAsset.result.body.contains('TELO_STATIC_APP')"
+      expected: { status: 200, isJs: true, hasMarker: true }
+    invoke: { kind: Assert.Equals }
 
   - name: hitDeepLink
-    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/some/client/route"}
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/some/client/route" }
     invoke: !ref fetch
   - name: assertDeepLink
     inputs:
-      status: !cel "steps.hitDeepLink.result.status"
-      hasMarker: !cel "steps.hitDeepLink.result.body.contains('TELO_STATIC_INDEX')"
-    invoke:
-      kind: Assert.Schema
-      schema:
-        type: object
-        properties: { status: { const: 200 }, hasMarker: { const: true } }
-        required: [ status, hasMarker ]
+      actual:
+        status: !cel "steps.hitDeepLink.result.status"
+        hasMarker: !cel "steps.hitDeepLink.result.body.contains('TELO_STATIC_INDEX')"
+      expected: { status: 200, hasMarker: true }
+    invoke: { kind: Assert.Equals }

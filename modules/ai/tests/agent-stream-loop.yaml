@@ -14,7 +14,7 @@ imports:
   AiEcho: ./__fixtures__/ai-echo.yaml
   Http: ../../http-server
   Ndjson: ../../ndjson-codec
-  JS: ../../javascript
+  HttpClient: ../../http-client
   Assert: ../../assert
 ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
@@ -83,46 +83,6 @@ routes:
             body:
               error: !cel "error.code"
 ---
-# Fetch the agent stream, parse each NDJSON line into an event, and summarize the
-# sequence into a flat shape the assertion can check by equality.
-kind: JS.Script
-metadata: { name: fetchAndSummarize }
-code: |
-  async function main({ url, prompt }) {
-    const r = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt }),
-    });
-    const chunks = [];
-    for await (const chunk of r.body) chunks.push(Buffer.from(chunk));
-    const body = Buffer.concat(chunks).toString("utf8");
-    const events = body.split("\n").filter((l) => l.trim() !== "").map((l) => JSON.parse(l));
-    const first = events[0];
-    const second = events.find((e) => e.type === "tool-result");
-    const last = events[events.length - 1];
-    const textDeltas = events.filter((e) => e.type === "text-delta");
-    return {
-      status: r.status,
-      firstType: first.type,
-      firstToolName: first.toolCall && first.toolCall.name,
-      secondType: second.type,
-      secondToolCallId: second.toolResult && second.toolResult.toolCallId,
-      secondContent: second.toolResult && second.toolResult.content,
-      textConcat: textDeltas.map((e) => e.delta).join(""),
-      finishCount: events.filter((e) => e.type === "finish").length,
-      lastType: last.type,
-      lastFinishReason: last.finishReason,
-    };
-  }
-inputType:
-  kind: Telo.JsonSchema
-  schema:
-    type: object
-    properties: { url: { type: string }, prompt: { type: string } }
-    required: [ url, prompt ]
-outputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: true } }
----
 kind: Telo.Sequence
 metadata: { name: testAgentStream }
 with:
@@ -137,33 +97,36 @@ targets:
   - !ref server
 steps:
   - name: hit
-    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat", prompt: "multiply 6 and 7" }
-    invoke: !ref fetchAndSummarize
-  - name: assertStream
     inputs:
-      status: !cel "steps.hit.result.status"
-      firstType: !cel "steps.hit.result.firstType"
-      firstToolName: !cel "steps.hit.result.firstToolName"
-      secondType: !cel "steps.hit.result.secondType"
-      secondToolCallId: !cel "steps.hit.result.secondToolCallId"
-      secondContent: !cel "steps.hit.result.secondContent"
-      textConcat: !cel "steps.hit.result.textConcat"
-      finishCount: !cel "steps.hit.result.finishCount"
-      lastType: !cel "steps.hit.result.lastType"
-      lastFinishReason: !cel "steps.hit.result.lastFinishReason"
-    invoke:
-      kind: Assert.Schema
-      schema:
-        type: object
-        properties:
-          status: { const: 200 }
-          firstType: { const: "tool-call" }
-          firstToolName: { const: "multiply" }
-          secondType: { const: "tool-result" }
-          secondToolCallId: { const: "echo-call-1" }
-          secondContent: { const: '{"product":42}' }
-          textConcat: { const: '{"product":42}' }
-          finishCount: { const: 1 }
-          lastType: { const: "finish" }
-          lastFinishReason: { const: "stop" }
-        required: [status, firstType, firstToolName, secondType, secondToolCallId, secondContent, textConcat, finishCount, lastType, lastFinishReason]
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat"
+      body: { prompt: multiply 6 and 7 }
+    invoke: { kind: HttpClient.Request, inputs: { method: POST, responseType: text } }
+  - name: events
+    value: !cel "steps.hit.result.body.split('\\n').filter(l, l.trim() != '').map(l, parseJson(l))"
+  - name: toolResult
+    value: !cel "steps.events.result.filter(e, e.type == 'tool-result')[0]"
+  - name: assertStream
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        status: !cel "steps.hit.result.status"
+        firstType: !cel "steps.events.result[0].type"
+        firstToolName: !cel "steps.events.result[0].toolCall.name"
+        secondType: !cel "steps.toolResult.result.type"
+        secondToolCallId: !cel "steps.toolResult.result.toolResult.toolCallId"
+        secondContent: !cel "steps.toolResult.result.toolResult.content"
+        textConcat: !cel "join(steps.events.result.filter(e, e.type == 'text-delta').map(e, e.delta), '')"
+        finishCount: !cel "size(steps.events.result.filter(e, e.type == 'finish'))"
+        lastType: !cel "steps.events.result[size(steps.events.result) - 1].type"
+        lastFinishReason: !cel "steps.events.result[size(steps.events.result) - 1].finishReason"
+      expected:
+        status: 200
+        firstType: tool-call
+        firstToolName: multiply
+        secondType: tool-result
+        secondToolCallId: echo-call-1
+        secondContent: '{"product":42}'
+        textConcat: '{"product":42}'
+        finishCount: 1
+        lastType: finish
+        lastFinishReason: stop

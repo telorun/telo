@@ -1,9 +1,5 @@
 kind: Telo.Application
-metadata:
-  name: AmbiguousCandidatesFixture
-  version: 1.0.0
-imports:
-  JavaScript: ../../../modules/javascript
+metadata: { name: AmbiguousCandidatesFixture, version: 1.0.0 }
 targets:
   - !ref makeId
 ---
@@ -12,13 +8,11 @@ targets:
 # them, but offers NO fix — applying an arbitrary one would be a guess wearing a
 # repair's clothes.
 kind: Telo.Sequence
-metadata:
-  name: makeId
+metadata: { name: makeId }
 steps:
   - name: id
     inputs:
       value: !cel "uuid()"
     invoke:
-      kind: JavaScript.Script
-      code: |
-        function main(input) { return input }
+      kind: Telo.Value
+      value: !cel "inputs"

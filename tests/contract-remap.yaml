@@ -4,15 +4,15 @@ imports: { Assert: ../modules/assert, Remap: ./__fixtures__/contract-remap }
 targets:
   - !ref main
 ---
-# A child that inherits a concrete controller and REPLACES its invocation
+# A child that inherits a concrete kind and REPLACES its invocation
 # contract, bridged by `inputs:` / `result:` mappings.
 #
 # Before the invocation contract landed, the child's `inputType` and its whole
 # mapping were inert: the kernel returned the parent instance verbatim, so
-# nothing intercepted invoke() and `{ value: 21 }` reached JS.Script's `main`
-# unchanged. Now the kernel binds the contract at creation, so one dispatch
-# checks the child's inputs, maps them onto the parent's call, checks those
-# against the parent, runs, and maps the result back.
+# nothing intercepted invoke() and `{ value: 21 }` reached the parent's
+# controller unchanged. Now the kernel binds the contract at creation, so one
+# dispatch checks the child's inputs, maps them onto the parent's call, checks
+# those against the parent, runs, and maps the result back.
 kind: Remap.Doubler
 metadata: { name: double }
 ---

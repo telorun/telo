@@ -39,7 +39,7 @@ describe("openSpan — inbound boundary span", () => {
       label: "GET /x",
       attributes: { method: "GET", path: "/x" },
     });
-    await rootContext.invoke("JS.Script", "echo", { value: 1 }, span.context);
+    await rootContext.invoke("Telo.Value", "echo", { value: 1 }, span.context);
     await span.settle("ok");
 
     expect(requests).toHaveLength(1);

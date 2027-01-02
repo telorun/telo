@@ -5,31 +5,10 @@ metadata:
   description: |
     Smoke test for octet-codec. Roundtrips a small AsyncIterable of byte chunks
     through Octet.Encoder (pass-through) → Octet.Decoder (collect) and asserts
-    the final concatenated bytes via a JS.Script that decodes them as UTF-8 for
-    inspection. Self-contained: depends only on this codec module + JS/Run/Assert.
-imports: { Octet: ../, JS: ../../javascript, Assert: ../../assert }
+    the final concatenated bytes, decoded as UTF-8.
+imports: { Octet: ../, Stream: ../../stream, Assert: ../../assert }
 targets:
   - !ref testRoundtrip
----
-kind: JS.Script
-metadata: { name: source }
-code: |
-  async function main() {
-    async function* gen() {
-      yield Buffer.from("hi", "utf8");
-      yield Buffer.from("!", "utf8");
-    }
-    return { output: new Stream(gen()) };
-  }
----
-# Octet.Decoder returns { bytes: Uint8Array } — convert to a UTF-8 string in
-# JS.Script so Assert.Schema can compare against a string literal.
-kind: JS.Script
-metadata: { name: toText }
-code: |
-  async function main({ bytes }) {
-    return { text: Buffer.from(bytes).toString("utf8"), length: bytes.length };
-  }
 ---
 kind: Octet.Encoder
 metadata: { name: encoder }
@@ -41,7 +20,11 @@ kind: Telo.Sequence
 metadata: { name: testRoundtrip }
 steps:
   - name: source
-    invoke: !ref source
+    invoke: { kind: Stream.Of }
+    inputs:
+      items:
+        - !cel "bytesFromBase64('aGk=')"
+        - !cel "bytesFromBase64('IQ==')"
   - name: encode
     inputs:
       input: !cel "steps.source.result.output"
@@ -50,17 +33,10 @@ steps:
     inputs:
       input: !cel "steps.encode.result.output"
     invoke: !ref decoder
-  - name: toText
-    inputs:
-      bytes: !cel "steps.decode.result.bytes"
-    invoke: !ref toText
   - name: assert
     inputs:
-      text: !cel "steps.toText.result.text"
-      length: !cel "steps.toText.result.length"
-    invoke:
-      kind: Assert.Schema
-      schema:
-        type: object
-        properties: { text: { const: "hi!" }, length: { const: 3 } }
-        required: [ text, length ]
+      actual:
+        text: !cel "string(steps.decode.result.bytes)"
+        length: !cel "size(steps.decode.result.bytes)"
+      expected: { text: hi!, length: 3 }
+    invoke: { kind: Assert.Equals }

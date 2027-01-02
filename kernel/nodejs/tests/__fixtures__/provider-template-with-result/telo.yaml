@@ -1,12 +1,7 @@
 kind: Telo.Application
-metadata:
-  name: ProviderTemplateApp
-  version: 1.0.0
-imports:
-  JS: ../../../../../modules/javascript
-  Lib: ./lib
+metadata: { name: ProviderTemplateApp, version: 1.0.0 }
+imports: { Lib: ./lib }
 ---
 kind: Lib.TokenProvider
-metadata:
-  name: vaultToken
+metadata: { name: vaultToken }
 secret: s3cret

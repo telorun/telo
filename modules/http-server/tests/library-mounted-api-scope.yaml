@@ -4,38 +4,17 @@ metadata:
   version: 1.0.0
   description: |
     Regression test: an Http.Api defined in a library (scope-lib) is mounted by
-    an Http.Server in this consumer app. The library's route handlers — an inline
-    `kind:` definition and a `!ref` — use the LIBRARY's import alias `JS`. This
-    app imports javascript under a DIFFERENT alias (`Runner`) and never declares
-    `JS`, so if the handlers were resolved in the consumer's import scope they
-    would fail (UNDEFINED_KIND statically; an unresolved, non-invokable handler at
-    runtime). Anonymous children must inherit the lexical scope of the document
-    that declares them.
+    an Http.Server in this consumer app, and its route handlers — an inline
+    `kind:` definition and a `!ref` to a library-local resource — answer. Both
+    belong to the LIBRARY's document; this app declares neither.
 imports:
   Lib: ./__fixtures__/scope-lib
   Http: ../
-  Runner: ../../javascript
+  HttpClient: ../../http-client
   Assert: ../../assert
 ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
----
-kind: Runner.Script
-metadata: { name: fetch }
-code: |
-  async function main({ url }) {
-    const r = await fetch(url);
-    return { status: r.status, body: await r.text() };
-  }
-inputType:
-  kind: Telo.JsonSchema
-  schema: { type: object, properties: { url: { type: string } }, required: [url] }
-outputType:
-  kind: Telo.JsonSchema
-  schema:
-    type: object
-    properties: { status: { type: integer }, body: { type: string } }
-    required: [ status, body ]
 ---
 kind: Telo.Sequence
 metadata: { name: test }
@@ -50,33 +29,23 @@ targets:
   - !ref server
 steps:
   - name: hitInline
-    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/inline"}
-    invoke: !ref fetch
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/inline" }
+    invoke: { kind: HttpClient.Request, inputs: { responseType: text } }
   - name: assertInline
     inputs:
-      status: !cel "steps.hitInline.result.status"
-      body: !cel "steps.hitInline.result.body"
-    invoke:
-      kind: Assert.Schema
-      schema:
-        type: object
-        properties:
-          status: { const: 200 }
-          body: { const: '{"message":"inline handler in scope-lib"}' }
-        required: [ status, body ]
+      actual:
+        status: !cel "steps.hitInline.result.status"
+        body: !cel "steps.hitInline.result.body"
+      expected: { status: 200, body: '{"message":"inline handler in scope-lib"}' }
+    invoke: { kind: Assert.Equals }
 
   - name: hitRef
-    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/ref"}
-    invoke: !ref fetch
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/ref" }
+    invoke: { kind: HttpClient.Request, inputs: { responseType: text } }
   - name: assertRef
     inputs:
-      status: !cel "steps.hitRef.result.status"
-      body: !cel "steps.hitRef.result.body"
-    invoke:
-      kind: Assert.Schema
-      schema:
-        type: object
-        properties:
-          status: { const: 200 }
-          body: { const: '{"message":"ref handler in scope-lib"}' }
-        required: [ status, body ]
+      actual:
+        status: !cel "steps.hitRef.result.status"
+        body: !cel "steps.hitRef.result.body"
+      expected: { status: 200, body: '{"message":"ref handler in scope-lib"}' }
+    invoke: { kind: Assert.Equals }

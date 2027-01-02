@@ -2,7 +2,7 @@
 
 `ui` is the vocabulary; `ui-react` renders it with a prebuilt React app.
 
-- **No frontend code, and no `JS.Script`.** A screen is declared kinds; a
+- **No frontend code.** A screen is declared kinds; a
   component of your own is a library's browser entry.
 - **Schemas and `imports:` lines**: `get_kinds`; for a filter bar ask also for
   `FilterBar` and `DateRangeEntry`.

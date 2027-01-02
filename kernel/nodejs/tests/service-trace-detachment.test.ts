@@ -31,7 +31,7 @@ function deferredInvoker(rootContext: any) {
       run: async () => {
         done = new Promise<void>((resolve) => {
           setImmediate(async () => {
-            await rootContext.invoke("JS.Script", "echo", { value: 1 });
+            await rootContext.invoke("Telo.Value", "echo", { value: 1 });
             resolve();
           });
         });

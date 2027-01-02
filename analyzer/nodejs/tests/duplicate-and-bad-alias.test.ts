@@ -15,8 +15,8 @@ import { withSyntheticPositions } from "../src/with-synthetic-positions.js";
  *   2. An object-form `{kind, name}` reference whose kind prefix doesn't
  *      correspond to any declared `Telo.Import` alias, but whose `name`
  *      happens to match a locally-defined resource (e.g.
- *      `{kind: JavaScript.Script, name: SayHello}` when only `JS` is
- *      imported and a `JS.Script` named `SayHello` exists). The kernel
+ *      `{kind: Other.Script, name: SayHello}` when only `Lib` is
+ *      imported and a `Lib.Script` named `SayHello` exists). The kernel
  *      surfaces this as `ERR_RESOURCE_NOT_INVOKABLE` at request time. The
  *      analyzer should flag the bad prefix at static-check time.
  */

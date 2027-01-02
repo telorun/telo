@@ -102,7 +102,7 @@ expect:
     times: 1                       # exactly once — twice fails
 ```
 
-That is the assertion the ordered form cannot make, and it is worth having because the kernel already records every dispatch: "did this run a second time?" is answerable from the event stream rather than from a counter kept inside the work. A global in a script only proves a function body ran; the event proves the step was **dispatched**, which is the distinction that matters wherever something may return a cached, memoised or replayed result without executing.
+That is the assertion the ordered form cannot make, and it is worth having because the kernel already records every dispatch: "did this run a second time?" is answerable from the event stream rather than from a counter kept inside the work. Such a counter only proves a function body ran; the event proves the step was **dispatched**, which is the distinction that matters wherever something may return a cached, memoised or replayed result without executing.
 
 Two properties follow from counting over the whole capture rather than from wherever the ordered walk has reached:
 

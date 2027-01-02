@@ -3928,7 +3928,7 @@ Declare the stream's `of` argument on the iteration's `inputType` so `item`
 stays typed inside the body.
 
 So generating a picture and saving it is plain two-step wiring, with no base64
-hop and no `JS.Script` in between:
+hop in between:
 
     - name: generate
       inputs: { prompt: A lighthouse in a storm }
@@ -4361,7 +4361,7 @@ transport as a resource input typed by the abstract
 
 ## Passwords, tokens and secret comparison — `crypto`
 
-Never hash a password with `Crypto.Digest` or a hand-rolled script, and never
+Never hash a password with `Crypto.Digest`, and never
 compare secrets with CEL `==` (it is not constant-time). Use the `crypto` module:
 
 - `Crypto.PasswordHash` — `algorithm: argon2id` (default) | `bcrypt` | `scrypt` |
@@ -4378,7 +4378,7 @@ compare secrets with CEL `==` (it is not constant-time). Use the `crypto` module
 
 ## JWTs, JWKS and key rotation — `jose`
 
-Never sign or verify a JWT in a script. Use the `jose` module:
+Never sign or verify a JWT by hand. Use the `jose` module:
 
 - `Jose.KeySet` — the signing keys. Managed: `store: !ref <KvStore.Store>`,
   `name` (the set's identity in the store), `wrapKey: !cel "secrets.…"`,
@@ -6117,7 +6117,7 @@ Leave the screens out only when the request rules them out — it asks for an
 API, a webhook, a scheduled or one-shot job, or a library, or it names a
 machine as the only consumer (another service, a bot, an MCP client) — or when
 the user says so. Never write a frontend instead: no HTML page of your own, no
-React code, no `JS.Script`.
+React code.
 
 **A user interface is written ONLY with the `ui` and `ui-*` modules**
 (`ui-react`, `ui-lucide`, …) — pages, forms, listings, styling and navigation all
@@ -7479,12 +7479,7 @@ the hub search will find the rest. Reach for a hand-written controller only
 when the user asked for one, or when discovery genuinely turned up nothing and
 you say so.
 
-**`JS.Script` is deprecated — do not write one.** Declaring it reports a
-`DEPRECATED_KIND` warning in `telo check`, and the reason is the same one that
-governs everything above: a body of JavaScript cannot be type-checked and
-cannot be rendered in the editor. Pick by
-what the script would have done — shaping a value or choosing a branch or
-iterating is the `run` module's step grammar with CEL, and reaching an API
-nothing else exposes is a resource kind. If you find yourself reaching for one
-to bridge two steps, the bridge is almost always a `!cel` expression in the
-second step's `inputs:`.
+**There is no inline-script kind.** Shaping a value, choosing a branch or
+iterating is the step grammar with CEL (`Telo.Sequence`, `Telo.Value`, the `run`
+module); reaching an API nothing else exposes is a resource kind. A bridge
+between two steps is almost always a `!cel` expression in the second step's `inputs:`.

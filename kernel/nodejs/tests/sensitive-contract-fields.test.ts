@@ -38,7 +38,7 @@ describe("x-telo-sensitive contract fields", () => {
       payload = event.payload as Payload;
     });
 
-    const result = (await kernel.invoke("JS.Script.credential", {})) as Record<string, unknown>;
+    const result = (await kernel.invoke("Telo.Value.credential", {})) as Record<string, unknown>;
 
     const outputs = payload?.outputs as Record<string, unknown>;
     expect(outputs.headers).toBe("[redacted]");
@@ -61,7 +61,7 @@ describe("x-telo-sensitive contract fields", () => {
       payload = event.payload as Payload;
     });
 
-    await kernel.invoke("JS.Script.plain", {});
+    await kernel.invoke("Telo.Value.plain", {});
 
     expect((payload?.outputs as Record<string, unknown>).headers).toEqual({
       authorization: "Bearer visible",
@@ -77,7 +77,7 @@ describe("x-telo-sensitive contract fields", () => {
       payload = event.payload as Payload;
     });
 
-    await kernel.invoke("JS.Script.mapValued", {});
+    await kernel.invoke("Telo.Value.mapValued", {});
 
     const outputs = payload?.outputs as Record<string, unknown>;
     // Marked on `additionalProperties`, which names no properties — so without a
@@ -95,7 +95,7 @@ describe("x-telo-sensitive contract fields", () => {
       payload = event.payload as Payload;
     });
 
-    const result = await kernel.invoke("JS.Script.wholeValue", {});
+    const result = await kernel.invoke("Telo.Value.wholeValue", {});
 
     // The empty path. Refusing a root-level mark left exactly the simplest
     // shape — a contract whose entire output is the secret — unredacted.
@@ -111,7 +111,7 @@ describe("x-telo-sensitive contract fields", () => {
     const payloads: Payload[] = [];
     kernel.on("credential.Invoking", (event) => payloads.push(event.payload as Payload));
 
-    await kernel.invoke("JS.Script.credential", { forceRefresh: true });
+    await kernel.invoke("Telo.Value.credential", { forceRefresh: true });
 
     // `forceRefresh` is not auth material and is marked by nothing, so the start
     // span keeps saying what was asked for.

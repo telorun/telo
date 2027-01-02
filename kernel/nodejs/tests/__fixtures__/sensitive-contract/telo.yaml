@@ -1,23 +1,17 @@
 kind: Telo.Application
-metadata:
-  name: SensitiveContractApp
-  version: 1.0.0
-imports:
-  JS: ../../../../../modules/javascript
+metadata: { name: SensitiveContractApp, version: 1.0.0 }
 ---
 # A contract marking part of what it returns as auth material. The shape is the
 # one `Http.Credential` has: headers to merge into a request, where the value is
 # the secret and the key names nothing sensitive.
-kind: JS.Script
-metadata:
-  name: credential
+kind: Telo.Value
+metadata: { name: credential }
 inputType:
   kind: Telo.JsonSchema
   schema:
     type: object
     additionalProperties: false
-    properties:
-      forceRefresh: { type: boolean }
+    properties: { forceRefresh: { type: boolean } }
 outputType:
   kind: Telo.JsonSchema
   schema:
@@ -25,43 +19,29 @@ outputType:
     additionalProperties: false
     required: [headers, scheme]
     properties:
-      headers:
-        type: object
-        additionalProperties: { type: string }
-        x-telo-sensitive: true
+      headers: { type: object, additionalProperties: { type: string }, x-telo-sensitive: true }
       # Beside the marked field, so a test can tell redaction from an emptied
       # payload: this one must survive verbatim.
       scheme: { type: string }
-code: |
-  function main() {
-    return { headers: { authorization: "Bearer t0ken-value" }, scheme: "Bearer" };
-  }
+value: { headers: { authorization: Bearer t0ken-value }, scheme: Bearer }
 ---
 # Nothing marked, so its payload must be carried verbatim — the control that
 # stops "redacts everything" from passing this suite.
-kind: JS.Script
-metadata:
-  name: plain
+kind: Telo.Value
+metadata: { name: plain }
 outputType:
   kind: Telo.JsonSchema
   schema:
     type: object
     additionalProperties: false
     required: [headers]
-    properties:
-      headers:
-        type: object
-        additionalProperties: { type: string }
-code: |
-  function main() {
-    return { headers: { authorization: "Bearer visible" } };
-  }
+    properties: { headers: { type: object, additionalProperties: { type: string } } }
+value: { headers: { authorization: Bearer visible } }
 ---
 # A MAP whose values are secrets, marked on `additionalProperties` — the shape a
 # headers or query bag takes, which carries no property names to walk.
-kind: JS.Script
-metadata:
-  name: mapValued
+kind: Telo.Value
+metadata: { name: mapValued }
 outputType:
   kind: Telo.JsonSchema
   schema:
@@ -69,25 +49,12 @@ outputType:
     additionalProperties: false
     required: [headers, note]
     properties:
-      headers:
-        type: object
-        additionalProperties:
-          type: string
-          x-telo-sensitive: true
+      headers: { type: object, additionalProperties: { type: string, x-telo-sensitive: true } }
       note: { type: string }
-code: |
-  function main() {
-    return { headers: { authorization: "Bearer a", "x-api-key": "b" }, note: "keep" };
-  }
+value: { headers: { authorization: Bearer a, x-api-key: b }, note: keep }
 ---
 # The whole output IS the secret. The empty path is a legal mark.
-kind: JS.Script
-metadata:
-  name: wholeValue
-outputType:
-  kind: Telo.JsonSchema
-  schema:
-    type: string
-    x-telo-sensitive: true
-code: |
-  function main() { return "Bearer whole-secret"; }
+kind: Telo.Value
+metadata: { name: wholeValue }
+outputType: { kind: Telo.JsonSchema, schema: { type: string, x-telo-sensitive: true } }
+value: Bearer whole-secret

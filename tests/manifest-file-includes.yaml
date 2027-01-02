@@ -12,7 +12,7 @@ metadata:
     `telo.yaml`. Text arrives as a string and bytes arrive as a real
     `Uint8Array`, not as a plain object — the walk that expands CEL rebuilds
     plain objects from their entries, so a byte buffer that went through it
-    naively would reach the controller as `{"0":137,…}` with nothing raising.
+    naively would arrive as `{"0":137,…}` with nothing raising.
     A path that climbs above the module root is refused STATICALLY, from the
     written path alone, because the analyzer that decides it must load in a
     browser and cannot ask a filesystem where the path lands. And an embed on a
@@ -22,10 +22,7 @@ metadata:
     The read paths themselves — missing file, oversized file, deferral into a
     nested declaration — are unit-tested in kernel/nodejs/tests/, where the
     failure can be asserted directly rather than inferred from a boot error.
-imports:
-  Assert: ../modules/assert
-  JS: ../modules/javascript
-  Lib: ./__fixtures__/include-assets/lib
+imports: { Assert: ../modules/assert, Lib: ./__fixtures__/include-assets/lib }
 targets:
   - !ref verifyIncludes
   - !ref verifyLibraryEmbedsItsOwnAsset
@@ -33,31 +30,29 @@ targets:
   - !ref verifyEmbedOnModuleDocIsRejected
 ---
 # Reports on the embedded bytes from inside the running app: length, the PNG
-# magic number, and — the point — whether the value is still a Uint8Array by the
-# time a controller sees it.
-kind: JS.Script
+# magic number, and — the point — whether the value is still bytes by the time
+# the called resource reads it.
+kind: Telo.Value
 metadata: { name: describeBytes }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [bytes]
+    properties: { bytes: { x-telo-type: Telo.Bytes } }
 outputType:
   kind: Telo.JsonSchema
   schema:
     type: object
     properties:
-      isUint8Array: { type: boolean }
+      isBytes: { type: boolean }
       length: { type: integer }
       magic: { type: string }
-    required: [isUint8Array, length, magic]
-code: |
-  async function main(input) {
-    const b = input.bytes;
-    return {
-      isUint8Array: b instanceof Uint8Array,
-      length: b.length,
-      magic:
-        b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47
-          ? "png"
-          : "other",
-    };
-  }
+    required: [isBytes, length, magic]
+value:
+  isBytes: !cel "type(inputs.bytes) == bytes"
+  length: !cel "size(inputs.bytes)"
+  magic: !cel "bytesToBase64(slice(inputs.bytes, 0, 4)) == 'iVBORw==' ? 'png' : 'other'"
 ---
 kind: Telo.Sequence
 metadata: { name: verifyIncludes }
@@ -78,7 +73,7 @@ steps:
   - name: assertBytes
     inputs:
       actual: !cel "steps.describe.result"
-      expected: { isUint8Array: true, length: 20, magic: png }
+      expected: { isBytes: true, length: 20, magic: png }
     invoke: { kind: Assert.Equals }
 ---
 # Confinement is a pure string check on a root-relative path, so `telo check`

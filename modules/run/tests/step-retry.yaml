@@ -10,12 +10,16 @@ metadata:
     Both cases here dispatch through a `!ref`, the branch that dropped the policy
     entirely: a step that fails twice and then succeeds, and one whose budget runs
     out and propagates.
-imports: { Run: ../, Assert: ../../assert, JS: ../../javascript }
+imports: { Run: ../, Assert: ../../assert, Sql: ../../sql, SQLite: ../../sqlite }
 targets:
   - !ref test
 ---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
 # Fails on its first two invocations, succeeds on the third.
-kind: JS.Script
+kind: Telo.Sequence
 metadata: { name: flakyTwice }
 outputType:
   kind: Telo.JsonSchema
@@ -23,37 +27,37 @@ outputType:
     type: object
     required: [attempt]
     properties: { attempt: { type: integer } }
-code: |
-  function main() {
-    globalThis.__flaky = (globalThis.__flaky ?? 0) + 1;
-    if (globalThis.__flaky < 3) throw new Error(`attempt ${globalThis.__flaky} failed`);
-    return { attempt: globalThis.__flaky };
-  }
+steps:
+  - name: call
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: "INSERT INTO flaky_calls (n) VALUES (1)" }
+  - name: calls
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: "SELECT count(*) AS n FROM flaky_calls" }
+  - name: early
+    if: !cel "steps.calls.result.rows[0].n < 3"
+    then:
+      - { name: fail, throw: { code: ACME_FLAKY, message: not yet } }
+outputs: { attempt: !cel "steps.calls.result.rows[0].n" }
 ---
-kind: JS.Script
+kind: Telo.Sequence
 metadata: { name: alwaysFails }
-outputType:
-  kind: Telo.JsonSchema
-  schema: { type: object, required: [ok], properties: { ok: { type: boolean } } }
-code: |
-  function main() {
-    globalThis.__always = (globalThis.__always ?? 0) + 1;
-    throw new Error(`always fails (call ${globalThis.__always})`);
-  }
----
-kind: JS.Script
-metadata: { name: readCounter }
-outputType:
-  kind: Telo.JsonSchema
-  schema: { type: object, required: [calls], properties: { calls: { type: integer } } }
-code: |
-  function main() {
-    return { calls: globalThis.__always ?? 0 };
-  }
+steps:
+  - name: call
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: "INSERT INTO doomed_calls (n) VALUES (1)" }
+  - { name: fail, throw: { code: ACME_ALWAYS, message: always fails } }
 ---
 kind: Telo.Sequence
 metadata: { name: test }
 steps:
+  - name: flakySchema
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: "CREATE TABLE flaky_calls (n INTEGER)" }
+  - name: doomedSchema
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: "CREATE TABLE doomed_calls (n INTEGER)" }
+
   # Two re-attempts are exactly enough. `attempt: 3` is the assertion that the
   # step was re-issued rather than merely not raising.
   - name: recovers
@@ -74,11 +78,12 @@ steps:
         retry: { attempts: 2, initialDelay: 1, jitter: none }
     catch:
       - name: count
-        invoke: !ref readCounter
+        invoke: { kind: Sql.Query, connection: !ref db }
+        inputs: { sql: "SELECT count(*) AS n FROM doomed_calls" }
       - name: assertExhausted
         inputs:
           actual:
-            calls: !cel "steps.count.result.calls"
+            calls: !cel "steps.count.result.rows[0].n"
             caught: !cel "error.message.contains('always fails')"
           expected: { calls: 3, caught: true }
         invoke: { kind: Assert.Equals }

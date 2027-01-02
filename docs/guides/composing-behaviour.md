@@ -1,5 +1,5 @@
 ---
-description: "Orchestrate work declaratively with Telo.Sequence, Telo.Value and Run.Choice: steps, branching, loops, error handling, and when a script is genuinely the right answer."
+description: "Orchestrate work declaratively with Telo.Sequence, Telo.Value and Run.Choice: steps, branching, loops, error handling, and when the work needs a resource kind of its own."
 ---
 
 # Composing behaviour
@@ -370,17 +370,16 @@ says more about intent and is easier to read:
 
 Full field schemas for each are on the [hub](https://hub.telo.run/module/oci/ghcr.io/telorun/run/).
 
-## Scripts are deprecated
+## There is no inline-script kind
 
-`JavaScript.Script` is deprecated: it still runs, and declaring one reports a
-`DEPRECATED_KIND` warning at its `kind:` line. A body of JavaScript is opaque to
-the analyzer, the editor and the topology view, so there is no single successor —
-what replaces a script depends on what it does:
+A script written into a manifest would be opaque to the analyzer, the editor and
+the topology view, so Telo has no general-purpose kind for one. Where the work
+goes depends on what it is:
 
 - **Shaping a value, branching, iterating** — the step grammar on this page:
   arithmetic no single expression makes readable is `bindings:` or a `value:`
   step, a string transform is usually one CEL call (`regexReplace`, `split`,
-  `parseJson`, `base64Encode`, `sha256`, `uuidv7`, `nowIso` — see the
+  `parseJson`, `base64Encode`, `sha256`, `uuidv7`, `isoIn` — see the
   [CEL reference](../cel-reference.md)), and branching is `Run.Choice`.
 - **Reaching an API nothing else exposes** — `Buffer` and byte-level work,
   streams, a native library — is a new resource kind with a controller of its

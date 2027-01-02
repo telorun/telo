@@ -5,11 +5,7 @@ metadata:
   description: |
     Smoke tests for Console.WriteStream. Verifies it accepts string streams,
     Uint8Array streams, and rejects invalid item shapes.
-imports:
-  Console: ../
-  JS: ../../javascript
-  Stream: ../../stream
-  Assert: ../../assert
+imports: { Console: ../, Stream: ../../stream, Assert: ../../assert }
 targets:
   - !ref testStringStream
   - !ref testBytesStream
@@ -21,18 +17,6 @@ items:
   - "hi "
   - "there"
   - "\n"
----
-kind: JS.Script
-metadata: { name: bytesSource }
-code: |
-  async function main() {
-    async function* gen() {
-      yield Buffer.from("by", "utf8");
-      yield Buffer.from("tes", "utf8");
-      yield Buffer.from("\n", "utf8");
-    }
-    return { output: new Stream(gen()) };
-  }
 ---
 kind: Stream.Of
 metadata: { name: badSource }
@@ -60,7 +44,12 @@ kind: Telo.Sequence
 metadata: { name: testBytesStream }
 steps:
   - name: bytesSrc
-    invoke: !ref bytesSource
+    invoke: { kind: Stream.Of }
+    inputs:
+      items:
+        - !cel "bytesFromBase64('Ynk=')"
+        - !cel "bytesFromBase64('dGVz')"
+        - !cel "bytesFromBase64('Cg==')"
   - name: bytesWrite
     inputs:
       input: !cel "steps.bytesSrc.result.output"

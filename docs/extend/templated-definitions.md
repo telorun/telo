@@ -18,7 +18,7 @@ This is the *templated* form of a definition. It is the counterpart to the contr
 | it's reusable and you want it type-safe at the manifest level | the logic is novel runtime behaviour, not a wiring of existing kinds |
 | you want it editable and analyzable without shipping a package | you need imperative control the template engine can't express |
 
-Templates are the preferred extension path whenever they fit: before writing a controller, check whether the work is a composition that belongs in a generic templated kind. `JS.Script` is deprecated and no substitute for either.
+Templates are the preferred extension path whenever they fit: before writing a controller, check whether the work is a composition that belongs in a generic templated kind.
 
 ## Anatomy
 
