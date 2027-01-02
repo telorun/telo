@@ -1,4 +1,0 @@
-units:
-  release: Added
-body: A workspace key holding a list of strings can refuse single entries
-  (`itemRefusal`), reported as `WORKSPACE_INVALID_VALUE` at the entry.

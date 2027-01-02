@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: AI
-  version: 0.44.0
+  version: 0.45.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [AI]
@@ -12,7 +12,7 @@ metadata:
     that calls the model, runs the tools it asks for, and replays their results until
     it settles. Tools wrap ordinary resources, exposed as a static list or discovered
     at runtime.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.153.0" }
 imports: { Run: ../run, Stream: ../stream }
 exports:
   kinds: [Model, ModelStream, Buffered, Text, StructuredOutput, TextStream, ToolProvider, Tools, Subagent, Agent, AgentStream, RunTask, ImageModel, Image]

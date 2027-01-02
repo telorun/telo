@@ -1,4 +1,0 @@
-units:
-  modules/dashboard-ui: Fixed
-body: Each page of `DashboardUi.DashboardPages` draws one title; `DashboardUi.View`
-  draws the dashboard's as the page's, so your page writes none.

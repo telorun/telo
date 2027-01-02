@@ -1,5 +1,0 @@
-units:
-  analyzer: Fixed
-body: A schema `if` or `x-telo-context-nullable-when` condition over a run-time value
-  stays undecided unless the written part settles it, so no branch's defaults are filled
-  by mistake.

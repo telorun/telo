@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.153.0 - 2027-01-02
+### Added
+* Breaking: a module reads its own needs as `needs.<name>`, not `resources.<name>`; rewrite those reads and run `telo upgrade` for imported modules that declare needs.
+  - An import's `variables:` and `secrets:` can now read `needs.<name>`.
+  - A need's dimension key is `needs.<need path>` in the needs report, `telo describe`, module manifest JSON and `telo check` labels.
+  - A binding or a `Telo.CelEnvironment` context entry named `needs` is now refused.
+
 ## 0.152.0 - 2026-12-31
 ### Added
 * Breaking: `documentTagFindings` answers every unknown or misplaced tag of a document and replaces `expansionTagMisuse`.

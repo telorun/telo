@@ -1,6 +1,0 @@
-units:
-  packages/ide-support: Added
-  ide/vscode: Added
-body: "Breaking: a need is read as `needs.<name>`, not `resources.<name>`; the editor
-  completes, hovers, colours and jumps to the definition of `needs`, and rename offers
-  no need."

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.153.0 - 2027-01-02
+### Added
+* `environment.compilePartial` evaluates an expression some of whose values are not known (`celUnknown`): it answers the value, or every unknown the answer depends on.
+
 ## 0.152.0 - 2026-12-31
 ### Fixed
 * A `costBudget` now stops every expression whose work outgrows it, and two calendar functions take the right instant where a clock repeats.

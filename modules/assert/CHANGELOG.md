@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.26.3 - 2027-01-02
+### Fixed
+* `Assert.Manifest` gives a `runs` / `runFails` fixture 300s instead of 120s before cancelling it, so a large application still loading on a slow machine no longer fails its test.
+
 ## 0.26.2 - 2026-12-29
 ### Fixed
 * The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.

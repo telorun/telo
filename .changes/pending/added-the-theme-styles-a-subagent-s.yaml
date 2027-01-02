@@ -1,3 +1,0 @@
-units:
-  modules/ui-react-radix: Added
-body: The theme styles a subagent's steps inside its tool card, the part `chat-tool-steps`.

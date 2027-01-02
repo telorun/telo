@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.54.1 - 2027-01-02
+### Fixed
+* Serving a request costs less CPU: per-request state and the request logger are set up only as far as the request needs them.
+
 ## 0.54.0 - 2026-12-31
 ### Added
 * Each request is one unit of work: one `http.server.request` record saying how it ended, and `telo.unit.id` on every line logged while it was handled.

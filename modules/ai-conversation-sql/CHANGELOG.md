@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.0 - 2027-01-02
+### Added
+* Subagent runs are stored in two new tables, `subagent_runs` and `subagent_entries`, at schema version 6.
+  - Breaking: the tables are upgraded in place on start and earlier releases then refuse them; with `createTables: false`, upgrade them yourself before deploying.
+  - Breaking: this version needs the telo release it ships with; upgrade telo before upgrading the module.
+
 ## 0.14.0 - 2026-12-31
 ### Added
 * Conversations are stored with their owner, and `AiConversationSql.Transfer` moves one owner's conversations to another.

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.26.0 - 2027-01-02
+### Added
+* `Ui.Card` draws a framed section, `style: stat` draws one large figure, and each key drawing something when omitted says so in its description.
+
+  - `Ui.Card` takes `children`, `press`, `style`, `when`, `visible` and `fill`.
+  - `Ui.Text`, `Ui.Value` and `Ui.Time` take `style: stat`, such as for a KPI.
+  - Breaking: a stylesheet selecting a record of `Ui.CardLayout` writes `data-telo-part="card-item"`; `card` is the `Ui.Card` element.
+  - Breaking: a layout component declares `ui_react_layouts-3`, not `ui_react_layouts-2`.
+* `Ui.Chat` shows a subagent's steps inside the card of the call that started it, and a call that stopped unanswered reads "Interrupted".
+  - New texts `chatToolSteps` and `chatToolInterrupted`, translated in every shipped catalog.
+
 ## 0.25.0 - 2026-12-31
 ### Added
 * A custom component's properties read whatever the place holding it binds, and one declared `Ui.RequestTarget` is an address checked before the app runs and received resolved.
